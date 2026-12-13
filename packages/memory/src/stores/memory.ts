@@ -3242,6 +3242,129 @@ export * from "./memory-read-log.js";
 export type { MemoryFileDocumentList, MemoryFileLoadReport, MemoryFileUnreadableEntry } from "./memory-file-document.js";
 
 /** Process-local record, block, link and audit store with snapshots and configurable retrieval components; no disk persistence. */
+const MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
+const MEMORY_WRITE_LISTENERS_SYMBOL = Symbol.for("omega.memory.writeListeners");
+const MEMORY_ERASURE_LISTENERS_SYMBOL = Symbol.for("omega.memory.erasureListeners");
+const MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL = Symbol.for("omega.memory.fileErasureScrubbers");
+const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.applyDreamRollback");
+
+interface DreamRollbackStorePatch {
+  readonly deleteIds: readonly string[];
+  readonly restoreUpdated: readonly { readonly id: string; readonly before: MemoryRecord; readonly afterSha256?: string }[];
+  readonly restorePurged: readonly MemoryRecord[];
+  readonly actor?: { readonly agentId?: string; readonly userId?: string };
+}
+
+function canonicalRecordSha256ForRollback(record: MemoryRecord): string {
+  const stableStringify = (value: unknown): string => {
+    if (value === null) return "null";
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return JSON.stringify(value);
+    if (Array.isArray(value)) return "[" + value.map((v) => (v === undefined ? "null" : stableStringify(v))).join(",") + "]";
+    if (typeof value === "object") {
+      const obj = value as Record<string, unknown>;
+      const parts: string[] = [];
+      for (const k of Object.keys(obj).sort()) {
+        const desc = Object.getOwnPropertyDescriptor(obj, k);
+        if (desc === undefined || !Object.hasOwn(desc, "value") || desc.value === undefined) continue;
+        parts.push(JSON.stringify(k) + ":" + stableStringify(desc.value));
+      }
+      return "{" + parts.join(",") + "}";
+    }
+    return "null";
+  };
+  return createHash("sha256").update(stableStringify(record)).digest("hex");
+}
+
+async function notifyMemoryErasureListeners(store: object, id: string, filePath?: string): Promise<void> {
+  const listeners = (store as Record<symbol, Set<(erasedId: string) => void | Promise<void>> | undefined>)[MEMORY_ERASURE_LISTENERS_SYMBOL];
+  if (listeners !== undefined && listeners.size > 0) {
+    for (const listener of listeners) {
+      try { await listener(id); } catch { /* erasure listener error does not fail delete */ }
+    }
+  }
+  if (filePath !== undefined) {
+    const globalHost = globalThis as unknown as Record<symbol, Set<(storePath: string, erasedId: string) => void | Promise<void>> | undefined>;
+    const scrubbers = globalHost[MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL];
+    if (scrubbers !== undefined && scrubbers.size > 0) {
+      for (const scrub of scrubbers) {
+        try { await scrub(filePath, id); } catch { /* ignore */ }
+      }
+    }
+  }
+}
+
+interface MemoryBoundedQueryInternal {
+  readonly scope?: MemoryScope;
+  readonly sessionId?: string;
+  readonly content?: string;
+  readonly hasSessionDigest?: boolean;
+  readonly ids?: readonly string[];
+  readonly identity?: MemoryScopeIdentity;
+  readonly allTenants?: boolean;
+  readonly limit?: number;
+}
+
+interface BoundedIndexState {
+  epoch: object | undefined;
+  bySession: Map<string, MemoryRecord[]>;
+  digests: MemoryRecord[];
+}
+
+const boundedIndexByStore = new WeakMap<object, BoundedIndexState>();
+
+function notifyMemoryWriteListeners(store: object, record: MemoryRecord): void {
+  const listeners = (store as Record<symbol, Set<(rec: MemoryRecord) => void> | undefined>)[MEMORY_WRITE_LISTENERS_SYMBOL];
+  if (listeners === undefined || listeners.size === 0) return;
+  for (const listener of listeners) {
+    try { listener(record); } catch { /* listener errors never fail a store write */ }
+  }
+}
+
+function recordSessionKeyForBoundedIndex(record: MemoryRecord): string | undefined {
+  const own = ownField(record, "sessionId");
+  if (typeof own === "string" && own.length > 0) return own;
+  const meta = ownField(record, "metadata");
+  const nested = meta !== null && typeof meta === "object" ? ownField(meta, "sessionId") : undefined;
+  return typeof nested === "string" && nested.length > 0 ? nested : undefined;
+}
+
+function recordHasSessionDigestForBoundedIndex(record: MemoryRecord): boolean {
+  const meta = ownField(record, "metadata");
+  return meta !== null && typeof meta === "object" && ownField(meta, "sessionDigest") !== undefined;
+}
+
+function ensureStoreBoundedIndex(store: object, records: Map<string, MemoryRecord>, epoch: object): BoundedIndexState {
+  let state = boundedIndexByStore.get(store);
+  if (state !== undefined && state.epoch === epoch) return state;
+  const bySession = new Map<string, MemoryRecord[]>();
+  const digests: MemoryRecord[] = [];
+  for (const record of records.values()) {
+    const sid = recordSessionKeyForBoundedIndex(record);
+    if (sid !== undefined) {
+      let bucket = bySession.get(sid);
+      if (bucket === undefined) { bucket = []; bySession.set(sid, bucket); }
+      bucket.push(record);
+    }
+    if (recordHasSessionDigestForBoundedIndex(record)) digests.push(record);
+  }
+  state = { epoch, bySession, digests };
+  boundedIndexByStore.set(store, state);
+  return state;
+}
+
+function addRecordToStoreBoundedIndex(store: object, record: MemoryRecord, prevEpoch: object, nextEpoch: object): void {
+  const state = boundedIndexByStore.get(store);
+  if (state === undefined || state.epoch !== prevEpoch) return;
+  const sid = recordSessionKeyForBoundedIndex(record);
+  if (sid !== undefined) {
+    let bucket = state.bySession.get(sid);
+    if (bucket === undefined) { bucket = []; state.bySession.set(sid, bucket); }
+    bucket.push(record);
+  }
+  if (recordHasSessionDigestForBoundedIndex(record)) state.digests.push(record);
+  state.epoch = nextEpoch;
+}
+
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
   readonly perSearchSelector = true as const;
   /** `restoreSnapshot` compares `expectedStateFingerprint` after its last await; a consolidation apply may rely on it. */
@@ -3354,14 +3477,18 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       }
     }
     saved = withSourceTimeEnvelope(saved, this.options); if (ownDataTrue(this.options, "ingestSeq")) saved = withIngestSeq(saved, ++this.nextIngestSeq);
+    const prevEpoch = this.mutationEpoch;
     this.records.set(saved.id, saved);
-    this.mutationEpoch = {};
+    const nextEpoch = {};
+    this.mutationEpoch = nextEpoch;
+    addRecordToStoreBoundedIndex(this, saved, prevEpoch, nextEpoch);
     this.embeddingIndex.delete(saved.id);
     this.recordOperation("record.put", {
       ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
       memoryId: saved.id, loggedOrg: memoryLoggedOrg(saved),
       after: memoryRecordToJson(saved)
     });
+    notifyMemoryWriteListeners(this, saved);
     return saved;
   }
 
@@ -3581,6 +3708,81 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     return this.embeddingIndex.size;
   }
 
+  async [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{ readonly skippedRecordIds: readonly string[] }> {
+    const skipped: string[] = [];
+    for (const id of patch.deleteIds) {
+      if (this.records.delete(id)) {
+        this.embeddingIndex.delete(id);
+        this.gistEmbeddingIndex.delete(id);
+        this.lexicalRecall?.index.remove(id);
+        this.recallPool.remove(id);
+      }
+    }
+    for (const item of patch.restoreUpdated) {
+      const curr = this.records.get(item.id);
+      if (curr === undefined || (item.afterSha256 !== undefined && canonicalRecordSha256ForRollback(curr) !== item.afterSha256)) {
+        skipped.push(item.id);
+        continue;
+      }
+      this.records.set(item.id, structuredClone(item.before));
+      this.embeddingIndex.delete(item.id);
+      this.gistEmbeddingIndex.delete(item.id);
+      this.lexicalRecall?.index.remove(item.id);
+    }
+    if (patch.restorePurged.length > 0) {
+      forgetMemoryHeldErasedIds(this, this.erasedPlaces, patch.restorePurged.map((r) => r.id));
+      for (const rec of patch.restorePurged) {
+        if (this.records.has(rec.id)) {
+          skipped.push(rec.id);
+          continue;
+        }
+        this.records.set(rec.id, structuredClone(rec));
+        this.embeddingIndex.delete(rec.id);
+        this.gistEmbeddingIndex.delete(rec.id);
+      }
+    }
+    this.mutationEpoch = {};
+    boundedIndexByStore.delete(this);
+    return { skippedRecordIds: skipped };
+  }
+
+  async [MEMORY_FIND_LIVE_SYMBOL](query: MemoryBoundedQueryInternal): Promise<MemoryRecord[]> {
+    const scope = ownField(query, "scope");
+    const sessionId = ownField(query, "sessionId");
+    const allTenants = ownField(query, "allTenants");
+    const load = (): MemoryRecord[] => {
+      let candidates: MemoryRecord[];
+      if (query.ids !== undefined) {
+        candidates = [];
+        for (const id of query.ids) {
+          const hit = this.records.get(id);
+          if (hit !== undefined && (scope === undefined || hit.scope === scope)) candidates.push(hit);
+        }
+        return candidates;
+      }
+      if (sessionId !== undefined) {
+        const state = ensureStoreBoundedIndex(this, this.records, this.mutationEpoch);
+        const bucket = state.bySession.get(sessionId) ?? [];
+        candidates = scope === undefined ? [...bucket] : bucket.filter((r) => r.scope === scope);
+      } else if (query.hasSessionDigest === true) {
+        const state = ensureStoreBoundedIndex(this, this.records, this.mutationEpoch);
+        candidates = scope === undefined ? [...state.digests] : state.digests.filter((r) => r.scope === scope);
+      } else {
+        candidates = Array.from(this.records.values()).filter((r) => scope === undefined || r.scope === scope);
+      }
+      if (query.content !== undefined) {
+        candidates = candidates.filter((r) => r.content === query.content);
+      }
+      return candidates;
+    };
+    const opts: MemoryListOptions = {
+      ...(query.identity !== undefined ? { identity: query.identity } : {}),
+      ...(allTenants !== undefined ? { allTenants } : {})
+    };
+    const listed = await memoryCallerList(opts, load, this.tenancy, scope);
+    return query.limit !== undefined && query.limit > 0 && listed.length > query.limit ? listed.slice(0, query.limit) : listed;
+  }
+
   async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {
     const listed = await this.listUnlogged(scope, options);
     this.readLog?.append(memoryReadAccessIdentityEntry("list", options, listed.map((record) => record.id), scope));
@@ -3609,6 +3811,9 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
           ? redactMemoryOperationContent({ before: memoryRecordToJson(existing) })
           : { before: memoryRecordToJson(existing) })
       });
+    }
+    if (opts?.redactContent === true && (deleted || (existing === undefined && memoryDeleteCallMayDelete(call, undefined)))) {
+      await notifyMemoryErasureListeners(this, id);
     }
     return deleted;
   }
@@ -4085,7 +4290,82 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         after: memoryRecordToJson(saved)
       });
     }, opts);
-    return deduplicated ?? saved;
+    const result = deduplicated ?? saved;
+    boundedIndexByStore.delete(this);
+    notifyMemoryWriteListeners(this, result);
+    return result;
+  }
+
+  async [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{ readonly skippedRecordIds: readonly string[] }> {
+    const skipped: string[] = [];
+    await this.load();
+    await this.flush(() => {
+      for (const id of patch.deleteIds) {
+        if (this.records.delete(id)) {
+          this.recallPool.remove(id);
+        }
+      }
+      for (const item of patch.restoreUpdated) {
+        const curr = this.records.get(item.id);
+        if (curr === undefined || this.erased.has(item.id) || (item.afterSha256 !== undefined && canonicalRecordSha256ForRollback(curr) !== item.afterSha256)) {
+          skipped.push(item.id);
+          continue;
+        }
+        this.records.set(item.id, structuredClone(item.before));
+      }
+      for (const rec of patch.restorePurged) {
+        if (this.records.has(rec.id)) {
+          skipped.push(rec.id);
+          continue;
+        }
+        this.erased.delete(rec.id);
+        this.erasedPlaces.delete(rec.id);
+        this.records.set(rec.id, structuredClone(rec));
+      }
+    });
+    boundedIndexByStore.delete(this);
+    return { skippedRecordIds: skipped };
+  }
+
+  async [MEMORY_FIND_LIVE_SYMBOL](query: MemoryBoundedQueryInternal): Promise<MemoryRecord[]> {
+    await this.load();
+    const scope = ownField(query, "scope");
+    const sessionId = ownField(query, "sessionId");
+    const allTenants = ownField(query, "allTenants");
+    const load = (): MemoryRecord[] => {
+      let candidates: MemoryRecord[];
+      if (query.ids !== undefined) {
+        candidates = [];
+        for (const id of query.ids) {
+          const hit = this.records.get(id);
+          if (hit !== undefined && (scope === undefined || hit.scope === scope)) candidates.push(hit);
+        }
+        return candidates;
+      }
+      if (sessionId !== undefined) {
+        candidates = [];
+        for (const r of this.records.values()) {
+          if ((scope === undefined || r.scope === scope) && recordSessionKeyForBoundedIndex(r) === sessionId) candidates.push(r);
+        }
+      } else if (query.hasSessionDigest === true) {
+        candidates = [];
+        for (const r of this.records.values()) {
+          if ((scope === undefined || r.scope === scope) && recordHasSessionDigestForBoundedIndex(r)) candidates.push(r);
+        }
+      } else {
+        candidates = Array.from(this.records.values()).filter((r) => scope === undefined || r.scope === scope);
+      }
+      if (query.content !== undefined) {
+        candidates = candidates.filter((r) => r.content === query.content);
+      }
+      return candidates;
+    };
+    const opts: MemoryListOptions = {
+      ...(query.identity !== undefined ? { identity: query.identity } : {}),
+      ...(allTenants !== undefined ? { allTenants } : {})
+    };
+    const listed = await memoryCallerList(opts, load, this.tenancy, scope);
+    return query.limit !== undefined && query.limit > 0 && listed.length > query.limit ? listed.slice(0, query.limit) : listed;
   }
 
   /** See {@link InMemoryMemoryStore.get}; refreshes from the file before reading the record. */
@@ -4433,7 +4713,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       });
     }, writeOptions);
     // Adoption invalidates indexes before any delayed continuation can evict a replacement.
-    if (redactContent && this.erased.has(id)) forgetErasedRollbackRecord(this, id); if (deleted) await this.readLog?.erase(new Set([id])); // after the publish: the rollback before-images go, and an erased record leaves the read log too
+    if (redactContent && this.erased.has(id)) { forgetErasedRollbackRecord(this, id); await notifyMemoryErasureListeners(this, id, this.filePath); } if (deleted) await this.readLog?.erase(new Set([id])); // after the publish: the rollback before-images go, and an erased record leaves the read log too
     return deleted;
   }
 

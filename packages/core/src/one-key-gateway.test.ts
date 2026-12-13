@@ -559,11 +559,14 @@ describe("the gateway catalogue decides the implicit vendor:model id", () => {
     expect(double.chats()).toHaveLength(3);
   });
 
-  it("only a successful read is cached: after a failed read the next call reads again", async () => {
-    const double = gatewayDouble({ catalogue: (read) => (read === 1 ? json(503, { error: { code: "service_unavailable" } }) : catalogueOf(DEFAULT_CATALOGUE)) });
+  it("only a successful read is cached: after a failed read and brief negative cache, the next call reads again", async () => {
+    const start = Date.now();
+    const now = vi.spyOn(Date, "now").mockReturnValue(start);
+    const double = gatewayDouble({ catalogue: (read) => (read === 1 ? json(404, {}) : catalogueOf(DEFAULT_CATALOGUE)) });
     const first = await call("groq:llama-3.3-70b", oneKeyOnly(), {}, double);
     expect(fieldOf(first.error, "code")).toBe("ONE_KEY_CATALOGUE_UNAVAILABLE");
     expect(double.chats()).toHaveLength(0);
+    now.mockReturnValue(start + 2_500);
     const second = await call("groq:llama-3.3-70b", oneKeyOnly(), {}, double);
     expect(second.error).toBeUndefined();
     expect(double.reads()).toHaveLength(2);
@@ -616,11 +619,12 @@ describe("the gateway catalogue decides the implicit vendor:model id", () => {
   ];
 
   for (const [label, answer] of UNAVAILABLE) {
+    const transient = label === "500" || label === "503" || label.startsWith("a transport error");
     it(`catalogue ${label} -> ONE_KEY_CATALOGUE_UNAVAILABLE, no chat call, no retry`, async () => {
       const result = await call("groq:llama-3.3-70b", oneKeyOnly(), fastRetry(), gatewayDouble({ catalogue: answer }));
       expect(fieldOf(result.error, "code")).toBe("ONE_KEY_CATALOGUE_UNAVAILABLE");
       expect(fieldOf(result.error, "replaySafe")).toBe(false);
-      expect(result.reads).toHaveLength(1);
+      expect(result.reads).toHaveLength(transient ? 3 : 1);
       expect(result.reads[0]?.redirect).toBe("error");
       expect(result.chats).toHaveLength(0);
       expect(result.others).toHaveLength(0);

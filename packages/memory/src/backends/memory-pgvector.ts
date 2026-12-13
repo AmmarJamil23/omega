@@ -347,6 +347,50 @@ export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
     return record;
   }
 
+  async [Symbol.for("omega.memory.findLive")](query: {
+    readonly scope?: MemoryScope;
+    readonly sessionId?: string;
+    readonly content?: string;
+    readonly hasSessionDigest?: boolean;
+    readonly ids?: readonly string[];
+    readonly identity?: MemoryListOptions["identity"];
+    readonly allTenants?: boolean;
+    readonly limit?: number;
+  }): Promise<MemoryRecord[]> {
+    const scope = Object.hasOwn(query, "scope") ? query.scope : undefined;
+    const sessionId = Object.hasOwn(query, "sessionId") ? query.sessionId : undefined;
+    const allTenants = Object.hasOwn(query, "allTenants") ? query.allTenants : undefined;
+    const load = async (): Promise<MemoryRecord[]> => {
+      if (query.ids !== undefined && query.ids.length === 0) return [];
+      const payload = {
+        scope: scope ?? null,
+        sessionId: sessionId ?? null,
+        content: query.content ?? null,
+        hasSessionDigest: query.hasSessionDigest === true,
+        ids: query.ids ?? null
+      };
+      return rowsToRecords(await this.client.query(
+        `SELECT coalesce(json_agg(record ORDER BY seq), '[]'::json) AS out
+         FROM (
+           SELECT record, seq FROM ${this.recordsTable}
+           WHERE (((:payload)::json)->>'scope' IS NULL OR scope = ((:payload)::json)->>'scope')
+             AND (((:payload)::json)->>'sessionId' IS NULL OR record->>'sessionId' = ((:payload)::json)->>'sessionId' OR record->'metadata'->>'sessionId' = ((:payload)::json)->>'sessionId')
+             AND (((:payload)::json)->>'content' IS NULL OR record->>'content' = ((:payload)::json)->>'content')
+             AND (NOT COALESCE((((:payload)::json)->>'hasSessionDigest')::boolean, false) OR record->'metadata'->'sessionDigest' IS NOT NULL)
+             AND (json_typeof(((:payload)::json)->'ids') = 'null' OR id IN (SELECT json_array_elements_text(((:payload)::json)->'ids')))
+           ORDER BY seq
+         ) sub;`,
+        payload
+      ));
+    };
+    const opts: MemoryListOptions = {
+      ...(query.identity !== undefined ? { identity: query.identity } : {}),
+      ...(allTenants !== undefined ? { allTenants } : {})
+    };
+    const listed = await memoryCallerList(opts, load, this.tenancy, scope);
+    return query.limit !== undefined && query.limit > 0 && listed.length > query.limit ? listed.slice(0, query.limit) : listed;
+  }
+
   async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {
     const load = async () => rowsToRecords(await this.client.query(
       `SELECT coalesce(json_agg(record ORDER BY seq), '[]'::json) AS out
