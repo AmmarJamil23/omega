@@ -31,7 +31,7 @@ class PyPiMetadataTests(unittest.TestCase):
             if not href.startswith(("https://", "http://", "#", "mailto:"))
         ]
         self.assertEqual(bad, [], f"Relative links break on PyPI: {bad}")
-        self.assertIn("sudo apt install python3-venv", readme)
+        self.assertIn("python3-venv", readme)
         self.assertIn("uv venv && uv pip install omega-client", readme)
 
 
