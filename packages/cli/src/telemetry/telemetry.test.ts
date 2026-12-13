@@ -507,7 +507,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       });
       expect(exitCode).toBe(0);
 
-      const allEvents = server.requests.flatMap((r) => ((r.body as { batch?: Array<{ event: string; properties: Record<string, unknown> }> }).batch ?? []));
+      const allEvents = server.requests.flatMap((r) => (r.body.batch ?? []));
       const names = allEvents.map((e) => e.event);
       expect(names).toContain("tui_session_started");
       expect(names).toContain("tui_slash_command");
@@ -570,7 +570,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       const flusher = createTelemetryClient({ env, allowInTest: true, version: "1.0.1" });
       expect(await flusher.flush({ timeoutMs: 2_000 })).toBe(true);
       flusher.dispose();
-      const delivered = server.requests.flatMap((r) => ((r.body as { batch?: Array<{ event: string }> }).batch ?? []));
+      const delivered = server.requests.flatMap((r) => (r.body.batch ?? []));
       expect(delivered.some((e) => e.event === "cli_crash")).toBe(true);
     } finally {
       await server.close();

@@ -439,7 +439,7 @@ describe("Managed settings layer and named permission profiles", () => {
       toolName: "file_read",
       arguments: { path: "README.md" },
       risk: "low"
-    } as ToolApprovalRequest);
+    } as unknown as ToolApprovalRequest);
     expect(toolRes.approved).toBe(false);
     expect(toolRes.reason).toMatch(/failed closed/i);
   });
