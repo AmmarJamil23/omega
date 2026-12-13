@@ -340,7 +340,7 @@ The `memory` field: one named scope of this workspace.
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/types.ts:145-148`, `packages/agent-harness/src/agents/memory-options.ts:125-153`, `packages/agent-harness/src/agents/memory-options.ts:197-216`, `packages/agent-harness/src/agents/memory.ts:195-208`, `packages/agent-harness/src/agents/memory.ts:356-373`, `packages/agent-harness/src/agents/create.ts:61-99`.
+`packages/agent-harness/src/agents/types.ts:145-148`, `packages/agent-harness/src/agents/memory-options.ts:125-153`, `packages/agent-harness/src/agents/memory-options.ts:197-216`, `packages/agent-harness/src/agents/memory.ts:195-208`, `packages/agent-harness/src/agents/memory.ts:355-372`, `packages/agent-harness/src/agents/create.ts:61-99`.
 
 </details>
 

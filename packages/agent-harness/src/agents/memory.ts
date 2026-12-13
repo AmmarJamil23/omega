@@ -277,9 +277,8 @@ export class MemoryScopeStore {
         if (records.filter((record) => record.scope === "workspace").length >= maxRecords) throw new MemoryWriteRefused(`Memory scope ${scope} is full (memory.maxRecords ${maxRecords}); nothing was written`);
         const omegaAgents: JsonObject = auto ? { auto: true, ...(this.memory.auto === true ? { ...provenance, sessionId } : {}) } : { sessionId };
         // Automatic-memory write hook: screen the marker with the note; retire only after durable read-back.
-        const provenanceOrigin = auto ? "agent-inferred" : "user-stated";
         const note = screenNote({ scope: "workspace", workspaceId: this.tenant, kind: "semantic", content, tags: [...tags], importance: auto ? 0.5 : 0.7,
-          metadata: { omegaAgents, provenanceOrigin, ...(auto && this.memory.auto === true ? { origin: "assistant-remember-tool" } : {}) } }, scope, this.memory.redactPii);
+          metadata: { omegaAgents, ...(auto && this.memory.auto === true ? { origin: "assistant-remember-tool" } : {}) } }, scope, this.memory.redactPii);
         const guardMetadata = note.metadata ?? {};
         const held = await this.bytes(), needed = projectedWriteBytes(scope, note.content, tags, sessionId, guardMetadata);
         if (held + needed > maxBytes) {
