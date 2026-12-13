@@ -81,7 +81,7 @@ const STRUCTURED_SPREADSHEET_TOOL = "extract_spreadsheet";
  * successful orchestration-script result with a done zero-lane envelope also counts as observed
  * computation, with no certification.
  */
-const LOCAL_COMPUTE_RE = /\b(?:python(?:\d(?:\.\d+)?)?|node|deno|bun|ruby|perl|php|lua|Rscript|sqlite3|jq|[gnm]?awk|bc|dc)\b/iu;
+const LOCAL_COMPUTE_RE = /(?:\b(?:python(?:\d(?:\.\d+)?)?|node|deno|bun|ruby|perl|php|lua|Rscript|sqlite3|jq|[gnm]?awk|bc|dc|expr)\b|\$\(\([^)]+\)\))/iu;
 /**
  * Common two-label public suffixes: for these the registrable key keeps THREE labels
  * (`bbc.co.uk`), so distinct sites under them are not collapsed into the suffix itself.

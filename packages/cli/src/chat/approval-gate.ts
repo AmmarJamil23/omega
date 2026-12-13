@@ -33,7 +33,7 @@ import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-
 import { reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
 import { assessWebFetchEgress, isWebFetchToolName, webFetchEgressApprovalRequirement } from "./web-fetch-egress-gate.js";
 import { matchApprovalRule, type ApprovalRule } from "./approval-rules.js";
-import { editApprovalPreview, writeApprovalPreview } from "./approval-edit-preview.js";
+import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, writeApprovalPreview } from "./approval-edit-preview.js";
 import { isTaskTreeOrchestrationRequest, taskTreeOrchestrationSummary } from "./approval-orchestration.js";
 import { buildOrchestrationScriptCard, escapeOrchestrationAgentId, orchestrationScriptApprovalFactor, renderOrchestrationScriptCard } from "./orchestration-script-card.js";
 import { loadOrchestrationScriptParser, orchestrationNetworkScanError, scanOrchestrationScript } from "./orchestration-script-scan.js";
@@ -135,7 +135,7 @@ async function approveFileWrite(
         factor: "file_edit",
         kind: "file_edit",
         tool: String(request.toolName),
-        detail: writeApprovalPreview(pathArg, isNew ? undefined : current, proposed),
+        detail: writeApprovalPreview(pathArg, isNew ? undefined : current, proposed, Number.POSITIVE_INFINITY),
         grants: ["session"],
         // The TUI opens an edit card on "once" only when this is true (approval-default-tier.ts).
         ...editWorkspaceScope(sandbox, pathArg)
@@ -219,7 +219,7 @@ async function approveFileEdit(
     factor: "file_edit",
     kind: "file_edit",
     tool: String(request.toolName),
-    detail: editApprovalPreview(pathArg, current, request.arguments),
+    detail: editApprovalPreview(pathArg, current, request.arguments, io.confirm !== undefined ? Number.POSITIVE_INFINITY : APPROVAL_PREVIEW_MAX_LINES),
     grants: isTty && io.confirm !== undefined ? ["session"] : [],
     ...editWorkspaceScope(sandbox, pathArg)
   });
@@ -605,7 +605,7 @@ function makeChatApproveToolBase(
   // lifetime (one chat session). Lanes' own edits and commands are unaffected.
   const foregroundOrchestration = { approved: false };
   // Per-session allowlist of public hosts the operator approved for clean `web_fetch` / `web_fetch_many` calls.
-  const sessionAllowedFetchHosts = new Set<string>();
+  const sessionAllowedFetchHosts = new Set<string>(), sessionApprovedNonShellCommands = new Set<string>();
   return async function approveTool(request: ToolApprovalRequest, context?: OrchestrationApprovalContext): Promise<ToolApprovalDecision> {
     const lane = currentLaneApprovalScope();
     const surfaceIo = lane?.io ?? foregroundIo;
@@ -787,8 +787,8 @@ function makeChatApproveToolBase(
       });
     }
     return builtIn === ""
-      ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals)
-      : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionAllowedFetchHosts : undefined, onEgressHostRecorded);
+      ? approveToolNotOmegas(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined)
+      : approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals, lane === undefined ? sessionAllowedFetchHosts : undefined, onEgressHostRecorded, lane === undefined ? sessionApprovedNonShellCommands : undefined, lane === undefined ? durableApprovalRules : undefined);
   };
 }
 
@@ -994,7 +994,7 @@ async function approveTerminalCommand(
   // Do not fold, trim or clip stdin before that completeness check.
   const detail = [
     ...(cwd !== undefined ? [`cwd: ${cwd}`] : []),
-    ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []),
+    ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
     ...(stdin !== undefined ? [`stdin:\n${stdin}`] : [])
   ].join("\n");
   const grantArgv = honorRememberedApprovals ? sandboxSpawnForRequest(request) : undefined;
@@ -1138,7 +1138,7 @@ async function approveNonShellTool(
   sandbox: LocalSandbox,
   trustAllowsAutoApprovals?: () => boolean,
   sessionAllowedFetchHosts?: Set<string>,
-  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void
+  onEgressHostRecorded?: (host: string, kind: "session_grant" | "one_time_grant" | "contacted" | "granted") => void, sessionApprovedNonShellCommands?: Set<string>, durableApprovalRules?: () => readonly ApprovalRule[]
 ): Promise<ToolApprovalDecision> {
   const reducedNetwork = reducedDirectoryNetworkCall(request, trustAllowsAutoApprovals);
   const toolName = String(request.toolName);
@@ -1164,9 +1164,9 @@ async function approveNonShellTool(
   const effectiveFactor = webFetchEgress?.requiresApproval === true && webFetchEgress.factor !== undefined
     ? webFetchEgress.factor
     : assessment.factor;
-  if (effectiveLevel === "low" || effectiveLevel === "moderate") {
-    return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` };
-  }
+  if (effectiveLevel === "low" || effectiveLevel === "moderate") { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; }
+  const rememberedNonShell = matchRememberedNonShellApproval(assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
+  if (rememberedNonShell !== undefined) return rememberedNonShell;
   const allowSessionHostGrant = webFetchEgress !== undefined
     && webFetchEgress.requiresApproval
     && !webFetchEgress.highEntropy
@@ -1174,7 +1174,7 @@ async function approveNonShellTool(
     && sessionAllowedFetchHosts !== undefined
     && trustAllowsAutoApprovals?.() === true;
   let grantedSessionScope = false;
-  const ruleFields = webFetchEgress?.highEntropy === true
+  const baseRuleFields = webFetchEgress?.highEntropy === true
     ? { grants: [] as const }
     : allowSessionHostGrant
       ? {
@@ -1189,9 +1189,9 @@ async function approveNonShellTool(
           }
         })
       }
-      : nonShellApprovalRuleFields(request);
+      : nonShellApprovalRuleFields(request); const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, assessment.preview, sessionApprovedNonShellCommands); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
   const confirmRequest: ChatConfirmRequest = {
-    command: assessment.preview,
+    command: assessment.preview, ...(fullArgsDetail !== undefined ? { detail: fullArgsDetail } : {}),
     ...(hasHiddenApprovalText([request.toolName, request.arguments, ownField(request, "annotations")?.title]) ? { hasHiddenControlCharacters: true } : {}),
     risk: effectiveLevel,
     ...(effectiveFactor !== undefined ? { factor: effectiveFactor } : {}),
@@ -1610,8 +1610,18 @@ function extractShellPathCandidates(commandLine: string): string[] {
 
   let commandPosition = true;
   let afterRedirect = false;
+  let currentCommand = "";
+  let currentArgs: string[] = [];
+  const flushCommandArgs = () => {
+    if (currentCommand.length > 0 && currentArgs.length > 0) {
+      candidates.push(...filterCommandArgPathCandidates(currentCommand, currentArgs));
+    }
+    currentCommand = "";
+    currentArgs = [];
+  };
   for (const raw of rawTokens) {
     if (raw === ";" || raw === "|" || raw === "||" || raw === "&&" || raw === "&") {
+      flushCommandArgs();
       commandPosition = true;
       afterRedirect = false;
       continue;
@@ -1637,12 +1647,113 @@ function extractShellPathCandidates(commandLine: string): string[] {
         if (val.length > 0) candidates.push(val);
         continue;
       }
+      currentCommand = raw;
       commandPosition = false;
       continue;
     }
-    candidates.push(raw);
+    currentArgs.push(raw);
   }
+  flushCommandArgs();
   return candidates;
+}
+
+const PROGRAM_FIRST_ARG_COMMANDS: ReadonlySet<string> = new Set([
+  "sed", "gsed", "awk", "gawk", "mawk", "nawk", "grep", "egrep", "fgrep", "rg", "ag"
+]);
+
+const PATTERN_VALUE_FLAGS: Readonly<Record<string, ReadonlySet<string>>> = {
+  sed: new Set(["-e", "--expression"]),
+  gsed: new Set(["-e", "--expression"]),
+  awk: new Set(["-v", "-F"]),
+  gawk: new Set(["-v", "-F"]),
+  mawk: new Set(["-v", "-F"]),
+  nawk: new Set(["-v", "-F"]),
+  grep: new Set(["-e", "--regexp", "-m", "--max-count", "-A", "-B", "-C"]),
+  egrep: new Set(["-e", "--regexp", "-m", "--max-count", "-A", "-B", "-C"]),
+  fgrep: new Set(["-e", "--regexp", "-m", "--max-count", "-A", "-B", "-C"]),
+  rg: new Set(["-e", "--regexp", "-g", "--glob", "-t", "--type", "-T", "--type-not", "-m", "--max-count", "-A", "-B", "-C"]),
+  ag: new Set(["-G", "-m", "-A", "-B", "-C"])
+};
+
+const SCRIPT_FILE_FLAGS: ReadonlySet<string> = new Set(["-f", "--file"]);
+
+function filterCommandArgPathCandidates(commandName: string, args: readonly string[]): string[] {
+  const base = path.basename(commandName).toLowerCase();
+  if (!PROGRAM_FIRST_ARG_COMMANDS.has(base)) {
+    return [...args];
+  }
+  const valueFlags = PATTERN_VALUE_FLAGS[base];
+  const out: string[] = [];
+  let sawExplicitPatternOrScriptFile = false;
+  let sawPositionalPattern = false;
+  let afterDoubleDash = false;
+  let skipNextValue = false;
+  let nextIsScriptFile = false;
+
+  for (const arg of args) {
+    if (skipNextValue) {
+      skipNextValue = false;
+      continue;
+    }
+    if (nextIsScriptFile) {
+      nextIsScriptFile = false;
+      sawExplicitPatternOrScriptFile = true;
+      out.push(arg);
+      continue;
+    }
+    if (!afterDoubleDash && arg === "--") {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && arg.startsWith("-") && arg.length > 1) {
+      const eq = arg.indexOf("=");
+      const flag = eq > 0 ? arg.slice(0, eq) : arg;
+      if (SCRIPT_FILE_FLAGS.has(flag)) {
+        sawExplicitPatternOrScriptFile = true;
+        if (eq > 0) {
+          out.push(arg);
+        } else {
+          nextIsScriptFile = true;
+        }
+        continue;
+      }
+      if (valueFlags?.has(flag) === true) {
+        if (flag === "-e" || flag === "--expression" || flag === "--regexp") {
+          sawExplicitPatternOrScriptFile = true;
+        }
+        if (eq < 0) {
+          skipNextValue = true;
+        }
+        continue;
+      }
+      // Combined short flags like `-ne` or `-i`
+      if (flag.startsWith("-") && !flag.startsWith("--") && flag.endsWith("e") && (base === "sed" || base === "gsed" || base === "grep" || base === "egrep" || base === "fgrep" || base === "rg")) {
+        sawExplicitPatternOrScriptFile = true;
+        skipNextValue = true;
+        continue;
+      }
+      continue;
+    }
+    if (!sawExplicitPatternOrScriptFile && !sawPositionalPattern) {
+      sawPositionalPattern = true;
+      continue;
+    }
+    out.push(arg);
+  }
+  return out;
+}
+
+function looksLikeNonPathSlashExpression(token: string): boolean {
+  if (!token.startsWith("/")) return false;
+  // Regex/sed/awk expressions commonly contain `,/` address ranges, whitespace, braces, or parens.
+  if (/,\/|\/[a-z]*$|[(){}\s]/u.test(token)) {
+    const resolved = path.resolve(token);
+    if (tryRealpath(resolved) !== undefined) return false;
+    const parent = path.dirname(resolved);
+    if (parent !== "/" && parent !== resolved && tryRealpath(parent) !== undefined) return false;
+    return true;
+  }
+  return false;
 }
 
 function normalizeCandidatePathValues(raw: string): string[] {
@@ -1695,8 +1806,11 @@ function checkTokenOutsideWorkspace(
     if (real !== undefined && !isInsideDirectory(canonicalRoot, real)) return `${token} -> ${real}`;
     return undefined;
   }
-  // 3. Absolute paths outside the workspace root (ignoring safe /dev/* virtual devices).
+  // 3. Absolute paths outside the workspace root (ignoring safe /dev/* virtual devices and non-path regex expressions).
   if (path.isAbsolute(token)) {
+    if (looksLikeNonPathSlashExpression(token)) {
+      return undefined;
+    }
     if (canonicalRoot === undefined) {
       // Without a known root (e.g. unit test doubles), flag obvious system/home paths while leaving bare strings alone.
       return /^\/(?:etc|home|Users|root|var|tmp|private|proc|sys|opt|srv|mnt|Volumes)(?:\/|$)/.test(token)
@@ -1763,11 +1877,11 @@ export function outsideWorkspacePathForCommand(
   const builtIn = builtInToolCallName(request);
   const rawCandidates: string[] = [];
   if (builtIn === "terminal_exec" && !terminalExecArgumentsNeedShell(request.arguments)) {
+    const rawCmd = stringField(request.arguments, "command") ?? "";
     const rawArgs = request.arguments["args"];
     if (Array.isArray(rawArgs)) {
-      for (const arg of rawArgs) {
-        if (typeof arg === "string") rawCandidates.push(arg);
-      }
+      const stringArgs = rawArgs.filter((arg): arg is string => typeof arg === "string");
+      rawCandidates.push(...filterCommandArgPathCandidates(rawCmd, stringArgs));
     }
   } else {
     rawCandidates.push(...extractShellPathCandidates(stripQuotedDataHeredocBodies(commandLineFromArgs(request.arguments))));
@@ -1789,6 +1903,100 @@ export function outsideWorkspacePathForCommand(
 // and punctuation) but a real nested command runs. This is the one capability `shell` has that
 // `terminal_exec` structurally cannot, so widening `terminal_exec`'s classifier onto `shell` (B4, this
 // file's dispatcher) escalates this ADDITIONALLY, on the shell-like path only.
+export interface ShellHeredocFileSummary {
+  readonly path: string;
+  readonly lines: number;
+  readonly bytes: number;
+}
+
+export interface ShellHeredocOutline {
+  readonly files: readonly ShellHeredocFileSummary[];
+  readonly extraCommands: readonly string[];
+}
+
+/**
+ * Inspects a multi-line shell command for heredoc file writes (`cat << 'EOF' > path`,
+ * `cat > path << EOF`, `tee path << 'EOF'`, etc.) and any trailing/extra executable commands
+ * outside those heredoc blocks. Returns structured file/command counts so the approval card
+ * surfaces every written file and flags any code execution up front.
+ */
+export function inspectShellHeredocs(command: string): ShellHeredocOutline | undefined {
+  if (!command.includes("<<") || !command.includes("\n")) return undefined;
+  const lines = command.split(/\r?\n/u);
+  const files: ShellHeredocFileSummary[] = [];
+  const extraCommands: string[] = [];
+  let i = 0;
+  while (i < lines.length) {
+    const rawLine = lines[i]!;
+    const trimmed = rawLine.trim();
+    if (trimmed.length === 0 || trimmed.startsWith("#")) {
+      i += 1;
+      continue;
+    }
+    const heredocMatch = /<<-?\s*(?:'([^']+)'|"([^"]+)"|\\([^\s]+)|([A-Za-z0-9_.-]+))/u.exec(rawLine);
+    if (heredocMatch !== null) {
+      const stripTabs = /<<-/u.test(rawLine);
+      const delimiter = heredocMatch[1] ?? heredocMatch[2] ?? heredocMatch[3] ?? heredocMatch[4] ?? "";
+      // Extract target path from `> path`, `>> path`, or `tee [-a] path`
+      const beforeOrAfter = rawLine.replace(heredocMatch[0], " ");
+      const redirMatch = /(?:>>?)\s*(?:'([^']+)'|"([^"]+)"|([^\s;&|]+))/u.exec(beforeOrAfter);
+      const teeMatch = /\btee\b(?:\s+-[a-zA-Z]+)*\s+(?:'([^']+)'|"([^"]+)"|([^\s;&|]+))/u.exec(beforeOrAfter);
+      const targetPath = redirMatch?.[1] ?? redirMatch?.[2] ?? redirMatch?.[3]
+        ?? teeMatch?.[1] ?? teeMatch?.[2] ?? teeMatch?.[3];
+      // Check if there is a chained command on the same line after && / ; / ||
+      const trailingChain = /(?:&&|\|\||;)\s*(.+)$/u.exec(beforeOrAfter);
+      if (trailingChain !== null && trailingChain[1] !== undefined && trailingChain[1].trim().length > 0) {
+        extraCommands.push(trailingChain[1].trim());
+      }
+      const bodyLines: string[] = [];
+      let j = i + 1;
+      while (j < lines.length) {
+        const candidate = stripTabs ? lines[j]!.replace(/^\t+/u, "") : lines[j]!;
+        if (candidate === delimiter) {
+          j += 1;
+          break;
+        }
+        bodyLines.push(lines[j]!);
+        j += 1;
+      }
+      if (targetPath !== undefined && targetPath.length > 0) {
+        const bodyText = bodyLines.join("\n");
+        files.push({
+          path: targetPath,
+          lines: bodyLines.length,
+          bytes: Buffer.byteLength(bodyText, "utf8")
+        });
+      } else {
+        extraCommands.push(trimmed);
+      }
+      i = j;
+      continue;
+    }
+    // Non-heredoc command line: ignore pure chmod/mkdir setup only if we still want to flag execution;
+    // keep any command that runs code or mutates state so reviewers see trailing execution steps.
+    extraCommands.push(trimmed);
+    i += 1;
+  }
+  if (files.length === 0) return undefined;
+  return { files, extraCommands };
+}
+
+/**
+ * Concise multi-file heredoc outline for the approval card detail section.
+ */
+export function summarizeShellHeredocs(command: string): string | undefined {
+  const outline = inspectShellHeredocs(command);
+  if (outline === undefined) return undefined;
+  const header = `heredoc writes ${outline.files.length} file${outline.files.length === 1 ? "" : "s"}:`;
+  const fileLines = outline.files.map(
+    (entry) => `  - ${entry.path} (${entry.lines} line${entry.lines === 1 ? "" : "s"}, ${entry.bytes.toLocaleString("en-US")} B)`
+  );
+  const runFlag = outline.extraCommands.length > 0
+    ? [`! also runs commands: ${outline.extraCommands.slice(0, 3).join(" ; ")}${outline.extraCommands.length > 3 ? ` (+${outline.extraCommands.length - 3} more)` : ""}`]
+    : [];
+  return [header, ...fileLines, ...runFlag].join("\n");
+}
+
 const COMMAND_SUBSTITUTION_PATTERN = /\$\(|`[^`]*`/;
 
 /** True when a command hides a payload inside bash command substitution — gate it (shell-like tools only;
@@ -2090,12 +2298,94 @@ export const APPROVAL_GATE_BUILT_IN_TOOL_NAMES: ReadonlySet<string> = new Set([
  * only when its source counts them (`approval-tool-source.ts`), so an MCP, forged, team-written, composite or
  * no-provenance tool is asked about as a high-risk call, whatever it declares: never more than Omega's own tool gets.
  */
-async function approveToolNotOmegas(request: ToolApprovalRequest, io: ChatCommandIo, isTty: boolean, sandbox: LocalSandbox, trustAllowsAutoApprovals?: () => boolean): Promise<ToolApprovalDecision> {
+async function approveToolNotOmegas(
+  request: ToolApprovalRequest,
+  io: ChatCommandIo,
+  isTty: boolean,
+  sandbox: LocalSandbox,
+  trustAllowsAutoApprovals?: () => boolean,
+  sessionApprovedNonShellCommands?: Set<string>,
+  durableApprovalRules?: () => readonly ApprovalRule[]
+): Promise<ToolApprovalDecision> {
   const refusal = (await inspectBeforeApproval(sandbox, request))?.refusal;
   if (refusal !== undefined) {
     return { approved: false, reason: notOmegasCommandRefusal(request, refusal), reviewerId: CHAT_CONFIRM_REVIEWER, metadata: { posture: "sandbox-policy" } };
   }
-  return approveNonShellTool(request, io, isTty, sandbox, trustAllowsAutoApprovals);
+  return approveNonShellTool(
+    request, io, isTty, sandbox, trustAllowsAutoApprovals,
+    undefined, undefined, sessionApprovedNonShellCommands, durableApprovalRules
+  );
+}
+
+function matchRememberedNonShellApproval(
+  preview: string,
+  effectiveLevel: OmegaCommandRiskLevel,
+  effectiveFactor: string | undefined,
+  highEntropy: boolean,
+  sessionApprovedNonShellCommands?: Set<string>,
+  durableApprovalRules?: () => readonly ApprovalRule[]
+): ToolApprovalDecision | undefined {
+  const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
+  if (isDestructive || highEntropy) return undefined;
+  if (sessionApprovedNonShellCommands?.has(preview) === true) {
+    return {
+      approved: true,
+      reason: `Session approval matched '${preview}' (risk ${effectiveLevel}${effectiveFactor !== undefined ? `, ${effectiveFactor}` : ""}).`,
+      reviewerId: CHAT_CONFIRM_REVIEWER
+    };
+  }
+  if (durableApprovalRules !== undefined) {
+    const rule = matchApprovalRule(durableApprovalRules(), preview);
+    if (rule !== undefined) {
+      return {
+        approved: true,
+        reason: `Saved approval rule #${rule.id} matched '${rule.pattern}' (risk ${effectiveLevel}${effectiveFactor !== undefined ? `, ${effectiveFactor}` : ""}).`,
+        reviewerId: CHAT_CONFIRM_REVIEWER
+      };
+    }
+  }
+  return undefined;
+}
+
+function withRememberedNonShellScope<T extends Record<string, unknown>>(
+  baseRuleFields: T,
+  allowSessionHostGrant: boolean,
+  highEntropy: boolean,
+  effectiveLevel: OmegaCommandRiskLevel,
+  effectiveFactor: string | undefined,
+  preview: string,
+  sessionApprovedNonShellCommands?: Set<string>
+): T | (T & { readonly onApprovalScope: NonNullable<ChatConfirmRequest["onApprovalScope"]> }) {
+  const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
+  const ownGrants = ownField(baseRuleFields, "grants");
+  const grantsEmpty = Array.isArray(ownGrants) && ownGrants.length === 0;
+  if (allowSessionHostGrant || highEntropy || isDestructive || sessionApprovedNonShellCommands === undefined || grantsEmpty) {
+    return baseRuleFields;
+  }
+  return {
+    ...baseRuleFields,
+    onApprovalScope: laneLocalApprovalGrant((scope) => {
+      if (scope === "session" || scope === "always") {
+        sessionApprovedNonShellCommands.add(preview);
+      }
+    })
+  };
+}
+
+function nonShellFullArgsDetail(request: ToolApprovalRequest, preview: string): string | undefined {
+  const rawArgs = ownField(request, "arguments");
+  if (rawArgs === null || typeof rawArgs !== "object" || Object.keys(rawArgs as Record<string, unknown>).length === 0) {
+    return undefined;
+  }
+  try {
+    const serialized = JSON.stringify(rawArgs, null, 2);
+    if (serialized.length > 0 && (preview.includes("…") || preview.includes("...") || serialized.length > preview.length)) {
+      return serialized;
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 /** The refusal of a command line, carried by a tool that is not Omega's own, that Omega's sandbox refuses from its own tools. */

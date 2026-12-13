@@ -2402,8 +2402,15 @@ const DETERMINISTIC_SYNTHESIS_TASK_PATTERNS: readonly RegExp[] = [
  * words such as `counting`, `table`, `spreadsheet`, and `number`: benchmark/user guidance often
  * mentions those hypothetically even when the concrete request does not require computation.
  */
+const EXPLICIT_NO_TOOLS_RE = /\b(?:no\s+tools|without\s+(?:using\s+)?(?:any\s+)?tools|do\s+not\s+use\s+(?:any\s+)?tools|don't\s+use\s+(?:any\s+)?tools)\b/iu;
+const TRIVIAL_INLINE_BINARY_ARITHMETIC_RE = /^(?:please\s+)?(?:compute|calculate|find|what(?:'s|\s+is)|give|return)\s+(?:the\s+)?(?:sum|product|difference|quotient)\s+of\s+-?\d+(?:\.\d+)?\s+and\s+-?\d+(?:\.\d+)?(?:\s*[.,;!]|\s+(?:return|give|reply|respond|answer)\b[^.\n]*)*\.?\s*$/iu;
+
 export function deterministicSynthesisCapacityRequired(taskText: string): boolean {
-  return DETERMINISTIC_SYNTHESIS_TASK_PATTERNS.some((pattern) => pattern.test(String(taskText ?? "")));
+  const text = String(taskText ?? "").trim();
+  if (text.length === 0) return false;
+  if (EXPLICIT_NO_TOOLS_RE.test(text)) return false;
+  if (TRIVIAL_INLINE_BINARY_ARITHMETIC_RE.test(text)) return false;
+  return DETERMINISTIC_SYNTHESIS_TASK_PATTERNS.some((pattern) => pattern.test(text));
 }
 
 /**
@@ -8648,6 +8655,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const replyBeforeTurn = lastAssistantMessage;
       let turnError: unknown;
       let out: RunOutput | void = undefined;
+      let turnUsageRecorded = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
       // W2-17 — how many society agents this turn ran (0 = plain single-agent turn); the settle-site
@@ -11279,18 +11287,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               taskTreeReceiptOrigin,
             );
           }
+          const recordTurnUsageOnce = (runOutput: RunOutput | undefined): void => {
+            if (turnUsageRecorded || !runOutput || !runOutput.usage) return;
+            turnUsageRecorded = true;
+            sessionInputTokens += runOutput.usage.inputTokens ?? 0;
+            sessionOutputTokens += runOutput.usage.outputTokens ?? 0;
+            contextLedger.reconcile(
+              (runOutput.usage.inputTokens ?? 0) + (runOutput.usage.outputTokens ?? 0),
+              runOutput.toolResults.length + 1
+            );
+            h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
+            refreshSessionCostFn(runOutput.usage);
+          };
           // B4: emit REAL cumulative token usage (the run output's aggregated usage). No fabrication —
           // if the provider reports no usage, the totals simply don't move.
-          if (out && out.usage) {
-            sessionInputTokens += out.usage.inputTokens ?? 0;
-            sessionOutputTokens += out.usage.outputTokens ?? 0;
-            // W1-01: anchor the context ledger to REAL usage. Only a single-call turn qualifies —
-            // its prompt+completion total IS the assembled context; a multi-tool run reports
-            // SUMMED prompt tokens across calls, which is not a context size (the ledger skips it).
-            contextLedger.reconcile((out.usage.inputTokens ?? 0) + (out.usage.outputTokens ?? 0), out.toolResults.length + 1);
-            h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
-            refreshSessionCostFn(out.usage); // D1 — /cost · /status · /recap · /health · /handoff now reflect real spend
-          }
+          recordTurnUsageOnce(out || undefined);
           // GATE-CMP-008 — feed the settled turn to the spend sentinel so a launch budget engages on
           // THIS surface, and TELL the user the turn their cap was crossed. Posted every turn the
           // session is over budget (line mode renders the same card per turn) — a cap that announces
@@ -11323,7 +11334,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   toolResults: settledRun.toolResults
                 }).catch(() => undefined)
               : undefined;
-            if (verifyReceipt !== undefined && verifyReceipt.verdict !== "skipped" && !signal.aborted && ownsTurn()) {
+            const emittedVerificationCaveat = formatVerificationCaveat(settledRun) !== undefined;
+            if (
+              verifyReceipt !== undefined
+              && verifyReceipt.verdict !== "skipped"
+              && !(emittedVerificationCaveat && verifyReceipt.verdict === "pass")
+              && !signal.aborted
+              && ownsTurn()
+            ) {
               h.onMessage({
                 id: `verify-tree-${turn}-${createIdentifierSuffix()}`,
                 role: "system",
@@ -11387,17 +11405,39 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         } catch (err) {
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
           emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(err));
+          if (!turnUsageRecorded && out && out.usage) {
+            turnUsageRecorded = true;
+            sessionInputTokens += out.usage.inputTokens ?? 0;
+            sessionOutputTokens += out.usage.outputTokens ?? 0;
+            h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
+            refreshSessionCostFn(out.usage);
+          }
           if (liveTrajectDb !== undefined && !signal.aborted) {
+            const failedModel = model || activeProviderId;
+            const failedCost = out?.usage !== undefined
+              ? priceChatTurn({
+                  providerId: activeProviderId,
+                  usage: out.usage,
+                  model: failedModel,
+                  route: liveProvider?.route
+                })
+              : undefined;
             void liveTrajectDb.recordTurn({
               workspace: options.workspaceRoot,
               goal: routeText,
-              model: model || activeProviderId,
+              model: failedModel,
               toolsUsed: [...new Set(turnToolTraceResults.map((r) => r.name))],
               filesChanged: [],
               verifyVerdict: "skipped",
               status: "failed",
               lessons: [safeTuiLifecycleErrorDetail(err).slice(0, 200)],
-              costPriced: false,
+              ...(out?.usage !== undefined ? {
+                tokens: {
+                  input: out.usage.inputTokens ?? 0,
+                  output: out.usage.outputTokens ?? 0
+                }
+              } : {}),
+              ...(failedCost?.usd !== undefined ? { costUsd: failedCost.usd, costPriced: true } : { costPriced: false }),
               durationMs: Math.max(0, Date.now() - turnStartedAtMs),
               sessionId: currentSessionId()
             }).catch(() => undefined);

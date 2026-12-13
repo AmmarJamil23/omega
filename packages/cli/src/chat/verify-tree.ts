@@ -345,6 +345,52 @@ function isDependencyManifest(filePath: string): boolean {
   return DEPENDENCY_MANIFEST_BASENAMES.has(path.basename(filePath).toLowerCase());
 }
 
+const SHELL_WRITING_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "shell", "terminal_exec", "bash", "run_command", "exec"
+]);
+
+/** Extract workspace-relative target paths written by shell heredocs, redirects, tee, or touch. */
+export function extractShellWrittenPaths(command: string): string[] {
+  if (command.trim().length === 0) return [];
+  const out = new Set<string>();
+  const addCandidate = (raw: string | undefined): void => {
+    if (raw === undefined) return;
+    const cleaned = raw.trim().replace(/^['"]|['"]$/gu, "");
+    if (cleaned.length === 0 || cleaned.startsWith("-") || cleaned.startsWith("/dev/") || cleaned.startsWith("&")) return;
+    out.add(cleaned);
+  };
+  const lines = command.split(/\r?\n/u);
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    const heredocMatch = /<<-?\s*(?:'([^']+)'|"([^"]+)"|\\([^\s]+)|([A-Za-z0-9_.-]+))/u.exec(line);
+    const scanLine = heredocMatch !== null ? line.replace(heredocMatch[0], " ") : line;
+    for (const match of scanLine.matchAll(/(?:^|[\s;|&])(?:\d?>>?)\s*(?:'([^']+)'|"([^"]+)"|([^\s;&|]+))/gu)) {
+      addCandidate(match[1] ?? match[2] ?? match[3]);
+    }
+    for (const match of scanLine.matchAll(/\btee\b(?:\s+-[a-zA-Z]+)*\s+(?:'([^']+)'|"([^"]+)"|([^\s;&|]+))/gu)) {
+      addCandidate(match[1] ?? match[2] ?? match[3]);
+    }
+    for (const match of scanLine.matchAll(/\btouch\b(?:\s+-[a-zA-Z]+)*\s+(?:'([^']+)'|"([^"]+)"|([^\s;&|]+))/gu)) {
+      addCandidate(match[1] ?? match[2] ?? match[3]);
+    }
+    if (heredocMatch !== null) {
+      const stripTabs = /<<-/u.test(line);
+      const delimiter = heredocMatch[1] ?? heredocMatch[2] ?? heredocMatch[3] ?? heredocMatch[4] ?? "";
+      let j = i + 1;
+      while (j < lines.length) {
+        const candidate = stripTabs ? lines[j]!.replace(/^\t+/u, "") : lines[j]!;
+        j += 1;
+        if (candidate === delimiter) break;
+      }
+      i = j;
+      continue;
+    }
+    i += 1;
+  }
+  return [...out];
+}
+
 /** Extract workspace-relative file paths mutated by tool results. */
 export function extractChangedFilesFromToolResults(
   toolResults: readonly ToolResult[] | undefined,
@@ -379,6 +425,38 @@ export function extractChangedFilesFromToolResults(
       const diff = ownField(record, "diff");
       if (diff !== null && typeof diff === "object" && !Array.isArray(diff)) {
         addPath(ownField(diff as Record<string, unknown>, "path"));
+      }
+      for (const arrayKey of ["filesChanged", "changedFiles", "modifiedFiles", "createdFiles"] as const) {
+        const list = ownField(record, arrayKey);
+        if (Array.isArray(list)) {
+          for (const item of list) addPath(item);
+        }
+      }
+      if (SHELL_WRITING_TOOL_NAMES.has(result.name)) {
+        const cmd = ownField(record, "command");
+        if (typeof cmd === "string" && cmd.length > 0) {
+          for (const written of extractShellWrittenPaths(cmd)) {
+            addPath(written);
+          }
+        }
+      }
+    }
+    const meta = (result as { readonly metadata?: unknown }).metadata;
+    if (meta !== null && typeof meta === "object" && !Array.isArray(meta)) {
+      const metaRec = meta as Record<string, unknown>;
+      if (SHELL_WRITING_TOOL_NAMES.has(result.name)) {
+        const cmd = ownField(metaRec, "command");
+        if (typeof cmd === "string" && cmd.length > 0) {
+          for (const written of extractShellWrittenPaths(cmd)) {
+            addPath(written);
+          }
+        }
+      }
+      for (const arrayKey of ["filesChanged", "changedFiles"] as const) {
+        const list = ownField(metaRec, arrayKey);
+        if (Array.isArray(list)) {
+          for (const item of list) addPath(item);
+        }
       }
     }
   }
