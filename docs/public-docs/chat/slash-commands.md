@@ -126,7 +126,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/init` |  | scan the project + seed project memory of its structure | instant |
 | `/status` |  | session glance — id (for resume), model, turns, cost | instant |
 | `/activity` | `/loading`, `/working` | show loading states, active-turn queue behavior, and interrupt commands | instant |
-| `/queue` | `/queued`, `/turn-queue` | show active-turn queued commands and next-turn input | instant |
+| `/queue` | `/queued`, `/turn-queue` | show active-turn queued commands and next-turn input (/stop or Esc returns queued items to the composer draft) | instant |
 | `/actions` | `/shortcuts`, `/after-turn` | show after-turn copy, review, verify, and handoff shortcuts | instant |
 | `/usage` | `/stats` | token, cost, turn, context, and background-task usage | instant |
 | `/tokens` |  | token/cost usage alias with context and task counts | instant |
@@ -144,7 +144,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/model` | `/backend` | show or switch the model mid-session — `/model <name>` | instant |
 | `/models` |  | show model/provider and how to switch | instant |
 | `/cost` |  | session token + USD total | instant |
-| `/stop` | `/cancel` | stop the session cleanly; transcript and memory stay preserved | instant |
+| `/stop` | `/cancel` | stop the active turn or session cleanly; queued messages are returned to the composer draft and transcript stays preserved | instant |
 | `/exit` | `/quit`, `:q` | end the session (or Ctrl-D / EOF) | instant |
 
 ### Sessions
@@ -155,7 +155,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/history` | `/transcript`, `/search`, `/find` | search or inspect the current transcript — `/history [query]` · `--all <query>` searches every saved session | instant |
 | `/last` | `/last-reply`, `/response`, `/answer` | show the latest assistant response | instant |
 | `/new` | `/reset` | start a fresh chat (memory stays) | instant |
-| `/rewind` | `/checkpoint` | remove recent conversation turns from context — `/rewind [turns]` | instant |
+| `/rewind` | `/checkpoint` | rewind recent conversation turns (default) or file checkpoints — /rewind [turns] [--conversation\|--files\|--both] [--dry-run] | instant |
 | `/retry` | `/again`, `/rerun`, `/regenerate` | rerun the latest user request as a new model turn | asks the AI |
 | `/clear` | `/cls` | clear the view; the conversation continues — `/clear context` starts a fresh one | instant |
 | `/handoff` | `/handover` | package this session for another person or later pickup | instant |
