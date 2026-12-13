@@ -703,12 +703,12 @@ When the run starts, the agent contract compares the list with the kinds the pro
 ```text
 request 1: gpt-4o-mini
 system: Answer questions about orders. Call lookup_order before you answer.
-tool lookup_order: Look up an order by its id. {"type":"object","properties":{"orderId":{"type":"string"}},"required":["orderId"],"additionalProperties":false}
+tool lookup_order: Look up an order by its id. {"additionalProperties":false,"properties":{"orderId":{"type":"string"}},"required":["orderId"],"type":"object"}
 user: Where is order A-1042?
 
 request 2: gpt-4o-mini
 system: Answer questions about orders. Call lookup_order before you answer.
-tool lookup_order: Look up an order by its id. {"type":"object","properties":{"orderId":{"type":"string"}},"required":["orderId"],"additionalProperties":false}
+tool lookup_order: Look up an order by its id. {"additionalProperties":false,"properties":{"orderId":{"type":"string"}},"required":["orderId"],"type":"object"}
 user: Where is order A-1042?
 tool result call_01: {"orderId":"A-1042","status":"shipped","eta":"2 October"}
 ```

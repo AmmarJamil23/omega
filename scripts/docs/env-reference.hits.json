@@ -537,7 +537,7 @@
       ],
       "named": [
         "packages/cli/src/chat/backend-resolution.ts:396",
-        "packages/cli/src/mcp-command.ts:238",
+        "packages/cli/src/mcp-command.ts:239",
         "packages/cli/src/startup-fast-path.ts:42",
         "packages/cli/src/startup-fast-path.ts:402",
         "packages/cli/src/startup-fast-path.ts:418",
@@ -626,7 +626,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:374",
+        "packages/agent-server/src/acp-server.ts:377",
         "packages/cli/src/cli-main.ts:7752",
         "packages/cli/src/code-worker-provider-setup.ts:183",
         "packages/cli/src/model-resolver.ts:101",
@@ -1681,7 +1681,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:377",
+        "packages/agent-server/src/acp-server.ts:380",
         "packages/cli/src/chat/auth-actions.ts:105",
         "packages/cli/src/import/gemini-reader.ts:79",
         "packages/cli/src/memory-embedder-selection.ts:286",
@@ -1721,7 +1721,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:377",
+        "packages/agent-server/src/acp-server.ts:380",
         "packages/cli/src/chat/auth-actions.ts:109",
         "packages/cli/src/import/gemini-reader.ts:79",
         "packages/cli/src/memory-embedder-selection.ts:287",
@@ -1858,7 +1858,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:381"
+        "packages/agent-server/src/acp-server.ts:384"
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:68",
@@ -2312,7 +2312,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:1305",
+        "packages/agent-server/src/acp-server.ts:1308",
         "packages/cli/src/ide-command.ts:239"
       ],
       "named": [],
@@ -2325,7 +2325,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:327"
+        "packages/agent-server/src/acp-server.ts:330"
       ],
       "named": [],
       "literals": []
@@ -2492,7 +2492,7 @@
         "packages/studio"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:383",
+        "packages/agent-server/src/acp-server.ts:386",
         "packages/cli/src/fleet-command.ts:1381",
         "packages/sdk/src/fleet.ts:744",
         "packages/sdk/src/remote/client.ts:123",
@@ -3980,7 +3980,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:383",
+        "packages/agent-server/src/acp-server.ts:386",
         "packages/cli/src/chat/model-surface.ts:312",
         "packages/cli/src/gateway-cli-commands.ts:81"
       ],
@@ -4580,7 +4580,7 @@
         "packages/studio"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:327",
+        "packages/agent-server/src/acp-server.ts:330",
         "packages/cli/src/chat/backend-resolution.ts:258",
         "packages/cli/src/chat/gateway-billed-cost.ts:421",
         "packages/cli/src/cli-main.ts:7721",
@@ -4625,7 +4625,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:331",
+        "packages/agent-server/src/acp-server.ts:334",
         "packages/core/src/clth-fusion.ts:157"
       ],
       "named": [
@@ -4663,7 +4663,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:330",
+        "packages/agent-server/src/acp-server.ts:333",
         "packages/cli/src/cli-main.ts:7720",
         "packages/cli/src/cli-main.ts:7753",
         "packages/cli/src/model-command.ts:979",
@@ -4974,7 +4974,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/agent-harness/src/agents/memory-options.ts:117",
+        "packages/agent-harness/src/agents/memory-options.ts:124",
         "packages/agent-harness/src/bench/host-requirements.ts:77",
         "packages/cli/src/connect/models-dev.ts:177",
         "packages/cli/src/forge-embedder-consent.ts:56",
@@ -7909,8 +7909,8 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:331",
-        "packages/agent-server/src/acp-server.ts:345",
+        "packages/agent-server/src/acp-server.ts:334",
+        "packages/agent-server/src/acp-server.ts:348",
         "packages/cli/src/cli-model-providers.ts:148",
         "packages/cli/src/memory-embedder-selection.ts:338",
         "packages/cli/src/model-resolver.ts:95",
@@ -7946,7 +7946,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:344",
+        "packages/agent-server/src/acp-server.ts:347",
         "packages/cli/src/cli-model-providers.ts:146",
         "packages/cli/src/code-worker-provider-setup.ts:212",
         "packages/cli/src/connect/backend.ts:917",
@@ -7968,7 +7968,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/acp-server.ts:379",
+        "packages/agent-server/src/acp-server.ts:382",
         "packages/cli/src/memory-multimodal.ts:132",
         "packages/core/src/builder.ts:307"
       ],

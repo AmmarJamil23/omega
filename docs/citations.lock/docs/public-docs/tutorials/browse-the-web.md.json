@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/tutorials/browse-the-web.md": {
       "examples/docs/integrations/tools/it2/browser/fixture-site.ts:70-99": [{ "text": "export async function startFixtureSite(): Promise<FixtureSite> {", "sha": "fb2859ca61a4" }],
-      "examples/docs/integrations/tools/it2/browser/governed-agent.test.ts:14-24": [{ "text": "test(\"the allowed page opens, the off-list site is refused, and the answer comes from the page\", async (t) => {", "sha": "bae4ba28c2c6" }],
+      "examples/docs/integrations/tools/it2/browser/governed-agent.test.ts:14-24": [{ "text": "test(\"the allowed page opens, the off-list site is refused, and the answer comes from the page\", async (t) => {", "sha": "a8bbb7dd4a48" }],
       "examples/docs/tutorials/browse-the-web/checkpoints.test.ts:132-205": [{ "text": "test(\"checkpoint 4: a person approves the click that posts the form; a refused click posts nothing\", async (t) => {", "sha": "18a8b6339fd6" }],
       "examples/docs/tutorials/browse-the-web/checkpoints.test.ts:34-52": [{ "text": "test(\"checkpoint 1: the shop opens; the other site is refused before the browser contacts it\", async (t) => {", "sha": "520a9a78466b" }],
       "examples/docs/tutorials/browse-the-web/checkpoints.test.ts:54-87": [{ "text": "test(\"checkpoint 2: the model reads the table, clicks the desk lamp's link, answers from its page\", async (t) => {", "sha": "e96d1d340d36" }],

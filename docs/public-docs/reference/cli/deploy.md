@@ -1006,7 +1006,7 @@ Against the same server, `omega deploy runs list --url` and `omega runs list --s
 - `packages/cli/src/deploy-data.ts:28`, `packages/cli/src/deploy-data.ts:46-47`: `--thread` and the routes read.
 - `packages/cli/src/deploy-data.ts:117-122`: `list` rows are `id`, `status`, `updatedAt`, `entryId` joined by two spaces; `get` prints the answer as one JSON line; the empty message.
 - `packages/cli/src/deploy-data.ts:112-114`: the message for a server without run routes.
-- `packages/studio/src/routes/runs.ts:171-204`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
+- `packages/studio/src/routes/runs.ts:172-205`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
 - `packages/cli/src/deploy-data.ts:133-135`: help text, `runs list`, `runs export`, `runs get`.
 
 </details>
@@ -1019,7 +1019,7 @@ This is not [`omega deploy runs`](#omega-deploy-runs). That command reads the de
 
 `omega deploy run-history --control-plane <url> --token-file <path> --name <name> [--limit <n>] [--cursor <cursor>] [--all] [--json] [--region <name>]`
 
-The usage line is `packages/cli/src/cli-main.ts:9716`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
+The usage line is `packages/cli/src/cli-main.ts:9737`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
 
 ### Flags
 
@@ -1115,7 +1115,7 @@ Prints a deployment's audit trail from the control plane, oldest first: who crea
 
 `omega deploy events --control-plane <url> --token-file <path> (--name <name> | --id <dep-id>) [--limit <n>] [--json] [--region <name>]`
 
-(`packages/cli/src/cli-main.ts:9715`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
+(`packages/cli/src/cli-main.ts:9736`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
 
 ### Flags
 

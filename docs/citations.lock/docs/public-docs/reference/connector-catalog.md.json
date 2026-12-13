@@ -5,10 +5,10 @@
     "docs/public-docs/reference/connector-catalog.md": {
       "packages/cli/src/chat/connectors.ts:189-200": [{ "text": "}", "sha": "815afe4b2e6e" }, { "text": "}", "sha": "815afe4b2e6e" }, { "text": "}", "sha": "815afe4b2e6e" }, { "text": "}", "sha": "815afe4b2e6e" }, { "text": "}", "sha": "815afe4b2e6e" }],
       "packages/cli/src/chat/connectors.ts:252-261": [{ "text": "export function withdrawnConnectorNote(connector: WithdrawnConnector): string {", "sha": "2d4e38308762" }],
-      "packages/cli/src/chat/tui/App.tsx:3924-3927": [{ "text": "// W1-13 — the backend gets the expanded payload; the echo keeps the short token.", "sha": "8ebdbd167c02" }],
+      "packages/cli/src/chat/tui/App.tsx:3950-3953": [{ "text": "workflowReceipt !== undefined &&", "sha": "b69ef418e761" }],
       "packages/cli/src/chat/tui/components/OnboardingWizard.tsx:251-263": [{ "text": "// Connectors-step selection movement + add. Space adds the highlighted connector (stay on the", "sha": "474bf1966e93" }],
-      "packages/cli/src/mcp-command.ts:136-205": [{ "text": "return 0;", "sha": "b0da8a02c87e" }],
-      "packages/cli/src/mcp-command.ts:537-539": [{ "text": "for (let j = 1; j <= candidate.length; j += 1) {", "sha": "aa2c87ee7590" }],
+      "packages/cli/src/mcp-command.ts:140-209": [{ "text": "if (sub === \"add\") {", "sha": "508324cfeb6d" }],
+      "packages/cli/src/mcp-command.ts:570-572": [{ "text": "`  omega mcp remove <name> [--scope …] [--json]\\n` + `  omega mcp serve --spec <file> [--http [--port <n>]] [--backend <vendor>]   (serve an agent to MCP clients; see 'omega mcp serve --help')\\n\\n` +", "sha": "7175ce553cc8" }],
       "packages/cli/src/run-mcp.ts:16-40": [{ "text": "export function runMcpMode(args: readonly string[]): RunMcpMode {", "sha": "6f5ebdbf8baa" }],
       "packages/cli/src/run-mcp.ts:86-135": [{ "text": "export async function connectRunMcpServers(", "sha": "6197c800f9e0" }]
     }

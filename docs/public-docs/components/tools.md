@@ -91,13 +91,13 @@ The model asks for `check_stock` with `{ "sku": "SKU-1" }`. The runtime checks t
 request 1: POST /v1/responses
 instructions: Call check_stock, then answer in one sentence.
 tool check_stock: How many units of a product are in stock.
-  parameters: {"type":"object","properties":{"sku":{"type":"string"}},"required":["sku"],"additionalProperties":false}
+  parameters: {"additionalProperties":false,"properties":{"sku":{"type":"string"}},"required":["sku"],"type":"object"}
 user: Is SKU-1 in stock?
 
 request 2: POST /v1/responses
 instructions: Call check_stock, then answer in one sentence.
 tool check_stock: How many units of a product are in stock.
-  parameters: {"type":"object","properties":{"sku":{"type":"string"}},"required":["sku"],"additionalProperties":false}
+  parameters: {"additionalProperties":false,"properties":{"sku":{"type":"string"}},"required":["sku"],"type":"object"}
 user: Is SKU-1 in stock?
 function_call call_01: check_stock {"sku":"SKU-1"}
 function_call_output call_01: {"sku":"SKU-1","units":12}

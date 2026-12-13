@@ -120,7 +120,8 @@ export function createSessionShare(input: {
     return { role: m.role, content: res.text };
   });
 
-  const baseUrl = (input.env?.OMEGA_SHARE_BASE_URL ?? "omega://share").replace(/\/+$/, "");
+  let baseUrl = (input.env?.OMEGA_SHARE_BASE_URL ?? "omega://share").trim();
+  while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
   const url = `${baseUrl}/${id}`;
   const jsonFile = path.join(".omega", "shares", `${id}.json`);
   const htmlFile = path.join(".omega", "shares", `${id}.html`);

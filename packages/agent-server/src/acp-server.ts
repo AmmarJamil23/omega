@@ -305,7 +305,10 @@ function pickNonEmpty(...values: Array<string | undefined>): string | undefined 
 }
 
 function normalizeBaseUrl(raw: string): string {
-  return raw.trim().replace(/\/+$/u, "");
+  const trimmed = raw.trim();
+  let end = trimmed.length;
+  while (end > 0 && trimmed.charCodeAt(end - 1) === 47) end -= 1;
+  return trimmed.slice(0, end);
 }
 
 /**

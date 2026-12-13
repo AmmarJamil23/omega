@@ -92,8 +92,8 @@ export async function startIdeBridgeServer(options: {
           title
         });
         sendJson(res, 200, { ok: true, status: "opened", filePath });
-      } catch (error) {
-        sendJson(res, 500, { ok: false, error: error instanceof Error ? error.message : String(error) });
+      } catch {
+        sendJson(res, 500, { ok: false, error: "failed to open diff preview" });
       }
       return;
     }

@@ -90,7 +90,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 145 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 152`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 149 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 156`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -166,11 +166,13 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/delete` |  | clear this session transcript — requires `/delete confirm` | instant |
 | `/resume` | `/continue` | load another session transcript into this chat — `/resume <n\|session-id>` · `omega chat --continue` reopens the last | instant |
 | `/title` | `/rename` | set or show the session title — `/title <title\|clear>` | instant |
+| `/share` |  | create, list, or revoke a redacted read-only session share link — `/share [list\|revoke <id>]` | instant |
 
 ### Context and Files
 
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
+| `/cd` |  | change the active session working directory and re-check directory trust — `/cd <dir>` | instant |
 | `/context` |  | `what's in the chat context now, and how to adjust it` | instant |
 | `/copy-context` |  | copy the current chat context to paste elsewhere | instant |
 | `/add` |  | share a file or folder with the chat — `/add <path...>` | instant |
@@ -293,10 +295,8 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
 | `/feedback` |  | record operator feedback for this session — `/feedback <note>` | instant |
-| `/share` |  | create, list, or revoke a redacted read-only session share link — `/share [list\|revoke <id>]` | instant |
-| `/btw` |  | ask an isolated side question without modifying main chat history — `/btw <question>` | model turn |
+| `/btw` |  | ask an isolated side question without modifying main chat history — `/btw <question>` | instant |
 | `/stash` |  | save, list, pop, or clear unfinished prompt drafts — `/stash [save <text>\|list\|pop\|clear]` | instant |
-| `/cd` |  | change the active session working directory and re-check directory trust — `/cd <dir>` | instant |
 | `/bug` | `/report-bug` | record a local bug report — `/bug <summary>` | instant |
 | `/raw` |  | toggle raw text formatting (not answer-check timing) — `/raw [on\|off]` | instant |
 | `/verbose` | `/details` | toggle expanded tool/detail rendering - `/verbose [on\|off]` | instant |

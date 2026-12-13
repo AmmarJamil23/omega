@@ -67,7 +67,7 @@ Tuesday: a new org over the same stores
     billing> Your refund of 120 on order A-1043 is paid.
   ada> Where is my parcel for order A-1044? And did my A-1043 refund go through?
     route: triage -> shipping
-    recalled: 3 handbook rules, 3 case notes
+    recalled: 3 handbook rules, 2 case notes
     tools: track_parcel ok, save_case_note ok
     shipping> Your parcel for order A-1044 is lost in transit, so we send it again for free. Billing's notes say your refund of 120 on order A-1043 is paid.
 refunds paid: A-1042 42, A-1043 120
