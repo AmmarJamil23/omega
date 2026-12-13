@@ -37,7 +37,9 @@ const CURRENT_VERSION_LINES = [
   ["deploy/docker", "Pull a prebuilt GA v"],
   ["help/faq", "under the `@future-agi` scope, each at "],
   ["reference/refusals", "(GA v"],
-  ["integrations/models/bring-your-own-provider", "`@future-agi/omega-model-response-provider`, each at "]
+  ["integrations/models/bring-your-own-provider", "`@future-agi/omega-model-response-provider`, each at "],
+  ["components/omega-agents", "**Package:** `@future-agi/omega-agent-harness` at "],
+  ["get-started/migrate/memory-from-mem0-and-others", "Omega memory itself is the `@future-agi/omega-memory` package at "]
 ];
 
 test("current-version lines state the version through the version:@omega/cli token", () => {
@@ -61,12 +63,32 @@ test("every version:@omega/cli token in the public docs says the CLI's package.j
 });
 
 test("no page types the current version into the phrases these lines use", () => {
-  const typed = /(?:builds version|packages are version|prebuilt GA|each at) `?v?\d+\.\d+\.\d+/;
+  const typed = /(?:builds version|packages are version|prebuilt GA|each at|package at) `?v?\d+\.\d+\.\d+/;
   const offenders = [];
   for (const file of markdownFiles(docsRoot)) {
     if (relative(docsRoot, file).startsWith("releases/")) continue;
     readFileSync(file, "utf8").split("\n").forEach((line, index) => {
       if (typed.test(line)) offenders.push(`${relative(root, file)}:${index + 1}`);
+    });
+  }
+  assert.deepEqual(offenders, []);
+});
+
+// An install line or package name that pins `@future-agi/omega-*@X.Y.Z` goes stale at the next
+// release (omega-agents and the mem0 guide said @0.1.0, which npm never published). Name the
+// package without a version, or state the version with the token. Exempt: releases/ (history),
+// reference/packages/ (generated publication receipts) and the private workspace root that
+// pnpm prints in script banners (the Installation pack:cli sample, pinned by pack-cli.test.mjs).
+test("no page pins a typed version on an @future-agi/omega package", () => {
+  const pinned = /@future-agi\/omega(?:-[a-z0-9-]+)?@v?\d+\.\d+\.\d+/g;
+  const offenders = [];
+  for (const file of markdownFiles(docsRoot)) {
+    const rel = relative(docsRoot, file);
+    if (rel.startsWith("releases/") || rel.startsWith("reference/packages/")) continue;
+    readFileSync(file, "utf8").split("\n").forEach((line, index) => {
+      for (const match of line.matchAll(pinned)) {
+        if (!match[0].startsWith("@future-agi/omega-workspace@")) offenders.push(`${relative(root, file)}:${index + 1} ${match[0]}`);
+      }
     });
   }
   assert.deepEqual(offenders, []);
