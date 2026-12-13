@@ -16583,7 +16583,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     get toolResultMedia(): readonly ["image"] | undefined;
 }
 
-// @public
+// @public (undocumented)
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider;
 
 // @public
@@ -47987,7 +47987,7 @@ export function maskKnownSecretSpellings(text: string, spellings: readonly strin
 // @public
 export function maskKnownSecretSpellingsInJson(value: JsonValue, spellings: readonly string[]): JsonValue;
 
-// @public
+// @public (undocumented)
 export function maskModelRequestForProvider(request: ModelRequest): ModelRequest;
 
 // @public
@@ -52868,11 +52868,19 @@ export interface ModelStreamForwardSource {
 
 // @public
 export class ModelStreamInterruptedError extends Error {
-    constructor(providerId: string, api: string, expected: string, message?: string);
+    constructor(providerId: string, api: string, expected: string, message?: string, details?: {
+        readonly cause?: unknown;
+        readonly eventsReceived?: number;
+        readonly bytesReceived?: number;
+        readonly transportCut?: boolean;
+    });
     readonly api: string;
+    readonly bytesReceived?: number;
     readonly code: "MODEL_STREAM_INTERRUPTED";
+    readonly eventsReceived?: number;
     readonly expected: string;
     readonly providerId: string;
+    readonly transportCut?: boolean;
 }
 
 // @public
@@ -58728,6 +58736,7 @@ export interface OmegaCausalAttribution {
 export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCompatibleOptions, "id" | "baseUrl"> {
     readonly baseUrl?: string;
     readonly id?: string;
+    readonly retry?: boolean | ModelRetryOptions;
 }
 
 // @public (undocumented)
@@ -90109,6 +90118,7 @@ export interface SocietyDispatchPlane {
 // @public
 export interface SocietyDispatchPlaneInput {
     readonly budgetPressure?: boolean;
+    readonly durable?: boolean;
     readonly kernel?: AgentProcessKernel;
     readonly leaseVisibilityMs?: number;
     readonly members?: readonly SocietyDispatchPlaneMemberInput[];
