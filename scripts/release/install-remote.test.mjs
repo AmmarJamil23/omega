@@ -161,7 +161,7 @@ test("the stamped copy uses the stamped server with no flag or variable, and a f
       await writeFile(stamped, stampInstaller(await readFile(INSTALLER, "utf8"), server.url), { mode: 0o755 });
       const result = await run("sh", [stamped], { cwd: dir, env: isolated(dir) });
       assert.equal(result.code, 0, result.stderr);
-      assert.match(result.stdout, new RegExp(`release source: ${server.url.replace(/[.]/g, "\\.")} \\(channel stable\\)`));
+      assert.ok(result.stdout.includes(`release source: ${server.url} (channel stable)`), result.stdout);
       assert.deepEqual(server.requests, ["/stable/latest.json", "/stable/b.tgz"]);
       assert.equal(await readlink(path.join(dir, "bin", "omega")), path.join(await realpath(dir), "share", "omega", "node_modules", ".bin", "omega"));
       const flagged = await run("sh", [stamped, "--base-url", "http://127.0.0.1:9"], { cwd: dir, env: isolated(dir) });
@@ -220,7 +220,7 @@ test("the install has install.sh's layout, both receipts and the recorded server
       assert.equal(await readFile(path.join(install, ".omega-release-source"), "utf8"), `omega-release-source-v1\nbase=${server.url}\nchannel=stable\n`);
       const ran = await run(command, ["--version"], { cwd: dir, env: isolated(dir) });
       assert.equal(ran.stdout, "0.0.7\n");
-      assert.match(result.stdout, new RegExp(`omega update     # check ${server.url.replace(/[.]/g, "\\.")} for a newer build; omega update --yes installs it`));
+      assert.ok(result.stdout.includes(`omega update     # check ${server.url} for a newer build; omega update --yes installs it`), result.stdout);
       const again = await run("sh", [INSTALLER, "--base-url", server.url], { cwd: dir, env: isolated(dir) });
       assert.equal(again.code, 0, again.stderr);
       assert.notEqual(await readFile(path.join(install, ".omega-install-owner"), "utf8"), "", "the receipt is rewritten");
