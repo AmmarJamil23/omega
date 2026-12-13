@@ -86,7 +86,7 @@ export const MEMORY_BLOCK_FLAG_TABLE: StrictFlagTable = Object.freeze({
   valueFlags: Object.freeze([
     "--store", "--id", "--label", "--content", "--content-file", "--description",
     "--limit", "--namespace", "--workspace-id", "--org-id", "--owner-id", "--user-id",
-    "--agent-id", "--agent", "--session-id", "--scope", "--scopes", "--kind", "--kinds",
+    "--agent-id", "--agent-ids", "--agent", "--session-id", "--scope", "--scopes", "--kind", "--kinds",
     "--tag", "--tags", "--metadata", "--importance", "--actor-agent-id", "--actor-user-id",
     "--actor-metadata", "--reviewer", "--reviewer-id", "--reason", "--receipt-out", "--requested-by"
   ]),
@@ -98,7 +98,8 @@ export const MEMORY_LINK_FLAG_TABLE: StrictFlagTable = Object.freeze({
   valueFlags: Object.freeze([
     "--store", "--id", "--source", "--source-id", "--target", "--target-id",
     "--kind", "--label", "--weight", "--metadata", "--scope", "--workspace-id", "--org-id",
-    "--owner-id", "--user-id", "--agent-id", "--session-id"
+    "--owner-id", "--user-id", "--agent-id", "--session-id",
+    "--actor-agent-id", "--actor-user-id", "--actor-metadata"
   ]),
   booleanFlags: Object.freeze(["--json", "--help"])
 });
@@ -111,7 +112,7 @@ export const MEMORY_CONFLICTS_FLAG_TABLE: StrictFlagTable = Object.freeze({
     "--actor-metadata", "--workspace-id", "--org-id", "--owner-id", "--user-id",
     "--agent-id", "--session-id", "--scope", "--limit", "--max-open-contradictions", "--max-cluster-size", "--reviewed-cluster", "--reviewed-clusters"
   ]),
-  booleanFlags: Object.freeze(["--include-resolved", "--strict", "--json", "--help"])
+  booleanFlags: Object.freeze(["--include-resolved", "--strict", "--allow-missing-endpoints", "--json", "--help"])
 });
 
 export const MEMORY_OPERATIONS_FLAG_TABLE: StrictFlagTable = Object.freeze({
@@ -131,7 +132,7 @@ export const MEMORY_PROJECT_FLAG_TABLE: StrictFlagTable = Object.freeze({
     "--session-id", "--tag", "--tags", "--limit", "--top-k", "--context-budget",
     "--shared-block-id", "--shared-block-ids"
   ]),
-  booleanFlags: Object.freeze(["--json", "--help"])
+  booleanFlags: Object.freeze(["--no-operations", "--json", "--help"])
 });
 
 export const MEMORY_SNAPSHOT_FLAG_TABLE: StrictFlagTable = Object.freeze({
@@ -144,7 +145,7 @@ export const MEMORY_SNAPSHOT_FLAG_TABLE: StrictFlagTable = Object.freeze({
     "--shared-block-ids", "--reviewed-gate", "--reviewed-gates", "--reviewed-cluster",
     "--reviewed-clusters", "--max-open-contradictions", "--max-cluster-size",
     "--actor-agent-id", "--actor-user-id", "--actor-metadata", "--reviewer", "--reviewer-id",
-    "--reason", "--now"
+    "--reason", "--now", "--metadata", "--review-metadata", "--namespace"
   ]),
   booleanFlags: Object.freeze([
     "--replace-operations", "--allow-fingerprint-mismatch", "--allow-org-rehome",
@@ -189,7 +190,7 @@ export const MEMORY_CONSOLIDATION_FLAG_TABLE: StrictFlagTable = Object.freeze({
     "--metadata", "--namespace"
   ]),
   booleanFlags: Object.freeze([
-    "--dry-run", "--force", "--full", "--no-bundle", "--no-receipt", "--no-record",
+    "--apply", "--commit", "--preview", "--dry-run", "--force", "--full", "--no-bundle", "--no-receipt", "--no-record",
     "--no-prune-duplicates", "--no-rehearsal", "--no-undo-rehearsal", "--no-applied-result",
     "--no-action-rehearsal", "--no-approval-evidence", "--no-rehearsal-evidence", "--no-release-evidence",
     "--allow-missing-eval", "--allow-missing-rehearsal", "--allow-missing-rehearsal-evidence",
