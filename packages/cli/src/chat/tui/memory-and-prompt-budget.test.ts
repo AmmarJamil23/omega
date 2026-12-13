@@ -18,8 +18,16 @@ describe("TUI long-session memory bounds", () => {
     const rssAfter = process.memoryUsage().rss;
     const rssGrowthMb = (rssAfter - rssBefore) / (1024 * 1024);
 
-    expect(state.messages.length).toBeLessThanOrEqual(MAX_TUI_MESSAGES);
+    // Length stays strictly monotonic so Ink <Static> keeps printing turns past MAX_TUI_MESSAGES,
+    // while settled messages older than the latest MAX_TUI_MESSAGES are compacted in-place.
+    expect(state.messages.length).toBeGreaterThan(MAX_TUI_MESSAGES);
     expect(rssGrowthMb).toBeLessThan(50);
+    const cutoff = state.messages.length - MAX_TUI_MESSAGES;
+    for (let i = 0; i < cutoff; i += 1) {
+      expect(state.messages[i]!.text).toBe("");
+      expect(state.messages[i]!.tool).toBeUndefined();
+    }
+    expect(state.messages.at(-1)!.text).toBe("Answer 250");
 
     for (const msg of state.messages) {
       if (msg.tool?.output !== undefined) {

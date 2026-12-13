@@ -440,7 +440,19 @@ export function crawlPuller(options: MemoryCrawlOptions): MemoryCrawlPuller {
 function isPrivateOrLoopbackIp(ip: string): boolean {
   const lower = ip.toLowerCase();
   if (lower === "::1" || lower === "::" || lower.startsWith("fe80:") || lower.startsWith("fc") || lower.startsWith("fd")) return true;
-  if (lower.startsWith("::ffff:")) return isPrivateOrLoopbackIp(lower.slice(7));
+  if (lower.startsWith("::ffff:")) {
+    const rest = lower.slice(7);
+    if (rest.includes(".")) return isPrivateOrLoopbackIp(rest);
+    const hexParts = rest.split(":");
+    if (hexParts.length === 2) {
+      const hi = Number.parseInt(hexParts[0]!, 16);
+      const lo = Number.parseInt(hexParts[1]!, 16);
+      if (Number.isInteger(hi) && hi >= 0 && hi <= 0xffff && Number.isInteger(lo) && lo >= 0 && lo <= 0xffff) {
+        return isPrivateOrLoopbackIp(`${(hi >> 8) & 0xff}.${hi & 0xff}.${(lo >> 8) & 0xff}.${lo & 0xff}`);
+      }
+    }
+    return true;
+  }
   const parts = lower.split(".").map(Number);
   if (parts.length === 4 && parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
     const [a, b] = parts as [number, number, number, number];

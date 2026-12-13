@@ -7,6 +7,8 @@ describe("httpCrawlFetch public URL and redirect SSRF guard", () => {
     await expect(crawl("http://127.0.0.1:8081/")).rejects.toThrow(/private or loopback/i);
     await expect(crawl("http://169.254.169.254/latest/meta-data/")).rejects.toThrow(/private or loopback/i);
     await expect(crawl("http://localhost:3000/")).rejects.toThrow(/private or local host/i);
+    await expect(crawl("http://[::ffff:127.0.0.1]:8081/")).rejects.toThrow(/private or loopback/i);
+    await expect(crawl("http://[::ffff:169.254.169.254]/latest/meta-data/")).rejects.toThrow(/private or loopback/i);
   });
 
   it("refuses a 302 redirect from a public IP to 127.0.0.1", async () => {

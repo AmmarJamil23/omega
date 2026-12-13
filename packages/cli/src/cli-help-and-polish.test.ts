@@ -41,3 +41,60 @@ describe("CLI help flags, learn -h, and /image attachment guidance", () => {
     expect(CHAT_RETIRED_COMMANDS["/image"]).not.toContain("/add <path>");
   });
 });
+
+import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { memoryCommand } from "./memory-command.js";
+import { experimentCommand } from "./experiment-command.js";
+import { identityCapabilityInstructions } from "./chat/capability-operating-instructions/identity.js";
+
+describe("CLI polish regressions (memory -h/did-you-mean, experiment flat variant, self-help, install.sh)", () => {
+  it("memory -h exits 0 and memory serch suggests search", async () => {
+    let out = "";
+    const rc = await memoryCommand(["-h"], {
+      stdout: { write: (s: string) => { out += s; return true; } } as never,
+      stdin: process.stdin
+    });
+    expect(rc).toBe(0);
+    expect(out).toContain("omega memory");
+    await expect(
+      memoryCommand(["serch"], { stdout: { write: () => true } as never, stdin: process.stdin })
+    ).rejects.toThrow(/Did you mean: search/);
+  });
+
+  it("experiment run exits 2 naming a flat variant missing descriptor", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-exp-flat-"));
+    try {
+      const variantsFile = path.join(dir, "variants.json");
+      writeFileSync(variantsFile, JSON.stringify([{ id: "flat-a", score: 0.6 }]), "utf8");
+      let errText = "";
+      const rc = await experimentCommand(
+        ["run", "--goal", "g", "--variants", variantsFile],
+        {
+          stdout: { write: () => true } as never,
+          stderr: { write: (s: string) => { errText += s; return true; } } as never
+        }
+      );
+      expect(rc).toBe(2);
+      expect(errText).toContain("flat-a");
+      expect(errText).toContain("descriptor");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("identity instructions include /theme, /model, and omega update self-help", () => {
+    const lines = identityCapabilityInstructions({ names: new Set() }).join("\n");
+    expect(lines).toContain("/theme");
+    expect(lines).toContain("/model");
+    expect(lines).toContain("omega update");
+  });
+
+  it("install.sh warns on PATH shadowing and names npm switch steps on refusal", () => {
+    const script = readFileSync(new URL("../../../install.sh", import.meta.url), "utf8");
+    expect(script).toContain("command -v omega");
+    expect(script).toContain("npm uninstall -g @future-agi/omega");
+    expect(script).toContain("OMEGA_BIN_DIR");
+  });
+});
