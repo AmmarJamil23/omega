@@ -1694,9 +1694,9 @@ omega living-agents history --agent support-bot --tenant acme
 <!-- output-of: node --import tsx examples/docs/production/self-improvement/living-agents.ts -->
 ```text
 deployed support-bot (tenant acme) at v0
-recorded success for support-bot@v0 (1 total)
-recorded success for support-bot@v0 (2 total)
-recorded failure for support-bot@v0 (3 total)
+recorded success (graded: passed, score=1) for support-bot@v0 (1 total)
+recorded success (graded: not passed, score=0.5 < 1 pass threshold) for support-bot@v0 (2 total)
+recorded failure (ungraded; pass --score <0..1> to grade in history) for support-bot@v0 (3 total)
 support-bot (tenant acme) — current v0
   v0  graded=2 passed=1 rate=0.500
 ```

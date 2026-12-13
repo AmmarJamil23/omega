@@ -135,12 +135,13 @@ $ omega plugins verify acme.notes
   ok       acme.notes  sha256:<fingerprint>
 (exit 0)
 $ omega plugins enable acme.notes
-Enabled acme.notes.
+Enabled acme.notes (still needs-config (set env NOTES_FILE); run `export NOTES_FILE=<value>` in the shell that starts `omega chat`).
 (exit 0)
 $ omega plugins list
 Installed plugins (1) — <dir>/home/.omega/plugins.json
 
-  acme.notes@1.0.0  needs-config (set NOTES_FILE)
+  acme.notes@1.0.0  needs-config (set env NOTES_FILE)
+    configure env before `omega chat`: export NOTES_FILE=<value>
     Notes — <dir>/notes-plugin
     servers: acme.notes.notes
 (exit 0)
