@@ -169,9 +169,19 @@ export async function codeWorkerProviderFromArgs(
       throw new Error(`Unsupported Anthropic --auth-mode "${anthropicAuthMode}". Use "apiKey" or "oauth".`);
     }
     const rawAnthropicBaseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_CODE_WORKER_BASE_URL ?? env.ANTHROPIC_BASE_URL;
-    const anthropicBaseUrl = rawAnthropicBaseUrl?.trim()
-      ? rawAnthropicBaseUrl.trim().replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
-      : undefined;
+    const anthropicBaseUrl = (() => {
+      let trimmed = rawAnthropicBaseUrl?.trim() ?? "";
+      while (trimmed.endsWith("/")) {
+        trimmed = trimmed.slice(0, -1);
+      }
+      const lower = trimmed.toLowerCase();
+      if (lower.endsWith("/v1/messages")) {
+        trimmed = trimmed.slice(0, -"/v1/messages".length);
+      } else if (lower.endsWith("/v1")) {
+        trimmed = trimmed.slice(0, -"/v1".length);
+      }
+      return trimmed.length > 0 ? trimmed : undefined;
+    })();
     if (anthropicAuthMode === "oauth") {
       const store = io.connectStore === undefined ? new OmegaConnectStore({ env }) : undefined;
       const stored = store !== undefined ? (await store.load()).credentials.anthropic : undefined;
