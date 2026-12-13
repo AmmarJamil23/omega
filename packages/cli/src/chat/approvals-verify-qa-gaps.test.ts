@@ -11,7 +11,6 @@ function makeIo(workspace: string, onConfirm: (req: ChatConfirmRequest) => boole
   return {
     stdin: process.stdin,
     stdout: { write: () => true } as unknown as NodeJS.WritableStream,
-    stderr: { write: () => true } as unknown as NodeJS.WritableStream,
     workspace,
     confirm: async (req) => onConfirm(req)
   };
@@ -21,7 +20,7 @@ describe("Shell path candidate tokenizer and filter edge cases", () => {
   it("flags real outside-workspace paths even when numeric args, attached awk -f, or path globs/vars appear", () => {
     const ws = mkdtempSync(path.join(os.tmpdir(), "omega-shell-paths-"));
     try {
-      const sandbox = new LocalSandbox({ workspaceRoot: ws });
+      const sandbox = new LocalSandbox({ mode: "local", root: ws });
       const io = { workspace: ws };
       const check = (command: string) =>
         outsideWorkspacePathForCommand(
@@ -106,7 +105,7 @@ describe("MCP read-only server session grant", () => {
   it("reuses a session grant across read-only tools on the same MCP server while still prompting for destructive tools", async () => {
     const ws = mkdtempSync(path.join(os.tmpdir(), "omega-mcp-grant-"));
     try {
-      const sandbox = new LocalSandbox({ workspaceRoot: ws });
+      const sandbox = new LocalSandbox({ mode: "local", root: ws });
       let prompts = 0;
       const gate = makeChatApproveTool(
         makeIo(ws, (req) => {

@@ -11,15 +11,15 @@ Consolidation tidies a store through a plan that a person reviews. `consolidatio
 ```console
 $ omega memory put --content "Standup moved to 10:00." --importance 0.4 \
     --workspace-id acme --kind working
-memory mem_1 stored (workspace/working) source=user gate=admitted at=<time>
+memory mem_1 stored (workspace/working, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Deploys need the staging smoke test first." \
     --importance 0.8 --workspace-id acme --kind procedural
-memory mem_2 stored (workspace/procedural) source=user gate=admitted at=<time>
+memory mem_2 stored (workspace/procedural, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Deploys need the staging smoke test first." \
     --importance 0.8 --workspace-id acme --kind procedural --allow-duplicate
-memory mem_3 stored (workspace/procedural) source=user gate=admitted at=<time>
+memory mem_3 stored (workspace/procedural, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory snapshot export --out backups/before.json
 snapshot bundle memb_1 exported to backups/before.json

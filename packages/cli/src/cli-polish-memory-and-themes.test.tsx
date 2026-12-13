@@ -109,10 +109,7 @@ describe("Light-theme StatusBar readability and identity theme listing", () => {
           theme={theme}
           columns={80}
           status={{
-            model: "echo",
-            providerId: "echo",
-            mode: "default",
-            busy: false,
+            ...initialTuiState({ model: "echo", providerId: "echo", mode: "default", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0, busy: false, statusLabel: "ready", costUsd: 0, costPriced: true, bgTasks: 0 }).status,
             contextUsed: 1200,
             contextMax: 100000
           }}
@@ -127,7 +124,7 @@ describe("Light-theme StatusBar readability and identity theme listing", () => {
           theme={theme}
           columns={80}
           keys="Esc close · Enter select"
-          status={{ model: "echo", providerId: "echo", mode: "default", busy: false }}
+          status={initialTuiState({ model: "echo", providerId: "echo", mode: "default", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0, busy: false, statusLabel: "ready", costUsd: 0, costPriced: true, bgTasks: 0 }).status}
         />
       );
       expect(keyRender.lastFrame() ?? "").toContain("Esc close");
@@ -136,7 +133,7 @@ describe("Light-theme StatusBar readability and identity theme listing", () => {
   });
 
   it("lists all built-in themes dynamically in the self-help identity section", () => {
-    const lines = identityCapabilityInstructions().join("\n");
+    const lines = identityCapabilityInstructions({ surface: "chat" } as never).join("\n");
     expect(lines).toContain(`${Object.keys(DESIGNER_TUI_THEMES).length} built-in themes`);
     for (const id of Object.keys(DESIGNER_TUI_THEMES)) {
       expect(lines).toContain(id);
@@ -146,7 +143,7 @@ describe("Light-theme StatusBar readability and identity theme listing", () => {
 
 describe("TUI 200-turn memory bound and compacted entry filtering", () => {
   it("bounds memory across 220 turns and omits compacted placeholders on Transcript remount", () => {
-    let state = initialTuiState("echo", "default");
+    let state = initialTuiState({ model: "echo", providerId: "echo", mode: "default", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0, busy: false, statusLabel: "ready", costUsd: 0, costPriced: true, bgTasks: 0 });
     const rssBefore = process.memoryUsage().rss;
     for (let i = 0; i < 220; i += 1) {
       state = applyTuiEvent(state, { type: "message", message: { id: `u-${i}`, role: "user", text: `turn ${i}` } });
@@ -160,7 +157,7 @@ describe("TUI 200-turn memory bound and compacted entry filtering", () => {
 
     // Remounted Transcript (resetKey=1) renders only non-compacted recent entries
     const { lastFrame, unmount } = render(
-      <Transcript theme={DESIGNER_TUI_THEMES["obsidian-dark"] ?? Object.values(DESIGNER_TUI_THEMES)[0]!} messages={state.messages} resetKey={1} columns={80} />
+      <Transcript theme={Object.values(DESIGNER_TUI_THEMES)[0]!} messages={state.messages} resetKey={1} columns={80} />
     );
     const frame = lastFrame() ?? "";
     expect(frame).toContain("ok 219");
@@ -168,7 +165,7 @@ describe("TUI 200-turn memory bound and compacted entry filtering", () => {
     unmount();
 
     // Fresh trivial identity prompt stays well under 8k input tokens (~4 chars/token)
-    const identityTokensEst = Math.ceil(identityCapabilityInstructions().join("\n").length / 4);
+    const identityTokensEst = Math.ceil(identityCapabilityInstructions({ surface: "chat" } as never).join("\n").length / 4);
     expect(identityTokensEst).toBeLessThan(1000);
   });
 });

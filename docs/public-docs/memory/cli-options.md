@@ -55,15 +55,15 @@ $ cat notes.md
 Deploy freeze starts Friday.
 
 $ omega memory put --content-file notes.md --importance 0.7 --workspace-id acme
-memory mem_1 stored (workspace) source=user gate=admitted at=<time>
+memory mem_1 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ echo "Refunds need a ticket id." | omega memory put --content-file - --importance 0.7 \
     --workspace-id acme
-memory mem_2 stored (workspace) source=user gate=admitted at=<time>
+memory mem_2 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Prefers metric units." --importance 0.6 --scope user \
     --user-id ada --kind preference --tag units --tags style,locale
-memory mem_3 stored (user/preference) source=user gate=admitted at=<time>
+memory mem_3 stored (user/preference, owner=ada) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Prefers tea." --importance 0.3 --scope user --owner-id ada \
     --kind habit
@@ -97,12 +97,12 @@ memory mem_3 stored (global) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Org-wide holiday on 1 May." --importance 0.5 --scope org \
     --org-id acme
-memory mem_4 stored (org) source=user gate=admitted at=<time>
+memory mem_4 stored (org, org=acme) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Vendor Kestrel is on net-45 terms." --importance 0.5 \
     --workspace-id acme --metadata '{"ticket":"OPS-7"}' --provenance-source import \
     --provenance-note "CRM import"
-memory mem_5 stored (workspace) source=import gate=admitted at=<time>
+memory mem_5 stored (workspace, workspace=acme) source=import gate=admitted at=<time>
 
 $ omega memory put --content Unattributed. --importance 0.5 --workspace-id acme \
     --provenance-source script
@@ -888,7 +888,7 @@ memory consolidation apply: ready/dry_run; 0 open checks
 
 $ omega memory put --content "Retro moved to Thursday." --importance 0.4 \
     --workspace-id acme
-memory mem_2 stored (workspace) source=user gate=admitted at=<time>
+memory mem_2 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory consolidation receipt apply --receipt receipt.json --bundle before.json \
     --rehearsal rehearsal.json --mode apply

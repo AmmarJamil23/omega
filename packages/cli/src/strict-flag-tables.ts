@@ -61,7 +61,7 @@ export const MEMORY_PUT_FLAG_TABLE: StrictFlagTable = Object.freeze({
   command: "omega memory put",
   valueFlags: Object.freeze([
     "--store", "--user", "--project",
-    "--content", "--text",
+    "--content", "--content-file", "--text",
     "--scope", "--kind",
     "--owner-id", "--user-id", "--org-id", "--workspace-id", "--agent-id", "--session-id",
     "--tag", "--tags",

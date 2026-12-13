@@ -54,6 +54,7 @@ describe("Society fixed-route wall-clock timeout partial output & failed member 
     let calls = 0;
     const provider: ModelProvider = {
       id: "fixture-timeout",
+      supports: ["text"],
       async generate(req) {
         calls += 1;
         const prompt = req.messages.map((m) => String(m.content)).join(" ");
@@ -151,8 +152,8 @@ describe("TUI/CLI UX polish regressions (roster tools, unborn HEAD diff, remote 
       fetch: (async () => new Response("server down", { status: 503 })) as typeof fetch
     } as never);
     controller.start({
-      onStatus: (s) => { if (s.statusLabel) statuses.push(s.statusLabel); },
-      onMessage: (m) => { if (m.role === "system" || m.role === "error") errors.push(m.text); },
+      onStatus: (s: { statusLabel?: string }) => { if (s.statusLabel) statuses.push(s.statusLabel); },
+      onMessage: (m: { role: string; text: string }) => { if (m.role === "system" || m.role === "error") errors.push(m.text); },
       onStreamDelta: () => {},
       onStreamEnd: () => {},
       onToolStart: () => {},
@@ -188,11 +189,10 @@ describe("Help consistency: QuickHelp keymap rebind, /help image, and slash regi
     const helpCmd = createHelpSlashCommand({
       io: {
         stdout: { write: (s: string) => { out += s; return true; } } as unknown as NodeJS.WritableStream,
-        stderr: { write: () => true } as unknown as NodeJS.WritableStream,
         stdin: process.stdin
       },
       json: false,
-      getPalette: () => [["/help", "show help"]]
+      getPalette: () => [{ name: "/help", aliases: [], summary: "show help", acceptsArgs: true, source: "builtin" }]
     });
     helpCmd.run("/help image", undefined as never);
     expect(out).toContain("@<path>");

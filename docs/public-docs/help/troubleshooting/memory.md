@@ -22,7 +22,7 @@ Example: omega memory put --content "Production requires two approvals" --import
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl2/memory/cli.ts fix-put -->
 ```console
 $ omega memory put --content "Deploys run on Fridays" --importance 0.6 --workspace-id acme
-memory mem_1 stored (workspace) source=user gate=admitted at=<time>
+memory mem_1 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 ```
 
 **Related:** [`omega memory put`](../../memory/cli.md#records)

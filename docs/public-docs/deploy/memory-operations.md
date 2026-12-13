@@ -109,10 +109,10 @@ node --import tsx examples/docs/deploy/memory-operations/drill.ts
 <!-- output-of: node --import tsx examples/docs/deploy/memory-operations/drill.ts -->
 ```console
 $ omega memory put --content "Vendor invoices are net-45." --importance 0.8 --workspace-id acme
-memory mem_1 stored (workspace) source=user gate=admitted at=<time>
+memory mem_1 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Deploys need two approvals." --importance 0.8 --workspace-id acme
-memory mem_2 stored (workspace) source=user gate=admitted at=<time>
+memory mem_2 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
 
 $ omega memory snapshot export --out backups/nightly.json --label nightly
 snapshot bundle memb_1 exported to backups/nightly.json
