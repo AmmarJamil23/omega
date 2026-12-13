@@ -496,7 +496,7 @@ A downloader runs the same two commands and compares the line with your README, 
 
 <details><summary>Source</summary>
 
-The integrity walk includes `dist/` and `build/` and a server entry file named inside a dependency tree, and a second walk adds every installed package under `node_modules` by name, version and file content (`packages/cli/src/plugin-store.ts:179-293`). Each included file is hashed under its path relative to the plugin folder (`packages/cli/src/plugin-store.ts:38-43`, `packages/cli/src/plugin-store.ts:157-170`, `packages/cli/src/plugin-store.ts:326-353`), and the fingerprint hashes the manifest with those file hashes (`packages/core/src/plugin-manifest.ts:454-474`). `inspect` prints its first 16 hexadecimal digits (`packages/cli/src/plugin-command.ts:385`).
+The integrity walk includes `dist/` and `build/` and a server entry file named inside a dependency tree, and a second walk adds every installed package under `node_modules` by name, version and file content (`packages/cli/src/plugin-store.ts:179-293`). Each included file is hashed under its path relative to the plugin folder (`packages/cli/src/plugin-store.ts:38-43`, `packages/cli/src/plugin-store.ts:157-170`, `packages/cli/src/plugin-store.ts:326-353`), and the fingerprint hashes the manifest with those file hashes (`packages/core/src/plugin-manifest.ts:454-474`). `inspect` prints its first 16 hexadecimal digits (`packages/cli/src/plugin-command.ts:396`).
 
 </details>
 

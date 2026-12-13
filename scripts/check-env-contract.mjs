@@ -106,13 +106,36 @@ export function findUnwired(names, files, read) {
   return unwired;
 }
 
+/** Env variable names forwarded in `x-omega-env:` of `docker-compose.yml`. */
+export function parseComposeForwardedEnv(text) {
+  const names = [];
+  let inBlock = false;
+  for (const line of String(text).split("\n")) {
+    if (/^x-omega-env:\s*/.test(line)) {
+      inBlock = true;
+      continue;
+    }
+    if (inBlock) {
+      if (line.trim() === "" || line.trimStart().startsWith("#")) continue;
+      if (!/^\s+/.test(line)) {
+        inBlock = false;
+        continue;
+      }
+      const match = /^\s+([A-Z][A-Z0-9_]*)\s*:/.exec(line);
+      if (match) names.push(match[1]);
+    }
+  }
+  return names;
+}
+
 function main() {
   const envExample = path.join(ROOT, ".env.example");
   if (!existsSync(envExample)) {
     process.stdout.write("env-contract: SKIP (no .env.example)\n");
     return;
   }
-  const names = parseEnvExample(readFileSync(envExample, "utf8"));
+  const envExampleText = readFileSync(envExample, "utf8");
+  const names = parseEnvExample(envExampleText);
   const files = candidateFiles();
   const unwired = findUnwired(names, files, (f) => readFileSync(path.join(ROOT, f), "utf8"));
   if (unwired.length > 0) {
@@ -124,6 +147,21 @@ function main() {
     );
     process.exitCode = 1;
     return;
+  }
+  const composePath = path.join(ROOT, "docker-compose.yml");
+  if (existsSync(composePath)) {
+    const declaredSet = new Set(names);
+    const forwarded = parseComposeForwardedEnv(readFileSync(composePath, "utf8"));
+    const missingFromExample = forwarded.filter((name) => !declaredSet.has(name));
+    if (missingFromExample.length > 0) {
+      process.stderr.write(
+        `env-contract: FAIL — docker-compose.yml forwards ${missingFromExample.length} variable(s) missing from .env.example:\n` +
+          missingFromExample.map((n) => `  ${n}\n`).join("") +
+          "\nAdd each forwarded variable to .env.example so users copying it know what compose accepts.\n"
+      );
+      process.exitCode = 1;
+      return;
+    }
   }
   process.stdout.write(`env-contract: PASS (${names.length} advertised names, all consumed; ${files.length} files scanned)\n`);
 }

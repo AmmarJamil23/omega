@@ -655,7 +655,7 @@ let { memoryCommand } = {} as typeof import("./memory-command.js");
 let { mcpCommand } = {} as typeof import("./mcp-command.js");
 let { pluginCommand } = {} as typeof import("./plugin-command.js");
 import { RUNS_COMMAND_USAGE, runsCommand } from "./runs-command.js";
-import { cliUnknownProviderError, createCliModelProvider, parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
+import { cliUnknownProviderError, createCliModelProvider, parseMaxOutputTokens, withMaxOutputTokens, withProviderId } from "./cli-model-providers.js";
 let { learningCommand } = {} as typeof import("./learning-command.js");
 let { promptCommand } = {} as typeof import("./prompt-command.js");
 let { contextCommand } = {} as typeof import("./context-command.js");
@@ -5906,8 +5906,14 @@ async function worker(args: string[]): Promise<number> {
 
   const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
   const trace = new InMemoryTraceSink(); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return 1;
+  const workerProviders = new ProviderRegistry().register(provider.provider);
+  const explicitProviderId = valueAfter(args, "--provider-id");
+  const workerModelFlag = valueAfter(args, "--model");
+  if (explicitProviderId === undefined && workerModelFlag !== undefined && workerModelFlag !== provider.provider.id) {
+    workerProviders.register(withProviderId(provider.provider, workerModelFlag).provider);
+  }
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider.provider),
+    providers: workerProviders,
     memory: runMemoryStoreFromArgs(args),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
@@ -8689,10 +8695,24 @@ function printWorkerResult(input: {
     `Trace events: ${input.traceEvents}`,
     "",
     ...input.result.runs.map((record) => `- ${record.id}: ${record.status}${record.error ? ` (${record.error})` : ""}`),
+    ...workerMissingProviderHints(input.result.runs),
     "",
     `Exit ${input.verdict.code}: ${input.stale?.cause ?? input.verdict.reason}`, ...(input.stale !== undefined ? [input.stale.hint] : [])
   ];
   process.stdout.write(`${lines.join("\n")}\n`);
+}
+
+function workerMissingProviderHints(runs: ReadonlyArray<{ readonly error?: unknown }>): string[] {
+  const missingModels = new Set<string>();
+  for (const run of runs) {
+    const errText = Object.hasOwn(run, "error") && typeof run.error === "string" ? run.error : "";
+    const match = /No provider is registered for model '([^']+)'/.exec(errText);
+    if (match?.[1]) missingModels.add(match[1]);
+  }
+  if (missingModels.size === 0) return [];
+  return [...missingModels].map(
+    (modelId) => `Hint: pass --provider-id ${/^[A-Za-z0-9._:/-]+$/.test(modelId) ? modelId : JSON.stringify(modelId)} to omega worker so this worker serves runs whose agent spec uses model '${modelId}'.`
+  );
 }
 
 function printRemoteWorkerResult(input: {
@@ -9847,11 +9867,11 @@ First-run chat path:
   omega deploy target current [--json]
   omega deploy build --tag <ref> [--project <dir>] [--name <name>] [--json] [--platform <list>] [--push] [--build-arg NAME=VALUE] [--cache-from <ref>]
   omega deploy dockerfile [--out <dir>] [--stdout] [--force] [--compose]
-  omega deploy cron create --control-plane <url> --token-file <path> --name <name> --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--json]
-  omega deploy cron list --control-plane <url> --token-file <path> --name <name> [--json]
-  omega deploy cron pause <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
-  omega deploy cron resume <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
-  omega deploy cron delete <cron-id> --control-plane <url> --token-file <path> --name <name> --yes [--json]
+  omega deploy cron create (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--json]
+  omega deploy cron list (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+  omega deploy cron pause <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+  omega deploy cron resume <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+  omega deploy cron delete <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --yes [--json]
   omega deploy cron update <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--schedule "<cron>"] [--timezone <IANA>] [--input <json|@file>] [--metadata <json-object|@file>] [--pause|--resume] [--project <dir>] [--timeout <seconds>] [--json]
                      give at least one change; input and metadata replace their saved values, rather than merge.
   omega deploy cron run <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json]

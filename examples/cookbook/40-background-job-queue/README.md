@@ -64,7 +64,7 @@ Only the in-process agent changes: its answer comes from the live model. Its run
 
 <details><summary>Source</summary>
 
-The live model is capped at three calls at `examples/cookbook/40-background-job-queue/index.mjs:157`, and the runtime gets `maxTurns: 1` at `examples/cookbook/40-background-job-queue/index.mjs:166`. The answer-turn retry is at `packages/core/src/runtime.ts:6098-6110`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7535-7602`.
+The live model is capped at three calls at `examples/cookbook/40-background-job-queue/index.mjs:157`, and the runtime gets `maxTurns: 1` at `examples/cookbook/40-background-job-queue/index.mjs:166`. The answer-turn retry is at `packages/core/src/runtime.ts:6098-6110`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7541-7608`.
 
 </details>
 

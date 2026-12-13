@@ -70,6 +70,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      checks: read
     timeout-minutes: 5
     outputs:
       npm: ${{ steps.guard.outputs.npm }}
@@ -91,6 +92,7 @@ jobs:
           VERSION: ${{ inputs.version }}
           REGISTRIES: ${{ inputs.registries }}
           REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+          GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/publish/guard.mjs --version "$VERSION" --registries "$REGISTRIES"
 
   build:

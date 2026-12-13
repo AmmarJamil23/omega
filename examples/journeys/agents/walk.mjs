@@ -15,8 +15,31 @@ const MESSAGE = "Where is my order 42?";
 const REPLY = "Scripted reply from the local fake model. You said: Where is my order 42?";
 const SERVE_CARD = "Studio needs the server token.";
 
-const module = process.env.OMEGA_WALK_PLAYWRIGHT;
-const { chromium } = await import(module ? pathToFileURL(module).href : "playwright");
+import { existsSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+
+async function loadPlaywright() {
+  const explicit = process.env.OMEGA_WALK_PLAYWRIGHT;
+  if (explicit) return import(pathToFileURL(explicit).href);
+  try {
+    return await import("playwright");
+  } catch {
+    const repoRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..", "..");
+    const candidates = [
+      path.join(repoRoot, "packages", "studio-ui", "node_modules", "playwright", "index.mjs"),
+      path.join(repoRoot, "packages", "browser-tools-provider", "node_modules", "playwright", "index.mjs"),
+      path.join(repoRoot, "node_modules", "playwright", "index.mjs")
+    ];
+    for (const candidate of candidates) {
+      if (existsSync(candidate)) return import(pathToFileURL(candidate).href);
+    }
+    throw new Error(
+      "Playwright could not be loaded. Install Playwright (`pnpm install` and `pnpm --filter @omega/browser-tools-provider exec playwright install --with-deps chromium`) or set OMEGA_WALK_PLAYWRIGHT=<path/to/playwright/index.mjs>."
+    );
+  }
+}
+
+const { chromium } = await loadPlaywright();
 const [mode, url, ...rest] = process.argv.slice(2);
 if (!["serve", "deployed", "dev-deploy"].includes(mode ?? "") || !url) {
   process.stderr.write("usage: node walk.mjs serve|deployed <studio url> <token file> <shots dir> | dev-deploy <dev link> <shots dir>\n");

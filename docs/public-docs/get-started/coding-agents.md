@@ -171,6 +171,27 @@ The Omega checkout for this project is `<omega-checkout>`. Use the first of thes
 - When the docs and your memory disagree, the docs win. When the docs and the Omega code disagree, the code wins: report the page with the MCP server's `submit_feedback` tool, or say so in your answer.
 ```
 
+## Install the VS Code and Cursor extension (build from source)
+
+The Omega VS Code and Cursor extension (`integrations/vscode`) provides sidebar chat, workspace file context attachment, inline diff preview/apply, and the bundled Agent Client Protocol (ACP) stdio server. It is not yet published on the VS Code Marketplace or Open VSX; build and install it locally as a `.vsix` package from your Omega checkout:
+
+<!-- verified-by: integrations/vscode/src/extension.test.ts -->
+```bash
+# From the root of your Omega checkout:
+pnpm install --frozen-lockfile
+pnpm --filter @omega/agent-server build
+node integrations/vscode/scripts/build.mjs
+
+# Package the .vsix archive:
+(cd integrations/vscode && pnpm run package:vsix)
+
+# Install into VS Code or Cursor:
+code --install-extension integrations/vscode/omega-vscode.vsix
+cursor --install-extension integrations/vscode/omega-vscode.vsix
+```
+
+After installation, reload the editor window and open **Omega: Open Chat** from the Command Palette. See [`integrations/vscode/README.md`](../../../integrations/vscode/README.md) for configuration settings (`omega.acp.command`, `omega.acp.args`, `omega.acp.mode`) and development test commands.
+
 ## Build the quickstart with your agent
 
 <!-- prompt: Build the Omega quickstart with your coding agent -->

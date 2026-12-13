@@ -294,7 +294,7 @@ Run `omega plugins list --json` and find the plugin ID in `plugins`; check its `
 
 <details><summary>Source</summary>
 
-Plugin list and verify: `packages/cli/src/plugin-command.ts:151-167`, `packages/cli/src/plugin-command.ts:439-444`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:100-102`.
+Plugin list and verify: `packages/cli/src/plugin-command.ts:151-167`, `packages/cli/src/plugin-command.ts:450-455`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:100-102`.
 
 </details>
 

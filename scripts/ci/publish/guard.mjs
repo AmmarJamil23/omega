@@ -11,7 +11,7 @@
 // to GITHUB_OUTPUT. Exit 0 pass; 1 refused (each reason is printed); 2 usage, an unreadable
 // policy, or notes that cannot be planned.
 import { execFileSync } from "node:child_process";
-import { appendFileSync } from "node:fs";
+import { appendFileSync, existsSync, readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { planRelease } from "../../version-policy/release-plan.mjs";
@@ -26,7 +26,65 @@ const REGISTRIES = { npm: { npm: true } };
  * targets the release notes keep (the plan's `notesRelativeLinks`): a relative link in published notes
  * resolves nowhere, so a release whose notes hold one does not publish.
  */
-export function refusals({ version, registries, env, policy, tagCommit, notesLinks = [] }) {
+/**
+ * Required CI check problems for the commit being released. When `checkRuns` is supplied (an array of
+ * GitHub check-run objects `{ name, status, conclusion }`), every required check listed in
+ * `policy.requiredChecks` (or any failing check-run on the commit) must have completed with
+ * `conclusion === "success"`. Never allows releasing from a red commit.
+ */
+export function commitCheckProblems(checkRuns, policy) {
+  if (checkRuns === undefined) return [];
+  if (!Array.isArray(checkRuns)) return ["commit CI checks could not be read from GitHub"];
+  const reasons = [];
+  const failing = checkRuns.filter((run) =>
+    run && run.status === "completed" && run.conclusion !== "success" && run.conclusion !== "skipped" && run.conclusion !== "neutral"
+  );
+  if (failing.length > 0) {
+    const names = failing.map((run) => `${run.name} (${run.conclusion})`).slice(0, 5).join(", ");
+    reasons.push(`commit CI is red: ${failing.length} failing check run${failing.length === 1 ? "" : "s"} (${names})`);
+  }
+  const requiredNames = Object.entries(policy?.requiredChecks ?? {})
+    .filter(([key]) => !key.startsWith("$"))
+    .flatMap(([, jobs]) => (Array.isArray(jobs) ? jobs : []));
+  if (requiredNames.length > 0) {
+    const succeeded = new Set(
+      checkRuns
+        .filter((run) => run && run.status === "completed" && run.conclusion === "success" && typeof run.name === "string")
+        .map((run) => run.name.toLowerCase())
+    );
+    const missing = requiredNames.filter((job) => {
+      const lower = job.toLowerCase();
+      for (const name of succeeded) {
+        if (name === lower || name.includes(lower)) return false;
+      }
+      return true;
+    });
+    if (missing.length > 0) {
+      reasons.push(`required CI checks have not succeeded on this commit: ${missing.slice(0, 5).join(", ")}${missing.length > 5 ? ` and ${missing.length - 5} more` : ""}`);
+    }
+  }
+  return reasons;
+}
+
+/**
+ * Checks that README.md (when present and carrying Live GA / container tag lines) matches `version`,
+ * preventing a release tag from shipping stale version lines in the public README.
+ */
+export function readmeVersionProblems(readmeText, version) {
+  if (typeof readmeText !== "string" || !SEMVER.test(version ?? "")) return [];
+  const reasons = [];
+  const gaMatch = /\*\*Live GA `v([^`]+)` channels:\*\*/.exec(readmeText);
+  if (gaMatch && gaMatch[1] !== version) {
+    reasons.push(`README.md advertises Live GA v${gaMatch[1]}, but this release is v${version}; update README.md before tagging`);
+  }
+  const dockerMatch = /ghcr\.io\/future-agi\/omega-server:([0-9]+\.[0-9]+\.[0-9]+(?:-[0-9A-Za-z.-]+)?)/.exec(readmeText);
+  if (dockerMatch && dockerMatch[1] !== version) {
+    reasons.push(`README.md pulls ghcr.io/future-agi/omega-server:${dockerMatch[1]}, but this release is ${version}; update README.md before tagging`);
+  }
+  return reasons;
+}
+
+export function refusals({ version, registries, env, policy, tagCommit, notesLinks = [], checkRuns, readmeText }) {
   const reasons = [];
   if (!SEMVER.test(version ?? "")) reasons.push(`version ${JSON.stringify(version)} is not x.y.z`);
   if (!Object.hasOwn(REGISTRIES, registries)) reasons.push(`registries must be one of ${Object.keys(REGISTRIES).join(", ")}`);
@@ -41,6 +99,8 @@ export function refusals({ version, registries, env, policy, tagCommit, notesLin
   if (env.REPOSITORY_PRIVATE !== "false") reasons.push("the repository is not public: npm provenance names a public source");
   const links = notesLinks.length;
   if (links > 0) reasons.push(`the release notes hold ${links} relative link${links === 1 ? "" : "s"} (${notesLinks.slice(0, 3).join(", ")}${links > 3 ? ` and ${links - 3} more` : ""}), which resolve only inside this repository; the release dry-run points them at the tag ${tag} once publish.repository is set, and its notes-links warning names any it cannot (scripts/version-policy/release-plan.mjs)`);
+  reasons.push(...readmeVersionProblems(readmeText, version));
+  reasons.push(...commitCheckProblems(checkRuns, policy));
   return reasons;
 }
 
@@ -63,19 +123,43 @@ function tagCommitIn(cwd) {
   };
 }
 
-function main() {
+async function fetchCommitCheckRuns(env) {
+  const token = env.GH_TOKEN || env.GITHUB_TOKEN;
+  if (!token || !env.GITHUB_REPOSITORY || !env.GITHUB_SHA) return undefined;
+  const apiBase = (env.GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, "");
+  const url = `${apiBase}/repos/${env.GITHUB_REPOSITORY}/commits/${env.GITHUB_SHA}/check-runs?per_page=100`;
+  const response = await fetch(url, {
+    headers: {
+      accept: "application/vnd.github+json",
+      authorization: `Bearer ${token}`,
+      "user-agent": "omega-publish-guard",
+      "x-github-api-version": "2022-11-28"
+    }
+  });
+  if (!response.ok) {
+    throw new Error(`GitHub check-runs API returned HTTP ${response.status} for ${env.GITHUB_SHA.slice(0, 12)}`);
+  }
+  const body = await response.json();
+  return Array.isArray(body?.check_runs) ? body.check_runs : [];
+}
+
+async function main() {
   let flags;
   let policy;
   let notesLinks;
+  let checkRuns;
   try {
     flags = parseFlags(process.argv.slice(2), ["version", "registries"]);
     policy = loadPublishPolicy();
     notesLinks = notesLinksAt(process.cwd(), flags.version);
+    checkRuns = await fetchCommitCheckRuns(process.env);
   } catch (error) {
     console.error(`publish guard: ${error.message}`);
     process.exit(2);
   }
-  const reasons = refusals({ version: flags.version, registries: flags.registries, env: process.env, policy, tagCommit: tagCommitIn(process.cwd()), notesLinks });
+  const readmePath = resolve(process.cwd(), "README.md");
+  const readmeText = existsSync(readmePath) ? readFileSync(readmePath, "utf8") : undefined;
+  const reasons = refusals({ version: flags.version, registries: flags.registries, env: process.env, policy, tagCommit: tagCommitIn(process.cwd()), notesLinks, checkRuns, readmeText });
   if (reasons.length > 0) {
     for (const reason of reasons) console.error(`publish guard: refused: ${reason}`);
     process.exit(1);
@@ -85,4 +169,9 @@ function main() {
   console.log(`publish guard: v${flags.version} on ${process.env.GITHUB_SHA} in ${process.env.GITHUB_REPOSITORY} may go to ${flags.registries}, once the owner approves each environment`);
 }
 
-if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+if (process.argv[1] && resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
+  main().catch((error) => {
+    console.error(`publish guard: ${error instanceof Error ? error.message : String(error)}`);
+    process.exit(2);
+  });
+}

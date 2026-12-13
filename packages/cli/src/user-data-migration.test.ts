@@ -6,7 +6,8 @@ import { FileMemoryStore, isSealedMemoryFile, MemoryFileKeyError } from "@omega/
 import {
   ensureMemoryStoreMigrated,
   ensureOmegaUserDataMigrated,
-  OMEGA_USER_DATA_SCHEMA_VERSION
+  OMEGA_USER_DATA_SCHEMA_VERSION,
+  OMEGA_USER_DATA_TARGET_RELEASE
 } from "./user-data-migration.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { createTrajectDbBridge } from "./chat/trajectdb-bridge.js";
@@ -126,7 +127,7 @@ describe("automatic ~/.omega/ and workspace .omega/ user-data migration (v1.0.0/
     expect(first.schemaVersion).toBe(OMEGA_USER_DATA_SCHEMA_VERSION);
     expect(first.items.length).toBe(5);
     expect(notices).toHaveLength(1);
-    expect(notices[0]).toContain("Upgraded local user data to v1.0.2");
+    expect(notices[0]).toContain(`Upgraded local user data to v${OMEGA_USER_DATA_TARGET_RELEASE}`);
     expect(notices[0]).toContain("5 files migrated");
     expect(first.backupDir).toBeDefined();
     expect(existsSync(first.backupDir!)).toBe(true);

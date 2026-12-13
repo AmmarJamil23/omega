@@ -185,6 +185,18 @@ def execute_selection(result, args, directory):
     result['executionExitCode'] = run_logged(argv, directory / 'execution.log', env=env)
     result['status'] = 'incomplete'
     result['reason'] = 'Execution was requested; completion requires real task and evaluator receipts.'
+    exec_json_path = directory / 'execution.json'
+    if exec_json_path.is_file():
+        try:
+            exec_payload = json.loads(exec_json_path.read_text())
+            if isinstance(exec_payload, dict) and exec_payload.get('status') == 'aborted-readiness':
+                readiness = exec_payload.get('readiness') or {}
+                sel = readiness.get('selectedBackendStatus') or {}
+                ev = sel.get('evidence') or {}
+                detail = ev.get('reason') or sel.get('category') or 'backend readiness preflight blocked'
+                result['reason'] = f"Execution stopped at readiness preflight ({detail}). Run with --dry-run to inspect selection without live execution, or complete the backend readiness preflight described in bench/README.md."
+        except Exception:
+            pass
     private = cycle_dir / '.private/result.json'
     public = cycle_dir / 'result.json'
     source = private if private.is_file() else public

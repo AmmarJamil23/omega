@@ -238,8 +238,10 @@ async function serveCommand(args: readonly string[], io: ServeCommandIo = DEFAUL
     if (refusal !== undefined) { io.printError(refusal); return 2; } // every other refusal is re-thrown as it is (the bin prints it, exit 1)
     if (studioModuleScopeRefusal(error)) io.printError(SERVE_NOT_STARTED_LINE); throw error;
   }
-  for (const line of serveBannerLines(handle, token, process.stdout.isTTY === true)) io.print(line);
-  for (const line of serveSkippedLines(handle)) io.printError(line); const ready = new AbortController(), readyBlock = printServeReadyBlock(handle, token, io.print, ready.signal);
+  const bannerLines = serveBannerLines(handle, token, process.stdout.isTTY === true);
+  for (const line of bannerLines) io.print(line);
+  const tokenPrintedInBanner = bannerLines.some((line) => line.startsWith("  Studio  ") && line.includes("/#t="));
+  for (const line of serveSkippedLines(handle)) io.printError(line); const ready = new AbortController(), readyBlock = printServeReadyBlock(handle, token, io.print, ready.signal, { tokenPrintedInBanner });
   await new Promise<void>((resolve) => {
     let stopping = false;
     const stop = (signal: NodeJS.Signals) => {
@@ -385,14 +387,57 @@ function serveTokenLine(token: ServeToken, which: string): string {
  * there; a server bound to every address answers on loopback), and the token file. None when the server holds only the
  * token's digest, or listens on another address only.
  */
+function sampleJsonValueForSchema(schema: unknown): unknown {
+  if (schema === null || typeof schema !== "object" || Array.isArray(schema)) return "hello";
+  const record = schema as Record<string, unknown>;
+  if (Object.hasOwn(record, "examples") && Array.isArray(record.examples) && record.examples.length > 0) {
+    return record.examples[0];
+  }
+  if (Object.hasOwn(record, "enum") && Array.isArray(record.enum) && record.enum.length > 0) {
+    return record.enum[0];
+  }
+  const typeValue = Object.hasOwn(record, "type") ? record.type : undefined;
+  if (typeValue === "string") return "hello";
+  if (typeValue === "number" || typeValue === "integer") return 1;
+  if (typeValue === "boolean") return true;
+  if (typeValue === "array") return [];
+  if (typeValue === "object") {
+    const props = Object.hasOwn(record, "properties") && record.properties !== null && typeof record.properties === "object" && !Array.isArray(record.properties)
+      ? (record.properties as Record<string, unknown>)
+      : undefined;
+    if (props === undefined) return {};
+    const requiredKeys = Object.hasOwn(record, "required") && Array.isArray(record.required)
+      ? record.required.filter((key): key is string => typeof key === "string")
+      : Object.keys(props).slice(0, 1);
+    const out: Record<string, unknown> = {};
+    for (const key of requiredKeys) {
+      out[key] = Object.hasOwn(props, key) ? sampleJsonValueForSchema(props[key]) : "hello";
+    }
+    return out;
+  }
+  return "hello";
+}
+
+function sampleInputForEntry(entry: AgentServerHandle["project"]["entries"][number]): string {
+  const schema = Object.hasOwn(entry, "inputSchema") ? (entry as { readonly inputSchema?: unknown }).inputSchema : undefined;
+  if (schema !== null && typeof schema === "object" && !Array.isArray(schema)) {
+    const record = schema as Record<string, unknown>;
+    if (Object.hasOwn(record, "type") && record.type === "object") {
+      return JSON.stringify(sampleJsonValueForSchema(record));
+    }
+  }
+  return '"hello"';
+}
+
 function serveNextLines(handle: AgentServerHandle, token: ServeToken): string[] {
   const url = serveLoopbackUrl(handle);
   if (url === undefined || !serveTokenIsOwn(token)) return [];
   const file = token.source === "env" || token.file === undefined ? "<file with the token>" : shellWord(token.file);
   const first = handle.project.entries.find((entry) => entry.loadError === undefined && entry.body?.fixture !== undefined);
+  const sampleInput = first === undefined ? undefined : sampleInputForEntry(first);
   return [
     // With project authentication the run also needs a user credential: the suggested command names the option that sends it.
-    ...(first === undefined ? [] : [`Next: omega runs create --entry ${shellWord(first.id)} --input '"hello"' --server ${url} --token-file ${file}`
+    ...(first === undefined || sampleInput === undefined ? [] : [`Next: omega runs create --entry ${shellWord(first.id)} --input ${shellWord(sampleInput)} --server ${url} --token-file ${file}`
       + (handle.projectAuthentication === true ? " --project-auth-file <file with a user credential>" : "")]),
     `Check it: omega doctor --server ${url} --token-file ${file}`
   ];

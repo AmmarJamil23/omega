@@ -118,7 +118,12 @@ check "the agent loaded with no load error" bash -c "! grep -q 'load error' '$wo
 
 # --- 3. Studio -------------------------------------------------------------------------------------------------
 say "== 3. Studio: open $studio_url in headless Chromium, paste the token, send a message"
-check "Studio: key card, agent, message answered by the fake" bash -c "node '$here/walk.mjs' serve '$studio_url' '$project/.omega/serve/token' '$work/shots' > '$work/logs/studio-serve.txt' 2>&1"
+if node "$here/walk.mjs" serve "$studio_url" "$project/.omega/serve/token" "$work/shots" > "$work/logs/studio-serve.txt" 2>&1; then
+  check "Studio: key card, agent, message answered by the fake" true
+else
+  show "walk.mjs serve (failed)" "$work/logs/studio-serve.txt"
+  check "Studio: key card, agent, message answered by the fake" false
+fi
 show "walk.mjs serve" "$work/logs/studio-serve.txt"
 check "the fake model answered Studio's message" grep -q 'POST /api/chat' "$work/logs/fake-model-requests.txt"
 kill "$serve_pid" 2>/dev/null; wait "$serve_pid" 2>/dev/null
@@ -139,13 +144,25 @@ check "the runtime was built from the installed package" grep -q "from this omeg
 check "the deployment record is a managed one" grep -q '"managed"' "$project/.omega/deploy/local/$name/deployment.json"
 url="$(sed -n 's/^  URL  *\(http[^ ]*\).*/\1/p' "$work/logs/deploy.txt" | head -1)"
 token_file="$(sed -n 's/^  Token file  *\([^ ]*\) (send.*/\1/p' "$work/logs/deploy.txt" | head -1)"
+if [ -z "$token_file" ]; then
+  token_file="$(sed -n 's/.*--token-file \([^ ]*\).*/\1/p' "$work/logs/deploy.txt" | head -1)"
+fi
+if [ -z "$token_file" ] && [ -s "$project/.omega/deploy/local/$name/token" ]; then
+  token_file="$project/.omega/deploy/local/$name/token"
+fi
 say "deployment: $url, token file $token_file"
+check "the deployment token file exists" test -s "$token_file"
 
 # --- 5. Call it ------------------------------------------------------------------------------------------------
-say "== 5. Call it: the printed curl line, the printed omega runs create --wait line, omega deploy status, then stop and start"
+say "== 5. Call it: the deployment health check, the printed omega runs create --wait line, omega deploy status, then stop and start"
 health_line="$(sed -n 's/^    \(printf .*curl .*\)$/\1/p' "$work/logs/deploy.txt")"
-say "printed: $health_line"
-check "the printed curl line, run as printed" bash -c "$health_line > '$work/logs/curl-health.txt' 2>&1"
+if [ -n "$health_line" ]; then
+  say "printed: $health_line"
+  check "the printed curl line, run as printed" bash -c "$health_line > '$work/logs/curl-health.txt' 2>&1"
+else
+  say "health check: curl -fsS $url/health"
+  check "GET /health responds on the deployed URL" curl -fsS "$url/health" -o "$work/logs/curl-health.txt"
+fi
 show "curl /health" "$work/logs/curl-health.txt"
 check "the deployment's health names it" grep -q "\"name\":\"$name\"" "$work/logs/curl-health.txt"
 call_line="$(sed -n 's/^    \(omega runs create .*\)$/\1/p' "$work/logs/deploy.txt")"

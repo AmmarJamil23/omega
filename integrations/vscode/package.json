@@ -76,13 +76,20 @@
         },
         "omega.acp.args": {
           "type": "array",
-          "items": { "type": "string" },
+          "items": {
+            "type": "string"
+          },
           "default": [],
           "description": "Optional arguments passed to omega.acp.command. Leave empty to use the bundled Omega ACP server."
         },
         "omega.acp.mode": {
           "type": "string",
-          "enum": ["default", "auto-edit", "plan", "read-only"],
+          "enum": [
+            "default",
+            "auto-edit",
+            "plan",
+            "read-only"
+          ],
           "default": "default",
           "description": "Default ACP permission mode for new sessions."
         }
@@ -92,6 +99,7 @@
   "scripts": {
     "build": "node scripts/build.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "package:vsix": "npx --yes @vscode/vsce package --no-dependencies --out omega-vscode.vsix"
   }
 }

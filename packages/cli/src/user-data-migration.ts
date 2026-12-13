@@ -25,14 +25,30 @@ import {
   writeFileSync
 } from "node:fs";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { FileMemoryStore, isSealedMemoryFile, MemoryFileCipher } from "@omega/core";
 import { connectBaseHomeDir, connectHomeDir } from "./connect/store.js";
 import { applyConfigMigrations } from "./chat/config-migrations.js";
 import { appendConfigHistory } from "./chat/config-forensics.js";
 
-/** Current `~/.omega/` state schema version (v1.0.2). */
+function readCliPackageVersion(): string {
+  const here = path.dirname(fileURLToPath(import.meta.url));
+  for (const candidate of [path.join(here, "..", "package.json"), path.join(here, "package.json")]) {
+    try {
+      const parsed = JSON.parse(readFileSync(candidate, "utf8")) as Record<string, unknown>;
+      if (Object.hasOwn(parsed, "version") && typeof parsed.version === "string" && parsed.version.length > 0) {
+        return parsed.version;
+      }
+    } catch {
+      // try next candidate
+    }
+  }
+  return "1.0.1";
+}
+
+/** Current `~/.omega/` state schema version (matches the running CLI package version). */
 export const OMEGA_USER_DATA_SCHEMA_VERSION = 2;
-export const OMEGA_USER_DATA_TARGET_RELEASE = "1.0.2";
+export const OMEGA_USER_DATA_TARGET_RELEASE: string = readCliPackageVersion();
 const STATE_VERSION_FILE = "state-version.json";
 const BACKUPS_DIR_NAME = "backups";
 const DIR_MODE = 0o700;

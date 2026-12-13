@@ -1705,7 +1705,7 @@ support-bot (tenant acme) — current v0
 
 <details><summary>Source</summary>
 
-`packages/cli/src/living-agents-command.ts:19-29`, `packages/cli/src/living-agents-command.ts:108-113`, `packages/cli/src/living-agents-command.ts:151-187`.
+`packages/cli/src/living-agents-command.ts:19-29`, `packages/cli/src/living-agents-command.ts:109-114`, `packages/cli/src/living-agents-command.ts:152-193`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:6929-6966`, `packages/cli/src/cli-main.ts:6603-6638`, `packages/cli/src/cli-main.ts:9883-9888`, `packages/cli/src/cli-main.ts:10363-10365`.
+`packages/cli/src/cli-main.ts:6935-6972`, `packages/cli/src/cli-main.ts:6609-6644`, `packages/cli/src/cli-main.ts:9903-9908`, `packages/cli/src/cli-main.ts:10383-10385`.
 
 </details>
 

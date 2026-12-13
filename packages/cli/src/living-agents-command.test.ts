@@ -115,4 +115,19 @@ describe("living-agents-command — the moat's operator surface", () => {
     const restored = JSON.parse(lines.join(""));
     expect(restored.tools).toEqual(["search"]);
   });
+
+  it("record states explicit grading outcome and improve runs an improvement check from the CLI", async () => {
+    const { io, lines } = harness();
+    await livingAgentsCommand(["deploy", "--agent", "bot", "--tenant", "t", "--spec", "s"], io);
+    lines.length = 0;
+    expect(await livingAgentsCommand(["record", "--agent", "bot", "--tenant", "t", "--input", "q", "--outcome", "success", "--score", "0.9"], io)).toBe(0);
+    expect(lines.join("")).toMatch(/graded: not passed, score=0\.9 < 1 pass threshold/);
+
+    lines.length = 0;
+    expect(await livingAgentsCommand(["improve", "--agent", "bot", "--tenant", "t", "--json"], io)).toBe(0);
+    const payload = JSON.parse(lines.join(""));
+    expect(payload.agentId).toBe("bot");
+    expect(payload.tenant).toBe("t");
+    expect(payload).toHaveProperty("proposedVersion");
+  });
 });

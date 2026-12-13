@@ -35,7 +35,7 @@ case "$author_email" in
     fail "the author address $author_email is a reserved placeholder" ;;
 esac
 
-# Secret scan gate (OME-270): block staged credentials before commit.
+# Secret scan gate: block staged credentials before commit.
 if [ "${OMEGA_SKIP_GITLEAKS:-0}" = "1" ]; then
   exit 0
 fi

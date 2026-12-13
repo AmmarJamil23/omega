@@ -127,7 +127,7 @@ export function describeOmegaPluginAvailability(availability: OmegaPluginAvailab
     case "engine-mismatch":
       return `engine-mismatch (needs omega ${availability.required}, running ${availability.actual})`;
     case "needs-config":
-      return `needs-config (set ${availability.missing.join(", ")})`;
+      return `needs-config (set env ${availability.missing.join(", ")})`;
     case "drifted":
       return (
         `drifted — NOT started: the files changed since you approved them ` +
