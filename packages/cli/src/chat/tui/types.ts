@@ -590,7 +590,9 @@ export interface ChatTuiController {
   /** Verifiably erase the remembered user-facts matching `query` (R15, `/forget`); resolves to what was erased +
    *  a SHA-256 proof per record (re-read-confirmed absent). Capped; only deletes deliberate user-facts. Rejects with the
    *  fixed value-free note "could not read memory; nothing was forgotten" when the memory cannot be read. */
+  previewForgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly derived: boolean }[]>;
   forgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]>;
+  undoForgetUserFact?(): Promise<readonly { readonly content: string; readonly id: string }[]>;
   /** Durably persist a deliberate user-fact (D4, `/remember <fact>`) and read it back before reporting success;
    *  returns the stored content and optional masking notice; `ok` requires confirmed presence. */
   rememberUserFact?(fact: string): ReturnType<typeof rememberVerifiedUserFact>;

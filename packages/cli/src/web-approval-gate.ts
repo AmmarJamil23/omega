@@ -38,8 +38,9 @@
  * annotations at all is still never gated and no posture here can refuse it; the sandbox denylist +
  * anti-leak (`web-command.ts` `webSandboxFactory`) remain the layer that governs at execution time.
  */
-import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
-import { QUICK_SHELL_ESCALATIONS, SHELL_LIKE_TOOL_NAMES, notOmegasCommandRefusal, terminalCommandEscalation } from "./chat/approval-gate.js";
+import { builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, terminalExecArgumentsNeedShell, type OmegaCommandRiskLevel, type SandboxCommandInspection, type ToolApprovalDecision, type ToolApprovalRequest } from "@omega/core";
+import { SHELL_LIKE_TOOL_NAMES, SHELL_LINE_ESCALATIONS, notOmegasCommandRefusal, outsideWorkspacePathForWorkspace, terminalCommandEscalation } from "./chat/approval-gate.js";
+import { hasHiddenApprovalText } from "./chat/terminal-text-sanitizer.js";
 import { assessWebFetchEgress, webFetchEgressApprovalRequirement } from "./chat/web-fetch-egress-gate.js";
 import { REDUCED_TRUST_WAY_OUT, reducedNetworkApprovalRequirement, reducedTrustSessionNotice, unattendedReducedTrustDecision, unattendedReducedTrustRefusal } from "./chat/unattended-trust-gate.js";
 import { commandLineFromArgs } from "./chat/utils.js"; import { approvalToolSource, approvalToolSourceLabel, vouchedReadOnly } from "./chat/approval-tool-source.js";
@@ -67,6 +68,8 @@ export interface WebApprovalGateOptions {
   readonly inspect?: (request: ToolApprovalRequest) => Promise<SandboxCommandInspection | undefined>;
   /** Optional environment map for `OMEGA_WEB_FETCH_ALLOWED_DOMAINS` egress checks. */
   readonly env?: Readonly<Record<string, string | undefined>>;
+  /** Workspace root served by this web instance, for outside-workspace path/symlink escalation parity with chat. */
+  readonly workspaceRoot?: string;
 }
 
 /** What a reduced directory refuses, and where the action can still run. */
@@ -146,13 +149,23 @@ export function createWebApprovalHandler(
     // untrusted artifact execution), and auto-run ONLY clean low-risk commands.
     const rawArgs = request.arguments as Record<string, unknown> | undefined;
     const stdin = rawArgs !== undefined && typeof rawArgs["stdin"] === "string" ? rawArgs["stdin"] : undefined;
+    const cwd = rawArgs !== undefined && typeof rawArgs["cwd"] === "string" ? rawArgs["cwd"] : undefined;
+    const rawCommand = commandLineFromArgs(request.arguments, true);
+    if (hasHiddenApprovalText([rawCommand, cwd, stdin])) {
+      return {
+        approved: false,
+        reason: "Denied: command contains hidden control characters and requires interactive approval; web is non-interactive."
+      };
+    }
     const baseRisk = classifyOmegaCommandRisk(command);
     const hardenedRisk = classifyHardenedCommandRisk({ command, ...(stdin !== undefined ? { stdin } : {}) });
     const level = maxCommandRisk(baseRisk.level, hardenedRisk.level);
+    const structuredTerminalExec = builtIn === "terminal_exec" && !terminalExecArgumentsNeedShell(request.arguments);
     const escalation = terminalCommandEscalation(command, {
-      ...QUICK_SHELL_ESCALATIONS,
-      ...(stdin !== undefined ? { stdin } : {})
-    });
+      ...(structuredTerminalExec ? { escalateFileWrites: true } : SHELL_LINE_ESCALATIONS),
+      ...(stdin !== undefined ? { stdin } : {}),
+      ...(cwd !== undefined ? { cwd } : {})
+    }) ?? (outsideWorkspacePathForWorkspace(request, options.workspaceRoot) !== undefined ? "outside_workspace_path" : undefined);
     if (escalation !== undefined) {
       return {
         approved: false,

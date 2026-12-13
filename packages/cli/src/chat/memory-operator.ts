@@ -31,7 +31,7 @@ export interface MemoryInspectRow {
 }
 
 export function isUserFactRecord(record: MemoryRecord): boolean {
-  return record.tags.includes(MEMORY_USER_FACT_TAG);
+  return record.tags.includes(MEMORY_USER_FACT_TAG) || record.metadata?.source === MEMORY_USER_FACT_TAG;
 }
 
 export function isLearnedConvention(record: MemoryRecord): boolean {
@@ -136,10 +136,84 @@ export interface ForgetFailure {
   readonly reason: string;
 }
 
+export interface ForgetTargetPlan {
+  readonly direct: readonly MemoryRecord[];
+  readonly derived: readonly MemoryRecord[];
+  readonly all: readonly MemoryRecord[];
+}
+
 export interface ForgetReport {
   readonly erased: readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[];
   /** Facts the operator asked to forget that are STILL in the store. Never silently dropped. */
   readonly failed: readonly ForgetFailure[];
+  /** Full erased records captured immediately before deletion so `/forget undo` can restore them. */
+  readonly snapshots?: readonly MemoryRecord[];
+}
+
+export interface ForgetRestoreReport {
+  readonly restored: readonly { readonly content: string; readonly id: string }[];
+  readonly failed: readonly ForgetFailure[];
+}
+
+/**
+ * Preview the exact records `/forget <query>` will erase without deleting anything.
+ * Direct targets match `/recall`'s exact lexical predicate; derived records are included only when
+ * at least one direct user-fact matched, the derived record references an erased fact id or contains
+ * its verbatim text, AND it matches the query under the same recall matcher so `/forget` never
+ * deletes records `/recall` would not surface.
+ */
+export async function planForgetTargets(
+  store: MemoryStore,
+  query: string,
+  ctx: MemoryProjectScope
+): Promise<ForgetTargetPlan> {
+  const needle = query.trim();
+  if (needle.length === 0) return { direct: [], derived: [], all: [] };
+  const direct = await findForgetTargets(store, needle, ctx);
+  const directIds = new Set(direct.map((record) => record.id));
+  const derived =
+    direct.length === 0
+      ? []
+      : (await listProjectMemoryRecords(store, ctx)).filter((record) => {
+          if (directIds.has(record.id) || isUserFactRecord(record)) return false;
+          if (recordReferencesAnyId(record, directIds)) return true;
+          if (!recordMatchesRecallQuery(record, needle)) return false;
+          return direct.some((erasedFact) => {
+            const factText = erasedFact.content.trim();
+            return factText.length >= 6 && record.content.toLowerCase().includes(factText.toLowerCase());
+          });
+        });
+  return { direct, derived, all: [...direct, ...derived] };
+}
+
+/** Restore records captured in {@link ForgetReport.snapshots} (for `/forget undo`). */
+export async function restoreForgottenRecords(
+  store: MemoryStore,
+  snapshots: readonly MemoryRecord[],
+  ctx: MemoryProjectScope
+): Promise<ForgetRestoreReport> {
+  const restored: Array<{ content: string; id: string }> = [];
+  const failed: ForgetFailure[] = [];
+  for (const record of snapshots) {
+    try {
+      const putResult = await store.put({
+        scope: record.scope,
+        workspaceId: record.workspaceId ?? ctx.projectId,
+        ...(record.agentId !== undefined ? { agentId: record.agentId } : {}),
+        ...(record.sessionId !== undefined ? { sessionId: record.sessionId } : {}),
+        ...(record.ownerId !== undefined ? { ownerId: record.ownerId } : {}),
+        ...(record.kind !== undefined ? { kind: record.kind } : {}),
+        content: record.content,
+        tags: [...(record.tags ?? [])],
+        importance: record.importance,
+        ...(record.metadata !== undefined ? { metadata: record.metadata } : {})
+      });
+      restored.push({ content: putResult.content, id: putResult.id });
+    } catch (error) {
+      failed.push({ content: record.content, id: record.id, reason: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return { restored, failed };
 }
 
 /**
@@ -152,32 +226,18 @@ export async function forgetUserFactsReport(
   ctx: MemoryProjectScope
 ): Promise<ForgetReport> {
   const needle = query.trim();
-  if (needle.length === 0) return { erased: [], failed: [] };
-  const directTargets = await findForgetTargets(store, needle, ctx);
-  const directIds = new Set(directTargets.map((record) => record.id));
-  // Only cascade to derived records (consolidated lessons / procedural summaries) when at least one
-  // user-fact was matched, and only delete derived records that explicitly reference an erased fact's
-  // id or contain an erased fact's verbatim text. Never delete unrelated learned records via loose
-  // query-token matching.
-  const derivedTargets =
-    directTargets.length === 0
-      ? []
-      : (await listProjectMemoryRecords(store, ctx)).filter((record) => {
-          if (directIds.has(record.id) || isUserFactRecord(record)) return false;
-          if (recordReferencesAnyId(record, directIds)) return true;
-          return directTargets.some((erasedFact) => {
-            const factText = erasedFact.content.trim();
-            return factText.length >= 6 && record.content.toLowerCase().includes(factText.toLowerCase());
-          });
-        });
-  const targets = [...directTargets, ...derivedTargets];
+  if (needle.length === 0) return { erased: [], failed: [], snapshots: [] };
+  const plan = await planForgetTargets(store, needle, ctx);
+  const targets = plan.all;
   const erased: Array<{ content: string; proofSha256: string; verified: boolean }> = [];
   const failed: ForgetFailure[] = [];
+  const snapshots: MemoryRecord[] = [];
   for (const record of targets) {
     try {
       const receipt = await verifiablyDeleteMemory(store, record.id, { reason: `user /forget: ${needle}` });
       if (receipt.deleted) {
         erased.push({ content: record.content, proofSha256: receipt.contentSha256 ?? "", verified: receipt.verified });
+        snapshots.push(record);
       } else {
         failed.push({ content: record.content, id: record.id, reason: "the store did not delete the record" });
       }
@@ -185,7 +245,7 @@ export async function forgetUserFactsReport(
       failed.push({ content: record.content, id: record.id, reason: error instanceof Error ? error.message : String(error) });
     }
   }
-  return { erased, failed };
+  return { erased, failed, snapshots };
 }
 
 function recordReferencesAnyId(record: MemoryRecord, ids: ReadonlySet<string>): boolean {

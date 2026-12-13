@@ -62,7 +62,7 @@ export type TuiSlashAction =
   | { readonly kind: "memory" }
   | { readonly kind: "memorySearch"; readonly query?: string }
   | { readonly kind: "remember"; readonly fact: string }
-  | { readonly kind: "forget"; readonly query?: string }
+  | { readonly kind: "forget"; readonly query?: string; readonly yes?: true; readonly undo?: true; readonly confirm?: true; readonly cancel?: true }
   | { readonly kind: "correction"; readonly command: "/correct" | "/learn"; readonly prompt?: string }
   | { readonly kind: "skills" }
   | { readonly kind: "societyConfig"; readonly verb?: "depth" | "agents"; readonly value?: number } | { readonly kind: "societyMemberCopies"; readonly on: boolean }
@@ -559,7 +559,16 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       return { kind: "help" };
     case "/help":
     case "/commands": {
-      const hasArgs = trimmed.split(/\s+/).length > 1;
+      const parts = trimmed.split(/\s+/);
+      const topic = parts[1]?.toLowerCase().replace(/^\//, "");
+      if (parts.length === 2 && topic === "forget") {
+        return {
+          kind: "usage",
+          command: "/forget",
+          text: "/forget <query> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches and asks before erasing; --yes skips confirmation; /forget undo restores the last forget."
+        };
+      }
+      const hasArgs = parts.length > 1;
       return hasArgs ? { kind: "passthrough", text: trimmed } : { kind: "help" };
     }
     case "/model":
@@ -819,9 +828,15 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       return fact.length > 0 ? { kind: "remember", fact } : { kind: "memory" };
     }
     case "/forget": {
-      // Verifiable erase of a remembered fact. No arg → usage; with a query → erase the matches (capped, with proof).
-      const query = trimmed.split(/\s+/).slice(1).filter((arg) => arg.toLowerCase() !== "--json").join(" ").trim();
-      return query.length > 0 ? { kind: "forget", query } : { kind: "forget" };
+      // Verifiable erase with preview/confirm, --yes for scripts, and undo.
+      const tokens = trimmed.split(/\s+/).slice(1).filter((arg) => arg.toLowerCase() !== "--json");
+      const yes = tokens.some((arg) => arg === "--yes" || arg === "-y");
+      const query = tokens.filter((arg) => arg !== "--yes" && arg !== "-y").join(" ").trim();
+      const lower = query.toLowerCase();
+      if (lower === "undo") return { kind: "forget", undo: true };
+      if (lower === "confirm") return { kind: "forget", confirm: true };
+      if (lower === "cancel") return { kind: "forget", cancel: true };
+      return query.length > 0 ? { kind: "forget", query, ...(yes ? { yes: true as const } : {}) } : { kind: "forget" };
     }
     case "/correct":
     case "/learn": {
@@ -1070,7 +1085,7 @@ export interface TuiSubmitHandlers {
   /** Durably persist a user-fact (D4) — `/remember <fact>`; confirms the write by reading it back. */
   readonly remember: (fact: string) => void;
   /** Verifiably erase a remembered fact (R15) — `/forget <what>`; no arg shows usage. */
-  readonly forget: (query?: string) => void;
+  readonly forget: (query?: string, opts?: { readonly yes?: true; readonly undo?: true; readonly confirm?: true; readonly cancel?: true }) => void;
   /** Teach a correction/convention as a model turn (`/correct <text>` or `/learn <text>`). */
   readonly correction: (command: "/correct" | "/learn", prompt?: string) => void;
   /** List the tools Omega has forged for itself (R16) — `/skills`. */
@@ -1190,7 +1205,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "memory": handlers.memory(); return "memory";
     case "memorySearch": handlers.memorySearch(action.query); return "memorySearch";
     case "remember": handlers.remember(action.fact); return "remember";
-    case "forget": handlers.forget(action.query); return "forget";
+    case "forget": if (action.yes || action.undo || action.confirm || action.cancel) { handlers.forget(action.query, action); } else { handlers.forget(action.query); } return "forget";
     case "correction": handlers.correction(action.command, action.prompt); return "correction";
     case "skills": handlers.skills(); return "skills";
     case "societyConfig": handlers.societyConfig(action.verb, action.value); return "societyConfig"; case "societyMemberCopies": if (handlers.societyMemberCopies !== undefined) handlers.societyMemberCopies(action.on); else handlers.societyConfig(); return "societyConfig";
@@ -1415,7 +1430,7 @@ function tuiNativeUsage(name: string): string {
     case "/remember":
       return "/remember <fact>";
     case "/forget":
-      return "/forget <memory query>";
+      return "/forget <memory query> [--yes] | confirm | cancel | undo";
     case "/dream":
       return "/dream [--dry-run | status | history | rollback <dreamId>]";
     case "/evolve":

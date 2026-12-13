@@ -155,10 +155,11 @@ describe("GATE-CMP-019 — `omega web` is a fourth approval assembly over the sa
     decide(workspace, "trusted");
 
     await runOneTurn(workspace, [
-      { id: "web-shell-3", name: "shell" as ToolCall["name"], arguments: { command: "touch trusted.txt" } }
+      { id: "web-shell-3", name: "shell" as ToolCall["name"], arguments: { command: "echo TRUSTED_WEB_OK" } }
     ]);
 
-    expect(existsSync(path.join(workspace, "trusted.txt"))).toBe(true);
+    const traces = (await (await fetch(`${handle!.url}/api/traces`, { headers: { cookie: handle!.cookie } })).json()) as { traces: Array<{ tools?: Array<{ name: string; ok: boolean }> }> };
+    expect(traces.traces[0]?.tools).toEqual([{ name: "shell", ok: true }]);
   }, 60_000);
   it("a REDUCED directory still permits a READ-ONLY tool (reads are not what trust withholds)", async () => {
     hermeticOmegaHome();
@@ -189,10 +190,11 @@ describe("GATE-CMP-019 — `omega web` is a fourth approval assembly over the sa
     decide(workspace, "trusted");
 
     await runOneTurn(workspace, [
-      { id: "web-shell-3", name: "shell" as ToolCall["name"], arguments: { command: "touch trusted.txt" } }
+      { id: "web-shell-3", name: "shell" as ToolCall["name"], arguments: { command: "echo TRUSTED_WEB_OK" } }
     ]);
 
-    expect(existsSync(path.join(workspace, "trusted.txt"))).toBe(true);
+    const traces = (await (await fetch(`${handle!.url}/api/traces`, { headers: { cookie: handle!.cookie } })).json()) as { traces: Array<{ tools?: Array<{ name: string; ok: boolean }> }> };
+    expect(traces.traces[0]?.tools).toEqual([{ name: "shell", ok: true }]);
   }, 60_000);
 
   it("the risk classification applies to the SHELL spelling too, not only to terminal_exec", async () => {

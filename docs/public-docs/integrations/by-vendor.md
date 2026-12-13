@@ -60,6 +60,7 @@ The last column says how each integration was tested on 2026-10-06, 2026-10-07 a
 | Front | [Front](tools/front.md): `createFrontTools` | Tools | `examples/docs/integrations/tools/front.ts` | Not run live; in CI (replayed model turns, stand-in for the Front API) |
 | Future AGI | [Future AGI tracing](observability/futureagi.md) | Observability | `examples/docs/integrations/ix2/futureagi/trace-every-run.ts` | Key pending |
 | GitHub | [GitHub](tools/github.md): `createGitHubTools` | Tools | `examples/docs/integrations/tools/github.ts` | Not run live; in CI (replayed model turns, local stand-in for the GitHub API) |
+| GitHub | [GitHub Copilot](models/index.md#providers-the-cli-knows): `github-copilot/api` | Models | `packages/cli/src/connect/oauth-providers.test.ts` | In CI (unit tests against stubbed OAuth and token exchange) |
 | Google | [Google Gemini](models/google-gemini.md) | Models | `examples/docs/integrations/models/im1/google-gemini.ts` | Key pending |
 | Google | [Gemini API embeddings](../memory/embedders/gemini.md) | Memory | `examples/docs/memory/embeddings/gemini.ts` | Key pending |
 | Google | [Vertex AI](models/vertex-ai.md) | Models | `examples/docs/integrations/models/im1/vertex-ai.ts` | Live, key (Gemini 3.5 Flash) |

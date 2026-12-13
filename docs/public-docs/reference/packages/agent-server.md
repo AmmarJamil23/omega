@@ -11,7 +11,7 @@ Production Omega agent server (omega serve) for a Studio project, and the projec
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `packages/agent-server/dist/index.js` | packages/agent-server: the production `omega serve` (a Studio project behind a bearer token, health and graceful shutdown) and the pieces behind `omega deploy` (a deterministic project bundle, the local Docker deployer and the control-plane client with its wire contract). | `packages/agent-server/src/index.ts` | `packages/agent-server/dist/index.js` | 220 |
+| `packages/agent-server/dist/index.js` | packages/agent-server: the production `omega serve` (a Studio project behind a bearer token, health and graceful shutdown) and the pieces behind `omega deploy` (a deterministic project bundle, the local Docker deployer and the control-plane client with its wire contract). | `packages/agent-server/src/index.ts` | `packages/agent-server/dist/index.js` | 221 |
 | `packages/agent-server/dist/deploy/client.js` | A typed client for a control plane that speaks `omega-deploy/1`: one concern, the calls under {base}/workspace/deployments and what they answer. | `packages/agent-server/src/deploy/client.ts` | `packages/agent-server/dist/deploy/client.js` | 13 |
 
 ## `packages/agent-server/dist/index.js` value exports
@@ -230,6 +230,7 @@ Production Omega agent server (omega serve) for a Studio project, and the projec
 | `teardownLocalDocker` | function | — | `packages/agent-server/src/deploy/local-docker-ops.ts` |
 | `tokenFileOf` | function | — | `packages/agent-server/src/deploy/local-record.ts` |
 | `waitForHealth` | function | — | `packages/agent-server/src/deploy/health-wait.ts` |
+| `withBundleAllowedSecretFiles` | function | Runs `operation` with the given project-relative paths explicitly allowed past bundle content secret scanning. | `packages/agent-server/src/deploy/bundle-secret-files.ts` |
 | `withBundleSecretFiles` | function | Runs `operation` with the given credential files left out of every project check and bundle it performs. | `packages/agent-server/src/deploy/bundle-secret-files.ts` |
 | `withLocalRecordLocked` | function | One read of a deployment's record, taken under its lifecycle lock (withLocalLifecycle, as a deploy or an env change takes it), handed to `run`, which proves and answers from THAT read (refuseUnprovenLiveEnvChange and localDockerEnv with `record`). | `packages/agent-server/src/deploy/local-record.ts` |
 | `withReleaseBinding` | function | A revision entry naming the release command the record will hold once this entry is written (`command`; undefined for none) as its `releaseCommandSha256`, which withSecretsMac then binds. | `packages/agent-server/src/deploy/local-revision-mac.ts` |

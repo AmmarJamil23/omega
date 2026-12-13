@@ -185,7 +185,7 @@ describe("bundleProject and the langgraph.json env file", () => {
     expect(carried(bundleProject(root)).length).toBeGreaterThan(0);
   });
 
-  it("excludes secrets/, .omega-artifacts/, credentials.json, token.json, service-account keys, and *.tfstate (OME-1897)", async () => {
+  it("excludes secrets/, .omega-artifacts/, credentials.json, token.json, service-account keys, and *.tfstate", async () => {
     const root = await projectCopy("secrets-denylist");
     await mkdir(path.join(root, "secrets"), { recursive: true });
     await writeFile(path.join(root, "secrets", "prod.txt"), "top-secret");
@@ -220,7 +220,7 @@ describe("bundleProject and the langgraph.json env file", () => {
     expect(isExcludedFromBundle("terraform.tfstate")).toBe(true);
   });
 
-  it("refuses to bundle project files containing literal credentials on real deploys, not just --dry-run (OME-1897)", async () => {
+  it("refuses to bundle project files containing literal credentials on real deploys, not just --dry-run", async () => {
     const root = await projectCopy("content-secret-scan");
     const fakeKey = ["sk-proj-", "A1b2C3d4E5f6G7h8I9j0K1l2"].join("");
     await writeFile(path.join(root, "entries", "leak.ts"), `export const k = "${fakeKey}";\n`);
@@ -233,6 +233,43 @@ describe("bundleProject and the langgraph.json env file", () => {
     expect(caught).toBeInstanceOf(BundleError);
     expect((caught as BundleError).message).toContain("entries/leak.ts");
     expect((caught as BundleError).message).not.toContain(fakeKey);
+  });
+
+  it("honours .dockerignore and .omegaignore, excludes .dev.vars and credentials*.json, and supports allowSecretFiles", async () => {
+    const root = await projectCopy("ignore-and-allow");
+    await mkdir(path.join(root, "config"), { recursive: true });
+    await writeFile(path.join(root, "config", "prod-creds.yaml"), "user: ops\n");
+    await mkdir(path.join(root, "private-data"), { recursive: true });
+    await writeFile(path.join(root, "private-data", "dump.txt"), "internal\n");
+    await writeFile(path.join(root, "notes.local.yaml"), "local\n");
+    await writeFile(path.join(root, "keep.local.yaml"), "keep\n");
+    await writeFile(path.join(root, ".dev.vars"), "DEV_SECRET=1\n");
+    await writeFile(path.join(root, "credentials-prod.json"), "{\"k\":1}\n");
+    await writeFile(path.join(root, ".dockerignore"), "config/prod-creds.yaml\n");
+    await writeFile(path.join(root, ".omegaignore"), "private-data/\n*.local.yaml\n!keep.local.yaml\n!credentials-prod.json\n");
+
+    const bundle = bundleProject(root);
+    const archived = readTar(gunzipSync(bundle.archive)).map((file) => file.path);
+    expect(archived).not.toContain("config/prod-creds.yaml");
+    expect(archived).not.toContain("private-data/dump.txt");
+    expect(archived).not.toContain("notes.local.yaml");
+    expect(archived).toContain("keep.local.yaml");
+    expect(archived).not.toContain(".dev.vars");
+    expect(archived).not.toContain("credentials-prod.json");
+    expect(bundle.excluded).toEqual(
+      expect.arrayContaining([
+        expect.objectContaining({ path: "config/prod-creds.yaml", reason: "local-state" }),
+        expect.objectContaining({ path: ".dev.vars", reason: "secret" }),
+        expect.objectContaining({ path: "credentials-prod.json", reason: "secret" })
+      ])
+    );
+
+    const fakeKey = ["sk-proj-", "A1b2C3d4E5f6G7h8I9j0K1l2"].join("");
+    await writeFile(path.join(root, "entries", "fixture.ts"), `export const k = "${fakeKey}";\n`);
+    expect(() => bundleProject(root)).toThrow(BundleError);
+    const allowed = bundleProject(root, { allowSecretFiles: ["entries/fixture.ts"] });
+    const allowedPaths = readTar(gunzipSync(allowed.archive)).map((file) => file.path);
+    expect(allowedPaths).toContain("entries/fixture.ts");
   });
 
   it("is the only code that writes a project archive", async () => {

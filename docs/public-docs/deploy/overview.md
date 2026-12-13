@@ -50,7 +50,7 @@ Implementation references at commit `67c4aea59f202a81865335045e7fdec73ef44620`; 
 
 - **Project checks:** `packages/agent-server/src/deploy/project-check.ts:78-157`.
 - **Qualified container image and reuse:** `packages/studio-protocol/src/manifest.ts:454-462`; `packages/agent-server/src/deploy/container-dockerfile.ts:7-48`; `packages/agent-server/src/deploy/local-docker.ts:1390-1397`; `packages/agent-server/src/deploy/local-docker.ts:1406-1420`.
-- **Remote management:** `packages/cli/src/deploy-command.ts:372-377`; `packages/cli/src/deploy-command.ts:1291-1309`; `packages/cli/src/deploy-remote.ts:176-230`; `packages/agent-server/src/deploy/client.ts:700-771`.
+- **Remote management:** `packages/cli/src/deploy-command.ts:373-378`; `packages/cli/src/deploy-command.ts:1292-1310`; `packages/cli/src/deploy-remote.ts:176-230`; `packages/agent-server/src/deploy/client.ts:700-771`.
 
 The bounded recorded Go execution is at `d573cf30f0c949c1f0b0c40011b4a84b6e628f3f`, separate from source availability. That historical record is not a runtime verification of the implementation revision cited here.
 
