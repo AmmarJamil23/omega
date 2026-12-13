@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 /**
  * Reusable named permission profiles for Omega CLI & TUI.
  *
@@ -227,7 +228,7 @@ export function saveUserPermissionProfile(
     ...(profile.egressAllowlist !== undefined ? { egressAllowlist: profile.egressAllowlist } : {}),
     ...(profile.tools !== undefined ? { tools: profile.tools } : {})
   };
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(tmpPath, `${JSON.stringify({ profiles }, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   renameSync(tmpPath, filePath);
   return filePath;

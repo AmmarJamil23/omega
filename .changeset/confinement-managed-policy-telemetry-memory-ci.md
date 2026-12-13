@@ -2,7 +2,6 @@
 "@omega/core": minor
 "@omega/memory": minor
 "@omega/cli": minor
-"@omega/agent-server": patch
 ---
 
 Added: Linux Landlock kernel shell write and TCP network confinement (`linux-landlock`) in `@omega/core`, enterprise managed settings (`managed-settings.json`) and reusable named permission profiles (`--permission-profile`, `/profile`) in `@omega/cli`, opt-out anonymous PostHog product analytics and scrubbed crash reporting (`omega telemetry status|on|off`) in `@omega/cli`, and dry-run write-plan parity (`plannedWrites`) in `@omega/memory` and `/evolve` / `omega evolve`.

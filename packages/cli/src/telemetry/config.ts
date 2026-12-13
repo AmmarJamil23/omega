@@ -132,7 +132,7 @@ export function writeTelemetryState(state: TelemetryStateFile, env: NodeJS.Proce
   try {
     const dir = path.dirname(filePath);
     mkdirSync(dir, { recursive: true, mode: 0o700 });
-    const tmpPath = `${filePath}.tmp.${process.pid}.${Date.now()}`;
+    const tmpPath = `${filePath}.tmp.${process.pid}.${randomUUID()}`;
     writeFileSync(tmpPath, `${JSON.stringify(state, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
     try {
       chmodSync(tmpPath, 0o600);
