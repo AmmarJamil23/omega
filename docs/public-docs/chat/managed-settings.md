@@ -18,16 +18,16 @@ Enterprise administrators can enforce organization-wide security boundaries acro
 
 ## Managed settings file locations
 
-Omega loads the first existing managed settings JSON file in precedence order:
+Omega always loads the OS system managed settings file first; user environment variables cannot disable or weaken it. If a present system managed settings file is unreadable or malformed, Omega fails closed and refuses launch.
 
-| Platform / override | Path |
+| Platform / overlay | Path |
 | --- | --- |
-| Explicit override (testing or custom fleet packaging) | `$OMEGA_MANAGED_SETTINGS_PATH` |
-| macOS | `/Library/Application Support/Omega/managed-settings.json` |
-| Linux | `/etc/omega/managed-settings.json` |
-| Windows | `%ProgramData%\Omega\managed-settings.json` |
+| Linux (system) | `/etc/omega/managed-settings.json` |
+| macOS (system) | `/Library/Application Support/Omega/managed-settings.json` |
+| Windows (system) | `%ProgramData%\Omega\managed-settings.json` |
+| Additive root-owned admin overlay (POSIX `uid=0`, non-group/world-writable only) | `$OMEGA_MANAGED_SETTINGS_PATH` |
 
-User config (`~/.omega/config.json`), project config (`.omega/chat.config.json`), and CLI flags cannot weaken or override any restriction defined in `managed-settings.json`.
+User config (`~/.omega/config.json`), project config (`.omega/chat.config.json`), user environment variables, and CLI flags cannot weaken or override any restriction defined in the system `managed-settings.json`.
 
 ## Managed settings reference
 

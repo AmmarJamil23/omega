@@ -291,8 +291,15 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
           : provider === "future-agi"
             ? "gateway"
             : "api-key";
+  const loadedManaged = loadManagedSettings(env);
+  if (loadedManaged.failClosed === true) {
+    const msg = `Managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).`;
+    if (json) writeOut(io, `${JSON.stringify({ ok: false, blockedByManagedSettings: true, error: msg })}\n`);
+    else writeErr(io, `${msg}\n`);
+    return 2;
+  }
   const managedAuthCheck = checkManagedLoginPolicy(
-    loadManagedSettings(env).settings,
+    loadedManaged.settings,
     {
       method: managedLoginMethod,
       provider,

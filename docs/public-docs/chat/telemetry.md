@@ -40,7 +40,7 @@ Every event passes through a strict per-event property allow-list before seriali
 
 ## Events and allowed properties
 
-Common envelope properties attached to events: `omega_version`, `os`, `arch`, `node_version`, `install_method`, `terminal_kind`, `is_tty`, `session_id`.
+Common envelope properties attached to events: `omega_version`, `os`, `arch`, `node_version`, `install_method`, `terminal_kind`, `terminal_size_bucket`, `locale`, `is_tty`, `is_ci`, `session_id`.
 
 | Event | Allowed properties |
 | --- | --- |
@@ -49,7 +49,11 @@ Common envelope properties attached to events: `omega_version`, `os`, `arch`, `n
 | `tui_session_ended` | `duration_ms`, `duration_bucket`, `turn_count`, `exit_reason` |
 | `tui_onboarding_completed` | `step_count`, `skipped`, `backend` |
 | `tui_login_completed` | `provider`, `auth_method`, `success` |
-| `tui_turn_completed` | `provider`, `model_family`, `endpoint_kind`, `duration_ms`, `duration_bucket`, `input_tokens`, `output_tokens`, `tool_call_count`, `stop_reason`, `permission_mode`, `is_streamed` |
+| `tui_turn_completed` | `provider`, `model_family`, `endpoint_kind`, `duration_ms`, `duration_bucket`, `input_tokens`, `output_tokens`, `tool_call_count`, `tool_names`, `stop_reason`, `permission_mode`, `is_streamed` |
+| `tui_session_lifecycle` | `action` (`save` \| `resume` \| `rewind` \| `fork` \| `compact` \| `clear`) |
+| `tui_provider_error` | `provider`, `error_class`, `http_status`, `retryable` |
+| `tui_tool_error` | `tool_kind`, `error_class` |
+| `sandbox_refusal` | `backend`, `tool_kind`, `risk_level`, `reason_code` |
 | `tui_slash_command` | `command_name`, `success` |
 | `tui_tool_approval` | `tool_kind`, `risk_level`, `decision` |
 | `tui_mode_changed` | `from_mode`, `to_mode`, `source` |
@@ -66,13 +70,13 @@ Common envelope properties attached to events: `omega_version`, `os`, `arch`, `n
 
 ## Crash scrubbing and non-blocking delivery
 
-- **Crash scrubbing:** before any `tui_crash` (from `TuiCrashBoundary`) or `cli_crash` (from `uncaughtExceptionMonitor` / `unhandledRejection`) is queued, the scrubber replaces home directories, workspace roots, local file paths, URLs, emails, bearer tokens, and API key patterns with neutral placeholders (`<home>`, `<workspace>`, `<path>`, `<url>`, `<email>`, `[REDACTED_SECRET]`) and computes a deterministic 16-hex SHA-256 `crash_fingerprint` from the error type and top frames.
+- **Crash scrubbing and crash-safe persistence:** before any `tui_crash` (from `TuiCrashBoundary`) or `cli_crash` (from `uncaughtExceptionMonitor`, covering uncaught exceptions and unhandled rejections across CLI, `worker`, and `agent-server` without suppressing Node non-zero crash exits) is queued, the scrubber replaces home directories, workspace roots, local file paths, URLs, emails, bearer tokens, and API key patterns with neutral placeholders (`<home>`, `<workspace>`, `<path>`, `<url>`, `<email>`, `[REDACTED_SECRET]`), computes a deterministic 16-hex SHA-256 `crash_fingerprint`, and persists the scrubbed crash event synchronously to `~/.omega/telemetry-queue.json` so it is delivered on the next run.
 - **Non-blocking delivery:** events batch in memory on an `.unref()` timer and flush on exit with a strict 500 ms timeout so telemetry never stalls CLI exit.
 - **Bounded offline queue:** unsent batches persist to `~/.omega/telemetry-queue.json` (mode `0600`), capped at 500 events, 256 KiB, and 7 days TTL; `omega telemetry off` deletes the queue immediately.
 
 ## Self-hosting
 
-Point the CLI at your own PostHog instance using environment variables or [managed settings](managed-settings.md):
+Published npm builds embed the default PostHog project ingest token at bundle time (`OMEGA_POSTHOG_KEY` / `OMEGA_POSTHOG_HOST` build defines). Point the CLI at your own PostHog instance using environment variables or [managed settings](managed-settings.md):
 
 <!-- verified-by: packages/cli/src/telemetry/telemetry.test.ts -->
 ```bash

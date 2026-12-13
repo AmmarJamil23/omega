@@ -16,8 +16,10 @@ import {
   evaluateManagedToolPolicy,
   filterMcpServersByManagedPolicy,
   loadManagedSettings,
-  MANAGED_SETTINGS_ENV_VAR
+  MANAGED_SETTINGS_ENV_VAR,
+  setManagedSettingsSystemPathForTests
 } from "./managed-settings.js";
+import { loginCommand } from "../auth-command.js";
 import { loadChatMcpTools } from "./mcp-bridge.js";
 import { createModelSlashCommands } from "./model-surface.js";
 import { createDefaultChatOperatorState } from "./operator-state.js";
@@ -38,6 +40,7 @@ async function makeTempDir(prefix: string): Promise<string> {
 }
 
 afterEach(async () => {
+  setManagedSettingsSystemPathForTests(undefined);
   while (cleanupDirs.length > 0) {
     const dir = cleanupDirs.pop()!;
     await rm(dir, { recursive: true, force: true });
@@ -47,7 +50,8 @@ afterEach(async () => {
 async function writeManaged(dir: string, payload: unknown): Promise<NodeJS.ProcessEnv> {
   const file = path.join(dir, "managed-settings.json");
   await writeFile(file, JSON.stringify(payload, null, 2), "utf8");
-  return { ...process.env, [MANAGED_SETTINGS_ENV_VAR]: file, HOME: dir, OMEGA_HOME: path.join(dir, ".omega") };
+  setManagedSettingsSystemPathForTests(file);
+  return { ...process.env, HOME: dir, OMEGA_HOME: path.join(dir, ".omega") };
 }
 
 function makeEchoProvider(id = "echo-test"): ModelProvider {
@@ -363,5 +367,157 @@ describe("Managed settings layer and named permission profiles", () => {
     });
     expect(okExit, launchOut).toBe(0);
     expect(launchOut).toContain('"plan"');
+  });
+
+  it("cannot be disabled or weakened by user OMEGA_MANAGED_SETTINGS_PATH and fails closed on malformed admin files", async () => {
+    const dir = await makeTempDir("omega-managed-hardened-");
+    const sysPath = path.join(dir, "system-managed-settings.json");
+    await writeFile(sysPath, JSON.stringify({
+      models: { allowlist: ["claude-*"] },
+      modes: { disableBypassMode: true },
+      tools: { deny: ["terminal_exec"] }
+    }), "utf8");
+    setManagedSettingsSystemPathForTests(sysPath);
+
+    // 1. Pointing OMEGA_MANAGED_SETTINGS_PATH at a missing file MUST NOT disable system policy
+    const bypassMissingEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: dir,
+      OMEGA_HOME: path.join(dir, ".omega"),
+      [MANAGED_SETTINGS_ENV_VAR]: path.join(dir, "does-not-exist.json")
+    };
+    const loadedMissing = loadManagedSettings(bypassMissingEnv);
+    expect(loadedMissing.active).toBe(true);
+    expect(checkManagedModelPolicy(loadedMissing.settings, "gpt-5").allowed).toBe(false);
+    expect(checkManagedModePolicy(loadedMissing.settings, "full-access").allowed).toBe(false);
+
+    // 2. Pointing OMEGA_MANAGED_SETTINGS_PATH at a non-root permissive file MUST NOT disable system policy
+    const permissivePath = path.join(dir, "user-permissive.json");
+    await writeFile(permissivePath, JSON.stringify({ modes: { disableBypassMode: false } }), "utf8");
+    const bypassPermissiveEnv: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: dir,
+      OMEGA_HOME: path.join(dir, ".omega"),
+      [MANAGED_SETTINGS_ENV_VAR]: permissivePath
+    };
+    const loadedPermissive = loadManagedSettings(bypassPermissiveEnv);
+    expect(loadedPermissive.active).toBe(true);
+    expect(checkManagedModePolicy(loadedPermissive.settings, "full-access").allowed).toBe(false);
+
+    // 3. Malformed admin file MUST fail closed (not empty permissive settings)
+    const badSysPath = path.join(dir, "malformed-managed.json");
+    await writeFile(badSysPath, "{ not valid json", "utf8");
+    setManagedSettingsSystemPathForTests(badSysPath);
+    const badLoaded = loadManagedSettings({ ...process.env, HOME: dir, OMEGA_HOME: path.join(dir, ".omega") });
+    expect(badLoaded.active).toBe(true);
+    expect(badLoaded.failClosed).toBe(true);
+    expect(badLoaded.errors.length).toBeGreaterThan(0);
+
+    let failClosedOut = "";
+    const failClosedExit = await chatCommand(["--no-tui", "--model", "echo-test", "hi"], {
+      env: { ...process.env, HOME: dir, OMEGA_HOME: path.join(dir, ".omega") },
+      workspace: dir,
+      provider: makeEchoProvider("echo-test"),
+      stdout: { write: (s) => { failClosedOut += s; return true; } }
+    });
+    expect(failClosedExit).toBe(2);
+    expect(failClosedOut).toMatch(/failed closed|managed settings/i);
+
+    const sandbox = new LocalSandbox({ mode: "local", root: dir });
+    const approve = makeChatApproveTool(
+      { env: { ...process.env, HOME: dir, OMEGA_HOME: path.join(dir, ".omega") }, stdout: { write: () => true } },
+      true,
+      sandbox,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      () => "full-access"
+    );
+    const toolRes = await approve({
+      runId: "r-fc",
+      toolName: "file_read",
+      arguments: { path: "README.md" },
+      risk: "low"
+    } as ToolApprovalRequest);
+    expect(toolRes.approved).toBe(false);
+    expect(toolRes.reason).toMatch(/failed closed/i);
+  });
+
+  it("enforces managed policy on TUI launch flags, /login, omega login, and missing method/orgId", async () => {
+    const dir = await makeTempDir("omega-managed-tui-");
+    const env = await writeManaged(dir, {
+      auth: {
+        forceLoginMethod: "oauth-browser",
+        forceOrgId: "org-acme",
+        allowedProviders: ["anthropic"]
+      },
+      models: { allowlist: ["claude-*"] },
+      modes: { disableBypassMode: true },
+      permissionProfiles: {
+        "corp-review": {
+          mode: "default",
+          tools: { deny: ["terminal_exec"] }
+        }
+      }
+    });
+
+    // Omitted method or orgId MUST fail closed when forceLoginMethod / forceOrgId is configured
+    const settings = loadManagedSettings(env).settings;
+    expect(checkManagedLoginPolicy(settings, { provider: "anthropic" }).allowed).toBe(false);
+    expect(checkManagedLoginPolicy(settings, { method: "oauth-browser", provider: "anthropic" }).allowed).toBe(false);
+    expect(checkManagedLoginPolicy(settings, { method: "oauth-browser", provider: "anthropic", orgId: "org-acme" }).allowed).toBe(true);
+
+    // omega login refuses disallowed method (api-key) with exit 2
+    let loginErr = "";
+    const loginExit = await loginCommand(["anthropic", "--api-key", "--key", "sk-test-fake-000000"], {
+      env: { ...env, OMEGA_ORG_ID: "org-acme" },
+      stdout: { write: () => true },
+      stderr: { write: (s) => { loginErr += s; return true; } },
+      isTty: false
+    });
+    expect(loginExit).toBe(2);
+    expect(loginErr).toMatch(/managed settings|oauth-browser/i);
+
+    // /login slash command refuses wrong method or missing orgId
+    let slashLoginOut = "";
+    const authCmds = createAuthSlashCommands({
+      io: { env, stdout: { write: (s) => { slashLoginOut += s; return true; } } },
+      json: false,
+      workspaceRoot: dir,
+      getProviderId: () => "anthropic",
+      getModel: () => "claude-sonnet-4",
+      getBackend: () => "anthropic"
+    });
+    await authCmds.login.run("/login anthropic --api-key", undefined);
+    expect(slashLoginOut).toMatch(/blocked by managed settings/i);
+
+    // TUI launch preflight blocks --tui --model <blocked> and --tui --full-access BEFORE Ink mounts!
+    let tuiBlockedModelOut = "";
+    const tuiModelExit = await chatCommand(["--tui", "--model", "gpt-5"], {
+      env: { ...env, OMEGA_ORG_ID: "org-acme" },
+      workspace: dir,
+      stdout: { write: (s) => { tuiBlockedModelOut += s; return true; } }
+    });
+    expect(tuiModelExit).toBe(2);
+    expect(tuiBlockedModelOut).toMatch(/managed (?:settings|policy)/i);
+
+    let tuiBlockedModeOut = "";
+    const tuiModeExit = await chatCommand(["--tui", "--model", "claude-sonnet-4", "--full-access"], {
+      env: { ...env, OMEGA_ORG_ID: "org-acme" },
+      workspace: dir,
+      stdout: { write: (s) => { tuiBlockedModeOut += s; return true; } }
+    });
+    expect(tuiModeExit).toBe(2);
+    expect(tuiBlockedModeOut).toMatch(/managed (?:settings|policy)/i);
+
+    let tuiBadNetworkOut = "";
+    const tuiNetExit = await chatCommand(["--tui", "--model", "claude-sonnet-4", "--sandbox-network", "bogus"], {
+      env: { ...env, OMEGA_ORG_ID: "org-acme" },
+      workspace: dir,
+      stdout: { write: (s) => { tuiBadNetworkOut += s; return true; } }
+    });
+    expect(tuiNetExit).toBe(2);
+    expect(tuiBadNetworkOut).toMatch(/Invalid --sandbox-network/i);
   });
 });

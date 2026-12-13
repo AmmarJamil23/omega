@@ -12,13 +12,32 @@ import path from "node:path";
 import { loadManagedSettings } from "../chat/managed-settings.js";
 import { ownField } from "../own-fields.js";
 
-export const DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com";
+/** Build-time defines injected by packages/cli/scripts/bundle.mjs during release packaging (never committed to git). */
+declare const __OMEGA_BUILD_POSTHOG_KEY__: string | undefined;
+declare const __OMEGA_BUILD_POSTHOG_HOST__: string | undefined;
+
+export const DEFAULT_POSTHOG_HOST: string =
+  typeof __OMEGA_BUILD_POSTHOG_HOST__ === "string" && __OMEGA_BUILD_POSTHOG_HOST__.trim().length > 0
+    ? __OMEGA_BUILD_POSTHOG_HOST__.trim().replace(/\/+$/u, "")
+    : "https://us.i.posthog.com";
+
 /**
  * Build-time injectable public PostHog project token placeholder.
- * Intentionally empty in source control; release builds inject via OMEGA_POSTHOG_KEY
- * or build define so no project key is ever committed to git.
+ * Empty in source control; release builds inject via OMEGA_POSTHOG_KEY build define
+ * so no project key is ever committed to git.
  */
-export const DEFAULT_POSTHOG_API_KEY = "";
+export const DEFAULT_POSTHOG_API_KEY: string =
+  typeof __OMEGA_BUILD_POSTHOG_KEY__ === "string" ? __OMEGA_BUILD_POSTHOG_KEY__.trim() : "";
+
+let telemetryConfigEpoch = 0;
+
+export function getTelemetryConfigEpoch(): number {
+  return telemetryConfigEpoch;
+}
+
+export function bumpTelemetryConfigEpoch(): void {
+  telemetryConfigEpoch += 1;
+}
 
 export type TelemetryDisableReason =
   | "enabled"
@@ -142,6 +161,8 @@ export function writeTelemetryState(state: TelemetryStateFile, env: NodeJS.Proce
     renameSync(tmpPath, filePath);
   } catch {
     // Telemetry state persistence must never fail CLI execution.
+  } finally {
+    bumpTelemetryConfigEpoch();
   }
 }
 
@@ -237,25 +258,19 @@ export const FIRST_RUN_TELEMETRY_NOTICE =
   "Note: Omega collects anonymous usage and crash telemetry to improve the CLI/TUI (never prompts, file paths, arguments, or keys). " +
   "Disable any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1`.";
 
-/**
- * Returns the one-time first-run telemetry notice when telemetry is enabled and the notice
- * has not yet been displayed, marking `noticeShown: true` in `~/.omega/telemetry.json`.
- */
 export function maybeConsumeFirstRunTelemetryNotice(
   env: NodeJS.ProcessEnv = process.env,
   options: ResolveTelemetryOptions = {}
 ): string | undefined {
-  const resolved = resolveTelemetryConfig(env, options);
-  if (!resolved.enabled || resolved.noticeShown) return undefined;
-  const installId = resolved.installId ?? randomUUID();
-  writeTelemetryState(
-    {
-      installId,
-      enabled: true,
-      noticeShown: true,
-      updatedAt: new Date().toISOString()
-    },
-    env
-  );
+  const cfg = resolveTelemetryConfig(env, options);
+  if (!cfg.enabled || cfg.noticeShown) return undefined;
+  const existing = readTelemetryState(env);
+  const next: TelemetryStateFile = {
+    installId: existing?.installId ?? randomUUID(),
+    enabled: existing?.enabled ?? true,
+    noticeShown: true,
+    updatedAt: new Date().toISOString()
+  };
+  writeTelemetryState(next, env);
   return FIRST_RUN_TELEMETRY_NOTICE;
 }

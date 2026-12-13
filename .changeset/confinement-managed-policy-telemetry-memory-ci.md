@@ -4,7 +4,7 @@
 "@omega/cli": minor
 ---
 
-Added: Linux Landlock kernel shell write and TCP network confinement (`linux-landlock`) in `@omega/core`, enterprise managed settings (`managed-settings.json`) and reusable named permission profiles (`--permission-profile`, `/profile`) in `@omega/cli`, opt-out anonymous PostHog product analytics and scrubbed crash reporting (`omega telemetry status|on|off`) in `@omega/cli`, and dry-run write-plan parity (`plannedWrites`) in `@omega/memory` and `/evolve` / `omega evolve`.
+Added: Linux Landlock kernel shell write and TCP network confinement (`linux-landlock`) in `@omega/core`, enterprise managed settings (`managed-settings.json`) and reusable named permission profiles (`--permission-profile`, `/permission-profile`) in `@omega/cli`, opt-out anonymous PostHog product analytics and scrubbed crash reporting (`omega telemetry status|on|off`) in `@omega/cli`, and dry-run write-plan parity (`plannedWrites`) in `@omega/memory` and `/evolve` / `omega evolve`.
 
 Fixed: causal attribution scoring for RRF-fused memory traces (`additiveScore` instead of raw RRF rank score), cross-session `/dream` contradiction quarantine preserving unrelated facts, strict unknown-flag validation and bitemporal `--as-of` filtering across all `omega memory` verbs, and remaining prototype-read hygiene and docs-example regressions.
 

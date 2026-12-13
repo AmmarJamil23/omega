@@ -15,6 +15,7 @@ import {
   type ChatOperatorState
 } from "./operator-state.js";
 import { checkManagedModePolicy, loadManagedSettings } from "./managed-settings.js";
+import { getTelemetryClient } from "../telemetry/index.js";
 import { listPermissionProfiles, resolvePermissionProfile } from "./permission-profiles.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
@@ -671,8 +672,12 @@ function runPermissionProfileCommand(input: SafetyControlSlashCommandInput, line
     }
     return;
   }
+  const prevMode = input.state.permissionMode;
   input.state.permissionProfile = resolved.profile.name;
   input.state.permissionMode = resolved.profile.mode;
+  if (prevMode !== resolved.profile.mode) {
+    getTelemetryClient({ env }).capture("tui_mode_changed", { from_mode: prevMode, to_mode: resolved.profile.mode, source: "permission_profile" });
+  }
   if (parsed.json) {
     writeOut(input.io, `${JSON.stringify({
       ok: true,

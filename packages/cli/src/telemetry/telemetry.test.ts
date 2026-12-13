@@ -6,17 +6,24 @@ import { createElement } from "react";
 import { render } from "ink-testing-library";
 import { afterEach, describe, expect, it } from "vitest";
 import { TuiCrashBoundary } from "../chat/tui/components/TuiCrashBoundary.js";
-import { MANAGED_SETTINGS_ENV_VAR } from "../chat/managed-settings.js";
+import { setManagedSettingsSystemPathForTests } from "../chat/managed-settings.js";
+import { spawnSync } from "node:child_process";
+import { readFileSync } from "node:fs";
+import { chatCommand } from "../chat-command.js";
+import type { ModelProvider } from "@omega/core";
 import {
   buildScrubbedCrashReport,
   clearTelemetryQueue,
   createTelemetryClient,
+  getTelemetryClient,
+  setTelemetryEnabled,
   EVENT_PROPERTY_ALLOWLIST,
   loadTelemetryQueue,
   MAX_TELEMETRY_QUEUE_EVENTS,
   maybeConsumeFirstRunTelemetryNotice,
   resetTelemetryClientForTests,
   resolveTelemetryConfig,
+  sanitizeCliSubcommand,
   sanitizeTelemetryProperties,
   saveTelemetryQueue,
   scrubCrashText,
@@ -34,6 +41,7 @@ async function makeTempDir(prefix: string): Promise<string> {
 
 afterEach(async () => {
   resetTelemetryClientForTests();
+  setManagedSettingsSystemPathForTests(undefined);
   while (cleanupDirs.length > 0) {
     const dir = cleanupDirs.pop()!;
     await rm(dir, { recursive: true, force: true });
@@ -248,8 +256,9 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       const managedDir = await makeTempDir("omega-telem-managed-");
       const managedFile = path.join(managedDir, "managed-settings.json");
       await writeFile(managedFile, JSON.stringify({ telemetry: { enabled: false } }), "utf8");
+      setManagedSettingsSystemPathForTests(managedFile);
       const c7 = createTelemetryClient({
-        env: cleanEnv(managedDir, { OMEGA_POSTHOG_HOST: srv.host, [MANAGED_SETTINGS_ENV_VAR]: managedFile }),
+        env: cleanEnv(managedDir, { OMEGA_POSTHOG_HOST: srv.host }),
         allowInTest: true
       });
       expect(c7.getConfig().reason).toBe("managed_policy");
@@ -392,5 +401,179 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     expect(parsedStatus.ok).toBe(true);
     expect(parsedStatus.controls.env).toEqual(["OMEGA_TELEMETRY=0", "DO_NOT_TRACK=1"]);
     expect(resolveTelemetryConfig(env, { allowInTest: true }).enabled).toBe(true);
+  });
+
+  it("makes ZERO real TCP/HTTP requests to a loopback PostHog server under every opt-out", async () => {
+    const dir = await makeTempDir("omega-tel-net-optout-");
+    const server = await startCaptureServer();
+    try {
+      const commonEnv: NodeJS.ProcessEnv = {
+        HOME: dir,
+        OMEGA_HOME: path.join(dir, ".omega"),
+        OMEGA_POSTHOG_HOST: server.host,
+        OMEGA_POSTHOG_KEY: "test_posthog_key_loopback_001"
+      };
+      const optOuts: Array<{ label: string; env: NodeJS.ProcessEnv; setup?: () => Promise<void> }> = [
+        { label: "OMEGA_TELEMETRY=0", env: { ...commonEnv, OMEGA_TELEMETRY: "0" } },
+        { label: "DO_NOT_TRACK=1", env: { ...commonEnv, DO_NOT_TRACK: "1" } },
+        { label: "CI=1", env: { ...commonEnv, CI: "1" } },
+        { label: "OMEGA_OFFLINE=1", env: { ...commonEnv, OMEGA_OFFLINE: "1" } },
+        {
+          label: "omega telemetry off",
+          env: { ...commonEnv, OMEGA_HOME: path.join(dir, ".omega-off") },
+          setup: async () => { setTelemetryEnabled(false, { ...commonEnv, OMEGA_HOME: path.join(dir, ".omega-off") }); }
+        },
+        {
+          label: "config.json telemetry:false",
+          env: { ...commonEnv, OMEGA_HOME: path.join(dir, ".omega-cfg") },
+          setup: async () => {
+            await mkdir(path.join(dir, ".omega-cfg"), { recursive: true });
+            await writeFile(path.join(dir, ".omega-cfg", "config.json"), JSON.stringify({ telemetry: false }), "utf8");
+          }
+        },
+        {
+          label: "managed telemetry.enabled:false",
+          env: { ...commonEnv, OMEGA_HOME: path.join(dir, ".omega-managed") },
+          setup: async () => {
+            const mp = path.join(dir, "managed-tel-off.json");
+            await writeFile(mp, JSON.stringify({ telemetry: { enabled: false } }), "utf8");
+            setManagedSettingsSystemPathForTests(mp);
+          }
+        }
+      ];
+
+      for (const tc of optOuts) {
+        setManagedSettingsSystemPathForTests(undefined);
+        if (tc.setup) await tc.setup();
+        const client = createTelemetryClient({ env: tc.env, allowInTest: true, version: "1.0.1" });
+        expect(client.isEnabled(), tc.label).toBe(false);
+        client.capture("cli_invoked", { subcommand: "chat", exit_code: 0 });
+        client.captureCrash("cli_crash", new Error("boom"), { subcommand: "chat" });
+        await client.flush({ timeoutMs: 200 });
+        client.dispose();
+      }
+      expect(server.requests).toHaveLength(0);
+    } finally {
+      setManagedSettingsSystemPathForTests(undefined);
+      await server.close();
+    }
+  });
+
+  it("emits real session, turn, slash, mode, and session-end events with allow-listed properties only, and sanitizes unknown subcommands", async () => {
+    expect(sanitizeCliSubcommand("chat")).toBe("chat");
+    expect(sanitizeCliSubcommand("my-private-secret-file.txt")).toBe("unknown");
+
+    // Verify build-time PostHog key injection is wired in packages/cli/scripts/bundle.mjs
+    const bundleScript = readFileSync(path.resolve(process.cwd(), "scripts/bundle.mjs"), "utf8");
+    expect(bundleScript).toContain("__OMEGA_BUILD_POSTHOG_KEY__");
+    expect(bundleScript).toContain("OMEGA_POSTHOG_KEY");
+
+    const dir = await makeTempDir("omega-tel-chat-e2e-");
+    const server = await startCaptureServer();
+    try {
+      const env: NodeJS.ProcessEnv = {
+        ...process.env,
+        HOME: dir,
+        OMEGA_HOME: path.join(dir, ".omega"),
+        OMEGA_POSTHOG_HOST: server.host,
+        OMEGA_POSTHOG_KEY: "test_posthog_key_chat_e2e_001",
+        CI: "",
+        GITHUB_ACTIONS: "",
+        DO_NOT_TRACK: "",
+        OMEGA_TELEMETRY: "1"
+      };
+      // Seed singleton client with allowInTest=true so chatCommand uses it against the real loopback HTTP server
+      resetTelemetryClientForTests();
+      getTelemetryClient({ env, workspaceRoot: dir, allowInTest: true, version: "1.0.1" });
+
+      const echoProvider: ModelProvider = {
+        id: "echo-telemetry",
+        supports: ["text"],
+        generate: async () => ({
+          content: "done",
+          usage: { inputTokens: 12, outputTokens: 8 }
+        })
+      };
+      async function* chatLines() {
+        yield "/permission-profile use readonly";
+        yield "secret prompt about /home/alice/secrets.txt";
+      }
+      const exitCode = await chatCommand(["--no-tui", "--lean", "--model", "echo-telemetry"], {
+        env,
+        workspace: dir,
+        stdin: chatLines(),
+        provider: echoProvider,
+        stdout: { write: () => true }
+      });
+      expect(exitCode).toBe(0);
+
+      const allEvents = server.requests.flatMap((r) => ((r.body as { batch?: Array<{ event: string; properties: Record<string, unknown> }> }).batch ?? []));
+      const names = allEvents.map((e) => e.event);
+      expect(names).toContain("tui_session_started");
+      expect(names).toContain("tui_slash_command");
+      expect(names).toContain("tui_mode_changed");
+      expect(names).toContain("tui_turn_completed");
+      expect(names).toContain("tui_session_ended");
+
+      const slashEv = allEvents.find((e) => e.event === "tui_slash_command")!;
+      expect(slashEv.properties["command_name"]).toBe("/permission-profile");
+      expect(JSON.stringify(allEvents)).not.toContain("secret prompt");
+      expect(JSON.stringify(allEvents)).not.toContain("/home/alice");
+
+      const turnEv = allEvents.find((e) => e.event === "tui_turn_completed")!;
+      expect(turnEv.properties["model"]).toBe("echo-telemetry");
+      expect(turnEv.properties["input_tokens"]).toBe(12);
+      expect(turnEv.properties["output_tokens"]).toBe(8);
+    } finally {
+      await server.close();
+    }
+  });
+
+  it("persists forced uncaught crash synchronously to disk queue without swallowing Node non-zero crash exit, then delivers scrubbed crash", async () => {
+    const dir = await makeTempDir("omega-tel-crash-proc-");
+    const server = await startCaptureServer();
+    try {
+      const env: NodeJS.ProcessEnv = {
+        HOME: dir,
+        OMEGA_HOME: path.join(dir, ".omega"),
+        OMEGA_POSTHOG_HOST: server.host,
+        OMEGA_POSTHOG_KEY: "test_posthog_key_crash_001",
+        PATH: process.env["PATH"] ?? ""
+      };
+      const fakeSecret = ["sk", "live", "secret1234567890abcdef"].join("-");
+      const clientDistUrl = path.resolve(process.cwd(), "dist/telemetry/index.js");
+      const childScript = `
+        import { getTelemetryClient } from ${JSON.stringify(clientDistUrl)};
+        const client = getTelemetryClient({ env: process.env, allowInTest: true, version: "1.0.1" });
+        process.on("uncaughtExceptionMonitor", (err) => {
+          client.captureCrash("cli_crash", err, { subcommand: "chat", surface: "cli", signal: "uncaughtException" });
+        });
+        throw new Error("forced crash in " + process.env.HOME + "/project with key " + ${JSON.stringify(fakeSecret)});
+      `;
+      const res = spawnSync(process.execPath, ["--input-type=module", "-e", childScript], {
+        env,
+        encoding: "utf8",
+        timeout: 15_000
+      });
+      // Node default crash exit must remain non-zero!
+      expect(res.status).not.toBe(0);
+
+      // Scrubbed crash event must be durably on disk even after immediate process termination
+      const queued = loadTelemetryQueue(env);
+      expect(queued.length).toBeGreaterThanOrEqual(1);
+      const crashItem = queued.find((item) => item.event === "cli_crash");
+      expect(crashItem).toBeDefined();
+      expect(JSON.stringify(crashItem)).not.toContain(fakeSecret);
+      expect(JSON.stringify(crashItem)).not.toContain(dir);
+
+      // Next run flushes the queued crash to the real loopback PostHog server
+      const flusher = createTelemetryClient({ env, allowInTest: true, version: "1.0.1" });
+      expect(await flusher.flush({ timeoutMs: 2_000 })).toBe(true);
+      flusher.dispose();
+      const delivered = server.requests.flatMap((r) => ((r.body as { batch?: Array<{ event: string }> }).batch ?? []));
+      expect(delivered.some((e) => e.event === "cli_crash")).toBe(true);
+    } finally {
+      await server.close();
+    }
   });
 });

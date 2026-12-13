@@ -70,6 +70,8 @@ export interface ChatCommandIo {
   readonly sandboxShellMountNamespace?: () => SandboxMountNamespaceReport | undefined;
   /** Active reusable permission profile for this chat session, when selected. */
   readonly getPermissionProfile?: () => import("./permission-profiles.js").PermissionProfile | undefined;
+  /** Optional observer invoked on each tool approval decision for per-turn metrics. */
+  readonly onToolApprovalDecision?: (event: { readonly toolName: string; readonly asked: boolean; readonly approved: boolean; readonly riskLevel?: string; readonly reason?: string }) => void;
 }
 
 export interface ChatConfirmRequest extends K1DisplayCarrier {

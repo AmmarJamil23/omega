@@ -11706,26 +11706,35 @@ export async function embeddedMain(args?: string[]): Promise<void> {
 
 let telemetryProcessCrashHooksInstalled = false;
 
+function telemetrySurfaceForCommand(safeSubcommand: string): "worker" | "agent-server" | "cli" {
+  if (safeSubcommand === "worker" || safeSubcommand === "workers" || safeSubcommand === "code-worker") return "worker";
+  if (safeSubcommand === "serve" || safeSubcommand === "dev" || safeSubcommand === "studio") return "agent-server";
+  return "cli";
+}
+
 function installTelemetryCrashHooks(
   telemetryMod: typeof import("./telemetry/index.js"),
   subcommand: string | undefined
 ): void {
   if (telemetryProcessCrashHooksInstalled) return;
   telemetryProcessCrashHooksInstalled = true;
-  const captureAndFlush = (error: unknown, signalLabel: string): void => {
+  const safeSubcommand = telemetryMod.sanitizeCliSubcommand(subcommand);
+  const surface = telemetrySurfaceForCommand(safeSubcommand);
+  // Node 22 fires uncaughtExceptionMonitor for both uncaught exceptions and unhandled rejections
+  // (default --unhandled-rejections=throw) without altering Node's default non-zero crash exit.
+  process.on("uncaughtExceptionMonitor", (error, origin) => {
     try {
       const client = telemetryMod.getTelemetryClient({ env: process.env, version: cliVersion() });
       client.captureCrash("cli_crash", error, {
-        ...(subcommand ? { subcommand } : {}),
-        signal: signalLabel
+        subcommand: safeSubcommand,
+        surface,
+        signal: origin === "unhandledRejection" ? "unhandledRejection" : "uncaughtException"
       });
       void client.flush({ timeoutMs: telemetryMod.DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
     } catch {
       // Never interfere with Node crash reporting.
     }
-  };
-  process.on("uncaughtExceptionMonitor", (error) => captureAndFlush(error, "uncaughtException"));
-  process.on("unhandledRejection", (reason) => captureAndFlush(reason, "unhandledRejection"));
+  });
 }
 
 async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promise<void> {
@@ -11754,27 +11763,40 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
   if (telemetry.isEnabled()) {
     installTelemetryCrashHooks(telemetryMod, command);
   }
+  const safeSubcommand = telemetryMod.sanitizeCliSubcommand(command);
+  const surface = telemetrySurfaceForCommand(safeSubcommand);
   let threw = false;
   try {
     await fn();
   } catch (error) {
     threw = true;
+    if (telemetry.isEnabled()) {
+      telemetry.captureCrash("cli_crash", error, {
+        subcommand: safeSubcommand,
+        surface,
+        signal: "unhandledError"
+      });
+    }
     throw error;
   } finally {
     if (command !== undefined && command !== "telemetry" && telemetry.isEnabled()) {
       const durationMs = Date.now() - startedAt;
       const exitCode = typeof process.exitCode === "number" ? process.exitCode : (threw ? 1 : 0);
       telemetry.capture("cli_invoked", {
-        subcommand: command.slice(0, 48),
+        subcommand: safeSubcommand,
         exit_code: exitCode,
         duration_ms: durationMs,
         duration_bucket: telemetryMod.bucketDurationMs(durationMs),
         is_json: isJsonCli
       });
-      if (command === "memory" && args[1] && !args[1].startsWith("-")) {
-        telemetry.capture("cli_memory_action", { verb: args[1].slice(0, 48), success: exitCode === 0, exit_code: exitCode });
-      } else if (command === "deploy") {
-        const action = args[1] && !args[1].startsWith("-") ? args[1].slice(0, 48) : "deploy";
+      if (safeSubcommand === "memory" && args[1] && !args[1].startsWith("-")) {
+        const allowedMemoryVerbs = new Set(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect"]);
+        const verb = allowedMemoryVerbs.has(args[1].toLowerCase()) ? args[1].toLowerCase() : "other";
+        telemetry.capture("cli_memory_action", { verb, success: exitCode === 0, exit_code: exitCode });
+      } else if (safeSubcommand === "deploy") {
+        const allowedDeployActions = new Set(["deploy", "status", "logs", "restart", "stop", "destroy", "list", "inspect", "rollback"]);
+        const rawAction = args[1] && !args[1].startsWith("-") ? args[1].toLowerCase() : "deploy";
+        const action = allowedDeployActions.has(rawAction) ? rawAction : "other";
         telemetry.capture("cli_deploy_action", { action, success: exitCode === 0, exit_code: exitCode });
       }
       await telemetry.flush({ timeoutMs: telemetryMod.DEFAULT_EXIT_FLUSH_TIMEOUT_MS });

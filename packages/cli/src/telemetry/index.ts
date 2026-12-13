@@ -2,7 +2,9 @@ export {
   DEFAULT_POSTHOG_API_KEY,
   DEFAULT_POSTHOG_HOST,
   FIRST_RUN_TELEMETRY_NOTICE,
+  bumpTelemetryConfigEpoch,
   ensureTelemetryInstallId,
+  getTelemetryConfigEpoch,
   isCiEnvironment,
   isTestEnvironment,
   maybeConsumeFirstRunTelemetryNotice,
@@ -36,8 +38,11 @@ export {
 export {
   COMMON_TELEMETRY_PROPERTIES,
   EVENT_PROPERTY_ALLOWLIST,
+  KNOWN_CLI_SUBCOMMANDS,
   bucketDurationMs,
   classifyEndpointKind,
+  classifyTelemetryErrorClass,
+  sanitizeCliSubcommand,
   sanitizeTelemetryProperties,
   type TelemetryEventName,
   type TelemetryPrimitive

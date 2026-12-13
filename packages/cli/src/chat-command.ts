@@ -73,10 +73,11 @@ import { currentGitBranch } from "./chat/git-branch.js";
 import { createChatActiveTurnActivity } from "./chat/active-turn-activity.js";
 import { resolveChatHomeShortcut } from "./chat/home-shortcuts.js";
 import { createChatBackgroundRuntime, permissionModeForChatRun } from "./chat/background-runtime.js";
-import { checkManagedLoginPolicy, checkManagedModePolicy, checkManagedModelPolicy, loadManagedSettings, normalizeSandboxNetworkPolicy } from "./chat/managed-settings.js";
+import { checkManagedModePolicy } from "./chat/managed-settings.js";
+import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
 import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
-import { bucketDurationMs, DEFAULT_EXIT_FLUSH_TIMEOUT_MS, getTelemetryClient } from "./telemetry/index.js";
+import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, DEFAULT_EXIT_FLUSH_TIMEOUT_MS, getTelemetryClient } from "./telemetry/index.js";
 import { createChatAutonomyTools } from "./chat/chat-autonomy-tools.js";
 import { chatOrchestrationScriptsRequested, createChatOrchestrationScriptStudioRecorder, ORCHESTRATION_SCRIPT_TOOL_NAME } from "./chat/orchestration-script-tool.js";
 import type { ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
@@ -559,6 +560,36 @@ async function runChatCommand(
   // background (detached) — never blocks startup. Skipped for --json/automation/injected io.
   await maybeShowChatUpdateNotice(args, io);
 
+  // Enforce managed settings, --permission-profile, --sandbox-network, mode locks, login/org policy,
+  // and explicit model allowlists BEFORE routing into the TUI or classic line mode so neither surface
+  // can bypass enterprise launch policy.
+  {
+    const preflightEnv = io.env ?? process.env;
+    const preflightWorkspace = chatWorkspaceRoot(args, io);
+    const preflight = evaluateChatManagedLaunchPolicy({
+      args,
+      workspaceRoot: preflightWorkspace,
+      env: preflightEnv,
+      preflightOnly: true
+    });
+    if (!preflight.ok) {
+      const isJsonLaunch = hasFlag(args, "--json");
+      const msg = preflight.blockedByManagedSettings
+        ? `Blocked by managed settings: ${preflight.reason}`
+        : preflight.reason;
+      if (isJsonLaunch) {
+        writeOut(io, `${JSON.stringify({ ok: false, ...(preflight.blockedByManagedSettings ? { blockedByManagedSettings: true } : {}), error: preflight.reason })}\n`);
+      } else {
+        writeOut(io, `${msg}\n`);
+        if (io.stdout === undefined) {
+          // Ensure stderr also sees the refusal when stdout is redirected.
+          process.stderr.write(`${msg}\n`);
+        }
+      }
+      return 2;
+    }
+  }
+
   // Full-screen Ink TUI (the premium chat surface). DEFAULT for a real interactive human launch; opt out
   // with --classic / --no-tui. Never auto-selected when io is injected (tests/automation), when --json is
   // set, or when stdin is not a real TTY — those keep the line-based path. Dynamically imported so the
@@ -649,17 +680,6 @@ async function runChatCommand(
     getControlPromptSignal
   });
   const chatEnv = io.env ?? process.env;
-  const managedStartup = loadManagedSettings(chatEnv);
-  const flagValueOf = (flagName: string): string | undefined => {
-    const eqPrefix = `${flagName}=`;
-    for (let i = 0; i < args.length; i += 1) {
-      const arg = args[i];
-      if (arg === undefined) continue;
-      if (arg.startsWith(eqPrefix)) return arg.slice(eqPrefix.length).trim() || undefined;
-      if (arg === flagName && args[i + 1] !== undefined && !args[i + 1]!.startsWith("-")) return args[i + 1]!.trim() || undefined;
-    }
-    return undefined;
-  };
   const emitManagedStartupRefusal = (reason: string): number => {
     if (json) {
       writeOut(io, `${JSON.stringify({ ok: false, blockedByManagedSettings: true, error: reason })}\n`);
@@ -668,33 +688,29 @@ async function runChatCommand(
     }
     return 2;
   };
-  const startupModelCheck = checkManagedModelPolicy(managedStartup.settings, model);
-  if (!startupModelCheck.allowed) {
-    return emitManagedStartupRefusal(startupModelCheck.reason);
+  const launchPolicy = evaluateChatManagedLaunchPolicy({
+    args,
+    workspaceRoot,
+    env: chatEnv,
+    resolvedModel: model,
+    ...(chatVendor !== undefined && chatVendor.length > 0 ? { resolvedVendor: chatVendor } : {})
+  });
+  if (!launchPolicy.ok) {
+    return emitManagedStartupRefusal(launchPolicy.reason);
   }
-  const startupOrg = flagValueOf("--org") ?? chatEnv["OMEGA_ORG_ID"]?.trim();
-  const startupLoginCheck = checkManagedLoginPolicy(
-    managedStartup.settings,
-    {
-      ...(chatVendor !== undefined && chatVendor.length > 0 ? { provider: chatVendor } : {}),
-      ...(startupOrg !== undefined && startupOrg.length > 0 ? { orgId: startupOrg } : {})
-    }
-  );
-  if (!startupLoginCheck.allowed) {
-    return emitManagedStartupRefusal(startupLoginCheck.reason);
-  }
+  const managedStartup = launchPolicy.managed;
   const operatorState = applyLaunchBrowserAutonomy(createChatOperatorState(config.terminalPreferences), args); // --browser-approve, as the full-screen terminal applies it
-  const requestedProfileName = flagValueOf("--permission-profile") ?? managedStartup.settings.defaultPermissionProfile;
-  let activeProfileCache: PermissionProfile | undefined;
-  if (requestedProfileName !== undefined) {
-    const resolvedProfile = resolvePermissionProfile(requestedProfileName, workspaceRoot, chatEnv);
-    if (!resolvedProfile.ok) {
-      return emitManagedStartupRefusal(resolvedProfile.reason);
-    }
-    activeProfileCache = resolvedProfile.profile;
-    operatorState.permissionProfile = resolvedProfile.profile.name;
-    operatorState.permissionMode = resolvedProfile.profile.mode;
+  let activeProfileCache: PermissionProfile | undefined = launchPolicy.profile;
+  if (activeProfileCache !== undefined) {
+    operatorState.permissionProfile = activeProfileCache.name;
+    operatorState.permissionMode = activeProfileCache.mode;
   }
+  let turnApprovalsAsked = 0;
+  let turnApprovalsGranted = 0;
+  let turnApprovalsDenied = 0;
+  let sessionTelemetryInputTokens = 0;
+  let sessionTelemetryOutputTokens = 0;
+  let sessionTelemetryCostUsd = 0;
   const promptIo = {
     ...inputCoordinator.promptIo,
     stdinIsTty: io.stdinIsTty ?? (io.stdin !== undefined || process.stdin.isTTY === true),
@@ -704,6 +720,11 @@ async function runChatCommand(
       const lookedUp = resolvePermissionProfile(operatorState.permissionProfile, workspaceRoot, chatEnv);
       activeProfileCache = lookedUp.ok ? lookedUp.profile : undefined;
       return activeProfileCache;
+    },
+    onToolApprovalDecision: (ev: { readonly asked: boolean; readonly approved: boolean }) => {
+      if (ev.asked) turnApprovalsAsked += 1;
+      if (ev.approved) turnApprovalsGranted += 1;
+      else turnApprovalsDenied += 1;
     }
   };
   const activityIndicatorEnabled = !json && isTty && isChatOutputTty(io);
@@ -734,34 +755,7 @@ async function runChatCommand(
       }
     }
   }
-  const rawSandboxNetworkFlag = flagValueOf("--sandbox-network");
-  const parsedSandboxNetwork = rawSandboxNetworkFlag !== undefined
-    ? normalizeSandboxNetworkPolicy(rawSandboxNetworkFlag)
-    : undefined;
-  if (rawSandboxNetworkFlag !== undefined && parsedSandboxNetwork === undefined) {
-    const msg = `Invalid --sandbox-network value "${rawSandboxNetworkFlag}". Expected: full, allowlist (or egress), or off (or none).`;
-    if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
-    else writeOut(io, `${msg}\n`);
-    return 2;
-  }
-  const rawEgressAllowlistFlag = flagValueOf("--sandbox-egress-allowlist");
-  const parsedEgressAllowlist = rawEgressAllowlistFlag !== undefined
-    ? rawEgressAllowlistFlag.split(/[,\s]+/u).map((entry) => entry.trim()).filter((entry) => entry.length > 0)
-    : undefined;
-  const launchSandboxPolicyOptions: ChatSandboxPolicyOptions = {
-    env: chatEnv,
-    ...(parsedSandboxNetwork !== undefined
-      ? { network: parsedSandboxNetwork }
-      : activeProfileCache?.sandboxNetwork !== undefined
-        ? { network: activeProfileCache.sandboxNetwork }
-        : {}),
-    ...(parsedEgressAllowlist !== undefined && parsedEgressAllowlist.length > 0
-      ? { egressAllowlist: parsedEgressAllowlist }
-      : activeProfileCache?.egressAllowlist !== undefined
-        ? { egressAllowlist: activeProfileCache.egressAllowlist }
-        : {}),
-    ...(activeProfileCache?.confineShell !== undefined ? { confineShell: activeProfileCache.confineShell } : {})
-  };
+  const launchSandboxPolicyOptions: ChatSandboxPolicyOptions = launchPolicy.sandboxPolicyOptions;
   const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider =>
     createChatReasoningEffortProvider(nextProvider, {
       getEffort: () => effectiveChatEffort(operatorState),
@@ -847,11 +841,16 @@ async function runChatCommand(
     mentionSandbox
   } = toolRuntime;
   const chatTelemetry = getTelemetryClient({ env: chatEnv, workspaceRoot, isTty });
+  const chatTelemetrySurface = json ? "json" : "line";
   const chatSessionStartedAt = Date.now();
   chatTelemetry.capture("tui_session_started", {
     ...(chatVendor ? { backend: chatVendor } : {}),
+    ...(model ? { model } : {}),
+    endpoint_kind: classifyEndpointKind(chatEnv["OMEGA_BASE_URL"] ?? chatEnv["AGENTCC_BASE_URL"]),
     permission_mode: operatorState.permissionMode,
-    is_resumed: args.includes("--continue") || args.includes("--resume")
+    is_resumed: args.includes("--continue") || args.includes("--resume"),
+    surface: chatTelemetrySurface,
+    mcp_server_count: mcpDiagnostics.length
   });
   if (mcpDiagnostics.length > 0) {
     const connectedCount = mcpDiagnostics.filter((d) => d.status === "imported").length;
@@ -864,9 +863,6 @@ async function runChatCommand(
       blocked_count: blockedCount
     });
   }
-  void bucketDurationMs;
-  void chatSessionStartedAt;
-  void DEFAULT_EXIT_FLUSH_TIMEOUT_MS;
   // A script approval this chat left waiting on the server is withdrawn when the chat ends.
   const closeScriptApprovals = (): Promise<void> => autonomyTools.orchestrationScriptRecorder?.remoteApprovals?.close().catch(() => undefined) ?? Promise.resolve();
   try { elasticVerifyNode = createExecutionVerifier(mentionSandbox, { env: io.env ?? process.env, notice: (text) => { if (json) process.stderr.write(`${text}\n`); else writeOut(io, `${text}\n`); } }); } catch (error) { await toolRuntime.dispose().catch(() => undefined); throw error; }
@@ -1836,8 +1832,21 @@ async function runChatCommand(
   const dispatchLineCommand = async (line: string): Promise<boolean> => {
     const command = new AbortController();
     liveSlashCommands.add(command);
+    const trimmed = line.trim();
+    const slashName = trimmed.startsWith("/") ? trimmed.split(/\s+/u)[0]!.toLowerCase() : undefined;
+    const prevMode = operatorState.permissionMode;
     try {
-      return await slashSignals.run(command.signal, () => slashRegistry.dispatch(line, slashCtx));
+      const handled = await slashSignals.run(command.signal, () => slashRegistry.dispatch(line, slashCtx));
+      if (slashName !== undefined) {
+        chatTelemetry.capture("tui_slash_command", { command_name: slashName, success: handled, surface: chatTelemetrySurface });
+        if (slashName === "/resume" || slashName === "/fork" || slashName === "/export") {
+          chatTelemetry.capture("tui_session_lifecycle", { action: slashName.slice(1), surface: chatTelemetrySurface });
+        }
+        if (operatorState.permissionMode !== prevMode && slashName !== "/permission-profile") {
+          chatTelemetry.capture("tui_mode_changed", { from_mode: prevMode, to_mode: operatorState.permissionMode, source: "slash", surface: chatTelemetrySurface });
+        }
+      }
+      return handled;
     } finally {
       liveSlashCommands.delete(command);
     }
@@ -2553,6 +2562,15 @@ async function runChatCommand(
         eventStream = undefined;
       } else {
         reportReducedRunRefusals({ io: legacyRecordIo, json, turn, line, latch: reducedRunStop });
+        chatTelemetry.capture("tui_provider_error", {
+          ...(chatVendor ? { provider: chatVendor } : {}),
+          ...(model ? { model } : {}),
+          error_class: classifyTelemetryErrorClass(message),
+          surface: chatTelemetrySurface
+        });
+        turnApprovalsAsked = 0;
+        turnApprovalsGranted = 0;
+        turnApprovalsDenied = 0;
         if (reducedStop !== undefined) renderReducedRunStop({ io: legacyRecordIo, json, turn, line, stop: reducedStop });
         else renderFailedTurnOutput({ io: legacyRecordIo, json, turn, line, message, attempt, maxAttempts, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, liveSessionId, sessionRecord.id) } : {}) });
         legacyTurnAwaitingRecord = undefined;
@@ -2782,6 +2800,37 @@ async function runChatCommand(
       ...(clthFusionTelemetry !== undefined ? { fusion: clthFusionTelemetry } : {})
     });
     legacyTurnAwaitingRecord = undefined;
+    {
+      const inTok = settledTurn.usage?.inputTokens ?? 0;
+      const outTok = settledTurn.usage?.outputTokens ?? 0;
+      sessionTelemetryInputTokens += inTok;
+      sessionTelemetryOutputTokens += outTok;
+      sessionTelemetryCostUsd += turnCostUsd ?? 0;
+      const turnToolNames = [...new Set([...toolCalls.map((c) => c.name), ...run.toolResults.map((r) => r.name)])].slice(0, 20);
+      chatTelemetry.capture("tui_turn_completed", {
+        ...(chatVendor ? { provider: chatVendor } : {}),
+        ...(model ? { model } : {}),
+        endpoint_kind: classifyEndpointKind(chatEnv["OMEGA_BASE_URL"] ?? chatEnv["AGENTCC_BASE_URL"]),
+        duration_ms: phase1ElapsedMs,
+        duration_bucket: bucketDurationMs(phase1ElapsedMs),
+        input_tokens: inTok,
+        output_tokens: outTok,
+        ...(turnCostUsd !== undefined ? { cost_usd: turnCostUsd } : {}),
+        tool_call_count: toolCalls.length + run.toolResults.length,
+        tool_names: turnToolNames,
+        approvals_asked: turnApprovalsAsked,
+        approvals_granted: turnApprovalsGranted,
+        approvals_denied: turnApprovalsDenied,
+        stop_reason: run.stopReason ?? "end_turn",
+        interrupted: false,
+        permission_mode: operatorState.permissionMode,
+        is_streamed: streamed,
+        surface: chatTelemetrySurface
+      });
+      turnApprovalsAsked = 0;
+      turnApprovalsGranted = 0;
+      turnApprovalsDenied = 0;
+    }
     // The same one-line caveat the TUI shows beside an answer the interactive verifier delivered
     // but could not confirm (interactive-verification.ts). Kept out of the stored transcript.
     const verificationCaveat = json ? undefined : formatVerificationCaveat(run);
@@ -2974,6 +3023,18 @@ async function runChatCommand(
     if (signalShutdown !== undefined) await signalShutdown;
     process.removeListener("SIGINT", onSigint);
     process.removeListener("SIGTERM", onSigterm);
+    const sessionDurationMs = Math.max(0, Date.now() - chatSessionStartedAt);
+    chatTelemetry.capture("tui_session_ended", {
+      duration_ms: sessionDurationMs,
+      duration_bucket: bucketDurationMs(sessionDurationMs),
+      turn_count: turn,
+      total_input_tokens: sessionTelemetryInputTokens,
+      total_output_tokens: sessionTelemetryOutputTokens,
+      total_cost_usd: sessionTelemetryCostUsd,
+      exit_reason: stopping ? "signal" : oneShotFailed ? "error" : "normal",
+      surface: chatTelemetrySurface
+    });
+    await chatTelemetry.flush({ timeoutMs: DEFAULT_EXIT_FLUSH_TIMEOUT_MS }).catch(() => undefined);
     await closeScriptApprovals();
     oneShotWorkspaceTransactions?.dispose();
     await toolRuntime.dispose().catch(() => undefined);

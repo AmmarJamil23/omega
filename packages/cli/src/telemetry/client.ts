@@ -1,15 +1,19 @@
-import { ownField } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js";
 /**
  * @module telemetry/client
  *
  * Non-blocking PostHog `/batch/` client for Omega CLI/TUI product analytics
  * and scrubbed crash reporting. Guarantees zero network calls and zero disk
- * writes when telemetry is disabled, uses unref'd timers, and enforces a strict
- * <= 500ms flush deadline at exit.
+ * writes when telemetry is disabled, caches resolved config (avoiding per-event
+ * sync disk reads), persists crash events synchronously to the capped offline
+ * queue so crashes survive abrupt exit, uses unref'd timers, and enforces a
+ * strict <= 500ms flush deadline at exit.
  */
 import os from "node:os";
 import {
   ensureTelemetryInstallId,
+  getTelemetryConfigEpoch,
+  isCiEnvironment,
   resolveTelemetryConfig,
   type ResolvedTelemetryConfig,
   type ResolveTelemetryOptions
@@ -74,6 +78,21 @@ function detectTerminalKind(env: NodeJS.ProcessEnv): string {
   return "unknown";
 }
 
+function detectTerminalSizeBucket(): string {
+  const cols = typeof process.stdout.columns === "number" ? process.stdout.columns : undefined;
+  const rows = typeof process.stdout.rows === "number" ? process.stdout.rows : undefined;
+  if (cols === undefined || rows === undefined) return "unknown";
+  if (cols < 90 || rows < 28) return "small";
+  if (cols < 140) return "medium";
+  return "large";
+}
+
+function detectSafeLocale(env: NodeJS.ProcessEnv): string {
+  const raw = (env["LC_ALL"] || env["LC_MESSAGES"] || env["LANG"] || "").trim();
+  const base = raw.split(".")[0]?.replace(/_/gu, "-") ?? "";
+  return regExpTest(/^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/u, base) ? base : "unknown";
+}
+
 export function createTelemetryClient(options: TelemetryClientOptions = {}): TelemetryClient {
   const env = options.env ?? process.env;
   const fetchImpl = options.fetchImpl ?? globalThis.fetch;
@@ -88,8 +107,22 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
   let flushTimer: ReturnType<typeof setInterval> | undefined;
   let flushing = false;
   let queueHydrated = false;
+  let cachedConfig: ResolvedTelemetryConfig | undefined;
+  let cachedEpoch = -1;
+  let cachedInstallId: string | undefined;
 
-  const currentConfig = (): ResolvedTelemetryConfig => resolveTelemetryConfig(env, resolveOpts);
+  const currentConfig = (): ResolvedTelemetryConfig => {
+    const epoch = getTelemetryConfigEpoch();
+    if (cachedConfig !== undefined && cachedEpoch === epoch) {
+      return cachedConfig;
+    }
+    cachedConfig = resolveTelemetryConfig(env, resolveOpts);
+    cachedEpoch = epoch;
+    if (cachedConfig.installId !== undefined) {
+      cachedInstallId = cachedConfig.installId;
+    }
+    return cachedConfig;
+  };
 
   const commonEnvelope = (): Record<string, unknown> => ({
     ...(options.version !== undefined ? { omega_version: options.version } : {}),
@@ -98,7 +131,10 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     node_version: process.version,
     install_method: detectInstallMethod(env),
     terminal_kind: detectTerminalKind(env),
+    terminal_size_bucket: detectTerminalSizeBucket(),
     is_tty: options.isTty ?? (process.stdout.isTTY === true),
+    is_ci: isCiEnvironment(env),
+    locale: detectSafeLocale(env),
     ...(() => { const sid = ownField(options, "sessionId"); return sid !== undefined ? { session_id: sid } : {}; })()
   });
 
@@ -119,11 +155,12 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     }
   };
 
-  const capture = (event: TelemetryEventName, properties?: Readonly<Record<string, unknown>>): void => {
+  const enqueueItem = (event: TelemetryEventName, properties?: Readonly<Record<string, unknown>>): QueuedTelemetryEvent | undefined => {
     const cfg = currentConfig();
-    if (!cfg.enabled) return;
+    if (!cfg.enabled) return undefined;
     recordBreadcrumb(event);
-    const installId = cfg.installId ?? ensureTelemetryInstallId(env);
+    const installId = cachedInstallId ?? cfg.installId ?? ensureTelemetryInstallId(env);
+    cachedInstallId = installId;
     const cleanProps = sanitizeTelemetryProperties(event, properties, commonEnvelope());
     const item: QueuedTelemetryEvent = {
       event,
@@ -138,6 +175,12 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     if (buffer.length > MAX_TELEMETRY_QUEUE_EVENTS) {
       buffer = buffer.slice(buffer.length - MAX_TELEMETRY_QUEUE_EVENTS);
     }
+    return item;
+  };
+
+  const capture = (event: TelemetryEventName, properties?: Readonly<Record<string, unknown>>): void => {
+    const item = enqueueItem(event, properties);
+    if (item === undefined) return;
     ensureTimer();
     if (buffer.length >= AUTO_FLUSH_BATCH_SIZE) {
       void flush({ timeoutMs: DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
@@ -150,11 +193,13 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     extra?: Readonly<Record<string, unknown>>,
     scrubOptions?: CrashScrubOptions
   ): void => {
+    const cfg = currentConfig();
+    if (!cfg.enabled) return;
     const report = buildScrubbedCrashReport(error, {
       ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {}),
       ...(scrubOptions ?? {})
     });
-    capture(event, {
+    const item = enqueueItem(event, {
       ...(extra ?? {}),
       error_name: report.errorName,
       error_message: report.errorMessage,
@@ -162,6 +207,12 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
       crash_fingerprint: report.crashFingerprint,
       breadcrumbs: [...breadcrumbs]
     });
+    if (item === undefined) return;
+    // Persist crashes synchronously to the bounded disk queue so abrupt process exit
+    // (e.g. after uncaughtExceptionMonitor) never drops the scrubbed crash report.
+    const existing = loadTelemetryQueue(env, now());
+    saveTelemetryQueue([...existing, item], env, now());
+    ensureTimer();
   };
 
   const flush = async (flushOpts?: { readonly timeoutMs?: number }): Promise<boolean> => {
@@ -174,7 +225,10 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
       queueHydrated = true;
       const persisted = loadTelemetryQueue(env, now());
       if (persisted.length > 0) {
-        buffer = [...persisted, ...buffer].slice(-MAX_TELEMETRY_QUEUE_EVENTS);
+        // Deduplicate crash items already persisted synchronously in this process.
+        const seen = new Set(buffer.map((e) => `${e.event}:${e.timestamp}:${e.distinct_id}`));
+        const uniquePersisted = persisted.filter((e) => !seen.has(`${e.event}:${e.timestamp}:${e.distinct_id}`));
+        buffer = [...uniquePersisted, ...buffer].slice(-MAX_TELEMETRY_QUEUE_EVENTS);
       }
     }
     if (buffer.length === 0) return true;
@@ -236,16 +290,16 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
   };
 }
 
-let sharedClient: TelemetryClient | undefined;
+let singletonClient: TelemetryClient | undefined;
 
 export function getTelemetryClient(options?: TelemetryClientOptions): TelemetryClient {
-  if (sharedClient === undefined) {
-    sharedClient = createTelemetryClient(options);
+  if (singletonClient === undefined) {
+    singletonClient = createTelemetryClient(options);
   }
-  return sharedClient;
+  return singletonClient;
 }
 
 export function resetTelemetryClientForTests(): void {
-  sharedClient?.dispose();
-  sharedClient = undefined;
+  singletonClient?.dispose();
+  singletonClient = undefined;
 }
