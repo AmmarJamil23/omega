@@ -4,10 +4,14 @@ A zero-dependency Python 3.10+ client for an Omega deployment (`omega serve` / `
 
 ## 5-Line Quickstart
 
-Install `omega-client` from PyPI (or from source in `sdks/python/omega_client`; on Debian/Ubuntu, create a virtualenv first if `pip` is not installed globally, e.g. `python3 -m venv .venv && . .venv/bin/activate`):
+Install `omega-client` from PyPI (or from source in `sdks/python/omega_client`). On minimal Debian/Ubuntu images where `venv` or `pip` is not preinstalled, install `python3-venv` (or the package matching your interpreter, such as `python3.12-venv`) before creating a virtual environment:
 
 ```bash
-pip install omega-client
+# Minimal Debian/Ubuntu prerequisite (if `python3 -m venv` is unavailable):
+# sudo apt-get update && sudo apt-get install -y python3-venv
+python3 -m venv .venv && . .venv/bin/activate
+
+python3 -m pip install omega-client
 # Or install directly from a source checkout:
 # python3 -m pip install ./sdks/python/omega_client
 ```
