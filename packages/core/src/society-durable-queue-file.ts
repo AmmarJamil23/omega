@@ -128,20 +128,25 @@ export function pruneSocietyDurableQueueFiles(root: string, now: number = Date.n
 
 const SOCIETY_PRUNE_MIN_INTERVAL_MS = 10 * 60 * 1000;
 const societyPrunedRootsAt = new Map<string, number>();
-const activeSocietyPrunes = new Map<string, Promise<void>>();
+const activeSocietyPrunes = new Map<string, { readonly promise: Promise<void>; readonly startNow: () => void }>();
 
 /** Wait (bounded) for an already-scheduled background prune of `root`, if one is still running. */
 export async function waitForScheduledSocietyQueuePrune(root: string, maxWaitMs = 250): Promise<void> {
   const key = path.resolve(root);
   const active = activeSocietyPrunes.get(key);
   if (active === undefined) return;
-  await Promise.race([
-    active,
-    new Promise<void>((resolve) => {
-      const t = setTimeout(resolve, maxWaitMs);
-      if (typeof t.unref === "function") t.unref();
-    })
-  ]);
+  active.startNow();
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    await Promise.race([
+      active.promise,
+      new Promise<void>((resolve) => {
+        timer = setTimeout(resolve, maxWaitMs);
+      })
+    ]);
+  } finally {
+    if (timer !== undefined) clearTimeout(timer);
+  }
 }
 
 /** Throttled async background prune so starting a society never synchronously scans other societies' directories. */
@@ -151,18 +156,30 @@ function scheduleThrottledSocietyQueuePrune(root: string): void {
   const last = societyPrunedRootsAt.get(key);
   if (last !== undefined && now - last < SOCIETY_PRUNE_MIN_INTERVAL_MS) return;
   societyPrunedRootsAt.set(key, now);
-  const pending = new Promise<void>((resolve) => {
-    const timer = setTimeout(() => {
+  let started = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  let startNow = (): void => {};
+  const promise = new Promise<void>((resolve) => {
+    const run = (): void => {
+      if (started) return;
+      started = true;
+      if (timer !== undefined) {
+        clearTimeout(timer);
+        timer = undefined;
+      }
       void pruneSocietyDurableQueueFilesAsync(root, SOCIETY_DURABLE_QUEUE_MAX_AGE_MS)
         .catch(() => undefined)
         .finally(() => {
-          if (activeSocietyPrunes.get(key) === pending) activeSocietyPrunes.delete(key);
+          const current = activeSocietyPrunes.get(key);
+          if (current !== undefined && current.promise === promise) activeSocietyPrunes.delete(key);
           resolve();
         });
-    }, 0);
+    };
+    startNow = run;
+    timer = setTimeout(run, 0);
     if (typeof timer.unref === "function") timer.unref();
   });
-  activeSocietyPrunes.set(key, pending);
+  activeSocietyPrunes.set(key, { promise, startNow });
 }
 
 async function pruneSocietyDurableQueueFilesAsync(root: string, maxAgeMs: number): Promise<void> {
