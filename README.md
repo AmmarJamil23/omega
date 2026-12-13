@@ -99,6 +99,13 @@ omega update rollback         # revert to the previous version in 1 command (aft
 
 Set `OMEGA_NO_AUTO_UPDATE=1` (or `OMEGA_AUTO_UPDATE=0`) to keep background checks read-only, or `OMEGA_NO_UPDATE_CHECK=1` to disable all update checks.
 
+| Channel | Install | Verify | Upgrade | Rollback | Uninstall |
+| --- | --- | --- | --- | --- | --- |
+| **GitHub Releases installer** | `curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh \| sh -s -- --github` | `omega --version && omega update --check` | `omega update --yes` | `omega update rollback --yes` | `rm -rf ~/.omega/install ~/.local/bin/omega` |
+| **Homebrew** | `brew install future-agi/tap/omega` | `omega --version && omega update --check` | `brew upgrade future-agi/tap/omega` | `brew reinstall future-agi/tap/omega` | `brew uninstall future-agi/tap/omega` |
+| **npm** | `npm i -g @future-agi/omega` | `omega --version && omega update --check` | `npm i -g @future-agi/omega@latest` | `omega update rollback --yes` (or `npm i -g @future-agi/omega@<version>`) | `npm uninstall -g @future-agi/omega` |
+| **Source checkout** | `git clone https://github.com/future-agi/omega.git && cd omega && ./install.sh` | `omega --version && omega update --check` | `omega update` (or `git pull && ./install.sh`) | `omega update rollback` | `rm -f ~/.local/bin/omega` |
+
 ### Option B: Docker stack (`docker compose up`)
 
 Run the agent HTTP server and local Omega Studio with only Docker installed, either using the prebuilt GA `v1.0.1` images on GHCR (`ghcr.io/future-agi/omega-*`) or by building from source. CI builds and smoke-tests all six images on every pull request:
