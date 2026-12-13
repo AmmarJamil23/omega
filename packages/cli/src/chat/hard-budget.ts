@@ -319,7 +319,10 @@ export function createChatHardBudgetController(input: {
         let completed = false;
         try {
           for await (const event of innerStream(request)) {
-            const eventUsage = extractUsageTokens(ownRecordField(event, "usage"));
+            // Providers report usage on the completed event's response (`event.response.usage`); a top-level
+            // `event.usage` is read too.
+            const eventUsage = extractUsageTokens(ownRecordField(event, "usage")) ??
+              extractUsageTokens(ownRecordField(ownRecordField(event, "response"), "usage"));
             if (eventUsage !== undefined) {
               lastUsage = eventUsage;
             }

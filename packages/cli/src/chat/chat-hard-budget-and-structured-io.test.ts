@@ -2,7 +2,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createRetryingModelProvider, type ModelProvider, type ModelRequest, type ModelResponse } from "@omega/core";
+import { createProviderFromModel, createRetryingModelProvider, type ModelProvider, type ModelRequest, type ModelResponse } from "@omega/core";
 import { chatCommand } from "../chat-command.js";
 import { COMPLETION_SPEC } from "../completions-templates.js";
 import { chatHelpText } from "./help-text.js";
@@ -210,6 +210,75 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     expect(out.text()).toContain("OMEGA_CHAT_BUDGET_EXCEEDED");
     expect(out.text()).toContain("reported no token usage");
   }, 15_000);
+
+  /** A real Chat Completions provider whose fetch answers with SSE (usage on the last chunk) or JSON, never the network. */
+  function deepseekWithFakeSse(): { readonly provider: ModelProvider; readonly requests: () => number; readonly streamed: () => number } {
+    let requests = 0;
+    let streamed = 0;
+    const usage = { prompt_tokens: 1000, completion_tokens: 10, total_tokens: 1010 };
+    const fakeFetch: typeof fetch = async (_input, init) => {
+      requests += 1;
+      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as { stream?: boolean }) : {};
+      const base = { id: `c${requests}`, created: 1, model: "deepseek-chat" };
+      if (body.stream === true) {
+        streamed += 1;
+        const chunks = [
+          { ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: `reply-${requests}` }, finish_reason: null }] },
+          { ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
+          { ...base, object: "chat.completion.chunk", choices: [], usage }
+        ];
+        const sse = chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
+        return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
+      }
+      return new Response(
+        JSON.stringify({ ...base, object: "chat.completion", choices: [{ index: 0, message: { role: "assistant", content: `reply-${requests}` }, finish_reason: "stop" }], usage }),
+        { status: 200, headers: { "content-type": "application/json" } }
+      );
+    };
+    const provider = createProviderFromModel("deepseek:deepseek-chat", { apiKey: "sk-local-test", fetch: fakeFetch });
+    return { provider, requests: () => requests, streamed: () => streamed };
+  }
+
+  it("meters a real streaming provider from the completed event's usage: all turns run under a roomy cap", async () => {
+    const dir = makeTempDir();
+    const fake = deepseekWithFakeSse();
+    const out = captureOutput();
+    const code = await chatCommand(
+      ["--model", "deepseek:deepseek-chat", "--max-budget-usd", "5", "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning"],
+      {
+        stdin: makeStdin("turn one\nturn two\nturn three\n"),
+        stdout: out.stdout,
+        provider: fake.provider,
+        env: { ...process.env, OMEGA_HOME: dir, FI_BASE_URL: "http://127.0.0.1:9", FI_TRACES_URL: "http://127.0.0.1:9" }
+      }
+    );
+    expect(out.text()).not.toContain("reported no token usage");
+    expect(out.text()).not.toContain("OMEGA_CHAT_BUDGET_EXCEEDED");
+    expect(code).toBe(0);
+    expect(fake.streamed()).toBeGreaterThanOrEqual(1);
+    expect(fake.requests()).toBeGreaterThanOrEqual(3);
+  }, 30_000);
+
+  it("meters a real streaming provider from the completed event's usage: a tiny cap stops after the priced first turn", async () => {
+    const dir = makeTempDir();
+    const fake = deepseekWithFakeSse();
+    const out = captureOutput();
+    const code = await chatCommand(
+      ["--model", "deepseek:deepseek-chat", "--max-budget-usd", "0.0001", "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning"],
+      {
+        stdin: makeStdin("turn one\nturn two\nturn three\n"),
+        stdout: out.stdout,
+        provider: fake.provider,
+        env: { ...process.env, OMEGA_HOME: dir, FI_BASE_URL: "http://127.0.0.1:9", FI_TRACES_URL: "http://127.0.0.1:9" }
+      }
+    );
+    expect(code).toBe(CHAT_HARD_BUDGET_EXIT_CODE);
+    expect(fake.requests()).toBe(1);
+    expect(fake.streamed()).toBe(1);
+    expect(out.text()).toContain("OMEGA_CHAT_BUDGET_EXCEEDED");
+    expect(out.text()).toContain("Hard spend cap reached");
+    expect(out.text()).not.toContain("reported no token usage");
+  }, 30_000);
 
   it("refuses to start with --max-budget-usd on an unpriced route before making any model call", async () => {
     const dir = makeTempDir();
