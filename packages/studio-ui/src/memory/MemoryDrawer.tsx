@@ -309,7 +309,7 @@ export function MemoryDrawer({ close, runId, run }: DrawerProps): ReactElement {
   };
   return <MemoryFrame close={close} busy={runId !== undefined && current === undefined}>
     <MemoryAbout />
-    {runId === undefined ? <MemoryNoRun /> : store && reads !== undefined ? <StoreBrowser key={`${runId}:${epoch}`} scope={`${runId}:${String(epoch)}`} reads={reads} writes={writes} />
+    {runId === undefined ? <MemoryNoRun /> : store && reads !== undefined ? <StoreBrowser key={`${runId}:${epoch}`} scope={`${runId}:${String(epoch)}`} reads={reads} {...(writes !== undefined ? { writes } : {})} />
       : current?.memory !== undefined ? <MemoryBrowser key={`${runId}:${epoch}`} memory={current.memory} onDelete={remove} onUpdate={update} onCreate={create} onSearch={searchMemories} gate={writeGate} />
       : current?.error === undefined ? <DrawerLine text={MEMORY_LOADING} />
       : isRefusalWords(current.error) ? <p role="status"><RefusedNote reason={current.error} /></p> : <p>{current.error}</p>}

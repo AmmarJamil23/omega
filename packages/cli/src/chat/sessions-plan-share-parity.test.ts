@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import type { Message } from "@omega/core";
+import type { Message, RunOutput } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { sessionsCommand } from "../sessions-command.js";
@@ -132,7 +132,7 @@ describe("Sessions, planning, worktree, /cd, and /share parity", () => {
         promptsSeen.push(prompt);
         if (prompt.includes("Execute ONLY")) {
           executedSteps.push(prompt);
-          return { content: "step executed ok", toolCalls: [] };
+          return { content: "step executed ok", toolCalls: [] } as unknown as RunOutput;
         }
         return {
           content: JSON.stringify({
@@ -144,9 +144,9 @@ describe("Sessions, planning, worktree, /cd, and /share parity", () => {
             ]
           }),
           toolCalls: []
-        };
+        } as unknown as RunOutput;
       },
-      confirmStep: async () => "run",
+      confirmStep: async () => "approved",
       persistTranscript: async () => undefined,
       openInEditor: async (filePath) => {
         const before = readFileSync(filePath, "utf8");
@@ -191,7 +191,7 @@ describe("Sessions, planning, worktree, /cd, and /share parity", () => {
     reg.register(createFeedbackSlashCommand({
       io: out.io,
       json: true,
-      state: createChatOperatorState()
+      state: createChatOperatorState(undefined)
     }));
 
     await reg.dispatch("/share --json", undefined);

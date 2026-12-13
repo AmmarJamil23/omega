@@ -285,8 +285,7 @@ export function StoreBrowser({ scope, reads, writes }: { readonly scope: string;
           </form>
           <p className="receipt-who" role="status">{item !== undefined && itemLine(item) !== "" ? itemLine(item) : problem ?? (item !== undefined ? "" : shown !== undefined ? resultsLine(shown) : "")}</p>
           {item !== undefined ? <StoreItemDetail loaded={item} back={leave} headingId={ids.heading}
-            onEdit={writes === undefined ? undefined : startEdit}
-            onDelete={writes === undefined ? undefined : removeItem} busy={busy} />
+            {...(writes !== undefined ? { onEdit: startEdit, onDelete: removeItem } : {})} busy={busy} />
             : shown !== undefined && <StoreResults loaded={shown} open={open} viewId={ids.view} />}
         </>}
   </section>;

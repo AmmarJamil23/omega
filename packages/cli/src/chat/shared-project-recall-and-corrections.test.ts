@@ -42,9 +42,7 @@ describe("shared-project recall and headless corrections", () => {
 
     const sessionStore = new InMemoryDurableRunStore();
     const record = await sessionStore.create({
-      agentId: AGENT.id,
-      sessionId: "session-q1",
-      input: { input: "init" },
+      input: { input: "init", sessionId: "session-q1" },
       agent: AGENT
     });
     const memory = new InMemoryMemoryStore();
@@ -128,7 +126,7 @@ describe("shared-project recall and headless corrections", () => {
       const pack = await assembleContextPack({
         agent: AGENT,
         memory,
-        context: { sessionId: `ask-${idx}`, agentId: AGENT.id, runId: `run-${idx}` },
+        context: { sessionId: `ask-${idx}`, agent: AGENT, runId: `run-${idx}`, traceId: `trace-${idx}` },
         input: {
           input: `What is the vault code for agent ${id}? Answer with the code only.`,
           workspaceId: "shared"
@@ -182,9 +180,7 @@ describe("shared-project recall and headless corrections", () => {
     // 3-session correction flow: initial fact -> correction -> query
     const sessionStore = new InMemoryDurableRunStore();
     const record = await sessionStore.create({
-      agentId: AGENT.id,
-      sessionId: "session-corr",
-      input: { input: "init" },
+      input: { input: "init", sessionId: "session-corr" },
       agent: AGENT
     });
     const memory = new InMemoryMemoryStore();
@@ -239,7 +235,7 @@ describe("shared-project recall and headless corrections", () => {
     const pack = await assembleContextPack({
       agent: AGENT,
       memory,
-      context: { sessionId: "s-3", agentId: AGENT.id, runId: "r-3" },
+      context: { sessionId: "s-3", agent: AGENT, runId: "r-3", traceId: "trace-3" },
       input: {
         input: "What is my current locker number and my badge colour? Reply in one short sentence.",
         workspaceId: "proj-locker"

@@ -109,14 +109,14 @@ describe("URL-only remote MCP OAuth discovery (RFC 9728 / RFC 8414 / RFC 7591)",
 
     const addCode = await mcpCommand(["add", "linear-demo", "--url", `${mock.origin}/mcp`], {
       env,
-      out: (s) => lines.push(s)
+      stdout: (s: string) => { lines.push(s); }
     });
     expect(addCode).toBe(0);
 
     let capturedAuthorizeUrl = "";
     const loginCode = await mcpCommand(["login", "linear-demo", "--json"], {
       env,
-      out: (s) => lines.push(s),
+      stdout: (s: string) => { lines.push(s); },
       openBrowser: () => undefined,
       driveOAuthCallback: (authorizeUrl) => {
         capturedAuthorizeUrl = authorizeUrl;

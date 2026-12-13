@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
 import { createBtwSlashCommand, createStashSlashCommand } from "./btw-surface.js";
 import { createCopySlashCommand, extractFencedCodeBlocks } from "./copy-surface.js";
-import { createPromptWorkflowSlashCommands } from "./prompt-workflow-surface.js";
+import { createPromptWorkflowSlashCommands, type PromptWorkflowSlashContext } from "./prompt-workflow-surface.js";
 import { resolveTuiSlash } from "./tui/slash.js";
 import { accessProfileReceipt, HARDWARE_CURSOR_SHOW_SEQ, hardwareCursorEscape, LINEAR_MODE_HINT } from "./tui/access-profile.js";
 
@@ -49,23 +49,23 @@ describe("Chat UX parity (/btw, /branch, /copy code, /access cursor & linear, /s
 
   it("/branch prints a pointer to /fork for conversation branching", async () => {
     const out = capture();
-    const reg = new ChatSlashRegistry<undefined>();
-    const cmds = createPromptWorkflowSlashCommands<undefined>({
+    const ctx: PromptWorkflowSlashContext = { pendingTurnInput: undefined };
+    const reg = new ChatSlashRegistry<PromptWorkflowSlashContext>();
+    const cmds = createPromptWorkflowSlashCommands<PromptWorkflowSlashContext>({
       io: out.io,
-      json: false,
-      enqueuePrompt: () => undefined
+      json: false
     });
     for (const c of cmds) reg.register(c);
 
-    await reg.dispatch("/branch", undefined);
+    await reg.dispatch("/branch", ctx);
     expect(out.text()).toContain("/fork");
 
     const outJson = capture();
-    const regJson = new ChatSlashRegistry<undefined>();
-    for (const c of createPromptWorkflowSlashCommands<undefined>({ io: outJson.io, json: true, enqueuePrompt: () => undefined })) {
+    const regJson = new ChatSlashRegistry<PromptWorkflowSlashContext>();
+    for (const c of createPromptWorkflowSlashCommands<PromptWorkflowSlashContext>({ io: outJson.io, json: true })) {
       regJson.register(c);
     }
-    await regJson.dispatch("/branch --chat --json", undefined);
+    await regJson.dispatch("/branch --chat --json", ctx);
     expect(JSON.parse(outJson.text().trim())).toMatchObject({
       branch: { pointer: "/fork" }
     });

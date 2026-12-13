@@ -18,7 +18,7 @@ function capture() {
 function fakeMemory(): MemoryStore {
   const rows: MemoryRecord[] = [];
   return {
-    put: async (entry) => {
+    put: async (entry: Parameters<MemoryStore["put"]>[0]) => {
       const rec: MemoryRecord = {
         id: `m-${rows.length + 1}`,
         scope: entry.scope,
@@ -34,7 +34,7 @@ function fakeMemory(): MemoryStore {
       rows.push(rec);
       return rec;
     },
-    get: async (id) => rows.find((r) => r.id === id),
+    get: async (id: string) => rows.find((r) => r.id === id),
     list: async () => rows,
     delete: async () => false,
     search: async () => []
