@@ -700,7 +700,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:598-614`, `packages/agent-harness/src/agent/create-harness-agent.ts:614`, `packages/agent-harness/src/agent/create-harness-agent.ts:676-679`, `packages/agent-harness/src/agent/create-harness-agent.ts:923-940`, `packages/core/src/runtime.ts:678-697`, `packages/core/src/runtime.ts:2696-2700`, `packages/core/src/runtime.ts:4413-4502`, `packages/core/src/runtime.ts:5532-5548`, `packages/core/src/runtime.ts:6484-6536`.
+`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:598-614`, `packages/agent-harness/src/agent/create-harness-agent.ts:614`, `packages/agent-harness/src/agent/create-harness-agent.ts:676-679`, `packages/agent-harness/src/agent/create-harness-agent.ts:923-940`, `packages/core/src/runtime.ts:676-695`, `packages/core/src/runtime.ts:2644-2648`, `packages/core/src/runtime.ts:4356-4445`, `packages/core/src/runtime.ts:5475-5491`, `packages/core/src/runtime.ts:6427-6479`.
 
 </details>
 
@@ -708,7 +708,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:615`, `packages/agent-harness/src/agent/create-harness-agent.ts:696-698`, `packages/agent-harness/src/agent/create-harness-agent.ts:681`, `packages/agent-harness/src/agent/create-harness-agent.ts:698-699`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4732-4737`, `packages/core/src/runtime.ts:9287-9289`.
+`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:615`, `packages/agent-harness/src/agent/create-harness-agent.ts:696-698`, `packages/agent-harness/src/agent/create-harness-agent.ts:681`, `packages/agent-harness/src/agent/create-harness-agent.ts:698-699`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4675-4680`, `packages/core/src/runtime.ts:9207-9209`.
 
 </details>
 
@@ -891,7 +891,7 @@ export async function main(provider: ModelProvider, persistDir: string) {
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:241-319`, `packages/agent-harness/src/agent/profiles.ts:369-497`. The ids: `packages/agent-harness/src/agent/governance.ts:59-74`, `packages/agent-harness/src/cli.ts:257-273`. Turns and the completion text: `packages/agent-harness/src/agent/create-harness-agent.ts:408`, `packages/agent-harness/src/agent/create-harness-agent.ts:913-951`, `packages/agent-harness/src/agent/runtime-composition.ts:137-138`. Read-only concurrency: `packages/core/src/runtime.ts:1897-1908`. Memory: `packages/agent-harness/src/agent/create-harness-agent.ts:217-218`, `packages/core/src/unified-mind.ts:136-158`. The fingerprint: `packages/agent-harness/src/agent/runtime-composition.ts:120-127`, `packages/agent-harness/src/agent/runtime-composition.ts:188-221`.
+`packages/agent-harness/src/agent/profiles.ts:241-319`, `packages/agent-harness/src/agent/profiles.ts:369-497`. The ids: `packages/agent-harness/src/agent/governance.ts:59-74`, `packages/agent-harness/src/cli.ts:257-273`. Turns and the completion text: `packages/agent-harness/src/agent/create-harness-agent.ts:408`, `packages/agent-harness/src/agent/create-harness-agent.ts:913-951`, `packages/agent-harness/src/agent/runtime-composition.ts:137-138`. Read-only concurrency: `packages/core/src/runtime.ts:1895-1906`. Memory: `packages/agent-harness/src/agent/create-harness-agent.ts:217-218`, `packages/core/src/unified-mind.ts:136-158`. The fingerprint: `packages/agent-harness/src/agent/runtime-composition.ts:120-127`, `packages/agent-harness/src/agent/runtime-composition.ts:188-221`.
 
 </details>
 
@@ -1255,7 +1255,7 @@ The two values `organs.adversarialVerify` takes when it is on. `isolationUnavail
 
 <details><summary>Source</summary>
 
-The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3689-3697`.
+The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3632-3640`.
 
 </details>
 

@@ -496,11 +496,7 @@ function canonicalVerifierModulePath(requested: string | undefined): string {
     : path.resolve(requested);
   if (candidate === undefined) {
     throw new Error(
-      `Omega Harbor verifier module not found: ${OMEGA_HARBOR_VERIFIER_MODULE_FILE_NAME}. ` +
-        "Running Omega's Harbor adapter (--omega-agent) requires a source checkout build: " +
-        "clone the Omega repository and run `pnpm install --frozen-lockfile && pnpm build` " +
-        "(or pass --omega-harbor-verifier-module <path> and --omega-agent-dir <dir>). " +
-        "For the standalone Harbor adapter (omega_agent:OmegaAgent), see integrations/harbor/README.md."
+      `Omega Harbor verifier module not found: ${OMEGA_HARBOR_VERIFIER_MODULE_FILE_NAME}. Running Omega's Harbor adapter (--omega-agent) requires a source checkout build: clone the Omega repository and run \`pnpm install --frozen-lockfile && pnpm build\` (or pass --omega-harbor-verifier-module <path> and --omega-agent-dir <dir>). For the standalone Harbor adapter (omega_agent:OmegaAgent), see integrations/harbor/README.md.`
     );
   }
   try {

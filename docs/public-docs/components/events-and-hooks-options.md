@@ -415,7 +415,7 @@ export async function main(newContext: NewContext) {
 
 <details><summary>Source</summary>
 
-The policy is declared in `packages/core/src/harness-os/managed/types.ts:190-206` and checked in `packages/core/src/harness-os/managed/spec.ts:310-336`. The executor picks the handler from `riskyActions` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2280-2283`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:3033-3038`), with the approval threshold at `high` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2365`); the bridge to `requestApproval` is `packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:46-82`, and its outcomes are declared at `packages/core/src/harness-os/managed/types.ts:1287-1302`. Which calls need approval is set out at `packages/core/src/runtime.ts:1783-1792`.
+The policy is declared in `packages/core/src/harness-os/managed/types.ts:190-206` and checked in `packages/core/src/harness-os/managed/spec.ts:310-336`. The executor picks the handler from `riskyActions` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2280-2283`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:3033-3038`), with the approval threshold at `high` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2365`); the bridge to `requestApproval` is `packages/core/src/harness-os/managed/agent-loop/approval-bridge.ts:46-82`, and its outcomes are declared at `packages/core/src/harness-os/managed/types.ts:1287-1302`. Which calls need approval is set out at `packages/core/src/runtime.ts:1781-1790`.
 
 </details>
 
@@ -726,7 +726,7 @@ Declaration (`packages/core/src/harness-os/managed/agent-loop/executor.ts:327-32
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/managed/agent-loop/executor.ts:374-379`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:653-655`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2243-2245`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2423-2433`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2460-2462`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2885-2887`, `packages/core/src/runtime.ts:2563-2565`, `packages/core/src/output-byte-cap.ts:10-21`.
+`packages/core/src/harness-os/managed/agent-loop/executor.ts:374-379`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:653-655`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2243-2245`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2423-2433`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2460-2462`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2885-2887`, `packages/core/src/runtime.ts:2511-2513`, `packages/core/src/output-byte-cap.ts:10-21`.
 
 </details>
 
@@ -981,7 +981,7 @@ maxConcurrentNestedRuns 1          lookups at once: 3, members at once: 1
 
 <details><summary>Source</summary>
 
-The defaults and the checks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:189`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:542-562`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:821-826`, `packages/core/src/fan-out-limits.ts:46-48`). The task-wide limit (`packages/core/src/harness-os/managed/agent-loop/executor.ts:787-819`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1702-1726`); each runtime's `maxTurns` and `toolConcurrency` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2000-2001`). An agent's own `toolConcurrency` wins, and which calls may run at once (`packages/core/src/runtime.ts:7600-7625`). The member scheduler (`packages/core/src/harness-os/managed/agent-loop/nested-runtime.ts:216-236`, `packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:66-72`).
+The defaults and the checks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:189`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:542-562`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:821-826`, `packages/core/src/fan-out-limits.ts:46-48`). The task-wide limit (`packages/core/src/harness-os/managed/agent-loop/executor.ts:787-819`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1702-1726`); each runtime's `maxTurns` and `toolConcurrency` (`packages/core/src/harness-os/managed/agent-loop/executor.ts:2000-2001`). An agent's own `toolConcurrency` wins, and which calls may run at once (`packages/core/src/runtime.ts:7543-7568`). The member scheduler (`packages/core/src/harness-os/managed/agent-loop/nested-runtime.ts:216-236`, `packages/core/src/harness-os/managed/agent-loop/nested-observation.ts:66-72`).
 
 </details>
 
@@ -1275,7 +1275,7 @@ The refund was refused before it ran, and the model was told why. The test also 
 
 <details><summary>Source</summary>
 
-The trace sinks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1570-1577`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1314-1325`). The syscall table (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1931-1940`, `packages/core/src/harness-os/syscall/table.ts:82-173`, `packages/core/src/harness-os/syscall/capabilities.ts:34-50`) and the check before a tool runs (`packages/core/src/runtime.ts:7013-7061`). Findings (`packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:64-100`, `packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:198-232`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1766-1769`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2160-2174`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2412-2415`).
+The trace sinks (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1570-1577`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1314-1325`). The syscall table (`packages/core/src/harness-os/managed/agent-loop/executor.ts:1931-1940`, `packages/core/src/harness-os/syscall/table.ts:82-173`, `packages/core/src/harness-os/syscall/capabilities.ts:34-50`) and the check before a tool runs (`packages/core/src/runtime.ts:6956-7004`). Findings (`packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:64-100`, `packages/core/src/harness-os/managed/agent-loop/nested-finding.ts:198-232`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:1766-1769`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2160-2174`, `packages/core/src/harness-os/managed/agent-loop/executor.ts:2412-2415`).
 
 </details>
 

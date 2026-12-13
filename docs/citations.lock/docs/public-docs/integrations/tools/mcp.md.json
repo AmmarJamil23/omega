@@ -30,8 +30,8 @@
       "packages/core/src/models.ts:1576-1579": [{ "text": ")),", "sha": "a3ecce800c6e" }],
       "packages/core/src/models.ts:3067-3070": [{ "text": "private responsesBody(request: ModelRequest, stream = false): JsonObject {", "sha": "15629f252a2c" }],
       "packages/core/src/models.ts:5090-5093": [{ "text": "...base,", "sha": "97d2536ed7ec" }],
-      "packages/core/src/runtime.ts:10203-10219": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
-      "packages/core/src/runtime.ts:2451": [{ "text": "/**", "sha": "8d64a30d9de1" }]
+      "packages/core/src/runtime.ts:10123-10139": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:2399": [{ "text": "/**", "sha": "8d64a30d9de1" }]
     }
   }
 }

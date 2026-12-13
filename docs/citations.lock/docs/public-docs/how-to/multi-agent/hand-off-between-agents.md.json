@@ -7,9 +7,9 @@
       "packages/core/src/framework.ts:2751-2757": [{ "text": "clear(): Promise<void> { return this.app[clearThread](this.id, this.editActor()); } private editActor(): JsonObject { return { ...(this.userId !== undefined ? { userId: this.userId } : {}), ...(this.orgId !== undefined ? { orgId: this.orgId } : {}), ...(this.workspaceId !== undefined ? { workspaceId: this.workspaceId } : {}) }; }", "sha": "31ff326344bb" }],
       "packages/core/src/framework.ts:2964-2969": [{ "text": "// provider from the model string (the provider id IS the model string, so it routes correctly).", "sha": "cabed977fdb2" }],
       "packages/core/src/framework.ts:5131-5152": [{ "text": "", "sha": "c1c91622ec1f" }],
-      "packages/core/src/runtime.ts:10439-10466": [{ "text": "private async screenModelBoundToolResult(value: JsonValue, call: ToolCall, traceId: string, runId: string, noteForModel = false): Promise<JsonValue> {", "sha": "112404582b52" }],
-      "packages/core/src/runtime.ts:4856-4865": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
-      "packages/core/src/runtime.ts:8789-8803": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }]
+      "packages/core/src/runtime.ts:10359-10386": [{ "text": "private async screenModelBoundToolResult(value: JsonValue, call: ToolCall, traceId: string, runId: string, noteForModel = false): Promise<JsonValue> {", "sha": "112404582b52" }],
+      "packages/core/src/runtime.ts:4799-4808": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
+      "packages/core/src/runtime.ts:8709-8723": [{ "text": "const error = \"not run: a sibling tool failed under the fail_fast reliability policy\";", "sha": "ecb110003cc5" }]
     }
   }
 }

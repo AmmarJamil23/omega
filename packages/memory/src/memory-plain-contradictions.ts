@@ -62,16 +62,66 @@ export function memoryTenancyPartitionKey(record: Pick<MemoryRecord, "scope" | "
   ]);
 }
 
-const TEMPORAL_TAIL_RE =
-  /\s+(?:last\s+(?:week|month|year|night|friday|monday|tuesday|wednesday|thursday|saturday|sunday)|yesterday|today|recently|now|currently|since\s+[^;,.!?]+|in\s+\d{4}|as\s+of\s+[^;,.!?]+|effective\s+[^;,.!?]+|starting\s+[^;,.!?]+|on\s+\d{4}-\d{2}-\d{2})$/i;
+const EXACT_TEMPORAL_SUFFIXES = [
+  " last week", " last month", " last year", " last night",
+  " last friday", " last monday", " last tuesday", " last wednesday",
+  " last thursday", " last saturday", " last sunday",
+  " yesterday", " today", " recently", " now", " currently"
+] as const;
 
-const LEADING_DATED_UPDATE_PREFIX_RE =
-  /^(?:(?:update|correction|note)\s*:\s*|(?:as\s+of|effective|starting|beginning|since|from|on)\s+(?:\d{4}-\d{2}-\d{2}|[a-z]+\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s*\d{4})?|\d{1,2}\s+[a-z]+(?:\s+\d{4})?|[a-z]+\s+\d{4}|q[1-4]\s+\d{4}|\d{4})\s*,?\s*)+/i;
+const OPEN_TEMPORAL_MARKERS = [" since ", " as of ", " effective ", " starting "] as const;
+
+const SINGLE_UPDATE_LABEL_PREFIX_RE = /^(?:update|correction|note)\s*:\s*/i;
+const SINGLE_DATED_PREFIX_RE =
+  /^(?:as of|effective|starting|beginning|since|from|on) (?:\d{4}-\d{2}-\d{2}|[a-z]{3,12} \d{1,2}(?:st|nd|rd|th)?(?:,? \d{4})?|\d{1,2} [a-z]{3,12}(?: \d{4})?|[a-z]{3,12} \d{4}|q[1-4] \d{4}|\d{4}),? /i;
+
+function stripLeadingDatedPrefixes(normalized: string): string {
+  let current = normalized;
+  for (let i = 0; i < 4; i += 1) {
+    const labelMatch = SINGLE_UPDATE_LABEL_PREFIX_RE.exec(current);
+    if (labelMatch !== null) {
+      current = current.slice(labelMatch[0].length).trimStart();
+      continue;
+    }
+    const datedMatch = SINGLE_DATED_PREFIX_RE.exec(current);
+    if (datedMatch !== null) {
+      current = current.slice(datedMatch[0].length).trimStart();
+      continue;
+    }
+    break;
+  }
+  return current;
+}
+
+function stripTemporalTail(normalized: string): string {
+  const lower = normalized.toLowerCase();
+  for (const suffix of EXACT_TEMPORAL_SUFFIXES) {
+    if (lower.endsWith(suffix) && normalized.length > suffix.length) {
+      return normalized.slice(0, -suffix.length).trimEnd();
+    }
+  }
+  if (/ in \d{4}$/.test(lower)) {
+    return normalized.slice(0, -8).trimEnd();
+  }
+  if (/ on \d{4}-\d{2}-\d{2}$/.test(lower)) {
+    return normalized.slice(0, -14).trimEnd();
+  }
+  let cut = -1;
+  for (const marker of OPEN_TEMPORAL_MARKERS) {
+    const idx = lower.lastIndexOf(marker);
+    if (idx > 0 && idx + marker.length < normalized.length && !/[;,.!?]/.test(normalized.slice(idx + marker.length))) {
+      if (cut === -1 || idx > cut) cut = idx;
+    }
+  }
+  if (cut > 0) return normalized.slice(0, cut).trimEnd();
+  return normalized;
+}
 
 function cleanClaimValue(raw: string): string {
   const firstClause = raw.split(/[;.\n!?]/, 1)[0] ?? raw;
-  const withoutTemporal = firstClause.trim().replace(TEMPORAL_TAIL_RE, "").trim();
-  return normalizeWhitespace(withoutTemporal).replace(/^["']|["']$/g, "").toLowerCase();
+  const normalized = normalizeWhitespace(firstClause);
+  const withoutTemporal = stripTemporalTail(normalized);
+  return withoutTemporal.replace(/^["']|["']$/g, "").toLowerCase();
 }
 
 function normalizeClaimSubject(raw: string): string {
@@ -110,27 +160,40 @@ const PREDICATE_RULES: readonly PredicateFamilyRule[] = [
 const EXPLICIT_SUPERSESSION_CUE_RE =
   /\b(?:no longer|not\s+\w+\s+anymore|anymore|moved to|relocated to|switched from|switched to|migrated from|migrated to|changed from|changed to|updated from|updated to|is now|are now|as of\s+\S+|effective\s+\S+|replaced\b|instead of|formerly|used to)\b/i;
 
-const NEGATED_OBJECT_PATTERNS: readonly RegExp[] = [
-  /\bno longer\s+(?:lives? in|resides? in|works? (?:at|for)|uses?|prefers?|runs? on|is|are)\s+([^;,.!?]+)/gi,
-  /\b(?:moved|relocated|switched|migrated|changed)\s+from\s+([^;,.!?]+?)\s+to\s+([^;,.!?]+)/gi,
-  /\binstead of\s+([^;,.!?]+)/gi,
-  /\bused to\s+(?:live in|reside in|work (?:at|for)|use|prefer)\s+([^;,.!?]+)/gi
-];
+const NO_LONGER_CLAUSE_RE =
+  /\bno longer (?:lives? in|resides? in|works? (?:at|for)|uses?|prefers?|runs? on|is|are) (.+)$/i;
+const FROM_TO_VERB_CLAUSE_RE =
+  /\b(?:moved|relocated|switched|migrated|changed) from /i;
+const INSTEAD_OF_CLAUSE_RE = /\binstead of (.+)$/i;
+const USED_TO_CLAUSE_RE =
+  /\bused to (?:live in|reside in|work (?:at|for)|use|prefer) (.+)$/i;
+
+function pushCleanedNegated(out: string[], raw: string): void {
+  const cleaned = cleanClaimValue(raw);
+  if (cleaned.length > 0 && !out.includes(cleaned)) {
+    out.push(cleaned);
+  }
+}
 
 function extractNegatedValues(text: string): string[] {
   const out: string[] = [];
-  for (const re of NEGATED_OBJECT_PATTERNS) {
-    re.lastIndex = 0;
-    let match: RegExpExecArray | null;
-    while ((match = re.exec(text)) !== null) {
-      const captured = match[1];
-      if (captured !== undefined) {
-        const cleaned = cleanClaimValue(captured);
-        if (cleaned.length > 0 && !out.includes(cleaned)) {
-          out.push(cleaned);
-        }
+  for (const rawClause of text.split(/[;,.!?]/)) {
+    const clause = normalizeWhitespace(rawClause);
+    if (clause.length === 0) continue;
+    const noLonger = NO_LONGER_CLAUSE_RE.exec(clause);
+    if (noLonger?.[1] !== undefined) pushCleanedNegated(out, noLonger[1]);
+    const fromVerb = FROM_TO_VERB_CLAUSE_RE.exec(clause);
+    if (fromVerb !== null) {
+      const afterFrom = clause.slice(fromVerb.index + fromVerb[0].length);
+      const toIdx = afterFrom.toLowerCase().indexOf(" to ");
+      if (toIdx > 0 && toIdx + 4 < afterFrom.length) {
+        pushCleanedNegated(out, afterFrom.slice(0, toIdx));
       }
     }
+    const insteadOf = INSTEAD_OF_CLAUSE_RE.exec(clause);
+    if (insteadOf?.[1] !== undefined) pushCleanedNegated(out, insteadOf[1]);
+    const usedTo = USED_TO_CLAUSE_RE.exec(clause);
+    if (usedTo?.[1] !== undefined) pushCleanedNegated(out, usedTo[1]);
   }
   return out;
 }
@@ -179,18 +242,20 @@ export function extractPlainClaim(record: Pick<MemoryRecord, "content" | "metada
     return undefined;
   }
 
-  const prefixStripped = trimmed.replace(LEADING_DATED_UPDATE_PREFIX_RE, "").trim();
+  const prefixStripped = stripLeadingDatedPrefixes(trimmed).trim();
   const hasDatedPrefix = prefixStripped.length > 0 && prefixStripped !== trimmed;
   const candidate = prefixStripped.length > 0 ? prefixStripped : trimmed;
 
   // Handle "X moved/switched/migrated/changed/updated from OLD to NEW" cleanly (including dated prefixes).
-  const fromToMatch =
-    /^([a-z][a-z0-9 _'’-]{1,80}?)\s+(?:was\s+|has\s+)?(moved|relocated|switched|migrated|changed|updated)\s+from\s+(.+?)\s+to\s+(.+)$/i.exec(candidate);
-  if (fromToMatch !== null) {
-    const subject = normalizeClaimSubject(fromToMatch[1]!);
-    const verb = fromToMatch[2]!.trim().toLowerCase();
-    const oldVal = cleanClaimValue(fromToMatch[3]!);
-    const newVal = cleanClaimValue(fromToMatch[4]!);
+  const fromPrefixMatch =
+    /^([a-z][a-z0-9 _'’-]{1,80}?) (?:was |has )?(moved|relocated|switched|migrated|changed|updated) from /i.exec(candidate);
+  const fromRest = fromPrefixMatch !== null ? candidate.slice(fromPrefixMatch[0].length) : "";
+  const fromToIdx = fromPrefixMatch !== null ? fromRest.toLowerCase().indexOf(" to ") : -1;
+  if (fromPrefixMatch !== null && fromToIdx > 0 && fromToIdx + 4 < fromRest.length) {
+    const subject = normalizeClaimSubject(fromPrefixMatch[1]!);
+    const verb = fromPrefixMatch[2]!.trim().toLowerCase();
+    const oldVal = cleanClaimValue(fromRest.slice(0, fromToIdx));
+    const newVal = cleanClaimValue(fromRest.slice(fromToIdx + 4));
     const relation =
       verb === "moved" || verb === "relocated"
         ? "location"

@@ -1,7 +1,5 @@
 import { limitCompactionTraceEvent, routeRequestBodyLimitBytes, unstatedLimitRefusal } from "./request-size-limit.js";
-import { createHmac, randomBytes } from "node:crypto";
-import { hostname } from "node:os";
-import { isStartedTransitionConflictError, OmegaRunInProgressError } from "./run-in-progress.js";
+import { createHmac, randomBytes } from "node:crypto"; import { isStartedTransitionConflictError, OmegaRunInProgressError } from "./run-in-progress.js"; import { isJournalStepOwnedByOtherActiveRun, registerActiveJournalRun, RUNTIME_OWNER_HOST } from "./run-in-progress-internal.js";
 import { blockEditsAdmitted, memoryBlockTools, workingMemoryUpdateTool } from "./memory-block-tools.js";
 import { blockField, blockMemoryEnabled, effectiveWorkingMemory, sharedBlockEditorsEnabled } from "./working-memory-policy.js";
 import { withInvocationTools } from "./tool-scope.js";
@@ -2251,56 +2249,6 @@ export { shouldDisposeSandboxAfterRun as default };
 /** The note a follow-through send-back adds after the answer. */
 const ACTION_FOLLOW_THROUGH_NOTE = "If the user confirmed, carry out the action now with the tool; if they declined or changed the request, respond accordingly without acting.";
 
-const ACTIVE_RUNTIME_JOURNAL_RUNS = new WeakMap<object, Map<string, Set<symbol>>>();
-const RUNTIME_OWNER_HOST = hostname();
-
-function registerActiveJournalRun(store: object, key: string, token: symbol): () => void {
-  let byKey = ACTIVE_RUNTIME_JOURNAL_RUNS.get(store);
-  if (byKey === undefined) {
-    byKey = new Map<string, Set<symbol>>();
-    ACTIVE_RUNTIME_JOURNAL_RUNS.set(store, byKey);
-  }
-  let tokens = byKey.get(key);
-  if (tokens === undefined) {
-    tokens = new Set<symbol>();
-    byKey.set(key, tokens);
-  }
-  tokens.add(token);
-  return () => {
-    tokens?.delete(token);
-    if (tokens !== undefined && tokens.size === 0) {
-      byKey?.delete(key);
-    }
-  };
-}
-
-function isJournalStepOwnedByOtherActiveRun(
-  store: object,
-  runKey: string,
-  selfToken: symbol,
-  metadata: JsonObject | undefined
-): boolean {
-  const activeTokens = ACTIVE_RUNTIME_JOURNAL_RUNS.get(store)?.get(runKey);
-  if (activeTokens !== undefined) {
-    for (const token of activeTokens) {
-      if (token !== selfToken) return true;
-    }
-  }
-  if (metadata === undefined) return false;
-  const ownerPid = ownField(metadata, "ownerPid");
-  const ownerHost = ownField(metadata, "ownerHost");
-  if (typeof ownerPid !== "number" || !Number.isInteger(ownerPid) || ownerPid <= 0) return false;
-  if (typeof ownerHost === "string" && ownerHost !== RUNTIME_OWNER_HOST) return false;
-  if (ownerPid === process.pid) return false;
-  try {
-    process.kill(ownerPid, 0);
-    return true;
-  } catch (err) {
-    const code = err !== null && typeof err === "object" ? ownField(err as { readonly code?: unknown }, "code") : undefined;
-    return code === "EPERM";
-  }
-}
-
 /**
  * The agent loop. `run(agent, input)` checks the agent contract, assembles the context (instructions,
  * skills, recalled memory), calls the model, runs the tools it asks for (with validation, approval and
@@ -2847,12 +2795,8 @@ export class OmegaRuntime {
     // in the sink's branch; concurrent provider/application observations still use the gate.
     const exportInputTrace = this.isolatedInputTrace(traceId, runId);
     let activeInputTrace = exportInputTrace;
-    const steerHandle = registerSteerableRun({ runId, agentId: agent.id, agentName: agent.name });
-    let releaseActiveJournalRun: (() => void) | undefined;
-    const activeJournalRunToken = Symbol("omega-active-journal-run");
-    const settleSteers = async (): Promise<void> => {
-      releaseActiveJournalRun?.();
-      releaseActiveJournalRun = undefined;
+    const steerHandle = registerSteerableRun({ runId, agentId: agent.id, agentName: agent.name }); let releaseActiveJournalRun: (() => void) | undefined; const activeJournalRunToken = Symbol("omega-active-journal-run");
+    const settleSteers = async (): Promise<void> => { releaseActiveJournalRun?.(); releaseActiveJournalRun = undefined;
       for (const steer of steerHandle.settle()) {
         try { await this.trace.record(traceEvent(traceId, runId, "run.steer.not_delivered", { runId, reason: "finished_first", from: steer.from ?? null })); } catch { /* a trace failure does not change the run result */ }
       }
@@ -2930,8 +2874,7 @@ export class OmegaRuntime {
       ? undefined
       : resumeRuntimeToolBudget(pendingToolTurn?.messages.at(-1));
     const activeJournal = ownField(options, "journal") ?? this.journal, journalTenancy = runtimeToolJournalTenancy(input, { ...runScope, ...(explicitSessionId === undefined ? {} : { sessionId: explicitSessionId }) }); // the state view's checked ids; the helper retains runJson's journal-session mapping
-    if (activeJournal === undefined && toolJournalRequired() && agentDeclaresTools(agent)) throw new Error(TOOL_JOURNAL_REQUIRED_FOR_AGENT);
-    if (activeJournal !== undefined) { releaseActiveJournalRun = registerActiveJournalRun(activeJournal.store as object, activeJournal.runId, activeJournalRunToken); }
+    if (activeJournal === undefined && toolJournalRequired() && agentDeclaresTools(agent)) throw new Error(TOOL_JOURNAL_REQUIRED_FOR_AGENT); if (activeJournal !== undefined) { releaseActiveJournalRun = registerActiveJournalRun(activeJournal.store as object, activeJournal.runId, activeJournalRunToken); }
     const journalUsesInputHistory = activeJournal !== undefined && pendingToolTurn === undefined;
     const journalInputHistory = journalUsesInputHistory ? inputHistory : undefined;
     // A journal bound to no one run (the process default) keys each run apart: a step's epoch also names the run's scope. It is the
@@ -7826,18 +7769,7 @@ export class OmegaRuntime {
                     resumedArguments = reviewed;
                   }
                 }
-                if (existing !== undefined && !retryablePreExecutionMediaDenial && resumedSuspension === undefined) {
-                  if (
-                    existing.status === "started" &&
-                    isJournalStepOwnedByOtherActiveRun(
-                      journalStore,
-                      journalTaskId,
-                      activeJournalRunToken,
-                      existing.metadata
-                    )
-                  ) {
-                    throw new OmegaRunInProgressError(journalTaskId, { stepId: existing.stepId });
-                  }
+                if (existing !== undefined && !retryablePreExecutionMediaDenial && resumedSuspension === undefined) { if (existing.status === "started" && isJournalStepOwnedByOtherActiveRun(journalStore, journalTaskId, activeJournalRunToken, existing.metadata)) { throw new OmegaRunInProgressError(journalTaskId, { stepId: existing.stepId }); }
                   const reason =
                     `Durable tool step ${existing.stepId} is ${existing.status}; ` +
                     "its external effect is indeterminate, so Omega will not execute it again.";
@@ -7982,14 +7914,7 @@ export class OmegaRuntime {
                 stepKind: "activity" as const, input: journalResponse.identity.input,
                 metadata: { ...journalResponse.identity.metadata, ...metadata, journalClaimId: createId("journal-claim"), ownerPid: process.pid, ownerHost: RUNTIME_OWNER_HOST }
               };
-              try {
-                await journalResponse.store.save({ ...claim, status: "started" });
-              } catch (claimErr) {
-                if (isStartedTransitionConflictError(claimErr)) {
-                  throw new OmegaRunInProgressError(journalResponse.taskId, { stepId: journalResponse.identity.stepId, cause: claimErr });
-                }
-                throw claimErr;
-              }
+              try { await journalResponse.store.save({ ...claim, status: "started" }); } catch (claimErr) { if (isStartedTransitionConflictError(claimErr)) { throw new OmegaRunInProgressError(journalResponse.taskId, { stepId: journalResponse.identity.stepId, cause: claimErr }); } throw claimErr; }
               await journalResponse.store.save({ ...claim, status: "succeeded", result: content });
               throwIfRuntimeAborted(runSignal);
             }
@@ -8216,16 +8141,11 @@ export class OmegaRuntime {
                 input: journalExecution.identity.input,
                 metadata: {
                   ...journalExecution.identity.metadata,
-                  journalClaimId,
-                  ownerPid: process.pid,
-                  ownerHost: RUNTIME_OWNER_HOST
+                  journalClaimId, ownerPid: process.pid, ownerHost: RUNTIME_OWNER_HOST
                 }
               });
             } catch (error) {
-              if (isStartedTransitionConflictError(error)) {
-                throw new OmegaRunInProgressError(journalExecution.taskId, { stepId: journalExecution.identity.stepId, cause: error });
-              }
-              await settleAbortedPreExecutionStart(error);
+              if (isStartedTransitionConflictError(error)) { throw new OmegaRunInProgressError(journalExecution.taskId, { stepId: journalExecution.identity.stepId, cause: error }); } await settleAbortedPreExecutionStart(error);
             }
           }
 
