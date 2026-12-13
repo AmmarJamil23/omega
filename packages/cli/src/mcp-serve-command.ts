@@ -1,5 +1,5 @@
-import { createRequire as createCliRequire } from "node:module";
-const CLI_PKG_VERSION: string = (() => { try { return ((createCliRequire(import.meta.url)("../package.json") as { version?: string }).version) || "1.0.1"; } catch { return "1.0.1"; } })();
+import { readFileSync as readCliPkgSync } from "node:fs";
+const CLI_PKG_VERSION: string = (() => { try { const raw = JSON.parse(readCliPkgSync(new URL("../package.json", import.meta.url), "utf8")) as { version?: unknown }; return typeof raw.version === "string" && raw.version.trim().length > 0 ? raw.version : "1.0.1"; } catch { return "1.0.1"; } })();
 import { readFile } from "node:fs/promises";
 import {
   EchoModelProvider,

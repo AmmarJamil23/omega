@@ -1,5 +1,5 @@
-import { createRequire } from "node:module";
-const AGENT_HARNESS_PKG_VERSION: string = (() => { try { return ((createRequire(import.meta.url)("../../package.json") as { version?: string }).version) || "1.0.1"; } catch { return "1.0.1"; } })();
+import { readFileSync as readHarnessPkgSync } from "node:fs";
+const AGENT_HARNESS_PKG_VERSION: string = (() => { try { const raw = JSON.parse(readHarnessPkgSync(new URL("../../package.json", import.meta.url), "utf8")) as { version?: unknown }; return typeof raw.version === "string" && raw.version.trim().length > 0 ? raw.version : "1.0.1"; } catch { return "1.0.1"; } })();
 import { lstat } from "node:fs/promises";
 import path from "node:path";
 import { importMcpTools, McpStdioClient, type JsonObject, type McpClient, type ToolDefinition } from "@omega/core";

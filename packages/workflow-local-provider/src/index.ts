@@ -1,5 +1,5 @@
-import { createRequire as createWlpRequire } from "node:module";
-const WORKFLOW_LOCAL_PROVIDER_VERSION: string = (() => { try { return ((createWlpRequire(import.meta.url)("../package.json") as { version?: string }).version) || "1.0.1"; } catch { return "1.0.1"; } })();
+import { readFileSync as readWlpPkgSync } from "node:fs";
+const WORKFLOW_LOCAL_PROVIDER_VERSION: string = (() => { try { const raw = JSON.parse(readWlpPkgSync(new URL("../package.json", import.meta.url), "utf8")) as { version?: unknown }; return typeof raw.version === "string" && raw.version.trim().length > 0 ? raw.version : "1.0.1"; } catch { return "1.0.1"; } })();
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
