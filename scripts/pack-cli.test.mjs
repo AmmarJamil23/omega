@@ -145,7 +145,7 @@ test("a run prints one short line per step, the log it names and, last, the inst
   }
 });
 
-test("the Installation page's pack:cli sample shows the version this checkout packs (OME-2575)", () => {
+test("the Installation page's pack:cli sample shows the version this checkout packs", () => {
   const page = readFileSync(path.join(repoRoot, "docs", "public-docs", "get-started", "installation.md"), "utf8");
   const start = page.indexOf('```text title="pnpm pack:cli --out /tmp/packs');
   assert.ok(start >= 0, "installation.md keeps the pnpm pack:cli sample block");

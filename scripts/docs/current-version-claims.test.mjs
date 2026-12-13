@@ -5,7 +5,7 @@ import { fileURLToPath } from "node:url";
 import test from "node:test";
 
 // A page that names the version Omega is at now states it with a count token,
-// <!-- n: version:@omega/cli -->X<!-- /n -->, never a typed number (OME-2575). The site and
+// <!-- n: version:@omega/cli -->X<!-- /n -->, never a typed number. The site and
 // GitHub render the token as X; this test pins X to the CLI's package.json, so a release
 // that bumps the version fails here until every current-version line says the new one.
 
