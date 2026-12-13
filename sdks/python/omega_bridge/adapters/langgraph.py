@@ -3901,9 +3901,7 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                     sys.stderr.flush()
                 except Exception:
                     pass
-                frame_message = f"Adapter execution failed: {detail}" if detail else "Adapter execution failed"
-                if len(frame_message) > 300:
-                    frame_message = frame_message[:297] + "..."
+                frame_message = f"Adapter execution failed ({type(error).__name__})"
                 result = {"kind": "error", "message": frame_message, "code": "adapter_failed"}
             finally:
                 try:
