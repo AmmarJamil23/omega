@@ -1,5 +1,5 @@
 import {
-  builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk,
+  builtInToolCallName, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
   planTerminalExecCommand,
   shellCommandWritesFiles,
   stripQuotedDataHeredocBodies,
@@ -1460,8 +1460,10 @@ const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   /\b(?:scp|sftp|ftp)\b/i, // file transfer to a remote
   /\brsync\b[\s\S]*(?:@|::|[a-z0-9.-]+:)/i, // rsync with a remote target
   /\bssh\b[\s\S]*@/i, // remote shell execution
-  /\b(?:npx|bunx|uvx)\b/i, // remote package execution
-  /\b(?:pnpm|yarn)\s+dlx\b/i, // remote package execution
+  /\b(?:npx|bunx|uvx|pnpx)\b/i, // remote package execution
+  /\b(?:pnpm|yarn)\b[^\n|;&]*\bdlx\b/i, // remote package execution (including global options before dlx)
+  /\bnpm\b[^\n|;&]*\b(?:exec|x)\b/i, // npm exec / npm x (including global options before subcommand)
+  /\bbun\b[^\n|;&]*\bx\b/i, // bun x remote package runner
   /\bgit\s+(?:-[cC]\s+\S+\s+)*(?:push|ls-remote|clone|fetch)\b/i, // git network transports
   /\bgit\b[\s\S]*?(?:-c\s+(?:diff\.external|core\.pager|pager\.|core\.sshCommand|core\.fsmonitor|credential\.helper|alias\.)|--open-files-in-pager\b)/i, // git arbitrary command execution hooks
   /\bsqlite3\b[\s\S]*?(?:\.shell\b|\.system\b)/i, // sqlite3 shell escape
@@ -1476,12 +1478,12 @@ const STDIN_INTERPRETER_PATTERN = /(?:^|[\s/;&|])(?:python\d*(?:\.\d+)?|node\d*|
 /** True when a command invokes an interpreter or script engine with non-empty `stdin` code/payload. */
 export function looksInterpreterWithStdin(command: string, stdin: string | undefined): boolean {
   if (stdin === undefined || stdin.trim().length === 0) return false;
-  return STDIN_INTERPRETER_PATTERN.test(command);
+  return STDIN_INTERPRETER_PATTERN.test(command) || isCodeReadingStdinProgram(command);
 }
 
 /** True when a classifier-LOW command can opaquely execute payloads or egress data — gate it. */
 export function looksOpaqueOrEgressCapable(command: string): boolean {
-  return OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command));
+  return OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command)) || hasPipedCodeReadingInterpreter(command);
 }
 
 const ARTIFACT_DIR_REF_PATTERN = /(?:^|[\s"'=(/:\\])\.omega-artifacts(?:\/|\\|$|[\s"'`),;:|&])/i;

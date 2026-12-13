@@ -270,7 +270,8 @@ const DNS_AND_NETWORK_EGRESS_PROGRAMS: ReadonlySet<string> = new Set([
 const REMOTE_PACKAGE_RUNNERS: ReadonlySet<string> = new Set([
   "npx",
   "bunx",
-  "uvx"
+  "uvx",
+  "pnpx"
 ]);
 
 /** Skip global git flags (`-C <dir>`, `-c <k=v>`, `--git-dir=<dir>`, etc.) to locate the git subcommand. */
@@ -304,6 +305,120 @@ function findGitSubcommand(args: readonly string[]): { readonly subcommand: stri
   return undefined;
 }
 
+const PACKAGE_RUNNER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["pnpm", new Set(["-C", "--dir", "--filter", "-F", "--package", "--config", "--store-dir", "--workspace-concurrency", "--reporter", "--loglevel"])],
+  ["npm", new Set(["-C", "--prefix", "--registry", "--userconfig", "--globalconfig", "--cache", "--loglevel", "--workspace", "-w", "--package"])],
+  ["yarn", new Set(["--cwd", "--modules-folder", "--cache-folder", "--registry", "--network-concurrency", "--mutex"])],
+  ["bun", new Set(["--cwd", "--config", "-c", "--env-file", "--preload", "-r"])]
+]);
+
+function findPackageRunnerSubcommand(program: string, args: readonly string[]): string | undefined {
+  const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
+  let i = 0;
+  while (i < args.length) {
+    const token = args[i] ?? "";
+    if (token === "--") return args[i + 1];
+    if (token.startsWith("-")) {
+      if (!token.includes("=") && valueFlags?.has(token) && i + 1 < args.length) {
+        i += 2;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    return token;
+  }
+  return undefined;
+}
+
+const STDIN_SCRIPT_OPERAND = /^(?:-|\/dev\/stdin|\/dev\/fd\/\d+|\/proc\/(?:self|\d+)\/fd\/\d+)$/;
+
+function splitUnquotedPipes(command: string): string[] {
+  const stages: string[] = [];
+  let current = "";
+  let quote: "'" | '"' | null = null;
+  let escaped = false;
+  for (let i = 0; i < command.length; i += 1) {
+    const ch = command[i]!;
+    if (escaped) {
+      current += ch;
+      escaped = false;
+      continue;
+    }
+    if (ch === "\\" && quote !== "'") {
+      current += ch;
+      escaped = true;
+      continue;
+    }
+    if (quote !== null) {
+      current += ch;
+      if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      current += ch;
+      continue;
+    }
+    if (ch === "|" && command[i + 1] !== "|" && command[i - 1] !== "|") {
+      stages.push(current.trim());
+      current = "";
+      continue;
+    }
+    current += ch;
+  }
+  if (current.trim().length > 0) stages.push(current.trim());
+  return stages;
+}
+
+function interpreterStageReadsStdin(segment: string): boolean {
+  const firstLine = segment.split(/\r?\n/, 1)[0] ?? "";
+  const words = tokenizeSegmentWords(firstLine);
+  const effective = peelToEffectiveProgram(words);
+  if (effective === undefined) return false;
+  const program = effective.program;
+  if (!isCodeReadingStdinProgram(program)) return false;
+  const args = effective.args;
+  if (args.length === 0) return true;
+  let i = 0;
+  while (i < args.length) {
+    const token = args[i] ?? "";
+    if (token === "--") {
+      const next = args[i + 1];
+      return next === undefined || STDIN_SCRIPT_OPERAND.test(next);
+    }
+    if (STDIN_SCRIPT_OPERAND.test(token)) return true;
+    if (token.startsWith("-")) {
+      if (/^-(?:m|W|X|r|I|e|c|f|F|v|o)$/.test(token) && i + 1 < args.length) {
+        i += 2;
+        continue;
+      }
+      i += 1;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+/**
+ * True when a shell pipeline pipes input into a code-reading interpreter or shell with no
+ * non-stdin script file operand (e.g. `printf "..." | python3`, `cat <<EOF | python3`,
+ * `echo ... | base64 -d | node`).
+ */
+export function hasPipedCodeReadingInterpreter(command: string): boolean {
+  const segments = splitOmegaShellCommandSegments(command);
+  const lines = [command, ...segments.all];
+  for (const line of lines) {
+    const stages = splitUnquotedPipes(line);
+    if (stages.length < 2) continue;
+    for (let idx = 1; idx < stages.length; idx += 1) {
+      if (interpreterStageReadsStdin(stages[idx]!)) return true;
+    }
+  }
+  return false;
+}
+
 function classifySingleSegment(segment: string): SegmentRiskHit[] {
   const hits: SegmentRiskHit[] = [];
   if (OMEGA_VAULT_COMMAND_PATTERN.test(segment)) {
@@ -331,13 +446,19 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
   }
 
   // C0749: remote-code package runners (`npx`, `bunx`, `uvx`, `pnpm dlx`/`exec`, `yarn dlx`, `npm exec`, `pipx`, `uv tool run`, remote `go run`).
+  const runnerSub =
+    program === "pnpm" || program === "yarn" || program === "npm" || program === "bun"
+      ? findPackageRunnerSubcommand(program, args)
+      : undefined;
   if (REMOTE_PACKAGE_RUNNERS.has(program)) {
     hits.push({ level: "high", factor: "remote_code_execution" });
-  } else if (program === "pnpm" && (args[0] === "dlx" || args[0] === "exec")) {
+  } else if (program === "pnpm" && (runnerSub === "dlx" || runnerSub === "exec")) {
     hits.push({ level: "high", factor: "remote_code_execution" });
-  } else if (program === "yarn" && args[0] === "dlx") {
+  } else if (program === "yarn" && runnerSub === "dlx") {
     hits.push({ level: "high", factor: "remote_code_execution" });
-  } else if (program === "npm" && (args[0] === "exec" || args[0] === "x")) {
+  } else if (program === "npm" && (runnerSub === "exec" || runnerSub === "x")) {
+    hits.push({ level: "high", factor: "remote_code_execution" });
+  } else if (program === "bun" && runnerSub === "x") {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "pipx") {
     hits.push({ level: "high", factor: "remote_code_execution" });
@@ -486,6 +607,11 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
         raise(stdinRisk.level, factor);
       }
     }
+  }
+
+  if (hasPipedCodeReadingInterpreter(command)) {
+    raise("high", "stdin_code_execution");
+    raise("high", "opaque_or_egress_shape");
   }
 
   return { level, factors: [...factorSet] };

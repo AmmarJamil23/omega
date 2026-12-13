@@ -216,6 +216,9 @@ jobs:
           pnpm --filter @omega/core exec vitest run src/sandbox.test.ts -t "live Docker"
           pnpm --filter @omega/core exec vitest run src/harness-os-sandbox-docker.test.ts
 
+      - name: Run serve overload & health latency gate
+        run: pnpm --filter @omega/agent-server exec vitest run src/serve/overload-gate.test.ts
+
       - name: Check for leaked managed Docker resources
         if: ${{ always() }}
         run: node scripts/check-docker-residue.mjs --ci

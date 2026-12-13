@@ -1506,12 +1506,16 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   const previousId = previousContainer === undefined ? undefined : await readContainerId(docker, previousContainer);
   // Docker holds a different container under the name than the one checked above (a restored boot, or one put there since): check it again before it is stopped, parked or removed.
   if (previousId !== undefined && previousId !== liveContainerId) await refuseForeignLiveContainer(docker, owner, prefix, name, record);
+  // Bridge projects (e.g. Python LangGraph) hold a lifetime-exclusive OS file lock on the shared `/data` bridge
+  // directory, so two revisions cannot mount the same volume simultaneously. Hand over sequentially (drain and
+  // stop the live revision to release the lock, then boot the candidate and restore the prior revision on failure).
+  const exclusiveBridgeData = project.bridge === true;
   // Behind a front (or, with frontCutover or refuseInPlaceReplace, its first one) a same-port managed redeploy is a parallel cutover too: the
   // candidate publishes an ephemeral loopback port beside the old revision, and the front, not a revision, owns the user's port.
-  const frontMode = managed !== undefined && previousManaged !== undefined && previous !== null && record !== undefined && port === record.port &&
+  const frontMode = !exclusiveBridgeData && managed !== undefined && previousManaged !== undefined && previous !== null && record !== undefined && port === record.port &&
     (behindFront !== undefined || managed.frontCutover || managed.refuseInPlaceReplace);
   const servePort = frontMode ? await freePort() : port;
-  const parallel = managed !== undefined && previousManaged !== undefined && previous !== null && record !== undefined && (port !== record.port || frontMode);
+  const parallel = !exclusiveBridgeData && managed !== undefined && previousManaged !== undefined && previous !== null && record !== undefined && (port !== record.port || frontMode);
   // The live revision served again (rotate-token): the new container takes its name, so the old one moves aside by id
   // once stopped, and back if the new one fails.
   const parked = same && previousContainer !== undefined && previousId !== undefined ? parkedName(previousContainer, previousId) : undefined;

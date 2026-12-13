@@ -357,4 +357,39 @@ describe("C0749: remote-code execution and network-egress risk classification up
       expect(approval.decision, command).toBe("allowed");
     }
   });
+
+  it("rates piped interpreters with no script operand as high risk (stdin_code_execution)", () => {
+    const cases = [
+      "cat <<'EOF' | python3\nimport urllib.request\nEOF",
+      "printf 'import os; print(os.environ)' | python3",
+      "echo 'Y29uc29sZS5sb2coMSk=' | base64 -d | node",
+      "echo 'puts 1' | ruby -"
+    ];
+    for (const command of cases) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level).toBe("high");
+      expect(risk.factors).toContain("stdin_code_execution");
+      expect(risk.factors).toContain("opaque_or_egress_shape");
+    }
+  });
+
+  it("rates remote package runners with global options before the subcommand as high risk", () => {
+    const cases = [
+      "pnpm --package=canary-pkg-x dlx canary-pkg-x",
+      "pnpm --config.registry=http://127.0.0.1:4873 dlx canary-pkg-x",
+      "npm --yes exec canary-pkg-x",
+      "npm -y exec canary-pkg-x",
+      "npm --yes x canary-pkg-x",
+      "npm --yes --registry http://127.0.0.1:4873 exec canary-pkg-x",
+      "npm --registry=http://127.0.0.1:4873 exec -- canary-pkg-x",
+      "yarn --silent dlx canary-pkg-x",
+      "bun x canary-pkg-x",
+      "pnpx canary-pkg-x"
+    ];
+    for (const command of cases) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level).toBe("high");
+      expect(risk.factors).toContain("remote_code_execution");
+    }
+  });
 });
