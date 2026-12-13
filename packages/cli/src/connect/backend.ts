@@ -1546,15 +1546,17 @@ function buildProvider(
           return false;
         }
         try {
-          const data = (await resp.json()) as {
+          const raw = (await resp.json()) as unknown;
+          const data = (typeof raw === "object" && raw !== null ? Object.assign(Object.create(null), raw) : Object.create(null)) as {
             readonly token?: unknown;
             readonly expires_at?: unknown;
             readonly endpoints?: { readonly api?: unknown };
           };
-          if (typeof data.token !== "string" || data.token.trim().length === 0) {
+          const exchangedToken = Object.hasOwn(data, "token") ? data.token : undefined;
+          if (typeof exchangedToken !== "string" || exchangedToken.trim().length === 0) {
             return false;
           }
-          copilotToken = data.token.trim();
+          copilotToken = exchangedToken.trim();
           copilotExpiresAtMs =
             typeof data.expires_at === "number" && Number.isFinite(data.expires_at)
               ? data.expires_at * 1000
