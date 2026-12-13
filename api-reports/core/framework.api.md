@@ -4527,7 +4527,9 @@ type ModelProviderBillingSource = "managed" | "caller" | "unknown";
 // @public
 interface ModelProviderHardBudgetCapability {
     // (undocumented)
-    estimateInputTokens(request: ModelRequest): number;
+    estimateInputTokens(request: ModelRequest, options?: {
+        readonly requiresUsdPricing?: boolean;
+    }): number;
 }
 
 // @public (undocumented)

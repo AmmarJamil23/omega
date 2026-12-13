@@ -1844,6 +1844,7 @@ export interface CassandraClientOptions {
     readonly host?: string;
     readonly password?: string;
     readonly port?: number;
+    readonly secureConnectBundle?: string;
     readonly tls?: boolean | MemoryTlsOptions;
     readonly url?: string;
     readonly username?: string;
@@ -7062,12 +7063,14 @@ export interface HostedLiveSubjectBuilder {
 // @public
 export function htmlConnector(): MemorySourceConnector;
 
-// @public
+// @public (undocumented)
 export function httpCrawlFetch(init?: {
     readonly userAgent?: string;
     readonly timeoutMs?: number;
     readonly maxBytes?: number;
     readonly headers?: Readonly<Record<string, string>>;
+    readonly allowPrivateNetwork?: boolean;
+    readonly fetchImpl?: typeof fetch;
 }): MemoryCrawlFetch;
 
 // @public
