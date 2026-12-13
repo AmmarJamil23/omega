@@ -1,4 +1,7 @@
+import { readFileSync, statSync } from "node:fs";
+import path from "node:path";
 import { type Socket } from "node:net";
+import { inflateRawSync } from "node:zlib";
 
 import { ownField } from "../internal/own-fields.js";
 import {
@@ -85,6 +88,12 @@ export interface CassandraClientOptions {
    * `minVersion`, or `false` to explicitly disable TLS.
    */
   readonly tls?: boolean | MemoryTlsOptions;
+  /**
+   * Path to a DataStax Astra secure-connect bundle (either a `.zip` archive or an extracted
+   * directory containing `config.json`, `ca.crt`, `cert`, and `key`). Automatically enables
+   * certificate-verifying mTLS with SNI routing to the bundle host and port.
+   */
+  readonly secureConnectBundle?: string;
 }
 
 interface ResolvedCassandraTarget {
@@ -93,6 +102,72 @@ interface ResolvedCassandraTarget {
   readonly username?: string;
   readonly password?: string;
   readonly tls?: ResolvedMemoryTls;
+}
+
+function readZipEntries(zipBytes: Buffer): Map<string, Buffer> {
+  const entries = new Map<string, Buffer>();
+  // Locate End of Central Directory record (signature 0x06054b50)
+  let eocd = -1;
+  for (let i = zipBytes.length - 22; i >= Math.max(0, zipBytes.length - 65_557); i--) {
+    if (zipBytes.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
+  }
+  if (eocd < 0) throw new Error("cassandra: secureConnectBundle is not a valid ZIP archive");
+  const cdOffset = zipBytes.readUInt32LE(eocd + 16);
+  const cdCount = zipBytes.readUInt16LE(eocd + 10);
+  let pos = cdOffset;
+  for (let i = 0; i < cdCount; i++) {
+    if (zipBytes.readUInt32LE(pos) !== 0x02014b50) break;
+    const method = zipBytes.readUInt16LE(pos + 10);
+    const compSize = zipBytes.readUInt32LE(pos + 20);
+    const nameLen = zipBytes.readUInt16LE(pos + 28);
+    const extraLen = zipBytes.readUInt16LE(pos + 30);
+    const commentLen = zipBytes.readUInt16LE(pos + 32);
+    const localOffset = zipBytes.readUInt32LE(pos + 42);
+    const name = zipBytes.subarray(pos + 46, pos + 46 + nameLen).toString("utf8");
+    pos += 46 + nameLen + extraLen + commentLen;
+    if (name.endsWith("/")) continue;
+    const lNameLen = zipBytes.readUInt16LE(localOffset + 26);
+    const lExtraLen = zipBytes.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + lNameLen + lExtraLen;
+    const raw = zipBytes.subarray(dataStart, dataStart + compSize);
+    const content = method === 0 ? Buffer.from(raw) : method === 8 ? inflateRawSync(raw) : (() => {
+      throw new Error(`cassandra: unsupported ZIP compression method ${method} in secureConnectBundle`);
+    })();
+    entries.set(path.basename(name), content);
+  }
+  return entries;
+}
+
+function loadAstraSecureConnectBundle(bundlePath: string): {
+  readonly host: string;
+  readonly port: number;
+  readonly ca: string;
+  readonly cert: string;
+  readonly key: string;
+  readonly servername: string;
+} {
+  const stat = statSync(bundlePath);
+  const readEntry = (name: string): Buffer => {
+    if (stat.isDirectory()) return readFileSync(path.join(bundlePath, name));
+    const entries = readZipEntries(readFileSync(bundlePath));
+    const found = entries.get(name);
+    if (found === undefined) throw new Error(`cassandra: secureConnectBundle is missing required entry ${JSON.stringify(name)}`);
+    return found;
+  };
+  const cfg = JSON.parse(readEntry("config.json").toString("utf8")) as Record<string, unknown>;
+  const rawHost = ownField(cfg, "host");
+  const host = typeof rawHost === "string" && rawHost.trim().length > 0 ? rawHost.trim() : undefined;
+  const rawPort = ownField(cfg, "port") ?? ownField(cfg, "cql_port");
+  const port = typeof rawPort === "number" ? rawPort : typeof rawPort === "string" ? Number(rawPort) : 29042;
+  if (host === undefined || !Number.isInteger(port) || port <= 0) {
+    throw new Error("cassandra: secureConnectBundle config.json must provide a valid host and port");
+  }
+  const ca = readEntry("ca.crt").toString("utf8");
+  const cert = readEntry("cert").toString("utf8");
+  const key = readEntry("key").toString("utf8");
+  const rawSni = ownField(cfg, "sni_host");
+  const servername = typeof rawSni === "string" && rawSni.trim().length > 0 ? rawSni.trim() : host;
+  return { host, port, ca, cert, key, servername };
 }
 
 function resolveCassandraTarget(options: CassandraClientOptions): ResolvedCassandraTarget {
@@ -117,11 +192,26 @@ function resolveCassandraTarget(options: CassandraClientOptions): ResolvedCassan
     urlTls = tlsScheme ? queryTls !== false : queryTls === true;
   }
 
-  const host = ownField(options, "host") ?? urlHost ?? "127.0.0.1";
-  const port = ownField(options, "port") ?? urlPort ?? 9042;
+  const bundlePath = ownField(options, "secureConnectBundle");
+  const bundle = bundlePath !== undefined ? loadAstraSecureConnectBundle(bundlePath) : undefined;
+  const host = ownField(options, "host") ?? urlHost ?? bundle?.host ?? "127.0.0.1";
+  const port = ownField(options, "port") ?? urlPort ?? bundle?.port ?? 9042;
   const username = ownField(options, "username") ?? urlUsername;
   const password = ownField(options, "password") ?? urlPassword;
-  const tls = resolveMemoryTls(ownField(options, "tls"), urlTls);
+  const explicitTls = ownField(options, "tls");
+  const mergedTls: boolean | MemoryTlsOptions | undefined = bundle === undefined
+    ? explicitTls
+    : explicitTls === false
+      ? false
+      : {
+          ca: bundle.ca,
+          cert: bundle.cert,
+          key: bundle.key,
+          servername: bundle.servername,
+          rejectUnauthorized: true,
+          ...(typeof explicitTls === "object" && explicitTls !== null ? explicitTls : {})
+        };
+  const tls = resolveMemoryTls(mergedTls, urlTls || bundle !== undefined);
 
   return {
     host,

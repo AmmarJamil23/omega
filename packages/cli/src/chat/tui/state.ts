@@ -92,6 +92,13 @@ function nextId(prefix: string): string {
  */
 export const MAX_SETTLED_TOOL_CARD_CHARS = 16_384;
 
+/** Hard cap on retained messages in TuiAppState to bound RSS across 200+ turn sessions. */
+export const MAX_TUI_MESSAGES = 200;
+
+function capTuiMessages(messages: readonly TuiMessage[]): readonly TuiMessage[] {
+  return messages.length > MAX_TUI_MESSAGES ? messages.slice(messages.length - MAX_TUI_MESSAGES) : messages;
+}
+
 function capSettledToolText(text: string): string {
   if (text.length <= MAX_SETTLED_TOOL_CARD_CHARS) return text;
   return `${text.slice(0, MAX_SETTLED_TOOL_CARD_CHARS)}\n…(${text.length - MAX_SETTLED_TOOL_CARD_CHARS} chars truncated)`;
@@ -156,6 +163,11 @@ function flushToolRun(state: TuiAppState): Pick<TuiAppState, "messages" | "toolR
 }
 
 export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState {
+  const next = applyTuiEventInner(state, event);
+  return next.messages.length > MAX_TUI_MESSAGES ? { ...next, messages: capTuiMessages(next.messages) } : next;
+}
+
+function applyTuiEventInner(state: TuiAppState, event: TuiEvent): TuiAppState {
   switch (event.type) {
     case "message": {
       const flushed = flushToolRun(state);

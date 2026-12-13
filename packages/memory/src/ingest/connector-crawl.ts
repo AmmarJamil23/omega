@@ -30,6 +30,8 @@
  * and extraction are inherited rather than re-established.
  */
 
+import { lookup as dnsLookup } from "node:dns/promises";
+import { isIP } from "node:net";
 import { htmlConnector } from "./connector-html.js";
 import type { MemoryConnectorParse, MemorySourceConnector, MemorySourceSegment } from "./connector-types.js";
 import {
@@ -435,6 +437,47 @@ export function crawlPuller(options: MemoryCrawlOptions): MemoryCrawlPuller {
  * the same adapter the product uses, rather than a stub that agrees with the crawler by
  * construction.
  */
+function isPrivateOrLoopbackIp(ip: string): boolean {
+  const lower = ip.toLowerCase();
+  if (lower === "::1" || lower === "::" || lower.startsWith("fe80:") || lower.startsWith("fc") || lower.startsWith("fd")) return true;
+  if (lower.startsWith("::ffff:")) return isPrivateOrLoopbackIp(lower.slice(7));
+  const parts = lower.split(".").map(Number);
+  if (parts.length === 4 && parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
+    const [a, b] = parts as [number, number, number, number];
+    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+  }
+  return false;
+}
+
+async function assertPublicCrawlUrl(rawUrl: string): Promise<URL> {
+  const parsed = new URL(rawUrl);
+  if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
+    throw new Error(`crawl refused: unsupported protocol ${parsed.protocol}`);
+  }
+  const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
+    throw new Error(`crawl refused: private or local host ${host} is not allowed`);
+  }
+  if (isIP(host) !== 0) {
+    if (isPrivateOrLoopbackIp(host)) {
+      throw new Error(`crawl refused: private or loopback address ${host} is not allowed`);
+    }
+    return parsed;
+  }
+  const resolved = await dnsLookup(host, { all: true });
+  if (resolved.length === 0) throw new Error(`crawl refused: host ${host} did not resolve`);
+  for (const entry of resolved) {
+    if (isPrivateOrLoopbackIp(entry.address)) {
+      throw new Error(`crawl refused: host ${host} resolved to private or loopback address ${entry.address}`);
+    }
+  }
+  return parsed;
+}
+
 export function httpCrawlFetch(
   init: {
     readonly userAgent?: string;
@@ -446,34 +489,55 @@ export function httpCrawlFetch(
      */
     readonly maxBytes?: number;
     readonly headers?: Readonly<Record<string, string>>;
+    /** Allow fetching loopback, link-local, and private network addresses (default: false). */
+    readonly allowPrivateNetwork?: boolean;
+    /** Optional custom fetch implementation (for testing or custom transports). */
+    readonly fetchImpl?: typeof fetch;
   } = {}
 ): MemoryCrawlFetch {
   const userAgent = init.userAgent ?? DEFAULT_CRAWL_USER_AGENT;
   const timeoutMs = init.timeoutMs ?? 15_000;
   const maxBytes = init.maxBytes ?? 2_000_000;
+  const allowPrivateNetwork = Object.hasOwn(init, "allowPrivateNetwork") && init.allowPrivateNetwork === true;
+  const fetchFn = Object.hasOwn(init, "fetchImpl") && typeof init.fetchImpl === "function" ? init.fetchImpl : fetch;
+  const maxRedirects = 10;
   return async (url: string): Promise<MemoryCrawlResponse> => {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
-      const response = await fetch(url, {
-        redirect: "follow",
-        signal: controller.signal,
-        headers: { "user-agent": userAgent, accept: "text/html,application/xhtml+xml", ...(init.headers ?? {}) }
-      });
-      const body = await readBodyUpTo(response, maxBytes);
-      return {
-        url: response.url === "" ? url : response.url,
-        status: response.status,
-        ...(response.headers.get("content-type") !== null
-          ? { contentType: response.headers.get("content-type") as string }
-          : {}),
-        // Truncated rather than refused: a partial page still yields whole sections, and the
-        // alternative — dropping a 3MB documentation page entirely — loses more than it protects.
-        body,
-        ...(response.headers.get("last-modified") !== null
-          ? { lastModified: new Date(response.headers.get("last-modified") as string).toISOString() }
-          : {})
-      };
+      let currentUrl = url;
+      for (let hops = 0; hops <= maxRedirects; hops++) {
+        if (!allowPrivateNetwork) await assertPublicCrawlUrl(currentUrl);
+        const response = await fetchFn(currentUrl, {
+          redirect: "manual",
+          signal: controller.signal,
+          headers: { "user-agent": userAgent, accept: "text/html,application/xhtml+xml", ...(init.headers ?? {}) }
+        });
+        if (response.status >= 300 && response.status < 400) {
+          const location = response.headers.get("location");
+          if (!location) {
+            return { url: currentUrl, status: response.status, body: "" };
+          }
+          if (hops === maxRedirects) throw new Error(`crawl refused: exceeded ${maxRedirects} redirects`);
+          currentUrl = new URL(location, currentUrl).toString();
+          continue;
+        }
+        const body = await readBodyUpTo(response, maxBytes);
+        return {
+          url: response.url === "" ? currentUrl : response.url,
+          status: response.status,
+          ...(response.headers.get("content-type") !== null
+            ? { contentType: response.headers.get("content-type") as string }
+            : {}),
+          // Truncated rather than refused: a partial page still yields whole sections, and the
+          // alternative — dropping a 3MB documentation page entirely — loses more than it protects.
+          body,
+          ...(response.headers.get("last-modified") !== null
+            ? { lastModified: new Date(response.headers.get("last-modified") as string).toISOString() }
+            : {})
+        };
+      }
+      throw new Error("crawl refused: redirect loop");
     } finally {
       clearTimeout(timer);
     }
