@@ -56,7 +56,6 @@ describe("piped and one-shot omega chat --json exit codes on 401 failures", () =
     const code = await chatCommand(["--backend", "openrouter", "--json", "--max-retries", "0"], {
       stdin: Readable.from(["say hi\n", "second turn\n"]),
       stdout: io.stdout,
-      stderr: io.stderr,
       isTty: false,
       workspace,
       env: { OMEGA_HOME: home, OPENROUTER_BASE_URL: baseUrl, OMEGA_NO_UPDATE_CHECK: "1" } as NodeJS.ProcessEnv
@@ -75,7 +74,6 @@ describe("piped and one-shot omega chat --json exit codes on 401 failures", () =
     const code = await chatCommand(["--backend", "openrouter", "--json", "--max-retries", "0", "say hi"], {
       stdin: Readable.from([]),
       stdout: io.stdout,
-      stderr: io.stderr,
       isTty: false,
       workspace,
       env: { OMEGA_HOME: home, OPENROUTER_BASE_URL: baseUrl, OMEGA_NO_UPDATE_CHECK: "1" } as NodeJS.ProcessEnv
@@ -92,7 +90,6 @@ describe("piped and one-shot omega chat --json exit codes on 401 failures", () =
     const code = await chatCommand(["--backend", "echo", "--json"], {
       stdin: Readable.from(["hello one\n", "hello two\n"]),
       stdout: io.stdout,
-      stderr: io.stderr,
       isTty: false,
       workspace,
       env: { OMEGA_HOME: home, OMEGA_NO_UPDATE_CHECK: "1" } as NodeJS.ProcessEnv

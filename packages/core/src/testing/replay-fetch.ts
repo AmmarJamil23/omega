@@ -251,7 +251,7 @@ export function expectationProblems(view: ModelRequestView, body: Readonly<Recor
   for (const needle of expect.toolResultIncludes ?? []) {
     if (!view.toolResults.some((r) => r.output.includes(needle))) {
       const failedResult = view.toolResults.find((r) => /"ok"\s*:\s*false|Executable doesn't exist|browserType\.launch|Error:/i.test(r.output));
-      const detail = failedResult ? ` (tool output: ${failedResult.output.slice(0, 260)})` : "";
+      const detail = failedResult ? ` (tool output: ${show(failedResult.output)})` : "";
       problems.push(`no tool result contains ${show(needle)}${detail}`);
     }
   }

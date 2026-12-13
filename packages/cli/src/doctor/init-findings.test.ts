@@ -69,7 +69,7 @@ describe("omega doctor in an omega init project (RC walk R8)", () => {
 
   const enforcedSandbox = {
     sandboxNetworkHost: { platform: "darwin" as const, hasExecutable: () => true },
-    sandboxShellMountNamespace: () => ({ enforced: true })
+    sandboxShellMountNamespace: () => ({ enforced: true, readOnlyPaths: [], hiddenPaths: [], skipped: [] })
   };
   const BASE_CHECK_IDS = [...DOCTOR_CHECK_IDS, DOCTOR_HOST_SANDBOX_ID];
   const env = (extra: Record<string, string> = {}): NodeJS.ProcessEnv => ({ OMEGA_HOME: home, PATH: "", ...extra } as NodeJS.ProcessEnv);

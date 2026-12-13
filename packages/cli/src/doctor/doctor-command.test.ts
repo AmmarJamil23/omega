@@ -110,7 +110,7 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
 
   const enforcedSandbox = {
     sandboxNetworkHost: { platform: "darwin" as const, hasExecutable: () => true },
-    sandboxShellMountNamespace: () => ({ enforced: true })
+    sandboxShellMountNamespace: () => ({ enforced: true, readOnlyPaths: [], hiddenPaths: [], skipped: [] })
   };
   const run = async (
     args: string[],
@@ -259,7 +259,7 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
           restriction: { sysctl: "kernel.apparmor_restrict_unprivileged_userns", value: "1", allow: "0" }
         })
       },
-      sandboxShellMountNamespace: () => ({ enforced: false, reason: "no user namespaces" })
+      sandboxShellMountNamespace: () => ({ enforced: false, reason: "no user namespaces", readOnlyPaths: [], hiddenPaths: [], skipped: [] })
     };
     const { code, out } = await run([], { OPENAI_API_KEY: "doctor-fixture-only" }, restrictedSandbox);
     expect(code).toBe(0);
