@@ -119,7 +119,7 @@ describe("omega serve: the Ready block", () => {
 describe("serveReadyLines token note consistency", () => {
   it("notes that the token was embedded in the Studio link when tokenPrintedInBanner is true", () => {
     const lines = serveReadyLines(
-      { host: "127.0.0.1", port: 8080, url: "http://127.0.0.1:8080", project: { name: "p", root: "/p", source: "init", entries: [] }, studioPage: true },
+      { host: "127.0.0.1", port: 8080, url: "http://127.0.0.1:8080", project: { name: "p", root: "/p", source: "manifest", entries: [], secretValues: [] }, studioPage: true },
       { source: "file", file: "/tmp/serve.token" },
       { tokenPrintedInBanner: true }
     );

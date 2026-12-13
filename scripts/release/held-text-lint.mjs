@@ -62,6 +62,10 @@ function isPublicRepositoryReference(text, match, repository) {
   else if (reference.startsWith("//")) reference = `https:${reference}`;
   else if (reference.startsWith(`${repository.host}/`)) reference = `https://${reference}`;
   else if (reference.startsWith(`${repository.host}:`)) reference = `https://${repository.host}/${reference.slice(repository.host.length + 1)}`;
+  else if (repository.host === "github.com" && reference.startsWith("github:")) {
+    const repoPart = reference.slice("github:".length).split("@", 1)[0];
+    reference = `https://github.com/${repoPart}`;
+  }
   else if (reference.startsWith(slug)) reference = `https://${repository.host}/${reference}`;
   try {
     const url = new URL(reference);
