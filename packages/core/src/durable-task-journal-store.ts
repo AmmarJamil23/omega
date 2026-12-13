@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { appendFile, mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
@@ -416,7 +416,7 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
   private async compactUnlocked(): Promise<void> {
     const resolvedPath = path.resolve(this.filePath);
     await this.ensureDirUnlocked();
-    const tmpPath = `${resolvedPath}.${process.pid}.${Date.now()}.tmp`;
+    const tmpPath = `${resolvedPath}.${process.pid}.${randomUUID()}.tmp`;
     const sorted = sortedOmegaDurableTaskJournalRecords(Array.from(this.records.values()));
     const lines = sorted.map((r) => JSON.stringify(omegaDurableTaskJournalRecordToJson(r))).join("\n");
     const payload = lines.length > 0 ? `${lines}\n` : "";
