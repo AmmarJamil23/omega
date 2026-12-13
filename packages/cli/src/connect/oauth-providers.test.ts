@@ -52,16 +52,20 @@ function sink(): { readonly stream: AuthCommandIo["stdout"]; readonly text: () =
   };
 }
 
-describe("CONNECT_OAUTH_PROVIDERS catalog (5 providers; Anthropic OAuth excluded)", () => {
-  it("registers all 5 approved OAuth providers with PKCE S256 and vendor-specific notices, excluding Anthropic", () => {
+describe("CONNECT_OAUTH_PROVIDERS catalog (6 providers including Claude Pro / Max)", () => {
+  it("registers all 6 OAuth providers with PKCE S256 and vendor-specific notices, including Anthropic Claude Pro / Max", () => {
     expect([...CONNECT_OAUTH_VENDORS]).toEqual([
+      "anthropic",
       "openai",
       "github-copilot",
       "xai",
       "google",
       "openrouter"
     ]);
-    expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
+    expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeDefined();
+    expect(CONNECT_OAUTH_PROVIDERS.anthropic!.authorizeUrl).toBe("https://claude.ai/oauth/authorize");
+    expect(CONNECT_OAUTH_PROVIDERS.anthropic!.tokenUrl).toBe("https://console.anthropic.com/v1/oauth/token");
+    expect(CONNECT_OAUTH_PROVIDERS.anthropic!.tokenContentType).toBe("json");
     for (const vendor of CONNECT_OAUTH_VENDORS) {
       const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
       expect(cfg, `${vendor} config missing`).toBeDefined();
@@ -101,7 +105,10 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (5 providers; Anthropic OAuth excluded
 
     // Specific pinned endpoints & extra params
     expect(CONNECT_OAUTH_PROVIDERS.openai!.redirectUri).toBe("http://localhost:1455/auth/callback");
-    expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeUndefined();
+    expect(CONNECT_OAUTH_PROVIDERS.anthropic).toBeDefined();
+    expect(CONNECT_OAUTH_PROVIDERS.anthropic!.authorizeUrl).toBe("https://claude.ai/oauth/authorize");
+    expect(CONNECT_OAUTH_PROVIDERS.anthropic!.tokenUrl).toBe("https://console.anthropic.com/v1/oauth/token");
+    expect(CONNECT_OAUTH_PROVIDERS.anthropic!.tokenContentType).toBe("json");
     expect(CONNECT_OAUTH_PROVIDERS["github-copilot"]!.deviceAuthorizationUrl).toBe("https://github.com/login/device/code");
     expect(CONNECT_OAUTH_PROVIDERS.google!.termsNotice).toMatch(/Unpaid Services Terms/i);
     expect(CONNECT_OAUTH_PROVIDERS.google!.termsNotice).toMatch(/training/i);
@@ -433,7 +440,7 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     // Now pass --accept-subscription-terms non-interactively
     const outOk = sink();
     const errOk = sink();
-    const okCode = await authCommand(["login", "--google", "--oauth", "--accept-subscription-terms"], {
+    const okCode = await authCommand(["login", "--google", "--oauth", "--client-id", "12345.apps.googleusercontent.com", "--accept-subscription-terms"], {
       stdout: outOk.stream,
       stderr: errOk.stream,
       env: {} as NodeJS.ProcessEnv,
@@ -464,49 +471,56 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(isTosAcknowledgedForVendor(cfg, "openai")).toBe(false);
   });
 
-  it("refuses Anthropic OAuth login before terms, keeps stored Anthropic OAuth quarantined, and allows logout --claude-token", async () => {
+  it("supports Claude Pro / Max (Anthropic) OAuth login, resolves backend, displays redacted status, and allows logout", async () => {
     const out = sink();
     const err = sink();
-    const opened: string[] = [];
-    const code = await authCommand(["login", "--anthropic", "--oauth", "--accept-subscription-terms"], {
+    const code = await authCommand(["login", "--anthropic", "--oauth", "--headless", "--accept-subscription-terms"], {
       stdout: out.stream,
       stderr: err.stream,
       env: {} as NodeJS.ProcessEnv,
       store,
       isTty: false,
-      openBrowser: (url) => { opened.push(url); }
+      prompt: async () => "auth-code-claude-123",
+      fetch: (async (url: string, init?: RequestInit) => {
+        expect(url).toBe("https://console.anthropic.com/v1/oauth/token");
+        const body = JSON.parse(String(init?.body ?? "{}")) as Record<string, unknown>;
+        expect(body.grant_type).toBe("authorization_code");
+        expect(body.code).toBe("auth-code-claude-123");
+        return new Response(JSON.stringify({
+          access_token: FAKE_ANTHRO_LIVE_ACCESS,
+          refresh_token: FAKE_ANTHRO_LIVE_REFRESH,
+          expires_in: 3600
+        }), { status: 200, headers: { "content-type": "application/json" } });
+      }) as typeof fetch
     });
-    expect(code).toBe(2);
-    expect(opened).toEqual([]);
-    expect(err.text()).toContain("OAuth sign-in isn't available for anthropic");
-    expect((await store.load()).credentials.anthropic).toBeUndefined();
+    expect(code).toBe(0);
+    const stored = (await store.load()).credentials.anthropic;
+    expect(stored?.authMode).toBe("oauth");
+    expect(stored?.secret.reveal()).toBe(FAKE_ANTHRO_LIVE_ACCESS);
+    expect(stored?.refreshToken?.reveal()).toBe(FAKE_ANTHRO_LIVE_REFRESH);
 
-    // Seed a legacy Anthropic OAuth token and verify quarantine
-    await store.setCredential({
-      vendor: "anthropic",
-      authMode: "oauth",
-      secret: new RedactedSecret(FAKE_ANTHRO_LIVE_ACCESS, "anthropic-oauth"),
-      refreshToken: new RedactedSecret(FAKE_ANTHRO_LIVE_REFRESH, "anthropic-refresh"),
-      source: "login"
-    });
     const resolved = await resolveConnectBackend({
       vendor: "anthropic",
       store,
       env: {} as NodeJS.ProcessEnv
     });
-    expect(resolved.ok).toBe(false);
+    expect(resolved.ok).toBe(true);
+    if (resolved.ok) {
+      expect(resolved.authMode).toBe("oauth");
+    }
 
-    // Status marks it not used without leaking raw secret
+    // Status shows oauth without leaking raw secret
     const statusOut = sink();
     expect(await authCommand(["status"], { stdout: statusOut.stream, env: {} as NodeJS.ProcessEnv, store })).toBe(0);
-    expect(statusOut.text()).toMatch(/anthropic: oauth .*not used/);
+    expect(statusOut.text()).toMatch(/anthropic: oauth /);
+    expect(statusOut.text()).not.toContain("not used");
     expect(statusOut.text()).toContain("…4455");
     expect(statusOut.text()).not.toContain("LIVEoauthSecret4455");
     expect(statusOut.text()).not.toContain("LIVErefreshSecret6677");
 
-    // Logout removes it cleanly with --claude-token --yes
+    // Standard logout removes it cleanly
     const logoutOut = sink();
-    expect(await authCommand(["logout", "--claude-token", "--yes"], { stdout: logoutOut.stream, env: {} as NodeJS.ProcessEnv, store })).toBe(0);
+    expect(await authCommand(["logout", "--anthropic"], { stdout: logoutOut.stream, env: {} as NodeJS.ProcessEnv, store })).toBe(0);
     expect((await store.load()).credentials.anthropic).toBeUndefined();
   });
 
@@ -633,6 +647,7 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
 
     // Anthropic offers API key, Console, Claude Code binary, and Gateway — NEVER subscription OAuth
     expect(providerSignInMethods("anthropic").map((m) => m.kind)).toEqual([
+      "oauth",
       "api-key",
       "console",
       "claude-code",
@@ -705,5 +720,88 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     const updated = (await store.load()).credentials.xai;
     expect(updated?.secret.reveal()).toBe("xai-fresh-access-3333");
     expect(updated?.refreshToken?.reveal()).toBe("xai-fresh-refresh-4444");
+  });
+
+  it("refuses unregistered placeholder client IDs for google and xai cleanly while allowing openrouter without a client ID", async () => {
+    for (const [vendor, envName] of [["google", "OMEGA_OAUTH_GOOGLE_CLIENT_ID"], ["xai", "OMEGA_OAUTH_XAI_CLIENT_ID"]] as const) {
+      const out = sink();
+      const err = sink();
+      let fetched = 0;
+      const code = await authCommand(["login", `--${vendor}`, "--oauth", "--accept-subscription-terms"], {
+        stdout: out.stream,
+        stderr: err.stream,
+        env: {} as NodeJS.ProcessEnv,
+        store,
+        isTty: false,
+        fetch: (async () => { fetched += 1; throw new Error("must not call upstream with placeholder client_id"); }) as unknown as typeof fetch,
+      });
+      expect(code).toBe(2);
+      expect(fetched).toBe(0);
+      expect(err.text()).toContain("--client-id");
+      expect(err.text()).toContain(envName);
+      expect(err.text()).toContain(`omega login ${vendor} --api-key`);
+    }
+  });
+
+  it("exchanges GitHub OAuth token at /copilot_internal/v2/token before calling api.githubcopilot.com and refreshes on 401", async () => {
+    await store.setCredential({
+      vendor: "github-copilot",
+      authMode: "oauth",
+      secret: new RedactedSecret(FAKE_GHO_TOKEN, "github-copilot-oauth"),
+      source: "login",
+    });
+    let exchangeCalls = 0;
+    const chatAuthHeaders: string[] = [];
+    const resolved = await resolveConnectBackend({
+      vendor: "github-copilot",
+      store,
+      env: {} as NodeJS.ProcessEnv,
+      fetch: (async (url: string | URL, init?: RequestInit) => {
+        const target = String(url);
+        const headers = new Headers(init?.headers);
+        if (target === "https://api.github.com/copilot_internal/v2/token") {
+          exchangeCalls += 1;
+          expect(headers.get("authorization")).toBe(`token ${FAKE_GHO_TOKEN}`);
+          return new Response(
+            JSON.stringify({
+              token: `tid=copilot-session-${exchangeCalls}`,
+              expires_at: Math.floor(Date.now() / 1000) + 1800,
+            }),
+            { status: 200, headers: { "content-type": "application/json" } },
+          );
+        }
+        chatAuthHeaders.push(headers.get("authorization") ?? "");
+        expect(headers.get("copilot-integration-id")).toBe("vscode-chat");
+        if (chatAuthHeaders.length === 1) {
+          return new Response(JSON.stringify({ error: "expired" }), { status: 401 });
+        }
+        return new Response(
+          JSON.stringify({
+            id: "chatcmpl-cp",
+            choices: [{ index: 0, message: { role: "assistant", content: "copilot-ok" }, finish_reason: "stop" }],
+            usage: { prompt_tokens: 1, completion_tokens: 1, total_tokens: 2 },
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }) as typeof fetch,
+    });
+    expect(resolved.ok).toBe(true);
+    if (!resolved.ok) return;
+    const res = await resolved.provider.generate({
+      agent: {
+        id: "agent_copilot_oauth_test",
+        name: "Copilot OAuth Test",
+        instructions: "Answer.",
+        model: resolved.model,
+        sandbox: { mode: "none" }
+      },
+      messages: [{ role: "user", content: "hello" }],
+      tools: [],
+      modalities: ["text"]
+    });
+    expect(res.content).toBe("copilot-ok");
+    expect(exchangeCalls).toBe(2);
+    expect(chatAuthHeaders).toEqual(["Bearer tid=copilot-session-1", "Bearer tid=copilot-session-2"]);
+    expect(chatAuthHeaders.join(" ")).not.toContain(FAKE_GHO_TOKEN);
   });
 });

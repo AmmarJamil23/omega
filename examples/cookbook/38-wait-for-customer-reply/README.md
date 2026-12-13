@@ -144,7 +144,7 @@ The asker and the resolver are specs with `tools: []`, so each is offered no too
 
 <details><summary>Source</summary>
 
-`waitStep` is at `packages/core/src/framework.ts:4238`, and `executeWaitNode` at `packages/core/src/workflow.ts:3926-3975`. The resume value is looked up under the resume key, then the node id, at `packages/core/src/workflow.ts:4157-4166`. The agent specs are at `examples/cookbook/38-wait-for-customer-reply/index.mjs:46-51`.
+`waitStep` is at `packages/core/src/framework.ts:4242`, and `executeWaitNode` at `packages/core/src/workflow.ts:3926-3975`. The resume value is looked up under the resume key, then the node id, at `packages/core/src/workflow.ts:4157-4166`. The agent specs are at `examples/cookbook/38-wait-for-customer-reply/index.mjs:46-51`.
 
 </details>
 
@@ -236,7 +236,7 @@ The status check gives the clearest refusal of a second delivery. Without it, `w
 
 <details><summary>Source</summary>
 
-A wait node with no value reports `waiting` at `packages/core/src/workflow.ts:3937-3964`. `SqliteWorkflowRunStore` is at `packages/core/src/sqlite.ts:1721`.
+A wait node with no value reports `waiting` at `packages/core/src/workflow.ts:3937-3964`. `SqliteWorkflowRunStore` is at `packages/core/src/sqlite.ts:1996`.
 
 </details>
 

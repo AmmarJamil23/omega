@@ -51,7 +51,7 @@
       "packages/cli/src/society/run-society.ts:463": [{ "text": "const result = await runSocietyTree(charter, candidates, { quorum: 1 }, { ...treeOptions, onNodeDiagnostic: diagnostics.observe });", "sha": "5535aa1e2da1" }],
       "packages/cli/src/society/tool-member-runner.ts:191-192": [{ "text": "export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinition[] {", "sha": "a58892903e77" }],
       "packages/cli/src/society/tool-member-runner.ts:418-425": [{ "text": "export function createToolCapableSocietyMemberRunner(", "sha": "d698a7fada39" }],
-      "packages/core/src/sandbox-shell-confinement.ts:446-457": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "d0387c287d1a" }],
+      "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],
       "packages/core/src/society-runtime.ts:2934-2935": [{ "text": "// An executor owner revises after a peer review by default when a workerProvider can answer the review; `false` keeps its draft.", "sha": "afd41365f54d" }],
       "packages/core/src/society-runtime.ts:4363-4385": [{ "text": "// The member whose answer a debate kept: the artifact is its answer, so the criterion receipt names it.", "sha": "1bce74659bcb" }]
     }

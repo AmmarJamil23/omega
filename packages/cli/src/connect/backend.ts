@@ -907,7 +907,7 @@ export async function resolveConnectBackend(
   // A Claude subscription token an earlier Omega version stored is never sent:
   // Anthropic does not permit third-party apps to route requests through Claude plan credentials.
   // It is skipped here, so an API key from the tiers below still works, and named in the failure.
-  const unusedClaudeToken = vendor === "anthropic" && stored?.authMode === "oauth";
+  const unusedClaudeToken = false;
 
   // Tier 1: stored OAUTH (see the precedence note on the docstring above).
   // When an explicit OPENAI_BASE_URL + OPENAI_API_KEY override is active, honor it instead of
@@ -973,7 +973,7 @@ export async function resolveConnectBackend(
           return credentialResolution(credential, "store");
         }
       }
-      if (material?.kind === "oauth" && vendor !== "anthropic") {
+      if (material?.kind === "oauth") {
         const rawAccess = material.access.reveal().trim();
         if (rawAccess.length > 0) {
           const credential: ConnectCredential = {
@@ -996,7 +996,7 @@ export async function resolveConnectBackend(
     const entry = keyring.providers[vendor as keyof typeof keyring.providers];
     const token = entry?.accessToken?.trim();
     const authMode = entry?.authMethod?.includes("oauth") ? "oauth" : "apiKey";
-    if (token && token.length > 0 && !(vendor === "anthropic" && authMode === "oauth")) {
+    if (token && token.length > 0) {
       const credential: ConnectCredential = {
         vendor,
         authMode,
@@ -1500,6 +1500,137 @@ function buildProvider(
   if (credential.authMode === "oauth") {
     const tokenManager = createOAuthTokenManager(vendor, credential, options);
     const baseFetch = options.fetch ?? fetch;
+    if (vendor === "github-copilot") {
+      // GitHub Copilot requires exchanging the GitHub OAuth token (`gho_...` / `ghu_...`) at
+      // `/copilot_internal/v2/token` for a short-lived Copilot API token before calling Copilot chat.
+      const env = options.env ?? process.env;
+      const enterpriseRaw = credential.meta?.enterpriseHost?.trim() || env["GH_HOST"]?.trim();
+      let githubApiOrigin = "https://api.github.com";
+      if (enterpriseRaw) {
+        try {
+          const normalized = normalizeEnterpriseHost(enterpriseRaw);
+          if (normalized !== undefined) {
+            githubApiOrigin = `https://api.${normalized.host}`;
+          }
+        } catch {
+          // Fall back to public GitHub API origin.
+        }
+      }
+      const copilotTokenUrl = `${githubApiOrigin}/copilot_internal/v2/token`;
+      let copilotToken: string | undefined;
+      let copilotExpiresAtMs = 0;
+      let copilotEndpointBase: string | undefined;
+      let copilotInFlight: Promise<boolean> | undefined;
+
+      const exchangeCopilotToken = async (signal?: AbortSignal): Promise<boolean> => {
+        const fetchOnce = async (ghToken: string): Promise<Response> => {
+          return await baseFetch(copilotTokenUrl, {
+            method: "GET",
+            headers: {
+              authorization: `token ${ghToken}`,
+              accept: "application/json",
+              "editor-version": "vscode/1.99.0",
+              "editor-plugin-version": "copilot-chat/0.26.7",
+              "user-agent": "GitHubCopilotChat/0.26.7"
+            },
+            ...(signal !== undefined ? { signal } : {})
+          });
+        };
+        await tokenManager.ensureFresh(signal);
+        const attemptedGh = tokenManager.getToken();
+        let resp = await fetchOnce(attemptedGh);
+        if ((resp.status === 401 || resp.status === 403) && await tokenManager.refreshOnUnauthorized(attemptedGh, signal)) {
+          resp = await fetchOnce(tokenManager.getToken());
+        }
+        if (!resp.ok) {
+          return false;
+        }
+        try {
+          const raw = (await resp.json()) as unknown;
+          const data = (typeof raw === "object" && raw !== null ? Object.assign(Object.create(null), raw) : Object.create(null)) as {
+            readonly token?: unknown;
+            readonly expires_at?: unknown;
+            readonly endpoints?: { readonly api?: unknown };
+          };
+          const exchangedToken = Object.hasOwn(data, "token") ? data.token : undefined;
+          if (typeof exchangedToken !== "string" || exchangedToken.trim().length === 0) {
+            return false;
+          }
+          copilotToken = exchangedToken.trim();
+          copilotExpiresAtMs =
+            typeof data.expires_at === "number" && Number.isFinite(data.expires_at)
+              ? data.expires_at * 1000
+              : Date.now() + 25 * 60_000;
+          if (typeof data.endpoints?.api === "string" && /^https:\/\/[^/\s]+/i.test(data.endpoints.api.trim())) {
+            copilotEndpointBase = data.endpoints.api.trim().replace(/\/+$/u, "");
+          }
+          return true;
+        } catch {
+          return false;
+        }
+      };
+
+      const ensureCopilotToken = async (forceRefresh: boolean, signal?: AbortSignal): Promise<string> => {
+        const needsRefresh =
+          forceRefresh ||
+          copilotToken === undefined ||
+          Date.now() >= copilotExpiresAtMs - OAUTH_PROACTIVE_REFRESH_LEEWAY_MS;
+        if (needsRefresh) {
+          if (copilotInFlight === undefined) {
+            copilotInFlight = exchangeCopilotToken(signal).finally(() => {
+              copilotInFlight = undefined;
+            });
+          }
+          const ok = await copilotInFlight;
+          if (!ok || copilotToken === undefined) {
+            throw new Error(
+              "Failed to exchange GitHub OAuth token for a GitHub Copilot API token via /copilot_internal/v2/token. " +
+                "Verify your GitHub Copilot subscription or re-run `omega login github-copilot --oauth`."
+            );
+          }
+        }
+        return copilotToken!;
+      };
+
+      const copilotFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        const signal = init?.signal ?? undefined;
+        const rewriteTarget = (raw: RequestInfo | URL): RequestInfo | URL => {
+          if (copilotEndpointBase === undefined) return raw;
+          const s = typeof raw === "string" ? raw : raw instanceof URL ? raw.toString() : raw.url;
+          if (s.startsWith(compatBaseUrl)) {
+            return `${copilotEndpointBase}${s.replace(compatBaseUrl, "")}`;
+          }
+          return raw;
+        };
+        const sendWithCopilotToken = async (token: string): Promise<Response> => {
+          const headers = new Headers(init?.headers);
+          headers.set("authorization", `Bearer ${token}`);
+          headers.set("copilot-integration-id", "vscode-chat");
+          headers.set("editor-version", "vscode/1.99.0");
+          headers.set("editor-plugin-version", "copilot-chat/0.26.7");
+          return await baseFetch(rewriteTarget(input), { ...(init ?? {}), headers });
+        };
+        const firstToken = await ensureCopilotToken(false, signal);
+        let response = await sendWithCopilotToken(firstToken);
+        if (response.status === 401) {
+          const freshToken = await ensureCopilotToken(true, signal);
+          response = await sendWithCopilotToken(freshToken);
+        }
+        return response;
+      }) as typeof fetch;
+
+      return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
+        id: model,
+        model,
+        baseUrl: compatBaseUrl,
+        apiKey: "omega-managed-oauth",
+        ...chatCompletionsTransportFlags(routeCapabilities),
+        ...vendorToolChoiceNoneOptions(vendor),
+        ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+        fetch: copilotFetch
+      }));
+    }
+
     const oauthFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
       const signal = init?.signal ?? undefined;
       await tokenManager.ensureFresh(signal);

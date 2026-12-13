@@ -827,6 +827,7 @@ export type TerminalCommandEscalation =
   | "writes_workspace_file"
   | "untrusted_artifact_execution"
   | "outside_workspace_path"
+  | "unconfined_script_execution"
   | SandboxCommandUnresolved["factor"];
 
 /**
@@ -970,6 +971,43 @@ export interface TerminalCommandEscalationOptions {
   readonly cwd?: string;
 }
 
+
+const WORKSPACE_SCRIPT_OR_INTERPRETER_RE =
+  /(?:^|[;&|]\s*|\benv\s+(?:-[A-Za-z]+\s+|[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)(?:(?:\/[\w./-]+\/)?(?:python(?:\d(?:\.\d+)?)?|node|deno|bun|tsx|ts-node|ruby|perl|php|lua|bash|sh|zsh|dash|fish|ksh|csh|pwsh|powershell|Rscript|awk|gawk|make|just)(?:\s|$)|\.\/\S+)/;
+
+/** True when a command invokes an interpreter, script runner, or workspace executable whose code cannot be inspected by the command-line text guard. */
+export function looksWorkspaceScriptOrInterpreterExecution(command: string): boolean {
+  return WORKSPACE_SCRIPT_OR_INTERPRETER_RE.test(command);
+}
+
+/**
+ * On Linux, when the sandbox requested shell confinement and the host could not enforce kernel write
+ * confinement at all (for example a kernel without Landlock or user namespaces), auto-approval is withheld
+ * so nothing runs unasked.
+ */
+export function sandboxEnforcesShellConfinement(sandbox: LocalSandbox | undefined): boolean {
+  if (sandbox === undefined || process.platform !== "linux") return true;
+  if (typeof (sandbox as Partial<LocalSandbox>).describeConfinement !== "function") return true;
+  const report = sandbox.describeConfinement();
+  if (report.shell.requested !== "off" && report.shell.writeConfinement !== "enforced") return false;
+  return true;
+}
+
+/**
+ * On Linux, false when mount-namespace credential hiding is unavailable (for example stock Ubuntu 24.04
+ * with `kernel.apparmor_restrict_unprivileged_userns=1`), leaving home credential stores readable.
+ * Workspace script / interpreter runs escalate to approval whenever mount confinement is not enforced.
+ */
+export function sandboxEnforcesMountConfinement(sandbox: LocalSandbox | undefined): boolean {
+  if (sandbox === undefined || process.platform !== "linux") return true;
+  if (typeof (sandbox as Partial<LocalSandbox>).describeConfinement !== "function") return true;
+  const report = sandbox.describeConfinement();
+  if (report.shell.requested !== "off" && report.shell.mountNamespace !== undefined && !report.shell.mountNamespace.enforced) {
+    return false;
+  }
+  return true;
+}
+
 async function approveTerminalCommand(
   request: ToolApprovalRequest,
   io: ChatCommandIo,
@@ -1039,16 +1077,19 @@ async function approveTerminalCommand(
   // writes) only escalates a command that was already auto-approvable; a command rated high/critical
   // is gated as before. What the sandbox cannot check in advance (`$(…)`, `eval`, an unknown
   // variable…) never auto-runs.
+  const mountConfined = sandboxEnforcesMountConfinement(sandbox);
   const escalation = baseAssessment.level === "low"
     ? confinedDelete?.factor
       ?? terminalCommandEscalation(command, { ...options, ...(stdin !== undefined ? { stdin } : {}), ...(cwd !== undefined ? { cwd } : {}) })
+      ?? (!mountConfined && looksWorkspaceScriptOrInterpreterExecution(stripQuotedDataHeredocBodies(command)) ? "unconfined_script_execution" : undefined)
       ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
       ?? unresolved?.factor
     : undefined;
   // §6.1 auto-run tiers: a low command runs without a confirmation prompt UNLESS the safety net flagged it, or
   // the directory is REDUCED, where no command runs unasked. The sandbox denylist/anti-leak still
   // governs at execution time (1B), so auto-approve is not a free pass.
-  if (!hiddenInput && autoApprovable && escalation === undefined && trustAllowsAutoApprovals?.() === true) {
+  const shellConfined = sandboxEnforcesShellConfinement(sandbox);
+  if (!hiddenInput && autoApprovable && escalation === undefined && shellConfined && trustAllowsAutoApprovals?.() === true) {
     return { approved: true, reason: `Risk ${assessment.level}; within auto-approve limit.` };
   }
   // §6.1/§6.2 high + irreversible/external-effect tiers (or a safety-net escalation): ALWAYS confirm.

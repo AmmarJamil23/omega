@@ -6,8 +6,8 @@
       "packages/agent-harness/src/agents/create.ts:169": [{ "text": "const agentsTraceEnabled = (env.OMEGA_AGENTS_TRACE ?? \"\").trim().toLowerCase() === \"fi\";", "sha": "c40f9224dfe8" }],
       "packages/cli/src/audit-command.ts:86-88": [{ "text": "const action = args[1] ?? \"list\";", "sha": "aa86389f3bcd" }],
       "packages/cli/src/audit-command.ts:9-19": [{ "text": "/**", "sha": "a54ab408d63e" }],
-      "packages/cli/src/auth-command.ts:317-363": [{ "text": "}", "sha": "6ceac4619213" }],
-      "packages/cli/src/auth-command.ts:488-510": [{ "text": "\"                            route that runs it (`omega code-worker chat --provider claude-code`); reads no\",", "sha": "e728a756f6bc" }],
+      "packages/cli/src/auth-command.ts:318-364": [{ "text": "}", "sha": "6ceac4619213" }],
+      "packages/cli/src/auth-command.ts:489-511": [{ "text": "\"                            route that runs it (`omega code-worker chat --provider claude-code`); reads no\",", "sha": "e728a756f6bc" }],
       "packages/cli/src/backend-provider.ts:45-59": [{ "text": "async function resolveUncapped(args: readonly string[], env: NodeJS.ProcessEnv, options: BackendProviderOptions): Promise<BackendProviderResolution> {", "sha": "814be02eeacd" }],
       "packages/cli/src/chat/backend-resolution.ts:479-488": [{ "text": "endpointIds: (providerId) => registry.endpointIds(providerId),", "sha": "de8870d24002" }],
       "packages/cli/src/cli-main.ts:1467-1470": [{ "text": "}", "sha": "756d4bf22e7d" }],
@@ -33,7 +33,7 @@
       "packages/cli/src/doctor/doctor-command.ts:95-97": [{ "text": "// W2-16 moved the update-notice cache to the per-user `~/.omega/update-check.json` (start-notice", "sha": "ed9b14c451e8" }],
       "packages/cli/src/doctor/doctor-command.ts:95-98": [{ "text": "// W2-16 moved the update-notice cache to the per-user `~/.omega/update-check.json` (start-notice", "sha": "0a53b35ca654" }],
       "packages/cli/src/doctor/fixes.ts:31-51": [{ "text": "export function applyChatBackendFix(configPath: string, vendor: string): FixOutcome {", "sha": "44a739be63f9" }],
-      "packages/cli/src/mcp-command.ts:357-360": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "772490802fb2" }],
+      "packages/cli/src/mcp-command.ts:359-362": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "772490802fb2" }],
       "packages/cli/src/permissions-command.ts:250-260": [{ "text": "", "sha": "d3860d821450" }],
       "packages/cli/src/permissions-command.ts:63": [{ "text": "printPermissionsHelp();", "sha": "6c961ae599bb" }],
       "packages/cli/src/providers/providers-command.ts:388-479": [{ "text": "async function check(input: {", "sha": "2b7fed941275" }],
@@ -56,7 +56,7 @@
       "packages/core/src/futureagi-tracing.ts:58-82": [{ "text": "const OFF_VALUES = new Set([\"off\", \"false\", \"0\", \"no\", \"disabled\"]);", "sha": "1c95bf84f355" }],
       "packages/core/src/futureagi-tracing.ts:68-94": [{ "text": "export function resolveFutureAgiTracingConfig(env: Env = process.env): FutureAgiTracingConfig | undefined {", "sha": "ebe9b82bb1a1" }],
       "packages/core/src/models.ts:611-619": [{ "text": "async generate(request: ModelRequest): Promise<ModelResponse> {", "sha": "3110a0aa57c2" }],
-      "packages/core/src/models.ts:7057-7058": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
+      "packages/core/src/models.ts:7094-7095": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
       "packages/core/src/runtime.ts:2373-2375": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "2206f93ce9e1" }],
       "packages/core/src/runtime.ts:2373-2376": [{ "text": "/** The resolved `adversarialVerify` option; see {@link OmegaRuntimeOptions.adversarialVerify}. */", "sha": "16393b55828c" }]
     }

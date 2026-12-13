@@ -142,7 +142,7 @@ The [injection screen](../../production/tool-result-screen.md) reads `content` a
 
 <details><summary>Source</summary>
 
-`importMcpTools` lists the server's tools and makes one tool per entry (`packages/core/src/mcp.ts:3168-3173`); each call sends `tools/call`, turns `isError` into a thrown error, and returns `content`, `structuredContent` and `isError` (`packages/core/src/mcp.ts:4043-4065`, `packages/core/src/mcp.ts:4403-4465`). The client starts the process on the first request (`packages/core/src/mcp.ts:1607-1648`). The injection screen keys on the tool's MCP provenance (`packages/core/src/mcp.ts:4102-4106`). The runtime refuses a call that needs approval when no handler is set (`packages/core/src/runtime.ts:10123-10139`), and the threshold defaults to `high` (`packages/core/src/runtime.ts:2399`). The providers replace characters outside `[a-zA-Z0-9_-]` in tool names and map the calls back (`packages/core/src/models.ts:1576-1579`, `packages/core/src/models.ts:3067-3070`, and for Anthropic `packages/core/src/models.ts:5090-5093`).
+`importMcpTools` lists the server's tools and makes one tool per entry (`packages/core/src/mcp.ts:3168-3173`); each call sends `tools/call`, turns `isError` into a thrown error, and returns `content`, `structuredContent` and `isError` (`packages/core/src/mcp.ts:4043-4065`, `packages/core/src/mcp.ts:4403-4465`). The client starts the process on the first request (`packages/core/src/mcp.ts:1607-1648`). The injection screen keys on the tool's MCP provenance (`packages/core/src/mcp.ts:4102-4106`). The runtime refuses a call that needs approval when no handler is set (`packages/core/src/runtime.ts:10151-10167`), and the threshold defaults to `high` (`packages/core/src/runtime.ts:2399`). The providers replace characters outside `[a-zA-Z0-9_-]` in tool names and map the calls back (`packages/core/src/models.ts:1613-1616`, `packages/core/src/models.ts:3104-3107`, and for Anthropic `packages/core/src/models.ts:5127-5130`).
 
 </details>
 
@@ -468,7 +468,7 @@ Removed MCP server 'notes' (user scope).
 
 <details><summary>Source</summary>
 
-`omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:20-31`, `packages/cli/src/mcp-command.ts:515-523`). The `add` flags are read at `packages/cli/src/mcp-command.ts:136-205`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:81-105`, `packages/cli/src/mcp-command.ts:316-321`).
+`omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:22-33`, `packages/cli/src/mcp-command.ts:546-554`). The `add` flags are read at `packages/cli/src/mcp-command.ts:138-207`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:83-107`, `packages/cli/src/mcp-command.ts:318-323`).
 
 </details>
 

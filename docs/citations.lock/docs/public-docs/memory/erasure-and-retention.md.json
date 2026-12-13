@@ -49,8 +49,8 @@
       "packages/memory/src/service/service.ts:230-259": [{ "text": "write(principal: MemoryPrincipal, node: string, input: MemoryWriteInput): MemoryEvent {", "sha": "0a24dcc7ad37" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
       "packages/memory/src/stores/memory.ts:3048-3058": [{ "text": "/**", "sha": "68b711c5744e" }],
-      "packages/memory/src/stores/memory.ts:3588-3594": [{ "text": "}", "sha": "1606327a106f" }],
-      "packages/memory/src/stores/memory.ts:4947-4953": [{ "text": "", "sha": "a7b7d118bce0" }]
+      "packages/memory/src/stores/memory.ts:3839-3845": [{ "text": "}", "sha": "1606327a106f" }],
+      "packages/memory/src/stores/memory.ts:5280-5286": [{ "text": "", "sha": "a7b7d118bce0" }]
     }
   }
 }

@@ -97,7 +97,7 @@
       "packages/cli/src/code-worker-proof-persistence.ts:110-156": [{ "text": "export function codeWorkerProofRecordInput(input: {", "sha": "228d17e78b05" }],
       "packages/cli/src/code-worker-proof-persistence.ts:61-100": [{ "text": "const proofRecord = input.saveProofRecord", "sha": "5968ff510882" }],
       "packages/cli/src/code-worker-proof-response.ts:85-89": [{ "text": "export function codeWorkerProofExitCode(input: CodeWorkerProofResponseInput): number {", "sha": "08700e38cd31" }],
-      "packages/cli/src/code-worker-provider-setup.ts:81-434": [{ "text": "export async function codeWorkerProviderFromArgs(", "sha": "76bfe642a1a4" }],
+      "packages/cli/src/code-worker-provider-setup.ts:81-509": [{ "text": "export async function codeWorkerProviderFromArgs(", "sha": "71d01bc6a772" }],
       "packages/cli/src/code-worker-readiness.ts:8-33": [{ "text": "export function codeWorkerBriefStatus(input: {", "sha": "49596df4349b" }],
       "packages/cli/src/code-worker-real-agent.live.test.ts:19-30": [{ "text": "/**", "sha": "21fa46142033" }],
       "packages/cli/src/code-worker-real-agent.live.test.ts:87-139": [{ "text": "for (const vendor of matrix) {", "sha": "9c8d1f088334" }],
@@ -132,12 +132,12 @@
       "packages/core/src/runtime-tool-forge.ts:1015-1026": [{ "text": "if (this.store !== undefined) {", "sha": "2cff3c0c751b" }],
       "packages/core/src/runtime-tool-forge.ts:1076-1079": [{ "text": "/** True when `runHealthPass`, and so `improve_tool`, can repair a tool: `selfHeal` with a `health` ledger and a `store`. The runtime registers `improve_tool` only then. */", "sha": "cc87a7304110" }],
       "packages/core/src/runtime.ts:2436-2450": [{ "text": "throw new Error(`toolTimeoutMs must be a positive number of milliseconds, got ${String(options.toolTimeoutMs)}.`);", "sha": "7bd9356b4107" }],
-      "packages/core/src/runtime.ts:4464-4466": [{ "text": "if (call.name === \"shell_output\") { const jobId = ownField(call.arguments, \"jobId\"); return execute().then((result) => { if (typeof jobId === \"string\" && shellJobEpochs.get(jobId) === verificationMutationEpoch && shellJobReadSucceeded(result)) { verifyBeforeFinishNeeded = false; if (verifyGate !== undefined) { if (verifyGateFallbackNow()) { verifyGateFallbackUsed = true; verifyGateNeeded = false; } else if (verifyGateShellJobs.get(jobId) === true && verifyGateTestsRan(call, result)) { verifyGateQualifying += 1; verifyGateNeeded = false; } } } return result; }); } if (call.name === \"python_session\") {", "sha": "e335b1ff4fe7" }],
-      "packages/core/src/runtime.ts:4717-4798": [{ "text": "", "sha": "03f74b4de9ef" }],
-      "packages/core/src/runtime.ts:8510-8519": [{ "text": "});", "sha": "ed0951ab80fd" }],
-      "packages/core/src/sandbox-shell-confinement.ts:446-475": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "53038b844e48" }],
-      "packages/core/src/sandbox.ts:605-614": [{ "text": "/**", "sha": "1624757b7414" }],
-      "packages/core/src/sandbox.ts:849-852": [{ "text": "assertSandboxCommandAllowed(this.policy, command.command, (program) => this.asksInsteadOfRefusing(program), pathDirectories);", "sha": "0d6cba59042e" }]
+      "packages/core/src/runtime.ts:4468-4470": [{ "text": "if (call.name === \"shell_output\") { const jobId = ownField(call.arguments, \"jobId\"); return execute().then((result) => { if (typeof jobId === \"string\" && shellJobEpochs.get(jobId) === verificationMutationEpoch && shellJobReadSucceeded(result)) { verifyBeforeFinishNeeded = false; if (verifyGate !== undefined) { if (verifyGateFallbackNow()) { verifyGateFallbackUsed = true; verifyGateNeeded = false; } else if (verifyGateShellJobs.get(jobId) === true && verifyGateTestsRan(call, result)) { verifyGateQualifying += 1; verifyGateNeeded = false; } } } return result; }); } if (call.name === \"python_session\") {", "sha": "e335b1ff4fe7" }],
+      "packages/core/src/runtime.ts:4721-4802": [{ "text": "", "sha": "03f74b4de9ef" }],
+      "packages/core/src/runtime.ts:8531-8540": [{ "text": "});", "sha": "ed0951ab80fd" }],
+      "packages/core/src/sandbox-shell-confinement.ts:447-515": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "7980db564d49" }],
+      "packages/core/src/sandbox.ts:606-615": [{ "text": "/**", "sha": "1624757b7414" }],
+      "packages/core/src/sandbox.ts:856-859": [{ "text": "assertSandboxCommandAllowed(this.policy, command.command, (program) => this.asksInsteadOfRefusing(program), pathDirectories);", "sha": "0d6cba59042e" }]
     }
   }
 }

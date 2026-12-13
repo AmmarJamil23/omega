@@ -74,7 +74,7 @@ export async function main(file: string) {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11021-11028`.
+`packages/memory/src/stores/memory.ts:11354-11361`.
 
 </details>
 
@@ -172,7 +172,7 @@ search: 0 records; list: 1 record
 
 <details><summary>Source</summary>
 
-`search()` keeps only the records the admission gate admits (`packages/memory/src/stores/memory.ts:3473`), and the gate refuses a tenant-scoped record to a query without its id (`packages/memory/src/stores/memory.ts:12787-12793`); `list()` without an `identity` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory-tenant-gate.ts:217-223`).
+`search()` keeps only the records the admission gate admits (`packages/memory/src/stores/memory.ts:3646`), and the gate refuses a tenant-scoped record to a query without its id (`packages/memory/src/stores/memory.ts:13120-13126`); `list()` without an `identity` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory-tenant-gate.ts:217-223`).
 
 </details>
 
@@ -289,7 +289,7 @@ MemoryQueryValidationError: A memory query needs `text` as a string (got nothing
 
 <details><summary>Source</summary>
 
-`assertMemoryQuery` (`packages/memory/src/stores/memory-store-guards.ts:23-43`), called by `admittedMemoryRecords` (`packages/memory/src/stores/memory.ts:11579-11585`) and by `searchMemoryRecords` through `searchMemoryRecordsWithSidecars` (`packages/memory/src/stores/memory.ts:11647-11657`, `packages/memory/src/stores/memory.ts:11673`).
+`assertMemoryQuery` (`packages/memory/src/stores/memory-store-guards.ts:23-43`), called by `admittedMemoryRecords` (`packages/memory/src/stores/memory.ts:11912-11918`) and by `searchMemoryRecords` through `searchMemoryRecordsWithSidecars` (`packages/memory/src/stores/memory.ts:11980-11990`, `packages/memory/src/stores/memory.ts:12006`).
 
 </details>
 

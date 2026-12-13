@@ -68,6 +68,7 @@ export const GATED_SITES: readonly GatedSite[] = [
 /** BASE rows whose call text was replaced, keyed `file:baseLine`, with what reads trust there in this tree. */
 export const REPLACED_SITES: Readonly<Record<string, string>> = {
   "chat/chat-forge-wiring.ts:78": "chatForgeDirectoryPosture returns directoryTrustAllowsRelaxations(input) ? \"trusted\" : \"reduced\"",
+  "web-command.ts:413": "webReducedTrustApprovalRequirement(directoryTrustAutoApprovalGate({ workspaceRoot, env: options.env ?? process.env }), options.env ?? process.env) passes env for managed settings",
   "chat/tui/App.tsx:673": "the launch card opens on reduced: trustCardOpensOn({ card: \"launch\" }) reads no trust state",
   "chat-command.ts:925": "readProjectInstructions passes trustAllowsFileInstructions: instructionTrust = directoryTrustAllowsRelaxations(...); instructionTrustChanged() compares it on every input line, at each turn and in /instructions",
   "chat-command.ts:954": "chatApprovalPosture(runtimePermissionMode, directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env })) keeps the predicate gate while clamping auto-edit for background lanes",

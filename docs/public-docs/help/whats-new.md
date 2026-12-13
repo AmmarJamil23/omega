@@ -162,8 +162,8 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 
 Source:
 
-- `packages/core/src/models.ts:5166-5175`
-- `packages/core/src/models.ts:10085-10090`
+- `packages/core/src/models.ts:5203-5212`
+- `packages/core/src/models.ts:10122-10127`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -178,7 +178,7 @@ Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
 - `packages/core/src/structured-output-native-fallback.ts:101-131`
-- `packages/core/src/models.ts:4488-4488`
+- `packages/core/src/models.ts:4525-4525`
 
 </details>
 
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3297-3298`
-- `packages/memory/src/stores/memory.ts:3370-3380`
+- `packages/memory/src/stores/memory.ts:3466-3467`
+- `packages/memory/src/stores/memory.ts:3543-3553`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:456-468`
-- `packages/core/src/sandbox.ts:606-613`
+- `packages/core/src/sandbox.ts:457-469`
+- `packages/core/src/sandbox.ts:607-614`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6519-6590`
+- `packages/core/src/sandbox.ts:6540-6611`
 
 </details>
 

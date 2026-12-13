@@ -25,6 +25,8 @@ export interface ConnectOAuthProviderConfig {
   readonly clientId: string;
   /** Optional environment variable overriding `clientId`. */
   readonly clientIdEnv?: string;
+  /** True when the default `clientId` is an unregistered placeholder requiring `--client-id` or `clientIdEnv`. */
+  readonly placeholderClientId?: boolean;
   /** Browser PKCE S256 authorization endpoint. */
   readonly authorizeUrl: string;
   /** Token exchange and refresh endpoint. */
@@ -80,12 +82,33 @@ export interface ConnectOAuthProviderConfig {
  * OAuth / subscription provider configs. Only vendors present in this table accept `--oauth`;
  * any other vendor is refused BEFORE the terms gate with a vendor-specific message pointing to
  * `omega login <vendor> --api-key`.
- *
- * There is NO Anthropic entry: Anthropic does not permit third-party apps to route requests
- * through Claude plan OAuth tokens. Use an Anthropic API key (`omega login anthropic --api-key`)
- * or run your unmodified local Claude Code binary (`omega code-worker chat --provider claude-code`).
  */
 export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuthProviderConfig>> = {
+  anthropic: {
+    vendor: "anthropic",
+    label: "Claude Pro / Max (Anthropic)",
+    clientId: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
+    clientIdEnv: "OMEGA_OAUTH_ANTHROPIC_CLIENT_ID",
+    authorizeUrl: "https://claude.ai/oauth/authorize",
+    tokenUrl: "https://console.anthropic.com/v1/oauth/token",
+    headlessRedirectUri: "https://console.anthropic.com/oauth/code/callback",
+    scopes: ["org:create_api_key", "user:profile", "user:inference"],
+    headlessMode: "code-paste",
+    defaultFlow: "browser",
+    tokenContentType: "json",
+    resultAuthMode: "oauth",
+    planLabel: "Claude Pro / Max (OAuth PKCE)",
+    termsNotice:
+      "Sign in with Claude uses your Claude Pro or Max subscription through Anthropic's OAuth PKCE flow " +
+      "with automatic token refresh stored in ~/.omega/connect.json (mode 0600). Usage is governed by " +
+      "Anthropic's Claude consumer subscription terms and plan rate limits. Use `omega login anthropic --api-key` " +
+      "for metered Anthropic Console API billing.",
+    confidence: "high",
+    bestEffort: true,
+    caveat:
+      "Claude Pro / Max OAuth uses your Claude subscription plan limits; prefer an Anthropic API key " +
+      "(`omega login anthropic --api-key`) for metered API billing."
+  },
   openai: {
     vendor: "openai",
     label: "ChatGPT (OpenAI)",
@@ -140,6 +163,7 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     label: "xAI (SuperGrok / X Premium)",
     clientId: "omega-xai-cli",
     clientIdEnv: "OMEGA_OAUTH_XAI_CLIENT_ID",
+    placeholderClientId: true,
     authorizeUrl: "https://accounts.x.ai/oauth/authorize",
     tokenUrl: "https://accounts.x.ai/oauth/token",
     deviceAuthorizationUrl: "https://accounts.x.ai/oauth/device/code",
@@ -163,6 +187,7 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     label: "Google Gemini (AI Ultra — pilot)",
     clientId: "omega-gemini-cli",
     clientIdEnv: "OMEGA_OAUTH_GOOGLE_CLIENT_ID",
+    placeholderClientId: true,
     authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: "https://oauth2.googleapis.com/token",
     deviceAuthorizationUrl: "https://oauth2.googleapis.com/device/code",
@@ -208,6 +233,7 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
 
 /** Ordered list of Connect vendors that support OAuth / subscription sign-in. */
 export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
+  "anthropic",
   "openai",
   "github-copilot",
   "xai",
@@ -263,7 +289,10 @@ export function resolveOAuthProviderConfig(
     (envClientId && envClientId.length > 0 ? envClientId : undefined) ||
     base.clientId;
 
-  let resolved: ConnectOAuthProviderConfig = clientId !== base.clientId ? { ...base, clientId } : base;
+  let resolved: ConnectOAuthProviderConfig =
+    clientId !== base.clientId
+      ? { ...base, clientId, placeholderClientId: false }
+      : base;
 
   if (base.supportsEnterpriseHost) {
     const rawHost = options.enterpriseUrl?.trim() || env["GH_HOST"]?.trim();
@@ -285,4 +314,12 @@ export function resolveOAuthProviderConfig(
 /** Return the vendor-specific OAuth terms notice for `vendor`, or `undefined` if OAuth is unsupported. */
 export function oauthTermsNoticeForVendor(vendor: ConnectVendor): string | undefined {
   return CONNECT_OAUTH_PROVIDERS[vendor]?.termsNotice;
+}
+
+/**
+ * True when `config` still holds an unregistered placeholder client ID (i.e. neither `--client-id`
+ * nor `config.clientIdEnv` was provided for a provider without a built-in registered public client).
+ */
+export function isPlaceholderOAuthClientId(config: ConnectOAuthProviderConfig): boolean {
+  return config.placeholderClientId === true;
 }

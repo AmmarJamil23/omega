@@ -184,7 +184,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`MemoryRecord`, `MemoryScope` and `MemoryKind`: `packages/memory/src/types.ts:230-281`. `put` assigns the id and times: `packages/memory/src/stores/memory.ts:10970-10978`. Tags are part of the matched and embedded text, and count as entities: `packages/memory/src/memory-lexical-recall.ts:309-316`, `packages/memory/src/embedding.ts:277-279`, `packages/memory/src/stores/memory.ts:14986-14993`. Importance in the score: `packages/memory/src/stores/memory.ts:14905-14907`. Expired records are withheld: `packages/memory/src/stores/memory.ts:12755-12757`. When automatic memory and the corresponding turn-write flag are enabled, the runtime submits turn candidates with importance 0.3 and no kind to its write screen; a refused candidate is skipped (`packages/core/src/runtime.ts:9288-9303`, `packages/core/src/runtime.ts:9228-9284`). The kind gate is the only admission gate that reads the kind: `packages/memory/src/stores/memory.ts:12784-12786`; `kindBoosts`: `packages/memory/src/types.ts:811-817`; the consolidation plan's kind rules: `packages/memory/src/stores/memory.ts:6720-6803`, `packages/memory/src/stores/memory.ts:10720-10743`; a lesson sets no kind: `packages/memory/src/memory-operational-lessons.ts:199-212`; ingestion's default: `packages/memory/src/ingest/pipeline.ts:1024`. The metadata keys: `packages/memory/src/temporal/types.ts:66-69`, `packages/memory/src/temporal/types.ts:221`, `packages/memory/src/memory-quarantine.ts:35`, `packages/memory/src/memory-provenance.ts:145`; the usage block and retention class feed `scoreTemporalDecayForMetadata`: `packages/memory/src/temporal/envelope.ts:195-265`, `packages/memory/src/temporal/usage-decay.ts:201-216`.
+`MemoryRecord`, `MemoryScope` and `MemoryKind`: `packages/memory/src/types.ts:230-281`. `put` assigns the id and times: `packages/memory/src/stores/memory.ts:11303-11311`. Tags are part of the matched and embedded text, and count as entities: `packages/memory/src/memory-lexical-recall.ts:309-316`, `packages/memory/src/embedding.ts:277-279`, `packages/memory/src/stores/memory.ts:15319-15326`. Importance in the score: `packages/memory/src/stores/memory.ts:15238-15240`. Expired records are withheld: `packages/memory/src/stores/memory.ts:13088-13090`. When automatic memory and the corresponding turn-write flag are enabled, the runtime submits turn candidates with importance 0.3 and no kind to its write screen; a refused candidate is skipped (`packages/core/src/runtime.ts:9309-9324`, `packages/core/src/runtime.ts:9249-9305`). The kind gate is the only admission gate that reads the kind: `packages/memory/src/stores/memory.ts:13117-13119`; `kindBoosts`: `packages/memory/src/types.ts:811-817`; the consolidation plan's kind rules: `packages/memory/src/stores/memory.ts:7053-7136`, `packages/memory/src/stores/memory.ts:11053-11076`; a lesson sets no kind: `packages/memory/src/memory-operational-lessons.ts:199-212`; ingestion's default: `packages/memory/src/ingest/pipeline.ts:1024`. The metadata keys: `packages/memory/src/temporal/types.ts:66-69`, `packages/memory/src/temporal/types.ts:221`, `packages/memory/src/memory-quarantine.ts:35`, `packages/memory/src/memory-provenance.ts:145`; the usage block and retention class feed `scoreTemporalDecayForMetadata`: `packages/memory/src/temporal/envelope.ts:195-265`, `packages/memory/src/temporal/usage-decay.ts:201-216`.
 
 </details>
 
@@ -265,7 +265,7 @@ Because every leg's slow work runs before scoring, adding a leg adds one step pe
 
 <details><summary>Source</summary>
 
-The write path: `packages/memory/src/stores/memory.ts:3330-3366`, `packages/memory/src/stores/memory.ts:10970-11029`. The read path: `packages/memory/src/stores/memory.ts:3460-3510`.
+The write path: `packages/memory/src/stores/memory.ts:3499-3539`, `packages/memory/src/stores/memory.ts:11303-11362`. The read path: `packages/memory/src/stores/memory.ts:3633-3683`.
 
 </details>
 
@@ -290,7 +290,7 @@ Three positions explain most of the design:
 
 <details><summary>Source</summary>
 
-The graph's invariants: `packages/memory/src/graph/index.ts:8-18`. One admission rule: `packages/memory/src/stores/memory.ts:12746-12751`, `packages/memory/src/memory-explain.ts:217`. The report's checks: `packages/memory/src/eval/report.ts:101-145`, and no total row: `packages/memory/src/eval/report.ts:228`.
+The graph's invariants: `packages/memory/src/graph/index.ts:8-18`. One admission rule: `packages/memory/src/stores/memory.ts:13079-13084`, `packages/memory/src/memory-explain.ts:217`. The report's checks: `packages/memory/src/eval/report.ts:101-145`, and no total row: `packages/memory/src/eval/report.ts:228`.
 
 </details>
 
@@ -343,7 +343,7 @@ The event log, the team-memory gate and service, and the read path take an injec
 
 <details><summary>Source</summary>
 
-The fixed legs: `packages/memory/src/stores/memory.ts:3466-3510`; the closed list of strategies: `packages/memory/src/types.ts:1265-1275`. The chunker's switch: `packages/memory/src/ingest/chunk-dispatch.ts:108-127`. The internal tokenizer: `packages/memory/src/stores/memory.ts:14631`. The injected clocks: `packages/memory/src/event-log/event-log.ts:35`, `packages/memory/src/service/gate.ts:198`, `packages/memory/src/service/service.ts:74`, `packages/memory/src/read/types.ts:135`.
+The fixed legs: `packages/memory/src/stores/memory.ts:3639-3683`; the closed list of strategies: `packages/memory/src/types.ts:1265-1275`. The chunker's switch: `packages/memory/src/ingest/chunk-dispatch.ts:108-127`. The internal tokenizer: `packages/memory/src/stores/memory.ts:14964`. The injected clocks: `packages/memory/src/event-log/event-log.ts:35`, `packages/memory/src/service/gate.ts:198`, `packages/memory/src/service/service.ts:74`, `packages/memory/src/read/types.ts:135`.
 
 </details>
 

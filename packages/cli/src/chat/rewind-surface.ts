@@ -76,9 +76,9 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
       const store = input.checkpointStore;
       const hasCheckpoints = store !== undefined && store.listCheckpoints().length > 0;
 
-      // Preserve exact legacy receipt and behavior when no extended flag is given AND no file checkpoints exist.
-      // When checkpoints exist, plain `/rewind [n]` honors the same default `mode=both` that `/rewind [n] --dry-run`
-      // previews, preventing silent checkpoint loss and mismatched file restoration (M10K-001).
+      // Bare `/rewind [n]` (no explicit --files or --both) MUST NEVER silently mutate workspace files.
+      // Default to conversation-only on bare `/rewind` while keeping `--dry-run` able to preview
+      // file checkpoints when explicitly requested with `--files` / `--both`.
       if (!parsed.extended && !hasCheckpoints) {
         const result = rewindConversation(input.getHistory(), parsed.count);
         if (result.removedTurns > 0) {
@@ -89,11 +89,9 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
         return;
       }
 
-      const effectiveMode: RewindMode = parsed.mode !== undefined
-        ? parsed.mode
-        : hasCheckpoints
-          ? "both"
-          : "conversation";
+      // Bare `/rewind [n]` (including bare `--dry-run`) defaults to conversation-only;
+      // pass `--files` or `--both` explicitly to preview or restore workspace files.
+      const effectiveMode: RewindMode = parsed.mode ?? "conversation";
 
       if (parsed.dryRun) {
         const history = input.getHistory();
@@ -134,6 +132,26 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
 
       if (effectiveMode === "files") {
         const history = input.getHistory();
+        if (store !== undefined && input.io.confirm !== undefined && !parsed.json) {
+          const preview = await store.previewRewind(parsed.count);
+          if (preview.diff !== undefined && preview.diff.totalFilesChanged > 0) {
+            const approved = await input.io.confirm({
+              command: `/rewind ${parsed.count} --files`,
+              risk: "high",
+              factor: "rewind_file_restore",
+              detail: [
+              ...(preview.diff.userModifiedAfterAgentPaths && preview.diff.userModifiedAfterAgentPaths.length > 0
+                ? [`Warning: modified after agent write: ${preview.diff.userModifiedAfterAgentPaths.join(", ")}`]
+                : []),
+              preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`
+            ].join("\n")
+            }).catch(() => false);
+            if (!approved) {
+              writeOut(input.io, "Rewind cancelled; workspace files were not changed.\n");
+              return;
+            }
+          }
+        }
         const fileResult: RewindRestoreResult = store !== undefined
           ? await store.restoreRewind(parsed.count, { dryRun: false, trimTurns: false })
           : { applied: false, dryRun: false, reason: "no-checkpoints" };
@@ -152,6 +170,26 @@ export function createRewindSlashCommand<Ctx>(input: RewindSlashCommandInput): C
       }
 
       // effectiveMode === "both"
+      if (store !== undefined && input.io.confirm !== undefined && !parsed.json) {
+        const preview = await store.previewRewind(parsed.count);
+        if (preview.diff !== undefined && preview.diff.totalFilesChanged > 0) {
+          const approved = await input.io.confirm({
+            command: `/rewind ${parsed.count} --both`,
+            risk: "high",
+            factor: "rewind_file_restore",
+            detail: [
+              ...(preview.diff.userModifiedAfterAgentPaths && preview.diff.userModifiedAfterAgentPaths.length > 0
+                ? [`Warning: modified after agent write: ${preview.diff.userModifiedAfterAgentPaths.join(", ")}`]
+                : []),
+              preview.diff.unifiedDiff || `${preview.diff.totalFilesChanged} file(s) will be restored`
+            ].join("\n")
+          }).catch(() => false);
+          if (!approved) {
+            writeOut(input.io, "Rewind cancelled; conversation and workspace files were not changed.\n");
+            return;
+          }
+        }
+      }
       const fileResult: RewindRestoreResult = store !== undefined
         ? await store.restoreRewind(parsed.count, { dryRun: false, trimTurns: true })
         : { applied: false, dryRun: false, reason: "no-checkpoints" };
