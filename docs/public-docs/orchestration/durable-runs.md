@@ -5,7 +5,7 @@ A [durable run](../reference/glossary.md#durable-run) is an agent run recorded i
 
 <!-- glance -->
 - **Import:** `import { DurableRunController, DurableRunWorker, runOmegaDurableTaskEpoch } from "@future-agi/omega-core"`
-- **Package:** `@omega/core`; `omega run --durable`, `omega worker` and `omega runs` are in `@omega/cli`
+- **Package:** `@future-agi/omega-core`; `omega run --durable`, `omega worker` and `omega runs` are in `@omega/cli`
 - **Evidence:** tested in CI; agent runs use fixture responses; opt-in live test on Gemini 3.5 Flash (Vertex AI), 6 Oct 2026
 - **Run it:** `pnpm docs:snippets --only orchestration/durable-runs`
 - **Errors:** a run's failure is recorded on it, not thrown; see [How it behaves under failure](#how-it-behaves-under-failure)
