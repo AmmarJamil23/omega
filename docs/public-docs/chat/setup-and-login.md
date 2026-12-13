@@ -302,13 +302,13 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 | Row | What it does |
 | --- | --- |
 | `1. Use an API key`, highlighted | A masked entry for a key from any supported provider |
-| `2. Sign in with a subscription / OAuth` | Opens the per-provider OAuth picker (`openai`, `github-copilot`, `xai`, `google` pilot, `openrouter`), displays each provider's available sign-in methods, and shows **only that vendor's own terms card** before starting OAuth |
+| `2. Sign in with a subscription / OAuth` | Opens the per-provider OAuth picker (`anthropic`, `openai`, `github-copilot`, `xai`, `google` pilot, `openrouter`), displays each provider's available sign-in methods, and shows **only that vendor's own terms card** before starting OAuth |
 | `3. Sign in to the Anthropic Console` | Opens the Console's API-keys page in your browser, then the same masked entry for the key you create there |
 | `4. Future AGI AI Gateway` | Shows the one-key Future AGI AI Gateway login command (`omega login --api-key <key> --gateway-url <url>`) |
 
 ## Subscriptions and OAuth
 
-Five vendors support OAuth / subscription sign-in through `CONNECT_OAUTH_PROVIDERS` alongside BYOK API keys (34 cloud vendors + local `ollama`/`lmstudio`) and Future AGI AI Gateway. Credentials save mode `0600` in `~/.omega/connect.json`, refresh automatically (before expiry and on HTTP `401`), and never print raw secrets in `omega auth status`.
+Six vendors support OAuth / subscription sign-in through `CONNECT_OAUTH_PROVIDERS` alongside BYOK API keys (34 cloud vendors + local `ollama`/`lmstudio`) and Future AGI AI Gateway. Credentials save mode `0600` in `~/.omega/connect.json`, refresh automatically (before expiry and on HTTP `401`), and never print raw secrets in `omega auth status`.
 
 | Vendor | Method & command | Plan / program | Data & terms notes | Headless / SSH / CI | Alternatives |
 | --- | --- | --- | --- | --- | --- |
@@ -332,7 +332,7 @@ In full-screen chat, `/getstarted` opens the setup wizard and uses the same sign
 
 A turn on a ChatGPT account login (Codex) has no dollar figure in `/cost`, whatever the model: it is `billed by your plan, not per token`. A USD budget cannot count it, and the chat says so ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat); [additional interactive check calls and the `--lean` alternative](index.md#answer-display-and-check-calls)).
 
-A Claude subscription works through Claude Code: see [Your Claude subscription through Claude Code](#your-claude-subscription-through-claude-code).
+A Claude subscription also works through Claude Code: see [Your Claude subscription through Claude Code](#your-claude-subscription-through-claude-code).
 
 <details><summary>Source</summary>
 
@@ -387,7 +387,7 @@ Every `omega code-worker` subcommand but `help`, and every `repl` slash command 
 A refused flag shows only its declared name or position; an unknown `--provider` exits 2 naming the closest names, or listing every name when none is close; an unclosed quote fails the slash command's turn with exit code 2.
 
 > [!NOTE]
-> `omega code-worker chat --provider claude-code` runs your local `claude` binary without reading credentials. Use `omega login claude` for an API key; legacy Claude OAuth tokens stay quarantined (`omega auth logout --claude-token` removes them).
+> `omega code-worker chat --provider claude-code` runs your local `claude` binary without reading credentials. Use `omega login anthropic --oauth` for Claude Pro/Max OAuth or `omega login claude` for an API key; remove stored Claude OAuth tokens with `omega auth logout --claude-token`.
 
 <details><summary>Source</summary>
 
