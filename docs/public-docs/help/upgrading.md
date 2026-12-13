@@ -27,7 +27,7 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 - `packages/core/src/connectors.ts:1146`
 - `packages/agent-server/src/serve/agent-server.ts:317`
 - `packages/studio-adapter-bridge/src/events.ts:367`
-- `packages/core/src/runtime.ts:2730-2732`
+- `packages/core/src/runtime.ts:2782-2784`
 - `packages/core/src/contexts.ts:164`
 - `packages/memory/src/ingest/pipeline.ts:389`
 - `packages/core/src/contexts.ts:169`
@@ -505,7 +505,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:304-313`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-49`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:9117-9138`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:5694-5697`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:304-313`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-49`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:9165-9186`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:5739-5742`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 
@@ -772,7 +772,7 @@ To call forged tools in an unattended worker, run it without `--forge-governed` 
 
 <details><summary>Source</summary>
 
-A composite's annotations: `packages/core/src/attached-tool-annotations.ts:78-101`; its steps: `packages/core/src/agent-toolkit-compose.ts:41-75`. The runtime's checks of each step: `packages/core/src/runtime.ts:7918` and `packages/core/src/nested-tool-call.ts:168-293`; the MCP tool server: `packages/core/src/mcp-server.ts:527-549`; with no run, the tool's own policy decides: `packages/core/src/nested-tool-call.ts:82-97`. The proposal composer: `packages/core/src/tool-composition.ts:755-814`. The forged tools' policy: `packages/core/src/agent-toolkit.ts:239-248` and `packages/core/src/attached-tool-annotations.ts:52-63`; the registry that refuses a tool with no annotations: `packages/core/src/agent-toolkit.ts:250` and `packages/core/src/attached-tool-annotations.ts:108-138`. The forge's policy and the code's SHA-256 on each tool it attaches: `packages/core/src/runtime-tool-forge.ts:1006-1007`, `packages/core/src/runtime-tool-forge.ts:882` and `packages/core/src/runtime-tool-forge.ts:1038-1041`. `omega code-worker` passes the forge's approver to its runtime: `packages/cli/src/code-worker-chat-runtime.ts:465-468` and `packages/cli/src/code-worker-chat-runtime.ts:562-563`; the approver, the profile's policy and the `forge_tool` and `improve_tool` check: `packages/cli/src/code-worker-forged-tool-approval.ts:62-148`; the prompt and how it ends: `packages/cli/src/code-worker-forged-tool-approval.ts:159-205`; the notice at start: `packages/cli/src/code-worker-tool-forge.ts:103-117`. `sync_tools`: `packages/core/src/agent-toolkit.ts:265-270`. An earlier composite is refused: `packages/core/src/forged-composite-stub.ts:12-14`, `packages/core/src/agent-toolkit-compose.ts:92-95` and `packages/core/src/forged-tool-persistence.ts:240`.
+A composite's annotations: `packages/core/src/attached-tool-annotations.ts:78-101`; its steps: `packages/core/src/agent-toolkit-compose.ts:41-75`. The runtime's checks of each step: `packages/core/src/runtime.ts:7993` and `packages/core/src/nested-tool-call.ts:168-293`; the MCP tool server: `packages/core/src/mcp-server.ts:527-549`; with no run, the tool's own policy decides: `packages/core/src/nested-tool-call.ts:82-97`. The proposal composer: `packages/core/src/tool-composition.ts:755-814`. The forged tools' policy: `packages/core/src/agent-toolkit.ts:239-248` and `packages/core/src/attached-tool-annotations.ts:52-63`; the registry that refuses a tool with no annotations: `packages/core/src/agent-toolkit.ts:250` and `packages/core/src/attached-tool-annotations.ts:108-138`. The forge's policy and the code's SHA-256 on each tool it attaches: `packages/core/src/runtime-tool-forge.ts:1006-1007`, `packages/core/src/runtime-tool-forge.ts:882` and `packages/core/src/runtime-tool-forge.ts:1038-1041`. `omega code-worker` passes the forge's approver to its runtime: `packages/cli/src/code-worker-chat-runtime.ts:465-468` and `packages/cli/src/code-worker-chat-runtime.ts:562-563`; the approver, the profile's policy and the `forge_tool` and `improve_tool` check: `packages/cli/src/code-worker-forged-tool-approval.ts:62-148`; the prompt and how it ends: `packages/cli/src/code-worker-forged-tool-approval.ts:159-205`; the notice at start: `packages/cli/src/code-worker-tool-forge.ts:103-117`. `sync_tools`: `packages/core/src/agent-toolkit.ts:265-270`. An earlier composite is refused: `packages/core/src/forged-composite-stub.ts:12-14`, `packages/core/src/agent-toolkit-compose.ts:92-95` and `packages/core/src/forged-tool-persistence.ts:240`.
 
 </details>
 
@@ -1147,7 +1147,7 @@ To keep tracing on and send no prompts, answers or tool payloads, set `OMEGA_FI_
 
 <details><summary>Source</summary>
 
-The runtime attaches the sink when the configuration allows it: `packages/core/src/runtime.ts:2376` and `packages/core/src/futureagi-tracing.ts:68-83`.
+The runtime attaches the sink when the configuration allows it: `packages/core/src/runtime.ts:2428` and `packages/core/src/futureagi-tracing.ts:68-83`.
 
 </details>
 
@@ -1177,7 +1177,7 @@ The runtime attaches the sink when the configuration allows it: `packages/core/s
 
 <details><summary>Source</summary>
 
-The trace bound: `packages/core/src/default-trace-sink.ts:57` and `packages/core/src/default-trace-sink.ts:229-267`. The split: `packages/memory/src/lexical/tokenize.ts:24-42`. The gateway sessions: `packages/cli/src/gateway/gateway-turn-policy.ts:23-36` and `packages/cli/src/gateway/gateway-sessions.ts:28-38`. The failed-turn reply: `packages/cli/src/gateway/gateway-turn-policy.ts:146-153`. The coverage check: `packages/memory/src/temporal/envelope.ts:86-87`. Handoff targets are resolved only under `requireResolvedHandoffs`: `packages/core/src/runtime.ts:1859-1866`. Stored tools under a forge sandbox: `packages/core/src/agent-toolkit-forge.ts:165-180` and `packages/core/src/agent-toolkit-forge.ts:206-258`. The audio parts: `packages/core/src/speech-audio-parts.ts:74-157`, read with the default at `packages/core/src/runtime.ts:2409`.
+The trace bound: `packages/core/src/default-trace-sink.ts:57` and `packages/core/src/default-trace-sink.ts:229-267`. The split: `packages/memory/src/lexical/tokenize.ts:24-42`. The gateway sessions: `packages/cli/src/gateway/gateway-turn-policy.ts:23-36` and `packages/cli/src/gateway/gateway-sessions.ts:28-38`. The failed-turn reply: `packages/cli/src/gateway/gateway-turn-policy.ts:146-153`. The coverage check: `packages/memory/src/temporal/envelope.ts:86-87`. Handoff targets are resolved only under `requireResolvedHandoffs`: `packages/core/src/runtime.ts:1861-1868`. Stored tools under a forge sandbox: `packages/core/src/agent-toolkit-forge.ts:165-180` and `packages/core/src/agent-toolkit-forge.ts:206-258`. The audio parts: `packages/core/src/speech-audio-parts.ts:74-157`, read with the default at `packages/core/src/runtime.ts:2461`.
 
 </details>
 
@@ -1236,7 +1236,7 @@ This app does not see a tool added there: it was built from `toolkit.tools`, a c
 
 <details><summary>Source</summary>
 
-In the `fullAccess: false` profile both tools carry an `always` approval policy: `packages/core/src/agent-toolkit.ts:107-110`, `packages/core/src/agent-toolkit.ts:144-160`, `packages/core/src/agent-toolkit.ts:260-262` and `packages/core/src/agent-toolkit.ts:255-264`. A call that needs approval is refused when the app has no handler: `packages/core/src/runtime.ts:10123-10139`. `toolkit.tools` reads the toolkit's registry each time: `packages/core/src/agent-toolkit.ts:90-102` and `packages/core/src/agent-toolkit.ts:279-284`. `createOmega` copies the list into a registry of its own when it is built: `packages/core/src/framework.ts:5411-5423`. `attachTo` also registers each later tool in the app's registry: `packages/core/src/agent-toolkit.ts:275-277` and `packages/core/src/agent-toolkit-forge.ts:314-342`.
+In the `fullAccess: false` profile both tools carry an `always` approval policy: `packages/core/src/agent-toolkit.ts:107-110`, `packages/core/src/agent-toolkit.ts:144-160`, `packages/core/src/agent-toolkit.ts:260-262` and `packages/core/src/agent-toolkit.ts:255-264`. A call that needs approval is refused when the app has no handler: `packages/core/src/runtime.ts:10203-10219`. `toolkit.tools` reads the toolkit's registry each time: `packages/core/src/agent-toolkit.ts:90-102` and `packages/core/src/agent-toolkit.ts:279-284`. `createOmega` copies the list into a registry of its own when it is built: `packages/core/src/framework.ts:5411-5423`. `attachTo` also registers each later tool in the app's registry: `packages/core/src/agent-toolkit.ts:275-277` and `packages/core/src/agent-toolkit-forge.ts:314-342`.
 
 </details>
 

@@ -205,7 +205,7 @@ The test behind this Checkpoint also checks what the model was shown: the instru
 
 <details><summary>Source</summary>
 
-`jsonObjectOutput` requires every listed field and refuses other keys unless its options say otherwise (`packages/core/src/framework.ts:3426-3449`, `packages/core/src/framework.ts:3478-3491`). The shorthand forms a field can take (`packages/core/src/framework.ts:5204-5233`). `runJson` runs the agent with the contract appended and checks the reply with `structuredRunResult` (`packages/core/src/framework.ts:2180-2304`, `packages/core/src/framework.ts:5168-5189`). The contract block (`packages/core/src/framework.ts:5340-5362`). Parsing and fallback selection (`packages/core/src/framework.ts:5191-5202`, `packages/core/src/json-reply.ts:33-70`). The runtime puts the agent's schema on every model request, and the OpenAI provider sends it as `text.format`, in strict mode without `minLength` (`packages/core/src/runtime.ts:5248-5264`, `packages/core/src/structured-output-native.ts:17-35`, `packages/core/src/structured-output-native.ts:189-203`, `packages/core/src/structured-output-native.ts:94-111`, `packages/core/src/structured-output-native.ts:244-254`).
+`jsonObjectOutput` requires every listed field and refuses other keys unless its options say otherwise (`packages/core/src/framework.ts:3426-3449`, `packages/core/src/framework.ts:3478-3491`). The shorthand forms a field can take (`packages/core/src/framework.ts:5204-5233`). `runJson` runs the agent with the contract appended and checks the reply with `structuredRunResult` (`packages/core/src/framework.ts:2180-2304`, `packages/core/src/framework.ts:5168-5189`). The contract block (`packages/core/src/framework.ts:5340-5362`). Parsing and fallback selection (`packages/core/src/framework.ts:5191-5202`, `packages/core/src/json-reply.ts:33-70`). The runtime puts the agent's schema on every model request, and the OpenAI provider sends it as `text.format`, in strict mode without `minLength` (`packages/core/src/runtime.ts:5305-5321`, `packages/core/src/structured-output-native.ts:17-35`, `packages/core/src/structured-output-native.ts:189-203`, `packages/core/src/structured-output-native.ts:94-111`, `packages/core/src/structured-output-native.ts:244-254`).
 
 </details>
 
@@ -468,7 +468,7 @@ The same parts reach Anthropic as a base64 image block, and the Gemini API route
 
 <details><summary>Source</summary>
 
-How each route writes an image part: OpenAI's Responses API (`packages/core/src/models.ts:8198-8207`), Anthropic (`packages/core/src/models.ts:5686-5695`) and Chat Completions (`packages/core/src/models.ts:7637-7646`), each tested against its vendor's wire format in `examples/docs/how-to/models/hm1/send-images-and-files/image-input.test.ts`. A provider that cannot take a part's modality is refused before the model call (`packages/core/src/runtime.ts:9656-9659`).
+How each route writes an image part: OpenAI's Responses API (`packages/core/src/models.ts:8198-8207`), Anthropic (`packages/core/src/models.ts:5686-5695`) and Chat Completions (`packages/core/src/models.ts:7637-7646`), each tested against its vendor's wire format in `examples/docs/how-to/models/hm1/send-images-and-files/image-input.test.ts`. A provider that cannot take a part's modality is refused before the model call (`packages/core/src/runtime.ts:9736-9739`).
 
 </details>
 

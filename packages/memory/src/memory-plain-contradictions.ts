@@ -63,12 +63,19 @@ export function memoryTenancyPartitionKey(record: Pick<MemoryRecord, "scope" | "
 }
 
 const TEMPORAL_TAIL_RE =
-  /\s+(?:last\s+(?:week|month|year|night|friday|monday|tuesday|wednesday|thursday|saturday|sunday)|yesterday|today|recently|now|currently|since\s+\S+|in\s+\d{4}|as\s+of\s+\S+)$/i;
+  /\s+(?:last\s+(?:week|month|year|night|friday|monday|tuesday|wednesday|thursday|saturday|sunday)|yesterday|today|recently|now|currently|since\s+[^;,.!?]+|in\s+\d{4}|as\s+of\s+[^;,.!?]+|effective\s+[^;,.!?]+|starting\s+[^;,.!?]+|on\s+\d{4}-\d{2}-\d{2})$/i;
+
+const LEADING_DATED_UPDATE_PREFIX_RE =
+  /^(?:(?:update|correction|note)\s*:\s*|(?:as\s+of|effective|starting|beginning|since|from|on)\s+(?:\d{4}-\d{2}-\d{2}|[a-z]+\s+\d{1,2}(?:st|nd|rd|th)?(?:,?\s*\d{4})?|\d{1,2}\s+[a-z]+(?:\s+\d{4})?|[a-z]+\s+\d{4}|q[1-4]\s+\d{4}|\d{4})\s*,?\s*)+/i;
 
 function cleanClaimValue(raw: string): string {
   const firstClause = raw.split(/[;.\n!?]/, 1)[0] ?? raw;
   const withoutTemporal = firstClause.trim().replace(TEMPORAL_TAIL_RE, "").trim();
   return normalizeWhitespace(withoutTemporal).replace(/^["']|["']$/g, "").toLowerCase();
+}
+
+function normalizeClaimSubject(raw: string): string {
+  return normalizeWhitespace(raw).replace(/^the\s+/i, "").toLowerCase();
 }
 
 interface PredicateFamilyRule {
@@ -80,28 +87,28 @@ interface PredicateFamilyRule {
 const PREDICATE_RULES: readonly PredicateFamilyRule[] = [
   {
     relation: "location",
-    pattern: /^([a-z][a-z0-9 _-]{1,40}?)\s+(lives in|live in|resides in|reside in|is based in|based in|located in|is located in|moved to|relocated to|is living in)\s+(.+)$/i,
+    pattern: /^([a-z][a-z0-9 _'’-]{1,80}?)\s+(lives in|live in|resides in|reside in|is based in|based in|located in|is located in|moved to|relocated to|is living in)\s+(.+)$/i,
     supersedingVerbs: new Set(["moved to", "relocated to"])
   },
   {
     relation: "workplace",
-    pattern: /^([a-z][a-z0-9 _-]{1,40}?)\s+(works at|work at|works for|work for|is employed at|employed at|joined|moved to work at|switched to working at)\s+(.+)$/i,
+    pattern: /^([a-z][a-z0-9 _'’-]{1,80}?)\s+(works at|work at|works for|work for|is employed at|employed at|joined|moved to work at|switched to working at)\s+(.+)$/i,
     supersedingVerbs: new Set(["joined", "moved to work at", "switched to working at"])
   },
   {
     relation: "preference",
-    pattern: /^([a-z][a-z0-9 _-]{1,40}?)\s+(prefers|prefer|uses|use|switched to|migrated to|defaults to|is set to|runs on)\s+(.+)$/i,
+    pattern: /^([a-z][a-z0-9 _'’-]{1,80}?)\s+(prefers|prefer|uses|use|switched to|migrated to|defaults to|is set to|runs on)\s+(.+)$/i,
     supersedingVerbs: new Set(["switched to", "migrated to"])
   },
   {
     relation: "state",
-    pattern: /^([a-z][a-z0-9 _-]{1,40}?)\s+(is|are|became)\s+(.+)$/i,
-    supersedingVerbs: new Set(["became"])
+    pattern: /^([a-z][a-z0-9 _'’-]{1,80}?)\s+(was changed to|has changed to|changed to|was updated to|has updated to|updated to|is now|are now|now is|is|are|became)\s+(.+)$/i,
+    supersedingVerbs: new Set(["was changed to", "has changed to", "changed to", "was updated to", "has updated to", "updated to", "is now", "are now", "now is", "became"])
   }
 ];
 
 const EXPLICIT_SUPERSESSION_CUE_RE =
-  /\b(?:no longer|not\s+\w+\s+anymore|anymore|moved to|relocated to|switched from|switched to|migrated from|migrated to|changed from|changed to|replaced\b|instead of|formerly|used to)\b/i;
+  /\b(?:no longer|not\s+\w+\s+anymore|anymore|moved to|relocated to|switched from|switched to|migrated from|migrated to|changed from|changed to|updated from|updated to|is now|are now|as of\s+\S+|effective\s+\S+|replaced\b|instead of|formerly|used to)\b/i;
 
 const NEGATED_OBJECT_PATTERNS: readonly RegExp[] = [
   /\bno longer\s+(?:lives? in|resides? in|works? (?:at|for)|uses?|prefers?|runs? on|is|are)\s+([^;,.!?]+)/gi,
@@ -172,15 +179,24 @@ export function extractPlainClaim(record: Pick<MemoryRecord, "content" | "metada
     return undefined;
   }
 
-  // Handle "X moved/switched/migrated/changed from OLD to NEW" cleanly.
+  const prefixStripped = trimmed.replace(LEADING_DATED_UPDATE_PREFIX_RE, "").trim();
+  const hasDatedPrefix = prefixStripped.length > 0 && prefixStripped !== trimmed;
+  const candidate = prefixStripped.length > 0 ? prefixStripped : trimmed;
+
+  // Handle "X moved/switched/migrated/changed/updated from OLD to NEW" cleanly (including dated prefixes).
   const fromToMatch =
-    /^([a-z][a-z0-9 _-]{1,40}?)\s+(moved|relocated|switched|migrated|changed)\s+from\s+(.+?)\s+to\s+(.+)$/i.exec(trimmed);
+    /^([a-z][a-z0-9 _'’-]{1,80}?)\s+(?:was\s+|has\s+)?(moved|relocated|switched|migrated|changed|updated)\s+from\s+(.+?)\s+to\s+(.+)$/i.exec(candidate);
   if (fromToMatch !== null) {
-    const subject = fromToMatch[1]!.trim().toLowerCase();
+    const subject = normalizeClaimSubject(fromToMatch[1]!);
     const verb = fromToMatch[2]!.trim().toLowerCase();
     const oldVal = cleanClaimValue(fromToMatch[3]!);
     const newVal = cleanClaimValue(fromToMatch[4]!);
-    const relation = verb === "moved" || verb === "relocated" ? "location" : "preference";
+    const relation =
+      verb === "moved" || verb === "relocated"
+        ? "location"
+        : verb === "changed" || verb === "updated"
+          ? "state"
+          : "preference";
     const negated = extractNegatedValues(trimmed);
     if (oldVal.length > 0 && !negated.includes(oldVal)) {
       negated.unshift(oldVal);
@@ -195,14 +211,14 @@ export function extractPlainClaim(record: Pick<MemoryRecord, "content" | "metada
     };
   }
 
-  const firstClause = trimmed.split(/[;]/, 1)[0]?.trim() ?? trimmed;
+  const firstClause = candidate.split(/[;]/, 1)[0]?.trim() ?? candidate;
   const negatedValues = extractNegatedValues(trimmed);
   const hasCue = EXPLICIT_SUPERSESSION_CUE_RE.test(trimmed);
 
   for (const rule of PREDICATE_RULES) {
     const match = regExpExec(rule.pattern, firstClause);
     if (match === null) continue;
-    const subject = match[1]?.trim().toLowerCase();
+    const subject = match[1] ? normalizeClaimSubject(match[1]) : "";
     const verb = match[2]?.trim().toLowerCase();
     const rawObj = match[3];
     if (!subject || subject.length < 2 || !verb || !rawObj) continue;
@@ -214,7 +230,7 @@ export function extractPlainClaim(record: Pick<MemoryRecord, "content" | "metada
       relation: rule.relation,
       key: `${subject}::${rule.relation}`,
       value,
-      explicitSupersession: supersedingVerb || hasCue || negatedValues.length > 0,
+      explicitSupersession: hasDatedPrefix || supersedingVerb || hasCue || negatedValues.length > 0,
       negatedValues
     };
   }
@@ -324,6 +340,43 @@ export function detectPlainLanguageContradictions(
             reason: explicitSupersession
               ? `Superseding update for "${claimKey}": "${newerClaim.value.slice(0, 60)}" replaces "${olderClaim.value.slice(0, 60)}"`
               : `Conflicting values for "${claimKey}": "${olderClaim.value.slice(0, 60)}" vs "${newerClaim.value.slice(0, 60)}"`
+          });
+        }
+      }
+    }
+
+    // Cross-relation update pass: a dated/explicit state update ("As of <date>, X changed to Y") can supersede
+    // an earlier preference/location/workplace claim with the exact same subject.
+    const bySubject = new Map<string, Array<(typeof indexed)[number]>>();
+    for (const item of indexed) {
+      if (item.claim === undefined) continue;
+      const list = bySubject.get(item.claim.subject) ?? [];
+      list.push(item);
+      bySubject.set(item.claim.subject, list);
+    }
+    for (const [subject, group] of bySubject) {
+      if (group.length < 2) continue;
+      const orderedSubj = [...group].sort(
+        (a, b) => recordTimestampMs(a.record) - recordTimestampMs(b.record) || a.index - b.index
+      );
+      for (let i = 0; i < orderedSubj.length; i += 1) {
+        const older = orderedSubj[i]!;
+        for (let j = i + 1; j < orderedSubj.length; j += 1) {
+          const newer = orderedSubj[j]!;
+          if (older.claim === undefined || newer.claim === undefined) continue;
+          if (older.claim.key === newer.claim.key) continue;
+          if (older.claim.value === newer.claim.value) continue;
+          if (!newer.claim.explicitSupersession) continue;
+          const pairKey = [older.record.id, newer.record.id].sort().join(":");
+          if (seenPairs.has(pairKey)) continue;
+          seenPairs.add(pairKey);
+          findings.push({
+            older: older.record,
+            newer: newer.record,
+            subject: `${subject}::${newer.claim.relation}`,
+            kind: "supersession",
+            explicitSupersession: true,
+            reason: `Superseding update for "${subject}": "${newer.claim.value.slice(0, 60)}" replaces "${older.claim.value.slice(0, 60)}"`
           });
         }
       }

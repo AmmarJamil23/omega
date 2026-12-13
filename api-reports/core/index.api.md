@@ -27858,7 +27858,7 @@ export const DEFAULT_METACOGNITION_TRIGGER: Required<MetacognitionTriggerPolicy>
 export const DEFAULT_MIN_OBSERVED_INVOCATIONS = 1;
 
 // @public
-export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 180000;
+export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 60000;
 
 // @public
 export const DEFAULT_MODEL_HTTP_IDLE_TIMEOUT_MS: number;
@@ -42473,6 +42473,9 @@ export function isOmegaProofReceiptRecord(value: unknown): value is OmegaProofRe
 // @public (undocumented)
 export function isOmegaRestCycleConsolidation(value: unknown): value is OmegaRestCycleConsolidation;
 
+// @public
+export function isOmegaRunInProgressError(error: unknown): error is OmegaRunInProgressError;
+
 // @public (undocumented)
 export function isOmegaRuntimeAdapterInvocationRecord(value: unknown): value is OmegaRuntimeAdapterInvocationRecord;
 
@@ -55779,6 +55782,9 @@ export const OMEGA_ROLLBACK_PROPOSAL_PROTOCOL: "omega-rollback-proposal/v0";
 // @public
 export const OMEGA_ROUTE_FAILOVER_PROTOCOL: "omega-route-failover/v0";
 
+// @public
+export const OMEGA_RUN_IN_PROGRESS_ERROR_CODE: "OMEGA_RUN_IN_PROGRESS";
+
 // @public (undocumented)
 export const OMEGA_RUNTIME_ADAPTER_BRIDGE_PROTOCOL: "omega-runtime-adapter-bridge/v0";
 
@@ -64218,6 +64224,17 @@ export interface OmegaRunDeadlineCounters {
 // @public
 export interface OmegaRunDeadlineToggles {
     readonly deadlineFinishNudge?: boolean;
+}
+
+// @public
+export class OmegaRunInProgressError extends Error {
+    constructor(runId: string, options?: {
+        readonly stepId?: string;
+        readonly cause?: unknown;
+    });
+    readonly code: "OMEGA_RUN_IN_PROGRESS";
+    readonly runId: string;
+    readonly stepId?: string;
 }
 
 // @public
