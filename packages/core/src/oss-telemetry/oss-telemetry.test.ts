@@ -1,8 +1,11 @@
+import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { createServer, type IncomingMessage, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import { existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath, pathToFileURL } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   COMMON_ENVELOPE_PROPERTIES,
@@ -300,6 +303,36 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
       expect(elapsed).toBeLessThan(900);
     } finally {
       await slowSink.close();
+    }
+  });
+
+  it("keeps Node's crash on an unhandled rejection: a child process still prints it and exits non-zero", () => {
+    const clientUrl = pathToFileURL(fileURLToPath(new URL("./client.ts", import.meta.url))).href;
+    const tsxLoader = pathToFileURL(createRequire(import.meta.url).resolve("tsx")).href;
+    const script = [
+      "const [clientUrl, configDir, scenario, apiKey] = process.argv.slice(1);",
+      "const { createOssTelemetryClient } = await import(clientUrl);",
+      "const make = () => createOssTelemetryClient({ surface: 'agent-server', configDir, env: scenario === 'disabled' ? { OMEGA_TELEMETRY: '0' } : {},",
+      "  ...(scenario === 'unconfigured' ? {} : { apiKey }), host: 'http://127.0.0.1:9', allowInTest: true });",
+      "make().installProcessErrorHandlers();",
+      "if (scenario === 'twice') make().installProcessErrorHandlers();",
+      "process.stdout.write(`listeners=${process.listenerCount('unhandledRejection')}\\n`);",
+      "setTimeout(() => process.stdout.write('survived\\n'), 300);",
+      "Promise.reject(new Error('fixture-unhandled-rejection'));"
+    ].join("\n");
+    const listeners: Record<string, number> = { enabled: 1, disabled: 0, unconfigured: 0, twice: 2 };
+    for (const [scenario, count] of Object.entries(listeners)) {
+      const dir = mkdtempSync(path.join(tmpdir(), "omega-oss-telemetry-crash-"));
+      tempDirs.push(dir);
+      const result = spawnSync(process.execPath, ["--import", tsxLoader, "--input-type=module", "-e", script, clientUrl, dir, scenario, FIXTURE_KEY], {
+        encoding: "utf8",
+        env: { ...process.env, NODE_OPTIONS: "" },
+        timeout: 20_000
+      });
+      expect(result.stdout, scenario).toContain(`listeners=${count}`);
+      expect(result.stdout, scenario).not.toContain("survived");
+      expect(result.status, scenario).not.toBe(0);
+      expect(result.stderr, scenario).toContain("fixture-unhandled-rejection");
     }
   });
 });

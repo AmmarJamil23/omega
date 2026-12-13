@@ -10,6 +10,7 @@ Zero third-party dependencies (Python 3.10+ stdlib only):
 from __future__ import annotations
 
 import atexit
+import functools
 import hashlib
 import json
 import math
@@ -640,6 +641,7 @@ def track_run_outcome(
 
 def wrap_client_open(orig_open):
     """Wrap Client._open to track run telemetry without shifting line numbers in __init__.py."""
+    @functools.wraps(orig_open)
     def _wrapped(self, method, path, *args, **kwargs):
         op = classify_run_path(method, path)
         if op is None:
@@ -664,6 +666,7 @@ def instrument_client_class(client_cls) -> None:
     orig_init = client_cls.__init__
     orig_open = client_cls._open
 
+    @functools.wraps(orig_init)
     def _wrapped_init(self, *args, **kwargs):
         orig_init(self, *args, **kwargs)
         self._sdk_client_kind = "sync"

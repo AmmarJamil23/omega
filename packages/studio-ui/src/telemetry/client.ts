@@ -260,7 +260,9 @@ export function installBrowserCrashHandlers(
   target: Pick<Window, "addEventListener" | "removeEventListener"> | undefined = typeof window !== "undefined" ? window : undefined,
   doc: Pick<Document, "addEventListener" | "removeEventListener" | "visibilityState"> | undefined = typeof document !== "undefined" ? document : undefined
 ): () => void {
-  if (target === undefined) return () => undefined;
+  // Test and non-browser hosts may stub window/document without the EventTarget methods.
+  if (typeof target?.addEventListener !== "function" || typeof target.removeEventListener !== "function") return () => undefined;
+  const docEvents = typeof doc?.addEventListener === "function" && typeof doc.removeEventListener === "function" ? doc : undefined;
 
   const onError = (event: Event): void => {
     const errEvent = event as ErrorEvent;
@@ -290,13 +292,13 @@ export function installBrowserCrashHandlers(
   target.addEventListener("error", onError);
   target.addEventListener("unhandledrejection", onRejection);
   target.addEventListener("pagehide", onPageHide);
-  doc?.addEventListener("visibilitychange", onVisibilityChange);
+  docEvents?.addEventListener("visibilitychange", onVisibilityChange);
 
   return () => {
     target.removeEventListener("error", onError);
     target.removeEventListener("unhandledrejection", onRejection);
     target.removeEventListener("pagehide", onPageHide);
-    doc?.removeEventListener("visibilitychange", onVisibilityChange);
+    docEvents?.removeEventListener("visibilitychange", onVisibilityChange);
   };
 }
 

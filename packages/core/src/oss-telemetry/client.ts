@@ -296,19 +296,31 @@ export function createOssTelemetryClient(options: OssTelemetryClientOptions): Os
     if (typeof process === "undefined" || typeof process.on !== "function") {
       return () => undefined;
     }
+    // A disabled or unconfigured client adds no process listeners, so the process keeps Node's own crash behaviour.
+    if (!isActive()) return () => undefined;
     const onUncaughtMonitor = (error: Error): void => {
+      if (rethrownRejection !== undefined && error === rethrownRejection) return;
       captureException(error, { component: "uncaughtException", handled: false });
       void flush(MAX_EXIT_FLUSH_TIMEOUT_MS);
     };
     const onUnhandledRejection = (reason: unknown): void => {
       captureException(reason, { component: "unhandledRejection", handled: false });
       void flush(MAX_EXIT_FLUSH_TIMEOUT_MS);
+      // Any unhandledRejection listener switches off Node's default throw mode. When every listener is a telemetry one and
+      // the process runs in that default mode, raise the rejection again so the process still prints it and exits non-zero.
+      const others = process.listeners("unhandledRejection").filter((listener) => !ownRejectionListeners.has(listener));
+      if (others.length === 0 && unhandledRejectionsMode() === "throw") {
+        rethrownRejection = reason instanceof Error ? reason : new Error(`Unhandled promise rejection: ${String(reason)}`);
+        throw rethrownRejection;
+      }
     };
+    ownRejectionListeners.add(onUnhandledRejection);
     process.on("uncaughtExceptionMonitor", onUncaughtMonitor);
     process.on("unhandledRejection", onUnhandledRejection);
     return () => {
       process.off("uncaughtExceptionMonitor", onUncaughtMonitor);
       process.off("unhandledRejection", onUnhandledRejection);
+      ownRejectionListeners.delete(onUnhandledRejection);
     };
   };
 
@@ -323,4 +335,19 @@ export function createOssTelemetryClient(options: OssTelemetryClientOptions): Os
     shutdown,
     installProcessErrorHandlers
   };
+}
+
+/** The process-wide telemetry rejection listeners, and the rejection one of them raised again (not captured twice). */
+const ownRejectionListeners = new Set<unknown>();
+let rethrownRejection: unknown = undefined;
+
+/** The process's --unhandled-rejections mode (last flag wins across execArgv and NODE_OPTIONS); Node's default is "throw". */
+function unhandledRejectionsMode(): string {
+  const flags = [...(process.execArgv ?? []), ...(process.env.NODE_OPTIONS ?? "").split(/\s+/)];
+  let mode = "throw";
+  for (const flag of flags) {
+    const match = /^--unhandled-rejections=(.+)$/.exec(flag);
+    if (match !== null) mode = match[1]!;
+  }
+  return mode;
 }
