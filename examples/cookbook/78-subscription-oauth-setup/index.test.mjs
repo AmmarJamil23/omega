@@ -8,6 +8,7 @@ import { runSubscriptionOAuthSetupDemo } from "./index.mjs";
 test("OAuth fails closed without terms acknowledgment and API-key login stores 0600 redacted credentials", () => {
   const r = runSubscriptionOAuthSetupDemo();
   assert.equal(r.initialExit, 0);
+  assert.equal(r.initialHasAnthropic, false);
   assert.notEqual(r.oauthGateExit, 0);
   assert.equal(r.oauthGateMentionsTerms, true);
   assert.equal(r.storeExit, 0);

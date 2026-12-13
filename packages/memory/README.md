@@ -11,7 +11,7 @@ Around them: the read path (decay scoring, citations, context packing), ranking 
 
 ## Install
 
-Install `@future-agi/omega-memory` from public npm (`npm install @future-agi/omega-memory`). From a source checkout, build the repository at its root with `pnpm install && pnpm build` (inside the workspace it resolves as `@omega/memory`).
+Install `@future-agi/omega-memory` from public npm (`npm install @future-agi/omega-memory`). From a source checkout, build the repository at its root with `pnpm install && pnpm build`.
 
 ## Example
 

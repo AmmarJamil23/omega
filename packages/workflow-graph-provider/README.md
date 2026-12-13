@@ -2,7 +2,7 @@
 
 Serves an Omega `AgentWorkflow` graph as a runtime behind the runtime-adapter bridge. It is [`@omega/workflow-local-provider`](../workflow-local-provider/README.md) with a handler that runs your graph through `AgentWorkflowRunner`: a `workflow_run` invocation runs the graph, and a `workflow_resume` invocation continues a waiting run (for example one stopped at an approval node) from its checkpoint. Give it a `workflowStore` (for example a `FileWorkflowRunStore`) to keep runs across a restart of the provider.
 
-Published on npm under Apache-2.0 as `@future-agi/omega-workflow-graph-provider` (`npm install @future-agi/omega-workflow-graph-provider`). From a source checkout, build the repository (`pnpm install && pnpm build`); inside the workspace it resolves as `@omega/workflow-graph-provider`.
+Published on npm under Apache-2.0 as `@future-agi/omega-workflow-graph-provider` (`npm install @future-agi/omega-workflow-graph-provider`). From a source checkout, build the repository (`pnpm install && pnpm build`) and import the built package.
 
 ## What is in it
 
