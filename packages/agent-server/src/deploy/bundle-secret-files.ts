@@ -125,7 +125,10 @@ export function readBundleInput(file: string): string {
 const allowedSecretScope = new AsyncLocalStorage<ReadonlySet<string>>();
 
 function normalizeAllowedSecretRel(p: string): string {
-  return p.replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "");
+  let out = p.split("\\").join("/");
+  while (out.startsWith("./")) out = out.slice(2);
+  while (out.startsWith("/")) out = out.slice(1);
+  return out;
 }
 
 /** Runs `operation` with the given project-relative paths explicitly allowed past bundle content secret scanning. */

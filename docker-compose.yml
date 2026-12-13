@@ -83,6 +83,7 @@ services:
     build: .
     image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.0.1}
     command: ["help"]
+    user: "${UID:-1000}:${GID:-1000}"
     environment: *omega-env
 
   # The execution sandbox: no network, read-only root filesystem, a throwaway writable /workspace,

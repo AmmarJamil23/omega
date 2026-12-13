@@ -17,7 +17,7 @@
 
 <br>
 
-[Docs](docs/public-docs/index.md) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Benchmarks](#verified-frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
+[Docs](docs/public-docs/index.md) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Benchmarks](#frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
 
 </div>
 
@@ -108,10 +108,11 @@ Run the agent HTTP server and local Omega Studio with only [Docker Engine and Co
 git clone https://github.com/future-agi/omega.git && cd omega
 cp .env.example .env                                   # add your vendor key
 docker compose up --build -d --wait                    # wait until server :4100 & Studio :4110 are healthy
-docker compose exec omega-studio cat /data/serve-token # Studio bearer token (created on startup)
+docker compose exec omega-studio cat /data/serve-token # Studio bearer token for :4110 (created on startup)
+docker compose exec omega-server cat /data/serve-token # Server bearer token for API calls on :4100 (distinct from Studio token)
 ```
 
-Open `http://localhost:4110` and paste the token. `GET /health` needs no token; every other call sends `Authorization: Bearer <token>`. Both services bind to `127.0.0.1`, run as the unprivileged `node` user (`uid 1000`), and serve the bundled support-desk sample until you mount your own project at `/app/project` (if your host UID is not `1000`, pass `--user "$(id -u):$(id -g)"` when bind-mounting host paths into `omega-cli`).
+Open `http://localhost:4110` and paste the Studio token; use the separate `omega-server` token for API calls to `http://localhost:4100` (the two tokens differ). `GET /health` needs no token; every other call sends `Authorization: Bearer <token>`. Both services bind to `127.0.0.1`, run as the unprivileged `node` user (`uid 1000`), and serve the bundled support-desk sample until you mount your own project at `/app/project` (if your host UID is not `1000`, pass `--user "$(id -u):$(id -g)"` when bind-mounting host paths into `omega-cli`).
 
 | Service | Image & Dockerfile | Start command |
 | --- | --- | --- |
@@ -278,7 +279,7 @@ node examples/omega-agents/coding-task/index.mjs       # reviewer fix, test-gate
 
 [Omega Agents guide →](docs/public-docs/components/omega-agents.md) · [Workspace examples →](examples/omega-agents/README.md)
 
-<a id="verified-frontier-benchmarks"></a>
+<a id="frontier-benchmarks"></a>
 ## Sealed internal evaluations (December 2026)
 
 Our headline December 2026 evaluations measure the open-source Omega runtime, harnesses, and native Rust **TrajectDB `v1.12.0`** on a **sealed pure single-model `claude-opus-5-5` suite** alongside additional internal memory, policy, tool-use, coding, and paired harness evaluations. Every figure below reports a **sealed internal Future AGI evaluation** (not an independently audited third-party leaderboard ranking); raw per-task JSONL artifacts are not committed to this repository and are available on request.
@@ -358,7 +359,7 @@ Strict apples-to-apples internal comparison: every harness below ran the **exact
 | **OpenCode (`1.19.6`)** | `75.28%` (`67/89`) | `66.67%` (`20/30`) | `18.75%` (`3/16`, `2` time limits) | `421 s` | Fast, low-cost single-agent loop (`$0.21/solved`, TB 2.0 tie `p = 1.0`); Omega leads **`2.33×`** (`4–0` paired) on TB 4.1 `k16` + adds teams, workflows & memory |
 
 - **Matched-model speed vs Stock Codex (`k16` same model & containers):** With Omega's sticky KV-cache prefixing (`94.30%` KV cache hit rate), Omega runs **`2.19×` faster than Stock Codex** (`973.5 s` vs `2,133.0 s`).
-- <sub>Protocol notes: TB 2.0 (`89/89`, `445` trials, Dec 3 uncached prior to sticky-KV caching; Omega `$0.71/solved`, Claude Code `$0.52`, DeepAgents `$0.41`, Pi `$0.23`, OpenCode `$0.21`) and TB 4.1 `k16` (`80` trials, Dec 2 internal hard panel) ran identical `deepseek/deepseek-v4.1-flash-1017` across all five harnesses. Sealed pure single-model `claude-opus-5-5` Terminal-Bench 4.1 (`72.73%`, `48/66`) and additional internal evaluations are reported separately in [Sealed internal evaluations (December 2026)](#verified-frontier-benchmarks) above.</sub>
+- <sub>Protocol notes: TB 2.0 (`89/89`, `445` trials, Dec 3 uncached prior to sticky-KV caching; Omega `$0.71/solved`, Claude Code `$0.52`, DeepAgents `$0.41`, Pi `$0.23`, OpenCode `$0.21`) and TB 4.1 `k16` (`80` trials, Dec 2 internal hard panel) ran identical `deepseek/deepseek-v4.1-flash-1017` across all five harnesses. Sealed pure single-model `claude-opus-5-5` Terminal-Bench 4.1 (`72.73%`, `48/66`) and additional internal evaluations are reported separately in [Sealed internal evaluations (December 2026)](#frontier-benchmarks) above.</sub>
 
 ## Architecture
 

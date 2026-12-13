@@ -197,7 +197,7 @@ export function readLangGraphEnvPath(root: string): string | undefined {
 interface IgnoreRule {
   readonly negated: boolean;
   readonly dirOnly: boolean;
-  readonly regex: RegExp;
+  readonly match: (relPosix: string) => boolean;
 }
 
 function globToRegExpSource(pattern: string): string {
@@ -227,24 +227,80 @@ function globToRegExpSource(pattern: string): string {
   return out;
 }
 
+function matchSegmentGlob(pattern: string, segment: string): boolean {
+  let p = 0;
+  let s = 0;
+  let starP = -1;
+  let starS = 0;
+  while (s < segment.length) {
+    if (p < pattern.length && (pattern[p] === "?" || pattern[p] === segment[s])) {
+      p += 1;
+      s += 1;
+    } else if (p < pattern.length && pattern[p] === "*") {
+      starP = p;
+      starS = s;
+      p += 1;
+    } else if (starP !== -1) {
+      p = starP + 1;
+      starS += 1;
+      s = starS;
+    } else {
+      return false;
+    }
+  }
+  while (p < pattern.length && pattern[p] === "*") p += 1;
+  return p === pattern.length;
+}
+
+function matchPathSegments(patternParts: readonly string[], pathParts: readonly string[], allowPrefix: boolean): boolean {
+  const memo = new Map<number, boolean>();
+  const stride = pathParts.length + 1;
+  const dfs = (pi: number, si: number): boolean => {
+    const key = pi * stride + si;
+    const cached = memo.get(key);
+    if (cached !== undefined) return cached;
+    let ok = false;
+    if (pi === patternParts.length) {
+      ok = allowPrefix ? si <= pathParts.length : si === pathParts.length;
+    } else if (patternParts[pi] === "**") {
+      ok = dfs(pi + 1, si) || (si < pathParts.length && dfs(pi, si + 1));
+    } else if (si < pathParts.length && matchSegmentGlob(patternParts[pi]!, pathParts[si]!)) {
+      ok = dfs(pi + 1, si + 1);
+    }
+    memo.set(key, ok);
+    return ok;
+  };
+  return dfs(0, 0);
+}
+
+function makeIgnoreMatcher(body: string, anchored: boolean): (relPosix: string) => boolean {
+  const patternParts = body.split("/").filter((part) => part.length > 0);
+  if (anchored) {
+    return (relPosix: string) => matchPathSegments(patternParts, relPosix.split("/"), true);
+  }
+  return (relPosix: string) => {
+    const parts = relPosix.split("/");
+    for (let i = 0; i < parts.length; i += 1) {
+      if (matchPathSegments(patternParts, parts.slice(i), true)) return true;
+    }
+    return false;
+  };
+}
+
 function parseIgnoreRules(raw: string): IgnoreRule[] {
   const rules: IgnoreRule[] = [];
-  for (const rawLine of raw.split(/\r?\n/)) {
-    const line = rawLine.trim();
+  for (const rawLine of raw.split("\n")) {
+    const line = rawLine.endsWith("\r") ? rawLine.slice(0, -1).trim() : rawLine.trim();
     if (line.length === 0 || line.startsWith("#")) continue;
     const negated = line.startsWith("!");
     let body = negated ? line.slice(1).trim() : line;
     if (body.length === 0) continue;
     const dirOnly = body.endsWith("/");
-    if (dirOnly) body = body.replace(/\/+$/, "");
+    while (body.endsWith("/")) body = body.slice(0, -1);
     const anchored = body.startsWith("/") || body.includes("/");
-    body = body.replace(/^\/+/, "");
+    while (body.startsWith("/")) body = body.slice(1);
     if (body.length === 0) continue;
-    const src = globToRegExpSource(body);
-    const regex = anchored
-      ? new RegExp("^" + src + "(?:/.*)?$")
-      : new RegExp("(?:^|/)" + src + "(?:/.*)?$");
-    rules.push({ negated, dirOnly, regex });
+    rules.push({ negated, dirOnly, match: makeIgnoreMatcher(body, anchored) });
   }
   return rules;
 }
@@ -273,12 +329,12 @@ function matchesIgnoreRules(rules: readonly IgnoreRule[], relPosix: string, isDi
   let ignored = false;
   for (const rule of rules) {
     if (rule.dirOnly && !isDir) {
-      if (rule.regex.test(relPosix) && relPosix.includes("/")) {
+      if (rule.match(relPosix) && relPosix.includes("/")) {
         ignored = !rule.negated;
       }
       continue;
     }
-    if (rule.regex.test(relPosix)) {
+    if (rule.match(relPosix)) {
       ignored = !rule.negated;
     }
   }
@@ -286,7 +342,10 @@ function matchesIgnoreRules(rules: readonly IgnoreRule[], relPosix: string, isDi
 }
 
 function normalizeAllowSecretPath(p: string): string {
-  return p.replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "");
+  let out = p.split("\\").join("/");
+  while (out.startsWith("./")) out = out.slice(2);
+  while (out.startsWith("/")) out = out.slice(1);
+  return out;
 }
 
 export function bundleProject(root: string, limits: BundleLimits = {}): ProjectBundle {
