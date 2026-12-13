@@ -116,7 +116,7 @@ argued in full on the page named.
 <details><summary>Source</summary>
 
 - Design position 2 — admission law, `memoryAdmissionVerdict`: `packages/memory/src/stores/memory.ts:12751-12802`.
-- Design position 2 — boolean projection, `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12833-12835`.
+- Design position 2 — boolean projection, `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12847-12849`.
 - Design position 2 — explain surface reading the same function: `packages/memory/src/memory-explain.ts:217-220`.
 
 </details>

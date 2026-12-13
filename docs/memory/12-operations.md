@@ -603,7 +603,7 @@ the id of its last operation, not their full contents.
 
 <details><summary>Source</summary>
 
-`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:6363-6385`.
+`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:6377-6399`.
 
 </details>
 
@@ -1055,7 +1055,7 @@ pass is the floor under all four columns.
 
 <details><summary>Source</summary>
 
-`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11608`.
+`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11622`.
 
 File store admission and pool: `packages/memory/src/stores/memory.ts:4175-4176`; scoring loop: `packages/memory/src/stores/memory.ts:11867-11870`; the limit and the pool: `packages/memory/src/stores/recall-pool.ts:6`, `packages/memory/src/stores/recall-pool.ts:100-102`.
 
@@ -1110,7 +1110,7 @@ a fixed heap footprint or a universal record-count limit.
 <details><summary>Source</summary>
 
 - Default dimension: `DEFAULT_VERTEX_EMBEDDING_DIM`, `packages/core/src/vertex-embedder.ts:72`; configurable selection: `packages/core/src/vertex-embedder.ts:198-204`.
-- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:3971-3973`. This is shape evidence, not an exact heap measurement.
+- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:3978-3980`. This is shape evidence, not an exact heap measurement.
 
 </details>
 
@@ -1144,7 +1144,7 @@ embedding cache is the `.vectors.jsonl` sidecar ("What to actually copy", above)
 <details><summary>Source</summary>
 
 - In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3260-3262`.
-- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3971-3973`.
+- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3978-3980`.
 - Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:3740-3755`; file store, `packages/memory/src/stores/memory.ts:4608-4625`.
 - Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:4840-4850`.
 - Pgvector persisted vectors table and writes: `packages/memory/src/backends/memory-pgvector.ts:264-269`, `packages/memory/src/backends/memory-pgvector.ts:471-479`.
