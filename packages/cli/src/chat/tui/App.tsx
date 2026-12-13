@@ -2171,7 +2171,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const restored = composeSteerFlushText({ queued: [draft, ...queued], steers });
     if (restored.length > 0 && restored !== draft) {
       queueMicrotask(() => setInput(restored));
-    } if (queued.length > 0) { dispatch({ type: "message", message: { id: `queue-returned-${Date.now()}-${queued.length}`, role: "system", text: `Returned ${queued.length} queued message${queued.length === 1 ? "" : "s"} to the composer draft.` } }); }
+    } if (queued.length > 0) { dispatch({ type: "message", message: { id: `queue-returned-${crypto.randomUUID()}`, role: "system", text: `Returned ${queued.length} queued message${queued.length === 1 ? "" : "s"} to the composer draft.` } }); }
   };
   // Phase R — Escape: tracks the last Esc time so a quick double-Esc (when idle) rewinds the previous
   // message into the composer for editing (Claude-Code-style). The Composer reducer treats Esc as a no-op,
