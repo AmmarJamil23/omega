@@ -42,6 +42,7 @@
     "approvers": ["nik13"],
     "approversSource": "The GitHub account the owner's machine is signed in as on 2026-10-20 (gh api user). The owner confirms it, and is the only release approver (nothing publishes without the owner's go).",
     "tagPattern": "v*",
+    "releaseBranch": "main",
     "environments": {
       "npm": { "name": "npm-publish", "job": "publish-npm" },
       "pypiClient": { "name": "pypi-publish", "job": "publish-pypi-client" },

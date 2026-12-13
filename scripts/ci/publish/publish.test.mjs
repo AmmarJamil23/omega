@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { planRelease } from "../../version-policy/release-plan.mjs";
 import { demoRepoFiles, fixtureRepo, writeFiles } from "../../version-policy/test-fixtures.mjs";
 import { buildSteps, REQUIRED, shippedLibraries } from "./build.mjs";
-import { refusals } from "./guard.mjs";
+import { nextPatchVersion, refusals, shouldSkipPushRelease } from "./guard.mjs";
 import { loadPublishPolicy, REPO_ROOT } from "./lib.mjs";
 import { buildPlan, publishOrder, tarManifest } from "./plan.mjs";
 import { environmentRefusals, missingPackages } from "./publish-npm.mjs";
@@ -27,7 +27,8 @@ test("the guard passes only a hand dispatch on the release tag, at its commit, i
   const base = { version: "1.2.3", registries: "npm", policy: WITH_REPO, tagCommit: tagAt(SHA) };
   assert.deepEqual(refusals({ ...base, env: GOOD_ENV }), []);
   const cases = [
-    [{ env: { ...GOOD_ENV, GITHUB_EVENT_NAME: "push" } }, /not dispatched by hand/],
+    [{ env: { ...GOOD_ENV, GITHUB_EVENT_NAME: "pull_request" } }, /not workflow_dispatch or push/],
+    [{ env: { ...GOOD_ENV, GITHUB_EVENT_NAME: "push" } }, /push releases run only on refs\/heads\/main/],
     [{ env: { ...GOOD_ENV, GITHUB_REF: "refs/heads/main" } }, /dispatch it on the tag v1\.2\.3/],
     [{ env: GOOD_ENV, tagCommit: tagAt("b".repeat(40)) }, /not the commit being built/],
     [{ env: GOOD_ENV, tagCommit: () => null }, /does not exist/],
@@ -40,6 +41,21 @@ test("the guard passes only a hand dispatch on the release tag, at its commit, i
     [{ env: GOOD_ENV, registries: "npm-and-pypi" }, /registries must be/],
   ];
   for (const [override, expected] of cases) assert.match(refusals({ ...base, ...override }).join("\n"), expected, JSON.stringify(override));
+});
+
+test("the guard passes push to main with computed patch version and refuses forks, non-main branches, or existing tags", () => {
+  const pushEnv = { ...GOOD_ENV, GITHUB_EVENT_NAME: "push", GITHUB_REF: "refs/heads/main" };
+  const base = { version: "1.2.4", registries: "npm", policy: WITH_REPO, tagCommit: tagAt(SHA) };
+  assert.deepEqual(refusals({ ...base, env: pushEnv }), []);
+  assert.match(refusals({ ...base, env: { ...pushEnv, GITHUB_REF: "refs/heads/dev" } }).join("\n"), /push releases run only on refs\/heads\/main/);
+  assert.match(refusals({ ...base, version: "1.2.3", env: pushEnv }).join("\n"), /tag v1\.2\.3 already exists/);
+  assert.match(refusals({ ...base, env: { ...pushEnv, GITHUB_REPOSITORY: "someone/fork" } }).join("\n"), /not future-agi\/omega-public/);
+  assert.match(refusals({ ...base, env: { ...pushEnv, REPOSITORY_PRIVATE: "true" } }).join("\n"), /not public/);
+  assert.equal(nextPatchVersion(["v0.9.9", "v1.0.0", "v1.0.1", "v1.0.2-rc.1", "v1.0.10"]), "1.0.11");
+  assert.equal(nextPatchVersion(["v1.0.0-rc.1", "not-a-tag"]), null);
+  assert.equal(shouldSkipPushRelease({ headTags: ["v1.0.1"], commitMessage: "feat: x" }).skip, true);
+  assert.equal(shouldSkipPushRelease({ headTags: [], commitMessage: "chore: docs [skip release]" }).skip, true);
+  assert.equal(shouldSkipPushRelease({ headTags: [], commitMessage: "fix: normal merge" }).skip, false);
 });
 
 test("the configured public repository passes the guard; an unset policy or another repository refuses", () => {
@@ -120,6 +136,11 @@ test("an environment passes only with an approver as required reviewer, no admin
   assert.match(environmentProblems(protectedEnv({ deployment_branch_policy: { protected_branches: true, custom_branch_policies: false } }), tagOnly, opts).join(), /selected tags only/);
   assert.match(environmentProblems(protectedEnv(), { branch_policies: [{ name: "main", type: "branch" }] }, opts).join(), /branch:main is not exactly tag:v\*/);
   assert.match(environmentProblems(protectedEnv(), { branch_policies: [] }, opts).join(), /no deployment tag policy/);
+  const optsWithBranch = { ...opts, releaseBranch: "main" };
+  assert.deepEqual(environmentProblems(protectedEnv(), { branch_policies: [{ name: "v*", type: "tag" }, { name: "main", type: "branch" }] }, optsWithBranch), []);
+  assert.deepEqual(environmentProblems(protectedEnv(), { branch_policies: [{ name: "main", type: "branch" }] }, optsWithBranch), []);
+  assert.match(environmentProblems(protectedEnv(), { branch_policies: [{ name: "dev", type: "branch" }] }, optsWithBranch).join(), /not tag:v\* or branch:main/);
+  assert.match(environmentProblems(protectedEnv(), { branch_policies: [{ name: "*", type: "branch" }] }, optsWithBranch).join(), /not tag:v\* or branch:main/);
 });
 
 test("an approval counts only from a policy approver, for this environment, with no rejection", () => {
@@ -169,6 +190,45 @@ test("verify-approval refuses on a missing token, an API error, an unknown envir
   const result = await run(RUN_ENV, unprotected);
   assert.equal(result.ok, false);
   assert.match(result.problems.join(), /no required reviewers/);
+});
+
+test("verify-approval allows hands-free push to canonical main with custom main/v* policy and refuses forks, non-main refs, or open branch policies", async () => {
+  const pushEnv = {
+    GH_TOKEN: "job-token",
+    GITHUB_REPOSITORY: POLICY.publish.repository,
+    GITHUB_RUN_ID: "88",
+    GITHUB_EVENT_NAME: "push",
+    GITHUB_REF: "refs/heads/main",
+    GITHUB_API_URL: "https://api.github.test",
+  };
+  const noReviewersEnv = protectedEnv({ protection_rules: [] });
+  const mainPolicy = { total_count: 2, branch_policies: [{ name: "v*", type: "tag" }, { name: "main", type: "branch" }] };
+  const routes = {
+    [`/repos/${POLICY.publish.repository}/environments/npm-publish`]: [200, noReviewersEnv],
+    [`/repos/${POLICY.publish.repository}/environments/npm-publish/deployment-branch-policies`]: [200, mainPolicy],
+  };
+  const ok = await verifyApproval({ environmentName: "npm-publish", env: pushEnv, policy: POLICY, fetchImpl: fakeGitHub(routes).fetchImpl });
+  assert.deepEqual(ok, { ok: true, problems: [] });
+
+  const badRef = await verifyApproval({ environmentName: "npm-publish", env: { ...pushEnv, GITHUB_REF: "refs/heads/dev" }, policy: POLICY, fetchImpl: fakeGitHub(routes).fetchImpl });
+  assert.equal(badRef.ok, false);
+  assert.match(badRef.problems.join(), /refs\/heads\/main/);
+
+  const badRepo = await verifyApproval({ environmentName: "npm-publish", env: { ...pushEnv, GITHUB_REPOSITORY: "someone/fork" }, policy: POLICY, fetchImpl: fakeGitHub(routes).fetchImpl });
+  assert.equal(badRepo.ok, false);
+  assert.match(badRepo.problems.join(), /not canonical/);
+
+  const openPolicy = await verifyApproval({
+    environmentName: "npm-publish",
+    env: pushEnv,
+    policy: POLICY,
+    fetchImpl: fakeGitHub({
+      ...routes,
+      [`/repos/${POLICY.publish.repository}/environments/npm-publish/deployment-branch-policies`]: [200, { branch_policies: [{ name: "dev", type: "branch" }] }],
+    }).fetchImpl,
+  });
+  assert.equal(openPolicy.ok, false);
+  assert.match(openPolicy.problems.join(), /not tag:v\* or branch:main/);
 });
 
 test("verify-approval run as the workflow runs it, with no token, refuses with exit 1", () => {

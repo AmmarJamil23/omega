@@ -1,7 +1,8 @@
-# Publish Omega release artifacts ONLY after owner dispatch on a v<version> tag
-# and explicit approval of each protected GitHub Environment.
+# Publish Omega release artifacts automatically on merge to main (auto-versioned patch
+# release in protected environments restricted to main / v* tags) or via owner
+# workflow_dispatch on a v<version> tag.
 #
-# Supported targets (all strictly workflow_dispatch-gated; zero PR/push triggers):
+# Supported targets (push to main + workflow_dispatch; zero PR/fork/schedule triggers):
 #   - publish_npm              -> https://registry.npmjs.org (@future-agi/omega + 24 @future-agi/omega-* via OIDC)
 #   - publish_pypi_client      -> https://pypi.org/project/omega-client (sdks/python/omega_client via OIDC)
 #   - publish_ghcr             -> ghcr.io/future-agi/omega-{cli,server,studio,sandbox,computer}:<version> (multi-arch linux/amd64,linux/arm64)
@@ -11,6 +12,9 @@
 name: Publish (owner-approved)
 
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
     inputs:
       version:
@@ -63,8 +67,9 @@ concurrency:
 
 jobs:
   guard:
-    name: guard (a hand dispatch on a release tag, in the canonical public repository)
+    name: guard (resolve release version on main push or verify owner tag dispatch)
     if: >-
+      github.event_name == 'push' ||
       inputs.publish_npm || inputs.publish_pypi_client || inputs.publish_ghcr ||
       inputs.publish_github_release || inputs.publish_vscode
     runs-on: ubuntu-24.04
@@ -72,12 +77,21 @@ jobs:
       contents: read
     timeout-minutes: 5
     outputs:
+      should_release: ${{ steps.guard.outputs.should_release }}
+      version: ${{ steps.guard.outputs.version }}
       npm: ${{ steps.guard.outputs.npm }}
+      publish_npm: ${{ steps.guard.outputs.publish_npm }}
+      publish_pypi_client: ${{ steps.guard.outputs.publish_pypi_client }}
+      publish_ghcr: ${{ steps.guard.outputs.publish_ghcr }}
+      publish_github_release: ${{ steps.guard.outputs.publish_github_release }}
+      publish_vscode: ${{ steps.guard.outputs.publish_vscode }}
+      auto_tag: ${{ steps.guard.outputs.auto_tag }}
     steps:
-      - name: Check out the tag
+      - name: Check out repository with tags
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0
 
       - name: Set up Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -85,18 +99,25 @@ jobs:
           node-version: 22.23.3
           package-manager-cache: false
 
-      - name: Refuse anything but the owner's release dispatch
+      - name: Validate release trigger and resolve version
         id: guard
         env:
           VERSION: ${{ inputs.version }}
           REGISTRIES: ${{ inputs.registries }}
           REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
+          INPUT_PUBLISH_NPM: ${{ inputs.publish_npm }}
+          INPUT_PUBLISH_PYPI_CLIENT: ${{ inputs.publish_pypi_client }}
+          INPUT_PUBLISH_GHCR: ${{ inputs.publish_ghcr }}
+          INPUT_PUBLISH_GITHUB_RELEASE: ${{ inputs.publish_github_release }}
+          INPUT_PUBLISH_VSCODE: ${{ inputs.publish_vscode }}
         run: node scripts/ci/publish/guard.mjs --version "$VERSION" --registries "$REGISTRIES"
 
   build:
     name: build the release and its publish plan (no token, no write scope)
     needs: guard
-    if: inputs.publish_npm || inputs.publish_github_release
+    if: >-
+      needs.guard.outputs.should_release == 'true' &&
+      (needs.guard.outputs.publish_npm == 'true' || needs.guard.outputs.publish_github_release == 'true')
     runs-on: ubuntu-24.04
     permissions:
       contents: read
@@ -123,13 +144,13 @@ jobs:
 
       - name: Build the release under the published names
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.guard.outputs.version }}
           NODE_OPTIONS: "--max-old-space-size=6144"
         run: node scripts/ci/publish/build.mjs --version "$VERSION" --out "$RUNNER_TEMP/release"
 
       - name: Write the publish plan (names, versions, digests)
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.guard.outputs.version }}
         run: node scripts/ci/publish/plan.mjs --release "$RUNNER_TEMP/release" --version "$VERSION" --out "$RUNNER_TEMP/release/publish-plan.json"
 
       - name: Keep the release and its plan
@@ -145,7 +166,10 @@ jobs:
   publish-npm:
     name: publish to npm (owner approval, trusted publishing, provenance)
     needs: [guard, build]
-    if: inputs.publish_npm && needs.guard.outputs.npm == 'true'
+    if: >-
+      needs.guard.outputs.should_release == 'true' &&
+      needs.guard.outputs.publish_npm == 'true' &&
+      needs.guard.outputs.npm == 'true'
     runs-on: ubuntu-24.04
     environment: npm-publish
     permissions:
@@ -185,7 +209,7 @@ jobs:
   publish-pypi-client:
     name: publish omega-client to PyPI (owner approval, OIDC trusted publishing)
     needs: [guard]
-    if: inputs.publish_pypi_client
+    if: needs.guard.outputs.should_release == 'true' && needs.guard.outputs.publish_pypi_client == 'true'
     runs-on: ubuntu-24.04
     environment: pypi-publish
     permissions:
@@ -217,18 +241,35 @@ jobs:
 
       - name: Build and verify omega-client wheel and sdist
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.guard.outputs.version }}
+          AUTO_TAG: ${{ needs.guard.outputs.auto_tag }}
         run: |
           set -euo pipefail
           python -m pip install --no-cache-dir build==1.2.2.post1 twine==6.1.0
-          python -m build sdks/python/omega_client --outdir "$RUNNER_TEMP/pypi-dist"
+          PY_SRC="sdks/python/omega_client"
+          if [ "$AUTO_TAG" = "true" ]; then
+            PY_SRC="$RUNNER_TEMP/omega-client-release"
+            rm -rf "$PY_SRC"
+            cp -r sdks/python/omega_client "$PY_SRC"
+            python - <<'PY'
+          import os, re
+          from pathlib import Path
+          expected = re.sub(r"-rc\.(\d+)$", r"rc\1", os.environ["VERSION"])
+          p = Path(os.environ["RUNNER_TEMP"]) / "omega-client-release" / "pyproject.toml"
+          updated, count = re.subn(r'(?m)^version = "[^"]+"', f'version = "{expected}"', p.read_text(), count=1)
+          if count != 1:
+              raise SystemExit("could not stamp version in omega_client/pyproject.toml")
+          p.write_text(updated)
+          PY
+          fi
+          python -m build "$PY_SRC" --outdir "$RUNNER_TEMP/pypi-dist"
           twine check "$RUNNER_TEMP/pypi-dist"/*
-          python - <<'PY'
+          PY_SRC="$PY_SRC" python - <<'PY'
           import os, re, tomllib
           from pathlib import Path
           expected = os.environ["VERSION"]
           expected_pep440 = re.sub(r"-rc\.(\d+)$", r"rc\1", expected)
-          meta = tomllib.loads(Path("sdks/python/omega_client/pyproject.toml").read_text())
+          meta = tomllib.loads((Path(os.environ["PY_SRC"]) / "pyproject.toml").read_text())
           actual = meta["project"]["version"]
           if actual != expected_pep440:
               raise SystemExit(f"pyproject.toml version {actual!r} != release version {expected_pep440!r}")
@@ -253,7 +294,7 @@ jobs:
   publish-ghcr:
     name: publish multi-arch Docker image to GHCR (owner approval)
     needs: [guard]
-    if: inputs.publish_ghcr
+    if: needs.guard.outputs.should_release == 'true' && needs.guard.outputs.publish_ghcr == 'true'
     runs-on: ubuntu-24.04
     environment: ghcr-publish
     permissions:
@@ -288,7 +329,7 @@ jobs:
 
       - name: Authenticate to GHCR and push multi-arch images
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.guard.outputs.version }}
           SOURCE_SHA: ${{ github.sha }}
           REPOSITORY: ${{ github.repository }}
           GH_TOKEN: ${{ github.token }}
@@ -326,7 +367,7 @@ jobs:
   publish-github-release:
     name: publish GitHub Release assets (CLI tarball, VS Code package, Homebrew formula)
     needs: [guard, build]
-    if: inputs.publish_github_release
+    if: needs.guard.outputs.should_release == 'true' && needs.guard.outputs.publish_github_release == 'true'
     runs-on: ubuntu-24.04
     environment: github-release
     permissions:
@@ -362,7 +403,7 @@ jobs:
 
       - name: Package CLI tarball, VS Code bundle, Homebrew formula, and SHA256SUMS
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.guard.outputs.version }}
           NODE_OPTIONS: "--max-old-space-size=6144"
         run: |
           set -euo pipefail
@@ -414,7 +455,9 @@ jobs:
 
       - name: Create or update GitHub Release
         env:
-          VERSION: ${{ inputs.version }}
+          VERSION: ${{ needs.guard.outputs.version }}
+          AUTO_TAG: ${{ needs.guard.outputs.auto_tag }}
+          SOURCE_SHA: ${{ github.sha }}
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
@@ -422,6 +465,8 @@ jobs:
           OUT="$RUNNER_TEMP/gh-release-assets"
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$OUT"/* --clobber
+          elif [ "$AUTO_TAG" = "true" ]; then
+            gh release create "$TAG" "$OUT"/* --target "$SOURCE_SHA" --title "Omega ${TAG}" --generate-notes
           else
             gh release create "$TAG" "$OUT"/* --verify-tag --title "Omega ${TAG}" --generate-notes
           fi
@@ -429,7 +474,7 @@ jobs:
   publish-vscode:
     name: publish VS Code extension to Marketplace (owner approval)
     needs: [guard]
-    if: inputs.publish_vscode
+    if: needs.guard.outputs.should_release == 'true' && needs.guard.outputs.publish_vscode == 'true'
     runs-on: ubuntu-24.04
     environment: vscode-publish
     permissions:
@@ -475,7 +520,7 @@ jobs:
 
   publish-private-staging:
     name: publish RC artifacts to private Artifact Registry staging (owner approval, OIDC WIF)
-    if: inputs.publish_private_staging
+    if: github.event_name == 'workflow_dispatch' && inputs.publish_private_staging
     runs-on: ubuntu-24.04
     environment: private-staging
     permissions:
