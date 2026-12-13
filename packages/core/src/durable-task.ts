@@ -13,6 +13,8 @@ import {
   applyMemoryConsolidationReceipt,
   createMemoryConsolidationPlanForRecordWrite,
   createMemoryConsolidationReceipt,
+  createMemorySnapshotBundle,
+  createMemoryVersionSnapshot,
   evaluateSharedMemoryLease,
   memoryConsolidationApplyRehearsalToJson,
   memoryConsolidationApplyResultToJson,
@@ -143,11 +145,21 @@ export interface OmegaDurableTaskMemoryRollbackBundleStore {
   get(bundleId: string): Promise<MemorySnapshotBundle | undefined>;
 }
 
+const DEFAULT_MAX_ROLLBACK_BUNDLES = 4096;
+
 export class InMemoryOmegaDurableTaskMemoryRollbackBundleStore implements OmegaDurableTaskMemoryRollbackBundleStore {
   private readonly bundles = new Map<string, MemorySnapshotBundle>();
 
   async save(bundle: MemorySnapshotBundle): Promise<MemorySnapshotBundle> {
+    if (this.bundles.has(bundle.id)) {
+      this.bundles.delete(bundle.id);
+    }
     this.bundles.set(bundle.id, bundle);
+    while (this.bundles.size > DEFAULT_MAX_ROLLBACK_BUNDLES) {
+      const oldestKey = this.bundles.keys().next().value;
+      if (oldestKey === undefined) break;
+      this.bundles.delete(oldestKey);
+    }
     return bundle;
   }
 
@@ -1773,17 +1785,27 @@ export async function applyOmegaDurableTaskMemoryWriteStep(
     });
   }
 
-  const rollbackBundle = await input.memory.exportSnapshot({
-    label: `durable-memory-write-rollback:${taskId}:${epochId}:${stepId}`,
-    includeOperations: true,
-    metadata: cleanObject<JsonObject>({
-      taskId,
-      epochId,
-      stepId,
-      idempotencyKey,
-      leaseId: input.lease.id,
-      capturedFor: OMEGA_DURABLE_TASK_MEMORY_WRITE_PROTOCOL
-    })
+  const rollbackMetadata = cleanObject<JsonObject>({
+    taskId,
+    epochId,
+    stepId,
+    idempotencyKey,
+    leaseId: input.lease.id,
+    capturedFor: OMEGA_DURABLE_TASK_MEMORY_WRITE_PROTOCOL,
+    rollbackMode: "record_scoped"
+  });
+  const rollbackBundle = createMemorySnapshotBundle({
+    snapshot: createMemoryVersionSnapshot({
+      records: [],
+      blocks: [],
+      label: `durable-memory-write-rollback:${taskId}:${epochId}:${stepId}`,
+      metadata: rollbackMetadata
+    }),
+    records: [],
+    blocks: [],
+    links: [],
+    operations: [],
+    metadata: rollbackMetadata
   });
   await input.rollbackStore?.save(rollbackBundle);
   const memoryRecord = await input.memory.put({
@@ -2076,22 +2098,39 @@ export function createOmegaDurableTaskMemoryWriteCompensator(
         `Durable memory_write rollback snapshot mismatch for ${record.stepId}: expected ${rollbackSnapshotId}, received ${rollbackBundle.snapshot.id}.`
       );
     }
+    const compMetadata = cleanObject<JsonObject>({
+      ...(input.metadata ?? {}),
+      compensatedStepId: record.stepId,
+      journalRecordId: record.journalRecordId,
+      protocol: OMEGA_DURABLE_TASK_MEMORY_ROLLBACK_PROTOCOL
+    });
+    const compActor = {
+      ...(input.actorAgentId !== undefined ? { agentId: input.actorAgentId } : {}),
+      metadata: compMetadata
+    };
+    const isScopedRollback =
+      isJsonObject(rollbackBundle.metadata) &&
+      rollbackBundle.metadata.rollbackMode === "record_scoped" &&
+      rollbackBundle.records.length === 0 &&
+      rollbackBundle.blocks.length === 0;
+    if (isScopedRollback) {
+      const targetIds = record.rollbackRefs.memoryRecordIds ?? [];
+      for (const recordId of targetIds) {
+        await input.memory.delete(recordId, { actor: compActor });
+      }
+      return cleanObject<JsonObject>({
+        protocol: OMEGA_DURABLE_TASK_MEMORY_ROLLBACK_PROTOCOL,
+        status: "applied",
+        rollbackBundleId,
+        rollbackSnapshotId,
+        restoredSnapshotId: rollbackSnapshotId,
+        restoredSnapshotFingerprint: rollbackBundle.snapshot.fingerprint,
+        memoryRecordIds: targetIds
+      });
+    }
     const restored = await input.memory.restoreSnapshot(rollbackBundle, { ...omegaDurableTaskCompensationOrg(record), // the step's record's organization
-      actor: {
-        ...(input.actorAgentId !== undefined ? { agentId: input.actorAgentId } : {}),
-        metadata: cleanObject<JsonObject>({
-          ...(input.metadata ?? {}),
-          compensatedStepId: record.stepId,
-          journalRecordId: record.journalRecordId,
-          protocol: OMEGA_DURABLE_TASK_MEMORY_ROLLBACK_PROTOCOL
-        })
-      },
-      metadata: cleanObject<JsonObject>({
-        ...(input.metadata ?? {}),
-        compensatedStepId: record.stepId,
-        journalRecordId: record.journalRecordId,
-        protocol: OMEGA_DURABLE_TASK_MEMORY_ROLLBACK_PROTOCOL
-      })
+      actor: compActor,
+      metadata: compMetadata
     });
     return cleanObject<JsonObject>({
       protocol: OMEGA_DURABLE_TASK_MEMORY_ROLLBACK_PROTOCOL,
