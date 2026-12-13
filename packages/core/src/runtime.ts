@@ -11498,10 +11498,35 @@ async function applyMemoryWriteGate(
   );
   const visibleIds = new Set(existing.map((record) => record.id));
 
-  // Links are only available on MemoryConnector; fall back to [] for plain MemoryStore. Only links between
-  // records visible to this candidate's identity are included in this review.
-  const links = (isMemoryConnector(store) ? await store.listLinks() : []).filter(
-    (link) => visibleIds.has(link.sourceId) && visibleIds.has(link.targetId)
+  // Links are only available on MemoryConnector; fall back to [] for plain MemoryStore. A link that touches a
+  // hidden record (existing in the store but outside visibleIds) belongs to another tenant/scope and is excluded;
+  // a link pointing to a missing/dangling record is kept so allowMissingEndpoints can enforce or permit it.
+  const rawLinks = isMemoryConnector(store) ? await store.listLinks() : [];
+  const unknownEndpointIds: string[] = [];
+  const unknownEndpointSet = new Set<string>();
+  for (const link of rawLinks) {
+    if (!visibleIds.has(link.sourceId) && !unknownEndpointSet.has(link.sourceId)) {
+      unknownEndpointSet.add(link.sourceId);
+      unknownEndpointIds.push(link.sourceId);
+    }
+    if (!visibleIds.has(link.targetId) && !unknownEndpointSet.has(link.targetId)) {
+      unknownEndpointSet.add(link.targetId);
+      unknownEndpointIds.push(link.targetId);
+    }
+  }
+  const hiddenIds = new Set<string>();
+  if (unknownEndpointIds.length > 0) {
+    const foundUnknown = await findLiveMemoryRecordsIfSupported(store, { ids: unknownEndpointIds, allTenants: true });
+    if (foundUnknown !== undefined) {
+      for (const rec of foundUnknown) hiddenIds.add(rec.id);
+    } else {
+      for (const rec of await store.list(undefined, { allTenants: true })) {
+        if (!visibleIds.has(rec.id)) hiddenIds.add(rec.id);
+      }
+    }
+  }
+  const links = rawLinks.filter(
+    (link) => !hiddenIds.has(link.sourceId) && !hiddenIds.has(link.targetId)
   );
 
   // Conflict review over the union: existing records + the incoming candidate.
