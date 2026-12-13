@@ -10,7 +10,7 @@
  * `DurableRunWorker`, which is how an agent with your own tools and model runs in the background.
  *
  * Keyless by default: the CLI workers use the built-in echo model or a local fake OpenAI-compatible
- * server, and a scripted model plays the in-process agent. With OMEGA_LIVE_VERTEX=1 only the
+ * server, and a scripted model plays the in-process agent. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 only the
  * in-process agent runs on Gemini through Vertex AI (at most three calls).
  *
  *     node examples/cookbook/40-background-job-queue/index.mjs

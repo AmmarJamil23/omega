@@ -21,7 +21,7 @@ The same file holds the two URLs anything published points at, both https on a z
 (`OWNED_ZONES` in `coordinates.mjs`: `futureagi.com`; `futureagi.dev` has no NS or SOA record, so it is
 never used):
 
-- `links.docs` (`https://docs.futureagi.com/`): every package's `homepage` and README link. The
+- `links.docs` (`https://docs.futureagi.com/docs/omega/`): every package's `homepage` and README link. The
   in-tree repository is internal, so no published manifest or README names it; `repository` and `bugs`
   are written only once `links.repository` and `links.issues` name public ones.
 - `releaseServer.baseUrl` (`https://releases.futureagi.com`): the default of the release's `curl | sh`

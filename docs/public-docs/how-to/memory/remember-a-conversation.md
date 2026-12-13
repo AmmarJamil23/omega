@@ -59,6 +59,7 @@ Pass the same store, and the conversation's `sessionId`, to every turn. Each tur
 
 <!-- include: examples/cookbook/23-session-memory-assistant/index.mjs#L55-L63 -->
 ```js
+
 // 3. One turn. Each call opens a new FileMemoryStore over the same file, the way a restarted process
 //    would, so anything turn 2 recalls made the round trip through the file.
 export async function runTurn({ storePath, model, sessionId, userId = "traveller-1", input, agent = tripAssistant(model) }) {
@@ -67,7 +68,6 @@ export async function runTurn({ storePath, model, sessionId, userId = "traveller
     memory: new FileMemoryStore(storePath),
     run: { ...(sessionId !== undefined ? { sessionId } : {}), userId }
   });
-}
 ```
 
 ### Hold the conversation
@@ -76,6 +76,7 @@ Two turns in session `trip-1`, with the scripted model that the recipe's `create
 
 <!-- include: examples/cookbook/23-session-memory-assistant/index.mjs#L65-L80 -->
 ```js
+
 if (isMain(import.meta.url)) {
   const storePath = join(tempDir("omega-cookbook-23-"), "memory.json");
   const model = createModel();
@@ -91,7 +92,6 @@ if (isMain(import.meta.url)) {
   }
   const onDisk = await new FileMemoryStore(storePath).list();
   console.log(`memory file: ${onDisk.length} records, all in session trip-1: ${onDisk.every((record) => record.sessionId === "trip-1")}`);
-}
 ```
 <!-- /steps -->
 

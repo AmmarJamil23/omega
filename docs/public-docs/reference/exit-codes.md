@@ -25,7 +25,7 @@ Some commands exit 0 even though the result is negative. They are marked **Exits
 | `omega serve` | 1 | `omega serve needs a bearer token` | `omega serve` serves a Studio project and never starts without a token from `--token-file` or `OMEGA_SERVE_TOKEN` (`packages/agent-server/src/serve/token.ts:82`). |
 | `omega serve --help` | 0 | `Serve a Studio project over /studio/v1` | Its own help, printed before it reads a token or binds a port (`packages/cli/src/serve-command.ts:208-210`). |
 | `omega deploy` | 1 | `omega deploy needs a target` | Choose `--local-docker` or `--control-plane <url> --token-file <path>` (`packages/cli/src/deploy-command.ts:264`). |
-| `omega doctor` | 0 | `omega doctor` | Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:247`). In the scratch HOME the one warning is `credentials: none connected`. |
+| `omega doctor` | 0 | `omega doctor` | Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:251`). In the scratch HOME the one warning is `credentials: none connected`. |
 
 ## Build, run and evaluate an agent spec
 
@@ -43,7 +43,7 @@ These cases use the spec and eval suite from [cookbook 03](../../../examples/coo
 | `omega eval --spec agent/omega.agent.json --suite agent/omega.eval.json` | 0 | `Eval suite: release-notes-gate` | Without `--fail-on-regression`, the exit code is 0 when every case passed and 1 otherwise (`evalSuiteExitCode` in `packages/cli/src/eval-ci-gate.ts`). |
 | `omega eval --spec agent/omega.agent.json --suite failing.eval.json` | 1 | `Eval suite: failing-suite` | A case failed its judge, so the suite did not pass. |
 | `omega eval --spec agent/omega.agent.json --suite failing.eval.json --fail-on-regression` | 1 | `Eval suite: failing-suite` | A judged case failed. |
-| `omega eval --spec agent/omega.agent.json --suite missing.eval.json --fail-on-regression` | 2 | `ENOENT: no such file or directory, open 'missing.eval.json'` | With `--fail-on-regression`, a suite file that cannot be read is a configuration error and exits 2. Without the flag, the same command exits 1. |
+| `omega eval --spec agent/omega.agent.json --suite missing.eval.json --fail-on-regression` | 2 | `suite file not found: missing.eval.json` | With `--fail-on-regression`, a suite file that cannot be read is a configuration error and exits 2. Without the flag, the same command exits 1. |
 | `omega contract --spec agent/omega.agent.json --policy release` | 0 | `Omega agent contract: degraded` | The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:1825`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings. |
 | `omega contract --spec support-desk/omega.agent.json --policy release` | 1 | `ERROR policy.tool_preview_stub $.tools[0]` | The release policy fails the scaffold for two reasons, and either one alone exits 1. Its tools are stubs declared in `omega.capabilities.json`, marked `preview` (`packages/core/src/project-capabilities.ts:136`), and the release policy refuses a preview tool with one `policy.tool_preview_stub` error each (`packages/core/src/agent-contract.ts:516`). It also hands off to `human-reviewer`, which no agent implements (`policy.handoff_unresolved`). Stub tools do not fail `omega contract` without `--policy` or with `--policy development`: the same scaffold with its handoff removed exits 0 under both. |
 

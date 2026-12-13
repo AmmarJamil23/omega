@@ -12,7 +12,7 @@
  * joined, and verified. A worker that fails leaves a gap. The verifier names the gap, and the next
  * round forks workers only for the missing sections.
  *
- * Keyless by default: scripted models play the planner and the workers. With OMEGA_LIVE_VERTEX=1
+ * Keyless by default: scripted models play the planner and the workers. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1
  * (and OMEGA_VERTEX_CREDS), Part 2's section writers run on Gemini through Vertex AI for two
  * packages: usually two model calls, six at most. Part 1 always stays scripted: one tree run makes nine to twelve
  * model calls.
@@ -236,15 +236,25 @@ export function treeSummary(tree) {
   });
 }
 
-if (isMain(import.meta.url)) {
-  const tree = await runVendorTree({ workers: createWorkerModel({ ignoreDeadline: true }) });
+export async function runMain({ treeOptions = { workers: createWorkerModel({ ignoreDeadline: true }) }, releaseOptions } = {}) {
+  const tree = await runVendorTree(treeOptions);
   console.log(`tree: ${tree.metrics.totalNodes} nodes, depth ${tree.metrics.maxDepthReached}, succeeded=${tree.rootResult.succeeded}`);
   for (const line of treeSummary(tree)) console.log(`  ${line}`);
-  console.log(`  final: ${[...tree.rootResult.mergedArtifact.matchAll(/^RECOMMEND .*$/gm)].at(-1)[0]}`);
+  const finalRec = [...tree.rootResult.mergedArtifact.matchAll(/^RECOMMEND .*$/gm)].at(-1)?.[0] ?? "(none)";
+  console.log(`  final: ${finalRec}`);
 
   const live = isLive();
-  const { result, notes, trace } = await runReleaseNotes(live ? { packages: ["api", "web"] } : {});
+  const { result, notes, trace } = await runReleaseNotes(releaseOptions ?? (live ? { packages: ["api", "web"] } : {}));
   console.log(`elastic: accepted=${result.accepted} rounds=${result.rounds} peakMembers=${result.peakMembers} peakInFlight=${trace.peakInFlight}`);
   for (const round of trace.rounds) console.log(`  round ${round.round}: ${round.units.join(", ")}`);
   console.log(notes);
+  if (!tree.rootResult.succeeded || !result.accepted) {
+    console.error(`run failed: tree.succeeded=${tree.rootResult.succeeded} elastic.accepted=${result.accepted}`);
+    process.exitCode = 1;
+  }
+  return { tree, result };
+}
+
+if (isMain(import.meta.url)) {
+  await runMain();
 }

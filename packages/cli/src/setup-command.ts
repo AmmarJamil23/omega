@@ -185,6 +185,12 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       writeOut(io, "No key entered; nothing stored.\n");
       return 1;
     }
+    const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+    if (verification.status === "rejected") {
+      const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
+      (io.stderr ?? io.stdout).write(`✗ Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
+      return 1;
+    }
     const credential = { vendor, authMode: "apiKey" as const, secret: new RedactedSecret(key, `${vendor}-apiKey`), source: "manual" as const };
     // An anthropic key over a Claude subscription token an earlier version stored: said, and asked first.
     const overToken = await replaceUnusedClaudeTokenWithApiKey({ out: (text) => writeOut(io, text), err: (text) => writeOut(io, text), prompt }, store, credential, false);
@@ -203,7 +209,12 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
       projectId,
       env
     });
-    writeOut(io, `✓ Stored ${vendor} API key. Default model: ${DEFAULT_MODELS[vendor]} (override with --model).\n`);
+    const verifyTag = verification.status === "offline"
+      ? ` (could not verify — offline: ${verification.reason})`
+      : verification.status === "verified"
+        ? " [verified]"
+        : "";
+    writeOut(io, `✓ Stored ${vendor} API key. Default model: ${DEFAULT_MODELS[vendor]} (override with --model)${verifyTag}.\n`);
     if (receipt.status === "ready") {
       writeOut(io, `Start chatting: omega chat --backend ${vendor}\n`);
     } else {
@@ -991,3 +1002,5 @@ export { authCommand };
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";
+
+import { verifyVendorApiKey } from "./providers/live-key-check.js";

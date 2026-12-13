@@ -8,7 +8,7 @@
  * declares: here, until someone revokes it.
  *
  * Keyless by default: a scripted model plays the LLM and the recipe runs the whole loop in a temp
- * directory (run, approve with the real CLI, run again). With OMEGA_LIVE_VERTEX=1 the first run uses
+ * directory (run, approve with the real CLI, run again). With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 the first run uses
  * Gemini through Vertex AI (three model calls at most); the second run stays scripted to keep within the cap.
  *
  *     node examples/cookbook/13-durable-approval-inbox/index.mjs                     # the whole loop

@@ -48,6 +48,19 @@ export function headCommit(repoRoot = REPO_ROOT) {
   return /^[0-9a-f]{40,64}$/.test(sha) ? sha : "unknown";
 }
 
+/** Stable doc-version when running outside a git checkout (plugin cache, release ZIP, tarball). */
+export function expectedDocVersion(repoRoot = REPO_ROOT) {
+  const head = headCommit(repoRoot);
+  if (head !== "unknown") return head;
+  for (const rel of ["package.json", ".claude-plugin/plugin.json"]) {
+    const manifest = readJson(path.join(repoRoot, rel));
+    if (manifest && typeof manifest.version === "string" && manifest.version.trim() !== "") {
+      return `v${manifest.version.trim()}`;
+    }
+  }
+  return "dev";
+}
+
 function readJson(file) {
   try {
     return JSON.parse(readFileSync(file, "utf8"));
@@ -118,7 +131,7 @@ export function twinFrontmatter(file) {
  */
 export function inspectSite(dir, repoRoot = REPO_ROOT) {
   const exists = existsSync(path.join(dir, "search", "meta.js"));
-  const head = headCommit(repoRoot);
+  const head = expectedDocVersion(repoRoot);
   const stamp = exists ? readStamp(dir) : null;
   let problem = null;
   if (!exists) problem = `The docs site has not been built at ${dir}. Run \`${BUILD_COMMAND}\` from the Omega checkout (about 2 seconds), then call this tool again.`;
@@ -169,8 +182,8 @@ export async function buildSite({ dir, repoRoot = REPO_ROOT, baseUrl = "", repoR
   const target = path.resolve(dir);
   await assertTarget(target, repoRoot);
   mkdirSync(path.dirname(target), { recursive: true });
-  const head = headCommit(repoRoot);
-  const ref = repoRef ?? (head === "unknown" ? undefined : head);
+  const head = expectedDocVersion(repoRoot);
+  const ref = repoRef ?? head;
   const building = `${target}.building-${process.pid}-${randomUUID()}`;
   // `--repo-public` is passed on only to a builder that knows the flag, so an older builder still builds.
   const knowsRepoPublic = repoPublic && readFileSync(path.join(path.dirname(builderOf(repoRoot)), "cli.mjs"), "utf8").includes("--repo-public");

@@ -8,7 +8,7 @@
  * worker's job comes back when its lease times out. A zombie ack from the dead worker is refused. The
  * dead job is re-submitted once its cause is fixed. Reopening the log again rebuilds the same state.
  *
- * No model is called: the job handler is a plain function, which is where you would call runAgent.
+ * No model is called (OMEGA_LIVE_MODEL has no effect): the job handler is a plain function, which is where you would call runAgent.
  * Time is a simulated clock, so the run is instant and the same every time.
  *
  *     node examples/cookbook/43-fair-work-queue/index.mjs            # JSONL event log

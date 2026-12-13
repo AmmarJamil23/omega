@@ -106,7 +106,7 @@ test("only loopback or a configured private channel may receive a publish", () =
 test("only the public repository may use GitHub; other published URLs stay on owned zones", () => {
   const dist = loadDistribution();
   assert.deepEqual(OWNED_ZONES, ["futureagi.com"]);
-  assert.equal(docsUrl(dist), "https://docs.futureagi.com/");
+  assert.equal(docsUrl(dist), "https://docs.futureagi.com/docs/omega/");
   assert.equal(releaseServerBaseUrl(dist), "https://releases.futureagi.com");
   assert.equal(isOwnedHost("docs.futureagi.com"), true);
   assert.equal(isOwnedHost("futureagi.com."), true);

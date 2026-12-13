@@ -13,7 +13,7 @@
  * logs the refusal, the model retries inside, a verifier re-reads the file, and the harness promotes
  * that receipt. Then a fresh store recalls the lesson and a rebooted harness replays the log.
  *
- * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_VERTEX=1 it runs on Gemini
+ * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 it runs on Gemini
  * through Vertex AI, capped at three model calls.
  *
  *     node examples/cookbook/18-governed-coding-agent/index.mjs

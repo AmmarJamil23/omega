@@ -6,7 +6,7 @@
  * probes). A held-out retrieval eval then tells you which retrieval legs the new backend needs, and
  * an agent answers from the new backend.
  *
- * Keyless by default: a scripted model plays the policy desk agent. With OMEGA_LIVE_VERTEX=1 (and
+ * Keyless by default: a scripted model plays the policy desk agent. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 (and
  * OMEGA_VERTEX_CREDS) it runs on Gemini through Vertex AI, capped at three model calls. Everything
  * else runs without a model.
  *

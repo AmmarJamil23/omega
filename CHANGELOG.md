@@ -16,6 +16,12 @@ What changed in Omega, newest first. Entries are grouped by the date a change wa
 
 ## Highlights
 
+### v1.0.1 (2026-12-11)
+
+- **Multi-channel GA distribution.** `@future-agi/omega` and its 24 runtime/adapter libraries on npm, `omega-client` on PyPI, `future-agi/tap/omega` on Homebrew, multi-arch `ghcr.io/future-agi/omega-*` container images, and the SHA-256-verified GitHub Releases installer (`scripts/install-remote.sh --github`) are live. See [Omega 1.0.1 release notes](docs/public-docs/releases/1.0.1.md).
+- **Automatic user-data backup and migration.** `omega migrate` detects legacy `~/.omega` state, writes a verified backup before upgrading, and supports dry-run inspection and rollback.
+- **Hardened CLI, TUI, and Studio security.** Added approval-gate hardening for chat and web sessions, safer `/forget` preview/undo and export checks, GitHub release updater hardening, and stricter trajectory and deployment ignore rules.
+
 ### Week of 2026-09-21
 
 - **Options documented field by field.** Component, memory, orchestration, production and integration pages now give each options type they take a generated fields table, prose for every field and keyless tested examples. Each example's test checks what its option changes. For example, the test of the tool annotation `readOnly` checks that, with `toolConcurrency` above 1, two read-only calls run at once while a call that writes runs alone ([Tools](docs/public-docs/components/tools-options.md#parallel-calls-readonly-and-metadata)):
@@ -43,6 +49,26 @@ omega provider catalog --json
 ## Unreleased
 
 No unreleased changes yet.
+
+## v1.0.1 (2026-12-11)
+
+Maintenance and GA distribution release following `v1.0.0`. See [Omega 1.0.1 release notes](docs/public-docs/releases/1.0.1.md) for install commands and upgrade notes.
+
+### Added
+
+- **Automatic user-data migration (`omega migrate`).** Detects legacy `~/.omega` state, takes a verified backup before migrating, and provides `detect`, `apply`, `backups`, and `rollback` subcommands.
+- **Provider OAuth and multi-provider authentication polish.** Improved OAuth setup flows, token refresh handling, and provider status diagnostics across `omega login`, `omega setup`, and `omega auth`.
+- **Published GA packages across all documented channels.** Published `@future-agi/omega` CLI + 24 library packages on npm, `omega-client` on PyPI, `future-agi/tap/omega` on Homebrew, multi-arch GHCR images (`ghcr.io/future-agi/omega-*`), and SHA-256-verified GitHub Release CLI/VS Code archives.
+
+### Security
+
+- **Hardened approval gates and file boundaries.** Tightened web/chat approval checks, deploy ignore rules, MCP CLI option validation, Studio `baseDir` validation, and bridge error redaction.
+- **Safer GitHub release updater and OAuth quarantine.** Enforced stricter integrity checks on release downloads and isolated legacy OAuth tokens cleanly.
+
+### Fixed
+
+- **CLI, TUI, and memory reliability.** Fixed `/forget` preview/undo and derived consolidated memory erasure, `/export` directory edge cases, TUI key-handler DOM guards, supersession scoping, and local Docker cutover behavior.
+- **Documentation and cookbook alignment.** Aligned cookbook outputs, generated CLI/package reference docs, and snippet citations with `v1.0.1`.
 
 ## v1.0.0 (2026-12-09)
 

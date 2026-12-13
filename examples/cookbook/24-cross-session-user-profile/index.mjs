@@ -7,7 +7,7 @@
  * by your app (saveProfileFact) or by the agent through a tool (rememberPreference).
  *
  * Keyless by default: a scripted model books from whatever preferences the runtime recalled into its
- * system prompt. With OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the two bookings run on Gemini
+ * system prompt. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the two bookings run on Gemini
  * through Vertex AI: usually two model calls, six at most.
  *
  *     node examples/cookbook/24-cross-session-user-profile/index.mjs

@@ -179,3 +179,30 @@ test("node examples/cookbook/48-delegate-to-society-tool/index.mjs prints the de
   assert.match(run.stdout, /^ {2}two valid lanes: admitted \(accepted\); ran pricing, limits; executionSucceeded=true$/m);
   assert.match(run.stdout, /^ {2}a second delegation: rejected \(delegation-limit\)/m);
 });
+
+test("LANES includes the product catalog prices and seat limits for live specialists and runMain sets exitCode 1 on failure", async () => {
+  const { LANES, runMain } = await import("./index.mjs");
+  const prices = LANES.find((lane) => lane.id === "prices");
+  const limits = LANES.find((lane) => lane.id === "limits");
+  assert.match(prices.objective, /Starter \$10\/month/);
+  assert.match(limits.objective, /unlimited seats/);
+  const originalExitCode = process.exitCode;
+  const origLog = console.log;
+  const origErr = console.error;
+  console.log = () => {};
+  console.error = () => {};
+  try {
+    process.exitCode = undefined;
+    const { createSocietyTool } = await import("./index.mjs");
+    const lead = await runMain({
+      tool: createSocietyTool({ worker: scriptedModel({ id: "scripted-spec-fail", turns: [new Error("specialist failed"), new Error("specialist failed")] }) })
+    });
+    const delegation = lead.toolResults.find((r) => r.name === "delegate_to_society");
+    assert.equal(delegation.content.executionSucceeded, false);
+    assert.equal(process.exitCode, 1);
+  } finally {
+    console.log = origLog;
+    console.error = origErr;
+    process.exitCode = originalExitCode;
+  }
+});

@@ -50,7 +50,7 @@ redrive: deduped=false, new item=true
 replay: 31 of 31 events, same state=true
 ```
 
-The SQLite run prints the same lines apart from the first.
+The SQLite run prints the same lines apart from the first. On Node 22, `--sqlite` also prints `ExperimentalWarning: SQLite is an experimental feature` on stderr when loading `node:sqlite`; it is harmless and `NODE_NO_WARNINGS=1` hides it.
 <!-- tab: Your provider -->
 This recipe has no live mode: it makes no model call, so `OMEGA_LIVE_MODEL` changes nothing. The job handler is a plain function, and that function is where a real desk calls `runAgent`, as in [01 · Your first agent](../01-first-agent/README.md).
 <!-- /tabs -->

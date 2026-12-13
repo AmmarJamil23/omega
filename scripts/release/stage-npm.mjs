@@ -91,6 +91,25 @@ function workspaceDirOf(repoRoot, workspaceName) {
  * own fields are never copied: they name the internal repository, which a reader cannot open.
  * `repository` and `bugs` are omitted until the config names a public repository and tracker.
  */
+/** Ensure every conditional export entry with an `import` target also exposes a `default` fallback (for tsx / CJS consumers on Node 22.18+). */
+export function ensureDefaultExportConditions(exportsMap) {
+  if (!exportsMap || typeof exportsMap !== "object" || Array.isArray(exportsMap)) return exportsMap;
+  const out = {};
+  for (const [key, value] of Object.entries(exportsMap)) {
+    if (value && typeof value === "object" && !Array.isArray(value)) {
+      const normalized = ensureDefaultExportConditions(value);
+      if (typeof normalized.import === "string" && normalized.default === undefined) {
+        out[key] = { ...normalized, default: normalized.import };
+      } else {
+        out[key] = normalized;
+      }
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
 export function linkFields(dist, workspaceDir, repoRoot) {
   const directory = path.relative(repoRoot, workspaceDir).split(path.sep).join("/");
   const links = dist.links;
@@ -242,7 +261,7 @@ export async function stageLibrary(dist, { repoRoot, workspaceName, version, out
     type: manifest.type,
     ...(manifest.main ? { main: manifest.main } : {}),
     ...(manifest.types ? { types: manifest.types } : {}),
-    ...(manifest.exports ? { exports: manifest.exports } : {}),
+    ...(manifest.exports ? { exports: ensureDefaultExportConditions(manifest.exports) } : {}),
     ...(manifest.bin ? { bin: manifest.bin } : {}),
     ...(manifest.sideEffects !== undefined ? { sideEffects: manifest.sideEffects } : {}),
     files: [...new Set([...whitelist, "README.md", "LICENSE"])],

@@ -64,12 +64,12 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/19
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/19-least-privilege-audit-trail/index.mjs
 ```
 
-The live run gives the model one tool turn (`maxTurns: 1`) and stops at three model calls. Whatever the model calls on its tool turn, the grant decides and the ledger records it. A live model that calls no tool leaves an empty ledger, and the recipe stops after `verifyChain`.
+The live run gives the model up to three tool turns (`maxTurns: 3`) and stops at six model calls so it can read the ticket and still attempt `post_webhook` (a one-turn run often stops after reading and never reaches the grant). Whatever the model calls, the grant decides and the ledger records it. If a live model never attempts `post_webhook`, the recipe prints a warning and exits non-zero.
 <!-- /tabs -->
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6098-6157`). The key and the early stop: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:205-219`.
+Six calls cover up to three tool turns, the final-answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6098-6157`). The key, `--store` / `--key-env` flags, and live guard: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:204-261`.
 
 </details>
 
@@ -81,8 +81,8 @@ Three calls cover a tool turn, the answer turn with tools off, and the one extra
 ```js
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   FileOmegaAuditLogStore,
@@ -251,12 +251,14 @@ export function listDenialsWithCli(ledgerFile) {
 }
 ```
 
-To read a ledger yourself, point `omega audit logs` at the file:
+By default the recipe writes its ledger to a temporary directory that is cleaned up on exit. Pass `--store <file>` to keep the ledger (and its `.anchor` sidecar), and `--key-env <VAR>` (a base64-encoded 32-byte key) so `omega audit logs verify` can check the HMAC chain afterwards:
 
 <!-- verified-by: examples/cookbook/19-least-privilege-audit-trail/index.test.mjs -->
 ```bash
-node packages/cli/dist/index.js audit logs list --store path/to/audit-log.json --decision deny --json
-node packages/cli/dist/index.js audit logs list --store path/to/audit-log.json
+export OMEGA_AUDIT_KEY=$(node -e 'console.log(require("node:crypto").randomBytes(32).toString("base64"))')
+node examples/cookbook/19-least-privilege-audit-trail/index.mjs --store /tmp/cookbook-19-audit.json --key-env OMEGA_AUDIT_KEY
+node packages/cli/dist/index.js audit logs list --store /tmp/cookbook-19-audit.json --decision deny --json
+node packages/cli/dist/index.js audit logs verify --store /tmp/cookbook-19-audit.json --key-env OMEGA_AUDIT_KEY
 ```
 
 Without `--json`, `list` prints one line per entry, newest first. `get <entryId>` prints one entry. Both only read. `list` warns on stderr when the chain does not verify, and `omega audit logs verify --store <file> --key-env <VAR>` checks a keyed chain and exits 1 when it is broken.

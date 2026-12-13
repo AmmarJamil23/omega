@@ -103,7 +103,7 @@ test("model relations are admitted, demoted or left unverified by the ontology, 
 
   assert.deepEqual(edge("Nightly ETL job", "requires", "Billing Ledger database"), {
     subject: "Nightly ETL job", predicate: "requires", object: "Billing Ledger database",
-    stage: "model", confidence: 0.5, status: "verified", document: "inc-2291"
+    stage: "model", confidence: 0.5, status: "type-checked", document: "inc-2291"
   });
   const domain = edge("Billing Ledger database", "co_occurs_with", "Dana Reyes");
   assert.equal(domain.status, "demoted");
@@ -190,7 +190,7 @@ test("node examples/cookbook/28-knowledge-graph-extraction/index.mjs prints the 
   assert.equal(run.status, 0, run.stderr);
   assert.match(run.stdout, /^ingested inc-2291: 9 entities, 3 typed relations, 2 demoted$/m);
   assert.match(run.stdout, /^ {2}inc-2291: model proposed 2 entities, refused 1 not in the text; modelAcceptedEntities 2 \(entities admitted plus types filled\)$/m);
-  assert.match(run.stdout, /^ {2}Nightly ETL job -requires-> Billing Ledger database {2}\[model, verified\]$/m);
+  assert.match(run.stdout, /^ {2}Nightly ETL job -requires-> Billing Ledger database {2}\[model, type-checked\]$/m);
   assert.match(run.stdout, /^ {2}Billing Ledger database -co_occurs_with-> Dana Reyes {2}\[model, demoted \(was "owns"\)\]$/m);
   assert.match(run.stdout, /^ {2}oncall-week-39: 1 hop\(s\) via "billing ledger"$/m);
 });

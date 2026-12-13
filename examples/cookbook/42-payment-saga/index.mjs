@@ -9,7 +9,7 @@
  * charging again. A second order whose shipment is rejected gets refunded and released.
  *
  * Keyless by default: no model is needed for the saga itself, and a scripted model plays the
- * reviewer. With OMEGA_LIVE_VERTEX=1 the reviewer runs on Gemini through Vertex AI (one call).
+ * reviewer. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 the reviewer runs on Gemini through Vertex AI (one call).
  *
  *     node examples/cookbook/42-payment-saga/index.mjs
  */

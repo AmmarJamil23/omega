@@ -48,6 +48,8 @@ fact: SQLite allows one write transaction at a time per database file.
 fact: In WAL mode, SQLite readers keep reading while a writer commits.
 fact: Redis holds its dataset in memory and persists it with snapshots or an append-only file.
 ```
+
+Your terminal also prints a one-time stderr warning, `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal`, because this fan-out runs without a durable tool journal. The `facts` tool step here is read-only and safe to re-run; pass a `journal` when a tool step has non-idempotent side effects ([Pause inside a tool step](../../../docs/public-docs/orchestration/workflows-execution.md#pause-inside-a-tool-step)).
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.

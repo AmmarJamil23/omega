@@ -13,7 +13,7 @@
  *
  * Keyless by default. The CLI talks to a local OpenAI-compatible endpoint whose "model" follows two
  * rules only if its system prompt states them, and a scripted model plays the judge. With
- * OMEGA_LIVE_VERTEX=1 the judge is Gemini on Vertex AI: two calls, one per graded answer.
+ * OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 the judge is Gemini on Vertex AI: two calls, one per graded answer.
  *
  *     node examples/cookbook/61-simulation-and-optimization/index.mjs
  */

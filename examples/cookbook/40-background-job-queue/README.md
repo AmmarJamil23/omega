@@ -45,7 +45,7 @@ drill: worker-c with --recover-stale-after-ms 500: succeeded, "Approve the refun
 in-process worker: succeeded; tools called: lookup_order; answer: Order 88 was charged 2 times for $42: refund one charge. Urgency: high.
 ```
 
-Every `omega` step is a real CLI process in a temporary project directory with its own `HOME`, deleted when the recipe exits. The CLI workers use the built-in `echo` model or a local fake OpenAI-compatible server. Which pool worker takes which ticket changes from run to run; the totals do not.
+Every `omega` step is a real CLI process in a temporary project directory with its own `HOME`, deleted when the recipe exits. The CLI workers use the built-in `echo` model or a local fake OpenAI-compatible server. Which pool worker takes which ticket changes from run to run; the totals do not. Because the run store uses Node's built-in `node:sqlite`, Node 22 prints `ExperimentalWarning: SQLite is an experimental feature` on stderr; it is harmless and `NODE_NO_WARNINGS=1` hides it.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.

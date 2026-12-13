@@ -9,7 +9,7 @@
  *      every imported tool asks the approver first, even the read-only one;
  *   4. registers the same server with the CLI (`omega mcp add`, `get`, `test`) under a temp HOME.
  *
- * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_VERTEX=1 it runs on Gemini
+ * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 it runs on Gemini
  * through Vertex AI, capped at three model calls.
  *
  *     node examples/cookbook/16-mcp-notes-agent/index.mjs

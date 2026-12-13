@@ -46,6 +46,8 @@ output: Hi Ada, order 7001 is confirmed. We charged $249 (ch_7001) and your cour
 ```
 
 The warehouse, the bank and the courier are lines appended to `effects.jsonl` in a temporary directory, so every call can be counted. The directory is deleted when the recipe exits.
+
+Your terminal also prints a one-time stderr warning, `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal`. That is expected here: completed steps (`charge_card`) are skipped from the checkpoint, and `book_courier` passes an idempotency key so re-running the interrupted step is safe. When a tool step has side effects that are not idempotent, attach a durable tool journal ([Pause inside a tool step](../../../docs/public-docs/orchestration/workflows-execution.md#pause-inside-a-tool-step)).
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.
@@ -64,7 +66,7 @@ The confirmation writer makes one model call, after the resume: the killed run n
 
 <details><summary>Source</summary>
 
-The live model is capped at one call at `examples/cookbook/39-crash-safe-workflow/index.mjs:92`. The temporary directory is removed on exit at `examples/cookbook/_shared/fixtures.mjs:34-44`.
+The live model is capped at one call at `examples/cookbook/39-crash-safe-workflow/index.mjs:92`. The temporary directory is removed on exit at `examples/cookbook/_shared/fixtures.mjs:65-75`.
 
 </details>
 

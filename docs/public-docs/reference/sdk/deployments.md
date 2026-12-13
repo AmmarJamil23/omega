@@ -149,11 +149,11 @@ The constructor timeout applies separately to the create upload and each status 
 
 All implementation citations below refer to the current release source tree. They establish source behavior, not execution of these examples.
 
-[^exports]: Source: `packages/sdk/src/index.ts:351-352`; `packages/sdk/src/deployments.ts:2-11`; `packages/sdk/package.json:2-4`; `packages/sdk/package.json:16-20`; `packages/agent-server/package.json:2-17`.
+[^exports]: Source: `packages/sdk/src/index.ts:351-352`; `packages/sdk/src/deployments.ts:2-11`; `packages/sdk/package.json:2-4`; `packages/sdk/package.json:16-21`; `packages/agent-server/package.json:2-21`.
 
 [^runtime]: Source: `packages/sdk/src/index.ts:97-100`; `packages/sdk/src/index.ts:351-352`; `docs/public-docs/deploy/connect-to-a-deployment.md:22-38`; `docs/public-docs/deploy/connect-to-a-deployment.md:111-133`.
 
-[^connection]: Source: `packages/agent-server/src/deploy/client.ts:56-67`; `packages/agent-server/src/deploy/client.ts:709-723`; `packages/agent-server/src/deploy/client.ts:901-903`; `packages/agent-server/src/deploy/client.ts:2233-2241`; `packages/agent-server/src/deploy/protocol.ts:273-291`; `packages/agent-server/src/deploy/control-plane.ts:18`; `packages/sdk/package.json:59-61`; `docs/public-docs/deploy/deployments-api.md:8-12`.
+[^connection]: Source: `packages/agent-server/src/deploy/client.ts:56-67`; `packages/agent-server/src/deploy/client.ts:709-723`; `packages/agent-server/src/deploy/client.ts:901-903`; `packages/agent-server/src/deploy/client.ts:2233-2241`; `packages/agent-server/src/deploy/protocol.ts:273-291`; `packages/agent-server/src/deploy/control-plane.ts:18`; `packages/sdk/package.json:62-64`; `docs/public-docs/deploy/deployments-api.md:8-12`.
 
 [^transport]: Source: `packages/agent-server/src/deploy/client.ts:699-706`; `packages/agent-server/src/deploy/client.ts:1148-1188`; `packages/agent-server/src/deploy/client.ts:1215-1221`; `packages/agent-server/src/deploy/client.ts:2037-2051`.
 

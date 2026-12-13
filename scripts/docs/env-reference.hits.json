@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 124,
-    "readSites": 586,
+    "readSites": 587,
     "namedSites": 759
   },
   "describedButNotFound": [
@@ -4709,7 +4709,7 @@
         "packages/agent-harness/src/agent/provider.ts:291",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
         "packages/cli/src/chat/gateway-billed-cost.ts:509",
-        "packages/cli/src/cli-main.ts:11626",
+        "packages/cli/src/cli-main.ts:11632",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:184",
         "packages/core/src/model-transient-retry.ts:239",
@@ -4942,6 +4942,7 @@
         "packages/cli/src/init-command.ts:1442",
         "packages/cli/src/memory-embedder-selection.ts:143",
         "packages/cli/src/model-resolver.ts:261",
+        "packages/cli/src/providers/live-key-check.ts:189",
         "packages/cli/src/update/auto-update.ts:58"
       ],
       "named": [],
@@ -5567,7 +5568,7 @@
         "packages/cli/src/chat/orchestration-script-studio-recorder.ts:139"
       ],
       "named": [
-        "packages/cli/src/doctor/doctor-command.ts:307",
+        "packages/cli/src/doctor/doctor-command.ts:313",
         "packages/cli/src/prompt-remote.ts:350",
         "packages/cli/src/runs-compare.ts:240",
         "packages/cli/src/runs-cost.ts:282",

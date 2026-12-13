@@ -33,17 +33,16 @@ Claims live on the [memory event log](../../reference/glossary.md#memory-event-l
 ```js
 import { writeFileSync } from "node:fs";
 import { join } from "node:path";
-import { runAgent, tool } from "@omega/core";
-import { defineHarness } from "../../../packages/sdk/dist/index.js";
+import { defineHarness, runAgent, tool } from "@omega/core";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
 import { liveOrScripted, toolOutputs } from "@omega/core/testing";
+
 ```
 
 </details>
 
 <!-- include: examples/cookbook/31-verified-claims/index.mjs#L21-L33 -->
 ```js
-// The service the claims are about. In production the config file already exists; here the recipe
 // writes it to a temp dir. The runbook is out of date about the region.
 export const SERVICE_CONFIG = { retries: 3, region: "eu-west-1", timeoutMs: 30000 };
 export const RUNBOOK =
@@ -56,6 +55,7 @@ export const SCOPE = { id: "workspace:acme", scope: "workspace", workspaceId: "a
 export async function startHarness(rootDir) {
   return defineHarness({ name: "config-auditor", rootDir }).start();
 }
+
 ```
 
 ### Let the agent record claims
@@ -64,7 +64,6 @@ The agent's only tool appends a `claim` event. Every content event starts `unver
 
 <!-- include: examples/cookbook/31-verified-claims/index.mjs#L35-L56 -->
 ```js
-// 2. The agent's only tool writes a `claim` event. A claim is unverified until promoted, and a memory
 //    view hides unverified claims, so nothing the agent writes here is trusted yet.
 export function createNoteClaimTool(harness) {
   return tool({
@@ -86,6 +85,7 @@ export function createNoteClaimTool(harness) {
     }
   });
 }
+
 ```
 
 ### Write the check
@@ -94,7 +94,6 @@ A check is a command. This one runs as its own process and reads the config file
 
 <!-- include: examples/cookbook/31-verified-claims/index.mjs#L96-L106 -->
 ```js
-// 4. The check. It runs as its own process and reads the file as it is NOW, so a claim is judged by
 //    the config, not by the agent or by this process. Exit 0 means the claim is true.
 const CHECK_PROGRAM = [
   "const [file, setting, value] = process.argv.slice(1);",
@@ -105,6 +104,7 @@ const CHECK_PROGRAM = [
 export function checkCommand(configFile, { setting, value }) {
   return [process.execPath, "-e", CHECK_PROGRAM, configFile, setting, value];
 }
+
 ```
 
 ### Verify, decide, promote
@@ -113,7 +113,6 @@ For each unverified claim, `os.reality.verify` runs the check under a contract a
 
 <!-- include: examples/cookbook/31-verified-claims/index.mjs#L108-L151 -->
 ```js
-// 5. Verify every unverified claim: the reality harness runs the check under a ground-truth contract
 //    and returns a receipt; the promotion kernel decides over the receipt (and records the decision in
 //    the ledger); only a `promote` decision can be appended as a `promote` event.
 export async function verifyClaims(harness, configFile) {
@@ -157,6 +156,7 @@ export async function verifyClaims(harness, configFile) {
   }
   return outcomes;
 }
+
 ```
 
 ### Show the next session promoted claims
@@ -165,11 +165,11 @@ A memory view over the scope is what a later session reads. It hides unpromoted 
 
 <!-- include: examples/cookbook/31-verified-claims/index.mjs#L153-L157 -->
 ```js
-// 6. What the next session is told: a memory view over the scope. Views hide unverified claims by
 //    default (includeUnverified: false), so only promoted facts appear.
 export function verifiedFacts(harness) {
   return harness.defineMemoryView({ id: "billing-facts", scope: SCOPE }).entries();
 }
+
 ```
 
 ### Re-check when the source changes
@@ -178,7 +178,6 @@ Run the checks again when the config changes. A claim whose structured value fai
 
 <!-- include: examples/cookbook/31-verified-claims/index.mjs#L159-L180 -->
 ```js
-// 7. Re-check durable facts when the config changes. A fact whose check now fails has its promotion
 //    rolled back in the ledger, and the memory log derives `unverified` again at once.
 export async function revalidate(harness, configFile) {
   const { os } = harness;
@@ -200,6 +199,7 @@ export async function revalidate(harness, configFile) {
   }
   return rolledBack;
 }
+
 ```
 <!-- /steps -->
 

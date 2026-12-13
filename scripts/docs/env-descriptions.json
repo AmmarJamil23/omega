@@ -825,7 +825,7 @@
     },
     "OMEGA_RUNS_TOKEN_FILE": {
       "group": "Chat and the terminal CLI",
-      "description": "Path to the Studio bearer token file for the same server-backed actions as `OMEGA_RUNS_SERVER` (`omega runs` actions, `omega prompt` and `omega trace ship`), not only list and get. With neither connection flag, set this and `OMEGA_RUNS_SERVER` together. A lone or empty value blocks profile fallback; leave both unset to use the active profile, except for actions that start, cancel or change runs, which do not use a profile (`packages/cli/src/runs-remote.ts:574-590`, `packages/cli/src/doctor/doctor-command.ts:303`). With orchestration scripts on, `omega chat` also reads it with `OMEGA_RUNS_SERVER` to record its orchestration script runs; the file must hold the token `omega serve` was started with, and chat reads it once per session."
+      "description": "Path to the Studio bearer token file for the same server-backed actions as `OMEGA_RUNS_SERVER` (`omega runs` actions, `omega prompt` and `omega trace ship`), not only list and get. With neither connection flag, set this and `OMEGA_RUNS_SERVER` together. A lone or empty value blocks profile fallback; leave both unset to use the active profile, except for actions that start, cancel or change runs, which do not use a profile (`packages/cli/src/runs-remote.ts:574-590`, `packages/cli/src/doctor/doctor-command.ts:309`). With orchestration scripts on, `omega chat` also reads it with `OMEGA_RUNS_SERVER` to record its orchestration script runs; the file must hold the token `omega serve` was started with, and chat reads it once per session."
     },
     "OMEGA_STORE_SERVER": {
       "group": "Chat and the terminal CLI",

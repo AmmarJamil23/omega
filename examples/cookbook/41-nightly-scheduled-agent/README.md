@@ -209,17 +209,32 @@ export function tick(dir, { now } = {}) {
 }
 ```
 
-For a real job, copy `omega.agent.json` and `nightly.schedule.json` into a project directory and run one tick. It queues tonight's run if it is due, drains the queue, and exits with the worker's exit code:
+For a real job, create a user-writable directory such as `~/digest`, copy `omega.agent.json` and `nightly.schedule.json` into it, and **remove `lastRunAt`** (or set it to last night's timestamp) before the first tick. The shipped fixture carries `lastRunAt: "2026-09-22T02:00:00Z"` for the deterministic demo, and because each tick catches up **one missed night at a time**, leaving an old `lastRunAt` in place replays every past night one tick at a time.
 
 <!-- verified-by: examples/cookbook/41-nightly-scheduled-agent/index.test.mjs -->
 ```bash
-node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick /srv/digest
+mkdir -p ~/digest
+cp examples/cookbook/41-nightly-scheduled-agent/omega.agent.json ~/digest/
+node -e '
+  const fs = require("node:fs");
+  const s = JSON.parse(fs.readFileSync("examples/cookbook/41-nightly-scheduled-agent/nightly.schedule.json", "utf8"));
+  delete s.lastRunAt;
+  fs.writeFileSync(process.env.HOME + "/digest/nightly.schedule.json", JSON.stringify(s, null, 2) + "\n");
+'
 ```
 
-The test runs the tick with `--now 2026-09-23T02:00:07Z` in a temporary project; without `--now`, the tick reads the real clock. Tick every 15 minutes, so a missed 02:00 firing is picked up by the next one. Not run by CI:
+Then run one tick; it queues tonight's run if it is due, drains the queue, and exits with the worker's exit code:
 
+<!-- verified-by: examples/cookbook/41-nightly-scheduled-agent/index.test.mjs -->
+```bash
+node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick ~/digest
+```
+
+The test runs the tick with `--now 2026-09-23T02:00:07Z` in a temporary project; without `--now`, the tick reads the real clock. Tick every 15 minutes, so a missed 02:00 firing is picked up by the next one (if a machine is down for multiple nights, each tick catches up one missed night, oldest first). Not run by CI:
+
+<!-- verified-by: examples/cookbook/41-nightly-scheduled-agent/index.test.mjs -->
 ```text
-*/15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick /srv/digest >> /var/log/digest.log 2>&1
+*/15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick "$HOME/digest" >> "$HOME/digest/digest.log" 2>&1
 ```
 
 ## What the test proves

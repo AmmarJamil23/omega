@@ -117,3 +117,38 @@ test("run-all --live runs on the model OMEGA_LIVE_MODEL names, else needs Vertex
   assert.equal(named.status, 2);
   assert.match(named.stderr, /--live must log every call/);
 });
+
+import { readdirSync as _readdirSync, readFileSync as _readFileSync } from "node:fs";
+import { join as _join } from "node:path";
+import { fileURLToPath as _fileURLToPath } from "node:url";
+
+test("cookbook README timeout matches run-all.mjs TIMEOUT_MS", () => {
+  const cookbookDir = _fileURLToPath(new URL("..", import.meta.url));
+  const runner = _readFileSync(_join(cookbookDir, "run-all.mjs"), "utf8");
+  const readme = _readFileSync(_join(cookbookDir, "README.md"), "utf8");
+  const timeoutMatch = /const TIMEOUT_MS\s*=\s*([0-9_]+);/.exec(runner);
+  assert.ok(timeoutMatch, "run-all.mjs defines TIMEOUT_MS");
+  const seconds = Number(timeoutMatch[1].replaceAll("_", "")) / 1000;
+  assert.ok(readme.includes(`${seconds}-second limit per file`), `examples/cookbook/README.md must document ${seconds}-second limit per file`);
+});
+
+test("every cookbook header that mentions OMEGA_LIVE_VERTEX also mentions OMEGA_LIVE_MODEL", () => {
+  const cookbookDir = _fileURLToPath(new URL("..", import.meta.url));
+  const bad = [];
+  for (const entry of _readdirSync(cookbookDir, { withFileTypes: true })) {
+    if (!entry.isDirectory() || !/^\d\d-/.test(entry.name)) continue;
+    const file = _join(cookbookDir, entry.name, "index.mjs");
+    const head = _readFileSync(file, "utf8").split(/\r?\n/).slice(0, 30).join("\n");
+    if (head.includes("OMEGA_LIVE_VERTEX") && !head.includes("OMEGA_LIVE_MODEL")) {
+      bad.push(entry.name);
+    }
+  }
+  assert.deepEqual(bad, []);
+});
+
+test("recipe 31 imports defineHarness by package name from @omega/core, not a relative monorepo path", () => {
+  const cookbookDir = _fileURLToPath(new URL("..", import.meta.url));
+  const src = _readFileSync(_join(cookbookDir, "31-verified-claims", "index.mjs"), "utf8");
+  assert.doesNotMatch(src, /\.\.\/\.\.\/\.\.\/packages\/sdk/);
+  assert.match(src, /import\s*\{[^}]*defineHarness[^}]*\}\s*from\s*"@omega\/core"/);
+});

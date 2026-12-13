@@ -6104,8 +6104,8 @@ async function evalSpec(args: string[]): Promise<number> {
     throw new Error("Usage: omega eval --spec omega.agent.json --suite omega.eval.json");
   }
 
-  const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
-  const suite = parseEvalSuite(JSON.parse(await readFile(suitePath, "utf8")));
+  const agent = parseAgentSpec(JSON.parse(await readEvalInputFile(specPath, "spec")));
+  const suite = parseEvalSuite(JSON.parse(await readEvalInputFile(suitePath, "suite")));
   const provider = createProvider(args); const keyToMask = evalKeyToMask(args); // the key it sends, for masking only (fi-sec r9 P3 a)
   let modelCallFix: EvalModelCallFixContext | undefined; // for the Fix line after a 401 or 403 (UX walk E5/E6)
   if (valueAfter(args, "--provider") === "chat-completions") { // said before the first case: without a key every case ends in the same refusal
@@ -8513,7 +8513,7 @@ function printEvalResult(input: {
     input.regression?.skipped ? `Regression suite skipped: ${input.regression.reason}` : undefined,
     ...recordedEvalRunLines(input.recorded),
     "",
-    ...evalCaseLines(input.result),
+    ...evalCaseLines(input.result, input.keyToMask),
     ...evalErrorSummaryLines(input.result, input.keyToMask),
     ...(fix !== undefined ? [`Fix: ${fix}`] : [])
   ].filter((line): line is string => line !== undefined);
@@ -9710,7 +9710,7 @@ Commands:
   omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: ${vendorListText()}; ${localServerNote()})
   omega auth status                               show configured model credentials without printing secrets
   omega chat [--backend <vendor>] [--model <id>]  start the terminal chat experience
-  omega doctor [--fix] [--json]                   diagnose your setup, and repair what is safely fixable\n  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix\n  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
+  omega doctor [--fix] [--online] [--json]        diagnose your setup, verify keys online, and repair what is safely fixable\n  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix\n  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
   omega update [--check] [--yes]                  update this CLI in place (also: omega upgrade)
   omega update rollback                           put back the version the last update replaced
 
@@ -11515,9 +11515,15 @@ function withEvalKeyMasked(text: string, keyToMask: string | undefined): string 
 import { maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";
 
 /** Walk 2 E5/E6: the case lines of `omega eval`'s text output: one line when every case errored the same way, else r9's line per case. */
-function evalCaseLines(result: EvalSuiteResult): string[] {
+function evalCaseLines(result: EvalSuiteResult, keyToMask?: string): string[] {
   const collapsed = evalAllErroredCasesLine(result);
-  return collapsed !== undefined ? [collapsed] : result.caseResults.map(evalCaseLine);
+  if (collapsed !== undefined) return [collapsed];
+  return result.caseResults.flatMap((caseResult) => {
+    const lines = [evalCaseLine(caseResult)];
+    const outputLine = evalFailedCaseOutputLine(caseResult, keyToMask);
+    if (outputLine !== undefined) lines.push(outputLine);
+    return lines;
+  });
 }
 
 /**
@@ -11689,4 +11695,25 @@ export async function embeddedMain(args?: string[]): Promise<void> {
     process.stderr.write(`${maskBinError(error, rawMessage)}\n`);
     process.exitCode = embeddedFailureExitCode(error);
   }
+}
+
+async function readEvalInputFile(filePath: string, kind: "spec" | "suite"): Promise<string> {
+  try {
+    return await readFile(filePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+      throw new Error(`${kind} file not found: ${filePath}`);
+    }
+    throw error;
+  }
+}
+
+function evalFailedCaseOutputLine(caseResult: EvalCaseOutcome, keyToMask?: string): string | undefined {
+  if (caseResult.passed || evalCaseErrored(caseResult)) return undefined;
+  const raw = typeof caseResult.output?.content === "string" ? caseResult.output.content : "";
+  const normalized = raw.replace(/\s+/g, " ").trim();
+  if (normalized.length === 0) return undefined;
+  const masked = redactWithKnownValues(withEvalKeyMasked(normalized, keyToMask));
+  const truncated = cutForDisplay(masked, 240);
+  return `  output: ${truncated}`;
 }

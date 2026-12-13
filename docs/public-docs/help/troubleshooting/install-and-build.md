@@ -25,7 +25,7 @@ nvm install 22
 
 <details><summary>Source</summary>
 
-`install.sh:36`, `packages/cli/bin/check-node.mjs:3-7`, `packages/cli/src/doctor/checks.ts:21-22`, `packages/cli/src/doctor/checks.ts:75-91`. The README asks for 22.18 or later: `README.md:194`.
+`install.sh:36`, `packages/cli/bin/check-node.mjs:3-7`, `packages/cli/src/doctor/checks.ts:21-22`, `packages/cli/src/doctor/checks.ts:75-91`. The README asks for 22.18 or later: `README.md:213`.
 
 </details>
 
@@ -69,7 +69,7 @@ A current checkout should not print `WARN Failed to create bin at … ENOENT` on
 
 <details><summary>Source</summary>
 
-`packages/cli/package.json:26-28`, `packages/cli/bin/omega.mjs:1-17`.
+`packages/cli/package.json:32-34`, `packages/cli/bin/omega.mjs:1-17`.
 
 </details>
 

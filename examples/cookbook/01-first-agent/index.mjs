@@ -2,7 +2,7 @@
  * Cookbook 01: your first agent. One tool, one model, one runAgent call.
  *
  * Keyless by default: a scripted model plays the LLM. It asks for the tool, then answers from the
- * tool's result, so this runs with no API key and no network. With OMEGA_LIVE_VERTEX=1 (and
+ * tool's result, so this runs with no API key and no network. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 (and
  * OMEGA_VERTEX_CREDS) the same agent runs on Gemini through Vertex AI, capped at two model calls.
  *
  *     node examples/cookbook/01-first-agent/index.mjs

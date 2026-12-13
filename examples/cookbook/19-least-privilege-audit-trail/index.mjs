@@ -10,15 +10,15 @@
  * chain, lists the denials with `omega audit logs`, and tampers with copies of the ledger to show
  * what verification catches and what it does not.
  *
- * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_VERTEX=1 it runs on Gemini
- * through Vertex AI, capped at three model calls.
+ * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> or
+ * OMEGA_LIVE_VERTEX=1 it runs on your provider, capped at six model calls.
  *
  *     node examples/cookbook/19-least-privilege-audit-trail/index.mjs
  */
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
-import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   FileOmegaAuditLogStore,
@@ -95,7 +95,7 @@ export const SCRIPTED_TURNS = [
 ];
 
 export function createModel() {
-  return liveOrScripted({ scripted: { id: "scripted-support", turns: SCRIPTED_TURNS }, maxCalls: 3 });
+  return liveOrScripted({ scripted: { id: "scripted-support", turns: SCRIPTED_TURNS }, maxCalls: 6 });
 }
 
 // 4. The syscall table and the ledger. Every declared requirement of every call is authorized
@@ -201,9 +201,36 @@ export async function tamperChecks(ledgerFile, key) {
   };
 }
 
+export function parseCliArgs(argv = process.argv.slice(2)) {
+  let storePath;
+  let keyEnv;
+  for (let i = 0; i < argv.length; i += 1) {
+    if (argv[i] === "--store" && argv[i + 1]) {
+      storePath = resolve(argv[++i]);
+    } else if (argv[i] === "--key-env" && argv[i + 1]) {
+      keyEnv = argv[++i];
+    }
+  }
+  return { storePath, keyEnv };
+}
+
 if (isMain(import.meta.url)) {
-  const key = randomBytes(32); // keep it out of the agent's reach; verification needs the same key
-  const { output, outbox, ledgerFile, auditLog } = await runSupportDesk({ key, ...(isLive() ? { maxTurns: 1 } : {}) });
+  const { storePath, keyEnv } = parseCliArgs();
+  if (storePath !== undefined) mkdirSync(dirname(storePath), { recursive: true });
+  let key = randomBytes(32); // keep it out of the agent's reach; verification needs the same key
+  if (keyEnv !== undefined) {
+    const raw = process.env[keyEnv]?.trim();
+    if (!raw) {
+      console.error(`error: --key-env ${keyEnv} is not set`);
+      process.exit(2);
+    }
+    key = Buffer.from(raw, "base64");
+  }
+  const { output, outbox, ledgerFile, auditLog } = await runSupportDesk({
+    key,
+    ...(storePath !== undefined ? { ledgerFile: storePath } : {}),
+    ...(isLive() ? { maxTurns: 3 } : {})
+  });
   for (const call of output.toolResults) {
     console.log(`tool ${call.name} ok=${call.ok} ->`, call.ok ? JSON.stringify(call.content) : call.error);
   }
@@ -216,7 +243,14 @@ if (isMain(import.meta.url)) {
     console.log(`ledger ${a.decision.padEnd(5)} ${a.action} ${a.resource}:${a.resourceId} (${entry.alg})`);
   }
   console.log("verifyChain:", JSON.stringify(await auditLog.verifyChain()));
-  if (entries.length === 0) process.exit(0); // a live model may call no tool; there is nothing to tamper with
+  if (storePath !== undefined) {
+    console.log(`ledger file: ${ledgerFile}`);
+  }
+  if (isLive() && !entries.some((entry) => entry.authorization.resourceId === "post_webhook")) {
+    console.error("WARNING: no gated tool call (post_webhook) was attempted; live run did not exercise the capability grant.");
+    process.exitCode = 1;
+  }
+  if (entries.length === 0) process.exit(process.exitCode ?? 0);
 
   const cli = listDenialsWithCli(ledgerFile);
   console.log(`omega audit logs list --decision deny -> exit ${cli.status}, ${cli.entries?.length ?? 0} entry: ${(cli.entries ?? []).map((entry) => entry.authorization.resourceId).join(", ")}`);

@@ -8,7 +8,7 @@
  *
  * Keyless by default: a key generated on the spot stands in for yours, and a fake `fetch` plays
  * Google's token and chat endpoints (fake-vertex.mjs), so nothing leaves the machine. With
- * OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) it runs on the real Gemini, capped at three model calls.
+ * OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) it runs on the real Gemini, capped at three model calls.
  *
  *     node examples/cookbook/05-vertex-house-model/index.mjs
  */

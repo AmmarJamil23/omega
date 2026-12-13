@@ -168,3 +168,30 @@ test("node examples/cookbook/19-least-privilege-audit-trail/index.mjs prints the
   assert.match(child.stdout, /^tamper editedAndRechained: hash_mismatch at entry 0$/m);
   assert.match(child.stdout, /^tamper newestEntryDropped: length_anchor_mismatch at entry 2$/m);
 });
+
+test("--store and --key-env keep the ledger and anchor so omega audit logs list and verify work afterwards", () => {
+  const dir = tempDir("omega-cookbook-19-store-");
+  const storePath = join(dir, "audit-log.json");
+  const auditKey = randomBytes(32).toString("base64");
+  const env = { ...process.env, OMEGA_AUDIT_KEY: auditKey, OMEGA_NO_UPDATE_CHECK: "1" };
+  delete env.OMEGA_LIVE_VERTEX;
+  delete env.OMEGA_LIVE_MODEL;
+  const run = spawnSync(process.execPath, [
+    fileURLToPath(new URL("./index.mjs", import.meta.url)),
+    "--store", storePath,
+    "--key-env", "OMEGA_AUDIT_KEY"
+  ], { env, encoding: "utf8", timeout: 60_000 });
+  assert.equal(run.status, 0, run.stderr);
+  assert.match(run.stdout, new RegExp(`^ledger file: ${storePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
+
+  const cliPath = fileURLToPath(new URL("../../../packages/cli/dist/index.js", import.meta.url));
+  const listed = spawnSync(process.execPath, [cliPath, "audit", "logs", "list", "--store", storePath, "--decision", "deny", "--json"], { env, encoding: "utf8", timeout: 60_000 });
+  assert.equal(listed.status, 0, listed.stderr);
+  const denials = JSON.parse(listed.stdout);
+  assert.equal(denials.length, 1);
+  assert.equal(denials[0].authorization.resourceId, "post_webhook");
+
+  const verified = spawnSync(process.execPath, [cliPath, "audit", "logs", "verify", "--store", storePath, "--key-env", "OMEGA_AUDIT_KEY"], { env, encoding: "utf8", timeout: 60_000 });
+  assert.equal(verified.status, 0, verified.stderr);
+  assert.match(verified.stdout, /^chain ok: 3 entries$/m);
+});

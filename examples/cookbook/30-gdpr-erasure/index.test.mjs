@@ -41,6 +41,7 @@ test("control: without erasure, the same session recalls the phone number", asyn
   const { store, model, first } = await populated();
   assert.deepEqual(first.memoriesWritten.map((record) => [record.scope, record.ownerId, record.sessionId, record.content]), [["session", "alice", "chat-1", TELL]]);
   const again = await chat(store, model, ASK);
+  assert.equal((model.requests[0].tools ?? []).some((tool) => tool.name === "update_working_memory"), false);
   assert.ok(model.requests[1].messages[0].content.includes(PHONE));
   assert.equal(again.content, `I have ${PHONE} on file for you.`);
 });

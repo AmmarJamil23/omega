@@ -41,7 +41,7 @@ ingested oncall-week-39: 5 entities, 3 typed relations, 0 demoted
 graph:
   Dana Reyes -owns-> Nightly ETL  [ontology, unverified]
   Dana Reyes -owns-> Nightly ETL job  [ontology, unverified]
-  Nightly ETL job -requires-> Billing Ledger database  [model, verified]
+  Nightly ETL job -requires-> Billing Ledger database  [model, type-checked]
   Billing Ledger database -co_occurs_with-> Dana Reyes  [model, demoted (was "owns")]
   Priya Nair -co_occurs_with-> Globex  [model, demoted (was "works_at")]
   Priya Nair -uses-> Billing Ledger  [ontology, unverified]
@@ -192,7 +192,7 @@ export function knowledgeGraph(records) {
         object: displayName(relation.objectId, names, record.content),
         stage: relation.stage,
         confidence: relation.confidence,
-        status: relation.claimedPredicate !== undefined ? "demoted" : relation.demotedReason !== undefined ? "unverified" : "verified",
+        status: relation.claimedPredicate !== undefined ? "demoted" : relation.demotedReason !== undefined ? "unverified" : "type-checked",
         ...(relation.claimedPredicate !== undefined ? { claimed: relation.claimedPredicate } : {}),
         ...(relation.demotedReason !== undefined ? { reason: relation.demotedReason } : {}),
         document: record.metadata.ingest.documentId
@@ -202,7 +202,7 @@ export function knowledgeGraph(records) {
   return edges;
 ```
 
-Relations refer to entities by id, `ent:<kind>:<folded name>`. `metadata.extraction.entities` lists only the typed ones, so the recipe reads an untyped endpoint's name off its id and recovers its casing from the text. The stored relation has no conformance field: `claimedPredicate` means demoted, `demotedReason` alone means unverified, and neither means verified.
+Relations refer to entities by id, `ent:<kind>:<folded name>`. `metadata.extraction.entities` lists only the typed ones, so the recipe reads an untyped endpoint's name off its id and recovers its casing from the text. The stored relation has no conformance field: `claimedPredicate` means demoted, `demotedReason` alone means unverified, and neither means `type-checked` (both endpoints are typed and conform to the predicate's ontology domain and range; it does not check factual support in the prose).
 
 <details><summary>Source</summary>
 

@@ -17,7 +17,7 @@
 
 <br>
 
-[Docs](docs/public-docs/index.md) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Benchmarks](#verified-frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
+[Docs](https://docs.futureagi.com/docs/omega/) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Benchmarks](#verified-frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
 
 </div>
 
@@ -66,8 +66,10 @@ brew install future-agi/tap/omega
 # TypeScript runtime, SDK, and Memory libraries (npm)
 npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
 
-# Python client (PyPI; on PEP 668 externally-managed Linux/macOS Python, run inside a venv: python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx)
+# Python client (PyPI; on Debian/Ubuntu without pip, install python3-venv or use uv)
 pip install omega-client
+# Debian/Ubuntu venv: sudo apt install python3-venv && python3 -m venv .venv && .venv/bin/pip install omega-client
+# Or with uv:         uv venv && uv pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
 docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*
@@ -107,8 +109,15 @@ Run the agent HTTP server and local Omega Studio with only Docker installed, eit
 ```bash
 git clone https://github.com/future-agi/omega.git && cd omega
 cp .env.example .env                                   # add your vendor key
-docker compose up --build -d --wait                    # wait until server :4100 & Studio :4110 are healthy
+docker compose up -d --wait                            # pulls prebuilt GA v1.0.1 images (:4100 & Studio :4110)
 docker compose exec omega-studio cat /data/serve-token # Studio bearer token (created on startup)
+```
+
+To build images locally from source instead (tagged `:dev` so pulled release tags are never overwritten), pass the build override:
+
+<!-- verified-by: scripts/check-docker-compose-versions.test.mjs -->
+```bash
+docker compose -f docker-compose.yml -f docker-compose.build.yml up --build -d --wait
 ```
 
 Open `http://localhost:4110` and paste the token. `GET /health` needs no token; every other call sends `Authorization: Bearer <token>`. Both services bind to `127.0.0.1`, run as the unprivileged `node` user (`uid 1000`), and serve the bundled support-desk sample until you mount your own project at `/app/project` (if your host UID is not `1000`, pass `--user "$(id -u):$(id -g)"` when bind-mounting host paths into `omega-cli`).
@@ -160,12 +169,23 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 >
 > **Model API key:** Running these live TypeScript examples directly defaults to `openai:gpt-4o-mini` and requires `OPENAI_API_KEY`. Set `OMEGA_MODEL=<vendor>:<model>` (for example `OMEGA_MODEL=openrouter:qwen/qwen3-coder` with `OPENROUTER_API_KEY`) to run against any of the <!-- n: connect-vendors -->33<!-- /n --> supported providers.
 
+Run either example in a fresh standalone project (replace `@omega/core` with `@future-agi/omega-core`):
+
+<!-- verified-by: scripts/check-readme-ts-examples.test.mjs -->
+```bash
+mkdir my-omega-app && cd my-omega-app
+npm init -y && npm pkg set type=module
+npm install @future-agi/omega-core
+OPENAI_API_KEY=<your-key> node crew.ts                 # Node 22.18+ strips TypeScript types natively (or: npx tsx crew.ts)
+```
+
 ### 1. Run a multi-agent team (`defineCrew`)
 
 Define specialist agents once, connect their tasks through `context`, and kick off the team with a single call ([full file](examples/docs/orchestration/crew/crew.ts)):
 
-<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L33 -->
+<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L44 -->
 ```ts
+import { pathToFileURL } from "node:url";
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@omega/core";
 
 export async function main() {
@@ -197,6 +217,16 @@ export async function main() {
   });
   return crew.kickoff({ topic: "tides", audience: "children" }); // (3)
 }
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main()
+    .then((result) => console.log(JSON.stringify(result, null, 2)))
+    .catch((error) => {
+      const root = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+      console.error(root instanceof Error ? root.message : String(root));
+      process.exitCode = 1;
+    });
+}
 ```
 
 1. `{topic}` and `{audience}` bind dynamically at kickoff — reuse the same specialist team across any input or schedule.
@@ -207,8 +237,9 @@ export async function main() {
 
 Submit a goal once into durable storage; background workers claim, execute, and resume runs across crashes, restarts, and separate processes ([full file](examples/docs/orchestration/durable-runs/smallest-example.ts)):
 
-<!-- include: examples/docs/orchestration/durable-runs/smallest-example.ts#L3-L36 -->
+<!-- include: examples/docs/orchestration/durable-runs/smallest-example.ts#L3-L49 -->
 ```ts
+import { pathToFileURL } from "node:url";
 import {
   DurableRunController,
   DurableRunWorker,
@@ -242,6 +273,18 @@ export async function main(storePath = ".omega/runs.json") {
   for (const run of result.runs) console.log(`${run.status}: ${run.status === "failed" ? (run.error ?? "unknown error") : run.output?.content}`);
   console.log(`${result.workerId} ran ${result.dispatched}, then stopped: ${result.stoppedReason}`);
   return { queued, result };
+}
+
+if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
+  main()
+    .then(({ result }) => {
+      if (result.runs.some((run) => run.status === "failed")) process.exitCode = 1;
+    })
+    .catch((error) => {
+      const root = error instanceof Error && error.cause instanceof Error ? error.cause : error;
+      console.error(root instanceof Error ? root.message : String(root));
+      process.exitCode = 1;
+    });
 }
 ```
 
@@ -483,13 +526,14 @@ claude mcp add --transport stdio --scope user omega-docs -- node "$PWD/scripts/d
 
 ## Documentation & Community
 
-- **Start here**: [Docs home](docs/public-docs/index.md) · [Learning path](docs/public-docs/get-started/learning-path.md) · [Multi-agent patterns](docs/public-docs/concepts/multi-agent-patterns.md) · [Concepts](docs/public-docs/concepts/index.md) · [Self-hosting](docs/public-docs/deploy/self-hosting.md) · [CLI reference](docs/public-docs/reference/cli.md)
+- **Start here**: [Live Docs](https://docs.futureagi.com/docs/omega/) ([repo markdown](docs/public-docs/index.md)) · [Learning path](docs/public-docs/get-started/learning-path.md) · [Multi-agent patterns](docs/public-docs/concepts/multi-agent-patterns.md) · [Concepts](docs/public-docs/concepts/index.md) · [Self-hosting](docs/public-docs/deploy/self-hosting.md) · [CLI reference](docs/public-docs/reference/cli.md)
 - **Step-by-step tutorials (<!-- n: tutorial-pages -->22<!-- /n -->)**:
   - *Multi-agent*: [supervisor team](docs/public-docs/tutorials/supervisor-team.md) · [plan and execute](docs/public-docs/tutorials/plan-and-execute.md) · [support desk](docs/public-docs/tutorials/support-desk.md) · [research assistant](docs/public-docs/tutorials/research-assistant.md) · [coding agent](docs/public-docs/tutorials/coding-agent.md) · [terminal agent](docs/public-docs/tutorials/terminal-agent.md)
   - *Knowledge & data*: [chatbot with memory](docs/public-docs/tutorials/chatbot-with-memory.md) · [document Q&A](docs/public-docs/tutorials/document-qa.md) · [extract documents](docs/public-docs/tutorials/extract-documents.md) · [summarize feedback](docs/public-docs/tutorials/summarize-feedback.md) · [SQL analyst](docs/public-docs/tutorials/sql-analyst.md) · [data analyst](docs/public-docs/tutorials/data-analyst.md)
   - *Tools & production*: [approval workflow](docs/public-docs/tutorials/approval-workflow.md) · [inbox assistant](docs/public-docs/tutorials/inbox-assistant.md) · [agent skills](docs/public-docs/tutorials/agent-skills.md) · [browse the web](docs/public-docs/tutorials/browse-the-web.md) · [computer use](docs/public-docs/tutorials/computer-use.md) · [web chat app](docs/public-docs/tutorials/web-chat-app.md) · [voice agent](docs/public-docs/tutorials/voice-agent.md) · [guard a support agent](docs/public-docs/tutorials/guard-a-support-agent.md) · [ship to production](docs/public-docs/tutorials/ship-to-production.md) · [share your agent](docs/public-docs/tutorials/share-your-agent.md)
 - **Production & tenancy**: `omega serve` requires a bearer token on every protected route ([server contract](packages/agent-server/README.md)); [tenancy & identity](docs/public-docs/concepts/tenancy-and-identity.md) and [tenant leases](docs/public-docs/deploy/multinode.md) isolate multi-node writes.
 - **Releases & changelog**: Workspace packages follow synchronized semantic versioning ([Changelog](CHANGELOG.md) · [Versioning policy](docs/public-docs/help/versioning.md)).
+- **Community & resources**: [Discord](https://discord.gg/n2tCUKBkAw) · [GitHub Discussions](https://github.com/orgs/future-agi/discussions) · [Website](https://futureagi.com) · [Blog](https://futureagi.com/blog/)
 - **Contributing & security**: Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md), and run `pnpm verify` before opening a pull request. File bugs in [GitHub Issues](https://github.com/future-agi/omega/issues/new/choose); report vulnerabilities privately per [SECURITY.md](SECURITY.md).
 
 ## License & Telemetry

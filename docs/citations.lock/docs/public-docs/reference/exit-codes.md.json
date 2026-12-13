@@ -30,7 +30,7 @@
       "packages/cli/src/connect/setup-provider-flag.ts:79-91": [{ "text": "export function setupVendorWithoutTerminal(io: AuthCommandIo, vendor: ConnectVendor, args: readonly string[]): number {", "sha": "a05b7ffb92d1" }],
       "packages/cli/src/connect/setup-provider-flag.ts:79-97": [{ "text": "export function setupVendorWithoutTerminal(io: AuthCommandIo, vendor: ConnectVendor, args: readonly string[]): number {", "sha": "9f1764e11f8f" }],
       "packages/cli/src/deploy-command.ts:264": [{ "text": "if (action === \"bundle\") { if (draft.out === undefined) throw new Error(\"omega deploy bundle needs --out <file>.\"); return draft; }", "sha": "2d4b99ed05b0" }],
-      "packages/cli/src/doctor/doctor-command.ts:247": [{ "text": "const failed = results.some((r) => r.status === \"fail\");", "sha": "f4f9adf35409" }],
+      "packages/cli/src/doctor/doctor-command.ts:251": [{ "text": "const failed = results.some((r) => r.status === \"fail\");", "sha": "f4f9adf35409" }],
       "packages/cli/src/gateway/gateway-config.ts:42": [{ "text": "errors.push(unservedPlatformError(platform));", "sha": "ade937dfda4f" }],
       "packages/cli/src/index.ts:208": [{ "text": "cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\\n`);", "sha": "82262ee543f0" }, { "text": "cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\\n`);", "sha": "82262ee543f0" }],
       "packages/cli/src/init-command.ts:965-967": [{ "text": "if (!INIT_REMOTE_PROVIDERS.includes(provider)) {", "sha": "b939239d98ec" }],

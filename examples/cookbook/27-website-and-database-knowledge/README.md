@@ -43,7 +43,7 @@ answer: Dana Reyes owns the Tejo Pulp contract, which renews on 2027-03-31 [1]. 
   [2] https://acme.test/returns (Returns)
 ```
 
-Nothing touches the network: the "website" is a fake transport that serves six URLs from a map in `index.mjs`, and the database is an in-memory `node:sqlite` database.
+Nothing touches the network: the "website" is a fake transport that serves six URLs from a map in `index.mjs`, and the database is an in-memory `node:sqlite` database. On Node 22, loading `node:sqlite` prints `ExperimentalWarning: SQLite is an experimental feature` on stderr; it is harmless and `NODE_NO_WARNINGS=1` hides it.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.

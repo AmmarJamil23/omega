@@ -4,10 +4,12 @@ A zero-dependency Python 3.10+ client for an Omega deployment (`omega serve` / `
 
 ## 5-Line Quickstart
 
-Install `omega-client` from PyPI (or from source in `sdks/python/omega_client`; on Debian/Ubuntu, create a virtualenv first if `pip` is not installed globally, e.g. `python3 -m venv .venv && . .venv/bin/activate`):
+Install `omega-client` from PyPI (or from source in `sdks/python/omega_client`). On Debian/Ubuntu without `pip` or `ensurepip` preinstalled, install `python3-venv` first (or use `uv`):
 
 ```bash
 pip install omega-client
+# Debian/Ubuntu venv: sudo apt install python3-venv && python3 -m venv .venv && .venv/bin/pip install omega-client
+# Or with uv:         uv venv && uv pip install omega-client
 # Or install directly from a source checkout:
 # python3 -m pip install ./sdks/python/omega_client
 ```
@@ -73,7 +75,7 @@ refusal status, code and details remain unchanged; the factories add no retries.
 - `evaluators.list`, `get`, `get_version`, `create`, `delete` for named, versioned experiment evaluators.
 - `experiments.start`, `list`, `get`, `compare` to run a dataset through an entry and read the scored result.
 - `datasets.list`, `get`, `delete`, `add_row`, `update_row`, `delete_row` for the local datasets `omega serve` keeps, and `runs.test_row(run_id, node_id=..., superstep=None)` for the row that keeping a step as a test would write (nothing is stored); one request each, no idempotency key, no retries.
-- [`datasets.add_rows(name, rows, batch_size=2, idempotency_key=upload_id)`](../../../docs/public-docs/how-to/deploy/add-dataset-rows-in-bulk.md) sends validated rows in batches with a key per batch and no automatic retries. Save a unique upload ID (1 to 200 visible ASCII characters); the default is random per call. `replayed` counts acknowledged batches from an earlier submission. First-batch SDK errors expose `batch`, `first_row`, `row_count`, `refused`, `outcome` and `idempotency_key`. Later failures return a plain `{name, message, status, code, outcome}` in `result["errors"][0]["error"]`. A 4xx refuses the current attempt, except a 409 without `invalid_dataset` has outcome `unknown`. For an unknown write, [replay the complete original upload with the saved ID](../../../docs/public-docs/how-to/deploy/add-dataset-rows-in-bulk.md#reconcile-an-uncertain-write). If the server reports an invalid token file at startup, [use a fresh path and keep the store](../../../docs/public-docs/how-to/deploy/add-dataset-rows-in-bulk.md#use-a-fresh-token-file).
+- [`datasets.add_rows(name, rows, batch_size=2, idempotency_key=upload_id)`](https://docs.futureagi.com/docs/omega/how-to/deploy/add-dataset-rows-in-bulk) sends validated rows in batches with a key per batch and no automatic retries. Save a unique upload ID (1 to 200 visible ASCII characters); the default is random per call. `replayed` counts acknowledged batches from an earlier submission. First-batch SDK errors expose `batch`, `first_row`, `row_count`, `refused`, `outcome` and `idempotency_key`. Later failures return a plain `{name, message, status, code, outcome}` in `result["errors"][0]["error"]`. A 4xx refuses the current attempt, except a 409 without `invalid_dataset` has outcome `unknown`. For an unknown write, [replay the complete original upload with the saved ID](https://docs.futureagi.com/docs/omega/how-to/deploy/add-dataset-rows-in-bulk#reconcile-an-uncertain-write). If the server reports an invalid token file at startup, [use a fresh path and keep the store](https://docs.futureagi.com/docs/omega/how-to/deploy/add-dataset-rows-in-bulk#use-a-fresh-token-file).
 - `interrupts.list`, `get`, `resolve`; list filters use `run_id` and `thread_id`.
 - `interrupts.list`, `get`, `resolve`, `resolve_many`; list filters use `run_id` and `thread_id`.
 - `threads.create`, `list`, `search`, `count`, `get`, `update`, `delete`, `state`, `history`, `get_state`, `get_history`, `update_state`, `copy`, `stream`.

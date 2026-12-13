@@ -10,7 +10,7 @@
  *   - a record store (`MemoryStore.put`, which agent memory and `omega memory put` write to) screens with
  *     the default gate and throws on a detected secret pattern. The recipe screens first, with its own detector, to refuse as a value.
  *
- * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_VERTEX=1 the agent runs on
+ * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 the agent runs on
  * Gemini through Vertex AI, capped at three model calls. The key in the user's message is AWS's published
  * documentation example, not a real credential; a live run sends it to the model.
  *

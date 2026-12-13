@@ -184,3 +184,22 @@ test("node examples/cookbook/47-research-review-society/index.mjs prints the ass
   assert.match(run.stdout, /^status: completed$/m);
   assert.match(run.stdout, /^---\nREVIEW: 3 of 3 facts supported; each cites a source\.$/m);
 });
+
+test("runMain prints the failure reason and sets a non-zero exitCode when the society fails", async () => {
+  const { runMain } = await import("./index.mjs");
+  const originalExitCode = process.exitCode;
+  const lines = [];
+  const origLog = console.log;
+  console.log = (...args) => lines.push(args.join(" "));
+  try {
+    process.exitCode = undefined;
+    const failingModel = scriptedModel({ id: "scripted-fail", turns: [new Error("budget exhausted")] });
+    const result = await runMain({ worker: failingModel, askMember: false });
+    assert.equal(result.status, "failed");
+    assert.equal(process.exitCode, 1);
+    assert.ok(lines.some((line) => line.includes("status: failed")), lines.join("\n"));
+  } finally {
+    console.log = origLog;
+    process.exitCode = originalExitCode;
+  }
+});

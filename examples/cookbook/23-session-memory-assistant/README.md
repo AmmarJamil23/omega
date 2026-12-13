@@ -54,7 +54,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/23
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/23-session-memory-assistant/index.mjs
 ```
 
-The live run makes two model calls, one per turn, and refuses a third. A live model words its answers its own way, but which records are recalled does not depend on the model: recall happens before the model is called.
+The live run allows up to four model calls (up to two per turn, because a live model may call the default `update_working_memory` tool before answering) and refuses a fifth. A live model words its answers its own way, but which records are recalled does not depend on the model: recall happens before the model is called.
 <!-- /tabs -->
 
 ## How it works
@@ -106,7 +106,7 @@ Recall is skipped unless the policy is enabled with a scope, and searches with t
 
 ### 2. What the model is shown
 
-<!-- include: examples/cookbook/23-session-memory-assistant/index.mjs#L33-L53 -->
+<!-- include: examples/cookbook/23-session-memory-assistant/index.mjs#L33-L54 -->
 ```js
 // 2. The scripted model. Turn 1 confirms the detail. Turn 2 reads only the "Memory context" block
 //    that the runtime appended to the system prompt, so it can answer only if recall worked.
@@ -126,7 +126,8 @@ export function createModel() {
     scripted: {
       id: "scripted-trip-assistant",
       turns: ["Noted: your Lisbon flight leaves at 07:40 from gate B12.", answerFromMemory]
-    }
+    },
+    maxCalls: 4
   });
 }
 ```
@@ -160,7 +161,7 @@ t= is each record's own date (its event or source date, else the date it was wri
 - [mem:<id>] [session] t=<date> said-at=<time> Noted: your Lisbon flight leaves at 07:40 from gate B12.
 ```
 
-The user's question stays the only user message, which is why the scripted turn reads the system message. That is also the assertion worth copying into your own tests: check what was placed in the context, rather than asking a model whether it remembered.
+Because `scopes` includes `"session"` and `workingMemory` is enabled by default, the runtime also offers the `update_working_memory` tool alongside the system prompt (pass `workingMemory: false` on the agent's `memory` policy to disable it). The user's question stays the only user message, which is why the scripted turn reads the system message. That is also the assertion worth copying into your own tests: check what was placed in the context, rather than asking a model whether it remembered.
 
 <details><summary>Source</summary>
 
@@ -170,7 +171,7 @@ The system message: `packages/core/src/runtime.ts:10313-10319`. The rendered blo
 
 ### 3. One turn over a file store
 
-<!-- include: examples/cookbook/23-session-memory-assistant/index.mjs#L55-L63 -->
+<!-- include: examples/cookbook/23-session-memory-assistant/index.mjs#L56-L64 -->
 ```js
 // 3. One turn. Each call opens a new FileMemoryStore over the same file, the way a restarted process
 //    would, so anything turn 2 recalls made the round trip through the file.

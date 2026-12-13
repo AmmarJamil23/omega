@@ -8,7 +8,7 @@
  * domain and range, or it is demoted to a plain co-occurrence with the reason kept. Nothing a model
  * says can delete or re-type what the deterministic stages found.
  *
- * Keyless by default: a scripted model plays the extractor. With OMEGA_LIVE_VERTEX=1 Gemini on
+ * Keyless by default: a scripted model plays the extractor. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 Gemini on
  * Vertex AI proposes the entities and relations instead: one model call per note, two in total.
  *
  *     node examples/cookbook/28-knowledge-graph-extraction/index.mjs
@@ -117,7 +117,7 @@ export function knowledgeGraph(records) {
         object: displayName(relation.objectId, names, record.content),
         stage: relation.stage,
         confidence: relation.confidence,
-        status: relation.claimedPredicate !== undefined ? "demoted" : relation.demotedReason !== undefined ? "unverified" : "verified",
+        status: relation.claimedPredicate !== undefined ? "demoted" : relation.demotedReason !== undefined ? "unverified" : "type-checked",
         ...(relation.claimedPredicate !== undefined ? { claimed: relation.claimedPredicate } : {}),
         ...(relation.demotedReason !== undefined ? { reason: relation.demotedReason } : {}),
         document: record.metadata.ingest.documentId

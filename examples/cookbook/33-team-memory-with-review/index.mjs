@@ -6,7 +6,7 @@
  * receipt on it. When it contradicts an older rule, the conflict is written up for a person, who
  * decides whether the rule changed or one of them is wrong, and from what date.
  *
- * Keyless by default: a scripted model plays the accounts-payable agent. With OMEGA_LIVE_VERTEX=1
+ * Keyless by default: a scripted model plays the accounts-payable agent. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1
  * (and OMEGA_VERTEX_CREDS) it runs on Gemini through Vertex AI, capped at three model calls. The
  * review steps never involve a model.
  *

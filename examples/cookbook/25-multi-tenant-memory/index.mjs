@@ -4,7 +4,7 @@
  * record was withheld, list what a tenant can see, and offboard a tenant with erasure receipts.
  *
  * Keyless by default: a scripted model answers from whatever the runtime recalled into its system
- * prompt. With OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the two customer questions run on Gemini
+ * prompt. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the two customer questions run on Gemini
  * through Vertex AI: two model calls. The admin steps never call a model.
  *
  *     node examples/cookbook/25-multi-tenant-memory/index.mjs

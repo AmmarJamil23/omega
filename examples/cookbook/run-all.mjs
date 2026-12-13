@@ -154,10 +154,11 @@ for (const job of jobs) {
   const counts = live ? null : testCounts(r.out);
   // Keyless, a test file that exits 0 must also show it ran something; an unreadable summary is loud, not a pass.
   const empty = live || r.code !== 0 ? null : counts === null ? "could not read node --test's summary (ℹ tests N)" : emptyRunReason(counts, r.out, job.file);
-  const ok = r.code === 0 && empty === null;
+  const liveProblem = live && r.code === 0 ? liveOutputFailure(r.out, r.err) : null;
+  const ok = r.code === 0 && empty === null && liveProblem === null;
   if (!ok) failed += 1;
-  record(job.file, ok, r.ms, ok ? null : empty ?? failureReason(r));
-  process.stdout.write(`${ok ? "PASS" : "FAIL"}  ${job.name}  (${(r.ms / 1000).toFixed(1)} s)${empty ? `  ${empty}` : ""}\n`);
+  record(job.file, ok, r.ms, ok ? null : empty ?? liveProblem ?? failureReason(r));
+  process.stdout.write(`${ok ? "PASS" : "FAIL"}  ${job.name}  (${(r.ms / 1000).toFixed(1)} s)${empty ? `  ${empty}` : liveProblem ? `  ${liveProblem}` : ""}\n`);
   if (ok && counts && counts.skipped + counts.todo > 0) {
     process.stdout.write(`        note: ${counts.skipped} skipped and ${counts.todo} todo test(s) did not run\n`);
   }
@@ -210,4 +211,16 @@ function failureSummary(r) {
   if (failing !== undefined) return failing.trim().split("\n").slice(0, 12).join("\n");
   const first = /(\w*Error[^\n]*)/.exec(text);
   return first ? first[1] : text.trim().split("\n").slice(-3).join(" | ");
+}
+
+/** Catch live recipes that exited 0 despite printing a failed society/tree or missing a gated write call. */
+function liveOutputFailure(out, err) {
+  const combined = `${out}\n${err}`;
+  if (/^status:\s*failed$/m.test(combined)) return "live output reported status: failed";
+  if (/\bexecutionSucceeded=false\b/.test(combined)) return "live output reported executionSucceeded=false";
+  if (/\bsucceeded=false\b/.test(combined)) return "live output reported succeeded=false";
+  if (/\baccepted=false\b/.test(combined)) return "live output reported accepted=false";
+  if (/\bverified=false\b/.test(combined)) return "live output reported verified=false";
+  if (/^WARNING: no (?:gated )?(?:write )?tool call\b/m.test(combined)) return "live run never attempted the gated tool call";
+  return null;
 }

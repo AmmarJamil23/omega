@@ -91,7 +91,7 @@ The server never builds while a client connects. When the site is missing or was
 
 <details><summary>Source</summary>
 
-The build, its stamp and the swap into place (`scripts/docs/mcp/site.mjs:168-201`, `scripts/docs/mcp/site.mjs:141-158`); the commit it stamps (`scripts/docs/mcp/site.mjs:45-49`); the default directory (`scripts/docs/mcp/site.mjs:38-42`); the answer for a missing or stale site (`scripts/docs/mcp/site.mjs:119-128`), checked on every tool call and built there only with `--auto-build` (`scripts/docs/mcp/context.mjs:31-43`, `scripts/docs/mcp/context.mjs:55-58`).
+The build, its stamp and the swap into place (`scripts/docs/mcp/site.mjs:181-214`, `scripts/docs/mcp/site.mjs:154-171`); the commit it stamps (`scripts/docs/mcp/site.mjs:45-49`); the default directory (`scripts/docs/mcp/site.mjs:38-42`); the answer for a missing or stale site (`scripts/docs/mcp/site.mjs:132-141`), checked on every tool call and built there only with `--auto-build` (`scripts/docs/mcp/context.mjs:31-43`, `scripts/docs/mcp/context.mjs:55-58`).
 
 </details>
 
@@ -255,7 +255,7 @@ The assertions (`examples/cookbook/75-read-omega-docs-with-an-agent/index.test.m
 
 <details><summary>Source</summary>
 
-The stamp is `git rev-parse HEAD`, taken while the working tree is built (`scripts/docs/mcp/site.mjs:45-49`, `scripts/docs/mcp/site.mjs:168-199`); a stale site answered with the build command (`scripts/docs/mcp/site.mjs:119-128`) unless `--auto-build` is on (`scripts/docs/mcp/context.mjs:31-43`); a failed build removes only its own output (`scripts/docs/mcp/site.mjs:185-190`), and the recipe stops on it (`examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs:33-38`); the canonical URL (`scripts/docs/mcp/catalog.mjs:124-133`); paths outside the site refused (`scripts/docs/mcp/catalog.mjs:139-162`); `close()` stops the process (`packages/core/src/mcp.ts:1583-1605`).
+The stamp is `git rev-parse HEAD`, taken while the working tree is built (`scripts/docs/mcp/site.mjs:45-49`, `scripts/docs/mcp/site.mjs:181-212`); a stale site answered with the build command (`scripts/docs/mcp/site.mjs:132-141`) unless `--auto-build` is on (`scripts/docs/mcp/context.mjs:31-43`); a failed build removes only its own output (`scripts/docs/mcp/site.mjs:198-203`), and the recipe stops on it (`examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs:33-38`); the canonical URL (`scripts/docs/mcp/catalog.mjs:124-133`); paths outside the site refused (`scripts/docs/mcp/catalog.mjs:139-162`); `close()` stops the process (`packages/core/src/mcp.ts:1583-1605`).
 
 </details>
 

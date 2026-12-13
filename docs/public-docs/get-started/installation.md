@@ -17,8 +17,10 @@ brew install future-agi/tap/omega
 # TypeScript runtime, SDK, and Memory packages (npm)
 npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
 
-# Python client (PyPI)
+# Python client (PyPI; on Debian/Ubuntu without pip, install python3-venv or use uv)
 pip install omega-client
+# Debian/Ubuntu venv: sudo apt install python3-venv && python3 -m venv .venv && .venv/bin/pip install omega-client
+# Or with uv:         uv venv && uv pip install omega-client
 
 # Prebuilt container images (GHCR)
 docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*
@@ -157,13 +159,21 @@ npm install -g /tmp/packs/omega-cli-1.0.0.tgz
 
 ### One-command install
 
-The `install.sh` script builds and installs a standalone CLI under `~/.local/share/omega`, linking `omega` into `~/.local/bin`, without `sudo`. Override these locations with absolute paths in `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`.
+`install.sh` installs a standalone CLI into `~/.local/share/omega` (linked in `~/.local/bin`, override with `OMEGA_INSTALL_DIR`/`OMEGA_BIN_DIR`). It accepts release tarballs (`--tarball <url> --sha256 <hex>`) and uninstalls copies from `install.sh` or `install-remote.sh`:
 
-```text title="Not run by CI: no CI job runs install.sh"
-./install.sh                      # install
-./install.sh uninstall            # remove the command and the installed copy
-./install.sh uninstall --purge    # also delete ~/.omega (or $OMEGA_HOME)
+<!-- verified-by: scripts/release/install-remote.test.mjs -->
+```text title="Verified by scripts/release/install-remote.test.mjs"
+./install.sh                      # install from checkout
+./install.sh uninstall            # remove CLI and installed copy
+./install.sh uninstall --purge    # also remove ~/.omega (or $OMEGA_HOME)
 ```
+
+| Channel | Install | Update | Uninstall |
+| --- | --- | --- | --- |
+| npm | `npm i -g @future-agi/omega` | `npm i -g @future-agi/omega@latest` | `npm uninstall -g @future-agi/omega` |
+| Homebrew | `brew install future-agi/tap/omega` | `brew upgrade future-agi/tap/omega` | `brew uninstall future-agi/tap/omega` |
+| GitHub one-liner | `scripts/install-remote.sh --github` | `omega update --yes` | `scripts/install-remote.sh --uninstall` or `./install.sh uninstall` |
+| Source checkout | `./install.sh` | `git pull && ./install.sh` | `./install.sh uninstall` (`--purge` deletes `~/.omega`) |
 
 <details><summary>Source</summary>
 
@@ -176,7 +186,18 @@ What the script installs and where: `install.sh:1-12`. Its Node and pnpm checks:
 
 ### Your own agent file (npm or source checkout)
 
-In standalone projects, install `@future-agi/omega-core`, `@future-agi/omega-sdk`, and `@future-agi/omega-memory` from npm. Inside a built checkout (`https://github.com/future-agi/omega`), run examples with `node --import tsx --import ./examples/docs/_shared/preload.ts` (resolves both `@future-agi/omega*` and `@omega/*`) or import `<checkout>/packages/core/dist/index.js` by path.
+In a standalone project, install the npm packages and run with `tsx` or Node 22.18+ (published packages export `default` alongside `import`, so `npx tsx` works without `"type": "module"`):
+
+<!-- verified-by: scripts/release/stage-npm.test.mjs -->
+```bash
+mkdir my-agent && cd my-agent
+npm init -y
+npm pkg set type=module   # optional for tsx; required for native node file.ts
+npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
+npx tsx agent.ts          # or: node agent.ts
+```
+
+In a built checkout, run examples with `node --import tsx --import ./examples/docs/_shared/preload.ts` or import `<checkout>/packages/core/dist/index.js`.
 
 ## State, credentials and network
 

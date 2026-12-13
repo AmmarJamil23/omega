@@ -7,7 +7,7 @@
  * fanOutAdmission: true makes the model name the lanes itself, and admits or refuses the proposal
  * before any member runs.
  *
- * Keyless by default: the lead, the plan and the members are scripted. With OMEGA_LIVE_VERTEX=1 the
+ * Keyless by default: the lead, the plan and the members are scripted. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 the
  * two members of the first delegation run on Gemini through Vertex AI (two model calls); the lead
  * stays scripted, and so does the admission drill, which would need more calls.
  *
@@ -38,8 +38,8 @@ export function createWorker() {
 // 2. The tool. The plan is fixed here (two independent lanes); leave decompositionProvider out and
 //    the tool plans the task itself. defaultDepth 0 and maxPeerRounds 0 keep it to one call per lane.
 export const LANES = [
-  { id: "prices", objective: "List the monthly price of each plan tier", role: "explore", dependsOn: [], successCriterion: "every tier has a price" },
-  { id: "limits", objective: "List the seat limit of each plan tier", role: "explore", dependsOn: [], successCriterion: "every tier has a seat limit" }
+  { id: "prices", objective: "List the monthly price of each plan tier from this catalog: Starter $10/month (3 seats), Team $25/month (20 seats), Business $60/month (unlimited seats)", role: "explore", dependsOn: [], successCriterion: "every tier has a price" },
+  { id: "limits", objective: "List the seat limit of each plan tier from this catalog: Starter $10/month (3 seats), Team $25/month (20 seats), Business $60/month (unlimited seats)", role: "explore", dependsOn: [], successCriterion: "every tier has a seat limit" }
 ];
 
 export function createSocietyTool({ worker = createWorker() } = {}) {
@@ -122,13 +122,22 @@ export function describeAdmission(toolResult) {
   return `${admission.decision} (${admission.reason}); control returns to the lead; nothing ran`;
 }
 
-if (isMain(import.meta.url)) {
-  const lead = await runLead();
-  const [delegation] = lead.toolResults;
-  const { executionSucceeded, completedMemberCount, totalNodes } = delegation.content;
+export async function runMain(options = {}) {
+  const lead = await runLead(options);
+  const delegation = lead.toolResults.find((item) => item.name === "delegate_to_society");
+  const { executionSucceeded = false, completedMemberCount = 0, totalNodes = 0 } = delegation?.content ?? {};
   console.log(`delegate_to_society: executionSucceeded=${executionSucceeded} members=${completedMemberCount} nodes=${totalNodes}`);
   console.log(`answer: ${lead.content}`);
   console.log("fan-out admission:");
   const { result } = await runAdmissionDrill();
   result.toolResults.forEach((toolResult, index) => console.log(`  ${PROPOSALS[index][0]}: ${describeAdmission(toolResult)}`));
+  if (delegation === undefined || delegation.ok !== true || executionSucceeded !== true) {
+    console.error(`delegation failed: ${delegation?.content?.summary ?? delegation?.error ?? "delegate_to_society did not succeed"}`);
+    process.exitCode = 1;
+  }
+  return lead;
+}
+
+if (isMain(import.meta.url)) {
+  await runMain();
 }

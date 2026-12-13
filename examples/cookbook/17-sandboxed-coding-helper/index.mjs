@@ -11,7 +11,7 @@
  * The approver here approves everything, so you can see the sandbox refuse on its own: a write
  * outside the workspace, an `rm -rf`, and a read of a secret from the parent environment.
  *
- * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_VERTEX=1 it runs on Gemini
+ * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 it runs on Gemini
  * through Vertex AI, capped at three model calls.
  *
  *     node examples/cookbook/17-sandboxed-coding-helper/index.mjs

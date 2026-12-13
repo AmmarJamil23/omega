@@ -805,7 +805,6 @@
     },
     "docs/public-docs/get-started/installation.md": {
       "untested-code/untested-command": {
-        "text: ./install.sh                      # install": 1,
         "text: git clone https://github.com/future-agi/omega.git": 1
       }
     },
@@ -1677,11 +1676,6 @@
     "examples/cookbook/40-background-job-queue/README.md": {
       "untested-code/untested-command": {
         "text: OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/40-background-job-queue/index.mjs": 1
-      }
-    },
-    "examples/cookbook/41-nightly-scheduled-agent/README.md": {
-      "untested-code/untested-command": {
-        "text: */15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick /srv/digest >> /var/log/digest.log 2>&1": 1
       }
     },
     "examples/cookbook/42-payment-saga/README.md": {

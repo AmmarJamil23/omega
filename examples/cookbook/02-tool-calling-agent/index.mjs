@@ -6,7 +6,7 @@
  * from the tool results. runAgent returns every tool result, the rejected one included, and the
  * token usage summed over all model calls.
  *
- * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_VERTEX=1 it runs on Gemini
+ * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 it runs on Gemini
  * through Vertex AI, capped at three model calls: a tool turn, an answer turn and one answer retry.
  *
  *     node examples/cookbook/02-tool-calling-agent/index.mjs
