@@ -150,6 +150,8 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly refused?: readonly ReducedRunRefusal[]; /** This turn's trace events: the secret-masked line of each tool result reads its `tool.result.redacted` (OME-1160). */ readonly traceEvents?: readonly ToolSecretTraceEvent[];
   /** CLTH v3.5 cross-family fusion telemetry when `OMEGA_FUSION_MODEL` is configured. */
   readonly fusion?: ClthFusionTelemetry;
+  /** Set when remote TrajectDB turn span ingest failed after retries. */
+  readonly trajectDbWarning?: string;
 }
 
 export function buildTurnFailureRecovery(input: {
@@ -302,7 +304,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(input.workflowReceipt !== undefined ? { workflow: input.workflowReceipt } : {}),
       ...(input.refused !== undefined && input.refused.length > 0 ? { refused: input.refused } : {}),
       ...(memoriesMasked !== undefined && memoriesMasked.length > 0 ? { memoriesMasked } : {}),
-      ...(input.fusion !== undefined ? { fusion: input.fusion } : {})
+      ...(input.fusion !== undefined ? { fusion: input.fusion } : {}),
+      ...(input.trajectDbWarning !== undefined ? { trajectDbWarning: input.trajectDbWarning } : {})
     };
     writeOut(input.io, `${JSON.stringify(record)}\n`);
     return;

@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import { splitPostgresConnectionPassword } from "../event-log/postgres-store.js";
+import { AsyncFifoSemaphore, parsePostgresTcpUrl, PgVectorTcpConnectionPool, resolvePgVectorPoolSize } from "./memory-pgvector-pool.js";
 /**
  * THE TRANSPORT for the pgvector memory backend — deliberately the smallest thing that can carry SQL.
  *
@@ -79,6 +80,16 @@ export interface PsqlBridgeOptions {
    * @default 30000
    */
   readonly timeoutMs?: number;
+  /**
+   * Maximum simultaneous PostgreSQL connections (for the built-in TCP pool) or concurrent `psql`
+   * subprocesses (for the subprocess fallback) per bridge instance. Excess concurrent statements
+   * queue in FIFO order rather than opening unbounded connections.
+   *
+   * Defaults to `OMEGA_PGVECTOR_MAX_CONNECTIONS` if set, otherwise `8`.
+   *
+   * @default 8
+   */
+  readonly maxConnections?: number;
 }
 
 /**
@@ -117,6 +128,13 @@ export function bindPayload(sql: string, payload: unknown): string {
   return sql.split(":payload").join(literal);
 }
 
+const sessionPerQueryClients = new WeakSet<PgVectorQueryClient>();
+
+/** @internal True only when a bridge spawns a fresh subprocess session per query. */
+export function isSessionPerQueryClient(client: PgVectorQueryClient): boolean {
+  return sessionPerQueryClients.has(client);
+}
+
 /**
  * A client that shells out to `psql`, feeding the statement through STDIN.
  *
@@ -134,20 +152,52 @@ export function bindPayload(sql: string, payload: unknown): string {
  * transport's, not Postgres's. stdin has no such ceiling.
  */
 export function createPsqlBridge(options: PsqlBridgeOptions = {}): PgVectorQueryClient {
-  const command = options.command ?? "psql";
-  const prefix = [...(options.commandArgs ?? [])];
-  const timeout = options.timeoutMs ?? 30_000;
+  const explicitCommand = ownField(options, "command");
+  const command = explicitCommand ?? "psql";
+  const prefix = [...(ownField(options, "commandArgs") ?? [])];
+  const timeout = ownField(options, "timeoutMs") ?? 30_000;
+  const maxConnections = resolvePgVectorPoolSize(ownField(options, "maxConnections"));
+  const connectionString = ownField(options, "connectionString");
+  const forcePsqlSubprocess = typeof process !== "undefined" && process.env["OMEGA_PGVECTOR_BRIDGE"] === "psql";
+
+  // Prefer the built-in bounded TCP wire connection pool for standard TCP PostgreSQL URLs when the
+  // caller did not request a custom wrapper command. This avoids spawning one `psql` process and one
+  // Postgres backend connection per statement (preventing "too many clients already" under concurrency).
+  if (!forcePsqlSubprocess && explicitCommand === undefined && prefix.length === 0 && connectionString !== undefined) {
+    const parsedTcp = parsePostgresTcpUrl(connectionString);
+    if (parsedTcp !== undefined) {
+      const pool = new PgVectorTcpConnectionPool(parsedTcp, {
+        connectionString,
+        maxConnections,
+        timeoutMs: timeout
+      });
+      return {
+        async query(sql: string, payload?: unknown): Promise<unknown> {
+          const statement = bindPayload(sql, payload);
+          const stdout = await pool.execute(statement);
+          return parsePsqlJson(stdout);
+        },
+        close(): void {
+          pool.close();
+        }
+      };
+    }
+  }
+
+  // Fallback: semaphore-bounded `psql` subprocess (for custom wrappers such as `docker exec`, Unix
+  // sockets, ambient PG* env vars without a TCP URL, or explicit `OMEGA_PGVECTOR_BRIDGE=psql`).
   // The connection string's password is lifted out of argv (which any local user can read, and which a
   // failed spawn copies into its error) and handed to psql as `PGPASSWORD`. That needs psql to BE the
   // spawned process: behind a `commandArgs` wrapper (`docker exec -i <ctr> psql`) our environment does
   // not reach it, so the string is passed verbatim, password included, exactly as before. A wrapper
   // user keeps the password out of argv by supplying it inside the wrapper (`-e PGPASSWORD`, `.pgpass`).
   const split: { readonly connection: string | undefined; readonly password?: string } =
-    ownField(options, "connectionString") !== undefined && prefix.length === 0
-      ? splitPostgresConnectionPassword(ownField(options, "connectionString")!)
-      : { connection: ownField(options, "connectionString") };
+    connectionString !== undefined && prefix.length === 0
+      ? splitPostgresConnectionPassword(connectionString)
+      : { connection: connectionString };
   const env = ownField(split, "password") !== undefined ? { ...process.env, PGPASSWORD: ownField(split, "password")! } : undefined;
-  return {
+  const semaphore = new AsyncFifoSemaphore(maxConnections);
+  const client: PgVectorQueryClient = {
     async query(sql: string, payload?: unknown): Promise<unknown> {
       const args = [
         ...prefix,
@@ -160,20 +210,26 @@ export function createPsqlBridge(options: PsqlBridgeOptions = {}): PgVectorQuery
         ...(split.connection !== undefined ? [split.connection] : [])
       ];
       const statement = bindPayload(sql, payload);
-      const stdout = await runPsql(command, args, statement, timeout, env).catch((error: unknown) => {
-        // The default program is not installed. A bare `spawn psql ENOENT` names neither the fix nor
-        // the way around it; a `command` the caller chose keeps its own spawn error.
-        if (options.command === undefined && (error as NodeJS.ErrnoException).code === "ENOENT") {
-          throw new Error(
-            "memory-pgvector: psql was not found on PATH. Install the PostgreSQL client (psql), or pass `client` to use your own connection.",
-            { cause: error }
-          );
-        }
-        throw error;
-      });
+      // Acquire a semaphore slot BEFORE starting the per-statement timeout so queued callers wait
+      // cleanly instead of tripping the statement timeout while waiting for a slot.
+      const stdout = await semaphore.run(() =>
+        runPsql(command, args, statement, timeout, env).catch((error: unknown) => {
+          // The default program is not installed. A bare `spawn psql ENOENT` names neither the fix nor
+          // the way around it; a `command` the caller chose keeps its own spawn error.
+          if (explicitCommand === undefined && (error as NodeJS.ErrnoException).code === "ENOENT") {
+            throw new Error(
+              "memory-pgvector: psql was not found on PATH. Install the PostgreSQL client (psql), or pass `client` to use your own connection.",
+              { cause: error }
+            );
+          }
+          throw error;
+        })
+      );
       return parsePsqlJson(stdout);
     }
   };
+  sessionPerQueryClients.add(client);
+  return client;
 }
 
 function runPsql(

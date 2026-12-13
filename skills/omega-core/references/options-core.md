@@ -1598,7 +1598,7 @@ Fields: `seed`, `nowIso`.
 
 Import from `@omega/agent-harness`; declared in `packages/agent-harness/src/agent/create-harness-agent.ts`; reached from `createHarnessAgent(options) (@omega/agent-harness API imported by a docs example)`.
 
-Fields: `profile`, `model`, `apiKey`, `provider`, `instructions`, `extraTools`, `traceSinks`, `sandboxFor`, `dedicatedTaskContainer`, `executedVerifierSandboxFor`, `executedVerificationIsolationPolicy`, `extraToolsFor`, `workdirRoot`, `env`, `modelPriceTable`, `browserOriginPolicy`, `actionFollowThrough`, `trajectDb`, `trajectSurface`, `skills`.
+Fields: `profile`, `model`, `apiKey`, `provider`, `instructions`, `extraTools`, `traceSinks`, `sandboxFor`, `sandboxKind`, `sandboxContainerImage`, `dedicatedTaskContainer`, `executedVerifierSandboxFor`, `executedVerificationIsolationPolicy`, `extraToolsFor`, `workdirRoot`, `env`, `modelPriceTable`, `browserOriginPolicy`, `actionFollowThrough`, `trajectDb`, `trajectSurface`, `skills`.
 
 ## CreateLearningBoardOptions
 
@@ -4196,7 +4196,7 @@ Fields: `shouldCache`.
 
 Import from `@omega/core`; declared in `packages/core/src/model-retry.ts`; reached from `seed type`.
 
-Fields: `maxRetries`, `totalRetryBudgetMs`, `baseDelayMs`, `maxDelayMs`, `jitter`, `random`, `maxRetryAfterMs`, `isTransient`, `isAdditionalReplaySafe`, `resendStreamCutBeforeOutput`, `resendStreamCutRunBudget`, `sleep`, `onRetry`, `onRetryResume`, `resendGatewayErrorStatus (from ModelRetryOptions)`, `resendGatewayErrorRunBudget (from ModelRetryOptions)`, `connectionBackoff (from ModelRetryOptions)`.
+Fields: `maxRetries`, `totalRetryBudgetMs`, `baseDelayMs`, `maxDelayMs`, `jitter`, `random`, `maxRetryAfterMs`, `isTransient`, `isAdditionalReplaySafe`, `resendStreamCutBeforeOutput`, `resendStreamCutRunBudget`, `sleep`, `onRetry`, `onRetryResume`, `resendGatewayErrorStatus (from ModelRetryOptions)`, `resendGatewayErrorRunBudget (from ModelRetryOptions)`, `resendInternalServerErrorStatus (from ModelRetryOptions)`, `connectionBackoff (from ModelRetryOptions)`.
 
 ## ModelRouteOptimizationOptions
 
@@ -8510,7 +8510,7 @@ Fields: `siteUrl`, `username`, `applicationPassword`, `getCredentials`, `token`,
 
 Import from `@omega/core`; declared in `packages/core/src/harness-os/work-agent/types.ts`; reached from `defineWorkAgent(config) (@omega/core API imported by a docs example)`.
 
-Fields: `name`, `rootDir`, `autonomy`, `budgetDefaults`, `now`, `newId`.
+Fields: `name`, `rootDir`, `sandbox`, `autonomy`, `budgetDefaults`, `now`, `newId`.
 
 ## WorkflowCheckpointerOptions
 

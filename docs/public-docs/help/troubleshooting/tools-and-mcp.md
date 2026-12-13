@@ -57,7 +57,7 @@ Error: Tool already registered: get_order
 
 <details><summary>Source</summary>
 
-`packages/core/src/tools.ts:528-531`. The app's check (`packages/core/src/framework-tool-registration.ts:17-30`), the workflow rule (`packages/core/src/framework-tool-registration.ts:58-95`) and the agent rule (`packages/core/src/framework.ts:1773-1804`).
+`packages/core/src/tools.ts:528-531`. The app's check (`packages/core/src/framework-tool-registration.ts:17-30`), the workflow rule (`packages/core/src/framework-tool-registration.ts:58-95`) and the agent rule (`packages/core/src/framework.ts:1774-1805`).
 
 </details>
 
@@ -99,7 +99,7 @@ lookup_order ok=false error=tool 'lookup_order' is not permitted for agent 'orde
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:7029-7038`.
+`packages/core/src/runtime.ts:7044-7053`.
 
 </details>
 
@@ -129,7 +129,7 @@ Example result and trace data. `data.name` is the registered tool name, not the 
 
 <details><summary>Source</summary>
 
-Transition fields: `packages/core/src/types.ts:2586-2591` and `packages/core/src/runtime.ts:4769-4779`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6831-6847` and `packages/core/src/nested-tool-call.ts:181-192`.
+Transition fields: `packages/core/src/types.ts:2586-2591` and `packages/core/src/runtime.ts:4770-4780`. Direct result: `packages/core/src/tool-availability.ts:123-130`. Refusal traces: `packages/core/src/runtime.ts:6846-6862` and `packages/core/src/nested-tool-call.ts:181-192`.
 
 </details>
 
@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:65-67`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:6708-6713`, `packages/cli/src/chat/tui/live-controller.ts:6721-6729`, `packages/cli/src/chat/tui/live-controller.ts:6745-6753`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:6324`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:65-67`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:6710-6715`, `packages/cli/src/chat/tui/live-controller.ts:6723-6731`, `packages/cli/src/chat/tui/live-controller.ts:6747-6755`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:6326`.
 
 </details>
 
@@ -226,7 +226,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:6671-6678`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:6774-6785`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:6673-6680`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:6776-6787`.
 
 </details>
 
@@ -250,7 +250,7 @@ After a successful user-scope probe, [retry `/mcp reconnect <name>` in full-scre
 
 <details><summary>Source</summary>
 
-Probe status and exit: `packages/cli/src/mcp-command.ts:357-395`, `packages/cli/src/chat/mcp-probe.ts:192-197`, `packages/cli/src/chat/mcp-probe.ts:247-275`.
+Probe status and exit: `packages/cli/src/mcp-command.ts:389-427`, `packages/cli/src/chat/mcp-probe.ts:192-197`, `packages/cli/src/chat/mcp-probe.ts:247-275`.
 
 </details>
 
@@ -262,7 +262,7 @@ After a successful user-scope probe, exit and restart `omega chat --no-tui`. Che
 
 <details><summary>Source</summary>
 
-Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1087-1098`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:930-947`, `packages/cli/src/chat/mcp-bridge.ts:94-111`.
+Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1131-1142`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:939-961`, `packages/cli/src/chat/mcp-bridge.ts:94-111`.
 
 </details>
 
@@ -274,7 +274,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:372-379`, `packages/cli/src/chat/tui/live-controller.ts:6655-6658`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:404-411`, `packages/cli/src/chat/tui/live-controller.ts:6657-6660`.
 
 </details>
 
@@ -284,7 +284,7 @@ From the project, run `omega mcp test <name> --scope project` only for an entry 
 
 <details><summary>Source</summary>
 
-Scoped probe: `packages/cli/src/mcp-command.ts:372-394`. Chat configuration: `packages/cli/src/chat/config.ts:605-623`.
+Scoped probe: `packages/cli/src/mcp-command.ts:404-426`. Chat configuration: `packages/cli/src/chat/config.ts:607-625`.
 
 </details>
 
@@ -294,7 +294,7 @@ Run `omega plugins list --json` and find the plugin ID in `plugins`; check its `
 
 <details><summary>Source</summary>
 
-Plugin list and verify: `packages/cli/src/plugin-command.ts:151-167`, `packages/cli/src/plugin-command.ts:439-444`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:100-102`.
+Plugin list and verify: `packages/cli/src/plugin-command.ts:151-167`, `packages/cli/src/plugin-command.ts:439-444`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:101-103`.
 
 </details>
 
@@ -358,7 +358,7 @@ export async function main(input = "Check order 42, then refund order A-1.") {
 
 <details><summary>Source</summary>
 
-A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:10908-10912`); with no handler, the call is refused (`packages/core/src/runtime.ts:10123-10139`).
+A destructive tool with no `approval` policy needs approval (`packages/core/src/runtime.ts:10924-10928`); with no handler, the call is refused (`packages/core/src/runtime.ts:10139-10155`).
 
 </details>
 
@@ -487,7 +487,7 @@ MCP probe "notes" (user scope)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/mcp-command.ts:28-32`, `packages/cli/src/mcp-command.ts:127-130`, `packages/cli/src/doctor/checks.ts:235-237`.
+`packages/cli/src/mcp-command.ts:29-33`, `packages/cli/src/mcp-command.ts:134-137`, `packages/cli/src/doctor/checks.ts:235-237`.
 
 </details>
 

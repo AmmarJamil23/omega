@@ -171,7 +171,7 @@ The project worker's GenAI client metrics read the same metrics variables: endpo
 
 <details><summary>Source</summary>
 
-Default transport selection and the off policy: `packages/core/src/default-trace-sink.ts:228-260`, `packages/core/src/default-trace-sink.ts:348-365`. Trace environment resolution: `packages/core/src/otel-egress.ts:1071-1110`; header decoding: `packages/core/src/otel-egress.ts:980-991`. Metrics configuration and delivery: `packages/agent-server/src/serve/runtime-metrics-export.ts:31-84`. Instance identity: `packages/agent-server/src/serve/runtime-metrics.ts:59-60`.
+Default transport selection and the off policy: `packages/core/src/default-trace-sink.ts:228-260`, `packages/core/src/default-trace-sink.ts:376-395`. Trace environment resolution: `packages/core/src/otel-egress.ts:1071-1114`; header decoding: `packages/core/src/otel-egress.ts:980-991`. Metrics configuration and delivery: `packages/agent-server/src/serve/runtime-metrics-export.ts:31-84`. Instance identity: `packages/agent-server/src/serve/runtime-metrics.ts:59-60`.
 
 </details>
 

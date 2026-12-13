@@ -51796,6 +51796,7 @@ export interface ModelRetryOptions {
 export interface ModelRetryOptions {
     readonly resendGatewayErrorRunBudget?: number;
     readonly resendGatewayErrorStatus?: boolean;
+    readonly resendInternalServerErrorStatus?: boolean;
 }
 
 // @public
@@ -80877,6 +80878,9 @@ export interface ResolvedWorkspaceArtifactHarvestOptions {
     readonly skipHidden: boolean;
 }
 
+// @internal
+export function resolveEgressOnlyTraceSink(env?: Readonly<Record<string, string | undefined>>): TraceSink;
+
 // @public
 export function resolveFanOutConcurrency(value: string | number | undefined, source: string): number;
 
@@ -103344,6 +103348,7 @@ export interface WorkAgentConfig {
     readonly newId?: (prefix: string) => string;
     readonly now?: () => number;
     readonly rootDir?: string;
+    readonly sandbox?: HarnessConfig["sandbox"];
 }
 
 // @public

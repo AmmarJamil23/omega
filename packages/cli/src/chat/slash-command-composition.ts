@@ -40,7 +40,7 @@ import { buildM1Readiness } from "./readiness-surface.js";
 import { createAuthSlashCommands } from "./auth-surface.js";
 import { createHealthSlashCommands } from "./health-surface.js";
 import type { SocietyLaneTreeSummary } from "./society-lane-tree.js";
-import type { ChatDebugFailure } from "./status-formatters.js";
+import type { ChatDebugFailure, ChatShellReadinessFailure } from "./status-formatters.js";
 import { createCapabilitySlashCommands } from "./capability-surface.js";
 import { createRealtimeSlashCommand } from "./realtime-surface.js";
 import { createModelSlashCommands, type ChatModelSwitchResult, type ChatRequestedModelSlot } from "./model-surface.js";
@@ -194,6 +194,9 @@ export interface ChatSlashCompositionInput {
   readonly browserOriginPolicy: ChatBrowserOriginPolicy;
   readonly provider: ModelProvider;
   readonly getProvider?: () => ModelProvider;
+  readonly getBackend?: () => string | undefined;
+  readonly getProviderName?: () => string;
+  readonly getShellReadinessFailure?: () => ChatShellReadinessFailure | undefined;
   readonly chatVendor: ConnectVendor | undefined;
   readonly app: OmegaApp;
   readonly tools: readonly ToolDefinition[];
@@ -328,6 +331,20 @@ export function createChatSlashComposition(
   // id: `/new`'s reset target and the lifecycle surface's initial bind depend on exactly that.
   const liveSessionId = (): string => liveChatSessionRef(input.sessionStore)?.sessionId ?? input.sessionId;
 
+  const liveRawBackend = (): string | undefined => input.getBackend?.() ?? valueAfter(input.cfgArgs, "--backend");
+  const liveBackendId = (): string => chatProviderBackendId(liveRawBackend());
+  const liveProviderLabel = (): string => {
+    const explicit = input.getProviderName?.()?.trim();
+    if (explicit !== undefined && explicit.length > 0) return explicit;
+    const activeId = input.getActiveProviderId();
+    const currentModel = input.getModel();
+    if (activeId === currentModel) {
+      const backend = liveRawBackend();
+      if (backend !== undefined && backend.trim().length > 0) return chatProviderBackendId(backend);
+    }
+    return activeId;
+  };
+
   const healthSlashCommands = createHealthSlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
@@ -345,7 +362,9 @@ export function createChatSlashComposition(
     forgeEnabled: input.forgeEnabled,
     preactionDeny: input.preactionDeny,
     getModel: input.getModel,
-    getProviderId: input.getActiveProviderId,
+    getProviderId: liveProviderLabel,
+    getBackend: liveBackendId,
+    ...(input.getShellReadinessFailure !== undefined ? { getShellReadinessFailure: input.getShellReadinessFailure } : {}),
     getTurn: input.getTurn,
     getHistoryMessages: () => input.history.length,
     getCost: () => input.sessionCost,
@@ -407,10 +426,10 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     workspaceRoot: input.workspaceRoot,
-    getProviderId: input.getActiveProviderId,
+    getProviderId: liveProviderLabel,
     getModel: input.getModel,
     getBackend: () => {
-      const backend = valueAfter(input.cfgArgs, "--backend");
+      const backend = liveRawBackend();
       return backend !== undefined ? chatProviderBackendId(backend) : undefined;
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
@@ -421,7 +440,7 @@ export function createChatSlashComposition(
     json: input.json,
     getModel: input.getModel, ...(input.requestedModel !== undefined ? { requestedModel: input.requestedModel } : {}),
     getProviderId: input.getActiveProviderId,
-    getBackend: () => chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
+    getBackend: liveBackendId,
     isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     switchModel: async (target): Promise<ChatModelSwitchResult> => {
@@ -462,8 +481,8 @@ export function createChatSlashComposition(
     buildConfigStatus: () => ({
       json: input.json,
       model: input.getModel(),
-      providerId: input.getActiveProviderId(),
-      backend: chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
+      providerId: liveProviderLabel(),
+      backend: liveBackendId(),
       workspaceRoot: input.workspaceRoot,
       projectId: input.projectId,
       rich: chatRichEnabled(input.rich, input.operatorState),
@@ -472,7 +491,7 @@ export function createChatSlashComposition(
       preactionDeny: input.preactionDeny,
       operator: operatorSnapshot(input.operatorState),
       config: input.config,
-      mcpServerCount: input.config.mcpServers?.length ?? 0,
+      mcpServerCount: (input.getMcpServers?.() ?? input.config.mcpServers ?? []).length,
       mcpToolCount: input.mcpToolNames.size,
       ...(input.sentinelTokenBudget !== undefined ? { sentinelTokenBudget: input.sentinelTokenBudget } : {}),
       ...(input.sentinelCostBudgetUsd !== undefined ? { sentinelCostBudgetUsd: input.sentinelCostBudgetUsd } : {})
@@ -1652,7 +1671,7 @@ export function createChatSlashComposition(
           sessionId: liveSessionId(),
           agentId: input.getAgent().spec.id,
           model: input.getModel(), requestedModel: input.requestedModel?.get(),
-          provider: input.getActiveProviderId(),
+          provider: liveProviderLabel(),
           projectId: input.projectId,
           workspaceRoot: input.workspaceRoot,
           turns: countTurns(input.history), // OME-1102: a `/compact` summary row stands for the turns it folded, a steering row is not a turn

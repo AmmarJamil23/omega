@@ -112,6 +112,7 @@ const store = await PgVectorMemoryStore.open({
 | Option | Type | Default | Description |
 | --- | --- | --- | --- |
 | `psql.connectionString` | `string` | — | PostgreSQL connection URI |
+| `psql.maxConnections` | `number` | `8` (or `OMEGA_PGVECTOR_MAX_CONNECTIONS`) | Max pooled TCP connections (or concurrent `psql` subprocesses) per store instance |
 | `tablePrefix` | `string` | `omega_memory` | Table name prefix for multi-tenant isolation |
 | `retrievalMode` | `"exact" \| "ann"` | `exact` | `exact` = byte-identical; `ann` = HNSW index |
 | `vectorDimensions` | `number` | — | Required for `ann` mode |
@@ -119,12 +120,18 @@ const store = await PgVectorMemoryStore.open({
 | `embedder` | `MemoryEmbedder` | the process default — none in a library process; under the `omega` CLI, none unless `OMEGA_SEMANTIC_RECALL=1` opts in, then the first provider whose keys are set (Vertex AI `text-embedding-004` first) | Custom embedder |
 | `embeddingWeight` | `number` | `120` | Weight of the embedding leg in ranking |
 
-**Transport:** `psql` bridge — spawns `psql` as a subprocess and sends SQL
-over stdin/stdout. No native driver, no binary protocol dependency. The password in
-`connectionString` is lifted out and handed to `psql` as `PGPASSWORD`, never as an argument
-(`packages/memory/src/backends/memory-pgvector-client.ts:149`). Behind a `commandArgs` wrapper such
-as `docker exec`, the connection string is passed as given, because the wrapper may not forward the
-environment: put the password inside the wrapper (`-e PGPASSWORD`, `.pgpass`) instead.
+**Transport:** Built-in bounded TCP connection pool for standard `postgres://` / `postgresql://`
+TCP URLs (zero native driver dependencies; defaults to `maxConnections: 8` per process or
+`OMEGA_PGVECTOR_MAX_CONNECTIONS`, queuing excess statements in FIFO order so hundreds or thousands
+of concurrent agents stay within PostgreSQL `max_connections`). When using a custom wrapper
+(`command` / `commandArgs` such as `docker exec`), a Unix socket, ambient `PG*` environment
+variables without a TCP URL, or `OMEGA_PGVECTOR_BRIDGE=psql`, the bridge falls back to a
+semaphore-bounded `psql` subprocess capped at `maxConnections` concurrent processes (each
+subprocess still opens one connection for its statement, so prefer TCP URLs or supply a custom
+pooled `PgVectorQueryClient` via `client` for high concurrency). On the direct `psql` fallback,
+the password in `connectionString` is lifted out and handed to `psql` as `PGPASSWORD`, never as an
+argument; behind a `commandArgs` wrapper, pass credentials inside the wrapper (`-e PGPASSWORD`,
+`.pgpass`).
 
 **Evidence:** `packages/memory/src/backends/memory-pgvector.docker.test.ts` — conformance PASS against
 PostgreSQL 16.15 + pgvector 0.8.7 (`pgvector/pgvector:pg16`), by hand on 2026-10-13 (BACKENDS-2026-10-13.md).

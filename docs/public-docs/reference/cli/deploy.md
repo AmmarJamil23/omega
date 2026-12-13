@@ -347,7 +347,7 @@ Configure bridge.command in omega.studio.json per https://docs.futureagi.com/doc
 
 <details><summary>Source</summary>
 
-- Catalogue help and invalid arguments: `packages/cli/src/deploy-frameworks.ts:25-31`.
+- Catalogue help and invalid arguments: `packages/cli/src/deploy-frameworks.ts:31-37`.
 - Environment selector refusal: `packages/cli/src/deploy-command.ts:150-152`; `packages/cli/src/deploy-command.ts:466-468`.
 
 </details>
@@ -563,7 +563,7 @@ To filter host results by environment, run `omega deploy list --local-docker --h
 <details><summary>Source</summary>
 
 - List flags, output and no-match exit: `packages/cli/src/deploy-local-list.ts:11-27`.
-- Project records, Docker ownership and environment filtering: `packages/agent-server/src/deploy/local-docker-list.ts:68-88`.
+- Project records, Docker ownership and environment filtering: `packages/agent-server/src/deploy/local-docker-list.ts:84-104`.
 
 </details>
 
@@ -1019,7 +1019,7 @@ This is not [`omega deploy runs`](#omega-deploy-runs). That command reads the de
 
 `omega deploy run-history --control-plane <url> --token-file <path> --name <name> [--limit <n>] [--cursor <cursor>] [--all] [--json] [--region <name>]`
 
-The usage line is `packages/cli/src/cli-main.ts:9716`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
+The usage line is `packages/cli/src/cli-main.ts:9886`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
 
 ### Flags
 
@@ -1115,7 +1115,7 @@ Prints a deployment's audit trail from the control plane, oldest first: who crea
 
 `omega deploy events --control-plane <url> --token-file <path> (--name <name> | --id <dep-id>) [--limit <n>] [--json] [--region <name>]`
 
-(`packages/cli/src/cli-main.ts:9715`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
+(`packages/cli/src/cli-main.ts:9885`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
 
 ### Flags
 
@@ -1324,7 +1324,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 | --- | --- |
 | `0` | The command did what it says: a deploy is live, a status check passed, a list or revisions read, a log ended cleanly, a rollback or a teardown was accepted, a token was saved, an image was built and tagged, a Dockerfile was written, metadata was imported, or the framework catalogue was printed. `--help` too. |
 | `1` | A usage error other than those under `2`: an unknown option, a missing or invalid value, a missing target or `--name`, and a missing `--yes` for remote teardown, rollback and rotate-token (also with `--local-docker`), and cron delete. These `omega deploy rollback` refusals exit 1: a missing `--yes`, two different revisions (`omega deploy rollback 3 --revision 4`, which exited 2 before), and a missing or malformed revision. Also: a refused or failed request, a failed or timed-out deploy, a failed status check, no deployment with that `--name`, a log that did not end cleanly, a token that could not be saved, a refused `--tag` or `--out`, a failed image build. The reason is on stderr (`packages/cli/src/deploy-command.ts:179`, `packages/cli/src/deploy-confirmation.ts:14-15`, `packages/cli/src/deploy-confirmation.ts:26-27`, `packages/cli/src/deploy-rotate-token.ts:30-32`, `packages/cli/src/deploy-command.ts:851-852`). |
-| `2` | A usage error caught before any credential is read or request is sent: arguments to `omega deploy frameworks` other than `--help` or `-h` (stdout is empty); a missing `--yes` (and `--keep-data`) for teardown with `--local-docker` in a shell that is not interactive; a missing `--yes` for stop with `--local-docker`, restart, redeploy, env set and unset, a scale change, github disconnect, github rotate-secret, previews rm, domains remove, alerts create and delete, and run-limits set; and the region, platform, log-filter, profile-token-file, build-override, run-store, reset-settings, scale, SBOM, events, run-history, env pull and release-command usage errors, and, with `--local-docker`, a flag that a plain deploy, `env set`, `env unset`, `scale`, `rollback` or `teardown` takes but does not read (`packages/cli/src/deploy-no-effect-flags.ts:47-60`). With `--local-docker`, also a refusal that names a revision the record does not prove this machine's: a rollback or `rotate-token` whose revision's secrets MAC does not verify, a `scale`, `env set` or `env unset` whose live revision is unproven or whose recorded image is not this deployment's own, a deploy whose record-named live container is not this deployment's, a deploy, `scale`, `env set`, `env unset`, rollback or `rotate-token` whose recorded release command is not proven written on this machine for the live revision, and a managed `stop` or `start` whose record-named boot is not this deployment's live boot; each is refused before anything changes. Also with `--local-docker`, a rollback (or `redeploy --revision <n>`) refused before anything changes: a revision whose recorded secrets are missing, and a refused target (live, failed, unknown, or without its image), which exited 1 before. `omega deploy github rotate-secret` returns 2 for each of its own argument errors, with its usage line (except the missing `--yes` refusal, which has none) (`packages/cli/src/deploy-frameworks.ts:25-29`, `packages/cli/src/deploy-confirmation.ts:11-25`, `packages/cli/src/deploy-github.ts:74`, `packages/cli/src/deploy-command.ts:851-852`, `packages/cli/src/deploy-github-rotate-secret.ts:26-42`). |
+| `2` | A usage error caught before any credential is read or request is sent: arguments to `omega deploy frameworks` other than `--help` or `-h` (stdout is empty); a missing `--yes` (and `--keep-data`) for teardown with `--local-docker` in a shell that is not interactive; a missing `--yes` for stop with `--local-docker`, restart, redeploy, env set and unset, a scale change, github disconnect, github rotate-secret, previews rm, domains remove, alerts create and delete, and run-limits set; and the region, platform, log-filter, profile-token-file, build-override, run-store, reset-settings, scale, SBOM, events, run-history, env pull and release-command usage errors, and, with `--local-docker`, a flag that a plain deploy, `env set`, `env unset`, `scale`, `rollback` or `teardown` takes but does not read (`packages/cli/src/deploy-no-effect-flags.ts:47-60`). With `--local-docker`, also a refusal that names a revision the record does not prove this machine's: a rollback or `rotate-token` whose revision's secrets MAC does not verify, a `scale`, `env set` or `env unset` whose live revision is unproven or whose recorded image is not this deployment's own, a deploy whose record-named live container is not this deployment's, a deploy, `scale`, `env set`, `env unset`, rollback or `rotate-token` whose recorded release command is not proven written on this machine for the live revision, and a managed `stop` or `start` whose record-named boot is not this deployment's live boot; each is refused before anything changes. Also with `--local-docker`, a rollback (or `redeploy --revision <n>`) refused before anything changes: a revision whose recorded secrets are missing, and a refused target (live, failed, unknown, or without its image), which exited 1 before. `omega deploy github rotate-secret` returns 2 for each of its own argument errors, with its usage line (except the missing `--yes` refusal, which has none) (`packages/cli/src/deploy-frameworks.ts:31-35`, `packages/cli/src/deploy-confirmation.ts:11-25`, `packages/cli/src/deploy-github.ts:74`, `packages/cli/src/deploy-command.ts:851-852`, `packages/cli/src/deploy-github-rotate-secret.ts:26-42`). |
 
 ## Examples
 

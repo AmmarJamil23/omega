@@ -105,7 +105,7 @@ The wrapper keeps the inner provider's `id`, so the router and the agent still f
 
 <details><summary>Source</summary>
 
-The defaults: `packages/core/src/model-retry.ts:41-46`. The transient classifier and its message pattern: `packages/core/src/model-retry.ts:91`, `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:625-627`. The backoff: `packages/core/src/model-retry.ts:350-355`. A retry needs replay-safety and a transient error, and `replaySafe: false` wins: `packages/core/src/model-retry.ts:348-354`, `packages/core/src/model-retry.ts:411`, `packages/core/src/model-retry.ts:472-478`. The stream rule: `packages/core/src/model-retry.ts:528-538`, `packages/core/src/model-retry.ts:502-525`. The wrapper keeps `id`: `packages/core/src/model-retry.ts:429-430`. The built-in error, its message and its `status` field: `packages/core/src/model-provider-http-error.ts:30-70`, `packages/core/src/model-provider-http-error.ts:120-137`. The status reader: `packages/core/src/model-retry.ts:330-347`.
+The defaults: `packages/core/src/model-retry.ts:41-46`. The transient classifier and its message pattern: `packages/core/src/model-retry.ts:91`, `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:626-628`. The backoff: `packages/core/src/model-retry.ts:350-355`. A retry needs replay-safety and a transient error, and `replaySafe: false` wins: `packages/core/src/model-retry.ts:348-354`, `packages/core/src/model-retry.ts:412`, `packages/core/src/model-retry.ts:473-479`. The stream rule: `packages/core/src/model-retry.ts:529-539`, `packages/core/src/model-retry.ts:503-526`. The wrapper keeps `id`: `packages/core/src/model-retry.ts:430-431`. The built-in error, its message and its `status` field: `packages/core/src/model-provider-http-error.ts:30-70`, `packages/core/src/model-provider-http-error.ts:120-137`. The status reader: `packages/core/src/model-retry.ts:330-347`.
 
 </details>
 
@@ -139,7 +139,7 @@ A bare provider, as here, carries no hints, so only the number of modalities it 
 
 <details><summary>Source</summary>
 
-The options and route hints: `packages/core/src/framework.ts:1518-1535`, `packages/core/src/framework.ts:1591-1642`. The call loop, the failure record and both error messages: `packages/core/src/framework.ts:4409-4436`, `packages/core/src/framework.ts:4864-4866`. The preset weights: `packages/core/src/framework.ts:4628-4661`. Modality filtering, ranking and the score: `packages/core/src/framework.ts:4708-4758`. The routed request's metadata: `packages/core/src/framework.ts:4760-4781`.
+The options and route hints: `packages/core/src/framework.ts:1519-1536`, `packages/core/src/framework.ts:1592-1643`. The call loop, the failure record and both error messages: `packages/core/src/framework.ts:4413-4440`, `packages/core/src/framework.ts:4868-4870`. The preset weights: `packages/core/src/framework.ts:4632-4665`. Modality filtering, ranking and the score: `packages/core/src/framework.ts:4712-4762`. The routed request's metadata: `packages/core/src/framework.ts:4764-4785`.
 
 </details>
 
@@ -175,7 +175,7 @@ The router stamps each response with its routing decision, and the runtime copie
 
 <details><summary>Source</summary>
 
-The router's evidence on the response: `packages/core/src/framework.ts:4783-4806`. The runtime copies it onto `model.responded`, dropping empty lists: `packages/core/src/runtime.ts:5969-5979`, `packages/core/src/runtime.ts:11026-11070`.
+The router's evidence on the response: `packages/core/src/framework.ts:4787-4810`. The runtime copies it onto `model.responded`, dropping empty lists: `packages/core/src/runtime.ts:5973-5983`, `packages/core/src/runtime.ts:11042-11086`.
 
 </details>
 
@@ -243,7 +243,7 @@ The scripted server: `packages/core/src/testing/fake-openai-server.ts:69-166`.
 
 <details><summary>Source</summary>
 
-The status is read from typed fields first: `packages/core/src/model-retry.ts:782-788`. The buffered stream: `packages/core/src/framework.ts:4490-4511`. The budget moves inside the router and wraps each route: `packages/core/src/framework.ts:4396-4402`, `packages/core/src/spend-budget.ts:1074-1078`. A budget refusal propagates: `packages/core/src/framework.ts:4841-4862`. A call that fails after dispatch settles as `failed` and is charged its reservation, and a refused one as `not_dispatched`: `packages/core/src/spend-budget.ts:1271-1275`, `packages/core/src/spend-budget.ts:1337-1349`, `packages/core/src/spend-budget.ts:937-949`.
+The status is read from typed fields first: `packages/core/src/model-retry.ts:783-789`. The buffered stream: `packages/core/src/framework.ts:4494-4515`. The budget moves inside the router and wraps each route: `packages/core/src/framework.ts:4400-4406`, `packages/core/src/spend-budget.ts:1074-1078`. A budget refusal propagates: `packages/core/src/framework.ts:4845-4866`. A call that fails after dispatch settles as `failed` and is charged its reservation, and a refused one as `not_dispatched`: `packages/core/src/spend-budget.ts:1271-1275`, `packages/core/src/spend-budget.ts:1337-1349`, `packages/core/src/spend-budget.ts:937-949`.
 
 </details>
 

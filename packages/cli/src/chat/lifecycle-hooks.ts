@@ -92,6 +92,8 @@ export type ParseLifecycleHooksConfigResult =
   | {
       readonly ok: false;
       readonly errors: readonly string[];
+      readonly hooksByEvent?: ReadonlyMap<LifecycleHookEvent, readonly ParsedLifecycleHook[]>;
+      readonly totalHooks?: number;
     };
 
 export interface LoadWorkspaceHooksResult {
@@ -553,18 +555,25 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
   }
 
   let totalHooks = 0;
+  let exceededCap = false;
   for (const [event, list] of buckets) {
     if (list.length > MAX_HOOKS_PER_EVENT) {
+      exceededCap = true;
       errors.push(`${event} defines ${list.length} hooks, exceeding maximum of ${MAX_HOOKS_PER_EVENT}.`);
     }
     totalHooks += list.length;
   }
   if (totalHooks > MAX_HOOKS_TOTAL) {
+    exceededCap = true;
     errors.push(`hooks.json defines ${totalHooks} hooks, exceeding maximum of ${MAX_HOOKS_TOTAL}.`);
   }
 
   if (errors.length > 0) {
-    return { ok: false, errors };
+    return {
+      ok: false,
+      errors,
+      ...(!exceededCap && totalHooks > 0 ? { hooksByEvent: buckets, totalHooks } : {})
+    };
   }
   return { ok: true, hooksByEvent: buckets, totalHooks };
 }
@@ -743,6 +752,16 @@ export function loadWorkspaceLifecycleHooks(input: {
 
   const parsed = parseLifecycleHooksConfig(parsedJson);
   if (!parsed.ok) {
+    if (parsed.hooksByEvent !== undefined && (parsed.totalHooks ?? 0) > 0) {
+      return {
+        ok: true,
+        trusted: true,
+        configPath,
+        hooksByEvent: parsed.hooksByEvent,
+        totalHooks: parsed.totalHooks!,
+        errors: parsed.errors
+      };
+    }
     return {
       ok: false,
       trusted: true,
@@ -1197,7 +1216,8 @@ export async function runWorkspaceLifecycleHooks(
       trusted: true,
       hooksEvaluated: eventHooks.length,
       hooksExecuted: 0,
-      blocked: false
+      blocked: false,
+      ...(loaded.errors !== undefined && loaded.errors.length > 0 ? { errors: loaded.errors } : {})
     };
     input.onAudit?.(audit);
     return {
@@ -1250,7 +1270,8 @@ export async function runWorkspaceLifecycleHooks(
         hooksEvaluated: eventHooks.length,
         hooksExecuted: outcomes.length,
         blocked: true,
-        blockReason
+        blockReason,
+        ...(loaded.errors !== undefined && loaded.errors.length > 0 ? { errors: loaded.errors } : {})
       };
       input.onAudit?.(audit);
       return {
@@ -1277,7 +1298,8 @@ export async function runWorkspaceLifecycleHooks(
     trusted: true,
     hooksEvaluated: eventHooks.length,
     hooksExecuted: outcomes.length,
-    blocked: false
+    blocked: false,
+    ...(loaded.errors !== undefined && loaded.errors.length > 0 ? { errors: loaded.errors } : {})
   };
   input.onAudit?.(audit);
   return {

@@ -77,7 +77,7 @@
     },
     "OPENAI_BASE_URL": {
       "group": "Model endpoints",
-      "description": "Base URL of the OpenAI API, as the OpenAI SDKs read it. The code worker's OpenAI route uses it when neither `--base-url` nor `OMEGA_CODE_WORKER_BASE_URL` is set, and the CLI's semantic recall sends its `OPENAI_API_KEY` embedding requests there when `OMEGA_EMBEDDING_BASE_URL` is not set. Unset, `https://api.openai.com/v1`."
+      "description": "Base URL of the OpenAI API, as the OpenAI SDKs read it. Honored by `createProviderFromModel(\"openai:<model>\")`, the ACP server, the code worker's OpenAI route (when neither `--base-url` nor `OMEGA_CODE_WORKER_BASE_URL` is set), and the CLI's semantic recall (when `OMEGA_EMBEDDING_BASE_URL` is not set). Unset, `https://api.openai.com/v1`."
     },
     "OMEGA_OPENAI_MODEL": {
       "group": "Model endpoints",
@@ -485,7 +485,7 @@
     },
     "OMEGA_FI_CAPTURE_CONTENT": {
       "group": "Tracing",
-      "description": "`false` (also `0`, `off`, `no`, `disabled`) keeps prompts, answers and tool input and output out of Future AGI traces; structure, timing, models and token counts still go. Content is sent, redacted, by default."
+      "description": "`true` (also `1`, `on`, `yes`, `enabled`) opts in to sending redacted prompts, answers and tool input and output in Future AGI traces. Off by default: when unset or any other value, only structure, timing, models and token counts go."
     },
     "OMEGA_SHELL_CONFINEMENT": {
       "group": "Sandbox and skills",

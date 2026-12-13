@@ -1274,7 +1274,7 @@ Fields: `kind`, `id`, `ref`, `processRef`, `artifactRefs`, `memoryScopeRefs`, `r
 
 Import from `@omega/memory`; declared in `packages/memory/src/backends/memory-pgvector-client.ts`; reached from `createPsqlBridge(options) (@omega/memory API used on a docs page)`.
 
-Fields: `connectionString`, `command`, `commandArgs`, `timeoutMs`.
+Fields: `connectionString`, `command`, `commandArgs`, `timeoutMs`, `maxConnections`.
 
 ## QdrantFetchClientOptions
 

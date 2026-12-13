@@ -24,9 +24,30 @@ export function isCompactionSummaryMessage(message: Message): boolean {
  * True for a row that opens a turn: a user row that is neither a `/compact` summary nor a note the
  * controller wrote to the model as a user row (a steering row, which a resume hides from the user).
  */
+const RUNTIME_GENERATED_ORIGINS = new Set(["runtime", "system", "gate", "steering"]);
+
+/**
+ * True for a synthetic `role: "user"` row written by the controller (steering notes, completion
+ * gates, or `/compact` summaries), identified by origin metadata or exact steering headers.
+ */
+export function isRuntimeGeneratedUserMessage(message: Message): boolean {
+  if (message.role !== "user") return false;
+  if (isCompactionSummaryMessage(message)) return true;
+  if (message.metadata !== undefined) {
+    if (ownField(message.metadata, "runtimeContinuation") === true || ownField(message.metadata, "steering") === true) {
+      return true;
+    }
+    const origin = ownField(message.metadata, "origin");
+    if (typeof origin === "string" && RUNTIME_GENERATED_ORIGINS.has(origin)) {
+      return true;
+    }
+  }
+  return typeof message.content === "string" && isRuntimeSteeringText(message.content);
+}
+
 export function opensTranscriptTurn(message: Message): boolean {
-  if (message.role !== "user" || isCompactionSummaryMessage(message)) return false;
-  return typeof message.content !== "string" || !isRuntimeSteeringText(message.content);
+  if (message.role !== "user") return false;
+  return !isRuntimeGeneratedUserMessage(message);
 }
 
 /** The number of turns a summary row folded, when the fold recorded it. */

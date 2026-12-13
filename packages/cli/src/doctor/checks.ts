@@ -502,11 +502,17 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
   }
   const validated = parseLifecycleHooksConfig(file.parsed);
   if (!validated.ok) {
-    const firstErr = validated.errors[0] ?? "invalid lifecycle hooks schema";
+    const perEntry = validated.errors.length > 0
+      ? validated.errors.map((err, idx) => `[${idx + 1}] ${err}`).join("; ")
+      : "invalid lifecycle hooks schema";
+    const validCount = validated.totalHooks ?? 0;
+    const impact = validCount > 0
+      ? `${validCount} valid hook ${validCount === 1 ? "entry" : "entries"} still active; invalid entries ignored`
+      : "workspace hooks in .omega/hooks.json are ignored until fixed";
     return {
       ...base,
       status: "fail",
-      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${firstErr} — ALL workspace hooks in .omega/hooks.json are ignored until fixed`
+      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${perEntry} — ${impact}`
     };
   }
   const count = validated.totalHooks;

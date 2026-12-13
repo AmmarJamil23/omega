@@ -175,7 +175,7 @@ You bring the server and its tenancy; the store creates and owns its two tables,
 
 <details><summary>Source</summary>
 
-`indexVectors` embeds with `embedTextsBatched` and writes `VECTOR_WRITE_CHUNK` (200) vectors per statement at `packages/memory/src/backends/memory-pgvector.ts:181` and `packages/memory/src/backends/memory-pgvector.ts:423-484`. The bridge is `packages/memory/src/backends/memory-pgvector-client.ts:120-177`, dollar quoting `packages/memory/src/backends/memory-pgvector-client.ts:84-118`, and the error text `packages/memory/src/backends/memory-pgvector-client.ts:223-225`.
+`indexVectors` embeds with `embedTextsBatched` and writes `VECTOR_WRITE_CHUNK` (200) vectors per statement at `packages/memory/src/backends/memory-pgvector.ts:181` and `packages/memory/src/backends/memory-pgvector.ts:423-484`. The bridge is `packages/memory/src/backends/memory-pgvector-client.ts:138-233`, dollar quoting `packages/memory/src/backends/memory-pgvector-client.ts:95-129`, and the error text `packages/memory/src/backends/memory-pgvector-client.ts:279-281`.
 
 </details>
 
@@ -220,7 +220,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:241-253`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10313-10319`, `packages/memory/src/stores/memory.ts:6123-6129`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record, `session` by default, or the scope `memory.writeScope` or `memory.scopes` selects; screening or persistence can skip the write (`packages/core/src/runtime.ts:9255-9303`). This store's `search` selects candidates or loads admissible rows, then admits and ranks them (`packages/memory/src/backends/memory-pgvector.ts:381-405`); the admissible-row SQL read is at `packages/memory/src/backends/memory-pgvector.ts:577-587`. A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:1097-1101`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:241-253`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10329-10335`, `packages/memory/src/stores/memory.ts:6123-6129`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record, `session` by default, or the scope `memory.writeScope` or `memory.scopes` selects; screening or persistence can skip the write (`packages/core/src/runtime.ts:9271-9319`). This store's `search` selects candidates or loads admissible rows, then admits and ranks them (`packages/memory/src/backends/memory-pgvector.ts:381-405`); the admissible-row SQL read is at `packages/memory/src/backends/memory-pgvector.ts:577-587`. A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:1097-1101`).
 
 </details>
 
@@ -338,6 +338,7 @@ The `put` method screens content with the default write gate. A detected secret 
 | `command` | `string` | No | `"psql"` | The program to run. |
 | `commandArgs` | `string[]` | No | `[]` | Arguments placed before the `psql` arguments, for reaching a `psql` that is not on `PATH`, for example `["exec", "-i", "<container>", "psql"]` with `command: "docker"`. Behind such a wrapper the password cannot be passed as `PGPASSWORD`, so supply it inside the wrapper (for example with `-e PGPASSWORD` or a `.pgpass` file) to keep it off the command line. |
 | `timeoutMs` | `number` | No | `30000` | Per-statement timeout, in milliseconds. A statement that runs longer is rejected with a timeout error. |
+| `maxConnections` | `number` | No | `8` | Maximum simultaneous PostgreSQL connections (for the built-in TCP pool) or concurrent `psql` subprocesses (for the subprocess fallback) per bridge instance. Excess concurrent statements queue in FIFO order rather than opening unbounded connections. |
 
 <!-- /fields -->
 
@@ -345,6 +346,7 @@ The `put` method screens content with the default write gate. A detected secret 
 - `command` is the binary to run, `psql` by default.
 - `timeoutMs` bounds each statement, 30,000 ms by default; a slower statement is killed and fails with `psql timed out after <n>ms`.
 - `commandArgs` go before psql's own arguments, to reach a `psql` that is not on your path, such as `docker exec -i <container> psql`. With a wrapper, the connection string is passed as given, password included, because the wrapper may not forward the environment: give the password to the wrapper itself instead.
+- `maxConnections` bounds simultaneous PostgreSQL connections (TCP pool) or concurrent `psql` subprocesses (fallback), defaulting to `OMEGA_PGVECTOR_MAX_CONNECTIONS` or `8`; excess calls queue in FIFO order rather than exhausting Postgres `max_connections`, and non-positive or invalid values fall back to `8`.
 
 <!-- include: examples/docs/integrations/memory/m06/options/pg-vector-store-options/psql.ts#L3-L17 -->
 ```ts
@@ -610,7 +612,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-pgvector.ts:123-178`, read by the constructor at `packages/memory/src/backends/memory-pgvector.ts:202-237`. The bridge options and defaults are `packages/memory/src/backends/memory-pgvector-client.ts:54-82` and `packages/memory/src/backends/memory-pgvector-client.ts:136-149`, and the transport contract `packages/memory/src/backends/memory-pgvector-client.ts:31-48`. `bindPayload` is `packages/memory/src/backends/memory-pgvector-client.ts:112-118`; the schema is one multi-statement text at `packages/memory/src/backends/memory-pgvector.ts:256-271`, and each read selects `out`, for example `packages/memory/src/backends/memory-pgvector.ts:350-357`. `indexVectors` is `packages/memory/src/backends/memory-pgvector.ts:423-484`.
+The options are `packages/memory/src/backends/memory-pgvector.ts:123-178`, read by the constructor at `packages/memory/src/backends/memory-pgvector.ts:202-237`. The bridge options and defaults are `packages/memory/src/backends/memory-pgvector-client.ts:55-93` and `packages/memory/src/backends/memory-pgvector-client.ts:154-198`, and the transport contract `packages/memory/src/backends/memory-pgvector-client.ts:32-49`. `bindPayload` is `packages/memory/src/backends/memory-pgvector-client.ts:123-129`; the schema is one multi-statement text at `packages/memory/src/backends/memory-pgvector.ts:256-271`, and each read selects `out`, for example `packages/memory/src/backends/memory-pgvector.ts:350-357`. `indexVectors` is `packages/memory/src/backends/memory-pgvector.ts:423-484`.
 
 </details>
 

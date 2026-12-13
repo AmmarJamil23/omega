@@ -7525,6 +7525,9 @@ export function isSealedMemoryFile(raw: string): boolean;
 // @public
 export function isSessionDigestQuestion(text: string): boolean;
 
+// @internal
+export function isSessionPerQueryClient(client: PgVectorQueryClient): boolean;
+
 // @public
 export function isTemporalOrUpdateQuery(query: string): boolean;
 
@@ -18526,6 +18529,7 @@ export interface PsqlBridgeOptions {
     readonly command?: string;
     readonly commandArgs?: readonly string[];
     readonly connectionString?: string;
+    readonly maxConnections?: number;
     readonly timeoutMs?: number;
 }
 

@@ -32,7 +32,7 @@ Where an attached check does not reach:
 
 <details><summary>Source</summary>
 
-Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3256-3269`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7635-7657` (call), `packages/core/src/runtime.ts:8256-8261` (result), `packages/core/src/runtime.ts:7394-7400` (journal replay); the stage union is `packages/core/src/types.ts:2693`. Input checks: `packages/core/src/runtime.ts:3056-3066`. Middleware precedes output checks (`packages/core/src/runtime.ts:5925-5932`, `packages/core/src/runtime.ts:9181-9190`). Hold selection and release: `packages/core/src/runtime.ts:5573-5578`, `packages/core/src/runtime.ts:9318-9322`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2711-2716`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:353`, `packages/core/src/builder.ts:2443`).
+Agent guardrail checks are attached separately from the spec (`packages/core/src/framework.ts:3260-3273`). Stage selection and the built-in default stages: `packages/core/src/guardrails.ts:189-200`, `packages/core/src/guardrails.ts:235-251`. Tool stages: `packages/core/src/guardrails.ts:648-701` (the checks), `packages/core/src/runtime.ts:7650-7672` (call), `packages/core/src/runtime.ts:8271-8276` (result), `packages/core/src/runtime.ts:7409-7415` (journal replay); the stage union is `packages/core/src/types.ts:2693`. Input checks: `packages/core/src/runtime.ts:3056-3066`. Middleware precedes output checks (`packages/core/src/runtime.ts:5929-5936`, `packages/core/src/runtime.ts:9197-9206`). Hold selection and release: `packages/core/src/runtime.ts:5577-5582`, `packages/core/src/runtime.ts:9334-9338`. Segmented voice consumes arriving text and can fall back to returned text (`packages/core/src/voice-turn-sentences.ts:133-152`). A workflow fails a step whose agent run was blocked (`packages/core/src/workflow.ts:2711-2716`). Generated-agent defaults include the builtin `no-secrets` guardrail (`packages/core/src/builder.ts:353`, `packages/core/src/builder.ts:2443`).
 
 </details>
 
@@ -43,7 +43,7 @@ Agent guardrail checks are attached separately from the spec (`packages/core/src
 
 <details><summary>Source</summary>
 
-`omega run` passes the policy file as the runtime's `routePolicyStore` (`packages/cli/src/cli-main.ts:1474`, `packages/cli/src/run-route-policy.ts:4-8`). The runtime applies the newest promoted policy only when it has one (`packages/core/src/runtime.ts:2476-2508`).
+`omega run` passes the policy file as the runtime's `routePolicyStore` (`packages/cli/src/cli-main.ts:1475`, `packages/cli/src/run-route-policy.ts:4-8`). The runtime applies the newest promoted policy only when it has one (`packages/core/src/runtime.ts:2476-2508`).
 
 </details>
 
@@ -57,7 +57,7 @@ A run `deadline` sends one finish message at 90% of the time (`deadlineFinishNud
 
 <details><summary>Source</summary>
 
-The deadline reads only `deadline`, `deadlineFinishNudge` and `deadlineCounters` (`packages/core/src/run-deadline.ts:47-81`). `agent-harness run` refuses any other `--deadline-*` or `--no-deadline-*` flag (`packages/agent-harness/src/cli.ts:439-444`).
+The deadline reads only `deadline`, `deadlineFinishNudge` and `deadlineCounters` (`packages/core/src/run-deadline.ts:47-81`). `agent-harness run` refuses any other `--deadline-*` or `--no-deadline-*` flag (`packages/agent-harness/src/cli.ts:440-445`).
 
 </details>
 
@@ -73,7 +73,7 @@ The key and network error lines of the CLI and the library end with a link to a 
 
 <details><summary>Source</summary>
 
-An `output` on an agent adds the contract to its instructions (`packages/core/src/framework.ts:3224-3236`, `packages/core/src/framework.ts:5364-5371`), and each model request of such an agent carries the schema as `responseFormat` (`packages/core/src/runtime.ts:5252`, `packages/core/src/structured-output-native.ts:31-35`). Only `runJson` parses and checks the reply (`packages/core/src/framework.ts:2180-2194`, `packages/core/src/framework.ts:5168-5202`).
+An `output` on an agent adds the contract to its instructions (`packages/core/src/framework.ts:3228-3240`, `packages/core/src/framework.ts:5368-5375`), and each model request of such an agent carries the schema as `responseFormat` (`packages/core/src/runtime.ts:5253`, `packages/core/src/structured-output-native.ts:31-35`). Only `runJson` parses and checks the reply (`packages/core/src/framework.ts:2181-2195`, `packages/core/src/framework.ts:5172-5206`).
 
 </details>
 
@@ -125,7 +125,7 @@ Masking is by shape and by name, so it has a limit. It catches known key shapes 
 
 The assigned-value detector and its entropy rules are in `packages/memory/src/guards/secret-scan.ts`.
 
-A successful result goes into the tool message as it is, after the tool's projection (`packages/core/src/runtime.ts:8250-8254`, `packages/core/src/runtime.ts:7685-7688`).
+A successful result goes into the tool message as it is, after the tool's projection (`packages/core/src/runtime.ts:8265-8269`, `packages/core/src/runtime.ts:7700-7703`).
 
 </details>
 
@@ -137,7 +137,7 @@ A successful result goes into the tool message as it is, after the tool's projec
 
 <details><summary>Source</summary>
 
-Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:605-623`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-194`), called from `packages/cli/src/cli-main.ts:1482` and `packages/cli/src/cli-main.ts:5766`.
+Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:607-625`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-194`), called from `packages/cli/src/cli-main.ts:1483` and `packages/cli/src/cli-main.ts:5787`.
 
 </details>
 
@@ -171,7 +171,7 @@ An `approveTool` handler can answer a gated call without running the tool: it re
 
 <details><summary>Source</summary>
 
-`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:7578-7615`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10099-10100`).
+`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:7593-7630`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10115-10116`).
 
 </details>
 
@@ -300,7 +300,7 @@ A `global` record is visible to every identity that names no different owner, wo
 
 <details><summary>Source</summary>
 
-The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:276-285`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:3581-3587`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4112-4118`, `packages/core/src/runtime.ts:11274`, `packages/cli/src/chat/memory-transparency-surface.ts:812`, `packages/cli/src/chat/project-init-surface.ts:337`, `packages/cli/src/chat/turn-checkpoint.ts:150`, `packages/cli/src/chat/turn-checkpoint.ts:176`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:11275-11279`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:360-371`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:242-255`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:3330-3366` and `packages/memory/src/stores/memory.ts:4042-4062`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:256-275`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:13334-13357`).
+The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:276-285`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:3581-3587`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4112-4118`, `packages/core/src/runtime.ts:11290`, `packages/cli/src/chat/memory-transparency-surface.ts:812`, `packages/cli/src/chat/project-init-surface.ts:337`, `packages/cli/src/chat/turn-checkpoint.ts:150`, `packages/cli/src/chat/turn-checkpoint.ts:176`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:11291-11295`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:360-371`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:242-255`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:3330-3366` and `packages/memory/src/stores/memory.ts:4042-4062`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:256-275`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:13334-13357`).
 
 </details>
 
@@ -536,7 +536,7 @@ Nothing rewrites stored records. To make such a record follow its owner, write i
 
 <details><summary>Source</summary>
 
-The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9289-9303`, `packages/core/src/runtime.ts:9324-9339`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13004-13017`).
+The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9305-9319`, `packages/core/src/runtime.ts:9340-9355`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13004-13017`).
 
 </details>
 
@@ -548,7 +548,7 @@ A wait or approval step with `expiresAfterMs` records its deadline as `expiresAt
 
 <details><summary>Source</summary>
 
-The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry-sweep.ts:131-179`, `packages/core/src/framework.ts:2357-2368`). The `omega workflow` reads open the store through one helper that only writes the `expiry` mark (`packages/cli/src/run-stores.ts:18-30`). The read status is `workflowRunDisplayStatus` (`packages/core/src/workflow-expiry-sweep.ts:99-107`). Studio's run summaries take the stored status (`packages/studio/src/runs/run-view.ts:219-226`) and its interrupts fill `expiresAt` (`packages/studio/src/interrupts/projection.ts:38`, `:67`).
+The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry-sweep.ts:131-179`, `packages/core/src/framework.ts:2358-2369`). The `omega workflow` reads open the store through one helper that only writes the `expiry` mark (`packages/cli/src/run-stores.ts:18-30`). The read status is `workflowRunDisplayStatus` (`packages/core/src/workflow-expiry-sweep.ts:99-107`). Studio's run summaries take the stored status (`packages/studio/src/runs/run-view.ts:219-226`) and its interrupts fill `expiresAt` (`packages/studio/src/interrupts/projection.ts:38`, `:67`).
 
 </details>
 
@@ -558,7 +558,7 @@ The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry
 
 <details><summary>Source</summary>
 
-The CLI user and the `approvers` check, made before the run is claimed: `packages/cli/src/workflow-approver-identity.ts:53-81`, `packages/cli/src/cli-main.ts:4954-4981`. The CLI's default run store is the file `.omega/workflow-runs.json`: `packages/cli/src/workflow-run-store-path.ts:14`.
+The CLI user and the `approvers` check, made before the run is claimed: `packages/cli/src/workflow-approver-identity.ts:53-81`, `packages/cli/src/cli-main.ts:4975-5002`. The CLI's default run store is the file `.omega/workflow-runs.json`: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 
@@ -833,7 +833,7 @@ The OTLP sink sends a trace before its run ends when it is idle for `OMEGA_OTEL_
 
 <details><summary>Source</summary>
 
-The sweep sends a trace idle for the flush interval or older than `maxTraceAgeMs` (`packages/core/src/otel-egress.ts:825-841`), which defaults to five minutes (`packages/core/src/otel-egress.ts:327`) and is read from `OMEGA_OTEL_MAX_TRACE_AGE_MS` (`packages/core/src/otel-egress.ts:1102`). The default encoding keeps a slim copy of the start of each unfinished run and open call (`packages/core/src/otel-egress-continuation.ts:28-35`, `packages/core/src/otel-egress-continuation.ts:66-83`), re-sends it in the batch that ends it (`packages/core/src/otel-egress-continuation.ts:94-137`), and forgets starts kept too long or past `maxQueue` (`packages/core/src/otel-egress-continuation.ts:140-155`), under the limits the sink passes (`packages/core/src/otel-egress.ts:880`) and up to `close` (`packages/core/src/otel-egress.ts:785`); it marks each re-sent span and leaves a re-sent root's earlier events out of its timeline (`packages/core/src/otel-egress-continuation.ts:158-173`) before the allowlist filter (`packages/core/src/otel-egress.ts:880-890`), which lists the marker (`packages/core/src/otel-attribute-allowlist.ts:74-76`). The tests are in `packages/core/src/otel-egress-continuation.test.ts`.
+The sweep sends a trace idle for the flush interval or older than `maxTraceAgeMs` (`packages/core/src/otel-egress.ts:825-841`), which defaults to five minutes (`packages/core/src/otel-egress.ts:327`) and is read from `OMEGA_OTEL_MAX_TRACE_AGE_MS` (`packages/core/src/otel-egress.ts:1100`). The default encoding keeps a slim copy of the start of each unfinished run and open call (`packages/core/src/otel-egress-continuation.ts:28-35`, `packages/core/src/otel-egress-continuation.ts:66-83`), re-sends it in the batch that ends it (`packages/core/src/otel-egress-continuation.ts:94-137`), and forgets starts kept too long or past `maxQueue` (`packages/core/src/otel-egress-continuation.ts:140-155`), under the limits the sink passes (`packages/core/src/otel-egress.ts:880`) and up to `close` (`packages/core/src/otel-egress.ts:785`); it marks each re-sent span and leaves a re-sent root's earlier events out of its timeline (`packages/core/src/otel-egress-continuation.ts:158-173`) before the allowlist filter (`packages/core/src/otel-egress.ts:880-890`), which lists the marker (`packages/core/src/otel-attribute-allowlist.ts:74-76`). The tests are in `packages/core/src/otel-egress-continuation.test.ts`.
 
 </details>
 

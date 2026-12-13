@@ -1121,6 +1121,9 @@ export function hexLiteral(value: string): string;
 // @public
 export function isBoltStructure(value: unknown): value is BoltStructure;
 
+// @internal
+export function isSessionPerQueryClient(client: PgVectorQueryClient): boolean;
+
 // @public
 type JsonObject = {
     [key: string]: JsonValue;
@@ -3003,6 +3006,7 @@ export interface PsqlBridgeOptions {
     readonly command?: string;
     readonly commandArgs?: readonly string[];
     readonly connectionString?: string;
+    readonly maxConnections?: number;
     readonly timeoutMs?: number;
 }
 

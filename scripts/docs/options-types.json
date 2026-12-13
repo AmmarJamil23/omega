@@ -496,7 +496,7 @@
   },
   "counts": {
     "types": 1712,
-    "fields": 13680
+    "fields": 13685
   },
   "types": [
     {
@@ -6676,6 +6676,8 @@
         "extraTools",
         "traceSinks",
         "sandboxFor",
+        "sandboxKind",
+        "sandboxContainerImage",
         "dedicatedTaskContainer",
         "executedVerifierSandboxFor",
         "executedVerificationIsolationPolicy",
@@ -20198,6 +20200,11 @@
           "in": "packages/core/src/model-retry.ts"
         },
         {
+          "name": "resendInternalServerErrorStatus",
+          "from": "ModelRetryOptions",
+          "in": "packages/core/src/model-retry.ts"
+        },
+        {
           "name": "connectionBackoff",
           "from": "ModelRetryOptions",
           "in": "packages/core/src/model-retry.ts"
@@ -32616,7 +32623,8 @@
         "connectionString",
         "command",
         "commandArgs",
-        "timeoutMs"
+        "timeoutMs",
+        "maxConnections"
       ]
     },
     {
@@ -41030,6 +41038,7 @@
       "fields": [
         "name",
         "rootDir",
+        "sandbox",
         "autonomy",
         "budgetDefaults",
         "now",

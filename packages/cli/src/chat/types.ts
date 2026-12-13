@@ -264,6 +264,8 @@ export interface ChatTurnRecord {
   readonly verifyGate?: RunOutput["verifyGate"];
   /** CLTH v3.5 cross-family fusion telemetry when `OMEGA_FUSION_MODEL` is configured on a headless run. */
   readonly fusion?: ClthFusionTelemetry;
+  /** Set when remote TrajectDB span ingest for this turn failed after retries. */
+  readonly trajectDbWarning?: string;
 }
 
 export interface ChatEditDelta {

@@ -93,9 +93,23 @@ function inspectProjectHooksForTrustInventory(workspaceRoot: string): { readonly
     const raw = JSON.parse(readFileSync(resolvedHooks, "utf8")) as unknown;
     const parsed = parseLifecycleHooksConfig(raw);
     if (!parsed.ok) {
+      const errorList = parsed.errors.join("; ");
+      if (parsed.hooksByEvent !== undefined && (parsed.totalHooks ?? 0) > 0) {
+        const partialItems: string[] = [];
+        for (const [eventName, entries] of parsed.hooksByEvent.entries()) {
+          if (entries.length > 0) {
+            partialItems.push(`.omega/hooks.json ${eventName} (${entries.length})`);
+          }
+        }
+        partialItems.push(`.omega/hooks.json (${parsed.errors.length} invalid ${parsed.errors.length === 1 ? "entry" : "entries"} skipped)`);
+        return {
+          items: partialItems,
+          note: `workspace .omega/hooks.json has ${parsed.totalHooks} valid hook(s) active and ${parsed.errors.length} invalid entry/entries skipped (${errorList})`
+        };
+      }
       return {
         items: [".omega/hooks.json (invalid)"],
-        note: `workspace .omega/hooks.json has validation errors and will be ignored (${parsed.errors[0] ?? "invalid config"})`
+        note: `workspace .omega/hooks.json has validation errors and cannot load (${errorList || "invalid config"})`
       };
     }
     const items: string[] = [];

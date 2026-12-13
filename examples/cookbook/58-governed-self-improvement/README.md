@@ -136,7 +136,7 @@ export async function runOnHoldout(spec, { trace } = {}) {
 
 <details><summary>Source</summary>
 
-`runAgent` with a ready spec (`packages/core/src/framework.ts:2942-2947`, `packages/core/src/framework.ts:451-453`).
+`runAgent` with a ready spec (`packages/core/src/framework.ts:2943-2948`, `packages/core/src/framework.ts:452-454`).
 
 </details>
 
@@ -170,7 +170,7 @@ Each step is one `omega learning` command with `--json`, run in the work directo
 
 <details><summary>Source</summary>
 
-A failed `tool.finished` becomes a `tool_outcome` signal (`packages/core/src/learning.ts:5724-5735`); the plan's gates (`packages/core/src/learning.ts:6433-6443`); drafting or saving eval suites and packs (`packages/core/src/learning.ts:3373-3386`, `packages/core/src/learning.ts:3447-3454`); applying an approved review (`packages/core/src/learning.ts:4140-4159`, `packages/core/src/learning.ts:4267-4273`).
+A failed `tool.finished` becomes a `tool_outcome` signal (`packages/core/src/learning.ts:5732-5743`); the plan's gates (`packages/core/src/learning.ts:6441-6451`); drafting or saving eval suites and packs (`packages/core/src/learning.ts:3381-3394`, `packages/core/src/learning.ts:3455-3462`); applying an approved review (`packages/core/src/learning.ts:4148-4167`, `packages/core/src/learning.ts:4275-4281`).
 
 </details>
 
@@ -294,7 +294,7 @@ The fallback candidate fixes the three billing questions and keeps the password 
 
 <details><summary>Source</summary>
 
-Completed `tool.finished` events carry the name, call id, `ok` and any failure error, redacted and bounded (`packages/core/src/runtime.ts:8237-8247`, `packages/core/src/runtime-tool-result-screen.ts:55-60`); `--trace-out` (`packages/cli/src/cli-main.ts:5981-5985`, `packages/cli/src/cli-main.ts:6032-6036`, `packages/cli/src/cli-main.ts:6083-6087`, `packages/cli/src/cli-main.ts:2103-2107`); `feedback-from-eval` reads agent or workflow eval runs (`packages/cli/src/learning-command.ts:255-266`); recording with `eval` (`packages/cli/src/eval-registry-store.ts:55-69`), `workflow eval` (`packages/cli/src/cli-main.ts:2073-2098`) and `FileEvalRegistry.recordRun` (`packages/core/src/eval-registry.ts:880`); the missing-sandbox warning (`packages/core/src/agent-contract.ts:1145-1153`).
+Completed `tool.finished` events carry the name, call id, `ok` and any failure error, redacted and bounded (`packages/core/src/runtime.ts:8252-8262`, `packages/core/src/runtime-tool-result-screen.ts:55-60`); `--trace-out` (`packages/cli/src/cli-main.ts:6034-6038`, `packages/cli/src/cli-main.ts:6085-6089`, `packages/cli/src/cli-main.ts:6136-6140`, `packages/cli/src/cli-main.ts:2124-2128`); `feedback-from-eval` reads agent or workflow eval runs (`packages/cli/src/learning-command.ts:255-266`); recording with `eval` (`packages/cli/src/eval-registry-store.ts:55-69`), `workflow eval` (`packages/cli/src/cli-main.ts:2094-2119`) and `FileEvalRegistry.recordRun` (`packages/core/src/eval-registry.ts:880`); the missing-sandbox warning (`packages/core/src/agent-contract.ts:1145-1153`).
 
 </details>
 

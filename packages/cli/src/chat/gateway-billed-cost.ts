@@ -517,6 +517,7 @@ export function createGatewayChatProvider(
       jitter: "full",
       resendStreamCutBeforeOutput: true,
       resendGatewayErrorStatus: true,
+      resendInternalServerErrorStatus: true,
       connectionBackoff: { maxResends: retryBudget }
     })
   );

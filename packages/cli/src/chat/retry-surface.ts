@@ -1,5 +1,6 @@
 import type { Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
+import { opensTranscriptTurn, transcriptRowTurns } from "./transcript-turns.js";
 import type { ChatCommandIo } from "./types.js";
 import { oneLine, truncateText, writeOut } from "./utils.js";
 import {
@@ -167,18 +168,18 @@ interface RetryTarget {
 }
 
 function latestUserTurn(history: readonly Message[]): RetryTarget | undefined {
-  let turn = history.filter((message) => message.role === "user").length;
+  const rowTurns = transcriptRowTurns(history);
   for (let index = history.length - 1; index >= 0; index -= 1) {
     const message = history[index];
-    if (message?.role !== "user") {
+    if (message === undefined || !opensTranscriptTurn(message)) {
       continue;
     }
     const prompt = messageContentToPrompt(message.content);
     if (prompt.trim().length === 0) {
-      turn -= 1;
       continue;
     }
-    return { historyIndex: index + 1, turn, prompt };
+    const rowTurn = rowTurns[index]?.turn ?? 1;
+    return { historyIndex: index + 1, turn: rowTurn, prompt };
   }
   return undefined;
 }

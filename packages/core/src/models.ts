@@ -7142,10 +7142,12 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
   const keyEnv = [route.apiKeyEnv, ...(route.apiKeyEnvAliases ?? [])];
   const apiKey = options.apiKey ?? keyEnv.map((name) => env[name]).find((value) => value !== undefined && value !== "");
   if (route.kind === "openai-responses") {
+    const rawOpenAiBase = vendor === "openai" ? env.OPENAI_BASE_URL?.trim() : undefined;
+    const resolvedBaseUrl = rawOpenAiBase ? rawOpenAiBase.replace(/\/+$/u, "") : route.baseUrl;
     return registerKeyHint(builtFromModelString(new StructuredResponsesProvider({
       id: modelSpec,
       model,
-      baseUrl: route.baseUrl,
+      baseUrl: resolvedBaseUrl,
       supportsOriginalImageDetail: openAiApiSupportsOriginalImageDetail(model),
       // The built-in registry marks models that reject `temperature` (400 "Unsupported parameter").
       ...(openAiApiRefusesTemperature(model) ? { supportsTemperature: false } : {}),

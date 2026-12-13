@@ -194,7 +194,7 @@ The other exporter variables, such as sampling, the queue and the timeout, are o
 
 <details><summary>Source</summary>
 
-`parseOtlpHeaders` and its percent-decoding (`packages/core/src/otel-egress.ts:980-999`); the two endpoint variables and the order they are read in (`packages/core/src/otel-egress.ts:1071-1095`).
+`parseOtlpHeaders` and its percent-decoding (`packages/core/src/otel-egress.ts:980-999`); the two endpoint variables and the order they are read in (`packages/core/src/otel-egress.ts:1071-1096`).
 
 </details>
 
