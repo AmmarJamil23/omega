@@ -169,7 +169,7 @@ async function checkPackages(out, manifest, registry) {
     } else {
       assert.ok(readme.includes(`npm config set ${npmScope(dist)}:registry <your Omega package channel>\n`), entry.workspace);
       if (realReadmePackages.includes(entry.workspace)) {
-        const footer = stagedReadme(dist, { published: entry.published, kind: "library", homepage: dist.links.docs });
+        const footer = stagedReadme(dist, { published: entry.published, kind: "library", homepage: dist.links.homepage ?? dist.links.docs });
         assert.equal(readme, `${rewriteMentions(dist, await originalReadme(entry.workspace)).trimEnd()}\n\n## Package channel\n\n${footer.replace(/^# .+\n\n/, "")}`);
       }
     }

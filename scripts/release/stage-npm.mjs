@@ -95,7 +95,7 @@ export function linkFields(dist, workspaceDir, repoRoot) {
   const directory = path.relative(repoRoot, workspaceDir).split(path.sep).join("/");
   const links = dist.links;
   return {
-    homepage: links.docs,
+    homepage: links.homepage ?? links.docs,
     ...(links.issues ? { bugs: links.issues } : {}),
     ...(links.repository ? { repository: { type: "git", url: `git+${links.repository}.git`, directory } } : {})
   };

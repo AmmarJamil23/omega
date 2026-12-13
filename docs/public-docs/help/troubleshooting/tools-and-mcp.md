@@ -465,7 +465,7 @@ $ omega doctor
   mcp
     ▲ MCP config · 1 server(s) declared in the project chat.config.json are ignored for safety — MCP servers load only from ~/.omega/config.json · (each entry in ~/.omega/config.json named, with a command or url)
   …
-  ▲ 2 warnings: AI connection, MCP config. Next: omega login
+  ▲ 3 warnings: AI connection, MCP config, sandbox. Next: omega login
 
 $ omega mcp add notes node notes-server.mjs
 Added MCP server 'notes' (user scope, gated). Run 'omega chat' to use its tools.
