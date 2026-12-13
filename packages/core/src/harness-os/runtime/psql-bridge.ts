@@ -399,6 +399,7 @@ class PostgresWorkerBridge {
   constructor(connectionString: string) {
     this.worker = new Worker(PG_WORKER_SCRIPT, {
       eval: true,
+      execArgv: [],
       workerData: { connectionString }
     });
     this.worker.unref();
@@ -432,6 +433,9 @@ class PostgresWorkerBridge {
   }
 
   querySync(statement: string): WorkerReply {
+    if (this.dead) {
+      return { ok: false, error: "Postgres bridge worker exited" };
+    }
     const signal = new SharedArrayBuffer(4);
     const view = new Int32Array(signal);
     const { port1, port2 } = new MessageChannel();
