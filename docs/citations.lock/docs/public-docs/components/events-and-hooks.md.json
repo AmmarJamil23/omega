@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/components/events-and-hooks.md": {
       "packages/core/src/default-trace-sink.ts:229-270": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "196d7d178d3c" }],
-      "packages/core/src/default-trace-sink.ts:360-369": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "4f0def65af8a" }],
+      "packages/core/src/default-trace-sink.ts:360-369": [{ "text": "* @param local - The caller's own sink. It keeps receiving every event.", "sha": "3f98abd855b6" }],
       "packages/core/src/eval-judge-checks.ts:10-38": [{ "text": "/**", "sha": "eb11e45ca84c" }],
       "packages/core/src/file-trace-sink.ts:45-57": [{ "text": "export class FileTraceSink implements TraceStore {", "sha": "681a66c956b7" }],
       "packages/core/src/framework.ts:1890-1897": [{ "text": "(hop, hopInput, options) => runAsRegisteredAgent(this, hop.id, () => this.controller.run(askAgentRunSpec(this, hop), hopInput, options))));", "sha": "a7fa58b4d73e" }],

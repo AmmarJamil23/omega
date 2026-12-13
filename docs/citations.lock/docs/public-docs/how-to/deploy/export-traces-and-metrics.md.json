@@ -14,7 +14,7 @@
       "packages/agent-server/src/serve/runtime-metrics.ts:59-60": [{ "text": "export function createRuntimeMetrics(options: RuntimeMetricsOptions = {}) {", "sha": "c06002e5b9fe" }],
       "packages/core/src/default-trace-sink.ts:228-260": [{ "text": "*/", "sha": "ac41ff3328b8" }],
       "packages/core/src/default-trace-sink.ts:275-295": [{ "text": "export async function closeDefaultTraceEgress(): Promise<void> {", "sha": "4d5153e6f8ab" }],
-      "packages/core/src/default-trace-sink.ts:376-395": [{ "text": "", "sha": "cf30caae015a" }],
+      "packages/core/src/default-trace-sink.ts:376-395": [{ "text": "}", "sha": "28be4d7d9b21" }],
       "packages/core/src/otel-attribute-allowlist.ts:34-117": [{ "text": "export const OTEL_SPAN_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([", "sha": "05dd24f4ec9f" }],
       "packages/core/src/otel-egress.ts:1071-1114": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "2c8275ada75f" }],
       "packages/core/src/otel-egress.ts:202-215": [{ "text": "* Hard ceiling on buffered events. Beyond it, the oldest buffered trace (by first-seen time) is", "sha": "5bdd6df75ffe" }],

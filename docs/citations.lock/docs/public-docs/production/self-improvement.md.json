@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/production/self-improvement.md": {
       "packages/cli/src/chat/help-text.ts:56": [{ "text": "...helpOption(\"--forge-tools\", \"Write/test tools for trusted tasks; saved for next time. Calls ask, reduced too (full access approves); subprocesses lack host env but use files/network.\"),", "sha": "9234b84d098a" }],
-      "packages/cli/src/cli-main.ts:10053-10058": [{ "text": "omega portable replay --spec portable-replay.json [--out .omega/portable-replay.json] [--require-proof-receipt-equality] [--allow-single-family] [--check] [--json]", "sha": "3c437bbcf42d" }],
-      "packages/cli/src/cli-main.ts:10533-10535": [{ "text": "Optional native code-worker attempt timeout in milliseconds.", "sha": "5037b902b3d3" }],
+      "packages/cli/src/cli-main.ts:10053-10058": [{ "text": "omega prototype artifact-plan [--readiness .omega/no-ui-prototype-readiness.json] [--out .omega/no-ui-artifact-plan-summary.json] [--commands-out .omega/no-ui-artifact-plan.commands.sh] [--next-command-out .omega/no-ui-next-command.sh] [--check] [--json]", "sha": "1d31479c7162" }],
+      "packages/cli/src/cli-main.ts:10533-10535": [{ "text": "--omega-code-worker-trace-out <path>", "sha": "a29b3a55ca81" }],
       "packages/cli/src/cli-main.ts:1204-1212": [{ "text": "process.exitCode = await gatewayLoginCommand(args.slice(1), {", "sha": "2540bd9bbb63" }],
       "packages/cli/src/cli-main.ts:6656-6691": [{ "text": "return parseEvalSuite(JSON.parse(await readFile(filePath, \"utf8\")));", "sha": "b6f8f4d60c0b" }],
       "packages/cli/src/cli-main.ts:6982-7019": [{ "text": "if (command === \"repair-snapshot-get\") {", "sha": "6f3c371da790" }],

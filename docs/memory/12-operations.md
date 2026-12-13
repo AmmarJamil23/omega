@@ -1359,7 +1359,7 @@ At **≈15.8 KB per record per query**, the projection is arithmetic, and it is 
 answer: **1k → 15.8 MB/query · 10k → 158 MB · 100k → 1.58 GB · 1M → 15.8 GB.**
 
 **The wall arrives as a throw, and the first draft of this paragraph got it wrong.**
-`PsqlBridgeOptions.timeoutMs` defaults to **30 000 ms** (`packages/memory/src/backends/memory-pgvector-client.ts:154`),
+`PsqlBridgeOptions.timeoutMs` defaults to **30 000 ms**,
 and a store that exceeds it does not degrade to a lexical answer — `search()` rejects. But
 the budget is **per statement, not per `search()`**, and the probe is what said so: the
 10 000-record arm run on the unraised default completed with `threw: null` at a total

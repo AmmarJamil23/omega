@@ -17,7 +17,7 @@
       "packages/core/src/communication-trace-summary.ts:475-492": [{ "text": "export function reviewCommunicationTrace(", "sha": "babf9bce737e" }],
       "packages/core/src/default-trace-sink.ts:154": [{ "text": "const egressByConfig = new Map<string, OtelEgressSink>();", "sha": "09cf59ace79c" }],
       "packages/core/src/default-trace-sink.ts:229-267": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }, { "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
-      "packages/core/src/default-trace-sink.ts:360-375": [{ "text": "export function teeWithDefaultTraceEgress(", "sha": "288fb28c8ee9" }],
+      "packages/core/src/default-trace-sink.ts:360-375": [{ "text": "* @param local - The caller's own sink. It keeps receiving every event.", "sha": "8de559e3f0ba" }],
       "packages/core/src/default-trace-sink.ts:57": [{ "text": "export const DEFAULT_TRACE_SINK_MAX_EVENTS = 100_000;", "sha": "f77702c013e5" }],
       "packages/core/src/eval-judge-checks.ts:10-38": [{ "text": "/**", "sha": "eb11e45ca84c" }],
       "packages/core/src/futureagi-exporter.ts:49-113": [{ "text": "export class FutureAgiTraceExporter {", "sha": "401ca70fac30" }],

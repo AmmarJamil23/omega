@@ -468,7 +468,7 @@ Removed MCP server 'notes' (user scope).
 
 <details><summary>Source</summary>
 
-`omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:21-32`, `packages/cli/src/mcp-command.ts:567-575`). The `add` flags are read at `packages/cli/src/mcp-command.ts:143-212`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:83-111`, `packages/cli/src/mcp-command.ts:339-344`).
+`omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:22-33`, `packages/cli/src/mcp-command.ts:568-576`). The `add` flags are read at `packages/cli/src/mcp-command.ts:144-213`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:84-112`, `packages/cli/src/mcp-command.ts:340-345`).
 
 </details>
 

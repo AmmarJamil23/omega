@@ -537,7 +537,7 @@
       ],
       "named": [
         "packages/cli/src/chat/backend-resolution.ts:396",
-        "packages/cli/src/mcp-command.ts:242",
+        "packages/cli/src/mcp-command.ts:243",
         "packages/cli/src/startup-fast-path.ts:42",
         "packages/cli/src/startup-fast-path.ts:402",
         "packages/cli/src/startup-fast-path.ts:418",
@@ -3396,7 +3396,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/context-overflow-guard.ts:604"
+        "packages/core/src/context-overflow-guard.ts:605"
       ],
       "named": [],
       "literals": []
@@ -3508,7 +3508,7 @@
         "packages/core/src/trace-context/deployment-identity.ts:67"
       ],
       "named": [
-        "packages/agent-server/src/deploy/local-docker.ts:2733",
+        "packages/agent-server/src/deploy/local-docker.ts:2737",
         "packages/agent-server/src/deploy/protocol.ts:113"
       ],
       "literals": [
@@ -4635,7 +4635,7 @@
         "packages/cli/src/chat/provider-catalog.ts:48",
         "packages/cli/src/cli-main.ts:6165",
         "packages/cli/src/cli-main.ts:7754",
-        "packages/cli/src/cli-main.ts:11671",
+        "packages/cli/src/cli-main.ts:11674",
         "packages/cli/src/model-command.ts:401",
         "packages/cli/src/model-command.ts:981",
         "packages/cli/src/model-command.ts:1008",
@@ -4745,7 +4745,7 @@
         "packages/agent-harness/src/agent/provider.ts:291",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
         "packages/cli/src/chat/gateway-billed-cost.ts:509",
-        "packages/cli/src/cli-main.ts:11796",
+        "packages/cli/src/cli-main.ts:11799",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:184",
         "packages/core/src/model-transient-retry.ts:239",
@@ -6015,7 +6015,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/deploy/local-docker.ts:2403"
+        "packages/agent-server/src/deploy/local-docker.ts:2407"
       ],
       "named": [
         "packages/agent-server/src/serve/agent-server.ts:237"
@@ -7238,15 +7238,15 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/default-trace-sink.ts:380",
-        "packages/core/src/default-trace-sink.ts:381",
+        "packages/core/src/default-trace-sink.ts:385",
+        "packages/core/src/default-trace-sink.ts:386",
         "packages/core/src/futureagi-tracing.ts:422",
         "packages/core/src/futureagi-tracing.ts:423"
       ],
       "literals": [
-        "packages/core/src/default-trace-sink.ts:384",
-        "packages/core/src/default-trace-sink.ts:391",
-        "packages/core/src/default-trace-sink.ts:392",
+        "packages/core/src/default-trace-sink.ts:389",
+        "packages/core/src/default-trace-sink.ts:396",
+        "packages/core/src/default-trace-sink.ts:397",
         "packages/core/src/futureagi-tracing.ts:426",
         "packages/core/src/futureagi-tracing.ts:433",
         "packages/core/src/futureagi-tracing.ts:434"
@@ -7261,14 +7261,14 @@
       ],
       "reads": [
         "packages/core/src/default-trace-sink.ts:239",
-        "packages/core/src/default-trace-sink.ts:330"
+        "packages/core/src/default-trace-sink.ts:335"
       ],
       "named": [
         "packages/cli/src/trace-command.ts:726"
       ],
       "literals": [
-        "packages/core/src/default-trace-sink.ts:385",
-        "packages/core/src/default-trace-sink.ts:391",
+        "packages/core/src/default-trace-sink.ts:390",
+        "packages/core/src/default-trace-sink.ts:396",
         "packages/core/src/futureagi-tracing.ts:427",
         "packages/core/src/futureagi-tracing.ts:433"
       ]
@@ -8055,8 +8055,8 @@
       ],
       "named": [],
       "literals": [
-        "packages/core/src/default-trace-sink.ts:385",
-        "packages/core/src/default-trace-sink.ts:391",
+        "packages/core/src/default-trace-sink.ts:390",
+        "packages/core/src/default-trace-sink.ts:396",
         "packages/core/src/futureagi-tracing.ts:427",
         "packages/core/src/futureagi-tracing.ts:433"
       ]
@@ -8188,8 +8188,8 @@
       ],
       "named": [],
       "literals": [
-        "packages/core/src/default-trace-sink.ts:385",
-        "packages/core/src/default-trace-sink.ts:391",
+        "packages/core/src/default-trace-sink.ts:390",
+        "packages/core/src/default-trace-sink.ts:396",
         "packages/core/src/futureagi-tracing.ts:427",
         "packages/core/src/futureagi-tracing.ts:433"
       ]

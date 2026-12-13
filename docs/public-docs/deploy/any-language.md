@@ -241,7 +241,7 @@ Do not infer rollback, fork, replay-safe side effects or recovery of arbitrary a
 - Data roots and replay limit: `packages/studio-adapter-bridge/src/thread-state.ts:15-39`.
 - State revisions, deletion visibility, permanent fence and cleanup markers: `packages/studio-adapter-bridge/src/thread-state.ts:98-175`.
 - Successful-final writes: `packages/studio-adapter-bridge/src/events.ts:618-633`.
-- Startup cleanup and local-volume reuse: `packages/studio-adapter-bridge/src/kind.ts:172-180`; `packages/agent-server/src/deploy/local-docker.ts:1721-1727`.
+- Startup cleanup and local-volume reuse: `packages/studio-adapter-bridge/src/kind.ts:172-180`; `packages/agent-server/src/deploy/local-docker.ts:1725-1731`.
 
 </details>
 
