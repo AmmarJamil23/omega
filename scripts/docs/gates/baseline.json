@@ -1189,11 +1189,6 @@
         "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
       }
     },
-    "docs/public-docs/orchestration/scheduling-and-queues.md": {
-      "untested-code/untested-command": {
-        "text: */15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick /srv/digest": 1
-      }
-    },
     "docs/public-docs/orchestration/shared-state.md": {
       "untested-code/untested-command": {
         "text: export OPENAI_API_KEY=\"<your OpenAI API key>\"": 1
