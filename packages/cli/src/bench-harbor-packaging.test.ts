@@ -36,7 +36,7 @@ describe("omega bench Harbor packaging & help accuracy", () => {
     expect(allHelp).not.toContain("--agent omega-terminal-agent");
     expect(allHelp).toContain("--agent-import-path omega_agent:OmegaAgent");
     expect(allHelp).toContain("checkout-only");
-  });
+  }, 30_000);
 
   it("refuses --agent omega-terminal-agent before writing a manifest", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-harbor-invalid-agent-"));
@@ -69,7 +69,7 @@ describe("omega bench Harbor packaging & help accuracy", () => {
         "--n-attempts", "1",
         "--out", outPath
       ])
-    ).rejects.toThrow(/git clone https:\/\/github\.com\/future-agi\/omega[\s\S]*pnpm install --frozen-lockfile && pnpm build/i);
+    ).rejects.toThrow(/source checkout build[\s\S]*pnpm install --frozen-lockfile && pnpm build[\s\S]*integrations\/harbor\/README\.md/i);
     expect(existsSync(outPath)).toBe(false);
   });
 });

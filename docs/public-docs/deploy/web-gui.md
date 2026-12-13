@@ -100,7 +100,7 @@ The second answer counts two questions, so the model was shown the first turn. T
 
 ## Security
 
-Each start makes a new session. The address it prints carries a one-time token: the first visit trades it for an `HttpOnly`, `SameSite=Strict` session cookie and redirects to `/`. The token rides in the URL, so browser history and proxy logs may keep it; it works once, for 10 minutes, and a later visit gets `403`, a wrong token `401`. Every `/api/` request needs that session, as the cookie or as `Authorization: Bearer <session>`, or it gets `401`, from loopback too. No error body repeats a token.
+Each start makes a new session. Its printed address carries a one-time token: the first visit redirects (`303`) to `/#s=<session>` with no `Set-Cookie` header (preventing sibling `127.0.0.1` port cookie leaks), and the page clears the fragment via `history.replaceState`. The token works once for 10 minutes; reuse gets `403`, wrong tokens `401`. Every `/api/` request sends `x-omega-web-session` (`credentials: "omit"`), or gets `401`. No error repeats a token.
 
 Every request also passes two checks first, and one that fails gets `403` with a reason:
 

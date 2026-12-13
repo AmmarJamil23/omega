@@ -1185,7 +1185,7 @@ const omegaTerminalBenchAgentRelativeDir = path.join("examples", "terminal-bench
 const omegaTerminalBenchAgentFileName = "omega_tb_agent.py";
 
 const HARBOR_CHECKOUT_STEPS =
-  "git clone https://github.com/future-agi/omega && cd omega && pnpm install --frozen-lockfile && pnpm build";
+  "clone the Omega repository and run `pnpm install --frozen-lockfile && pnpm build`";
 
 function assertHarborPlanPrerequisites(args: readonly string[]): void {
   const runner = (valueAfter(args, "--runner") ?? "harbor").trim().toLowerCase();
@@ -1206,7 +1206,7 @@ function assertHarborPlanPrerequisites(args: readonly string[]): void {
     if (resolvedDir === undefined || !existsSync(path.join(resolvedDir, omegaTerminalBenchAgentFileName))) {
       throw new Error(
         `Omega Harbor adapter module not found (${omegaTerminalBenchAgentFileName}). ` +
-          `Running --omega-agent requires a source checkout of future-agi/omega: ${HARBOR_CHECKOUT_STEPS} ` +
+          `Running --omega-agent requires a source checkout build: ${HARBOR_CHECKOUT_STEPS} ` +
           "(or pass --omega-agent-dir <dir> and --omega-harbor-verifier-module <path>). " +
           "See integrations/harbor/README.md for the standalone omega_agent:OmegaAgent Harbor adapter."
       );
