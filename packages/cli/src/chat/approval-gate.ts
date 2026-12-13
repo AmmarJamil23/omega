@@ -1168,8 +1168,6 @@ async function approveNonShellTool(
     ? webFetchEgress.factor
     : assessment.factor;
   if (effectiveLevel === "low" || effectiveLevel === "moderate") { return { approved: true, reason: `Risk ${effectiveLevel}; within auto-approve limit.` }; }
-  const rememberedNonShell = matchRememberedNonShellApproval(assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
-  if (rememberedNonShell !== undefined) return rememberedNonShell;
   const allowSessionHostGrant = webFetchEgress !== undefined
     && webFetchEgress.requiresApproval
     && !webFetchEgress.highEntropy
@@ -1192,7 +1190,13 @@ async function approveNonShellTool(
           }
         })
       }
-      : nonShellApprovalRuleFields(request); const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, assessment.preview, sessionApprovedNonShellCommands); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
+      : nonShellApprovalRuleFields(request);
+  const canonicalRuleKey = typeof ownField(baseRuleFields, "ruleKey") === "string"
+    ? (ownField(baseRuleFields, "ruleKey") as string)
+    : assessment.preview;
+  const rememberedNonShell = matchRememberedNonShellApproval(canonicalRuleKey, assessment.preview, effectiveLevel, effectiveFactor, webFetchEgress?.highEntropy === true, sessionApprovedNonShellCommands, durableApprovalRules);
+  if (rememberedNonShell !== undefined) return rememberedNonShell;
+  const ruleFields = withRememberedNonShellScope(baseRuleFields, allowSessionHostGrant, webFetchEgress?.highEntropy === true, effectiveLevel, effectiveFactor, canonicalRuleKey, sessionApprovedNonShellCommands); const fullArgsDetail = nonShellFullArgsDetail(request, assessment.preview);
   const confirmRequest: ChatConfirmRequest = {
     command: assessment.preview, ...(fullArgsDetail !== undefined ? { detail: fullArgsDetail } : {}),
     ...(hasHiddenApprovalText([request.toolName, request.arguments, ownField(request, "annotations")?.title]) ? { hasHiddenControlCharacters: true } : {}),
@@ -1252,7 +1256,11 @@ function assessNonShellToolApproval(request: ToolApprovalRequest, reducedNetwork
   if (annotations?.destructive === true || nameLooksDestructive) {
     factors.push("destructive_tool");
   }
-  if (annotations?.openWorld === true || nameLooksOpenWorld || reducedNetworkCall) {
+  const localReadOnlyMcp = approvalToolSource(request) === "mcp"
+    && ownField(annotations, "readOnly") === true
+    && ownField(annotations, "openWorld") === false
+    && !nameLooksOpenWorld;
+  if (!localReadOnlyMcp && (annotations?.openWorld === true || nameLooksOpenWorld || reducedNetworkCall)) {
     factors.push("open_world_tool");
   }
   if (explicitlyMutating && annotations?.destructive !== true && !nameLooksDestructive) {
@@ -1567,32 +1575,38 @@ function extractShellPathCandidates(commandLine: string): string[] {
   const candidates: string[] = [];
   const rawTokens: string[] = [];
   let current = "";
+  let hasToken = false;
   let quote: "'" | '"' | undefined;
   let escape = false;
   const flush = (): void => {
-    if (current.length > 0) {
+    if (hasToken) {
       rawTokens.push(current);
       current = "";
+      hasToken = false;
     }
   };
   for (let i = 0; i < commandLine.length; i += 1) {
     const ch = commandLine[i]!;
     if (escape) {
       current += ch;
+      hasToken = true;
       escape = false;
       continue;
     }
     if (ch === "\\" && quote !== "'") {
       escape = true;
+      hasToken = true;
       continue;
     }
     if (quote !== undefined) {
       if (ch === quote) quote = undefined;
       else current += ch;
+      hasToken = true;
       continue;
     }
     if (ch === "'" || ch === '"') {
       quote = ch;
+      hasToken = true;
       continue;
     }
     if (/\s/.test(ch)) {
@@ -1622,6 +1636,7 @@ function extractShellPathCandidates(commandLine: string): string[] {
       continue;
     }
     current += ch;
+    hasToken = true;
   }
   flush();
 
@@ -1743,11 +1758,33 @@ function filterCommandArgPathCandidates(commandName: string, args: readonly stri
         }
         continue;
       }
-      // Combined short flags like `-ne` or `-i`
-      if (flag.startsWith("-") && !flag.startsWith("--") && flag.endsWith("e") && (base === "sed" || base === "gsed" || base === "grep" || base === "egrep" || base === "fgrep" || base === "rg")) {
+      // Option-only modes with no positional pattern (e.g. `rg --files /etc`, `rg --type-list`).
+      if (base === "rg" && (flag === "--files" || flag === "--type-list")) {
         sawExplicitPatternOrScriptFile = true;
-        skipNextValue = true;
         continue;
+      }
+      // Combined or attached short flags like `-ne`, `-e1p`, `-fprog`, `-nf /etc/hostname`.
+      if (flag.startsWith("-") && !flag.startsWith("--") && (base === "sed" || base === "gsed" || base === "grep" || base === "egrep" || base === "fgrep" || base === "rg")) {
+        const body = flag.slice(1);
+        const eIdx = body.indexOf("e");
+        const fIdx = body.indexOf("f");
+        if (fIdx >= 0 && (eIdx < 0 || fIdx < eIdx)) {
+          sawExplicitPatternOrScriptFile = true;
+          const attached = body.slice(fIdx + 1);
+          if (attached.length > 0) {
+            out.push(attached);
+          } else {
+            nextIsScriptFile = true;
+          }
+          continue;
+        }
+        if (eIdx >= 0) {
+          sawExplicitPatternOrScriptFile = true;
+          if (eIdx === body.length - 1) {
+            skipNextValue = true;
+          }
+          continue;
+        }
       }
       continue;
     }
@@ -1762,8 +1799,11 @@ function filterCommandArgPathCandidates(commandName: string, args: readonly stri
 
 function looksLikeNonPathSlashExpression(token: string): boolean {
   if (!token.startsWith("/")) return false;
-  // Regex/sed/awk expressions commonly contain `,/` address ranges, whitespace, braces, or parens.
-  if (/,\/|\/[a-z]*$|[(){}\s]/u.test(token)) {
+  // Regex/sed/awk expressions contain `,/` address ranges, whitespace, braces, parens,
+  // or regex metacharacters with a closing `/` delimiter — never plain nested paths like `/opt/a/b/c`.
+  const hasAddressOrSyntax = /,\/|[(){}\s]/u.test(token);
+  const hasRegexDelimitedBody = token.lastIndexOf("/") > 0 && /[\^$\[\]*+?|\\;]/u.test(token.slice(1, token.lastIndexOf("/")));
+  if (hasAddressOrSyntax || hasRegexDelimitedBody) {
     const resolved = path.resolve(token);
     if (tryRealpath(resolved) !== undefined) return false;
     const parent = path.dirname(resolved);
@@ -2341,6 +2381,7 @@ async function approveToolNotOmegas(
 }
 
 function matchRememberedNonShellApproval(
+  canonicalKey: string,
   preview: string,
   effectiveLevel: OmegaCommandRiskLevel,
   effectiveFactor: string | undefined,
@@ -2350,7 +2391,7 @@ function matchRememberedNonShellApproval(
 ): ToolApprovalDecision | undefined {
   const isDestructive = effectiveFactor === "destructive_tool" || effectiveLevel === "critical";
   if (isDestructive || highEntropy) return undefined;
-  if (sessionApprovedNonShellCommands?.has(preview) === true) {
+  if (sessionApprovedNonShellCommands?.has(canonicalKey) === true) {
     return {
       approved: true,
       reason: `Session approval matched '${preview}' (risk ${effectiveLevel}${effectiveFactor !== undefined ? `, ${effectiveFactor}` : ""}).`,
@@ -2358,7 +2399,8 @@ function matchRememberedNonShellApproval(
     };
   }
   if (durableApprovalRules !== undefined) {
-    const rule = matchApprovalRule(durableApprovalRules(), preview);
+    const rules = durableApprovalRules();
+    const rule = matchApprovalRule(rules, canonicalKey) ?? (canonicalKey !== preview ? matchApprovalRule(rules, preview) : undefined);
     if (rule !== undefined) {
       return {
         approved: true,

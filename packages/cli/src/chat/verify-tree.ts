@@ -433,10 +433,21 @@ export function extractChangedFilesFromToolResults(
         }
       }
       if (SHELL_WRITING_TOOL_NAMES.has(result.name)) {
-        const cmd = ownField(record, "command");
-        if (typeof cmd === "string" && cmd.length > 0) {
-          for (const written of extractShellWrittenPaths(cmd)) {
-            addPath(written);
+        const evidenceObj = ownField(record, "evidence");
+        const evidenceRec = evidenceObj !== null && typeof evidenceObj === "object" && !Array.isArray(evidenceObj)
+          ? (evidenceObj as Record<string, unknown>)
+          : undefined;
+        const candidateCmds = [
+          ownField(record, "command"),
+          ownField(record, "commandLine"),
+          evidenceRec !== undefined ? ownField(evidenceRec, "commandLine") : undefined,
+          evidenceRec !== undefined ? ownField(evidenceRec, "command") : undefined
+        ];
+        for (const cmd of candidateCmds) {
+          if (typeof cmd === "string" && cmd.length > 0) {
+            for (const written of extractShellWrittenPaths(cmd)) {
+              addPath(written);
+            }
           }
         }
       }
@@ -445,10 +456,12 @@ export function extractChangedFilesFromToolResults(
     if (meta !== null && typeof meta === "object" && !Array.isArray(meta)) {
       const metaRec = meta as Record<string, unknown>;
       if (SHELL_WRITING_TOOL_NAMES.has(result.name)) {
-        const cmd = ownField(metaRec, "command");
-        if (typeof cmd === "string" && cmd.length > 0) {
-          for (const written of extractShellWrittenPaths(cmd)) {
-            addPath(written);
+        const candidateCmds = [ownField(metaRec, "command"), ownField(metaRec, "commandLine")];
+        for (const cmd of candidateCmds) {
+          if (typeof cmd === "string" && cmd.length > 0) {
+            for (const written of extractShellWrittenPaths(cmd)) {
+              addPath(written);
+            }
           }
         }
       }
@@ -491,25 +504,45 @@ export async function collectWorkspaceDiffStats(
         });
       }
     }
+    const countFileLines = (absPath: string): number => {
+      try {
+        const content = readFileSync(absPath, "utf8");
+        if (content.length === 0) return 0;
+        const lines = content.split(/\r?\n/u);
+        return content.endsWith("\n") ? Math.max(1, lines.length - 1) : lines.length;
+      } catch {
+        return 1;
+      }
+    };
     // Also capture untracked hint files not yet in git diff HEAD.
     for (const file of hintFiles) {
       const normalized = file.replace(/\\/gu, "/");
       if (byPath.has(normalized)) continue;
       const abs = path.resolve(workspaceRoot, normalized);
       if (existsSync(abs)) {
-        byPath.set(normalized, { path: normalized, added: 1, removed: 0, deleted: false });
+        byPath.set(normalized, { path: normalized, added: countFileLines(abs), removed: 0, deleted: false });
       } else {
         byPath.set(normalized, { path: normalized, added: 0, removed: 0, deleted: true });
       }
     }
     return [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
   } catch {
+    const countFileLines = (absPath: string): number => {
+      try {
+        const content = readFileSync(absPath, "utf8");
+        if (content.length === 0) return 0;
+        const lines = content.split(/\r?\n/u);
+        return content.endsWith("\n") ? Math.max(1, lines.length - 1) : lines.length;
+      } catch {
+        return 1;
+      }
+    };
     return hintFiles.map((file) => {
       const normalized = file.replace(/\\/gu, "/");
       const abs = path.resolve(workspaceRoot, normalized);
       return {
         path: normalized,
-        added: existsSync(abs) ? 1 : 0,
+        added: existsSync(abs) ? countFileLines(abs) : 0,
         removed: 0,
         deleted: !existsSync(abs)
       };

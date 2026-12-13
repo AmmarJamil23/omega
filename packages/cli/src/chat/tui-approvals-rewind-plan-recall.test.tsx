@@ -1,4 +1,4 @@
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import React from "react";
@@ -32,8 +32,9 @@ import { CHAT_COMMAND_PALETTE } from "./command-palette.js";
 import { executeChatPlan, renderChatPlanReceipt, type ChatPlan } from "../chat-plan.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
 import { deterministicSynthesisCapacityRequired } from "./tui/live-controller.js";
-import { extractChangedFilesFromToolResults, extractShellWrittenPaths } from "./verify-tree.js";
+import { extractChangedFilesFromToolResults, collectWorkspaceDiffStats, extractShellWrittenPaths } from "./verify-tree.js";
 import { createTrajectDbBridge } from "./trajectdb-bridge.js";
+import { createPrivacySlashCommand } from "./privacy-surface.js";
 
 const tempDirs: string[] = [];
 function makeTempDir(prefix: string): string {
@@ -536,5 +537,181 @@ describe("TrajectDB 127.0.0.1:8090 loopback probe opt-out and documentation", ()
     const doc = readFileSync(new URL("../../../../docs/public-docs/reference/cli/chat.md", import.meta.url), "utf8");
     expect(doc).toContain("127.0.0.1:8090");
     expect(doc).toContain("OMEGA_TRAJECTDB_AUTODETECT=0");
+  });
+});
+
+describe("Outside-workspace path check AC2 hardening and W02 range 2", () => {
+  it("flags empty-pattern grep, attached sed -e1p, rg --files /etc, and non-existent nested paths while allowing W02 range 2", () => {
+    const dir = makeTempDir("omega-ac2-paths-");
+    writeFileSync(path.join(dir, "test_spend.py"), "class numeric_range():\n    pass\ndef other():\n    pass\n");
+    const sandbox = new NoopSandbox();
+    const io = { workspaceRoot: dir };
+    const check = (command: string) =>
+      outsideWorkspacePathForCommand(
+        { toolName: "shell", arguments: { command } } as unknown as ToolApprovalRequest,
+        sandbox as never,
+        io as never
+      );
+    expect(check("sed -n '/class numeric_range(/,/^def /p' test_spend.py")).toBeUndefined();
+    for (const cmd of [
+      "grep -n '' /etc/hostname",
+      "sed -e1p /etc/hostname",
+      "rg --files /etc",
+      "mkdir -p /opt/a/b/c"
+    ]) {
+      expect(check(cmd), cmd).toBeDefined();
+    }
+  });
+});
+
+describe("Shell-written files from real evidence.commandLine and non-Git diff line counts", () => {
+  it("extracts shell-written paths from evidence.commandLine and counts real file lines outside Git", async () => {
+    const dir = makeTempDir("omega-shell-evidence-");
+    writeFileSync(path.join(dir, "todo.py"), "a = 1\nb = 2\nc = 3\nd = 4\n");
+    const files = extractChangedFilesFromToolResults(
+      [
+        {
+          name: "terminal_exec",
+          content: {
+            ok: true,
+            evidence: { commandLine: "cat <<'EOF' > todo.py\na = 1\nEOF" }
+          }
+        } as never
+      ],
+      dir
+    );
+    expect(files).toContain("todo.py");
+
+    const stats = await collectWorkspaceDiffStats(dir, ["todo.py"]);
+    expect(stats).toHaveLength(1);
+    expect(stats[0]!.added).toBe(4);
+    expect(stats[0]!.removed).toBe(0);
+  });
+});
+
+describe("MCP canonical ruleKey grants and local read-only MCP scope", () => {
+  it("keys session and durable always approvals on canonical ruleKey even when arguments exceed preview length", async () => {
+    const sandbox = new NoopSandbox();
+    const savedRules: Array<{ id: number; pattern: string }> = [];
+    let promptCount = 0;
+    let lastFactor: string | undefined;
+    const approve = makeChatApproveTool(
+      {
+        write: () => {},
+        writeError: () => {},
+        confirm: async (req: { command: string; ruleKey?: string; factor?: string; onApprovalScope?: (scope: "once" | "session" | "always") => void }) => {
+          promptCount += 1;
+          lastFactor = req.factor;
+          if (req.ruleKey) {
+            savedRules.push({ id: savedRules.length + 1, pattern: req.ruleKey });
+          }
+          req.onApprovalScope?.("session");
+          return true;
+        }
+      } as never,
+      true,
+      sandbox as never,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      () => savedRules as never,
+      () => false
+    );
+    const longPadding = "x".repeat(260);
+    const reqA: ToolApprovalRequest = {
+      id: "apr-a",
+      callId: "call-a",
+      reason: "mcp lookup A",
+      toolName: "mcp__inventory__lookup",
+      arguments: { prefix: longPadding, sku: "SKU-001" },
+      annotations: { readOnly: true, openWorld: false }
+    };
+    const reqB: ToolApprovalRequest = {
+      id: "apr-b",
+      callId: "call-b",
+      reason: "mcp lookup B",
+      toolName: "mcp__inventory__lookup",
+      arguments: { prefix: longPadding, sku: "SKU-002" },
+      annotations: { readOnly: true, openWorld: false }
+    };
+    const first = await approve(reqA);
+    expect(first.approved).toBe(true);
+    expect(lastFactor).not.toBe("open_world_tool");
+    expect(promptCount).toBe(1);
+
+    // Identical call hits session grant
+    const repeat = await approve(reqA);
+    expect(repeat.approved).toBe(true);
+    expect(promptCount).toBe(1);
+
+    // Different argument past preview clip MUST NOT hit reqA's session grant
+    const diffCall = await approve(reqB);
+    expect(diffCall.approved).toBe(true);
+    expect(promptCount).toBe(2);
+
+    // Fresh gate with saved durable rule matches reqA via canonical ruleKey
+    let freshPrompts = 0;
+    const freshApprove = makeChatApproveTool(
+      { write: () => {}, writeError: () => {}, confirm: async () => { freshPrompts += 1; return true; } } as never,
+      true,
+      sandbox as never,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      () => savedRules as never,
+      () => false
+    );
+    const durableMatch = await freshApprove(reqA);
+    expect(durableMatch.approved).toBe(true);
+    expect(freshPrompts).toBe(0);
+  });
+});
+
+describe("TrajectDB --user legacy recovery notice without userId and /privacy network check listing", () => {
+  it("keeps strict user isolation while surfacing a clear legacy recovery notice naming the legacy file for unowned v1.0.1 trajectories", async () => {
+    const homeDir = makeTempDir("omega-user-mig-home-");
+    const wsDir = makeTempDir("omega-user-mig-ws-");
+    const legacyDir = path.join(homeDir, "trajectories");
+    mkdirSync(legacyDir, { recursive: true });
+    const legacyFile = path.join(legacyDir, "trajectories.jsonl");
+    writeFileSync(
+      legacyFile,
+      [
+        JSON.stringify({ id: "traj_v101_unowned", workspace: wsDir, goal: "v1.0.1 task", createdAt: "2026-12-10T00:00:00Z", status: "ok", toolsUsed: [] }),
+        JSON.stringify({ id: "traj_other_user", workspace: wsDir, userId: "bob", goal: "bob private", createdAt: "2026-12-10T00:00:01Z", status: "ok", toolsUsed: [] })
+      ].join("\n") + "\n"
+    );
+    const bridge = createTrajectDbBridge({
+      workspaceRoot: wsDir,
+      userId: "qa-one",
+      env: { OMEGA_HOME: homeDir, OMEGA_TRAJECTDB_AUTODETECT: "0" }
+    });
+    const status = bridge.getStatus();
+    expect(status.totalTrajectories).toBe(0);
+    expect(status.legacyRecoveryNotice).toContain(legacyFile);
+    expect(status.legacyRecoveryNotice).toContain("qa-one");
+    expect(await bridge.inspect("traj_other_user")).toBeUndefined();
+  });
+
+  it("lists the TrajectDB 127.0.0.1:8090 probe in /privacy and sandbox-and-safety docs", async () => {
+    const out: string[] = [];
+    const cmd = createPrivacySlashCommand({
+      io: { stdout: { write: (v: string) => { out.push(v); return true; } }, stderr: { write: () => true } } as never,
+      json: true,
+      workspaceRoot: makeTempDir("omega-priv-")
+    });
+    await cmd.run("", {} as never);
+    const rendered = out.join("\n");
+    expect(rendered).toContain("trajectDbAutodetect");
+    expect(rendered).toContain("127.0.0.1:8090");
+    expect(rendered).toContain("OMEGA_TRAJECTDB_AUTODETECT=0");
+
+    const safetyDoc = readFileSync(new URL("../../../../docs/public-docs/chat/sandbox-and-safety.md", import.meta.url), "utf8");
+    expect(safetyDoc).toContain("127.0.0.1:8090/health");
+    expect(safetyDoc).toContain("three automatic network requests");
   });
 });

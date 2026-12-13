@@ -11172,10 +11172,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // caveat line (its `refuted` receipt, or an `abstained` one whose skeptic call failed), never
             // replaced by "Message failed" after the work already happened. Operator-facing only:
             // history keeps the answer as the model wrote it.
-            const verificationCaveat = out ? formatVerificationCaveat(out) : undefined;
-            if (verificationCaveat !== undefined) {
-              h.onMessage({ id: `verify-caveat-${turn}-${createIdentifierSuffix()}`, role: "system", text: verificationCaveat });
-            }
+            // Reconcile any verification caveat with the fast-verify gate below so the user sees one
+            // coherent final verdict rather than a contradictory warning alongside a PASS line.
           } else if (out?.handoff !== undefined) {
             // A handoff is an accepted terminal outcome without an assistant answer. Surface it as
             // control state so any unresolved narration is cleared rather than finalized. The
@@ -11339,19 +11337,30 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   toolResults: settledRun.toolResults
                 }).catch(() => undefined)
               : undefined;
-            const emittedVerificationCaveat = formatVerificationCaveat(settledRun) !== undefined;
-            if (
-              verifyReceipt !== undefined
-              && verifyReceipt.verdict !== "skipped"
-              && !(emittedVerificationCaveat && verifyReceipt.verdict === "pass")
-              && !signal.aborted
-              && ownsTurn()
-            ) {
-              h.onMessage({
-                id: `verify-tree-${turn}-${createIdentifierSuffix()}`,
-                role: "system",
-                text: verifyReceipt.summaryLine
-              });
+            const verificationCaveat = formatVerificationCaveat(settledRun);
+            if (!signal.aborted && ownsTurn()) {
+              if (verifyReceipt !== undefined && verifyReceipt.verdict === "pass") {
+                h.onMessage({
+                  id: `verify-tree-${turn}-${createIdentifierSuffix()}`,
+                  role: "system",
+                  text: verifyReceipt.summaryLine
+                });
+              } else {
+                if (verificationCaveat !== undefined) {
+                  h.onMessage({
+                    id: `verify-caveat-${turn}-${createIdentifierSuffix()}`,
+                    role: "system",
+                    text: verificationCaveat
+                  });
+                }
+                if (verifyReceipt !== undefined && verifyReceipt.verdict !== "skipped") {
+                  h.onMessage({
+                    id: `verify-tree-${turn}-${createIdentifierSuffix()}`,
+                    role: "system",
+                    text: verifyReceipt.summaryLine
+                  });
+                }
+              }
             }
             // M10K-009 — record the actual active model (never the generic provider id "gateway") and
             // compute real turn USD cost consistent with /cost (marking unpriced when gateway omits cost).
