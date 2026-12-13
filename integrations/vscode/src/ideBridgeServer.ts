@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -85,7 +85,7 @@ export async function startIdeBridgeServer(options: {
           return;
         }
         await options.diffProvider.previewDiff({
-          id: `ide-${Date.now()}`,
+          id: `ide-${randomUUID()}`,
           filePath,
           originalContent,
           proposedContent,
