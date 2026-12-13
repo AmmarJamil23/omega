@@ -137,6 +137,7 @@ export interface ContextSlashCommandsInput {
   readonly persistPinnedContexts?: () => Promise<void>;
   readonly getSnapshot: () => ChatContextSnapshot;
   readonly getLatestAssistantMessage: () => string;
+  readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   /**
    * OME-70 (b): the project's memory blocks for the default `/context` view. `undefined` from the call means the
@@ -492,14 +493,14 @@ export function createContextSlashCommands<Ctx extends ContextTurnContext>(
     },
     {
       name: "/save",
-      summary: "save latest assistant reply \u2014 /save <path>",
+      summary: "save latest assistant reply \u2014 /save <path> [--force]",
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => {
         const parsed = parseRequiredContextArgs(line, input.json, {
           detail: "missing path",
-          valid: ["/save <path>", "/save <path> --json"],
-          examples: ["/save notes/reply.md", "/save answer.txt --json"]
+          valid: ["/save <path>", "/save <path> --force", "/save <path> --json"],
+          examples: ["/save notes/reply.md", "/save notes/reply.md --force", "/save answer.txt --json"]
         });
         if (!parsed.ok) {
           writeOut(input.io, formatContextRequiredArgumentError(parsed));
@@ -507,14 +508,19 @@ export function createContextSlashCommands<Ctx extends ContextTurnContext>(
         }
         const workflow = contextWorkflow(input);
         const force = parsed.args.includes("--force");
-        const targetPath = parsed.args.filter((a) => a !== "--force").join(" ");
+        const jsonFlag = parsed.json || parsed.args.includes("--json");
+        const targetPath = parsed.args.filter((a) => a !== "--force" && a !== "--json").join(" ");
         await handleSaveLatestAssistant(
           targetPath,
           input.getLatestAssistantMessage(),
           input.sandbox,
           input.io,
-          parsed.json,
-          { ...(workflow !== undefined ? { workflow } : {}), ...(force ? { force: true } : {}) }
+          jsonFlag,
+          {
+            ...(workflow !== undefined ? { workflow } : {}),
+            ...(force ? { force: true } : {}),
+            ...(input.recordFileUndo !== undefined ? { recordUndo: input.recordFileUndo } : {})
+          }
         );
       }
     },

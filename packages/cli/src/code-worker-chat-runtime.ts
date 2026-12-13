@@ -707,7 +707,13 @@ async function runAlphaParityCodeWorkerChatRuntime(
         request,
         trustAllowsAutoApprovals: codeWorkerTrustGate()
       });
-      return codeWorkerReducedRunStop(request, withheld, input) ?? (builtGovernance.approveTool as (r: ToolApprovalRequest, c?: unknown) => Promise<ToolApprovalDecision>)(request, context);
+      const reducedStop = codeWorkerReducedRunStop(request, withheld, input);
+      if (reducedStop !== undefined) return reducedStop;
+      const escalation = codeWorkerCommandEscalation(request);
+      if (escalation !== undefined) {
+        return { approved: false, reason: `Denied: command requires interactive approval (${escalation}); ${CODE_WORKER_NOBODY_CAN_ANSWER}.` };
+      }
+      return (builtGovernance.approveTool as (r: ToolApprovalRequest, c?: unknown) => Promise<ToolApprovalDecision>)(request, context);
     }
   };
   const organs = composition.buildOrgans({
@@ -1823,4 +1829,23 @@ function operatorCommandApprovalPolicy(fromProfile: typeof DEFAULT_CODE_WORKER_C
   if (fromProfile === undefined) return DEFAULT_CODE_WORKER_COMMAND_APPROVAL_POLICY;
   const { ask: _ask, ...rest } = fromProfile as { ask?: unknown };
   return rest as typeof fromProfile;
+}
+
+import { builtInToolCallName as codeWorkerBuiltInToolCallName, terminalExecArgumentsNeedShell as codeWorkerTerminalExecNeedsShell } from "@omega/core";
+import { SHELL_LIKE_TOOL_NAMES as CODE_WORKER_SHELL_TOOLS, SHELL_LINE_ESCALATIONS as CODE_WORKER_SHELL_LINE_ESCALATIONS, terminalCommandEscalation } from "./chat/approval-gate.js";
+import { commandLineFromArgs as codeWorkerCommandLineFromArgs } from "./chat/utils.js";
+
+function codeWorkerCommandEscalation(request: ToolApprovalRequest) {
+  const builtIn = codeWorkerBuiltInToolCallName(request) ?? "";
+  const command = codeWorkerCommandLineFromArgs(request.arguments);
+  if (command.length === 0 || (!CODE_WORKER_SHELL_TOOLS.has(builtIn) && builtIn !== "")) return undefined;
+  const rawArgs = request.arguments as Record<string, unknown> | undefined;
+  const stdin = rawArgs !== undefined && typeof rawArgs["stdin"] === "string" ? rawArgs["stdin"] : undefined;
+  const cwd = rawArgs !== undefined && typeof rawArgs["cwd"] === "string" ? rawArgs["cwd"] : undefined;
+  const structured = builtIn === "terminal_exec" && !codeWorkerTerminalExecNeedsShell(request.arguments);
+  return terminalCommandEscalation(command, {
+    ...(structured ? { escalateFileWrites: true } : CODE_WORKER_SHELL_LINE_ESCALATIONS),
+    ...(stdin !== undefined ? { stdin } : {}),
+    ...(cwd !== undefined ? { cwd } : {})
+  });
 }

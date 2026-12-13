@@ -528,6 +528,7 @@ describe("GATE-CMP-019 — no assembly may build the chat approval gate without 
       // The chat forge's wrapper (SOC-F2): forwards forge_tool and improve_tool in a reduced directory and every
       // other request to the chat gate it wraps; it approves nothing itself.
       "chat/chat-forge-wiring.ts": "forwards",
+      "chat/clth-fusion-runner.ts": "forwards",
       // `omega web` — the fourth assembly, over `options.workspace ?? process.cwd()`.
       "web-command.ts": "constructs",
       // `omega code-worker` — the FIFTH assembly, over `--sandbox-root ?? --cwd ?? process.cwd()`.
@@ -597,6 +598,26 @@ describe("GATE-CMP-019 — no assembly may build the chat approval gate without 
     const workerGates = callArguments(worker, "directoryTrustAutoApprovalGate");
     expect(workerGates.length).toBeGreaterThanOrEqual(1);
     expect(workerGates[0]).toMatch(/workspaceRoot:\s*input\.sandboxRoot/);
+  });
+
+  it("every approval assembly (chat line, TUI, lanes, web, code-worker) routes shell/command approval through terminalCommandEscalation", () => {
+    // Chat line, TUI, and background lanes all assemble via makeChatApproveTool -> chat/approval-gate.ts.
+    const chatGate = withoutComments(readFileSync(path.join(SRC_ROOT, "chat", "approval-gate.ts"), "utf8"));
+    expect(callArguments(chatGate, "terminalCommandEscalation").length).toBeGreaterThanOrEqual(1);
+    expect(chatGate).toContain("SHELL_LINE_ESCALATIONS");
+    expect(chatGate).toContain("escalateFileWrites: true");
+
+    // Web approval assembly must use terminalCommandEscalation with model escalations (not QUICK_SHELL_ESCALATIONS).
+    const webGate = withoutComments(readFileSync(path.join(SRC_ROOT, "web-approval-gate.ts"), "utf8"));
+    expect(callArguments(webGate, "terminalCommandEscalation").length).toBeGreaterThanOrEqual(1);
+    expect(webGate).toContain("SHELL_LINE_ESCALATIONS");
+    expect(webGate).toContain("escalateFileWrites: true");
+    expect(webGate).not.toContain("QUICK_SHELL_ESCALATIONS");
+
+    // Code-worker approval assembly must also consult terminalCommandEscalation.
+    const worker = withoutComments(readFileSync(path.join(SRC_ROOT, "code-worker-chat-runtime.ts"), "utf8"));
+    expect(callArguments(worker, "terminalCommandEscalation").length).toBeGreaterThanOrEqual(1);
+    expect(worker).toContain("codeWorkerCommandEscalation");
   });
 
   it("every system-prompt project-instruction read passes the trust gate (including RELOAD paths)", () => {

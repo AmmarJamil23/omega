@@ -121,3 +121,20 @@ export function readBundleInput(file: string): string {
     return readFileSync(fd, "utf8");
   } finally { closeSync(fd); }
 }
+
+const allowedSecretScope = new AsyncLocalStorage<ReadonlySet<string>>();
+
+function normalizeAllowedSecretRel(p: string): string {
+  return p.replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "");
+}
+
+/** Runs `operation` with the given project-relative paths explicitly allowed past bundle content secret scanning. */
+export function withBundleAllowedSecretFiles<T>(paths: readonly string[], operation: () => T): T {
+  const normalized = new Set(paths.map(normalizeAllowedSecretRel).filter((entry) => entry.length > 0));
+  return allowedSecretScope.run(normalized, operation);
+}
+
+/** Explicitly allowed project-relative paths for the current deploy invocation. */
+export function bundleAllowedSecretFiles(): ReadonlySet<string> | undefined {
+  return allowedSecretScope.getStore();
+}

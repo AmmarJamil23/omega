@@ -48,7 +48,7 @@ export {
   bundleProject, BundleError, DEFAULT_BUNDLE_MAX_BYTES, DEFAULT_BUNDLE_MAX_FILES, directoryExclusion, fileExclusion, isExcludedFromBundle,
   type BundleExclusion, type BundleExclusionReason, type BundleLimits, type ProjectBundle
 } from "./deploy/bundle.js";
-export { bundleSecretFiles, withBundleSecretFiles } from "./deploy/bundle-secret-files.js";
+export { bundleSecretFiles, withBundleSecretFiles, withBundleAllowedSecretFiles } from "./deploy/bundle-secret-files.js";
 export { gzipDeterministic, readTar, TarError, writeTar, type TarEntry } from "./deploy/tar.js";
 export { checkDeployProject, DeployProjectError, type DeployProjectCheckOptions, type DeployProject, type DeployProjectEntry } from "./deploy/project-check.js";
 export {

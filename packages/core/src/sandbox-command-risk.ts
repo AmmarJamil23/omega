@@ -414,7 +414,8 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
   // C0749: inline code execution & shell-escape tools (`python -c`, `node -e`, `php -r`, `lua -e`, `Rscript -e`, `awk system()`, `sqlite3 .shell`, `osascript`, GNU `sed` `e`).
   if (
     /^(?:python\d*(?:\.\d+)*|node\d*|nodejs|deno|bun|perl\d*(?:\.\d+)*|ruby\d*(?:\.\d+)*)$/i.test(program) &&
-    (args.some((a) => /^-[a-zA-Z]*[cepE]/.test(a) || a === "--eval" || a === "--print" || a.startsWith("--eval=") || a.startsWith("--print=")) ||
+    (args.some((a) => /^-[a-zA-Z]*[cep]/.test(a) || a === "--eval" || a === "--print" || a.startsWith("--eval=") || a.startsWith("--print=")) ||
+      (/^perl\d*(?:\.\d+)*$/i.test(program) && args.some((a) => /^-[a-zA-Z]*E/.test(a))) ||
       (program === "deno" && args[0] === "eval"))
   ) {
     hits.push({ level: "high", factor: "inline_code_execution" });

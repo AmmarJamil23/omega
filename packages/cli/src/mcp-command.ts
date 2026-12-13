@@ -151,12 +151,13 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     const addFile = scopeFile(addScope, io);
     const positional = [...positionals(pre), ...post];
     const name = positional[0];
-    const url = valueAfter(pre, "--url");
+    const transport = valueAfter(pre, "--transport");
+    const positionalUrl = pre.includes("--transport") && typeof positional[1] === "string" && /^https?:\/\//i.test(positional[1]) ? positional[1] : undefined;
+    const url = valueAfter(pre, "--url") ?? positionalUrl;
     if (!name) {
       out(`usage:\n  omega mcp add <name> <command> [args…] [--env K=V]… [--trusted] [-- <args…>]   (stdio/local)\n  omega mcp add <name> --url <https://…> [--transport http|sse|auto] [--auth-token-env ENV] [--header K=V]…  (remote/http)\n`);
       return 2;
     }
-    const transport = valueAfter(pre, "--transport");
     if (pre.includes("--transport") && (!url || (transport !== "http" && transport !== "sse" && transport !== "auto"))) {
       out(`Nothing was added: --transport takes http, sse or auto, and needs --url.\n` +
           `  omega mcp add <name> --url <https://…/sse> --transport sse   (a server that speaks the HTTP+SSE transport)\n` +
@@ -200,6 +201,56 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     };
     upsert(addFile, entry);
     out(`Added MCP server '${name}' (${addScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${addScopeTail(addScope)}`); writeShortMcpCredentialWarnings("omega mcp add", entry, io.env ?? process.env, false);
+    return 0;
+  }
+
+  if (sub === "connect") {
+    const unknown = unknownFlags(rest, MCP_CONNECT_FLAGS);
+    if (unknown.length > 0) {
+      out(unknownFlagError("omega mcp connect", unknown, MCP_CONNECT_FLAGS, "connected"));
+      return 2;
+    }
+    const connectScope: Scope = valueAfter(rest, "--scope") === "project" ? "project" : "user";
+    const connectFile = scopeFile(connectScope, io);
+    const json = rest.includes("--json");
+    const pos = positionals(rest);
+    const urlFlag = valueAfter(rest, "--url");
+    const url = urlFlag ?? pos.find((a) => /^https?:\/\//i.test(a));
+    if (!url) {
+      out(`usage: omega mcp connect --url <https://…/mcp> [--name <name>] [--auth bearer|oauth] [--auth-token-env ENV] [--transport http|sse|auto] [--scope user|project] [--json]\n`);
+      return 2;
+    }
+    const name = valueAfter(rest, "--name") ?? pos.find((a) => !/^https?:\/\//i.test(a)) ?? "future-agi-mcp";
+    const authMode = valueAfter(rest, "--auth")?.toLowerCase();
+    if (authMode !== undefined && authMode !== "bearer" && authMode !== "oauth") {
+      out(`Nothing was connected: --auth takes bearer or oauth (got '${maskEchoedField(authMode)}').\n`);
+      return 2;
+    }
+    const transport = valueAfter(rest, "--transport");
+    if (rest.includes("--transport") && transport !== "http" && transport !== "sse" && transport !== "auto") {
+      out(`Nothing was connected: --transport takes http, sse or auto.\n`);
+      return 2;
+    }
+    const headers = collectKeyVals(rest, "--header");
+    const authTokenEnv = valueAfter(rest, "--auth-token-env") ?? (authMode === "bearer" ? "AGENTCC_API_KEY" : undefined);
+    const oauth = collectOAuthConfig(rest);
+    const entry: McpServerEntry = {
+      name,
+      url,
+      ...(transport === "sse" || transport === "auto" ? { transport } : {}),
+      ...(authTokenEnv ? { authTokenEnv } : {}),
+      ...(Object.keys(headers).length ? { headers } : {}),
+      ...(oauth !== undefined ? { oauth } : {}),
+      ...(rest.includes("--trusted") ? { trusted: true } : {})
+    };
+    upsert(connectFile, entry);
+    if (json) {
+      out(`${JSON.stringify({ protocol: "omega-mcp-connect/v1", scope: connectScope, server: redactServerSecrets(entry) })}\n`);
+    } else {
+      const oauthTail = oauth !== undefined ? ` OAuth configured — run 'omega mcp login ${name}' to authorize.` : "";
+      out(`Connected remote MCP server '${name}' → ${url} (${entry.transport ?? "http"}, ${connectScope} scope, ${entry.trusted ? "trusted" : "gated"}).${trustedServerNote(entry.trusted)}${oauthTail}${addScopeTail(connectScope)}`);
+      writeShortMcpCredentialWarnings("omega mcp connect", entry, io.env ?? process.env, false);
+    }
     return 0;
   }
 
@@ -355,12 +406,26 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
     }
     const env = io.env ?? process.env;
     const json = rest.includes("--json");
-    const name = positionals(rest)[0];
+    const loginUrl = sub === "login" ? valueAfter(rest, "--url") : undefined;
+    const explicitName = sub === "login" ? valueAfter(rest, "--name") : undefined;
+    const name = explicitName ?? positionals(rest)[0] ?? (loginUrl !== undefined ? "future-agi-mcp" : undefined);
     if (!name) {
-      out(`usage: omega mcp ${maskEchoedSpan(sub)} <name> [--scope user|project]${maskEchoedSpan(sub === "login" ? " [--paste] [--json]" : " [--json]")}\n`);
+      out(`usage: omega mcp ${maskEchoedSpan(sub)} <name> [--scope user|project]${maskEchoedSpan(sub === "login" ? " [--url <https://…>] [--paste] [--json]" : " [--json]")}\n`);
       return 2;
     }
-    const entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase());
+    let entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase())
+      ?? (loginUrl !== undefined ? readServers(file).find((s) => s.url === loginUrl) : undefined);
+    if (!entry && sub === "login" && loginUrl !== undefined) {
+      const oauth = collectOAuthConfig(rest);
+      entry = { name, url: loginUrl, ...(oauth !== undefined ? { oauth } : {}) };
+      upsert(file, entry);
+    } else if (entry && sub === "login" && loginUrl !== undefined) {
+      const oauth = collectOAuthConfig(rest);
+      if (oauth !== undefined) {
+        entry = { ...entry, url: loginUrl, oauth };
+        upsert(file, entry);
+      }
+    }
     if (!entry) {
       out(`No MCP server '${maskEchoedField(name)}' in ${maskEchoedSpan(scope)} scope.\n`);
       return 1;
@@ -607,7 +672,8 @@ function upsert(file: string, entry: McpServerEntry): void {
 /** W3-01 — the OAuth-provider flags `omega mcp add` accepts on an http server (for `omega mcp login`). */
 const MCP_OAUTH_FLAGS: readonly string[] = ["--oauth-authorize", "--oauth-token", "--oauth-client-id", "--oauth-scope", "--oauth-redirect", "--oauth-resource"];
 /** Flags that consume the next argv token as their value. */
-const VALUE_FLAGS = new Set(["--env", "--scope", "--url", "--transport", "--header", "--auth-token-env", ...MCP_OAUTH_FLAGS]);
+const VALUE_FLAGS = new Set(["--env", "--scope", "--url", "--name", "--auth", "--transport", "--header", "--auth-token-env", ...MCP_OAUTH_FLAGS]);
+const MCP_CONNECT_FLAGS: readonly string[] = ["--scope", "--url", "--name", "--auth", "--auth-token-env", "--transport", "--header", "--trusted", "--json", ...MCP_OAUTH_FLAGS];
 /** Every flag `omega mcp add` understands; anything else fails closed (QA #6). */
 const MCP_ADD_FLAGS: readonly string[] = ["--scope", "--env", "--trusted", "--url", "--transport", "--auth-token-env", "--header", ...MCP_OAUTH_FLAGS];
 /** Every flag `omega mcp add-json` understands. */
@@ -620,7 +686,7 @@ const MCP_TOGGLE_FLAGS: readonly string[] = ["--scope"];
 /** W2-06 — `omega mcp test` probes read-only; it takes the same read-verb flag set. */
 const MCP_TEST_FLAGS: readonly string[] = ["--scope", "--json"];
 /** W3-01 — `omega mcp login` (PKCE loopback or `--paste`); logout takes `--json` too. */
-const MCP_LOGIN_FLAGS: readonly string[] = ["--scope", "--paste", "--json"];
+const MCP_LOGIN_FLAGS: readonly string[] = ["--scope", "--url", "--name", "--paste", "--json", ...MCP_OAUTH_FLAGS];
 const MCP_LOGOUT_FLAGS: readonly string[] = ["--scope", "--json"];
 
 /** Split argv at the first literal `--`: flags may only appear in `pre`; `post` is pure passthrough. */

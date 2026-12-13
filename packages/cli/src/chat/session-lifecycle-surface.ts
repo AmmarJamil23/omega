@@ -1,4 +1,4 @@
-import { lstat, mkdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentSpec, DurableRunRecord, DurableRunStore, Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
@@ -54,6 +54,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly projectId: string; /** The chat's user (OME-1160): sessions listed, searched and resumed are that user's. */ readonly userId?: string;
   readonly workspaceRoot: string;
   readonly sessionRecordId: string;
+  readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
@@ -443,6 +444,13 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         return;
       }
       let writeAttempted = false;
+      let previousContent: string | undefined;
+      if (parsed.force === true) {
+        const existingIsFile = await lstat(target.absolutePath).then((st) => st.isFile()).catch(() => false);
+        if (existingIsFile) {
+          previousContent = await readFile(target.absolutePath, "utf8").catch(() => undefined);
+        }
+      }
       try {
         await mkdir(path.dirname(target.absolutePath), { recursive: true });
         writeAttempted = true;
@@ -475,6 +483,9 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
           ...(workflow !== undefined ? { workflow } : {})
         }));
         return;
+      }
+      if (previousContent !== undefined) {
+        input.recordFileUndo?.({ path: target.relativePath, before: previousContent, after: content });
       }
       writeOut(input.io, formatExportReceipt({
         json: parsed.json,
@@ -1519,6 +1530,8 @@ function formatExportReceipt(input: {
       `  ${message}`,
       ...(input.reason !== undefined && input.reason !== "empty_transcript"
         ? [`  ${input.reason}: ${input.absolutePath ?? input.path ?? ""}`] : []),
+      ...(input.reason === "EEXIST"
+        ? [`  File already exists. Pass \`/export ${input.path ?? ""} --force\` to replace it.`] : []),
       ...(input.diagnostic !== undefined ? [`  ${input.diagnostic}`] : []),
       ...(input.workflow !== undefined ? [`  Workflow: ${formatWorkflowCockpitSummary(input.workflow)}`] : []),
       ""

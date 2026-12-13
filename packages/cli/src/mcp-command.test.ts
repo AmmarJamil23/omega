@@ -1,3 +1,4 @@
+import { mkdtempSync, rmSync } from "node:fs";
 import { mkdtemp, rm, readFile, stat } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -407,5 +408,71 @@ describe("omega mcp login/logout (W3-01 — receipted, restart-surviving OAuth)"
     out.length = 0;
     expect(await mcpCommand(["logout", "oauthsvc", "--scope", "project"], io())).toBe(0);
     expect(out.join("")).toContain("nothing to revoke");
+  });
+});
+
+describe("omega mcp Universal MCP CLI snippets", () => {
+  it("supports omega mcp connect --url ... --auth bearer and registers future-agi-mcp", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-mcp-connect-"));
+    try {
+      const env = { ...process.env, OMEGA_HOME: dir };
+      const out: string[] = [];
+      const rc = await mcpCommand(["connect", "--url", "https://gw.example.com/mcp", "--auth", "bearer"], {
+        env,
+        cwd: dir,
+        stdout: (t) => out.push(t)
+      });
+      expect(rc).toBe(0);
+      expect(out.join("")).toContain("future-agi-mcp");
+
+      const getOut: string[] = [];
+      const getRc = await mcpCommand(["get", "future-agi-mcp", "--json"], {
+        env,
+        cwd: dir,
+        stdout: (t) => getOut.push(t)
+      });
+      expect(getRc).toBe(0);
+      const parsed = JSON.parse(getOut.join("")) as { found: boolean; server: { url: string; authTokenEnv: string } };
+      expect(parsed.found).toBe(true);
+      expect(parsed.server.url).toBe("https://gw.example.com/mcp");
+      expect(parsed.server.authTokenEnv).toBe("AGENTCC_API_KEY");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("supports omega mcp login --url ... without rejecting --url as an unknown flag", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-mcp-login-url-"));
+    try {
+      const env = { ...process.env, OMEGA_HOME: dir };
+      const out: string[] = [];
+      const rc = await mcpCommand(["login", "--url", "https://gw.example.com/mcp"], {
+        env,
+        cwd: dir,
+        stdout: (t) => out.push(t)
+      });
+      expect(out.join("")).not.toContain("unknown flag");
+      expect(out.join("")).toContain("no OAuth configuration");
+      expect(rc).toBe(2);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("supports omega mcp add <name> --transport http <url> with positional URL", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-mcp-add-pos-url-"));
+    try {
+      const env = { ...process.env, OMEGA_HOME: dir };
+      const out: string[] = [];
+      const rc = await mcpCommand(["add", "futureagi", "--transport", "http", "https://gw.example.com/mcp", "--auth-token-env", "AGENTCC_API_KEY"], {
+        env,
+        cwd: dir,
+        stdout: (t) => out.push(t)
+      });
+      expect(rc).toBe(0);
+      expect(out.join("")).toContain("Added remote MCP server");
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

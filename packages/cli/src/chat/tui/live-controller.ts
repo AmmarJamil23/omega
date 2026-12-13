@@ -152,7 +152,10 @@ import { createChatMemoryTools } from "../memory-tools.js";
 import { KnownCredentialMemoryWriteRefusedError, withKnownCredentialMemoryWrites } from "../known-credential-memory.js";
 import { clearRestoredToolFailureLessons, recallWithOperationalLessons } from "./operational-lesson-recall.js";
 import {
+  forgetUserFactsReport,
   forgetVerifiedUserFacts,
+  planForgetTargets,
+  restoreForgottenRecords,
   formatTuiMemoryBoard,
   formatTuiMemorySearch,
   listProjectMemoryRecords,
@@ -368,6 +371,7 @@ import {
   renameSync,
   statSync,
   unlinkSync,
+  rmSync,
   writeFileSync,
   writeSync,
 } from "node:fs";
@@ -4710,6 +4714,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const redoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = [];
   const structuredEditUndoStack: ChatEditDelta[] = [];
   const structuredEditRedoStack: ChatEditDelta[] = [];
+  let lastForgottenRecords: MemoryRecord[] = [];
   let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
   let pendingSubmittedTurnRouteText: string | undefined;
   // Phase V — scheduler: a deps-injected service (file-backed) + a wall-clock tick + the App-supplied fire handler
@@ -12621,6 +12626,25 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
     undoEdits() {
       const id = `undo-${createIdentifierSuffix()}`;
+      const structured = structuredEditUndoStack.pop();
+      if (structured !== undefined) {
+        try {
+          const targetAbs = path.resolve(options.workspaceRoot, structured.path);
+          if (structured.before === null) {
+            rmSync(targetAbs, { force: true });
+            structuredEditRedoStack.push(structured);
+            handlers?.onMessage({ id, role: "system", text: `↩ removed ${structured.path} · /redo to restore` });
+          } else {
+            writeFileSync(targetAbs, structured.before, "utf8");
+            structuredEditRedoStack.push(structured);
+            handlers?.onMessage({ id, role: "system", text: `↩ restored ${structured.path} · /redo to reapply` });
+          }
+        } catch {
+          structuredEditUndoStack.push(structured);
+          handlers?.onMessage({ id, role: "system", text: `couldn't undo ${structured.path}` });
+        }
+        return;
+      }
       const entry = undoStack.pop();
       // GATE-RW-205 — an empty stack still owes a next step (empty-state-next-steps.ts).
       if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
@@ -12635,6 +12659,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
     redoEdits() {
       const id = `redo-${createIdentifierSuffix()}`;
+      const structured = structuredEditRedoStack.pop();
+      if (structured !== undefined) {
+        try {
+          const targetAbs = path.resolve(options.workspaceRoot, structured.path);
+          writeFileSync(targetAbs, structured.after, "utf8");
+          structuredEditUndoStack.push(structured);
+          handlers?.onMessage({ id, role: "system", text: `↪ reapplied ${structured.path}` });
+        } catch {
+          structuredEditRedoStack.push(structured);
+          handlers?.onMessage({ id, role: "system", text: `couldn't redo ${structured.path}` });
+        }
+        return;
+      }
       const entry = redoStack.pop();
       // GATE-RW-205 — /redo's only source is a successful /undo, so the next step routes through it.
       if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("redo") }); return; }
@@ -12888,22 +12925,57 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // proof (SHA-256 of the erased content, re-read-confirmed absent). Capped so a fuzzy query can't wipe the store.
     // Only deletes DELIBERATE user-facts (consistent with what `/memory` shows). A memory that cannot be read (e.g. a refused
     // read of a hard-linked document) rejects with a fixed value-free note, not an empty list: the facts may still be stored.
-    async forgetUserFact(query: string): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]> {
+    async previewForgetUserFact(query: string): Promise<readonly { readonly content: string; readonly derived: boolean }[]> {
       if (memoryStore === undefined || query.trim().length === 0) return [];
       try {
-        const erased = await forgetVerifiedUserFacts(memoryStore, query, {
+        const plan = await planForgetTargets(memoryStore, query, {
           projectId: workspaceId,
           sessionId: currentSessionId(),
           agentId: CHAT_AGENT_ID,
           ...(userId !== undefined ? { userId } : {})
         });
-        if (erased.length > 0) {
-          lastRecallSig = "";
-        }
-        return erased;
+        const derivedIds = new Set(plan.derived.map((r) => r.id));
+        return plan.all.map((r) => ({ content: r.content, derived: derivedIds.has(r.id) }));
       } catch {
         throw new Error(FORGET_READ_FAILED_NOTE);
       }
+    },
+
+    async forgetUserFact(query: string): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]> {
+      if (memoryStore === undefined || query.trim().length === 0) return [];
+      try {
+        const report = await forgetUserFactsReport(memoryStore, query, {
+          projectId: workspaceId,
+          sessionId: currentSessionId(),
+          agentId: CHAT_AGENT_ID,
+          ...(userId !== undefined ? { userId } : {})
+        });
+        if (report.snapshots !== undefined && report.snapshots.length > 0) {
+          lastForgottenRecords = [...report.snapshots];
+        }
+        if (report.erased.length > 0) {
+          lastRecallSig = "";
+        }
+        return report.erased;
+      } catch {
+        throw new Error(FORGET_READ_FAILED_NOTE);
+      }
+    },
+
+    async undoForgetUserFact(): Promise<readonly { readonly content: string; readonly id: string }[]> {
+      if (memoryStore === undefined || lastForgottenRecords.length === 0) return [];
+      const toRestore = [...lastForgottenRecords];
+      const { restored, failed } = await restoreForgottenRecords(memoryStore, toRestore, {
+        projectId: workspaceId,
+        sessionId: currentSessionId(),
+        agentId: CHAT_AGENT_ID,
+        ...(userId !== undefined ? { userId } : {})
+      });
+      if (restored.length > 0 && failed.length === 0) {
+        lastForgottenRecords = [];
+        lastRecallSig = "";
+      }
+      return restored;
     },
 
     setAddressee(solver: string | undefined) {
