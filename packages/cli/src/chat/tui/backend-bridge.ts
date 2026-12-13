@@ -61,9 +61,6 @@ const OFFLINE_MUTATING_OR_EXEC_SLASHES: ReadonlySet<string> = new Set([
 
 export function offlineSlashRefusal(command: string): string | undefined {
   const token = command.trim().split(/\s+/, 1)[0]?.toLowerCase();
-  if (token === "/retry-start" || token === "/restart-chat") {
-    return `${token} can't re-run a start that failed in this process — fix the cause below, then leave with /exit and run omega chat again (saved chats are kept).`;
-  }
   if (token !== undefined && OFFLINE_MUTATING_OR_EXEC_SLASHES.has(token)) {
     return `${token} requires an active session, and this session never started — no changes were applied. Fix the backend below, then restart omega chat (or run /login first).`;
   }

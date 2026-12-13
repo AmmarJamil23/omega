@@ -1,8 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { spawn } from "node:child_process";
 import React from "react";
 import { render } from "ink-testing-library";
 import { authCommand, loginCommand } from "./auth-command.js";
@@ -17,9 +16,16 @@ import { applyTuiEvent, initialTuiState, MAX_SETTLED_TOOL_CARD_CHARS } from "./c
 import { MessageLine } from "./chat/tui/components/MessageLine.js";
 import { defaultTuiTheme } from "./chat/tui/theme.js";
 import { dispatchBackendSlashCommand, offlineSlashRefusal } from "./chat/tui/backend-bridge.js";
+import { resolveChatStartupRuntime } from "./chat/startup-runtime.js";
 import { createLiveTuiController } from "./chat/tui/live-controller.js";
 import { classifyInstall, runUpdateCommand, updateInstructionFor } from "./update/update-command.js";
-import type { ChatTuiController, TuiEventHandlers } from "./chat/tui/types.js";
+import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./chat/tui/types.js";
+
+// Count every offline-bridge dispatch the controller makes, while keeping the real implementation.
+vi.mock("./chat/tui/backend-bridge.js", async (importOriginal) => {
+  const actual = await importOriginal<typeof import("./chat/tui/backend-bridge.js")>();
+  return { ...actual, dispatchBackendSlashCommand: vi.fn(actual.dispatchBackendSlashCommand) };
+});
 
 const tempDirs: string[] = [];
 
@@ -45,6 +51,21 @@ function makeIo(env: NodeJS.ProcessEnv, extras: Record<string, unknown> = {}) {
 
 function waitTick(ms = 60): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
+}
+
+function failedStartHandlers(messages: TuiMessage[], onDelta: (text: string) => void = () => {}): TuiEventHandlers {
+  return {
+    onMessage: (m) => { messages.push(m); },
+    onStatus: () => {},
+    onStreamDelta: onDelta,
+    onStreamEnd: () => {},
+    onThinking: () => {},
+    onTool: () => {},
+    onModelOptions: () => {},
+    onSocietyTree: () => {},
+    onApproval: () => {},
+    onExit: () => {}
+  };
 }
 
 afterEach(() => {
@@ -155,6 +176,32 @@ describe("CLI/TUI auth, default preservation, and provider unification", () => {
     expect(await authCommand(["logout", "openrouter"], logoutIo)).toBe(0);
     expect(await providerStore.accountsFor("openrouter")).toHaveLength(0);
   });
+
+  it("starts chat with --model openrouter/<id> from a providers-add account alone", async () => {
+    const home = makeTempDir("omega-providers-model-");
+    const workspace = makeTempDir("omega-providers-model-ws-");
+    const env: NodeJS.ProcessEnv = {
+      ...process.env,
+      HOME: home,
+      OMEGA_HOME: path.join(home, ".omega"),
+      OMEGA_PROVIDERS_FILE: path.join(home, "custom-providers.json")
+    };
+    delete env["OPENROUTER_API_KEY"];
+    const args = ["--model", "openrouter/openai/gpt-4o-mini", "--no-society-auto"];
+
+    // No account yet: the same flags refuse to start.
+    const without = await resolveChatStartupRuntime(args, { workspace, env, isTty: false });
+    expect(without.ok).toBe(false);
+
+    await new OmegaProviderStore({ env }).addAccount({
+      providerId: "openrouter",
+      label: "default",
+      authMethod: "api-key",
+      material: { kind: "api-key", secret: new RedactedSecret("test-openrouter-account-7777", "openrouter-apiKey") }
+    });
+    const withAccount = await resolveChatStartupRuntime(args, { workspace, env, isTty: false });
+    expect(withAccount.ok, withAccount.ok ? "" : withAccount.message).toBe(true);
+  });
 });
 
 describe("TUI /login validation, alias resolution, and failed-start recovery", () => {
@@ -251,7 +298,7 @@ describe("TUI /login validation, alias resolution, and failed-start recovery", (
     await controller.stop();
   });
 
-  it("refuses /git in offline bridge, cancels bridged slash on AbortSignal, and leaves no orphan child on SIGTERM/SIGKILL sweep", async () => {
+  it("refuses /git in the offline bridge and cancels a bridged slash on AbortSignal", async () => {
     expect(offlineSlashRefusal("/git fetch")).toContain("requires an active session");
     expect(offlineSlashRefusal("/run sleep 600")).toContain("requires an active session");
 
@@ -263,30 +310,79 @@ describe("TUI /login validation, alias resolution, and failed-start recovery", (
     });
     ac.abort();
     expect(await pending).toContain("cancelled");
-
-    // Process-level verification: detached process group killed cleanly with SIGTERM/SIGKILL
-    const child = spawn(process.execPath, ["-e", "setTimeout(() => {}, 60000)"], { detached: true, stdio: "ignore" });
-    const pid = child.pid!;
-    expect(pid).toBeGreaterThan(0);
-    process.kill(-pid, "SIGTERM");
-    await waitTick(150);
-    let alive = true;
-    try {
-      process.kill(pid, 0);
-    } catch {
-      alive = false;
-    }
-    if (alive) {
-      try { process.kill(-pid, "SIGKILL"); } catch { /* already gone */ }
-      await waitTick(100);
-      try {
-        process.kill(pid, 0);
-      } catch {
-        alive = false;
-      }
-    }
-    expect(alive).toBe(false);
   });
+
+  it("after a failed start, /run, /test, /lint and /git are refused by the controller and spawn nothing", async () => {
+    const home = makeTempDir("omega-failstart-exec-");
+    const workspace = makeTempDir("omega-failstart-exec-ws-");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
+    delete env["OPENROUTER_API_KEY"];
+
+    const controller = createLiveTuiController({
+      args: ["--backend", "openrouter"],
+      workspaceRoot: workspace,
+      io: { env, stdout: { write: () => true } }
+    });
+    const messages: TuiMessage[] = [];
+    await controller.start(failedStartHandlers(messages));
+    expect(controller.hasStartupFailure?.()).toBe(true);
+
+    const bridge = vi.mocked(dispatchBackendSlashCommand);
+    bridge.mockClear();
+    const marker = path.join(workspace, "run-marker.txt");
+    const before = messages.length;
+    for (const cmd of [`/run touch ${marker}`, "/test", "/lint", "/git init"]) {
+      controller.dispatchSlash!(cmd);
+    }
+    await waitTick(300);
+
+    const replies = messages.slice(before).filter((m) => m.role === "system").map((m) => m.text);
+    expect(replies).toHaveLength(4);
+    for (const [i, token] of ["/run", "/test", "/lint", "/git"].entries()) {
+      expect(replies[i], token).toContain(`${token} requires an active session`);
+    }
+    // Nothing reached the offline bridge (which would run a fresh command pass), and nothing ran.
+    expect(bridge).not.toHaveBeenCalled();
+    expect(existsSync(marker)).toBe(false);
+    expect(existsSync(path.join(workspace, ".git"))).toBe(false);
+
+    await controller.stop();
+  });
+
+  it("retryStart('echo') recovers a failed start in process: mode reads back and a turn replies", async () => {
+    const home = makeTempDir("omega-retrystart-");
+    const workspace = makeTempDir("omega-retrystart-ws-");
+    const env: NodeJS.ProcessEnv = { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
+    delete env["OPENROUTER_API_KEY"];
+
+    const controller = createLiveTuiController({
+      args: ["--backend", "openrouter"],
+      workspaceRoot: workspace,
+      io: { env, stdout: { write: () => true } }
+    });
+    const messages: TuiMessage[] = [];
+    let streamed = "";
+    await controller.start(failedStartHandlers(messages, (text) => { streamed += text; }));
+    expect(controller.hasStartupFailure?.()).toBe(true);
+
+    const retried = await controller.retryStart!("echo");
+    expect(retried).toEqual({ ok: true });
+    expect(controller.hasStartupFailure?.()).toBe(false);
+
+    controller.setPermissionMode?.("plan");
+    expect(controller.permissionMode?.()).toBe("plan");
+
+    controller.submit("hello probe");
+    const replyText = (): string =>
+      `${streamed}\n${messages.filter((m) => m.role === "assistant").map((m) => m.text).join("\n")}`;
+    await vi.waitFor(() => expect(replyText()).toContain("Echo: hello probe"), { timeout: 30_000 });
+
+    if (controller.shutdown !== undefined) {
+      await controller.shutdown();
+    } else {
+      await controller.stop();
+    }
+  }, 60_000);
 });
 
 describe("Staged-diff card full totals and truncation notice through state reducer", () => {
