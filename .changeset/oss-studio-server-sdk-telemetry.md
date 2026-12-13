@@ -1,8 +1,6 @@
 ---
 "@omega/core": minor
 "@omega/studio-ui": minor
-"@omega/studio": minor
-"@omega/agent-server": minor
 "@omega/sdk": minor
 ---
 
