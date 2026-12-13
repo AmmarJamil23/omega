@@ -5,6 +5,7 @@ import {
   type ChatBackendCredentialPosture
 } from "./backend-credentials.js";
 import type { ChatCommandIo } from "./types.js";
+import { checkManagedLoginPolicy, loadManagedSettings } from "./managed-settings.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -106,6 +107,24 @@ export function createAuthSlashCommands<Ctx>(
       source: "builtin",
       run: (line) => {
         const parsed = parseAuthArgs(line);
+        const managed = loadManagedSettings(input.io.env ?? process.env);
+        const requestedProvider = parsed.args.find((arg) => !arg.startsWith("-"));
+        const orgId = (input.io.env ?? process.env)["OMEGA_ORG_ID"]?.trim();
+        const check = checkManagedLoginPolicy(
+          managed.settings,
+          {
+            ...(requestedProvider !== undefined ? { provider: requestedProvider } : {}),
+            ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {})
+          }
+        );
+        if (!check.allowed) {
+          if (input.json || parsed.json) {
+            writeOut(input.io, `${JSON.stringify({ ok: false, blockedByManagedSettings: true, reason: check.reason })}\n`);
+          } else {
+            writeOut(input.io, `Login blocked by managed settings: ${check.reason}\n`);
+          }
+          return;
+        }
         writeOut(input.io, formatAuthReceipt(buildAuthReceipt(input, "login", parsed.args), input.json || parsed.json));
       }
     },

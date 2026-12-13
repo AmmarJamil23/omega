@@ -269,16 +269,22 @@ function loadProjectIgnoreRules(rootAbsolute: string): { rules: readonly IgnoreR
   return { rules, hasNegation: rules.some((r) => r.negated) };
 }
 
+const { apply: reflectApply } = Reflect;
+const regExpProtoTest = RegExp.prototype.test;
+function testIgnoreRegExp(pattern: RegExp, input: string): boolean {
+  return reflectApply(regExpProtoTest, pattern, [input]);
+}
+
 function matchesIgnoreRules(rules: readonly IgnoreRule[], relPosix: string, isDir: boolean): boolean {
   let ignored = false;
   for (const rule of rules) {
     if (rule.dirOnly && !isDir) {
-      if (rule.regex.test(relPosix) && relPosix.includes("/")) {
+      if (testIgnoreRegExp(rule.regex, relPosix) && relPosix.includes("/")) {
         ignored = !rule.negated;
       }
       continue;
     }
-    if (rule.regex.test(relPosix)) {
+    if (testIgnoreRegExp(rule.regex, relPosix)) {
       ignored = !rule.negated;
     }
   }
@@ -286,7 +292,11 @@ function matchesIgnoreRules(rules: readonly IgnoreRule[], relPosix: string, isDi
 }
 
 function normalizeAllowSecretPath(p: string): string {
-  return p.replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "");
+  let s = p.replaceAll("\\", "/");
+  if (s.startsWith("./")) s = s.slice(2);
+  let i = 0;
+  while (i < s.length && s.charCodeAt(i) === 47) i += 1;
+  return i === 0 ? s : s.slice(i);
 }
 
 export function bundleProject(root: string, limits: BundleLimits = {}): ProjectBundle {

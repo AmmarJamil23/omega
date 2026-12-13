@@ -4,6 +4,7 @@ import path from "node:path";
 import type { McpClient } from "@omega/core";
 import type { McpProbeTarget } from "./chat/mcp-probe.js";
 import { connectHomeDir } from "./connect/store.js";
+import { ownField } from "./own-fields.js";
 import { defaultOpenBrowser } from "./auth-command.js";
 import {
   McpOAuthError,
@@ -414,7 +415,7 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       return 2;
     }
     let entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase())
-      ?? (loginUrl !== undefined ? readServers(file).find((s) => s.url === loginUrl) : undefined);
+      ?? (loginUrl !== undefined ? readServers(file).find((s) => ownField(s, "url") === loginUrl) : undefined);
     if (!entry && sub === "login" && loginUrl !== undefined) {
       const oauth = collectOAuthConfig(rest);
       entry = { name, url: loginUrl, ...(oauth !== undefined ? { oauth } : {}) };

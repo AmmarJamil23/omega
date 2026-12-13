@@ -1019,7 +1019,7 @@ This is not [`omega deploy runs`](#omega-deploy-runs). That command reads the de
 
 `omega deploy run-history --control-plane <url> --token-file <path> --name <name> [--limit <n>] [--cursor <cursor>] [--all] [--json] [--region <name>]`
 
-The usage line is `packages/cli/src/cli-main.ts:9716`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
+The usage line is `packages/cli/src/cli-main.ts:9792`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
 
 ### Flags
 
@@ -1115,7 +1115,7 @@ Prints a deployment's audit trail from the control plane, oldest first: who crea
 
 `omega deploy events --control-plane <url> --token-file <path> (--name <name> | --id <dep-id>) [--limit <n>] [--json] [--region <name>]`
 
-(`packages/cli/src/cli-main.ts:9715`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
+(`packages/cli/src/cli-main.ts:9791`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
 
 ### Flags
 
@@ -1231,6 +1231,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 | `--env <NAME=value>` | deploy, rollback with `--local-docker` | A plain setting for the served project (repeatable). |
 | `--env-file <file>` | deploy and rollback with `--local-docker` | Secret values from a dotenv file; they do not reach an argument list. |
 | `--no-project-env` | deploy | Do not read or send the `langgraph.json` `env` (a dotenv file of secrets, or a map of settings). |
+| `--allow-secret-file <path>` | deploy, bundle | Explicitly allow a project-relative file past bundle content secret scanning (repeatable). |
 | `--secret <NAME>` | deploy, rollback with `--local-docker` | A secret by name (repeatable). With `--local-docker`, a rollback, scale or env set/unset also reads a recorded secret you did not name from the environment when it is set there and not empty. |
 | `--no-studio` | deploy, build, dockerfile | Do not serve the Studio page in the deployment or the image. |
 | `--port <n>` | deploy with `--local-docker` | The `127.0.0.1` port (default: the current one, else a free one). `env set`, `scale` and rollback keep the port and refuse `--port`. |

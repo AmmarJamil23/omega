@@ -68,6 +68,8 @@ export interface ChatCommandIo {
    * read it (undefined: no mount namespace is asked for, as off Linux). Unset, this host is asked.
    */
   readonly sandboxShellMountNamespace?: () => SandboxMountNamespaceReport | undefined;
+  /** Active reusable permission profile for this chat session, when selected. */
+  readonly getPermissionProfile?: () => import("./permission-profiles.js").PermissionProfile | undefined;
 }
 
 export interface ChatConfirmRequest extends K1DisplayCarrier {

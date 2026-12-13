@@ -52,6 +52,7 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
+import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js";
 import {
   commandLineFromArgs,
   deriveCognitionSignal,
@@ -620,8 +621,44 @@ function makeChatApproveToolBase(
     //  - full-access → auto-approve everything (the loud opt-in posture);
     //  - plan        → read-only: block the mutation/exec tools outright (the agent proposes, never acts);
     //  - auto-edit   → handled in the file_write branch (auto-approve in-workspace edits; delete/shell still prompt); default → the per-action gate below.
-    const mode: ChatPermissionMode = permissionMode?.() ?? "default";
+    const requestedMode: ChatPermissionMode = permissionMode?.() ?? "default";
     const builtIn = builtInToolCallName(request) ?? ""; // lead ruling 128: every branch below keys on Omega's own tool by IDENTITY, never a name alone
+    const managedSettings = loadManagedSettings(io.env ?? process.env).settings;
+    const toolTargetLine = commandLineFromArgs(request.arguments) ?? stringField(request.arguments, "path") ?? undefined;
+    const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine);
+    if (managedToolDecision.decision === "deny") {
+      return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}` };
+    }
+    const modeCheck = checkManagedModePolicy(managedSettings, requestedMode);
+    const mode: ChatPermissionMode = modeCheck.allowed
+      ? requestedMode
+      : (checkManagedModePolicy(managedSettings, "default").allowed ? "default" : "plan");
+    const activeProfile = io.getPermissionProfile?.();
+    const profileToolDecision = activeProfile?.tools !== undefined
+      ? evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine)
+      : undefined;
+    const profileToolEffect = profileToolDecision?.decision === "deny" || profileToolDecision?.decision === "ask"
+      ? profileToolDecision.decision
+      : undefined;
+    if (profileToolEffect === "deny") {
+      return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"` };
+    }
+    const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask";
+    if (forcedAskByPolicy) {
+      const policyLabel = managedToolDecision.decision === "ask"
+        ? `Managed settings require approval: ${managedToolDecision.reason}`
+        : `Permission profile "${activeProfile!.name}" requires approval for ${request.toolName}`;
+      const confirmOutcome = await requestChatConfirmationOutcome(io, isTty, {
+        command: toolTargetLine ? `${request.toolName}: ${toolTargetLine}` : request.toolName,
+        risk: "high",
+        factor: policyLabel,
+        tool: request.toolName,
+        grants: []
+      });
+      return confirmOutcome.approved
+        ? { approved: true, reason: `Approved after policy confirmation (${policyLabel}).` }
+        : { approved: false, reason: `Declined policy confirmation (${policyLabel}).` };
+    }
     if (mode === "full-access") {
       // `rm` under kernel confinement is ASKED EVERY TIME — here too (it was refused in every mode; "ask" must not run it unasked).
       if (builtIn === "" && await runsConfinedDelete(sandbox, request)) return approveNonShellTool(request, io, isTty, sandbox); // lead ruling 152: not Omega's own, the same line asks

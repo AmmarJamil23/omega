@@ -875,6 +875,16 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  if (command === "telemetry") {
+    const { telemetryCommand } = await import("./telemetry/index.js");
+    process.exitCode = await telemetryCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      env: process.env
+    });
+    return;
+  }
+
   // Profiles owns help for the entire family, including nested connection operations.
   if (command === "profiles") {
     process.exitCode = await profilesCommand(args.slice(1));
@@ -9974,6 +9984,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega theme [list|set <name>|reset] [--json]
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [status] [--json]
+  omega telemetry [status|on|off] [--json]
   omega setup
   omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]
 ${renderFamilyReference(MEMORY_COMMANDS)}
@@ -10553,6 +10564,7 @@ async function runMainUnmasked(args: string[]): Promise<void> {
   const help = command === "profiles" ? profilesHelpRequested(args.slice(1))
     : command === "help" || command === "--help" || command === "-h" || requestsHelp(own);
   if (!help) {
+    return await withCliTelemetry(args, async () => {
     try {
       return await main(args);
     } catch (error) { if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
@@ -10595,6 +10607,7 @@ async function runMainUnmasked(args: string[]): Promise<void> {
       const hint = /^Unknown command: /u.test(message) ? unknownCommandHint(message.slice("Unknown command: ".length)) : "";
       throw maskedCliError(hint === "" ? error : new Error(`${message}. ${hint}`));
     }
+    });
   }
   const { wrapHelpText } = await import("./help-public.js");
   const { familyHelpFilter, referenceHelpFilter, subcommandHelpFilter } = await import("./help-family-filter.js");
@@ -11688,5 +11701,83 @@ export async function embeddedMain(args?: string[]): Promise<void> {
     const rawMessage = error instanceof Error ? (error.message || error.name) : String(error);
     process.stderr.write(`${maskBinError(error, rawMessage)}\n`);
     process.exitCode = embeddedFailureExitCode(error);
+  }
+}
+
+let telemetryProcessCrashHooksInstalled = false;
+
+function installTelemetryCrashHooks(
+  telemetryMod: typeof import("./telemetry/index.js"),
+  subcommand: string | undefined
+): void {
+  if (telemetryProcessCrashHooksInstalled) return;
+  telemetryProcessCrashHooksInstalled = true;
+  const captureAndFlush = (error: unknown, signalLabel: string): void => {
+    try {
+      const client = telemetryMod.getTelemetryClient({ env: process.env, version: cliVersion() });
+      client.captureCrash("cli_crash", error, {
+        ...(subcommand ? { subcommand } : {}),
+        signal: signalLabel
+      });
+      void client.flush({ timeoutMs: telemetryMod.DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
+    } catch {
+      // Never interfere with Node crash reporting.
+    }
+  };
+  process.on("uncaughtExceptionMonitor", (error) => captureAndFlush(error, "uncaughtException"));
+  process.on("unhandledRejection", (reason) => captureAndFlush(reason, "unhandledRejection"));
+}
+
+async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promise<void> {
+  const startedAt = Date.now();
+  const command = args[0];
+  const isJsonCli = args.includes("--json");
+  const telemetryMod = await import("./telemetry/index.js");
+  const telemetry = telemetryMod.getTelemetryClient({
+    env: process.env,
+    version: cliVersion(),
+    isTty: process.stdout.isTTY === true
+  });
+  if (
+    process.stderr.isTTY === true &&
+    !isJsonCli &&
+    command !== "--version" &&
+    command !== "-v" &&
+    command !== "version" &&
+    command !== "telemetry"
+  ) {
+    const notice = telemetryMod.maybeConsumeFirstRunTelemetryNotice(process.env);
+    if (notice !== undefined) {
+      process.stderr.write(`${notice}\n`);
+    }
+  }
+  if (telemetry.isEnabled()) {
+    installTelemetryCrashHooks(telemetryMod, command);
+  }
+  let threw = false;
+  try {
+    await fn();
+  } catch (error) {
+    threw = true;
+    throw error;
+  } finally {
+    if (command !== undefined && command !== "telemetry" && telemetry.isEnabled()) {
+      const durationMs = Date.now() - startedAt;
+      const exitCode = typeof process.exitCode === "number" ? process.exitCode : (threw ? 1 : 0);
+      telemetry.capture("cli_invoked", {
+        subcommand: command.slice(0, 48),
+        exit_code: exitCode,
+        duration_ms: durationMs,
+        duration_bucket: telemetryMod.bucketDurationMs(durationMs),
+        is_json: isJsonCli
+      });
+      if (command === "memory" && args[1] && !args[1].startsWith("-")) {
+        telemetry.capture("cli_memory_action", { verb: args[1].slice(0, 48), success: exitCode === 0, exit_code: exitCode });
+      } else if (command === "deploy") {
+        const action = args[1] && !args[1].startsWith("-") ? args[1].slice(0, 48) : "deploy";
+        telemetry.capture("cli_deploy_action", { action, success: exitCode === 0, exit_code: exitCode });
+      }
+      await telemetry.flush({ timeoutMs: telemetryMod.DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
+    }
   }
 }

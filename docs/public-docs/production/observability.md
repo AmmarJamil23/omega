@@ -527,7 +527,7 @@ From an Omega run's own trace, the extractors find memory reads only. The runtim
 
 <details><summary>Source</summary>
 
-The runtime's route event: `packages/core/src/runtime.ts:2501-2506`. The input and the scores: `packages/core/src/causal-attribution.ts:254-272`, `packages/core/src/causal-attribution.ts:333-491`. The extractors: `packages/core/src/causal-attribution.ts:634-768`. What the CLI reads: `packages/cli/src/attribute-command.ts:99-251`.
+The runtime's route event: `packages/core/src/runtime.ts:2501-2506`. The input and the scores: `packages/core/src/causal-attribution.ts:254-272`, `packages/core/src/causal-attribution.ts:333-491`. The extractors: `packages/core/src/causal-attribution.ts:634-785`. What the CLI reads: `packages/cli/src/attribute-command.ts:99-251`.
 
 </details>
 
@@ -647,7 +647,7 @@ To keep a trace file instead, set `OMEGA_TRACE_FILE=<path>`, or pass a `FileTrac
 
 <details><summary>Source</summary>
 
-`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1467-1475`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:1965-1969`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
+`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1543-1551`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:2041-2045`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
 
 </details>
 
@@ -898,10 +898,10 @@ The hand-off events (`packages/core/src/workflow.ts:3210-3317`); the summary and
 $ omega attribute --trace run-output.json
 attribution  run=run_<id>  trace=trace_<id>
 fingerprint  <fingerprint>
-summary      top cause: memory_block "mem_<id>" (score=0.166) — 1 candidate(s) ranked
+summary      top cause: memory_block "mem_<id>" (score=1.000) — 1 candidate(s) ranked
 candidates   1
 
-  [1] id=ca-memory_block-<id>  kind=memory_block  score=0.1664
+  [1] id=ca-memory_block-<id>  kind=memory_block  score=1.0000
       artifact=mem_<id>
       label=memory:mem_<id>
       rollback.opKind=restore_memory  rollback.targetId=mem_<id>  rollback.secondaryRef=session
