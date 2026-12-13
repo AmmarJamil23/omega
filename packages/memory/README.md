@@ -11,7 +11,7 @@ Around them: the read path (decay scoring, citations, context packing), ranking 
 
 ## Install
 
-The package is not published to npm (`"private": true`). Build the repository at its root with `pnpm install && pnpm build`. From the repository root it resolves by name as `@omega/memory`.
+Published on npm as `@future-agi/omega-memory` (`npm install @future-agi/omega-memory`). From a source checkout, build the repository at its root with `pnpm install && pnpm build` (inside the workspace it resolves as `@omega/memory`).
 
 ## Example
 
