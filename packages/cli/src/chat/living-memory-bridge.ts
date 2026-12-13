@@ -17,6 +17,7 @@ import {
 } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
+import { isQuestionOnlyUserInput } from "./turn-checkpoint.js";
 import type { TrajectDbBridge } from "./trajectdb-bridge.js";
 
 export const DEFAULT_DREAM_READY_THRESHOLD = 5;
@@ -81,14 +82,20 @@ export interface LivingMemoryCoordinator {
   telemetry(): LivingMemoryTelemetry;
 }
 
+const MEMORY_LOOKUP_ONLY_TOOLS = new Set(["recall", "memory_search", "memory_recall", "memory_list"]);
+
 function isSubstantiveTaskTurn(input: CaptureTaskEpisodeInput): boolean {
-  const hasTools = (input.toolsUsed?.length ?? 0) > 0;
+  const toolsUsed = input.toolsUsed ?? [];
+  const hasNonLookupTools = toolsUsed.some((name) => !MEMORY_LOOKUP_ONLY_TOOLS.has(name));
   const hasFiles = (input.filesChanged?.length ?? 0) > 0;
   const hasLessons = (input.lessons?.length ?? 0) > 0;
   const hasVerifiedOutcome = input.verifyVerdict === "pass"
     || input.verifyVerdict === "warn"
     || input.verifyVerdict === "fail";
-  return hasFiles || hasLessons || hasVerifiedOutcome || (hasTools && input.goal.trim().length >= 16);
+  if (isQuestionOnlyUserInput(input.goal) && !hasFiles && !hasLessons && !hasVerifiedOutcome) {
+    return false;
+  }
+  return hasFiles || hasLessons || hasVerifiedOutcome || (hasNonLookupTools && input.goal.trim().length >= 16);
 }
 
 function formatEpisodeContent(input: CaptureTaskEpisodeInput): string {
@@ -195,12 +202,13 @@ export function createLivingMemoryCoordinator(
       try {
         const stored = await options.memory.put({
           scope: ownerUserId !== undefined ? "user" : "workspace",
+          kind: "episodic",
           ...(ownerUserId !== undefined ? { ownerId: ownerUserId } : {}),
           agentId: options.agentId,
           workspaceId: options.projectId,
           content,
           tags,
-          importance: input.verifyVerdict === "pass" ? 0.6 : 0.5,
+          importance: input.verifyVerdict === "pass" ? 0.45 : 0.3,
           metadata: {
             via: "living-memory",
             sessionId: input.sessionId,

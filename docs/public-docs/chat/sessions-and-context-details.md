@@ -17,7 +17,7 @@ Rule files in `.omega/rules/` (`.md`) and `.cursor/rules/` (`.md` and `.mdc`) ap
 
 <details><summary>Source</summary>
 
-The file list: `packages/cli/src/instruction-files.ts:32` and `:355`; the limits: `packages/cli/src/chat/project-instructions.ts:16-17`. The layer order: `packages/cli/src/instruction-files.ts:345-362`. Imports and their refusals: `packages/cli/src/instruction-files.ts:243-257` and `:270`. Rule scope: `packages/cli/src/instruction-files.ts:118-150` and `:363-379`. Reduced trust withholds the files: `packages/cli/src/instruction-files.ts:263` and `packages/cli/src/chat/project-instructions.ts:95`. `/init`: `packages/cli/src/chat/project-init-surface.ts:129`.
+The file list: `packages/cli/src/instruction-files.ts:32` and `:355`; the limits: `packages/cli/src/chat/project-instructions.ts:16-17`. The layer order: `packages/cli/src/instruction-files.ts:345-362`. Imports and their refusals: `packages/cli/src/instruction-files.ts:243-257` and `:270`. Rule scope: `packages/cli/src/instruction-files.ts:118-150` and `:363-379`. Reduced trust withholds the files: `packages/cli/src/instruction-files.ts:263` and `packages/cli/src/chat/project-instructions.ts:95`. `/init`: `packages/cli/src/chat/project-init-surface.ts:139`.
 
 </details>
 
@@ -59,7 +59,7 @@ $ omega chat --backend echo --json    # a new session in the same project
 > /learned
   always use pnpm, never npm  (corrected, gate: promote)
 > /memory
-  2 records (1 convention) · scopes project 2 / session 0 · search yes · ops yes · rollback yes · no secret reads · no model turn · no network
+  1 record (1 convention) · scopes project 1 / session 0 · search yes · ops yes · rollback yes · no secret reads · no model turn · no network
 ```
 
 The mentioned file arrives in a `<file>` block and the pinned one in a `<pinned-file>` block after your message. The learned convention went through the memory gate ("promote") and is stored for the project, not the session, so the second session sees it. Memory is scoped to the project and fails closed: one project's memory is not used to answer in another.
@@ -77,7 +77,7 @@ The word "project" is a display label, not a separate scope. `scopes.visible` is
 
 <details><summary>Source</summary>
 
-`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:73-79`. The memory store path is `packages/cli/src/chat-command.ts:741-746`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:105-111`, `:938-942` and `:1925-1928`; the `scope` object is at `:1083-1090`.
+`/add`, `@path` and `/learn` are registry commands ([Slash commands](slash-commands.md)); the `@` prefix is `packages/cli/src/chat/tui/keybindings.ts:73-79`. The memory store path is `packages/cli/src/chat-command.ts:763-768`. The `/memory` record states the scope and `"isolation": "fail-closed"` (`omega-chat-memory-transparency/v0`), which `context.test.ts` pins. The `workspace` to `project` label is `MemoryScopeStatus` and `scopeLabel` in `packages/cli/src/chat/memory-transparency-surface.ts:105-111`, `:938-942` and `:1925-1928`; the `scope` object is at `:1083-1090`.
 
 </details>
 
@@ -125,6 +125,6 @@ Other copies of a text are not checked, and while one is live an erase of the ot
 
 <details><summary>Source</summary>
 
-The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:486-496`).
+The request bodies are what the chat sent to the endpoint; `context-across-sessions.test.ts` asserts the `## AGENTS.md` block and the fact in the first system message. The `remember` tool and the recalled memory block come from the chat's governed memory (`/memory`), and the restored turns from `--continue` (`packages/cli/src/chat-command.ts:488-498`).
 
 </details>

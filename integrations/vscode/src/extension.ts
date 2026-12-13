@@ -70,8 +70,8 @@ export function resolveAcpLaunchConfig(options: {
   }
 
   return {
-    command: "node",
-    args: [path.join(extRoot, "dist", "omega-acp.mjs")]
+    command: "omega",
+    args: ["acp"]
   };
 }
 

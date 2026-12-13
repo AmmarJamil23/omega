@@ -176,6 +176,104 @@ function defaultAssemblyProfile(memory: Pick<MemoryQuery, "retrieval"> | undefin
   return own === undefined || assemblyOnlyRetrieval(own) ? RUNTIME_DEFAULT_RECALL : undefined;
 }
 
+
+const EPISODE_OR_PLAYBOOK_TAGS = new Set([
+  "episode",
+  "task-outcome",
+  "action-episode",
+  "procedural-playbook",
+  "cross-session-lesson"
+]);
+
+function isDerivedEpisodeOrPlaybookRecord(record: MemoryRecord): boolean {
+  const kind = ownField(record, "kind");
+  if (kind === "episodic") return true;
+  const tags = ownField(record, "tags");
+  if (Array.isArray(tags)) {
+    for (const tag of tags) {
+      if (typeof tag === "string" && EPISODE_OR_PLAYBOOK_TAGS.has(tag)) return true;
+    }
+  }
+  const metadata = ownField(record, "metadata");
+  if (metadata !== null && metadata !== undefined && typeof metadata === "object" && !Array.isArray(metadata)) {
+    const metaObj = metadata as Record<string, unknown>;
+    if (Object.hasOwn(metaObj, "via") && metaObj["via"] === "living-memory") return true;
+    const ingest = Object.hasOwn(metaObj, "ingest") ? metaObj["ingest"] : undefined;
+    if (ingest !== null && ingest !== undefined && typeof ingest === "object" && !Array.isArray(ingest)) {
+      const living = Object.hasOwn(ingest as Record<string, unknown>, "omegaLiving")
+        ? (ingest as Record<string, unknown>)["omegaLiving"]
+        : undefined;
+      if (living !== null && living !== undefined && typeof living === "object" && !Array.isArray(living)) {
+        const livingKind = Object.hasOwn(living as Record<string, unknown>, "kind")
+          ? (living as Record<string, unknown>)["kind"]
+          : undefined;
+        if (livingKind === "action_episode" || livingKind === "procedural_playbook" || livingKind === "cross_session_lesson") {
+          return true;
+        }
+      }
+    }
+  }
+  const content = ownField(record, "content");
+  if (typeof content === "string") {
+    if (
+      content.startsWith("Action Episode [") ||
+      content.startsWith("Task [") ||
+      content.startsWith("Procedural Playbook [")
+    ) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function isFailureEpisodeRecord(record: MemoryRecord): boolean {
+  const content = ownField(record, "content");
+  if (typeof content === "string" && content.startsWith("Action Episode [FAILURE")) return true;
+  const tags = ownField(record, "tags");
+  return Array.isArray(tags) && tags.includes("failure-episode");
+}
+
+function isCorrectionFactRecord(record: MemoryRecord): boolean {
+  const tags = ownField(record, "tags");
+  if (Array.isArray(tags) && tags.includes("correction")) return true;
+  const metadata = ownField(record, "metadata");
+  if (metadata !== null && metadata !== undefined && typeof metadata === "object" && !Array.isArray(metadata)) {
+    return Object.hasOwn(metadata as Record<string, unknown>, "correction")
+      && (metadata as Record<string, unknown>)["correction"] === true;
+  }
+  return false;
+}
+
+function extractRareQueryTokens(queryText: string): string[] {
+  const raw = queryText.match(/[A-Za-z0-9][A-Za-z0-9_-]{2,}/gu) ?? [];
+  const rare: string[] = [];
+  const seen = new Set<string>();
+  for (const token of raw) {
+    const lower = token.toLowerCase();
+    if (seen.has(lower)) continue;
+    const hasDigit = /[0-9]/u.test(token);
+    const hasLetter = /[A-Za-z]/u.test(token);
+    const hasSep = /[-_]/u.test(token);
+    if ((hasDigit && hasLetter) || (hasDigit && token.length >= 3) || (hasSep && token.length >= 5)) {
+      seen.add(lower);
+      rare.push(lower);
+    }
+  }
+  return rare.slice(0, 6);
+}
+
+function countRareTokenHits(record: MemoryRecord, rareTokens: readonly string[]): number {
+  if (rareTokens.length === 0) return 0;
+  const content = ownField(record, "content");
+  if (typeof content !== "string") return 0;
+  const lower = content.toLowerCase();
+  let hits = 0;
+  for (const token of rareTokens) {
+    if (lower.includes(token)) hits += 1;
+  }
+  return hits;
+}
+
 export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {
   request = expandObservationalMemoryRequest(request); const digestShare = sessionDigestShareOf(request); if (digestShare !== undefined) return assembleWithSessionDigests(request, digestShare); const memoryPolicy = request.agent.memory ?? { enabled: false, scopes: [] };
   const query = assemblyRecallText(request.options) ?? projectSemanticGoal(request.input.input);
@@ -255,6 +353,59 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
       ...(resolveMaxHops >= 2 ? { now: new Date().toISOString() } : {}),
       limit: searchLimit()
     }; results = await search(primaryQuery);
+    const explicitKinds = request.options?.kinds ?? memoryPolicy.kinds;
+    if (explicitKinds === undefined && results.length > 0) {
+      const rareTokens = extractRareQueryTokens(query);
+      const hasDerived = results.some((row) => isDerivedEpisodeOrPlaybookRecord(row.record));
+      const hasRareFactHit = rareTokens.length === 0 || results.some((row) =>
+        !isDerivedEpisodeOrPlaybookRecord(row.record) && countRareTokenHits(row.record, rareTokens) > 0
+      );
+      if (hasDerived || !hasRareFactHit) {
+        const merged = new Map<string, (typeof results)[number]>();
+        for (const row of results) merged.set(row.record.id, row);
+        if (hasDerived) {
+          const widened = await search({ ...primaryQuery, limit: Math.max(searchLimit() * 4, 48) });
+          for (const row of widened) {
+            if (!merged.has(row.record.id)) merged.set(row.record.id, row);
+          }
+        }
+        if (rareTokens.length > 0 && !hasRareFactHit) {
+          const targeted = await search({
+            ...primaryQuery,
+            text: rareTokens.join(" "),
+            limit: Math.max(searchLimit() * 2, 16)
+          });
+          for (const row of targeted) {
+            if (!merged.has(row.record.id)) merged.set(row.record.id, row);
+          }
+        }
+        const allRows = Array.from(merged.values());
+        const factualRows = allRows.filter((row) => !isDerivedEpisodeOrPlaybookRecord(row.record));
+        const episodeRows = allRows.filter((row) => isDerivedEpisodeOrPlaybookRecord(row.record));
+        factualRows.sort((a, b) => {
+          const rareDiff = countRareTokenHits(b.record, rareTokens) - countRareTokenHits(a.record, rareTokens);
+          if (rareDiff !== 0) return rareDiff;
+          const corrDiff = (isCorrectionFactRecord(b.record) ? 1 : 0) - (isCorrectionFactRecord(a.record) ? 1 : 0);
+          if (corrDiff !== 0) return corrDiff;
+          return b.score - a.score;
+        });
+        const maxSlots = searchLimit();
+        const keptFacts = factualRows.slice(0, maxSlots);
+        const episodeAllowance = Math.min(2, Math.max(0, maxSlots - keptFacts.length));
+        const keptEpisodes = episodeRows
+          .filter((row) => !(keptFacts.length > 0 && isFailureEpisodeRecord(row.record)))
+          .slice(0, episodeAllowance);
+        results = [...keptFacts, ...keptEpisodes];
+      } else if (results.some((row) => isCorrectionFactRecord(row.record))) {
+        results = [...results].sort((a, b) => {
+          const rareDiff = countRareTokenHits(b.record, rareTokens) - countRareTokenHits(a.record, rareTokens);
+          if (rareDiff !== 0) return rareDiff;
+          const corrDiff = (isCorrectionFactRecord(b.record) ? 1 : 0) - (isCorrectionFactRecord(a.record) ? 1 : 0);
+          if (corrDiff !== 0) return corrDiff;
+          return b.score - a.score;
+        });
+      }
+    }
   } catch (error) {
     recallError = error instanceof Error ? error.message : String(error);
   }

@@ -1640,7 +1640,7 @@ Fields: `baseline`, `candidate`, `maxRegressions`, `minNetImprovement`, `candida
 
 Import from `@omega/agent-harness`; declared in `packages/agent-harness/src/agents/types.ts`; reached from `createOmegaAgent(options) (@omega/agent-harness API imported by a docs example)`.
 
-Fields: `model`, `provider`, `providers`, `workspaceRoot`, `workspaceRetrieval`, `persistence`, `instructions`, `approval`, `maxTurns`, `maxModelCalls`, `maxSessionModelCalls`, `maxSessionToolCalls`, `maxTokens`, `maxUsd`, `priceTable`, `maxToolCalls`, `maxDurationMs`, `toolTimeoutMs`, `toolConcurrency`, `trace`, `env`, `maxTodoItems`, `maxSessionMessages`, `maxSessionBytes`, `context`, `memory`, `handoffs`, `delegation`, `skills`, `mcp`, `sandbox`, `browser`, `durableApprovals`, `ask`, `askAgents`, `actionFollowThrough`, `delegatedApprovals (from CreateOmegaAgentOptions)`.
+Fields: `model`, `provider`, `providers`, `workspaceRoot`, `workspaceRetrieval`, `persistence`, `instructions`, `approval`, `maxTurns`, `maxModelCalls`, `maxSessionModelCalls`, `maxSessionToolCalls`, `maxTokens`, `maxUsd`, `priceTable`, `maxToolCalls`, `maxDurationMs`, `toolTimeoutMs`, `toolConcurrency`, `trace`, `env`, `maxTodoItems`, `maxSessionMessages`, `maxSessionBytes`, `context`, `memory`, `embedder`, `permissionMode`, `handoffs`, `delegation`, `skills`, `mcp`, `sandbox`, `browser`, `durableApprovals`, `ask`, `askAgents`, `actionFollowThrough`, `delegatedApprovals (from CreateOmegaAgentOptions)`.
 
 ## CreateOmegaCodeReviewReceiptInput
 
@@ -1904,7 +1904,7 @@ Fields: `apiKey`, `applicationKey`, `getCredentials`, `site`, `fetch`, `timeoutM
 
 Import from `@omega/core`; declared in `packages/core/src/harness-os/promotion/types.ts`; reached from `createHarnessOsPromotionApi().decide(input) (@omega/core API imported by a docs example)`.
 
-Fields: `proofReceiptRefs`, `rollbackRef`, `decidedBy`, `reason`, `obligations`, `metadata`, `subject (from PromotionPolicyInput)`, `producer (from PromotionPolicyInput)`, `receipts (from PromotionPolicyInput)`, `contract (from PromotionPolicyInput)`, `policy (from PromotionPolicyInput)`, `evidenceHygiene (from PromotionPolicyInput)`, `customRules (from PromotionPolicyInput)`, `now (from PromotionPolicyInput)`.
+Fields: `proofReceiptRefs`, `rollbackRef`, `decidedBy`, `reason`, `obligations`, `verdict`, `metadata`, `subject (from PromotionPolicyInput)`, `producer (from PromotionPolicyInput)`, `receipts (from PromotionPolicyInput)`, `contract (from PromotionPolicyInput)`, `policy (from PromotionPolicyInput)`, `evidenceHygiene (from PromotionPolicyInput)`, `customRules (from PromotionPolicyInput)`, `now (from PromotionPolicyInput)`.
 
 ## DeclinedWriteEnforcementOptions
 
@@ -4466,7 +4466,7 @@ Fields: `name`, `command`, `args`, `env`, `cwd`, `readOnlyTools`, `requestTimeou
 
 Import from `@omega/agent-harness`; declared in `packages/agent-harness/src/agents/types.ts`; reached from `CreateOmegaAgentOptions.memory`.
 
-Fields: `scope`, `gate`, `auto`, `maxRecords`, `maxRecordChars`, `answerFromRecalledEvidence`, `maxRecallResults`, `maxBytes`, `redactPii`, `retrieval`.
+Fields: `scope`, `gate`, `auto`, `maxRecords`, `maxRecordChars`, `answerFromRecalledEvidence`, `maxRecallResults`, `maxBytes`, `redactPii`, `retrieval`, `embedder`, `rememberApproval`.
 
 ## OmegaAgentMemoryRetrievalOptions
 

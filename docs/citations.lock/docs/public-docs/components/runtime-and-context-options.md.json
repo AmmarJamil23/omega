@@ -87,7 +87,7 @@
       "packages/core/src/model-refusal.ts:1-31": [{ "text": "/** A provider-marked refusal, thrown only when a run opts into `onModelRefusal: \"error\"`.", "sha": "89bbcc841812" }],
       "packages/core/src/model-route-policies.ts:275-335": [{ "text": "export class InMemoryModelRoutePolicyStore implements ModelRoutePolicyStore {", "sha": "8b552983801d" }],
       "packages/core/src/model-route-policies.ts:517-529": [{ "text": "export function createModelRoutePolicyRecord(", "sha": "e984dd95baca" }],
-      "packages/core/src/models.ts:1589-1591": [{ "text": "}", "sha": "c28cdb237462" }],
+      "packages/core/src/models.ts:1576-1578": [{ "text": "}", "sha": "c28cdb237462" }],
       "packages/core/src/models.ts:1698-1703": [{ "text": "* @default true", "sha": "a63cbb3c14ec" }],
       "packages/core/src/models.ts:3154-3156": [{ "text": "searchable && tool.deferLoading === true && !replay.loaded.has(wireName(tool.name));", "sha": "c38a03ba2702" }],
       "packages/core/src/optimization.ts:244-326": [{ "text": "export function createModelRouteOptimizationRecommendation(", "sha": "6162de825f09" }],

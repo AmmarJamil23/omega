@@ -32,6 +32,16 @@ export type PickerAction =
  * (`j`/`k` are safe here because this picker has no text filter; the session picker, which does,
  * intercepts printable characters before this machine ever sees them.)
  */
+/** Case-insensitive multi-token filter for the Level-2 model list (supports large catalogs like OpenRouter). */
+export function filterPickerModels(models: readonly string[], query: string): readonly string[] {
+  const tokens = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (tokens.length === 0) return models;
+  return models.filter((id) => {
+    const lower = id.toLowerCase();
+    return tokens.every((tok) => lower.includes(tok));
+  });
+}
+
 export function modelPickerAction(ch: string, key: PickerKey, sel: number, count: number): PickerAction {
   if (key.escape || (key.ctrl === true && ch === "c")) {
     return { kind: "cancel" };
@@ -164,11 +174,16 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
   const level1Count = options.length + (onLogin !== undefined ? 1 : 0);
   const [vendorForModels, setVendorForModels] = useState<TuiModelOption | undefined>(undefined);
   const [modelSel, setModelSel] = useState(0);
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchMode, setSearchMode] = useState(false);
   const [confirm, setConfirm] = useState<ExpensiveConfirm | undefined>(undefined);
 
-  const modelRows = vendorForModels !== undefined
+  const allModelRows = vendorForModels !== undefined
     ? modelRowsForVendor(vendorForModels.vendor, vendorForModels.defaultModel, usageVolume, modelRates, vendorForModels.authMode)
     : [];
+  const modelRows = searchQuery.trim().length > 0
+    ? allModelRows.filter((r) => filterPickerModels([r.id], searchQuery).length > 0)
+    : allModelRows;
   const models = modelRows.map((r) => r.id);
   const anyProvisional = modelRows.some((r) => r.cost?.provisional === true);
   // Borders (2), heading (1), gaps (2), keys (1), plus pinned login / cost note.
@@ -187,6 +202,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
   function openVendor(picked: TuiModelOption): void {
     const rows = modelRowsForVendor(picked.vendor, picked.defaultModel, usageVolume, modelRates, picked.authMode);
     setVendorForModels(picked);
+    setSearchQuery("");
+    setSearchMode(false);
     setModelSel(Math.max(0, rows.findIndex((row) => isCurrentModel(picked.vendor, row.id))));
     setConfirm(undefined);
   }
@@ -261,7 +278,46 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       return;
     }
     if (vendorForModels !== undefined) {
-      // Level 2 — model list for the chosen vendor.
+      // Level 2 — model list for the chosen vendor (with live '/' search filter).
+      if (searchMode) {
+        if (key.escape || (key.ctrl === true && ch === "c")) {
+          if (searchQuery.length > 0) {
+            setSearchQuery("");
+            setModelSel(0);
+          } else {
+            setSearchMode(false);
+          }
+          return;
+        }
+        if (key.return) {
+          const picked = models[modelSel];
+          if (picked !== undefined) { pickModel(vendorForModels.vendor, picked); }
+          return;
+        }
+        if (key.upArrow && modelSel > 0) {
+          setModelSel((prev) => Math.max(0, prev - 1));
+          return;
+        }
+        if (key.downArrow && modelSel < models.length - 1) {
+          setModelSel((prev) => Math.min(models.length - 1, prev + 1));
+          return;
+        }
+        if (key.backspace || key.delete) {
+          setSearchQuery((prev) => prev.slice(0, -1));
+          setModelSel(0);
+          return;
+        }
+        if (!key.ctrl && !key.meta && ch.length === 1 && ch >= " ") {
+          setSearchQuery((prev) => prev + ch);
+          setModelSel(0);
+        }
+        return;
+      }
+      if (!key.ctrl && !key.meta && ch === "/") {
+        setSearchMode(true);
+        setModelSel(0);
+        return;
+      }
       const action = modelPickerAction(ch, key, modelSel, models.length);
       if (action.kind === "select") {
         const picked = models[action.index];
@@ -269,6 +325,8 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       } else if (action.kind === "move") {
         setModelSel((s) => Math.min(Math.max(0, s + action.delta), models.length - 1));
       } else if (action.kind === "cancel") {
+        setSearchQuery("");
+        setSearchMode(false);
         setVendorForModels(undefined); // back to the vendor list
       }
       return;
@@ -311,7 +369,12 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
   if (vendorForModels !== undefined) {
     return (
       <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
-        <Text bold color={theme.accent} wrap={modelWindow.windowed ? "truncate-end" : "wrap"}>{`${vendorForModels.label} — pick a model`}</Text>
+        <Text bold color={theme.accent} wrap={modelWindow.windowed ? "truncate-end" : "wrap"}>
+          {`${vendorForModels.label} — pick a model (${models.length} of ${allModelRows.length})`}
+        </Text>
+        {searchMode || searchQuery.length > 0 ? (
+          <Text color={theme.accentBright}>{`filter: ${searchQuery}${searchMode ? "▌" : ""} (${models.length} matching)`}</Text>
+        ) : null}
         <Box flexDirection="column" marginTop={1}>
           {modelRows.slice(modelWindow.start, modelWindow.start + modelWindow.count).map((row, offset) => {
             const i = modelWindow.start + offset;
@@ -333,7 +396,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
           })}
         </Box>
         <Box marginTop={1} flexDirection="column">
-          <Text color={theme.dim}>{"↑/↓ select · 1-9 quick · enter use · esc back"}</Text>
+          <Text color={theme.dim}>{searchMode ? "type to filter · ↑/↓ select · enter use · esc clear" : "↑/↓ select · / search · 1-9 quick · enter use · esc back"}</Text>
           {anyProvisional ? (
             <Text color={theme.dim}>{"≈ = projected at your last-7-day volume · provisional rates"}</Text>
           ) : null}

@@ -717,7 +717,7 @@ The fields `policyId`, `policyRecordId` and `version` name the promoted policy r
 
 <details><summary>Source</summary>
 
-The input and the option are declared in `packages/core/src/contexts.ts:755-775` and `packages/core/src/contexts.ts:828-831`. `createContextVersionRecord` builds the id from everything but the time and records the fields (`packages/core/src/contexts.ts:1973-2015`); `capture` stores it by id (`packages/core/src/contexts.ts:1393-1397`, `packages/core/src/contexts.ts:1423-1431`). `omega context capture` records source `manual` (`packages/cli/src/context-command.ts:164-199`).
+The input and the option are declared in `packages/core/src/contexts.ts:906-926` and `packages/core/src/contexts.ts:979-982`. `createContextVersionRecord` builds the id from everything but the time and records the fields (`packages/core/src/contexts.ts:2124-2166`); `capture` stores it by id (`packages/core/src/contexts.ts:1544-1548`, `packages/core/src/contexts.ts:1574-1582`). `omega context capture` records source `manual` (`packages/cli/src/context-command.ts:164-199`).
 
 </details>
 
@@ -789,7 +789,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The filter is declared in `packages/core/src/contexts.ts:798-817` and applied in `filterContextVersionRecords` (`packages/core/src/contexts.ts:3528-3560`), which sorts by time, then id (`packages/core/src/contexts.ts:3645-3650`). `latest` takes the last match (`packages/core/src/contexts.ts:1408-1410`). The CLI flags are read in `packages/cli/src/context-command.ts:201-212`.
+The filter is declared in `packages/core/src/contexts.ts:949-968` and applied in `filterContextVersionRecords` (`packages/core/src/contexts.ts:3679-3711`), which sorts by time, then id (`packages/core/src/contexts.ts:3796-3801`). `latest` takes the last match (`packages/core/src/contexts.ts:1559-1561`). The CLI flags are read in `packages/cli/src/context-command.ts:201-212`.
 
 </details>
 
@@ -854,7 +854,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The runtime captures a record per run unless `contextCapture` is `"off"` (`packages/core/src/runtime.ts:9382-9403`), with `"summary"` and a new in-memory registry as defaults (`packages/core/src/runtime.ts:2256-2257`). A record holds the pack's version and summary, and the rendered text only in `"rendered"` mode (`packages/core/src/contexts.ts:1972-2014`). The comparison's checks and defaults are in `compareContextVersionRepair` (`packages/core/src/contexts.ts:2054-2226`).
+The runtime captures a record per run unless `contextCapture` is `"off"` (`packages/core/src/runtime.ts:9382-9403`), with `"summary"` and a new in-memory registry as defaults (`packages/core/src/runtime.ts:2256-2257`). A record holds the pack's version and summary, and the rendered text only in `"rendered"` mode (`packages/core/src/contexts.ts:2123-2165`). The comparison's checks and defaults are in `compareContextVersionRepair` (`packages/core/src/contexts.ts:2205-2377`).
 
 </details>
 

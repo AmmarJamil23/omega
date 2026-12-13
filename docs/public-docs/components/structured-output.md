@@ -256,7 +256,7 @@ For example, on an app with `streaming: "off"` and an agent with an output schem
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:599-601`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:618-619`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:1843-1860`, `packages/core/src/framework.ts:2196-2197`, `packages/core/src/framework.ts:2289-2298`, `packages/core/src/runtime.ts:5249`, `packages/core/src/models.ts:1589-1591`, `packages/core/src/models.ts:3154-3156`, `packages/core/src/models.ts:5262-5274`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:599-601`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:618-619`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:1843-1860`, `packages/core/src/framework.ts:2196-2197`, `packages/core/src/framework.ts:2289-2298`, `packages/core/src/runtime.ts:5249`, `packages/core/src/models.ts:1576-1578`, `packages/core/src/models.ts:3154-3156`, `packages/core/src/models.ts:5262-5274`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -319,7 +319,7 @@ A bad choice rejects `runJson` before any model call with `OmegaSubagentModelErr
 
 <details><summary>Source</summary>
 
-`currentDate`: `packages/core/src/framework.ts:2015-2018`, `packages/core/src/framework.ts:5363-5366`, `packages/core/src/framework.ts:7716-7747`, `packages/core/src/structured-output-repair.ts:108-117`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4930-4958`. `runContext`: `packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:2192-2250`, `packages/core/src/framework.ts:5106-5113`, `packages/core/src/framework.ts:7716-7747`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7642-7644`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11826-11833`.
+`currentDate`: `packages/core/src/framework.ts:2015-2018`, `packages/core/src/framework.ts:5363-5366`, `packages/core/src/framework.ts:7716-7747`, `packages/core/src/structured-output-repair.ts:108-117`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:5081-5109`. `runContext`: `packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:2192-2250`, `packages/core/src/framework.ts:5106-5113`, `packages/core/src/framework.ts:7716-7747`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7642-7644`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11826-11833`.
 
 </details>
 
@@ -530,7 +530,7 @@ Whatever the copy leaves out, the model still reads it in the contract, and `run
 
 <details><summary>Source</summary>
 
-The runtime puts the agent's schema on every model request (`packages/core/src/runtime.ts:5252`, `packages/core/src/structured-output-native.ts:17-35`). The shaping rules are `openAiJsonSchemaFormat`, `anthropicOutputFormat` and `shapeSchema` (`packages/core/src/structured-output-native.ts:94-123`, `packages/core/src/structured-output-native.ts:273-329`), and Anthropic's limits are `exceedsAnthropicSchemaLimits` (`packages/core/src/structured-output-native.ts:390-418`). The providers send them as `response_format`, `text.format` and `output_config.format` (`packages/core/src/models.ts:1588`, `packages/core/src/models.ts:3166`, `packages/core/src/models.ts:5306`). The option's default follows the endpoint, the model and the login (`packages/core/src/structured-output-native.ts:37-63`, `packages/core/src/structured-output-native.ts:188-227`, `packages/core/src/structured-output-native.ts:372-384`). The retry without the format is `nativeFormatFallbackFetch` (`packages/core/src/structured-output-native-fallback.ts:12-54`), the fetch both providers send with (`packages/core/src/models.ts:2339`, `packages/core/src/models.ts:4488`).
+The runtime puts the agent's schema on every model request (`packages/core/src/runtime.ts:5252`, `packages/core/src/structured-output-native.ts:17-35`). The shaping rules are `openAiJsonSchemaFormat`, `anthropicOutputFormat` and `shapeSchema` (`packages/core/src/structured-output-native.ts:94-123`, `packages/core/src/structured-output-native.ts:273-329`), and Anthropic's limits are `exceedsAnthropicSchemaLimits` (`packages/core/src/structured-output-native.ts:390-418`). The providers send them as `response_format`, `text.format` and `output_config.format` (`packages/core/src/models.ts:1575`, `packages/core/src/models.ts:3166`, `packages/core/src/models.ts:5306`). The option's default follows the endpoint, the model and the login (`packages/core/src/structured-output-native.ts:37-63`, `packages/core/src/structured-output-native.ts:188-227`, `packages/core/src/structured-output-native.ts:372-384`). The retry without the format is `nativeFormatFallbackFetch` (`packages/core/src/structured-output-native-fallback.ts:12-54`), the fetch both providers send with (`packages/core/src/models.ts:2339`, `packages/core/src/models.ts:4488`).
 
 </details>
 

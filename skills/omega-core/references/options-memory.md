@@ -1262,13 +1262,19 @@ Fields: `client`, `pinecone`, `namespacePrefix`, `vectorDimensions`, `retrievalM
 
 Import from `@omega/memory`; declared in `packages/memory/src/contracts.ts`; reached from `createPromotionDecision(input) (@omega/memory API used on a docs page)`.
 
-Fields: `protocol`, `id`, `decision`, `subject`, `decidedAt`, `decidedBy`, `reason`, `groundTruthReceipts`, `proofReceiptRefs`, `rollbackRef`, `obligations`, `metadata`.
+Fields: `protocol`, `id`, `decision`, `subject`, `decidedAt`, `decidedBy`, `reason`, `groundTruthReceipts`, `proofReceiptRefs`, `rollbackRef`, `obligations`, `verdict`, `metadata`.
 
 ## PromotionSubjectInput
 
 Import from `@omega/memory`; declared in `packages/memory/src/contracts.ts`; reached from `DecidePromotionInput.subject`.
 
 Fields: `kind`, `id`, `ref`, `processRef`, `artifactRefs`, `memoryScopeRefs`, `realtimeSessionRef`, `riskTier`, `blastRadius`, `metadata`.
+
+## PromotionVerdictInput
+
+Import from `@omega/memory`; declared in `packages/memory/src/contracts.ts`; reached from `PromotionDecisionInput.verdict`.
+
+Fields: `verdictId`, `candidateRunId`, `baselineRunId`, `metric`, `candidateScore`, `baselineScore`, `bar`, `decision`, `reason`.
 
 ## PsqlBridgeOptions
 

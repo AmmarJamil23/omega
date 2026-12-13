@@ -12,7 +12,7 @@
       "packages/core/src/index.ts:43": [{ "text": "export * from \"@omega/memory/conformance\";", "sha": "1f5078b45ce0" }, { "text": "export * from \"@omega/memory/conformance\";", "sha": "1f5078b45ce0" }],
       "packages/core/src/index.ts:95": [{ "text": "// node-hour). Transport re-exported through the module, so this is ONE barrel line.", "sha": "a089a91db9f6" }],
       "packages/core/src/models.ts:1262-1264": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
-      "packages/core/src/models.ts:3218": [{ "text": "parameters: tool.inputSchema,", "sha": "42e54d6d09d2" }],
+      "packages/core/src/models.ts:3218": [{ "text": "...(toolSearch ? [{ type: \"tool_search\" }] : []),", "sha": "9e24268ba543" }],
       "packages/core/src/models.ts:5002": [{ "text": "await refresh;", "sha": "5cfc125ad179" }],
       "packages/core/src/models.ts:7946-7955": [{ "text": "));", "sha": "41cdc7926d84" }],
       "packages/core/src/runtime.ts:10998-11019": [{ "text": "", "sha": "86acbd9cfa9e" }],

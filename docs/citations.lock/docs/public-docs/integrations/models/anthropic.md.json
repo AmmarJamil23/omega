@@ -22,7 +22,7 @@
       "packages/core/src/models.ts:4998-4999": [{ "text": "", "sha": "65843e03582a" }],
       "packages/core/src/models.ts:4998-5027": [{ "text": "", "sha": "e44f8f868c9b" }],
       "packages/core/src/models.ts:5005-5017": [{ "text": "this.unauthorizedRefresh = undefined;", "sha": "dabdcabae654" }],
-      "packages/core/src/models.ts:5086-5326": [{ "text": "// BEARER branch: the token as `Authorization: Bearer`. NO x-api-key.", "sha": "d74ee4f58d82" }],
+      "packages/core/src/models.ts:5086-5326": [{ "text": "// BEARER branch: the token as `Authorization: Bearer`. NO x-api-key.", "sha": "abe977273a74" }],
       "packages/core/src/models.ts:5134-5141": [{ "text": "const tool = (tools ?? []).find((candidate) => candidate.name === name);", "sha": "6c8da1c400f5" }],
       "packages/core/src/models.ts:5215-5230": [{ "text": "// The agent's own system prompt is the only system text, in every auth mode (F-L04-03,", "sha": "5d9fed1d9a68" }],
       "packages/core/src/models.ts:5245-5251": [{ "text": "}", "sha": "411a2edf4a58" }],
