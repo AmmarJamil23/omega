@@ -603,7 +603,7 @@ the id of its last operation, not their full contents.
 
 <details><summary>Source</summary>
 
-`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:6363-6385`.
+`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:6643-6665`.
 
 </details>
 
@@ -1055,7 +1055,7 @@ pass is the floor under all four columns.
 
 <details><summary>Source</summary>
 
-`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11608`.
+`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11888`.
 
 File store admission and pool: `packages/memory/src/stores/memory.ts:4175-4176`; scoring loop: `packages/memory/src/stores/memory.ts:11867-11870`; the limit and the pool: `packages/memory/src/stores/recall-pool.ts:6`, `packages/memory/src/stores/recall-pool.ts:100-102`.
 
@@ -1110,7 +1110,7 @@ a fixed heap footprint or a universal record-count limit.
 <details><summary>Source</summary>
 
 - Default dimension: `DEFAULT_VERTEX_EMBEDDING_DIM`, `packages/core/src/vertex-embedder.ts:72`; configurable selection: `packages/core/src/vertex-embedder.ts:198-204`.
-- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:3971-3973`. This is shape evidence, not an exact heap measurement.
+- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:4176-4178`. This is shape evidence, not an exact heap measurement.
 
 </details>
 
@@ -1143,8 +1143,8 @@ embedding cache is the `.vectors.jsonl` sidecar ("What to actually copy", above)
 
 <details><summary>Source</summary>
 
-- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3260-3262`.
-- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3971-3973`.
+- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3383-3385`.
+- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:4176-4178`.
 - Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:3740-3755`; file store, `packages/memory/src/stores/memory.ts:4608-4625`.
 - Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:4840-4850`.
 - Pgvector persisted vectors table and writes: `packages/memory/src/backends/memory-pgvector.ts:264-269`, `packages/memory/src/backends/memory-pgvector.ts:471-479`.
@@ -1265,7 +1265,7 @@ or graph option, so it has no embedding, graph or gist leg; `SqliteVectorMemoryS
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore`: `packages/core/src/sqlite.ts:237`. `open`: `packages/core/src/sqlite.ts:244-247`. `search`: `packages/core/src/sqlite.ts:265-277`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:2998-3025`. `memorySearchSql`: `packages/core/src/sqlite.ts:3032-3106`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
+`SqliteMemoryStore`: `packages/core/src/sqlite.ts:264`. `open`: `packages/core/src/sqlite.ts:271-274`. `search`: `packages/core/src/sqlite.ts:265-277`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3246-3273`. `memorySearchSql`: `packages/core/src/sqlite.ts:3272-3346`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
 
 </details>
 
@@ -1332,7 +1332,7 @@ What it does **not** remove is the volume, because the volume is decided by the 
   (`SELECT json_agg(record ORDER BY seq)`). Since the L08-13 fix of 2026-10-22 it calls
   `loadAdmissible(query)` in `memory-pgvector.ts`, whose read carries the query's scopes, tenant
   ids, organization and kinds. Another tenant's rows stay in the database, and the kit's byte-identity check still passes; `ann` mode reads only candidates chosen in SQL.
-- In `exact` mode `vectorSearch` (`:505`) then selects `exact double precision[]` for **every admitted id**.
+- In `exact` mode `vectorSearch` (`:295`) then selects `exact double precision[]` for **every admitted id**.
 
 So when the rows below were measured, one `search()` moved the whole corpus and the whole
 admitted vector set, per query, whatever the transport.
