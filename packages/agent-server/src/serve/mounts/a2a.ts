@@ -12,10 +12,10 @@ import { ASK_PRINCIPAL_HEADER, serveAskPrincipals } from "../ask-principal.js";
 import { ranWithPreset, resolvePresetTarget } from "./assistant-target.js";
 import { taskHistory } from "./a2a-history.js";
 import { a2aRunMetadata, taskMetadata } from "./a2a-task-metadata.js";
-import { handlePushConfig, MemoryPushConfigStore, PushConfigError, pushConfigMethods, type PushConfigInput } from "./a2a-push.js";
+import { FilePushConfigStore, handlePushConfig, MemoryPushConfigStore, PushConfigError, pushConfigMethods, type PushConfigInput, type PushConfigStore } from "./a2a-push.js";
 import { createPushDispatcher } from "./a2a-push-delivery.js";
 import { a2aErrorInfo, ERROR_INFO_TYPE, OMEGA_ERROR_DOMAIN, restRequest, restResponse, restStreamFrame } from "./a2a-rest.js";
-import { cardSigningKey, extendedCard, requestedExtensions, signCard } from "./a2a-card.js";
+import { cardSigningKey, extendedCard, requestedExtensions, signCard, warnIfEphemeralCardSigningKey } from "./a2a-card.js";
 import { pushJwks } from "./a2a-push-signing.js";
 import { createTaskStream } from "./a2a-task-stream.js";
 
@@ -366,7 +366,7 @@ function pushScope(c: ServeMountContext, entryId: string, tenant: unknown = "") 
   const key = digest([(Object.hasOwn(c, "principal") ? c.principal : undefined) ?? null, tenant, entryId]);
   let scope = scopes.get(key);
   if (!scope) {
-    scope = createPushScope(c, entryId, () => { if (scopes!.get(key) === scope) scopes!.delete(key); });
+    scope = createPushScope(c, entryId, key, () => { if (scopes!.get(key) === scope) scopes!.delete(key); });
     scopes.set(key, scope);
   }
   return scope;
@@ -476,8 +476,12 @@ function noticeOrder(notice: StudioChangeRun, delivered: { readonly run: StudioR
   // first delivery is still owed (`initial`, a send-time config on a finished run) has delivered nothing yet.
   return notice.status === fresh.status && (delivered.initial || notice.status !== delivered.run.status) ? "newer" : "stale";
 }
-function createPushScope(c: ServeMountContext, entryId: string, onEmpty: () => void) {
-  const store = new MemoryPushConfigStore(), closed = new AbortController();
+function createPushScope(c: ServeMountContext, entryId: string, scopeKey: string, onEmpty: () => void) {
+  const storeDir = process.env.OMEGA_A2A_PUSH_STORE_DIR?.trim();
+  const store: PushConfigStore = storeDir
+    ? new FilePushConfigStore(`${storeDir}/scope-${createHash("sha256").update(scopeKey).digest("hex").slice(0, 24)}.json`)
+    : new MemoryPushConfigStore();
+  const closed = new AbortController();
   // Configs outlive terminal watchers; delivery needs only their context binding, never the full run snapshot.
   const contexts = new Map<string, string>();
   let requests = 0;
@@ -535,15 +539,49 @@ function createPushScope(c: ServeMountContext, entryId: string, onEmpty: () => v
     stopWatching(taskId);
     return false;
   } });
+  const terminalTasks = new Map<string, number>();
+  const MAX_RETAINED_TERMINAL_TASKS = 64;
+  const TERMINAL_RETENTION_TTL_MS = 60_000;
+  const pruneTerminalTask = (taskId: string) => {
+    if (watched.has(taskId)) return;
+    dispatcher.prune(taskId);
+    if (process.env.OMEGA_A2A_PUSH_RETAIN_TERMINAL === "1") return;
+    const now = Date.now();
+    terminalTasks.delete(taskId);
+    terminalTasks.set(taskId, now);
+    for (const [oldId, finishedAt] of [...terminalTasks.entries()]) {
+      if (terminalTasks.size <= MAX_RETAINED_TERMINAL_TASKS && now - finishedAt <= TERMINAL_RETENTION_TTL_MS) break;
+      terminalTasks.delete(oldId);
+      if (!watched.has(oldId)) {
+        store.pruneTask?.(oldId);
+        contexts.delete(oldId);
+      }
+    }
+    if (requests === 0 && contexts.size === 0) close();
+  };
   const notify = (row: Watched, next: StudioRunView, initial = false) => {
     // notify captures JSON synchronously, so the dispatcher preserves this order through retries.
+    const deliveries: Promise<unknown>[] = [];
     for (const frame of streamUpdates(initial ? undefined : row.run, next, true)) {
-      void dispatcher.notify(next.id, frame).catch(() => { /* Fixed internal failure; never expose credentials/errors. */ });
+      deliveries.push(dispatcher.notify(next.id, frame).catch(() => { /* Fixed internal failure; never expose credentials/errors. */ }));
     }
-    if (terminal(next)) stopWatching(next.id, row);
-    else row.run = next;
+    store.setTaskState?.(next.id, { checkpoint: row.checkpoint });
+    if (terminal(next)) {
+      stopWatching(next.id, row);
+      void Promise.allSettled(deliveries).then(() => { pruneTerminalTask(next.id); });
+    } else {
+      row.run = next;
+    }
   };
   const changed = (notice: StudioChangeRun) => {
+    const serverRef = (c.req.socket as (typeof c.req.socket & { server?: Server }) | undefined)?.server;
+    const streamLifetime = serverRef ?? (Object.hasOwn(c, "mcpContinuation") ? c.mcpContinuation : undefined) ?? c.upstream;
+    const activeStreams = taskStreams.get(streamLifetime);
+    if (activeStreams) {
+      for (const [streamKey, activeStream] of activeStreams) {
+        if (streamKey.includes(JSON.stringify(notice.id))) activeStream.notifyChange();
+      }
+    }
     const row = watched.get(notice.id);
     if (!row?.active) return;
     row.tail = row.tail.then(async () => {
@@ -607,13 +645,38 @@ function createPushScope(c: ServeMountContext, entryId: string, onEmpty: () => v
     for (const row of watched.values()) row.active = false;
     watched.clear(); contexts.clear(); onEmpty();
   };
+  // Rebuild watchers for any tasks restored from a durable PushConfigStore across restarts.
+  for (const persistedTaskId of store.allTaskIds?.() ?? []) {
+    const savedState = store.getTaskState?.(persistedTaskId);
+    if (savedState?.contextId) contexts.set(persistedTaskId, savedState.contextId);
+    const placeholderRun = { id: persistedTaskId, entryId, status: "running", ...(savedState?.contextId ? { threadId: savedState.contextId } : {}) } as StudioRunView;
+    const restoredRow: Watched = {
+      run: placeholderRun,
+      checkpoint: savedState?.checkpoint ?? null,
+      active: true,
+      initial: savedState?.checkpoint === undefined,
+      tail: Promise.resolve()
+    };
+    watched.set(persistedTaskId, restoredRow);
+    reconcileAbsent(persistedTaskId);
+  }
+  if (watched.size > 0) start();
+
   return {
     store,
     get watcherCount() { return watched.size; },
+    get configTaskCount() { return store.taskCount?.() ?? 0; },
+    get contextCount() { return contexts.size; },
+    get generationCount() { return dispatcher.generationCount(); },
     watch(run: StudioRunView, sendTime = false) {
       if (closed.signal.aborted) return;
+      warnIfEphemeralCardSigningKey("push notifications enabled");
       const known = contexts.has(run.id);
-      if (!known) contexts.set(run.id, run.threadId ?? run.id);
+      if (!known) {
+        const ctxId = run.threadId ?? run.id;
+        contexts.set(run.id, ctxId);
+        store.setTaskState?.(run.id, { contextId: ctxId, checkpoint: lastCheckpointOf(run) });
+      }
       let row = watched.get(run.id);
       // A retained config binding also remembers prior observation: do not replay a finished task on re-registration.
       if (!row && (!terminal(run) || (sendTime && !known))) {
@@ -624,7 +687,7 @@ function createPushScope(c: ServeMountContext, entryId: string, onEmpty: () => v
       start();
     },
     remove(taskId: string) {
-      if (store.list(taskId).length === 0) { stopWatching(taskId); contexts.delete(taskId); }
+      if (store.list(taskId).length === 0) { stopWatching(taskId); contexts.delete(taskId); dispatcher.prune(taskId); }
       if (requests === 0 && contexts.size === 0) close();
     },
     retain() { requests++; },
@@ -694,20 +757,22 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
   c.res.on("close", disconnected);
   try {
     const signal = AbortSignal.any([abort.signal, AbortSignal.timeout(60_000)]);
-    // Hooks may never settle: bound both fetch authorization and the independent stream check.
+    // Hooks may never settle: bound each upstream fetch and authorization check with its own 60 s window
+    // rather than tying long-lived SSE streams to a single 60 s request-start deadline.
     const bounded = async <T>(work: () => Promise<T>): Promise<T> => {
-      signal.throwIfAborted();
+      const opSignal = AbortSignal.any([abort.signal, AbortSignal.timeout(60_000)]);
+      opSignal.throwIfAborted();
       let onAbort!: () => void;
       try {
         const value = await new Promise<T>((resolve, reject) => {
-          onAbort = () => reject(signal.reason);
-          signal.addEventListener("abort", onAbort, { once: true });
+          onAbort = () => reject(opSignal.reason);
+          opSignal.addEventListener("abort", onAbort, { once: true });
           // Both callbacks stay attached so a late rejection is always observed.
           work().then(resolve, reject);
         });
-        signal.throwIfAborted();
+        opSignal.throwIfAborted();
         return value;
-      } finally { signal.removeEventListener("abort", onAbort); }
+      } finally { opSignal.removeEventListener("abort", onAbort); }
     };
     const route = /^\/a2a\/([A-Za-z0-9][A-Za-z0-9_.-]{0,63})(?:(\/\.well-known\/agent-card\.json)|(\/v1(?:\/.*)?))?$/.exec(c.pathname);
     // A POST to the endpoint itself is a JSON-RPC call from here on, so a failure even in the scope check below answers
@@ -1290,22 +1355,34 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
       const refused = await authorize("GET", `/studio/v1/runs/${encodeURIComponent(run.id)}/stream`);
       if (refused !== undefined) throw new A2aFault(refused, -32000, "Operation not permitted");
       signal.throwIfAborted();
-      streamSignal = signal;
-      writeFrame = async (value, status = 200) => {
-        signal.throwIfAborted();
+      // Stream lifetime is bound only to client disconnect plus an optional documented OMEGA_A2A_MAX_STREAM_MS cap.
+      const rawMaxStreamMs = process.env.OMEGA_A2A_MAX_STREAM_MS;
+      const parsedMaxStreamMs = rawMaxStreamMs !== undefined && rawMaxStreamMs.trim() !== "" ? Number(rawMaxStreamMs) : undefined;
+      const maxStreamMs = parsedMaxStreamMs !== undefined && Number.isFinite(parsedMaxStreamMs) && parsedMaxStreamMs > 0 ? parsedMaxStreamMs : undefined;
+      const maxStreamController = maxStreamMs !== undefined ? new AbortController() : undefined;
+      let maxStreamTimedOut = false;
+      const maxStreamTimer = maxStreamController !== undefined
+        ? setTimeout(() => { maxStreamTimedOut = true; maxStreamController.abort(); }, maxStreamMs!)
+        : undefined;
+      maxStreamTimer?.unref?.();
+      const activeStreamSignal = maxStreamController !== undefined ? AbortSignal.any([abort.signal, maxStreamController.signal]) : abort.signal;
+      streamSignal = activeStreamSignal;
+      const writeFrameWithSignal = async (value: unknown, status: number, writeSignal: AbortSignal) => {
+        writeSignal.throwIfAborted();
         const hostError = object(value) && object(value.error) ? restHostError(status, value.error) : undefined;
         const frame = restPath === undefined ? `data: ${JSON.stringify(value)}\n\n`
           : hostError ? `data: ${JSON.stringify(hostError)}\n\n` : restStreamFrame(value);
         if (frame === undefined) throw new A2aFault(502, -32006, "Invalid agent response");
-        if (!c.res.write(frame)) await once(c.res, "drain", { signal });
+        if (!c.res.write(frame)) await once(c.res, "drain", { signal: AbortSignal.any([writeSignal, AbortSignal.timeout(60_000)]) });
       };
+      writeFrame = (value, status = 200) => writeFrameWithSignal(value, status, activeStreamSignal);
       const emit = (result: unknown) => writeFrame!({ jsonrpc: "2.0", id, result });
       // §11.7 closes HTTP+JSON at interrupted states; JSON-RPC retains its nonterminal wait semantics.
       const finished = (view: StudioRunView) => terminal(view) || (restPath !== undefined && inputRequired(view));
       const subscription = finished(run) ? undefined : taskStream(c, await ownerOf(run), run).subscribe(async () => {
         const refused = await authorize("GET", `/studio/v1/runs/${encodeURIComponent(run.id)}`);
         if (refused !== undefined) throw new A2aFault(refused, -32000, "Operation not permitted");
-      }, signal, () => { c.res.destroy(); });
+      }, activeStreamSignal, () => { c.res.destroy(); });
       try {
         // Registration and capture are synchronous: a late subscriber's Task precedes every event after this cut.
         const snapshot = subscription?.snapshot ?? run;
@@ -1322,8 +1399,15 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
             if (batch.final || (restPath !== undefined && batch.interrupted)) break;
           }
         }
+        if (maxStreamTimedOut && !abort.signal.aborted && !c.res.destroyed) {
+          const timeoutBody = { jsonrpc: "2.0", id, error: { code: -32000, message: "Stream maximum duration reached; resubscribe to continue" } };
+          await writeFrameWithSignal(timeoutBody, 200, abort.signal);
+        }
         c.res.end();
-      } finally { subscription?.close(); }
+      } finally {
+        if (maxStreamTimer !== undefined) clearTimeout(maxStreamTimer);
+        subscription?.close();
+      }
       return;
     }
     const result = task(run, v1, historyLength);
