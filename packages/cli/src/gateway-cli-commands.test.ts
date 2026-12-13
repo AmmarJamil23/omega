@@ -209,6 +209,11 @@ describe("Omega CLI product login, credits, auto-gateway routing & 0600 auth.jso
     expect(shouldRouteToGatewayLogin(["gateway"])).toBe(true);
     expect(shouldRouteToGatewayLogin(["openai", "--api-key"])).toBe(false);
     expect(shouldRouteToGatewayLogin(["anthropic"])).toBe(false);
+    expect(shouldRouteToGatewayLogin(["openai", "--oauth", "--device", "--accept-subscription-terms"])).toBe(false);
+    expect(shouldRouteToGatewayLogin(["anthropic", "--oauth", "--device"])).toBe(false);
+    expect(shouldRouteToGatewayLogin(["github-copilot", "--oauth", "--device"])).toBe(false);
+    expect(shouldRouteToGatewayLogin(["google", "--oauth", "--device"])).toBe(false);
+    expect(shouldRouteToGatewayLogin(["gateway", "--device"])).toBe(true);
   });
 
   it("completes device login -> 0600 auth.json -> whoami -> credits -> auto-gateway turn -> 402 -> logout with 0 leaked secrets", async () => {

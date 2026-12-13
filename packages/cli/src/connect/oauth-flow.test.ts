@@ -238,4 +238,29 @@ describe("runOAuthLogin (loopback flow, offline)", () => {
       })
     ).rejects.toMatchObject({ status: 403 });
   });
+
+  it("catches a loopback callback arriving synchronously during openBrowser before openBrowser resolves", async () => {
+    const provider: ConnectOAuthProviderConfig = {
+      ...CONNECT_OAUTH_PROVIDERS.anthropic!,
+      tokenUrl: "https://mock.example/token",
+    };
+    const tokens = await runOAuthLogin({
+      provider,
+      openBrowser: async (authUrl) => {
+        const parsed = new URL(authUrl);
+        const redir = new URL(parsed.searchParams.get("redirect_uri")!);
+        redir.searchParams.set("code", "fast-sync-code");
+        redir.searchParams.set("state", parsed.searchParams.get("state")!);
+        const resp = await fetch(redir.toString());
+        expect(resp.status).toBe(200);
+      },
+      fetch: (async () =>
+        new Response(JSON.stringify({ access_token: "fast-access-tok", expires_in: 3600 }), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        })) as typeof fetch,
+      timeoutMs: 5000,
+    });
+    expect(tokens.accessToken.reveal()).toBe("fast-access-tok");
+  });
 });

@@ -238,8 +238,8 @@ describe("the /login --json catalogue names the Anthropic commands for what they
   it("oauth lists all 6 supported OAuth providers plus gateway, Console key sign-in, and Claude Code route check", () => {
     const { auth } = loginReceipt();
     expect(auth.commands.oauth).toEqual([
-      "omega auth login --openai --oauth",
       "omega auth login --anthropic --oauth",
+      "omega auth login --openai --oauth",
       "omega auth login --github-copilot --oauth",
       "omega auth login --xai --oauth",
       "omega auth login --google --oauth",

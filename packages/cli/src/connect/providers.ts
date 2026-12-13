@@ -25,6 +25,8 @@ export interface ConnectOAuthProviderConfig {
   readonly clientId: string;
   /** Optional environment variable overriding `clientId`. */
   readonly clientIdEnv?: string;
+  /** True when the default `clientId` is an unregistered placeholder requiring `--client-id` or `clientIdEnv`. */
+  readonly placeholderClientId?: boolean;
   /** Browser PKCE S256 authorization endpoint. */
   readonly authorizeUrl: string;
   /** Token exchange and refresh endpoint. */
@@ -161,6 +163,7 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     label: "xAI (SuperGrok / X Premium)",
     clientId: "omega-xai-cli",
     clientIdEnv: "OMEGA_OAUTH_XAI_CLIENT_ID",
+    placeholderClientId: true,
     authorizeUrl: "https://accounts.x.ai/oauth/authorize",
     tokenUrl: "https://accounts.x.ai/oauth/token",
     deviceAuthorizationUrl: "https://accounts.x.ai/oauth/device/code",
@@ -184,6 +187,7 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     label: "Google Gemini (AI Ultra — pilot)",
     clientId: "omega-gemini-cli",
     clientIdEnv: "OMEGA_OAUTH_GOOGLE_CLIENT_ID",
+    placeholderClientId: true,
     authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
     tokenUrl: "https://oauth2.googleapis.com/token",
     deviceAuthorizationUrl: "https://oauth2.googleapis.com/device/code",
@@ -285,7 +289,10 @@ export function resolveOAuthProviderConfig(
     (envClientId && envClientId.length > 0 ? envClientId : undefined) ||
     base.clientId;
 
-  let resolved: ConnectOAuthProviderConfig = clientId !== base.clientId ? { ...base, clientId } : base;
+  let resolved: ConnectOAuthProviderConfig =
+    clientId !== base.clientId
+      ? { ...base, clientId, placeholderClientId: false }
+      : base;
 
   if (base.supportsEnterpriseHost) {
     const rawHost = options.enterpriseUrl?.trim() || env["GH_HOST"]?.trim();
@@ -307,4 +314,12 @@ export function resolveOAuthProviderConfig(
 /** Return the vendor-specific OAuth terms notice for `vendor`, or `undefined` if OAuth is unsupported. */
 export function oauthTermsNoticeForVendor(vendor: ConnectVendor): string | undefined {
   return CONNECT_OAUTH_PROVIDERS[vendor]?.termsNotice;
+}
+
+/**
+ * True when `config` still holds an unregistered placeholder client ID (i.e. neither `--client-id`
+ * nor `config.clientIdEnv` was provided for a provider without a built-in registered public client).
+ */
+export function isPlaceholderOAuthClientId(config: ConnectOAuthProviderConfig): boolean {
+  return config.placeholderClientId === true;
 }
