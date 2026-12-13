@@ -533,7 +533,7 @@ describe("TrajectDB 127.0.0.1:8090 loopback probe opt-out and documentation", ()
       expect(healthProbe).not.toHaveBeenCalled();
     }
 
-    const doc = readFileSync(path.resolve(process.cwd(), "docs/public-docs/reference/cli/chat.md"), "utf8");
+    const doc = readFileSync(new URL("../../../../docs/public-docs/reference/cli/chat.md", import.meta.url), "utf8");
     expect(doc).toContain("127.0.0.1:8090");
     expect(doc).toContain("OMEGA_TRAJECTDB_AUTODETECT=0");
   });
