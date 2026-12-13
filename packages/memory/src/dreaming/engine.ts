@@ -490,7 +490,7 @@ async function loadOrCreateDreamUndoKey(keyPath: string): Promise<Buffer> {
 
 function sealDreamUndoJson(json: string, key: Buffer): string {
   const iv = randomBytes(12);
-  const cipher = createCipheriv("aes-256-gcm", key, iv);
+  const cipher = createCipheriv("aes-256-gcm", key, iv, { authTagLength: 16 });
   const ct = Buffer.concat([cipher.update(json, "utf8"), cipher.final()]);
   const tag = cipher.getAuthTag();
   return JSON.stringify({
@@ -508,7 +508,7 @@ function unsealDreamUndoJson(sealed: string, key: Buffer): DreamUndoSnapshot | u
     if (parsed.v !== 1 || typeof parsed.iv !== "string" || typeof parsed.tag !== "string" || typeof parsed.ct !== "string") {
       return undefined;
     }
-    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(parsed.iv, "base64"));
+    const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(parsed.iv, "base64"), { authTagLength: 16 });
     decipher.setAuthTag(Buffer.from(parsed.tag, "base64"));
     const plain = Buffer.concat([decipher.update(Buffer.from(parsed.ct, "base64")), decipher.final()]).toString("utf8");
     return JSON.parse(plain) as DreamUndoSnapshot;
@@ -547,7 +547,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       const parsed = JSON.parse(raw) as { readonly receipts?: unknown; readonly v?: number; readonly alg?: string; readonly iv?: string; readonly tag?: string; readonly ct?: string };
       if (parsed.v === 1 && parsed.alg === "aes-256-gcm" && typeof parsed.iv === "string" && typeof parsed.tag === "string" && typeof parsed.ct === "string") {
         const key = await loadOrCreateDreamUndoKey(this.undoKeyPath);
-        const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(parsed.iv, "base64"));
+        const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(parsed.iv, "base64"), { authTagLength: 16 });
         decipher.setAuthTag(Buffer.from(parsed.tag, "base64"));
         const plain = Buffer.concat([decipher.update(Buffer.from(parsed.ct, "base64")), decipher.final()]).toString("utf8");
         const inner = JSON.parse(plain) as { readonly receipts?: unknown };

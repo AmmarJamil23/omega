@@ -11,7 +11,7 @@
 
 import { modelCallDeadlineOptions } from "./model-call-deadline.js";
 import { ModelProviderHttpError, retryAfterMsFromHeaders } from "./model-provider-http-error.js";
-import { createHash, createSign } from "node:crypto";
+import { sign } from "node:crypto";
 import { ChatCompletionsCompatibleProvider } from "./models.js";
 import type { ModelProvider } from "./types.js";
 
@@ -92,8 +92,7 @@ export function createServiceAccountTokenSource(sa: ServiceAccount, options: Tok
   const scope = options.scope ?? "https://www.googleapis.com/auth/cloud-platform";
   const skewMs = (options.skewSeconds ?? 60) * 1000;
   const tokenUri = sa.token_uri ?? "https://oauth2.googleapis.com/token";
-  const keyHash = createHash("sha256").update(sa.private_key).digest("hex");
-  const cacheKey = `${sa.client_email}\0${keyHash}\0${tokenUri}\0${scope}\0${skewMs}\0${vertexClockCacheId(options.now)}`;
+  const cacheKey = `${sa.client_email}\0${sa.private_key}\0${tokenUri}\0${scope}\0${skewMs}\0${vertexClockCacheId(options.now)}`;
 
   let byKey = vertexTokenSourcesByFetch.get(fetchImpl);
   if (byKey === undefined) {
@@ -114,7 +113,7 @@ export function createServiceAccountTokenSource(sa: ServiceAccount, options: Tok
       const header = base64url(JSON.stringify({ alg: "RS256", typ: "JWT" }));
       const claims = base64url(JSON.stringify({ iss: sa.client_email, scope, aud: tokenUri, iat, exp }));
       const signingInput = `${header}.${claims}`;
-      const signature = base64url(createSign("RSA-SHA256").update(signingInput).sign(sa.private_key));
+      const signature = base64url(sign("RSA-SHA256", Buffer.from(signingInput, "utf8"), sa.private_key));
       const assertion = `${signingInput}.${signature}`;
 
       const res = await fetchImpl(tokenUri, {
