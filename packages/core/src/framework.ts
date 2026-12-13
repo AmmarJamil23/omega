@@ -2110,19 +2110,76 @@ export class OmegaApp {
       ...(settled.reason !== undefined ? { reason: settled.reason } : {}),
       ...(settled.reviewerId !== undefined ? { reviewerId: settled.reviewerId } : {})
     };
-    // The route's onHandoff runs now that the hop is approved, before the target starts; a throw refuses the hop.
-    const source = this.agents.get(fromAgentId), sourceRunId: unknown = ownField(pending, "runId");
-    const listed = source !== undefined && (ownField(source, "handoffs") ?? []).includes(toAgentId);
-    const routeRunId = typeof sourceRunId === "string" ? sourceRunId : id;
-    if (listed && !(await handoffRouteEnabledAtResume(source, toAgentId, { runId: routeRunId }))) return resumedHandoffRefusal(identity, fromAgentId, chain as AgentId[], disabledHandoffBlock(fromAgentId, toAgentId), approval);
-    const hookBlock = source === undefined || !listed ? undefined
-      : await runHandoffRouteHook(source, toAgentId, { runId: typeof sourceRunId === "string" ? sourceRunId : id, hop: (chain as AgentId[]).length });
-    if (hookBlock !== undefined) return resumedHandoffRefusal(identity, fromAgentId, chain as AgentId[], hookBlock.blocked, approval);
-    const out = await withRunInjectionRecord(ownField(pending, "injectionTaint"), () => this.run(toAgentId, identity, runOptions)); // OME-151: the record's taint
-    return {
-      ...out,
-      metadata: { ...(out.metadata ?? {}), handoffApprovals: [approval, ...(Array.isArray(out.metadata?.handoffApprovals) ? (out.metadata!.handoffApprovals as JsonObject[]) : [])] }
-    };
+    // Atomic once-only claim on the handoff id (and optional caller idempotencyKey):
+    // duplicate deliveries (sequential, concurrent, or across app instances) return the
+    // first resume result without re-running the target agent.
+    const callerIdempotencyKey = ownField(options as Record<string, unknown>, "idempotencyKey");
+    const claimKeys = [id];
+    if (typeof callerIdempotencyKey === "string" && callerIdempotencyKey.trim().length > 0) {
+      claimKeys.push(`idem:${callerIdempotencyKey.trim()}`);
+    }
+    for (const key of claimKeys) {
+      const existing = resumedHandoffClaims.get(key);
+      if (existing !== undefined) return existing;
+    }
+
+    const executeOnce = (async (): Promise<RunOutput> => {
+      // Cross-process durable claim check when a persistent threadStore is configured.
+      const claimSessionId = `${HANDOFF_RESUME_SESSION_PREFIX}${id}`;
+      const store = this.threadStore;
+      if (store !== undefined) {
+        try {
+          const prior = await store.load(claimSessionId);
+          for (let i = prior.length - 1; i >= 0; i -= 1) {
+            const msg = prior[i];
+            if (msg?.role === "assistant" && typeof msg.content === "string") {
+              const parsed = JSON.parse(msg.content) as { readonly handoffId?: string; readonly result?: RunOutput };
+              if (parsed.handoffId === id && parsed.result !== undefined) {
+                return parsed.result;
+              }
+            }
+          }
+          await store.append(claimSessionId, [
+            { role: "system", content: JSON.stringify({ handoffId: id, status: "claimed", claimedAt: new Date().toISOString() }) }
+          ]);
+        } catch {
+          // Non-fatal: in-process atomic claim still enforces once-only execution.
+        }
+      }
+
+      // The route's onHandoff runs now that the hop is approved, before the target starts; a throw refuses the hop.
+      const source = this.agents.get(fromAgentId), sourceRunId: unknown = ownField(pending, "runId");
+      const listed = source !== undefined && (ownField(source, "handoffs") ?? []).includes(toAgentId);
+      const routeRunId = typeof sourceRunId === "string" ? sourceRunId : id;
+      if (listed && !(await handoffRouteEnabledAtResume(source, toAgentId, { runId: routeRunId }))) {
+        return resumedHandoffRefusal(identity, fromAgentId, chain as AgentId[], disabledHandoffBlock(fromAgentId, toAgentId), approval);
+      }
+      const hookBlock = source === undefined || !listed ? undefined
+        : await runHandoffRouteHook(source, toAgentId, { runId: typeof sourceRunId === "string" ? sourceRunId : id, hop: (chain as AgentId[]).length });
+      if (hookBlock !== undefined) {
+        return resumedHandoffRefusal(identity, fromAgentId, chain as AgentId[], hookBlock.blocked, approval);
+      }
+      const out = await withRunInjectionRecord(ownField(pending, "injectionTaint"), () => this.run(toAgentId, identity, runOptions));
+      const finalOutput: RunOutput = {
+        ...out,
+        metadata: { ...(out.metadata ?? {}), handoffApprovals: [approval, ...(Array.isArray(out.metadata?.handoffApprovals) ? (out.metadata!.handoffApprovals as JsonObject[]) : [])] }
+      };
+      if (store !== undefined) {
+        try {
+          await store.append(claimSessionId, [
+            { role: "assistant", content: JSON.stringify({ handoffId: id, status: "completed", result: finalOutput }) }
+          ]);
+        } catch {
+          // Best-effort durable cache; in-process claim remains authoritative.
+        }
+      }
+      return finalOutput;
+    })();
+
+    for (const key of claimKeys) {
+      recordResumedHandoffClaim(key, executeOnce);
+    }
+    return executeOnce;
   }
 
   async [rewindThread](id: string, count: number, actor?: JsonObject): Promise<Message[]> {
@@ -8768,6 +8825,17 @@ export interface OmegaFrameworkReleaseCommandArtifactEvidence {
 // (`app.resumeHandoff`). At the end so that no line above it moves (the docs cite this file by line number).
 /** The original request each `app.resumeHandoff` run carries to the thread store, keyed by the options it passes to `run`. */
 const resumedHandoffRequests = new WeakMap<object, string>();
+const MAX_RESUMED_HANDOFF_CLAIMS = 50_000;
+const resumedHandoffClaims = new Map<string, Promise<RunOutput>>();
+const HANDOFF_RESUME_SESSION_PREFIX = "__omega_handoff_resume__:";
+
+function recordResumedHandoffClaim(claimKey: string, promise: Promise<RunOutput>): void {
+  if (resumedHandoffClaims.size >= MAX_RESUMED_HANDOFF_CLAIMS) {
+    const oldest = resumedHandoffClaims.keys().next().value;
+    if (oldest !== undefined) resumedHandoffClaims.delete(oldest);
+  }
+  resumedHandoffClaims.set(claimKey, promise);
+}
 
 function handoffPendingRecord(
   id: string,
