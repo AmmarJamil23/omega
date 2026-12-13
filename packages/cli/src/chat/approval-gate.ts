@@ -893,7 +893,7 @@ export function terminalCommandEscalation(
   // than auto-approving. Benign commands (cat/ls/echo/npm test) match no pattern and still auto-run.
   const scannable = stripQuotedDataHeredocBodies(command);
   if (looksUnclassifiedDestructive(scannable)) return "unknown_destructive_shape";
-  if (looksUntrustedArtifactExecution(scannable)) return "untrusted_artifact_execution";
+  if (looksUntrustedArtifactExecution(scannable, options.cwd)) return "untrusted_artifact_execution";
   if (looksOpaqueOrEgressCapable(scannable) || looksInterpreterWithStdin(scannable, options.stdin)) return "opaque_or_egress_shape";
   if (options.escalateCommandSubstitution === true && looksLikeCommandSubstitution(scannable)) {
     return "command_substitution_shape";
@@ -966,6 +966,8 @@ export interface TerminalCommandEscalationOptions {
   readonly shellEvaluatesCommand?: boolean;
   /** Optional stdin payload supplied to `terminal_exec`; interpreters fed code over stdin escalate as opaque. */
   readonly stdin?: string;
+  /** Optional working directory supplied to `terminal_exec` / `shell`; interpreters running inside `.omega-artifacts/` escalate. */
+  readonly cwd?: string;
 }
 
 async function approveTerminalCommand(
@@ -989,6 +991,7 @@ async function approveTerminalCommand(
   const hiddenInput = hasHiddenApprovalText([rawCommand, cwd, stdin]);
   const outsidePath = outsideWorkspacePathForCommand(request, sandbox, io);
   const stdinEscalated = looksInterpreterWithStdin(command, stdin);
+  const untrustedArtifactEscalated = looksUntrustedArtifactExecution(stripQuotedDataHeredocBodies(command), cwd);
   // Keep original input in detail: the card's existing sanitizer and whole-request
   // pager handle it, and its review ledger withholds grants until every row is shown.
   // Do not fold, trim or clip stdin before that completeness check.
@@ -1038,7 +1041,7 @@ async function approveTerminalCommand(
   // variable…) never auto-runs.
   const escalation = baseAssessment.level === "low"
     ? confinedDelete?.factor
-      ?? terminalCommandEscalation(command, { ...options, ...(stdin !== undefined ? { stdin } : {}) })
+      ?? terminalCommandEscalation(command, { ...options, ...(stdin !== undefined ? { stdin } : {}), ...(cwd !== undefined ? { cwd } : {}) })
       ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
       ?? unresolved?.factor
     : undefined;
@@ -1052,7 +1055,7 @@ async function approveTerminalCommand(
   // For a classifier-rated high/critical command the factor is its most-severe matched reason; for a
   // safety-net escalation we present it as `high` risk with the matched escalation factor.
   const level: OmegaCommandRiskLevel = escalation !== undefined ? maxOmegaRisk("high", assessment.level) : assessment.level;
-  const factor = escalation ?? (autoApprovable ? REDUCED_DIRECTORY_COMMAND_FACTOR : assessment.factors[0]);
+  const factor = escalation ?? (untrustedArtifactEscalated ? "untrusted_artifact_execution" : autoApprovable ? REDUCED_DIRECTORY_COMMAND_FACTOR : assessment.factors[0]);
   // Directory-trust gate: outside a trusted directory (reduced, undecided, an unverified trust log, or no
   // getter handed in) the two REMEMBERED auto-approvals below are withheld — a `/approve <prefix>` session
   // entry and a saved durable rule re-prompt instead of silently matching, so an approval granted in a
@@ -1061,7 +1064,7 @@ async function approveTerminalCommand(
   // mechanisms are scoped to the structured, no-shell-evaluation `terminal_exec` tool only.
   // Interpreter stdin payloads and outside-workspace path/symlink reads also withhold remembered grants
   // because prefix/exact-command matching never covers stdin contents or mutated symlinks.
-  if (honorRememberedApprovals && !hiddenInput && !stdinEscalated && outsidePath === undefined) {
+  if (honorRememberedApprovals && !hiddenInput && !stdinEscalated && !untrustedArtifactEscalated && outsidePath === undefined) {
     const autoApprovalsAllowed = trustAllowsAutoApprovals?.() === true;
     const approvedPrefix = canonicalArgv === undefined ? undefined
       : approvedCommandPrefixes().find((prefix) => commandMatchesApprovedPrefix(canonicalArgv, prefix));
@@ -1104,12 +1107,12 @@ async function approveTerminalCommand(
     // command (not a broad prefix) keeps the auto-approval as narrow as possible. Withheld entirely
     // when `addApprovedCommandPrefix` is undefined (the shell-like path) — nothing this approval
     // decides should land in the prefix list the structured tool consults.
-    ...(honorRememberedApprovals && addApprovedCommandPrefix !== undefined && confinedDelete === undefined
+    ...(honorRememberedApprovals && addApprovedCommandPrefix !== undefined && confinedDelete === undefined && !untrustedArtifactEscalated
       ? { onApprovalScope: laneLocalApprovalGrant(() => addApprovedCommandPrefix(grantCommand)) }
       : {}),
-    // A confined delete or shell-like call (where remembered grants are intentionally never honored)
+    // A confined delete, untrusted artifact execution, or shell-like call (where remembered grants are intentionally never honored)
     // is once-or-deny: never advertise `2 session` / `3 always` choices that would silently no-op (SC-003).
-    ...(confinedDelete !== undefined || !honorRememberedApprovals ? { grants: [] } : {})
+    ...(confinedDelete !== undefined || !honorRememberedApprovals || untrustedArtifactEscalated ? { grants: [] } : {})
   };
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
   if (approved) {
@@ -1489,8 +1492,22 @@ const ARTIFACT_EXECUTOR_PATTERN = /\b(?:python[0-9.]*|pypy[0-9.]*|node|nodejs|de
  * (e.g. `python3 .omega-artifacts/web-fetch/<sha>.txt` or `node .omega-artifacts/...`) must
  * NEVER auto-run in a trusted directory without explicit interactive approval.
  */
-export function looksUntrustedArtifactExecution(command: string): boolean {
-  return ARTIFACT_DIR_REF_PATTERN.test(command) && ARTIFACT_EXECUTOR_PATTERN.test(command);
+const ARTIFACT_LOCAL_EXEC_PATTERN = /(?:^|[;&|]\s*)(?:\.\/|\.\s+)/;
+
+function isInsideArtifactDirectory(cwd: string | undefined): boolean {
+  if (cwd === undefined) return false;
+  const trimmed = cwd.trim();
+  return trimmed.length > 0 && ARTIFACT_DIR_REF_PATTERN.test(trimmed);
+}
+
+export function looksUntrustedArtifactExecution(command: string, cwd?: string): boolean {
+  if (ARTIFACT_DIR_REF_PATTERN.test(command) && ARTIFACT_EXECUTOR_PATTERN.test(command)) {
+    return true;
+  }
+  if (isInsideArtifactDirectory(cwd) && (ARTIFACT_EXECUTOR_PATTERN.test(command) || ARTIFACT_LOCAL_EXEC_PATTERN.test(command))) {
+    return true;
+  }
+  return false;
 }
 
 const SAFE_VIRTUAL_DEVICE_PATHS: ReadonlySet<string> = new Set([
@@ -1861,7 +1878,13 @@ export function outsideWorkspacePathForCommand(
   sandbox: LocalSandbox,
   io: ChatCommandIo
 ): string | undefined {
-  const workspaceRoot = sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io);
+  return outsideWorkspacePathForWorkspace(request, sandboxScopeFromSandbox(sandbox) ?? sandboxScopeFromIo(io));
+}
+
+export function outsideWorkspacePathForWorkspace(
+  request: ToolApprovalRequest,
+  workspaceRoot: string | undefined
+): string | undefined {
   const resolvedRoot = workspaceRoot !== undefined ? path.resolve(workspaceRoot) : undefined;
   const canonicalRoot = resolvedRoot !== undefined ? (tryRealpath(resolvedRoot) ?? resolvedRoot) : undefined;
 

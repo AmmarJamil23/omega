@@ -9,7 +9,7 @@
       "packages/cli/src/chat-command.ts:2479-2485": [{ "text": "await activeTurnCommands.drain();", "sha": "56ae61749b18" }],
       "packages/cli/src/chat-command.ts:476-519": [{ "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "9115b09bf362" }, { "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "9115b09bf362" }],
       "packages/cli/src/chat-command.ts:642-653": [{ "text": "const inputCoordinator = createChatInputCoordinator({", "sha": "76a023a740bc" }],
-      "packages/cli/src/chat-command/tui-routing.ts:39-78": [{ "text": "*/", "sha": "3a0a3f6a2b4c" }],
+      "packages/cli/src/chat-command/tui-routing.ts:39-78": [{ "text": "*/", "sha": "71a6e7a906c0" }],
       "packages/cli/src/chat-command/tui-routing.ts:8-25": [{ "text": "", "sha": "12c3d5b0b5ef" }],
       "packages/cli/src/chat/approval-gate.ts:62-99": [{ "text": "/**", "sha": "ec44bcc5a0d4" }],
       "packages/cli/src/chat/approval-gate.ts:748-754": [{ "text": "if (isTaskTreeOrchestrationRequest(request)) {", "sha": "8b9c33a582d1" }],

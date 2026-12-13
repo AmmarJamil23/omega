@@ -665,7 +665,12 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(input.getBrowserTakeover !== undefined ? { getTakeover: input.getBrowserTakeover } : {})
   });
+  const recordFileUndo = (delta: ChatEditDelta): void => {
+    input.editUndoStack.push(delta);
+    input.editRedoStack.length = 0;
+  };
   const contextSlashCommands = createContextSlashCommands<ChatSlashContext>({
+    recordFileUndo,
     io: io,
     json: input.json,
     sandbox: input.mentionSandbox,
@@ -895,6 +900,7 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const sessionLifecycleSlashCommands = createSessionLifecycleSlashCommands<ChatSlashContext>({
+    recordFileUndo,
     io: io,
     json: input.json,
     sessionStore: input.sessionStore,

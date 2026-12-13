@@ -1211,7 +1211,7 @@ describe("memory transparency chat surface", () => {
     const store = new Throws();
     await store.put({ scope: "workspace", workspaceId: PROJECT_ID, agentId: AGENT_ID, content: "The user's name is Tomasz", tags: ["user-fact"], importance: 0.9 });
     const surface = memorySurface({ memory: store });
-    expect(await surface.registry.dispatch("/forget my name", undefined)).toBe(true);
+    expect(await surface.registry.dispatch("/forget my name --yes", undefined)).toBe(true);
     expect(surface.out.text()).toContain("forget FAILED");
     expect(surface.out.text()).toContain("still stored");
     expect(surface.out.text()).not.toContain("forgot 1 fact");
@@ -1238,9 +1238,9 @@ describe("memory transparency chat surface", () => {
     });
     const surface = memorySurface({ memory: store });
 
-    expect(await surface.registry.dispatch("/forget my name --json", undefined)).toBe(true);
+    expect(await surface.registry.dispatch("/forget my name --yes --json", undefined)).toBe(true);
     const json = parseJsonOutput(surface.out);
-    expect(json).toEqual(expectedReceipt("forget", "/forget my name --json", true));
+    expect(json).toEqual(expectedReceipt("forget", "/forget my name --yes --json", true));
     expect(json).toEqual(expect.objectContaining({
       command: "forget",
       query: "my name",
@@ -1350,7 +1350,7 @@ describe("memory transparency chat surface", () => {
       importance: 0.9
     });
     const surface = memorySurface({ memory: store });
-    expect(await surface.registry.dispatch("/forget my name --json", undefined)).toBe(true);
+    expect(await surface.registry.dispatch("/forget my name --yes --json", undefined)).toBe(true);
 
     const json = parseJsonOutput(surface.out) as {
       erased: Array<{ proofSha256: string; verified: boolean; content: string }>;
@@ -1377,7 +1377,7 @@ describe("memory transparency chat surface", () => {
       importance: 0.9
     });
     const surface = memorySurface({ memory: store });
-    expect(await surface.registry.dispatch("/forget Tomasz --json", undefined)).toBe(true);
+    expect(await surface.registry.dispatch("/forget Tomasz --yes --json", undefined)).toBe(true);
     expect(parseJsonOutput(surface.out)).toEqual(expect.objectContaining({
       command: "forget",
       count: 1,

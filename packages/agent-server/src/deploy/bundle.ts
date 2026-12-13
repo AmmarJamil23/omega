@@ -14,7 +14,7 @@ import { gunzipSync } from "node:zlib";
 import { gzipDeterministic, readTar, writeTar, type TarEntry } from "./tar.js";
 import { parseBuildOverrides, type BuildOverrides } from "./build-config.js";
 import { STUDIO_PROJECT_MANIFEST_FILE } from "@omega/studio-protocol";
-import { beginBundleWalk, bundleSecretFiles, readBundleInput } from "./bundle-secret-files.js";
+import { beginBundleWalk, bundleAllowedSecretFiles, bundleSecretFiles, readBundleInput } from "./bundle-secret-files.js";
 
 export type BundleExclusionReason = "local-state" | "dependencies" | "version-control" | "secret" | "os" | "earlier-bundle";
 
@@ -51,6 +51,8 @@ export interface BundleLimits {
    * of omega.studio.json carries them as its build.install and build.command (the file on disk is not touched).
    */
   readonly buildOverrides?: BuildOverrides;
+  /** Relative POSIX paths explicitly allowed to bypass content secret scanning (`--allow-secret-file`). */
+  readonly allowSecretFiles?: readonly string[];
 }
 
 export const DEFAULT_BUNDLE_MAX_BYTES = 100 * 1024 * 1024;
@@ -89,6 +91,8 @@ export function fileExclusion(name: string): BundleExclusionReason | undefined {
   if (name === ".DS_Store" || name === "Thumbs.db") return "os";
   const lower = name.toLowerCase();
   if ((lower === ".env" || lower === ".envrc" || lower.startsWith(".env.")) && lower !== ".env.example") return "secret";
+  if (lower === ".dev.vars" || lower.startsWith(".dev.vars.")) return "secret";
+  if (/^credentials[^/]*\.json$/i.test(name)) return "secret";
   if ([
     ".npmrc",
     ".netrc",
@@ -190,6 +194,101 @@ export function readLangGraphEnvPath(root: string): string | undefined {
   return typeof setting === "string" ? setting : undefined;
 }
 
+interface IgnoreRule {
+  readonly negated: boolean;
+  readonly dirOnly: boolean;
+  readonly regex: RegExp;
+}
+
+function globToRegExpSource(pattern: string): string {
+  let out = "";
+  for (let i = 0; i < pattern.length; i += 1) {
+    const ch = pattern[i]!;
+    if (ch === "*") {
+      if (pattern[i + 1] === "*") {
+        if (pattern[i + 2] === "/") {
+          out += "(?:.*/)?";
+          i += 2;
+        } else {
+          out += ".*";
+          i += 1;
+        }
+      } else {
+        out += "[^/]*";
+      }
+    } else if (ch === "?") {
+      out += "[^/]";
+    } else if (/[.+^$()|[\]{}\\]/.test(ch)) {
+      out += "\\" + ch;
+    } else {
+      out += ch;
+    }
+  }
+  return out;
+}
+
+function parseIgnoreRules(raw: string): IgnoreRule[] {
+  const rules: IgnoreRule[] = [];
+  for (const rawLine of raw.split(/\r?\n/)) {
+    const line = rawLine.trim();
+    if (line.length === 0 || line.startsWith("#")) continue;
+    const negated = line.startsWith("!");
+    let body = negated ? line.slice(1).trim() : line;
+    if (body.length === 0) continue;
+    const dirOnly = body.endsWith("/");
+    if (dirOnly) body = body.replace(/\/+$/, "");
+    const anchored = body.startsWith("/") || body.includes("/");
+    body = body.replace(/^\/+/, "");
+    if (body.length === 0) continue;
+    const src = globToRegExpSource(body);
+    const regex = anchored
+      ? new RegExp("^" + src + "(?:/.*)?$")
+      : new RegExp("(?:^|/)" + src + "(?:/.*)?$");
+    rules.push({ negated, dirOnly, regex });
+  }
+  return rules;
+}
+
+function loadProjectIgnoreRules(rootAbsolute: string): { rules: readonly IgnoreRule[]; hasNegation: boolean } {
+  const rules: IgnoreRule[] = [];
+  for (const filename of [".dockerignore", ".omegaignore"]) {
+    const filePath = path.join(rootAbsolute, filename);
+    let stat: Stats;
+    try {
+      stat = lstatSync(filePath);
+    } catch {
+      continue;
+    }
+    if (!stat.isFile() || stat.size > LANGGRAPH_CONFIG_MAX_BYTES) continue;
+    try {
+      rules.push(...parseIgnoreRules(readBundleInput(filePath)));
+    } catch {
+      continue;
+    }
+  }
+  return { rules, hasNegation: rules.some((r) => r.negated) };
+}
+
+function matchesIgnoreRules(rules: readonly IgnoreRule[], relPosix: string, isDir: boolean): boolean {
+  let ignored = false;
+  for (const rule of rules) {
+    if (rule.dirOnly && !isDir) {
+      if (rule.regex.test(relPosix) && relPosix.includes("/")) {
+        ignored = !rule.negated;
+      }
+      continue;
+    }
+    if (rule.regex.test(relPosix)) {
+      ignored = !rule.negated;
+    }
+  }
+  return ignored;
+}
+
+function normalizeAllowSecretPath(p: string): string {
+  return p.replace(/\\/g, "/").replace(/^\.\//, "").replace(/^\/+/, "");
+}
+
 export function bundleProject(root: string, limits: BundleLimits = {}): ProjectBundle {
   const maxBytes = limits.maxBytes ?? DEFAULT_BUNDLE_MAX_BYTES;
   const maxFiles = limits.maxFiles ?? DEFAULT_BUNDLE_MAX_FILES;
@@ -213,6 +312,11 @@ export function bundleProject(root: string, limits: BundleLimits = {}): ProjectB
   if (overrides !== undefined && overrides.problems.length > 0) throw new BundleError(overrides.problems.join(" "));
   const overrideApplies = overrides !== undefined && (overrides.overrides.install !== undefined || overrides.overrides.command !== undefined);
   const excluded: BundleExclusion[] = [];
+  const ignoreMatcher = loadProjectIgnoreRules(absolute);
+  const allowedSecretFiles = new Set([
+    ...(limits.allowSecretFiles ?? []).map(normalizeAllowSecretPath),
+    ...(bundleAllowedSecretFiles() ?? [])
+  ]);
   let total = 0;
   const walk = (directory: string, relative: string) => {
     const names = readdirSync(directory).sort(byteOrder);
@@ -231,13 +335,14 @@ export function bundleProject(root: string, limits: BundleLimits = {}): ProjectB
       if (stat.isDirectory()) {
         const reason = directoryExclusion(name);
         if (reason !== undefined) { excluded.push({ path: `${rel}/`, reason }); continue; }
+        if (!ignoreMatcher.hasNegation && ignoreMatcher.rules.length > 0 && matchesIgnoreRules(ignoreMatcher.rules, rel, true)) { excluded.push({ path: `${rel}/`, reason: "local-state" }); continue; }
         walk(full, rel);
         continue;
       }
       if (!stat.isFile()) throw new BundleError(`The project has ${rel}, which is neither a file nor a directory.`);
       const isOutput = full === outputPath || (outputReal !== undefined && path.join(rootReal, rel) === outputReal) ||
         (outputStat !== undefined && stat.dev === outputStat.dev && stat.ino === outputStat.ino);
-      const reason = fileExclusion(name) ?? (rel === dotenvFile ? "secret" : undefined) ?? (isOutput ? "local-state" : secretFile?.(path.join(rootReal, rel), stat) ? "secret" : undefined);
+      const reason = fileExclusion(name) ?? (rel === dotenvFile ? "secret" : undefined) ?? (isOutput ? "local-state" : secretFile?.(path.join(rootReal, rel), stat) ? "secret" : undefined) ?? (ignoreMatcher.rules.length > 0 && matchesIgnoreRules(ignoreMatcher.rules, rel, false) ? "local-state" : undefined);
       if (reason !== undefined) { excluded.push({ path: rel, reason }); continue; }
       // Pin the checked file for both header inspection and the archive read; a replacement
       // between lstat and open must not smuggle an excluded file through an ordinary name.
@@ -252,7 +357,7 @@ export function bundleProject(root: string, limits: BundleLimits = {}): ProjectB
         if (total > maxBytes) throw new BundleError(`The project is larger than ${Math.round(maxBytes / 1024 / 1024)} MB without its excluded files; a bundle holds source, not data.`);
         if (entries.length + 1 > maxFiles) throw new BundleError(`The project has more than ${maxFiles} files; a bundle holds source, not data.`);
         const content = data ?? readFileSync(fd);
-        const secretProblem = bundledFileSecretProblem(rel, content);
+        const secretProblem = allowedSecretFiles.has(normalizeAllowSecretPath(rel)) ? undefined : bundledFileSecretProblem(rel, content);
         if (secretProblem !== undefined) throw new BundleError(secretProblem);
         const carried = overrideApplies && rel === STUDIO_PROJECT_MANIFEST_FILE ? withBuildOverrides(content, overrides!.overrides) : content;
         entries.push({ path: rel, data: carried, executable: (opened.mode & 0o111) !== 0 });

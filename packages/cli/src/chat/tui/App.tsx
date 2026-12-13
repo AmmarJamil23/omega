@@ -431,6 +431,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // (entry.tsx always passes workspaceRoot); bare mounts (tests) get a session-only memory store so they
   // never read or write the user's real preferences — and, being non-persistent, never print "(saved)".
   const preferencesStoreRef = useRef<TuiPreferencesStore | undefined>(undefined);
+  const pendingForgetQueryRef = useRef<string | null>(null);
   if (preferencesStoreRef.current === undefined) {
     preferencesStoreRef.current = workspaceRoot !== undefined
       ? fileTuiPreferencesStore(tuiPreferencesFilePath(env ?? process.env))
@@ -1138,7 +1139,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       clearScreen();
       transcriptMessageIdsRef.current.clear();
       dispatch({ type: "loadTranscript", messages: msgs.map(reserveMessageId) });
-      dispatch({ type: "system", text: `↳ resumed session ${id} (${formatTranscriptTurnCount(resumedTurnCount(msgs), "restored")})` }); // OME-1102: turns, not rows
+      dispatch({ type: "system", text: `↳ resumed session ${id} (${formatTranscriptTurnCount(resumedTurnCount(msgs), "restored")})` }); // turns, not rows
       setTranscriptKey((k) => k + 1);
     };
     if (remoteIdentity !== undefined && controller.attachSession !== undefined) {
@@ -3252,27 +3253,77 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           });
         }).catch(() => dispatch({ type: "system", text: "💭 couldn't search memory just now." }));
       },
-      forget: (query) => {
-        // R15 — verifiable erase, surfaced: confirmation only for verified receipts, plus the keyed proof when the store keeps one.
+      forget: (query, opts) => {
+        // R15 — preview & confirm before erasing, --yes for scripts, and /forget undo.
         dispatch({ type: "localEcho", text: line });
+        if (opts?.undo === true) {
+          const undoFn = controller.undoForgetUserFact?.();
+          if (undoFn === undefined) {
+            dispatch({ type: "system", text: "🗑  nothing to undo from /forget." });
+            return;
+          }
+          void undoFn.then((restored) => {
+            dispatch({
+              type: "system",
+              text: restored.length === 0
+                ? "🗑  nothing to undo from /forget."
+                : `↩  restored ${restored.length} forgotten fact${restored.length === 1 ? "" : "s"}:\n${restored.map((r) => `  • ${r.content}`).join("\n")}`
+            });
+          }).catch(() => dispatch({ type: "system", text: "🗑  could not restore forgotten memory." }));
+          return;
+        }
+        if (opts?.cancel === true) {
+          pendingForgetQueryRef.current = null;
+          dispatch({ type: "system", text: "🗑  cancelled /forget; nothing was erased." });
+          return;
+        }
+        const runForget = (targetQuery: string) => {
+          const fn = controller.forgetUserFact?.(targetQuery);
+          if (fn === undefined) {
+            dispatch({ type: "system", text: "🗑  memory isn't available in this session." });
+            return;
+          }
+          void fn.then((gone) => {
+            const item = (g: (typeof gone)[number]) => `  • ${g.content}   ${g.verified ? "✓" : "· not confirmed"}${g.proofSha256.length > 0 ? ` proof ${g.proofSha256.slice(0, 12)}…` : ""}`;
+            const confirmed = gone.filter((g) => g.verified), unconfirmed = gone.filter((g) => !g.verified);
+            const undoHint = controller.undoForgetUserFact !== undefined ? "\n  Run /forget undo to restore." : "";
+            dispatch({
+              type: "system",
+              text: gone.length === 0
+                ? `🗑  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
+                : `🗑  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${undoHint}`
+            });
+          }).catch(() => dispatch({ type: "system", text: "🗑  could not read memory; nothing was forgotten" }));
+        };
+        if (opts?.confirm === true) {
+          const pending = pendingForgetQueryRef.current;
+          if (pending === null) {
+            dispatch({ type: "system", text: "🗑  no pending /forget to confirm. Run /forget <what> first." });
+            return;
+          }
+          pendingForgetQueryRef.current = null;
+          runForget(pending);
+          return;
+        }
         if (query === undefined || query.trim().length === 0) {
-          dispatch({ type: "system", text: "🗑  /forget <what> — verifiably erase a remembered fact (e.g. /forget my name). Use /memory to see what I remember." });
+          dispatch({ type: "system", text: "🗑  /forget <what> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches before erasing. Use /memory to see what I remember." });
           return;
         }
-        const fn = controller.forgetUserFact?.(query);
-        if (fn === undefined) {
-          dispatch({ type: "system", text: "🗑  memory isn't available in this session." });
+        if (opts?.yes === true || controller.previewForgetUserFact === undefined) {
+          pendingForgetQueryRef.current = null;
+          runForget(query);
           return;
         }
-        void fn.then((gone) => {
-          // Confirmation is claimed only for verified receipts; a store with no data key keeps no digest, so no proof part.
-          const item = (g: (typeof gone)[number]) => `  • ${g.content}   ${g.verified ? "✓" : "· not confirmed"}${g.proofSha256.length > 0 ? ` proof ${g.proofSha256.slice(0, 12)}…` : ""}`;
-          const confirmed = gone.filter((g) => g.verified), unconfirmed = gone.filter((g) => !g.verified);
+        void controller.previewForgetUserFact(query).then((targets) => {
+          if (targets.length === 0) {
+            dispatch({ type: "system", text: `🗑  nothing remembered matched "${query}" — /memory to see what I remember.` });
+            return;
+          }
+          pendingForgetQueryRef.current = query;
+          const items = targets.map((t) => `  • ${t.content}${t.derived ? " [derived]" : ""}`).join("\n");
           dispatch({
             type: "system",
-            text: gone.length === 0
-              ? `🗑  nothing remembered matched "${query}" — /memory to see what I remember.`
-              : `🗑  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}`
+            text: `🗑  preview — ${targets.length} match${targets.length === 1 ? "" : "es"} (nothing erased yet):\n${items}\n  Confirm with /forget confirm or /forget ${query} --yes, or /forget cancel to abort.`
           });
         }).catch(() => dispatch({ type: "system", text: "🗑  could not read memory; nothing was forgotten" }));
       },
@@ -4577,7 +4628,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // Open the Anthropic Console's API-keys page, then the masked key overlay for a metered key.
               void Promise.resolve(controller.openAnthropicConsole?.()).then((opened) => {
                 const where = opened?.url ?? "the Anthropic Console";
-                dispatch({ type: "system", text: `opening ${where} in your browser — sign in there, create an API key (metered), then paste it below. A Claude subscription works via OAuth (\`/login\` -> Subscription / OAuth -> Claude Pro/Max) or local Claude Code: omega code-worker chat --provider claude-code` });
+                dispatch({ type: "system", text: `opening ${where} in your browser — sign in there, create an API key (metered), then paste it below. A Claude subscription works through your local Claude Code binary: omega code-worker chat --provider claude-code` });
                 setApiKeyOverlayOpen(true);
               }).catch(() => {
                 reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Opening the Anthropic Console"));

@@ -41,7 +41,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--backend", "--model", "--session", "--continue",
   "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
   "--learning", "--max-retries", "--max-turns", "--token-budget", "--cost-budget-usd",
-  "--trust-directory", "--forged-tool-store",
+  "--trust-directory", "--forged-tool-store", "--mcp",
   // Remote workspace selection (chat/tui/workspace-controller.ts).
   "--workspace-server", "--workspace-server-url", "--workspace-transport", "--tui-workspace-transport",
   "--workspace-server-api-key-env", "--workspace-api-key-env", "--server-api-key-env",

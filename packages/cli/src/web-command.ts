@@ -427,6 +427,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
         workspaceRoot,
         env: options.env ?? process.env
       }),
+      workspaceRoot,
       env: options.env ?? process.env,
       // The same sandbox the tool call will run in answers first: refusals are final, and what its
       // shell-line guard cannot check in advance is denied (this surface cannot ask).
