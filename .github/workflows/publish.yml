@@ -2,7 +2,7 @@
 # and explicit approval of each protected GitHub Environment.
 #
 # Supported targets (all strictly workflow_dispatch-gated; zero PR/push triggers):
-#   - publish_npm              -> https://registry.npmjs.org (@future-agi/omega + 24 @future-agi/omega-* via OIDC)
+#   - publish_npm              -> https://registry.npmjs.org (@future-agi/omega + 31 @future-agi/omega-* via OIDC)
 #   - publish_pypi_client      -> https://pypi.org/project/omega-client (sdks/python/omega_client via OIDC)
 #   - publish_ghcr             -> ghcr.io/future-agi/omega-{cli,server,studio,sandbox,computer}:<version> (multi-arch linux/amd64,linux/arm64)
 #   - publish_github_release   -> GitHub Release v<version> (CLI bundle, VS Code package, Homebrew formula, SHA256SUMS)
@@ -25,7 +25,7 @@ on:
           - npm
         default: npm
       publish_npm:
-        description: Publish @future-agi/omega* (25 packages) to public npm via OIDC Trusted Publishing
+        description: Publish @future-agi/omega* (32 packages) to public npm via OIDC Trusted Publishing
         required: false
         type: boolean
         default: true

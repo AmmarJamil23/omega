@@ -101,6 +101,24 @@ export function linkFields(dist, workspaceDir, repoRoot) {
   };
 }
 
+/**
+ * Add a `default` condition mirroring `import` on object export entries that only declare `import`
+ * (and no `require` or `default`), so Node 22.18+ CommonJS `require()` can load synchronous ESM
+ * packages via native `require(esm)` without ERR_PACKAGE_PATH_NOT_EXPORTED.
+ */
+export function withNodeCjsFallback(exportsMap) {
+  if (!exportsMap || typeof exportsMap !== "object" || Array.isArray(exportsMap)) return exportsMap;
+  const out = {};
+  for (const [key, value] of Object.entries(exportsMap)) {
+    if (value && typeof value === "object" && !Array.isArray(value) && typeof value.import === "string" && value.default === undefined && value.require === undefined) {
+      out[key] = { ...value, default: value.import };
+    } else {
+      out[key] = value;
+    }
+  }
+  return out;
+}
+
 function mapDependencies(dist, deps, version, field) {
   if (!deps) return undefined;
   const out = {};
@@ -242,7 +260,7 @@ export async function stageLibrary(dist, { repoRoot, workspaceName, version, out
     type: manifest.type,
     ...(manifest.main ? { main: manifest.main } : {}),
     ...(manifest.types ? { types: manifest.types } : {}),
-    ...(manifest.exports ? { exports: manifest.exports } : {}),
+    ...(manifest.exports ? { exports: withNodeCjsFallback(manifest.exports) } : {}),
     ...(manifest.bin ? { bin: manifest.bin } : {}),
     ...(manifest.sideEffects !== undefined ? { sideEffects: manifest.sideEffects } : {}),
     files: [...new Set([...whitelist, "README.md", "LICENSE"])],
@@ -300,6 +318,7 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
   }
 
   const workspace = JSON.parse(await readFile(path.join(workspaceDir, "package.json"), "utf8"));
+  const cliKeywords = workspace.keywords ?? thin.keywords;
   const staged = {
     name: published,
     version,
@@ -310,6 +329,7 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
     files: [...new Set([...shipped, "README.md", "LICENSE"])],
     // Match the thin bundle's Node major/minor preflight at the installed bin.
     engines: { node: NODE_ENGINES },
+    ...(Array.isArray(cliKeywords) && cliKeywords.length > 0 ? { keywords: cliKeywords.map((keyword) => rewriteMentions(dist, keyword)) } : {}),
     ...linkFields(dist, workspaceDir, repoRoot),
     publishConfig: { registry: stagingRegistry(dist, { publicRegistry }) },
     omegaRelease: releaseIdentityField(dist),

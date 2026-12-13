@@ -7,7 +7,7 @@
   "engines": {
     "node": ">=22.18.0"
   },
-  "description": "CLI for running Omega agent specs.",
+  "description": "Omega CLI by Future AGI: terminal-first AI agent framework, interactive chat TUI, local Studio, durable workflows, and deployment.",
   "files": ["dist", "bin"],
   "exports": {
     ".": {
@@ -63,5 +63,19 @@
     "@xterm/headless": "5.5.0",
     "esbuild": "^0.24.2",
     "ink-testing-library": "^4.0.0"
-  }
+  },
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "agent-harness",
+    "cli",
+    "tui",
+    "studio",
+    "workflows",
+    "llm",
+    "mcp",
+    "typescript"
+  ]
 }

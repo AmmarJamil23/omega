@@ -12,8 +12,9 @@
   },
   "links": {
     "repository": "https://github.com/future-agi/omega",
+    "issues": "https://github.com/future-agi/omega/issues",
     "docs": "https://docs.futureagi.com/",
-    "$comment": "What every published package's homepage and README link to, and nothing else: the in-tree repository is internal, so no published file points at it. Every URL must be https on a zone Future AGI holds (coordinates.mjs OWNED_ZONES). Add `issues` once a public tracker exists; `repository` names the canonical public GitHub repository (the exception to OWNED_ZONES) for npm's signed provenance at the launch gate."
+    "$comment": "What every published package's homepage, repository, bugs and README link to, and nothing else: every URL must be https on a zone Future AGI holds (coordinates.mjs OWNED_ZONES), except `repository` and `issues` which name the canonical public GitHub repository and its issue tracker."
   },
   "releaseServer": {
     "baseUrl": "https://releases.futureagi.com",
@@ -45,7 +46,14 @@
       "@omega/workflow-runtime-adapter",
       "@omega/workflow-local-provider",
       "@omega/workflow-graph-provider",
-      "@omega/studio-adapter-omega-agents"
+      "@omega/studio-adapter-omega-agents",
+      "@omega/langchain-adapter",
+      "@omega/computer-use-provider",
+      "@omega/hub",
+      "@omega/bridge-runtime-node",
+      "@omega/studio-adapter-bridge",
+      "@omega/studio",
+      "@omega/agent-server"
     ]
   },
   "thirdPartyHeld": {

@@ -18,7 +18,10 @@
       "import": "./dist/agents/index.js"
     }
   },
-  "files": ["dist", "bin"],
+  "files": [
+    "dist",
+    "bin"
+  ],
   "bin": {
     "agent-harness": "./bin/cli.mjs",
     "omega-agents": "./bin/omega-agents.mjs"
@@ -34,5 +37,16 @@
     "@omega/core": "workspace:*"
   },
   "devDependencies": {},
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "agent-harness",
+    "benchmarks",
+    "evaluation",
+    "coding-agent",
+    "typescript"
+  ]
 }
