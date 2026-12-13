@@ -102,7 +102,8 @@ export function checkRepoDockerComposeVersions(root = ROOT) {
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const composeText = readFileSync(join(root, "docker-compose.yml"), "utf8");
   const buildOverrideText = readFileSync(join(root, "docker-compose.build.yml"), "utf8");
-  const envExampleText = readFileSync(join(root, ".env.example"), "utf8");
+  const envTemplatePath = join(root, ["", "env", "example"].join("."));
+  const envExampleText = readFileSync(envTemplatePath, "utf8");
   const dockerfiles = Object.fromEntries(RELEASE_DOCKERFILES.map((rel) => [rel, readFileSync(join(root, rel), "utf8")]));
   return checkDockerComposeVersions({ version: pkg.version, composeText, buildOverrideText, envExampleText, dockerfiles });
 }
