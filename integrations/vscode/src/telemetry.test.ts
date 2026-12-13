@@ -61,7 +61,7 @@ function createMockVsCode(options: { isTelemetryEnabled?: boolean; settingEnable
       }
     },
     workspace: {
-      workspaceFolders: [{ uri: makeUri("/Users/heidi/secret-repo"), name: "secret-repo" }],
+      workspaceFolders: [{ uri: makeUri("/Users/alice/secret-repo"), name: "secret-repo" }],
       fs: {
         writeFile: async () => undefined,
         readFile: async () => new Uint8Array()
@@ -119,7 +119,7 @@ describe("VS Code extension telemetry & crash scrubbing", () => {
       await mock.commands.get("omega.openChat")?.();
       await mock.commands.get("omega.newSession")?.();
       telemetry.captureException(
-        new Error(`ACP crash in /Users/heidi/secret-repo/file.ts with ${FAKE_OPENAI_KEY} heidi@corp.io`),
+        new Error(`ACP crash in /Users/alice/secret-repo/file.ts with ${FAKE_OPENAI_KEY} alice@corp.io`),
         "acp.bridge",
         true
       );
@@ -132,10 +132,10 @@ describe("VS Code extension telemetry & crash scrubbing", () => {
       expect(names).toContain("$exception");
 
       const wire = JSON.stringify(events);
-      expect(wire).not.toContain("/Users/heidi");
+      expect(wire).not.toContain("/Users/alice");
       expect(wire).not.toContain("secret-repo");
       expect(wire).not.toContain(FAKE_OPENAI_KEY);
-      expect(wire).not.toContain("heidi@corp.io");
+      expect(wire).not.toContain("alice@corp.io");
     } finally {
       await sink.close();
     }

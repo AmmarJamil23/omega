@@ -221,19 +221,19 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
         apiKey: FIXTURE_KEY,
         host: sink.url,
         allowInTest: true,
-        scrubOptions: { homeDir: "/Users/bob", workspaceRoot: "/Users/bob/private-app" }
+        scrubOptions: { homeDir: "/Users/alice", workspaceRoot: "/Users/alice/private-app" }
       });
 
       const makeCrash = (lineNum: number) => {
         const err = new TypeError(
-          `Request to https://admin:topsecret@db.internal.local:5432/prod?token=xyz failed for bob@private.org ` +
-          `with Bearer ${FAKE_JWT} ${FAKE_OPENAI_KEY} ${FAKE_GH_TOKEN} ${FAKE_AWS_KEY} at /Users/bob/private-app/secrets.env`
+          `Request to https://admin:topsecret@db.internal.local:5432/prod?token=xyz failed for alice@private.org ` +
+          `with Bearer ${FAKE_JWT} ${FAKE_OPENAI_KEY} ${FAKE_GH_TOKEN} ${FAKE_AWS_KEY} at /Users/alice/private-app/secrets.env`
         );
         err.stack = [
           `TypeError: ${err.message}`,
-          `    at runHandler (/Users/bob/private-app/packages/agent-server/src/serve/front-server.ts:${lineNum}:12)`,
-          `    at loadConfig (C:\\Users\\bob\\private-app\\config.json:10:4)`,
-          `    at fetchRemote (file:///Users/bob/private-app/sdks/python/omega_client/helper.py:44:2)`
+          `    at runHandler (/Users/alice/private-app/packages/agent-server/src/serve/front-server.ts:${lineNum}:12)`,
+          `    at loadConfig (C:\\Users\\alice\\private-app\\config.json:10:4)`,
+          `    at fetchRemote (file:///Users/alice/private-app/sdks/python/omega_client/helper.py:44:2)`
         ].join("\n");
         return err;
       };
@@ -258,12 +258,12 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
 
       const wire = JSON.stringify(first);
       for (const secret of [
-        "/Users/bob",
-        "C:\\Users\\bob",
+        "/Users/alice",
+        "C:\\Users\\alice",
         "private-app",
         "db.internal.local",
         "topsecret",
-        "bob@private.org",
+        "alice@private.org",
         FAKE_JWT,
         FAKE_OPENAI_KEY,
         FAKE_GH_TOKEN,
@@ -273,7 +273,7 @@ describe("@omega/core/oss-telemetry privacy, opt-out, and crash scrubbing", () =
       }
 
       // Direct unit check on buildScrubbedExceptionProperties & scrubTelemetryString
-      expect(scrubTelemetryString(`password=mySuperSecret12345`, { homeDir: "/Users/bob" })).toContain("<redacted-secret>");
+      expect(scrubTelemetryString(`password=mySuperSecret12345`, { homeDir: "/Users/alice" })).toContain("<redacted-secret>");
       const direct = buildScrubbedExceptionProperties(crashA, { surface: "studio", component: "test" });
       expect(direct.$exception_message).not.toContain(FAKE_OPENAI_KEY);
     } finally {

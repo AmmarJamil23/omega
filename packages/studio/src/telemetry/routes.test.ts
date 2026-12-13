@@ -105,8 +105,8 @@ describe("Studio backend /api/telemetry/* routes and lifecycle", () => {
               event: "$exception",
               properties: {
                 $exception_type: "Error",
-                $exception_message: `Crash at /Users/carol/app/index.tsx with ${FAKE_SECRET}`,
-                $exception_stack_trace_raw: `Error\n  at render (/Users/carol/app/packages/studio-ui/src/app/App.tsx:12:3)`,
+                $exception_message: `Crash at /Users/alice/app/index.tsx with ${FAKE_SECRET}`,
+                $exception_stack_trace_raw: `Error\n  at render (/Users/alice/app/packages/studio-ui/src/app/App.tsx:12:3)`,
                 $exception_fingerprint: "0123456789abcdef",
                 $exception_handled: false,
                 component: "error-boundary"
@@ -136,7 +136,7 @@ describe("Studio backend /api/telemetry/* routes and lifecycle", () => {
 
       const serialized = JSON.stringify(allEvents);
       expect(serialized).not.toContain("SECRET PROMPT");
-      expect(serialized).not.toContain("/Users/carol");
+      expect(serialized).not.toContain("/Users/alice");
       expect(serialized).not.toContain(FAKE_SECRET);
 
       // Now toggle OFF via API on a fresh server sharing the same configDir -> 0 additional requests!

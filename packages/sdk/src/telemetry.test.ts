@@ -72,7 +72,7 @@ describe("@omega/sdk telemetry and crash capture", () => {
             JSON.stringify({
               error: {
                 code: "model_error",
-                message: `Model failed for prompt at /Users/eve/repo/app.ts with ${FAKE_OPENAI_KEY}`
+                message: `Model failed for prompt at /Users/alice/repo/app.ts with ${FAKE_OPENAI_KEY}`
               }
             }),
             { status: 500, headers: { "content-type": "application/json" } }
@@ -101,7 +101,7 @@ describe("@omega/sdk telemetry and crash capture", () => {
         "ULTRA SECRET USER PROMPT",
         "SECOND SECRET PROMPT",
         "SECRET OUTPUT",
-        "/Users/eve"
+        "/Users/alice"
       ]) {
         expect(serialized, `Leaked ${forbidden}`).not.toContain(forbidden);
       }

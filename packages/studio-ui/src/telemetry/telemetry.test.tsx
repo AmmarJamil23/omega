@@ -54,7 +54,7 @@ describe("Studio UI telemetry, ErrorBoundary, crash scrubber, and opt-out toggle
   it("enforces strict per-event allow-list and scrubs secrets/paths/URLs", () => {
     expect(sanitizeStudioUiEvent("unknown_event", { x: 1 })).toBeUndefined();
     const cleaned = sanitizeStudioUiEvent("studio_feature_used", {
-      feature: `fork_panel /Users/dana/secret-repo/a.ts https://u:p@corp.internal/x ${FAKE_OPENAI_KEY}`,
+      feature: `fork_panel /Users/alice/secret-repo/a.ts https://u:p@corp.internal/x ${FAKE_OPENAI_KEY}`,
       action: "open",
       prompt: "PRIVATE PROMPT",
       trace: { bad: true }
@@ -66,7 +66,7 @@ describe("Studio UI telemetry, ErrorBoundary, crash scrubber, and opt-out toggle
     }
     const serialized = JSON.stringify(cleaned);
     expect(serialized).not.toContain("PRIVATE PROMPT");
-    expect(serialized).not.toContain("/Users/dana");
+    expect(serialized).not.toContain("/Users/alice");
     expect(serialized).not.toContain("corp.internal");
     expect(serialized).not.toContain(FAKE_OPENAI_KEY);
   });
@@ -88,8 +88,8 @@ describe("Studio UI telemetry, ErrorBoundary, crash scrubber, and opt-out toggle
     await client.syncStatus();
 
     function CrashingChild(): never {
-      const err = new Error(`Render failed at /Users/dana/my-secret-repo/App.tsx with Bearer ${FAKE_JWT} dana@secret.io`);
-      err.stack = `Error: boom\n    at CrashingChild (http://127.0.0.1:4173/assets/main-abc.js:12:4)\n    at render (/Users/dana/my-secret-repo/packages/studio-ui/src/app/App.tsx:99:1)`;
+      const err = new Error(`Render failed at /Users/alice/my-secret-repo/App.tsx with Bearer ${FAKE_JWT} alice@secret.io`);
+      err.stack = `Error: boom\n    at CrashingChild (http://127.0.0.1:4173/assets/main-abc.js:12:4)\n    at render (/Users/alice/my-secret-repo/packages/studio-ui/src/app/App.tsx:99:1)`;
       throw err;
     }
 
@@ -115,10 +115,10 @@ describe("Studio UI telemetry, ErrorBoundary, crash scrubber, and opt-out toggle
     expect(String(event.properties.$exception_fingerprint)).toMatch(/^[0-9a-f]{16}$/);
 
     const wire = JSON.stringify(event);
-    expect(wire).not.toContain("/Users/dana");
+    expect(wire).not.toContain("/Users/alice");
     expect(wire).not.toContain("my-secret-repo");
     expect(wire).not.toContain(FAKE_JWT);
-    expect(wire).not.toContain("dana@secret.io");
+    expect(wire).not.toContain("alice@secret.io");
   });
 
   it("captures window error and unhandledrejection events as scrubbed $exception", async () => {

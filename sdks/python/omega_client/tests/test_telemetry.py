@@ -81,7 +81,7 @@ class _FakeAgentServer:
                     body = {
                         "error": {
                             "code": "model_error",
-                            "message": f"Failed at /Users/frank/private-repo/main.py using {FAKE_OPENAI_KEY} frank@corp.io",
+                            "message": f"Failed at /Users/alice/private-repo/main.py using {FAKE_OPENAI_KEY} alice@corp.io",
                         }
                     }
                     self.wfile.write(json.dumps(body).encode())
@@ -155,8 +155,8 @@ class TestPythonTelemetry(unittest.TestCase):
                     api_key=FIXTURE_KEY,
                     host=sink.url,
                     allow_in_test=True,
-                    home_dir="/Users/grace",
-                    workspace_root="/Users/grace/secret-project",
+                    home_dir="/Users/alice",
+                    workspace_root="/Users/alice/secret-project",
                 )
                 # Unknown event dropped
                 self.assertFalse(client.capture("custom_unlisted_event", {"prompt": "nope"}))
@@ -167,7 +167,7 @@ class TestPythonTelemetry(unittest.TestCase):
                         {
                             "sdk_client": "sync",
                             "prompt": "SECRET PROMPT DATA",
-                            "email": "grace@corp.io",
+                            "email": "alice@corp.io",
                             "nested": {"x": 1},
                         },
                     )
@@ -176,8 +176,8 @@ class TestPythonTelemetry(unittest.TestCase):
                 try:
                     raise ValueError(
                         f"Failed connecting to https://admin:pw@db.secret.corp/v1?token=abc "
-                        f"at /Users/grace/secret-project/app.py Bearer {FAKE_JWT} {FAKE_OPENAI_KEY} "
-                        f"{FAKE_GH_TOKEN} {FAKE_AWS_KEY} grace@corp.io"
+                        f"at /Users/alice/secret-project/app.py Bearer {FAKE_JWT} {FAKE_OPENAI_KEY} "
+                        f"{FAKE_GH_TOKEN} {FAKE_AWS_KEY} alice@corp.io"
                     )
                 except ValueError as exc:
                     self.assertTrue(client.capture_exception(exc, component="sdk.run", handled=True, operation="create"))
@@ -199,10 +199,10 @@ class TestPythonTelemetry(unittest.TestCase):
             wire = json.dumps(events)
             for leaked in (
                 "SECRET PROMPT DATA",
-                "/Users/grace",
+                "/Users/alice",
                 "secret-project",
                 "db.secret.corp",
-                "grace@corp.io",
+                "alice@corp.io",
                 FAKE_JWT,
                 FAKE_OPENAI_KEY,
                 FAKE_GH_TOKEN,
@@ -239,7 +239,7 @@ class TestPythonTelemetry(unittest.TestCase):
             self.assertIn("$exception", names)
 
             wire = json.dumps(events)
-            for secret in (AGENT_BEARER, FAKE_OPENAI_KEY, "DO NOT LEAK PROMPT", "TOP SECRET", "/Users/frank", "frank@corp.io"):
+            for secret in (AGENT_BEARER, FAKE_OPENAI_KEY, "DO NOT LEAK PROMPT", "TOP SECRET", "/Users/alice", "alice@corp.io"):
                 self.assertNotIn(secret, wire)
         finally:
             agent.close()
