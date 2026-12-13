@@ -254,7 +254,7 @@ describe("vertex service-account token single-flight, refresh-ahead and isolatio
   });
 
   it("caches parsed credentials by path and mtime across repeated createVertexProviderFromModelSpec builds", async () => {
-    const dir = mkdtempSync(join(tmpdir(), "omega-vertex-creds-"));
+    const dir = mkdtempSync(join(tmpdir(), "omega-sa-cache-"));
     try {
       const credPath = join(dir, "sa.json");
       writeFileSync(credPath, JSON.stringify({ ...sa, project_id: "proj-cache" }), "utf8");
