@@ -402,7 +402,6 @@ class PostgresWorkerBridge {
       execArgv: [],
       workerData: { connectionString }
     });
-    this.worker.unref();
     this.worker.on("message", (msg: { readonly id?: number; readonly reply?: WorkerReply }) => {
       if (typeof msg.id === "number" && msg.reply !== undefined) {
         const pending = this.pendingAsync.get(msg.id);
@@ -426,6 +425,8 @@ class PostgresWorkerBridge {
       }
       this.pendingAsync.clear();
     });
+    // Call unref() after registering the "message" listener because Node re-refs the Worker on "message".
+    this.worker.unref();
   }
 
   get isDead(): boolean {
