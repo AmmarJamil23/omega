@@ -197,16 +197,16 @@ export async function restoreForgottenRecords(
   const failed: ForgetFailure[] = [];
   for (const record of snapshots) {
     try {
-      const recordWorkspaceId = ownField(record, "workspaceId");
-      const recordAgentId = ownField(record, "agentId");
-      const recordSessionId = ownField(record, "sessionId");
-      const recordOwnerId = ownField(record, "ownerId");
+      const workspaceId = ownField(record, "workspaceId");
+      const agentId = ownField(record, "agentId");
+      const sessionId = ownField(record, "sessionId");
+      const ownerId = ownField(record, "ownerId");
       const putResult = await store.put({
         scope: record.scope,
-        workspaceId: typeof recordWorkspaceId === "string" ? recordWorkspaceId : ctx.projectId,
-        ...(typeof recordAgentId === "string" ? { agentId: recordAgentId } : {}),
-        ...(typeof recordSessionId === "string" ? { sessionId: recordSessionId } : {}),
-        ...(typeof recordOwnerId === "string" ? { ownerId: recordOwnerId } : {}),
+        workspaceId: workspaceId ?? ctx.projectId,
+        ...(agentId !== undefined ? { agentId } : {}),
+        ...(sessionId !== undefined ? { sessionId } : {}),
+        ...(ownerId !== undefined ? { ownerId } : {}),
         ...(record.kind !== undefined ? { kind: record.kind } : {}),
         content: record.content,
         tags: [...(record.tags ?? [])],

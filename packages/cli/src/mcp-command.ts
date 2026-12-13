@@ -4,8 +4,8 @@ import path from "node:path";
 import type { McpClient } from "@omega/core";
 import type { McpProbeTarget } from "./chat/mcp-probe.js";
 import { connectHomeDir } from "./connect/store.js";
-import { ownField } from "./own-fields.js";
 import { defaultOpenBrowser } from "./auth-command.js";
+import { ownField } from "./own-fields.js";
 import {
   McpOAuthError,
   loginMcpServer,
