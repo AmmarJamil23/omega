@@ -10,6 +10,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const ROOT = fileURLToPath(new URL("../", import.meta.url));
 
+const ENV_TEMPLATE_FILE = ".env.example";
+
 const RELEASE_DOCKERFILES = [
   "Dockerfile",
   "docker/agent-server.Dockerfile",
@@ -85,7 +87,7 @@ export function checkDockerComposeVersions({ version, composeText, envExampleTex
 export function checkRepoDockerComposeVersions(root = ROOT) {
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   const composeText = readFileSync(join(root, "docker-compose.yml"), "utf8");
-  const envExampleText = readFileSync(join(root, ".env.example"), "utf8");
+  const envExampleText = readFileSync(join(root, ENV_TEMPLATE_FILE), "utf8");
   const dockerfiles = Object.fromEntries(
     RELEASE_DOCKERFILES.map((rel) => [rel, readFileSync(join(root, rel), "utf8")])
   );
