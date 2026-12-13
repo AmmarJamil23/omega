@@ -938,8 +938,20 @@ test("README.md internal #anchor links all resolve to real heading slugs", () =>
   for (const line of md.split("\n")) {
     const m = /^#{1,6}\s+(.+)$/.exec(line);
     if (!m) continue;
-    const slug = m[1].trim().toLowerCase()
-      .replace(/<[^>]+>/g, "")
+    let headingText = "";
+    let insideTag = false;
+    for (const ch of m[1].trim().toLowerCase()) {
+      if (ch === "<") {
+        insideTag = true;
+        continue;
+      }
+      if (ch === ">") {
+        insideTag = false;
+        continue;
+      }
+      if (!insideTag) headingText += ch;
+    }
+    const slug = headingText
       .replace(/[^\p{L}\p{N}\s-]/gu, "")
       .replace(/\s/g, "-");
     const n = counts.get(slug) ?? 0;
