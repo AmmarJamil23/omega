@@ -82,6 +82,7 @@ A LangGraph graph that opens in Omega Studio as it is. It calls no model and nee
 ## Run it
 
 1. Create the environment: \`uv venv --python 3.12 && uv pip install -r requirements.txt\`
+   Without \`uv\`, use Python's stdlib venv: \`python3 -m venv .venv && .venv/bin/pip install -r requirements.txt\` (on Debian/Ubuntu, install \`python3-venv\` first if \`venv\` is missing).
 2. Open Studio in this folder: \`omega dev\`
 3. Pick the \`agent\` graph and send \`{"changeme": "hello"}\`. It ends with \`{"changeme": "output from call_model for: hello"}\`.
 
@@ -102,6 +103,7 @@ export function langGraphPythonStarterFiles(): LangGraphPythonStarterFile[] {
 /** The next steps the receipt lists, relative to the new folder. */
 export const LANGGRAPH_PYTHON_NEXT_COMMANDS: readonly string[] = [
   "uv venv --python 3.12 && uv pip install -r requirements.txt",
+  "# or without uv: python3 -m venv .venv && .venv/bin/pip install -r requirements.txt",
   "omega dev"
 ];
 

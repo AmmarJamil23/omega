@@ -30,7 +30,7 @@ command -v omega
 | `--model <model>` | A model name for that backend |
 | `--session <id>`, `--continue` | Resume a saved session and its memory |
 | `--workspace <dir>` | The sandbox root for file, shell and search tools, by default the current directory |
-| `--json` | One JSON record per turn instead of the terminal interface (`omega chat`) |
+| `--json` | One JSON record per turn instead of the terminal interface (`omega chat`). In piped non-TTY mode, later turns keep running and the process exits `1` if any turn fails (matching one-shot `omega chat --json "<prompt>"`) |
 | `--orchestration-scripts` | Opt in to experimental orchestration scripts in `omega chat`. [Turn it on and check it](../chat/orchestration-script-runs.md#turn-it-on-and-check-it) gives the launch commands, expected output and recovery steps. |
 | `--port <n>`, `--host <h>` | Where `omega web` listens: a free port on `127.0.0.1` by default |
 

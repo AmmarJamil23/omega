@@ -28,17 +28,17 @@
       "examples/voice-evolve.mjs:40"
     ],
     "OMEGA_NODE_ID": [
-      "examples/multinode/node.mjs:96"
+      "examples/multinode/node.mjs:105"
     ],
     "OMEGA_PORT": [
-      "examples/multinode/node.mjs:100",
-      "examples/multinode/node.mjs:102"
+      "examples/multinode/node.mjs:109",
+      "examples/multinode/node.mjs:111"
     ],
     "OMEGA_LEASE_SQLITE": [
-      "examples/multinode/node.mjs:142"
+      "examples/multinode/node.mjs:151"
     ],
     "OMEGA_LEASE_PG": [
-      "examples/multinode/node.mjs:141"
+      "examples/multinode/node.mjs:150"
     ]
   },
   "literalOnlyNotShown": {
@@ -5984,7 +5984,7 @@
       "reads": [],
       "named": [
         "packages/agent-server/src/serve/front-server.ts:237",
-        "packages/cli/src/serve-command.ts:424"
+        "packages/cli/src/serve-command.ts:425"
       ],
       "literals": []
     },

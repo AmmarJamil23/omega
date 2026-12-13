@@ -260,6 +260,8 @@ test("node examples/cookbook/72-local-web-gui/index.mjs prints the tour", () => 
   assert.match(run.stdout, /^turn 2, POST \/api\/chat\/stream: 1 delta frame\(s\), then done: "This session has 2 messages from you\./m);
   assert.match(run.stdout, /^cross-site POST: 403 forbidden; DNS-rebinding GET \/api\/traces: 403, GET \/: 403; Host localhost: 200$/m);
   assert.match(run.stdout, /^model calls during the refused requests: 0; runs recorded: 2$/m);
+  assert.match(run.stdout, /tools offered: 17 core \+ (0|23) browser \((17|40) total\)/m);
+  assert.match(run.stdout, /^tool notes: /m);
   assert.match(run.stdout, /^stopped with SIGINT: exit 0$/m);
 });
 

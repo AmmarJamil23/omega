@@ -7,7 +7,7 @@
   "engines": {
     "node": ">=22.18.0"
   },
-  "description": "CLI for running Omega agent specs.",
+  "description": "Open-source CLI, interactive TUI chat, and local Studio server for long-running TypeScript AI agent teams.",
   "files": ["dist", "bin"],
   "exports": {
     ".": {
@@ -63,5 +63,17 @@
     "@xterm/headless": "5.5.0",
     "esbuild": "^0.24.2",
     "ink-testing-library": "^4.0.0"
-  }
+  },
+  "homepage": "https://docs.futureagi.com/docs/omega/overview",
+  "keywords": [
+    "omega",
+    "ai-agents",
+    "agent-framework",
+    "cli",
+    "tui",
+    "mcp",
+    "multi-agent",
+    "typescript",
+    "future-agi"
+  ]
 }

@@ -14,7 +14,7 @@
  *     node examples/cookbook/54-ci-release-gate/index.mjs gate <project-dir> --health-url <url>   # one gate run
  */
 import { spawn } from "node:child_process";
-import { cpSync, mkdirSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, statSync, writeFileSync } from "node:fs";
 import { createServer } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -54,10 +54,25 @@ export async function startHealthServer({ status = 200 } = {}) {
   };
 }
 
+export const GATE_USAGE = "usage: node examples/cookbook/54-ci-release-gate/index.mjs gate <project-dir> --health-url <url>";
+
+export function validateProjectDir(dir, suite = "omega.eval.json") {
+  if (!dir || !existsSync(dir) || !statSync(dir).isDirectory()) {
+    return `project folder not found: ${dir} (it needs omega.agent.json and ${suite})`;
+  }
+  const missing = ["omega.agent.json", suite].filter((file) => !existsSync(join(dir, file)));
+  if (missing.length > 0) {
+    return `project folder ${dir} is missing ${missing.join(" and ")} (it needs omega.agent.json and ${suite})`;
+  }
+  return undefined;
+}
+
 // 3. The gate. Each step is one CLI command plus the check CI needs from it. `release create` exits 1
 //    for a blocked record but 0 for a review_required one, so that step checks the record's status too.
 //    Evidence files land in .omega/gate/ so the release record can cite them.
 export async function runReleaseGate({ dir, healthUrl, suite = "omega.eval.json", promotedBy = "ci" }) {
+  const problem = validateProjectDir(dir, suite);
+  if (problem) throw new Error(problem);
   const evidence = (name) => join(".omega", "gate", name);
   mkdirSync(join(dir, ".omega", "gate"), { recursive: true });
   const steps = [
@@ -154,7 +169,13 @@ if (isMain(import.meta.url)) {
     const flag = process.argv.indexOf("--health-url");
     const healthUrl = flag > 0 ? process.argv[flag + 1] : undefined;
     if (!projectDir || !healthUrl) {
-      console.error("usage: node index.mjs gate <project-dir> --health-url <url>");
+      console.error(GATE_USAGE);
+      process.exit(2);
+    }
+    const problem = validateProjectDir(projectDir);
+    if (problem) {
+      console.error(problem);
+      console.error(GATE_USAGE);
       process.exit(2);
     }
     const gate = await runReleaseGate({ dir: projectDir, healthUrl });

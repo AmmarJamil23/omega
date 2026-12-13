@@ -7,7 +7,7 @@ import { fileURLToPath } from "node:url";
 import { before, test } from "node:test";
 import { tempDir } from "../_shared/fixtures.mjs";
 import { scriptedModel } from "@omega/core/testing";
-import { READ_ONLY_DOCS_TOOLS, askTheDocs, buildDocs, checkoutCommit, createModel } from "./index.mjs";
+import { PUBLISHED_DOCS_BASE_URL, READ_ONLY_DOCS_TOOLS, askTheDocs, buildDocs, checkoutCommit, createModel, verifyCitedCanonical } from "./index.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
 delete process.env.OMEGA_LIVE_VERTEX;
@@ -43,7 +43,7 @@ test("the agent searches the docs, reads the hit, and answers with the canonical
   // What the search tool returned: a canonical URL on every hit, and the commit the docs were built from.
   const search = output.toolResults[0].content.structuredContent;
   assert.equal(search["doc-version"], checkoutCommit());
-  assert.ok(search.hits.length > 0 && search.hits.every((hit) => typeof hit.canonical === "string" && hit.canonical.startsWith("/")));
+  assert.ok(search.hits.length > 0 && search.hits.every((hit) => typeof hit.canonical === "string" && hit.canonical.startsWith(`${PUBLISHED_DOCS_BASE_URL}/`) && !hit.canonical.includes(".html")));
 
   // Turn 2 was built from that recorded result: the page it asked for is the top hit's canonical URL.
   const shown = model.requests[1].messages.filter((message) => message.role === "tool").map((message) => JSON.parse(message.content));
@@ -55,8 +55,9 @@ test("the agent searches the docs, reads the hit, and answers with the canonical
   assert.equal(page.canonical, search.hits[0].canonical);
 
   // Turn 3 was built from the page: the variable it names is on the page, and the URL it cites is the page's.
-  assert.match(output.content, /^Set OMEGA_\w+=1\. Source: \/\S+$/);
+  assert.match(output.content, /^Set OMEGA_\w+=1\. Source: https:\/\/docs\.futureagi\.com\/docs\/omega\/\S+$/);
   assert.ok(output.content.endsWith(`Source: ${page.canonical}`));
+  assert.equal(verifyCitedCanonical(output).ok, true);
   const variable = /Set (OMEGA_\w+)=1/.exec(output.content)[1];
   assert.ok(page.text.includes(`\`${variable}\``), `${variable} is on the page the tool returned`);
 });
@@ -81,5 +82,20 @@ test("node examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs builds t
   assert.match(run.stdout, /^tools: docs_search_docs, docs_get_page$/m);
   assert.match(run.stdout, /^approvals asked: docs_search_docs=approved, docs_get_page=approved$/m);
   assert.match(run.stdout, /^doc-version matches HEAD: true$/m);
-  assert.match(run.stdout, /^answer: Set OMEGA_\w+=1\. Source: \/\S+$/m);
+  assert.match(run.stdout, /^answer: Set OMEGA_\w+=1\. Source: https:\/\/docs\.futureagi\.com\/docs\/omega\/\S+$/m);
+});
+
+test("verifyCitedCanonical rejects answers that invent a host instead of citing a tool canonical", async () => {
+  const fabricated = scriptedModel({
+    id: "scripted-fabricated-host",
+    turns: [
+      { content: "", toolCalls: [{ id: "call_search", name: "docs_search_docs", arguments: { query: "stop fetching the models.dev catalog", limit: 3 } }] },
+      "Set OMEGA_OFFLINE=1. Source: https://omega.com/reference/env.html#network-and-updates"
+    ]
+  });
+  const { output } = await askTheDocs({ site, model: fabricated });
+  const check = verifyCitedCanonical(output);
+  assert.equal(check.ok, false);
+  assert.equal(check.cited, null);
+  assert.ok(check.allowed.length > 0);
 });

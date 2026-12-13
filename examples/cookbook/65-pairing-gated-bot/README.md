@@ -61,7 +61,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/65
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/65-pairing-gated-bot/index.mjs
 ```
 
-Only the paired user's message reaches the agent, so the run makes one model call and refuses a second. The Bot API stays fake. A live model writes its own answer and reports its own token count, so those two lines vary.
+Only the paired user's message reaches the agent: the agent calls `lookup_plan` for `acct-ana` and answers from the tool result (usually two model calls, capped at three). The Bot API stays fake. A live model writes its own answer and reports its own token count, so those two lines vary.
 <!-- /tabs -->
 
 ## How it works
@@ -75,7 +75,7 @@ Only the paired user's message reaches the agent, so the run makes one model cal
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runAgent } from "@omega/core";
+import { runAgent, tool } from "@omega/core";
 import {
   createFsIdentityStore,
   createFsPairingStore,
@@ -89,20 +89,36 @@ import {
   verifyTelegramSecretToken
 } from "../../../packages/gateway/dist/index.js";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
-import { liveOrScripted } from "@omega/core/testing";
+import { lastToolOutputs, liveOrScripted } from "@omega/core/testing";
 ```
 
 </details>
 
-<!-- include: examples/cookbook/65-pairing-gated-bot/index.mjs#L51-L65 -->
+<!-- include: examples/cookbook/65-pairing-gated-bot/index.mjs#L64-L94 -->
 ```js
 export function createMeteredBrain({ model = createModel() } = {}) {
   const ledger = [];
   return {
     ledger,
     async runTurn({ sessionKey, source, text, accountId }) {
+      const lookupPlan = tool({
+        name: "lookup_plan",
+        description: "Look up the billing plan, seat count and renewal date for a paired accountId.",
+        inputSchema: { accountId: { type: "string", minLength: 1 } },
+        execute: ({ accountId: id }) => {
+          const record = ACCOUNT_PLANS[id] ?? ACCOUNT_PLANS[accountId];
+          return record ? { accountId: id, ...record } : { accountId: id, plan: "unknown" };
+        }
+      });
       const result = await runAgent(
-        { name: "Concierge", instructions: "You answer account questions for paired users. One sentence.", model: model.id },
+        {
+          name: "Concierge",
+          instructions:
+            `You answer account questions for paired users (caller accountId: ${accountId}). ` +
+            `Always call lookup_plan with accountId "${accountId}" first, then reply in one sentence with the plan, seats and renewal date.`,
+          model: model.id,
+          tools: [lookupPlan]
+        },
         text,
         { providers: [model], run: { sessionId: sessionKey, userId: `${source.platform}:${source.userId}` } }
       );
@@ -123,7 +139,7 @@ The gate's account reaches the brain (`packages/gateway/src/runner.ts:175`, `pac
 
 ### 2. The gate and its files
 
-<!-- include: examples/cookbook/65-pairing-gated-bot/index.mjs#L67-L73 -->
+<!-- include: examples/cookbook/65-pairing-gated-bot/index.mjs#L96-L102 -->
 ```js
 // 2. The gate. Both stores are JSON files under the gateway home ($OMEGA_HOME, else ~/.omega):
 //    gateway-pairing.json holds pending codes (salted hashes only), gateway-identity.json holds the
@@ -158,7 +174,7 @@ The gate (`packages/gateway/src/gate.ts:75-108`); the home directory (`packages/
 
 ### 3. The bot: the gate replaces the allowlist
 
-<!-- include: examples/cookbook/65-pairing-gated-bot/index.mjs#L75-L96 -->
+<!-- include: examples/cookbook/65-pairing-gated-bot/index.mjs#L104-L126 -->
 ```js
 // 3. The bot: a Telegram webhook registration. The runner uses the gate instead of an allowlist, so
 //    an unknown sender is CHALLENGED: the code goes back through the adapter and the agent does not run.
@@ -182,6 +198,7 @@ export function createBot({ gatewayHome, brain, fetch }) {
     await registry.settled(); // the 202 came first; this demo waits so it can read what the bot sent
     return answer;
   };
+}
 ```
 
 With `gate` set, the runner ignores `authorize`. A challenge goes back through the Telegram adapter like any reply. The webhook answers `202 accepted` before the gate runs, so the answer does not say whether the sender was challenged or answered; only the Bot API traffic shows it was a code. The demo waits for the background turn with `registry.settled()` so it can read what the bot sent; a server does not need to. The runner checks for a repeated message id in the same chat before it asks the gate, so when Telegram redelivers an update the stranger does not get a second code.
@@ -196,14 +213,14 @@ The gate replaces `authorize` (`packages/gateway/src/runner.ts:165-176`); de-dup
 
 ### 4. The owner approves from the CLI
 
-<!-- include: examples/cookbook/65-pairing-gated-bot/index.mjs#L98-L103 -->
+<!-- include: examples/cookbook/65-pairing-gated-bot/index.mjs#L128-L133 -->
 ```js
-
 // 4. The owner's side, in another process: the real CLI, pointed at the same gateway home.
 export function omegaGateway(args, gatewayHome) {
   const env = { PATH: process.env.PATH, HOME: join(gatewayHome, "owner-home"), OMEGA_HOME: gatewayHome, OMEGA_NO_UPDATE_CHECK: "1" };
   const run = spawnSync(process.execPath, [OMEGA_BIN, "gateway", ...args], { env, encoding: "utf8", timeout: 60_000 });
   return { exit: run.status, stdout: run.stdout, stderr: run.stderr };
+}
 ```
 
 `omega gateway approve <CODE> [--account <id>]` opens the same stores, claims the code and links the platform user to the account. The code can sit before or after the flags, and without `--account` the account is `owner`. Codes are not case-sensitive. A claimed code is removed whether or not it had expired, so each code works at most once. `omega gateway status` lists pending pairings and linked users from the same files.

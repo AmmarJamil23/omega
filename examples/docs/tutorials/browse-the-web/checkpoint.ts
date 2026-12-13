@@ -64,6 +64,20 @@ export const STEPS: Readonly<Record<string, Step>> = {
 
 const maskPorts = (text: string) => text.replace(/(127\.0\.0\.1|localhost):\d+/g, "$1:<port>");
 
+const MISSING_BROWSER_PATTERN = /Executable doesn't exist|Please run the following command to download new browsers|playwright install|browserType\.launch/i;
+
+export function formatMissingBrowserError(error: unknown): Error | undefined {
+  const text = error instanceof Error ? `${error.message}\n${error.stack ?? ""}` : String(error);
+  if (!MISSING_BROWSER_PATTERN.test(text)) return undefined;
+  return new Error(
+    "Playwright Chromium is not installed. Install it first:\n" +
+      "  pnpm --filter ./packages/browser-tools-provider exec playwright install chromium\n" +
+      "On Linux, include system libraries:\n" +
+      "  pnpm --filter ./packages/browser-tools-provider exec playwright install --with-deps chromium\n" +
+      `Cause: ${text.split("\n")[0]}`
+  );
+}
+
 export async function main(step = process.argv[2] ?? "1"): Promise<{
   result: unknown;
   requests: readonly RecordedRequest[];
@@ -78,6 +92,10 @@ export async function main(step = process.argv[2] ?? "1"): Promise<{
     const { result, requests } = await withReplay({ exchanges: entry.replies(sites) }, () => entry.run(sites));
     for (const line of entry.report(sites)) console.log(line);
     return { result, requests, sites };
+  } catch (error) {
+    const missingBrowser = formatMissingBrowserError(error);
+    if (missingBrowser !== undefined) throw missingBrowser;
+    throw error;
   } finally {
     console.log = log;
     await sites.close();

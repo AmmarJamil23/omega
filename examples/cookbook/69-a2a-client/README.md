@@ -68,7 +68,7 @@ Only the travel desk's model changes: the model writes its own request to the FX
 
 ### 1. The remote agent's card
 
-<!-- include: examples/cookbook/69-a2a-client/peer.mjs#L42-L58 -->
+<!-- include: examples/cookbook/69-a2a-client/peer.mjs#L45-L61 -->
 ```js
     // The Agent Card, at both the A2A 0.3 path and the older one.
     if (req.method === "GET" && (req.url === "/.well-known/agent-card.json" || req.url === "/.well-known/agent.json")) {
@@ -198,23 +198,29 @@ The keyless model's second turn is a function of the request it receives: it rea
 
 ### 5. The same peer from the command line
 
-These are the commands the recipe runs, with `omega` meaning `node packages/cli/dist/index.js`:
+Start the local FX peer in one terminal. It prints `export BASE=…`, `export CARD=…` and `export TOKEN=…` lines you can paste into a second terminal:
 
 <!-- verified-by: examples/cookbook/69-a2a-client/index.test.mjs -->
 ```bash
-omega a2a card-url http://127.0.0.1:PORT
+node examples/cookbook/69-a2a-client/peer.mjs
+```
+
+In a second terminal, paste the three `export` lines it printed, then run the `omega a2a` commands (with `omega` meaning `node packages/cli/dist/index.js` inside a checkout):
+
+<!-- verified-by: examples/cookbook/69-a2a-client/index.test.mjs -->
+```bash
+omega a2a card-url "$BASE"
 omega a2a auth-profile --card "$CARD" --header "Authorization=Bearer $TOKEN"
 omega a2a send --card "$CARD" --input "100 USD to GBP" --auth-policy enforce
-omega a2a send --card "$CARD" --input "100 USD to GBP" --header "Authorization=Bearer $TOKEN" --json --trace-out a2a-trace.json
-omega a2a task get task-2 --card "$CARD" --header "Authorization=Bearer $TOKEN"
-omega a2a task cancel task-2 --card "$CARD" --header "Authorization=Bearer $TOKEN"
+TASK=$(omega a2a send --card "$CARD" --input "100 USD to GBP" --header "Authorization=Bearer $TOKEN" --json --trace-out a2a-trace.json | node -e "console.log(JSON.parse(require('fs').readFileSync(0,'utf8')).responses[0].result.id)")
+omega a2a task get "$TASK" --card "$CARD" --header "Authorization=Bearer $TOKEN"
+omega a2a task cancel "$TASK" --card "$CARD" --header "Authorization=Bearer $TOKEN"
 ```
 
 - `card-url` prints the card URL for an origin and contacts nothing.
 - `auth-profile` fetches the card, lists its security requirements, and says which ones the headers you pass satisfy. It exits 1 when none is satisfied.
 - `send` without the token and with `--auth-policy enforce` is refused before the message leaves your machine: exit 1, and the peer sees only the card fetch.
 - `send`, `task` and the push-config commands (`push set`, `get`, `list`, `delete`) take `--card <url>`, `--card-file <file>` or `--endpoint <url>`. They also take repeatable `--header Name=value`, sent to the agent's endpoint; the card fetch gets those only when `--endpoint` is on the card's origin. A card that needs its own credential takes repeatable `--card-header Name=value`, sent with the card fetch only. `push verify-payload` contacts no peer, so it takes no `--card`, `--card-file` or `--endpoint`; its `--header` values are the headers of the webhook request it checks.
-- `send`, `task` and the push-config commands (`push set`, `get`, `list`, `delete`) take `--card <url>`, `--card-file <file>` or `--endpoint <url>`. They also take repeatable `--header Name=value`. `push verify-payload` contacts no peer, so it takes no `--card`, `--card-file` or `--endpoint`; its `--header` values are the headers of the webhook request it checks.
 - `send` and `task get` print the latest message from the peer as `Response:`. This peer answers only in `artifacts`; each artifact with parts is in the interaction trace as a message from the peer (unless it repeats the peer's last `history` message), so the trace has three events.
 - `--json` prints the whole exchange. The `--trace-out` option writes trace events with scalar values under recognized secret-field names and known credential patterns in strings masked. The test checks that its token is absent.
 - A JSON-RPC or HTTP error ends the command with the message on stderr and exit 1, as `task cancel` shows.

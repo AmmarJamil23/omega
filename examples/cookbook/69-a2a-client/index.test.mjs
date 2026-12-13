@@ -1,12 +1,12 @@
 // Keyless test for cookbook 69. Run: node --test examples/cookbook/69-a2a-client/index.test.mjs
 import assert from "node:assert/strict";
-import { spawnSync } from "node:child_process";
+import { spawn, spawnSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { after, before, test } from "node:test";
 import { A2AHttpClient } from "@omega/core";
-import { PEER_TOKEN, PUSH_TOKEN, createFxClient, createModel, operatorSession, runTravelAgent, verifyPushPayloads } from "./index.mjs";
+import { PEER_TOKEN, PUSH_TOKEN, createFxClient, createModel, omega, operatorSession, runTravelAgent, verifyPushPayloads } from "./index.mjs";
 import { startFxPeer } from "./peer.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
@@ -166,4 +166,45 @@ test("node examples/cookbook/69-a2a-client/index.mjs prints the agent's answer a
   assert.match(run.stdout, /^omega a2a task cancel task-2\s+exit 1 {2}A2A JSON-RPC error -32002: Task cannot be canceled$/m);
   assert.match(run.stdout, /^push accepted\s+exit 0 {2}accepted, HTTP 202$/m);
   assert.match(run.stdout, /^push replayed\s+exit 0 {2}duplicate acknowledged, HTTP 202 \(duplicate_delivery task-2\)$/m);
+});
+
+test("peer.mjs starts standalone and prints export BASE/CARD/TOKEN that drive the CLI sequence", async () => {
+  const peerScript = fileURLToPath(new URL("./peer.mjs", import.meta.url));
+  const child = spawn(process.execPath, [peerScript], { stdio: ["ignore", "pipe", "pipe"] });
+  let out = "";
+  const exportsReady = new Promise((resolve, reject) => {
+    const timer = setTimeout(() => reject(new Error(`peer.mjs did not print exports: ${out}`)), 15_000);
+    child.stdout.setEncoding("utf8").on("data", (chunk) => {
+      out += chunk;
+      const base = /^export BASE=(.+)$/m.exec(out)?.[1];
+      const card = /^export CARD=(.+)$/m.exec(out)?.[1];
+      const token = /^export TOKEN=(.+)$/m.exec(out)?.[1];
+      if (base && card && token) {
+        clearTimeout(timer);
+        resolve({ base, card, token });
+      }
+    });
+    child.once("exit", (code) => {
+      clearTimeout(timer);
+      reject(new Error(`peer.mjs exited early (${code}): ${out}`));
+    });
+  });
+  try {
+    const { base, card, token } = await exportsReady;
+    const work = join(cli.dir, "standalone-peer");
+    const { mkdirSync } = await import("node:fs");
+    mkdirSync(work, { recursive: true });
+    const auth = ["--header", `Authorization=Bearer ${token}`];
+    const cardUrlRun = await omega(["a2a", "card-url", base], { cwd: work });
+    assert.equal(cardUrlRun.exit, 0);
+    const sendRun = await omega(["a2a", "send", "--card", card, "--input", "100 USD to GBP", ...auth, "--json"], { cwd: work });
+    assert.equal(sendRun.exit, 0, sendRun.stderr);
+    const taskId = JSON.parse(sendRun.stdout).responses[0].result.id;
+    assert.equal(taskId, "task-1");
+    const getRun = await omega(["a2a", "task", "get", taskId, "--card", card, ...auth], { cwd: work });
+    assert.equal(getRun.exit, 0, getRun.stderr);
+  } finally {
+    child.kill("SIGTERM");
+    await new Promise((resolve) => child.once("close", resolve));
+  }
 });

@@ -38,7 +38,8 @@ export const gate = {
       const severity = page.stub ? "warning" : undefined;
       for (const fence of page.scan.fences) {
         const markers = fenceMarkers(page, fence);
-        if (PYTHON.has(fence.lang) && !PYTHON_PAGES.has(page.slug)) {
+        const readmeIncludedPy = page.file === "README.md" && markers.some((marker) => marker.kind === "include" && marker.value.replace(/#.*$/, "").endsWith(".py"));
+        if (PYTHON.has(fence.lang) && !PYTHON_PAGES.has(page.slug) && !readmeIncludedPy) {
           report(page.file, fence.open, "python-fence", `\`${fence.lang}\` fence: this release documents the TypeScript runtime; show the TypeScript`, {
             key: fence.lang,
             severity

@@ -69,7 +69,7 @@ test("after `omega gateway approve`, the same user is answered and the turn is m
 
   const second = await bot(telegramUpdate({ updateId: 2, messageId: 11, ...ana, text: "what plan am I on?" }));
   assert.deepEqual(second, { status: 202, body: { ok: true, status: "accepted" } });
-  assert.equal(model.calls, 1);
+  assert.equal(model.calls, 2);
   assert.equal(model.requests[0].messages.findLast((message) => message.role === "user").content, "what plan am I on?");
   assert.deepEqual(botApi.sent().at(-1), { chat_id: "777", text: "You are on the Team plan: 5 seats, renews on 1 October.", reply_parameters: { message_id: 11 } });
   assert.deepEqual(brain.ledger, [{ accountId: "acct-ana", sessionKey: "telegram:dm:777", totalTokens: 138 }]);

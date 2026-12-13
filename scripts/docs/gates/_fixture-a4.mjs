@@ -37,7 +37,7 @@ export function a4Tree(t, changes = {}) {
 /** Run the checker on `root` with JSON output and extra environment variables. */
 export function checkEnv(root, args = [], env = {}) {
   const clean = { ...process.env, NODE_NO_WARNINGS: "1" };
-  delete clean.OMEGA_DOCS_REPO_PUBLIC;
+  clean.OMEGA_DOCS_REPO_PUBLIC = "0";
   const result = spawnSync(process.execPath, [CHECKER, "--root", root, "--json", ...args], { encoding: "utf8", env: { ...clean, ...env } });
   let json = null;
   try {

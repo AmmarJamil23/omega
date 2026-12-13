@@ -224,7 +224,7 @@ jobs:
           python -m build sdks/python/omega_client --outdir "$RUNNER_TEMP/pypi-dist"
           twine check "$RUNNER_TEMP/pypi-dist"/*
           python - <<'PY'
-          import os, re, tomllib
+          import os, re, tomllib, zipfile
           from pathlib import Path
           expected = os.environ["VERSION"]
           expected_pep440 = re.sub(r"-rc\.(\d+)$", r"rc\1", expected)
@@ -232,7 +232,16 @@ jobs:
           actual = meta["project"]["version"]
           if actual != expected_pep440:
               raise SystemExit(f"pyproject.toml version {actual!r} != release version {expected_pep440!r}")
-          print(f"verified omega-client=={actual}")
+          dist_dir = Path(os.environ["RUNNER_TEMP"]) / "pypi-dist"
+          wheels = sorted(dist_dir.glob("omega_client-*.whl"))
+          if not wheels:
+              raise SystemExit(f"no omega_client wheel found in {dist_dir}")
+          for whl in wheels:
+              with zipfile.ZipFile(whl) as zf:
+                  names = zf.namelist()
+              if not any(Path(n).name.upper().startswith("LICENSE") for n in names):
+                  raise SystemExit(f"wheel {whl.name} is missing a LICENSE file")
+          print(f"verified omega-client=={actual} ({len(wheels)} wheel(s) with LICENSE)")
           PY
 
       - name: Mint short-lived PyPI OIDC token and upload
@@ -378,17 +387,17 @@ jobs:
           CLI_SHA=$(sha256sum "$OUT/omega-cli-${VERSION}.tar.gz" | awk '{print $1}')
           cat > "$OUT/omega.rb" <<FORMULA
           class Omega < Formula
-            desc "Terminal-first AI agent framework, harness, and Studio CLI"
-            homepage "https://futureagi.com"
+            desc "Open-source TypeScript agent framework CLI, TUI chat, and local Studio"
+            homepage "https://docs.futureagi.com/docs/omega/overview"
             url "https://github.com/future-agi/omega/releases/download/v${VERSION}/omega-cli-${VERSION}.tar.gz"
             sha256 "${CLI_SHA}"
             license "Apache-2.0"
 
-            depends_on "node@22"
+            depends_on "node"
 
             def install
               libexec.install Dir["*"]
-              node_bin = Formula["node@22"].opt_bin/"node"
+              node_bin = Formula["node"].opt_bin/"node"
               entry = [
                 libexec/"package/omega-launch.cjs",
                 libexec/"omega-launch.cjs",
@@ -399,7 +408,7 @@ jobs:
 
               (bin/"omega").write <<~SH
                 #!/bin/bash
-                exec "#{node_bin}" "#{entry}" "\$@"
+                exec "#{node_bin}" -- "#{entry}" "\$@"
               SH
               chmod 0755, bin/"omega"
             end
@@ -409,7 +418,7 @@ jobs:
             end
           end
           FORMULA
-          grep -Fq 'exec "#{node_bin}" "#{entry}" "$@"' "$OUT/omega.rb"
+          grep -Fq 'exec "#{node_bin}" -- "#{entry}" "$@"' "$OUT/omega.rb"
           (cd "$OUT" && sha256sum omega-cli-"${VERSION}".tar.gz omega-vscode-"${VERSION}".tar.gz omega.rb > SHA256SUMS.txt)
 
       - name: Create or update GitHub Release

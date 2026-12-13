@@ -48,7 +48,7 @@ gate: mine 100.0% vs best adversary 42.9% -> pass
 agent-harness bench run smoke --model echo -> exit 0, smoke: 3/7 passed
 ```
 
-It exits 1 if your agent does not beat the best adversary. Each run's `run.json`, `attempts.jsonl`, `scorecard.json`, `failure-patterns.json`, `report.md` and task workspaces go to a temporary directory that is deleted when the process exits.
+It exits 1 if your agent does not beat the best adversary. On Node 22, Node prints `ExperimentalWarning: SQLite is an experimental feature` on stderr when `node:sqlite` loads; pass `NODE_NO_WARNINGS=1` to hide it. Each run's `run.json`, `attempts.jsonl`, `scorecard.json`, `failure-patterns.json`, `report.md` and task workspaces go to a temporary directory that is deleted when the process exits.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.

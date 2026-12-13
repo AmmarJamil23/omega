@@ -29,6 +29,9 @@ const REGISTRIES = { npm: { npm: true } };
 export function refusals({ version, registries, env, policy, tagCommit, notesLinks = [] }) {
   const reasons = [];
   if (!SEMVER.test(version ?? "")) reasons.push(`version ${JSON.stringify(version)} is not x.y.z`);
+  if (/^0\.0\.0(?:-|$)/.test(version ?? "") || /-(?:stage|staging|test|atest|dev)(?:[.-]|$)/i.test(version ?? "")) {
+    reasons.push(`version ${JSON.stringify(version)} is a staging/rehearsal version and may never be published to public registries; use publish_private_staging or local loopback staging instead`);
+  }
   if (!Object.hasOwn(REGISTRIES, registries)) reasons.push(`registries must be one of ${Object.keys(REGISTRIES).join(", ")}`);
   if (env.GITHUB_EVENT_NAME !== "workflow_dispatch") reasons.push(`the run was started by ${env.GITHUB_EVENT_NAME || "nothing"}, not dispatched by hand`);
   const tag = `v${version}`;

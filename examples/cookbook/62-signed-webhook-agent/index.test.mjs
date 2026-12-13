@@ -23,7 +23,7 @@ async function withServer(options, body) {
 
 test("a signed message from an allowed sender runs the agent once, and the reply rides the HTTP response", async () => {
   const model = createModel();
-  const { exchanges, turns } = await runWebhookDemo({ model });
+  const { exchanges, turns, tickets } = await runWebhookDemo({ model });
   const { signed } = byName(exchanges);
 
   assert.equal(signed.status, 200);
@@ -31,11 +31,12 @@ test("a signed message from an allowed sender runs the agent once, and the reply
     ok: true,
     status: "ok",
     sessionKey: "echo:dm:cust-1",
-    reply: 'Thanks. I have logged your message ("Invoice INV-2207 was charged twice.") and a person will reply today.'
+    reply: 'Thanks. I logged ticket TKT-1 ("Invoice INV-2207 was charged twice.") and a person will reply today.'
   });
+  assert.deepEqual(tickets, [{ ticketId: "TKT-1", summary: "Invoice INV-2207 was charged twice." }]);
 
-  // The model ran exactly once, for that message, and was shown its text.
-  assert.equal(model.calls, 1);
+  // The model ran two calls for that single turn (log_ticket + final reply) and was shown the message.
+  assert.equal(model.calls, 2);
   const shown = model.requests[0].messages.filter((message) => message.role === "user").map((message) => message.content);
   assert.deepEqual(shown, ["Invoice INV-2207 was charged twice."]);
 
@@ -54,8 +55,8 @@ test("replayed, unsigned, tampered, stranger and malformed requests never reach 
   assert.deepEqual(got.stranger, { status: 200, body: { ok: false, status: "denied", sessionKey: "echo:dm:c-9" } });
   assert.deepEqual(got.malformed, { status: 400, body: { ok: false, reason: "invalid_body" } });
 
-  // Only the first request cost a model call; no request showed the model the stranger's text.
-  assert.equal(model.calls, 1);
+  // Only the first request reached the agent (2 calls: log_ticket + reply); no request showed the stranger's text.
+  assert.equal(model.calls, 2);
   assert.ok(model.requests.every((request) => !JSON.stringify(request.messages).includes("Refund me")));
 
   // The runner saw three messages (signature and body failures stop before it) and says what it did.
@@ -122,5 +123,6 @@ test("node examples/cookbook/62-signed-webhook-agent/index.mjs prints every outc
   assert.match(run.stdout, /^tampered {2}401 /m);
   assert.match(run.stdout, /^stranger {2}200 \{"ok":false,"status":"denied"/m);
   assert.match(run.stdout, /^malformed 400 /m);
-  assert.match(run.stdout, /^agent turns: 1, model calls: 1$/m);
+  assert.match(run.stdout, /^tickets logged: \[\{"ticketId":"TKT-1","summary":"Invoice INV-2207 was charged twice\."\}\]$/m);
+  assert.match(run.stdout, /^agent turns: 1, model calls: 2$/m);
 });

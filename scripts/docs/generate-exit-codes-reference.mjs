@@ -431,6 +431,15 @@ export const SECTIONS = [
         note: "A model with no backend to run on is refused the same way; it is never answered by the echo model."
       },
       {
+        args: ["chat", "--json", "--backend", "openai"],
+        stdin: "say hi\n",
+        env: { OPENAI_API_KEY: "fixture-invalid-key-offline-only" },
+        expect: 1,
+        says: '"status":"failed"',
+        json: (value) => value?.turn === 1 && typeof value?.error === "string" && value?.recovery?.status === "failed",
+        note: "Piped non-TTY `omega chat --json` (shown here with a prompt piped on stdin under `OMEGA_OFFLINE=1` so no provider is called): later piped turns keep running, each failing turn carries `error` and `recovery.status: \"failed\"`, and the process exits 1 if any piped turn failed — matching one-shot `omega chat --json \"<prompt>\"`. A fully successful piped run exits 0."
+      },
+      {
         args: ["gateway", "--platform", "slack"],
         expect: 1,
         says: "is not served by omega gateway",
@@ -835,7 +844,7 @@ export async function runCases(sections = SECTIONS) {
           env: { ...baseEnv(home, tmp), ...(testCase.env ?? {}) },
           encoding: "utf8",
           timeout: TIMEOUT_MS,
-          input: ""
+          input: testCase.stdin ?? ""
         });
         const output = `${run.stdout ?? ""}\n${run.stderr ?? ""}`;
         const observed = { status: run.status, signal: run.signal };

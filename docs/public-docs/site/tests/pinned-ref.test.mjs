@@ -77,7 +77,7 @@ test("mode B from a git checkout: every repository file link carries the built c
   for (const [page, href] of hrefs) assert.ok(href.includes(`/${sha}/`), `${page}: ${href} does not carry ${sha}`);
 
   const agentsHtml = await readFile(path.join(fixture.out, "guides", "agents.html"), "utf8");
-  assert.match(agentsHtml, new RegExp(`href="${REPO}/edit/dev/docs/public-docs/guides/agents\\.md"`), "the edit link targets the branch");
+  assert.match(agentsHtml, new RegExp(`href="${REPO}/edit/main/docs/public-docs/guides/agents\\.md"`), "the edit link targets the branch");
 });
 
 test("mode B with an explicit --repo-ref keeps that ref", async (t) => {

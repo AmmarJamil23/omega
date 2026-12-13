@@ -43,7 +43,7 @@ const SITE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SITE_DIR, "..", "..", "..");
 const SITE_TITLE = "Omega Developer Docs";
 const REPO_URL = "https://github.com/future-agi/omega";
-const DEFAULT_REPO_REF = "dev";
+const DEFAULT_REPO_REF = "main";
 
 /**
  * Sources rendered in place, so the CI gates that read them keep reading the same
@@ -75,10 +75,7 @@ export const EXCLUDE = [
   // The memory handbook's measurement log: dated working notes with every superseded reading. The
   // site serves the reader's version, help/background/memory-comparison (REDIRECTS sends the old URL
   // there); the log stays in the repository for anyone auditing the numbers.
-  "docs/memory/06-comparison.md",
-  // An empty draft: it stays out of the navigation, the sitemap, the search index and llms.txt
-  // until it has content. Remove this line and restore its NAV entry in nav/reference.mjs then.
-  "docs/public-docs/reference/cheatsheet.md"
+  "docs/memory/06-comparison.md"
 ];
 
 /**
@@ -224,7 +221,7 @@ export async function buildSite(options = {}) {
   // edit link keeps the branch (`editRef`): a host's editor commits to a branch, not to a sha. A
   // --repo-ref, even one equal to the default, is used as given.
   const editRef = config.repoRef;
-  if (config.repoPublic === true && options.repoRef === undefined) config.repoRef = headCommit(repoRoot) || config.repoRef;
+  if (options.repoRef === undefined) config.repoRef = headCommit(repoRoot) || config.repoRef;
 
   const excludePatterns = config.exclude.map(globToRegExp);
   const isExcluded = (source) => excludePatterns.some((pattern) => pattern.test(source.slug) || pattern.test(source.sourcePath));

@@ -661,3 +661,10 @@ The core store resolves the BM25 leg and the selector only (`packages/core/src/s
 - [Explaining recall](explain-recall.md): see why a record surfaced, or was withheld.
 - [Memory in agents](in-agents.md): how an agent's recall calls this pipeline.
 <!-- /cards -->
+
+## Long-horizon reconstructive recall (BAR-Mem)
+
+For sessions and persistent histories that grow far beyond one context window, Omega Memory offers opt-in **BAR-Mem** reconstructive retrieval (`reconstructive: true` under `observationalMemory` context assembly options in `@future-agi/omega-core`).
+
+- **How it works:** Omega maintains compressed episodic digests with deterministic hippocampal backpointers to source turns. When a query needs exact detail from earlier sessions, reconstructive assembly zooms back into the referenced source spans inside the configured token budget.
+- **Horizon basis (`10M+`-token horizon):** internal evaluation (not independently verified) over long-horizon synthetic and multi-session recall benchmarks with opt-in `reconstructive: true` enabled across `30` pluggable memory stores (zero external vector DB required). Leave `reconstructive` unset or `false` to preserve default deterministic context assembly.

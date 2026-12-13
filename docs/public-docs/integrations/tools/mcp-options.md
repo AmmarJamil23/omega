@@ -228,7 +228,7 @@ The options and their defaults are `packages/core/src/mcp.ts:39-112` and `packag
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `url` | `string` | Yes | — | The MCP server endpoint (Streamable HTTP transport), e.g. https://host/mcp. |
+| `url` | `string` | Yes | — | The MCP server endpoint (Streamable HTTP transport), e.g. `https://host/mcp`. |
 | `headers` | `Record<string, string>` | No | — | Extra headers (auth, tenant, etc.). |
 | `nonSecretHeaders` | `string[]` | No | — | Explicit routing settings only; known authentication values still take precedence. |
 | `authToken` | `string` | No | — | Bearer token shortcut, or a query key when authQueryParam is set. |
@@ -368,7 +368,7 @@ It takes the `McpHttpClient` options except `authQueryParam`, and sends protocol
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `url` | `string` | Yes | — | The server's event-stream URL (the HTTP+SSE transport of protocol version 2024-11-05), e.g. https://host/sse. The client opens a `GET` event stream here and posts each message to the endpoint the server announces, which must be on the same origin. |
+| `url` | `string` | Yes | — | The server's event-stream URL (the HTTP+SSE transport of protocol version 2024-11-05), e.g. `https://host/sse`. The client opens a `GET` event stream here and posts each message to the endpoint the server announces, which must be on the same origin. |
 | `protocolVersion` | `string` | No | `"2024-11-05"` | MCP protocol version sent in `initialize`. |
 | `fetch` | `typeof fetch` | No | — | Injectable for tests (no network). |
 | `headers` | `Record<string, string>` | No | — | Extra headers (auth, tenant, etc.). |
@@ -394,7 +394,7 @@ It takes the `McpHttpClient` options except `authQueryParam`, and sends protocol
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `url` | `string` | Yes | — | The server's URL, e.g. https://host/mcp: `initialize` is posted here first, and on the fallback the client opens the event stream at the same URL. |
+| `url` | `string` | Yes | — | The server's URL, e.g. `https://host/mcp`: `initialize` is posted here first, and on the fallback the client opens the event stream at the same URL. |
 | `protocolVersion` | `string` | No | — | MCP protocol version sent in `initialize`. When absent, each transport sends its own default. |
 | `fetch` | `typeof fetch` | No | — | Injectable for tests (no network). |
 | `headers` | `Record<string, string>` | No | — | Extra headers (auth, tenant, etc.). |

@@ -230,7 +230,8 @@ async function serveCommand(args: readonly string[], io: ServeCommandIo = DEFAUL
     io.printError("omega serve: managed revision startup failed"); return 1;
   });
   let handle: AgentServerHandle;
-  try { handle = await startAgentServer(options); }
+  const serverOptions = Object.assign({}, options, { [Symbol.for("omega.serve.suppressRelativeA2aStderr")]: true });
+  try { handle = await startAgentServer(serverOptions); }
   catch (error) {
     // Each channel's own validator (resolveGmailChannel, resolveSlackChannel, ...) runs during startup, before the server
     // listens, and names no field.

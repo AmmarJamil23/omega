@@ -126,7 +126,7 @@ test("REAL REPO: every rendered code block's text is a fence of its page", async
     const bodies = new Set([...fencesOf(page.markdown).map(([, body]) => body), ...directiveBodies(page.markdown)]);
     const { html } = renderMarkdown(page.markdown, {
       linkResolver: (href) => href,
-      sourceResolver: (kind, target) => `${REPO}/blob/dev/${target.split("#")[0]}${target.includes("#") ? `#${target.split("#")[1]}` : ""}`
+      sourceResolver: (kind, target) => `${REPO}/blob/main/${target.split("#")[0]}${target.includes("#") ? `#${target.split("#")[1]}` : ""}`
     });
     for (const [language, text] of renderedBlocks(html)) {
       blocks += 1;
@@ -305,7 +305,7 @@ test("a built page: title bars, chips, output blocks, line numbers and highlight
   // The chip's link is derived, not resolved again: the fixture's own 2 markers plus this
   // page's 3 are 5 sources; resolving each chip's test would make it 7.
   assert.equal(result.checked.sources, 5);
-  const blob = `${REPO}/blob/dev`;
+  const blob = `${REPO}/blob/main`;
 
   const included = await blockOn(fixture, "guides/agents", "01-hello/index.mjs#L2-L3");
   assert.match(included, new RegExp(`<span class="code-source">Source: <a href="${blob}/examples/cookbook/01-hello/index.mjs#L2-L3"[^>]*>examples/cookbook/01-hello/index.mjs</a></span><span class="code-range">L2–L3</span>`));

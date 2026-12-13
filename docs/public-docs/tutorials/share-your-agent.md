@@ -477,7 +477,7 @@ In your README, paste the `integrity` line that `omega plugins inspect` prints f
 
 <!-- verified-by: examples/docs/tutorials/share-your-agent/checkpoints.test.ts -->
 ```bash
-omega plugins add ./notes-plugin --disabled --yes
+omega plugins add examples/docs/how-to/tools/ht1/notes-plugin --disabled --yes
 omega plugins inspect acme.notes
 ```
 

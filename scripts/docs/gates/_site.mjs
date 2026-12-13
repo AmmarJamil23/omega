@@ -51,7 +51,9 @@ const cache = new WeakMap();
 
 /** Whether the run was told the repository is public (A4-CR3.6: the flag only, no probe). */
 export function repoPublicFlag(env = process.env) {
-  return /^(?:1|true|yes)$/i.test(String(env[REPO_PUBLIC_ENV] ?? ""));
+  const raw = env[REPO_PUBLIC_ENV];
+  if (raw === undefined || String(raw).trim() === "") return true;
+  return !/^(?:0|false|no)$/i.test(String(raw).trim());
 }
 
 /** Every file under `directory` (dot-directories included), `/`-separated and relative. */

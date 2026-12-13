@@ -51,6 +51,26 @@ jobs:
             docker compose --profile cli --profile sandbox --profile computer-use build "$service"
           done
 
+      - name: CLI, server and Studio images stay within their size budgets
+        run: |
+          set -euo pipefail
+          check_budget() {
+            local service="$1" max_mb="$2"
+            local image size max_bytes size_mb
+            image=$(docker compose --profile cli config --images "$service")
+            size=$(docker image inspect "$image" --format '{{ .Size }}')
+            max_bytes=$((max_mb * 1024 * 1024))
+            size_mb=$(( (size + 1048575) / 1048576 ))
+            echo "$service ($image): ${size_mb} MiB (budget ${max_mb} MiB)"
+            if [ "$size" -gt "$max_bytes" ]; then
+              echo "::error::$image is ${size_mb} MiB, exceeding the ${max_mb} MiB budget"
+              exit 1
+            fi
+          }
+          check_budget omega-cli 350
+          check_budget omega-server 550
+          check_budget omega-studio 550
+
       - name: Every image carries its OCI title and runs as a non-root user
         run: |
           set -euo pipefail

@@ -64,13 +64,14 @@ pnpm docs:snippets --only tutorials/research-assistant
 
 Start with one researcher. It gets two tools: `web_search` finds candidate pages, and `web_fetch` reads a page as text. A search result is a title and a snippet; the answer should rest on what the page itself says.
 
-<!-- include: examples/docs/tutorials/research-assistant/01-researcher.ts#L3-L46 -->
+<!-- include: examples/docs/tutorials/research-assistant/01-researcher.ts#L3-L48 -->
 ```ts
 import {
   createDefaultWebSearchTool,
   createHttpWebFetchPort,
   createWebFetchTool,
   runAgent,
+  type SearchFetch,
   type ToolResult,
   type WebFetchPort
 } from "@omega/core";
@@ -82,13 +83,14 @@ export const QUESTION =
 export interface Web {
   readonly env: Record<string, string | undefined>;
   readonly pages: WebFetchPort;
+  readonly searchFetch?: SearchFetch;
 }
 
 export const liveWeb = (): Web => ({ env: process.env, pages: createHttpWebFetchPort() }); // (1)
 
 export function researchTools(web: Web) {
   return [
-    createDefaultWebSearchTool({ env: web.env }), // (2) read-only, low risk: no approval or sandbox
+    createDefaultWebSearchTool({ env: web.env, ...(web.searchFetch ? { fetchImpl: web.searchFetch } : {}) }), // (2) read-only, low risk: no approval or sandbox
     createWebFetchTool(web.pages) // (3)
   ];
 }
@@ -122,7 +124,7 @@ export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
 
 <details><summary>describeCall</summary>
 
-<!-- include: examples/docs/tutorials/research-assistant/01-researcher.ts#L48-L58 -->
+<!-- include: examples/docs/tutorials/research-assistant/01-researcher.ts#L50-L60 -->
 ```ts
 /** One line per tool call: what was searched for, or which page was read. */
 export function describeCall(call: ToolResult): string {
@@ -290,7 +292,7 @@ import { PARTS, researcher, researchWorkflow } from "./02-fan-out.ts";
 
 </details>
 
-<!-- include: examples/docs/tutorials/research-assistant/03-verified-claims.ts#L19-L97 -->
+<!-- include: examples/docs/tutorials/research-assistant/03-verified-claims.ts#L19-L124 -->
 ```ts
 export const SCOPE = createMemoryScopeRef({
   id: "research",
@@ -362,14 +364,41 @@ export function verifiedClaims(log: MemoryEventLog): string[] {
 
 export async function research(model: string, web: Web) {
   const log = createMemoryEventLog();
-  const tools = [...researchTools(web), claimTool(log)];
+  const searchErrors: string[] = [];
+  let searchCalls = 0;
+  let searchHits = 0;
+  const baseTools = researchTools(web);
+  const trackedTools = baseTools.map((t) =>
+    t.name !== "web_search"
+      ? t
+      : {
+          ...t,
+          async execute(input: unknown, context: unknown) {
+            searchCalls += 1;
+            try {
+              const out = await (t.execute as (i: unknown, c: unknown) => Promise<unknown>)(input, context);
+              const rec = out as { ok?: boolean; error?: string; resultCount?: number } | undefined;
+              if (rec?.ok === false) {
+                searchErrors.push(String(rec.error ?? "web_search failed"));
+              } else {
+                searchHits += typeof rec?.resultCount === "number" ? rec.resultCount : 0;
+              }
+              return out;
+            } catch (error) {
+              searchErrors.push(error instanceof Error ? error.message : String(error));
+              throw error;
+            }
+          }
+        }
+  );
+  const tools = [...trackedTools, claimTool(log)];
   const researchers = Object.entries(PARTS).map(([id, part]) =>
     researcher(id, `${part} Record each finding with record_claim before you answer.`, model, tools)
   );
   const app = createOmega({ providers: [createProviderFromModel(model)], toolConcurrency: 4 });
   await app.runWorkflow(researchWorkflow(researchers), QUESTION);
   const outcomes = await verifyClaims(log, web.pages);
-  return { log, outcomes, verified: verifiedClaims(log) };
+  return { log, outcomes, verified: verifiedClaims(log), searchCalls, searchHits, searchErrors };
 }
 ```
 
@@ -406,7 +435,7 @@ The tier is derived from the log's `promote` events (`packages/memory/src/event-
 
 The verified claims are true to their sources, but they may not answer the question. A society adds two members: Rita reviews the claims for gaps, and Wes writes the brief once her review is done, citing each claim's URL.
 
-<!-- include: examples/docs/tutorials/research-assistant/04-review.ts#L4-L85 -->
+<!-- include: examples/docs/tutorials/research-assistant/04-review.ts#L4-L93 -->
 ```ts
 import {
   createMockDecompositionProvider,
@@ -470,12 +499,20 @@ export function replyOf(society: SocietyRunResult, subtaskId: string): string | 
 }
 
 export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
-  const { outcomes, verified } = await research(model, web);
+  const { outcomes, verified, searchCalls, searchHits, searchErrors } = await research(model, web);
   const rejected = outcomes.filter((outcome) => outcome.decision !== "promote").length;
   console.log(`claims: ${verified.length} verified, ${rejected} rejected`);
   if (verified.length === 0) { // (6)
+    const searchFailed = searchErrors.length > 0 || (searchCalls > 0 && searchHits === 0);
+    if (searchFailed) {
+      const reason = searchErrors[0] ?? "every web_search query returned 0 results";
+      console.error(`web search returned no results (${reason}); set BRAVE_API_KEY (or another search provider key) to use a keyed search API.`);
+      console.log("brief: none, because web search returned no results");
+      process.exitCode = 1;
+      return { society: undefined, brief: undefined, verified, searchFailed: true, searchErrors };
+    }
     console.log("brief: none, because no claim was verified");
-    return { society: undefined, brief: undefined, verified };
+    return { society: undefined, brief: undefined, verified, searchFailed: false, searchErrors };
   }
 
   const society = await reviewClaims(verified, model);
@@ -525,7 +562,7 @@ With no `emergenceProvider`, a candidate's bid for a role comes from your `worke
 
 ## Run it on a real model
 
-The code stays the same: pass the `vendor:model` string as the first argument, and set the vendor's key. Set a search key too, or `web_search` reads DuckDuckGo's instant-answer endpoint and public results page instead of a search API.
+The code stays the same: pass the `vendor:model` string as the first argument, and set the vendor's key. Set a search key too, or `web_search` reads DuckDuckGo's instant-answer endpoint and public results page instead of a search API (if DuckDuckGo blocks datacenter IPs with HTTP 202 and every search fails, `04-review.ts` prints the search error, suggests `BRAVE_API_KEY`, and exits 1). On a live run, stderr also prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT]` once because this tutorial workflow uses no durable tool journal — safe here because all tools are read-only ([Pause inside a tool step](../orchestration/workflows-execution.md#pause-inside-a-tool-step)).
 
 > [!CAUTION]
 > These commands call the model vendor, and the search vendor when its key is set, and bill your accounts. The recorded run makes 10 model calls. A real model decides how many tool turns each researcher takes, up to the runtime's [turn limit](../components/agents.md#limit-turns).

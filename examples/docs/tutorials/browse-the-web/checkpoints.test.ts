@@ -247,3 +247,31 @@ test("model.ts: a vendor:model argument picks the provider; the practice sites r
   await assert.rejects(fetch(shop), "the sites are stopped");
   assert.deepEqual(Object.keys(STEPS), ["1", "2", "3", "4"]);
 });
+
+test("checkpoint 1 reports a clear install command when Playwright Chromium is missing", async () => {
+  const { mkdtempSync, rmSync } = await import("node:fs");
+  const { tmpdir } = await import("node:os");
+  const { join } = await import("node:path");
+  const { spawnSync } = await import("node:child_process");
+  const { fileURLToPath } = await import("node:url");
+  const emptyBrowsers = mkdtempSync(join(tmpdir(), "omega-no-browsers-"));
+  const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+  try {
+    const run = spawnSync(
+      process.execPath,
+      ["--import", "tsx", "--import", "./examples/docs/_shared/preload.ts", "examples/docs/tutorials/browse-the-web/checkpoint.ts", "1"],
+      {
+        cwd: repoRoot,
+        env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: emptyBrowsers, OMEGA_BROWSER_EXECUTABLE_PATH: "" },
+        encoding: "utf8",
+        timeout: 60_000
+      }
+    );
+    assert.notEqual(run.status, 0);
+    const combined = `${run.stdout}\n${run.stderr}`;
+    assert.match(combined, /Playwright Chromium is not installed/);
+    assert.match(combined, /pnpm --filter \.\/packages\/browser-tools-provider exec playwright install/);
+  } finally {
+    rmSync(emptyBrowsers, { recursive: true, force: true });
+  }
+});

@@ -12,7 +12,7 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-34D399?style=flat-square&labelColor=0c0f19)](LICENSE)
 [![Node runtime](https://img.shields.io/badge/node-%3E%3D22.18-4F7BFF?style=flat-square&labelColor=0c0f19&logo=nodedotjs&logoColor=8FB0FF)](docs/public-docs/get-started/installation.md)
-[![TypeScript & Python](https://img.shields.io/badge/SDKs-TypeScript%20%26%20Python-4F7BFF?style=flat-square&labelColor=0c0f19&logo=typescript&logoColor=8FB0FF)](sdks/python/omega_client/README.md)
+[![TypeScript framework · Python client](https://img.shields.io/badge/TypeScript%20framework-Python%20client%20%26%20bridges-4F7BFF?style=flat-square&labelColor=0c0f19&logo=typescript&logoColor=8FB0FF)](sdks/python/omega_client/README.md)
 [![Docker Ready](https://img.shields.io/badge/docker-compose%20ready-34D399?style=flat-square&labelColor=0c0f19&logo=docker&logoColor=34D399)](docs/public-docs/deploy/docker.md)
 
 <br>
@@ -25,12 +25,14 @@
 
 Legacy agent frameworks were built for single-turn chatbots: you prompt, they answer, and the process dies. They wait to be poked, lose state on a crash, forget across sessions, and break down the moment real work spans hours, days, or a team of specialists.
 
-**Omega is the next-generation open-source TypeScript and Python framework for long-running, proactive, ever-running agent teams built to achieve goals and self-improve.** Give an agent — or an entire autonomous organization — a goal, connect your tools and memory, and let them plan, act proactively on schedules and live events, persist across crashes, collaborate as a team, self-improve on verified outcomes, and drive real outcomes continuously.
+**Omega is the next-generation open-source TypeScript framework — with a zero-dependency Python client and Python framework bridges — for long-running, proactive, ever-running agent teams built to achieve goals and self-improve.** Give an agent — or an entire autonomous organization — a goal, connect your tools and memory, and let them plan, act proactively on schedules and live events, persist across crashes, collaborate as a team, self-improve on verified outcomes, and drive real outcomes continuously.
+
+> **Using Python?** Agents and teams are authored in TypeScript on Node.js (`>=22.18.0`); Python applications call a running `omega serve` deployment with the zero-dependency [`omega-client`](sdks/python/omega_client/README.md) SDK (`pip install omega-client`), or run Python graphs directly inside Omega Studio via the [Python LangGraph starter & framework bridges](docs/public-docs/reference/cli/init.md#python-langgraph-starter).
 
 - **Goal-driven autonomy** — hand over an objective, budget, and guardrails; Omega decomposes the mission into parallel tracks, delegates to specialists, adapts around obstacles, and keeps pushing until the goal is achieved.
 - **Proactive & ever-running** — engineered for always-on agents that wake on webhooks, Slack/WhatsApp events, schedules, and sleep-time memory dreaming, surviving crashes across hours, days, and weeks via durable workflows and tenant leases.
 - **True multi-agent teams** — scale from a single powerhouse agent to coordinated societies with specialist roles, peer collaboration, structured debate, elastic crews, shared spend budgets, and live steering.
-- **Complete, unified stack** — native **Omega Memory** (`30` pluggable stores, `10M+`-token horizon with opt-in BAR-Mem `reconstructive: true`, zero vector DB), `400` OSS connectors + virtual MCP router (`-82.04%` prompt tokens), isolated Docker/browser/desktop execution, `33` model providers, `44` TypeScript packages (`33` workspace packages) + Python SDK, auto-updating TUI (`omega chat`), and visual Studio.
+- **Complete, unified stack** — native **Omega Memory** (`30` pluggable stores, [`10M+`-token horizon](docs/public-docs/memory/retrieval.md#long-horizon-reconstructive-recall-bar-mem) with opt-in BAR-Mem `reconstructive: true`, zero vector DB), [`400` OSS connectors (`2,235` typed tools) + virtual MCP router (`-82.04%` prompt tokens)](docs/public-docs/reference/connector-catalog.md#oss-connector-catalog-and-virtual-mcp-tool-router), isolated Docker/browser/desktop execution, `33` model providers, `44` TypeScript packages (`33` workspace packages) + Python client (`omega-client`), auto-updating TUI (`omega chat`), and visual Studio.
 
 <div align="center">
 
@@ -61,12 +63,13 @@ npm i -g @future-agi/omega
 npx @future-agi/omega --version
 
 # Or via Homebrew (macOS / Linux)
+# Linux: run `sudo apt-get install build-essential` first (until the tap ships a bottle)
 brew install future-agi/tap/omega
 
 # TypeScript runtime, SDK, and Memory libraries (npm)
 npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
 
-# Python client (PyPI; on PEP 668 externally-managed Linux/macOS Python, run inside a venv: python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx)
+# Python client (PyPI; on Debian/Ubuntu install `python3-venv` first if needed, then run inside a venv: python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx)
 pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
@@ -131,8 +134,7 @@ Requires Node.js release 22.18 or later (CI tests Node <!-- n: node-tested -->22
 ```bash
 git clone https://github.com/future-agi/omega.git
 cd omega
-pnpm install && pnpm build
-./install.sh   # links standalone omega into ~/.local/bin/omega (ensure ~/.local/bin is on PATH)
+./install.sh   # installs dependencies, builds once, and links standalone omega into ~/.local/bin/omega (reuses an up-to-date build if already built)
 ```
 
 Run the incident-team outage proof below with no API key:
@@ -156,7 +158,7 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 
 ## Build in TypeScript: Multi-Agent Teams & Ever-Running Agents
 
-> **Published npm packages vs. in-repo workspace examples:** In standalone projects, install and import from the published `@future-agi` packages (`npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory`, e.g. `import { agent, createOmega, defineCrew } from "@future-agi/omega-core"`). The verbatim snippets below are included from `examples/docs/` using local workspace names (`@omega/*`); inside a built checkout, `./examples/docs/_shared/preload.ts` resolves both `@future-agi/omega*` and `@omega/*`. Never install `@omega/*` from npm (that scope belongs to third parties).
+> **Published npm packages vs. in-repo workspace examples:** In standalone projects, install and import from the published `@future-agi` packages (`npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory`, e.g. `import { agent, createOmega, defineCrew } from "@future-agi/omega-core"`). Inside a built checkout, `./examples/docs/_shared/preload.ts` is **keyless and offline only** — it installs the docs network guard and model test stand-in, blocking all real provider calls. For **live** runs inside a checkout, run `@omega/*` examples directly with `node --import tsx <file>`, or pass `./examples/docs/_shared/resolve-workspace.ts` (`node --import tsx --import ./examples/docs/_shared/resolve-workspace.ts <file>`) to resolve `@future-agi/omega*` imports without blocking network calls. Never install `@omega/*` from npm (that scope belongs to third parties).
 >
 > **Model API key:** Running these live TypeScript examples directly defaults to `openai:gpt-4o-mini` and requires `OPENAI_API_KEY`. Set `OMEGA_MODEL=<vendor>:<model>` (for example `OMEGA_MODEL=openrouter:qwen/qwen3-coder` with `OPENROUTER_API_KEY`) to run against any of the <!-- n: connect-vendors -->33<!-- /n --> supported providers.
 
@@ -248,6 +250,51 @@ export async function main(storePath = ".omega/runs.json") {
 1. `controller.submit(...)` persists the goal and state immediately without blocking the caller.
 2. `FileDurableRunStore` checkpoints every step to disk (swap in Postgres/SQLite + multi-node tenant leases for clustered fleets).
 3. `DurableRunWorker` drains queued goals continuously and recovers automatically if a worker restarts mid-run.
+
+### 3. Persist and recall memory without an API key (`FileMemoryStore`)
+
+Store and recall durable, policy-screened memory records locally with zero API keys ([full file](examples/docs/readme/memory-quickstart.ts)):
+
+<!-- include: examples/docs/readme/memory-quickstart.ts#L2-L17 -->
+```ts
+import { FileMemoryStore } from "@omega/core";
+
+export async function main(storePath = ".omega/memory-quickstart.json") {
+  const store = new FileMemoryStore(storePath, { writeGate: { redactPii: true } }); // (1)
+  await store.put({
+    scope: "user",
+    ownerId: "ada",
+    kind: "semantic",
+    content: "Prefers concise bullet summaries and UTC timestamps.",
+    importance: 0.8,
+    tags: ["preferences"]
+  });
+  const hits = await store.search({ text: "timestamps", scopes: ["user"], ownerId: "ada" }); // (2)
+  console.log(`recalled (${hits.length}): ${hits[0]?.record.content}`);
+  return hits;
+}
+```
+
+1. `FileMemoryStore` encrypts at rest and applies the `writeGate` memory policy on every write.
+2. `store.search(...)` retrieves matching memories scoped to `"user"` / `"ada"` with zero external vector DB.
+
+### 4. Call a local Omega server from Python (`omega-client`)
+
+Start the local server (`docker compose up -d --wait`), read the generated bearer token (`export OMEGA_SERVE_TOKEN=$(docker compose exec -T omega-studio cat /data/serve-token)`), install `pip install omega-client`, and run ([full file](examples/docs/readme/python-client-quickstart.py)):
+
+<!-- verified-by: examples/docs/readme/python-client-quickstart.test.ts -->
+<!-- include: examples/docs/readme/python-client-quickstart.py#L2-L10 -->
+```python
+import os
+from omega_client import connect
+
+url = os.environ.get("OMEGA_SERVER_URL", "http://127.0.0.1:4100")
+token = os.environ["OMEGA_SERVE_TOKEN"]  # from: docker compose exec omega-studio cat /data/serve-token
+client = connect(url, token, timeout=45)
+thread = client.threads.create({"entryId": "support"})
+run = client.runs.wait({"input": {"message": "Where is my order A-1001?"}}, thread_id=thread["id"])
+print(f"status={run['status']} output={run['output']}")
+```
 
 Explore more runnable examples: [multi-agent handoffs](examples/docs/concepts/b/multi-agent-patterns.ts) · [self-improving agents](examples/docs/concepts/b/self-improvement.ts) · [hierarchical incident team](examples/docs/readme/incident-team.ts) · [durable crash recovery](docs/public-docs/concepts/durability.md).
 
@@ -441,7 +488,7 @@ Stop stitching together an orchestration wrapper, a separate memory SaaS, a work
 | **Deterministic workflows, graphs & pipelines** | Stateful branching workflows, retries, wait deadlines, structured output contracts, and pause/resume HITL approvals — without boxing you into rigid static-only graphs. |
 | **Long-horizon 10M-token memory & trajectory DB** | **Omega Memory** (opt-in BAR-Mem `reconstructive: true`, default `false`: sealed internal `97.00%` LongMemEval-S, `71.50%` BEAM 10M, `0` ingest LLM calls, zero vector DB), <!-- n: memory-backends -->30<!-- /n --> pluggable memory stores, and native Rust **TrajectDB `v1.12.0`** (`138.6×` needle cold P95 vs ClickHouse). |
 | **Interactive TUI & autonomous coding agents** | Auto-updating `omega` CLI & TrueColor TUI (`33.2 ms` startup, `34.9 ms` TUI first-frame), `33` model providers, and sealed internal pure single-model `claude-opus-5-5` evaluations (`72.73%` `48/66` Terminal-Bench 4.1, `95.43%` `167/175` LiveCodeBench v6, `92.00%` `92/100` Codeforces GM-100, `0.9619` Design2Code-HARD, `94.44%` `34/36` SWE-bench Pro V2, `0.7699` MCP-Bench). |
-| **Enterprise MCP, browser & computer-use automation** | Native MCP client/server, `400` OSS connectors (`2,405` Cloud/EE catalogued connectors separately), virtual MCP router (`-82.04%` prompt tokens), OpenAPI tools, Tool Forge, and hardened Docker, browser, and desktop sandboxes. |
+| **Enterprise MCP, browser & computer-use automation** | Native MCP client/server, [`400` OSS connectors](docs/public-docs/reference/connector-catalog.md#oss-connector-catalog-and-virtual-mcp-tool-router) (`2,405` Cloud/EE catalogued connectors separately), [virtual MCP router (`-82.04%` prompt tokens)](docs/public-docs/reference/connector-catalog.md#virtual-mcp-router-and--8204-prompt-token-reduction), OpenAPI tools, Tool Forge, and hardened Docker, browser, and desktop sandboxes. |
 | **TypeScript, Python & visual Studio** | Zero-lock-in Apache-2.0 monorepo (`44` TypeScript packages — `33` workspace packages under `packages/*` — plus zero-dependency Python client `sdks/python/omega_client`), authenticated `omega serve` HTTP server, `6` Docker images, and local `omega dev` Studio. |
 
 <details>
@@ -463,7 +510,7 @@ This repository is the complete Apache-2.0 framework with zero dependency on pri
 | Layer | Omega Open Source (`future-agi/omega`) | Future AGI Platform ([details](docs/public-docs/deploy/managed-offering.md)) |
 | --- | --- | --- |
 | **Runtime & Orchestration** | `44` TypeScript packages (`33` workspace packages under `packages/*`) + Python SDK (`omega-client`), `@future-agi/omega-core`, societies, adaptive goal trees, durable workflows, Omega Memory, <!-- n: memory-backends -->30<!-- /n --> memory stores | Same open-source core, consumed downstream |
-| **Connectors & MCP** | `400` OSS connectors (`171` native REST + `227` remote MCP + `2` local/curated; `2,235` typed tools) + virtual MCP router | `2,405` Cloud/EE catalogued connectors (`1,533` spec-generated REST + `872` official MCP servers; `27,058` native typed tools) |
+| **Connectors & MCP** | [`400` OSS connectors (`171` native REST + `227` remote MCP + `2` local/curated; `2,235` typed tools) + virtual MCP router](docs/public-docs/reference/connector-catalog.md#oss-connector-catalog-and-virtual-mcp-tool-router) | `2,405` Cloud/EE catalogued connectors (`1,533` spec-generated REST + `872` official MCP servers; `27,058` native typed tools) |
 | **Developer Surfaces** | `omega` CLI & TUI, local `omega dev` Studio UI, `omega serve` HTTP server, Python SDK, 6 Docker images | Hosted multi-tenant Omega Console, team RBAC, billing, and organization ops |
 | **Execution & Sandboxes** | Self-hosted Docker stack, local container sandboxes, computer-use containers, tenant leases | Managed control plane, warm-pool sandboxes, fleet deployments |
 | **Observability** | Local traces + standard OpenTelemetry (`OTEL_EXPORTER_OTLP_ENDPOINT`) | Optional Observe trace export (off unless `FI_API_KEY` and `FI_SECRET_KEY` are both set) |

@@ -3,7 +3,7 @@
   "version": "1.0.1",
   "private": true,
   "type": "module",
-  "description": "Core SDK and runtime for Omega agents.",
+  "description": "Open-source TypeScript agent framework and runtime for durable workflows, multi-agent teams, tools, MCP, and memory.",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -362,6 +362,17 @@
     "url": "git+https://github.com/future-agi/omega.git",
     "directory": "packages/core"
   },
-  "homepage": "https://github.com/future-agi/omega/tree/main/packages/core",
-  "bugs": "https://github.com/future-agi/omega/issues"
+  "homepage": "https://docs.futureagi.com/docs/omega/overview",
+  "bugs": "https://github.com/future-agi/omega/issues",
+  "keywords": [
+    "omega",
+    "ai-agents",
+    "agent-framework",
+    "multi-agent",
+    "durable-workflows",
+    "mcp",
+    "memory",
+    "typescript",
+    "future-agi"
+  ]
 }

@@ -568,10 +568,11 @@ describe("omega setup (frictionless detection)", () => {
     expect((await new OmegaConnectStore({ dir: home }).load()).credentials.anthropic?.secret.reveal()).toBe(
       ANTHRO_KEY
     );
-    expect(out.text()).toContain("chat setup contract:");
-    expect(out.text()).toContain("project setup not-complete");
-    expect(out.text()).toContain("guided path   omega chat --backend anthropic -> /setup wizard -> /setup verify --json -> /setup smoke --json");
-    expect(out.text()).toContain("/setup next --json");
+    expect(out.text()).toContain("✓ Stored anthropic API key.");
+    expect(out.text()).toContain("Ready. Model:");
+    expect(out.text()).toContain("(change with /model). Next: omega chat");
+    expect(out.text()).not.toContain("still needs onboarding");
+    expect(out.text()).not.toContain("chat setup contract:");
   });
 
   it("with no backend + a shared-catalog alias, stores that vendor key", async () => {
@@ -593,8 +594,50 @@ describe("omega setup (frictionless detection)", () => {
     expect((await new OmegaConnectStore({ dir: home }).load()).credentials.google?.secret.reveal()).toBe(
       geminiKey
     );
-    expect(out.text()).toContain("Stored google API key. Default model: gemini-2.5-flash");
-    expect(out.text()).toContain("omega chat --backend google");
+    expect(out.text()).toContain("✓ Stored google API key.");
+    expect(out.text()).toContain("Ready. Model: gemini-2.5-flash (change with /model). Next: omega chat");
+    expect(out.text()).not.toContain("still needs onboarding");
+    expect(out.text()).not.toContain("chat setup contract:");
+  });
+
+  it("prompts for a model choice and hides the setup contract unless --verbose is passed", async () => {
+    const customAnswers = ["openrouter", "or-pasted-key", "anthropic/claude-3.7-sonnet"];
+    let idx = 0;
+    const out = capture();
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      env: {} as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: workspace,
+      isTty: true,
+      prompt: async () => customAnswers[idx++] ?? ""
+    });
+    expect(code).toBe(0);
+    expect(out.text()).toContain("✓ Stored openrouter API key.");
+    expect(out.text()).toContain("Ready. Model: anthropic/claude-3.7-sonnet (change with /model). Next: omega chat");
+    expect(out.text()).not.toContain("still needs onboarding");
+    expect(out.text()).not.toContain("chat setup contract:");
+    expect(out.text().split("API-key vendors:").length - 1).toBe(1);
+
+    const verboseHome = mkdtempSync(path.join(tmpdir(), "omega-setup-verbose-"));
+    try {
+      const vAnswers = ["openrouter", "or-pasted-key", ""];
+      let vi = 0;
+      const vOut = capture();
+      const vCode = await setupCommand(["--verbose"], {
+        stdout: vOut.stdout,
+        env: {} as NodeJS.ProcessEnv,
+        store: new OmegaConnectStore({ dir: verboseHome }),
+        workspaceRoot: workspace,
+        isTty: true,
+        prompt: async () => vAnswers[vi++] ?? ""
+      });
+      expect(vCode).toBe(0);
+      expect(vOut.text()).toContain("Ready. Model:");
+      expect(vOut.text()).toContain("chat setup contract:");
+    } finally {
+      rmSync(verboseHome, { recursive: true, force: true });
+    }
   });
 
   it("headless --answers --dry-run --check emits setup parity receipts without writing or leaking secrets", async () => {

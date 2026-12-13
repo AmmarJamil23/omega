@@ -244,3 +244,37 @@ test("step 4: reviewClaims makes one model call per member with maxPeerRounds: 0
   assert.equal(replyOf(result, "review"), REVIEW);
   assert.equal(replyOf(result, "brief"), BRIEF);
 });
+
+test("step 4 reports search failure and sets non-zero exit when DuckDuckGo returns HTTP 202", async (t) => {
+  const { withReplay } = await import("@omega/core/testing");
+  const { replyExchange } = await import("../../_shared/wire-builders.ts");
+  const { MODELS } = await import("../../_shared/models.ts");
+  const logs: string[] = [];
+  const errs: string[] = [];
+  t.mock.method(console, "log", (...args: unknown[]) => logs.push(args.map(String).join(" ")));
+  t.mock.method(console, "error", (...args: unknown[]) => errs.push(args.map(String).join(" ")));
+  const prevExit = process.exitCode;
+  process.exitCode = undefined;
+  try {
+    const exchanges = [
+      replyExchange(MODELS.openai, { toolCalls: [{ id: "c1", name: "web_search", arguments: { query: "sqlite wal writers" } }] }),
+      replyExchange(MODELS.openai, { toolCalls: [{ id: "c2", name: "web_search", arguments: { query: "sqlite busy timeout" } }] }),
+      replyExchange(MODELS.openai, { text: "Search failed; no claims recorded." }),
+      replyExchange(MODELS.openai, { text: "Search failed; no claims recorded." })
+    ];
+    const ddg202 = async () => new Response("", { status: 202 });
+    const web = {
+      env: {},
+      pages: { async fetchPage() { throw new Error("unexpected fetch"); } },
+      searchFetch: ddg202
+    };
+    const { result } = await withReplay({ exchanges }, () => step4(MODELS.openai, web));
+    assert.equal(result.verified.length, 0);
+    assert.equal(result.searchFailed, true);
+    assert.equal(process.exitCode, 1);
+    assert.ok(errs.some((line) => /202/.test(line) && /BRAVE_API_KEY/.test(line)), `expected 202 + BRAVE_API_KEY error, got: ${errs.join(" | ")}`);
+    assert.ok(logs.some((line) => /brief: none, because web search returned no results/.test(line)), logs.join(" | "));
+  } finally {
+    process.exitCode = prevExit;
+  }
+});

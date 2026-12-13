@@ -262,8 +262,11 @@ if (isMain(import.meta.url)) {
   console.log(`GET /: ${r.page.status} ${r.page.contentType}`);
   console.log(`turn 1, POST /api/chat: "${r.turn1.reply ?? r.turn1.error}" (${r.turn1.usage?.totalTokens ?? "no"} tokens)`);
   console.log(`turn 2, POST /api/chat/stream: ${streamed} delta frame(s), then ${done ? `done: "${done.reply}"` : "no done frame"}`);
-  console.log(`model calls: ${r.modelRequests.length}, stream=${r.modelRequests.map((body) => body.stream).join(",")}; tools offered: ${r.modelRequests[0].tools.length}`);
-  console.log(`/api/tools: ${r.tools.length} tools; /api/posture: sandbox denies ${r.posture.sandbox.deniedCommands.join(",")}; approvals: ${r.posture.approval.policy}`);
+  const browserTools = r.tools.filter((tool) => tool.name.startsWith("browser_")).length;
+  const coreTools = r.tools.length - browserTools;
+  console.log(`model calls: ${r.modelRequests.length}, stream=${r.modelRequests.map((body) => body.stream).join(",")}; tools offered: ${coreTools} core + ${browserTools} browser (${r.modelRequests[0].tools.length} total)`);
+  console.log(`/api/tools: ${r.tools.length} tools (${coreTools} core + ${browserTools} browser); /api/posture: sandbox denies ${r.posture.sandbox.deniedCommands.join(",")}; approvals: ${r.posture.approval.policy}`);
+  console.log(`tool notes: ${r.toolNotes.length > 0 ? r.toolNotes.join("; ") : "none (browser tools available)"}`);
   console.log(`/api/traces: ${r.traces.length} runs, newest first: ${r.traces.map((trace) => JSON.stringify(trace.input)).join(", ")}`);
   console.log(`cross-site POST: ${r.crossSite.status} ${r.crossSite.json.error}; DNS-rebinding GET /api/traces: ${r.rebindTraces.status}, GET /: ${r.rebindPage.status}; Host localhost: ${r.localhostHost.status}`);
   console.log(`model calls during the refused requests: ${r.modelCallsDuringRefusals}; runs recorded: ${r.tracesAfterRefusals}`);

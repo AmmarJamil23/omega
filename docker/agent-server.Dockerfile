@@ -40,7 +40,9 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
  && test -f /runtime/packages/cli/dist/index.js \
  && test -f /runtime/packages/agent-server/dist/index.js \
  && mkdir -p /runtime/project \
- && cp -a packages/studio/samples/support-desk/. /runtime/project/
+ && cp -a packages/studio/samples/support-desk/. /runtime/project/ \
+ && find /runtime/packages -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.test.*" -o -name "*.spec.*" -o -name "*.tsbuildinfo" \) -delete \
+ && chmod -R a+rX,go-w /runtime
 
 FROM node:22-bookworm-slim AS runtime
 ARG OMEGA_VERSION=1.0.1
@@ -58,7 +60,6 @@ ENV NODE_ENV=production \
     OMEGA_SERVE_NO_STUDIO=1 \
     SUPPORT_DESK_OUTBOX=/data/outbox
 COPY --from=build /runtime ./
-RUN chmod -R a+rX,go-w /app
 USER node
 VOLUME ["/data"]
 EXPOSE 4100

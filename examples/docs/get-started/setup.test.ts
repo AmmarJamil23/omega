@@ -52,7 +52,11 @@ test("a script cannot see the omega shell function: bash script.sh fails with co
     'omega() { node "$omega_checkout/packages/cli/dist/index.js" "$@"; }',
     `bash ${JSON.stringify(join(elsewhere, "script.sh"))}`
   ].join("\n");
-  const path = `${dirname(process.execPath)}:/usr/bin:/bin`;
+  // Isolate node in a temp bin dir so a global `omega` installed next to `node` cannot leak onto PATH.
+  const isolatedBin = join(elsewhere, "isolated-bin");
+  mkdirSync(isolatedBin, { recursive: true });
+  symlinkSync(process.execPath, join(isolatedBin, "node"));
+  const path = `${isolatedBin}:/usr/bin:/bin`;
   const run = spawnSync("bash", ["-c", script], { cwd: repo, encoding: "utf8", env: { PATH: path, HOME: elsewhere, NODE_NO_WARNINGS: "1" } });
   assert.equal(run.status, 127, run.stdout + run.stderr);
   assert.match(run.stderr, /omega: command not found/);
@@ -99,7 +103,10 @@ test("omega doctor exits 0 in an empty home, warns only that no model is connect
   const json = omega(["doctor", "--json"], { cwd: home });
   const report = JSON.parse(json.stdout) as { ok: boolean; checks: { id: string; status: string }[] };
   assert.equal(report.ok, true);
-  assert.deepEqual(report.checks.filter((check) => check.status !== "ok").map((check) => check.id), ["credentials"]);
+  assert.ok(report.checks.some((check) => check.id === "sandbox"), "omega doctor includes sandbox check");
+  const warnedIds = report.checks.filter((check) => check.status !== "ok").map((check) => check.id);
+  assert.ok(warnedIds.includes("credentials"), `expected credentials warning, got: ${warnedIds.join(", ")}`);
+  assert.ok(warnedIds.every((id) => id === "credentials" || id === "sandbox"), `unexpected warnings: ${warnedIds.join(", ")}`);
   assert.deepEqual(readdirSync(home), [], "omega doctor only reads");
 });
 
@@ -170,7 +177,7 @@ test("a file of your own imports @omega/core by name inside the checkout, and by
 test("Installation's Node-in-your-home-folder steps put the unpacked node first on PATH, with no root", (t) => {
   const home = freshDir();
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const block = pageBlock("installation.md", "### If Node is older than 22.18");
+  const block = pageBlock("installation.md", "### If Node is missing or older than 22.18");
   const file = /node-v[\d.]+-linux-x64\.tar\.xz/.exec(block)?.[0];
   assert.ok(file, "the block names the tarball");
   // A stand-in tarball with the layout nodejs.org ships (bin/node), so the steps run offline.

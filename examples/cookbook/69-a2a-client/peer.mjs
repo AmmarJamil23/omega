@@ -10,6 +10,9 @@
  *     const peer = await startFxPeer({ token: "..." });   // peer.cardUrl, peer.requests, peer.close()
  */
 import { createServer } from "node:http";
+import { isMain } from "../_shared/fixtures.mjs";
+
+export const DEFAULT_PEER_TOKEN = "fx-desk-token-for-this-demo";
 
 const RATES = { USD: { EUR: 0.92, GBP: 0.79, JPY: 147.5 }, EUR: { USD: 1.09, GBP: 0.86 } };
 
@@ -109,4 +112,18 @@ function safeJson(text) {
   } catch {
     return undefined;
   }
+}
+
+if (isMain(import.meta.url)) {
+  const token = process.env.TOKEN || DEFAULT_PEER_TOKEN;
+  const peer = await startFxPeer({ token });
+  console.log(`export BASE=${peer.base}`);
+  console.log(`export CARD=${peer.cardUrl}`);
+  console.log(`export TOKEN=${token}`);
+  const shutdown = async () => {
+    await peer.close();
+    process.exit(0);
+  };
+  process.once("SIGINT", shutdown);
+  process.once("SIGTERM", shutdown);
 }

@@ -27,11 +27,12 @@ import { lastToolOutputs, liveOrScripted } from "@omega/core/testing";
 const REPO = fileURLToPath(new URL("../../..", import.meta.url));
 const SERVER_URL = new URL("../../../scripts/docs/mcp/server.mjs", import.meta.url);
 export const DOCS_SERVER = fileURLToPath(SERVER_URL);
+export const PUBLISHED_DOCS_BASE_URL = "https://docs.futureagi.com/docs/omega";
 
-// 1. Build the docs site the server reads, stamped with the commit it was built from.
-//    Readers run `node scripts/docs/mcp/server.mjs build` once; it writes .omega/docs-site.
-export function buildDocs(site = join(tempDir("omega-cookbook-75-"), "docs-site")) {
-  const args = [DOCS_SERVER, "--site", site, "build"];
+// 1. Build the docs site the server reads, stamped with the commit it was built from and using the
+//    published docs routes (`--base-url` + `--clean-urls`) so every cited canonical URL opens live.
+export function buildDocs(site = join(tempDir("omega-cookbook-75-"), "docs-site"), { baseUrl = PUBLISHED_DOCS_BASE_URL, cleanUrls = true } = {}) {
+  const args = [DOCS_SERVER, "--site", site, "build", ...(baseUrl ? ["--base-url", baseUrl] : []), ...(cleanUrls ? ["--clean-urls"] : [])];
   const run = spawnSync(process.execPath, args, { encoding: "utf8", timeout: 180_000 });
   if (run.status !== 0) throw new Error(`the docs build failed:\n${run.stderr}`);
   return site;
@@ -117,7 +118,8 @@ export async function askTheDocs({ site, feedbackFile, model = createModel(), ap
           name: "Docs reader",
           instructions:
             "Answer from the docs_* tools only: call docs_search_docs once with just a short query (no filters), " +
-            "then docs_get_page once for the top hit, then stop calling tools and answer in one sentence citing its canonical URL.",
+            "then docs_get_page once for the top hit, then stop calling tools and answer in one sentence. " +
+            "Copy the exact canonical URL returned by docs_get_page verbatim — never invent a host or alter the URL.",
           model: model.id,
           tools: [...mounted.toolNames]
         }
@@ -129,6 +131,21 @@ export async function askTheDocs({ site, feedbackFile, model = createModel(), ap
   } finally {
     await mounted.client.close();
   }
+}
+
+/** Verify that the model answer cites verbatim at least one canonical URL returned by docs_* tools. */
+export function verifyCitedCanonical(output) {
+  const allowed = new Set();
+  for (const result of output?.toolResults ?? []) {
+    const sc = result?.content?.structuredContent;
+    if (typeof sc?.canonical === "string" && sc.canonical) allowed.add(sc.canonical);
+    for (const hit of sc?.hits ?? []) {
+      if (typeof hit?.canonical === "string" && hit.canonical) allowed.add(hit.canonical);
+    }
+  }
+  const text = typeof output?.content === "string" ? output.content : "";
+  const cited = [...allowed].find((url) => text.includes(url)) ?? null;
+  return { ok: cited !== null, cited, allowed: [...allowed] };
 }
 
 /** The commit this checkout is at: every docs tool result carries it as its doc-version. */
@@ -147,4 +164,9 @@ if (isMain(import.meta.url)) {
   console.log("top hit:", `${top.breadcrumb} › ${top.title}`);
   console.log("doc-version matches HEAD:", search.structuredContent["doc-version"] === checkoutCommit());
   console.log("answer:", output.content);
+  const citation = verifyCitedCanonical(output);
+  if (!citation.ok) {
+    console.error(`citation check failed: answer did not cite any canonical URL from the docs tools (expected one of: ${citation.allowed.join(", ")})`);
+    process.exitCode = 1;
+  }
 }
