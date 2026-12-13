@@ -1,7 +1,9 @@
 """Synchronous, dependency-free client for the Omega deployment protocol."""
 from __future__ import annotations
 
+from importlib.metadata import PackageNotFoundError as _PackageNotFoundError, version as _package_version
 import inspect
+from pathlib import Path as _Path
 import io
 import json
 import threading
@@ -37,6 +39,22 @@ from .types import (Assistant, AssistantCatalog, AssistantDeleted, AssistantDiff
                     RunBreakpoints, RunDeleted, RunEvaluation, RunEvaluationList, RunEvaluationRequest, RunList, RunListItem, RunsCancelled, RunState, ServerInfo,
                     StoreDeleted, StoreItem, StoreSearchResult, Thread, ThreadChatView, ThreadDeleted, ThreadField, ThreadList, ThreadSelected, ThreadSelectedList,
                     ThreadState, RunDrift, RunMemory, RunMemoryCreate, RunMemoryCreated, RunMemoryDeleted, RunMemoryRecord, CheckpointDrift)
+
+def _resolve_version() -> str:
+    try:
+        return _package_version("omega-client")
+    except _PackageNotFoundError:
+        try:
+            pyproject = _Path(__file__).resolve().parents[2] / "pyproject.toml"
+            match = re.search(r'^version\s*=\s*"([^"]+)"', pyproject.read_text(encoding="utf-8"), re.MULTILINE)
+            if match:
+                return match.group(1)
+        except OSError:
+            pass
+        return "0.0.0"
+
+
+__version__: str = _resolve_version()
 
 _MISSING = object()
 _STRATEGIES = get_args(MultitaskStrategy)
