@@ -1236,12 +1236,6 @@
         "meta-missing": 1
       }
     },
-    "docs/public-docs/reference/cli/speech-provider.md": {
-      "untested-code/untested-command": {
-        "sh: omega speech-provider check --speech-provider audio-compatible --speech-base-url http://127.0.0.1:8000/v1 --json": 1,
-        "text: omega speech-provider check --speech-provider audio-compatible --speech-base-url <url> [--live-smoke] [--sample-audio audio.wav] [--out .omega/speech-provider-conformance.json] [--check] [--json]": 1
-      }
-    },
     "docs/public-docs/reference/env.md": {
       "page-meta/meta-missing": {
         "meta-missing": 1

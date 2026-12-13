@@ -1141,7 +1141,17 @@ async function runChatCommand(
   // that index to construct a per-turn view for /why attribution. Additive: no behavior change, no extra
   // output. The sink is passed into createOmega so the runtime writes into it automatically.
   const sharedTraceSink = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
-  const turnActivityTrace = createChatCommandTurnTrace(sharedTraceSink, eventsOutput !== undefined);
+  let activeTurnTraceBuffer: TraceEvent[] | undefined;
+  const capturingTraceSink = {
+    list: () => sharedTraceSink.list(),
+    record(event: TraceEvent): void {
+      sharedTraceSink.record(event);
+      if (activeTurnTraceBuffer !== undefined) {
+        activeTurnTraceBuffer.push(event);
+      }
+    }
+  };
+  const turnActivityTrace = createChatCommandTurnTrace(capturingTraceSink, eventsOutput !== undefined);
   const rsiEnabled = hasFlag(args, "--rsi");
 
   // GATE-CMP-019 (twin) — the directory-trust CORE/SEAM DELTA names TWO relaxations "reduced" is
@@ -2142,7 +2152,8 @@ async function runChatCommand(
     // run. After the run completes, we slice from this index to produce a per-turn InMemoryTraceSink
     // holding only THAT TURN'S events. This lets /why attribute the correct turn, not the session.
     // Additive: no behavior change to the turn itself (the sharedTraceSink just accumulates).
-    const preTurnTraceLen = sharedTraceSink.events.length;
+    const preTurnTraceBuffer: TraceEvent[] = [];
+    activeTurnTraceBuffer = preTurnTraceBuffer;
     let turnTraceEvents: TraceEvent[] = [];
     // DEFECT 2 — receipts are now captured at the tool boundary (below), so settlement-time persistence
     // keys on the registry having GROWN this turn, not on the settle-time append finding anything new.
@@ -2285,7 +2296,7 @@ async function runChatCommand(
           tools,
           sandboxFactory,
           approveTool: approveToolGoverned,
-          trace: teeWithDefaultTraceEgress(sharedTraceSink),
+          trace: teeWithDefaultTraceEgress(capturingTraceSink),
           fullAccess: operatorState.permissionMode === "full-access",
           ...(output !== undefined ? { phase1Output: output } : {}),
           phase1Content: phase1SummaryText,
@@ -2327,7 +2338,8 @@ async function runChatCommand(
     // not the session's full history. The slice always runs (even on interrupt/error) so /why on the
     // NEXT turn can at least see the previous good turn's events. Additive: no output change.
     {
-      const turnEvents = sharedTraceSink.events.slice(preTurnTraceLen);
+      activeTurnTraceBuffer = undefined;
+      const turnEvents = preTurnTraceBuffer;
       turnTraceEvents = turnEvents;
       const perTurnSink = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
       for (const ev of turnEvents) {

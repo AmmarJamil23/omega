@@ -153,6 +153,7 @@ export interface SocietyRunMember {
   readonly role: string;
   readonly nodeId: string;
   readonly status: string;
+  readonly reason?: string;
 }
 
 /** Execution-verification summary for `--route tree` when a runnable code block is present. */
@@ -216,7 +217,7 @@ function reasonInText(text: string): string | undefined {
 function membersOf(tree: SocietyTree): SocietyRunMember[] {
   const members: SocietyRunMember[] = [];
   for (const node of tree.nodes.values()) {
-    for (const agent of node.agents) members.push({ id: agent.id, role: agent.label, nodeId: node.id, status: agent.status });
+    for (const agent of node.agents) members.push({ id: agent.id, role: agent.label, nodeId: node.id, status: agent.status, ...(agent.status === "failed" && typeof agent.activity === "string" && agent.activity.trim().length > 0 ? { reason: agent.activity.trim() } : {}) });
   }
   return members;
 }
@@ -286,7 +287,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     if (event.kind === "rollup") rootRollup = event.summary; // the root's rollup is the last one
     if (json) return;
     if (event.kind === "agent.start") err.write(`  [society] ${event.label} started${event.task !== undefined ? `: ${cutForDisplay(maskForDisplay(event.task).replace(/\s+/gu, " "), 100)}` : ""}\n`);
-    if (event.kind === "agent.end") err.write(`  [society] ${event.agentId} ${event.ok ? "finished" : "failed"}\n`);
+    if (event.kind === "agent.end") err.write(`  [society] ${event.agentId} ${event.ok ? "finished" : `failed${typeof event.summary === "string" && event.summary.trim().length > 0 ? ` (${cutForDisplay(maskForDisplay(event.summary).replace(/\s+/gu, " "), 120)})` : ""}`}\n`);
   };
 
   const startedAt = Date.now();
@@ -360,21 +361,26 @@ function isDockerDaemonReachable(): boolean {
   }
 }
 
-function createDockerVerifierSandbox(scratch: string, defaultImage: string, explicitImage?: string): Sandbox {
+export function createDockerVerifierSandbox(scratch: string, defaultImage: string, explicitImage?: string): Sandbox {
   const pythonSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: explicitImage ?? defaultImage, network: "none", timeoutMs: 30_000 });
   if (explicitImage !== undefined) {
     return pythonSandbox;
   }
   const nodeSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: "node:22-slim", network: "none", timeoutMs: 30_000 });
+  const targetFor = (command: { readonly command: string }): DockerSandbox => {
+    const cmd = command.command.trim();
+    return cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox;
+  };
   return {
     mode: "docker",
     readFile: (target) => pythonSandbox.readFile(target),
     writeFile: (target, content) => pythonSandbox.writeFile(target, content),
     listFiles: (dir) => pythonSandbox.listFiles(dir),
+    inspectCommand(command) {
+      return targetFor(command).inspectCommand(command);
+    },
     run(command) {
-      const cmd = command.command.trim();
-      const target = cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox;
-      return target.run(command);
+      return targetFor(command).run(command);
     }
   };
 }
@@ -531,7 +537,7 @@ export function formatSocietyRun(report: SocietyRunReport): string {
     `  Members (${report.members.length})${report.members.length === 0 ? "  : none ran" : ":"}`
   ];
   const width = Math.max(0, ...report.members.map((member) => member.role.length));
-  for (const member of report.members) lines.push(`    ${member.role.padEnd(width)}  ${member.id}  ${member.status}`);
+  for (const member of report.members) lines.push(`    ${member.role.padEnd(width)}  ${member.id}  ${member.status}${member.status === "failed" && member.reason !== undefined ? ` (${member.reason})` : ""}`);
   const verificationLines: string[] = [];
   if (report.verification !== undefined) {
     if (report.verification.status === "unverified") {

@@ -1,6 +1,7 @@
 import { Box, Text, useInput } from "ink";
 import { useRef } from "react";
 import type { WithTheme } from "../types.js";
+import { formatBinding, type TuiKeymap } from "../keymap.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
 
 /**
@@ -152,19 +153,37 @@ export function pickUnderusedCommands(
 }
 
 /** Fold state + history + the live command registry into the renderable sheet (pure). */
+function resolveIdleQuickHelpKeys(keymap?: TuiKeymap): readonly QuickHelpKeyRow[] {
+  if (keymap === undefined) return QUICK_HELP_IDLE_KEYS;
+  const paletteKey = keymap.get("palette");
+  const historyKey = keymap.get("history-search");
+  const paletteChord = paletteKey !== undefined ? formatBinding(paletteKey) : "⌃P";
+  const historyChord = historyKey !== undefined ? formatBinding(historyKey) : "⌃R";
+  return [
+    { keys: "⏎", label: "send  ·  ⌥⏎ · ⇧⏎ for a newline" },
+    { keys: "/", label: "commands  ·  @ to attach a file" },
+    { keys: `↑ · ${historyChord}`, label: "recall or search your earlier messages" },
+    { keys: paletteChord, label: "command palette — fuzzy-search every command" },
+    { keys: "⌃T", label: "transcript pager — full tool output · /copy · /raw" },
+    { keys: "Esc Esc", label: "bring your last message back to edit" },
+    { keys: "⌃C", label: "quit" },
+  ];
+}
+
 export function buildQuickHelp(input: {
   readonly mode: QuickHelpMode;
   readonly history: readonly string[];
   readonly commands: readonly QuickHelpCommand[];
   readonly highValueNames?: readonly string[];
   readonly commandLimit?: number;
+  readonly keymap?: TuiKeymap;
 }): QuickHelpSheet {
-  const { mode, history, commands, highValueNames, commandLimit = 3 } = input;
+  const { mode, history, commands, highValueNames, commandLimit = 3, keymap } = input;
   const resolved = resolveQuickHelpCommands(commands, highValueNames ?? QUICK_HELP_HIGH_VALUE);
   const sheet: QuickHelpSheet = {
     mode,
     stateLabel: mode === "busy" ? "Omega is working" : "ready for your message",
-    keys: mode === "busy" ? QUICK_HELP_BUSY_KEYS : QUICK_HELP_IDLE_KEYS,
+    keys: mode === "busy" ? QUICK_HELP_BUSY_KEYS : resolveIdleQuickHelpKeys(keymap),
     commands: pickUnderusedCommands(history, resolved, commandLimit),
     ...(mode === "busy" ? { note: QUICK_HELP_BUSY_NOTE } : {}),
   };
@@ -173,6 +192,7 @@ export function buildQuickHelp(input: {
 
 export interface QuickHelpProps extends WithTheme {
   readonly mode: QuickHelpMode;
+  readonly keymap?: TuiKeymap;
   /** Submitted-input history — drives the "commands you haven't tried" ranking. */
   readonly history: readonly string[];
   /** The live command registry (name + summary) — the only source of the surfaced commands. */
@@ -235,7 +255,7 @@ export function quickHelpKeyAction(input: string, key: QuickHelpKey, openForMs: 
  * (Esc / `?` toggle / Enter) while mounted — App stands its global handler down for the duration,
  * exactly like every other overlay.
  */
-export function QuickHelp({ theme, mode, history, commands, columns, highValueNames, onClose, onType }: QuickHelpProps) {
+export function QuickHelp({ theme, mode, history, commands, columns, highValueNames, keymap, onClose, onType }: QuickHelpProps) {
   const sheet = buildQuickHelp({
     mode,
     history,

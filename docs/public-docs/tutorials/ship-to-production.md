@@ -324,7 +324,7 @@ The test also replays a change that skips the policy check. Its answers still re
 
 <details><summary>Source</summary>
 
-`parseEvalSuite` and what it checks: `packages/core/src/evals.ts:870-911`. `EvalRunner.runSuite` runs cases one after another by default: `packages/core/src/evals.ts:345-405`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`. The judges used here: `packages/core/src/evals.ts:1093-1190`.
+`parseEvalSuite` and what it checks: `packages/core/src/evals.ts:872-913`. `EvalRunner.runSuite` runs cases one after another by default: `packages/core/src/evals.ts:345-405`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`. The judges used here: `packages/core/src/evals.ts:1099-1196`.
 
 </details>
 
@@ -402,7 +402,7 @@ The cost is computed from the recorded replies' token counts at the placeholder 
 
 <details><summary>Source</summary>
 
-Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:429-436`, `packages/core/src/spend-budget.ts:825-857`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2341-2382`, `packages/core/src/spend-budget.ts:272-288`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1601-1619`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1017-1025`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:109-138`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:142-148`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1006-1008`.
+Each call is planned against the remaining budget, the output cap is the smallest affordable count, and a call with no affordable output token is refused before it is sent: `packages/core/src/spend-budget.ts:431-438`, `packages/core/src/spend-budget.ts:837-869`. The OpenAI provider's upper bound counts the bytes of the request body it will send: `packages/core/src/models.ts:2341-2382`, `packages/core/src/spend-budget.ts:274-290`. The error and its `dimension`: `packages/core/src/spend-budget.ts:1620-1638`. A model with no price is refused as `usd` when `maxRunUsd` is set: `packages/core/src/spend-budget.ts:1034-1042`. The built-in prices cover only Vertex AI's `gemini-3.5-flash` and GLM-5 on Vertex AI model-as-a-service, and `knownModelPrice` looks them up: `packages/core/src/spend-budget.ts:109-138`; a table you pass is authoritative, and a missing model fails closed: `packages/core/src/spend-budget.ts:142-148`. The budget prices each call by the provider's id: `packages/core/src/spend-budget.ts:1023-1025`.
 
 </details>
 
@@ -459,7 +459,7 @@ A root span for the run, one span per model call and per tool call, and point sp
 
 <details><summary>Source</summary>
 
-The variables the exporter reads, and `undefined` with no endpoint: `packages/core/src/otel-egress.ts:1029-1110`. The default service version, and the `beforeExit` flush: `packages/core/src/otel-egress.ts:498`, `packages/core/src/otel-egress.ts:507-516`. With no `trace` option, the runtime takes the default sink: `packages/core/src/runtime.ts:2373-2375`; with `OMEGA_TRACE_EXPORT_MODE` unset, an endpoint set and no `OMEGA_TRACE_FILE`, that is a cached exporter plus an in-memory copy: `packages/core/src/default-trace-sink.ts:229-267`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`, `packages/core/src/eval-judge-checks.ts:45-70`.
+The variables the exporter reads, and `undefined` with no endpoint: `packages/core/src/otel-egress.ts:1030-1111`. The default service version, and the `beforeExit` flush: `packages/core/src/otel-egress.ts:498`, `packages/core/src/otel-egress.ts:508-517`. With no `trace` option, the runtime takes the default sink: `packages/core/src/runtime.ts:2373-2375`; with `OMEGA_TRACE_EXPORT_MODE` unset, an endpoint set and no `OMEGA_TRACE_FILE`, that is a cached exporter plus an in-memory copy: `packages/core/src/default-trace-sink.ts:229-267`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`, `packages/core/src/eval-judge-checks.ts:45-70`.
 
 </details>
 
@@ -552,7 +552,7 @@ The test also checks that `stop()` delivers a trace the exporter was still holdi
 
 <details><summary>Source</summary>
 
-The exporter registers its flush on `beforeExit` only: `packages/core/src/otel-egress.ts:507-515`. A refused call throws `OmegaSpendBudgetExceededError` out of the run: `packages/core/src/spend-budget.ts:1027-1030`.
+The exporter registers its flush on `beforeExit` only: `packages/core/src/otel-egress.ts:508-516`. A refused call throws `OmegaSpendBudgetExceededError` out of the run: `packages/core/src/spend-budget.ts:1044-1047`.
 
 </details>
 

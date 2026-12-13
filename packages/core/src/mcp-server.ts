@@ -1,3 +1,4 @@
+import { corePackageVersion } from "./package-version-internal.js";
 /**
  * Serve Omega tools to other MCP clients (Claude Desktop, Cursor, another agent framework).
  * `createMcpToolServer` turns tool definitions into an MCP server that keeps Omega's governance: each
@@ -188,7 +189,7 @@ export function createMcpToolServer(options: McpToolServerOptions): McpToolServe
   });
   for (const tool of options.tools instanceof ToolRegistry ? options.tools.list() : options.tools) registry.register(tool);
   const name = options.name ?? "omega";
-  const version = options.version ?? "0.0.1";
+  const version = options.version ?? corePackageVersion();
   const threshold = serverGateOption(options, "approvalRiskThreshold") ?? "high"; // the server's own options, by rule R (PPOLL-RUNTIME-OPTS-b)
   const unannotated = serverGateOption(options, "unannotatedTools") ?? "allow", approver = ownField(options, "approveTool"); // the server's own approver only: absent, a tool that needs approval is withheld
   const onInternalError = ownField(options, "onInternalError"); // an own hook only, never Object.prototype.onInternalError

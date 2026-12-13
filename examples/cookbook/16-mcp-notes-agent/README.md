@@ -133,7 +133,7 @@ A request with no answer fails after `requestTimeoutMs` (30 seconds by default),
 
 <details><summary>Source</summary>
 
-The client: `packages/core/src/mcp.ts:1354`, with its default timeout at `packages/core/src/mcp.ts:1386`. The environment keys: `packages/core/src/mcp.ts:1031`. A server exit rejects pending requests: `packages/core/src/mcp.ts:1693`.
+The client: `packages/core/src/mcp.ts:1355`, with its default timeout at `packages/core/src/mcp.ts:1387`. The environment keys: `packages/core/src/mcp.ts:1032`. A server exit rejects pending requests: `packages/core/src/mcp.ts:1694`.
 
 </details>
 
@@ -181,7 +181,7 @@ Trust never removes the gate from a tool that can write. It only lets you stop a
 
 <details><summary>Source</summary>
 
-The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3168`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4071`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:398`.
+The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3169`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4072`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:398`.
 
 </details>
 
@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:10882-10915`; the denial with no handler: `packages/core/src/runtime.ts:10123-10139`. An `isError` result throws: `packages/core/src/mcp.ts:4403-4441`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:10882-10915`; the denial with no handler: `packages/core/src/runtime.ts:10123-10139`. An `isError` result throws: `packages/core/src/mcp.ts:4404-4442`.
 
 </details>
 
@@ -278,7 +278,7 @@ export function registerWithCli({ notesFile, home = tempDir("omega-cookbook-16-h
 
 <details><summary>Source</summary>
 
-The command family: `packages/cli/src/mcp-command.ts:21`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:526`, written with mode `0600` at `packages/cli/src/mcp-command.ts:628`. The masking: `packages/cli/src/mcp-command.ts:586`. The exit code of `test`: `packages/cli/src/mcp-command.ts:394`.
+The command family: `packages/cli/src/mcp-command.ts:22`. The config file: `scopeFile`, `packages/cli/src/mcp-command.ts:527`, written with mode `0600` at `packages/cli/src/mcp-command.ts:629`. The masking: `packages/cli/src/mcp-command.ts:587`. The exit code of `test`: `packages/cli/src/mcp-command.ts:395`.
 
 </details>
 

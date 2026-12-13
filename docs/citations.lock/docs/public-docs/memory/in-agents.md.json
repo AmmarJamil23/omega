@@ -43,9 +43,9 @@
       "packages/memory/src/memory-operational-provenance.ts:8": [{ "text": "export const OPERATIONAL_LESSON_SCOPE = \"agent\" as const;", "sha": "db1e55cc3254" }],
       "packages/memory/src/stores/memory-store-write-gate.ts:111-134": [{ "text": "export function screenMemoryRecordWrite<T extends RecordInput>(option: MemoryStoreWriteGateOption | undefined, record: T): T {", "sha": "3b3103b5fa6d" }],
       "packages/memory/src/stores/memory-write-snapshot.ts:21-62": [{ "text": "export function memoryWriteSnapshot<T extends object>(record: T, content: unknown, change?: { readonly metadata: JsonObject }): T {", "sha": "381ce59efecd" }],
-      "packages/memory/src/stores/memory.ts:11520-11527": [{ "text": "...(link.metadata !== undefined ? { metadata: link.metadata } : {})", "sha": "e2fd815a15c7" }],
-      "packages/memory/src/stores/memory.ts:5862-5916": [{ "text": "return omitted > 0 ? `\\nOmitted memories due to budget: ${omitted}` : \"\";", "sha": "a0ba12c581bc" }],
-      "packages/memory/src/stores/memory.ts:6131-6189": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "5d211a6aa4e4" }],
+      "packages/memory/src/stores/memory.ts:11524-11531": [{ "text": "...(link.metadata !== undefined ? { metadata: link.metadata } : {})", "sha": "e2fd815a15c7" }],
+      "packages/memory/src/stores/memory.ts:5866-5920": [{ "text": "return omitted > 0 ? `\\nOmitted memories due to budget: ${omitted}` : \"\";", "sha": "a0ba12c581bc" }],
+      "packages/memory/src/stores/memory.ts:6135-6193": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "5d211a6aa4e4" }],
       "packages/memory/src/types.ts:167-174": [{ "text": "/** Default-on learned system instructions; still requires host-configured proceduralInstructionApprovals.", "sha": "af14a7a194e5" }],
       "packages/memory/src/types.ts:175-179": [{ "text": "/**", "sha": "db34a606d2f5" }],
       "packages/memory/src/types.ts:208-222": [{ "text": "/**", "sha": "c0fab9d153d1" }]

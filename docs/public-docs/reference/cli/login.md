@@ -52,6 +52,7 @@ Runs an OAuth 2.0 flow through `CONNECT_OAUTH_PROVIDERS` for the five supported 
 
 Before starting OAuth, Omega validates that `<vendor>` is supported. For any vendor without OAuth support (for example `omega login groq --oauth`), Omega refuses immediately with exit code `2` and prints:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 OAuth sign-in isn't available for groq; use `omega login groq --api-key`.
 ```

@@ -13,10 +13,10 @@ List supported extensions in `OMEGA_A2A_EXTENSIONS` or the front server's `a2aEx
 
 Source:
 
-- `packages/agent-server/src/serve/front-server.ts:274-276`
-- `packages/agent-server/src/serve/mounts/a2a-card.ts:129-163`
-- `packages/agent-server/src/serve/mounts/a2a.ts:824-825`
-- `packages/agent-server/src/serve/mounts/a2a.ts:907-917`
+- `packages/agent-server/src/serve/front-server.ts:275-277`
+- `packages/agent-server/src/serve/mounts/a2a-card.ts:268-302`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1085-1086`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1168-1178`
 - `packages/agent-server/src/serve/mounts/a2a-rest.ts:93-93`
 - `packages/agent-server/src/serve/origin-policy.ts:24-25`
 
@@ -163,7 +163,7 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 Source:
 
 - `packages/core/src/models.ts:5166-5175`
-- `packages/core/src/models.ts:10085-10090`
+- `packages/core/src/models.ts:10086-10091`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3297-3298`
-- `packages/memory/src/stores/memory.ts:3370-3380`
+- `packages/memory/src/stores/memory.ts:3299-3300`
+- `packages/memory/src/stores/memory.ts:3373-3383`
 
 </details>
 
@@ -270,7 +270,7 @@ Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
 - `packages/cli/src/society-run-command.ts:44-53`
-- `packages/cli/src/society-run-command.ts:227-335`
+- `packages/cli/src/society-run-command.ts:228-336`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1285`
+- `packages/cli/src/cli-main.ts:1286`
 
 </details>
 
@@ -353,11 +353,11 @@ MCP stdio and HTTP clients accept `cacheToolsList: true`, so callers that share 
 
 Source:
 
-- `packages/core/src/mcp.ts:61-65`
-- `packages/core/src/mcp.ts:755-768`
-- `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2262`
-- `packages/core/src/mcp.ts:2313-2319`
+- `packages/core/src/mcp.ts:62-66`
+- `packages/core/src/mcp.ts:756-769`
+- `packages/core/src/mcp.ts:1381-1393`
+- `packages/core/src/mcp.ts:2263`
+- `packages/core/src/mcp.ts:2314-2320`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3168-3172`
-- `packages/core/src/mcp.ts:3932-3948`
+- `packages/core/src/mcp.ts:3169-3173`
+- `packages/core/src/mcp.ts:3933-3949`
 - `packages/core/src/mcp-config.ts:135-139`
 - `packages/core/src/mcp-config.ts:184-193`
 - `packages/core/src/mcp-registry.ts:254-267`

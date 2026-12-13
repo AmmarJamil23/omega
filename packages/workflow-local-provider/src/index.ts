@@ -1,3 +1,5 @@
+import { createRequire as createWlpRequire } from "node:module";
+const WORKFLOW_LOCAL_PROVIDER_VERSION: string = (() => { try { return ((createWlpRequire(import.meta.url)("../package.json") as { version?: string }).version) || "1.0.1"; } catch { return "1.0.1"; } })();
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import {
@@ -247,7 +249,7 @@ export function createOmegaLocalWorkflowRuntimeAdapterConfig(
     id: config.id ?? DEFAULT_PROVIDER_ID,
     name: config.name ?? DEFAULT_PROVIDER_NAME,
     provider: config.provider ?? "workflow-local-provider",
-    version: config.version ?? "0.1.0",
+    version: config.version ?? WORKFLOW_LOCAL_PROVIDER_VERSION,
     endpoint: `${baseUrl}/invoke`,
     statusEndpoint: `${baseUrl}/status/{invocationId}`,
     runtimeProtocols: config.runtimeProtocols,

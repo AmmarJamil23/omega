@@ -201,6 +201,10 @@ import {
   type WorkflowRunListQuery,
   workflowRunRecord,
   type WorkflowRunCreate,
+  applyCheckpointAppendToRecord,
+  type WorkflowRunCheckpointAppend,
+  type WorkflowRunExpiryCandidate,
+  type WorkflowRunMetadataIndexKey,
   type WorkflowRunRecord,
   type WorkflowRunStore
 } from "./workflow-runs.js";
@@ -1745,9 +1749,83 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     return record;
   }
 
+  private hydrateRecord(record: WorkflowRunRecord): WorkflowRunRecord {
+    const cpRows = this.db.prepare(
+      "SELECT payload_json FROM omega_workflow_run_checkpoints WHERE run_id = ? ORDER BY seq ASC"
+    ).all(record.id) as Array<{ payload_json?: unknown }>;
+    if (cpRows.length === 0) return record;
+    let acc: WorkflowRunRecord = record;
+    for (const cpRow of cpRows) {
+      if (typeof cpRow.payload_json !== "string") continue;
+      const entry = JSON.parse(cpRow.payload_json) as Omit<WorkflowRunCheckpointAppend, "workflow" | "input">;
+      acc = applyCheckpointAppendToRecord(acc, {
+        ...entry,
+        workflow: acc.workflow,
+        input: acc.input
+      });
+    }
+    return acc;
+  }
+
   async get(id: string): Promise<WorkflowRunRecord | undefined> {
     const row = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(id);
-    return row === undefined || row === null ? undefined : workflowRunRecordFromRow(row);
+    return row === undefined || row === null ? undefined : this.hydrateRecord(workflowRunRecordFromRow(row));
+  }
+
+  async appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord> {
+    return this.transaction(() => {
+      const createdAt = entry.createdAt ?? new Date().toISOString();
+      const existingRow = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(entry.runId);
+      if (existingRow === undefined || existingRow === null || entry.isFirst) {
+        const headerRecord = workflowRunRecord({
+          workflow: entry.workflow,
+          input: entry.input,
+          run: {
+            id: entry.runId,
+            workflowId: entry.workflowId,
+            traceId: entry.traceId,
+            status: entry.status,
+            startedAt: entry.startedAt,
+            endedAt: entry.endedAt,
+            supersteps: entry.supersteps,
+            output: null,
+            steps: [],
+            checkpoints: [],
+            ...(entry.state !== undefined ? { state: entry.state } : {})
+          },
+          createdAt,
+          ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {})
+        });
+        this.saveRecord(headerRecord);
+      }
+      const seqRow = this.db.prepare(
+        "SELECT COALESCE(MAX(seq), 0) AS max_seq FROM omega_workflow_run_checkpoints WHERE run_id = ?"
+      ).get(entry.runId) as { max_seq?: number } | undefined;
+      const nextSeq = (typeof seqRow?.max_seq === "number" ? seqRow.max_seq : 0) + 1;
+      const cpPayload = {
+        runId: entry.runId,
+        workflowId: entry.workflowId,
+        traceId: entry.traceId,
+        status: entry.status,
+        startedAt: entry.startedAt,
+        endedAt: entry.endedAt,
+        supersteps: entry.supersteps,
+        createdAt,
+        ...(entry.state !== undefined ? { state: entry.state } : {}),
+        ...(entry.metadata !== undefined ? { metadata: entry.metadata } : {}),
+        ...(entry.maxCheckpoints !== undefined ? { maxCheckpoints: entry.maxCheckpoints } : {}),
+        checkpoint: entry.checkpoint
+      };
+      this.db.prepare(
+        "INSERT OR REPLACE INTO omega_workflow_run_checkpoints (run_id, seq, checkpoint_id, payload_json) VALUES (?, ?, ?, ?)"
+      ).run(entry.runId, nextSeq, entry.checkpoint.id, JSON.stringify(cpPayload));
+      this.db.prepare(
+        "UPDATE omega_workflow_runs SET status = ?, updated_at = ?, ended_at = ?, supersteps = ?, checkpoint_count = checkpoint_count + 1 WHERE id = ?"
+      ).run(entry.status, entry.endedAt, entry.endedAt, entry.supersteps, entry.runId);
+      const base = this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE id = ?").get(entry.runId);
+      const baseRec = workflowRunRecordFromRow(base);
+      return this.hydrateRecord(baseRec);
+    });
   }
 
   async listOrdered(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]> {
@@ -1798,7 +1876,43 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     const rows = status === undefined
       ? this.db.prepare("SELECT payload_json FROM omega_workflow_runs ORDER BY created_at ASC, rowid ASC").all()
       : this.db.prepare("SELECT payload_json FROM omega_workflow_runs WHERE status = ? ORDER BY created_at ASC, rowid ASC").all(status);
-    return rows.map(workflowRunRecordFromRow);
+    return rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
+  }
+
+  async findByMetadata(
+    key: WorkflowRunMetadataIndexKey,
+    value: string,
+    options?: { readonly limit?: number }
+  ): Promise<WorkflowRunRecord[]> {
+    if (key !== "resumedFromCheckpointId" && key !== "adapterInvocationId" && key !== "conversationId") {
+      throw new RangeError(`Unsupported metadata index key: ${String(key)}`);
+    }
+    const limit = options?.limit !== undefined && Number.isSafeInteger(options.limit) && options.limit > 0
+      ? options.limit
+      : 100;
+    const rows = this.db.prepare(
+      `SELECT payload_json FROM omega_workflow_runs WHERE json_extract(payload_json, '$.metadata.${key}') = ? ORDER BY created_at DESC, rowid DESC LIMIT ?`
+    ).all(value, limit);
+    return rows.map((row) => this.hydrateRecord(workflowRunRecordFromRow(row)));
+  }
+
+  async listWaitingExpiryCandidates(options?: {
+    readonly limit?: number;
+    readonly offset?: number;
+  }): Promise<readonly WorkflowRunExpiryCandidate[]> {
+    const limit = options?.limit !== undefined && Number.isSafeInteger(options.limit) && options.limit > 0
+      ? options.limit
+      : 200;
+    const offset = options?.offset !== undefined && Number.isSafeInteger(options.offset) && options.offset >= 0
+      ? options.offset
+      : 0;
+    const rows = this.db.prepare(
+      "SELECT id FROM omega_workflow_runs WHERE status = 'waiting' ORDER BY created_at ASC, rowid ASC LIMIT ? OFFSET ?"
+    ).all(limit, offset) as Array<{ id?: unknown }>;
+    return rows
+      .map((row) => row.id)
+      .filter((id): id is string => typeof id === "string")
+      .map((id) => ({ id }));
   }
 
   async listByThread(threadId: string, options?: { readonly limit?: number }): Promise<WorkflowRunRecord[]> {
@@ -2627,6 +2741,16 @@ function setupWorkflowRunSchema(db: SqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_workflow_runs_status_idx ON omega_workflow_runs(status);
     CREATE INDEX IF NOT EXISTS omega_workflow_runs_created_idx ON omega_workflow_runs(created_at);
     CREATE INDEX IF NOT EXISTS omega_workflow_runs_updated_idx ON omega_workflow_runs(updated_at);
+    CREATE INDEX IF NOT EXISTS omega_workflow_runs_resumed_cp_idx ON omega_workflow_runs(json_extract(payload_json, '$.metadata.resumedFromCheckpointId'));
+    CREATE INDEX IF NOT EXISTS omega_workflow_runs_invocation_idx ON omega_workflow_runs(json_extract(payload_json, '$.metadata.adapterInvocationId'));
+    CREATE INDEX IF NOT EXISTS omega_workflow_runs_conversation_idx ON omega_workflow_runs(json_extract(payload_json, '$.metadata.conversationId'));
+    CREATE TABLE IF NOT EXISTS omega_workflow_run_checkpoints (
+      run_id TEXT NOT NULL,
+      seq INTEGER NOT NULL,
+      checkpoint_id TEXT NOT NULL,
+      payload_json TEXT NOT NULL,
+      PRIMARY KEY (run_id, seq)
+    ) STRICT;
   `);
 }
 

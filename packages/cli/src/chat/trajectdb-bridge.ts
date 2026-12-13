@@ -115,6 +115,7 @@ export interface TrajectDbBridgeStatus {
   readonly workspaceTrajectories: number;
   readonly lastRecordedId?: string;
   readonly lastProbeError?: string;
+  readonly legacyRecoveryNotice?: string;
 }
 
 export interface TrajectDbRemoteTransport {
@@ -654,8 +655,10 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
   );
   const apiKey = optionApiKey ?? env["OMEGA_TRAJECTDB_API_KEY"]?.trim() ?? env["TRAJECTDB_API_KEY"]?.trim();
   const envAutoDetect = env["OMEGA_TRAJECTDB_AUTODETECT"]?.trim().toLowerCase();
+  const envOffline = env["OMEGA_OFFLINE"]?.trim().toLowerCase();
+  const offlineDisabled = envOffline === "1" || envOffline === "true" || envOffline === "yes";
   const autoDetect = options.autoDetect
-    ?? (envAutoDetect === "0" || envAutoDetect === "false" || envAutoDetect === "off"
+    ?? (offlineDisabled || envAutoDetect === "0" || envAutoDetect === "false" || envAutoDetect === "off"
       ? false
       : (options.config !== undefined && Object.hasOwn(options.config, "autoDetect") && options.config.autoDetect === false
           ? false
@@ -721,6 +724,24 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     storePath,
     getStatus(): TrajectDbBridgeStatus {
       const all = loadScopedLocalTrajectories();
+      let legacyRecoveryNotice: string | undefined;
+      if (
+        scopedUserId !== undefined &&
+        path.resolve(storePath) !== path.resolve(legacyDefaultStorePath) &&
+        existsSync(legacyDefaultStorePath)
+      ) {
+        try {
+          const resolvedWs = path.resolve(options.workspaceRoot);
+          const unownedCount = readLocalTrajectories(legacyDefaultStorePath).filter(
+            (rec) => ownField(rec, "userId") === undefined && path.resolve(rec.workspace) === resolvedWs
+          ).length;
+          if (unownedCount > 0) {
+            legacyRecoveryNotice = `Found ${unownedCount} unowned legacy trajectory record(s) for this workspace in ${legacyDefaultStorePath}. Because ownership cannot be inferred for --user ${scopedUserId}, they were not auto-imported; run without --user or set trajectdb.storePath to inspect or recover them.`;
+          }
+        } catch {
+          // Best-effort notice only.
+        }
+      }
       return {
         protocol: TRAJECTDB_BRIDGE_PROTOCOL,
         mode: connected && activeUrl !== undefined ? "connected" : "local-fallback",
@@ -734,7 +755,8 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
         ...(lastRecordedId !== undefined
           ? { lastRecordedId }
           : all.length > 0 ? { lastRecordedId: all[all.length - 1]!.id } : {}),
-        ...(lastProbeError !== undefined ? { lastProbeError } : {})
+        ...(lastProbeError !== undefined ? { lastProbeError } : {}),
+        ...(legacyRecoveryNotice !== undefined ? { legacyRecoveryNotice } : {})
       };
     },
     isRecallEnabled: () => recallEnabled,

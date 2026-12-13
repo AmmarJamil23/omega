@@ -11,13 +11,13 @@
       "packages/core/src/runtime.ts:2314": [{ "text": "private readonly buildsOwnSandboxes: boolean;", "sha": "19beea80f5fb" }],
       "packages/core/src/runtime.ts:7878-7910": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }],
       "packages/core/src/types.ts:1718-1787": [{ "text": "/** What a tool's `execute` receives besides its input: the run's context plus the sandbox, memory and learning hooks. */", "sha": "84c4a04c7558" }],
-      "packages/memory/src/stores/memory.ts:11036-11049": [{ "text": "*   later good(after) put: THREW: Do not know how to serialize a BigInt", "sha": "d3b732e5bd68" }],
-      "packages/memory/src/stores/memory.ts:11064-11065": [{ "text": "* the exact operation the store performs — `JSON.stringify` then `JSON.parse` — and then asks", "sha": "6c3429ae6781" }],
-      "packages/memory/src/stores/memory.ts:2853-2858": [{ "text": "*/", "sha": "3dd7ce5c3326" }],
-      "packages/memory/src/stores/memory.ts:4789-4798": [{ "text": "// recovered an unreadable document, because only the second means bytes were lost.", "sha": "0d2ab86eb8cf" }],
-      "packages/memory/src/stores/memory.ts:9381-9389": [{ "text": "case \"add_record\": {", "sha": "fff574812216" }],
-      "packages/memory/src/stores/memory.ts:9422-9438": [{ "text": "break;", "sha": "3ceced5dcd87" }],
-      "packages/memory/src/stores/memory.ts:9604-9617": [{ "text": "? \"Receipt is approved for apply.\"", "sha": "624eb9094393" }]
+      "packages/memory/src/stores/memory.ts:11040-11053": [{ "text": "*   later good(after) put: THREW: Do not know how to serialize a BigInt", "sha": "d3b732e5bd68" }],
+      "packages/memory/src/stores/memory.ts:11068-11069": [{ "text": "* the exact operation the store performs — `JSON.stringify` then `JSON.parse` — and then asks", "sha": "6c3429ae6781" }],
+      "packages/memory/src/stores/memory.ts:2855-2860": [{ "text": "*/", "sha": "3dd7ce5c3326" }],
+      "packages/memory/src/stores/memory.ts:4793-4802": [{ "text": "// recovered an unreadable document, because only the second means bytes were lost.", "sha": "0d2ab86eb8cf" }],
+      "packages/memory/src/stores/memory.ts:9385-9393": [{ "text": "case \"add_record\": {", "sha": "fff574812216" }],
+      "packages/memory/src/stores/memory.ts:9426-9442": [{ "text": "break;", "sha": "3ceced5dcd87" }],
+      "packages/memory/src/stores/memory.ts:9608-9621": [{ "text": "? \"Receipt is approved for apply.\"", "sha": "624eb9094393" }]
     }
   }
 }

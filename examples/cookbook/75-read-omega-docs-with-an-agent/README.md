@@ -127,7 +127,7 @@ export async function mountDocs({ site, feedbackFile, registry = new ToolRegistr
 
 <details><summary>Source</summary>
 
-The allowlist, then the catalog (`packages/core/src/mcp-registry.ts:215-228`), checked before the client is created, with the namespace and the descriptor's `trusted` passed on (`packages/core/src/mcp-registry.ts:249-268`); untrusted tools imported as `high` risk (`packages/core/src/mcp.ts:3160-3162`, `packages/core/src/mcp.ts:3188-3196`).
+The allowlist, then the catalog (`packages/core/src/mcp-registry.ts:215-228`), checked before the client is created, with the namespace and the descriptor's `trusted` passed on (`packages/core/src/mcp-registry.ts:249-268`); untrusted tools imported as `high` risk (`packages/core/src/mcp.ts:3161-3163`, `packages/core/src/mcp.ts:3189-3197`).
 
 </details>
 
@@ -255,7 +255,7 @@ The assertions (`examples/cookbook/75-read-omega-docs-with-an-agent/index.test.m
 
 <details><summary>Source</summary>
 
-The stamp is `git rev-parse HEAD`, taken while the working tree is built (`scripts/docs/mcp/site.mjs:45-49`, `scripts/docs/mcp/site.mjs:168-199`); a stale site answered with the build command (`scripts/docs/mcp/site.mjs:119-128`) unless `--auto-build` is on (`scripts/docs/mcp/context.mjs:31-43`); a failed build removes only its own output (`scripts/docs/mcp/site.mjs:185-190`), and the recipe stops on it (`examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs:33-38`); the canonical URL (`scripts/docs/mcp/catalog.mjs:124-133`); paths outside the site refused (`scripts/docs/mcp/catalog.mjs:139-162`); `close()` stops the process (`packages/core/src/mcp.ts:1583-1605`).
+The stamp is `git rev-parse HEAD`, taken while the working tree is built (`scripts/docs/mcp/site.mjs:45-49`, `scripts/docs/mcp/site.mjs:168-199`); a stale site answered with the build command (`scripts/docs/mcp/site.mjs:119-128`) unless `--auto-build` is on (`scripts/docs/mcp/context.mjs:31-43`); a failed build removes only its own output (`scripts/docs/mcp/site.mjs:185-190`), and the recipe stops on it (`examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs:33-38`); the canonical URL (`scripts/docs/mcp/catalog.mjs:124-133`); paths outside the site refused (`scripts/docs/mcp/catalog.mjs:139-162`); `close()` stops the process (`packages/core/src/mcp.ts:1584-1606`).
 
 </details>
 

@@ -327,7 +327,7 @@ A journal's `runId` names one logical run: share it only across that run's resum
 A host that runs code it does not write cannot add a `journal` to that code, so a runtime or workflow runner built with no `journal` takes a process default. The journal is the first that applies, in this order:
 
 1. The `journal` option of the runtime or runner. `journal: false` turns journaling off and ends the search.
-2. The process default: the value or function passed to `setDefaultToolJournal`, else a file journal in the directory named by `OMEGA_TOOL_JOURNAL_DIR` (one file per runtime and one per workflow id).
+2. The process default: the value or function passed to `setDefaultToolJournal`, else a file journal in the directory named by `OMEGA_TOOL_JOURNAL_DIR` (one shared append-only JSONL file (`tool-journal-runtime.json`) for runtimes and one per workflow id, with automatic compaction and terminal-record pruning).
 3. The journal a durable run store implies: a file beside a `FileWorkflowRunStore` in the graph workflow provider (`runStoreJournal` on a runner).
 4. None. A workflow with a tool node then warns once.
 

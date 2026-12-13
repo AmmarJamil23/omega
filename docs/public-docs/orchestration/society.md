@@ -329,7 +329,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-Validation and reattachment by role, which keeps the recorded process id and applies the new capacity (`packages/core/src/harness-os/sdk/define-society.ts:122-153`). `assign` picks a member below capacity and refuses a full one unless `withinCapacity` is `false` (`packages/core/src/harness-os/society/member-selection.ts:37-48`, `packages/core/src/harness-os/society/scheduler.ts:547-582`), and `rebalance` stops at each member's capacity (`packages/core/src/harness-os/society/scheduler.ts:714-741`).
+Validation and reattachment by role, which keeps the recorded process id and applies the new capacity (`packages/core/src/harness-os/sdk/define-society.ts:122-153`). `assign` picks a member below capacity and refuses a full one unless `withinCapacity` is `false` (`packages/core/src/harness-os/society/member-selection.ts:37-48`, `packages/core/src/harness-os/society/scheduler.ts:754-789`), and `rebalance` stops at each member's capacity (`packages/core/src/harness-os/society/scheduler.ts:926-953`).
 
 </details>
 
@@ -353,7 +353,7 @@ Every field, with its default and a tested example, is in [SocietyRuntimeOptions
 
 <details><summary>Source</summary>
 
-`runSociety` (`packages/core/src/society-runtime.ts:2887`), the blocked formation (`packages/core/src/society-runtime.ts:3197-3201`), and its options with their defaults (`packages/core/src/society-runtime.ts:1558-2019`, `:1909-1924`). The peer review rounds (`packages/core/src/society-peer-review.ts:62-119`), `ask_member` (`packages/core/src/society-member-ask.ts:159-259`) and the debate (`packages/core/src/society-runtime.ts:4363-4384`). Termination defaults (`packages/core/src/society-runtime.ts:487-536`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6338-6339`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2530`).
+`runSociety` (`packages/core/src/society-runtime.ts:2887`), the blocked formation (`packages/core/src/society-runtime.ts:3197-3201`), and its options with their defaults (`packages/core/src/society-runtime.ts:1558-2019`, `:1909-1924`). The peer review rounds (`packages/core/src/society-peer-review.ts:62-119`), `ask_member` (`packages/core/src/society-member-ask.ts:159-259`) and the debate (`packages/core/src/society-runtime.ts:4363-4384`). Termination defaults (`packages/core/src/society-runtime.ts:487-536`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6339-6340`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2530`).
 
 </details>
 
@@ -899,10 +899,10 @@ Every move is an `omega-society-event/v0` ledger event with a sequence number. F
 
 <details><summary>Source</summary>
 
-The handle (`packages/core/src/harness-os/sdk/define-society.ts:78-196`), the scheduler's moves and refusals (`packages/core/src/harness-os/society/scheduler.ts:408-438`, `:531-811`), the assignment states (`packages/core/src/harness-os/society/assignments.ts:42-49`), and the ledger paths (`packages/core/src/harness-os/runtime/society-file-paths.ts:20-59`) and ledger reads and summaries (`packages/core/src/harness-os/runtime/create-harness-os.ts:651-662`).
+The handle (`packages/core/src/harness-os/sdk/define-society.ts:78-196`), the scheduler's moves and refusals (`packages/core/src/harness-os/society/scheduler.ts:615-645`, `:531-811`), the assignment states (`packages/core/src/harness-os/society/assignments.ts:42-49`), and the ledger paths (`packages/core/src/harness-os/runtime/society-file-paths.ts:20-59`) and ledger reads and summaries (`packages/core/src/harness-os/runtime/create-harness-os.ts:651-662`).
 
 
-`packages/core/src/society-runtime.ts:7143-7199`, `packages/core/src/society-runtime.ts:7235-7286`, `packages/core/src/society-run-outcome-events.ts:77-174`, `packages/core/src/agent-society-session.ts:418-453`.
+`packages/core/src/society-runtime.ts:7144-7200`, `packages/core/src/society-runtime.ts:7236-7287`, `packages/core/src/society-run-outcome-events.ts:77-174`, `packages/core/src/agent-society-session.ts:418-453`.
 
 </details>
 

@@ -308,10 +308,37 @@ class WorkspaceBackedTuiController implements ChatTuiController {
 
   start(handlers: TuiEventHandlers): void {
     this.#handlers = handlers;
-    handlers.onStatus(remoteReadyStatus(this.#conversationId));
     if (this.#conversationId !== undefined) {
+      handlers.onStatus(remoteReadyStatus(this.#conversationId));
       this.#openStream(this.#conversationId);
+      return;
     }
+    handlers.onStatus({
+      model: "workspace",
+      providerId: "workspace",
+      keylessFallback: false,
+      busy: false,
+      statusLabel: "connecting to remote workspace"
+    });
+    void this.listSessions().then(
+      () => {
+        if (!this.#stopped && this.#conversationId === undefined) {
+          this.#handlers?.onStatus(remoteReadyStatus(undefined));
+        }
+      },
+      (error: unknown) => {
+        if (!this.#stopped && this.#conversationId === undefined) {
+          this.#handlers?.onStatus({
+            model: "workspace",
+            providerId: "workspace",
+            keylessFallback: false,
+            busy: false,
+            statusLabel: "remote workspace unavailable"
+          });
+          this.#emitError(error);
+        }
+      }
+    );
   }
 
   submit(text: string): void {

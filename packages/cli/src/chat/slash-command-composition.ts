@@ -1108,7 +1108,7 @@ export function createChatSlashComposition(
           ...(request.factor !== undefined ? { factor: request.factor } : {}),
           ...(signal !== undefined ? { signal } : {})
         }).catch(() => false);
-        return cancelled() ? "aborted" : approved ? "approved" : "skipped";
+        return cancelled() ? "aborted" : approved ? "approved" : "denied";
       }
       if (!planJson && hasInteractiveApprovalInput(input.promptIo, input.isTty) && input.inputLayer !== "ink") {
         const answer = await withControlPrompt(input.promptIo, {

@@ -138,7 +138,7 @@ Three more prefixes speak the vendor's own API, not Chat Completions. watsonx.ai
 
 <details><summary>Source</summary>
 
-`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6807-6981`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9781-9836`.
+`MODEL_VENDOR_ROUTES` and `createProviderFromModel`: `packages/core/src/models.ts:6807-6981`. The `azure:` route: `packages/core/src/azure-openai-provider.ts:205-230`. The native-protocol prefixes, their variables and default roots (`NATIVE_PROTOCOL_VENDOR_INFO`): `packages/core/src/native-protocol-routes.ts:81-113`. The fallthrough to the models.dev catalog: `packages/core/src/models.ts:9782-9837`.
 
 </details>
 
@@ -423,7 +423,7 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 
 <details><summary>Source</summary>
 
-`OMEGA_KNOWN_MODEL_PRICES` and `knownModelPrice`: `packages/core/src/spend-budget.ts:109-138`. In `block` mode, every paid call is priced before it is sent, whatever the budget caps: `packages/core/src/spend-budget.ts:817-822`, `packages/core/src/spend-budget.ts:1006-1008`.
+`OMEGA_KNOWN_MODEL_PRICES` and `knownModelPrice`: `packages/core/src/spend-budget.ts:109-138`. In `block` mode, every paid call is priced before it is sent, whatever the budget caps: `packages/core/src/spend-budget.ts:829-834`, `packages/core/src/spend-budget.ts:1023-1025`.
 
 </details>
 

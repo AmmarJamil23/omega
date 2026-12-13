@@ -1,3 +1,5 @@
+import { createRequire } from "node:module";
+const AGENT_HARNESS_PKG_VERSION: string = (() => { try { return ((createRequire(import.meta.url)("../../package.json") as { version?: string }).version) || "1.0.1"; } catch { return "1.0.1"; } })();
 import { lstat } from "node:fs/promises";
 import path from "node:path";
 import { importMcpTools, McpStdioClient, type JsonObject, type McpClient, type ToolDefinition } from "@omega/core";
@@ -120,7 +122,7 @@ export async function mountMcp(config: ResolvedMcp, workspaceRoot: string, signa
       const info = await lstat(cwd);
       if (!info.isDirectory()) throw new Error(`mcp server "${server.name}": cwd is not a directory`);
       const client = new McpStdioClient({ command: server.command, args: server.args ?? [], cwd, env: { ...(server.env ?? {}) },
-        clientInfo: { name: "omega-agents", version: "0.0.1" }, ...(server.requestTimeoutMs !== undefined ? { requestTimeoutMs: server.requestTimeoutMs } : {}) });
+        clientInfo: { name: "omega-agents", version: AGENT_HARNESS_PKG_VERSION }, ...(server.requestTimeoutMs !== undefined ? { requestTimeoutMs: server.requestTimeoutMs } : {}) });
       const entry: { client: McpClient; pid: number | undefined } = { client, pid: undefined };
       started.push(entry);
       // importMcpTools maps the listed tools in order, so index i of the import IS listed[i].

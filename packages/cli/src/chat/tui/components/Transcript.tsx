@@ -12,6 +12,8 @@ export interface TranscriptProps extends WithTheme {
   readonly outputMax?: number;
   /** Bumping this remounts the `<Static>` stream (used by /clear + resume reload to redraw fresh). */
   readonly resetKey?: number;
+  /** Render assistant replies as raw plain text (`--plain`). */
+  readonly plain?: boolean;
 }
 
 /** Sentinel so an optional header rides through the same `<Static>` stream as the messages. */
@@ -24,8 +26,9 @@ const HEADER_SENTINEL: TuiMessage = { id: "__transcript_header__", role: "system
  * region below (streaming · composer · status) stays pinned to the bottom of the viewport — the same
  * approach the leading terminal agents use, without an alternate-screen viewport to manage.
  */
-export function Transcript({ theme, messages, columns, header, outputMax, resetKey }: TranscriptProps) {
-  const items = header !== undefined ? [HEADER_SENTINEL, ...messages] : [...messages];
+export function Transcript({ theme, messages, columns, header, outputMax, resetKey, plain = false }: TranscriptProps) {
+  const visibleMessages = (resetKey ?? 0) > 0 ? messages.filter((m) => m.compacted !== true) : messages;
+  const items = header !== undefined ? [HEADER_SENTINEL, ...visibleMessages] : [...visibleMessages];
   return (
     // Static uses an independently measured layout tree. Bind its width before measuring indents,
     // list markers and card padding, or terminal soft wraps invalidate Ink's emitted line count.
@@ -33,13 +36,14 @@ export function Transcript({ theme, messages, columns, header, outputMax, resetK
       {(message) =>
         message.id === HEADER_SENTINEL.id ? (
           <Box key={message.id} flexDirection="column">{header}</Box>
-        ) : (
+        ) : message.compacted === true ? null : (
           <MessageLine
             key={message.id}
             theme={theme}
             message={message}
             {...(columns !== undefined ? { columns } : {})}
             {...(outputMax !== undefined ? { outputMax } : {})}
+            {...(plain ? { plain: true } : {})}
           />
         )
       }

@@ -186,7 +186,7 @@ The request mapping and stream behavior are separate from any application's data
 <summary>Source</summary>
 
 - Run-request fields: `packages/studio-adapter-bridge/src/protocol.ts:555-619`.
-- Request construction and message-text suppression: `packages/studio-adapter-bridge/src/events.ts:355-538`.
+- Request construction and message-text suppression: `packages/studio-adapter-bridge/src/events.ts:355-591`.
 
 </details>
 
@@ -212,7 +212,7 @@ The bridge entry is a one-step execution envelope, not a reconstruction of a fra
 <summary>Source</summary>
 
 - SSE event parsing and frame validation: `packages/studio-adapter-bridge/src/client.ts:603-642`; `packages/studio-adapter-bridge/src/protocol.ts:1312-1439`.
-- Frame outcomes, cancelled-frame handling and checkpoints: `packages/studio-adapter-bridge/src/events.ts:506-613`.
+- Frame outcomes, cancelled-frame handling and checkpoints: `packages/studio-adapter-bridge/src/events.ts:559-666`.
 - Preset, context and breakpoint checks: `packages/studio-adapter-bridge/src/events.ts:195-268`.
 
 </details>
@@ -240,7 +240,7 @@ Do not infer rollback, fork, replay-safe side effects or recovery of arbitrary a
 
 - Data roots and replay limit: `packages/studio-adapter-bridge/src/thread-state.ts:15-39`.
 - State revisions, deletion visibility, permanent fence and cleanup markers: `packages/studio-adapter-bridge/src/thread-state.ts:98-175`.
-- Successful-final writes: `packages/studio-adapter-bridge/src/events.ts:618-633`.
+- Successful-final writes: `packages/studio-adapter-bridge/src/events.ts:671-686`.
 - Startup cleanup and local-volume reuse: `packages/studio-adapter-bridge/src/kind.ts:172-180`; `packages/agent-server/src/deploy/local-docker.ts:1721-1727`.
 
 </details>

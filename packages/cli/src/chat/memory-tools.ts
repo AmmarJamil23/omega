@@ -202,7 +202,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
         idempotent: false,
         openWorld: false,
         risk: "low",
-        approval: { mode: "never", reason: "Writes a durable fact to Omega's local memory store (no shell/file/network)." },
+        approval: { mode: "never", reason: "Writes a durable fact to local memory; replacing existing facts or writing after untrusted reads requires approval." },
         provenance: { kind: "local", source: "@omega/cli/chat/memory-tools" }
       },
       async execute(input) {
@@ -237,7 +237,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           workspaceId: deps.workspaceId,
           content: fact,
           tags: ["user-fact", "conversation"],
-          importance: 0.9,
+          importance: 0.65,
           metadata: envelope === undefined ? metadata : withBitemporalEnvelope(metadata, envelope)
         });
         // D3 — DO NOT REPORT "done" OVER A LOST WRITE. `put()` resolving is not proof the record is

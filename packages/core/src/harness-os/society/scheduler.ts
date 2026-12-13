@@ -26,6 +26,7 @@ import {
 } from "./assignments.js";
 import { OMEGA_SOCIETY_EVENT_PROTOCOL, SOCIETY_SCHEDULER_SCHEMA_VERSION } from "./constants.js";
 import { SocietySchedulerError } from "./errors.js";
+import { registerSocietySchedulerFastPersistenceHooks } from "./live-snapshot-internal.js";
 import {
   createSocietyEvent,
   type SocietyEvent,
@@ -388,6 +389,206 @@ export function createSocietyScheduler(input: SocietySchedulerInput): SocietySch
       };
       members.set(member.process.id, m);
     }
+    const snapshotCommitmentIds = new Set(snapshot.commitments.map((c) => c.receipt.id));
+    const snapshotAssignmentIds = new Set(snapshot.assignments.map((a) => a.id));
+
+    // Replay closed assignments and commitments from the hydrated ledger so compact live
+    // snapshots (which only serialize open work) still restore complete history, work-id
+    // sequences, and closed-episode stale-lease fencing after a restart.
+    const replayedCommitments = new Map<string, MutableCommitment>();
+    const replayedAssignments = new Map<string, MutableAssignment>();
+    const replayedAssignmentOrder: MutableAssignment[] = [];
+    const openByWork = new Map<string, MutableAssignment>();
+
+    const strField = (obj: JsonObject | undefined, key: string): string | undefined => {
+      if (obj === undefined) return undefined;
+      const v = ownField(obj, key);
+      return typeof v === "string" && v.length > 0 ? v : undefined;
+    };
+
+    for (const event of snapshot.ledger) {
+      const payload = event.payload !== undefined && typeof event.payload === "object" && !Array.isArray(event.payload)
+        ? (event.payload as JsonObject)
+        : undefined;
+      if (event.kind === "schedule" && event.scheduleAction === "assign") {
+        const assignmentId = strField(payload, "assignmentId");
+        const workItemId = strField(payload, "workItemId");
+        const memberId = strField(payload, "memberId");
+        if (event.commitment !== undefined) {
+          replayedCommitments.set(event.commitment.id, { receipt: event.commitment, status: "open" });
+        }
+        if (assignmentId !== undefined && workItemId !== undefined && memberId !== undefined) {
+          const rawDesc = strField(payload, "workItemDescription")
+            ?? event.commitment?.evidenceExpected?.[0]?.replace(/^Completed deliverable for:\s*/, "")
+            ?? workItemId;
+          const rawMeta = payload !== undefined ? ownField(payload, "workItemMetadata") : undefined;
+          const workItem: MutableAssignment["workItem"] = {
+            id: workItemId,
+            description: rawDesc,
+            ...(rawMeta !== undefined && typeof rawMeta === "object" && rawMeta !== null && !Array.isArray(rawMeta)
+              ? { metadata: rawMeta as JsonObject }
+              : {}),
+          };
+          const rec: MutableAssignment = {
+            id: assignmentId,
+            workItem,
+            memberId,
+            status: "assigned",
+            assignedAt: event.at,
+            updatedAt: event.at,
+            orderSeq: 0,
+            ...(event.commitment !== undefined ? { commitmentId: event.commitment.id } : {}),
+          };
+          replayedAssignments.set(assignmentId, rec);
+          replayedAssignmentOrder.push(rec);
+          openByWork.set(workItemId, rec);
+        }
+      } else if (
+        event.kind === "schedule" &&
+        (event.scheduleAction === "accept" || event.scheduleAction === "start" || event.scheduleAction === "complete")
+      ) {
+        const assignmentId = strField(payload, "assignmentId");
+        const workItemId = strField(payload, "workItemId");
+        const target = (assignmentId !== undefined ? replayedAssignments.get(assignmentId) : undefined)
+          ?? (workItemId !== undefined ? openByWork.get(workItemId) : undefined);
+        const statusStr = strField(payload, "status")
+          ?? (event.scheduleAction === "accept" ? "accepted" : event.scheduleAction === "start" ? "in_progress" : "completed");
+        if (target !== undefined) {
+          target.status = statusStr as AssignmentStatus;
+          target.updatedAt = event.at;
+          if (isTerminalAssignmentStatus(target.status)) {
+            openByWork.delete(target.workItem.id);
+          }
+        }
+        const commitmentId = strField(payload, "commitmentId") ?? event.commitment?.id ?? target?.commitmentId;
+        if (commitmentId !== undefined && ownField(payload, "fulfilled") === true) {
+          const existingC = replayedCommitments.get(commitmentId)
+            ?? (event.commitment !== undefined ? { receipt: event.commitment, status: "open" as CommitmentStatus } : undefined);
+          if (existingC !== undefined) {
+            existingC.status = "fulfilled";
+            existingC.fulfilledAt = event.at;
+            const refs = payload !== undefined ? ownField(payload, "evidenceRefs") : undefined;
+            if (Array.isArray(refs)) {
+              existingC.fulfillmentEvidenceRefs = refs.filter((x): x is string => typeof x === "string");
+            }
+            replayedCommitments.set(commitmentId, existingC);
+          }
+        }
+      } else if (event.kind === "handoff") {
+        const workItemId = strField(payload, "workItemId") ?? event.handoff?.workItem;
+        const prevId = strField(payload, "previousAssignmentId");
+        const prev = (prevId !== undefined ? replayedAssignments.get(prevId) : undefined)
+          ?? (workItemId !== undefined ? openByWork.get(workItemId) : undefined);
+        const prevCommitId = strField(payload, "previousCommitmentId") ?? prev?.commitmentId;
+        if (prevCommitId !== undefined) {
+          const pc = replayedCommitments.get(prevCommitId);
+          if (pc !== undefined && pc.status === "open") {
+            pc.status = "released";
+            pc.releasedAt = event.at;
+          }
+        }
+        if (prev !== undefined) {
+          prev.status = "handed_off";
+          if (event.handoff !== undefined) prev.handoffReceiptId = event.handoff.id;
+          prev.updatedAt = event.at;
+          openByWork.delete(prev.workItem.id);
+        }
+        const newAssignmentId = strField(payload, "newAssignmentId");
+        const newCommitmentId = strField(payload, "newCommitmentId");
+        const toMemberId = strField(payload, "to") ?? event.handoff?.to.id;
+        const rawNewCommit = payload !== undefined ? ownField(payload, "newCommitment") : undefined;
+        if (newCommitmentId !== undefined) {
+          if (rawNewCommit !== undefined && typeof rawNewCommit === "object" && rawNewCommit !== null && !Array.isArray(rawNewCommit)) {
+            replayedCommitments.set(newCommitmentId, { receipt: rawNewCommit as unknown as CommitmentReceipt, status: "open" });
+          } else if (event.handoff !== undefined) {
+            const desc = strField(payload, "workItemDescription") ?? prev?.workItem.description ?? (workItemId ?? newCommitmentId);
+            replayedCommitments.set(newCommitmentId, {
+              receipt: createCommitmentReceipt({
+                id: newCommitmentId,
+                committer: event.handoff.to,
+                workItem: workItemId ?? event.handoff.workItem,
+                evidenceExpected: [`Completed deliverable for: ${desc}`],
+              }),
+              status: "open",
+            });
+          }
+        }
+        if (newAssignmentId !== undefined && workItemId !== undefined && toMemberId !== undefined) {
+          const rawDesc = strField(payload, "workItemDescription") ?? prev?.workItem.description ?? workItemId;
+          const rawMeta = payload !== undefined ? ownField(payload, "workItemMetadata") : undefined;
+          const workItem: MutableAssignment["workItem"] = {
+            id: workItemId,
+            description: rawDesc,
+            ...(rawMeta !== undefined && typeof rawMeta === "object" && rawMeta !== null && !Array.isArray(rawMeta)
+              ? { metadata: rawMeta as JsonObject }
+              : prev?.workItem.metadata !== undefined
+                ? { metadata: prev.workItem.metadata }
+                : {}),
+          };
+          const episode: MutableAssignment = {
+            id: newAssignmentId,
+            workItem,
+            memberId: toMemberId,
+            status: "assigned",
+            assignedAt: event.at,
+            updatedAt: event.at,
+            orderSeq: 0,
+            ...(newCommitmentId !== undefined ? { commitmentId: newCommitmentId } : {}),
+            ...(prev !== undefined ? { previousAssignmentId: prev.id } : prevId !== undefined ? { previousAssignmentId: prevId } : {}),
+          };
+          replayedAssignments.set(newAssignmentId, episode);
+          replayedAssignmentOrder.push(episode);
+          openByWork.set(workItemId, episode);
+        }
+      } else if (event.kind === "commitment") {
+        const commitmentId = strField(payload, "commitmentId") ?? event.commitment?.id;
+        if (commitmentId !== undefined && ownField(payload, "fulfilled") === true) {
+          const existingC = replayedCommitments.get(commitmentId)
+            ?? (event.commitment !== undefined ? { receipt: event.commitment, status: "open" as CommitmentStatus } : undefined);
+          if (existingC !== undefined) {
+            existingC.status = "fulfilled";
+            existingC.fulfilledAt = event.at;
+            const refs = payload !== undefined ? ownField(payload, "evidenceRefs") : undefined;
+            if (Array.isArray(refs)) {
+              existingC.fulfillmentEvidenceRefs = refs.filter((x): x is string => typeof x === "string");
+            }
+            replayedCommitments.set(commitmentId, existingC);
+          }
+        }
+      } else if (event.kind === "dissent") {
+        const commitmentId = strField(payload, "commitmentId") ?? event.commitment?.id;
+        if (commitmentId !== undefined) {
+          const existingC = replayedCommitments.get(commitmentId)
+            ?? (event.commitment !== undefined ? { receipt: event.commitment, status: "open" as CommitmentStatus } : undefined);
+          if (existingC !== undefined && existingC.status === "open") {
+            const isDropped = ownField(payload, "reason") === "force_remove" || ownField(payload, "dropped") === true;
+            if (isDropped) {
+              existingC.status = "released";
+              existingC.releasedAt = event.at;
+            } else {
+              existingC.status = "breached";
+              existingC.breachedAt = event.at;
+            }
+            replayedCommitments.set(commitmentId, existingC);
+          }
+        }
+        const assignmentId = strField(payload, "assignmentId");
+        if (assignmentId !== undefined) {
+          const target = replayedAssignments.get(assignmentId);
+          if (target !== undefined && !isTerminalAssignmentStatus(target.status)) {
+            target.status = "dropped";
+            target.updatedAt = event.at;
+            openByWork.delete(target.workItem.id);
+          }
+        }
+      }
+    }
+
+    for (const [id, c] of replayedCommitments) {
+      if (!snapshotCommitmentIds.has(id) && c.status !== "open") {
+        indexCommitment(c);
+      }
+    }
     for (const commitment of snapshot.commitments) {
       indexCommitment({
         receipt: commitment.receipt,
@@ -399,6 +600,12 @@ export function createSocietyScheduler(input: SocietySchedulerInput): SocietySch
         ...(commitment.breachedAt !== undefined ? { breachedAt: commitment.breachedAt } : {}),
         ...(commitment.releasedAt !== undefined ? { releasedAt: commitment.releasedAt } : {}),
       });
+    }
+    for (const a of replayedAssignmentOrder) {
+      if (!snapshotAssignmentIds.has(a.id) && isTerminalAssignmentStatus(a.status)) {
+        a.orderSeq = (orderCounter += 1);
+        indexAssignment(a);
+      }
     }
     for (const assignment of snapshot.assignments) {
       indexAssignment({
@@ -625,11 +832,16 @@ export function createSocietyScheduler(input: SocietySchedulerInput): SocietySch
       handoff: receipt,
       payload: {
         workItemId: assignment.workItem.id,
+        workItemDescription: episode.workItem.description,
+        ...(episode.workItem.metadata !== undefined ? { workItemMetadata: episode.workItem.metadata } : {}),
         from: fromMember.process.id,
         to: target.process.id,
         origin, ...(reason !== undefined ? { reason } : {}),
+        previousAssignmentId: assignment.id,
+        ...(assignment.commitmentId !== undefined ? { previousCommitmentId: assignment.commitmentId } : {}),
         newAssignmentId: episode.id,
         newCommitmentId: newCommitment.id,
+        newCommitment: newCommitment as unknown as JsonObject,
       },
     });
     return receipt;
@@ -752,7 +964,7 @@ export function createSocietyScheduler(input: SocietySchedulerInput): SocietySch
     return assignmentSnapshot(assignment);
   };
 
-  return {
+  const scheduler: SocietyScheduler = {
     protocol: OMEGA_SOCIETY_EVENT_PROTOCOL,
     schemaVersion: SOCIETY_SCHEDULER_SCHEMA_VERSION,
     reassignUnavailable: createUnavailableReassignment({ members, requireOpenAssignment, requireMember, loadOf, assertTransition, reassignOne, assignmentSnapshot }),
@@ -843,7 +1055,13 @@ export function createSocietyScheduler(input: SocietySchedulerInput): SocietySch
         recipients: [member.process],
         summary: `Assigned ${workItem.id} to ${member.process.id}.`,
         commitment,
-        payload: { workItemId: workItem.id, memberId: member.process.id, assignmentId: assignment.id },
+        payload: {
+          workItemId: workItem.id,
+          workItemDescription: workItem.description,
+          ...(workItem.metadata !== undefined ? { workItemMetadata: workItem.metadata } : {}),
+          memberId: member.process.id,
+          assignmentId: assignment.id,
+        },
       });
       return assignmentSnapshot(assignment);
     },
@@ -1161,6 +1379,32 @@ export function createSocietyScheduler(input: SocietySchedulerInput): SocietySch
       return ledger.filter((e) => e.seq !== undefined && e.seq > sinceSeq);
     },
   };
+  registerSocietySchedulerFastPersistenceHooks(scheduler, {
+    liveSnapshot() {
+      return {
+        protocol: OMEGA_SOCIETY_EVENT_PROTOCOL,
+        schemaVersion: SOCIETY_SCHEDULER_SCHEMA_VERSION,
+        societyId,
+        generatedAt: now(),
+        members: [...members.values()].map(memberSnapshot),
+        assignments: [...allOpenAssignments]
+          .sort((a, b) => a.orderSeq - b.orderSeq)
+          .map(assignmentSnapshot),
+        commitments: [...openCommitments].map(commitmentSnapshot),
+        ledger: ledger.length > 64 ? ledger.slice(-64) : [...ledger],
+      };
+    },
+    getEventBySeq(seq: number) {
+      if (ledgerDenseFromZero && Number.isInteger(seq) && seq >= 0 && seq < ledger.length) {
+        return ledger[seq];
+      }
+      for (let i = ledger.length - 1; i >= 0; i -= 1) {
+        if (ledger[i]?.seq === seq) return ledger[i];
+      }
+      return undefined;
+    },
+  });
+  return scheduler;
 }
 import { ownField } from "../../own-fields.js";
 

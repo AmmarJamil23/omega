@@ -23,6 +23,6 @@ This page holds waiting-run resume, crash takeover variations and store limits f
 
 <details><summary>Source</summary>
 
-The busy and taken-over refusals: `packages/core/src/workflow-thread-checkpointer.ts:376-405`. A waiting run's answers: `packages/core/src/workflow-thread-checkpointer.ts:436-449`. The fallback for stores without `listByThread`: `packages/core/src/workflow-thread-checkpointer.ts:182-206`.
+The busy and taken-over refusals: `packages/core/src/workflow-thread-checkpointer.ts:465-494`. A waiting run's answers: `packages/core/src/workflow-thread-checkpointer.ts:525-538`. The fallback for stores without `listByThread`: `packages/core/src/workflow-thread-checkpointer.ts:227-251`.
 
 </details>

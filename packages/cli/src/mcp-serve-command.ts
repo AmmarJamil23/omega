@@ -1,3 +1,5 @@
+import { createRequire as createCliRequire } from "node:module";
+const CLI_PKG_VERSION: string = (() => { try { return ((createCliRequire(import.meta.url)("../package.json") as { version?: string }).version) || "1.0.1"; } catch { return "1.0.1"; } })();
 import { readFile } from "node:fs/promises";
 import {
   EchoModelProvider,
@@ -128,7 +130,7 @@ export async function mcpServeCommand(args: readonly string[], io: McpServeIo = 
   const toolName = valueAfter(args, "--tool-name") ?? `ask_${agent.id.replace(/[^A-Za-z0-9_-]+/g, "_")}`;
   const server = createMcpToolServer({
     name: agent.id,
-    version: agent.version ?? "0.0.1",
+    version: agent.version ?? CLI_PKG_VERSION,
     tools: [
       mcpAgentTool({
         name: toolName,

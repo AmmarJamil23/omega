@@ -1,4 +1,5 @@
 let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand = studioProcessCommandNotLoaded; // set by loadStudioProcessCommand (#12848)
+import { SANDBOX_COMMAND_USAGE } from "./sandbox-command.js";
 import { withOutputTruncationNotice } from "./output-truncation.js";
 import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
 import { randomUUID } from "node:crypto";
@@ -5337,14 +5338,36 @@ async function workflowExpire(args: string[]): Promise<number> {
   const runStorePath = workflowRunStorePath(args);
   const store = await workflowRunStoreFromPath(runStorePath);
   const at = new Date();
-  const waiting = await store.list("waiting");
-  const due = new Map(workflowRunsPastExpiry(waiting, at).map((record) => [record.id, record]));
+  const atMs = at.getTime();
+  const due = new Map<string, string>();
+  if (typeof store.listWaitingExpiryCandidates === "function") {
+    const pageSize = 200;
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await store.listWaitingExpiryCandidates({ limit: pageSize, offset });
+      for (const stub of page) {
+        if (stub.expiresAt !== undefined) {
+          const parsed = Date.parse(stub.expiresAt);
+          if (!Number.isFinite(parsed) || parsed > atMs) continue;
+        }
+        const record = await store.get(stub.id);
+        if (record !== undefined && workflowRunsPastExpiry([record], at).length > 0) {
+          due.set(record.id, workflowRunExpiresAt(record) ?? "");
+        }
+      }
+      if (page.length < pageSize) break;
+    }
+  } else {
+    const waiting = await store.list("waiting");
+    for (const record of workflowRunsPastExpiry(waiting, at)) {
+      due.set(record.id, workflowRunExpiresAt(record) ?? "");
+    }
+  }
   const text = (value: unknown) => workflowApprovalDisplayText(String(value));
   const lines: string[] = [];
   let resumed: readonly { readonly id: string; readonly status: string }[] = [];
   let skipped: readonly { readonly id: string; readonly reason: string }[] = [];
   if (hasFlag(args, "--dry-run")) {
-    lines.push(...[...due.values()].map((record) => `- ${text(record.id)} expired at ${text(workflowRunExpiresAt(record))}: due`));
+    lines.push(...[...due.entries()].map(([id, expiresAt]) => `- ${text(id)} expired at ${text(expiresAt)}: due`));
   } else if (due.size > 0) {
     const { runtime } = await workflowResumeRuntime(args, capabilities);
     const agents = await loadWorkflowAgents(args);
@@ -5358,7 +5381,7 @@ async function workflowExpire(args: string[]): Promise<number> {
       });
     }, { at }));
     lines.push(
-      ...resumed.map((item) => `- ${text(item.id)} expired at ${text(due.has(item.id) ? workflowRunExpiresAt(due.get(item.id)!) : "")}: resumed, ${text(item.status)}`),
+      ...resumed.map((item) => `- ${text(item.id)} expired at ${text(due.get(item.id) ?? "")}: resumed, ${text(item.status)}`),
       ...skipped.map((item) => `- ${text(item.id)} skipped: ${text(item.reason)}`)
     );
   }
@@ -9704,6 +9727,7 @@ export function fullHelpText(): string {
   return `omega
 
 The Omega runtime API server is not included in this public CLI. Use --server with remote operator commands. omega serve serves a Studio project.
+Command families marked [hosted Future AGI service] require a Future AGI account or hosted control plane not bundled in this open-source release (note: omega fleet studio mode works locally against omega serve, while its console/workspace modes require hosted Future AGI).
 
 Commands:
   omega setup                                      guided first-run chat setup
@@ -9720,9 +9744,7 @@ First-run chat path:
 
   omega init my-agent [--name "My Agent"] [--model echo] [--brief "..."] [--json]
   omega export (--definition <omega-agent.json> | --archive <omega-agent.zip> | --server <url> --agent <id> --token-file <path>) --out <dir> [--json]
-  omega sandbox list [--provider e2b|daytona] [--json]
-  omega sandbox tunnel <sandboxId> --port <1..65535> [--provider e2b|daytona] [--json]
-  omega sandbox stop <sandboxId> [--provider e2b|daytona] --yes [--json]
+${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega evaluators add <file.json> --name <name> [--force] [--store <dir>]
   omega evaluators list [--json] [--store <dir>]
   omega evaluators show <name> [--json] [--store <dir>]
@@ -9745,7 +9767,7 @@ First-run chat path:
   omega threads delete <threadId> [--yes] [--dry-run] [--idempotency-key <key>] [--json] --server <url> --token-file <path>
   omega threads prune (<threadId>... | --older-than <duration|iso> [--status <status>]) [--dry-run] [--yes] [--json] --server <url> --token-file <path>
   omega threads copy <threadId> [--name <name>] [--idempotency-key <key>] [--json] --server <url> --token-file <path>
-  omega crons list [--json] [--server <url> --token-file <path>]
+  omega crons [hosted Future AGI service] list [--json] [--server <url> --token-file <path>]
   omega crons search [--entry <id>] [--thread <id>|--no-thread] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega crons count [--entry <id>] [--thread <id>|--no-thread] [--json] [--server <url> --token-file <path>]
   omega assistants list [--entry <id>] [--json] [--server <url> --token-file <path>]
@@ -9881,7 +9903,7 @@ ${renderFamilyReference(CODE_WORKER_COMMANDS)}
 ${renderFamilyReference(DELEGATED_WORK_COMMANDS)}
 ${renderFamilyReference(RELEASE_COMMANDS)}
   omega portable replay --spec portable-replay.json [--out .omega/portable-replay.json] [--require-proof-receipt-equality] [--allow-single-family] [--check] [--json]
-  omega deployment check [--target deployment.json | --endpoint http://127.0.0.1:8787/health] [--json]
+  omega deployment [hosted Future AGI service] check [--target deployment.json | --endpoint http://127.0.0.1:8787/health] [--json]
 ${renderFamilyReference(FRAMEWORK_COMMANDS)}
   omega first-run status [--dir .] [--evidence .omega/first-run-evidence.json] [--json] [--require-complete]
   omega first-run evidence [--dir .] [--secret OMEGA_MODEL_API_KEY] [--workflow-run trace_id] [--eval-result eval_id] [--simulation-result sim_id] [--release release_id] [--json]
@@ -9906,7 +9928,7 @@ ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu
   omega proof validate .omega/proofs/builder-command-brief/proof-receipt.json [--require-passed] [--json]
   omega proof save .omega/proofs/builder-command-brief/proof-receipt.json [--source builder] [--tag command-brief] [--json]
   omega proof list [--source builder] [--tag command-brief] [--json]
-  omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]
+  omega realtime [hosted Future AGI service] start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]
   omega realtime media-frame-speech-input <sessionId> --server http://127.0.0.1:8787 --frames-file frames.json [--append-frames] [--base64] [--stream] [--json]
   omega realtime stats <sessionId> --server http://127.0.0.1:8787 --latency-ms 42 --packet-loss 0.01 [--json]
 ${renderFamilyHelp(SCHEMA_COMMANDS)}
@@ -9928,7 +9950,7 @@ ${renderFamilyHelp(SCHEMA_COMMANDS)}
 ${renderFamilyReference(WORKFLOW_COMMANDS)}
   omega subagent run --command agent-cli --arg exec --task "research this" [--cwd .] [--json]
 ${renderFamilyReference(A2A_COMMANDS)}
-  omega channels manifest slack --base-url <https url> --entry <entryId> --name <display name> [--description <text>] [--no-dms] [--no-approvals]
+  omega channels [hosted Future AGI service] manifest slack --base-url <https url> --entry <entryId> --name <display name> [--description <text>] [--no-dms] [--no-approvals]
   omega channels manifest teams --base-url <https url> --entry <entryId> --name <name> --app-id <GUID> --developer-name <name> --developer-url <https url> --privacy-url <https url> --terms-url <https url> [--description <text>] [--version x.y.z] [--scope personal|team|groupChat ...]
   omega channels manifest whatsapp --url <https webhook url> --verify-token-env <NAME> [--json]
   omega channels manifest gmail --url <https push url> --topic <projects/P/topics/T> --push-service-account <email> [--audience <value>] [--json]
@@ -9953,7 +9975,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega mcp list | get <name> | remove <name> | add-json <name> '{…}'
   omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
-  omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run)
+  omega hub [hosted Future AGI service] list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run)
   omega hub search <words> [--from src] [--json]
   omega hub show <id> [--from src] [--json]
   omega hub add <id> [--dir path] [--from src] [--install] [--yes] [--force]
@@ -9968,9 +9990,9 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega hub outdated [--fix]   (newer, yanked, removed and moved hub: entries in your lock; --fix rewrites moved references only)
   omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]
   omega logout [--json]
-  omega whoami [--json]
-  omega credits [--json]
-  omega subscribe [--plan <tier>] [--offline] [--json]
+  omega whoami [hosted Future AGI service] [--json]
+  omega credits [hosted Future AGI service] [--json]
+  omega subscribe [hosted Future AGI service] [--plan <tier>] [--offline] [--json]
   omega theme [list|set <name>|reset] [--json]
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [status] [--json]
@@ -9982,7 +10004,7 @@ ${renderFamilyReference(LEARNING_COMMANDS)}
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
-  omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>]
+  omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]
   omega eval runs list [--suite <suiteId>] [--limit <n 1..1000>] [--offset <n>] [--eval-store <path>] [--json]
   omega eval runs get <runId> [--eval-store <path>] [--json]
   omega eval runs export [--suite <suiteId>] [--format jsonl] [--out <new file>] [--eval-store <path>]
@@ -9993,6 +10015,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
     --repeats N runs each case N times and reports, per case, how many runs passed and the spread of its score; the case passes only when every run passed, and its score is the mean. --concurrency N lets N runs overlap. Both default to 1.\n    --fail-on-regression makes eval and eval runs compare a CI gate with four exit codes: 0 pass, 1 regression or failed cases, 2 usage or config error, 3 errored run (a case whose model call or run threw was not judged; a failed case outranks it). Without the flag the exit codes stay as they were: eval exits 0 or 1, and runs compare exits 0 whatever changed.\n    --junit <path> writes a JUnit XML report with one testcase per eval case: a failure for a failed case (for compare, a regressed one) with the judge reason as its message, and an error for an errored case.
   omega simulate --spec omega.agent.json --scenario omega.simulation.json [--json]
   omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
+  omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
   omega bench inspect <taskDir> [--json]
   omega bench plan <taskDir> [--json]
   omega bench official-plan --runner harbor --runner-launcher uvx --agent omega-terminal-agent --model omega-frontier-latest --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]

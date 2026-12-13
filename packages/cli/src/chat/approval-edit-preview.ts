@@ -111,28 +111,38 @@ function literalEditLines(edits: readonly FileEditRequest[]): string[] {
  * apply says so first — approving it only lets the tool report the mismatch — and then shows the
  * literal change.
  */
-export function editApprovalPreview(path: string, current: string | undefined, args: JsonObject): string {
+export function editApprovalPreview(
+  path: string,
+  current: string | undefined,
+  args: JsonObject,
+  maxLines = APPROVAL_PREVIEW_MAX_LINES
+): string {
   const edits = editRequestsFromArguments(args);
   if (edits === undefined) {
     return "! this call carries no oldString/newString edit — the tool will reject it";
   }
   if (current === undefined) {
-    return capLines([`! ${displayLine(path) || "the file"} could not be read — the tool will report it`, ...literalEditLines(edits)], APPROVAL_PREVIEW_MAX_LINES);
+    return capLines([`! ${displayLine(path) || "the file"} could not be read — the tool will report it`, ...literalEditLines(edits)], maxLines);
   }
   const outcome = applyFileEdits(current, edits);
   if (!outcome.ok) {
     const reason = displayLine(outcome.error.split("\n")[0] ?? "");
-    return capLines([`! this edit does not match the file as it stands (${reason})`, ...literalEditLines(edits)], APPROVAL_PREVIEW_MAX_LINES);
+    return capLines([`! this edit does not match the file as it stands (${reason})`, ...literalEditLines(edits)], maxLines);
   }
-  const diff = compactUnifiedDiff(unifiedDiff(path, current, outcome.updated));
-  return diff.length > 0 ? diff : capLines(literalEditLines(edits), APPROVAL_PREVIEW_MAX_LINES);
+  const diff = compactUnifiedDiff(unifiedDiff(path, current, outcome.updated), maxLines);
+  return diff.length > 0 ? diff : capLines(literalEditLines(edits), maxLines);
 }
 
 /**
  * The reviewable body for a `file_write` approval: a unified diff against the current file, or — for a
- * new file — its first lines, headed by the line count so a long file is never mistaken for a short one.
+ * new file — its lines, headed by the line count so a long file is never mistaken for a short one.
  */
-export function writeApprovalPreview(path: string, current: string | undefined, proposed: string): string {
+export function writeApprovalPreview(
+  path: string,
+  current: string | undefined,
+  proposed: string,
+  maxLines = APPROVAL_PREVIEW_MAX_LINES
+): string {
   if (current === undefined) {
     // K1-M1 compatibility display: project the entire original before any split.
     // This string remains non-authoritative; K1 grants use the mapped builder.
@@ -142,16 +152,27 @@ export function writeApprovalPreview(path: string, current: string | undefined, 
     const lines = shown.length === 0 ? [] : shown.replace(/\n$/u, "").split("\n");
     const count = proposed.length === 0 ? 0 : proposed.replace(/\n$/u, "").split("\n").length;
     const header = `@@ new file · ${count} line${count === 1 ? "" : "s"} @@`;
-    return capLines([header, ...lines.map((line) => `+${line}`)], APPROVAL_PREVIEW_MAX_LINES);
+    return capLines([header, ...lines.map((line) => `+${line}`)], maxLines);
   }
   if (current === proposed) {
     return "@@ no change — the content is identical to the file @@";
   }
-  const diff = compactUnifiedDiff(unifiedDiff(path, current, proposed));
-  // Past the diff budget (≈1000×1000 lines) unifiedDiff returns "": say so rather than dump the file.
-  return diff.length > 0
-    ? diff
-    : `@@ rewrites the file · ${current.split("\n").length} → ${proposed.split("\n").length} lines (too large to diff here) @@`;
+  const diff = compactUnifiedDiff(unifiedDiff(path, current, proposed), maxLines);
+  // Past the diff budget (≈1000×1000 lines) unifiedDiff returns "": fall back to literal -/+ lines when full review is requested.
+  if (diff.length > 0) {
+    return diff;
+  }
+  if (!Number.isFinite(maxLines)) {
+    const oldLines = current.length === 0 ? [] : current.replace(/\n$/u, "").split("\n");
+    const newLines = proposed.length === 0 ? [] : proposed.replace(/\n$/u, "").split("\n");
+    const header = `@@ rewrite · ${oldLines.length} → ${newLines.length} lines @@`;
+    return [
+      header,
+      ...oldLines.map((line) => `-${displayLine(line)}`),
+      ...newLines.map((line) => `+${displayLine(line)}`)
+    ].join("\n");
+  }
+  return `@@ rewrites the file · ${current.split("\n").length} → ${proposed.split("\n").length} lines (too large to diff here) @@`;
 }
 
 // K1 producers use an identity whose raw snapshot contains { path, current,

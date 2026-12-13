@@ -301,7 +301,7 @@ export interface ChatAppProps {
   readonly rows?: number;
   /** R3 — full-screen app mode: a contained alt-screen layout (fixed header, bounded auto-scroll transcript,
    *  pinned composer + status) instead of native scrollback. Opt-in (`--fullscreen`); default stays scrollback. */
-  readonly fullscreen?: boolean;
+  readonly fullscreen?: boolean; readonly plain?: boolean;
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
   /** Backend slash-command bridge (real registry). Injectable for tests; defaults to the live bridge. */
@@ -417,7 +417,7 @@ function launchTrustAnswerSignal(): { readonly answered: Promise<void>; readonly
   return { answered, answer };
 }
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -1030,7 +1030,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (liveRef !== undefined && controller.loadSessionTranscript !== undefined) {
       try {
         const record = await withDeadline(controller.loadSessionTranscript(liveRef.sessionId), PAGER_RECORD_TIMEOUT_MS);
-        return buildTranscriptEntries(state.messages, record);
+        return buildTranscriptEntries(state.messages.filter((m) => m.compacted !== true), record);
       } catch (error) {
         // unreadable (or stalled) record → fall through to the live-only view (the header says so)
         if (error instanceof DeadlineExceeded) {
@@ -1038,7 +1038,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
       }
     }
-    return buildTranscriptEntries(state.messages, undefined);
+    return buildTranscriptEntries(state.messages.filter((m) => m.compacted !== true), undefined);
   };
   // Ctrl-T used to await the record with no loading state, no timeout, no dedupe and no catch: a slow
   // store made the key look dead, every press started another load, and a late result mounted the
@@ -2171,7 +2171,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const restored = composeSteerFlushText({ queued: [draft, ...queued], steers });
     if (restored.length > 0 && restored !== draft) {
       queueMicrotask(() => setInput(restored));
-    }
+    } if (queued.length > 0) { dispatch({ type: "message", message: { id: `queue-returned-${crypto.randomUUID()}`, role: "system", text: `Returned ${queued.length} queued message${queued.length === 1 ? "" : "s"} to the composer draft.` } }); }
   };
   // Phase R — Escape: tracks the last Esc time so a quick double-Esc (when idle) rewinds the previous
   // message into the composer for editing (Claude-Code-style). The Composer reducer treats Esc as a no-op,
@@ -4013,6 +4013,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             contentRef={fsTranscript.contentRef}
             columns={cols}
             {...(verbose ? { outputMax: 1000 } : {})}
+            {...(plain ? { plain: true } : {})}
           />
         </>
       ) : (
@@ -4022,6 +4023,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           resetKey={transcriptKey}
           {...(verbose ? { outputMax: 1000 } : {})}
+          {...(plain ? { plain: true } : {})}
           header={brandingHeader}
         />
       )}
@@ -4801,6 +4803,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // this user under-uses, from the live registry so nothing advertised is missing.
         <QuickHelp
           theme={theme}
+          keymap={resolvedKeymap}
           mode={state.status.busy ? "busy" : "idle"}
           history={history}
           commands={commandEntries.map((e) => ({ name: e.name, summary: e.summary }))}

@@ -129,8 +129,8 @@ If a deployment stop blocks a run start, see the [`503 deployment_stopped` respo
 
 - Invalid JSON: `packages/studio/src/http/body.ts:79`.
 - `invalid_run` for the body shape, input and unknown keys: `packages/studio-protocol/src/thread.ts:508` and `packages/studio-protocol/src/thread.ts:513-518`; `packages/studio-protocol/src/run.ts:233`.
-- 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:482-486`.
-- 403 origin: `packages/agent-server/src/serve/front-server.ts:463-465`.
+- 401 with the challenge: `packages/agent-server/src/serve/front-server.ts:484-488`.
+- 403 origin: `packages/agent-server/src/serve/front-server.ts:465-467`.
 - `entry_not_found` and `entry_unavailable`: `packages/studio/src/threads/run-start.ts:596-607`; no default entry: `packages/studio/src/threads/run-start.ts:225`.
 - `project_not_found`: `packages/studio/src/threads/run-start.ts:225`; `webhook_unavailable`: `packages/studio/src/threads/run-start.ts:522-533`.
 
@@ -362,7 +362,7 @@ The document had 119 paths and 284 schemas on the server of this capture. The ch
 <details><summary>Source</summary>
 
 - Route and document: `packages/studio/src/routes/docs.ts:9-12`.
-- Token-free path: `packages/studio-protocol/src/auth.ts:31`; the origin check: `packages/agent-server/src/serve/front-server.ts:462-467`.
+- Token-free path: `packages/studio-protocol/src/auth.ts:31`; the origin check: `packages/agent-server/src/serve/front-server.ts:464-469`.
 
 </details>
 

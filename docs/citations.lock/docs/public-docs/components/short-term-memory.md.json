@@ -56,11 +56,11 @@
       "packages/core/src/models.ts:5572-5575": [{ "text": "// into the system prompt, which would change that prompt (and break the cache prefix) from one continuation to the next.", "sha": "4971ad76f203" }],
       "packages/core/src/models.ts:5655": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/models.ts:7806-7819": [{ "text": "isObject(part) && part.type === \"image_url\" && isObject(part.image_url) && (typeof ownField(part.image_url, \"url\") === \"string\") && isPdfUrl(ownField(part.image_url, \"url\") as string)));", "sha": "05ecdbf48769" }],
-      "packages/core/src/models.ts:8062-8083": [{ "text": "if (typeof google.thought_signature === \"string\" && google.thought_signature.length > 0) {", "sha": "06d033a148da" }],
-      "packages/core/src/models.ts:8063-8066": [{ "text": "return metadata;", "sha": "905b97877e39" }],
-      "packages/core/src/models.ts:8067-8074": [{ "text": "google: { ...google, thought_signature: SKIP_THOUGHT_SIGNATURE_SENTINEL }", "sha": "739c2aafbbf4" }],
-      "packages/core/src/models.ts:8110-8128": [{ "text": "return base.slice(0, limit - suffix.length) + suffix;", "sha": "b3f45c90d5a1" }],
-      "packages/core/src/models.ts:8143": [{ "text": "const cacheSystemInInput = prefixOptions?.cacheSystemInInput === true;", "sha": "f03eb2fbb6c8" }],
+      "packages/core/src/models.ts:8063-8084": [{ "text": "if (typeof google.thought_signature === \"string\" && google.thought_signature.length > 0) {", "sha": "06d033a148da" }],
+      "packages/core/src/models.ts:8064-8067": [{ "text": "return metadata;", "sha": "905b97877e39" }],
+      "packages/core/src/models.ts:8068-8075": [{ "text": "google: { ...google, thought_signature: SKIP_THOUGHT_SIGNATURE_SENTINEL }", "sha": "739c2aafbbf4" }],
+      "packages/core/src/models.ts:8111-8129": [{ "text": "return base.slice(0, limit - suffix.length) + suffix;", "sha": "b3f45c90d5a1" }],
+      "packages/core/src/models.ts:8144": [{ "text": "const cacheSystemInInput = prefixOptions?.cacheSystemInInput === true;", "sha": "f03eb2fbb6c8" }],
       "packages/core/src/otel-genai-spans.ts:92-108": [{ "text": "const parents = new Map(sorted.filter((event) => event.kind === \"run.started\" || event.kind === \"workflow.started\")", "sha": "99aeb0f514a5" }],
       "packages/core/src/output-byte-cap.ts:10-21": [{ "text": "const LIMIT_ERROR = \"outputTruncation must be a positive integer byte limit or false.\";", "sha": "57823a07cf43" }],
       "packages/core/src/parallel-tool-calls.ts:4-8": [{ "text": "export function rejectParallelToolCalls(request: ModelRequest, providerId: string): void {", "sha": "938caf4987fa" }],
@@ -90,7 +90,7 @@
       "packages/core/src/tools.ts:673-691": [{ "text": "*/", "sha": "653ee348ba81" }],
       "packages/core/src/tools.ts:837-866": [{ "text": "mediaEmissionOpen = false;", "sha": "3391e9ec22f7" }],
       "packages/core/src/types.ts:1468-1475": [{ "text": "export interface RunInput {", "sha": "ab3712f2fb07" }],
-      "packages/memory/src/stores/memory.ts:13019-13041": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "c5ae39ca127e" }]
+      "packages/memory/src/stores/memory.ts:13023-13045": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "c5ae39ca127e" }]
     }
   }
 }

@@ -522,7 +522,7 @@ export function createMemoryProjection(input: {
 }): MemoryProjection;
 
 // @public
-export function createMemoryRecord(record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, put?: MemoryStoreWriteGateOptions): MemoryRecord;
+export function createMemoryRecord(record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, put?: MemoryStoreWriteGateOptions, recordId?: string): MemoryRecord;
 
 // @public
 export function createMemoryRestCyclePressureFromBundle(bundle: MemorySnapshotBundle, options?: MemoryRestCyclePressureOptions): MemoryRestCyclePressure;
@@ -4349,6 +4349,7 @@ export interface MemoryStoreEmbeddingOptions {
 export interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
     readonly deduplicate?: boolean;
+    readonly recordId?: string;
     readonly redactContent?: boolean;
 }
 

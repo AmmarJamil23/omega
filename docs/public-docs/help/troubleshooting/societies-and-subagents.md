@@ -42,7 +42,7 @@ export function main(harness: HarnessHandle) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/society/scheduler.ts:230-240`.
+`packages/core/src/harness-os/society/scheduler.ts:231-241`.
 
 </details>
 
@@ -171,7 +171,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults (`packages/core/src/society-runtime.ts:529-536`), the default with a worker (`packages/core/src/society-termination-defaults.ts:51-54`, `packages/core/src/society-termination-defaults.ts:94-104`), the wall-clock check (`packages/core/src/society-runtime.ts:6202-6204`) and each member's time (`packages/core/src/society-runtime.ts:6337-6339`).
+The defaults (`packages/core/src/society-runtime.ts:529-536`), the default with a worker (`packages/core/src/society-termination-defaults.ts:51-54`, `packages/core/src/society-termination-defaults.ts:94-104`), the wall-clock check (`packages/core/src/society-runtime.ts:6203-6205`) and each member's time (`packages/core/src/society-runtime.ts:6338-6340`).
 
 </details>
 

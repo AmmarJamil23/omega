@@ -88,9 +88,26 @@ function nextId(prefix: string): string {
 /**
  * Hard character cap on `output` and `raw` retained on settled tool cards inside `TuiAppState.messages`.
  * Compact card rendering truncates at 4,000 chars and verbose mode renders a bounded window; capping
- * settled payloads prevents 200+ turn TUI sessions from retaining megabytes of raw tool dumps (OME-1587).
+ * settled payloads prevents 200+ turn TUI sessions from retaining megabytes of raw tool dumps.
  */
 export const MAX_SETTLED_TOOL_CARD_CHARS = 16_384;
+
+/** Number of recent messages kept with full payloads in TuiAppState; older entries are compacted in-place so Ink <Static> length stays monotonic. */
+export const MAX_TUI_MESSAGES = 200;
+
+function compactOldTuiMessages(messages: readonly TuiMessage[]): readonly TuiMessage[] {
+  if (messages.length <= MAX_TUI_MESSAGES) return messages;
+  const cutoff = messages.length - MAX_TUI_MESSAGES;
+  let changed = false;
+  const out = messages.map((msg, idx) => {
+    if (idx < cutoff && (msg.text.length > 0 || msg.tool !== undefined || msg.compacted !== true)) {
+      changed = true;
+      return { id: msg.id, role: msg.role, text: "", compacted: true as const };
+    }
+    return msg;
+  });
+  return changed ? out : messages;
+}
 
 function capSettledToolText(text: string): string {
   if (text.length <= MAX_SETTLED_TOOL_CARD_CHARS) return text;
@@ -156,6 +173,13 @@ function flushToolRun(state: TuiAppState): Pick<TuiAppState, "messages" | "toolR
 }
 
 export function applyTuiEvent(state: TuiAppState, event: TuiEvent): TuiAppState {
+  const next = applyTuiEventInner(state, event);
+  if (next.messages.length <= MAX_TUI_MESSAGES) return next;
+  const compacted = compactOldTuiMessages(next.messages);
+  return compacted === next.messages ? next : { ...next, messages: compacted };
+}
+
+function applyTuiEventInner(state: TuiAppState, event: TuiEvent): TuiAppState {
   switch (event.type) {
     case "message": {
       const flushed = flushToolRun(state);

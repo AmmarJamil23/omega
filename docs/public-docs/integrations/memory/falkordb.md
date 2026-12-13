@@ -223,7 +223,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-falkordb.ts:284-286`, and `putExact` is `packages/memory/src/backends/memory-falkordb.ts:291-301`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-falkordb.ts:284-286`, and `putExact` is `packages/memory/src/backends/memory-falkordb.ts:291-301`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:286-295`).
 
 </details>
 
@@ -266,7 +266,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-falkordb.ts:284-286`.
+`packages/memory/src/stores/memory.ts:313-319`, `packages/memory/src/backends/memory-falkordb.ts:284-286`.
 
 </details>
 

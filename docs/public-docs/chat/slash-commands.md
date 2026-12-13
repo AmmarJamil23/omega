@@ -403,7 +403,7 @@ A server that does not answer, or has no models, saves nothing and exits 1 with 
 
 <details><summary>Source</summary>
 
-A pick in `/model` asks for a key when its row is not configured and its vendor takes one (`modelPickNeedsApiKey`, `packages/cli/src/chat/auth-actions.ts:62-68`); the App opens the key field for that vendor and, once the key is stored, switches to the model picked (`packages/cli/src/chat/tui/App.tsx:1967-1974`, `packages/cli/src/chat/tui/App.tsx:4165-4226`, `packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:95-141`). The vendors that take a key are every Connect vendor but the local servers (`packages/cli/src/chat/auth-actions.ts:29`, `packages/cli/src/connect/vendor-argument.ts:120`). The local-server probe, its timeout and its row text are `packages/cli/src/connect/local-server-probe.ts:89-113` and `packages/cli/src/connect/local-server-probe.ts:196-201`; the model it binds, `packages/cli/src/connect/local-server-probe.ts:216-249`. The chat asks the servers when `/model` or the chooser opens (`packages/cli/src/chat/tui/App.tsx:2678-2684`, `packages/cli/src/chat/tui/live-controller.ts:5143-5162`), and again on a pick (`packages/cli/src/chat/tui/live-controller.ts:5168-5176`, `packages/cli/src/chat/tui/live-controller.ts:5359-5364`). The row is `packages/cli/src/chat/tui/components/ModelPicker.tsx:80-102`. The setup chooser's closing line is `setupRecapModelLine`, `packages/cli/src/chat/onboarding-wizard.ts:209-229`, and the offline reply's variable notice `packages/cli/src/chat/backend-resolution.ts:68-76`. `omega setup`'s answer for a local server is `packages/cli/src/setup-command.ts:233-274`. The tests drive the real chat and `omega setup` in a terminal against a local Ollama stand-in: `packages/cli/src/chat/tui/model-binds.pty.test.ts`.
+A pick in `/model` asks for a key when its row is not configured and its vendor takes one (`modelPickNeedsApiKey`, `packages/cli/src/chat/auth-actions.ts:62-68`); the App opens the key field for that vendor and, once the key is stored, switches to the model picked (`packages/cli/src/chat/tui/App.tsx:1967-1974`, `packages/cli/src/chat/tui/App.tsx:4167-4228`, `packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:95-141`). The vendors that take a key are every Connect vendor but the local servers (`packages/cli/src/chat/auth-actions.ts:29`, `packages/cli/src/connect/vendor-argument.ts:120`). The local-server probe, its timeout and its row text are `packages/cli/src/connect/local-server-probe.ts:89-113` and `packages/cli/src/connect/local-server-probe.ts:196-201`; the model it binds, `packages/cli/src/connect/local-server-probe.ts:216-249`. The chat asks the servers when `/model` or the chooser opens (`packages/cli/src/chat/tui/App.tsx:2678-2684`, `packages/cli/src/chat/tui/live-controller.ts:5152-5171`), and again on a pick (`packages/cli/src/chat/tui/live-controller.ts:5177-5185`, `packages/cli/src/chat/tui/live-controller.ts:5368-5373`). The row is `packages/cli/src/chat/tui/components/ModelPicker.tsx:80-102`. The setup chooser's closing line is `setupRecapModelLine`, `packages/cli/src/chat/onboarding-wizard.ts:209-229`, and the offline reply's variable notice `packages/cli/src/chat/backend-resolution.ts:68-76`. `omega setup`'s answer for a local server is `packages/cli/src/setup-command.ts:233-274`. The tests drive the real chat and `omega setup` in a terminal against a local Ollama stand-in: `packages/cli/src/chat/tui/model-binds.pty.test.ts`.
 
 </details>
 What some of them take in the full-screen terminal:
@@ -432,6 +432,34 @@ The full-screen terminal also accepts these names and runs the Omega command bes
 <details><summary>Source</summary>
 
 The full-screen commands are `TUI_NATIVE_COMMANDS` (`packages/cli/src/chat/tui/slash.ts:114`) and the other names are `COMPETITOR_ALIASES` (`packages/cli/src/chat/tui/slash.ts:302`).
+
+</details>
+
+## Custom project slash commands
+
+Projects can define custom slash commands as JSON manifests under `.omega/slash-commands/*.json` (loaded only when the directory is trusted; see [Directory trust](sandbox-and-safety-trust.md#directory-trust)).
+
+Each manifest must declare a lowercase `[a-z0-9-]` `name` and a non-empty `prompt`. Optional fields `summary`, `usage`, and `argumentHint` appear in `/help` and Tab completion. Every custom command is registered under the `/user:` namespace (`/user:<name>`) so it can never shadow a built-in command.
+
+Create `.omega/slash-commands/release-check.json`:
+
+<!-- include: examples/docs/chat/custom-slash-command/release-check.json -->
+<!-- verified-by: examples/docs/chat/custom-slash-command/release-check.test.ts -->
+```json
+{
+  "name": "release-check",
+  "summary": "Check the working tree and summarize release readiness",
+  "usage": "/user:release-check [scope]",
+  "argumentHint": "[scope]",
+  "prompt": "Inspect the current workspace status and recent diffs, verify tests pass, and summarize release readiness."
+}
+```
+
+Start `omega chat` in the trusted project directory and invoke `/user:release-check` (any trailing text is appended to the prompt). Passing `--json` previews the resolved prompt without queuing a model turn.
+
+<details><summary>Source</summary>
+
+Discovery and validation live in `discoverExtensionCommands` and `loadExtensionManifest` (`packages/cli/src/chat-slash-registry.ts`). Registration in trusted folders is wired through `registerChatSlashExtensions` (`packages/cli/src/chat/slash-command-runtime.ts`).
 
 </details>
 

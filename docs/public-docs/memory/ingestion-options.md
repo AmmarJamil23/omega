@@ -1302,7 +1302,7 @@ export async function main(): Promise<unknown> {
 
 <details><summary>Source</summary>
 
-The options and defaults are at `packages/memory/src/ingest/connector-crawl.ts:60-113`, the scope type at `packages/memory/src/ingest/crawl-policy.ts:234-262`. `crawlSite` applies them at `packages/memory/src/ingest/connector-crawl.ts:186-320`: seeds at `:166-172`, `robots.txt` at `:189-213`, scope at `:230-239`, the delay at `:241-243` and the cap at `:221` and `:295-299`. `crawlPuller` passes `boilerplate` at `packages/memory/src/ingest/connector-crawl.ts:382`.
+The options and defaults are at `packages/memory/src/ingest/connector-crawl.ts:62-115`, the scope type at `packages/memory/src/ingest/crawl-policy.ts:234-262`. `crawlSite` applies them at `packages/memory/src/ingest/connector-crawl.ts:188-322`: seeds at `:166-172`, `robots.txt` at `:189-213`, scope at `:230-239`, the delay at `:241-243` and the cap at `:221` and `:295-299`. `crawlPuller` passes `boilerplate` at `packages/memory/src/ingest/connector-crawl.ts:384`.
 
 </details>
 
@@ -1444,7 +1444,7 @@ export async function main(site: string) {
 
 <details><summary>Source</summary>
 
-`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:438-481`.
+`httpCrawlFetch` and its defaults are at `packages/memory/src/ingest/connector-crawl.ts:493-557`.
 
 </details>
 

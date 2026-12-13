@@ -5894,6 +5894,7 @@ export async function runSociety(
       nowIso: nowIsoFn,
       now: clock,
       ...(queueFilePath !== undefined ? { queueFilePath } : {}),
+      durable: durableResume || (typeof options.durableDispatch === "object" && options.durableDispatch?.queueFilePath !== undefined),
     });
     try {
       durablePlane = createDurablePlane(durableQueueFilePath);

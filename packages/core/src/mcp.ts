@@ -1,3 +1,4 @@
+import { corePackageVersion } from "./package-version-internal.js";
 import { suspendableTool } from "./tool-suspension.js";
 import { createHash, randomUUID } from "node:crypto";
 import { spawn, type ChildProcessWithoutNullStreams, type SpawnOptionsWithoutStdio } from "node:child_process";
@@ -1382,7 +1383,7 @@ export class McpStdioClient implements McpClient {
     mcpLogLevelOption(options.logLevel);
     this.toolsListCache = new McpToolsListCache(Object.hasOwn(options, "cacheToolsList") && options.cacheToolsList === true);
     this.protocolVersion = options.protocolVersion ?? "2025-06-18";
-    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.0.1" };
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: corePackageVersion() };
     this.requestTimeoutMs = options.requestTimeoutMs ?? 30_000;
   }
 
@@ -2270,7 +2271,7 @@ export class McpHttpClient implements McpClient {
     try { serverLabel = new URL(options.url).origin; } catch { /* the first request reports the URL */ }
     this.serverLabel = serverLabel;
     this.protocolVersion = options.protocolVersion ?? "2025-06-18";
-    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.1.0" };
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: corePackageVersion() };
     this.requestTimeoutMs = boundedMcpHttpOption("requestTimeoutMs", options.requestTimeoutMs, 30_000, MAX_MCP_HTTP_TIMEOUT_MS);
     this.maxResponseBytes = boundedMcpHttpOption(
       "maxResponseBytes",
@@ -5080,7 +5081,7 @@ export class McpSseClient implements McpClient {
       ...(options.onResourceUpdated ? { onResourceUpdated: options.onResourceUpdated } : {})
     };
     this.protocolVersion = options.protocolVersion ?? MCP_SSE_PROTOCOL_VERSION;
-    this.clientInfo = options.clientInfo ?? { name: "omega", version: "0.1.0" };
+    this.clientInfo = options.clientInfo ?? { name: "omega", version: corePackageVersion() };
     this.requestTimeoutMs = boundedMcpHttpOption("requestTimeoutMs", options.requestTimeoutMs, 30_000, MAX_MCP_HTTP_TIMEOUT_MS);
     this.maxResponseBytes = boundedMcpHttpOption("maxResponseBytes", options.maxResponseBytes, DEFAULT_MCP_HTTP_RESPONSE_BYTES, MAX_MCP_HTTP_RESPONSE_BYTES);
     let headers: Headers;

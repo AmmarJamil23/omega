@@ -115,7 +115,7 @@ export async function main(goal = "Research how SQLite handles concurrent writer
 
 <details><summary>Source</summary>
 
-The default bids (`packages/core/src/society-default-bidder.ts:64-77`, `:140-223`). Subtask roles and their aliases (`packages/core/src/tb-task-decomposition.ts:59-91`), matched to the formed roles (`packages/core/src/society-runtime.ts:3513-3562`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2518-2550`). A member's prompt, its input and the handed artifacts (`packages/core/src/society-runtime.ts:4142-4301`). The peer review round (`packages/core/src/society-runtime.ts:2933-2938`, `packages/core/src/society-runtime.ts:4385-4408`, `packages/core/src/society-runtime.ts:4716-4780`, `packages/core/src/society-peer-review.ts:62-119`) and the termination defaults (`packages/core/src/society-runtime.ts:487-536`). The overall status (`packages/core/src/society-runtime.ts:7110-7124`).
+The default bids (`packages/core/src/society-default-bidder.ts:64-77`, `:140-223`). Subtask roles and their aliases (`packages/core/src/tb-task-decomposition.ts:59-91`), matched to the formed roles (`packages/core/src/society-runtime.ts:3513-3562`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2518-2550`). A member's prompt, its input and the handed artifacts (`packages/core/src/society-runtime.ts:4142-4301`). The peer review round (`packages/core/src/society-runtime.ts:2933-2938`, `packages/core/src/society-runtime.ts:4385-4408`, `packages/core/src/society-runtime.ts:4716-4780`, `packages/core/src/society-peer-review.ts:62-119`) and the termination defaults (`packages/core/src/society-runtime.ts:487-536`). The overall status (`packages/core/src/society-runtime.ts:7111-7125`).
 
 </details>
 

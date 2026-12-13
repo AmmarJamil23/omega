@@ -29,8 +29,8 @@
       "packages/core/src/society-runtime.ts:4325-4336": [{ "text": "if (workerProvider !== undefined) {", "sha": "0af06e6aab60" }],
       "packages/core/src/society-runtime.ts:4451-4476": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "9e61740bc798" }],
       "packages/core/src/society-runtime.ts:4477-4503": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
-      "packages/core/src/society-runtime.ts:6453-6478": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "b7fac0975dc9" }],
-      "packages/core/src/society-runtime.ts:7483-7491": [{ "text": "/** The member approval settings as `runAgent` options, for a model-backed member's ask tools. */", "sha": "b7462d5a71db" }],
+      "packages/core/src/society-runtime.ts:6454-6479": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "b7fac0975dc9" }],
+      "packages/core/src/society-runtime.ts:7484-7492": [{ "text": "/** The member approval settings as `runAgent` options, for a model-backed member's ask tools. */", "sha": "b7462d5a71db" }],
       "packages/core/src/society-tree.ts:2130-2151": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "02c0198dd51a" }],
       "packages/core/src/spend-budget.ts:124-127": [{ "text": "export const OMEGA_KNOWN_MODEL_PRICES: Readonly<Record<string, OmegaModelPrice>> = Object.freeze(Object.fromEntries(", "sha": "5b449f111f96" }],
       "packages/core/src/spend-budget.ts:155-159": [{ "text": "/**", "sha": "42e2dc410b7f" }],
@@ -41,10 +41,10 @@
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-pgvector.ts:397": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11646-11691": [{ "text": "// Without the query's own string ownerId the preference-intent leg never runs, so the planner must not", "sha": "a3f3ff8e5ec2" }],
-      "packages/memory/src/stores/memory.ts:11949-11952": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:12751-12754": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
-      "packages/memory/src/stores/memory.ts:12787-12793": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }]
+      "packages/memory/src/stores/memory.ts:11650-11695": [{ "text": "// Without the query's own string ownerId the preference-intent leg never runs, so the planner must not", "sha": "a3f3ff8e5ec2" }],
+      "packages/memory/src/stores/memory.ts:11953-11956": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
+      "packages/memory/src/stores/memory.ts:12755-12758": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
+      "packages/memory/src/stores/memory.ts:12791-12797": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }]
     }
   }
 }

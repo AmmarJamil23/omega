@@ -207,8 +207,19 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
     if (memoryMaxBytes !== undefined && !/^\d+$/.test(memoryMaxBytes)) throw new Error("--memory-max-bytes requires an integer");
     if (flags.has("--compact") && flags.has("--no-compact")) throw new Error("--no-compact cannot be combined with --compact");
     const context = { ...(flags.has("--compact") ? { compaction: true as const } : {}), ...(flags.has("--no-compact") ? { compaction: false as const } : {}), ...(flags.has("--offload") ? { offload: true as const } : {}) };
+    const deniedWrites: Array<{ readonly tool: string; readonly target?: string }> = [];
+    const denyWriteAndRecord: OmegaAgentApprovalHandler = (request) => {
+      const argsObj = request.arguments && typeof request.arguments === "object" ? (request.arguments as Record<string, unknown>) : undefined;
+      const target = typeof argsObj?.path === "string"
+        ? argsObj.path
+        : typeof argsObj?.command === "string"
+          ? argsObj.command
+          : undefined;
+      deniedWrites.push({ tool: request.toolName, ...(target !== undefined ? { target } : {}) });
+      return false;
+    };
     const handle = await createOmegaAgent({ model: values.get("--model")!, workspaceRoot: resolve(values.get("--workspace")!),
-      env: process.env, ...numeric, ...(flags.has("--ephemeral") ? { persistence: "ephemeral" } : {}), ...(approval === "prompt" ? { approval: promptWrite } : {}),
+      env: process.env, ...numeric, ...(flags.has("--ephemeral") ? { persistence: "ephemeral" } : {}), approval: approval === "prompt" ? promptWrite : denyWriteAndRecord,
       ...(Object.keys(context).length ? { context } : {}),
       ...(flags.has("--no-memory") ? { memory: false as const } : {}), ...(flags.has("--no-browser") ? { browser: false as const } : {}),
       ...(scope !== undefined || memoryTuning ? { memory: {
@@ -236,7 +247,12 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
         process.stdout.write(flags.has("--json") ? JSON.stringify(result) + "\n" : result.output + "\n");
       }
       if (!result) throw new Error("Run did not produce a final result");
-      process.stderr.write(`omega-agents: ${result.status}${result.error ? ` (${result.error})` : ""}\n`);
+      const effectiveStatus = result.status === "completed" && deniedWrites.length > 0 ? "denied" : result.status;
+      process.stderr.write(`omega-agents: ${effectiveStatus}${result.error ? ` (${result.error})` : ""}\n`);
+      if (deniedWrites.length > 0) {
+        const summary = deniedWrites.slice(0, 5).map((d) => d.target ? `${d.tool}(${d.target})` : d.tool).join(", ");
+        process.stderr.write(`omega-agents: ${deniedWrites.length} write operation(s) denied by default policy (--approval deny): ${summary}. Re-run with --approval prompt on a TTY to approve writes.\n`);
+      }
       const verification = verificationVerdictLine(result.verificationVerdict);
       if (verification !== undefined) process.stderr.write(`omega-agents: ${verification}\n`);
       if (result.stopReason === "turn_limit") {
@@ -251,6 +267,7 @@ export async function runOmegaAgentsCli(argv: readonly string[]): Promise<number
       }
       if (result.persistence === "ephemeral") process.stderr.write("omega-agents: ephemeral (no session state persisted)\n");
       if (result.budget) process.stderr.write(`omega-agents: ${result.budget.dimension} budget reached (${result.budget.used}/${result.budget.limit}). ${result.budget.continuation}\n`);
+      if (deniedWrites.length > 0) return 1;
       return result.status === "completed" ? 0 : result.status === "canceled" ? 130 : 1;
     } finally { process.off("SIGINT", cancel); process.off("SIGTERM", cancel); await handle.close(); }
   } catch (error) { process.stderr.write(`omega-agents: ${error instanceof Error ? error.message : String(error)}\n`); return 2; }

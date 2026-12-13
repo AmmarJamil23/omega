@@ -23,7 +23,7 @@
       "packages/cli/src/plugin-store.ts:448-462": [{ "text": "export function pluginIntegrityCheck(plugin: InstalledOmegaPlugin): OmegaPluginIntegrityCheck {", "sha": "0e7898832709" }],
       "packages/cli/src/plugin-store.ts:530-544": [{ "text": "/** Write the registry with 0600 permissions (it records absolute paths and config variable names). */", "sha": "1f54c9b6154c" }],
       "packages/cli/src/plugin-store.ts:93-96": [{ "text": "/** Absolute path of the installed-plugin registry (honours `OMEGA_HOME` through `connectHomeDir`). */", "sha": "81e87ea0b399" }],
-      "packages/core/src/mcp.ts:1031-1056": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "83371fed1d66" }],
+      "packages/core/src/mcp.ts:1032-1057": [{ "text": "const MCP_STDIO_MINIMAL_ENV_KEYS = [", "sha": "83371fed1d66" }],
       "packages/core/src/plugin-registry.ts:129-136": [{ "text": "case \"needs-config\":", "sha": "20d9b45a6f03" }],
       "packages/core/src/plugin-registry.ts:228-230": [{ "text": "const env: Record<string, string> = {};", "sha": "c7b26a231c0f" }],
       "packages/core/src/plugin-registry.ts:255": [{ "text": "...(contribution.tools !== undefined ? { enabledTools: contribution.tools } : {})", "sha": "d55eb7546eed" }],
