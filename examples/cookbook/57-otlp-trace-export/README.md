@@ -50,7 +50,7 @@ omega run (exit 0): Echo: Where is order A-1001?
   spans: invoke_agent order-desk, agent.contract.evaluated, run.checkpointed, chat echo
   question, email or order id on the wire: no
 
-collector answering 500: the run still answered (yes); posts tried 2, spans dropped 6, exported 0
+collector answering 500: the run still answered (yes); posts tried 2, spans dropped 10, exported 0
 ```
 
 To send your own agent's traces to Jaeger, [Langfuse](../../../docs/public-docs/integrations/observability/langfuse.md) or an OpenTelemetry Collector, set the variables and run the agent as usual. Arize Phoenix accepts only protobuf, and LangSmith's guide shows only protobuf exporters, so both go through an [OpenTelemetry Collector](../../../docs/public-docs/integrations/observability/otel-collector.md). `omega run` needs no code change:
