@@ -3565,3 +3565,7 @@ def __getattr__(name):
         globals()[name] = OmegaStore
         return OmegaStore
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
+
+
+from . import _telemetry as _omega_telemetry
+_omega_telemetry.instrument_client_class(Client)
