@@ -128,7 +128,7 @@ The chat keeps its state in the project, under `.omega/`: governed memory in `ch
 
 <details><summary>Source</summary>
 
-The trust question runs before the first turn in a directory with no saved decision (`packages/cli/src/chat/tui/entry.tsx:662-706`), and names the risks it guards against (`packages/cli/src/chat/directory-trust.ts:854-866`). The session store writes one file per session record (`packages/cli/src/chat/session-store-v2.ts:1-15`).
+The trust question runs before the first turn in a directory with no saved decision (`packages/cli/src/chat/tui/entry.tsx:662-706`), and names the risks it guards against (`packages/cli/src/chat/directory-trust.ts:862-874`). The session store writes one file per session record (`packages/cli/src/chat/session-store-v2.ts:1-15`).
 
 </details>
 
@@ -286,7 +286,7 @@ The full-screen interface sends such a line to the model as a normal turn, so th
 
 <details><summary>Source</summary>
 
-The `remember` tool, its approval exemption, and the project-scoped record it writes with the `user-fact` tag: `packages/cli/src/chat/memory-tools.ts:179-217`. Given `replaces`, the ids `recall` answers, it writes the correction as `metadata.supersedes` and refuses an id that is not the user's own fact with `MEMORY_REPLACES_NOT_FOUND` (`packages/cli/src/chat/memory-tools.ts:456-481`). Memory is scoped to the project, and a different project recalls nothing (`packages/cli/src/chat/turn-checkpoint.ts:84-89`). The lead-ins the chat captures (`packages/cli/src/chat/learning-workflow.ts:46`), the promotion gate and the `learned` project record it writes (`packages/cli/src/chat/learning-workflow.ts:57-84`), and `--no-learning` (`packages/cli/src/chat/learning-workflow.ts:26-29`, `packages/cli/src/chat/help-text.ts:53`). Line mode stores the convention (`packages/cli/src/chat-command.ts:2345-2360`); the full-screen `/learn` submits its text as a turn (`packages/cli/src/chat/tui/App.tsx:3151-3163`).
+The `remember` tool, its approval exemption, and the project-scoped record it writes with the `user-fact` tag: `packages/cli/src/chat/memory-tools.ts:179-217`. Given `replaces`, the ids `recall` answers, it writes the correction as `metadata.supersedes` and refuses an id that is not the user's own fact with `MEMORY_REPLACES_NOT_FOUND` (`packages/cli/src/chat/memory-tools.ts:456-481`). Memory is scoped to the project, and a different project recalls nothing (`packages/cli/src/chat/turn-checkpoint.ts:84-89`). The lead-ins the chat captures (`packages/cli/src/chat/learning-workflow.ts:46`), the promotion gate and the `learned` project record it writes (`packages/cli/src/chat/learning-workflow.ts:57-84`), and `--no-learning` (`packages/cli/src/chat/learning-workflow.ts:26-29`, `packages/cli/src/chat/help-text.ts:53`). Line mode stores the convention (`packages/cli/src/chat-command.ts:2357-2372`); the full-screen `/learn` submits its text as a turn (`packages/cli/src/chat/tui/App.tsx:3151-3163`).
 
 </details>
 

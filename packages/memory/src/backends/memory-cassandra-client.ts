@@ -1,4 +1,8 @@
+import { existsSync, readFileSync, statSync } from "node:fs";
+import { request as httpsRequest } from "node:https";
 import { type Socket } from "node:net";
+import path from "node:path";
+import { inflateRawSync } from "node:zlib";
 
 import { ownField } from "../internal/own-fields.js";
 import {
@@ -85,6 +89,13 @@ export interface CassandraClientOptions {
    * `minVersion`, or `false` to explicitly disable TLS.
    */
   readonly tls?: boolean | MemoryTlsOptions;
+  /**
+   * Path to a DataStax Astra DB Secure Connect Bundle (either a `.zip` archive or an extracted
+   * directory containing `config.json`, `ca.crt`, `cert`, and `key`). When set, the client fetches
+   * Astra's mTLS `/metadata` endpoint and connects to `contact_info.sni_proxy_address` using a
+   * contact point host ID as TLS SNI while verifying the server certificate against `config.host`.
+   */
+  readonly secureConnectBundle?: string;
 }
 
 interface ResolvedCassandraTarget {
@@ -93,7 +104,180 @@ interface ResolvedCassandraTarget {
   readonly username?: string;
   readonly password?: string;
   readonly tls?: ResolvedMemoryTls;
+  readonly secureConnectBundle?: string;
 }
+interface AstraBundleFiles {
+  readonly config: {
+    readonly host: string;
+    readonly port: number;
+    readonly keyspace?: string;
+  };
+  readonly ca: Buffer;
+  readonly cert: Buffer;
+  readonly key: Buffer;
+}
+
+function readZipEntries(zipBytes: Buffer): Map<string, Buffer> {
+  const entries = new Map<string, Buffer>();
+  let eocdOffset = -1;
+  const minOffset = Math.max(0, zipBytes.length - 65_557);
+  for (let i = zipBytes.length - 22; i >= minOffset; i -= 1) {
+    if (zipBytes.readUInt32LE(i) === 0x06054b50) {
+      eocdOffset = i;
+      break;
+    }
+  }
+  if (eocdOffset < 0) {
+    throw new Error("cassandra: invalid secureConnectBundle zip archive (missing EOCD)");
+  }
+  const cdOffset = zipBytes.readUInt32LE(eocdOffset + 16);
+  const cdCount = zipBytes.readUInt16LE(eocdOffset + 10);
+  let cursor = cdOffset;
+  for (let n = 0; n < cdCount; n += 1) {
+    if (cursor + 46 > zipBytes.length || zipBytes.readUInt32LE(cursor) !== 0x02014b50) break;
+    const method = zipBytes.readUInt16LE(cursor + 10);
+    const compSize = zipBytes.readUInt32LE(cursor + 20);
+    const nameLen = zipBytes.readUInt16LE(cursor + 28);
+    const extraLen = zipBytes.readUInt16LE(cursor + 30);
+    const commentLen = zipBytes.readUInt16LE(cursor + 32);
+    const localOffset = zipBytes.readUInt32LE(cursor + 42);
+    const name = zipBytes.subarray(cursor + 46, cursor + 46 + nameLen).toString("utf8");
+    cursor += 46 + nameLen + extraLen + commentLen;
+    if (name.endsWith("/")) continue;
+    const localNameLen = zipBytes.readUInt16LE(localOffset + 26);
+    const localExtraLen = zipBytes.readUInt16LE(localOffset + 28);
+    const dataStart = localOffset + 30 + localNameLen + localExtraLen;
+    const slice = zipBytes.subarray(dataStart, dataStart + compSize);
+    const data = method === 0 ? Buffer.from(slice) : method === 8 ? inflateRawSync(slice) : undefined;
+    if (data !== undefined) {
+      entries.set(path.posix.basename(name), data);
+    }
+  }
+  return entries;
+}
+
+function loadAstraBundleFiles(bundlePath: string): AstraBundleFiles {
+  if (!existsSync(bundlePath)) {
+    throw new Error(`cassandra: secureConnectBundle not found at ${bundlePath}`);
+  }
+  const st = statSync(bundlePath);
+  const readEntry = (name: string): Buffer | undefined => {
+    if (st.isDirectory()) {
+      const full = path.join(bundlePath, name);
+      return existsSync(full) ? readFileSync(full) : undefined;
+    }
+    const entries = readZipEntries(readFileSync(bundlePath));
+    return entries.get(name);
+  };
+  const configBuf = readEntry("config.json");
+  const ca = readEntry("ca.crt");
+  const cert = readEntry("cert");
+  const key = readEntry("key");
+  if (!configBuf || !ca || !cert || !key) {
+    throw new Error("cassandra: secureConnectBundle must contain config.json, ca.crt, cert, and key");
+  }
+  const parsed = JSON.parse(configBuf.toString("utf8")) as Record<string, unknown>;
+  const rawHost = ownField(parsed, "host");
+  const host = typeof rawHost === "string" ? rawHost.trim() : "";
+  const rawPort = ownField(parsed, "port");
+  const port = typeof rawPort === "number" ? rawPort : typeof rawPort === "string" ? Number(rawPort) : 29043;
+  const rawKeyspace = ownField(parsed, "keyspace");
+  if (!host || !Number.isInteger(port) || port <= 0) {
+    throw new Error("cassandra: secureConnectBundle config.json is missing valid host/port");
+  }
+  return {
+    config: {
+      host,
+      port,
+      ...(typeof rawKeyspace === "string" ? { keyspace: rawKeyspace } : {})
+    },
+    ca,
+    cert,
+    key
+  };
+}
+
+interface AstraResolvedEndpoint {
+  readonly sniProxyHost: string;
+  readonly sniProxyPort: number;
+  readonly contactPointHostId: string;
+  readonly verifyHostname: string;
+  readonly ca: Buffer;
+  readonly cert: Buffer;
+  readonly key: Buffer;
+}
+
+function parseHostPort(raw: string): { readonly host: string; readonly port: number } {
+  const trimmed = raw.trim();
+  const idx = trimmed.lastIndexOf(":");
+  if (idx <= 0) {
+    throw new Error(`cassandra: invalid Astra sni_proxy_address ${JSON.stringify(raw)}`);
+  }
+  const host = trimmed.slice(0, idx).replace(/^\[|\]$/g, "");
+  const port = Number(trimmed.slice(idx + 1));
+  if (!host || !Number.isInteger(port) || port <= 0) {
+    throw new Error(`cassandra: invalid Astra sni_proxy_address ${JSON.stringify(raw)}`);
+  }
+  return { host, port };
+}
+
+async function resolveAstraEndpointFromBundle(bundlePath: string): Promise<AstraResolvedEndpoint> {
+  const bundle = loadAstraBundleFiles(bundlePath);
+  const metadata = await new Promise<Record<string, unknown>>((resolve, reject) => {
+    const req = httpsRequest(
+      {
+        host: bundle.config.host,
+        port: bundle.config.port,
+        path: "/metadata",
+        method: "GET",
+        ca: bundle.ca,
+        cert: bundle.cert,
+        key: bundle.key,
+        rejectUnauthorized: true,
+        servername: bundle.config.host
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (chunk: Buffer) => chunks.push(chunk));
+        res.on("end", () => {
+          const body = Buffer.concat(chunks).toString("utf8");
+          if ((res.statusCode ?? 500) >= 400) {
+            reject(new Error(`cassandra: Astra metadata service returned HTTP ${res.statusCode}`));
+            return;
+          }
+          try {
+            resolve(JSON.parse(body) as Record<string, unknown>);
+          } catch (err) {
+            reject(new Error(`cassandra: Astra metadata service returned invalid JSON: ${err instanceof Error ? err.message : String(err)}`));
+          }
+        });
+      }
+    );
+    req.on("error", (err) => reject(err));
+    req.end();
+  });
+  const contactInfo = ownField(metadata, "contact_info");
+  if (!contactInfo || typeof contactInfo !== "object" || Array.isArray(contactInfo)) {
+    throw new Error("cassandra: Astra metadata response missing contact_info");
+  }
+  const ci = contactInfo as Record<string, unknown>;
+  const sniProxyRaw = ownField(ci, "sni_proxy_address");
+  const contactPoints = ownField(ci, "contact_points");
+  if (typeof sniProxyRaw !== "string" || !Array.isArray(contactPoints) || contactPoints.length === 0 || typeof contactPoints[0] !== "string") {
+    throw new Error("cassandra: Astra metadata contact_info missing sni_proxy_address or contact_points");
+  }
+  const { host: sniProxyHost, port: sniProxyPort } = parseHostPort(sniProxyRaw);
+  return {
+    sniProxyHost,
+    sniProxyPort,
+    contactPointHostId: contactPoints[0].trim(),
+    verifyHostname: bundle.config.host,
+    ca: bundle.ca,
+    cert: bundle.cert,
+    key: bundle.key
+  };
+}
+
 
 function resolveCassandraTarget(options: CassandraClientOptions): ResolvedCassandraTarget {
   const rawUrl = ownField(options, "url");
@@ -122,13 +306,15 @@ function resolveCassandraTarget(options: CassandraClientOptions): ResolvedCassan
   const username = ownField(options, "username") ?? urlUsername;
   const password = ownField(options, "password") ?? urlPassword;
   const tls = resolveMemoryTls(ownField(options, "tls"), urlTls);
+  const secureConnectBundle = ownField(options, "secureConnectBundle");
 
   return {
     host,
     port,
     ...(username !== undefined ? { username } : {}),
     ...(password !== undefined ? { password } : {}),
-    ...(tls !== undefined ? { tls } : {})
+    ...(tls !== undefined ? { tls } : {}),
+    ...(secureConnectBundle !== undefined ? { secureConnectBundle } : {})
   };
 }
 
@@ -150,11 +336,28 @@ export function createCassandraCqlClient(options: CassandraClientOptions = {}): 
   };
 
   const connect = (): Promise<Socket> => {
-    connecting ??= new Promise<Socket>((resolve, reject) => {
+    connecting ??= (async (): Promise<Socket> => {
+      let connectHost = target.host;
+      let connectPort = target.port;
+      let connectTls = target.tls;
+      if (target.secureConnectBundle !== undefined) {
+        const astra = await resolveAstraEndpointFromBundle(target.secureConnectBundle);
+        connectHost = astra.sniProxyHost;
+        connectPort = astra.sniProxyPort;
+        connectTls = {
+          ca: astra.ca,
+          cert: astra.cert,
+          key: astra.key,
+          servername: astra.contactPointHostId,
+          verifyHostname: astra.verifyHostname,
+          rejectUnauthorized: true
+        };
+      }
+      return await new Promise<Socket>((resolve, reject) => {
       const created = connectMemorySocket({
-        host: target.host,
-        port: target.port,
-        ...(target.tls !== undefined ? { tls: target.tls } : {}),
+        host: connectHost,
+        port: connectPort,
+        ...(connectTls !== undefined ? { tls: connectTls } : {}),
         onData: (chunk: Buffer) => {
           let frames: CqlResponseFrame[];
           try {
@@ -188,6 +391,7 @@ export function createCassandraCqlClient(options: CassandraClientOptions = {}): 
         }
       });
     });
+    })();
     return connecting;
   };
 

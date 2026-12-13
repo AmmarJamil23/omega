@@ -25,7 +25,7 @@
       "packages/agent-server/src/serve/mounts/langgraph/translate.ts:612": [{ "text": "if (!empty(own(request, \"values\"))) throw new LangGraphRequestError();", "sha": "36518c0fc7d0" }],
       "packages/agent-server/src/serve/mounts/langgraph/websocket.ts:39-145": [{ "text": "/** The most frames one fragmented message may have: empty continuations must not grow the fragment list for free. */", "sha": "f6e2472e9e93" }],
       "packages/studio-adapter-bridge/src/postgres-host.ts:24-26": [{ "text": "/** Host configuration (never a request): the uid and gid the bridge child runs as. Both are needed; unset: the host's own. */", "sha": "92df6190b57e" }],
-      "packages/studio-protocol/src/fork.ts:351-364": [{ "text": "const bad = (field: string, message: string) => new StudioProtocolError(\"invalid_request\", `state update ${field} ${message}`, 400, { field });", "sha": "6092c9e3e3fc" }],
+      "packages/studio-protocol/src/fork.ts:351-364": [{ "text": "const bad = (field: string, message: string) => new StudioProtocolError(\"invalid_request\", `state update ${field} ${message}`, 400, { field });", "sha": "9912bae74599" }],
       "packages/studio/src/fork/bridge-thread-state.ts:301-304": [{ "text": "const { state, reply } = context;", "sha": "b19085ddb791" }],
       "packages/studio/src/fork/bridge-thread-state.ts:305-308": [{ "text": "\"Name the node the values are written as (asNode): a thread with no run has no node to infer it from\", 422, { threadId, nodeIds: [] });", "sha": "1987de318a0b" }],
       "packages/studio/src/fork/bridge-thread-state.ts:312-314": [{ "text": "if (history?.status === \"busy\") throw new StudioProtocolError(\"thread_busy\", \"The bridge thread is busy\", 409, { threadId });", "sha": "ce7e08acd636" }],

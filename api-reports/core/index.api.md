@@ -67415,6 +67415,7 @@ export interface OmegaSpend {
     readonly outputTokens: number;
     // (undocumented)
     readonly totalTokens: number;
+    readonly unpricedCalls?: number;
     // (undocumented)
     readonly usd: number;
 }
@@ -67434,6 +67435,7 @@ export interface OmegaSpendAttemptSettlement {
     readonly reservationAdjustment: OmegaSpend;
     // (undocumented)
     readonly spend: OmegaSpend;
+    readonly unpriced?: boolean;
 }
 
 // @public (undocumented)
@@ -67560,6 +67562,7 @@ export interface OmegaSpendReservation {
     readonly providerId: string;
     // (undocumented)
     readonly reservedSpend: OmegaSpend;
+    readonly unpriced?: boolean;
 }
 
 // @public

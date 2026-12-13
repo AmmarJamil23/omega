@@ -423,7 +423,7 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 
 <details><summary>Source</summary>
 
-`OMEGA_KNOWN_MODEL_PRICES` and `knownModelPrice`: `packages/core/src/spend-budget.ts:109-138`. In `block` mode, every paid call is priced before it is sent, whatever the budget caps: `packages/core/src/spend-budget.ts:817-822`, `packages/core/src/spend-budget.ts:1006-1008`.
+`OMEGA_KNOWN_MODEL_PRICES` and `knownModelPrice`: `packages/core/src/spend-budget.ts:109-138`. In `block` mode, every paid call is priced before it is sent, whatever the budget caps: `packages/core/src/spend-budget.ts:823-828`, `packages/core/src/spend-budget.ts:1017-1019`.
 
 </details>
 

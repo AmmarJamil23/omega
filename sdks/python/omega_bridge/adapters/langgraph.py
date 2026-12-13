@@ -3875,12 +3875,13 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                 raise
             except Exception as error:
                 edit_frame = None
+                detail = _format_langgraph_error(error)
                 try:
-                    sys.stderr.write(f"omega-bridge: langgraph run failed: {type(error).__name__}\n")
+                    sys.stderr.write(f"omega-bridge: langgraph run failed: {detail}\n")
                     sys.stderr.flush()
                 except Exception:
                     pass
-                result = {"kind": "error", "message": "Adapter execution failed", "code": "adapter_failed"}
+                result = {"kind": "error", "message": f"Adapter execution failed: {detail}", "code": "adapter_failed"}
             finally:
                 try:
                     await events.aclose()
@@ -4708,3 +4709,27 @@ async def replay(agent, input, thread_state, *, checkpoint_id):
 
 
 replay = _per_run_factory(replay)
+
+
+def _format_langgraph_error(error):
+    """Format exception class + secret-masked message for both stderr and error frame."""
+    name = type(error).__name__
+    raw = str(error).strip()
+    if not raw:
+        return name
+    masked = raw
+    try:
+        from ..bootstrap import _sanitize_error_text
+        masked = _sanitize_error_text(masked)
+    except Exception:
+        pass
+    for env_key, env_val in os.environ.items():
+        if not env_val or len(env_val) < 4:
+            continue
+        upper = env_key.upper()
+        if any(tok in upper for tok in ("KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL", "AUTH")) or env_val in masked:
+            if env_val in masked and (any(tok in upper for tok in ("KEY", "SECRET", "TOKEN", "PASSWORD", "CREDENTIAL", "AUTH")) or env_key in os.environ.get("OMEGA_DEPLOY_SECRET_NAMES", "").split(",")):
+                masked = masked.replace(env_val, "[REDACTED]")
+    if len(masked) > 400:
+        masked = masked[:397] + "..."
+    return f"{name}: {masked}"

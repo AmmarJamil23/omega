@@ -1040,7 +1040,7 @@ usage: {"inputTokens":100,"outputTokens":20,"totalTokens":120,"costUsd":0.0009}
 
 <details><summary>Source</summary>
 
-`packages/core/src/spend-budget.ts:108-137`, `packages/core/src/spend-budget.ts:148-174`. A table you pass replaces the built-in prices: `packages/core/src/spend-budget.ts:666-673`, `packages/core/src/spend-budget.ts:1005-1007`. The budget option and the router's per-route budgeting: `packages/core/src/runtime.ts:1979-1989`, `packages/core/src/framework.ts:4396-4402`, `packages/core/src/framework.ts:4841-4848`.
+`packages/core/src/spend-budget.ts:108-137`, `packages/core/src/spend-budget.ts:148-174`. A table you pass replaces the built-in prices: `packages/core/src/spend-budget.ts:668-675`, `packages/core/src/spend-budget.ts:1016-1018`. The budget option and the router's per-route budgeting: `packages/core/src/runtime.ts:1979-1989`, `packages/core/src/framework.ts:4396-4402`, `packages/core/src/framework.ts:4841-4848`.
 
 </details>
 
@@ -1079,7 +1079,7 @@ Echo does not call tools, and prices its calls at zero under a spend budget. [Te
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:577-620`, `packages/core/src/framework.ts:4277-4294`, `packages/core/src/spend-budget.ts:1007`.
+`packages/core/src/models.ts:577-620`, `packages/core/src/framework.ts:4277-4294`, `packages/core/src/spend-budget.ts:1018`.
 
 </details>
 
@@ -1208,7 +1208,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9811-9819`, `packages/core/src/runtime.ts:9656-9659`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4850`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-324`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4435`, `packages/core/src/framework.ts:4855-4857`.
+`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9811-9819`, `packages/core/src/runtime.ts:9656-9659`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4850`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-324`, `packages/core/src/spend-budget.ts:1038-1041`, `packages/core/src/framework.ts:4435`, `packages/core/src/framework.ts:4855-4857`.
 
 </details>
 

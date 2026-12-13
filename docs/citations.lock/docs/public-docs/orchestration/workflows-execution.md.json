@@ -50,7 +50,7 @@
       "packages/studio-protocol/src/conformance/json-schema.ts:206-211": [{ "text": "if (typeof value === \"number\" && typeof schema.minimum === \"number\" && value < schema.minimum) {", "sha": "c4dbf56c59ad" }],
       "packages/studio-protocol/src/conformance/json-schema.ts:236": [{ "text": "if (typeof schema.maxLength === \"number\" && length > schema.maxLength) out.push({ path, message: `must have at most ${schema.maxLength} characters` });", "sha": "0ce7d84eec21" }],
       "packages/studio-protocol/src/fork.ts:190": [{ "text": "/** Shape only; whether the checkpoint and patch fit the run is the planner's check. */", "sha": "bb0c18df7110" }],
-      "packages/studio-protocol/src/fork.ts:353": [{ "text": "const unknown = Object.keys(value).find((key) => ![\"values\", \"asNode\", \"checkpointId\", \"checkpointNs\", \"reason\", \"acknowledgeDrift\", \"allowGraphChange\", \"allowUnfingerprintedCheckpoint\"].includes(key));", "sha": "2ce5bf7f4f7f" }],
+      "packages/studio-protocol/src/fork.ts:353": [{ "text": "const unknown = Object.keys(value).find((key) => ![\"values\", \"asNode\", \"checkpointId\", \"checkpointNs\", \"reason\", \"acknowledgeDrift\", \"allowGraphChange\", \"allowUnfingerprintedCheckpoint\", \"breakpoints\"].includes(key));", "sha": "fddfbbe47301" }],
       "packages/studio-protocol/src/interrupt.ts:165-174": [{ "text": "* keeps the 409 for such a checkpoint. In a batch it is on only when every resolution says `true`.", "sha": "f1694434cce7" }],
       "packages/studio-protocol/src/interrupt.ts:202": [{ "text": "export interface StudioRunBreakpoints {", "sha": "98b549fcac15" }],
       "packages/studio-protocol/src/interrupt.ts:211-213": [{ "text": "readonly path: string;", "sha": "c28ab2865214" }],

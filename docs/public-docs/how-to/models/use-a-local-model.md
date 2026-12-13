@@ -189,7 +189,7 @@ The provider's options hold no output length, and their `limits` cap a call's ou
 
 <details><summary>Source</summary>
 
-The provider's HTTP error: `packages/core/src/models.ts:1339-1341`. `billing: "paid"` on the provider: `packages/core/src/models.ts:1070`. The refusal: `packages/core/src/spend-budget.ts:1017-1021`.
+The provider's HTTP error: `packages/core/src/models.ts:1339-1341`. `billing: "paid"` on the provider: `packages/core/src/models.ts:1070`. The refusal: `packages/core/src/spend-budget.ts:1028-1032`.
 
 </details>
 

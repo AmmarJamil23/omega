@@ -482,11 +482,19 @@ export function directoryTrustStatusReading(input: {
 export function directoryTrustAutoApprovalGate(input: {
   readonly workspaceRoot: string;
   readonly env?: NodeJS.ProcessEnv;
+  /** When false (for example Linux mount-namespace confinement unavailable), auto-approval is withheld so nothing runs unasked. */
+  readonly shellConfined?: boolean | (() => boolean);
 }): () => boolean {
-  return () => directoryTrustAllowsRelaxations({
-    workspaceRoot: input.workspaceRoot,
-    env: input.env ?? process.env
-  });
+  return () => {
+    if (input.shellConfined !== undefined) {
+      const confined = typeof input.shellConfined === "function" ? input.shellConfined() : input.shellConfined;
+      if (!confined) return false;
+    }
+    return directoryTrustAllowsRelaxations({
+      workspaceRoot: input.workspaceRoot,
+      env: input.env ?? process.env
+    });
+  };
 }
 
 /** "full" only when the directory's latest verified decision is `trusted`; every other state is "reduced". */

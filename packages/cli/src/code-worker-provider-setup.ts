@@ -168,12 +168,8 @@ export async function codeWorkerProviderFromArgs(
     // No Claude subscription token is ever sent: Anthropic does not permit
     // third-party tools to route requests through Claude plan credentials, and this path used to send
     // them as Claude Code. A Claude plan runs through Claude Code itself (`--provider claude-code`).
-    if (anthropicAuthMode === "oauth") {
-      throw new Error(
-        "--provider anthropic --auth-mode oauth is not available: Omega does not send Claude subscription tokens. " +
-          "Use --provider claude-code to run your installed Claude Code with its own sign-in, or --auth-mode apiKey " +
-          "with ANTHROPIC_API_KEY (`omega login claude` gets a key from the Anthropic Console)."
-      );
+    if (anthropicAuthMode !== "apiKey" && anthropicAuthMode !== "oauth") {
+      throw new Error(`Unsupported Anthropic --auth-mode "${anthropicAuthMode}". Use "apiKey" or "oauth".`);
     }
     const explicitAnthropicKeyEnv = valueAfter(args, "--api-key-env");
     const anthropicKeyEnv = explicitAnthropicKeyEnv ?? "ANTHROPIC_API_KEY";

@@ -49,7 +49,7 @@
       "packages/core/src/speech.ts:127-146": [{ "text": "export interface OmegaSpeechProvider {", "sha": "3cdb94254a64" }],
       "packages/core/src/spend-budget.ts:123-126": [{ "text": "*/", "sha": "87d40f0bacec" }],
       "packages/core/src/spend-budget.ts:154-157": [{ "text": "readonly maxRunTokens?: number;", "sha": "8b7f2e133dd3" }],
-      "packages/core/src/spend-budget.ts:783-796": [{ "text": "// needs. They name that declaration and carry no limit or projection, because none was evaluated.", "sha": "3943ed6a48c2" }],
+      "packages/core/src/spend-budget.ts:789-802": [{ "text": "// needs. They name that declaration and carry no limit or projection, because none was evaluated.", "sha": "3943ed6a48c2" }],
       "packages/core/src/streaming.ts:40-42": [{ "text": "/** True when the provider has a `stream()` method. */", "sha": "c9b7d1985690" }],
       "packages/core/src/tool-skill.ts:138-146": [{ "text": "export interface OmegaToolSkillRecord {", "sha": "ae3a6c4a9489" }],
       "packages/core/src/types.ts:1465-1521": [{ "text": "/**", "sha": "b65bfe057745" }],

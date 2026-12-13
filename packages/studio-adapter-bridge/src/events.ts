@@ -341,7 +341,7 @@ export async function executeBridgeRun(
   if (subgraphMark !== undefined && (subgraphFork === undefined || !replay || forkKind !== "replay" || context.entry.subgraphReplay !== "declared-subgraph-v1")) {
     throw new StudioProtocolError("checkpoint_not_forkable", "This agent's process cannot replay that subgraph checkpoint", 409);
   }
-  if (forkKind !== undefined && (!replayCapable || nativeCheckpointId === undefined || from?.pauseAtStart === true
+  if (forkKind !== undefined && (!replayCapable || nativeCheckpointId === undefined
     || (forkKind !== "replay" && !editContinue))) {
     throw new StudioProtocolError("checkpoint_not_forkable", "This checkpoint cannot be replayed by the agent's process", 409);
   }
