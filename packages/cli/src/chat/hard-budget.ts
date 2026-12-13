@@ -26,9 +26,10 @@ export class ChatHardBudgetExceededError extends Error {
   readonly replaySafe = false;
   readonly retry = "no-retry" as const;
 
-  constructor(budgetUsd: number, spentUsd: number) {
+  constructor(budgetUsd: number, spentUsd: number, message?: string) {
     super(
-      `Hard spend cap reached (${formatBudgetUsd(spentUsd)} of ${formatBudgetUsd(budgetUsd)} used via --max-budget-usd); stopped without further billable model calls.`
+      message ??
+        `Hard spend cap reached (${formatBudgetUsd(spentUsd)} of ${formatBudgetUsd(budgetUsd)} used via --max-budget-usd); stopped without further billable model calls.`
     );
     this.name = "ChatHardBudgetExceededError";
     this.budgetUsd = budgetUsd;
@@ -183,6 +184,76 @@ export function createChatHardBudgetController(input: {
     }
   };
 
+  /**
+   * The identity a physical call is priced by. The lead (the leaf the chat's active provider id names) keeps the
+   * chat's own provider id and `--model`; any other leaf (a delegate, verifier or fallback on another model) is
+   * priced by its own id, wire model and route, never by the lead's.
+   */
+  const pricingFor = (leaf: ModelProvider): {
+    readonly providerId: string;
+    readonly model: string;
+    readonly route?: ModelProvider["route"];
+  } => {
+    const ctx = input.getContext();
+    if (leaf.id === ctx.providerId) {
+      const route = leaf.route ?? ctx.route;
+      return { providerId: ctx.providerId, model: ctx.model, ...(route !== undefined ? { route } : {}) };
+    }
+    return {
+      providerId: leaf.id,
+      model: leaf.requestModel ?? leaf.route?.modelId ?? leaf.id,
+      ...(leaf.route !== undefined ? { route: leaf.route } : {})
+    };
+  };
+
+  const latch = (message: string): void => {
+    if (exceeded === undefined) {
+      exceeded = new ChatHardBudgetExceededError(input.budgetUsd, totalSpentUsd, message);
+    }
+  };
+
+  /** Refuses, before any spend, a call on a route the cap cannot price (a `/model` switch or a delegate on an unpriced route). */
+  const assertLeafPriced = (leaf: ModelProvider): void => {
+    const pricing = pricingFor(leaf);
+    const check = checkHardBudgetRoutePricing({ budgetUsd: input.budgetUsd, ...pricing });
+    if (!check.ok) {
+      throw new ChatHardBudgetExceededError(
+        input.budgetUsd,
+        totalSpentUsd,
+        `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${check.reason}); ` +
+          "refused it without a billable model call. Use a priced model route, or drop --max-budget-usd and use --token-budget."
+      );
+    }
+  };
+
+  /** Adds one finished physical call to the total. A completed call the cap cannot price stops further calls. */
+  const recordLeafUsage = (leaf: ModelProvider, usage: TurnUsageTokens | undefined, completed: boolean): void => {
+    const pricing = pricingFor(leaf);
+    if (usage === undefined) {
+      if (completed) {
+        latch(
+          `Hard spend cap (--max-budget-usd) cannot meter a call on ${pricing.model}: the provider reported no token usage; ` +
+            "stopped without further billable model calls."
+        );
+      }
+      return;
+    }
+    const priced = priceChatTurn({ ...pricing, usage });
+    if (priced?.usd === undefined || !Number.isFinite(priced.usd)) {
+      latch(
+        `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${priced?.unpricedReason ?? "price unknown for this model"}); ` +
+          "stopped without further billable model calls."
+      );
+      return;
+    }
+    if (priced.usd > 0) {
+      totalSpentUsd += priced.usd;
+      if (totalSpentUsd >= input.budgetUsd && exceeded === undefined) {
+        exceeded = new ChatHardBudgetExceededError(input.budgetUsd, totalSpentUsd);
+      }
+    }
+  };
+
   const recordUsage = (usage: TurnUsageTokens | undefined, routeOverride?: ModelProvider["route"]): void => {
     if (usage === undefined) return;
     const ctx = input.getContext();
@@ -222,13 +293,14 @@ export function createChatHardBudgetController(input: {
       [OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => wrapLeaf(map(leaf)),
       async generate(request: ModelRequest): Promise<ModelResponse> {
         assertCanSpend();
+        assertLeafPriced(leaf);
         calls += 1;
         try {
           const response = await leaf.generate(request);
-          recordUsage(extractUsageTokens(response.usage), leaf.route);
+          recordLeafUsage(leaf, extractUsageTokens(response.usage), true);
           return response;
         } catch (err) {
-          recordUsage(extractUsageTokens(ownRecordField(err, "usage")), leaf.route);
+          recordLeafUsage(leaf, extractUsageTokens(ownRecordField(err, "usage")), false);
           throw err;
         }
       }
@@ -240,34 +312,40 @@ export function createChatHardBudgetController(input: {
         request: ModelRequest
       ): AsyncIterable<ModelStreamEvent> {
         assertCanSpend();
+        assertLeafPriced(leaf);
         calls += 1;
         let lastUsage: TurnUsageTokens | undefined;
         let recorded = false;
+        let completed = false;
         try {
           for await (const event of innerStream(request)) {
             const eventUsage = extractUsageTokens(ownRecordField(event, "usage"));
             if (eventUsage !== undefined) {
               lastUsage = eventUsage;
             }
-            if (ownRecordField(event, "kind") === "model.stream.completed" && lastUsage !== undefined && !recorded) {
-              recorded = true;
-              recordUsage(lastUsage, leaf.route);
+            if (ownRecordField(event, "kind") === "model.stream.completed") {
+              completed = true;
+              if (lastUsage !== undefined && !recorded) {
+                recorded = true;
+                recordLeafUsage(leaf, lastUsage, true);
+              }
             }
             yield event;
           }
+          completed = true;
         } catch (err) {
           if (!recorded) {
             const errUsage = extractUsageTokens(ownRecordField(err, "usage")) ?? lastUsage;
             if (errUsage !== undefined) {
               recorded = true;
-              recordUsage(errUsage, leaf.route);
+              recordLeafUsage(leaf, errUsage, false);
             }
           }
           throw err;
         } finally {
-          if (!recorded && lastUsage !== undefined) {
+          if (!recorded && (lastUsage !== undefined || completed)) {
             recorded = true;
-            recordUsage(lastUsage, leaf.route);
+            recordLeafUsage(leaf, lastUsage, completed);
           }
         }
       };

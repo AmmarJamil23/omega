@@ -229,3 +229,175 @@ describe("local front zero-downtime cutover probe", () => {
     expect(new Set(results.filter((r) => r.kind === "run").map((r) => r.revision))).toEqual(new Set([1, 2, 3]));
   }, 15_000);
 });
+
+async function startFront(targetPath: string): Promise<number> {
+  let frontServer!: net.Server;
+  const patched = FRONT_FORWARDER_SCRIPT.replaceAll(JSON.stringify(FRONT_TARGET_PATH), JSON.stringify(targetPath));
+  runInNewContext(patched, {
+    require: (name: string) => {
+      if (name === "node:fs") return fs;
+      if (name === "node:net") {
+        return {
+          connect: net.connect,
+          createServer: (opts: net.ServerOpts, listener: (s: net.Socket) => void) => {
+            frontServer = net.createServer(opts, listener);
+            return {
+              listen: () => {
+                frontServer.listen(0, "127.0.0.1");
+                return frontServer;
+              }
+            };
+          }
+        };
+      }
+      throw new Error(`Unexpected module ${name}`);
+    },
+    Buffer
+  });
+  await once(frontServer, "listening");
+  cleanups.push(async () => {
+    frontServer.closeAllConnections?.();
+    if (frontServer.listening) await new Promise<void>((resolve) => frontServer.close(() => resolve()));
+  });
+  return (frontServer.address() as net.AddressInfo).port;
+}
+
+function makeTargetWriter(): { readonly targetPath: string; readonly write: (generation: number, port: number) => void } {
+  const dir = fs.mkdtempSync(join(tmpdir(), "omega-front-fwd-"));
+  cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
+  const targetPath = join(dir, "target");
+  return {
+    targetPath,
+    write: (generation, port) => {
+      const tmp = `${targetPath}.${generation}.tmp`;
+      fs.writeFileSync(tmp, JSON.stringify({ generation, host: "127.0.0.1", port }));
+      fs.renameSync(tmp, targetPath);
+    }
+  };
+}
+
+async function listen(server: http.Server): Promise<number> {
+  server.listen(0, "127.0.0.1");
+  await once(server, "listening");
+  cleanups.push(async () => {
+    server.closeAllConnections();
+    if (server.listening) await new Promise<void>((resolve) => server.close(() => resolve()));
+  });
+  return (server.address() as net.AddressInfo).port;
+}
+
+/** Sends one raw HTTP/1.1 request through the front and returns everything the front wrote back until it closed. */
+function rawExchange(port: number, request: string, timeoutMs = 3_000): Promise<string> {
+  return new Promise((resolve) => {
+    const socket = net.connect({ host: "127.0.0.1", port });
+    let out = "";
+    const timer = setTimeout(() => { socket.destroy(); resolve(out); }, timeoutMs);
+    socket.on("data", (c: Buffer) => { out += c.toString("latin1"); });
+    socket.on("error", () => undefined);
+    socket.on("close", () => { clearTimeout(timer); resolve(out); });
+    socket.write(request);
+  });
+}
+
+describe("local front HTTP forwarder edge cases", () => {
+  it("answers an Expect: 100-continue client that waits for 100 Continue before sending its body", async () => {
+    const target = makeTargetWriter();
+    const upstream = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        setTimeout(() => {
+          const body = `done:${Buffer.concat(chunks).toString("utf8")}`;
+          res.writeHead(200, { "content-type": "text/plain", "content-length": Buffer.byteLength(body) });
+          res.end(body);
+        }, 400);
+      });
+    });
+    target.write(1, await listen(upstream));
+    const frontPort = await startFront(target.targetPath);
+
+    const response = await new Promise<string>((resolve) => {
+      const socket = net.connect({ host: "127.0.0.1", port: frontPort });
+      let out = "";
+      let bodySent = false;
+      const timer = setTimeout(() => { socket.destroy(); resolve(out); }, 3_000);
+      socket.on("data", (c: Buffer) => {
+        out += c.toString("latin1");
+        // A strict client: the body goes only after the interim 100 Continue arrives.
+        if (!bodySent && out.includes("HTTP/1.1 100 Continue\r\n\r\n")) {
+          bodySent = true;
+          socket.write("hello");
+        }
+      });
+      socket.on("error", () => undefined);
+      socket.on("close", () => { clearTimeout(timer); resolve(out); });
+      socket.write("POST /studio/v1/runs/wait HTTP/1.1\r\nHost: front\r\nExpect: 100-continue\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\n");
+    });
+    expect(response).toMatch(/^HTTP\/1\.1 100 Continue\r\n/);
+    expect(response).toMatch(/\r\n\r\nHTTP\/1\.1 200 OK\r\n/);
+    expect(response.endsWith("done:hello")).toBe(true);
+  }, 10_000);
+
+  it("passes 1xx interim responses (103 Early Hints) through and still returns the slow upstream's final 200", async () => {
+    const target = makeTargetWriter();
+    const upstream = http.createServer((req, res) => {
+      const chunks: Buffer[] = [];
+      req.on("data", (c: Buffer) => chunks.push(c));
+      req.on("end", () => {
+        res.writeEarlyHints({ link: "</style.css>; rel=preload; as=style" });
+        setTimeout(() => {
+          const body = `done:${Buffer.concat(chunks).toString("utf8")}`;
+          res.writeHead(200, { "content-type": "text/plain", "content-length": Buffer.byteLength(body) });
+          res.end(body);
+        }, 400);
+      });
+    });
+    target.write(1, await listen(upstream));
+    const frontPort = await startFront(target.targetPath);
+
+    const response = await rawExchange(
+      frontPort,
+      "POST /studio/v1/runs/wait HTTP/1.1\r\nHost: front\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello"
+    );
+    expect(response).toMatch(/^HTTP\/1\.1 103 Early Hints\r\n/);
+    expect(response).toMatch(/\r\n\r\nHTTP\/1\.1 200 OK\r\n/);
+    expect(response.endsWith("done:hello")).toBe(true);
+  }, 10_000);
+
+  it("never replays a POST the old revision accepted and dropped before headers, but does replay a GET", async () => {
+    const target = makeTargetWriter();
+    const newRevisionHits: string[] = [];
+    let generation = 1;
+    let newPort = 0;
+    // The old revision accepts the request, the target advances, then the old revision dies before any headers.
+    const oldRevision = http.createServer((req) => {
+      req.resume();
+      generation += 1;
+      target.write(generation, newPort);
+      setTimeout(() => req.socket.destroy(), 20);
+    });
+    const newRevision = http.createServer((req, res) => {
+      newRevisionHits.push(`${req.method} ${req.url}`);
+      req.resume();
+      res.writeHead(200, { "content-type": "text/plain" });
+      res.end("new");
+    });
+    const oldPort = await listen(oldRevision);
+    newPort = await listen(newRevision);
+    target.write(generation, oldPort);
+    const frontPort = await startFront(target.targetPath);
+
+    const post = await rawExchange(
+      frontPort,
+      "POST /studio/v1/runs/wait HTTP/1.1\r\nHost: front\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+    );
+    expect(post).not.toContain("HTTP/1.1 200");
+    expect(newRevisionHits).toEqual([]);
+
+    generation += 1;
+    target.write(generation, oldPort);
+    const get = await rawExchange(frontPort, "GET /health HTTP/1.1\r\nHost: front\r\nConnection: close\r\n\r\n");
+    expect(get).toMatch(/^HTTP\/1\.1 200 OK\r\n/);
+    expect(newRevisionHits).toEqual(["GET /health"]);
+  }, 10_000);
+});

@@ -129,6 +129,88 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     expect(physicalCalls).toBe(3);
   });
 
+  it("prices a delegate on a different model at that model's own price, not the lead's", async () => {
+    const lead = { providerId: "gpt-4o-mini", model: "gpt-4o-mini" };
+    const controller = createChatHardBudgetController({ budgetUsd: 1, getContext: () => lead });
+    const delegate: ModelProvider = {
+      id: "gpt-4o",
+      supports: ["text"],
+      async generate(): Promise<ModelResponse> {
+        return { content: "ok", usage: { inputTokens: 1_000_000, outputTokens: 0, totalTokens: 1_000_000 } };
+      }
+    };
+    const req: ModelRequest = { agent: { id: "a", name: "A", instructions: "", model: "gpt-4o", tools: [] }, messages: [{ role: "user", content: "delegate" }], tools: [], modalities: ["text"] };
+    await controller.wrapProvider(delegate).generate(req);
+    // 1M input tokens on gpt-4o list at $2.50; priced as the lead (gpt-4o-mini) they would be $0.15.
+    expect(controller.spentUsd()).toBeCloseTo(2.5, 6);
+    expect(controller.isExceeded()).toBe(true);
+  });
+
+  it("refuses a call after a switch to an unpriced model, and stops after a completed call that reports no usage", async () => {
+    let context = { providerId: "gpt-4o", model: "gpt-4o" };
+    const controller = createChatHardBudgetController({ budgetUsd: 1, getContext: () => context });
+    const req: ModelRequest = { agent: { id: "a", name: "A", instructions: "", model: "m", tools: [] }, messages: [{ role: "user", content: "hi" }], tools: [], modalities: ["text"] };
+
+    let unpricedCalls = 0;
+    context = { providerId: "acme-unpriced-v1", model: "acme-unpriced-v1" };
+    const unpriced: ModelProvider = {
+      id: "acme-unpriced-v1",
+      supports: ["text"],
+      async generate(): Promise<ModelResponse> {
+        unpricedCalls += 1;
+        return { content: "should-not-run", usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 } };
+      }
+    };
+    const refusal = await controller.wrapProvider(unpriced).generate(req).catch((error: unknown) => error);
+    expect(refusal).toBeInstanceOf(ChatHardBudgetExceededError);
+    expect((refusal as Error).message).toContain("acme-unpriced-v1");
+    expect(unpricedCalls).toBe(0);
+    expect(controller.isExceeded()).toBe(false);
+
+    let silentCalls = 0;
+    context = { providerId: "gpt-4o", model: "gpt-4o" };
+    const silent: ModelProvider = {
+      id: "gpt-4o",
+      supports: ["text"],
+      async generate(): Promise<ModelResponse> {
+        silentCalls += 1;
+        return { content: "no usage reported" };
+      }
+    };
+    const wrapped = controller.wrapProvider(silent);
+    await wrapped.generate(req);
+    expect(controller.isExceeded()).toBe(true);
+    await expect(wrapped.generate(req)).rejects.toBeInstanceOf(ChatHardBudgetExceededError);
+    expect(silentCalls).toBe(1);
+  });
+
+  it("stops the chat with exit code 3 and says why when a priced model reports no token usage", async () => {
+    const dir = makeTempDir();
+    let calls = 0;
+    const provider: ModelProvider = {
+      id: "gpt-4o",
+      supports: ["text"],
+      async generate(): Promise<ModelResponse> {
+        calls += 1;
+        return { content: `reply-${calls}` };
+      }
+    };
+    const out = captureOutput();
+    const code = await chatCommand(
+      ["--model", "gpt-4o", "--max-budget-usd", "1", "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning"],
+      {
+        stdin: makeStdin("turn one\nturn two\n"),
+        stdout: out.stdout,
+        provider,
+        env: { ...process.env, OMEGA_HOME: dir }
+      }
+    );
+    expect(code).toBe(CHAT_HARD_BUDGET_EXIT_CODE);
+    expect(calls).toBe(1);
+    expect(out.text()).toContain("OMEGA_CHAT_BUDGET_EXCEEDED");
+    expect(out.text()).toContain("reported no token usage");
+  }, 15_000);
+
   it("refuses to start with --max-budget-usd on an unpriced route before making any model call", async () => {
     const dir = makeTempDir();
     let calls = 0;

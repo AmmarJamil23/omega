@@ -22,11 +22,12 @@ function target(value) {
 
 /**
  * Forwarder for the local deployment front.
- * - Non-HTTP TCP streams (and WebSocket upgrades / streaming bodies > 2 MiB) capture one target on accept and pipe
+ * - Non-HTTP TCP streams (and WebSocket upgrades / Expect: 100-continue requests / streaming bodies > 2 MiB) capture one target and pipe
  *   half-open TCP directly.
  * - HTTP/1.1 requests resolve the current target per request (so pooled keep-alive sockets never stay pinned to a
- *   draining revision) and transparently hand off unticketed draining cutover refusals (503 with Retry-After: 0, or a
- *   pre-header upstream disconnect once the target generation has advanced) to the new target.
+ *   draining revision) and transparently hand off unticketed draining cutover refusals (503 with Retry-After: 0, or,
+ *   for GET/HEAD/OPTIONS only, a pre-header upstream disconnect once the target generation has advanced) to the new
+ *   target. 1xx interim responses are passed through and the final response is still awaited.
  */
 export const FRONT_FORWARDER_SCRIPT: string = TARGET_SCRIPT + `
 const net = require("node:net");
@@ -183,6 +184,10 @@ net.createServer({ allowHalfOpen: true }, (socket) => {
 
     const forwardUpstreamHead = Buffer.from(withConnectionHeader(reqHead, "close") + "\\r\\n\\r\\n", "latin1");
     let retried = false;
+    // A disconnect before response headers may follow the old revision accepting the request, so only
+    // idempotent methods are replayed on the advanced target then. An explicit 503 Retry-After: 0
+    // refusal means the request was not run, so that replay applies to every method.
+    const replayOnDisconnect = method === "GET" || method === "HEAD" || method === "OPTIONS";
 
     const dispatch = (targetNow, conn) => {
       upstream = conn;
@@ -237,7 +242,7 @@ net.createServer({ allowHalfOpen: true }, (socket) => {
 
       conn.on("error", () => {
         if (handedOff || responseComplete || closed) return;
-        if (!headersDone && retryOnTargetAdvance()) return;
+        if (!headersDone && replayOnDisconnect && retryOnTargetAdvance()) return;
         close();
       });
 
@@ -245,16 +250,31 @@ net.createServer({ allowHalfOpen: true }, (socket) => {
         if (handedOff || responseComplete || closed) return;
         if (!headersDone) {
           respBuf = respBuf.length === 0 ? chunk : Buffer.concat([respBuf, chunk]);
-          const sep = respBuf.indexOf(CRLF2);
-          if (sep === -1) {
-            if (respBuf.length > MAX_HEADER_BYTES) close();
-            return;
+          let sep = respBuf.indexOf(CRLF2);
+          let rawRespHead = "";
+          let rest = respBuf;
+          let parsed;
+          let status = 0;
+          for (;;) {
+            if (sep === -1) {
+              if (respBuf.length > MAX_HEADER_BYTES) close();
+              return;
+            }
+            rawRespHead = respBuf.subarray(0, sep).toString("latin1");
+            rest = respBuf.subarray(sep + 4);
+            parsed = parseHeaders(rawRespHead);
+            const statusMatch = /^HTTP\\/1\\.[01]\\s+(\\d{3})/.exec(parsed.firstLine);
+            status = statusMatch ? Number(statusMatch[1]) : 0;
+            // 1xx interim responses (100 Continue, 103 Early Hints) are not final: pass them through
+            // unchanged and keep parsing for the final status line. 101 never reaches here (upgrades go raw).
+            if (status >= 100 && status < 200 && status !== 101) {
+              socket.write(respBuf.subarray(0, sep + 4));
+              respBuf = rest;
+              sep = respBuf.indexOf(CRLF2);
+              continue;
+            }
+            break;
           }
-          const rawRespHead = respBuf.subarray(0, sep).toString("latin1");
-          const rest = respBuf.subarray(sep + 4);
-          const parsed = parseHeaders(rawRespHead);
-          const statusMatch = /^HTTP\\/1\\.[01]\\s+(\\d{3})/.exec(parsed.firstLine);
-          const status = statusMatch ? Number(statusMatch[1]) : 0;
           const retryAfter = parsed.headers["retry-after"];
           const isCutoverRefusal = status === 503 && (
             retryAfter === "0" ||
@@ -297,7 +317,7 @@ net.createServer({ allowHalfOpen: true }, (socket) => {
       conn.on("end", () => {
         if (handedOff || responseComplete || closed) return;
         if (!headersDone) {
-          if (retryOnTargetAdvance()) return;
+          if (replayOnDisconnect && retryOnTargetAdvance()) return;
           close();
           return;
         }
@@ -307,7 +327,7 @@ net.createServer({ allowHalfOpen: true }, (socket) => {
       conn.on("close", () => {
         if (handedOff || responseComplete || closed) return;
         if (!headersDone) {
-          if (retryOnTargetAdvance()) return;
+          if (replayOnDisconnect && retryOnTargetAdvance()) return;
           close();
           return;
         }
@@ -344,7 +364,9 @@ net.createServer({ allowHalfOpen: true }, (socket) => {
       const te = (parsed.headers["transfer-encoding"] || "").toLowerCase();
       const clStr = parsed.headers["content-length"];
       const cl = clStr !== undefined && /^\\d+$/.test(clStr) ? Number(clStr) : 0;
-      if (upgrade !== undefined || te.length > 0 || (clStr !== undefined && !/^\\d+$/.test(clStr)) || cl > MAX_REPLAY_BODY) {
+      // An Expect: 100-continue client holds its body until the upstream answers, so it cannot be buffered for replay.
+      const expect = parsed.headers["expect"];
+      if (upgrade !== undefined || expect !== undefined || te.length > 0 || (clStr !== undefined && !/^\\d+$/.test(clStr)) || cl > MAX_REPLAY_BODY) {
         enterRaw(reqIndex === 0 ? initialTarget : readCurrentTarget(), httpBuf);
         httpBuf = Buffer.alloc(0);
         return;
