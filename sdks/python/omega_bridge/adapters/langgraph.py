@@ -3881,7 +3881,13 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                     sys.stderr.flush()
                 except Exception:
                     pass
-                result = {"kind": "error", "message": f"Adapter execution failed: {detail}", "code": "adapter_failed"}
+                if _is_model_call_exception(error):
+                    frame_msg = f"Adapter execution failed ({type(error).__name__})"
+                else:
+                    frame_msg = f"Adapter execution failed: {detail}"
+                    if len(frame_msg) > 300:
+                        frame_msg = frame_msg[:297] + "..."
+                result = {"kind": "error", "message": frame_msg, "code": "adapter_failed"}
             finally:
                 try:
                     await events.aclose()
@@ -4709,6 +4715,22 @@ async def replay(agent, input, thread_state, *, checkpoint_id):
 
 
 replay = _per_run_factory(replay)
+
+
+def _is_model_call_exception(error):
+    """True when the exception originated inside a chat/LLM model invocation (keep public frame neutral)."""
+    import traceback
+    tb = getattr(error, "__traceback__", None)
+    if tb is None:
+        return False
+    for frame in traceback.extract_tb(tb):
+        fn = (frame.filename or "").replace("\\", "/").lower()
+        name = (frame.name or "").lower()
+        if "/langchain_core/language_models/" in fn or "/language_models/" in fn:
+            return True
+        if name in ("_generate", "_agenerate", "_stream", "_astream") and "model" in fn:
+            return True
+    return False
 
 
 def _format_langgraph_error(error):
