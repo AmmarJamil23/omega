@@ -4,7 +4,7 @@
 A [durable run](../reference/glossary.md#durable-run) is an agent run recorded in a run store: submitted, then claimed and run later by a worker, and recorded with its status and result. The SDK controller keeps runs in memory unless you give it a store; the CLI's default run store is `.omega/runs.json`. Read this after [Agents](../components/agents.md); [Durability](../concepts/durability.md) compares it with the other ways to record progress.
 
 <!-- glance -->
-- **Import:** `import { DurableRunController, DurableRunWorker, runOmegaDurableTaskEpoch } from "@omega/core"`
+- **Import:** `import { DurableRunController, DurableRunWorker, runOmegaDurableTaskEpoch } from "@future-agi/omega-core"`
 - **Package:** `@omega/core`; `omega run --durable`, `omega worker` and `omega runs` are in `@omega/cli`
 - **Evidence:** tested in CI; agent runs use fixture responses; opt-in live test on Gemini 3.5 Flash (Vertex AI), 6 Oct 2026
 - **Run it:** `pnpm docs:snippets --only orchestration/durable-runs`
@@ -35,7 +35,7 @@ import {
   FileDurableRunStore,
   createOmega,
   createProviderFromModel
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main(storePath = ".omega/runs.json") {
   const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
