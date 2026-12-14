@@ -700,7 +700,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:598-614`, `packages/agent-harness/src/agent/create-harness-agent.ts:614`, `packages/agent-harness/src/agent/create-harness-agent.ts:676-679`, `packages/agent-harness/src/agent/create-harness-agent.ts:923-940`, `packages/core/src/runtime.ts:676-695`, `packages/core/src/runtime.ts:2644-2648`, `packages/core/src/runtime.ts:4358-4447`, `packages/core/src/runtime.ts:5477-5493`, `packages/core/src/runtime.ts:6430-6482`.
+`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:598-614`, `packages/agent-harness/src/agent/create-harness-agent.ts:614`, `packages/agent-harness/src/agent/create-harness-agent.ts:676-679`, `packages/agent-harness/src/agent/create-harness-agent.ts:923-940`, `packages/core/src/runtime.ts:676-695`, `packages/core/src/runtime.ts:2644-2648`, `packages/core/src/runtime.ts:4359-4448`, `packages/core/src/runtime.ts:5478-5494`, `packages/core/src/runtime.ts:6431-6483`.
 
 </details>
 
@@ -708,7 +708,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:615`, `packages/agent-harness/src/agent/create-harness-agent.ts:696-698`, `packages/agent-harness/src/agent/create-harness-agent.ts:681`, `packages/agent-harness/src/agent/create-harness-agent.ts:698-699`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4677-4682`, `packages/core/src/runtime.ts:9210-9212`.
+`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:615`, `packages/agent-harness/src/agent/create-harness-agent.ts:696-698`, `packages/agent-harness/src/agent/create-harness-agent.ts:681`, `packages/agent-harness/src/agent/create-harness-agent.ts:698-699`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4678-4683`, `packages/core/src/runtime.ts:9211-9213`.
 
 </details>
 

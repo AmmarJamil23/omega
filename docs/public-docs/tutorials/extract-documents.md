@@ -205,7 +205,7 @@ The test behind this Checkpoint also checks what the model was shown: the instru
 
 <details><summary>Source</summary>
 
-`jsonObjectOutput` requires every listed field and refuses other keys unless its options say otherwise (`packages/core/src/framework.ts:3430-3453`, `packages/core/src/framework.ts:3482-3495`). The shorthand forms a field can take (`packages/core/src/framework.ts:5228-5257`). `runJson` runs the agent with the contract appended and checks the reply with `structuredRunResult` (`packages/core/src/framework.ts:2184-2308`, `packages/core/src/framework.ts:5192-5213`). The contract block (`packages/core/src/framework.ts:5364-5386`). Parsing and fallback selection (`packages/core/src/framework.ts:5215-5226`, `packages/core/src/json-reply.ts:33-70`). The runtime puts the agent's schema on every model request, and the OpenAI provider sends it as `text.format`, in strict mode without `minLength` (`packages/core/src/runtime.ts:5250-5266`, `packages/core/src/structured-output-native.ts:17-35`, `packages/core/src/structured-output-native.ts:189-203`, `packages/core/src/structured-output-native.ts:94-111`, `packages/core/src/structured-output-native.ts:244-254`).
+`jsonObjectOutput` requires every listed field and refuses other keys unless its options say otherwise (`packages/core/src/framework.ts:3430-3453`, `packages/core/src/framework.ts:3482-3495`). The shorthand forms a field can take (`packages/core/src/framework.ts:5228-5257`). `runJson` runs the agent with the contract appended and checks the reply with `structuredRunResult` (`packages/core/src/framework.ts:2184-2308`, `packages/core/src/framework.ts:5192-5213`). The contract block (`packages/core/src/framework.ts:5364-5386`). Parsing and fallback selection (`packages/core/src/framework.ts:5215-5226`, `packages/core/src/json-reply.ts:33-70`). The runtime puts the agent's schema on every model request, and the OpenAI provider sends it as `text.format`, in strict mode without `minLength` (`packages/core/src/runtime.ts:5251-5267`, `packages/core/src/structured-output-native.ts:17-35`, `packages/core/src/structured-output-native.ts:189-203`, `packages/core/src/structured-output-native.ts:94-111`, `packages/core/src/structured-output-native.ts:244-254`).
 
 </details>
 
@@ -468,7 +468,7 @@ The same parts reach Anthropic as a base64 image block, and the Gemini API route
 
 <details><summary>Source</summary>
 
-How each route writes an image part: OpenAI's Responses API (`packages/core/src/models.ts:8199-8208`), Anthropic (`packages/core/src/models.ts:5686-5695`) and Chat Completions (`packages/core/src/models.ts:7637-7646`), each tested against its vendor's wire format in `examples/docs/how-to/models/hm1/send-images-and-files/image-input.test.ts`. A provider that cannot take a part's modality is refused before the model call (`packages/core/src/runtime.ts:9674-9677`).
+How each route writes an image part: OpenAI's Responses API (`packages/core/src/models.ts:8199-8208`), Anthropic (`packages/core/src/models.ts:5686-5695`) and Chat Completions (`packages/core/src/models.ts:7637-7646`), each tested against its vendor's wire format in `examples/docs/how-to/models/hm1/send-images-and-files/image-input.test.ts`. A provider that cannot take a part's modality is refused before the model call (`packages/core/src/runtime.ts:9675-9678`).
 
 </details>
 
@@ -574,7 +574,7 @@ The scoring is your own code. Omega's eval suites judge an answer's text, its to
 
 <details><summary>Source</summary>
 
-An eval runner takes only a runtime and an agent (`packages/core/src/evals.ts:282-291`), and scores each judge with a fixed switch over the judge kinds (`packages/core/src/evals.ts:1077-1185`).
+An eval runner takes only a runtime and an agent (`packages/core/src/evals.ts:282-291`), and scores each judge with a fixed switch over the judge kinds (`packages/core/src/evals.ts:1080-1188`).
 
 </details>
 

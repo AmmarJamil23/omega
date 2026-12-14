@@ -172,7 +172,7 @@ npm install -g /tmp/packs/omega-cli-1.0.0.tgz
 
 <details><summary>Source</summary>
 
-What the script installs and where: `install.sh:1-12`. Its Node and pnpm checks: `install.sh:34-39`.
+What the script installs and where: `install.sh:1-12`. Its Node and pnpm checks: `install.sh:44-49`.
 
 </details>
 

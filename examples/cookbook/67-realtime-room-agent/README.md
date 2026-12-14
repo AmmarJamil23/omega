@@ -162,7 +162,7 @@ A realtime session runs each committed turn with `runtime.run(agent, …)`, so t
 
 <details><summary>Source</summary>
 
-The session's `runtime.run` call (`packages/core/src/realtime.ts:1539`); audio parts transcribed before the model call (`packages/core/src/runtime.ts:9570-9608`); the modality check (`packages/core/src/runtime.ts:9674-9677`).
+The session's `runtime.run` call (`packages/core/src/realtime.ts:1539`); audio parts transcribed before the model call (`packages/core/src/runtime.ts:9571-9609`); the modality check (`packages/core/src/runtime.ts:9675-9678`).
 
 </details>
 

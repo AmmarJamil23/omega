@@ -138,7 +138,7 @@ export function howItStopped(result: RunOutput, events: readonly TraceEvent[]) {
 
 <details><summary>Source</summary>
 
-The default of 8 turns (`packages/core/src/runtime.ts:1692-1700`); the `maxToolCalls` check before any request (`packages/core/src/runtime.ts:2763-2766`); the tool-call cap ending the tool turns (`packages/core/src/runtime.ts:6711-6719`); the skipped call's result and what the model receives (`packages/core/src/runtime.ts:6785-6833`); the `finalization` flag on `model.requested` (`packages/core/src/runtime.ts:5395`); the one retry, then `OmegaFinalResponseRequiredError` (`packages/core/src/runtime.ts:5646-5654`).
+The default of 8 turns (`packages/core/src/runtime.ts:1692-1700`); the `maxToolCalls` check before any request (`packages/core/src/runtime.ts:2763-2766`); the tool-call cap ending the tool turns (`packages/core/src/runtime.ts:6712-6720`); the skipped call's result and what the model receives (`packages/core/src/runtime.ts:6786-6834`); the `finalization` flag on `model.requested` (`packages/core/src/runtime.ts:5396`); the one retry, then `OmegaFinalResponseRequiredError` (`packages/core/src/runtime.ts:5647-5655`).
 
 </details>
 
@@ -205,7 +205,7 @@ A model that keeps searching gets three tool turns; the fourth request turns too
 
 <details><summary>Source</summary>
 
-The `[BUDGET]` notice and when it is added (`packages/core/src/runtime.ts:4912-4926`, `packages/core/src/runtime.ts:5184-5192`).
+The `[BUDGET]` notice and when it is added (`packages/core/src/runtime.ts:4913-4927`, `packages/core/src/runtime.ts:5185-5193`).
 
 </details>
 

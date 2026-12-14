@@ -163,7 +163,7 @@ When a [`beforeTool` middleware](middleware-and-wrappers.md#run-middleware) edit
 
 <details><summary>Source</summary>
 
-The existing handler types (`packages/core/src/runtime.ts:1062-1316`) and hook options (`packages/core/src/runtime.ts:1338-1380`), plus the merged `onSelectedToolPlan` declaration (`packages/core/src/runtime.ts:10941-10953`). The selected-plan argument and routed frame (`packages/core/src/runtime-selected-tool-plan.ts:4-76`), allocation checkpoint (`packages/core/src/runtime-tool-journal-checkpoint.ts:173-191`), and hook call sites (`packages/core/src/runtime.ts:5953-5954`, `packages/core/src/runtime.ts:6024-6027`, `packages/core/src/runtime.ts:5953-6027`). `onToolExecutionStarted` fires at the physical execution boundary (`packages/core/src/runtime.ts:7210-7222`). The app forwards the hooks (`packages/core/src/framework.ts:601-636`, `packages/core/src/framework.ts:5107-5114`), including admitted handoff targets (`packages/core/src/framework.ts:1893-1900`, `packages/core/src/framework.ts:2015-2020`); the session and `runAgent` delegate to `app.run` (`packages/core/src/framework.ts:2720-2735`, `packages/core/src/framework.ts:2917-2942`).
+The existing handler types (`packages/core/src/runtime.ts:1062-1316`) and hook options (`packages/core/src/runtime.ts:1338-1380`), plus the merged `onSelectedToolPlan` declaration (`packages/core/src/runtime.ts:10942-10954`). The selected-plan argument and routed frame (`packages/core/src/runtime-selected-tool-plan.ts:4-76`), allocation checkpoint (`packages/core/src/runtime-tool-journal-checkpoint.ts:173-191`), and hook call sites (`packages/core/src/runtime.ts:5954-5955`, `packages/core/src/runtime.ts:6025-6028`, `packages/core/src/runtime.ts:5954-6028`). `onToolExecutionStarted` fires at the physical execution boundary (`packages/core/src/runtime.ts:7211-7223`). The app forwards the hooks (`packages/core/src/framework.ts:601-636`, `packages/core/src/framework.ts:5107-5114`), including admitted handoff targets (`packages/core/src/framework.ts:1893-1900`, `packages/core/src/framework.ts:2015-2020`); the session and `runAgent` delegate to `app.run` (`packages/core/src/framework.ts:2720-2735`, `packages/core/src/framework.ts:2917-2942`).
 
 </details>
 
@@ -236,7 +236,7 @@ With several calls in one turn, each call's started and settled hooks fire as it
 
 <details><summary>Source</summary>
 
-The turn's calls are dispatched, then their results applied in call order with `onToolResult` (`packages/core/src/runtime.ts:7575-7662`), then `onTurnCommitted` (`packages/core/src/runtime.ts:7674-7677`).
+The turn's calls are dispatched, then their results applied in call order with `onToolResult` (`packages/core/src/runtime.ts:7576-7663`), then `onTurnCommitted` (`packages/core/src/runtime.ts:7675-7678`).
 
 </details>
 
@@ -259,7 +259,7 @@ The turn's calls are dispatched, then their results applied in call order with `
 
 <details><summary>Source</summary>
 
-The directive and the handler's output type (`packages/core/src/runtime.ts:1213-1240`); how the runtime applies it (`packages/core/src/runtime.ts:7636-7653`); a pending finalization runs one more turn past the limit (`packages/core/src/runtime.ts:4358-4362`).
+The directive and the handler's output type (`packages/core/src/runtime.ts:1213-1240`); how the runtime applies it (`packages/core/src/runtime.ts:7637-7654`); a pending finalization runs one more turn past the limit (`packages/core/src/runtime.ts:4359-4363`).
 
 </details>
 
@@ -428,7 +428,7 @@ The paused run made one request and ran nothing. The resumed run ran the refund 
 
 <details><summary>Source</summary>
 
-The pending turn is handed out before the approval error propagates (`packages/core/src/runtime.ts:6757-6788`); a resumed turn is traced as `run.resumed` and skips the model call (`packages/core/src/runtime.ts:5052-5065`).
+The pending turn is handed out before the approval error propagates (`packages/core/src/runtime.ts:6758-6789`); a resumed turn is traced as `run.resumed` and skips the model call (`packages/core/src/runtime.ts:5053-5066`).
 
 </details>
 
@@ -469,7 +469,7 @@ Provider-stream traces summarize text length and argument names before the hold.
 
 <details><summary>Source</summary>
 
-Without an output-stage check or active final-answer verifier, `onModelStreamEvent` receives live events. A verifier holds provider events by default, but an own run option `streamReadOnlyVerificationTurns: true` permits provisional verifier streaming while all executed completion-tool evidence is non-mutating and no output-stage check is active. Consumers must handle provisional flags and retractions; this example uses the live path (`packages/core/src/runtime.ts:8989-8998`, `packages/core/src/runtime.ts:5008-5016`, `packages/core/src/runtime.ts:10803-10810`, `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`).
+Without an output-stage check or active final-answer verifier, `onModelStreamEvent` receives live events. A verifier holds provider events by default, but an own run option `streamReadOnlyVerificationTurns: true` permits provisional verifier streaming while all executed completion-tool evidence is non-mutating and no output-stage check is active. Consumers must handle provisional flags and retractions; this example uses the live path (`packages/core/src/runtime.ts:8990-8999`, `packages/core/src/runtime.ts:5009-5017`, `packages/core/src/runtime.ts:10804-10811`, `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`).
 
 </details>
 
@@ -794,7 +794,7 @@ LangChain reports a run through callback handler methods. In Omega, a run hook o
 
 <details><summary>Source</summary>
 
-The trace kinds (`packages/core/src/types.ts:2414-2577`); `run.failed` (`packages/core/src/runtime.ts:8671-8675`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:310-324`); the tool context has no event emitter (`packages/core/src/types.ts:1667-1731`).
+The trace kinds (`packages/core/src/types.ts:2414-2577`); `run.failed` (`packages/core/src/runtime.ts:8672-8676`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:310-324`); the tool context has no event emitter (`packages/core/src/types.ts:1667-1731`).
 
 </details>
 
@@ -841,7 +841,7 @@ Tool calls of earlier turns have run whichever hook throws. Nothing is retried. 
 
 <details><summary>Source</summary>
 
-The execution hooks are wrapped and their failure traced without its content (`packages/core/src/runtime.ts:6049-6074`). `onToolPlan` and `onSelectedToolPlan` are awaited without that guard before dispatch (`packages/core/src/runtime.ts:5953-5954`, `packages/core/src/runtime.ts:6024-6027`, `packages/core/src/runtime.ts:5953-6027`). The result and turn hooks are also awaited (`packages/core/src/runtime.ts:7636-7638`, `packages/core/src/runtime.ts:7674-7677`); a runtime failure is rethrown (`packages/core/src/runtime.ts:8618-8631`, `packages/core/src/runtime.ts:8671-8675`). The existing example checks are in `examples/docs/components/events-and-hooks/hook-errors.test.ts` and `trace-sinks.test.ts`; neither covers `onSelectedToolPlan`.
+The execution hooks are wrapped and their failure traced without its content (`packages/core/src/runtime.ts:6050-6075`). `onToolPlan` and `onSelectedToolPlan` are awaited without that guard before dispatch (`packages/core/src/runtime.ts:5954-5955`, `packages/core/src/runtime.ts:6025-6028`, `packages/core/src/runtime.ts:5954-6028`). The result and turn hooks are also awaited (`packages/core/src/runtime.ts:7637-7639`, `packages/core/src/runtime.ts:7675-7678`); a runtime failure is rethrown (`packages/core/src/runtime.ts:8619-8632`, `packages/core/src/runtime.ts:8672-8676`). The existing example checks are in `examples/docs/components/events-and-hooks/hook-errors.test.ts` and `trace-sinks.test.ts`; neither covers `onSelectedToolPlan`.
 
 </details>
 

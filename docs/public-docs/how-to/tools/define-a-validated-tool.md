@@ -114,7 +114,7 @@ Validation runs before any approval gate, so a person is not asked about a call 
 
 <details><summary>Source</summary>
 
-`tool()` expands the map form into an object schema with every key required and `additionalProperties: false` (`packages/core/src/framework.ts:3282-3287`, `packages/core/src/framework.ts:3365-3367`, `packages/core/src/framework.ts:5228-5257`). The runtime validates each call and sends a refusal to the model as `{ ok: false, error }` (`packages/core/src/runtime.ts:7121-7164`), before it asks for approval (`packages/core/src/runtime.ts:7565-7569`); the message is built in `packages/core/src/tools.ts:645-653`.
+`tool()` expands the map form into an object schema with every key required and `additionalProperties: false` (`packages/core/src/framework.ts:3282-3287`, `packages/core/src/framework.ts:3365-3367`, `packages/core/src/framework.ts:5228-5257`). The runtime validates each call and sends a refusal to the model as `{ ok: false, error }` (`packages/core/src/runtime.ts:7122-7165`), before it asks for approval (`packages/core/src/runtime.ts:7566-7570`); the message is built in `packages/core/src/tools.ts:645-653`.
 
 </details>
 
@@ -164,7 +164,7 @@ The keywords the validator checks (`packages/core/src/tool-contract.ts:61-68`, `
 
 <details><summary>Source</summary>
 
-The allowlist refusal, made before validation (`packages/core/src/runtime.ts:6853-6886`).
+The allowlist refusal, made before validation (`packages/core/src/runtime.ts:6854-6887`).
 
 </details>
 

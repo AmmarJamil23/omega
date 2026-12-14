@@ -146,7 +146,7 @@ The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`,
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/approval-gate.ts:63-95` and `:437-467`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1011-1019`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:18-23` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-182`.
+Headless decisions: `packages/cli/src/chat/approval-gate.ts:63-95` and `:437-467`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1011-1019`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:19-24` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-182`.
 
 </details>
 

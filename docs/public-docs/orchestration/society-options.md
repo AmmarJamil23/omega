@@ -182,7 +182,7 @@ Declaration: `packages/core/src/society-runtime.ts:1862-1877`; validation: `pack
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/society-runtime.ts:7883-7890`; literal-true forwarding: `packages/core/src/society-runtime.ts:3278-3279`; chain validation and diagnostic: `packages/core/src/society-goal-planner.ts:424-444`.
+Declaration: `packages/core/src/society-runtime.ts:7888-7895`; literal-true forwarding: `packages/core/src/society-runtime.ts:3278-3279`; chain validation and diagnostic: `packages/core/src/society-goal-planner.ts:424-444`.
 
 </details>
 
@@ -798,7 +798,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults and their checks (`packages/core/src/society-runtime.ts:2932-2949`), direct ownership (`packages/core/src/society-runtime.ts:3522-3609`), contract-net bids (`packages/core/src/society-runtime.ts:3611-3648`), the debate run for a subtask (`packages/core/src/society-runtime.ts:4365-4384`, `packages/core/src/society-debate.ts:416-506`), debate round pacing (`packages/core/src/society-debate.ts:512-604`, `packages/core/src/society-runtime.ts:8423-8441`), the clusters, from the model (`packages/core/src/society-debate.ts:337-375`) or from normalized answers (`packages/core/src/society-debate.ts:221-281`), and the vote over them (`packages/core/src/society-debate.ts:302-324`), and the peer review rounds (`packages/core/src/society-peer-review.ts:62-119`).
+The defaults and their checks (`packages/core/src/society-runtime.ts:2932-2949`), direct ownership (`packages/core/src/society-runtime.ts:3522-3609`), contract-net bids (`packages/core/src/society-runtime.ts:3611-3648`), the debate run for a subtask (`packages/core/src/society-runtime.ts:4365-4384`, `packages/core/src/society-debate.ts:416-506`), debate round pacing (`packages/core/src/society-debate.ts:512-604`, `packages/core/src/society-runtime.ts:8428-8446`), the clusters, from the model (`packages/core/src/society-debate.ts:337-375`) or from normalized answers (`packages/core/src/society-debate.ts:221-281`), and the vote over them (`packages/core/src/society-debate.ts:302-324`), and the peer review rounds (`packages/core/src/society-peer-review.ts:62-119`).
 
 </details>
 

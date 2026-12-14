@@ -227,7 +227,7 @@ export function recoverCrashedWorker({ dir = tempDir("omega-cookbook-52-mbx-"), 
 
 <details><summary>Source</summary>
 
-How a session's status is derived (`packages/core/src/delegated-work.ts:5443-5457`); the 5-minute default and the decision per session (`packages/core/src/worker-recovery-plan.ts:25-26`, `packages/core/src/worker-recovery-plan.ts:84-136`); in-flight deliveries (`packages/core/src/worker-recovery-plan.ts:215-235`); the re-delivered copy and the idempotent re-apply (`packages/core/src/worker-recovery-execution.ts:241`, `packages/core/src/worker-recovery-execution.ts:257-298`); the `--server` forms (`packages/cli/src/workers-recovery-command.ts:512-513`, `packages/cli/src/workers-recovery-command.ts:525-526`).
+How a session's status is derived (`packages/core/src/delegated-work.ts:5443-5457`); the 5-minute default and the decision per session (`packages/core/src/worker-recovery-plan.ts:25-26`, `packages/core/src/worker-recovery-plan.ts:84-136`); in-flight deliveries (`packages/core/src/worker-recovery-plan.ts:215-235`); the re-delivered copy and the idempotent re-apply (`packages/core/src/worker-recovery-execution.ts:241`, `packages/core/src/worker-recovery-execution.ts:257-307`); the `--server` forms (`packages/cli/src/workers-recovery-command.ts:512-513`, `packages/cli/src/workers-recovery-command.ts:525-526`).
 
 </details>
 

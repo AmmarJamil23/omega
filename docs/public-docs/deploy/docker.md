@@ -620,7 +620,7 @@ ENTRYPOINT ["node", "/app/examples/multinode/node.mjs"]
 
 <details><summary>Source</summary>
 
-Release-server resolution checks `OMEGA_RELEASE_BASE_URL`, then the user config's `releaseBaseUrl`, with no default (`packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:371-379`). The command also accepts an installer-recorded fallback when the install ownership check passes (`packages/cli/src/update/installer-release-source.ts:54-88`); with no source, a user-invoked update exits 1 (`packages/cli/src/update/update-command.ts:463-470`). The image-context check: `.github/workflows/ci.yml:145-146`. The example and output jobs: `.github/workflows/ci.yml:275-284`, `.github/workflows/ci.yml:359-361`. The image build and run: `.github/workflows/ci.yml:610-617`.
+Release-server resolution checks `OMEGA_RELEASE_BASE_URL`, then the user config's `releaseBaseUrl`, with no default (`packages/cli/src/update/release-source.ts:114-121`, `packages/cli/src/update/release-source.ts:371-379`). The command also accepts an installer-recorded fallback when the install ownership check passes (`packages/cli/src/update/installer-release-source.ts:54-88`); with no source, a user-invoked update exits 1 (`packages/cli/src/update/update-command.ts:463-470`). The image-context check: `.github/workflows/ci.yml:145-146`. The example and output jobs: `.github/workflows/ci.yml:277-286`, `.github/workflows/ci.yml:361-363`. The image build and run: `.github/workflows/ci.yml:612-619`.
 
 </details>
 
