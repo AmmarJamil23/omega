@@ -13,13 +13,13 @@
  *  - `/share list` lists the shares; `/share revoke <id>` deletes the token and the file.
  */
 import { randomBytes } from "node:crypto";
-import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
+import { lstatSync, mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type Server } from "node:http";
 import path from "node:path";
 import { redactSecretsInText, type Message } from "@omega/core";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
-import { ownField } from "../own-fields.js";
+import { ownField, regExpTest } from "../own-fields.js";
 import type { ChatCommandIo } from "./types.js";
 import { contentToText, writeOut } from "./utils.js";
 
@@ -43,11 +43,17 @@ function indexPath(workspaceRoot: string): string {
   return path.join(chatSharesDir(workspaceRoot), "index.json");
 }
 
+/** The id shape {@link createChatShare} makes. */
+const SHARE_ID_PATTERN = /^sh-[0-9a-f]{6}$/;
+
 export function listChatShares(workspaceRoot: string): ChatShareEntry[] {
   try {
     const parsed = JSON.parse(readFileSync(indexPath(workspaceRoot), "utf8")) as { protocol?: unknown; shares?: unknown };
     if (parsed.protocol !== CHAT_SHARE_PROTOCOL || !Array.isArray(parsed.shares)) return [];
-    return parsed.shares.filter(isEntry);
+    // The index sits in the workspace, which a cloned repository can fill: an entry counts only when its page is
+    // the file this module would have written for its id, so serving or revoking it never reaches another path.
+    return parsed.shares.filter(isEntry).filter((entry) => regExpTest(SHARE_ID_PATTERN, entry.id) &&
+      path.resolve(entry.file) === path.resolve(chatSharesDir(workspaceRoot), `${entry.id}.html`));
   } catch {
     return [];
   }
@@ -198,6 +204,8 @@ export async function startChatShareServer(workspaceRoot: string): Promise<ChatS
     }
     let html: string;
     try {
+      // A page is a regular file: a link placed where a page belongs is never followed.
+      if (!lstatSync(entry.file).isFile()) throw new Error("not a regular file");
       html = readFileSync(entry.file, "utf8");
     } catch {
       send(404, "This share link was revoked or never existed.\n");

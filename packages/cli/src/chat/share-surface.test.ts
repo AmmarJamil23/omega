@@ -1,4 +1,4 @@
-import { existsSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { request } from "node:http";
 import os from "node:os";
 import path from "node:path";
@@ -115,5 +115,46 @@ describe("/share", () => {
     const entry = createChatShare({ sessionId: "s", workspace: ws, messages: history });
     expect(revokeChatShare("sh-nope", ws)).toBeUndefined();
     expect(listChatShares(ws).map((share) => share.id)).toEqual([entry.id]);
+  });
+
+  it("an index entry whose page is outside the shares folder is never served or deleted", async () => {
+    const e = env();
+    const ws = e.HOME!;
+    const outside = path.join(ws, "private.txt");
+    writeFileSync(outside, "private\n");
+    const dir = path.join(ws, ".omega", "shares");
+    mkdirSync(dir, { recursive: true });
+    // As a cloned repository could ship it: a page path outside the folder, and an id that is not a share id.
+    writeFileSync(path.join(dir, "index.json"), JSON.stringify({ protocol: "omega-chat-share/v1", shares: [
+      { id: "sh-aaaaaa", token: "planted-token-outside-0001", sessionId: "s", workspace: ws, createdAt: "2026-12-14T00:00:00.000Z", file: outside, turns: 1 },
+      { id: "../private", token: "planted-token-badid-00002", sessionId: "s", workspace: ws, createdAt: "2026-12-14T00:00:00.000Z", file: outside, turns: 1 }
+    ] }));
+    expect(listChatShares(ws)).toEqual([]);
+    const server = await startChatShareServer(ws);
+    servers.push(server);
+    expect((await get(server.url("planted-token-outside-0001"))).status).toBe(404);
+    expect((await get(server.url("planted-token-badid-00002"))).status).toBe(404);
+    expect(revokeChatShare("sh-aaaaaa", ws)).toBeUndefined();
+    expect(readFileSync(outside, "utf8")).toBe("private\n");
+  });
+
+  it.skipIf(process.platform === "win32")("a link placed where a page belongs is not followed", async () => {
+    const e = env();
+    const ws = e.HOME!;
+    const outside = path.join(ws, "private.txt");
+    writeFileSync(outside, "private\n");
+    const dir = path.join(ws, ".omega", "shares");
+    mkdirSync(dir, { recursive: true });
+    symlinkSync(outside, path.join(dir, "sh-bbbbbb.html"));
+    writeFileSync(path.join(dir, "index.json"), JSON.stringify({ protocol: "omega-chat-share/v1", shares: [
+      { id: "sh-bbbbbb", token: "planted-token-symlink-0003", sessionId: "s", workspace: ws, createdAt: "2026-12-14T00:00:00.000Z", file: path.join(dir, "sh-bbbbbb.html"), turns: 1 }
+    ] }));
+    const server = await startChatShareServer(ws);
+    servers.push(server);
+    const served = await get(server.url("planted-token-symlink-0003"));
+    expect(served.status).toBe(404);
+    expect(served.body).not.toContain("private");
+    expect(revokeChatShare("sh-bbbbbb", ws)?.id).toBe("sh-bbbbbb");
+    expect(readFileSync(outside, "utf8")).toBe("private\n");
   });
 });
