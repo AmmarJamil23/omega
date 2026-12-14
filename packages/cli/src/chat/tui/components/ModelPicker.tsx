@@ -318,8 +318,6 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       } else if (action.kind === "move") {
         setModelSel((s) => Math.min(Math.max(0, s + action.delta), models.length - 1));
       } else if (action.kind === "cancel") {
-        setSearchQuery("");
-        setSearchMode(false);
         setVendorForModels(undefined); // back to the vendor list
       }
       return;
