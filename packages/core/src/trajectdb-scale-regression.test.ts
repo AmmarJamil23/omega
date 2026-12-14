@@ -193,7 +193,10 @@ describe("TrajectDB high-concurrency retention & remote egress", () => {
       import { TrajectClient } from ${JSON.stringify(`file://${distClient}`)};
       const client = new TrajectClient({ baseUrl: ${JSON.stringify(silentUrl)}, timeoutMs: 15000, maxRetries: 2 });
       const sink = createTrajectDBTraceSink(createTrajectDB({ remoteClient: client }), { surface: "cli" });
-      await sink.record({ id: "ev-start", traceId: "trace-bg", runId: "run-bg", timestamp: new Date().toISOString(), kind: "run.started", data: { agentId: "a", input: "x" } });
+      const at = Date.now();
+      await sink.record({ id: "ev-start", traceId: "trace-bg", runId: "run-bg", timestamp: new Date(at).toISOString(), kind: "run.started", data: { agentId: "a", input: "x" } });
+      await sink.record({ id: "ev-step", traceId: "trace-bg", runId: "run-bg", timestamp: new Date(at + 1).toISOString(), kind: "tool.finished", data: { name: "echo", input: {}, output: "ok" } });
+      await sink.record({ id: "ev-end", traceId: "trace-bg", runId: "run-bg", timestamp: new Date(at + 2).toISOString(), kind: "run.finished", data: { status: "succeeded", output: "done" } });
       // Longer than the 50 ms flush timer, so a batch is in flight when the run ends.
       await new Promise((resolve) => setTimeout(resolve, 300));
       console.log("RUN_DONE");
