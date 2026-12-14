@@ -351,13 +351,13 @@ export const SECTIONS = [
         args: ["login", "opneai", "--api-key", "--key", "placeholder"],
         expect: 2,
         says: /^Unsupported vendor 'opneai'\. Nothing was written; your stored credentials are unchanged\.\nClosest: openai\.$/m,
-        note: "`--provider <name>` and `--provider=<name>` name the vendor the same way; `auth login` and `auth logout` refuse the same way (`packages/cli/src/auth-command.ts:319-323`)."
+        note: "`--provider <name>` and `--provider=<name>` name the vendor the same way; `auth login` and `auth logout` refuse the same way (`packages/cli/src/auth-command.ts:321-325`)."
       },
       {
         args: ["connect", "--provider", "opneai"],
         expect: 2,
         says: "Unsupported vendor 'opneai'.",
-        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:84-86`, `packages/cli/src/connect/setup-provider-flag.ts:54`)."
+        note: "`omega connect` is `omega setup`; before anything is read or written (`packages/cli/src/setup-command.ts:86-88`, `packages/cli/src/connect/setup-provider-flag.ts:54`)."
       },
       {
         args: ["setup", "--provider", "openai"],
