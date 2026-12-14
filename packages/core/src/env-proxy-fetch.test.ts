@@ -106,6 +106,8 @@ describe("envProxyFetch (HTTP_PROXY / HTTPS_PROXY / NO_PROXY)", () => {
     expect(rendered).toContain("502");
     expect(rendered).not.toContain(bearer);
     expect(rendered).not.toContain("SuperSecretProxyPass123");
+  });
+
   it("bypasses loopback hosts by default even when HTTP_PROXY is set and NO_PROXY is unset", () => {
     const env = { HTTP_PROXY: "http://proxy.internal:8080", HTTPS_PROXY: "http://proxy.internal:8443" };
     expect(isBypassedByNoProxy(new URL("http://localhost:4395/runs"), env)).toBe(true);
