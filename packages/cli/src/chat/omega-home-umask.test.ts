@@ -32,7 +32,7 @@ describe("private Omega home creation under umask 0002", () => {
 
       const home2 = path.join(root, "home-prefs", ".omega");
       const prefs = fileTuiPreferencesStore(path.join(home2, "tui-preferences.json"));
-      expect(prefs.save({ showTokens: true })).toBe(true);
+      expect(prefs.save({ vim: true })).toBe(true);
       expect(statSync(home2).mode & 0o777).toBe(0o700);
 
       const home3 = path.join(root, "home-history", ".omega");
