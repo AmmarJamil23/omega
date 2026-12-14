@@ -61,10 +61,10 @@
       "packages/core/src/runtime.ts:2396": [{ "text": "readonly pressure: RuntimePressure | undefined;", "sha": "57f4691f3e7b" }],
       "packages/core/src/runtime.ts:3960-3974": [{ "text": "const messages: Message[] = pendingToolTurn === undefined", "sha": "afab5d6d9592" }],
       "packages/core/src/runtime.ts:4038-4049": [{ "text": "}", "sha": "9ea4cb34016c" }],
-      "packages/core/src/runtime.ts:5232-5234": [{ "text": "turnMessages = [...turnMessages, { role: \"system\" as const, content: THINKING_ONLY_ANSWER_NUDGE }];", "sha": "0eb098e8a35e" }],
-      "packages/core/src/runtime.ts:7581-7583": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "62219fa5d8d8" }],
-      "packages/core/src/runtime.ts:8508-8522": [{ "text": "if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;", "sha": "a6fb34e67702" }],
-      "packages/core/src/runtime.ts:9184-9221": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "3a66d7000ad5" }],
+      "packages/core/src/runtime.ts:5233-5235": [{ "text": "turnMessages = [...turnMessages, { role: \"system\" as const, content: THINKING_ONLY_ANSWER_NUDGE }];", "sha": "0eb098e8a35e" }],
+      "packages/core/src/runtime.ts:7582-7584": [{ "text": "toolResultMediaNonReplayable: true,", "sha": "62219fa5d8d8" }],
+      "packages/core/src/runtime.ts:8509-8523": [{ "text": "if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;", "sha": "a6fb34e67702" }],
+      "packages/core/src/runtime.ts:9185-9222": [{ "text": "lastAction: (responseToolCalls(response, capturedResponseHandoffs) ?? []).map((call) => call.name).join(\", \") || \"model response\",", "sha": "3a66d7000ad5" }],
       "packages/core/src/society-mesh-bus.ts:154-270": [{ "text": "export function createSocietyMeshBus(input: {", "sha": "88b6ea8561c7" }],
       "packages/core/src/society-runtime.ts:1959-1968": [{ "text": "/**", "sha": "1db537fdb944" }],
       "packages/core/src/society-runtime.ts:2787-2810": [{ "text": "/**", "sha": "06deccc1be0a" }],
@@ -101,10 +101,10 @@
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-pgvector.ts:397": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11580-11586": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
-      "packages/memory/src/stores/memory.ts:12752-12755": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
-      "packages/memory/src/stores/memory.ts:12788-12794": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
-      "packages/memory/src/stores/memory.ts:15158-15200": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }]
+      "packages/memory/src/stores/memory.ts:11587-11593": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
+      "packages/memory/src/stores/memory.ts:12759-12762": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
+      "packages/memory/src/stores/memory.ts:12795-12801": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
+      "packages/memory/src/stores/memory.ts:15165-15207": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }]
     }
   }
 }

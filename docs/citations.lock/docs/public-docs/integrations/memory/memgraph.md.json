@@ -27,7 +27,7 @@
       "packages/memory/src/backends/memory-memgraph.ts:423-427": [{ "text": "async dropPrefix(): Promise<void> {", "sha": "aa497e8fce94" }],
       "packages/memory/src/backends/memory-memgraph.ts:429-431": [{ "text": "async close(): Promise<void> {", "sha": "7ada4f4f361f" }],
       "packages/memory/src/backends/memory-memgraph.ts:84-100": [{ "text": "export interface MemgraphStoreOptions extends MemoryStoreEmbeddingOptions {", "sha": "3ac1aa17383f" }],
-      "packages/memory/src/stores/memory.ts:10355-10363": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
+      "packages/memory/src/stores/memory.ts:10362-10370": [{ "text": "intervalMs: input.dueState.intervalMs,", "sha": "306eb1999436" }],
       "packages/memory/src/stores/memory.ts:277-286": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "a6e67c0245f8" }],
       "packages/memory/src/stores/memory.ts:311-317": [{ "text": "/**", "sha": "c79f193032d8" }],
       "packages/memory/src/types.ts:873-877": [{ "text": "* `signals.factSourceFusion.factIds` (present whenever the arm folds a fact, in every mode); a fact with no such", "sha": "b0b4d9ec465d" }],

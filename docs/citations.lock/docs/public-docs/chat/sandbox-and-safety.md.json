@@ -8,7 +8,7 @@
       "packages/cli/src/chat/approval-gate.ts:1011-1019": [{ "text": "// The sandbox's own verdict comes first: a refusal is final (the sandbox would refuse it at run time", "sha": "8abe20bf09ce" }],
       "packages/cli/src/chat/approval-gate.ts:1419-1436": [{ "text": "/**", "sha": "c2046f279895" }],
       "packages/cli/src/chat/approval-gate.ts:63-95": [{ "text": "* X5 file_write diff-review (02-ux-spec §5.1). Interactive: render a diff card (current vs proposed)", "sha": "8f61befd89c6" }],
-      "packages/cli/src/chat/approval-rules.ts:18-23": [{ "text": "*", "sha": "b7e27b7fe685" }],
+      "packages/cli/src/chat/approval-rules.ts:19-24": [{ "text": "*", "sha": "b7e27b7fe685" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
       "packages/cli/src/chat/background-worktrees.ts:40-75": [{ "text": "export async function prepareBackgroundWorktree(input: {", "sha": "26712340d1e4" }],
       "packages/cli/src/chat/config-surface.ts:751-760": [{ "text": "request: parsed.requestedMode === undefined", "sha": "8b8fb8ba49ef" }],

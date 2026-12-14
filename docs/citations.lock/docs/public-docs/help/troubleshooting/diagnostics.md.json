@@ -36,7 +36,7 @@
       "packages/cli/src/mcp-command.ts:358-361": [{ "text": "// W2-06 — `omega mcp test <name>`: live probe of ONE configured server (connect → list tools →", "sha": "772490802fb2" }],
       "packages/cli/src/permissions-command.ts:250-260": [{ "text": "", "sha": "d3860d821450" }],
       "packages/cli/src/permissions-command.ts:63": [{ "text": "printPermissionsHelp();", "sha": "6c961ae599bb" }],
-      "packages/cli/src/providers/providers-command.ts:388-479": [{ "text": "async function check(input: {", "sha": "2b7fed941275" }],
+      "packages/cli/src/providers/providers-command.ts:424-515": [{ "text": "async function check(input: {", "sha": "dda1c7fdb4ea" }],
       "packages/cli/src/providers/resolve-selection.ts:63": [{ "text": "readonly credentialSource: \"account\" | \"env\" | \"key-file\" | \"keyless\";", "sha": "491505204366" }],
       "packages/cli/src/run-spec-file.ts:154-175": [{ "text": "* error ends with the command that works here. Empty otherwise, and for the default spec itself, which is then missing.", "sha": "adda824004be" }],
       "packages/cli/src/web-command.ts:1551-1608": [{ "text": "if (backendIndex >= 0 && backend === undefined) {", "sha": "c2261aae9333" }],

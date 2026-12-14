@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/approval-workflow.md": {
-      "packages/core/src/durable-task.ts:1136-1140": [{ "text": "export function planOmegaDurableTaskSchedule(input: PlanOmegaDurableTaskScheduleInput): OmegaDurableTaskSchedulePlan {", "sha": "bc1de1d03b31" }],
-      "packages/core/src/durable-task.ts:1179-1243": [{ "text": "export function omegaDurableTaskScheduleDueState(", "sha": "63200f873a78" }],
-      "packages/core/src/durable-task.ts:1293-1305": [{ "text": "const applied = await input.queue.queueDueTask(plan, { scheduleRunKey });", "sha": "55b25c66d36c" }],
-      "packages/core/src/durable-task.ts:1341-1347": [{ "text": "export function omegaDurableTaskScheduleRunKey(plan: OmegaDurableTaskSchedulePlan): string {", "sha": "a8dfc25550e9" }],
-      "packages/core/src/durable-task.ts:2508-2516": [{ "text": "function omegaDurableTaskScheduleEpochTimestamp(", "sha": "fff49fd497af" }],
+      "packages/core/src/durable-task.ts:1141-1145": [{ "text": "export function planOmegaDurableTaskSchedule(input: PlanOmegaDurableTaskScheduleInput): OmegaDurableTaskSchedulePlan {", "sha": "bc1de1d03b31" }],
+      "packages/core/src/durable-task.ts:1184-1248": [{ "text": "export function omegaDurableTaskScheduleDueState(", "sha": "63200f873a78" }],
+      "packages/core/src/durable-task.ts:1298-1310": [{ "text": "const applied = await input.queue.queueDueTask(plan, { scheduleRunKey });", "sha": "55b25c66d36c" }],
+      "packages/core/src/durable-task.ts:1346-1352": [{ "text": "export function omegaDurableTaskScheduleRunKey(plan: OmegaDurableTaskSchedulePlan): string {", "sha": "a8dfc25550e9" }],
+      "packages/core/src/durable-task.ts:2608-2616": [{ "text": "function omegaDurableTaskScheduleEpochTimestamp(", "sha": "fff49fd497af" }],
       "packages/core/src/workflow-run-lineage.ts:130-177": [{ "text": "export function continueWorkflowRunRecord(input: WorkflowRunContinuationInput): WorkflowRunCreate {", "sha": "467802946d0c" }],
       "packages/core/src/workflow-runs.ts:608-631": [{ "text": "/**", "sha": "b2fa96887c4f" }],
       "packages/core/src/workflow-runs.ts:882-912": [{ "text": "/**", "sha": "5445b86df917" }],

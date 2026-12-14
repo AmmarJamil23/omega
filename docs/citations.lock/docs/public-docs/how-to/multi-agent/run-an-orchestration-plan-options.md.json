@@ -46,7 +46,7 @@
       "packages/core/src/agent-orchestration.ts:916-1013": [{ "text": "function createWorkItemTask(", "sha": "69107584b848" }],
       "packages/core/src/agent-orchestration.ts:916-949": [{ "text": "function createWorkItemTask(", "sha": "4260fbce9f0a" }],
       "packages/core/src/agent-orchestration.ts:951-986": [{ "text": "function createWorkItemDelegationMessage(", "sha": "3e42dd21a13c" }],
-      "packages/core/src/agent-society-session.ts:326-367": [{ "text": "export function createAgentSocietySessionPlan(input: CreateAgentSocietySessionPlanInput): AgentSocietySessionPlan {", "sha": "45a6262e14c8" }]
+      "packages/core/src/agent-society-session.ts:327-368": [{ "text": "export function createAgentSocietySessionPlan(input: CreateAgentSocietySessionPlanInput): AgentSocietySessionPlan {", "sha": "45a6262e14c8" }]
     }
   }
 }

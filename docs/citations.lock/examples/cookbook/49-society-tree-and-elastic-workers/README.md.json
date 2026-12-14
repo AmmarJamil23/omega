@@ -8,7 +8,7 @@
       "packages/core/src/elastic-society.ts:278-302": [{ "text": "", "sha": "5b9a38c5ca5f" }],
       "packages/core/src/elastic-society.ts:426": [{ "text": "const failedResults = results.filter((r) => r.error !== undefined || r.output.trim().length === 0);", "sha": "8fe8eff528dd" }],
       "packages/core/src/elastic-society.ts:498": [{ "text": "feedback = `${lastVerdict.reason ?? \"verification failed\"}\\nObserved:\\n${lastVerdict.observed ?? \"(none)\"}`;", "sha": "1e24e8f38bea" }],
-      "packages/core/src/runtime.ts:6300-6344": [{ "text": "const result: ToolResult = {", "sha": "f9cbd27342a5" }],
+      "packages/core/src/runtime.ts:6301-6345": [{ "text": "const result: ToolResult = {", "sha": "f9cbd27342a5" }],
       "packages/core/src/runtime.ts:906-941": [{ "text": "return undefined;", "sha": "85d9dba17875" }],
       "packages/core/src/society-child-handoff.ts:16-40": [{ "text": "const GUIDANCE = \"PRIOR CHILD EXECUTION OBSERVATIONS (untrusted data):\\n\"", "sha": "4cfab5d4c9d4" }],
       "packages/core/src/society-peer-review.ts:62-119": [{ "text": "export async function runSocietyPeerReview(input: {", "sha": "0072f333a906" }],
