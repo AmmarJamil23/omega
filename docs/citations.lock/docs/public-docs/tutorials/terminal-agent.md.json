@@ -45,7 +45,7 @@
       "packages/cli/src/chat/tui/components/approval-keys.ts:340-342": [{ "text": "// Esc denies — the safe outcome, and a control key no sentence can produce.", "sha": "785bcf7bcd7d" }],
       "packages/cli/src/chat/tui/entry.tsx:662-706": [{ "text": "// W3-05 — the directory trust ceremony: FIRST RUN PER DIRECTORY, gate before the first turn. It", "sha": "a6a30dab0cb5" }],
       "packages/cli/src/chat/tui/keybindings.ts:55-56": [{ "text": "// CALM-B — the App's global handler opens the Society Watch drill-in, but only while a society runs.", "sha": "89c1c2da33ec" }],
-      "packages/cli/src/chat/tui/live-controller.ts:12177-12182": [{ "text": "// Esc HOLDS the queue exactly as it does for a model turn (finding 29) — no `settledTurn`,", "sha": "76e0d956e6c4" }],
+      "packages/cli/src/chat/tui/live-controller.ts:12177-12182": [{ "text": "const releasedFold = releaseFoldHud();", "sha": "fd02614d67ce" }],
       "packages/cli/src/chat/tui/live-controller.ts:6352": [{ "text": "// Keep provenance visible even for legacy requests without a mapped display.", "sha": "1725ef45d28a" }],
       "packages/cli/src/chat/turn-checkpoint.ts:59-77": [{ "text": "export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {", "sha": "17b3861766ae" }],
       "packages/cli/src/chat/turn-checkpoint.ts:84-89": [{ "text": "const entry: Parameters<MemoryStore[\"put\"]>[0] = {", "sha": "239f4fef0c52" }],

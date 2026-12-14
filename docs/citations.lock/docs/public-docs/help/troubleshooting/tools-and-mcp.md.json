@@ -22,7 +22,7 @@
       "packages/cli/src/chat/tui/live-controller.ts:6324": [{ "text": "emitLifecycle(\"approval.resolved\", \"deny\");", "sha": "6e28c2ccf483" }],
       "packages/cli/src/chat/tui/live-controller.ts:6655-6658": [{ "text": "composeLiveAgent = (nextAgent) => ({", "sha": "ffc37a86622e" }],
       "packages/cli/src/chat/tui/live-controller.ts:6671-6678": [{ "text": "isolated: toolRuntime.hardIsolationProven,", "sha": "ae7957eaa200" }],
-      "packages/cli/src/chat/tui/live-controller.ts:6708-6713": [{ "text": "};", "sha": "58c6e3d2476e" }],
+      "packages/cli/src/chat/tui/live-controller.ts:6708-6713": [{ "text": "};", "sha": "2527d3c1854e" }],
       "packages/cli/src/chat/tui/live-controller.ts:6721-6729": [{ "text": "} else {", "sha": "c12693f0a913" }],
       "packages/cli/src/chat/tui/live-controller.ts:6745-6753": [{ "text": "if (wasDefaultBase) lastComposedBaseInstructions = spec.instructions;", "sha": "a808c18c7080" }],
       "packages/cli/src/chat/tui/live-controller.ts:6774-6785": [{ "text": "};", "sha": "fce7a99754f7" }],
