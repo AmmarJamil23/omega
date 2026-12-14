@@ -5620,7 +5620,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // never answered with sign-in advice.
           const rawFixes = startup.actionable.fixes.map((fix) => (fix.label.length > 0 ? `${fix.label}: ${fix.text}` : fix.text));
           const hasPlainRestart = rawFixes.some((f) => f.includes("omega chat") && !f.includes("--backend"));
-          const fixes = hasPlainRestart
+          const isUnknownModel =
+            startup.actionable.summary.startsWith('model "') &&
+            startup.actionable.summary.includes(' is not available on ');
+          const fixes = hasPlainRestart || isUnknownModel
             ? rawFixes
             : [...rawFixes, "Restart: run `omega chat` (or run `/login <vendor>` to connect a provider in this session)"];
           recordStartupFailure(h, {
