@@ -945,12 +945,12 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  if (command === "dev") { ({ studioDevCommand, studioDevHelp } = await import("./dev/dev-command.js"));
+  if (command === "dev" || command === "studio") { ({ studioDevCommand, studioDevHelp } = await import("./dev/dev-command.js"));
     if (requestsHelp(args.slice(1))) {
       process.stdout.write(`${studioDevHelp()}\n`);
       return;
     }
-    await studioDevCommand(args.slice(1));
+    if (args[0] === "studio") process.stderr.write("Note: `omega studio` is an alias for `omega dev`.\n"); await studioDevCommand(args.slice(1));
     return;
   }
 
@@ -11131,7 +11131,7 @@ const SCHEMA_REPORT_LEAVES: ReadonlySet<string> = new Set(["migration-plan", "pl
 const SCHEMA_SUMMARY_LEAVES: ReadonlySet<string> = new Set(["artifacts", "list", "bindings", "sdk-bindings", "codegen", "sdk-codegen", "generated-sdk"]);
 
 /** Commands with no structured standard output, whatever their arguments (the census): --json does not make them JSON. */
-const NO_STRUCTURED_STDOUT: ReadonlySet<string> = new Set(["dev", "serve", "web", "web-chat", "gui", "gateway", "update", "upgrade", "login", "auth", "account", "completion", "completions"]);
+const NO_STRUCTURED_STDOUT: ReadonlySet<string> = new Set(["dev", "studio", "serve", "web", "web-chat", "gui", "gateway", "update", "upgrade", "login", "auth", "account", "completion", "completions"]);
 
 /**
  * A failed command's message as the bin prints it (fw107b r25/r26, reviews R25-BIN-ERROR-BYPASSES-PROTECTED-SPELLINGS,
