@@ -44,7 +44,7 @@ export interface WorkflowRunClaimOptions {
   readonly expectedCheckpointId?: string;
   /**
    * Claim lease duration in milliseconds. After this window without renewal, another caller or
-   * expiry sweep may atomically reclaim the waiting run. Default: {@link DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS} (5 minutes).
+   * expiry sweep may atomically reclaim the waiting run. Default: no lease; the claim holds until saved or released.
    */
   readonly leaseMs?: number;
   /** Clock override in epoch milliseconds for lease calculation. Default: `Date.now`. */
@@ -67,7 +67,7 @@ export function workflowRunClaimId(record: WorkflowRunRecord | undefined): strin
 
 /**
  * Returns true when a stored run carries a claim whose lease has expired at `atMs`.
- * Legacy claims written before `leaseExpiresAt` existed expire `defaultLeaseMs` after `claimedAt`.
+ * A claim with no `leaseExpiresAt` (made without `leaseMs`, or written before leases existed) never expires.
  */
 export function workflowRunClaimIsExpired(
   record: WorkflowRunRecord | undefined,
