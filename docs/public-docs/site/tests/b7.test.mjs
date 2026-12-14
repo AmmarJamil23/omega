@@ -44,7 +44,7 @@ test("the build: no Open-in or repository links by default; Open-in under an abs
   const plain = await makeFixture(t);
   assert.equal((await build(plain)).ok, true);
   const page = await read(plain, "guides/agents");
-  assert.doesNotMatch(page, /Open in (Claude|ChatGPT|Cursor)|Open on GitHub|Suggest an edit|Report a problem|\/edit\/main\//);
+  assert.doesNotMatch(page, /Open in (Claude|ChatGPT|Cursor)|Open on GitHub|Suggest an edit|Report a problem|\/edit\/(?:dev|main)\//);
 
   const hosted = await makeFixture(t);
   assert.equal((await build(hosted, { baseUrl: "https://docs.example.com" })).ok, true);
@@ -74,7 +74,7 @@ test("Last changed: the content date (B10's page.lastChanged) and the commit, Te
   assert.equal(changeDate("not a date"), null);
   assert.equal(changeDate({ date: null, uncommitted: true }), null, "an uncommitted source has no day, not 1970-01-01");
 
-  const page = { slug: "x", title: "X", sourcePath: "docs/public-docs/x.md", sourceUrl: `${REPO}/blob/main/docs/public-docs/x.md` };
+  const page = { slug: "x", title: "X", sourcePath: "docs/public-docs/x.md", sourceUrl: `${REPO}/blob/dev/docs/public-docs/x.md` };
   assert.equal(lastChangedHtml(page), "", "nothing computed, nothing said");
   assert.equal(
     lastChangedHtml({ ...page, lastChanged: "2026-09-24", buildInfo: { testedAt: SHA, docVersion: "ffff" } }),
@@ -134,7 +134,7 @@ function fakePage({ modelContext } = {}) {
   const code = { textContent: "const a = 1;" };
   const head = holder({
     querySelector: (selector) =>
-      ({ ".code-source a": { href: `${REPO}/blob/main/examples/docs/a.ts#L1-L2` }, ".code-tested": { title: "CI runs examples/docs/a.test.ts" } })[selector] ?? null,
+      ({ ".code-source a": { href: `${REPO}/blob/dev/examples/docs/a.ts#L1-L2` }, ".code-tested": { title: "CI runs examples/docs/a.test.ts" } })[selector] ?? null,
     parentNode: { querySelector: (selector) => (selector === "code" ? code : null) }
   });
   const article = { querySelectorAll: (selector) => ({ "h2[id]": [heading], ".code-head": [head] })[selector] ?? [] };
@@ -170,7 +170,7 @@ test("Ask about this section / this code: a button per H2 and per code title bar
   askCode.onclick();
   assert.equal(
     page.copied[1],
-    `Help me with this code of the Omega docs, https://docs.example.com/guides/tools.html\nFile: ${REPO}/blob/main/examples/docs/a.ts#L1-L2` +
+    `Help me with this code of the Omega docs, https://docs.example.com/guides/tools.html\nFile: ${REPO}/blob/dev/examples/docs/a.ts#L1-L2` +
       "\nTested: CI runs examples/docs/a.test.ts\n\nconst a = 1;\n\nMore: node scripts/docs/mcp/server.mjs"
   );
   assert.deepEqual(page.appended, [], "no WebMCP in this browser: nothing is loaded");

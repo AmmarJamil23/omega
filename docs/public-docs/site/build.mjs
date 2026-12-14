@@ -43,6 +43,10 @@ const SITE_DIR = path.dirname(fileURLToPath(import.meta.url));
 const REPO_ROOT = path.resolve(SITE_DIR, "..", "..", "..");
 const SITE_TITLE = "Omega Developer Docs";
 const REPO_URL = "https://github.com/future-agi/omega";
+/**
+ * The branch repository links fall back to when the build is not run from a git checkout, and the
+ * branch edit links target. It must exist on the public repository: `dev` does not.
+ */
 const DEFAULT_REPO_REF = "main";
 
 /**
@@ -75,7 +79,9 @@ export const EXCLUDE = [
   // The memory handbook's measurement log: dated working notes with every superseded reading. The
   // site serves the reader's version, help/background/memory-comparison (REDIRECTS sends the old URL
   // there); the log stays in the repository for anyone auditing the numbers.
-  "docs/memory/06-comparison.md"
+  "docs/memory/06-comparison.md",
+  // An empty draft: it stays out of the navigation, the sitemap, the search index and llms.txt
+  // until it has content. Remove this line and restore its NAV entry in nav/reference.mjs then.
 ];
 
 /**
@@ -164,7 +170,7 @@ async function treeRedirects(repoRoot) {
  */
 /**
  * Whether code citations link to their lines: yes in internal and preview builds and when the
- * repository is public (--repo-public); no in a --release build of a private repository (OME-994).
+ * repository is public (--repo-public); no in a --release build of a private repository.
  * `citeLinks` overrides either way.
  */
 export function citeLinksEnabled({ citeLinks, release, repoPublic } = {}) {
@@ -216,10 +222,11 @@ export async function buildSite(options = {}) {
   };
   if (!/^[\w.][\w./-]*$/.test(config.repoRef)) throw new Error(`--repo-ref ${config.repoRef} is not a branch, tag or commit name`);
   config.repoUrl = config.repoUrl.replace(/\/+$/, "");
-  // Mode B from a git checkout with the default ref: repository links pin to the built commit, so
-  // a `#L10-L23` range keeps pointing at the lines the page shows after the branch moves on. The
-  // edit link keeps the branch (`editRef`): a host's editor commits to a branch, not to a sha. A
-  // --repo-ref, even one equal to the default, is used as given.
+  // A build from a git checkout with the default ref, in either mode: repository links pin to the
+  // built commit, so a `#L10-L23` range keeps pointing at the lines the page shows after the branch
+  // moves on, and no link names a branch the public repository lacks. Outside a checkout
+  // they use DEFAULT_REPO_REF. The edit link keeps the branch (`editRef`): a host's editor commits
+  // to a branch, not to a sha. A --repo-ref, even one equal to the default, is used as given.
   const editRef = config.repoRef;
   if (options.repoRef === undefined) config.repoRef = headCommit(repoRoot) || config.repoRef;
 
@@ -247,7 +254,7 @@ export async function buildSite(options = {}) {
   const terms = createTermIndex(pages);
   // Each "Tested" chip says what the build's test evidence says about its test (`--evidence`,
   // docs-evidence.json from scripts/docs/evidence/collect.mjs; lib/evidence.mjs; docs spec A4.6 item 10).
-  // A chip whose result was recorded at a commit other than the one the links pin says so (OME-994).
+  // A chip whose result was recorded at a commit other than the one the links pin says so.
   const stamp = createStamp(resolveEvidence(config.evidence), { pinned: config.repoRef });
   const unrendered = [];
   for (const page of pages) {
