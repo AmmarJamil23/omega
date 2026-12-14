@@ -243,7 +243,7 @@ Three more inherited options are ignored by `app.session` and apply only when pa
 
 <details><summary>Source</summary>
 
-Session construction stores identity only (`packages/core/src/framework.ts:2698-2714`); per-call forwarding (`packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:2741-2748`, `packages/core/src/framework.ts:2762-2769`, `packages/core/src/framework.ts:2788-2805`, `packages/core/src/framework.ts:5106-5113`, `packages/core/src/framework.ts:5363-5366`); validation and runtime behavior (`packages/core/src/contexts.ts:5081-5109`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:11826-11833`.
+Session construction stores identity only (`packages/core/src/framework.ts:2698-2714`); per-call forwarding (`packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:2741-2748`, `packages/core/src/framework.ts:2762-2769`, `packages/core/src/framework.ts:2788-2805`, `packages/core/src/framework.ts:5106-5113`, `packages/core/src/framework.ts:5363-5366`); validation and runtime behavior (`packages/core/src/contexts.ts:5079-5107`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:11826-11833`.
 
 </details>
 
@@ -685,7 +685,7 @@ Within a single long run, such as an agent that calls many tools, the transcript
 
 <details><summary>Source</summary>
 
-The `"session"` preset expands to scopes `session` and `agent`, `topK` 6 and both write flags (`packages/core/src/framework.ts:7574-7575`). The automatic writes store the input and the final answer with `scope: "session"` (`packages/core/src/runtime.ts:9290-9303`, `packages/core/src/runtime.ts:9324-9339`). Recall searches the policy's scopes with the run's session id and identity (`packages/core/src/contexts.ts:337-351`). The token estimate is 0.25 tokens per character plus 4 per message (`packages/core/src/context-budget.ts:38-52`). The partition keeps tool units together and pulls out a prior summary (`packages/core/src/context-budget.ts:239-268`).
+The `"session"` preset expands to scopes `session` and `agent`, `topK` 6 and both write flags (`packages/core/src/framework.ts:7574-7575`). The automatic writes store the input and the final answer with `scope: "session"` (`packages/core/src/runtime.ts:9290-9303`, `packages/core/src/runtime.ts:9324-9339`). Recall searches the policy's scopes with the run's session id and identity (`packages/core/src/contexts.ts:335-349`). The token estimate is 0.25 tokens per character plus 4 per message (`packages/core/src/context-budget.ts:38-52`). The partition keeps tool units together and pulls out a prior summary (`packages/core/src/context-budget.ts:239-268`).
 
 </details>
 

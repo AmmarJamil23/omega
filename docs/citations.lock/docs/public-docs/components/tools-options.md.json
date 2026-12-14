@@ -116,7 +116,7 @@
       "packages/core/src/tool-scope.ts:34-48": [{ "text": "/**", "sha": "d0b04f158e01" }],
       "packages/core/src/tool-suspension.ts:1-5": [{ "text": "// A tool that must pause the run in the middle of its own call (an upstream server asked a question only a person can", "sha": "a0e479b66841" }],
       "packages/core/src/tool-wire-aliases.test.ts:349-370": [{ "text": "describe.each(cases.slice(0, 3))(\"$label alias replay and approval resume\", (c) => {", "sha": "294bcd6b73cb" }],
-      "packages/core/src/tool-wire-aliases.test.ts:387-402": [{ "text": "it(\"restores an unused collision alias after approval without availability predicates\", async () => {", "sha": "70df15f3af98" }],
+      "packages/core/src/tool-wire-aliases.test.ts:387-402": [{ "text": "it(\"restores an unused collision alias after approval without availability predicates\", async () => {", "sha": "59054b9c8a59" }],
       "packages/core/src/tool-wire-aliases.test.ts:420-439": [{ "text": "it.each(replayBindings)(\"keeps the source $binding wire binding on a full-history handoff\", async ({ original, sibling }) => {", "sha": "3084122843a0" }],
       "packages/core/src/tool-wire-aliases.ts:134-157": [{ "text": "/** Carry used and unused bindings if a route needed wire aliases. */", "sha": "a21914c0fc43" }],
       "packages/core/src/tool-wire-aliases.ts:176-200": [{ "text": "const run = scope.getStore();", "sha": "b362d7452568" }],

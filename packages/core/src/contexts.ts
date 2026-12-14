@@ -186,8 +186,6 @@ const EPISODE_OR_PLAYBOOK_TAGS = new Set([
 ]);
 
 function isDerivedEpisodeOrPlaybookRecord(record: MemoryRecord): boolean {
-  const kind = ownField(record, "kind");
-  if (kind === "episodic") return true;
   const tags = ownField(record, "tags");
   if (Array.isArray(tags)) {
     for (const tag of tags) {
@@ -254,7 +252,7 @@ function extractRareQueryTokens(queryText: string): string[] {
     const hasDigit = /[0-9]/u.test(token);
     const hasLetter = /[A-Za-z]/u.test(token);
     const hasSep = /[-_]/u.test(token);
-    if ((hasDigit && hasLetter) || (hasDigit && token.length >= 3) || (hasSep && token.length >= 5)) {
+    if (hasDigit && hasLetter) {
       seen.add(lower);
       rare.push(lower);
     }

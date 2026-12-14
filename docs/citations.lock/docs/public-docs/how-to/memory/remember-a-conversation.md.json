@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/memory/remember-a-conversation.md": {
-      "packages/core/src/contexts.ts:311-314": [{ "text": "const searchLimit = () => {", "sha": "e4c0f5d81602" }],
-      "packages/core/src/contexts.ts:339-351": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/contexts.ts:471-472": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "6c0a823aa4a3" }],
-      "packages/core/src/contexts.ts:471-476": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "b8875560060b" }],
+      "packages/core/src/contexts.ts:309-312": [{ "text": "const searchLimit = () => {", "sha": "e4c0f5d81602" }],
+      "packages/core/src/contexts.ts:337-349": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/contexts.ts:469-470": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "6c0a823aa4a3" }],
+      "packages/core/src/contexts.ts:469-474": [{ "text": "const build = (blocks: ContextPackBlockEntry[]) => {", "sha": "b8875560060b" }],
       "packages/core/src/framework.ts:2955-2959": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
       "packages/core/src/framework.ts:2964-2970": [{ "text": "// provider from the model string (the provider id IS the model string, so it routes correctly).", "sha": "6d2675c19540" }],
       "packages/core/src/runtime.ts:2362": [{ "text": "readonly syscallPrincipal: OmegaPrincipal | undefined;", "sha": "2961572c4e62" }],

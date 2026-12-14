@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/in-agents-options.md": {
-      "packages/core/src/contexts.ts:277-410": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "f68f25496405" }],
-      "packages/core/src/contexts.ts:840-868": [{ "text": "", "sha": "dc07b5be857d" }],
+      "packages/core/src/contexts.ts:275-408": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "f68f25496405" }],
+      "packages/core/src/contexts.ts:838-866": [{ "text": "", "sha": "dc07b5be857d" }],
       "packages/core/src/framework.ts:7518-7545": [{ "text": "const framework: JsonObject = isObject(omega.framework) ? { ...omega.framework } : {};", "sha": "af12a2a9aa22" }],
       "packages/core/src/runtime.ts:10238-10288": [{ "text": "await syntheticStream?.({ kind: \"model.stream.started\", metadata: syntheticMetadata });", "sha": "40c52d9cfe96" }],
       "packages/core/src/runtime.ts:10772-10784": [{ "text": "\"push a subgoal when you commit to it, pop it when it is verified done (or abandoned), \" +", "sha": "667923802081" }],

@@ -991,7 +991,7 @@ With the old code, the saved policy has no binding and the next run is not shape
 
 <details><summary>Source</summary>
 
-The binding a promotion records from `capture` (`packages/core/src/contexts.ts:2948-3003`, `packages/core/src/contexts.ts:4501-4508`); the quarantine and the org and user a policy admits (`packages/core/src/contexts.ts:4510-4545`); the promote command's binding (`packages/cli/src/context-command.ts:381-388`).
+The binding a promotion records from `capture` (`packages/core/src/contexts.ts:2946-3001`, `packages/core/src/contexts.ts:4499-4506`); the quarantine and the org and user a policy admits (`packages/core/src/contexts.ts:4508-4543`); the promote command's binding (`packages/cli/src/context-command.ts:381-388`).
 
 </details>
 
