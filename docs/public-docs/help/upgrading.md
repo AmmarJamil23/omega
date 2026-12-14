@@ -311,7 +311,7 @@ On macOS the old code's `mktemp` fails and it returns an empty string. Off macOS
 
 <details><summary>Source</summary>
 
-The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:610-614`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:209-280`); the read-only restore (`packages/core/src/sandbox.ts:6783-6828`); the output cap (`packages/core/src/sandbox-output-capture.ts:41-45`).
+The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:610-614`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:209-280`); the read-only restore (`packages/core/src/sandbox.ts:6916-6961`); the output cap (`packages/core/src/sandbox-output-capture.ts:41-45`).
 
 </details>
 
@@ -361,7 +361,7 @@ The override changes only the tools you hold, such as those `importMcpTools` and
 
 <details><summary>Source</summary>
 
-The defaults and how each hint is read: `packages/core/src/mcp.ts:4825-4855`. The annotations made from them: `packages/core/src/mcp.ts:4071-4114`. The bridge plan's review reasons: `packages/core/src/mcp.ts:4116-4145`.
+The defaults and how each hint is read: `packages/core/src/mcp.ts:4955-4985`. The annotations made from them: `packages/core/src/mcp.ts:4201-4244`. The bridge plan's review reasons: `packages/core/src/mcp.ts:4246-4275`.
 
 </details>
 
@@ -387,7 +387,7 @@ Case does not matter. The check reads the name the tool would get, with the serv
 
 <details><summary>Source</summary>
 
-The check: `packages/core/src/mcp.ts:4857-4880`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:110-155`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
+The check: `packages/core/src/mcp.ts:4987-5010`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:110-155`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
 
 </details>
 
@@ -505,7 +505,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:304-313`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-49`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:9119-9140`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:5694-5697`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:304-313`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-49`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:9282-9303`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:5698-5701`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 
@@ -900,7 +900,7 @@ On the command line:
 
 <details><summary>Source</summary>
 
-The provider's headers and system text in both modes: `packages/core/src/models.ts:4998-5027` and `packages/core/src/models.ts:5134-5141`; `clientVersion` ignored: `packages/core/src/models.ts:3273-3278`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4630-4633`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:50-98`. A stored Claude token skipped: `packages/cli/src/connect/backend.ts:1423-1486`; marked `not used`: `packages/cli/src/auth-claude-routes.ts:108-118`; not counted as set up: `packages/cli/src/connect/store.ts:503-526`; removed only after a typed `y` or `--yes`, by `omega auth logout --claude-token` or `omega auth logout`: `packages/cli/src/auth-claude-routes.ts:126-193`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:195-242`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:168-177`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:75-201`.
+The provider's headers and system text in both modes: `packages/core/src/models.ts:4998-5027` and `packages/core/src/models.ts:5134-5141`; `clientVersion` ignored: `packages/core/src/models.ts:3273-3278`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4630-4633`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:50-98`. A stored Claude token skipped: `packages/cli/src/connect/backend.ts:1423-1486`; marked `not used`: `packages/cli/src/auth-claude-routes.ts:108-118`; not counted as set up: `packages/cli/src/connect/store.ts:533-556`; removed only after a typed `y` or `--yes`, by `omega auth logout --claude-token` or `omega auth logout`: `packages/cli/src/auth-claude-routes.ts:126-193`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:195-242`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:168-177`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:75-201`.
 
 </details>
 
@@ -1045,7 +1045,7 @@ With the old code, both calls come back `failed`, and the run does not start. [A
 
 <details><summary>Source</summary>
 
-The request checks (`packages/workflow-local-provider/src/request-boundary.ts:61-203`); the refusal of `workflowApprovals` (`packages/workflow-local-provider/src/index.ts:473-483`, `packages/workflow-graph-provider/src/index.ts:394-398`) and of a `workflowResumes` entry that names an approval step (`packages/workflow-graph-provider/src/index.ts:399-404`, `packages/workflow-graph-provider/src/approvals.ts:118-174`); the approvals gate (`packages/workflow-runtime-adapter/src/metadata-approvals-gate.ts:34-139`); the approval call (`packages/workflow-graph-provider/src/index.ts:346-390`).
+The request checks (`packages/workflow-local-provider/src/request-boundary.ts:61-203`); the refusal of `workflowApprovals` (`packages/workflow-local-provider/src/index.ts:473-483`, `packages/workflow-graph-provider/src/index.ts:399-403`) and of a `workflowResumes` entry that names an approval step (`packages/workflow-graph-provider/src/index.ts:404-409`, `packages/workflow-graph-provider/src/approvals.ts:118-174`); the approvals gate (`packages/workflow-runtime-adapter/src/metadata-approvals-gate.ts:34-139`); the approval call (`packages/workflow-graph-provider/src/index.ts:351-395`).
 
 </details>
 
@@ -1236,7 +1236,7 @@ This app does not see a tool added there: it was built from `toolkit.tools`, a c
 
 <details><summary>Source</summary>
 
-In the `fullAccess: false` profile both tools carry an `always` approval policy: `packages/core/src/agent-toolkit.ts:107-110`, `packages/core/src/agent-toolkit.ts:144-160`, `packages/core/src/agent-toolkit.ts:260-262` and `packages/core/src/agent-toolkit.ts:255-264`. A call that needs approval is refused when the app has no handler: `packages/core/src/runtime.ts:10123-10139`. `toolkit.tools` reads the toolkit's registry each time: `packages/core/src/agent-toolkit.ts:90-102` and `packages/core/src/agent-toolkit.ts:279-284`. `createOmega` copies the list into a registry of its own when it is built: `packages/core/src/framework.ts:5411-5423`. `attachTo` also registers each later tool in the app's registry: `packages/core/src/agent-toolkit.ts:275-277` and `packages/core/src/agent-toolkit-forge.ts:314-342`.
+In the `fullAccess: false` profile both tools carry an `always` approval policy: `packages/core/src/agent-toolkit.ts:107-110`, `packages/core/src/agent-toolkit.ts:144-160`, `packages/core/src/agent-toolkit.ts:260-262` and `packages/core/src/agent-toolkit.ts:255-264`. A call that needs approval is refused when the app has no handler: `packages/core/src/runtime.ts:10138-10154`. `toolkit.tools` reads the toolkit's registry each time: `packages/core/src/agent-toolkit.ts:90-102` and `packages/core/src/agent-toolkit.ts:279-284`. `createOmega` copies the list into a registry of its own when it is built: `packages/core/src/framework.ts:5411-5423`. `attachTo` also registers each later tool in the app's registry: `packages/core/src/agent-toolkit.ts:275-277` and `packages/core/src/agent-toolkit-forge.ts:314-342`.
 
 </details>
 

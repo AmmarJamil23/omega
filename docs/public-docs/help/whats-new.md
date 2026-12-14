@@ -13,7 +13,7 @@ List supported extensions in `OMEGA_A2A_EXTENSIONS` or the front server's `a2aEx
 
 Source:
 
-- `packages/agent-server/src/serve/front-server.ts:274-276`
+- `packages/agent-server/src/serve/front-server.ts:278-280`
 - `packages/agent-server/src/serve/mounts/a2a-card.ts:129-163`
 - `packages/agent-server/src/serve/mounts/a2a.ts:824-825`
 - `packages/agent-server/src/serve/mounts/a2a.ts:907-917`
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3297-3298`
-- `packages/memory/src/stores/memory.ts:3370-3380`
+- `packages/memory/src/stores/memory.ts:3298-3299`
+- `packages/memory/src/stores/memory.ts:3371-3381`
 
 </details>
 
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6519-6590`
+- `packages/core/src/sandbox.ts:6652-6723`
 
 </details>
 
@@ -356,8 +356,8 @@ Source:
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
 - `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2262`
-- `packages/core/src/mcp.ts:2313-2319`
+- `packages/core/src/mcp.ts:2338`
+- `packages/core/src/mcp.ts:2389-2395`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3168-3172`
-- `packages/core/src/mcp.ts:3932-3948`
+- `packages/core/src/mcp.ts:3298-3302`
+- `packages/core/src/mcp.ts:4062-4078`
 - `packages/core/src/mcp-config.ts:135-139`
 - `packages/core/src/mcp-config.ts:184-193`
 - `packages/core/src/mcp-registry.ts:254-267`

@@ -170,7 +170,7 @@ The step's test checks what the model read back: three tables, with 4, 4 and 8 r
 
 <details><summary>Source</summary>
 
-A tool with annotations but no `risk`, `destructive` or `approval` needs no decision, unless the run's `approvalRequired` hook adds one: `packages/core/src/runtime.ts:10882-10915`, `packages/core/src/runtime.ts:9976`. A call to a tool without `readOnly: true` runs alone, and calls run one at a time unless `toolConcurrency` is above 1: `packages/core/src/runtime.ts:8332-8358`, `packages/core/src/runtime.ts:8360-8366`, `packages/core/src/runtime.ts:1906`. `runAgent` builds the provider from the model string when no providers are given: `packages/core/src/framework.ts:2953-2963`.
+A tool with annotations but no `risk`, `destructive` or `approval` needs no decision, unless the run's `approvalRequired` hook adds one: `packages/core/src/runtime.ts:10897-10930`, `packages/core/src/runtime.ts:9991`. A call to a tool without `readOnly: true` runs alone, and calls run one at a time unless `toolConcurrency` is above 1: `packages/core/src/runtime.ts:8332-8358`, `packages/core/src/runtime.ts:8360-8366`, `packages/core/src/runtime.ts:1906`. `runAgent` builds the provider from the model string when no providers are given: `packages/core/src/framework.ts:2953-2963`.
 
 </details>
 
@@ -405,7 +405,7 @@ An approval decides whether a call runs, not what it does. The reviewer sees the
 
 <details><summary>Source</summary>
 
-The per-call approval mode asks for every call, with the policy's `reason`: `packages/core/src/runtime.ts:10900-10903`. A refusal becomes a failed result whose content is `{ approval: "rejected", reason }`, and the body does not run: `packages/core/src/runtime.ts:10998-11019`, `packages/core/src/runtime.ts:7616-7630`.
+The per-call approval mode asks for every call, with the policy's `reason`: `packages/core/src/runtime.ts:10915-10918`. A refusal becomes a failed result whose content is `{ approval: "rejected", reason }`, and the body does not run: `packages/core/src/runtime.ts:11013-11034`, `packages/core/src/runtime.ts:7616-7630`.
 
 </details>
 

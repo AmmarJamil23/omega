@@ -171,7 +171,7 @@ An `approveTool` handler can answer a gated call without running the tool: it re
 
 <details><summary>Source</summary>
 
-`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:7578-7615`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10099-10100`).
+`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:7578-7615`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10114-10115`).
 
 </details>
 
@@ -300,7 +300,7 @@ A `global` record is visible to every identity that names no different owner, wo
 
 <details><summary>Source</summary>
 
-The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:276-285`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:3581-3587`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4112-4118`, `packages/core/src/runtime.ts:11274`, `packages/cli/src/chat/memory-transparency-surface.ts:812`, `packages/cli/src/chat/project-init-surface.ts:337`, `packages/cli/src/chat/turn-checkpoint.ts:150`, `packages/cli/src/chat/turn-checkpoint.ts:176`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:11275-11279`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:360-371`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:242-255`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:3330-3366` and `packages/memory/src/stores/memory.ts:4042-4062`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:256-275`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:13334-13357`).
+The contract takes the identity on both calls (`packages/memory/src/stores/memory.ts:276-285`), and every store in `@omega/memory` and `@omega/core` applies it through `packages/memory/src/stores/memory-tenant-gate.ts:44-410`; the in-memory store does so at `packages/memory/src/stores/memory.ts:3582-3588`. The runtime and chat pass the identity on their own calls (`packages/core/src/contexts.ts:4112-4118`, `packages/core/src/runtime.ts:11289`, `packages/cli/src/chat/memory-transparency-surface.ts:812`, `packages/cli/src/chat/project-init-surface.ts:337`, `packages/cli/src/chat/turn-checkpoint.ts:170`, `packages/cli/src/chat/turn-checkpoint.ts:196`); retracting an owner-less `session` write is the one delete that goes by id alone (`packages/core/src/runtime.ts:11659-11663`). The kit's identity arms are `packages/memory/src/memory-store-conformance-identity.ts:37-57`. A driver checks before it deletes, for example `packages/memory/src/backends/memory-pgvector.ts:360-371`. A supersedes link counts only between records of one scope and tenant (`packages/memory/src/memory-supersession.ts:18-47`), and the view's `put` checks it against the identity's own records (`packages/memory/src/memory-tenant-scoped-store.ts:242-255`). The in-memory and file stores' `put` return the record they hold (`packages/memory/src/stores/memory.ts:3331-3367` and `packages/memory/src/stores/memory.ts:4043-4063`), and the view returns copies (`packages/memory/src/memory-tenant-scoped-store.ts:256-275`). The block filter applies `ownerId` and `workspaceId` only when the filter names them (`packages/memory/src/stores/memory.ts:13335-13358`).
 
 </details>
 
@@ -318,7 +318,7 @@ See [Write guards](../memory/write-guards.md).
 
 <details><summary>Source</summary>
 
-`put` screens with the store's `writeGate` (`packages/memory/src/stores/memory.ts:10971-10979`, `packages/memory/src/stores/memory-store-write-gate.ts:108-129`). `putExact`, restores and imports refuse a detected secret without masking (`packages/memory/src/stores/memory-store-write-gate.ts:180-213`, `packages/memory/src/stores/memory-administrator-records.ts:161`, `packages/memory/src/stores/memory.ts:3736`); consolidation writes are screened before they reach the store (`packages/memory/src/stores/memory.ts:16261-16262`). Learning items are screened on `capture` and `update` (`packages/memory/src/stores/memory-store-write-gate.ts:247-256`, `packages/core/src/learning.ts:81-91`). The governed runtime wraps its event log in the write gate (`packages/core/src/harness-os/runtime/guarded-memory.ts:21-52`).
+`put` screens with the store's `writeGate` (`packages/memory/src/stores/memory.ts:10972-10980`, `packages/memory/src/stores/memory-store-write-gate.ts:108-129`). `putExact`, restores and imports refuse a detected secret without masking (`packages/memory/src/stores/memory-store-write-gate.ts:180-213`, `packages/memory/src/stores/memory-administrator-records.ts:161`, `packages/memory/src/stores/memory.ts:3737`); consolidation writes are screened before they reach the store (`packages/memory/src/stores/memory.ts:16262-16263`). Learning items are screened on `capture` and `update` (`packages/memory/src/stores/memory-store-write-gate.ts:247-256`, `packages/core/src/learning.ts:81-91`). The governed runtime wraps its event log in the write gate (`packages/core/src/harness-os/runtime/guarded-memory.ts:21-52`).
 
 </details>
 
@@ -329,7 +329,7 @@ See [Write guards](../memory/write-guards.md).
 
 <details><summary>Source</summary>
 
-The opt-out is read at construction (`packages/memory/src/stores/memory.ts:4005`). `delete` with `redactContent` records the id as erased (`packages/memory/src/stores/memory.ts:4397`), and `verifiablyDeleteMemory` also redacts the operation log (`packages/memory/src/memory-deletion.ts:174`).
+The opt-out is read at construction (`packages/memory/src/stores/memory.ts:4006`). `delete` with `redactContent` records the id as erased (`packages/memory/src/stores/memory.ts:4398`), and `verifiablyDeleteMemory` also redacts the operation log (`packages/memory/src/memory-deletion.ts:174`).
 
 </details>
 
@@ -394,7 +394,7 @@ Erasing an id that has no live record, because an ordinary delete or a retention
 
 <details><summary>Source</summary>
 
-`verifiablyDeleteMemory` deletes from the store it is given (`packages/memory/src/memory-deletion.ts:125-128`). The file store checks its erased list on import and restore (`packages/memory/src/stores/memory.ts:4620`, `packages/memory/src/stores/memory.ts:4740`).
+`verifiablyDeleteMemory` deletes from the store it is given (`packages/memory/src/memory-deletion.ts:125-128`). The file store checks its erased list on import and restore (`packages/memory/src/stores/memory.ts:4621`, `packages/memory/src/stores/memory.ts:4741`).
 
 </details>
 
@@ -420,7 +420,7 @@ The apply does not test the declaration. A connector of your own that sets `rest
 
 <details><summary>Source</summary>
 
-The apply and rollback refuse a connector without the own-data flag unless `allowUnfencedRestore` is `true`, before the per-store queue and any read (`packages/memory/src/stores/memory.ts:15433-15452`, called from `packages/memory/src/stores/memory.ts:7284` and `packages/memory/src/stores/memory.ts:7614`; `MemorySnapshotRestoreUnfencedError` is `packages/memory/src/stores/memory-store-guards.ts:169-180`). The in-memory and file stores declare it (`packages/memory/src/stores/memory.ts:3248`, `packages/memory/src/stores/memory.ts:3949`) and check through `assertMemorySnapshotRestoreAllowed` (`packages/memory/src/stores/memory.ts:3794`, `packages/memory/src/stores/memory.ts:4739`); core's SQLite store declares it and checks inside `BEGIN IMMEDIATE` (`packages/core/src/sqlite.ts:238-239`, `packages/core/src/sqlite.ts:531-532`). The check is `assertMemorySnapshotRestoreExpectedState` (`packages/memory/src/stores/memory.ts:15355-15364`).
+The apply and rollback refuse a connector without the own-data flag unless `allowUnfencedRestore` is `true`, before the per-store queue and any read (`packages/memory/src/stores/memory.ts:15434-15453`, called from `packages/memory/src/stores/memory.ts:7285` and `packages/memory/src/stores/memory.ts:7615`; `MemorySnapshotRestoreUnfencedError` is `packages/memory/src/stores/memory-store-guards.ts:169-180`). The in-memory and file stores declare it (`packages/memory/src/stores/memory.ts:3249`, `packages/memory/src/stores/memory.ts:3950`) and check through `assertMemorySnapshotRestoreAllowed` (`packages/memory/src/stores/memory.ts:3795`, `packages/memory/src/stores/memory.ts:4740`); core's SQLite store declares it and checks inside `BEGIN IMMEDIATE` (`packages/core/src/sqlite.ts:240-241`, `packages/core/src/sqlite.ts:533-534`). The check is `assertMemorySnapshotRestoreExpectedState` (`packages/memory/src/stores/memory.ts:15356-15365`).
 
 </details>
 
@@ -442,7 +442,7 @@ A record naming another organization is refused with `MemorySnapshotOrgRehomeErr
 
 <details><summary>Source</summary>
 
-An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:15724-15773`, called at `packages/memory/src/stores/memory.ts:7317`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15254`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15502`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:15636-15706`, with `packages/memory/src/stores/memory.ts:15574-15607`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:15786-15819`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3016-3025`).
+An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:15725-15774`, called at `packages/memory/src/stores/memory.ts:7318`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15255`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15503`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:15637-15707`, with `packages/memory/src/stores/memory.ts:15575-15608`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:15787-15820`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3016-3025`).
 
 </details>
 
@@ -462,7 +462,7 @@ The keyword leg stems both the query and the record, so `seat` matches `seats` a
 
 <details><summary>Source</summary>
 
-The store's keyword tokenizer stems unless the policy holds an own data `keywordStem: false` (`packages/memory/src/stores/memory.ts:14631-14654`), with the BM25 leg's stemmer, which acts on ASCII words only (`packages/memory/src/lexical/bm25.ts:207-211`). The BM25 leg stems unless `stem` is `false` (`packages/memory/src/memory-lexical-recall.ts:152-153`); a bare `createBm25Index` stays off (`packages/memory/src/lexical/bm25.ts:79-85`).
+The store's keyword tokenizer stems unless the policy holds an own data `keywordStem: false` (`packages/memory/src/stores/memory.ts:14632-14655`), with the BM25 leg's stemmer, which acts on ASCII words only (`packages/memory/src/lexical/bm25.ts:207-211`). The BM25 leg stems unless `stem` is `false` (`packages/memory/src/memory-lexical-recall.ts:152-153`); a bare `createBm25Index` stays off (`packages/memory/src/lexical/bm25.ts:79-85`).
 
 </details>
 
@@ -484,7 +484,7 @@ The command is the `memory:live-conformance` script in `package.json:29`, which 
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore.search` builds the bounded statement (`packages/core/src/sqlite.ts:265-277`, `packages/core/src/sqlite.ts:3006-3025`) over the filters built by `packages/core/src/sqlite.ts:3032-3106`, and the text index is `packages/core/src/sqlite.ts:2423-2444`. The other three stores pick their pool with `MemoryRecallPoolIndex.pool` (`packages/memory/src/stores/recall-pool.ts:101-129`); `SqliteVectorMemoryStore.search` still loads every record before it (`packages/memory/src/backends/memory-sqlite-vector.ts:292-298`, `packages/memory/src/backends/memory-sqlite-vector.ts:317-337`).
+`SqliteMemoryStore.search` builds the bounded statement (`packages/core/src/sqlite.ts:267-279`, `packages/core/src/sqlite.ts:3044-3063`) over the filters built by `packages/core/src/sqlite.ts:3070-3144`, and the text index is `packages/core/src/sqlite.ts:2461-2482`. The other three stores pick their pool with `MemoryRecallPoolIndex.pool` (`packages/memory/src/stores/recall-pool.ts:101-129`); `SqliteVectorMemoryStore.search` still loads every record before it (`packages/memory/src/backends/memory-sqlite-vector.ts:292-298`, `packages/memory/src/backends/memory-sqlite-vector.ts:317-337`).
 
 </details>
 
@@ -494,7 +494,7 @@ The command is the `memory:live-conformance` script in `package.json:29`, which 
 
 <details><summary>Source</summary>
 
-The in-memory store appends the entry after its search (`packages/memory/src/stores/memory.ts:3460-3464`), the file store likewise (`packages/memory/src/stores/memory.ts:4210-4214`), and the ring is `packages/memory/src/stores/memory-read-log.ts:225-242`.
+The in-memory store appends the entry after its search (`packages/memory/src/stores/memory.ts:3461-3465`), the file store likewise (`packages/memory/src/stores/memory.ts:4211-4215`), and the ring is `packages/memory/src/stores/memory-read-log.ts:225-242`.
 
 </details>
 
@@ -504,7 +504,7 @@ A run reads the clock once and runs every memory search it makes on that instant
 
 <details><summary>Source</summary>
 
-The run's clock is read at `packages/core/src/runtime.ts:3899-3900` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:11681-11686`, `packages/memory/src/stores/memory.ts:14981-14983`).
+The run's clock is read at `packages/core/src/runtime.ts:3899-3900` and applied to searches by `packages/core/src/agent-memory-recall.ts:464-479`. A search without an explicit query time uses the run clock when set and the wall clock otherwise (`packages/memory/src/stores/memory-run-clock.ts:10-17`, `packages/memory/src/stores/memory-store-guards.ts:87-95`). Recency uses that reference as well (`packages/memory/src/stores/memory.ts:11682-11687`, `packages/memory/src/stores/memory.ts:14982-14984`).
 
 </details>
 
@@ -536,7 +536,7 @@ Nothing rewrites stored records. To make such a record follow its owner, write i
 
 <details><summary>Source</summary>
 
-The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9289-9303`, `packages/core/src/runtime.ts:9324-9339`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13004-13017`).
+The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9289-9303`, `packages/core/src/runtime.ts:9324-9339`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13005-13018`).
 
 </details>
 
@@ -548,7 +548,7 @@ A wait or approval step with `expiresAfterMs` records its deadline as `expiresAt
 
 <details><summary>Source</summary>
 
-The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry-sweep.ts:131-179`, `packages/core/src/framework.ts:2357-2368`). The `omega workflow` reads open the store through one helper that only writes the `expiry` mark (`packages/cli/src/run-stores.ts:18-30`). The read status is `workflowRunDisplayStatus` (`packages/core/src/workflow-expiry-sweep.ts:99-107`). Studio's run summaries take the stored status (`packages/studio/src/runs/run-view.ts:219-226`) and its interrupts fill `expiresAt` (`packages/studio/src/interrupts/projection.ts:38`, `:67`).
+The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry-sweep.ts:158-231`, `packages/core/src/framework.ts:2357-2368`). The `omega workflow` reads open the store through one helper that only writes the `expiry` mark (`packages/cli/src/run-stores.ts:18-30`). The read status is `workflowRunDisplayStatus` (`packages/core/src/workflow-expiry-sweep.ts:126-134`). Studio's run summaries take the stored status (`packages/studio/src/runs/run-view.ts:219-226`) and its interrupts fill `expiresAt` (`packages/studio/src/interrupts/projection.ts:38`, `:67`).
 
 </details>
 
@@ -578,7 +578,7 @@ The JSON-file workflow-run, durable-run, subagent-session and approval stores ar
 
 <details><summary>Source</summary>
 
-The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:493`, `packages/core/src/workflow-runs.ts:512`), durable runs (`packages/core/src/runs.ts:712`, `packages/core/src/runs.ts:736`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:493`, `packages/core/src/permissions.ts:515`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1433`, `packages/core/src/sqlite.ts:1721`, `packages/core/src/durable-task-journal-store.ts:155`, `packages/cli/src/chat/session-store-v2.ts:376`.
+The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:777`, `packages/core/src/workflow-runs.ts:854`), durable runs (`packages/core/src/runs.ts:712`, `packages/core/src/runs.ts:736`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:493`, `packages/core/src/permissions.ts:515`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1435`, `packages/core/src/sqlite.ts:1723`, `packages/core/src/durable-task-journal-store.ts:239`, `packages/cli/src/chat/session-store-v2.ts:376`.
 
 </details>
 
@@ -1075,7 +1075,7 @@ Queued and delayed runs use SQLite. With a run store URL, a server that starts c
 
 <details><summary>Source</summary>
 
-The URL opens the Studio run store and core's run records, plus the shared mask set when `options.masks` is given (`packages/studio/src/runs/run-store-url.ts:48-94`); the dev store swaps in `runStore`, `records`, `runProjects`, the graph, lineage and fork records and the `revisionLedger` (`packages/studio/src/store/dev-store.ts:187-200`); the serve wiring (`packages/agent-server/src/serve/agent-server.ts:386-412`); the restart sweep (`packages/studio/src/http/server.ts:361-371`). The managed exception: the digest a local deploy computes and sets (`packages/agent-server/src/deploy/revision-digest.ts`, `packages/agent-server/src/deploy/local-docker.ts`), the adoption (`packages/studio/src/runs/postgres-revision-work.ts`) and the cancel that leaves such work alone (`packages/studio/src/runs/postgres-run-revision.ts`).
+The URL opens the Studio run store and core's run records, plus the shared mask set when `options.masks` is given (`packages/studio/src/runs/run-store-url.ts:48-94`); the dev store swaps in `runStore`, `records`, `runProjects`, the graph, lineage and fork records and the `revisionLedger` (`packages/studio/src/store/dev-store.ts:187-200`); the serve wiring (`packages/agent-server/src/serve/agent-server.ts:386-412`); the restart sweep (`packages/studio/src/http/server.ts:365-375`). The managed exception: the digest a local deploy computes and sets (`packages/agent-server/src/deploy/revision-digest.ts`, `packages/agent-server/src/deploy/local-docker.ts`), the adoption (`packages/studio/src/runs/postgres-revision-work.ts`) and the cancel that leaves such work alone (`packages/studio/src/runs/postgres-run-revision.ts`).
 
 </details>
 
@@ -1085,7 +1085,7 @@ With `omega serve --run-store-url`, `Idempotency-Key` answers on writes other th
 
 <details><summary>Source</summary>
 
-The cron store, its firing claim and its cleanup (`packages/studio/src/runs/postgres-crons.ts`); retention on a URL selects and deletes in Postgres (`packages/studio/src/runs/postgres-run-retention.ts:68-149`, scheduled by `packages/studio/src/store/retention-url.ts:23-57`); a run's policy is written with its start and read from Postgres (`packages/studio/src/threads/run-start.ts:355-365`, `packages/studio/src/runs/postgres-run-policies.ts:21-26`, `packages/studio/src/runs/postgres-run-policies.ts:113-139`); the keyed writes use the Postgres write keys with a run store URL (`packages/studio/src/receipts/write-receipts.ts`, `packages/studio/src/runs/postgres-run-keys.ts`) in one transaction their store calls join (`packages/studio/src/runs/postgres-connection.ts`), except run cancel, evaluate, delete and thread seed (`SEPARATE_COMMITS` in `packages/studio/src/receipts/write-receipts.ts`; the served seed binds the actor and authorized scope in `packages/studio/src/receipts/write-receipts.ts` before replay, and its kept answer expires on the database clock in `packages/studio/src/runs/postgres-run-retention.ts`, its kept outcome `packages/studio/src/runs/postgres-run-keys.ts` keepOutcome, keptOutcome and beginIn, `packages/studio/src/runs/postgres-write-outcome-schema.ts`; the lease on the pending key of the first two `packages/studio/src/runs/postgres-run-keys.ts:46-47` and `packages/studio/src/runs/postgres-run-keys.ts:277-316`, judged on the database's clock `packages/studio/src/runs/postgres-run-keys.ts:19`, its renewal `packages/studio/src/runs/postgres-run-keys.ts:217-222` and `packages/studio/src/receipts/write-receipts.ts:294-301`, the fence `packages/studio/src/runs/postgres-run-keys.ts:203-211`, `packages/studio/src/runs/postgres-write-key-fence-schema.ts:7-11`, `packages/studio/src/runs/postgres-run-evaluations.ts:22-28` and `packages/studio/src/receipts/write-receipts.ts:206`, the evaluation id taken from the key `packages/studio/src/runs/evaluations.ts:47-50`, its request checked before the stored evaluation is answered `packages/studio/src/runs/evaluations.ts:55-67` and an id held by another run refused `packages/studio/src/runs/evaluations-store.ts:24-31`, `packages/studio/src/runs/postgres-run-evaluations.ts:29-32`; a rolled-back write's decided receipt forgotten `packages/studio/src/receipts/write-receipts.ts:102-109`, `packages/studio/src/interrupts/interrupts.ts:111-112`; the link read from the run store `packages/studio/src/runs/evaluations.ts:71-72`; evaluations as run store rows `packages/studio/src/runs/postgres-run-evaluations.ts:11-39`, `packages/studio/src/runs/postgres-run-evaluations-schema.ts:5-14`, chosen in `packages/studio/src/runs/evaluations-store.ts:39-52`), under the key the front scopes to the authenticated user and its request's scope (`packages/agent-server/src/serve/front-server.ts:599`), and run delete's receipt, key and outbox share one local write (`packages/studio/src/idempotency/write-keys.ts:76-83`); the keyed write's receipt is staged in that transaction and appended after its commit (`packages/studio/src/receipts/write-receipts.ts:84-128`, `packages/studio/src/runs/postgres-run-keys.ts:152-186`, `packages/studio/src/receipts/staged-receipts.ts:11-38`), and a server delivers leftovers when it starts (`packages/studio/src/interrupts/controls.ts:64-78`); the one-transaction delete (`packages/studio/src/runs/postgres-run-delete.ts`) and fork and copy (`packages/studio/src/runs/postgres-run-lineage.ts`).
+The cron store, its firing claim and its cleanup (`packages/studio/src/runs/postgres-crons.ts`); retention on a URL selects and deletes in Postgres (`packages/studio/src/runs/postgres-run-retention.ts:68-149`, scheduled by `packages/studio/src/store/retention-url.ts:23-57`); a run's policy is written with its start and read from Postgres (`packages/studio/src/threads/run-start.ts:355-365`, `packages/studio/src/runs/postgres-run-policies.ts:21-26`, `packages/studio/src/runs/postgres-run-policies.ts:113-139`); the keyed writes use the Postgres write keys with a run store URL (`packages/studio/src/receipts/write-receipts.ts`, `packages/studio/src/runs/postgres-run-keys.ts`) in one transaction their store calls join (`packages/studio/src/runs/postgres-connection.ts`), except run cancel, evaluate, delete and thread seed (`SEPARATE_COMMITS` in `packages/studio/src/receipts/write-receipts.ts`; the served seed binds the actor and authorized scope in `packages/studio/src/receipts/write-receipts.ts` before replay, and its kept answer expires on the database clock in `packages/studio/src/runs/postgres-run-retention.ts`, its kept outcome `packages/studio/src/runs/postgres-run-keys.ts` keepOutcome, keptOutcome and beginIn, `packages/studio/src/runs/postgres-write-outcome-schema.ts`; the lease on the pending key of the first two `packages/studio/src/runs/postgres-run-keys.ts:46-47` and `packages/studio/src/runs/postgres-run-keys.ts:277-316`, judged on the database's clock `packages/studio/src/runs/postgres-run-keys.ts:19`, its renewal `packages/studio/src/runs/postgres-run-keys.ts:217-222` and `packages/studio/src/receipts/write-receipts.ts:294-301`, the fence `packages/studio/src/runs/postgres-run-keys.ts:203-211`, `packages/studio/src/runs/postgres-write-key-fence-schema.ts:7-11`, `packages/studio/src/runs/postgres-run-evaluations.ts:22-28` and `packages/studio/src/receipts/write-receipts.ts:206`, the evaluation id taken from the key `packages/studio/src/runs/evaluations.ts:47-50`, its request checked before the stored evaluation is answered `packages/studio/src/runs/evaluations.ts:55-67` and an id held by another run refused `packages/studio/src/runs/evaluations-store.ts:24-31`, `packages/studio/src/runs/postgres-run-evaluations.ts:29-32`; a rolled-back write's decided receipt forgotten `packages/studio/src/receipts/write-receipts.ts:102-109`, `packages/studio/src/interrupts/interrupts.ts:111-112`; the link read from the run store `packages/studio/src/runs/evaluations.ts:71-72`; evaluations as run store rows `packages/studio/src/runs/postgres-run-evaluations.ts:11-39`, `packages/studio/src/runs/postgres-run-evaluations-schema.ts:5-14`, chosen in `packages/studio/src/runs/evaluations-store.ts:39-52`), under the key the front scopes to the authenticated user and its request's scope (`packages/agent-server/src/serve/front-server.ts:608`), and run delete's receipt, key and outbox share one local write (`packages/studio/src/idempotency/write-keys.ts:76-83`); the keyed write's receipt is staged in that transaction and appended after its commit (`packages/studio/src/receipts/write-receipts.ts:84-128`, `packages/studio/src/runs/postgres-run-keys.ts:152-186`, `packages/studio/src/receipts/staged-receipts.ts:11-38`), and a server delivers leftovers when it starts (`packages/studio/src/interrupts/controls.ts:64-78`); the one-transaction delete (`packages/studio/src/runs/postgres-run-delete.ts`) and fork and copy (`packages/studio/src/runs/postgres-run-lineage.ts`).
 
 </details>
 

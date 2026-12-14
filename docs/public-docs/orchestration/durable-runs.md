@@ -257,7 +257,7 @@ A store implements `DurableRunStore` (`create`, `get`, `list`, `update`, `checkp
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:102-119`, `packages/core/src/runs.ts:503-744` (owner-only file modes at `packages/core/src/runs.ts:725-743`), `packages/core/src/runs.ts:1810-1867`, `packages/core/src/runs.ts:1919-1932`, `packages/core/src/sqlite.ts:1433-1611`.
+`packages/core/src/runs.ts:102-119`, `packages/core/src/runs.ts:503-744` (owner-only file modes at `packages/core/src/runs.ts:725-743`), `packages/core/src/runs.ts:1810-1867`, `packages/core/src/runs.ts:1919-1932`, `packages/core/src/sqlite.ts:1435-1613`.
 
 </details>
 
@@ -684,7 +684,7 @@ A `memory_write` step comes with its own compensator, `createOmegaDurableTaskMem
 
 <details><summary>Source</summary>
 
-The epoch runner: `packages/core/src/durable-task.ts:847-1063`. Replay: `packages/core/src/durable-task.ts:1072-1126`. The key: `packages/core/src/durable-task.ts:2193-2204`. Planning: `packages/core/src/durable-task.ts:1355-1547`. Applying: `packages/core/src/durable-task.ts:1556-1599`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2203-2205`, `packages/core/src/durable-task.ts:2234-2242`. Compensation: `packages/core/src/durable-task.ts:2115-2191`. The journal's transitions: `packages/core/src/durable-task-journal-store.ts:327-409`.
+The epoch runner: `packages/core/src/durable-task.ts:847-1063`. Replay: `packages/core/src/durable-task.ts:1072-1126`. The key: `packages/core/src/durable-task.ts:2193-2204`. Planning: `packages/core/src/durable-task.ts:1355-1547`. Applying: `packages/core/src/durable-task.ts:1556-1599`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2203-2205`, `packages/core/src/durable-task.ts:2234-2242`. Compensation: `packages/core/src/durable-task.ts:2115-2191`. The journal's transitions: `packages/core/src/durable-task-journal-store.ts:591-673`.
 
 </details>
 
@@ -711,7 +711,7 @@ A graph workflow `tool` node journals its calls the same way: see [Tool nodes in
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:168-180`, `packages/core/src/runs.ts:930-1147`, `packages/core/src/runs.ts:1261-1321`, `packages/core/src/runs.ts:2243-2253`. The epoch's rejections: `packages/core/src/durable-task.ts:1028-1049`, `packages/core/src/durable-task-journal-store.ts:327-369`.
+`packages/core/src/runs.ts:168-180`, `packages/core/src/runs.ts:930-1147`, `packages/core/src/runs.ts:1261-1321`, `packages/core/src/runs.ts:2243-2253`. The epoch's rejections: `packages/core/src/durable-task.ts:1028-1049`, `packages/core/src/durable-task-journal-store.ts:591-633`.
 
 </details>
 

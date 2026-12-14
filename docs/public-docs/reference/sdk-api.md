@@ -23,8 +23,8 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | Export | Kind | Summary | Imported from | Declared at |
 | --- | --- | --- | --- | --- |
 | `Client` | class | A LangGraph-style constructor over one existing connect client; construction sends no request. | `./remote/index.js` | `packages/sdk/src/remote/client.ts:43` |
-| `DeploymentClient` | class | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:700` |
-| `DeploymentClientError` | class | An error carrying a deployment-client failure code and optional control-plane refusal details. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:653` |
+| `DeploymentClient` | class | An HTTP client for creating and managing project deployments through an `omega-deploy/1` control plane. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:701` |
+| `DeploymentClientError` | class | An error carrying a deployment-client failure code and optional control-plane refusal details. | `./deployments.js` | `packages/agent-server/src/deploy/client.ts:654` |
 | `FleetClient` | class | Ubiquitous client for Omega Fleet across Console (/os/*), Workspace (/workspace/*), and Core Agent Server (/studio/v1/*). | `./fleet.js` | `packages/sdk/src/fleet.ts:725` |
 | `FleetClientError` | class | Typed error thrown by FleetClient on HTTP, transport, validation, or stream errors. | `./fleet.js` | `packages/sdk/src/fleet.ts:559` |
 | `HarnessSdkError` | class | A typed SDK error. The `HarnessSdkErrorCode` is stable for programmatic handling; `details` carries structured context (never secrets). | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/errors.ts:67` |

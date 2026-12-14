@@ -527,7 +527,7 @@ A text question goes to the echo route. A question with an image skips it and re
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/framework.ts:1518-1642`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4603-4758`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4367-4544`, `packages/core/src/framework.ts:4841-4866`. The routing record on `model.responded`: `packages/core/src/runtime.ts:5969-5987`, `packages/core/src/runtime.ts:11026-11070`.
+The options: `packages/core/src/framework.ts:1518-1642`. Route normalisation, presets, scoring and the modality filter: `packages/core/src/framework.ts:4603-4758`. Fallback, the failure messages and the budget exception: `packages/core/src/framework.ts:4367-4544`, `packages/core/src/framework.ts:4841-4866`. The routing record on `model.responded`: `packages/core/src/runtime.ts:5969-5987`, `packages/core/src/runtime.ts:11041-11085`.
 
 </details>
 
@@ -1136,7 +1136,7 @@ Add `stream()` to stream ([Streaming](streaming.md#write-a-streaming-provider)).
 
 <details><summary>Source</summary>
 
-A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9656-9659`. The run's signal reaches each request: `packages/core/src/runtime.ts:2759-2760`, `packages/core/src/runtime.ts:5252`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4037-4048`.
+A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9671-9674`. The run's signal reaches each request: `packages/core/src/runtime.ts:2759-2760`, `packages/core/src/runtime.ts:5252`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4037-4048`.
 
 </details>
 
@@ -1208,7 +1208,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9811-9819`, `packages/core/src/runtime.ts:9656-9659`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4850`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-324`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4435`, `packages/core/src/framework.ts:4855-4857`.
+`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9811-9819`, `packages/core/src/runtime.ts:9671-9674`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4850`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-324`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4435`, `packages/core/src/framework.ts:4855-4857`.
 
 </details>
 
@@ -1230,7 +1230,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The providers and their routes: `packages/core/src/models.ts:6802-6817`, `packages/core/src/models.ts:7013-7096`. The request bodies the providers build: `packages/core/src/models.ts:1510-1612`, `packages/core/src/models.ts:3002-3179`, `packages/core/src/models.ts:5086-5326`. The text the providers read from a reply: `packages/core/src/models.ts:1237-1241`, `packages/core/src/models.ts:8348-8374`, `packages/core/src/models.ts:6112-6124`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8555-8623`. What retry covers: `packages/core/src/model-retry.ts:362-389`. The request fields a provider receives: `packages/core/src/types.ts:363-460`. The Chat Completions options: `packages/core/src/models.ts:695-944`. The run options carry no tool choice: `packages/core/src/types.ts:1468-1521`, `packages/core/src/framework.ts:598-614`, `packages/core/src/framework.ts:638-673`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1438-1443`, `packages/core/src/runtime.ts:5230-5233`. The router collects each route's stream: `packages/core/src/framework.ts:4437-4543`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:166-172`.
+The providers and their routes: `packages/core/src/models.ts:6802-6817`, `packages/core/src/models.ts:7013-7096`. The request bodies the providers build: `packages/core/src/models.ts:1510-1612`, `packages/core/src/models.ts:3002-3179`, `packages/core/src/models.ts:5086-5326`. The text the providers read from a reply: `packages/core/src/models.ts:1237-1241`, `packages/core/src/models.ts:8348-8374`, `packages/core/src/models.ts:6112-6124`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8555-8623`. What retry covers: `packages/core/src/model-retry.ts:362-389`. The request fields a provider receives: `packages/core/src/types.ts:363-460`. The Chat Completions options: `packages/core/src/models.ts:695-944`. The run options carry no tool choice: `packages/core/src/types.ts:1468-1521`, `packages/core/src/framework.ts:598-614`, `packages/core/src/framework.ts:638-673`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1438-1443`, `packages/core/src/runtime.ts:5230-5233`. The router collects each route's stream: `packages/core/src/framework.ts:4437-4543`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:167-173`.
 
 </details>
 

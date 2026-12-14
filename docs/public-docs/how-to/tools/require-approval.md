@@ -122,7 +122,7 @@ export async function main(ask: Ask = askOnTerminal) {
 
 <details><summary>Source</summary>
 
-The runtime derives an approval reason from `toolApprovalReason` or `approvalRequired`; a truthy reason causes the configured handler to be awaited, and required approval without a handler is denied (`packages/core/src/runtime.ts:10004-10185`). Annotation policy, risk and `unannotatedTools` contribute to that reason (`packages/core/src/runtime.ts:10882-10915`). The call waits for approval before execution (`packages/core/src/runtime.ts:7562-7566`); approval-gated calls are serial (`packages/core/src/runtime.ts:8341-8358`), and serial calls run in input order (`packages/core/src/tool-dispatch.ts:34-48`).
+The runtime derives an approval reason from `toolApprovalReason` or `approvalRequired`; a truthy reason causes the configured handler to be awaited, and required approval without a handler is denied (`packages/core/src/runtime.ts:10019-10200`). Annotation policy, risk and `unannotatedTools` contribute to that reason (`packages/core/src/runtime.ts:10897-10930`). The call waits for approval before execution (`packages/core/src/runtime.ts:7562-7566`); approval-gated calls are serial (`packages/core/src/runtime.ts:8341-8358`), and serial calls run in input order (`packages/core/src/tool-dispatch.ts:34-48`).
 
 </details>
 
@@ -194,7 +194,7 @@ A decision with `response` or `result` answers the call, and the tool does not r
 
 <details><summary>Source</summary>
 
-The threshold defaults to `"high"` (`packages/core/src/runtime.ts:2399`), and a tool with a risk and no policy is gated at or above it (`packages/core/src/runtime.ts:10908-10912`).
+The threshold defaults to `"high"` (`packages/core/src/runtime.ts:2399`), and a tool with a risk and no policy is gated at or above it (`packages/core/src/runtime.ts:10923-10927`).
 
 </details>
 
@@ -212,7 +212,7 @@ The threshold defaults to `"high"` (`packages/core/src/runtime.ts:2399`), and a 
 
 <details><summary>Source</summary>
 
-With no handler, the runtime decides `approved: false` with that reason (`packages/core/src/runtime.ts:10123-10139`). The handler is awaited with no catch, so its error rejects the run (`packages/core/src/runtime.ts:10123-10128`).
+With no handler, the runtime decides `approved: false` with that reason (`packages/core/src/runtime.ts:10138-10154`). The handler is awaited with no catch, so its error rejects the run (`packages/core/src/runtime.ts:10138-10143`).
 
 </details>
 

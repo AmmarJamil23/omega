@@ -316,7 +316,7 @@ The handoff tool is offered to agents with a `handoffs` list (`packages/core/src
 
 <details><summary>Source</summary>
 
-Child teams run at once: `packages/core/src/society-tree.ts:1405-1409`. One deadline for the tree: `packages/core/src/society-tree.ts:2111`. A failed `verifyNode` grows the tree: `packages/core/src/society-tree.ts:538-549`, `packages/core/src/society-tree.ts:1643-1671`; the helper's charter has one level less, and none is made at 0: `packages/core/src/society-tree.ts:1737`, `packages/core/src/society-tree.ts:669`. The elastic crew's rounds, its `maxMembers` cap and the limits that stop it: `packages/core/src/elastic-society.ts:202-215`.
+Child teams run at once: `packages/core/src/society-tree.ts:1405-1409`. One deadline for the tree: `packages/core/src/society-tree.ts:2111`. A failed `verifyNode` grows the tree: `packages/core/src/society-tree.ts:538-549`, `packages/core/src/society-tree.ts:1643-1671`; the helper's charter has one level less, and none is made at 0: `packages/core/src/society-tree.ts:1737`, `packages/core/src/society-tree.ts:669`. The elastic crew's rounds, its `maxMembers` cap and the limits that stop it: `packages/core/src/elastic-society.ts:207-220`.
 
 </details>
 

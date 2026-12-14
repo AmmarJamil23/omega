@@ -166,7 +166,7 @@ Run it: the [Support-ticket router](../../../examples/cookbook/36-support-ticket
 
 <details><summary>Source</summary>
 
-Edge matching: `packages/core/src/workflow-scheduling.ts:90-112`, `packages/core/src/workflow.ts:2551-2553`. The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4799-4808`, `packages/core/src/runtime.ts:10346-10387`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1921-1939`, `packages/core/src/framework.ts:1966-1986`).
+Edge matching: `packages/core/src/workflow-scheduling.ts:90-112`, `packages/core/src/workflow.ts:2551-2553`. The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4799-4808`, `packages/core/src/runtime.ts:10361-10402`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1921-1939`, `packages/core/src/framework.ts:1966-1986`).
 
 </details>
 

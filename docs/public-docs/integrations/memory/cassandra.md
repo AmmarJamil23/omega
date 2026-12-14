@@ -1,11 +1,11 @@
 # Cassandra
 <!-- page: type=integration status=ready evidence=daemon vendor=cassandra package=@omega/memory import=@omega/memory -->
 
-Keep agent memory in Apache Cassandra with `CassandraMemoryStore`: records and vectors are rows of three tables in one keyspace, stored as exact JSON text. Its client speaks the CQL native protocol itself, so no Cassandra driver package is needed.
+Keep agent memory in Apache Cassandra with `CassandraMemoryStore`: records and vectors are rows of four tables in one keyspace, stored as exact JSON text. Its client speaks the CQL native protocol itself, so no Cassandra driver package is needed.
 
 ## When to use
 
-- **You already run Cassandra 3.x to 5.x.** Memory goes into three tables of one keyspace, with no driver package to install: [Minimal example](#minimal-example).
+- **You already run Cassandra 3.x to 5.x.** Memory goes into four tables of one keyspace, with no driver package to install: [Minimal example](#minimal-example).
 - **Per-session or per-tenant memory beside your other Cassandra data.** Records are keyed by a prefix you choose, in a keyspace you choose: [`keyspace` and `keyPrefix`](#keyspace-and-keyprefix).
 - **Your cluster needs TLS, paging or QUORUM.** Pass your own `client` over the driver you already use: [`cassandra` and `client`](#cassandra-and-client).
 
@@ -54,7 +54,7 @@ docker run -d --name omega-cassandra -p 127.0.0.1:9042:9042 cassandra:5
 
 ### Open the store
 
-There is nothing to install. `open` connects, signs in when the server asks, creates the keyspace and three tables when they are missing, and reads the positions of the records already stored.
+There is nothing to install. `open` connects, signs in when the server asks, creates the keyspace and four tables when they are missing, and reads the positions of the records already stored.
 <!-- /steps -->
 
 ## Minimal example
@@ -110,12 +110,13 @@ The order number note matched four keyword tokens of the question; the email not
 | `<keyspace>.omega_records` | `(prefix, id)` | `record` (the exact JSON text) and `seq` (the position) |
 | `<keyspace>.omega_vectors` | `((prefix, space), id)` | `vec`, the vector as JSON text; `space` is the embedder's id |
 | `<keyspace>.omega_spaces` | `(prefix, space)` | every embedder that stored vectors under the prefix |
+| `<keyspace>.omega_bucket_records` | `((prefix, bucket), id)` | a copy of `record`, filed under its tenant bucket (`global`, `org:<orgId>`, `workspace:<workspaceId>`, `user:<ownerId>`, `agent:<agentId>` or `session:<sessionId>`) |
 
-Every column is `text`. `search` reads the whole prefix partition in one statement, without paging, and keeps what the query's scope and tenant ids admit. It then reads vectors for admitted ids only, at most 200 per statement. `delete` checks that the record exists, removes it, then removes its vector in every space listed in `omega_spaces`. Statements run at consistency `ONE`. Positions are learned when the store opens and assigned by the process that writes, so run one writer per prefix.
+Every column is `text`. `search` reads the `omega_bucket_records` partition of each tenant bucket the query can see, one statement per bucket without paging, and keeps what the query's scope and tenant ids admit. It then reads vectors for admitted ids only, at most 200 per statement. `delete` checks that the record exists, removes it and its bucket row, then removes its vector in every space listed in `omega_spaces`. Statements run at consistency `ONE`. Positions are learned when the store opens and assigned by the process that writes, so run one writer per prefix.
 
 <details><summary>Source</summary>
 
-The schema is `packages/memory/src/backends/memory-cassandra.ts:48-76` and `packages/memory/src/backends/memory-cassandra.ts:154-177`. `delete` is `packages/memory/src/backends/memory-cassandra.ts:245-271`, `loadAll` `packages/memory/src/backends/memory-cassandra.ts:295-320`, and the vector read `packages/memory/src/backends/memory-cassandra.ts:369-413`. The client's consistency and limits are `packages/memory/src/backends/memory-cassandra-client.ts:39-47`.
+The schema is `packages/memory/src/backends/memory-cassandra.ts:49-77` and `packages/memory/src/backends/memory-cassandra.ts:156-181`. `delete` is `packages/memory/src/backends/memory-cassandra.ts:288-328`, `loadAll` `packages/memory/src/backends/memory-cassandra.ts:381-406`, and the vector read `packages/memory/src/backends/memory-cassandra.ts:455-499`. The client's consistency and limits are `packages/memory/src/backends/memory-cassandra-client.ts:39-47`.
 
 </details>
 
@@ -160,7 +161,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:241-253`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:10313-10314`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:6123-6129`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:9228-9303`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:275-293`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
+Recall searches with the run's tenant ids (`packages/core/src/contexts.ts:241-253`) and places the rendered pack in the system prompt (`packages/core/src/runtime.ts:10328-10329`); the memory headings are rendered by `packages/memory/src/stores/memory.ts:6124-6130`. When memory and `writeUserMessages` are enabled, the runtime attempts to store the user turn as a record, a session record by default, through its gated write path (`packages/core/src/runtime.ts:9228-9303`). Cassandra search loads records, applies admission and computes retrieval inputs in the caller process (`packages/memory/src/backends/memory-cassandra.ts:332-350`); the tag filter accepts any matching tag (`packages/memory/src/types.ts:1097-1101`).
 
 </details>
 
@@ -212,7 +213,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-cassandra.ts:219-221`, and `putExact` is `packages/memory/src/backends/memory-cassandra.ts:227-238`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10971-10979`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-cassandra.ts:248-250`, and `putExact` is `packages/memory/src/backends/memory-cassandra.ts:256-281`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10972-10980`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:1056-1060` and `packages/memory/src/types.ts:1097-1101`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:284-293`).
 
 </details>
 
@@ -256,7 +257,7 @@ Leave `recallCandidateLimit` unset. This backend passes all records that match t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-cassandra.ts:219-221`.
+`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-cassandra.ts:248-250`.
 
 </details>
 
@@ -346,7 +347,7 @@ export async function main(port = 9042) {
 
 <!-- annotations -->
 1. The built-in client, built yourself.
-2. Sees `CREATE KEYSPACE`, three `CREATE TABLE`, the position read, then the `INSERT`.
+2. Sees `CREATE KEYSPACE`, four `CREATE TABLE`, the position read, then the `INSERT`.
 3. `cassandra` is ignored: port 1 is not dialled.
 
 For TLS, a stronger consistency level or a cluster the built-in client cannot reach, adapt the DataStax Node.js driver (`cassandra-driver`), configured with your contact points, credentials and TLS options. The adapter returns each row by position and follows every page: the store reads a whole partition with one statement, and the driver's `execute` returns one page at a time.
@@ -416,7 +417,7 @@ export async function main(driver: CassandraDriver, consistency?: number) {
 
 ### `keyspace` and `keyPrefix`
 
-`keyspace` holds the three tables, `omega_memory` by default. When it does not exist, `open` creates it with `SimpleStrategy` and a replication factor of 1, which suits one node only: on a cluster, create the keyspace yourself first with the replication you want, and `open` keeps it. The name is written into statements, so it must be a plain identifier: a letter or underscore, then letters, digits or underscores, 48 characters at most; anything else makes `open` throw before any statement.
+`keyspace` holds the four tables, `omega_memory` by default. When it does not exist, `open` creates it with `SimpleStrategy` and a replication factor of 1, which suits one node only: on a cluster, create the keyspace yourself first with the replication you want, and `open` keeps it. The name is written into statements, so it must be a plain identifier: a letter or underscore, then letters, digits or underscores, 48 characters at most; anything else makes `open` throw before any statement.
 
 `keyPrefix` is a value in the `prefix` column of every row, `omega_memory` by default. It is sent as a bound value, so any string works. Give each tenant or application its own prefix to share one keyspace without sharing rows.
 
@@ -510,7 +511,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-cassandra.ts:78-102`; the keyspace rule and the constructor are `packages/memory/src/backends/memory-cassandra.ts:107` and `packages/memory/src/backends/memory-cassandra.ts:126-152`. The result shape is `CqlResult` (`packages/memory/src/backends/memory-cassandra-frames.ts:262-264`), which the store reads by position and treats as empty unless it holds rows (`packages/memory/src/backends/memory-cassandra.ts:295-298`). The client options and the authentication exchange are `packages/memory/src/backends/memory-cassandra-client.ts:56-133` and `packages/memory/src/backends/memory-cassandra-client.ts:204-249`. `indexVectors` is `packages/memory/src/backends/memory-cassandra.ts:324-363`.
+The options are `packages/memory/src/backends/memory-cassandra.ts:79-103`; the keyspace rule and the constructor are `packages/memory/src/backends/memory-cassandra.ts:108` and `packages/memory/src/backends/memory-cassandra.ts:128-154`. The result shape is `CqlResult` (`packages/memory/src/backends/memory-cassandra-frames.ts:262-264`), which the store reads by position and treats as empty unless it holds rows (`packages/memory/src/backends/memory-cassandra.ts:381-384`). The client options and the authentication exchange are `packages/memory/src/backends/memory-cassandra-client.ts:56-133` and `packages/memory/src/backends/memory-cassandra-client.ts:204-249`. `indexVectors` is `packages/memory/src/backends/memory-cassandra.ts:410-449`.
 
 </details>
 
