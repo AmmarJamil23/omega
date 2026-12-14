@@ -16,18 +16,15 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
+      "import": "./dist/index.js"
     },
     "./react": {
       "types": "./dist/react/index.d.ts",
-      "import": "./dist/react/index.js",
-      "default": "./dist/react/index.js"
+      "import": "./dist/react/index.js"
     },
     "./langgraph": {
       "types": "./dist/langgraph/index.d.ts",
-      "import": "./dist/langgraph/index.js",
-      "default": "./dist/langgraph/index.js"
+      "import": "./dist/langgraph/index.js"
     }
   },
   "files": [
@@ -70,6 +67,6 @@
     "url": "git+https://github.com/future-agi/omega.git",
     "directory": "packages/sdk"
   },
-  "homepage": "https://docs.futureagi.com/docs/omega/",
+  "homepage": "https://github.com/future-agi/omega/tree/main/packages/sdk",
   "bugs": "https://github.com/future-agi/omega/issues"
 }

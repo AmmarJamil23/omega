@@ -8,25 +8,19 @@
     "node": ">=22.18.0"
   },
   "description": "CLI for running Omega agent specs.",
-  "files": [
-    "dist",
-    "bin"
-  ],
+  "files": ["dist", "bin"],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
+      "import": "./dist/index.js"
     },
     "./code-worker-command": {
       "types": "./dist/code-worker-command.d.ts",
-      "import": "./dist/code-worker-command.js",
-      "default": "./dist/code-worker-command.js"
+      "import": "./dist/code-worker-command.js"
     },
     "./os-serve-provider": {
       "types": "./dist/os-serve-provider.d.ts",
-      "import": "./dist/os-serve-provider.js",
-      "default": "./dist/os-serve-provider.js"
+      "import": "./dist/os-serve-provider.js"
     }
   },
   "bin": {

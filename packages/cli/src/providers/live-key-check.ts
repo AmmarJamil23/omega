@@ -173,9 +173,30 @@ export function vendorApiKeyCheckEndpoint(vendor: ConnectVendor): { readonly url
   return { url: `${normalizeOpenAIBaseUrl(profile.baseUrl)}/models`, authHeader: "bearer" };
 }
 
+/** The base URL variable the backend honors for `vendor`'s API key (see connect/backend.ts). */
+const VENDOR_BASE_URL_ENV: Partial<Record<ConnectVendor, { readonly name: string; readonly vendor: LiveCheckVendor }>> = {
+  anthropic: { name: "ANTHROPIC_BASE_URL", vendor: "anthropic" },
+  openai: { name: "OPENAI_BASE_URL", vendor: "openai" }
+};
+
+/**
+ * Why the check is skipped when `env` points `vendor` at another host with `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL`
+ * (a proxy, a gateway, a local relay), or `undefined` when no override is set. The key is meant for that host and
+ * is never sent to the vendor's own host ({@link liveCheckHostMismatch}).
+ */
+function vendorBaseUrlOverride(vendor: ConnectVendor, env: NodeJS.ProcessEnv | undefined): string | undefined {
+  const entry = VENDOR_BASE_URL_ENV[vendor];
+  if (entry === undefined) return undefined;
+  const value = env?.[entry.name]?.trim();
+  if (value === undefined || value.length === 0) return undefined;
+  return liveCheckHostMismatch(entry.vendor, entry.name, value);
+}
+
 /**
  * Validate a vendor API key with one lightweight authenticated GET request. Never logs or echoes the key.
- * Honors `OMEGA_OFFLINE=1` by returning `{ status: "offline" }` without making a network request.
+ * Honors `OMEGA_OFFLINE=1` by returning `{ status: "offline" }` without making a network request, and skips the
+ * request (`{ status: "unsupported" }`) when `ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL` points the vendor at another
+ * host. A 401 is a rejected key; a 403 is not verified (`offline`), since a valid restricted key can get one.
  */
 export async function verifyVendorApiKey(
   vendor: ConnectVendor,
@@ -185,6 +206,10 @@ export async function verifyVendorApiKey(
   const endpoint = vendorApiKeyCheckEndpoint(vendor);
   if (endpoint === undefined) {
     return { status: "unsupported", reason: `${vendor} does not use a hosted API-key verification endpoint` };
+  }
+  const override = vendorBaseUrlOverride(vendor, options.env);
+  if (override !== undefined) {
+    return { status: "unsupported", reason: override };
   }
   if (options.env?.OMEGA_OFFLINE === "1") {
     return { status: "offline", reason: "OMEGA_OFFLINE=1", url: endpoint.url };
@@ -213,8 +238,14 @@ export async function verifyVendorApiKey(
     return { status: "verified", httpStatus: response.status, url: endpoint.url };
   }
   const reason = vendorReplyReason(withoutKey(await replyText(response), key));
-  if (response.status === 401 || response.status === 403) {
+  if (response.status === 401) {
     return { status: "rejected", httpStatus: response.status, ...(reason !== undefined ? { reason } : {}), url: endpoint.url };
+  }
+  if (response.status === 403) {
+    // A 403 can be a valid key without permission for this endpoint (an OpenAI restricted key that may not list
+    // models), so it is not proof the key is bad: the key is kept, unverified.
+    const why = reason === undefined ? "HTTP 403" : `HTTP 403: ${reason}`;
+    return { status: "offline", reason: `${why}; the key may lack permission for this check`, url: endpoint.url };
   }
   return {
     status: "offline",

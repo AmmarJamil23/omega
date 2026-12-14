@@ -167,6 +167,46 @@ if [ "${ACTION}" = "uninstall" ]; then
   LINK_OWNER="${BIN_DIR}/.omega-install-link-owner"
   REMOVED_ANY="false"
 
+  # --purge removes OMEGA_HOME: check it before anything is removed (the same rules as install.sh uninstall --purge).
+  USER_DATA_DIR=""
+  if [ "${PURGE_USER_DATA}" = "true" ]; then
+    USER_DATA_DIR="${OMEGA_HOME:-${HOME}/.omega}"
+    case "${USER_DATA_DIR}" in
+      /*) ;;
+      *) die "OMEGA_HOME must be an absolute path for --uninstall --purge (nothing was changed)" ;;
+    esac
+    while [ "${USER_DATA_DIR}" != "/" ] && [ "${USER_DATA_DIR%/}" != "${USER_DATA_DIR}" ]; do
+      USER_DATA_DIR="${USER_DATA_DIR%/}"
+    done
+    [ "${USER_DATA_DIR}" != "/" ] || die "refusing to purge the filesystem root (nothing was changed)"
+    USER_DATA_NAME="$(basename "${USER_DATA_DIR}")"
+    case "${USER_DATA_NAME}" in
+      .|..) die "refusing to purge ${USER_DATA_DIR}: OMEGA_HOME must not end in . or .. (nothing was changed)" ;;
+    esac
+    USER_DATA_PARENT="$(dirname "${USER_DATA_DIR}")"
+    if [ -d "${USER_DATA_PARENT}" ]; then
+      USER_DATA_PARENT="$(cd -P "${USER_DATA_PARENT}" && pwd)" || die "could not resolve ${USER_DATA_PARENT}"
+    fi
+    USER_DATA_DIR="${USER_DATA_PARENT%/}/${USER_DATA_NAME}"
+    HOME_DIR="${HOME}"
+    if [ -d "${HOME_DIR}" ]; then
+      HOME_DIR="$(cd -P "${HOME_DIR}" && pwd)" || die "could not resolve ${HOME}"
+    fi
+    [ "${USER_DATA_DIR}" != "${HOME_DIR}" ] || die "refusing to purge the home directory ${HOME_DIR} (nothing was changed)"
+    case "${HOME_DIR}/" in
+      "${USER_DATA_DIR}/"*) die "refusing to purge ${USER_DATA_DIR}: it contains the home directory (nothing was changed)" ;;
+    esac
+    case "${USER_DATA_DIR}/" in
+      "${INSTALL_DIR}/"*|"${BIN_DIR}/"*) die "OMEGA_HOME must not overlap installer-managed paths (nothing was changed)" ;;
+    esac
+    case "${INSTALL_DIR}/" in "${USER_DATA_DIR}/"*) die "OMEGA_HOME must not contain the install directory (nothing was changed)" ;; esac
+    case "${BIN_DIR}/" in "${USER_DATA_DIR}/"*) die "OMEGA_HOME must not contain the bin directory (nothing was changed)" ;; esac
+    if [ -e "${USER_DATA_DIR}" ] || [ -L "${USER_DATA_DIR}" ]; then
+      [ -d "${USER_DATA_DIR}" ] && [ ! -L "${USER_DATA_DIR}" ] ||
+        die "refusing to purge ${USER_DATA_DIR}: it is not a directory (a symlink or a file; nothing was changed)"
+    fi
+  fi
+
   if [ -e "${INSTALL_DIR}" ] || [ -L "${INSTALL_DIR}" ]; then
     RECEIPT="${INSTALL_DIR}/.omega-install-owner"
     if [ -L "${INSTALL_DIR}" ] || [ ! -d "${INSTALL_DIR}" ]; then
@@ -202,8 +242,7 @@ if [ "${ACTION}" = "uninstall" ]; then
     REMOVED_ANY="true"
   fi
   if [ "${PURGE_USER_DATA}" = "true" ]; then
-    USER_DATA_DIR="${OMEGA_HOME:-${HOME}/.omega}"
-    if [ -e "${USER_DATA_DIR}" ] || [ -L "${USER_DATA_DIR}" ]; then
+    if [ -d "${USER_DATA_DIR}" ] && [ ! -L "${USER_DATA_DIR}" ]; then
       rm -rf "${USER_DATA_DIR}" || die "could not purge ${USER_DATA_DIR}"
       ok "purged Omega user data: ${USER_DATA_DIR}"
     fi

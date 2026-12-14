@@ -8,15 +8,10 @@
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
-      "import": "./dist/index.js",
-      "default": "./dist/index.js"
+      "import": "./dist/index.js"
     }
   },
-  "files": [
-    "dist",
-    "!dist/memory-dev-loop.*",
-    "bin"
-  ],
+  "files": ["dist", "!dist/memory-dev-loop.*", "bin"],
   "bin": {
     "omega-terminal-bench-official-campaign": "./bin/official-campaign.mjs",
     "omega-tui-corpus": "./bin/tui-corpus.mjs",

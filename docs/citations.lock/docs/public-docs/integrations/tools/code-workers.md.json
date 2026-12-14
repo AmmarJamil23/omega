@@ -25,7 +25,7 @@
       "packages/cli/src/shell-confinement-flag.ts:20-29": [{ "text": "export function resolveSurfaceShellConfinement(", "sha": "b1296a8d4618" }],
       "packages/cli/src/subagent-env-policy.ts:23-39": [{ "text": "export function subagentSandboxFromArgs(args: readonly string[], cwd: string): LocalSandbox {", "sha": "599b12e318e0" }, { "text": "export function subagentSandboxFromArgs(args: readonly string[], cwd: string): LocalSandbox {", "sha": "599b12e318e0" }],
       "packages/cli/src/terminal-bench-release-policy.ts:28-66": [{ "text": "export function resolveTerminalBenchReleasePolicy(", "sha": "5df1f2a70130" }],
-      "packages/code-worker-adapter/package.json:12-14": [{ "text": "\"bin\": {", "sha": "d6d8492c801d" }],
+      "packages/code-worker-adapter/package.json:9-11": [{ "text": "\"bin\": {", "sha": "d6d8492c801d" }],
       "packages/code-worker-adapter/src/cli.ts:153-190": [{ "text": "export async function runCodeWorkerAdapterKitExport(", "sha": "c9d568302f2a" }],
       "packages/code-worker-adapter/src/cli.ts:192-347": [{ "text": "async function writeKitFiles(", "sha": "f263d5890cf2" }],
       "packages/code-worker-adapter/src/cli.ts:214-237": [{ "text": "async function writeTerminalWorkerProfileFiles(", "sha": "3417cef246a0" }],

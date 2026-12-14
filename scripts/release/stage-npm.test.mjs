@@ -223,17 +223,8 @@ test("staged packages expose a default export condition alongside import and loa
     }
   );
 
-  // Every workspace package in ship.libraries must already declare default beside import.
-  for (const ws of dist.ship.libraries) {
-    const pkgPath = path.join(REPO_ROOT, "packages", ws.slice("@omega/".length), "package.json");
-    const pkg = JSON.parse(await readFile(pkgPath, "utf8"));
-    for (const [subpath, cond] of Object.entries(pkg.exports ?? {})) {
-      if (cond && typeof cond === "object" && typeof cond.import === "string") {
-        assert.equal(cond.default, cond.import, `${ws} exports[${subpath}] must include default alongside import`);
-      }
-    }
-  }
-
+  // The source manifests keep exactly one JS condition (packages/core/src/publish-metadata.test.ts);
+  // staging adds `default` beside `import` for every shipped library.
   // Live check: stage core, memory, and langchain-adapter into a clean npm init -y project (no "type": "module").
   const root = mkdtempSync(path.join(tmpdir(), "omega-stage-tsx-cjs-"));
   try {
@@ -241,6 +232,14 @@ test("staged packages expose a default export condition alongside import and loa
     await stageLibrary(dist, { repoRoot: REPO_ROOT, workspaceName: "@omega/memory", version: "1.0.1", outDir: stageRoot, publicRegistry: true });
     await stageLibrary(dist, { repoRoot: REPO_ROOT, workspaceName: "@omega/core", version: "1.0.1", outDir: stageRoot, publicRegistry: true });
     await stageLibrary(dist, { repoRoot: REPO_ROOT, workspaceName: "@omega/langchain-adapter", version: "1.0.1", outDir: stageRoot, publicRegistry: true });
+    for (const dir of ["memory", "core", "langchain-adapter"]) {
+      const staged = JSON.parse(await readFile(path.join(stageRoot, dir, "package.json"), "utf8"));
+      for (const [subpath, cond] of Object.entries(staged.exports ?? {})) {
+        if (cond && typeof cond === "object" && typeof cond.import === "string") {
+          assert.equal(cond.default, cond.import, `staged ${dir} exports[${subpath}] must include default alongside import`);
+        }
+      }
+    }
 
     const proj = path.join(root, "proj");
     mkdirSync(path.join(proj, "node_modules", "@future-agi"), { recursive: true });

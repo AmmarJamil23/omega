@@ -220,7 +220,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 ### Compose
 
-`docker-compose.yml` is the open-source Docker stack. `docker compose up --build -d` starts two services, and profiles add the rest:
+`docker-compose.yml` is the open-source Docker stack. `docker compose up -d --wait` starts two services from the prebuilt release images, `docker compose -f docker-compose.yml -f docker-compose.build.yml up --build -d --wait` builds them from source instead, and profiles add the rest:
 
 <!-- include: docker-compose.yml -->
 ```yaml
@@ -426,7 +426,7 @@ reference machine provisioner's defaults and `OMEGA_MACHINE_DOCKER_USER` overrid
 in the [core README](../../../packages/core/README.md#reference-docker-machine-provisioner);
 that environment variable does not configure the harness container provider.
 
-Run `docker compose --profile sandbox build omega-sandbox` to build the sandbox image. To run tool calls in the sandbox image, name its tag as the `image` of a [`DockerSandbox`](../components/sandbox.md#dockersandbox) policy, or as `container.image` of a [harness sandbox provider](../components/sandbox.md#harness-sandbox-providers). For the harness provider, setting `container.image` alone is insufficient on root-owned private mounts: configure the workspace identity as described next. No Omega code reads `OMEGA_SANDBOX_IMAGE`.
+Run `docker compose -f docker-compose.yml -f docker-compose.build.yml --profile sandbox build omega-sandbox` to build the sandbox image; the build override tags it `omega-sandbox:dev` and `omega-agent-sandbox:latest`. To run tool calls in the sandbox image, name its tag as the `image` of a [`DockerSandbox`](../components/sandbox.md#dockersandbox) policy, or as `container.image` of a [harness sandbox provider](../components/sandbox.md#harness-sandbox-providers). For the harness provider, setting `container.image` alone is insufficient on root-owned private mounts: configure the workspace identity as described next. No Omega code reads `OMEGA_SANDBOX_IMAGE`.
 
 ### Harness sandbox workspace identity
 

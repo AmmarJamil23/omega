@@ -510,3 +510,46 @@ test("install.sh --tarball accepts @future-agi/omega release assets and both ins
     }
   });
 });
+
+test("install-remote.sh --uninstall --purge refuses an unsafe OMEGA_HOME before removing anything, and purges a real one", async () => {
+  await withTemp(async (dir) => {
+    const home = path.join(dir, "home");
+    await mkdir(path.join(home, "keep"), { recursive: true });
+    await writeFile(path.join(home, "keep", "file.txt"), "keep\n");
+    const shareDir = path.join(dir, "share", "omega");
+    await mkdir(shareDir, { recursive: true });
+    await writeFile(path.join(shareDir, "omega-launch.cjs"), "#!/usr/bin/env node\n");
+    await writeFile(path.join(shareDir, "package.json"), JSON.stringify({ name: "@future-agi/omega", version: "1.0.1" }));
+    const outside = path.join(dir, "outside");
+    await mkdir(outside, { recursive: true });
+    await writeFile(path.join(outside, "file.txt"), "outside\n");
+    await symlink(outside, path.join(dir, "omega-home-link"));
+
+    const unsafe = [
+      [home, /refusing to purge the home directory/],
+      [`${home}/`, /refusing to purge the home directory/],
+      [`${home}/keep/..`, /must not end in \. or \.\./],
+      ["relative/.omega", /OMEGA_HOME must be an absolute path/],
+      ["/", /refusing to purge the filesystem root/],
+      [dir, /it contains the home directory/],
+      [path.join(dir, "omega-home-link"), /it is not a directory/]
+    ];
+    for (const [omegaHome, message] of unsafe) {
+      const res = await run("sh", [INSTALLER, "--uninstall", "--purge"], { cwd: dir, env: isolated(dir, { OMEGA_HOME: omegaHome }) });
+      assert.equal(res.code, 1, `OMEGA_HOME=${omegaHome}: ${res.stdout}\n${res.stderr}`);
+      assert.match(res.stderr, message, `OMEGA_HOME=${omegaHome}`);
+      assert.equal(existsSync(path.join(home, "keep", "file.txt")), true, `OMEGA_HOME=${omegaHome} removed the home directory`);
+      assert.equal(existsSync(path.join(outside, "file.txt")), true, `OMEGA_HOME=${omegaHome} followed the symlink`);
+      assert.equal(existsSync(shareDir), true, `OMEGA_HOME=${omegaHome} removed the install before refusing`);
+    }
+
+    const omegaHome = path.join(home, ".omega");
+    await mkdir(omegaHome, { recursive: true });
+    await writeFile(path.join(omegaHome, "connect.json"), "{}\n");
+    const purged = await run("sh", [INSTALLER, "--uninstall", "--purge"], { cwd: dir, env: isolated(dir) });
+    assert.equal(purged.code, 0, `${purged.stdout}\n${purged.stderr}`);
+    assert.equal(existsSync(omegaHome), false);
+    assert.equal(existsSync(shareDir), false);
+    assert.equal(existsSync(path.join(home, "keep", "file.txt")), true);
+  });
+});
