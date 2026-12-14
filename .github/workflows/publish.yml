@@ -370,6 +370,25 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/publish/verify-approval.mjs --environment ghcr-publish
 
+      # The images build the CLI from the workspace, and `omega --version` reads its package.json: a push
+      # release's version is planned, never committed, so each workspace manifest carries it for the build.
+      - name: Stamp the release version into the workspace manifests the images are built from
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+        run: |
+          set -euo pipefail
+          node --input-type=module -e '
+            import { existsSync, readFileSync, readdirSync, writeFileSync } from "node:fs";
+            for (const dir of readdirSync("packages")) {
+              const file = "packages/" + dir + "/package.json";
+              if (!existsSync(file)) continue;
+              const manifest = JSON.parse(readFileSync(file, "utf8"));
+              if (typeof manifest.version !== "string") continue;
+              manifest.version = process.env.VERSION;
+              writeFileSync(file, JSON.stringify(manifest, null, 2) + "\n");
+            }
+          '
+
       - name: Set up QEMU and buildx builder for multi-arch images
         run: |
           set -euo pipefail
@@ -441,6 +460,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
+          fetch-depth: 0 # the release notes are planned against the last recorded release's commit
 
       - name: Set up Node
         uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
@@ -523,9 +543,21 @@ jobs:
           set -euo pipefail
           TAG="v${VERSION}"
           OUT="$RUNNER_TEMP/gh-release-assets"
+          NOTES="$RUNNER_TEMP/release-notes.md"
+          # The notes the release dry-run plans for this version (its changesets, by section), the
+          # notes the guard checked; GitHub's list of merged pull requests follows them.
+          VERSION="$VERSION" NOTES="$NOTES" node --input-type=module -e '
+            import { writeFileSync } from "node:fs";
+            import { planRelease } from "./scripts/version-policy/release-plan.mjs";
+            const plan = planRelease({ version: process.env.VERSION });
+            if (plan.version === process.env.VERSION && plan.notes) writeFileSync(process.env.NOTES, plan.notes);
+            else console.log("no planned notes for " + process.env.VERSION + " (the plan is " + (plan.version ?? "no release") + ")");
+          '
           # reserve-tag created (push) or the guard verified (dispatch) the tag at this commit.
           if gh release view "$TAG" >/dev/null 2>&1; then
             gh release upload "$TAG" "$OUT"/* --clobber
+          elif [ -s "$NOTES" ]; then
+            gh release create "$TAG" "$OUT"/* --verify-tag --title "Omega ${TAG}" --notes-file "$NOTES" --generate-notes
           else
             gh release create "$TAG" "$OUT"/* --verify-tag --title "Omega ${TAG}" --generate-notes
           fi
