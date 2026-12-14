@@ -11,7 +11,7 @@ import { createShopBrowser, INSTRUCTIONS } from "./01-allow-one-site.ts";
 import { main as browseAndExtract } from "./02-browse-and-extract.ts";
 import { AGENTS } from "./03-refuse-a-redirect.ts";
 import { approveWithAPerson, askOnTheTerminal } from "./04-approve-a-form-post.ts";
-import { main as checkpoint, modelView, scriptedPerson, STEPS } from "./checkpoint.ts";
+import { formatMissingBrowserError, main as checkpoint, modelView, scriptedPerson, STEPS } from "./checkpoint.ts";
 import { providerFromCommandLine, withPracticeSites } from "./model.ts";
 import {
   BROWSER_TOOLS,
@@ -249,29 +249,43 @@ test("model.ts: a vendor:model argument picks the provider; the practice sites r
 });
 
 test("checkpoint 1 reports a clear install command when Playwright Chromium is missing", async () => {
-  const { mkdtempSync, rmSync } = await import("node:fs");
+  const rawLaunch = new Error("browserType.launch: Executable doesn't exist at /nonexistent/chrome-headless-shell\nPlease run the following command to download new browsers");
+  const wrappedReplay = new Error("Wire replay failed:\n- request 1: no tool result contains \"ok\" (tool output: \"{\\\"ok\\\":false,\\\"error\\\":\\\"browserType.launch: Executable doesn't exist\\\"}\")");
+  for (const err of [rawLaunch, wrappedReplay]) {
+    const formatted = formatMissingBrowserError(err);
+    assert.ok(formatted instanceof Error);
+    assert.match(formatted.message, /Playwright Chromium is not installed/);
+    assert.match(formatted.message, /pnpm --filter \.\/packages\/browser-tools-provider exec playwright install/);
+  }
+  assert.equal(formatMissingBrowserError(new Error("unrelated timeout")), undefined);
+
+  // On hosts without a system Chrome/Chromium fallback, verify the subprocess path end to end too.
+  const { existsSync, mkdtempSync, rmSync } = await import("node:fs");
   const { tmpdir } = await import("node:os");
   const { join } = await import("node:path");
   const { spawnSync } = await import("node:child_process");
   const { fileURLToPath } = await import("node:url");
-  const emptyBrowsers = mkdtempSync(join(tmpdir(), "omega-no-browsers-"));
-  const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
-  try {
-    const run = spawnSync(
-      process.execPath,
-      ["--import", "tsx", "--import", "./examples/docs/_shared/preload.ts", "examples/docs/tutorials/browse-the-web/checkpoint.ts", "1"],
-      {
-        cwd: repoRoot,
-        env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: emptyBrowsers, OMEGA_BROWSER_EXECUTABLE_PATH: "" },
-        encoding: "utf8",
-        timeout: 60_000
-      }
-    );
-    assert.notEqual(run.status, 0);
-    const combined = `${run.stdout}\n${run.stderr}`;
-    assert.match(combined, /Playwright Chromium is not installed/);
-    assert.match(combined, /pnpm --filter \.\/packages\/browser-tools-provider exec playwright install/);
-  } finally {
-    rmSync(emptyBrowsers, { recursive: true, force: true });
+  const systemBrowsers = ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser"];
+  if (!systemBrowsers.some((bin) => existsSync(bin))) {
+    const emptyBrowsers = mkdtempSync(join(tmpdir(), "omega-no-browsers-"));
+    const repoRoot = fileURLToPath(new URL("../../../../", import.meta.url));
+    try {
+      const run = spawnSync(
+        process.execPath,
+        ["--import", "tsx", "--import", "./examples/docs/_shared/preload.ts", "examples/docs/tutorials/browse-the-web/checkpoint.ts", "1"],
+        {
+          cwd: repoRoot,
+          env: { ...process.env, PLAYWRIGHT_BROWSERS_PATH: emptyBrowsers, OMEGA_BROWSER_EXECUTABLE_PATH: "" },
+          encoding: "utf8",
+          timeout: 60_000
+        }
+      );
+      assert.notEqual(run.status, 0);
+      const combined = `${run.stdout}\n${run.stderr}`;
+      assert.match(combined, /Playwright Chromium is not installed/);
+      assert.match(combined, /pnpm --filter \.\/packages\/browser-tools-provider exec playwright install/);
+    } finally {
+      rmSync(emptyBrowsers, { recursive: true, force: true });
+    }
   }
 });
