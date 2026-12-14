@@ -594,4 +594,40 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
     expect(prompts).toHaveLength(4);
     expect(prompts[0]?.detail).toContain("canary-python3");
   });
+
+  it("gates package runners only at the subcommand position, never on a later word that happens to be exec or x", () => {
+    for (const command of [
+      "bun test src/x.test.ts",
+      "npm run exec-tests",
+      "npm install exec-sh",
+      "npm run build -- -x",
+      "pnpm run dlx-report",
+      "yarn add dlx-helper",
+      // Local binaries are not remote package runners: a saved "always" rule still covers them.
+      "pnpm exec vitest run",
+      "pnpm --filter web exec tsc --noEmit"
+    ]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
+    }
+    for (const command of [
+      "npm --yes --registry http://127.0.0.1:4873 exec canary-pkg-x",
+      "npm x canary-pkg-x",
+      "bun --cwd app x canary-pkg-x",
+      "pnpm --filter web dlx canary-pkg-x",
+      "yarn --silent dlx canary-pkg-x",
+      "cd app && npm exec canary-pkg-x"
+    ]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(true);
+    }
+  });
+
+  it("does not gate read-only pipes into jq, awk -f, bc or an inline python -c as piped stdin code", () => {
+    for (const command of [
+      "cat package.json | jq -r .version",
+      "cat f | awk -f prog.awk",
+      "echo 1+1 | bc"
+    ]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
+    }
+  });
 });

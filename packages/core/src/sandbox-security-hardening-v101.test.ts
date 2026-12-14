@@ -373,6 +373,52 @@ describe("C0749: remote-code execution and network-egress risk classification up
     }
   });
 
+  it("does not rate pipes into data readers or argv-code interpreters as piped stdin code", () => {
+    // jq and awk take their program from argv (or -f <file>), bc only evaluates arithmetic, and python -c / node -e /
+    // perl -e / bash -c carry their code on argv: what the pipe feeds them is data. The inline-eval rule still rates
+    // `python3 -c` on its own, so only the piped-stdin factor is asserted absent here.
+    const low = [
+      "cat package.json | jq -r .version",
+      "cat package.json | jq -c '.scripts'",
+      "cat package.json | jq --arg k v -r '.name'",
+      "cat f | awk -f prog.awk",
+      "cat f | awk -F: '{print $1}'",
+      "echo 1+1 | bc",
+      "echo 2^10 | bc -l",
+      "cat data.json | python3 -m json.tool",
+      "cat f | python3 script.py",
+      "cat f | node scripts/x.js"
+    ];
+    for (const command of low) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.factors, command).not.toContain("stdin_code_execution");
+      expect(risk.level, command).toBe("low");
+    }
+    for (const command of [
+      "cat f | python3 -c 'import sys; print(sys.stdin.read())'",
+      "cat f | node -e 'process.stdin.pipe(process.stdout)'",
+      "cat f | perl -ne 'print'",
+      "cat f | bash -c 'wc -l'"
+    ]) {
+      expect(classifyHardenedCommandRisk({ command }).factors, command).not.toContain("stdin_code_execution");
+    }
+    // The program itself read from stdin is still piped code.
+    for (const command of [
+      "echo '{print}' | awk -f -",
+      "echo '.' | jq -f /dev/stdin data.json",
+      "echo 'id' | bash -s",
+      "echo 'print(1)' | python3 -I",
+      "echo 'print(1)' | python3 -W ignore",
+      "echo 'puts 1' | ruby -r json",
+      "echo 'print 1' | perl -I lib",
+      "echo 'id' | sh"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("stdin_code_execution");
+    }
+  });
+
   it("rates remote package runners with global options before the subcommand as high risk", () => {
     const cases = [
       "pnpm --package=canary-pkg-x dlx canary-pkg-x",

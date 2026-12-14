@@ -3212,26 +3212,6 @@ async def _settle_state_edit(path, saver, config, *, completed=True):
         path.unlink(missing_ok=True)
 
 
-
-def _format_langgraph_error(exc):
-    try:
-        from omega_bridge import bootstrap as _omega_bootstrap
-        if hasattr(_omega_bootstrap, "_format_exception_detail"):
-            return _omega_bootstrap._format_exception_detail(exc, max_len=260)
-    except Exception:
-        pass
-    cls = type(exc).__name__
-    cleaned = " ".join(str(exc).splitlines()).strip()
-    cleaned = re.sub(r"[\x00-\x1f\x7f]", " ", cleaned)
-    for env_name, env_val in os.environ.items():
-        if env_val and len(env_val) >= 6 and re.search(r"(?:KEY|TOKEN|SECRET|PASSWORD|PASS|AUTH|CREDENTIAL)", env_name, re.IGNORECASE):
-            cleaned = cleaned.replace(env_val, "[REDACTED]")
-    cleaned = re.sub(r"\b(?:sk-(?:ant-|proj-|or-|agentcc-)?[A-Za-z0-9._-]{8,}|AIza[0-9A-Za-z_-]{20,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{16,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16})\b", "[REDACTED]", cleaned)
-    cleaned = re.sub(r"(?i)(Bearer|Basic)\s+[A-Za-z0-9._~+/=-]{8,}", r"\1 [REDACTED]", cleaned)
-    detail = f"{cls}: {cleaned}" if cleaned else cls
-    return detail[:257] + "..." if len(detail) > 260 else detail
-
-
 def _recursion_failure(error):
     """LangGraph Platform shows the native error type; the SDK's text names the limit and how to raise it."""
     detail = " ".join(str(error).split())
@@ -3895,9 +3875,10 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                 raise
             except Exception as error:
                 edit_frame = None
-                detail = _format_langgraph_error(error)
                 try:
-                    sys.stderr.write(f"omega-bridge: langgraph run failed: {detail}\n")
+                    # The class name only: the exception text can carry a deployed variable's value, and the
+                    # declared-variable list never reaches this child, so it cannot be masked here.
+                    sys.stderr.write(f"omega-bridge: langgraph run failed: {type(error).__name__}\n")
                     sys.stderr.flush()
                 except Exception:
                     pass

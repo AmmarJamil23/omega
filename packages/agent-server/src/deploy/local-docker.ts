@@ -1423,6 +1423,15 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
         : { ...current.dependencies, reused: true, installSeconds: null, summaries: project.stages.map((stage) => stage.summary) }, ...settingsResult
     };
   }
+  // A bridge project's revisions cannot share its `/data` directory, so its redeploy stops the live revision before the
+  // candidate starts (exclusiveBridgeData below). That is an in-place replace, which refuseInPlaceReplace forbids, and behind
+  // a front the candidate would need the user's port, which the front holds. Refused once an identical repeat (a no-op) has
+  // returned, before the release command runs or anything is stopped.
+  if (project.bridge === true && managed !== undefined && record !== undefined && record.current !== null && (refuseInPlace || behindFront !== undefined)) {
+    throw new LocalDeployError(behindFront !== undefined
+      ? `${name} is a bridge project served behind a front on port ${record.port}: its revisions cannot share their data directory, so revision ${record.current} would have to stop before the new one starts, and the front holds the port. Tear it down (omega deploy teardown --local-docker --name ${name}) and deploy again.`
+      : `${name} is a bridge project: its revisions cannot share their data directory, so revision ${record.current} would have to stop before the new one starts, and this deploy refuses to stop a live revision in place. Deploy without refusing an in-place replace, or tear it down first.`);
+  }
   const previous = record?.current ?? null;
   // A rollback allocates a new revision; a token rotation serves the live revision in place.
   const inPlace = back !== undefined && same;

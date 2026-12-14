@@ -1461,9 +1461,7 @@ const OPAQUE_OR_EGRESS_PATTERNS: readonly RegExp[] = [
   /\brsync\b[\s\S]*(?:@|::|[a-z0-9.-]+:)/i, // rsync with a remote target
   /\bssh\b[\s\S]*@/i, // remote shell execution
   /\b(?:npx|bunx|uvx|pnpx)\b/i, // remote package execution
-  /\b(?:pnpm|yarn)\b[^\n|;&]*\bdlx\b/i, // remote package execution (including global options before dlx)
-  /\bnpm\b[^\n|;&]*\b(?:exec|x)\b/i, // npm exec / npm x (including global options before subcommand)
-  /\bbun\b[^\n|;&]*\bx\b/i, // bun x remote package runner
+  /\b(?:pnpm|yarn)\s+dlx\b/i, // remote package execution (global options before the subcommand: see looksOpaqueOrEgressCapable)
   /\bgit\s+(?:-[cC]\s+\S+\s+)*(?:push|ls-remote|clone|fetch)\b/i, // git network transports
   /\bgit\b[\s\S]*?(?:-c\s+(?:diff\.external|core\.pager|pager\.|core\.sshCommand|core\.fsmonitor|credential\.helper|alias\.)|--open-files-in-pager\b)/i, // git arbitrary command execution hooks
   /\bsqlite3\b[\s\S]*?(?:\.shell\b|\.system\b)/i, // sqlite3 shell escape
@@ -1481,9 +1479,20 @@ export function looksInterpreterWithStdin(command: string, stdin: string | undef
   return STDIN_INTERPRETER_PATTERN.test(command) || isCodeReadingStdinProgram(command);
 }
 
+// `npm exec`/`x`, `bun x`, `pnpm dlx` and `yarn dlx` with global options before the subcommand. These only pick the
+// candidates: core's classifier confirms the word is the subcommand (`bun test src/x.test.ts`, `npm run exec-tests` and
+// `npm install exec-sh` are not), via its remote_code_execution factor.
+const PACKAGE_RUNNER_CANDIDATES: readonly RegExp[] = [
+  /\bnpm\b[^\n|;&]*\b(?:exec|x)\b/i,
+  /\bbun\b[^\n|;&]*\bx\b/i,
+  /\b(?:pnpm|yarn)\b[^\n|;&]*\bdlx\b/i
+];
+
 /** True when a classifier-LOW command can opaquely execute payloads or egress data — gate it. */
 export function looksOpaqueOrEgressCapable(command: string): boolean {
-  return OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command)) || hasPipedCodeReadingInterpreter(command);
+  return OPAQUE_OR_EGRESS_PATTERNS.some((pattern) => pattern.test(command)) || hasPipedCodeReadingInterpreter(command)
+    || (PACKAGE_RUNNER_CANDIDATES.some((pattern) => pattern.test(command))
+      && classifyHardenedCommandRisk({ command }).factors.includes("remote_code_execution"));
 }
 
 const ARTIFACT_DIR_REF_PATTERN = /(?:^|[\s"'=(/:\\])\.omega-artifacts(?:\/|\\|$|[\s"'`),;:|&])/i;

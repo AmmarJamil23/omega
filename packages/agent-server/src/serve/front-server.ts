@@ -133,7 +133,7 @@ export interface FrontServerOptions extends RuntimeMetricsOptions {
   readonly stopping?: () => boolean;
   /** How long such a run start is held at most (ms, default 10 000, the server's stop window); past it the refusal says Retry-After: 5. */
   readonly closingHoldMs?: number;
-  /** Bounded concurrent run cap (positive integer or `false` to disable; defaults to OMEGA_SERVE_MAX_CONCURRENT_RUNS or 32). */
+  /** Bounded concurrent run cap (positive integer or `false` to disable; defaults to OMEGA_SERVE_MAX_CONCURRENT_RUNS, else twice the CPU count bounded to 4..32). */
   readonly maxConcurrentRuns?: number | false | undefined;
   /** Whole seconds sent in `Retry-After` on overload 429 responses (defaults to OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS or 1). */
   readonly overloadRetryAfterSeconds?: number | undefined;
