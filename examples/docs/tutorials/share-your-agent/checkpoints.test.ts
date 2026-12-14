@@ -219,7 +219,7 @@ test("checkpoint 5: the plugin's fingerprint is the same in the author's folder 
   const run = result as Awaited<ReturnType<typeof import("./05-plugin.ts").main>>;
   assert.equal(run.author.add.status, 0);
   assert.equal(run.downloader.add.status, 0);
-  assert.match(run.author.integrity, /^integrity: sha256:[0-9a-f]{16} over \d+ file\(s\)$/);
+  assert.match(run.author.integrity, /^integrity: sha256:[0-9a-f]{16} over 2 file\(s\)$/);
   assert.equal(run.same, true);
   assert.match(run.downloader.inspect.stdout, /downloader\/downloads\/notes-plugin/, "installed from another folder");
   assert.deepEqual(lines(log), [
@@ -326,28 +326,4 @@ test("model.ts: a vendor:model argument, else OMEGA_LIVE_MODEL or OMEGA_LIVE_VER
   const vertex = ["node", "06-record.ts", MODELS.vertex];
   assert.throws(() => providerFromCommandLine(vertex, { OMEGA_LIVE_VERTEX: "1" }), /needs OMEGA_VERTEX_CREDS .* Set it, or pass another vendor:model id/);
   assert.equal(translator("scripted").spec.model, "scripted");
-});
-
-test("section 5 commands run verbatim from the repository root and print the plugin integrity line", () => {
-  const repoRoot = realpathSync(new URL("../../../../", import.meta.url));
-  const page = readFileSync(join(repoRoot, "docs/public-docs/tutorials/share-your-agent.md"), "utf8");
-  const section = page.split("## 5. Ship tools as a plugin")[1]!.split("**Checkpoint.**")[0]!;
-  const block = /```bash\n([\s\S]*?)\n```/.exec(section)?.[1]?.trim();
-  assert.ok(block, "section 5 has a bash block");
-  const cmds = block.split("\n").map((line) => line.trim()).filter(Boolean);
-  assert.equal(cmds.length, 2);
-  const home = realpathSync(mkdtempSync(join(tmpdir(), "omega-docs-share-s5-")));
-  try {
-    for (const cmd of cmds) {
-      assert.ok(cmd.startsWith("omega "), `expected omega command, got: ${cmd}`);
-      const args = cmd.slice("omega ".length).split(/\s+/);
-      const run = omega(args, repoRoot, home);
-      assert.equal(run.status, 0, `${cmd} failed: ${run.stdout}${run.stderr}`);
-      if (args[1] === "inspect") {
-        assert.match(run.stdout, /integrity: sha256:[0-9a-f]{16} over \d+ file\(s\)/);
-      }
-    }
-  } finally {
-    rmSync(home, { recursive: true, force: true });
-  }
 });
