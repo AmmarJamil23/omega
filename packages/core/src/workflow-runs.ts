@@ -1,5 +1,5 @@
 import { checkpointApprovalBindings, workflowApprovalAliasReused } from "./workflow-approval-bindings.js";
-import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
 import { decodeStoreText, encodeStoreText, readStoreText, recordStoreWrite } from "./store-encryption.js";
@@ -731,7 +731,8 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
       const rawLine = JSON.stringify(payload);
       const encodedLine = encodeStoreText(rawLine, { label: "workflow-runs", file: logPath });
       const singleLine = encodedLine === rawLine ? rawLine : JSON.stringify({ __omegaEncryptedLine: encodedLine });
-      const line = `${singleLine}\n`;
+      // A writer that stopped mid-append leaves a torn last line; start on a new line so this one stays whole.
+      const line = `${(await checkpointLogEndsTorn(logPath)) ? "\n" : ""}${singleLine}\n`;
       await appendFile(logPath, line, { encoding: "utf8", mode: 0o600 });
       recordStoreWrite(line, { label: "workflow-runs", file: logPath });
       const existing = this.records.get(entry.runId);
@@ -787,7 +788,9 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
     }
     const logPath = this.checkpointLogPath();
     try {
-      const logContent = await readFile(logPath, "utf8");
+      const fullLog = await readFile(logPath, "utf8");
+      // The last line without its newline is torn (a writer stopped mid-append) and carries no checkpoint.
+      const logContent = fullLog.endsWith("\n") ? fullLog : fullLog.slice(0, fullLog.lastIndexOf("\n") + 1);
       for (const rawLine of logContent.split("\n")) {
         const trimmed = rawLine.trim();
         if (trimmed.length === 0) continue;
@@ -1135,6 +1138,24 @@ export function workflowRunRecord(input: WorkflowRunCreate): WorkflowRunRecord {
 function persistedWorkflowInput(input: AgentWorkflowRunInput): AgentWorkflowRunInput {
   const { signal: _signal, drain: _drain, ...persisted } = input;
   return persisted;
+}
+
+/** True when the checkpoint log exists, is not empty, and does not end with a newline. */
+async function checkpointLogEndsTorn(logPath: string): Promise<boolean> {
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    handle = await open(logPath, "r");
+    const { size } = await handle.stat();
+    if (size === 0) return false;
+    const last = Buffer.alloc(1);
+    await handle.read(last, 0, 1, size - 1);
+    return last[0] !== 0x0a;
+  } catch (error) {
+    if (isMissingFileError(error)) return false;
+    throw error;
+  } finally {
+    await handle?.close();
+  }
 }
 
 export function normalizeWorkflowRunRecord(record: WorkflowRunRecord): WorkflowRunRecord {

@@ -145,4 +145,24 @@ describe("workflow thread checkpointer — incremental delta checkpointing, rete
     const loaded = await fileStore.get(rec.id);
     expect(loaded?.run.checkpoints).toEqual(rec.run.checkpoints);
   });
+  it("a torn last checkpoint-log line is skipped on read and the next append starts on a new line", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-cp-torn-"));
+    dirs.push(dir);
+    const storeFile = path.join(dir, "runs.json");
+    const store = new FileWorkflowRunStore(storeFile);
+    const app = createOmega({ providers: [new EchoModelProvider()], tools: makeTools() });
+    const run = await app.runWorkflow(buildLinearWorkflow(3), "go", { threadId: "t-torn", checkpointer: createWorkflowCheckpointer({ store }) });
+    expect(run.status).toBe("succeeded");
+    const record = (await store.get(run.id))!;
+    // Append a torn line as a writer stopped mid-append would leave it.
+    await writeFile(`${storeFile}.checkpoints.jsonl`, '{"op":"cp","runId":"', { encoding: "utf8", flag: "a" });
+    const reader = new FileWorkflowRunStore(storeFile);
+    expect((await reader.get(run.id))?.run.checkpoints.length).toBe(record.run.checkpoints.length);
+    await reader.appendCheckpoint({
+      workflow: record.workflow, input: record.input, runId: "torn-next", workflowId: record.workflowId, traceId: "trace",
+      status: "succeeded", startedAt: record.startedAt, endedAt: record.endedAt, supersteps: 1,
+      checkpoint: record.run.checkpoints.at(-1)!, isFirst: true
+    });
+    expect((await new FileWorkflowRunStore(storeFile).get("torn-next"))?.status).toBe("succeeded");
+  });
 });

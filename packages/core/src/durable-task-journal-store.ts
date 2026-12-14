@@ -268,6 +268,8 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
   private readonly minTerminalRecordAgeMs: number;
   private nextEvictionCheckSize = 0;
   private serial: Promise<unknown> = Promise.resolve();
+  /** True when the file ends in a partial line (a writer stopped mid-append); the next save rewrites the file whole. */
+  private tornTail = false;
 
   /** @param filePath the journal file; its directory is created on the first save. */
   constructor(private readonly filePath: string, options: FileOmegaDurableTaskJournalStoreOptions = {}) {
@@ -308,7 +310,7 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
         // Records too young to prune stay; look again only after the index grows by a quarter of the cap.
         this.nextEvictionCheckSize = this.records.size + Math.max(1, Math.floor(this.maxTerminalRecords / 4));
       }
-      if (this.legacyFormat || prunedExcess || this.deadLinesSinceCompact >= this.autoCompactDeadLines) {
+      if (this.legacyFormat || this.tornTail || prunedExcess || this.deadLinesSinceCompact >= this.autoCompactDeadLines) {
         await this.compactUnlocked();
       } else {
         await this.appendUnlocked(next);
@@ -335,7 +337,7 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     return withFileStoreLock(this.filePath, "durable task journal store", () => this.exclusive(async () => {
       await this.syncUnlocked();
       const removed = pruneJournalRecordMap(this.records, filter);
-      if (removed > 0 || this.legacyFormat) {
+      if (removed > 0 || this.legacyFormat || this.tornTail) {
         await this.compactUnlocked();
       }
       return removed;
@@ -375,6 +377,7 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     }
 
     if (this.loaded && st.ino === this.lastIno && st.size === this.lastSize) {
+      this.tornTail = false;
       return;
     }
 
@@ -393,6 +396,8 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
           }
           this.lastSize += lastNl + 1;
         }
+        // Bytes past the last newline are a line still being written or one a stopped writer left torn.
+        this.tornTail = bytesRead > lastNl + 1;
       } finally {
         await fh.close();
       }
@@ -426,16 +431,25 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
           isJsonl = true;
         }
       } catch {
-        // Multi-line legacy pretty-printed JSON starts with "{" alone on line 1
-        isJsonl = false;
+        // Multi-line legacy pretty-printed JSON starts with "{" alone on line 1; a single-line object that does not
+        // parse is a JSONL file whose only line is torn.
+        isJsonl = trimmed.startsWith("{\"") && firstNl === -1 && !content.endsWith("\n");
       }
     }
 
     if (isJsonl) {
-      for (const line of content.split("\n")) {
+      // A last line without its newline is torn (a writer stopped mid-append): skip it, and rewrite the file on the next save.
+      const complete = content.endsWith("\n") ? content : content.slice(0, content.lastIndexOf("\n") + 1);
+      for (const line of complete.split("\n")) {
         this.applyLine(line);
       }
       this.legacyFormat = false;
+      this.tornTail = complete.length !== content.length;
+      this.loaded = true;
+      this.lastIno = st.ino;
+      // Read on from the end of the last whole line, so a line another writer is still appending is read once it ends.
+      this.lastSize = Buffer.byteLength(complete, "utf8");
+      return;
     } else {
       const raw = JSON.parse(content) as unknown;
       const source = Array.isArray(raw)
@@ -484,6 +498,7 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     this.lastIno = st.ino;
     this.lastSize = st.size;
     this.legacyFormat = false;
+    this.tornTail = false;
     this.loaded = true;
     this.deadLinesSinceCompact = 0;
   }

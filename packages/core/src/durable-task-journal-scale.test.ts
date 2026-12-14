@@ -233,4 +233,25 @@ describe("FileOmegaDurableTaskJournalStore — append-only JSONL, legacy migrati
     expect(reopened).toHaveLength(81);
     expect(reopened.filter((item) => item.idempotencyKey.startsWith("l-")).every((item) => item.status === "succeeded")).toBe(true);
   });
+  it("a torn last line (a writer stopped mid-append) is skipped on load and the next save leaves the file whole", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-torn-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.json");
+    const writer = new FileOmegaDurableTaskJournalStore(file);
+    await writer.save({ taskId: "t", epochId: "e1", stepId: "a", idempotencyKey: "a", stepKind: "activity", status: "succeeded", result: 1 });
+    const whole = await readFile(file, "utf8");
+    await writeFile(file, `${whole}${whole.slice(0, Math.floor(whole.length / 2))}`, "utf8");
+    const reader = new FileOmegaDurableTaskJournalStore(file);
+    expect((await reader.get("a"))?.status).toBe("succeeded");
+    await reader.save({ taskId: "t", epochId: "e1", stepId: "b", idempotencyKey: "b", stepKind: "activity", status: "succeeded", result: 2 });
+    const reopened = new FileOmegaDurableTaskJournalStore(file);
+    expect((await reopened.list()).map((record) => record.idempotencyKey).sort()).toEqual(["a", "b"]);
+    expect((await readFile(file, "utf8")).endsWith("\n")).toBe(true);
+
+    // A file whose only line is torn loads as empty.
+    const lone = path.join(dir, "lone.json");
+    await writeFile(lone, whole.slice(0, Math.floor(whole.length / 2)), "utf8");
+    expect(await new FileOmegaDurableTaskJournalStore(lone).list()).toEqual([]);
+  });
+
 });
