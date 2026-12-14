@@ -2133,8 +2133,11 @@ export function createOmegaDurableTaskMemoryWriteCompensator(
       ...(input.actorAgentId !== undefined ? { agentId: input.actorAgentId } : {}),
       metadata: compMetadata
     };
+    const isUnsealedLegacyOrgV2 =
+      rollbackBundle.fingerprintVersion === "sha256-v2" &&
+      rollbackBundle.records.some((r) => r.orgId !== undefined);
     const isScopedRollback =
-      rollbackBundle.fingerprintVersion !== "sha256-v2" &&
+      !isUnsealedLegacyOrgV2 &&
       isJsonObject(rollbackBundle.metadata) &&
       rollbackBundle.metadata.rollbackMode === "record_scoped" &&
       rollbackBundle.blocks.length === 0 &&
