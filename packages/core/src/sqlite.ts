@@ -473,33 +473,10 @@ export class SqliteMemoryStore implements MemoryConnector {
         }
         const orgId = ownField(identity, "orgId");
         if (this.tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
-          clauses.push("(org_id = ? OR scope = 'global')");
+          // Include org-less records (org_id IS NULL) and global records so memoryCallerList
+          // applies the exact visibility law (e.g. org-less user notes for an org-tagged owner).
+          clauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
           params.push(orgId);
-        }
-        if (scope === "session") {
-          const sid = ownField(identity, "sessionId");
-          if (typeof sid === "string" && sid.length > 0) {
-            clauses.push("(session_id = ? OR session_id IS NULL)");
-            params.push(sid);
-          }
-        } else if (scope === "user") {
-          const oid = ownField(identity, "ownerId");
-          if (typeof oid === "string" && oid.length > 0) {
-            clauses.push("(owner_id = ? OR owner_id IS NULL)");
-            params.push(oid);
-          }
-        } else if (scope === "workspace") {
-          const wid = ownField(identity, "workspaceId");
-          if (typeof wid === "string" && wid.length > 0) {
-            clauses.push("(workspace_id = ? OR workspace_id IS NULL)");
-            params.push(wid);
-          }
-        } else if (scope === "agent") {
-          const aid = ownField(identity, "agentId");
-          if (typeof aid === "string" && aid.length > 0) {
-            clauses.push("(agent_id = ? OR agent_id IS NULL)");
-            params.push(aid);
-          }
         }
         if (clauses.length > 0) {
           return this.db.prepare(`SELECT * FROM omega_memory WHERE ${clauses.join(" AND ")} ORDER BY created_at ASC, rowid ASC`).all(...params);

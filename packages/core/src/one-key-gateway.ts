@@ -697,7 +697,9 @@ const CATALOGUE_CACHE_MAX_ENTRIES = 16;
 const CATALOGUE_NEGATIVE_TTL_MIN_MS = 1_000;
 const CATALOGUE_NEGATIVE_TTL_DEFAULT_MS = 1_500;
 const CATALOGUE_NEGATIVE_TTL_MAX_MS = 2_000;
-const CATALOGUE_MAX_RETRIES = 2;
+// Keep cold-miss catalogue reads at 1 GET /models to preserve ONE_KEY_CATALOGUE_UNAVAILABLE's no-retry contract;
+// single-flight coalescing, stale-while-revalidate, and bounded negative caching protect the gateway under load.
+const CATALOGUE_MAX_RETRIES = 0;
 const CATALOGUE_RETRY_BASE_MS = 20;
 
 // The cache key holds the base URL and an HMAC of the key under a salt drawn once per process: never the key, and

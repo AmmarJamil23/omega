@@ -472,19 +472,79 @@ export class InMemoryDreamReceiptStore implements DreamReceiptStore {
   }
 }
 
-async function loadOrCreateDreamUndoKey(keyPath: string): Promise<Buffer> {
+interface FileDreamReceiptStoreKeyOptions {
+  /** Explicit 32-byte data key (raw bytes, base64, or 64-char hex). Takes precedence over `keyFile` and `OMEGA_MEMORY_FILE_KEY`. */
+  readonly key?: string | Uint8Array;
+  /** Explicit off-box key file path (base64 or hex). Takes precedence over `OMEGA_MEMORY_FILE_KEY`. */
+  readonly keyFile?: string;
+}
+
+function decodeDreamKeyMaterial(value: string | Uint8Array): Buffer | undefined {
+  let buf: Buffer | undefined;
+  if (typeof value === "string") {
+    const trimmed = value.trim();
+    if (/^[0-9a-fA-F]{64}$/.test(trimmed)) {
+      buf = Buffer.from(trimmed, "hex");
+    } else if (/^[A-Za-z0-9+/_-]+={0,2}$/.test(trimmed)) {
+      buf = Buffer.from(trimmed, "base64");
+    }
+  } else {
+    buf = Buffer.from(value);
+  }
+  return buf !== undefined && buf.length === 32 ? buf : undefined;
+}
+
+async function readExistingDreamKeyFile(keyPath: string): Promise<Buffer | undefined> {
   try {
     const raw = (await readFile(keyPath, "utf8")).trim();
-    const buf = Buffer.from(raw, "base64");
-    if (buf.length === 32) return buf;
+    return decodeDreamKeyMaterial(raw);
   } catch (error) {
-    if ((error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") throw error;
+    if ((error as NodeJS.ErrnoException | undefined)?.code === "ENOENT") return undefined;
+    throw error;
   }
-  await mkdir(path.dirname(keyPath), { recursive: true });
+}
+
+async function loadOrCreateDreamUndoKey(
+  fallbackKeyPath: string,
+  options?: FileDreamReceiptStoreKeyOptions,
+  storeKeyPath?: string
+): Promise<Buffer> {
+  if (options?.key !== undefined) {
+    const decoded = decodeDreamKeyMaterial(options.key);
+    if (decoded === undefined) {
+      throw new Error("Dream receipt encryption key must be 32 bytes (raw bytes, base64, or hex).");
+    }
+    return decoded;
+  }
+  if (options?.keyFile !== undefined) {
+    const existing = await readExistingDreamKeyFile(options.keyFile);
+    if (existing !== undefined) return existing;
+    await mkdir(path.dirname(options.keyFile), { recursive: true });
+    const key = randomBytes(32);
+    const tmp = `${options.keyFile}.${process.pid}.${randomUUID()}.tmp`;
+    await writeFile(tmp, key.toString("base64"), { encoding: "utf8", mode: 0o600 });
+    await rename(tmp, options.keyFile);
+    return key;
+  }
+  const envRaw = process.env["OMEGA_MEMORY_FILE_KEY"];
+  if (typeof envRaw === "string" && envRaw.trim().length > 0) {
+    const decoded = decodeDreamKeyMaterial(envRaw);
+    if (decoded === undefined) {
+      throw new Error("OMEGA_MEMORY_FILE_KEY must be 32 bytes (base64 or hex).");
+    }
+    return decoded;
+  }
+  if (storeKeyPath !== undefined) {
+    const storeKey = await readExistingDreamKeyFile(storeKeyPath);
+    if (storeKey !== undefined) return storeKey;
+  }
+  const existingFallback = await readExistingDreamKeyFile(fallbackKeyPath);
+  if (existingFallback !== undefined) return existingFallback;
+  await mkdir(path.dirname(fallbackKeyPath), { recursive: true });
   const key = randomBytes(32);
-  const tmp = `${keyPath}.${process.pid}.${randomUUID()}.tmp`;
+  const tmp = `${fallbackKeyPath}.${process.pid}.${randomUUID()}.tmp`;
   await writeFile(tmp, key.toString("base64"), { encoding: "utf8", mode: 0o600 });
-  await rename(tmp, keyPath);
+  await rename(tmp, fallbackKeyPath);
   return key;
 }
 
@@ -530,11 +590,19 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
   readonly filePath: string;
   private readonly undoDir: string;
   private readonly undoKeyPath: string;
+  private readonly storeKeyPath?: string;
 
   constructor(filePath: string) {
     this.filePath = path.resolve(filePath);
     this.undoDir = `${this.filePath}.undo`;
     this.undoKeyPath = `${this.filePath}.undo.key`;
+    if (this.filePath.endsWith(".dreams.json")) {
+      this.storeKeyPath = `${this.filePath.slice(0, -".dreams.json".length)}.key`;
+    }
+  }
+
+  private resolveKey(): Promise<Buffer> {
+    return loadOrCreateDreamUndoKey(this.undoKeyPath, undefined, this.storeKeyPath);
   }
 
   private undoFilePath(dreamId: string): string {
@@ -546,7 +614,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       const raw = await readFile(this.filePath, "utf8");
       const parsed = JSON.parse(raw) as { readonly receipts?: unknown; readonly v?: number; readonly alg?: string; readonly iv?: string; readonly tag?: string; readonly ct?: string };
       if (parsed.v === 1 && parsed.alg === "aes-256-gcm" && typeof parsed.iv === "string" && typeof parsed.tag === "string" && typeof parsed.ct === "string") {
-        const key = await loadOrCreateDreamUndoKey(this.undoKeyPath);
+        const key = await this.resolveKey();
         const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(parsed.iv, "base64"), { authTagLength: 16 });
         decipher.setAuthTag(Buffer.from(parsed.tag, "base64"));
         const plain = Buffer.concat([decipher.update(Buffer.from(parsed.ct, "base64")), decipher.final()]).toString("utf8");
@@ -564,7 +632,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
 
   private async writeHeaders(receipts: readonly DreamReceipt[]): Promise<void> {
     await mkdir(path.dirname(this.filePath), { recursive: true });
-    const key = await loadOrCreateDreamUndoKey(this.undoKeyPath);
+    const key = await this.resolveKey();
     const tmpPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
     const plain = JSON.stringify({ protocol: OMEGA_MEMORY_DREAMING_PROTOCOL, receipts });
     const body = sealDreamUndoJson(plain, key);
@@ -577,7 +645,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     if (Buffer.byteLength(plain, "utf8") > MAX_DREAM_UNDO_BYTES) {
       return false;
     }
-    const key = await loadOrCreateDreamUndoKey(this.undoKeyPath);
+    const key = await this.resolveKey();
     await mkdir(this.undoDir, { recursive: true });
     const target = this.undoFilePath(dreamId);
     const tmp = `${target}.${process.pid}.${randomUUID()}.tmp`;
@@ -589,7 +657,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
   private async readUndoPayload(dreamId: string): Promise<DreamUndoSnapshot | undefined> {
     try {
       const sealed = await readFile(this.undoFilePath(dreamId), "utf8");
-      const key = await loadOrCreateDreamUndoKey(this.undoKeyPath);
+      const key = await this.resolveKey();
       return unsealDreamUndoJson(sealed, key);
     } catch {
       return undefined;
@@ -620,7 +688,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       all.push(header);
     }
 
-    // Prune undo payloads beyond MAX_RETAINED_UNDO_CYCLES so disk usage stays bounded.
+    // Prune undo payloads beyond MAX_RETAINED_UNDO_CYCLES and migrate/strip any legacy v1.0.x inline undo in headers.
     let retainedUndoCount = 0;
     for (let i = all.length - 1; i >= 0; i -= 1) {
       const item = all[i]!;
@@ -628,8 +696,14 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
         retainedUndoCount += 1;
         if (retainedUndoCount > MAX_RETAINED_UNDO_CYCLES) {
           await this.deleteUndoPayload(item.dreamId);
-          all[i] = { ...item, reversible: false };
+          all[i] = { ...stripUndo(item), reversible: false };
+        } else if (item.undo !== undefined) {
+          const savedLegacy = await this.writeUndoPayload(item.dreamId, item.undo);
+          all[i] = savedLegacy ? stripUndo(item) : { ...stripUndo(item), reversible: false };
         }
+      } else if (item.undo !== undefined) {
+        await this.deleteUndoPayload(item.dreamId);
+        all[i] = stripUndo(item);
       }
     }
     await this.writeHeaders(all);
@@ -656,11 +730,27 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     const all = await this.readHeaders();
     if (all.length === 0) return;
     let headersChanged = false;
-    const updatedHeaders = all.map((item) => {
-      const next = scrubReceiptHeaderForErasedId(item, erasedId);
-      if (next !== item) headersChanged = true;
-      return next;
-    });
+    const updatedHeaders: DreamReceipt[] = [];
+    for (const item of all) {
+      const scrubbedHeader = scrubReceiptHeaderForErasedId(item, erasedId);
+      if (scrubbedHeader !== item) headersChanged = true;
+      if (scrubbedHeader.undo !== undefined) {
+        // Legacy v1.0.x receipt with inline undo (priorFileBytesBase64/priorBundle/priorRecords):
+        // scrub erased content and strip inline undo out of the header index.
+        headersChanged = true;
+        const scrubbedUndo = scrubUndoSnapshotForErasedId(scrubbedHeader.undo, erasedId);
+        const hadWholeStoreBytes = scrubbedHeader.undo.priorFileBytesBase64 !== undefined || scrubbedHeader.undo.priorBundle !== undefined;
+        if (!hadWholeStoreBytes && scrubbedHeader.reversible && scrubbedHeader.status === "applied") {
+          const saved = await this.writeUndoPayload(scrubbedHeader.dreamId, scrubbedUndo);
+          updatedHeaders.push(saved ? stripUndo(scrubbedHeader) : { ...stripUndo(scrubbedHeader), reversible: false });
+        } else {
+          await this.deleteUndoPayload(scrubbedHeader.dreamId);
+          updatedHeaders.push({ ...stripUndo(scrubbedHeader), reversible: false });
+        }
+      } else {
+        updatedHeaders.push(scrubbedHeader);
+      }
+    }
     if (headersChanged) {
       await this.writeHeaders(updatedHeaders);
     }
@@ -672,7 +762,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       return;
     }
     if (files.length === 0) return;
-    const key = await loadOrCreateDreamUndoKey(this.undoKeyPath);
+    const key = await this.resolveKey();
     for (const file of files) {
       if (!file.endsWith(".undo.enc")) continue;
       const fullPath = path.join(this.undoDir, file);

@@ -270,6 +270,6 @@ describe("R6H failover and catalogue boundaries", () => {
   it.each(["invalid_api_key", "key_scope_denied"] as const)("catalogue mismatched %s is unclassified and terminal before chat", async code => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => response(503, { error: { code } }));
     expect(await caught(() => invoke(build(fetch, policy(), {}, "groq:llama-3.3-70b"), "generate"))).toMatchObject({ code: "ONE_KEY_CATALOGUE_UNAVAILABLE", status: 503, replaySafe: false });
-    expect(fetch).toHaveBeenCalledTimes(3);
+    expect(fetch).toHaveBeenCalledTimes(1);
   });
 });

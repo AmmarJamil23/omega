@@ -359,4 +359,74 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
     const afterSha = computeRecordsStateSha256(await store.list(undefined, { allTenants: true }));
     expect(afterSha).toBe(beforeSha);
   });
+
+  it("upgrades legacy v1.0.x inline-undo receipts on save/prune and scrubs erased records with OMEGA_MEMORY_FILE_KEY", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "omega-dream-legacy-"));
+    const receiptFile = path.join(dir, "store.json.dreams.json");
+    const envKey = Buffer.alloc(32, 0x42).toString("base64");
+    const prevEnvKey = process.env["OMEGA_MEMORY_FILE_KEY"];
+    process.env["OMEGA_MEMORY_FILE_KEY"] = envKey;
+    try {
+      const legacySecret = "TOP_SECRET_LEGACY_USER_TEXT_991";
+      const legacyReceipt: DreamReceipt = {
+        protocol: "omega-memory-dreaming/v1",
+        dreamId: "dream_legacy_v10",
+        status: "applied",
+        reversible: true,
+        startedAt: "2026-01-01T00:00:00.000Z",
+        completedAt: "2026-01-01T00:00:01.000Z",
+        durationMs: 1000,
+        storeStateBeforeSha256: "aaa",
+        storeStateAfterSha256: "bbb",
+        scannedCount: 1,
+        abstractions: [],
+        lessons: [],
+        diff: [{ action: "update", recordId: "rec_erased_legacy", summary: `Updated ${legacySecret}` }],
+        undo: {
+          priorFileBytesBase64: Buffer.from(legacySecret, "utf8").toString("base64"),
+          priorRecords: [{
+            id: "rec_erased_legacy",
+            scope: "user",
+            ownerId: "alice",
+            content: legacySecret,
+            tags: [],
+            importance: 0.5,
+            createdAt: "2026-01-01T00:00:00.000Z",
+            updatedAt: "2026-01-01T00:00:00.000Z"
+          }],
+          addedRecordIds: [],
+          updatedRecordIds: ["rec_erased_legacy"],
+          tombstonedRecordIds: [],
+          purgedRecordIds: []
+        }
+      };
+      // Seed plaintext legacy v1.0.x receipt file containing inline whole-store undo bytes.
+      const { writeFile, readFile, stat } = await import("node:fs/promises");
+      await writeFile(receiptFile, JSON.stringify({ protocol: "omega-memory-dreaming/v1", receipts: [legacyReceipt] }), "utf8");
+
+      const receiptStore = new FileDreamReceiptStore(receiptFile);
+      const scrubSymbol = Symbol.for("omega.dream.scrubReceiptStore");
+      await (receiptStore as unknown as Record<symbol, (id: string) => Promise<void>>)[scrubSymbol]!("rec_erased_legacy");
+
+      // Sealed with OMEGA_MEMORY_FILE_KEY: no plaintext secret on disk AND no .undo.key beside receipts.
+      const rawAfterScrub = await readFile(receiptFile, "utf8");
+      expect(rawAfterScrub).not.toContain(legacySecret);
+      expect(rawAfterScrub).not.toContain("priorFileBytesBase64");
+      await expect(stat(`${receiptFile}.undo.key`)).rejects.toThrow();
+
+      // Legacy receipt is now stripped of inline undo and marked non-reversible.
+      const loaded = await receiptStore.get("dream_legacy_v10");
+      expect(loaded).toBeDefined();
+      expect(loaded?.undo).toBeUndefined();
+      expect(loaded?.reversible).toBe(false);
+      expect(loaded?.diff[0]?.summary).toBe("[redacted]");
+    } finally {
+      if (prevEnvKey === undefined) {
+        delete process.env["OMEGA_MEMORY_FILE_KEY"];
+      } else {
+        process.env["OMEGA_MEMORY_FILE_KEY"] = prevEnvKey;
+      }
+      await rm(dir, { recursive: true, force: true });
+    }
+  });
 });
