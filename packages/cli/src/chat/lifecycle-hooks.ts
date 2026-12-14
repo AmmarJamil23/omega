@@ -570,7 +570,6 @@ export function parseLifecycleHooksConfig(raw: unknown): ParseLifecycleHooksConf
   // Limit overflows invalidate the whole file: no partial hook set is returned for them.
   const limitErrors: string[] = [];
   let totalHooks = 0;
-  let exceededCap = false;
   for (const [event, list] of buckets) {
     if (list.length > MAX_HOOKS_PER_EVENT) {
       limitErrors.push(`${event} defines ${list.length} hooks, exceeding maximum of ${MAX_HOOKS_PER_EVENT}.`);
@@ -777,16 +776,6 @@ export function loadWorkspaceLifecycleHooks(input: {
     };
   }
   if (!parsed.ok) {
-    if (parsed.hooksByEvent !== undefined && (parsed.totalHooks ?? 0) > 0) {
-      return {
-        ok: true,
-        trusted: true,
-        configPath,
-        hooksByEvent: parsed.hooksByEvent,
-        totalHooks: parsed.totalHooks!,
-        errors: parsed.errors
-      };
-    }
     return {
       ok: false,
       trusted: true,

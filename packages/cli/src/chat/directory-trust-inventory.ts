@@ -95,7 +95,7 @@ function inspectProjectHooksForTrustInventory(workspaceRoot: string): { readonly
     if (!parsed.ok && (parsed.hooksByEvent === undefined || (parsed.totalHooks ?? 0) === 0)) {
       return {
         items: [".omega/hooks.json (invalid)"],
-        note: `workspace .omega/hooks.json has validation errors and cannot load (${errorList || "invalid config"})`
+        note: `workspace .omega/hooks.json has validation errors and will be ignored (${parsed.errors[0] ?? "invalid config"})`
       };
     }
     if (!parsed.ok) {

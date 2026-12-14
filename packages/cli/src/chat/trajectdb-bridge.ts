@@ -502,34 +502,7 @@ function isComplexEnoughForRecall(prompt: string): boolean {
   return tokenizeTrajectoryText(trimmed).length >= 2;
 }
 
-const DEFAULT_TRAJECTDB_INGEST_TIMEOUT_MS = 15_000;
-const DEFAULT_TRAJECTDB_INGEST_MAX_RETRIES = 4;
-
-function resolveTrajectDbIngestTimeoutMs(env: NodeJS.ProcessEnv): number {
-  const raw = env["OMEGA_TRAJECTDB_TIMEOUT_MS"]?.trim();
-  if (raw !== undefined && raw.length > 0) {
-    const parsed = Number(raw);
-    if (Number.isFinite(parsed) && parsed >= 1_000) {
-      return Math.min(60_000, Math.floor(parsed));
-    }
-  }
-  return DEFAULT_TRAJECTDB_INGEST_TIMEOUT_MS;
-}
-
-function resolveTrajectDbIngestMaxRetries(env: NodeJS.ProcessEnv): number {
-  const raw = env["OMEGA_TRAJECTDB_MAX_RETRIES"]?.trim();
-  if (raw !== undefined && raw.length > 0) {
-    const parsed = Number(raw);
-    if (Number.isInteger(parsed) && parsed >= 0) {
-      return Math.min(8, parsed);
-    }
-  }
-  return DEFAULT_TRAJECTDB_INGEST_MAX_RETRIES;
-}
-
-function createDefaultTrajectDbTransport(env: NodeJS.ProcessEnv = process.env): TrajectDbRemoteTransport {
-  const ingestTimeoutMs = resolveTrajectDbIngestTimeoutMs(env);
-  const ingestMaxRetries = resolveTrajectDbIngestMaxRetries(env);
+function createDefaultTrajectDbTransport(): TrajectDbRemoteTransport {
   return {
     async health(url: string, timeoutMs: number): Promise<boolean> {
       const client = new TrajectClient({ baseUrl: url, timeoutMs, maxRetries: 0 });
@@ -750,7 +723,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
           : true));
 
   const probeTimeoutMs = options.probeTimeoutMs ?? TRAJECTDB_LOOPBACK_PROBE_TIMEOUT_MS;
-  const transport = options.transport ?? createDefaultTrajectDbTransport(env);
+  const transport = options.transport ?? createDefaultTrajectDbTransport();
   let activeUrl: string | undefined = explicitUrl;
   let connected = false;
   let lastRecordedId: string | undefined;
@@ -1005,9 +978,6 @@ function formatStatusHuman(status: TrajectDbBridgeStatus): string {
     `  local store      : ${status.storePath}`,
     `  trajectories     : ${status.totalTrajectories} total (${status.workspaceTrajectories} in this workspace)`,
     `  pre-turn recall  : ${status.recallEnabled ? "on" : "off"}  (toggle: /trajectdb recall on|off)`,
-    ...(status.ingestedTurns !== undefined || status.droppedTurns !== undefined
-      ? [`  remote turns     : ${status.ingestedTurns ?? 0} ingested, ${status.droppedTurns ?? 0} dropped${status.lastDropError !== undefined ? ` (last error: ${status.lastDropError})` : ""}`]
-      : []),
     ...(status.lastRecordedId !== undefined ? [`  latest trace     : ${status.lastRecordedId}  (inspect: /trajectdb inspect ${status.lastRecordedId})`] : []),
     ...(status.legacyRecoveryNotice !== undefined ? [`  older history    : ${status.legacyRecoveryNotice}`] : []),
     ...(status.droppedRemoteRecords > 0
