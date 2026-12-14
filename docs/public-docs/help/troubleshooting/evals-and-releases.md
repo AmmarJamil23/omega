@@ -17,6 +17,7 @@ Suite: wrong-wording.eval.json
 Result: failed (0/1 cases, score 0.000)
 
 - keeps-the-error: failed score=0.000 trace=<trace>; failed: output.contains
+  output: Echo: Ticket 4411: CSV export in Reports fails with error 500.
 (exit status 1)
 ```
 
@@ -38,7 +39,7 @@ output.contains: Output contained 0/1 expected text fragment(s). Missing expecte
 
 <details><summary>Source</summary>
 
-Text output (`packages/cli/src/cli-main.ts:8532-8551`, `packages/cli/src/cli-main.ts:8477-8487`), the exit status, 1 when any case failed (`packages/cli/src/eval-ci-gate.ts:45-46`, `packages/core/src/evals.ts:380-382`), the `--json` summary (`packages/core/src/evals.ts:979-1047`) and the reason (`packages/core/src/evals.ts:1093-1103`).
+Text output (`packages/cli/src/cli-main.ts:8351-8370`, `packages/cli/src/cli-main.ts:8296-8306`), the exit status, 1 when any case failed (`packages/cli/src/eval-ci-gate.ts:45-46`, `packages/core/src/evals.ts:380-382`), the `--json` summary (`packages/core/src/evals.ts:979-1047`) and the reason (`packages/core/src/evals.ts:1093-1103`).
 
 </details>
 

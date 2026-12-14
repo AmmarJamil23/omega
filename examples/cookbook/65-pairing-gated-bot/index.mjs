@@ -8,8 +8,8 @@
  * updates, called in-process; cookbook 62 shows how to mount a registry on an HTTP server.
  *
  * Keyless by default: a scripted model plays the LLM and a fake `fetch` stands in for the Telegram
- * Bot API. With OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the agent runs on Gemini through Vertex
- * AI: one call, for the one message that comes from a paired user. The Bot API stays fake.
+ * Bot API. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the agent
+ * runs on that model: one call, for the one message that comes from a paired user. The Bot API stays fake.
  *
  *     node examples/cookbook/65-pairing-gated-bot/index.mjs
  */
@@ -42,7 +42,7 @@ export function createModel() {
   return liveOrScripted({
     scripted: {
       id: "scripted-concierge",
-      turns: [{ content: "You are on the Team plan: 5 seats, renews on 1 October.", usage: { inputTokens: 120, outputTokens: 18, totalTokens: 138 } }]
+      turns: [{ content: "I can't see your plan details from this chat.", usage: { inputTokens: 120, outputTokens: 18, totalTokens: 138 } }]
     },
     maxCalls: 1
   });

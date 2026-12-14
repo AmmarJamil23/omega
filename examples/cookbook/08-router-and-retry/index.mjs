@@ -7,8 +7,8 @@
  * The run's trace records which route answered and why the others failed.
  *
  * Keyless by default: the primary is a local fake endpoint (127.0.0.1, random port) scripted to fail,
- * and the backup is a scripted model. With OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the backup is
- * Gemini on Vertex AI; the primary stays local, so the whole recipe makes at most one live call.
+ * and the backup is a scripted model. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on
+ * Vertex AI) the backup is that model; the primary stays local, so the whole recipe makes at most one live call.
  *
  *     node examples/cookbook/08-router-and-retry/index.mjs
  */
@@ -85,6 +85,9 @@ export async function runScenario(name, { turns = SCENARIOS[name], baseDelayMs }
 }
 
 if (isMain(import.meta.url)) {
+  const origRandom = Math.random;
+  Math.random = () => 1;
+  try {
   for (const name of Object.keys(SCENARIOS)) {
     const { answer, route, retries, primaryRequests } = await runScenario(name);
     console.log(`[${name}] ${answer}`);
@@ -92,5 +95,8 @@ if (isMain(import.meta.url)) {
     console.log(`  primary HTTP requests: ${primaryRequests}, retries: ${retries.length}${waits ? ` (waited ${waits})` : ""}`);
     console.log(`  answered by: ${route.providerId} (route ${route.attempt} of ${route.rankedProviderIds.length})`);
     for (const failure of route.fallbackFailures ?? []) console.log(`  failed over from: ${failure}`);
+  }
+  } finally {
+    Math.random = origRandom;
   }
 }

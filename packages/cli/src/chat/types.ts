@@ -266,6 +266,8 @@ export interface ChatTurnRecord {
   readonly fusion?: ClthFusionTelemetry;
   /** Set when remote TrajectDB span ingest for this turn failed after retries. */
   readonly trajectDbWarning?: string;
+  /** Warning surfaced when project memory could not be saved for this turn. */
+  readonly memoryWarning?: string;
 }
 
 export interface ChatEditDelta {

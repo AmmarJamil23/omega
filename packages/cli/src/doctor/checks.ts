@@ -10,7 +10,7 @@
  * the side effect lives in fixes.ts so the checks stay unit-testable with no I/O.
  */
 import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "../connect/backend.js";
-import { parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
+import { lifecycleHookErrorSummary, parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
 
 export type DoctorStatus = "ok" | "warn" | "fail";
 export type DoctorGroup = "core" | "model" | "mcp" | "project";
@@ -502,17 +502,16 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
   }
   const validated = parseLifecycleHooksConfig(file.parsed);
   if (!validated.ok) {
-    const perEntry = validated.errors.length > 0
-      ? validated.errors.map((err, idx) => `[${idx + 1}] ${err}`).join("; ")
-      : "invalid lifecycle hooks schema";
-    const validCount = validated.totalHooks ?? 0;
-    const impact = validCount > 0
-      ? `${validCount} valid hook ${validCount === 1 ? "entry" : "entries"} still active; invalid entries ignored`
-      : "workspace hooks in .omega/hooks.json are ignored until fixed";
+    const shown = lifecycleHookErrorSummary(validated.errors) || "invalid lifecycle hooks schema";
+    const loaded = validated.totalHooks ?? 0;
+    // Same rule as the runtime loader: entry-scoped errors skip only those entries.
+    const effect = validated.hooksByEvent !== undefined && loaded > 0
+      ? `those entries are skipped; ${loaded} valid hook ${loaded === 1 ? "entry still loads" : "entries still load"}`
+      : "ALL workspace hooks in .omega/hooks.json are ignored until fixed";
     return {
       ...base,
       status: "fail",
-      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${perEntry} — ${impact}`
+      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${shown} — ${effect}`
     };
   }
   const count = validated.totalHooks;

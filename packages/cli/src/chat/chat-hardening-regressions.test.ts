@@ -480,7 +480,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     expect(doctorCheck?.status).toBe("fail");
     expect(doctorCheck?.measured).toContain("UnsupportedEventOne");
     expect(doctorCheck?.measured).toContain("UnsupportedEventTwo");
-    expect(doctorCheck?.measured).toContain("1 valid hook entry still active");
+    expect(doctorCheck?.measured).toContain("1 valid hook entry still loads");
 
     const audits: Array<{ blocked: boolean; errors?: readonly string[] }> = [];
     const hookResult = await runWorkspaceLifecycleHooks({
@@ -625,9 +625,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       workspaceRoot: ws,
       storePath: path.join(ws, "trajectories.jsonl"),
       env: {
-        OMEGA_TRAJECTDB_URL: `http://127.0.0.1:${port}`,
-        OMEGA_TRAJECTDB_TIMEOUT_MS: "5000",
-        OMEGA_TRAJECTDB_MAX_RETRIES: "5"
+        OMEGA_TRAJECTDB_URL: `http://127.0.0.1:${port}`
       }
     });
 
@@ -648,8 +646,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     );
     const status = bridge.getStatus();
     expect(ingested).toBe(500);
-    expect(status.ingestedTurns).toBe(500);
-    expect(status.droppedTurns).toBe(0);
+    expect(status.droppedRemoteRecords).toBe(0);
     expect(status.connected).toBe(true);
 
     const deadWs = makeTempDir("omega-tdb-fail-");
@@ -657,9 +654,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       workspaceRoot: deadWs,
       storePath: path.join(deadWs, "trajectories.jsonl"),
       env: {
-        OMEGA_TRAJECTDB_URL: "http://127.0.0.1:1",
-        OMEGA_TRAJECTDB_TIMEOUT_MS: "100",
-        OMEGA_TRAJECTDB_MAX_RETRIES: "0"
+        OMEGA_TRAJECTDB_URL: "http://127.0.0.1:1"
       }
     });
     await deadBridge.recordTurn({
@@ -674,8 +669,8 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       sessionId: "sess-fail"
     });
     const deadStatus = deadBridge.getStatus();
-    expect(deadStatus.droppedTurns).toBe(1);
-    expect(deadStatus.lastDropError).toBeDefined();
+    expect(deadStatus.droppedRemoteRecords).toBe(1);
+    expect(deadStatus.lastRemoteError).toBeDefined();
 
     const turnIo = captureIo();
     renderSuccessfulTurnOutput({
@@ -693,9 +688,9 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       toolCalls: [],
       attempt: 1,
       sessionCost: { usd: 0, priced: false },
-      ...(deadStatus.lastDropError !== undefined ? { trajectDbWarning: deadStatus.lastDropError } : {})
+      ...(deadStatus.lastRemoteError !== undefined ? { trajectDbWarning: deadStatus.lastRemoteError } : {})
     });
-    expect(JSON.parse(turnIo.text()).trajectDbWarning).toBe(deadStatus.lastDropError);
+    expect(JSON.parse(turnIo.text()).trajectDbWarning).toBe(deadStatus.lastRemoteError);
   }, 30_000);
 
   it("exits nonzero in headless piped omega chat --json when the model provider errors", async () => {
@@ -723,7 +718,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     expect(out.join("")).toContain("500 upstream down");
   }, 30_000);
 
-  it("lists CrewAI, Vercel AI SDK, Mastra, and LlamaIndex bridge status in deploy frameworks and renders pending cutover in deploy list", () => {
+  it("lists CrewAI, Vercel AI SDK and Mastra bridge status in deploy frameworks and renders pending cutover in deploy list", () => {
     const lines: string[] = [];
     const code = deployFrameworksCommand([], {
       print: (line) => { lines.push(line); },
@@ -736,7 +731,6 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     expect(table).toContain("Vercel AI SDK");
     expect(table).toContain("mastra");
     expect(table).toContain("Mastra");
-    expect(table).toContain("llamaindex");
 
     const rendered = formatLocalDockerListLines([
       {

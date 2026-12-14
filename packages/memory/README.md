@@ -11,13 +11,13 @@ Around them: the read path (decay scoring, citations, context packing), ranking 
 
 ## Install
 
-The package is not published to npm (`"private": true`). Build the repository at its root with `pnpm install && pnpm build`. From the repository root it resolves by name as `@omega/memory`.
+Install `@future-agi/omega-memory` from public npm (`npm install @future-agi/omega-memory`). From a source checkout, build the repository at its root with `pnpm install && pnpm build`.
 
 ## Example
 
 From [cookbook 30](../../examples/cookbook/30-gdpr-erasure/README.md), which runs without an API key: records with a scope and an owner, written to a `FileMemoryStore`, and a link between two that contradict each other.
 
-<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L57-L65 -->
+<!-- include: examples/cookbook/30-gdpr-erasure/index.mjs#L71-L79 -->
 ```js
 // 2. What else the store holds: two profile notes she owns, linked as contradicting each other; a
 //    support note that names her but belongs to the support workspace; another customer's note.

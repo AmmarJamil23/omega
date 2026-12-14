@@ -1,16 +1,16 @@
 # Template formula; publish.yml stamps the release tarball SHA256 into the GitHub Release asset.
 class Omega < Formula
   desc "Terminal-first agent framework, Society runtime, and local Studio by Future AGI"
-  homepage "https://github.com/future-agi/omega"
+  homepage "https://docs.futureagi.com/docs/omega/"
   url "https://github.com/future-agi/omega/releases/download/v1.0.0/omega-cli-1.0.0.tar.gz"
   sha256 "REPLACE_WITH_RELEASE_TARBALL_SHA256"
   license "Apache-2.0"
 
-  depends_on "node@22"
+  depends_on "node"
 
   def install
     libexec.install Dir["*"]
-    node_bin = Formula["node@22"].opt_bin/"node"
+    node_bin = Formula["node"].opt_bin/"node"
     entry = [
       libexec/"package/omega-launch.cjs",
       libexec/"omega-launch.cjs",

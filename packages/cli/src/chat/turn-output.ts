@@ -152,6 +152,7 @@ export interface RenderSuccessfulTurnOutputInput {
   readonly fusion?: ClthFusionTelemetry;
   /** Set when remote TrajectDB turn span ingest failed after retries. */
   readonly trajectDbWarning?: string;
+  readonly memoryWarning?: string;
 }
 
 export function buildTurnFailureRecovery(input: {
@@ -306,6 +307,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(memoriesMasked !== undefined && memoriesMasked.length > 0 ? { memoriesMasked } : {}),
       ...(input.fusion !== undefined ? { fusion: input.fusion } : {}),
       ...(input.trajectDbWarning !== undefined ? { trajectDbWarning: input.trajectDbWarning } : {})
+      ...(input.fusion !== undefined ? { fusion: input.fusion } : {}),
+      ...(input.memoryWarning !== undefined ? { memoryWarning: input.memoryWarning } : {})
     };
     writeOut(input.io, `${JSON.stringify(record)}\n`);
     return;
@@ -316,6 +319,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   if (truncationNotice) writeOut(input.io, `\n${truncationNotice}\n`);
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));
   for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2)) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`); // OME-1160
+  if (input.memoryWarning !== undefined) writeOut(input.io, `  ${input.memoryWarning}\n`);
   renderRecallCards(input);
   renderRecoveryCard(input);
   renderContextRotCards(input);
