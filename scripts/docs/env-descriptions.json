@@ -2129,7 +2129,7 @@
     },
     "OMEGA_TELEMETRY": {
       "group": "Tracing",
-      "description": "Set to `0`, `false`, `off`, or `no` to disable anonymous Open-Source product analytics and scrubbed crash reporting across Studio, Agent Server, SDKs, and editor integrations. Overrides `~/.omega/telemetry.json` and takes effect with zero outbound telemetry requests."
+      "description": "Set to `0`, `false`, `off`, or `no` to disable anonymous product analytics and scrubbed crash reporting across the CLI/TUI, Studio, Agent Server, SDKs, and editor integrations. Overrides `~/.omega/telemetry.json` and takes effect with zero outbound telemetry requests. CLI/TUI telemetry is off by default; set to `1` to opt the CLI/TUI in for the current shell (any off control still wins)."
     },
     "OMEGA_POSTHOG_KEY": {
       "group": "Tracing",
