@@ -600,7 +600,7 @@ To continue a paused agent from its saved turn, call `resume(id)` without replac
 
 <details><summary>Source</summary>
 
-`pause` records the request for a running run (`packages/core/src/runs.ts:1409-1421`). The controller runs the runtime call under the claim's pause check (`packages/core/src/runs.ts:964-969`), and the epoch runner checks before each step it would run (`packages/core/src/durable-task.ts:894-898`). `claim` returns the claimed run without running it (`packages/core/src/runs.ts:1180-1182`).
+`pause` records the request for a running run (`packages/core/src/runs.ts:1409-1421`). The controller runs the runtime call under the claim's pause check (`packages/core/src/runs.ts:964-969`), and the epoch runner checks before each step it would run (`packages/core/src/durable-task.ts:899-903`). `claim` returns the claimed run without running it (`packages/core/src/runs.ts:1180-1182`).
 
 </details>
 
@@ -645,7 +645,7 @@ Give each tenant its own memory store (and rollback store) when it compensates `
 
 <details><summary>Source</summary>
 
-The compensator restores the snapshot taken before the write (`packages/core/src/durable-task.ts:2057-2085`). `examples/docs/help/known-issues/durable-runs.test.ts:231` compensates one tenant's epoch on a store two tenants share and shows the other tenant's record removed.
+The compensator restores the snapshot taken before the write (`packages/core/src/durable-task.ts:2100-2125`). `examples/docs/help/known-issues/durable-runs.test.ts:231` compensates one tenant's epoch on a store two tenants share and shows the other tenant's record removed.
 
 </details>
 
@@ -661,7 +661,7 @@ Give each tenant its own journal. An `epochId` that names the tenant keeps repla
 
 <details><summary>Source</summary>
 
-The step's check is `assertOmegaDurableTaskEntryOfTenancy` (`packages/core/src/durable-task-epoch-tenancy.ts:288-323`): with no stamp on either side and no record of the step's own, it returns the entry (`packages/core/src/durable-task-epoch-tenancy.ts:313`), and with one stamp it compares the stamp with the other side's records by organization and by the ids both name (`packages/core/src/durable-task-epoch-tenancy.ts:316-319`). A direct call journals the `metadata` it is given (`packages/core/src/durable-task.ts:1651-1656`). The filter of replay, plan and compensation is `omegaDurableTaskTenancyFilter` (`packages/core/src/durable-task-epoch-tenancy.ts:330-360`), called at `packages/core/src/durable-task.ts:1078`, `:1360` and `:2121`. `examples/docs/help/known-issues/durable-runs.test.ts:283`, `examples/docs/help/known-issues/durable-runs.test.ts:307` and `examples/docs/help/known-issues/durable-runs.test.ts:337` pin the three cases. A step looks its key up in the whole journal (`packages/core/src/durable-task.ts:879`), and `examples/docs/help/known-issues/durable-runs.test.ts:385` shows an explicit key replaying another epoch's entry.
+The step's check is `assertOmegaDurableTaskEntryOfTenancy` (`packages/core/src/durable-task-epoch-tenancy.ts:288-323`): with no stamp on either side and no record of the step's own, it returns the entry (`packages/core/src/durable-task-epoch-tenancy.ts:313`), and with one stamp it compares the stamp with the other side's records by organization and by the ids both name (`packages/core/src/durable-task-epoch-tenancy.ts:316-319`). A direct call journals the `metadata` it is given (`packages/core/src/durable-task.ts:1668-1673`). The filter of replay, plan and compensation is `omegaDurableTaskTenancyFilter` (`packages/core/src/durable-task-epoch-tenancy.ts:330-360`), called at `packages/core/src/durable-task.ts:1083`, `:1360` and `:2121`. `examples/docs/help/known-issues/durable-runs.test.ts:283`, `examples/docs/help/known-issues/durable-runs.test.ts:307` and `examples/docs/help/known-issues/durable-runs.test.ts:337` pin the three cases. A step looks its key up in the whole journal (`packages/core/src/durable-task.ts:884`), and `examples/docs/help/known-issues/durable-runs.test.ts:385` shows an explicit key replaying another epoch's entry.
 
 </details>
 
@@ -681,7 +681,7 @@ A `memory_write` step of `runOmegaDurableTaskEpoch` reads the store with `memory
 
 <details><summary>Source</summary>
 
-`memory.list()` is read before the apply (`packages/core/src/durable-task.ts:1681-1684`); the read after it (`packages/core/src/durable-task.ts:1965`) happens only on the consolidation path, and the direct write path does no `memory.list()` after the write. The refusal is `MemoryIdentityRequiredError` (`packages/memory/src/stores/memory-tenant-refusals.ts:53-70`).
+`memory.list()` is read before the apply (`packages/core/src/durable-task.ts:1698-1701`); the read after it (`packages/core/src/durable-task.ts:2004`) happens only on the consolidation path, and the direct write path does no `memory.list()` after the write. The refusal is `MemoryIdentityRequiredError` (`packages/memory/src/stores/memory-tenant-refusals.ts:53-70`).
 
 </details>
 

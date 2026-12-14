@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4949,
+    "filesScanned": 4950,
     "variables": 589,
     "documented": 517,
     "undocumented": 72,
@@ -4511,7 +4511,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/memory-living-command.ts:379"
+        "packages/cli/src/memory-living-command.ts:383"
       ],
       "named": [],
       "literals": []
@@ -7286,7 +7286,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:675",
+        "packages/cli/src/chat/trajectdb-bridge.ts:655",
         "packages/core/src/trajectdb-client.ts:650"
       ],
       "named": [
@@ -7301,7 +7301,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:676"
+        "packages/cli/src/chat/trajectdb-bridge.ts:656"
       ],
       "named": [],
       "literals": []
@@ -7338,7 +7338,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:683"
+        "packages/cli/src/chat/trajectdb-bridge.ts:663"
       ],
       "named": [],
       "literals": []
@@ -7351,7 +7351,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:671",
+        "packages/cli/src/chat/trajectdb-bridge.ts:651",
         "packages/core/src/trajectdb-client.ts:642"
       ],
       "named": [
@@ -8869,7 +8869,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:675",
+        "packages/cli/src/chat/trajectdb-bridge.ts:655",
         "packages/core/src/trajectdb-client.ts:650"
       ],
       "named": [

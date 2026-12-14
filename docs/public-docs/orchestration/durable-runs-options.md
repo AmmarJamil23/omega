@@ -422,7 +422,7 @@ The runtime tool journal throws the same error, with `operation: "tool_replay"`,
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:77-139`, `packages/core/src/durable-task.ts:323-358`, `packages/core/src/durable-task.ts:857-1063`. The tenancy and the default keys that cover it: `packages/core/src/durable-task.ts:2887-2930`, `packages/core/src/durable-task.ts:2964-2996`.
+`packages/core/src/durable-task.ts:80-142`, `packages/core/src/durable-task.ts:328-363`, `packages/core/src/durable-task.ts:862-1068`. The tenancy and the default keys that cover it: `packages/core/src/durable-task.ts:2987-3030`, `packages/core/src/durable-task.ts:3064-3096`.
 
 </details>
 
@@ -724,7 +724,7 @@ The store checks the record when it is written, after the lease review and the s
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:159`, the write (`packages/core/src/durable-task.ts:1776-1807`), and the record's fields (`packages/memory/src/types.ts:238-273`).
+`packages/core/src/durable-task.ts:164`, the write (`packages/core/src/durable-task.ts:1776-1807`), and the record's fields (`packages/memory/src/types.ts:238-273`).
 
 </details>
 
@@ -1151,7 +1151,7 @@ export async function main() {
       metadata: { reason: "wrong release date" }
     })
   });
-  const [restore] = await memory.listOperations({ kind: "snapshot.restore" });
+  const [restore] = await memory.listOperations({ kind: "record.delete" });
   const { journalRecordId, ...recorded } = restore?.metadata ?? {};
   const reapplied = await applyOmegaDurableTaskMemoryWriteStep(write); // (5)
   return {
@@ -1438,7 +1438,7 @@ A step with no `rollbackRefs` is skipped, so give every side effect you may need
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:361-375`, `packages/core/src/durable-task.ts:560-593`, `packages/core/src/durable-task.ts:742-757`, `packages/core/src/durable-task.ts:808-824`, `packages/core/src/durable-task.ts:1072-1126`, `packages/core/src/durable-task.ts:1355-1599`, `packages/core/src/durable-task.ts:2115-2191`. The tenancy check: `packages/core/src/durable-task-epoch-tenancy.ts:145-207`. The scheduler: `packages/core/src/runs.ts:441-463`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2203-2218`.
+`packages/core/src/durable-task.ts:366-380`, `packages/core/src/durable-task.ts:565-598`, `packages/core/src/durable-task.ts:747-762`, `packages/core/src/durable-task.ts:813-829`, `packages/core/src/durable-task.ts:1077-1131`, `packages/core/src/durable-task.ts:1360-1604`, `packages/core/src/durable-task.ts:2215-2291`. The tenancy check: `packages/core/src/durable-task-epoch-tenancy.ts:145-207`. The scheduler: `packages/core/src/runs.ts:441-463`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2203-2218`.
 
 </details>
 

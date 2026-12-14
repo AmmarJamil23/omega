@@ -221,7 +221,7 @@ Right after the crash, the default window of 300,000 ms has not passed, so the p
 
 <details><summary>Source</summary>
 
-The read-only planner: `packages/core/src/durable-task.ts:1355-1371`. The decision order: `packages/core/src/durable-task.ts:1383-1494`. The default window: `packages/core/src/durable-task.ts:51`. Decisions to actions: `packages/core/src/durable-task.ts:2340-2353`.
+The read-only planner: `packages/core/src/durable-task.ts:1360-1376`. The decision order: `packages/core/src/durable-task.ts:1388-1499`. The default window: `packages/core/src/durable-task.ts:54`. Decisions to actions: `packages/core/src/durable-task.ts:2440-2453`.
 
 </details>
 
@@ -277,7 +277,7 @@ After the review, the recipe re-drives the checkout with the same `taskId`, `epo
 
 <details><summary>Source</summary>
 
-Apply a plan: `packages/core/src/durable-task.ts:1556-1563`. The scheduler and its duplicate check: `packages/core/src/runs.ts:1623-1685`. Paused by default: `packages/core/src/runs.ts:2203-2205`. The action key: `packages/core/src/durable-task.ts:2234-2242`.
+Apply a plan: `packages/core/src/durable-task.ts:1561-1568`. The scheduler and its duplicate check: `packages/core/src/runs.ts:1623-1685`. Paused by default: `packages/core/src/runs.ts:2203-2205`. The action key: `packages/core/src/durable-task.ts:2334-2342`.
 
 </details>
 
@@ -310,7 +310,7 @@ Omega does not know how to refund a card. `rollbackRefs` is a reference you chos
 
 <details><summary>Source</summary>
 
-Compensation, newest first: `packages/core/src/durable-task.ts:2115-2161`.
+Compensation, newest first: `packages/core/src/durable-task.ts:2215-2261`.
 
 </details>
 
