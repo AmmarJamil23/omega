@@ -1651,6 +1651,18 @@ export function createOmegaDurableTaskMemoryWriteStep(
  * @param input the write spec and its journal identity.
  * @returns the memory-write receipt; a failed lease review or apply returns `status: "failed"`.
  */
+async function readDurableMemoryRecordById(
+  memory: MemoryConnector,
+  recordId: string
+): Promise<MemoryRecord | undefined> {
+  const getter = (memory as { readonly get?: (id: string) => Promise<MemoryRecord | undefined> }).get;
+  if (typeof getter === "function") {
+    return getter.call(memory, recordId);
+  }
+  const records = await memory.list();
+  return records.find((record) => record.id === recordId);
+}
+
 export async function applyOmegaDurableTaskMemoryWriteStep(
   input: ApplyOmegaDurableTaskMemoryWriteStepInput
 ): Promise<OmegaDurableTaskMemoryWriteReceipt> {
@@ -1786,7 +1798,12 @@ export async function applyOmegaDurableTaskMemoryWriteStep(
     });
   }
 
-  const priorRecord = input.record.id !== undefined ? await input.memory.get(input.record.id) : undefined;
+  const requestedRecordId =
+    typeof (input.record as { readonly id?: unknown }).id === "string"
+      ? (input.record as { readonly id: string }).id
+      : undefined;
+  const priorRecord =
+    requestedRecordId !== undefined ? await readDurableMemoryRecordById(input.memory, requestedRecordId) : undefined;
   const priorRecords = priorRecord !== undefined ? [priorRecord] : [];
   const rollbackMetadata = cleanObject<JsonObject>({
     taskId,
@@ -1812,7 +1829,7 @@ export async function applyOmegaDurableTaskMemoryWriteStep(
   });
   if (input.rollbackStore !== undefined) {
     await input.rollbackStore.save(rollbackBundle);
-  } else if (input.record.id === undefined) {
+  } else if (requestedRecordId === undefined) {
     // Preserve async claim boundary when no rollbackStore/prior lookup awaited yet.
     await Promise.resolve();
   }
@@ -2138,7 +2155,7 @@ export function createOmegaDurableTaskMemoryWriteCompensator(
         }
       }
       for (const recordId of targetIds) {
-        const current = await input.memory.get(recordId);
+        const current = await readDurableMemoryRecordById(input.memory, recordId);
         if (expectedOrgId !== undefined && current?.orgId !== undefined && current.orgId !== expectedOrgId) {
           throw new MemorySnapshotOrgRehomeError(
             [{ fromOrgId: current.orgId ?? null, toOrgId: expectedOrgId, count: 1, recordIds: [recordId] }],
