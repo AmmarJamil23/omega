@@ -60,7 +60,7 @@ describe("At-scale core hardening regressions", () => {
       return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
     }) as typeof globalThis.fetch;
 
-    const gw = gatewayModel({ retry: true, id: "gw-429", model: "standin", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k", fetch: mockFetch, retry: { baseDelayMs: 1 } });
+    const gw = gatewayModel({ id: "gw-429", model: "standin", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k", fetch: mockFetch, retry: { baseDelayMs: 1 } });
     const out1 = await runAgent({ name: "a", instructions: "x", model: "gw-429" }, "hi", { providers: [gw] });
     expect(out1.content).toBe("ok after 429");
     expect(calls).toBe(2);
@@ -83,7 +83,7 @@ describe("At-scale core hardening regressions", () => {
     }) as typeof globalThis.fetch;
 
     const ping = tool({ name: "ping", description: "ping", execute: async () => "pong" });
-    const cc = chatCompletionsModel({ retry: true, id: "cc-429", model: "standin", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k", fetch: exhaustFetch, retry: { maxRetries: 1, baseDelayMs: 1 } });
+    const cc = chatCompletionsModel({ id: "cc-429", model: "standin", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k", fetch: exhaustFetch, retry: { maxRetries: 1, baseDelayMs: 1 } });
     let caught: unknown;
     try {
       await runAgent({ name: "a", instructions: "x", model: "cc-429", tools: [ping] }, "hi", { providers: [cc] });
