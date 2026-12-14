@@ -70,6 +70,23 @@ describe("tenant lease heartbeat on a store with renewAsync", () => {
     manager.stopHeartbeat();
   });
 
+  it("a tenant released while an earlier tenant's renewal is out is not renewed with its old token", async () => {
+    const { store, counts, pending, base } = deferredStore();
+    const manager = createTenantLeaseManager({ store, ownerId: "server-a", ttlMs: 3_000, renewIntervalMs: 1_000, clock: () => now });
+    manager.acquire("t-first");
+    manager.acquire("t-second");
+    manager.startHeartbeat();
+    vi.advanceTimersByTime(1_000);
+    expect(counts.renewAsync).toBe(1);
+    manager.release("t-second");
+    pending.shift()!.answer();
+    await flush();
+    expect(counts.renewAsync).toBe(1);
+    expect(base.read("t-second")?.expiresAtMs).toBe(0);
+    expect(manager.isHeld("t-first")).toBe(true);
+    manager.stopHeartbeat();
+  });
+
   it("a tenant released while its renewal is out stays released, and a refused renewal drops the tenant", async () => {
     const { store, pending } = deferredStore();
     const lost: Array<[string, string]> = [];

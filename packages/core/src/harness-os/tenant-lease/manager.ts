@@ -142,6 +142,11 @@ export function createTenantLeaseManager(options: TenantLeaseManagerOptions): Te
    */
   async function renewHeldAsync(renewAsync: NonNullable<TenantLeaseStore["renewAsync"]>): Promise<void> {
     for (const [tenantId, held] of [...heldByTenant]) {
+      // Checked again before each send: a tenant released (or re-acquired) while an earlier renewal was
+      // out must not be renewed with its old token, which would hold the released lease for another TTL.
+      if (heldByTenant.get(tenantId)?.token !== held.token) {
+        continue;
+      }
       let record: TenantLeaseRecord | undefined;
       try {
         record = await renewAsync.call(store, { tenantId, ownerId, token: held.token, nowMs: now(), ttlMs });

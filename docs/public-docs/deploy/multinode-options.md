@@ -136,6 +136,8 @@ export async function main(psqlCommand: string) {
 
 `query` is called with the SQL and its parameters and returns the rows. `close` is optional: the store calls it once, on its first `close()`, and refuses every call after that with `store_unavailable`. The reference node's client, `examples/multinode/pg-client.mjs`, shows one that sends the SQL on stdin and passes a password as `PGPASSWORD`.
 
+`queryAsync` is optional and has no default. When your client has it, it runs the same statement as `query` without holding the caller's thread and resolves with the rows; the store's `renewAsync`, which the manager's heartbeat uses, sends its statement through it. Give your client one when it has an asynchronous driver underneath, so a heartbeat over many tenants does not hold the process. Without it `renewAsync` calls `query`. A rejected promise fails that renewal as a throwing `query` fails `renew`; the heartbeat keeps the tenant and retries on its next tick.
+
 <details><summary>Source</summary>
 
 `packages/core/src/harness-os/tenant-lease/postgres-store.ts:82-112` declares the options and the client; `packages/core/src/harness-os/tenant-lease/postgres-store.ts:134-154` applies the defaults and builds the bridge; `packages/core/src/harness-os/tenant-lease/postgres-store.ts:351-403` is the bridge; `packages/core/src/harness-os/tenant-lease/postgres-store.ts:524-530` checks the names; `packages/core/src/harness-os/tenant-lease/postgres-store.ts:319-342` closes the client once and refuses calls after that. The setup creates the journal's index under a fixed name while the tables carry the prefix (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:180-181`). The example's test checks the table names and the statements the client receives, that the default bridge passes `--dbname` with the connection string minus its password and the password as `PGPASSWORD`, one `psql` per statement, and how often `close` is called.
@@ -212,7 +214,7 @@ Every acquire that succeeds issues the tenant's next token, one more than the la
 
 <details><summary>Source</summary>
 
-The input is `packages/core/src/harness-os/tenant-lease/types.ts:76-82`, and the checks are `packages/core/src/harness-os/tenant-lease/types.ts:206-247`. The SQLite store decides in one transaction (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:165-207`); the Postgres store in one statement whose `WHERE l.expires_at_ms <= $3 OR l.owner_id = EXCLUDED.owner_id` is the takeover rule (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:186-208`). The manager passes its own clock and `ttlMs` (`packages/core/src/harness-os/tenant-lease/manager.ts:179`). The test also takes a lease at the instant it expires, checks the trimmed ids and each refusal, and checks the parameters the Postgres store sends.
+The input is `packages/core/src/harness-os/tenant-lease/types.ts:76-82`, and the checks are `packages/core/src/harness-os/tenant-lease/types.ts:206-247`. The SQLite store decides in one transaction (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:165-207`); the Postgres store in one statement whose `WHERE l.expires_at_ms <= $3 OR l.owner_id = EXCLUDED.owner_id` is the takeover rule (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:186-208`). The manager passes its own clock and `ttlMs` (`packages/core/src/harness-os/tenant-lease/manager.ts:184`). The test also takes a lease at the instant it expires, checks the trimmed ids and each refusal, and checks the parameters the Postgres store sends.
 
 </details>
 
@@ -280,7 +282,7 @@ Renew well inside the TTL: a lease that runs out between two renews can be taken
 
 <details><summary>Source</summary>
 
-The input is `packages/core/src/harness-os/tenant-lease/types.ts:84-91`. The SQLite store renews only when the owner and token match (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:209-229`), and so does the Postgres statement (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:210-235`). The token check is `packages/core/src/harness-os/tenant-lease/types.ts:250-255`. The manager's heartbeat renews with the held token (`packages/core/src/harness-os/tenant-lease/manager.ts:235-249`).
+The input is `packages/core/src/harness-os/tenant-lease/types.ts:84-91`. The SQLite store renews only when the owner and token match (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:209-229`), and so does the Postgres statement (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:210-235`). The token check is `packages/core/src/harness-os/tenant-lease/types.ts:250-255`. The manager's heartbeat renews with the held token (`packages/core/src/harness-os/tenant-lease/manager.ts:240-254`).
 
 </details>
 
@@ -345,7 +347,7 @@ Release expires the row without deleting it. A store that deleted it would give 
 
 <details><summary>Source</summary>
 
-The input is `packages/core/src/harness-os/tenant-lease/types.ts:93-98`. Both stores set `expires_at_ms = 0` where the tenant, owner and token match (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:231-244`, `packages/core/src/harness-os/tenant-lease/postgres-store.ts:237-250`). The manager's `release` and `releaseAll` pass the held token (`packages/core/src/harness-os/tenant-lease/manager.ts:251-266`).
+The input is `packages/core/src/harness-os/tenant-lease/types.ts:93-98`. Both stores set `expires_at_ms = 0` where the tenant, owner and token match (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:231-244`, `packages/core/src/harness-os/tenant-lease/postgres-store.ts:237-250`). The manager's `release` and `releaseAll` pass the held token (`packages/core/src/harness-os/tenant-lease/manager.ts:256-271`).
 
 </details>
 
@@ -427,7 +429,7 @@ The store numbers the entries with `seq`, which only increases. `readFenced(tena
 
 <details><summary>Source</summary>
 
-The input is `packages/core/src/harness-os/tenant-lease/types.ts:100-107`. The SQLite store reads the current lease and inserts in one transaction, and throws `fenced_out` with the current owner and token on a mismatch (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:251-287`). The Postgres store inserts `WHERE EXISTS` the matching lease row, in one statement (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:262-297`). The payload is written with `JSON.stringify` and read back with `JSON.parse` (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:401-426`). The manager's `write` passes its clock and held token (`packages/core/src/harness-os/tenant-lease/manager.ts:276-283`).
+The input is `packages/core/src/harness-os/tenant-lease/types.ts:100-107`. The SQLite store reads the current lease and inserts in one transaction, and throws `fenced_out` with the current owner and token on a mismatch (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:251-287`). The Postgres store inserts `WHERE EXISTS` the matching lease row, in one statement (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:262-297`). The payload is written with `JSON.stringify` and read back with `JSON.parse` (`packages/core/src/harness-os/tenant-lease/sqlite-store.ts:401-426`). The manager's `write` passes its clock and held token (`packages/core/src/harness-os/tenant-lease/manager.ts:281-288`).
 
 </details>
 
@@ -649,7 +651,7 @@ The output shows a renew keeping the lease past its first TTL, the takeover once
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/tenant-lease/manager.ts:44-60` declares the options; `packages/core/src/harness-os/tenant-lease/manager.ts:95-187` applies the defaults and checks; `packages/core/src/harness-os/tenant-lease/manager.ts:296-326` starts and stops the timer. The identifier rule is `packages/core/src/harness-os/tenant-lease/types.ts:200-230`.
+`packages/core/src/harness-os/tenant-lease/manager.ts:44-60` declares the options; `packages/core/src/harness-os/tenant-lease/manager.ts:95-192` applies the defaults and checks; `packages/core/src/harness-os/tenant-lease/manager.ts:301-331` starts and stops the timer. The identifier rule is `packages/core/src/harness-os/tenant-lease/types.ts:200-230`.
 
 </details>
 

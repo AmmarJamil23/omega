@@ -166,7 +166,7 @@ Give a job `priority: "critical"`, `"high"` or `"low"` (the default is `"normal"
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process-queue/sqlite-store.ts:16-22`, `packages/core/src/harness-os/process-queue/postgres-store.ts:19-94`, `packages/core/src/harness-os/process-queue/scheduler.ts:27-36`, `packages/core/src/harness-os/process-queue/scheduler.ts:65-73`.
+`packages/core/src/harness-os/process-queue/sqlite-store.ts:16-22`, `packages/core/src/harness-os/process-queue/postgres-store.ts:21-98`, `packages/core/src/harness-os/process-queue/scheduler.ts:27-36`, `packages/core/src/harness-os/process-queue/scheduler.ts:65-73`.
 
 </details>
 

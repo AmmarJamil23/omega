@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/workflows/share-a-queue-fairly.md": {
       "packages/core/src/harness-os/process-queue/errors.ts:40-88": [{ "text": "/** Thrown when a lease id was never issued by this queue (`code: \"unknown_lease\"`). */", "sha": "62c31ce76cb0" }],
-      "packages/core/src/harness-os/process-queue/postgres-store.ts:19-94": [{ "text": "export interface WorkQueuePostgresEventStoreOptions {", "sha": "be505a71c42f" }],
+      "packages/core/src/harness-os/process-queue/postgres-store.ts:21-98": [{ "text": "export interface WorkQueuePostgresEventStoreOptions {", "sha": "62f741c991b5" }],
       "packages/core/src/harness-os/process-queue/queue.ts:100-178": [{ "text": "", "sha": "27c65ae87b4c" }],
       "packages/core/src/harness-os/process-queue/queue.ts:140-146": [{ "text": "const previous = items.get(event.item.id);", "sha": "f30b116a11c4" }],
       "packages/core/src/harness-os/process-queue/queue.ts:255-276": [{ "text": "applyEvent(record);", "sha": "c11a89eb2d2f" }],

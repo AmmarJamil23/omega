@@ -16,7 +16,7 @@
       "packages/core/src/durable-task.ts:2608-2624": [{ "text": "function omegaDurableTaskScheduleEpochTimestamp(", "sha": "ed8faa609c50" }],
       "packages/core/src/durable-task.ts:382-406": [{ "text": "export interface OmegaDurableTaskSchedule {", "sha": "9e3c9a10685a" }],
       "packages/core/src/harness-os/process-queue/errors.ts:40-88": [{ "text": "/** Thrown when a lease id was never issued by this queue (`code: \"unknown_lease\"`). */", "sha": "62c31ce76cb0" }],
-      "packages/core/src/harness-os/process-queue/postgres-store.ts:19-94": [{ "text": "export interface WorkQueuePostgresEventStoreOptions {", "sha": "be505a71c42f" }],
+      "packages/core/src/harness-os/process-queue/postgres-store.ts:21-98": [{ "text": "export interface WorkQueuePostgresEventStoreOptions {", "sha": "62f741c991b5" }],
       "packages/core/src/harness-os/process-queue/queue.ts:1-27": [{ "text": "/**", "sha": "7820883f5152" }],
       "packages/core/src/harness-os/process-queue/queue.ts:151-181": [{ "text": "}", "sha": "1ad36ab7c30a" }, { "text": "}", "sha": "1ad36ab7c30a" }],
       "packages/core/src/harness-os/process-queue/queue.ts:255-297": [{ "text": "applyEvent(record);", "sha": "10765f138451" }],

@@ -110,6 +110,18 @@ describe.skipIf(process.platform === "win32")("psql bridge: statement timeout", 
     }
   });
 
+  it("the work-queue store's start-up read of the whole log is not bound by its per-operation timeout", () => {
+    const dir = mkdtempSync(join(tmpdir(), "omega-psql-bridge-"));
+    dirs.push(dir);
+    const command = join(dir, "psql");
+    // Setup answers at once; any read of the log takes 600 ms.
+    writeFileSync(command, `#!/bin/sh\ncase "$*" in *"ORDER BY event_seq ASC"*) sleep 0.6 ;; esac\nexit 0\n`);
+    chmodSync(command, 0o755);
+    const store = createWorkQueuePostgresEventStore({ connectionString: CONNECTION, psqlCommand: command, queryTimeoutMs: 200 });
+    expect(store.load()).toEqual([]);
+    expect(() => store.loadAfter!(0)).toThrow(PostgresQueryTimeoutError);
+  });
+
   it("the work-queue and tenant-lease stores keep the timeout's type and default to 10 s", () => {
     const psql = fakePsql("hang");
     expect(() => createWorkQueuePostgresEventStore({ connectionString: CONNECTION, psqlCommand: psql.command, queryTimeoutMs: 200 })).toThrow(

@@ -15,6 +15,8 @@ import { PostgresQueryTimeoutError, runPsqlStatement } from "../runtime/psql-bri
 
 /** How long the default client waits for one statement before a `PostgresQueryTimeoutError`. */
 export const DEFAULT_WORK_QUEUE_POSTGRES_QUERY_TIMEOUT_MS = 10_000;
+/** The least the default client waits for `load()`, the start-up read of the whole log. */
+const WHOLE_LOG_READ_TIMEOUT_MS = 60_000;
 
 export interface WorkQueuePostgresEventStoreOptions {
   /**
@@ -34,6 +36,8 @@ export interface WorkQueuePostgresEventStoreOptions {
   /**
    * How long the default client waits for one statement. The queue's caller waits that long, so a
    * stuck database surfaces as a `PostgresQueryTimeoutError` instead of a long freeze. Ignored with `client`.
+   *
+   * The start-up read of the whole log waits at least 60 s.
    *
    * @default 10000
    */
@@ -94,9 +98,10 @@ class WorkQueuePostgresEventStore implements WorkQueueEventStore {
   }
 
   load(): readonly WorkQueueEvent[] {
-    return this.parse(this.client.query(
-      `SELECT payload_json::text AS payload_json FROM ${this.tableRef} ORDER BY event_seq ASC`
-    ));
+    const sql = `SELECT payload_json::text AS payload_json FROM ${this.tableRef} ORDER BY event_seq ASC`;
+    // The start-up read of the whole log can be large, so the default client gives it at least the
+    // bridge's 60 s instead of the per-operation `queryTimeoutMs`.
+    return this.parse(this.client instanceof PsqlWorkQueueClient ? this.client.query(sql, [], WHOLE_LOG_READ_TIMEOUT_MS) : this.client.query(sql));
   }
 
   loadAfter(seq: number): readonly WorkQueueEvent[] {
@@ -310,14 +315,14 @@ class PsqlWorkQueueClient implements WorkQueuePostgresQueryClient {
     this.timeoutMs = input.timeoutMs;
   }
 
-  query(sql: string, params: readonly unknown[] = []): readonly Record<string, unknown>[] {
+  query(sql: string, params: readonly unknown[] = [], atLeastMs?: number): readonly Record<string, unknown>[] {
     const rendered = renderPostgresSql(sql, params);
     try {
       const output = runPsqlStatement({
         command: this.command,
         connectionString: this.connectionString,
         statement: rendered,
-        timeoutMs: this.timeoutMs
+        timeoutMs: atLeastMs === undefined ? this.timeoutMs : Math.max(this.timeoutMs, atLeastMs)
       });
       // Row-returning statements here answer one column per line: a SELECT, or the conditional append's
       // `WITH … SELECT` (its jsonb text is a single line).
