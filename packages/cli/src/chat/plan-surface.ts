@@ -9,7 +9,8 @@ import {
   type ChatPlanExecutorIo,
   type ChatPlanStep,
   type ChatPlanStepConfirm,
-  type ChatPlanStepDecision
+  type ChatPlanStepDecision,
+  type ChatPlanStepRun
 } from "../chat-plan.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
@@ -120,7 +121,7 @@ export async function runPlanCommand(
     writeOut(input.io, renderChatPlanCard(plan));
   }
 
-  const runPlanStep = async (step: ChatPlanStep): Promise<string> => {
+  const runPlanStep = async (step: ChatPlanStep): Promise<ChatPlanStepRun> => {
     const stepInput = [
       "Execute ONLY this step of the plan, then stop:",
       `Step ${step.id}: ${step.title}`,
@@ -135,7 +136,12 @@ export async function runPlanCommand(
       { role: "user", content: `[plan step ${step.id}] ${step.title}` },
       { role: "assistant", content: text }
     );
-    return text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : "done";
+    const toolResults = stepRun.toolResults ?? [];
+    return {
+      detail: text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : "(no reply)",
+      toolCallsOk: toolResults.filter((result) => result.ok).length,
+      toolCallsFailed: toolResults.filter((result) => !result.ok).length
+    };
   };
 
   const signal = input.getSignal?.();
