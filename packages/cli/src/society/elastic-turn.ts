@@ -454,9 +454,16 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
     decomposeParallel: async (_feedback, round) => {
       checkAdmission("decompose");
       roundOutputs = []; // a new round supersedes the previous round's lane outputs
-      if (round > 1 && pendingFailedUnits.length > 0) {
+      // A plan that is partly done (at least one unit finished) re-runs only its failed units. A round where every
+      // unit failed or returned nothing, or one that failed for another reason, asks the decomposer for a new plan.
+      if (round > 1 && pendingFailedUnits.length > 0 && completedByUnitId.size > 0) {
         return pendingFailedUnits;
       }
+      // A new plan: unit ids repeat across plans (`u0`, `u1`, ...), so the old plan's finished units must not be
+      // joined into this plan's answer.
+      completedByUnitId.clear();
+      pendingFailedUnits = [];
+      lastRoundFailedUnits = [];
       const units = input.signal?.aborted === true
         ? [{ id: "whole", subtask: input.text }]
         : await bound.run((signal) => decompose(provider, input.text, input.history, priorKnowledge, maxMembers, signal));
@@ -599,14 +606,14 @@ async function runBoundedElasticSocietyChatTurn(input: ElasticChatTurnInput, bou
       : bound.reason() === "spend_budget" ? `elastic society stopped at the ${spendStop ?? "session budget"}`
       : result.lastVerdict?.reason ?? "the run hit its bound before a result was accepted";
     const missingIds = lastRoundFailedUnits.map((u) => u.id);
-    const why = missingIds.length > 0 && !missingIds.every((id) => baseWhy.includes(id))
-      ? `${baseWhy} (missing units: ${missingIds.join(", ")})`
-      : baseWhy;
+    const why = baseWhy; // the stop reason; units that never finished are named after the round count
+    const missingNote = missingIds.length > 0 && !missingIds.every((id) => baseWhy.includes(id))
+      ? `; missing units: ${missingIds.join(", ")}` : "";
     if (spendStop !== undefined) input.spend?.stopped?.(spendStop);
     if (joined.trim().length > 0) {
-      joined = `${joined}\n\n_Partial result: ${why} after ${result.rounds} round${result.rounds === 1 ? "" : "s"} with up to ${Math.max(1, result.peakMembers)} agent${result.peakMembers === 1 ? "" : "s"}._`;
+      joined = `${joined}\n\n_Partial result: ${why} after ${result.rounds} round${result.rounds === 1 ? "" : "s"} with up to ${Math.max(1, result.peakMembers)} agent${result.peakMembers === 1 ? "" : "s"}${missingNote}._`;
     } else {
-      joined = `I stopped before producing an answer: ${why} (after ${result.rounds} round${result.rounds === 1 ? "" : "s"} with up to ${Math.max(1, result.peakMembers)} agent${result.peakMembers === 1 ? "" : "s"}). Nothing usable came back from the members — ask me again, or narrow the task.`;
+      joined = `I stopped before producing an answer: ${why} (after ${result.rounds} round${result.rounds === 1 ? "" : "s"} with up to ${Math.max(1, result.peakMembers)} agent${result.peakMembers === 1 ? "" : "s"}${missingNote}). Nothing usable came back from the members — ask me again, or narrow the task.`;
     }
   }
   if (joined.trim().length === 0) {

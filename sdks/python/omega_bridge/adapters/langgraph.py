@@ -3875,7 +3875,10 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                 raise
             except Exception as error:
                 edit_frame = None
-                detail = _format_langgraph_error(error)
+                # Values the caller sent (input, resume, context, configurable) can come back inside a validation
+                # error's text, so they are redacted from both the log line and the error frame.
+                detail = _format_langgraph_error(error, _caller_strings(
+                    input, resume, thread_state.get("context"), thread_state.get("configurable")))
                 try:
                     sys.stderr.write(f"omega-bridge: langgraph run failed: {detail}\n")
                     sys.stderr.flush()
@@ -4733,13 +4736,36 @@ def _is_model_call_exception(error):
     return False
 
 
-def _format_langgraph_error(error):
-    """Format exception class + secret-masked message for both stderr and error frame."""
+def _caller_strings(*values):
+    """The string values (4+ characters) the caller sent, longest first, so error text can be redacted of them."""
+    found = set()
+    stack = list(values)
+    visited = 0
+    while stack and visited < 10_000:
+        value = stack.pop()
+        visited += 1
+        if isinstance(value, str):
+            if len(value) >= 4:
+                found.add(value)
+        elif isinstance(value, dict):
+            stack.extend(value.values())
+        elif isinstance(value, (list, tuple)):
+            stack.extend(value)
+    return sorted(found, key=len, reverse=True)
+
+
+def _format_langgraph_error(error, caller_values=()):
+    """Format exception class + secret-masked message for both stderr and error frame.
+
+    `caller_values` are strings the caller sent with the run; each is replaced by [REDACTED].
+    """
     name = type(error).__name__
     raw = str(error).strip()
     if not raw:
         return name
     masked = raw
+    for value in caller_values:
+        masked = masked.replace(value, "[REDACTED]")
     try:
         from ..bootstrap import _sanitize_error_text
         masked = _sanitize_error_text(masked)

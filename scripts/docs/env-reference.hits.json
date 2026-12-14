@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4941,
-    "variables": 586,
-    "documented": 517,
+    "filesScanned": 4944,
+    "variables": 588,
+    "documented": 519,
     "undocumented": 69,
-    "namedOnly": 265,
+    "namedOnly": 267,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 124,
-    "readSites": 586,
-    "namedSites": 763
+    "readSites": 587,
+    "namedSites": 766
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -4708,6 +4708,7 @@
         "packages/agent-harness/src/agent/provider.ts:200",
         "packages/agent-harness/src/agent/provider.ts:256",
         "packages/agent-harness/src/agent/provider.ts:291",
+        "packages/cli/src/backend-provider.ts:87",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
         "packages/cli/src/chat/gateway-billed-cost.ts:509",
         "packages/cli/src/cli-main.ts:11626",
@@ -6111,7 +6112,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:261"
+        "packages/cli/src/society-run-command.ts:268"
       ],
       "named": [],
       "literals": []
@@ -6151,7 +6152,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:396"
+        "packages/cli/src/society-run-command.ts:403"
       ],
       "named": [],
       "literals": []
@@ -6177,11 +6178,11 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:395",
+        "packages/cli/src/society-run-command.ts:402",
         "packages/cli/src/society/execution-verifier-opt-in.ts:18"
       ],
       "named": [
-        "packages/cli/src/society-run-command.ts:469",
+        "packages/cli/src/society-run-command.ts:476",
         "packages/cli/src/society/execution-verifier-opt-in.ts:12"
       ],
       "literals": []
@@ -7256,7 +7257,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:655",
-        "packages/core/src/trajectdb-client.ts:610"
+        "packages/core/src/trajectdb-client.ts:649"
       ],
       "named": [
         "packages/core/src/default-trace-sink.ts:90"
@@ -7273,6 +7274,31 @@
         "packages/cli/src/chat/trajectdb-bridge.ts:656"
       ],
       "named": [],
+      "literals": []
+    },
+    "OMEGA_TRAJECTDB_EXIT_FLUSH_TIMEOUT_MS": {
+      "group": "Tracing",
+      "documented": true,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/core/src/default-trace-sink.ts:120"
+      ],
+      "literals": []
+    },
+    "OMEGA_TRAJECTDB_MAX_TRAJECTORIES": {
+      "group": "Tracing",
+      "documented": true,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/core/src/default-trace-sink.ts:91",
+        "packages/core/src/default-trace-sink.ts:104"
+      ],
       "literals": []
     },
     "OMEGA_TRAJECTDB_RECALL": {
@@ -7296,7 +7322,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:651",
-        "packages/core/src/trajectdb-client.ts:602"
+        "packages/core/src/trajectdb-client.ts:641"
       ],
       "named": [
         "packages/cli/src/chat-command.ts:1233",
@@ -8814,7 +8840,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:655",
-        "packages/core/src/trajectdb-client.ts:610"
+        "packages/core/src/trajectdb-client.ts:649"
       ],
       "named": [
         "packages/core/src/default-trace-sink.ts:91"
