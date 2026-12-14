@@ -234,7 +234,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
   private async write(client: PostgresQueryable, input: WorkflowRunCreate): Promise<WorkflowRunRecord> {
     const record = workflowRunRecord(input);
     assertSerializableWorkflowReducers(record.workflow);
-    if (this.checkpointsReady !== undefined) {
+    if (this.sidecarInUse()) {
       await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [record.id]);
     }
     await client.query(
@@ -244,12 +244,46 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
     return record;
   }
 
+  /**
+   * Whether the checkpoint sidecar table can be written. With createTable false the table is the caller's to create;
+   * when it is missing, appends fall back to a whole-record save so existing schemas keep working.
+   */
+  private async checkpointsTableAvailable(): Promise<boolean> {
+    if (this.options.createTable !== false) {
+      await this.initializeCheckpoints();
+      return true;
+    }
+    if (this.checkpointsTableExists === true) return true;
+    const { rows } = await this.queries("initialize").query("SELECT to_regclass($1) IS NOT NULL AS present", [this.checkpointsTable]);
+    this.checkpointsTableExists = rows[0]?.present === true;
+    return this.checkpointsTableExists;
+  }
+  private checkpointsTableExists: boolean | undefined;
+  /** True once this instance has created or found the checkpoint sidecar table, so whole-record writes clear its rows. */
+  private sidecarInUse(): boolean {
+    return this.checkpointsReady !== undefined || this.checkpointsTableExists === true;
+  }
+
   async appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord> {
     assertSerializableWorkflowReducers(entry.workflow);
-    await this.initializeCheckpoints();
+    if (!(await this.checkpointsTableAvailable())) {
+      return this.transaction("save", entry.runId, async (client) => {
+        const existing = await this.read(client, entry.runId);
+        const next = applyCheckpointAppendToRecord(existing, { ...entry, createdAt: entry.createdAt ?? existing?.createdAt ?? nowIso() });
+        return this.write(client, {
+          workflow: next.workflow, input: next.input, run: next.run, streamEvents: next.streamEvents, createdAt: next.createdAt,
+          ...(next.metadata !== undefined ? { metadata: next.metadata } : {})
+        });
+      });
+    }
     return this.transaction("save", entry.runId, async (client) => {
       const createdAt = entry.createdAt ?? nowIso();
-      if (entry.isFirst) {
+      const { rows: headRows } = await client.query(
+        `SELECT (record->>'__omegaDeltaCheckpoints') = 'true' AS marked FROM ${this.table} WHERE id = $1`,
+        [entry.runId]
+      );
+      const head = headRows[0];
+      if (entry.isFirst || head === undefined) {
         const headerRecord = workflowRunRecord({
           workflow: entry.workflow,
           input: entry.input,
@@ -273,6 +307,14 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         await client.query(
           `INSERT INTO ${this.table} (id, status, created_at, record) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, created_at = EXCLUDED.created_at, record = EXCLUDED.record`,
           [headerRecord.id, headerRecord.status, headerRecord.createdAt, JSON.stringify({ ...headerRecord, __omegaDeltaCheckpoints: true })]
+        );
+      } else if (head.marked !== true) {
+        // A whole-record save (a claim, a heartbeat or a resume) rewrote the header without the marker: its checkpoints
+        // are complete, so drop any rows left from before it and mark it, or the rows appended next would never be read.
+        await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [entry.runId]);
+        await client.query(
+          `UPDATE ${this.table} SET status = $2, record = record || '{"__omegaDeltaCheckpoints": true}'::jsonb WHERE id = $1`,
+          [entry.runId, entry.status]
         );
       } else {
         await client.query(
@@ -410,7 +452,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         const rec = await this.hydrateRecord(client, row.record);
         if (rec !== undefined) {
           records.push(rec);
-          if (this.checkpointsReady !== undefined) {
+          if (this.sidecarInUse()) {
             await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [rec.id]);
           }
         }
@@ -432,7 +474,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         if (record === undefined) continue;
         const pruned = prunedWorkflowRunRecord(record, keep);
         if (pruned === undefined) continue;
-        if (this.checkpointsReady !== undefined) {
+        if (this.sidecarInUse()) {
           await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [record.id]);
         }
         await client.query(`UPDATE ${this.table} SET record = $2::jsonb WHERE id = $1`, [record.id, JSON.stringify(pruned)]);

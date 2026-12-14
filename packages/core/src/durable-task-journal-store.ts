@@ -237,14 +237,23 @@ function parseFastJournalRecord(item: unknown): OmegaDurableTaskJournalRecord | 
  * Transparently reads and migrates legacy v1 JSON (`{ version: 1, records: [...] }`) files on first write.
  */
 export interface FileOmegaDurableTaskJournalStoreOptions {
-  /** Maximum number of terminal (`succeeded`/`failed`/`compensated`) records kept before auto-pruning oldest entries. Default: 4096. */
+  /**
+   * Number of terminal (`succeeded`/`failed`/`compensated`) records above which the oldest ones become eligible for
+   * pruning. Default: 4096.
+   */
   readonly maxTerminalRecords?: number;
+  /**
+   * Minimum age, by `updatedAt`, before a terminal record may be pruned automatically, so a run that crashed or is
+   * waiting still finds the results of the calls it already made when it resumes. Default: 24 hours.
+   */
+  readonly minTerminalRecordAgeMs?: number;
   /** Number of overwritten/superseded append lines before compacting the JSONL file. Default: 1024. */
   readonly autoCompactDeadLines?: number;
 }
 
 const DEFAULT_MAX_TERMINAL_JOURNAL_RECORDS = 4096;
 const DEFAULT_AUTO_COMPACT_DEAD_LINES = 1024;
+const DEFAULT_MIN_TERMINAL_JOURNAL_RECORD_AGE_MS = 24 * 60 * 60 * 1000;
 
 export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {
   private readonly records = new Map<string, OmegaDurableTaskJournalRecord>();
@@ -256,6 +265,9 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
   private lastIno: number | undefined;
   private lastSize = 0;
   private deadLinesSinceCompact = 0;
+  private readonly minTerminalRecordAgeMs: number;
+  private nextEvictionCheckSize = 0;
+  private serial: Promise<unknown> = Promise.resolve();
 
   /** @param filePath the journal file; its directory is created on the first save. */
   constructor(private readonly filePath: string, options: FileOmegaDurableTaskJournalStoreOptions = {}) {
@@ -265,10 +277,23 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     this.autoCompactDeadLines = typeof options.autoCompactDeadLines === "number" && Number.isFinite(options.autoCompactDeadLines) && options.autoCompactDeadLines > 0
       ? Math.floor(options.autoCompactDeadLines)
       : DEFAULT_AUTO_COMPACT_DEAD_LINES;
+    this.minTerminalRecordAgeMs = typeof options.minTerminalRecordAgeMs === "number" && Number.isFinite(options.minTerminalRecordAgeMs) && options.minTerminalRecordAgeMs >= 0
+      ? options.minTerminalRecordAgeMs
+      : DEFAULT_MIN_TERMINAL_JOURNAL_RECORD_AGE_MS;
+  }
+
+  /**
+   * Runs one operation at a time on this instance: get and list sync the shared index without the file lock, and two
+   * overlapping syncs (or a sync overlapping a save's append) would advance the read offset twice.
+   */
+  private exclusive<T>(operation: () => Promise<T>): Promise<T> {
+    const run = this.serial.then(operation, operation);
+    this.serial = run.catch(() => undefined);
+    return run;
   }
 
   async save(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): Promise<OmegaDurableTaskJournalRecord> {
-    return withFileStoreLock(this.filePath, "durable task journal store", async () => {
+    return withFileStoreLock(this.filePath, "durable task journal store", () => this.exclusive(async () => {
       await this.syncUnlocked();
       const record = normalizeOmegaDurableTaskJournalRecord(input);
       const current = this.records.get(record.idempotencyKey);
@@ -278,8 +303,10 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
         this.deadLinesSinceCompact += 1;
       }
       let prunedExcess = false;
-      if (this.records.size > this.maxTerminalRecords) {
+      if (this.records.size > this.maxTerminalRecords && this.records.size >= this.nextEvictionCheckSize) {
         prunedExcess = this.evictExcessTerminalUnlocked() > 0;
+        // Records too young to prune stay; look again only after the index grows by a quarter of the cap.
+        this.nextEvictionCheckSize = this.records.size + Math.max(1, Math.floor(this.maxTerminalRecords / 4));
       }
       if (this.legacyFormat || prunedExcess || this.deadLinesSinceCompact >= this.autoCompactDeadLines) {
         await this.compactUnlocked();
@@ -287,28 +314,32 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
         await this.appendUnlocked(next);
       }
       return next;
-    });
+    }));
   }
 
   async get(idempotencyKey: string): Promise<OmegaDurableTaskJournalRecord | undefined> {
-    await this.syncUnlocked();
-    return this.records.get(idempotencyKey);
+    return this.exclusive(async () => {
+      await this.syncUnlocked();
+      return this.records.get(idempotencyKey);
+    });
   }
 
   async list(filter?: OmegaDurableTaskJournalFilter): Promise<OmegaDurableTaskJournalRecord[]> {
-    await this.syncUnlocked();
-    return filterOmegaDurableTaskJournalRecords(Array.from(this.records.values()), filter);
+    return this.exclusive(async () => {
+      await this.syncUnlocked();
+      return filterOmegaDurableTaskJournalRecords(Array.from(this.records.values()), filter);
+    });
   }
 
   async prune(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number> {
-    return withFileStoreLock(this.filePath, "durable task journal store", async () => {
+    return withFileStoreLock(this.filePath, "durable task journal store", () => this.exclusive(async () => {
       await this.syncUnlocked();
       const removed = pruneJournalRecordMap(this.records, filter);
       if (removed > 0 || this.legacyFormat) {
         await this.compactUnlocked();
       }
       return removed;
-    });
+    }));
   }
 
   private async ensureDirUnlocked(): Promise<void> {
@@ -459,15 +490,19 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
 
   private evictExcessTerminalUnlocked(): number {
     const terminal: OmegaDurableTaskJournalRecord[] = [];
+    let terminalCount = 0;
+    const cutoff = Date.now() - this.minTerminalRecordAgeMs;
     for (const rec of this.records.values()) {
       if (rec.status === "succeeded" || rec.status === "failed" || rec.status === "compensated") {
-        terminal.push(rec);
+        terminalCount += 1;
+        const updated = Date.parse(rec.updatedAt);
+        if (Number.isFinite(updated) && updated <= cutoff) terminal.push(rec);
       }
     }
-    if (terminal.length <= this.maxTerminalRecords) return 0;
+    if (terminalCount <= this.maxTerminalRecords || terminal.length === 0) return 0;
     terminal.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.idempotencyKey.localeCompare(b.idempotencyKey));
     const targetKeep = Math.max(1, Math.floor(this.maxTerminalRecords * 0.75));
-    const toRemove = terminal.length - targetKeep;
+    const toRemove = Math.min(terminal.length, terminalCount - targetKeep);
     for (let i = 0; i < toRemove; i += 1) {
       this.records.delete(terminal[i]!.idempotencyKey);
     }

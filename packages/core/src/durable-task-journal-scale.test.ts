@@ -183,4 +183,54 @@ describe("FileOmegaDurableTaskJournalStore — append-only JSONL, legacy migrati
     expect(largeMs).toBeLessThan(Math.max(smallMs * 2.5, smallMs + 100));
     expect(largeMs / 20).toBeLessThan(20); // < 20ms per tool call even at 20k records
   }, 30_000);
+  it("keeps terminal records younger than the minimum age past the cap, and prunes old ones once over it", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-evict-"));
+    dirs.push(dir);
+    const young = path.join(dir, "young.json");
+    const store = new FileOmegaDurableTaskJournalStore(young, { maxTerminalRecords: 10 });
+    for (let i = 0; i < 30; i += 1) {
+      await store.save({ taskId: `run-${i % 3}`, epochId: "e1", stepId: `s-${i}`, idempotencyKey: `y-${i}`, stepKind: "activity", status: "succeeded", result: i });
+    }
+    // A run that resumes after a crash still finds every call it made: nothing young enough to replay is pruned.
+    expect(await new FileOmegaDurableTaskJournalStore(young).list()).toHaveLength(30);
+
+    const old = path.join(dir, "old.json");
+    const ageing = new FileOmegaDurableTaskJournalStore(old, { maxTerminalRecords: 10, minTerminalRecordAgeMs: 0 });
+    for (let i = 0; i < 30; i += 1) {
+      await ageing.save({ taskId: "run", epochId: "e1", stepId: `s-${i}`, idempotencyKey: `o-${i}`, stepKind: "activity", status: "succeeded", result: i });
+    }
+    await ageing.save({ taskId: "live", epochId: "e1", stepId: "s", idempotencyKey: "live", stepKind: "activity", status: "started" });
+    const kept = await new FileOmegaDurableTaskJournalStore(old).list();
+    expect(kept.length).toBeLessThan(30);
+    expect(kept.some((record) => record.idempotencyKey === "live")).toBe(true);
+    expect(kept.some((record) => record.idempotencyKey === "o-29")).toBe(true);
+  });
+
+  it("concurrent get, list and save on one instance, while another instance appends, never lose or misread records", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-race-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.json");
+    const local = new FileOmegaDurableTaskJournalStore(file);
+    const remote = new FileOmegaDurableTaskJournalStore(file);
+    const record = (key: string, status: "started" | "succeeded") => ({
+      taskId: "t", epochId: "e1", stepId: key, idempotencyKey: key, stepKind: "activity" as const, status,
+      ...(status === "succeeded" ? { result: "x".repeat(64) } : {})
+    });
+    for (let round = 0; round < 40; round += 1) {
+      await remote.save(record(`r-${round}`, "succeeded"));
+      await Promise.all([
+        local.get(`r-${round}`),
+        local.save(record(`l-${round}`, "started")).then(() => local.save(record(`l-${round}`, "succeeded"))),
+        local.list(),
+        local.get(`l-${round}`),
+        local.list({ taskId: "t" })
+      ]);
+    }
+    await remote.save(record("r-last", "succeeded"));
+    expect((await local.get("r-last"))?.status).toBe("succeeded");
+    expect(await local.list()).toHaveLength(81);
+    const reopened = await new FileOmegaDurableTaskJournalStore(file).list();
+    expect(reopened).toHaveLength(81);
+    expect(reopened.filter((item) => item.idempotencyKey.startsWith("l-")).every((item) => item.status === "succeeded")).toBe(true);
+  });
 });

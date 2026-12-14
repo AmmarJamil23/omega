@@ -497,7 +497,7 @@
     },
     "OMEGA_TOOL_JOURNAL_DIR": {
       "group": "Stores and paths",
-      "description": "Directory for a file tool journal that an `OmegaRuntime` or `AgentWorkflowRunner` built with no `journal` uses when no `setDefaultToolJournal` default is set: one file per runtime and one per workflow id. The runtime or runner refuses to be built when the directory cannot be created or written (`packages/core/src/tool-journal-default.ts`)."
+      "description": "Directory for a file tool journal that an `OmegaRuntime` or `AgentWorkflowRunner` built with no `journal` uses when no `setDefaultToolJournal` default is set: one append-only file (`tool-journal-runtime.json`) shared by every runtime in the directory, and one per workflow id. Terminal records older than 24 hours are pruned once a file holds more than 4,096; for many concurrent runs, prefer a SQLite or database journal through `setDefaultToolJournal`. The runtime or runner refuses to be built when the directory cannot be created or written (`packages/core/src/tool-journal-default.ts`)."
     },
     "OMEGA_HOME": {
       "group": "Stores and paths",
