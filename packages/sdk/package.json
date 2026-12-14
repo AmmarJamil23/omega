@@ -5,12 +5,19 @@
   "type": "module",
   "description": "TypeScript client SDK for deploying, streaming, and managing Omega agents, threads, runs, and evaluations.",
   "keywords": [
+    "omega",
+    "sdk",
     "agent",
     "agents",
+    "ai-agents",
+    "agent-client",
     "harness",
     "governed",
     "sandbox",
-    "sdk"
+    "deployments",
+    "streaming",
+    "typescript",
+    "future-agi"
   ],
   "license": "Apache-2.0",
   "exports": {
@@ -68,16 +75,5 @@
     "directory": "packages/sdk"
   },
   "homepage": "https://github.com/future-agi/omega/tree/main/packages/sdk",
-  "bugs": "https://github.com/future-agi/omega/issues",
-  "homepage": "https://docs.futureagi.com/docs/omega/overview",
-  "keywords": [
-    "omega",
-    "sdk",
-    "ai-agents",
-    "agent-client",
-    "deployments",
-    "streaming",
-    "typescript",
-    "future-agi"
-  ]
+  "bugs": "https://github.com/future-agi/omega/issues"
 }

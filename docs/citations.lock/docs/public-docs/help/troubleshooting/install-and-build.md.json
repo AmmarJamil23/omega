@@ -5,8 +5,8 @@
     "docs/public-docs/help/troubleshooting/install-and-build.md": {
       "README.md:14": [{ "text": "[![Node runtime](https://img.shields.io/badge/node-%3E%3D22.18-4F7BFF?style=flat-square&labelColor=0c0f19&logo=nodedotjs&logoColor=8FB0FF)](docs/public-docs/get-started/installation.md)", "sha": "8a7ef713a1be" }],
       "examples/docs/get-started/project-dev.test.ts:44-46": [{ "text": "// pnpm keeps the user's own HOME (its store and version); corepack keeps its last known good pnpm. A runner's own npm_config_frozen_lockfile (a CI VM's, not a new user's shell) beats the scaffold's .npmrc frozen-lockfile=false, and a project with no lockfile then fails.", "sha": "83ea12605821" }],
-      "install.sh:36": [{ "text": "uninstall [--purge]      Atomically remove the installed CLI (and ~/.omega with --purge)", "sha": "a6cc181f2397" }],
-      "install.sh:37-38": [{ "text": "-h, --help               Show this help text", "sha": "721724a49742" }],
+      "install.sh:107-110": [{ "text": "command -v node >/dev/null 2>&1 || die \"Node.js is required to manage the Omega CLI artifact (https://nodejs.org)\"", "sha": "974d67c66cca" }],
+      "install.sh:113-114": [{ "text": "corepack enable >/dev/null 2>&1 || true", "sha": "39ad4ebf8e7b" }],
       "package.json:106": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "package.json:107-114": [{ "text": "},", "sha": "19168f49b953" }],
       "package.json:90": [{ "text": "\"@omega/sdk\": \"workspace:*\",", "sha": "5840dda02cef" }],

@@ -158,6 +158,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     return 0;
   }
   const prompt = io.prompt ?? readLine;
+  let storedVendor: string | undefined;
 
   try {
     const which = namedVendor ?? await prompt("Configure which? [anthropic/openai/google/ollama/… or vendor name, skip]: "); // --provider names it
@@ -195,6 +196,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     if (overToken === "none") {
       await store.setCredential(credential);
     }
+    storedVendor = vendor;
     const defaultModel = DEFAULT_MODELS[vendor];
     const modelInput = (await prompt(`Model [${defaultModel}] (Enter to keep default): `)).trim();
     const chosenModel = modelInput.length > 0 ? modelInput : defaultModel;
@@ -215,7 +217,10 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     return 0;
   } catch (error) {
     if (error instanceof PromptInterruptedError) {
-      writeOut(io, "Cancelled; nothing stored.\n");
+      // Interrupted at the Model prompt: the key is already stored, only the model choice was not saved.
+      writeOut(io, storedVendor === undefined
+        ? "Cancelled; nothing stored.\n"
+        : `Cancelled at the model prompt; the ${storedVendor} API key is stored and no default model was saved. Start with: omega chat --backend ${storedVendor}\n`);
       return error.signal === "SIGINT" ? 130 : 1;
     }
     throw error;

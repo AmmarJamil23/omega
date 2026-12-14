@@ -25,7 +25,7 @@ die() { printf '\033[31m✗ %s\033[0m\n' "$*" >&2; exit 1; }
 usage() {
   cat <<'USAGE'
 Usage:
-  ./install.sh [--tarball <url-or-path> --sha256 <hex>] [--from-source]
+  ./install.sh [--tarball <url-or-path> --sha256 <hex>] [--from-source] [--no-build | --force-build]
   ./install.sh uninstall [--purge]
   ./install.sh --help
 
@@ -33,6 +33,8 @@ Options:
   --tarball <url-or-path>  Install a prebuilt Omega CLI release tarball (or set OMEGA_RELEASE_TARBALL)
   --sha256 <hex>           Required 64-hex SHA-256 checksum for --tarball (or set OMEGA_RELEASE_SHA256)
   --from-source            Build and bundle the CLI from this workspace checkout
+  --no-build               Reuse the existing workspace build (fails when packages/cli/dist is missing)
+  --force-build            Reinstall and rebuild even when the workspace build is up to date
   uninstall [--purge]      Atomically remove the installed CLI (and ~/.omega with --purge)
   -h, --help               Show this help text
 USAGE
@@ -67,6 +69,14 @@ else
         PREBUILT_SHA256=""
         shift
         ;;
+      --no-build)
+        NO_BUILD=true
+        shift
+        ;;
+      --force-build)
+        FORCE_BUILD=true
+        shift
+        ;;
       --tarball)
         [ "$#" -ge 2 ] || die "--tarball requires a path or URL"
         PREBUILT_TARBALL="$2"
@@ -78,10 +88,11 @@ else
         shift 2
         ;;
       *)
-        die "Usage: ./install.sh [--tarball <url-or-path> --sha256 <hex>] [--from-source] | uninstall [--purge]"
+        die "Usage: ./install.sh [--tarball <url-or-path> --sha256 <hex>] [--from-source] [--no-build | --force-build] | uninstall [--purge]"
         ;;
     esac
   done
+  [ "${NO_BUILD}" = false ] || [ "${FORCE_BUILD}" = false ] || die "--no-build and --force-build cannot be used together"
 fi
 
 if [ -n "${PREBUILT_TARBALL}" ] && [ "${INSTALL_FROM_SOURCE}" = false ]; then

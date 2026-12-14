@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore } from "./connect/store.js";
 import { resolveConnectBackend } from "./connect/backend.js";
-import { authCommand, loginCommand, loginViaOAuth, type AuthCommandIo } from "./auth-command.js";
+import { authCommand, loginCommand, loginViaOAuth, PromptInterruptedError, type AuthCommandIo } from "./auth-command.js";
 import { setupCommand } from "./setup-command.js";
 
 function capture(): { stdout: { write(v: string): boolean }; text: () => string } {
@@ -573,6 +573,30 @@ describe("omega setup (frictionless detection)", () => {
     expect(out.text()).toContain("(change with /model). Next: omega chat");
     expect(out.text()).not.toContain("still needs onboarding");
     expect(out.text()).not.toContain("chat setup contract:");
+  });
+
+  it("interrupted at the Model prompt, says the pasted key is stored (not 'nothing stored') and prints no Ready line", async () => {
+    const out = capture();
+    const questions: string[] = [];
+    const code = await setupCommand([], {
+      stdout: out.stdout,
+      env: {} as NodeJS.ProcessEnv,
+      store: new OmegaConnectStore({ dir: home }),
+      workspaceRoot: workspace,
+      isTty: true,
+      prompt: async (question: string) => {
+        questions.push(question);
+        if (question.startsWith("Model [")) throw new PromptInterruptedError("SIGINT");
+        return questions.length === 1 ? "anthropic" : ANTHRO_KEY;
+      }
+    });
+    expect(code).toBe(130);
+    expect(questions).toHaveLength(3);
+    expect((await new OmegaConnectStore({ dir: home }).load()).credentials.anthropic?.secret.reveal()).toBe(ANTHRO_KEY);
+    expect(out.text()).toContain("Cancelled at the model prompt; the anthropic API key is stored and no default model was saved.");
+    expect(out.text()).not.toContain("nothing stored");
+    expect(out.text()).not.toContain("Ready. Model:");
+    expect(out.text()).not.toContain(ANTHRO_KEY);
   });
 
   it("with no backend + a shared-catalog alias, stores that vendor key", async () => {

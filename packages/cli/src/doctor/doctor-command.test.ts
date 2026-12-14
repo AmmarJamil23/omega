@@ -252,8 +252,9 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
     const restrictedSandbox = {
       sandboxNetworkHost: {
         platform: "linux" as const,
-        hasExecutable: () => false,
-        probe: () => ({
+        hasExecutable: () => true,
+        probeDocker: () => ({ usable: false as const, reason: "no docker executable on PATH" }),
+        probeNamespace: () => ({
           ok: false as const,
           reason: "an unprivileged network namespace could not be created; this host sets kernel.apparmor_restrict_unprivileged_userns=1, which restricts unprivileged user namespaces",
           restriction: { sysctl: "kernel.apparmor_restrict_unprivileged_userns", value: "1", allow: "0" }

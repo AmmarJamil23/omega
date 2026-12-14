@@ -118,7 +118,7 @@
       "packages/cli/src/providers/resolve-selection.ts:444-445": [{ "text": "// A subscription login (a Claude subscription, a ChatGPT account) is billed by the account's plan, not per token.", "sha": "7afdb7d47700" }],
       "packages/cli/src/providers/resolve-selection.ts:491-524": [{ "text": "}", "sha": "3e36f624a342" }],
       "packages/cli/src/setup-command.ts:100-103": [{ "text": "// 1. Already configured?", "sha": "fe4d30ad7db4" }],
-      "packages/cli/src/setup-command.ts:189-197": [{ "text": "const credential = { vendor, authMode: \"apiKey\" as const, secret: new RedactedSecret(key, `${vendor}-apiKey`), source: \"manual\" as const };", "sha": "8a09496691e9" }],
+      "packages/cli/src/setup-command.ts:190-198": [{ "text": "const credential = { vendor, authMode: \"apiKey\" as const, secret: new RedactedSecret(key, `${vendor}-apiKey`), source: \"manual\" as const };", "sha": "8a09496691e9" }],
       "packages/cli/src/setup-command.ts:71-85": [{ "text": "/**", "sha": "705e724ebf7d" }],
       "packages/cli/src/setup-command.ts:83-85": [{ "text": "const named = setupProviderFlag(args), namedVendor = named.kind === \"vendor\" ? named.vendor : undefined; // --provider <vendor> (lead ruling 410 Q1)", "sha": "0c20ae622f4e" }],
       "packages/code-worker-adapter/src/claude-code-worker.ts:145-161": [{ "text": "export function claudeCodePermissionModeProblem(options: ClaudeCodePermissionOptions): string | undefined {", "sha": "89daf7291755" }],

@@ -172,7 +172,7 @@ Run `./install.sh` directly from a clone: it builds once and links standalone `o
 
 <details><summary>Source</summary>
 
-What the script installs and where: `install.sh:1-12`. Its Node and pnpm checks: `install.sh:34-39`.
+What the script installs and where: `install.sh:1-12`. Its Node and pnpm checks: `install.sh:107-115`.
 
 </details>
 

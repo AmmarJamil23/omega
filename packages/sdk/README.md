@@ -15,21 +15,20 @@ The hosted-server requirement for managed-agent specs, under "What is in it", st
 ## Quickstart
 
 ```ts
-import { agent, createOmega, createProviderFromModel } from "@future-agi/omega-sdk";
+import { agent, runAgent } from "@future-agi/omega-sdk";
 
 const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
-const app = createOmega({
-  providers: [createProviderFromModel(model)],
-  agents: [agent({ id: "helper", name: "Helper", instructions: "Answer concisely.", model })]
-});
+const helper = agent({ id: "helper", name: "Helper", instructions: "Answer concisely.", model });
 
-const run = await app.run("helper", "Give me two tips for reliable retries.");
+const run = await runAgent(helper, "Give me two tips for reliable retries.");
 console.log(run.content);
 ```
 
+`runAgent` builds the provider from the `vendor:model` id and reads the vendor's key from its environment variable (`OPENAI_API_KEY` here). Use `createOmega` for an app with several agents.
+
 ## What is in it
 
-- **Core agent & workflow builders**: `agent`, `tool`, `createOmega`, `runAgent`, `defineWorkflow`, `defineCrew`, `createProviderFromModel`, and durable stores re-exported from `@future-agi/omega-core`.
+- **Agent builders**: `agent`, `tool`, `createOmega`, `runAgent`, re-exported from `@future-agi/omega-core`. Workflows (`defineWorkflow`, `defineCrew`), provider factories (`createProviderFromModel`) and durable stores are not part of this SDK: import them from `@future-agi/omega-core`.
 - **Managed specs (`toManagedAgentSpec`)**: `toManagedAgentSpec`: compiles a local agent spec for a managed deployment (needs a hosted Omega server to execute remotely).
 - **Subpaths**:
   - `@future-agi/omega-sdk/react` — `useStream` React hook for streaming runs from `omega serve`.

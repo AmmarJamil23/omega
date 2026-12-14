@@ -268,8 +268,11 @@ describe("lead ruling 410 Q1: omega setup and omega connect --provider <a vendor
   }, 60_000);
 
   it("an alias names its vendor: --provider claude asks for the anthropic key, --provider=gpt refuses as openai", async () => {
-    const claude = await setupInTerminal(["--provider", "claude"], [STAND_IN_KEY]);
-    expect([claude.exit, claude.questions]).toEqual([0, ["Paste your anthropic API key (input hidden): "]]);
+    const claude = await setupInTerminal(["--provider", "claude"], [STAND_IN_KEY, ""]);
+    expect(claude.exit).toBe(0);
+    expect(claude.questions).toHaveLength(2);
+    expect(claude.questions[0]).toBe("Paste your anthropic API key (input hidden): ");
+    expect(claude.questions[1]).toMatch(/^Model \[.+\] \(Enter to keep default\): $/);
     expect(await omega(["connect", "--provider=gpt"])).toEqual({ exit: 2, stdout: "", stderr: noTerminal("openai"), network: [] });
   }, 60_000);
 
