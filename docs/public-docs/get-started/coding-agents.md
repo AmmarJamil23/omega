@@ -3,7 +3,7 @@
 
 Point Claude Code, Codex, Cursor and other coding agents at the docs of the Omega checkout you have. What an agent reads is built from the same pages you read here, from the same commit.
 
-Omega's first public npm version is `0.1.0`. Give a coding agent these docs for the version you use rather than assuming its training data covers that version's APIs.
+Omega's first public npm version is `1.0.0` ([Versioning](../help/versioning.md)). Give a coding agent these docs for the version you use rather than assuming its training data covers that version's APIs.
 
 ## What an agent can read
 

@@ -8,6 +8,7 @@ import test from "node:test";
 // <!-- n: version:@omega/cli -->X<!-- /n -->, never a typed number. The site and
 // GitHub render the token as X; this test pins X to the CLI's package.json, so a release
 // that bumps the version fails here until every current-version line says the new one.
+// node scripts/docs/generators/claims.mjs rewrites the tokens after a bump.
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const docsRoot = join(root, "docs/public-docs");
@@ -59,7 +60,7 @@ test("every version:@omega/cli token in the public docs says the CLI's package.j
       }
     });
   }
-  assert.deepEqual(stale, [], `packages/cli/package.json is ${cliVersion}`);
+  assert.deepEqual(stale, [], `packages/cli/package.json is ${cliVersion}: run node scripts/docs/generators/claims.mjs, which rewrites these tokens`);
 });
 
 test("no page types the current version into the phrases these lines use", () => {
