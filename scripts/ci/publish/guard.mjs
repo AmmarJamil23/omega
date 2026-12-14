@@ -55,7 +55,13 @@ export function commitCheckProblems(checkRuns, policy) {
     const missing = requiredNames.filter((job) => {
       const lower = job.toLowerCase();
       for (const name of succeeded) {
-        if (name === lower || name.includes(lower)) return false;
+        if (
+          name === lower
+          || name.startsWith(`${lower} (`)
+          || name.startsWith(`${lower}(`)
+          || name.startsWith(`${lower} / `)
+          || name.endsWith(` / ${lower}`)
+        ) return false;
       }
       return true;
     });
@@ -123,24 +129,32 @@ function tagCommitIn(cwd) {
   };
 }
 
-async function fetchCommitCheckRuns(env) {
+export async function fetchCommitCheckRuns(env, fetchImpl = fetch) {
   const token = env.GH_TOKEN || env.GITHUB_TOKEN;
   if (!token || !env.GITHUB_REPOSITORY || !env.GITHUB_SHA) return undefined;
   const apiBase = (env.GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, "");
-  const url = `${apiBase}/repos/${env.GITHUB_REPOSITORY}/commits/${env.GITHUB_SHA}/check-runs?per_page=100`;
-  const response = await fetch(url, {
-    headers: {
-      accept: "application/vnd.github+json",
-      authorization: `Bearer ${token}`,
-      "user-agent": "omega-publish-guard",
-      "x-github-api-version": "2022-11-28"
+  const allRuns = [];
+  for (let page = 1; page <= 20; page += 1) {
+    const url = `${apiBase}/repos/${env.GITHUB_REPOSITORY}/commits/${env.GITHUB_SHA}/check-runs?per_page=100&filter=latest&page=${page}`;
+    const response = await fetchImpl(url, {
+      headers: {
+        accept: "application/vnd.github+json",
+        authorization: `Bearer ${token}`,
+        "user-agent": "omega-publish-guard",
+        "x-github-api-version": "2022-11-28"
+      }
+    });
+    if (!response.ok) {
+      throw new Error(`GitHub check-runs API returned HTTP ${response.status} for ${env.GITHUB_SHA.slice(0, 12)}`);
     }
-  });
-  if (!response.ok) {
-    throw new Error(`GitHub check-runs API returned HTTP ${response.status} for ${env.GITHUB_SHA.slice(0, 12)}`);
+    const body = await response.json();
+    const batch = Array.isArray(body?.check_runs) ? body.check_runs : [];
+    allRuns.push(...batch);
+    if (batch.length < 100 || (typeof body?.total_count === "number" && allRuns.length >= body.total_count)) {
+      break;
+    }
   }
-  const body = await response.json();
-  return Array.isArray(body?.check_runs) ? body.check_runs : [];
+  return allRuns;
 }
 
 async function main() {

@@ -106,6 +106,19 @@ describe("isNotSecretValue — provably harmless shapes", () => {
     expect(isNotSecretValue("len(os.environ[")).toBe(true);
     expect(isNotSecretValue("process.env.OPENAI_API_KEY")).toBe(true);
     expect(isNotSecretValue("self.api_key")).toBe(true);
+    expect(isNotSecretValue("Boolean(process.env.OPENAI_API_KEY)")).toBe(true);
+  });
+
+  it("hides passwords and call expressions containing literal secrets even with parentheses or brackets", () => {
+    for (const secret of [
+      "MyPass(2026)!",
+      "Secret[prod]99",
+      "set_key(\"sk-ant-api03-REALKEY123456789\")",
+      "os.getenv(\"K\", \"real_fallback_secret\")"
+    ]) {
+      expect(isNotSecretValue(secret)).toBe(false);
+      expect(credentialValueMustBeHidden(secret)).toBe(true);
+    }
   });
 
   it.each(MUST_REDACT)("does not vouch for %s", (_label, value) => {

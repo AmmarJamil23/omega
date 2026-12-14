@@ -78,7 +78,7 @@ const regexpTest = Function.prototype.call.bind(RegExp.prototype.test) as (re: R
 const ENV_VAR_NAME_RE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/u;
 
 /** A code expression rather than a literal secret: function call / indexing (`len(os.environ[...`, `os.getenv(...)`) or dotted property path (`process.env.OPENAI_API_KEY`, `self.api_key`). */
-const CODE_CALL_OR_INDEX_RE = /^[A-Za-z_$][A-Za-z0-9_$.]*[([].*$/u;
+const CODE_CALL_OR_INDEX_RE = /^(?:Boolean|Number|String|[a-z_$][A-Za-z0-9_$]*)(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*[([](?:[A-Za-z_$][A-Za-z0-9_$.]*[([)]*|[)\]])*$/u;
 const CODE_DOTTED_REF_RE = /^(?!eyJ)(?:[a-z_$][a-zA-Z0-9_$]{0,20})(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,28})+$/u;
 
 /** Strip the quoting a scrubber's capture may have carried along with the value. */
