@@ -897,7 +897,7 @@ A tool's `execute` function runs in your process, outside any sandbox. So does c
 
 <details><summary>Source</summary>
 
-Local file-tool confinement, host-user privileges and otherwise unconfined reads (`packages/core/src/sandbox.ts:9-41`); macOS-only shell confinement and its unavailable-mechanism behavior (`packages/core/src/sandbox-shell-confinement.ts:62-73`). Local network policy defaults to `"full"` and resolves to seatbelt, a probed Linux network namespace or refusal (`packages/core/src/sandbox-network-confinement.ts:209-280`); the Linux probe requires `unshare` with user and network namespaces (`packages/core/src/sandbox-network-confinement.ts:139-195`), while filesystem Unix sockets stay reachable (`packages/core/src/sandbox-network-confinement.ts:19-24`). Commands refuse an unavailable plan before spawning and otherwise use the enforcement wrapper (`packages/core/src/sandbox.ts:851-858`, `packages/core/src/sandbox.ts:919-953`). Docker provides process containment (`packages/core/src/sandbox.ts:43-49`).
+Local file-tool confinement, host-user privileges and otherwise unconfined reads (`packages/core/src/sandbox.ts:9-41`); macOS-only shell confinement and its unavailable-mechanism behavior (`packages/core/src/sandbox-shell-confinement.ts:63-74`). Local network policy defaults to `"full"` and resolves to seatbelt, a probed Linux network namespace or refusal (`packages/core/src/sandbox-network-confinement.ts:210-293`); the Linux probe requires `unshare` with user and network namespaces (`packages/core/src/sandbox-network-confinement.ts:140-196`), while filesystem Unix sockets stay reachable (`packages/core/src/sandbox-network-confinement.ts:19-24`). Commands refuse an unavailable plan before spawning and otherwise use the enforcement wrapper (`packages/core/src/sandbox.ts:852-859`, `packages/core/src/sandbox.ts:920-968`). Docker provides process containment (`packages/core/src/sandbox.ts:43-49`).
 
 </details>
 
@@ -990,7 +990,7 @@ A throwing projection fails closed: the model reads `{ projectionFailed: true, e
 
 <details><summary>Source</summary>
 
-The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3156-3162`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:74-95`), then the runtime applies the screen (`packages/core/src/runtime.ts:9951-10002`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2402`); `omega run` enables it (`packages/cli/src/cli-main.ts:1468`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1295`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:146-163`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
+The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3156-3162`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:74-95`), then the runtime applies the screen (`packages/core/src/runtime.ts:9951-10002`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2402`); `omega run` enables it (`packages/cli/src/cli-main.ts:1478`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1295`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:146-163`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
 
 </details>
 
@@ -1042,7 +1042,7 @@ The servers in this repository need a token beyond loopback and speak plain HTTP
 
 <details><summary>Source</summary>
 
-The two automatic checks (`packages/cli/src/chat/privacy-surface.ts:31-46`); the no-telemetry statement and the list that `/privacy` prints (`packages/cli/src/chat/privacy-surface.ts:123-168`). Future AGI tracing turns on only with both keys (`packages/core/src/futureagi-tracing.ts:68-83`).
+The two automatic checks (`packages/cli/src/chat/privacy-surface.ts:32-47`); the no-telemetry statement and the list that `/privacy` prints (`packages/cli/src/chat/privacy-surface.ts:124-177`). Future AGI tracing turns on only with both keys (`packages/core/src/futureagi-tracing.ts:68-83`).
 
 </details>
 

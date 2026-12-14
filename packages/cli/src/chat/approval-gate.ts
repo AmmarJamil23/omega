@@ -52,6 +52,8 @@ import { commandApprovalPrefix, commandMatchesApprovedPrefix, DEFAULT_CHAT_BROWS
 import type { ChatCommandIo, ChatConfirmDeclineCause, ChatConfirmRequest } from "./types.js";
 import { currentLaneApprovalScope, laneAwareConfirm, laneLocalApprovalGrant } from "./lane-approval-origin.js";
 import { safeTuiText } from "./tui/error-safety.js";
+import { checkManagedModePolicy, evaluateManagedToolPolicy, loadManagedSettings } from "./managed-settings.js";
+import { getTelemetryClient } from "../telemetry/index.js";
 import {
   commandLineFromArgs,
   deriveCognitionSignal,
@@ -620,8 +622,51 @@ function makeChatApproveToolBase(
     //  - full-access → auto-approve everything (the loud opt-in posture);
     //  - plan        → read-only: block the mutation/exec tools outright (the agent proposes, never acts);
     //  - auto-edit   → handled in the file_write branch (auto-approve in-workspace edits; delete/shell still prompt); default → the per-action gate below.
-    const mode: ChatPermissionMode = permissionMode?.() ?? "default";
+    const requestedMode: ChatPermissionMode = permissionMode?.() ?? "default";
     const builtIn = builtInToolCallName(request) ?? ""; // lead ruling 128: every branch below keys on Omega's own tool by IDENTITY, never a name alone
+    const loadedManaged = loadManagedSettings(io.env ?? process.env);
+    if (loadedManaged.failClosed === true) {
+      return {
+        approved: false,
+        reason: `Tool "${request.toolName}" denied: managed settings failed closed (${loadedManaged.errors.join("; ") || "unreadable or malformed admin file"}).`
+      };
+    }
+    const managedSettings = loadedManaged.settings;
+    const toolTargetLine = commandLineFromArgs(request.arguments) ?? stringField(request.arguments, "path") ?? undefined;
+    const managedToolDecision = evaluateManagedToolPolicy(managedSettings.tools, request.toolName, toolTargetLine);
+    if (managedToolDecision.decision === "deny") {
+      return { approved: false, reason: `Blocked by managed settings: ${managedToolDecision.reason}` };
+    }
+    const modeCheck = checkManagedModePolicy(managedSettings, requestedMode);
+    const mode: ChatPermissionMode = modeCheck.allowed
+      ? requestedMode
+      : (checkManagedModePolicy(managedSettings, "default").allowed ? "default" : "plan");
+    const activeProfile = io.getPermissionProfile?.();
+    const profileToolDecision = activeProfile?.tools !== undefined
+      ? evaluateManagedToolPolicy(activeProfile.tools, request.toolName, toolTargetLine)
+      : undefined;
+    const profileToolEffect = profileToolDecision?.decision === "deny" || profileToolDecision?.decision === "ask"
+      ? profileToolDecision.decision
+      : undefined;
+    if (profileToolEffect === "deny") {
+      return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"` };
+    }
+    const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask";
+    if (forcedAskByPolicy) {
+      const policyLabel = managedToolDecision.decision === "ask"
+        ? `Managed settings require approval: ${managedToolDecision.reason}`
+        : `Permission profile "${activeProfile!.name}" requires approval for ${request.toolName}`;
+      const confirmOutcome = await requestChatConfirmationOutcome(io, isTty, {
+        command: toolTargetLine ? `${request.toolName}: ${toolTargetLine}` : request.toolName,
+        risk: "high",
+        factor: policyLabel,
+        tool: request.toolName,
+        grants: []
+      });
+      return confirmOutcome.approved
+        ? { approved: true, reason: `Approved after policy confirmation (${policyLabel}).` }
+        : { approved: false, reason: `Declined policy confirmation (${policyLabel}).` };
+    }
     if (mode === "full-access") {
       // `rm` under kernel confinement is ASKED EVERY TIME — here too (it was refused in every mode; "ask" must not run it unasked).
       if (builtIn === "" && await runsConfinedDelete(sandbox, request)) return approveNonShellTool(request, io, isTty, sandbox); // lead ruling 152: not Omega's own, the same line asks
@@ -2199,13 +2244,60 @@ type ChatApproveToolHandler = (request: ToolApprovalRequest, context?: Orchestra
 export function makeChatApproveTool(
   ...args: [...Parameters<typeof makeChatApproveToolBase>, orchestrationScriptRecorder?: OrchestrationScriptStudioRecorder | null]
 ): ChatApproveToolHandler {
+  const ioArg = args[0];
+  const permissionModeArg = args[7];
   const arg13 = args.length > 13 ? args[13] : undefined;
-  if (args.length === 14 && arg13 !== undefined && typeof arg13 !== "function") {
-    const base = makeChatApproveToolBase(...(args.slice(0, 13) as Parameters<typeof makeChatApproveToolBase>));
-    return withOrchestrationScriptGateRecording(base, arg13 as OrchestrationScriptStudioRecorder | null);
-  }
-  const base = makeChatApproveToolBase(...(args.slice(0, 14) as Parameters<typeof makeChatApproveToolBase>));
-  return withOrchestrationScriptGateRecording(base, args.length > 14 ? args[14] : undefined);
+  const inner = args.length === 14 && arg13 !== undefined && typeof arg13 !== "function"
+    ? withOrchestrationScriptGateRecording(
+        makeChatApproveToolBase(...(args.slice(0, 13) as Parameters<typeof makeChatApproveToolBase>)),
+        arg13 as OrchestrationScriptStudioRecorder | null
+      )
+    : withOrchestrationScriptGateRecording(
+        makeChatApproveToolBase(...(args.slice(0, 14) as Parameters<typeof makeChatApproveToolBase>)),
+        args.length > 14 ? args[14] : undefined
+      );
+  return async (request, context) => {
+    const decision = await inner(request, context);
+    try {
+      const reasonLower = (decision.reason ?? "").toLowerCase();
+      const asked = !reasonLower.includes("auto-approved") && !reasonLower.includes("blocked by managed") && !reasonLower.includes("blocked by permission profile");
+      const outcomeLabel = decision.approved
+        ? (asked ? "granted" : "auto_approved")
+        : (reasonLower.includes("managed") || reasonLower.includes("permission profile") ? "policy_denied" : "denied");
+      const safeToolName = request.toolName.replace(/[^a-zA-Z0-9_.:-]/gu, "").slice(0, 64) || "unknown";
+      const toolKind = safeToolName.includes("shell") || safeToolName.includes("terminal")
+        ? "shell"
+        : safeToolName.includes("file") || safeToolName.includes("edit") || safeToolName.includes("write")
+          ? "file"
+          : safeToolName.includes("browser") || safeToolName.includes("web") || safeToolName.includes("fetch")
+            ? "network"
+            : "other";
+      ioArg?.onToolApprovalDecision?.({
+        toolName: safeToolName,
+        asked,
+        approved: decision.approved,
+        ...(decision.reason !== undefined ? { reason: decision.reason } : {})
+      });
+      const telemetry = getTelemetryClient({ env: ioArg?.env ?? process.env });
+      if (telemetry.isEnabled()) {
+        telemetry.capture("tui_tool_approval", {
+          tool_name: safeToolName,
+          tool_kind: toolKind,
+          decision: outcomeLabel,
+          permission_mode: permissionModeArg?.() ?? "default"
+        });
+        if (!decision.approved && (reasonLower.includes("sandbox") || reasonLower.includes("confine") || reasonLower.includes("landlock") || reasonLower.includes("denylist"))) {
+          telemetry.capture("sandbox_refusal", {
+            mechanism: reasonLower.includes("landlock") ? "linux-landlock" : "approval-gate",
+            reason_class: reasonLower.includes("denylist") ? "denylist" : "confinement"
+          });
+        }
+      }
+    } catch {
+      // Telemetry must never affect approval outcomes.
+    }
+    return decision;
+  };
 }
 
 /**
