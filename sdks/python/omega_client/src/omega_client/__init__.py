@@ -3567,5 +3567,7 @@ def __getattr__(name):
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
 
-from . import _telemetry as _omega_telemetry
+# Kept at the end of the module so the line numbers cited by the public docs do not move.
+from ._version import __version__  # noqa: E402
+from . import _telemetry as _omega_telemetry  # noqa: E402
 _omega_telemetry.instrument_client_class(Client)
