@@ -149,9 +149,9 @@ export function readTelemetryState(env: NodeJS.ProcessEnv = process.env): Teleme
   const installId = ownField(rec, "installId");
   const ownEnabled = ownField(rec, "enabled");
   const sharedSwitch = ownField(rec, "telemetry");
-  // An explicit CLI choice wins; otherwise an off switch set by another Omega surface also turns the CLI off.
-  // A shared `telemetry: true` is never read as CLI consent.
-  const enabled = typeof ownEnabled === "boolean" ? ownEnabled : sharedSwitch === false ? false : undefined;
+  // Any off wins: a CLI `enabled: false` or an off switch set by another Omega surface (even after a CLI opt-in).
+  // Only the CLI's own `enabled: true` is consent; a shared `telemetry: true` never is.
+  const enabled = ownEnabled === false || sharedSwitch === false ? false : ownEnabled === true ? true : undefined;
   const noticeShown = ownField(rec, "noticeShown");
   const updatedAt = ownField(rec, "updatedAt");
   return {
@@ -291,7 +291,7 @@ export const FIRST_RUN_TELEMETRY_NOTICE =
 
 /** Shown once when telemetry is off because the user has not opted in. Nothing is sent. */
 export const FIRST_RUN_TELEMETRY_OPT_IN_NOTICE =
-  "Note: Omega sends no usage or crash telemetry unless you opt in. " +
+  "Note: the Omega CLI/TUI sends no usage or crash telemetry unless you opt in. " +
   "To help improve the CLI/TUI with anonymous usage and scrubbed crash reports (never prompts, file paths, arguments, or keys), run `omega telemetry on`.";
 
 export function maybeConsumeFirstRunTelemetryNotice(
