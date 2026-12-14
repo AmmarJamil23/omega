@@ -16,10 +16,30 @@ pnpm build
 
 Then make your change and check it:
 
-1. **Run the narrow checks first**, for the package you changed: `pnpm --filter <package> test` and `pnpm --filter <package> typecheck` (for example `pnpm --filter ./packages/core test`).
-2. **Run the full gate before you open a pull request:** `pnpm verify`. It is what CI runs on every pull request. It runs the product-boundary, repository-hygiene, contract-drift and env-contract checks, builds every package, runs the developer-guide examples and the memory-doc checks, then typechecks and tests the workspace (the `verify` script in the root `package.json`). It needs no model key. CI installs Playwright's Chromium before it (`pnpm --filter ./packages/browser-tools-provider exec playwright install chromium`); do the same if the browser-tools tests cannot find a browser.
-3. **If you touched docs, examples or a cookbook,** also run the docs gates (see [Documentation](#documentation)). If you touched the Studio page, also run its browser suite (build the CLI with `pnpm --filter "@omega/cli..." build`, install Playwright's browsers, then run `pnpm --filter @omega/studio-ui test:e2e`), which public CI does not run yet because it fails today; the failures are being fixed.
+1. **Run the narrow checks first**, for the package you changed: `pnpm --filter <package> test`, `pnpm --filter <package> typecheck`, and `pnpm lint` (for example `pnpm --filter ./packages/core test`).
+2. **Run the full gate before you open a pull request:** `pnpm verify`. It is what CI runs on every pull request. It runs the product-boundary, repository-hygiene, contract-drift and env-contract checks, builds every package, runs the developer-guide examples and the memory-doc checks, then typechecks and tests the workspace (the `verify` script in the root `package.json`). It needs no model key.
+3. **If you touched docs, examples or a cookbook,** also run the docs gates (`pnpm docs:check`; see [Documentation](#documentation)). If you touched the Studio page, also run its browser suite (build the CLI with `pnpm --filter "@omega/cli..." build`, install Playwright's browsers, then run `pnpm --filter @omega/studio-ui test:e2e`).
 4. **Fill in the pull request template.** List the commands you ran and their outcome, and say plainly which checks you did not run and why. An honest gap is fine; an unstated one is not.
+
+### Machine prerequisites for running the full test suite (Linux / Ubuntu)
+
+On a stock Linux or Ubuntu machine, three environment prerequisites avoid false failures when running the entire workspace test suite (`pnpm test` / `pnpm verify` / `pnpm test:bench`):
+
+1. **Set `umask 022` before running tests.** Ubuntu's default user umask (`0002`) creates group-writable temporary files, which security-hardened bench and file-permission tests refuse. Run `umask 022` in your shell before `pnpm test` or `pnpm test:bench`.
+2. **Install Chromium together with its OS libraries.** Installing only the browser binary misses shared libraries (`libnss3`, `libgbm1`, etc.) on fresh Linux hosts. Run `pnpm --filter ./packages/browser-tools-provider exec playwright install --with-deps chromium`.
+3. **Prepare a Python ASGI virtual environment for bridge tests (`ASGI_TEST_VENV`).** `@omega/studio-adapter-bridge` tests that exercise Python ASGI agents expect a venv with `fastapi` and `uvicorn`. Create one with `python3 -m venv .venv-asgi && .venv-asgi/bin/pip install fastapi uvicorn httpx` and export `ASGI_TEST_VENV="$PWD/.venv-asgi"` before running bridge tests.
+
+### Pre-commit hook and secret scanning
+
+This repository ships a pre-commit hook in `.githooks/pre-commit` that enforces a real Git author identity and runs `gitleaks` against staged changes.
+
+- **Enable the hook (per checkout):** run `git config core.hooksPath .githooks`.
+- **Install `gitleaks` (required once the hook is enabled):** on macOS run `brew install gitleaks`; on Linux install a release binary from [github.com/gitleaks/gitleaks/releases](https://github.com/gitleaks/gitleaks/releases) onto your `PATH`.
+- **Explicit one-off bypass** (only if `gitleaks` is unavailable locally; CI still scans every pull request): run `OMEGA_SKIP_GITLEAKS=1 git commit -m "..."`.
+
+### Formatting and linting
+
+House formatting rules live in [`.editorconfig`](.editorconfig) (UTF-8, LF line endings, 2-space indentation for TypeScript/JavaScript/JSON/YAML/Markdown, 4-space indentation for Python, final newline, no trailing whitespace). Run `pnpm lint` (or `pnpm format:check`) to verify formatting, JSON manifests, and hygiene rules before opening a pull request.
 
 `pnpm test` runs the workspace tests after the build. It excludes `*.live.test.ts` even when your shell has provider credentials. The CLI keeps its TUI and Hub checks in separate serial groups. To deliberately run a CLI live proof, use `pnpm --filter ./packages/cli test:live` with that test's documented authorization flag and credentials; default tests never opt you into it.
 
@@ -47,7 +67,9 @@ A memory record's tenancy ids must be the record's own: `restrictingOwnField` re
 
 Public exports, schemas, CLI behaviour, provider contracts and generated client contracts are compatibility surfaces. Avoid breaking existing consumers without a new versioned contract or a documented major-version path. Additive changes must be optional to older consumers where practical. Breaking changes need migration guidance, tests and an explicit compatibility decision.
 
-A change to the API of a published library (`@omega/core`, `@omega/memory`, `@omega/sdk`, `@omega/studio-protocol`, `@omega/studio-ui`) regenerates its API report (`pnpm api:reports`, which also rewrites the stability summary on the versioning page) and adds a changeset that bumps what the version policy asks for. [.changeset/README.md](.changeset/README.md) has the format, and [Versioning](docs/public-docs/help/versioning.md) the promise it keeps.
+API reports cover all **25 published packages** (the 24 published libraries plus `@omega/cli`, tracked across `api-reports/` and `release/distribution.json`). API Extractor lives in its own isolated lockfile under `tools/api-extractor`; install it once with `npm ci --ignore-scripts --prefix tools/api-extractor`, then build (`pnpm build`) and run `pnpm check:api-reports`.
+
+Whenever you change a public export of any published package, regenerate its API report with `pnpm api:reports` (which also updates the stability summary on the versioning page) and add a changeset matching the required semver bump. [.changeset/README.md](.changeset/README.md) has the format, and [Versioning](docs/public-docs/help/versioning.md) the promise it keeps.
 
 Do not publish private routes, credentials, tenancy rules, commercial behaviour or implementation-only types through a public contract. A public client may model a service protocol; it must not expose private operational logic.
 

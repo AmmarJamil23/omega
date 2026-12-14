@@ -82,6 +82,7 @@ export const EVOLVE_USAGE = [
   "omega evolve (alias: omega memory evolve) — run a governed self-improvement & living reconciliation cycle",
   "",
   "Usage:",
+  "  omega evolve status [--state <evolution-state.json>] [--json]   read-only inspection of persisted evolution state",
   "  omega evolve [--spec <agent.json>] [--store <memory.json>] [--state <evolution-state.json>]",
   "               [--holdout <holdout.json>] [--scope <scope>] [--org <id>] [--workspace <id>]",
   "               [--agent <id>] [--user <id>] [--dry-run] [--apply] [--json]"
@@ -529,6 +530,43 @@ export async function evolveCommand(
   if (hasFlag(args, "--help", "-h", "help")) {
     io.stdout.write(`${EVOLVE_USAGE}\n`);
     return 0;
+  }
+
+  const firstArg = args[0];
+  if (firstArg !== undefined && !firstArg.startsWith("-")) {
+    if (firstArg === "status") {
+      const statePath = flagValue(args, "--state") ?? DEFAULT_EVOLVE_STATE_PATH;
+      const resolvedState = path.resolve(statePath);
+      const asJson = hasFlag(args, "--json");
+      let raw: string | undefined;
+      try {
+        raw = await readFile(resolvedState, "utf8");
+      } catch {
+        raw = undefined;
+      }
+      if (raw === undefined) {
+        if (asJson) {
+          io.stdout.write(`${JSON.stringify({ exists: false, statePath: resolvedState, cycleCount: 0, latestCycle: null }, null, 2)}\n`);
+        } else {
+          io.stdout.write(`Omega Evolution Status (read-only)\n  State:        ${resolvedState} (not created yet)\n  Cycles:       0\n  Next:         run \`omega evolve --dry-run\` to preview a cycle or \`omega evolve\` to record one.\n`);
+        }
+        return 0;
+      }
+      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      const cycles = Object.hasOwn(parsed, "cycles") && Array.isArray(parsed.cycles) ? parsed.cycles : [];
+      const latest = cycles.length > 0 ? cycles[cycles.length - 1] : null;
+      if (asJson) {
+        io.stdout.write(`${JSON.stringify({ exists: true, statePath: resolvedState, cycleCount: cycles.length, latestCycle: latest }, null, 2)}\n`);
+      } else {
+        const latestObj = latest !== null && typeof latest === "object" ? (latest as Record<string, unknown>) : undefined;
+        const latestId = latestObj && Object.hasOwn(latestObj, "cycleId") ? String(latestObj.cycleId) : "none";
+        const latestAt = latestObj && Object.hasOwn(latestObj, "createdAt") ? String(latestObj.createdAt) : "unknown";
+        io.stdout.write(`Omega Evolution Status (read-only)\n  State:        ${resolvedState}\n  Cycles:       ${cycles.length}\n  Latest cycle: ${latestId} (${latestAt})\n`);
+      }
+      return 0;
+    }
+    io.stdout.write(`Unknown omega evolve subcommand "${firstArg}".\n\n${EVOLVE_USAGE}\n`);
+    return 2;
   }
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;

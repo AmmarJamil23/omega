@@ -80,7 +80,7 @@ describe("pluginMcpServers", () => {
       readRegistry: () => registryOf(installed()), integrityOf: intact
     });
     expect(result.servers).toEqual([]);
-    expect(pluginMcpSkipNotes(result)).toEqual(["plugin acme.wordcount: needs-config (set ACME_TOKEN)"]);
+    expect(pluginMcpSkipNotes(result)).toEqual(["plugin acme.wordcount: needs-config (set env ACME_TOKEN)"]);
   });
 
   it("returns empty for an empty registry without touching the resolver", () => {

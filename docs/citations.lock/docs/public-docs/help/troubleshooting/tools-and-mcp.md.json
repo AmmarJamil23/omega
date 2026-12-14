@@ -35,7 +35,7 @@
       "packages/cli/src/mcp-command.ts:376-383": [{ "text": "const entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase());", "sha": "2189a0c9ab9e" }],
       "packages/cli/src/mcp-command.ts:376-398": [{ "text": "const entry = readServers(file).find((s) => s.name.toLowerCase() === name.toLowerCase());", "sha": "d1b0b0847770" }],
       "packages/cli/src/plugin-command.ts:151-167": [{ "text": "version: plugin.version,", "sha": "ac6c8ad20dba" }],
-      "packages/cli/src/plugin-command.ts:439-444": [{ "text": "for (const result of results) out(`  ${result.status === \"ok\" ? \"ok      \" : `${result.status.padEnd(8)}`} ${result.id}  ${result.detail}\\n`);", "sha": "980520627d0b" }],
+      "packages/cli/src/plugin-command.ts:450-455": [{ "text": "for (const result of results) out(`  ${result.status === \"ok\" ? \"ok      \" : `${result.status.padEnd(8)}`} ${result.id}  ${result.detail}\\n`);", "sha": "980520627d0b" }],
       "packages/cli/src/trace-command.ts:39-44": [{ "text": "if (command === \"list\" || command === \"get\" || command === \"export\") {", "sha": "d866bd1ca684" }],
       "packages/cli/src/trace-command.ts:411-448": [{ "text": "async function traceInspect(command: \"list\" | \"get\" | \"export\", args: readonly string[], io: TraceCommandIo): Promise<number> {", "sha": "3127e3ae559f" }],
       "packages/cli/src/trace-command.ts:438-447": [{ "text": "try {", "sha": "4bb39df5f070" }],

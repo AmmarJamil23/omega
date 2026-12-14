@@ -512,7 +512,7 @@ function modelCoder(island: string, provider: ModelProvider, callsSoFar: () => n
     if (callsSoFar() >= MAX_MODEL_CALLS) return { source: current, change: `no call: the cost guard (${MAX_MODEL_CALLS} calls) is reached` };
     tally.tried += 1;
     try {
-      const reply = await runAgent(coder, `Goal: ${GOAL}\nCurrent version:\n${current}`, { providers: [provider] });
+      const reply = await runAgent(coder, `Goal: ${GOAL}\nCurrent version:\n${current}`, { providers: [provider], modelRetry: false });
       const text = typeof reply.content === "string" ? reply.content : JSON.stringify(reply.content);
       return { source: codeOf(text), change: changeOf(text) };
     } catch (error) {

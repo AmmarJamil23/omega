@@ -6,7 +6,7 @@
  "lines": [
   "[a] baseline: held-out 2/6 passed (fails: proration, annual-refund, failed-payment, tax-id)",
   "[b] fit runs, traced: 2/6 passed; search_kb failed 12 times in 4 runs, the same error each time: \"knowledge base timed out after 5000 ms\"",
-  "[b] signals derived from the trace (88 events): {\"toolFailures\":{\"search_kb\":12},\"toolCallsPerTurn\":0.7777777777777778}",
+  "[b] signals derived from the trace (94 events): {\"toolFailures\":{\"search_kb\":12},\"toolCallsPerTurn\":0.7777777777777778}",
   "[b] proposal: 1 change, add_fallback_tool on field \"tools\": - [\"search_kb\"]  + [\"search_kb\",\"search_faq_cache\"]",
   "[b] omega learning feedback-from-trace -> 1 item (candidate): Fix or route around runtime tool search_kb after trace <trace> failed: knowledge base timed out after 5000 ms",
   "[b] omega learning review-approve -> approved, approved, approved, approved; review-apply -> memory_promotion applied, eval_suite applied, regression_pack applied, runbook_entry applied",

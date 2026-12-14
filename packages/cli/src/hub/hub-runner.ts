@@ -57,7 +57,7 @@ export function findCheckout(env: NodeJS.ProcessEnv, repoRoot: string | undefine
 
 /** Command-specific checkout refusal without implying registry reads or copies need a checkout. */
 export function checkoutRequired(sub: string, detail: string): string {
-  return `omega hub ${sub}: this form requires an Omega checkout. ${detail}\nRegistry forms without a checkout: omega hub list; omega hub search <words>; omega hub show hub:<publisher>/<name>; omega hub add hub:<publisher>/<name>; omega hub new <id> --from hub:<publisher>/<name>.\n`;
+  return `omega hub ${sub}: this form requires an Omega checkout. ${detail}\nWithout a checkout: omega hub list --from github:future-agi/omega@main (or search/show/add with --from github:future-agi/omega@<tag-or-sha>), or registry forms: omega hub list; omega hub search <words>; omega hub show hub:<publisher>/<name>; omega hub add hub:<publisher>/<name>; omega hub new <id> --from hub:<publisher>/<name>.\n`;
 }
 
 /** "keyless": sign-in guard + network guard; "live": sign-in guard only (the vendor is reached on purpose). */

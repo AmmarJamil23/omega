@@ -90,15 +90,30 @@ COPY . .
 # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
 # An ARG, so the larger heap applies to this build stage's RUN steps only, never to the runtime image.
 ARG NODE_OPTIONS=--max-old-space-size=6144
-# Shared install-and-build layer with docker/agent-server.Dockerfile and docker/studio.Dockerfile so BuildKit
-# builds the workspace once across all three images.
+# Build the CLI and the workspace packages it depends on, then deploy only what it runs with: its
+# dist/ and its production dependencies, the workspace ones copied in as packed packages.
 RUN pnpm install --frozen-lockfile \
  && pnpm --filter "@omega/cli..." build
-# Bundle the standalone CLI so the runtime image ships only the self-contained bundle (no monorepo node_modules).
-RUN pnpm --filter "@omega/cli" bundle \
- && mkdir -p /runtime \
- && cp -a packages/cli/dist-bundle/. /runtime/ \
- && chmod -R a+rX,go-w /runtime
+# The runtime tree: production dependencies only, and of each package the CLI needs (the ones built
+# above) its manifest, dist/, links and shipped files; no source, tests, docs, examples or scripts.
+# A plain-ESM package with no build step (packages/hub: src/index.mjs, no dist/) ships its JavaScript,
+# its JSON Schema and its templates instead.
+RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge=false \
+ && mkdir -p /runtime/packages \
+ && cp -a package.json pnpm-workspace.yaml node_modules /runtime/ \
+ && for dir in packages/*; do \
+      if [ -d "$dir/dist" ]; then \
+        mkdir -p "/runtime/$dir"; \
+        for part in package.json dist node_modules provisioners README.md LICENSE; do \
+          if [ -e "$dir/$part" ]; then cp -a "$dir/$part" "/runtime/$dir/"; fi; \
+        done; \
+      elif [ -f "$dir/src/index.mjs" ]; then \
+        mkdir -p "/runtime/$dir"; \
+        for part in package.json src schema template index.d.ts README.md LICENSE; do \
+          if [ -e "$dir/$part" ]; then cp -a "$dir/$part" "/runtime/$dir/"; fi; \
+        done; \
+      fi; \
+    done
 
 FROM node:22-bookworm-slim AS runtime
 # OCI image metadata. A release build overrides version, revision and created with `--label`.
@@ -114,11 +129,12 @@ LABEL org.opencontainers.image.title="omega-cli" \
 # not root, so state written from the default working directory (/app/.omega) can be created.
 RUN mkdir -p /app && chown node:node /app
 WORKDIR /app
+RUN corepack enable
 ENV NODE_ENV=production
 COPY --from=build --chown=node:node /runtime ./
 USER node
-# An absolute path with `--`, so `-w` can set any working directory and Node never intercepts CLI flags such as `--env-file`.
-ENTRYPOINT ["node", "--", "/app/omega-launch.cjs"]
+# An absolute path, so `-w` can make a mounted directory the working directory.
+ENTRYPOINT ["node", "/app/packages/cli/dist/index.js"]
 CMD ["help"]
 ```
 
@@ -159,7 +175,7 @@ Without `--backend`, only the built-in `echo` model is registered: a spec with a
 
 <details><summary>Source</summary>
 
-`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1435-1454`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1505`).
+`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1414-1433`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1484`).
 
 </details>
 
@@ -198,7 +214,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:674-676`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:177-178`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1182-1186`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1435-1454`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:161-172`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:198-201`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1491`, `packages/core/src/default-trace-sink.ts:332-347`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:674-676`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1208-1212`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1414-1433`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:161-172`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:198-201`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1470`, `packages/core/src/default-trace-sink.ts:332-347`).
 
 </details>
 
@@ -378,17 +394,24 @@ GEMINI_API_KEY=
 GOOGLE_API_KEY=
 OPENROUTER_API_KEY=
 
+# Optional: default model selector (used by README TypeScript examples and Docker services)
+OMEGA_MODEL=
+# Optional: override the bundled support-desk sample model (defaults to the first vendor key set above, or Vertex)
+OMEGA_SAMPLE_MODEL=
+
 # Optional: Future AGI one-key gateway (or custom gateway URL + key)
 FUTUREAGI_API_KEY=
 AGENTCC_API_KEY=
+AGENTCC_BASE_URL=
 OMEGA_GATEWAY_URL=
 OMEGA_API_KEY=
 
-# Optional: override the support-desk sample model (defaults to the first vendor key set above, or Vertex)
-# OMEGA_SAMPLE_MODEL=openai:gpt-4o-mini
-# Optional: Google Vertex AI credentials for vertex:gemini-3.5-flash
-# GOOGLE_APPLICATION_CREDENTIALS=
-# OMEGA_VERTEX_CREDS=
+# Optional: Google Vertex AI credentials & region for vertex:gemini-3.5-flash
+GOOGLE_APPLICATION_CREDENTIALS=
+GOOGLE_CLOUD_PROJECT=
+GOOGLE_CLOUD_LOCATION=
+OMEGA_VERTEX_CREDS=
+OMEGA_VERTEX_SA=
 
 # Docker stack (docker compose up): host ports for the agent server and Studio, bound to 127.0.0.1
 OMEGA_PORT=4100
@@ -396,7 +419,7 @@ OMEGA_STUDIO_PORT=4110
 
 # Execution sandbox image tag: `docker compose --profile sandbox build` builds docker/sandbox.Dockerfile
 # under this name; name the same tag as the `image` of a DockerSandbox or harness container provider
-OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.0
+OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1
 
 # Optional: hosted Omega Sandbox / platform API credentials
 # FUTUREAGI_OMEGA_API_KEY=

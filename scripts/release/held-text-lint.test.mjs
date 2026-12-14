@@ -269,3 +269,11 @@ test("raw.githubusercontent.com references pass only for the configured public G
     assert.deepEqual(rules("README.md", `Install: ${bad}\n`, distribution), ["internal-repository"], bad);
   }
 });
+
+test("github:<owner>/<repo>@<ref> shorthand passes only for the configured public GitHub repository", () => {
+  const distribution = { ...loadDistribution(), links: { ...loadDistribution().links, repository: "https://github.com/future-agi/omega" } };
+  assert.deepEqual(rules("chunks/hub-command.mjs", "const cmd = \"omega hub list --from github:future-agi/omega@main\";\n", distribution), []);
+  assert.deepEqual(rules("chunks/hub-command.mjs", "const cmd = \"omega hub list --from github:future-agi/omega@main\";\n", { ...distribution, links: {} }), ["internal-repository"]);
+  assert.deepEqual(rules("chunks/hub-command.mjs", "const cmd = \"omega hub list --from github:future-agi/omega-private@main\";\n", distribution), ["internal-repository"]);
+  assert.deepEqual(rules("chunks/hub-command.mjs", "const cmd = \"omega hub list --from github:future-agi/omega/../omega-private@main\";\n", distribution), ["internal-repository"]);
+});

@@ -663,11 +663,12 @@ omega deploy target use --none
 omega deploy target current [--json]
 omega deploy build --tag <ref> [--project <dir>] [--name <name>] [--json] [--platform <list>] [--push] [--build-arg NAME=VALUE] [--cache-from <ref>]
 omega deploy dockerfile [--out <dir>] [--stdout] [--force] [--compose]
-omega deploy cron create --control-plane <url> --token-file <path> --name <name> --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--project <dir>] [--json]
-omega deploy cron list --control-plane <url> --token-file <path> --name <name> [--json]
-omega deploy cron pause <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
-omega deploy cron resume <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
-omega deploy cron delete <cron-id> --control-plane <url> --token-file <path> --name <name> --yes [--json]
+omega deploy cron create (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --schedule "<cron>"
+    (--input <json> | --input-file <file>) [options]
+omega deploy cron list (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+omega deploy cron pause <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+omega deploy cron resume <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+omega deploy cron delete <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --yes [--json]
 omega deploy cron update <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [options]
                    give at least one change; input and metadata replace their saved values, rather than merge.
 omega deploy cron run <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [options]
@@ -1342,6 +1343,7 @@ omega living-agents list [--tenant <t>] [--json]
 omega living-agents deploy --agent <id> --tenant <t> --spec <text> [--signal accept-callback|tool-success|test-command|explicit-reward] [--tools a,b]
 omega living-agents record --agent <id> --tenant <t> --input <text> --outcome success|failure|unknown [--score <0..1>]
 omega living-agents history --agent <id> --tenant <t> [--json]
+omega living-agents improve --agent <id> --tenant <t> [--apply] [--json]
 omega living-agents rollback --agent <id> --tenant <t> [--to <version>] [--applied <file.json>] [--out <file.json>] [--json]
 ```
 

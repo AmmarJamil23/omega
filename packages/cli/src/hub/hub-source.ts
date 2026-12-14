@@ -145,8 +145,11 @@ export function parseGithubFrom(value: string): { owner: string; repo: string; r
 }
 
 /** The source `--from` names (or the checkout when it is absent). */
-export async function resolveSource(from: string | undefined, checkout: HubCheckout, fetchImpl: typeof fetch = fetch): Promise<HubSource> {
+export async function resolveSource(from: string | undefined, checkout: HubCheckout | undefined, fetchImpl: typeof fetch = fetch): Promise<HubSource> {
   if (from === undefined || from === "checkout") {
+    if (checkout === undefined) {
+      throw new Error("this form requires an Omega checkout, or pass --from github:future-agi/omega@main");
+    }
     return { root: checkout.repoRoot, hubDir: path.relative(checkout.repoRoot, checkout.hubDir) || "hub", label: "checkout", commit: checkoutCommit(checkout.repoRoot) };
   }
   const github = parseGithubFrom(from);
@@ -154,7 +157,7 @@ export async function resolveSource(from: string | undefined, checkout: HubCheck
   const url = `https://codeload.github.com/${github.owner}/${github.repo}/tar.gz/${github.ref}`;
   const response = await fetchImpl(url);
   if (response.status === 404 || response.status === 401 || response.status === 403) {
-    throw new Error(`${github.owner}/${github.repo}@${github.ref} could not be downloaded (HTTP ${response.status}). ${github.owner}/${github.repo === "omega" ? "omega is not public yet; use a checkout" : `${github.repo} is not public, or the ref does not exist`}.`);
+    throw new Error(`${github.owner}/${github.repo}@${github.ref} could not be downloaded (HTTP ${response.status}). ${github.owner}/${github.repo} is not public, or the ref does not exist.`);
   }
   if (!response.ok) throw new Error(`downloading ${url} failed: HTTP ${response.status}`);
   const into = mkdtempSync(path.join(os.tmpdir(), "omega-hub-source-"));

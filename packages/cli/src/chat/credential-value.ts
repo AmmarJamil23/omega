@@ -71,6 +71,16 @@ const REDACTION_MARKER_RE = /^\[redacted[\w-]*\]$/iu;
 /** What is left of a value when a regex sweep stops at JSON punctuation (`"credentials":[`). */
 const STRUCTURAL_RE = /^[[\]{}(),;:]+$/u;
 
+/** Captured RegExp.prototype.test binding so redaction checks are immune to prototype pollution. */
+const regexpTest = Function.prototype.call.bind(RegExp.prototype.test) as (re: RegExp, input: string) => boolean;
+
+/** An ALL-CAPS environment variable name (e.g. `OPENROUTER_API_KEY`, `OPENAI_API_KEY`). */
+const ENV_VAR_NAME_RE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/u;
+
+/** A code expression rather than a literal secret: function call / indexing (`len(os.environ[...`, `os.getenv(...)`) or dotted property path (`process.env.OPENAI_API_KEY`, `self.api_key`). */
+const CODE_CALL_OR_INDEX_RE = /^[A-Za-z_$][A-Za-z0-9_$.]*[([].*$/u;
+const CODE_DOTTED_REF_RE = /^(?!eyJ)(?:[a-z_$][a-zA-Z0-9_$]{0,20})(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,28})+$/u;
+
 /** Strip the quoting a scrubber's capture may have carried along with the value. */
 function bareValue(value: string): string {
   return value.trim().replace(/^\\?["']|\\?["']$/gu, "").trim();
@@ -118,6 +128,10 @@ export function isNotSecretValue(value: string): boolean {
   if (PROTOCOL_ID_RE.test(v)) return true;
   if (OCI_IMAGE_TAG_RE.test(v)) return true;
   if (TIMESTAMP_RE.test(v)) return true;
+  if (looksLikeSecretValue(v)) return false;                 // positive secret shapes (JWT, vendor key, long opaque token) never qualify
+  if (regexpTest(ENV_VAR_NAME_RE, v)) return true;           // OPENROUTER_API_KEY, OPENAI_API_KEY
+  if (regexpTest(CODE_CALL_OR_INDEX_RE, v)) return true;     // len(os.environ[..., os.getenv(..., Boolean(...
+  if (regexpTest(CODE_DOTTED_REF_RE, v)) return true;        // process.env.OPENAI_API_KEY, self.api_key
   // An argument-free Omega CLI TEMPLATE is harmless: <=120 characters, exactly `omega`, one or
   // more lowercase ASCII subcommand words, then one or more long flags (letters/hyphens only).
   // Split on single ASCII spaces; no other whitespace, digits, quotes, `=`, placeholders or values.

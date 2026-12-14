@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { parseEnvExample, isConsumed, aliasesFor, findUnwired } from "./check-env-contract.mjs";
+import { parseEnvExample, parseComposeForwardedEnv, isConsumed, aliasesFor, findUnwired } from "./check-env-contract.mjs";
 
 test("parses names, skipping comments and blanks", () => {
   assert.deepEqual(
@@ -47,4 +47,9 @@ test("a name mentioned only in prose is still unwired", () => {
     findUnwired(["ORPHAN"], ["README.md"], () => "Set ORPHAN to configure the sandbox."),
     ["ORPHAN"]
   );
+});
+
+test("parses forwarded env names from docker-compose x-omega-env block", () => {
+  const sample = "x-omega-env: &omega-env\n  OPENAI_API_KEY: ${OPENAI_API_KEY:-}\n  OMEGA_MODEL: ${OMEGA_MODEL:-}\n\nservices:\n  app:\n";
+  assert.deepEqual(parseComposeForwardedEnv(sample), ["OPENAI_API_KEY", "OMEGA_MODEL"]);
 });

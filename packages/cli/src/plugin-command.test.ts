@@ -122,7 +122,8 @@ describe("omega plugins add", () => {
     const root = writePlugin();
     const h = harness();
     await pluginCommand(["add", root, "--yes"], h.io);
-    expect(h.out()).toContain("needs-config (set ACME_TOKEN)");
+    expect(h.out()).toContain("needs-config (set env ACME_TOKEN)");
+    expect(h.out()).toContain("export ACME_TOKEN=<value>");
     expect(h.out()).not.toContain("bridge into the next");
   });
 

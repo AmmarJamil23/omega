@@ -69,7 +69,7 @@ ran docs-helper (agent.json, model echo) · to run it in Studio and see each ste
 
 <details><summary>Source</summary>
 
-A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:1676-1691`); the contract check's message is `packages/core/src/agent-contract.ts:1027-1029`.
+A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:1655-1670`); the contract check's message is `packages/core/src/agent-contract.ts:1027-1029`.
 
 </details>
 
@@ -85,7 +85,7 @@ A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1435-1454`, `packages/core/src/models.ts:611-619`.
+`packages/cli/src/cli-main.ts:1414-1433`, `packages/core/src/models.ts:611-619`.
 
 </details>
 
@@ -343,7 +343,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5800-5802`, `packages/cli/src/cli-main.ts:9879-9880`, `packages/cli/src/worker-exit-code.ts:63-72`.
+`packages/cli/src/cli-main.ts:5779-5781`, `packages/cli/src/cli-main.ts:9878-9879`, `packages/cli/src/worker-exit-code.ts:63-72`.
 
 </details>
 
@@ -359,7 +359,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5829`, `packages/cli/src/cli-main.ts:8546` and `packages/cli/src/cli-main.ts:8563`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
+`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5808`, `packages/cli/src/cli-main.ts:8531` and `packages/cli/src/cli-main.ts:8548`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
 
 </details>
 
@@ -375,7 +375,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-The daily interval: `packages/cli/src/update/start-notice.ts:25`. The opt-outs: `packages/cli/src/update/update-command.ts:674-676`, `packages/cli/src/connect/models-dev.ts:177`.
+The daily interval: `packages/cli/src/update/start-notice.ts:25`. The opt-outs: `packages/cli/src/update/update-command.ts:674-676`, `packages/cli/src/connect/models-dev.ts:176`.
 
 </details>
 

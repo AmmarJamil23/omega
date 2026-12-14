@@ -13,9 +13,13 @@ what you verified, and what you did not.
 List the commands you actually ran and their outcome. Say plainly which checks
 you did NOT run and why — an honest gap is fine; an unstated one is not.
 
+  pnpm build                      ->
   pnpm --filter <pkg> test        ->
   pnpm typecheck                  ->
+  pnpm lint                       ->
   pnpm check:product-boundary     ->
+  pnpm check:api-reports          ->
+  pnpm verify                     ->
 -->
 
 - [ ] Tests cover the new behaviour, including its failure path

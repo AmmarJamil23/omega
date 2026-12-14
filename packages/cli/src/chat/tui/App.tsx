@@ -419,6 +419,32 @@ function launchTrustAnswerSignal(): { readonly answered: Promise<void>; readonly
   return { answered, answer };
 }
 
+const INTERNAL_WORKFLOW_DIAGNOSTIC_LINE_RE = /^\s*(?:prior\s+)?workflow\s*:?\s+.*\|\s*inspect=\/route last --json\b.*$/i;
+const WORKFLOW_CLEARED_LINE_RE = /^\s*Workflow receipt cleared for (?:new|reset) chat context\.\s*$/;
+
+function stripNonVerboseWorkflowDiagnostics(message: TuiMessage): TuiMessage | undefined {
+  const raw = message.text;
+  if (!raw || raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[")) return message;
+  if (!raw.includes("inspect=/route last --json")) return message;
+  // Keep explicit /route or /workflow inspection replies intact.
+  if (/^\s*(?:route|workflow route|override)\s*:/im.test(raw)) return message;
+  let strippedAny = false;
+  const kept = raw.split("\n").filter((line) => {
+    if (INTERNAL_WORKFLOW_DIAGNOSTIC_LINE_RE.test(line)) {
+      strippedAny = true;
+      return false;
+    }
+    if (strippedAny && WORKFLOW_CLEARED_LINE_RE.test(line)) {
+      return false;
+    }
+    return true;
+  });
+  if (!strippedAny) return message;
+  const nextText = kept.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
+  if (nextText.trim().length === 0) return undefined;
+  return { ...message, text: nextText };
+}
+
 export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
@@ -1385,8 +1411,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Model-steering machinery (gates, guards, audit receipts) is /verbose-only: the compact
         // transcript is the conversation, not the controller's notes to the model.
         if (message.verboseOnly === true && !verboseRef.current) return;
+        const normalized = !verboseRef.current && message.role === "system"
+          ? stripNonVerboseWorkflowDiagnostics(message)
+          : message;
+        if (normalized === undefined) return;
         flushStream();
-        dispatch({ type: "message", message: reserveMessageId(message) });
+        dispatch({ type: "message", message: reserveMessageId(normalized) });
       },
       onStreamDelta: (text) => streamBatcher.delta(text),
       onStreamEnd: () => { flushStream(); dispatch({ type: "streamEnd" }); },

@@ -11427,7 +11427,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               h.onMessage({
                 id: `verify-tree-${turn}-${createIdentifierSuffix()}`,
                 role: "system",
-                text: verifyReceipt.summaryLine
+                text: verifyReceipt.summaryLine,
+                verboseOnly: true
               });
             }
             // M10K-009 — record the actual active model (never the generic provider id "gateway") and

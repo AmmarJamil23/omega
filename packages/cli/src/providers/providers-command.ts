@@ -27,6 +27,7 @@ import { boundApiKeyForLiveCheck, resolveModelSelection } from "./resolve-select
 import { isLiveCheckRoute, liveCheckCustomModelsUrl, liveCheckHostMismatch, liveKeyCheck, type LiveCheckVendor } from "./live-key-check.js";
 import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog.js";
 import { catalogBackedRegistry } from "./catalog-registry.js";
+import { VENDOR_PROFILES } from "../connect/vendor-metadata.js";
 
 export interface ProvidersCommandIo {
   readonly stdout: { write(chunk: string): unknown };
@@ -94,7 +95,7 @@ export async function providersCommand(
 
   switch (sub) {
     case "list":
-      return await listAccounts({ args, store, write, json: args.includes("--json") });
+      return await listAccounts({ args, store, env, write, json: args.includes("--json") });
     case "catalog":
       return catalog({ args, registry, write, json: args.includes("--json") });
     case "add":
@@ -115,26 +116,61 @@ export async function providersCommand(
   }
 }
 
+function detectEnvProviderCredentials(env: NodeJS.ProcessEnv): Array<{ readonly providerId: string; readonly envVar: string }> {
+  const found: Array<{ readonly providerId: string; readonly envVar: string }> = [];
+  for (const [providerId, profile] of Object.entries(VENDOR_PROFILES)) {
+    const candidates = [profile.apiKeyEnv, ...(profile.apiKeyEnvAliases ?? [])];
+    for (const envVar of candidates) {
+      if (Object.hasOwn(env, envVar)) {
+        const value = env[envVar];
+        if (typeof value === "string" && value.trim().length > 0) {
+          found.push({ providerId, envVar });
+          break;
+        }
+      }
+    }
+  }
+  return found;
+}
+
 async function listAccounts(input: {
   readonly args: readonly string[];
   readonly store: OmegaProviderStore;
+  readonly env: NodeJS.ProcessEnv;
   readonly write: (line: string) => void;
   readonly json: boolean;
 }): Promise<number> {
   const view = await input.store.list();
+  const envCreds = detectEnvProviderCredentials(input.env);
   if (input.json) {
-    // The view is `ProviderAccount[]` + defaults. There is no secret field to redact, by design.
-    input.write(JSON.stringify(view, null, 2));
+    // The view is `ProviderAccount[]` + defaults + env variable names (never secret values).
+    input.write(JSON.stringify({ ...view, ...(envCreds.length > 0 ? { envCredentials: envCreds } : {}) }, null, 2));
     return 0;
   }
   if (view.accounts.length === 0) {
-    input.write("No provider accounts configured. Add one: omega providers add <provider> --key-stdin");
+    if (envCreds.length > 0) {
+      input.write(`Environment credentials detected (${envCreds.length}, available to \`omega chat\` and \`omega run\`):`);
+      for (const item of envCreds) {
+        input.write(`  env  ${item.providerId} (${item.envVar}, not stored)`);
+      }
+      input.write("");
+      input.write("No saved provider accounts in providers.json. Save one with: omega provider add <provider> --key-stdin (or omega login <vendor> --api-key).");
+      return 0;
+    }
+    input.write("No provider accounts configured. Add one: omega provider add <provider> --key-stdin (or omega login <vendor> --api-key).");
     return 0;
   }
   input.write(`${view.accounts.length} account(s):`);
   for (const account of view.accounts) {
     const isDefault = view.defaults[account.providerId] === account.id;
     input.write(`  ${isDefault ? "*" : " "} ${describeAccount(account)}`);
+  }
+  if (envCreds.length > 0) {
+    input.write("");
+    input.write("Environment credentials also detected (keys are never printed):");
+    for (const item of envCreds) {
+      input.write(`  env  ${item.providerId} (${item.envVar})`);
+    }
   }
   input.write("");
   input.write("* = this provider's default. Keys are never printed.");

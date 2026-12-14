@@ -120,7 +120,7 @@ disable: exit 0; remove: exit 0
 
 <details><summary>Source</summary>
 
-`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:119-564`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:302-318`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:454-475`, `packages/cli/src/plugin-store.ts:112-353`).
+`add`, `list`, `inspect`, `verify`, `enable`, `disable` and `remove` (`packages/cli/src/plugin-command.ts:119-588`); the confirmation off a terminal (`packages/cli/src/plugin-command.ts:309-325`); availability, in order: disabled, drifted or unreadable, engine mismatch, missing configuration (`packages/core/src/plugin-registry.ts:97-119`); the fingerprint (`packages/core/src/plugin-manifest.ts:454-475`, `packages/cli/src/plugin-store.ts:112-353`).
 
 </details>
 
@@ -185,7 +185,7 @@ export async function main(omegaHome: string, env: Record<string, string | undef
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/integrations/ix2/plugins/use-from-code-output.ts -->
 ```text
-not started: acme.notes: needs-config (set NOTES_FILE)
+not started: acme.notes: needs-config (set env NOTES_FILE)
 acme.notes.notes: acme.notes.notes_add_note, acme.notes.notes_list_notes
 list_notes: {"notes":["Plugins run out of process."]}
 ```
@@ -527,7 +527,7 @@ The plugin commands and their flags (`packages/cli/src/plugin-command.ts:59-139`
 
 <details><summary>Source</summary>
 
-Plugin failures (`packages/cli/src/plugin-command.ts:186-263`, `packages/core/src/plugin-registry.ts:201-226`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
+Plugin failures (`packages/cli/src/plugin-command.ts:190-267`, `packages/core/src/plugin-registry.ts:201-226`); pack failures (`packages/cli/src/capability-packs-command.ts:349-367`, `packages/cli/src/capability-packs-command.ts:628-633`, `packages/cli/src/capability-packs-command.ts:757-766`, `packages/core/src/capability-packs.ts:863-886`).
 
 </details>
 

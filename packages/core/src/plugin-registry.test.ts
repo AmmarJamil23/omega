@@ -73,7 +73,7 @@ describe("resolveOmegaPluginAvailability", () => {
   it("reports needs-config with the missing NAMES when a required var is unset", () => {
     const availability = resolveOmegaPluginAvailability(installed(), { ...resolveOptions, env: {} });
     expect(availability).toEqual({ status: "needs-config", missing: ["ACME_TOKEN"] });
-    expect(describeOmegaPluginAvailability(availability)).toBe("needs-config (set ACME_TOKEN)");
+    expect(describeOmegaPluginAvailability(availability)).toBe("needs-config (set env ACME_TOKEN)");
   });
 
   it("treats a whitespace-only value as unset", () => {

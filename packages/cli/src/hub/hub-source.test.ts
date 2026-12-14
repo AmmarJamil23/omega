@@ -50,7 +50,7 @@ describe("hub sources", () => {
     expect(parseGithubFrom("github:future-agi/omega@v1.0.0")).toEqual({ owner: "future-agi", repo: "omega", ref: "v1.0.0" });
     expect(parseGithubFrom("https://github.com/future-agi/omega")).toBeNull();
     const notFound = (async () => new Response("", { status: 404 })) as typeof fetch;
-    await expect(resolveSource("github:future-agi/omega@main", checkout, notFound)).rejects.toThrow(/omega is not public yet; use a checkout/);
+    await expect(resolveSource("github:future-agi/omega@main", checkout, notFound)).rejects.toThrow(/future-agi\/omega@main could not be downloaded \(HTTP 404\)/);
   });
 
   it("resolves the checkout by default", async () => {

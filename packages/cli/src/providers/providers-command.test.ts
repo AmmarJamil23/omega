@@ -230,3 +230,26 @@ describe("omega providers remove / default", () => {
     expect(err.join("")).toContain("is not an account for provider");
   });
 });
+
+describe("omega provider list environment credential visibility", () => {
+  it("shows active env credentials and singular command hint when no saved accounts exist", async () => {
+    const prev = process.env.OPENROUTER_API_KEY;
+    const outLines: string[] = [];
+    const tmpDir = await mkdtemp(path.join(tmpdir(), "omega-prov-env-"));
+    try {
+      const code = await providersCommand(["list"], {
+        stdout: { write: (s: string) => void outLines.push(s) },
+        stderr: { write: (s: string) => void outLines.push(s) },
+        env: { OMEGA_HOME: tmpDir, OPENROUTER_API_KEY: "test-env-key-placeholder" }
+      });
+      expect(code).toBe(0);
+      const joined = outLines.join("");
+      expect(joined).toContain("openrouter (OPENROUTER_API_KEY, not stored)");
+      expect(joined).toContain("omega provider add <provider> --key-stdin");
+      expect(joined).not.toContain("test-env-key-placeholder");
+    } finally {
+      if (prev === undefined) delete process.env.OPENROUTER_API_KEY; else process.env.OPENROUTER_API_KEY = prev;
+      await rm(tmpDir, { recursive: true, force: true });
+    }
+  });
+});

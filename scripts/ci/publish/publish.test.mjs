@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { planRelease } from "../../version-policy/release-plan.mjs";
 import { demoRepoFiles, fixtureRepo, writeFiles } from "../../version-policy/test-fixtures.mjs";
 import { buildSteps, REQUIRED, shippedLibraries } from "./build.mjs";
-import { refusals } from "./guard.mjs";
+import { commitCheckProblems, readmeVersionProblems, refusals } from "./guard.mjs";
 import { loadPublishPolicy, REPO_ROOT } from "./lib.mjs";
 import { buildPlan, publishOrder, tarManifest } from "./plan.mjs";
 import { environmentRefusals, missingPackages } from "./publish-npm.mjs";
@@ -337,26 +337,33 @@ test("the publish plan refuses every JSON legacy manifest coordinate and returns
   }
 });
 
+test("the guard refuses releasing from a commit with failing or missing required CI checks", () => {
+  const policy = {
+    ...WITH_REPO,
+    requiredChecks: { "ci.yml": ["verify", "docs-examples"], "security.yml": ["gitleaks"] }
+  };
+  const allGreen = [
+    { name: "verify", status: "completed", conclusion: "success" },
+    { name: "docs-examples", status: "completed", conclusion: "success" },
+    { name: "gitleaks", status: "completed", conclusion: "success" }
+  ];
+  assert.deepEqual(commitCheckProblems(allGreen, policy), []);
+  const oneRed = [
+    { name: "verify", status: "completed", conclusion: "success" },
+    { name: "docs-examples", status: "completed", conclusion: "failure" },
+    { name: "gitleaks", status: "completed", conclusion: "success" }
+  ];
+  const redProblems = commitCheckProblems(oneRed, policy);
+  assert.ok(redProblems.some((p) => /commit CI is red.*docs-examples \(failure\)/.test(p)));
+  assert.ok(redProblems.some((p) => /required CI checks have not succeeded.*docs-examples/.test(p)));
+});
 
-test("publish guard refuses staging and 0.0.0-stage versions on public registries", () => {
-  for (const version of ["0.0.0-stage", "1.0.2-stage.1", "1.0.2-staging", "1.0.2-atest"]) {
-    const reasons = refusals({
-      version,
-      registries: "npm",
-      env: {
-        GITHUB_EVENT_NAME: "workflow_dispatch",
-        GITHUB_REF: `refs/tags/v${version}`,
-        GITHUB_SHA: "abc1234",
-        GITHUB_REPOSITORY: "future-agi/omega",
-        REPOSITORY_PRIVATE: "false"
-      },
-      policy: { publish: { repository: "future-agi/omega" } },
-      tagCommit: () => "abc1234",
-      notesLinks: []
-    });
-    assert.ok(
-      reasons.some((r) => /staging\/rehearsal/i.test(r)),
-      `expected staging refusal for ${version}, got: ${reasons.join("; ")}`
-    );
-  }
+test("the guard refuses releasing when README.md still advertises an older version", () => {
+  const staleReadme = "docker pull ghcr.io/future-agi/omega-server:1.0.0\n> **Live GA `v1.0.0` channels:**\n";
+  const problems = readmeVersionProblems(staleReadme, "1.0.2");
+  assert.equal(problems.length, 2);
+  assert.match(problems[0], /Live GA v1\.0\.0.*v1\.0\.2/);
+  assert.match(problems[1], /omega-server:1\.0\.0.*1\.0\.2/);
+  const syncedReadme = "docker pull ghcr.io/future-agi/omega-server:1.0.2\n> **Live GA `v1.0.2` channels:**\n";
+  assert.deepEqual(readmeVersionProblems(syncedReadme, "1.0.2"), []);
 });

@@ -124,7 +124,24 @@ export class RegistryClient {
     try {
       return await this.fetchImpl(url, init);
     } catch (error) {
-      throw new RegistryError(0, "OMEGA_HUB_UNREACHABLE", `the registry at ${this.registry} did not answer (${error instanceof Error ? error.message : String(error)})`);
+      const base = error instanceof Error ? error.message : String(error);
+      const causeObj = error instanceof Error && Object.hasOwn(error, "cause") ? (error as { cause?: unknown }).cause : undefined;
+      const causeCode = causeObj !== null && typeof causeObj === "object" && Object.hasOwn(causeObj, "code") && typeof (causeObj as { code?: unknown }).code === "string"
+        ? (causeObj as { code: string }).code
+        : undefined;
+      const causeMsg = causeObj instanceof Error ? causeObj.message : (typeof causeObj === "string" ? causeObj : undefined);
+      const detail = causeCode && causeMsg && !causeMsg.includes(causeCode)
+        ? `${base}: ${causeCode} (${causeMsg})`
+        : causeMsg && causeMsg !== base
+          ? `${base}: ${causeMsg}`
+          : causeCode
+            ? `${base}: ${causeCode}`
+            : base;
+      throw new RegistryError(
+        0,
+        "OMEGA_HUB_UNREACHABLE",
+        `the registry at ${this.registry} did not answer (${detail}). To browse entries directly from GitHub without a checkout, run: omega hub list --from github:future-agi/omega@main`
+      );
     }
   }
 

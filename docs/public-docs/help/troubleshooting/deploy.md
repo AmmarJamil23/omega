@@ -51,7 +51,7 @@ Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7567-7576`.
+`packages/cli/src/cli-main.ts:7552-7561`.
 
 </details>
 
@@ -71,6 +71,7 @@ Trace events: 5
 
 - durable_run_<id>: failed (Agent contract blocked:
 $.model: No provider is registered for model 'local-model'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.)
+Hint: pass --provider-id local-model to omega worker so this worker serves runs whose agent spec uses model 'local-model'.
 
 Exit 2: 1 drained run failed: durable_run_<id>
 (exit status 2)
@@ -106,7 +107,7 @@ Exit 0: Drained 1 run; none failed.
 
 <details><summary>Source</summary>
 
-The provider id (`packages/cli/src/cli-main.ts:7567-7568`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:50-62`).
+The provider id (`packages/cli/src/cli-main.ts:7552-7553`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:50-62`).
 
 </details>
 

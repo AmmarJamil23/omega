@@ -80,13 +80,27 @@ Grader class is part of the protocol: `OFFICIAL` identifies an upstream scorer, 
 
 ## Build a corpus using existing code
 
-The existing harness is `bench/harnesses/tui-real-simulation/pty-harness/`. Its per-family modules and `INTEGRATION-*.md` documents own staging and scoring rules. An already staged coding suite can be normalized with:
+The existing harness is `bench/harnesses/tui-real-simulation/pty-harness/`. Its per-family modules and `INTEGRATION-*.md` documents own staging and scoring rules.
+
+`pnpm bench fetch <suite>` downloads and verifies raw source artifacts under `bench/data/<suite>/`. The coding corpus normalizer uses its own staged cache under `TUI_SIM_CORPUS_CACHE` (`bench/data/staged`). On a fresh checkout, populate that staged cache once **without** `--offline`, and pass `--offline` on subsequent offline builds:
 
 ```sh
+# First time (populates bench/data/staged and writes bench/data/corpus.json):
+TUI_SIM_CORPUS_CACHE="$PWD/bench/data/staged" node bench/harnesses/tui-real-simulation/pty-harness/coding-bench-corpus.mjs --only=evalplus-humanevalplus --out bench/data/corpus.json
+
+# Subsequent offline rebuilds (reuses bench/data/staged):
 TUI_SIM_CORPUS_CACHE="$PWD/bench/data/staged" node bench/harnesses/tui-real-simulation/pty-harness/coding-bench-corpus.mjs --only=evalplus-humanevalplus --offline --out bench/data/corpus.json
 ```
 
-This requires the builder's staged cache layout, which differs from raw acquisition paths. For a prepared full local environment, `build-corpus-10k.mjs --offline --out-dir bench/data/corpus` reuses canonical source locks. That aggregate builder has a family cap, blocked exclusions and source prerequisites outside this catalog; its historic name is not a promise of full-suite coverage. Missing-material `blocks` and empty output from a builder are not passes. Preserve source integrity; do not auto-quarantine mismatches or lower limits to make a build pass.
+### Readiness preflight before live runs
+
+Use `--dry-run` first to verify suite selection and corpus hashes without invoking a model:
+
+```sh
+pnpm bench run evalplus-humanevalplus --corpus bench/data/corpus.json --count 5 --dry-run
+```
+
+A live `pnpm bench run ... --backend <vendor> --model <id>` checks for a fresh backend readiness preflight receipt before launching tasks; if none is present (or the backend credential/check is missing), execution stops fail-closed with `aborted-readiness` and writes the exact readiness details to `bench/runs/<run-id>/<suite>/execution.json`. Run the harness preflight check first (`node bench/harnesses/tui-real-simulation/pty-harness/preflight-backend.mjs --backend <vendor>`) or inspect `bench/runs/<run-id>/receipt.json` and `execution.json` for missing prerequisites. For a prepared full local environment, `build-corpus-10k.mjs --offline --out-dir bench/data/corpus` reuses canonical source locks. That aggregate builder has a family cap, blocked exclusions and source prerequisites outside this catalog; its historic name is not a promise of full-suite coverage. Missing-material `blocks` and empty output from a builder are not passes. Preserve source integrity; do not auto-quarantine mismatches or lower limits to make a build pass.
 
 Terminal-Bench acquisition currently uses a newer upstream pin than some historical harness task hashes. Its existing `terminal-bench-source-integrity.mjs` must accept the selected material. Ordinary wrapper runs are non-promotional. Terminal-Bench release/promotion campaigns must invoke `terminal-bench-release-clean-env.sh` directly; `omega bench official-run` is a separate Terminal-Bench/Harbor-specific entry point, not a universal runner.
 

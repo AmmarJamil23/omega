@@ -165,12 +165,17 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
     out(`omega hub ${maskEchoedSpan(sub)} ${maskEchoedSpan(bare)}: a Hub registry entry is written with hub: in front. Run omega hub ${maskEchoedSpan(sub)} hub:${maskEchoedSpan(bare)}.\n`);
     return 2;
   }
+  const preParsed = ["list", "search", "show", "add"].includes(sub)
+    ? parseHubArgs(rest, [...VALUE_FLAGS, ...BOOLEAN_FLAGS])
+    : undefined;
+  const fromValue = preParsed?.values.get("--from");
+  const remoteGithubSource = typeof fromValue === "string" && fromValue.startsWith("github:");
   const found = findCheckout(env, io.repoRoot);
-  if ("error" in found) {
+  if ("error" in found && !remoteGithubSource) {
     out(checkoutRequired(sub, found.error));
     return 2;
   }
-  const checkout: HubCheckout = found;
+  const checkout: HubCheckout | undefined = "error" in found ? undefined : found;
   const parse = (allowed: string[]) => {
     const parsed = parseHubArgs(rest, allowed);
     if (parsed.error) out(`omega hub ${sub}: ${parsed.error}\n`);
@@ -231,7 +236,11 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
         mcp: io.delegates?.mcp ?? ((mcpArgs) => mcpCommand(mcpArgs, { cwd, env }))
       };
       const dir = parsed.values.get("--dir");
-      return await addCommand(entry, from, checkout, { ...(dir !== undefined ? { dir } : {}), install: parsed.flags.has("--install"), yes: parsed.flags.has("--yes"), force: parsed.flags.has("--force") }, { cwd, out, now: io.now ?? (() => new Date().toISOString()), delegates });
+      return await addCommand(entry, from, checkout ?? null, { ...(dir !== undefined ? { dir } : {}), install: parsed.flags.has("--install"), yes: parsed.flags.has("--yes"), force: parsed.flags.has("--force") }, { cwd, out, now: io.now ?? (() => new Date().toISOString()), delegates });
+    }
+    if (checkout === undefined) {
+      out(checkoutRequired(sub, "error" in found ? found.error : "An Omega checkout is required for this command."));
+      return 2;
     }
     if (sub === "run") {
       const parsed = parse(["--live", "--any-model", "--env-file", "--yes", "--local", "--allow-removed"]);

@@ -33,8 +33,8 @@ The header of `packages/core/src/mcp-registry-catalog.generated.ts` lists every 
 
 ## Add a connector
 
-- **In the full-screen terminal:** the first-run wizard (`/getstarted`) has a connectors step. Space adds the highlighted connector (`packages/cli/src/chat/tui/components/OnboardingWizard.tsx:251-263`, `packages/cli/src/chat/tui/App.tsx:3950-3953`).
-- **From a shell:** `omega mcp add` with the connector's id and its command writes the same entry to the same user-scope config file. Both end in the same writer (`addConnector`, `packages/cli/src/chat/connectors.ts:189-200`, calls `addMcpServer`, `packages/cli/src/mcp-command.ts:605-607`; `omega mcp add`, `packages/cli/src/mcp-command.ts:140-209`). For Web Fetch:
+- **In the full-screen terminal:** the first-run wizard (`/getstarted`) has a connectors step. Space adds the highlighted connector (`packages/cli/src/chat/tui/components/OnboardingWizard.tsx:251-263`, `packages/cli/src/chat/tui/App.tsx:3954-3957`).
+- **From a shell:** `omega mcp add` with the connector's id and its command writes the same entry to the same user-scope config file. Both end in the same writer (`addConnector`, `packages/cli/src/chat/connectors.ts:189-200`, calls `addMcpServer`, `packages/cli/src/mcp-command.ts:573-575`; `omega mcp add`, `packages/cli/src/mcp-command.ts:137-206`). For Web Fetch:
 
 <!-- verified-by: packages/cli/src/chat/connectors.test.ts -->
 ```bash
@@ -226,29 +226,3 @@ The bridge modes and the queued-run note: `packages/cli/src/run-mcp.ts:16-40`. T
 - [Build an inbox assistant that asks before it sends](../tutorials/inbox-assistant.md): a Gmail server you add as your own entry, and an assistant that waits for your approval before it sends.
 - [MCP servers, plugins and skills](../chat/mcp-plugins-and-skills.md): how `omega chat` loads and gates MCP tools.
 - [MCP](../integrations/tools/mcp.md): the MCP client in your own agents.
-
-
-## OSS Connector Catalog and Virtual MCP Tool Router
-
-In addition to the interactive `omega chat` MCP server recipes listed above (`CONNECTOR_CATALOG`, curated for CLI sign-in), `@future-agi/omega-core/connector-catalog` ships the full open-source **Enterprise Connector Catalog** (`400` unique connectors and `2,235` typed tools) together with the local **Dynamic BM25-IDF Tool Router** (`DynamicToolRouter`) and **Virtual MCP Server** (`VirtualMcpSession`), with zero cloud dependency.
-
-### Catalog breakdown and live count check
-
-| Surface | Count | Composition |
-| --- | --- | --- |
-| OSS Connector Catalog (`@future-agi/omega-core/connector-catalog`) | `400` connectors / `2,235` typed tools | `171` verified native REST/GraphQL connectors (`2,235` typed tools) + `227` official remote MCP servers + `2` local/curated MCP servers (`229` MCP servers total) |
-| Interactive CLI recipes (`CONNECTOR_CATALOG`, tables above) | Curated subset | Third-party MCP servers the CLI can sign in to directly with OAuth or a single bearer token |
-| Future AGI Cloud/EE catalog (separate platform offering) | `2,405` connectors | Managed Cloud/EE connector catalog (`1,533` REST + `872` MCP; not bundled in the OSS package) |
-
-Verify the exact OSS counts from any installed `@future-agi/omega-core` package (or inside a built checkout via `./examples/docs/_shared/resolve-workspace.ts`):
-
-<!-- verified-by: examples/docs/readme/connector-stats.test.ts -->
-```bash
-node -e 'import("@future-agi/omega-core/connector-catalog").then(m => console.log(new m.EnterpriseConnectorRegistry().stats()))'
-```
-
-### Virtual MCP router and `-82.04%` prompt-token reduction
-
-Loading hundreds of tool schemas into every model turn inflates prompt tokens and degrades tool selection. `DynamicToolRouter` indexes the OSS connector catalog locally using BM25-IDF scoring and exposes only the top-k relevant tool schemas for each turn through `VirtualMcpSession`, backed by `TenantAuthVault` (AES-256-GCM per-tenant credential isolation).
-
-- **Measurement basis (`-82.04%` prompt tokens):** internal evaluation (not independently verified) comparing full-catalog static tool schema injection against BM25-IDF dynamic top-k routing across multi-connector tool-selection tasks over the `400`-connector OSS catalog. Actual savings depend on active connector count, schema size, and configured `topK`.

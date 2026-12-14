@@ -1694,9 +1694,9 @@ omega living-agents history --agent support-bot --tenant acme
 <!-- output-of: node --import tsx examples/docs/production/self-improvement/living-agents.ts -->
 ```text
 deployed support-bot (tenant acme) at v0
-recorded success for support-bot@v0 (1 total)
-recorded success for support-bot@v0 (2 total)
-recorded failure for support-bot@v0 (3 total)
+recorded success (graded: passed, score=1) for support-bot@v0 (1 total)
+recorded success (graded: not passed, score=0.5 < 1 pass threshold) for support-bot@v0 (2 total)
+recorded failure (ungraded; pass --score <0..1> to grade in history) for support-bot@v0 (3 total)
 support-bot (tenant acme) — current v0
   v0  graded=2 passed=1 rate=0.500
 ```
@@ -1705,7 +1705,7 @@ support-bot (tenant acme) — current v0
 
 <details><summary>Source</summary>
 
-`packages/cli/src/living-agents-command.ts:19-29`, `packages/cli/src/living-agents-command.ts:108-113`, `packages/cli/src/living-agents-command.ts:151-187`.
+`packages/cli/src/living-agents-command.ts:19-29`, `packages/cli/src/living-agents-command.ts:109-114`, `packages/cli/src/living-agents-command.ts:152-193`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:6950-6987`, `packages/cli/src/cli-main.ts:6624-6659`, `packages/cli/src/cli-main.ts:9904-9909`, `packages/cli/src/cli-main.ts:10384-10386`.
+`packages/cli/src/cli-main.ts:6935-6972`, `packages/cli/src/cli-main.ts:6609-6644`, `packages/cli/src/cli-main.ts:9903-9908`, `packages/cli/src/cli-main.ts:10383-10385`.
 
 </details>
 
@@ -1805,7 +1805,7 @@ Pure JavaScript runs in-process unless given `sandbox` and `pureBodiesInSandbox:
 
 <details><summary>Source</summary>
 
-`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:57`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
+`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:56`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
 
 </details>
 
