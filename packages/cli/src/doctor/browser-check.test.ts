@@ -1,7 +1,20 @@
-import { readFileSync } from "node:fs";
-import { describe, expect, it } from "vitest";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import { describe, expect, it, vi } from "vitest";
 import { BROWSER_INSTALL_COMMAND, BROWSER_PLAYWRIGHT_VERSION, checkBrowser } from "./checks.js";
-import { probeBrowserTools } from "./doctor-command.js";
+import { collectDoctorChecks, doctorBrowserProbe, runDoctorCommand } from "./doctor-command.js";
+
+// The doctor asks the browser tools themselves (browserToolsReadiness); here they answer with a fixed machine.
+const READY = { playwrightVersion: "1.60.0", chromiumExecutable: "/cache/ms-playwright/chromium-1259/chrome" };
+const readiness = vi.hoisted(() => ({ calls: [] as unknown[] }));
+vi.mock("@omega/browser-tools-provider", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@omega/browser-tools-provider")>()),
+  browserToolsReadiness: (options: unknown) => {
+    readiness.calls.push(options);
+    return { playwrightVersion: "1.60.0", chromiumExecutable: "/cache/ms-playwright/chromium-1259/chrome" };
+  }
+}));
 
 const repoFile = (rel: string) => readFileSync(new URL(`../../../../${rel}`, import.meta.url), "utf8");
 
@@ -32,7 +45,7 @@ describe("browser tools readiness (OME-2602)", () => {
 
   it("says the package is missing when it is, with the command that installs it", () => {
     const row = checkBrowser({ systemBrowser: "/usr/bin/chromium" });
-    expect(row.measured).toContain("playwright package is not installed");
+    expect(row.measured).toContain("the browser tools cannot load the playwright package");
     expect(row.measured).toContain(`npm i -g playwright@${BROWSER_PLAYWRIGHT_VERSION}`);
   });
 
@@ -44,19 +57,29 @@ describe("browser tools readiness (OME-2602)", () => {
     for (const probe of [undefined, {}, { playwrightVersion: "1.60.0" }]) expect(checkBrowser(probe).status).toBe("ok");
   });
 
-  it("probes the package the CLI resolves and whether its Chromium exists", () => {
-    const fake = { chromium: { executablePath: () => "/cache/ms-playwright/chromium-1259/chrome" } };
-    const resolve = (id: string) => {
-      if (id === "playwright") return fake;
-      if (id === "playwright/package.json") return { version: "1.60.0" };
-      throw new Error(`unexpected ${id}`);
-    };
-    expect(probeBrowserTools(resolve, (f) => f.startsWith("/cache/"), "linux")).toEqual({
-      playwrightVersion: "1.60.0",
-      chromiumExecutable: "/cache/ms-playwright/chromium-1259/chrome"
-    });
-    expect(probeBrowserTools(resolve, () => false, "linux")).toEqual({ playwrightVersion: "1.60.0" });
-    const missing = () => { throw Object.assign(new Error("nope"), { code: "MODULE_NOT_FOUND" }); };
-    expect(probeBrowserTools(missing, (f) => f === "/usr/bin/chromium", "linux")).toEqual({ systemBrowser: "/usr/bin/chromium" });
+  it("asks the browser tools what they would use, unless OMEGA_DOCTOR_BROWSER_PROBE=off", async () => {
+    readiness.calls.length = 0;
+    const env = { PATH: "" } as NodeJS.ProcessEnv;
+    expect(await doctorBrowserProbe(env)).toEqual(READY);
+    expect(readiness.calls).toEqual([{ env }]);
+    expect(await doctorBrowserProbe({ OMEGA_DOCTOR_BROWSER_PROBE: "off" } as NodeJS.ProcessEnv)).toBeUndefined();
+    expect(readiness.calls).toHaveLength(1);
+  });
+
+  it("omega doctor --json carries the browser row the probe measured; collectDoctorChecks without a probe says not checked", async () => {
+    const home = mkdtempSync(path.join(tmpdir(), "omega-doctor-browser-"));
+    const workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-browser-ws-"));
+    try {
+      let out = "";
+      const code = await runDoctorCommand(["--json"], { env: { OMEGA_HOME: home, HOME: home, PATH: "" } as NodeJS.ProcessEnv, workspace, stdout: { write(value: string) { out += value; return true; } } });
+      expect(code).toBe(0);
+      const report = JSON.parse(out) as { checks: Array<{ id: string; status: string; measured: string }> };
+      expect(report.checks.find((check) => check.id === "browser")).toMatchObject({ status: "ok", measured: `ready: playwright 1.60.0 · ${READY.chromiumExecutable}` });
+      const bare = collectDoctorChecks({ OMEGA_HOME: home, HOME: home, PATH: "" } as NodeJS.ProcessEnv, workspace).results.find((r) => r.id === "browser");
+      expect(bare?.measured).toBe("not checked");
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+      rmSync(workspace, { recursive: true, force: true });
+    }
   });
 });

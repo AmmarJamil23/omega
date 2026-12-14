@@ -5,7 +5,6 @@
  * construction. `--json` emits an `omega-doctor-report/v1` document for support bundles.
  */
 import { existsSync, readFileSync } from "node:fs";
-import { createRequire } from "node:module";
 import path from "node:path";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/vendor-metadata.js";
 import { connectStorePath } from "../connect/store.js";
@@ -19,7 +18,6 @@ import {
   checkProjectMemoryStore,
   checkProjectSkillPacks,
   runDoctorChecks,
-  type DoctorBrowserProbe,
   type DoctorCheckResult,
   type DoctorChatConfig,
   type DoctorChatConfigSources,
@@ -66,45 +64,6 @@ function rawMcpServers(parsed: Record<string, unknown> | undefined): readonly Do
   return servers.map((entry) => (entry !== null && typeof entry === "object" ? (entry as DoctorMcpEntry) : {}));
 }
 
-const SYSTEM_BROWSERS: Readonly<Record<string, readonly string[]>> = {
-  linux: ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge", "/usr/bin/microsoft-edge-stable"],
-  darwin: [
-    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
-    "/Applications/Chromium.app/Contents/MacOS/Chromium",
-    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
-  ]
-};
-
-/** What the browser tools would find: the playwright package they import (resolved from the CLI, as they resolve it) and a Chromium. */
-export function probeBrowserTools(
-  resolve: (id: string) => unknown = createRequire(import.meta.url),
-  exists: (file: string) => boolean = existsSync,
-  platform: string = process.platform
-): DoctorBrowserProbe {
-  const systemBrowser = (SYSTEM_BROWSERS[platform] ?? []).find((file) => exists(file));
-  let playwright: { chromium?: { executablePath?: () => string } } | undefined;
-  let playwrightVersion: string | undefined;
-  try {
-    playwright = resolve("playwright") as typeof playwright;
-    const pkg = resolve("playwright/package.json") as { version?: unknown };
-    playwrightVersion = typeof pkg.version === "string" ? pkg.version : "unknown version";
-  } catch {
-    return systemBrowser !== undefined ? { systemBrowser } : {};
-  }
-  let chromiumExecutable: string | undefined;
-  try {
-    const file = playwright?.chromium?.executablePath?.();
-    if (typeof file === "string" && file.length > 0 && exists(file)) chromiumExecutable = file;
-  } catch {
-    chromiumExecutable = undefined;
-  }
-  return {
-    playwrightVersion,
-    ...(chromiumExecutable !== undefined ? { chromiumExecutable } : {}),
-    ...(systemBrowser !== undefined ? { systemBrowser } : {})
-  };
-}
-
 /** Is `command` resolvable — an existing path, or a bare name found on PATH? */
 function commandOnPath(command: string, env: NodeJS.ProcessEnv): boolean {
   const trimmed = command.trim();
@@ -128,7 +87,7 @@ export interface CollectedDoctorChecks {
  * Read the filesystem once and run the shared registry. This is THE builder both `omega doctor` and
  * the chat `/doctor` call, so the two surfaces measure the same files and emit the same check ids.
  */
-export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: string): CollectedDoctorChecks {
+export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: string, browser?: DoctorBrowserProbe): CollectedDoctorChecks {
   const chatConfigPath = projectChatConfigPath(workspaceRoot);
   const userConfigPath = userChatConfigPath(env);
   const chatConfigFile = readJsonFile(chatConfigPath);
@@ -172,9 +131,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       projectDeclared: rawMcpServers(chatConfigFile.parsed)?.length ?? 0
     },
     commandOnPath: (command) => commandOnPath(command, env),
-    now: Date.now(),
-    // OMEGA_DOCTOR_BROWSER_PROBE=off reports the row as not checked (deterministic doctor output in tests).
-    ...(env.OMEGA_DOCTOR_BROWSER_PROBE === "off" ? {} : { browser: probeBrowserTools() })
+    now: Date.now(), ...(browser !== undefined ? { browser } : {})
   }).map((result): DoctorCheckResult => {
     if (result.id !== "chat-backend" && result.id !== "backend-vendor") {
       return result;
@@ -254,7 +211,7 @@ export async function runDoctorCommand(
   const fix = hasFlag(args, "--fix");
   const json = hasFlag(args, "--json");
 
-  let { results, chatConfigPath } = collectMachineDoctorChecks(env, workspaceRoot, io);
+  let { results, chatConfigPath } = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env));
   const fixable = results.filter((r): r is DoctorCheckResult & { fix: NonNullable<DoctorCheckResult["fix"]> } => r.fix !== undefined);
 
   const fixLines: string[] = [];
@@ -268,7 +225,7 @@ export async function runDoctorCommand(
       }
     }
     // Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.
-    results = collectMachineDoctorChecks(env, workspaceRoot, io).results;
+    results = collectMachineDoctorChecks(env, workspaceRoot, io, await doctorBrowserProbe(env)).results;
   }
 
   if (json) {
@@ -440,9 +397,10 @@ export async function runDoctorCli(
 function collectMachineDoctorChecks(
   env: NodeJS.ProcessEnv,
   workspaceRoot: string,
-  io: Pick<ChatCommandIo, "sandboxNetworkHost" | "sandboxShellMountNamespace">
+  io: Pick<ChatCommandIo, "sandboxNetworkHost" | "sandboxShellMountNamespace">,
+  browser?: DoctorBrowserProbe
 ): CollectedDoctorChecks {
-  const collected = collectDoctorChecks(env, workspaceRoot);
+  const collected = collectDoctorChecks(env, workspaceRoot, browser);
   let row: DoctorCheckResult | undefined;
   try {
     row = checkHostSandbox(buildDoctorSandboxReport(workspaceRoot, { ...io, env }));
@@ -459,3 +417,21 @@ function collectMachineDoctorChecks(
   }
   return row === undefined ? collected : { ...collected, results: [...collected.results, row] };
 }
+
+/**
+ * The browser tools row's readiness (OME-2602), asked of the browser tools themselves (browserToolsReadiness), so the
+ * doctor finds playwright where they load it from. OMEGA_DOCTOR_BROWSER_PROBE=off skips the probe and the row reads
+ * "not checked" (deterministic output in tests). Never throws.
+ */
+export async function doctorBrowserProbe(env: NodeJS.ProcessEnv): Promise<DoctorBrowserProbe | undefined> {
+  if (env.OMEGA_DOCTOR_BROWSER_PROBE === "off") return undefined;
+  try {
+    const { browserToolsReadiness } = await import("@omega/browser-tools-provider");
+    return browserToolsReadiness({ env });
+  } catch {
+    return {};
+  }
+}
+
+// Imported last (imports are hoisted) so the line numbers the docs cite above are unchanged.
+import type { DoctorBrowserProbe } from "./checks.js";
