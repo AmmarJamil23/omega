@@ -102,6 +102,11 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
 
   loadSnapshot(societyId: string): SocietySchedulerSnapshot | undefined {
     const id = requireNonEmptyText(societyId, "societyId");
+    // A society read back may have been written by another handle since this one last saved it (a lease
+    // that moved to another node and back). Its parts rows then differ from what this handle committed,
+    // so a diff against that would skip changed rows and leave a stale tail: the next persist on this
+    // handle writes every parts row again, as a new handle does.
+    this.committedParts.delete(id);
     // ONE statement, ONE output line. A snapshot row written by this version holds the counts of its
     // members, assignments and commitments, whose entries are rows of the parts table, and only the last
     // ledger event, whose ledger is the events table up to the snapshot's last seq (see `persist`). A row
@@ -299,7 +304,14 @@ class SocietyPostgresStore implements SocietyPersistenceStore {
     `);
     params.push(id, snapshot.generatedAt, maxSeq, JSON.stringify(compactSnapshot));
     parts.push("COMMIT;");
-    this.client.query(parts.join("\n"), params);
+    try {
+      this.client.query(parts.join("\n"), params);
+    } catch (error) {
+      // A failed save may or may not have committed (a timeout can come after the commit), so what this
+      // handle committed before is no longer a safe base: the next persist writes every parts row again.
+      this.committedParts.delete(id);
+      throw error;
+    }
     this.ledgerComplete.add(id);
     this.committedParts.set(id, nextParts);
   }

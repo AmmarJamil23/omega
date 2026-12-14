@@ -32,7 +32,7 @@ import {
   type PromotionLedgerPostgresQueryClient
 } from "./promotion-ledger-postgres-store.js";
 import { createPromotionLedgerSqliteStore } from "./promotion-ledger-sqlite-store.js";
-import { createDurableSociety, type SocietyPersistenceStore } from "./society-persistence.js";
+import { createDurableSociety, loadDurableSociety, type SocietyPersistenceStore } from "./society-persistence.js";
 import {
   createSocietyPostgresStore,
   SocietyPostgresStoreError,
@@ -394,6 +394,43 @@ describe("postgres stores: the SQL they render", () => {
     expect(calls.at(-1)!.sql.match(/INSERT INTO "public"\."omega_society_snapshots_parts"/gu)).toHaveLength(1);
   });
 
+  it("society: after a read-back or a failed save, the next persist on the handle writes every entry again", () => {
+    // Another handle may have saved the society in between, and a failed save may still have committed:
+    // what this handle last committed is then no base for a diff.
+    let fail = false;
+    const statements: string[] = [];
+    const client: SocietyPostgresQueryClient = {
+      query(sql) {
+        statements.push(sql);
+        if (fail && sql.startsWith("BEGIN;")) throw new Error("connection reset");
+        return [];
+      }
+    };
+    const store = createSocietyPostgresStore({ client });
+    const live = society("soc-reread");
+    drive(live, "x");
+    const snapshot = live.snapshot();
+    const entries = snapshot.members.length + snapshot.assignments.length + snapshot.commitments.length;
+    const partInserts = () => statements.at(-1)!.match(/INSERT INTO "public"\."omega_society_snapshots_parts"/gu) ?? [];
+    const tailDeletes = () => statements.at(-1)!.match(/DELETE FROM "public"\."omega_society_snapshots_parts"/gu) ?? [];
+    store.persist("soc-reread", live.getLedger(), snapshot);
+    expect(partInserts()).toHaveLength(entries);
+    store.persist("soc-reread", [], snapshot);
+    expect(partInserts()).toHaveLength(0);
+
+    expect(store.loadSnapshot("soc-reread")).toBeUndefined();
+    store.persist("soc-reread", [], snapshot);
+    expect(partInserts()).toHaveLength(entries);
+    expect(tailDeletes()).toHaveLength(3);
+
+    fail = true;
+    expect(() => store.persist("soc-reread", [], snapshot)).toThrow(/connection reset/u);
+    fail = false;
+    store.persist("soc-reread", [], snapshot);
+    expect(partInserts()).toHaveLength(entries);
+    expect(tailDeletes()).toHaveLength(3);
+  });
+
   it("society: the first persist on a handle also writes the ledger events it was not given, once, without overwriting", () => {
     const { calls, client } = recorder();
     const store = createSocietyPostgresStore({ client });
@@ -597,6 +634,34 @@ describe.skipIf(!pgEnabled)("durable stores against a LIVE Postgres (default psq
           : "UPDATE soc_live.omega_society_events SET payload_json = '{\"nope\":1}'::jsonb"
       )
   );
+
+  it("a society that moves from handle A to handle B and back to A restores as A last saved it", () => {
+    const open = () => createSocietyPostgresStore({ connectionString: CONNECTION, psqlCommand, schema: "soc_handoff" });
+    const id = `soc-${randomBytes(3).toString("hex")}`;
+    const a = open();
+    const b = open();
+    try {
+      loadDurableSociety({ societyId: id, store: a, nowIso: iso }).scaleUp(2, (i) => ({ process: { id: `a${i}` }, capacity: 2 }));
+      const onB = loadDurableSociety({ societyId: id, store: b, nowIso: iso });
+      onB.scaleUp(2, (i) => ({ process: { id: `b${i}` }, capacity: 2 }));
+      expect(onB.snapshot().members).toHaveLength(4);
+      const backOnA = loadDurableSociety({ societyId: id, store: a, nowIso: iso });
+      backOnA.scaleDown(1);
+      const expected = backOnA.snapshot();
+      expect(expected.members).toHaveLength(3);
+      const fresh = open();
+      try {
+        const restored = fresh.loadSnapshot(id)!;
+        expect(restored.members).toEqual(expected.members);
+        expect(restored.ledger).toEqual(expected.ledger);
+      } finally {
+        fresh.close?.();
+      }
+    } finally {
+      a.close?.();
+      b.close?.();
+    }
+  });
 
   kernelContract("postgres (live)", () => createAgentProcessKernelPostgresSnapshotStore({ connectionString: CONNECTION, psqlCommand, schema: "kern_live" }));
 
