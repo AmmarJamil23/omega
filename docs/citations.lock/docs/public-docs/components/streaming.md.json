@@ -79,7 +79,7 @@
       "packages/core/src/vertex-gemini-stream.ts:321-323": [{ "text": "for (const thought of reasoning) {", "sha": "30b19248b9bb" }],
       "packages/core/src/vertex-gemini-stream.ts:329-332": [{ "text": "// A whole answer ends with a candidate's `finishReason` (or, for a refused prompt, `promptFeedback.blockReason`).", "sha": "2dd4c39e438f" }],
       "packages/core/src/workflow.ts:2641": [{ "text": "return pending;", "sha": "e669b0eb54a3" }],
-      "packages/studio-protocol/src/chat.ts:238": [{ "text": "/** One entry per transcript message, in the same order. */", "sha": "73e6ec3b3bd8" }]
+      "packages/studio-protocol/src/chat.ts:241": [{ "text": "readonly activeRunId: string | null;", "sha": "edcddb877ff3" }]
     }
   }
 }
