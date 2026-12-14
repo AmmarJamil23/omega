@@ -12882,6 +12882,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (startupFailure === undefined) {
         return { ok: true };
       }
+      // Only a REFUSED start (backend/model/credential) is safe to run again in process: it returns
+      // before anything is built. A THROWN start may already have opened the society brain, MCP
+      // bridges, the tool runtime or the browser; a second start() would reassign them without
+      // closing them, so that session is restarted from the shell instead.
+      if (startupFailure.code !== TUI_STARTUP_REFUSED_CODE) {
+        return {
+          ok: false,
+          reason: "This session never finished starting and cannot be restarted in place. Restart: omega chat",
+        };
+      }
       const h = handlers;
       if (h === undefined) {
         return { ok: false, reason: "Controller has not been mounted yet." };
