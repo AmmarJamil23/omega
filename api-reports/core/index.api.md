@@ -52868,19 +52868,11 @@ export interface ModelStreamForwardSource {
 
 // @public
 export class ModelStreamInterruptedError extends Error {
-    constructor(providerId: string, api: string, expected: string, message?: string, details?: {
-        readonly cause?: unknown;
-        readonly eventsReceived?: number;
-        readonly bytesReceived?: number;
-        readonly transportCut?: boolean;
-    });
+    constructor(providerId: string, api: string, expected: string, message?: string);
     readonly api: string;
-    readonly bytesReceived?: number;
     readonly code: "MODEL_STREAM_INTERRUPTED";
-    readonly eventsReceived?: number;
     readonly expected: string;
     readonly providerId: string;
-    readonly transportCut?: boolean;
 }
 
 // @public

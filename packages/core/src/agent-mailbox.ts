@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"; import { ownField } from "./own-fields.js";
-import { appendFile, mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
 import { createId } from "./id.js";
@@ -378,39 +378,14 @@ export class InMemoryAgentMailboxStore implements AgentMailboxStore {
   }
 }
 
-type AgentMailboxJournalRecord =
-  | { readonly op: "session"; readonly session: AgentMailboxSession }
-  | { readonly op: "delivery"; readonly delivery: AgentMailboxDelivery };
-
 export class FileAgentMailboxStore implements AgentMailboxStore {
   private sessions = new Map<string, AgentMailboxSession>();
   private deliveries = new Map<string, AgentMailboxDelivery>();
-  private readonly journalPath: string;
-  private snapshotIdentity = "";
-  private journalIno = -1;
-  private journalOffset = 0;
 
-  constructor(private readonly filePath: string) {
-    this.journalPath = `${filePath}.journal.jsonl`;
-  }
-
-  private async withRetryLock<T>(operation: () => Promise<T>): Promise<T> {
-    const maxAttempts = 4;
-    for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-      try {
-        return await withFileStoreLock(this.filePath, "agent mailbox store", operation);
-      } catch (error) {
-        const msg = error instanceof Error ? error.message : String(error);
-        const isLockTimeout = msg.includes("Timed out acquiring agent mailbox store lock");
-        if (!isLockTimeout || attempt + 1 >= maxAttempts) throw error;
-        await new Promise((resolve) => setTimeout(resolve, 25 + Math.floor(Math.random() * 75)));
-      }
-    }
-    throw new Error(`Timed out acquiring agent mailbox store lock: ${this.filePath}.`);
-  }
+  constructor(private readonly filePath: string) {}
 
   async saveSession(input: CreateAgentMailboxSessionInput | AgentMailboxSession): Promise<AgentMailboxSession> {
-    return this.withRetryLock(async () => {
+    return withFileStoreLock(this.filePath, "agent mailbox store", async () => {
       await this.reload();
       const session = normalizeAgentMailboxSession(input);
       const current = this.sessions.get(session.id);
@@ -419,7 +394,7 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
         return current;
       }
       this.sessions.set(session.id, session);
-      await this.appendJournalRecords([{ op: "session", session: agentMailboxSessionToJson(session) }]);
+      await this.flush();
       return session;
     });
   }
@@ -435,19 +410,19 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
   }
 
   async closeSession(id: string, options: AgentMailboxCloseOptions = {}): Promise<AgentMailboxSession> {
-    return this.withRetryLock(async () => {
+    return withFileStoreLock(this.filePath, "agent mailbox store", async () => {
       await this.reload();
       const current = this.requireSession(id);
       assertCloseAllowedByPolicy(current, options, Array.from(this.deliveries.values()));
       const updated = closeAgentMailboxSession(current, options);
       this.sessions.set(id, updated);
-      await this.appendJournalRecords([{ op: "session", session: agentMailboxSessionToJson(updated) }]);
+      await this.flush();
       return updated;
     });
   }
 
   async appendDelivery(input: CreateAgentMailboxDeliveryInput | AgentMailboxDelivery): Promise<AgentMailboxDelivery> {
-    return this.withRetryLock(async () => {
+    return withFileStoreLock(this.filePath, "agent mailbox store", async () => {
       await this.reload();
       const sessionId = isAgentMailboxDelivery(input) ? input.sessionId : input.sessionId;
       assertAgentMailboxSessionAcceptsDeliveries(this.requireSession(sessionId));
@@ -460,11 +435,7 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
       assertAgentMailboxPolicyAdmitsDelivery(this.requireSession(sessionId), delivery, this.deliveriesForSession(sessionId));
       this.deliveries.set(delivery.id, delivery);
       this.touchSession(sessionId, delivery.updatedAt);
-      const updatedSession = this.sessions.get(sessionId)!;
-      await this.appendJournalRecords([
-        { op: "delivery", delivery: agentMailboxDeliveryToJson(delivery) },
-        { op: "session", session: agentMailboxSessionToJson(updatedSession) }
-      ]);
+      await this.flush();
       return delivery;
     });
   }
@@ -484,25 +455,17 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     claimer: AgentReference | AgentEndpoint,
     options: AgentMailboxClaimOptions = {}
   ): Promise<AgentMailboxDelivery | undefined> {
-    return this.withRetryLock(async () => {
+    return withFileStoreLock(this.filePath, "agent mailbox store", async () => {
       await this.reload();
       const { claimed, changed } = claimNextFromStore(this.sessions, this.deliveries.values(), filter, claimer, options);
       if (changed.length === 0) {
         return undefined;
       }
-      const records: AgentMailboxJournalRecord[] = [];
-      const touchedSessions = new Set<string>();
       for (const delivery of changed) {
         this.deliveries.set(delivery.id, delivery);
         this.touchSession(delivery.sessionId, delivery.updatedAt);
-        records.push({ op: "delivery", delivery: agentMailboxDeliveryToJson(delivery) });
-        touchedSessions.add(delivery.sessionId);
       }
-      for (const sessionId of touchedSessions) {
-        const s = this.sessions.get(sessionId);
-        if (s !== undefined) records.push({ op: "session", session: agentMailboxSessionToJson(s) });
-      }
-      await this.appendJournalRecords(records);
+      await this.flush();
       return claimed;
     });
   }
@@ -512,7 +475,7 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     acknowledgement: CreateAgentMailboxAcknowledgementInput,
     options: AgentMailboxAcknowledgementGuardOptions = {}
   ): Promise<AgentMailboxDelivery> {
-    return this.withRetryLock(async () => {
+    return withFileStoreLock(this.filePath, "agent mailbox store", async () => {
       await this.reload();
       const current = this.requireDelivery(id);
       assertAgentMailboxAcknowledgementAuthorized(current, acknowledgement, options);
@@ -522,11 +485,7 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
       );
       this.deliveries.set(id, acknowledged);
       this.touchSession(acknowledged.sessionId, acknowledged.updatedAt);
-      const updatedSession = this.sessions.get(acknowledged.sessionId)!;
-      await this.appendJournalRecords([
-        { op: "delivery", delivery: agentMailboxDeliveryToJson(acknowledged) },
-        { op: "session", session: agentMailboxSessionToJson(updatedSession) }
-      ]);
+      await this.flush();
       return acknowledged;
     });
   }
@@ -542,152 +501,52 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
    */
   private async freshView(): Promise<this> {
     const view: this = Object.create(this) as this;
-    view.sessions = new Map<string, AgentMailboxSession>();
-    view.deliveries = new Map<string, AgentMailboxDelivery>();
-    view.snapshotIdentity = "";
-    view.journalIno = -1;
-    view.journalOffset = 0;
     await view.reload();
     return view;
   }
 
-  private applyJournalChunk(text: string): void {
-    for (const line of text.split("\n")) {
-      const trimmed = line.trim();
-      if (trimmed.length === 0) continue;
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(trimmed);
-      } catch {
-        continue;
-      }
-      if (!isJsonObject(parsed)) continue;
-      const op = parsed["op"];
-      if (op === "session" && isAgentMailboxSession(parsed["session"])) {
-        const session = normalizeAgentMailboxSession(parsed["session"]);
-        this.sessions.set(session.id, session);
-      } else if (op === "delivery" && isAgentMailboxDelivery(parsed["delivery"])) {
-        const delivery = normalizeAgentMailboxDelivery(parsed["delivery"]);
-        this.deliveries.set(delivery.id, delivery);
-      }
-    }
-  }
-
   private async reload(): Promise<void> {
-    let currentSnapIdentity = "";
+    const nextSessions = new Map<string, AgentMailboxSession>();
+    const nextDeliveries = new Map<string, AgentMailboxDelivery>();
     try {
-      const st = await stat(this.filePath);
-      currentSnapIdentity = `${st.ino}:${st.mtimeMs}:${st.size}`;
-    } catch (error) {
-      if (!isMissingFileError(error)) throw error;
-    }
-
-    let journalSize = 0;
-    let currentJournalIno = -1;
-    let journalPresent = false;
-    try {
-      const jst = await stat(this.journalPath);
-      journalSize = jst.size;
-      currentJournalIno = jst.ino;
-      journalPresent = true;
-    } catch (error) {
-      if (!isMissingFileError(error)) throw error;
-    }
-
-    const journalReplaced = journalPresent && this.journalIno >= 0 && currentJournalIno !== this.journalIno;
-    const journalShrank = journalSize < this.journalOffset;
-
-    if (currentSnapIdentity !== this.snapshotIdentity || journalReplaced || journalShrank) {
-      const nextSessions = new Map<string, AgentMailboxSession>();
-      const nextDeliveries = new Map<string, AgentMailboxDelivery>();
-      if (currentSnapIdentity.length > 0) {
-        try {
-          const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
-          const sessions = isJsonObject(raw) && Array.isArray(raw.sessions) ? raw.sessions as unknown[] : [];
-          const deliveries = isJsonObject(raw) && Array.isArray(raw.deliveries) ? raw.deliveries as unknown[] : [];
-          for (const session of sessions.filter(isAgentMailboxSession).map(normalizeAgentMailboxSession)) {
-            const current = nextSessions.get(session.id);
-            if (current !== undefined) {
-              assertAgentMailboxSessionIdentity(current, session);
-              continue;
-            }
-            nextSessions.set(session.id, session);
-          }
-          for (const delivery of deliveries.filter(isAgentMailboxDelivery).map(normalizeAgentMailboxDelivery)) {
-            const current = nextDeliveries.get(delivery.id);
-            if (current !== undefined) {
-              assertAgentMailboxDeliveryIdentity(current, delivery);
-              continue;
-            }
-            nextDeliveries.set(delivery.id, delivery);
-          }
-        } catch (error) {
-          if (!isMissingFileError(error)) throw error;
+      const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
+      const sessions = isJsonObject(raw) && Array.isArray(raw.sessions) ? raw.sessions as unknown[] : [];
+      const deliveries = isJsonObject(raw) && Array.isArray(raw.deliveries) ? raw.deliveries as unknown[] : [];
+      for (const session of sessions.filter(isAgentMailboxSession).map(normalizeAgentMailboxSession)) {
+        const current = nextSessions.get(session.id);
+        if (current !== undefined) {
+          assertAgentMailboxSessionIdentity(current, session);
+          continue;
         }
+        nextSessions.set(session.id, session);
       }
-      this.sessions = nextSessions;
-      this.deliveries = nextDeliveries;
-      this.snapshotIdentity = currentSnapIdentity;
-      this.journalIno = currentJournalIno;
-      this.journalOffset = 0;
-    }
-
-    if (!journalPresent) {
-      this.journalIno = -1;
-      this.journalOffset = 0;
-      return;
-    }
-    this.journalIno = currentJournalIno;
-    if (journalSize === this.journalOffset) return;
-
-    const bytesToRead = journalSize - this.journalOffset;
-    const handle = await open(this.journalPath, "r");
-    try {
-      const buffer = Buffer.allocUnsafe(bytesToRead);
-      let totalRead = 0;
-      while (totalRead < bytesToRead) {
-        const { bytesRead } = await handle.read(buffer, totalRead, bytesToRead - totalRead, this.journalOffset + totalRead);
-        if (bytesRead === 0) break;
-        totalRead += bytesRead;
+      for (const delivery of deliveries.filter(isAgentMailboxDelivery).map(normalizeAgentMailboxDelivery)) {
+        const current = nextDeliveries.get(delivery.id);
+        if (current !== undefined) {
+          assertAgentMailboxDeliveryIdentity(current, delivery);
+          continue;
+        }
+        nextDeliveries.set(delivery.id, delivery);
       }
-      this.journalOffset += totalRead;
-      if (totalRead > 0) {
-        this.applyJournalChunk(buffer.toString("utf8", 0, totalRead));
+    } catch (error) {
+      if (!isMissingFileError(error)) {
+        throw error;
       }
-    } finally {
-      await handle.close();
     }
+    this.sessions = nextSessions;
+    this.deliveries = nextDeliveries;
   }
 
-  private static readonly JOURNAL_COMPACT_BYTES = 64 * 1024;
-
-  private async compactSnapshot(): Promise<void> {
-    const snapTmp = `${this.filePath}.tmp.${createId("mbx")}`;
-    const journalTmp = `${this.journalPath}.tmp.${createId("mbx")}`;
-    const payload = JSON.stringify({
-      version: 1,
-      sessions: sortedAgentMailboxSessions([...this.sessions.values()]).map(agentMailboxSessionToJson),
-      deliveries: sortedAgentMailboxDeliveries([...this.deliveries.values()]).map(agentMailboxDeliveryToJson)
-    });
-    await writeFile(snapTmp, payload, "utf8");
-    await rename(snapTmp, this.filePath);
-    await writeFile(journalTmp, "", "utf8");
-    await rename(journalTmp, this.journalPath);
-    const [st, jst] = await Promise.all([stat(this.filePath), stat(this.journalPath)]);
-    this.snapshotIdentity = `${st.ino}:${st.mtimeMs}:${st.size}`;
-    this.journalIno = jst.ino;
-    this.journalOffset = 0;
-  }
-
-  private async appendJournalRecords(records: readonly AgentMailboxJournalRecord[]): Promise<void> {
-    if (records.length === 0) return;
+  private async flush(): Promise<void> {
     await mkdir(path.dirname(this.filePath), { recursive: true });
-    const chunk = records.map((record) => JSON.stringify(record)).join("\n") + "\n";
-    await appendFile(this.journalPath, chunk, "utf8");
-    this.journalOffset += Buffer.byteLength(chunk, "utf8");
-    if (this.journalOffset >= FileAgentMailboxStore.JOURNAL_COMPACT_BYTES) {
-      await this.compactSnapshot();
-    }
+    const tmpPath = `${this.filePath}.${process.pid}.${createId("agent_mailbox_store_tmp")}.tmp`;
+    const payload: AgentMailboxStorePayload = {
+      version: 1,
+      sessions: sortedAgentMailboxSessions(Array.from(this.sessions.values())).map(agentMailboxSessionToJson),
+      deliveries: sortedAgentMailboxDeliveries(Array.from(this.deliveries.values())).map(agentMailboxDeliveryToJson)
+    };
+    await writeFile(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, "utf8");
+    await rename(tmpPath, this.filePath);
   }
 
   private requireSession(id: string): AgentMailboxSession {

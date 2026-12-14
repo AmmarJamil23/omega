@@ -385,7 +385,7 @@ function isDockerDaemonReachable(): boolean {
   }
 }
 
-function createDockerVerifierSandbox(scratch: string, defaultImage: string, explicitImage?: string): Sandbox {
+export function createDockerVerifierSandbox(scratch: string, defaultImage: string, explicitImage?: string): Sandbox {
   const pythonSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: explicitImage ?? defaultImage, network: "none", timeoutMs: 30_000 });
   if (explicitImage !== undefined) {
     return pythonSandbox;

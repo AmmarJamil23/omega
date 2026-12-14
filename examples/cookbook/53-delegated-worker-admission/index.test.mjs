@@ -39,27 +39,6 @@ const recordRef = (record) => `omega://delegated-work-artifact-records/${record.
 // The run stores are encrypted at rest; the CLI children made their key under their own HOME (index.mjs childEnv).
 const readText = (project, path) => readStoreFileSync(join(project.dir, path), { HOME: join(project.dir, ".home") });
 const readStore = (project, path) => JSON.parse(readText(project, path));
-const readMailboxStore = (project, relPath) => {
-  const sessions = new Map();
-  const deliveries = new Map();
-  const snapshotPath = join(project.dir, relPath);
-  if (existsSync(snapshotPath)) {
-    const snap = JSON.parse(readText(project, relPath));
-    for (const s of snap.sessions ?? []) sessions.set(s.id, s);
-    for (const d of snap.deliveries ?? []) deliveries.set(d.id, d);
-  }
-  const journalPath = `${snapshotPath}.journal.jsonl`;
-  if (existsSync(journalPath)) {
-    for (const line of readFileSync(journalPath, "utf8").split("\n")) {
-      const trimmed = line.trim();
-      if (!trimmed) continue;
-      const entry = JSON.parse(trimmed);
-      if (entry.op === "session" && entry.session) sessions.set(entry.session.id, entry.session);
-      if (entry.op === "delivery" && entry.delivery) deliveries.set(entry.delivery.id, entry.delivery);
-    }
-  }
-  return { sessions: Array.from(sessions.values()), deliveries: Array.from(deliveries.values()) };
-};
 
 // One project is admitted once; the work-loop test then uses the same project and kit.
 let project;
@@ -105,7 +84,7 @@ test("admission runs the worker once through a mailbox and passes all seven gate
   assert.equal(kit.evidence.workerPoolEvalRecordId, result.poolEvalRecord.id);
 
   // The trial task went through the mailbox, and the delivery was acknowledged with the worker's record.
-  const { deliveries } = readMailboxStore(project, STORES.mailboxes);
+  const { deliveries } = readStore(project, STORES.mailboxes);
   assert.equal(deliveries.length, 1);
   assert.equal(deliveries[0].status, "acknowledged");
   assert.equal(deliveries[0].acknowledgement.status, "handled");

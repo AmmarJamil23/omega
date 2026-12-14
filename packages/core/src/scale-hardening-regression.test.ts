@@ -23,7 +23,9 @@ function sseJson(obj: unknown): string {
 }
 
 describe("At-scale core hardening regressions", () => {
-  it("LocalSandbox.dispose() skips /proc scan on clean shell exit and stays under 2ms event-loop block", async () => {
+  // dispose() always scans for the reap token now (a script can detach a daemon whatever its command line says), so the
+  // bound is on the event loop, which the batched async scan keeps free, not on the wall time the scan takes.
+  it("LocalSandbox.dispose() after a clean shell exit does not block the event loop", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-reap-fast-"));
     try {
       const h = monitorEventLoopDelay({ resolution: 1 });
@@ -32,11 +34,8 @@ describe("At-scale core hardening regressions", () => {
       const res = await sbx.run({ command: "true", timeoutMs: 5000 });
       expect(res.exitCode).toBe(0);
       h.reset();
-      const t0 = performance.now();
       await sbx.dispose();
-      const elapsedMs = performance.now() - t0;
       h.disable();
-      expect(elapsedMs).toBeLessThan(20);
       expect(h.max / 1e6).toBeLessThan(10);
     } finally {
       rmSync(dir, { recursive: true, force: true });

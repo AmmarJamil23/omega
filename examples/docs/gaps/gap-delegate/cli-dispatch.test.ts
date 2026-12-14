@@ -20,11 +20,7 @@ test("the CLI refuses the overlapping plan and dispatches the clean one", async 
   const log = t.mock.method(console, "log", () => {});
   const { dir } = await main();
   assert.deepEqual(log.mock.calls.map((call) => call.arguments[0]), EXPECTED);
-  assert.equal(
-    existsSync(join(dir, ".omega", "agent-mailboxes.json.journal.jsonl")) ||
-      existsSync(join(dir, ".omega", "agent-mailboxes.json")),
-    true
-  );
+  assert.equal(existsSync(join(dir, ".omega", "agent-mailboxes.json")), true);
 });
 
 test("a refused plan writes nothing", () => {
