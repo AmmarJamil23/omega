@@ -990,7 +990,7 @@ A throwing projection fails closed: the model reads `{ projectionFailed: true, e
 
 <details><summary>Source</summary>
 
-The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3156-3162`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:74-95`), then the runtime applies the screen (`packages/core/src/runtime.ts:9979-10030`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2402`); `omega run` enables it (`packages/cli/src/cli-main.ts:1468`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1295`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:146-163`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
+The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1045-1057`, `packages/core/src/mcp.ts:1656-1661`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:389-422`, `packages/core/src/mcp.ts:3162-3168`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:74-95`), then the runtime applies the screen (`packages/core/src/runtime.ts:9979-10030`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2402`); `omega run` enables it (`packages/cli/src/cli-main.ts:1469`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1295`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:146-163`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
 
 </details>
 
@@ -1042,7 +1042,7 @@ The servers in this repository need a token beyond loopback and speak plain HTTP
 
 <details><summary>Source</summary>
 
-The two automatic checks (`packages/cli/src/chat/privacy-surface.ts:31-46`); the no-telemetry statement and the list that `/privacy` prints (`packages/cli/src/chat/privacy-surface.ts:123-168`). Future AGI tracing turns on only with both keys (`packages/core/src/futureagi-tracing.ts:68-83`).
+The two automatic checks (`packages/cli/src/chat/privacy-surface.ts:32-54`); the no-telemetry statement and the list that `/privacy` prints (`packages/cli/src/chat/privacy-surface.ts:131-184`). Future AGI tracing turns on only with both keys (`packages/core/src/futureagi-tracing.ts:68-83`).
 
 </details>
 
@@ -1117,7 +1117,7 @@ The table maps mechanisms, not certifications, to common requirements: meeting o
 
 <details><summary>Source</summary>
 
-Poison blocking defaults off (`packages/memory/src/guards/gate.ts:245-267`); the gate returns findings under `memoryGuard` (`packages/memory/src/guards/gate.ts:324-344`), and default record-store writes merge those findings without adding quarantine (`packages/memory/src/stores/memory-store-write-gate.ts:67-133`). Quarantine requires the separate `omegaQuarantine` verdict (`packages/memory/src/memory-quarantine.ts:34-35`, `packages/memory/src/memory-quarantine.ts:79-83`); otherwise admissible records stay recallable, and quarantine excludes them unless `includeQuarantined: true` (`packages/memory/src/stores/memory.ts:13084-13102`). `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`); bundle export and verification (`packages/memory/src/memory-portability.ts:220-465`); the event log's chain check (`packages/memory/src/event-log/event-log.ts:376`); `explainMemoryRecall` (`packages/memory/src/memory-explain.ts:195`).
+Poison blocking defaults off (`packages/memory/src/guards/gate.ts:245-267`); the gate returns findings under `memoryGuard` (`packages/memory/src/guards/gate.ts:324-344`), and default record-store writes merge those findings without adding quarantine (`packages/memory/src/stores/memory-store-write-gate.ts:67-133`). Quarantine requires the separate `omegaQuarantine` verdict (`packages/memory/src/memory-quarantine.ts:34-35`, `packages/memory/src/memory-quarantine.ts:79-83`); otherwise admissible records stay recallable, and quarantine excludes them unless `includeQuarantined: true` (`packages/memory/src/stores/memory.ts:13088-13106`). `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`); bundle export and verification (`packages/memory/src/memory-portability.ts:220-465`); the event log's chain check (`packages/memory/src/event-log/event-log.ts:376`); `explainMemoryRecall` (`packages/memory/src/memory-explain.ts:195`).
 
 </details>
 
@@ -1162,7 +1162,7 @@ Every refusal reaches the model as a failed tool result, and the model may try a
 
 <details><summary>Source</summary>
 
-The tenant rule on `search`, and on `list` and `delete` when the call passes an `identity` (`packages/memory/src/stores/memory.ts:277-293`), and the wrapper that applies it to every call (`packages/memory/src/memory-tenant-scoped-store.ts:193-317`); the operation-log digests an erase keeps, HMAC-SHA256 under the store's data key (`packages/memory/src/stores/memory-audit-digests.ts:69-101`); the built-in secret and PII detectors (`packages/memory/src/guards/secret-scan.ts:321-358`); the poison heuristics (`packages/memory/src/guards/poison-heuristics.ts:125-136`); `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`).
+The tenant rule on `search`, and on `list` and `delete` when the call passes an `identity` (`packages/memory/src/stores/memory.ts:279-295`), and the wrapper that applies it to every call (`packages/memory/src/memory-tenant-scoped-store.ts:193-317`); the operation-log digests an erase keeps, HMAC-SHA256 under the store's data key (`packages/memory/src/stores/memory-audit-digests.ts:69-101`); the built-in secret and PII detectors (`packages/memory/src/guards/secret-scan.ts:321-358`); the poison heuristics (`packages/memory/src/guards/poison-heuristics.ts:125-136`); `verifiablyDeleteMemory` (`packages/memory/src/memory-deletion.ts:120-129`).
 
 </details>
 

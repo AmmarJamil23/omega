@@ -163,7 +163,7 @@ export async function main(memory: MemoryStore) {
 
 <details><summary>Source</summary>
 
-Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:241-253`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10344-10347`, `packages/memory/src/stores/memory.ts:5982-6008`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record, `session` by default, or the scope `memory.writeScope` or `memory.scopes` selects; screening or persistence can skip the write (`packages/core/src/runtime.ts:9249-9324`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mysql.ts:271-289`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
+Recall searches the store with the run's tenant ids (`packages/core/src/contexts.ts:337-349`), and the rendered context joins the system prompt (`packages/core/src/runtime.ts:10344-10347`, `packages/memory/src/stores/memory.ts:5986-6012`). With memory and `writeUserMessages` enabled, the runtime submits the user turn's semantic goal as a record, `session` by default, or the scope `memory.writeScope` or `memory.scopes` selects; screening or persistence can skip the write (`packages/core/src/runtime.ts:9249-9324`). This store's `search` loads records and performs admission and ranking in your process (`packages/memory/src/backends/memory-mysql.ts:271-289`). A nonempty `tags` filter requires a record to carry at least one of the given tags (`packages/memory/src/types.ts:916-920`).
 
 </details>
 
@@ -215,7 +215,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mysql.ts:235-237`, and `putExact` is `packages/memory/src/backends/memory-mysql.ts:244-251`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10687-10695`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:277-286`).
+`put` gives the record its id and timestamps and hands it to `putExact` at `packages/memory/src/backends/memory-mysql.ts:235-237`, and `putExact` is `packages/memory/src/backends/memory-mysql.ts:244-251`. New ids and timestamps come from `packages/memory/src/stores/memory.ts:10691-10699`. The `kinds` and `tags` filters are `packages/memory/src/types.ts:873-877` and `packages/memory/src/types.ts:916-920`, and `list` and `delete` apply no tenant rule without an `identity`, which a `"multi-tenant"` store refuses (`packages/memory/src/stores/memory.ts:279-288`).
 
 </details>
 
@@ -256,7 +256,7 @@ Leave `recallCandidateLimit` unset: this store scores the records the query admi
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-mysql.ts:235-237`, `packages/memory/src/backends/memory-mysql.ts:271-289`.
+`packages/memory/src/stores/memory.ts:313-319`, `packages/memory/src/backends/memory-mysql.ts:235-237`, `packages/memory/src/backends/memory-mysql.ts:271-289`.
 
 </details>
 

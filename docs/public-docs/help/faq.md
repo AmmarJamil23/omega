@@ -32,7 +32,7 @@ Change the `model` string, for example to `anthropic:claude-sonnet-4-6`, and set
 
 <details><summary>Source</summary>
 
-The routes and their key variables: `packages/core/src/models.ts:6844-6854`; Anthropic and the fallthrough to the models.dev catalog: `packages/core/src/models.ts:7064-7092`; the catalog route and the refusal of any other prefix: `packages/core/src/models.ts:9818-9873`.
+The routes and their key variables: `packages/core/src/models.ts:6844-6854`; Anthropic and the fallthrough to the models.dev catalog: `packages/core/src/models.ts:7064-7092`; the catalog route and the refusal of any other prefix: `packages/core/src/models.ts:9827-9882`.
 
 </details>
 
@@ -130,7 +130,7 @@ Apache-2.0, in the repository's `LICENSE` file and in every package's manifest.
 
 <details><summary>Source</summary>
 
-`LICENSE:1-3`; for example `packages/core/package.json:349`.
+`LICENSE:1-3`; for example `packages/core/package.json:353`.
 
 </details>
 

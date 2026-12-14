@@ -195,7 +195,9 @@ function workflowRunInstant(value: string): readonly [number, string] {
   if (!match) throw new RangeError("Invalid workflow run timestamp");
   const whole = match[1]!.toUpperCase(), local = Date.parse(`${whole}Z`);
   if (!Number.isFinite(local) || new Date(local).toISOString().slice(0, 19) !== whole) throw new RangeError("Invalid workflow run timestamp");
-  return [Date.parse(whole + match[3]!.toUpperCase()), (match[2] ?? "").replace(/0+$/, "")];
+  let frac = match[2] ?? "";
+  while (frac.endsWith("0")) frac = frac.slice(0, -1);
+  return [Date.parse(whole + match[3]!.toUpperCase()), frac];
 }
 function compareRunInstants(a: readonly [number, string], b: readonly [number, string]): number {
   return a[0] - b[0] || (a[1] < b[1] ? -1 : a[1] > b[1] ? 1 : 0);

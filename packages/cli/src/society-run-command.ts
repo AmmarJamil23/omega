@@ -211,7 +211,19 @@ function usage(err: Pick<NodeJS.WriteStream, "write">, message: string): number 
 function reasonInText(text: string): string | undefined {
   const partial = [...text.matchAll(/_Partial result: ([^\n]+?)\._/g)].at(-1)?.[1];
   if (partial !== undefined) return partial;
-  return /I stopped before (?:producing an answer|completing the answer): ([^\n(]+?)(?: \(|\.(?:\s|$))/u.exec(text)?.[1]?.trim();
+  for (const prefix of ["I stopped before producing an answer: ", "I stopped before completing the answer: "]) {
+    const start = text.indexOf(prefix);
+    if (start === -1) continue;
+    const rest = text.slice(start + prefix.length);
+    const nl = rest.indexOf("\n");
+    const line = nl === -1 ? rest : rest.slice(0, nl);
+    const paren = line.indexOf(" (");
+    const bounded = paren === -1 ? line : line.slice(0, paren);
+    const dotMatch = /\.(?:\s|$)/.exec(bounded);
+    const candidate = (dotMatch !== null ? bounded.slice(0, dotMatch.index) : bounded).trim();
+    if (candidate.length > 0 && !candidate.includes("(")) return candidate;
+  }
+  return undefined;
 }
 
 function membersOf(tree: SocietyTree): SocietyRunMember[] {

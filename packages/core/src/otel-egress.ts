@@ -390,7 +390,9 @@ export function toOtlpWireId(value: string, hexChars: 16 | 32): string {
  * @returns The URL ending in `/v1/traces`.
  */
 export function resolveTracesUrl(endpoint: string): string {
-  const trimmed = endpoint.replace(/\/+$/, "");
+  let end = endpoint.length;
+  while (end > 0 && endpoint.charCodeAt(end - 1) === 47) end -= 1;
+  const trimmed = endpoint.slice(0, end);
   return trimmed.endsWith("/v1/traces") ? trimmed : `${trimmed}/v1/traces`;
 }
 

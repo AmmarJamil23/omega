@@ -11,7 +11,7 @@
       "packages/core/src/workflow-nested.ts:245-323": [{ "text": "/** Runs one child (or resumes it from `previous`), and shapes its record, output and lifted wait. */", "sha": "50910b3d89e7" }],
       "packages/core/src/workflow-nested.ts:402-424": [{ "text": "/**", "sha": "72d34429d6a3" }],
       "packages/core/src/workflow-nested.ts:426-455": [{ "text": "/**", "sha": "afd9d220dc82" }],
-      "packages/core/src/workflow-runs.ts:965-984": [{ "text": "/**", "sha": "0ca91124dc82" }],
+      "packages/core/src/workflow-runs.ts:967-986": [{ "text": "/**", "sha": "0ca91124dc82" }],
       "packages/core/src/workflow.ts:1035-1038": [{ "text": "// Validate the entire pending child tree before any node can touch memory. A child checkpoint", "sha": "3d3ada85710f" }],
       "packages/core/src/workflow.ts:2057": [{ "text": "output: { error: errorText },", "sha": "7efc8099abdb" }],
       "packages/core/src/workflow.ts:2644-2731": [{ "text": "if (node.kind === \"agent\") {", "sha": "f663f1c8a29f" }],

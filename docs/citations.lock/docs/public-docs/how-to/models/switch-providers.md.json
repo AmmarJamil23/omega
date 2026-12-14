@@ -14,10 +14,10 @@
       "packages/core/src/models.ts:7064-7065": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "1179e54c5436" }, { "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "1179e54c5436" }],
       "packages/core/src/models.ts:7090-7092": [{ "text": "modelSpec.slice(0, Math.max(0, modelSpec.indexOf(\":\"))), physical", "sha": "17302ec99c8f" }],
       "packages/core/src/models.ts:7094-7095": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
-      "packages/core/src/models.ts:9848-9852": [{ "text": "if (!isObject(raw)) return raw;", "sha": "63f2997b3d9f" }],
-      "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
+      "packages/core/src/models.ts:9857-9861": [{ "text": "if (!isObject(raw)) return raw;", "sha": "63f2997b3d9f" }],
+      "packages/core/src/spend-budget.ts:1034-1042": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],
       "packages/core/src/spend-budget.ts:109-127": [{ "text": "/**", "sha": "51ee521d710b" }],
-      "packages/core/src/spend-budget.ts:667-673": [{ "text": "function resolveModelPrice(", "sha": "b0ba7c785d36" }]
+      "packages/core/src/spend-budget.ts:675-681": [{ "text": "function resolveModelPrice(", "sha": "b0ba7c785d36" }]
     }
   }
 }

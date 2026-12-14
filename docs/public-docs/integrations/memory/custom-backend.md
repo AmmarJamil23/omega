@@ -35,7 +35,7 @@ A backend stores records, and optionally vectors; it does not rank. It calls `se
 
 <details><summary>Source</summary>
 
-`MemoryStore` is `packages/memory/src/stores/memory.ts:264-287`, and `searchMemoryRecords` is `packages/memory/src/stores/memory.ts:10418-10460`. `InMemoryMemoryStore.search` loads, admits, resolves the legs and calls it at `packages/memory/src/stores/memory.ts:2945-2989`. `searchAdmittedMemory` and `MemoryGistCache` are `packages/memory/src/stores/memory.ts:15432-15532`.
+`MemoryStore` is `packages/memory/src/stores/memory.ts:266-289`, and `searchMemoryRecords` is `packages/memory/src/stores/memory.ts:10422-10464`. `InMemoryMemoryStore.search` loads, admits, resolves the legs and calls it at `packages/memory/src/stores/memory.ts:2947-2991`. `searchAdmittedMemory` and `MemoryGistCache` are `packages/memory/src/stores/memory.ts:15436-15536`.
 
 </details>
 
@@ -50,7 +50,7 @@ Ingestion needs only `put`, `list` and `delete`. Two capabilities are detected b
 
 <details><summary>Source</summary>
 
-`MemoryConnector` is `packages/memory/src/stores/memory.ts:2585-2623` and `isMemoryConnector` is `packages/memory/src/stores/memory.ts:10329-10340`. The ingest store is `MemoryIngestStore` (`packages/memory/src/ingest/pipeline.ts:65-69`). Redaction support is `supportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts:2642-2663`), used by erasure at `packages/memory/src/memory-deletion.ts:169-177`.
+`MemoryConnector` is `packages/memory/src/stores/memory.ts:2587-2625` and `isMemoryConnector` is `packages/memory/src/stores/memory.ts:10333-10344`. The ingest store is `MemoryIngestStore` (`packages/memory/src/ingest/pipeline.ts:65-69`). Redaction support is `supportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts:2644-2665`), used by erasure at `packages/memory/src/memory-deletion.ts:169-177`.
 
 </details>
 
@@ -326,7 +326,7 @@ Return `embedderId` too: results report it, and the kit compares it.
 
 <details><summary>Source</summary>
 
-The private leg is `resolveMemoryEmbeddingSearchOptions` (`packages/memory/src/stores/memory.ts:433`, no `export`). The seam and its clamp are `packages/memory/src/memory-vector-capability.ts:120-126` and `packages/memory/src/memory-vector-capability.ts:224-287`.
+The private leg is `resolveMemoryEmbeddingSearchOptions` (`packages/memory/src/stores/memory.ts:435`, no `export`). The seam and its clamp are `packages/memory/src/memory-vector-capability.ts:120-126` and `packages/memory/src/memory-vector-capability.ts:224-287`.
 
 </details>
 
@@ -344,7 +344,7 @@ The private leg is `resolveMemoryEmbeddingSearchOptions` (`packages/memory/src/s
 
 <details><summary>Source</summary>
 
-The replace pass is `packages/memory/src/ingest/pipeline.ts:303-310`, with `sameTenancy` at `packages/memory/src/ingest/pipeline.ts:391-400`, and the saved id at `packages/memory/src/ingest/pipeline.ts:352`. The contract's `identity` option is `packages/memory/src/stores/memory.ts:277-286`, and the helpers are `packages/memory/src/stores/memory-tenant-gate.ts:43-395`, with their refusals at `packages/memory/src/stores/memory-tenant-refusals.ts:18-168`. Erasure re-reads the store at `packages/memory/src/memory-deletion.ts:185`. The graph leg's authority gate is `packages/memory/src/memory-graph-recall.ts:211-216`, and the scorer's own admission check is `packages/memory/src/stores/memory.ts:10605-10608`.
+The replace pass is `packages/memory/src/ingest/pipeline.ts:303-310`, with `sameTenancy` at `packages/memory/src/ingest/pipeline.ts:391-400`, and the saved id at `packages/memory/src/ingest/pipeline.ts:352`. The contract's `identity` option is `packages/memory/src/stores/memory.ts:279-288`, and the helpers are `packages/memory/src/stores/memory-tenant-gate.ts:43-395`, with their refusals at `packages/memory/src/stores/memory-tenant-refusals.ts:18-168`. Erasure re-reads the store at `packages/memory/src/memory-deletion.ts:185`. The graph leg's authority gate is `packages/memory/src/memory-graph-recall.ts:211-216`, and the scorer's own admission check is `packages/memory/src/stores/memory.ts:10609-10612`.
 
 </details>
 

@@ -17,7 +17,8 @@ brew install future-agi/tap/omega
 # TypeScript runtime, SDK, and Memory packages (npm)
 npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
 
-# Python client (PyPI)
+# Python client (PyPI; on PEP 668 externally-managed Python, such as Debian/Ubuntu or Homebrew, run inside a venv:
+# python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx)
 pip install omega-client
 
 # Prebuilt container images (GHCR)
@@ -41,6 +42,8 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |
+| Python 3.10 or later with `venv` and `pip` (only for the Python client and the LangGraph Python starter) | Stock Debian and Ubuntu Python has neither: `python3 -m venv` fails with `ensurepip is not available` and `pip` is not found. Install them with `sudo apt install python3-venv python3-pip`. The LangGraph Python starter is tested on Python 3.12 |
+| [uv](https://docs.astral.sh/uv/) (optional, for the LangGraph Python starter) | The starter's first step is `uv venv --python 3.12 && uv pip install -r requirements.txt`. Without uv, run `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` instead |
 
 Get pnpm with `corepack enable`: Node 22 ships corepack, which selects the pinned version. With a system Node, a non-root user gets `EACCES` from it and from `npm install -g`; a Node in your home folder avoids that. Node 25 and later omit corepack, so install pnpm with npm into a prefix you own:
 
@@ -157,7 +160,7 @@ npm install -g /tmp/packs/omega-cli-1.0.0.tgz
 
 ### One-command install
 
-The `install.sh` script builds and installs a standalone CLI under `~/.local/share/omega`, linking `omega` into `~/.local/bin`, without `sudo`. Override these locations with absolute paths in `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`.
+`install.sh` installs dependencies, builds and installs a standalone CLI under `~/.local/share/omega`, linking `omega` into `~/.local/bin`, without `sudo`. Override these locations with absolute paths in `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`. After `git clone` and `cd omega`, run it alone; [Clone and build](#clone-and-build) first builds twice.
 
 ```text title="Not run by CI: no CI job runs install.sh"
 ./install.sh                      # install
@@ -248,7 +251,7 @@ Chat, shared-store recall and code-worker forge embeddings have different consen
 
 <details><summary>Source</summary>
 
-The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:421-428`, `packages/cli/src/chat/backend-resolution.ts:162-169`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:840`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
+The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:421-428`, `packages/cli/src/chat/backend-resolution.ts:162-169`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:839`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
 
 </details>
 
@@ -266,7 +269,7 @@ Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:664-699`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:176`. No telemetry: `packages/cli/src/chat/privacy-surface.ts:138`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:664-699`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:176`. Telemetry posture and opt-out: `packages/cli/src/chat/privacy-surface.ts:132-141`.
 
 </details>
 

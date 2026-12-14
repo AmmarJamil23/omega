@@ -142,7 +142,7 @@ When the server is not running, the run fails with `fetch failed`. When it answe
 
 <details><summary>Source</summary>
 
-The request, its headers and errors: `packages/core/src/models.ts:1183-1225`. The body and `stream_options`: `packages/core/src/models.ts:1547-1649`. Tool names: `packages/core/src/models.ts:8043-8063`.
+The request, its headers and errors: `packages/core/src/models.ts:1183-1225`. The body and `stream_options`: `packages/core/src/models.ts:1547-1649`. Tool names: `packages/core/src/models.ts:8047-8067`.
 
 </details>
 

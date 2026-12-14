@@ -180,7 +180,9 @@ const RUN_STARTING_OPERATIONS: ReadonlySet<string> = new Set([
 const MISSING_THREAD_WRITES: ReadonlySet<string> = new Set(["createThreadRun", "createThreadRunStream", "updateThreadState", "seedThread"]);
 
 export function startsRun(method: string, pathname: string): boolean {
-  const operation = findOperation(method.toLowerCase(), pathname.replace(/\/+$/, "") || "/");
+  let end = pathname.length;
+  while (end > 0 && pathname.charCodeAt(end - 1) === 47) end -= 1;
+  const operation = findOperation(method.toLowerCase(), pathname.slice(0, end) || "/");
   return operation !== undefined && RUN_STARTING_OPERATIONS.has(operation.operationId);
 }
 
@@ -283,7 +285,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
       // A LangGraph route's failure is the fixed {detail}: never a policy's or handler's exception text.
       if (!res.headersSent && !res.destroyed) {
         if (LANGGRAPH_RESPONSES.has(res)) sendJson(res, 500, langgraphDetail(500));
-        else sendError(res, 500, "server_error", error instanceof Error ? error.message : String(error));
+        else sendError(res, 500, "server_error", "Internal server error.");
       }
       else res.destroy();
     });

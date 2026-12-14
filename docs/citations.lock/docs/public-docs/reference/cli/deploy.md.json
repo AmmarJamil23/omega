@@ -64,8 +64,8 @@
       "packages/agent-server/src/deploy/runtime-image.ts:192-203": [{ "text": "const core = path.join(top, \"core\");", "sha": "6c17288e0604" }],
       "packages/agent-server/src/deploy/runtime-source.ts:1-7": [{ "text": "// What the local runtime image is built from: one concern. omega deploy builds it from the omega that is", "sha": "0da3338bbaf4" }],
       "packages/agent-server/src/deploy/runtime-source.ts:105": [{ "text": "const args = [\"--filter=@omega/cli\", \"deploy\", \"--prod\", \"--legacy\", \"--prefer-offline\", target];", "sha": "66230a4c39f3" }],
-      "packages/cli/src/cli-main.ts:9715": [{ "text": "omega update rollback                           put back the version the last update replaced", "sha": "619737e946c1" }],
-      "packages/cli/src/cli-main.ts:9716": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/cli/src/cli-main.ts:9739": [{ "text": "omega update rollback                           put back the version the last update replaced", "sha": "619737e946c1" }],
+      "packages/cli/src/cli-main.ts:9740": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/cli/src/deploy-alerts.ts:58": [{ "text": "const COMMON = [\"--control-plane\", \"--token-file\", \"--region\", \"--target\", \"--name\", \"--json\", \"--timeout\"];", "sha": "43240ad82258" }],
       "packages/cli/src/deploy-alerts.ts:60": [{ "text": "const RULE_FLAGS = [\"--metric\", \"--threshold\", \"--window\", \"--min-calls\", \"--notify\", \"--idempotency-key\"];", "sha": "8d9499f0c360" }],
       "packages/cli/src/deploy-audit-events.ts:1-4": [{ "text": "// `omega deploy events`: a deployment's audit trail from its control plane (who changed what and when: created, each", "sha": "073227045c31" }],
@@ -136,8 +136,8 @@
       "packages/cli/src/deploy-data.ts:61-62": [{ "text": "if (!Number.isSafeInteger(number) || number < (flag === \"--offset\" ? 0 : 1) || (flag === \"--limit\" && number > 1000)) {", "sha": "4c769094c269" }],
       "packages/cli/src/deploy-domains.ts:24": [{ "text": "const CONNECTION_OPTIONS = [\"--control-plane\", \"--token-file\", \"--region\", \"--target\", \"--name\", \"--timeout\"];", "sha": "20440e23cbee" }],
       "packages/cli/src/deploy-domains.ts:95-96": [{ "text": "if (flag === \"--idempotency-key\" && verb !== \"add\") {", "sha": "4faf8c730897" }],
-      "packages/cli/src/deploy-frameworks.ts:25-29": [{ "text": "export function deployFrameworksCommand(args: readonly string[], io: Pick<DeployCommandIo, \"print\" | \"printError\">): number {", "sha": "08940057e253" }],
-      "packages/cli/src/deploy-frameworks.ts:25-31": [{ "text": "export function deployFrameworksCommand(args: readonly string[], io: Pick<DeployCommandIo, \"print\" | \"printError\">): number {", "sha": "efb8d82bb149" }],
+      "packages/cli/src/deploy-frameworks.ts:29-33": [{ "text": "export function deployFrameworksCommand(args: readonly string[], io: Pick<DeployCommandIo, \"print\" | \"printError\">): number {", "sha": "08940057e253" }],
+      "packages/cli/src/deploy-frameworks.ts:29-35": [{ "text": "export function deployFrameworksCommand(args: readonly string[], io: Pick<DeployCommandIo, \"print\" | \"printError\">): number {", "sha": "efb8d82bb149" }],
       "packages/cli/src/deploy-github-rotate-secret.ts:1-8": [{ "text": "// `omega deploy github rotate-secret`: replace a deployment's GitHub webhook signing secret on an EE control plane (the", "sha": "6360df0a28f4" }],
       "packages/cli/src/deploy-github-rotate-secret.ts:107-119": [{ "text": "if (rotation.created && typeof secret === \"string\") {", "sha": "1eb2706ed50a" }],
       "packages/cli/src/deploy-github-rotate-secret.ts:110-115": [{ "text": "const plain = regExpTest(/^[\\x21-\\x7e]+$/, secret);", "sha": "b5c89c930646" }],
@@ -267,7 +267,7 @@
       "packages/studio/src/project/foreign-sources.ts:351-387": [{ "text": "function nodeLangGraphSelections(", "sha": "de780fe8f41f" }],
       "packages/studio/src/project/langgraph-json-node-settings.test.ts:80-93": [{ "text": "it.each([\"20\", 20, \"22\", 22] as const)(\"accepts node_version %j as runtime metadata\", (node_version) => {", "sha": "515bc342a8de" }],
       "packages/studio/src/project/module-errors.ts:21": [{ "text": "message: `Entry \"${entry.id}\" needs the package \"${pkg}\", which is not installed in this project (imported from ${entry.module}).`,", "sha": "9eeeef8c0fb0" }],
-      "packages/studio/src/routes/runs.ts:172-205": [{ "text": "const limit = listInteger(params, \"limit\", Infinity, 1, 1000);", "sha": "e14a5a6901d3" }]
+      "packages/studio/src/routes/runs.ts:173-206": [{ "text": "const limit = listInteger(params, \"limit\", Infinity, 1, 1000);", "sha": "e14a5a6901d3" }]
     }
   }
 }

@@ -61,7 +61,7 @@ export async function seedHelpdesk(store: MemoryStore) {
 
 <details><summary>Source</summary>
 
-`put` refuses a tenant scope without its id: `packages/memory/src/stores/memory.ts:11527-11554`. `global` admits every query: `packages/memory/src/stores/memory.ts:13395-13398`.
+`put` refuses a tenant scope without its id: `packages/memory/src/stores/memory.ts:11531-11558`. `global` admits every query: `packages/memory/src/stores/memory.ts:13399-13402`.
 
 </details>
 
@@ -101,7 +101,7 @@ export async function ask(store: MemoryStore, caller: { userId: string; orgId?: 
 
 <details><summary>Source</summary>
 
-The recall query built from the run: `packages/core/src/contexts.ts:241-253`. Each tenant scope admits a record only on a matching id: `packages/memory/src/stores/memory.ts:13359-13383`.
+The recall query built from the run: `packages/core/src/contexts.ts:337-349`. Each tenant scope admits a record only on a matching id: `packages/memory/src/stores/memory.ts:13363-13387`.
 
 </details>
 
@@ -131,7 +131,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:13084-13135`.
+`packages/memory/src/stores/memory.ts:13088-13139`.
 
 </details>
 <!-- /steps -->
@@ -162,7 +162,7 @@ Each caller recalled the shared hours, their own organization's policy and their
 
 <details><summary>Source</summary>
 
-The owner rule after the tenant gate: `packages/memory/src/stores/memory.ts:13337-13350`.
+The owner rule after the tenant gate: `packages/memory/src/stores/memory.ts:13341-13354`.
 
 </details>
 
@@ -182,7 +182,7 @@ The owner rule after the tenant gate: `packages/memory/src/stores/memory.ts:1333
 
 <details><summary>Source</summary>
 
-The session rule: `packages/memory/src/stores/memory.ts:13384-13394`; the run's session id is in every recall query: `packages/core/src/contexts.ts:252`.
+The session rule: `packages/memory/src/stores/memory.ts:13388-13398`; the run's session id is in every recall query: `packages/core/src/contexts.ts:348`.
 
 </details>
 

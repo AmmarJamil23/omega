@@ -213,7 +213,7 @@ In code, `authMode: "oauth"` sends a bearer token, for a gateway; see [Credentia
 
 <details><summary>Source</summary>
 
-`omega login` and its forms: `packages/cli/src/auth-command.ts:301-412`, `packages/cli/src/auth-command.ts:460-485`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:50-98`, `packages/cli/src/auth-command.ts:415-448`, `packages/cli/src/auth-command.ts:576-607`. The API-key path: `packages/cli/src/auth-command.ts:644-694`. `omega auth status`: `packages/cli/src/auth-command.ts:489-511`, `packages/cli/src/auth-claude-routes.ts:101-118`. A stored Claude token is skipped: `packages/cli/src/connect/backend.ts:1423-1486`, `packages/cli/src/connect/backend.ts:1492-1497`. The store and its mode: `packages/cli/src/connect/store.ts:122-125`, `packages/cli/src/connect/store.ts:166-172`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5171-5178`, `packages/core/src/models.ts:5042-5054`, `packages/core/src/models.ts:3310-3315`.
+`omega login` and its forms: `packages/cli/src/auth-command.ts:316-427`, `packages/cli/src/auth-command.ts:475-500`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:50-98`, `packages/cli/src/auth-command.ts:430-463`, `packages/cli/src/auth-command.ts:591-622`. The API-key path: `packages/cli/src/auth-command.ts:679-729`. `omega auth status`: `packages/cli/src/auth-command.ts:504-526`, `packages/cli/src/auth-claude-routes.ts:101-118`. A stored Claude token is skipped: `packages/cli/src/connect/backend.ts:1423-1486`, `packages/cli/src/connect/backend.ts:1492-1497`. The store and its mode: `packages/cli/src/connect/store.ts:122-125`, `packages/cli/src/connect/store.ts:166-172`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5171-5178`, `packages/core/src/models.ts:5042-5054`, `packages/core/src/models.ts:3310-3315`.
 
 </details>
 
@@ -269,7 +269,7 @@ ANTHROPIC_API_KEY=<your key> node --import tsx --test examples/docs/integrations
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7064-7077`, `packages/core/src/models.ts:7121-7126`, `packages/core/src/models.ts:7167-7180`.
+`packages/core/src/models.ts:7064-7077`, `packages/core/src/models.ts:7121-7126`, `packages/core/src/models.ts:7169-7183`.
 
 </details>
 
@@ -348,7 +348,7 @@ On `https://api.anthropic.com` the prefix turns on the `web_search` and `web_fet
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7064-7076`. The options: `packages/core/src/models.ts:3266-3533`. `oneKey` and the gateway provider: `packages/core/src/models.ts:9969-10015`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:902-918`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7064-7076`. The options: `packages/core/src/models.ts:3266-3533`. `oneKey` and the gateway provider: `packages/core/src/models.ts:9978-10024`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:902-918`.
 
 </details>
 

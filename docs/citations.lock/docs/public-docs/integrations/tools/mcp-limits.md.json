@@ -13,7 +13,7 @@
       "packages/core/src/mcp.ts:2713-2722": [{ "text": "if (!this.toolsListCache.enabled && generation === this.generation && this.sessionId === dropped) {", "sha": "ae8350b6413c" }],
       "packages/core/src/mcp.ts:2926-2937": [{ "text": "const next = await abortableMcpHttpOperation(reader.read(), signal);", "sha": "811f9a995ed7" }],
       "packages/core/src/mcp.ts:2947-2954": [{ "text": "}", "sha": "53a8cfa604ee" }],
-      "packages/core/src/mcp.ts:3117-3146": [{ "text": "}", "sha": "1052a7f9ddfd" }],
+      "packages/core/src/mcp.ts:3117-3151": [{ "text": "}", "sha": "038f79855c0f" }],
       "packages/core/src/mcp.ts:880-907": [{ "text": "}", "sha": "12c0ecf17e5a" }]
     }
   }

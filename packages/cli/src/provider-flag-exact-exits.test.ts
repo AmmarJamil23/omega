@@ -496,7 +496,10 @@ describe("lead ruling 497 (c): omega code-worker --provider <name> with no subco
   }, 60_000);
 
   it("every subcommand it names builds the provider --provider names", async () => {
-    const named = /Give one of (.+) first,/.exec((await omega(["code-worker", "--provider", "echo"])).stderr)?.[1]?.replace(" or ", ", ").split(", ") ?? [];
+    const stderrText = (await omega(["code-worker", "--provider", "echo"])).stderr;
+    const sIdx = stderrText.indexOf("Give one of ");
+    const eIdx = sIdx === -1 ? -1 : stderrText.indexOf(" first,", sIdx + 12);
+    const named = sIdx !== -1 && eIdx !== -1 ? stderrText.slice(sIdx + 12, eIdx).replace(" or ", ", ").split(", ") : [];
     expect(named).toEqual(["chat", "continue", "repl", "mailbox-run", "daemon"]);
     for (const subcommand of named) expect(CODE_WORKER_SPEND_READING_SUBCOMMANDS.has(subcommand), subcommand).toBe(true);
   }, 60_000);

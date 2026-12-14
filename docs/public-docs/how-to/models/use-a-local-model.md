@@ -153,7 +153,7 @@ request 2: POST /v1/chat/completions
 
 <details><summary>Source</summary>
 
-The stream request and `stream_options`: `packages/core/src/models.ts:1637-1647`. The tool message: `packages/core/src/models.ts:7935-7952`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`.
+The stream request and `stream_options`: `packages/core/src/models.ts:1637-1647`. The tool message: `packages/core/src/models.ts:7938-7955`. The bearer header only when there is a key: `packages/core/src/models.ts:1183-1188`.
 
 </details>
 

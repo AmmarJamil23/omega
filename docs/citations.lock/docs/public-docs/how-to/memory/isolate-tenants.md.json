@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/memory/isolate-tenants.md": {
-      "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
-      "packages/core/src/contexts.ts:252": [{ "text": "sessionId: request.context.sessionId,", "sha": "69e11ba0577b" }],
-      "packages/memory/src/stores/memory.ts:11527-11554": [{ "text": "if (Array.isArray(object)) {", "sha": "9549fbd2dda2" }],
-      "packages/memory/src/stores/memory.ts:13084-13135": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "0864cccef5dc" }],
-      "packages/memory/src/stores/memory.ts:13337-13350": [{ "text": "", "sha": "898747b770ed" }],
-      "packages/memory/src/stores/memory.ts:13359-13383": [{ "text": "", "sha": "ce1ab312de10" }],
-      "packages/memory/src/stores/memory.ts:13384-13394": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
-      "packages/memory/src/stores/memory.ts:13395-13398": [{ "text": "// tenant's memory.", "sha": "ce3420722871" }]
+      "packages/core/src/contexts.ts:337-349": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/contexts.ts:348": [{ "text": "sessionId: request.context.sessionId,", "sha": "69e11ba0577b" }],
+      "packages/memory/src/stores/memory.ts:11531-11558": [{ "text": "if (Array.isArray(object)) {", "sha": "9549fbd2dda2" }],
+      "packages/memory/src/stores/memory.ts:13088-13139": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "0864cccef5dc" }],
+      "packages/memory/src/stores/memory.ts:13341-13354": [{ "text": "", "sha": "898747b770ed" }],
+      "packages/memory/src/stores/memory.ts:13363-13387": [{ "text": "", "sha": "ce1ab312de10" }],
+      "packages/memory/src/stores/memory.ts:13388-13398": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
+      "packages/memory/src/stores/memory.ts:13399-13402": [{ "text": "// tenant's memory.", "sha": "ce3420722871" }]
     }
   }
 }

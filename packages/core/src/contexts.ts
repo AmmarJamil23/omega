@@ -3953,7 +3953,10 @@ function contextRepairPolicyStoredRecord(value: ContextRepairPolicyStoredRecord,
 }
 
 function normalizeContextRepairPolicyStoreKeyPrefix(value: string): string {
-  const trimmed = value.trim().replace(/:+$/, "");
+  const base = value.trim();
+  let end = base.length;
+  while (end > 0 && base.charCodeAt(end - 1) === 58) end -= 1;
+  const trimmed = base.slice(0, end);
   return trimmed.length > 0 ? trimmed : "omega:context-repair-policy";
 }
 

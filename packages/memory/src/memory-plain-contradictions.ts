@@ -75,11 +75,11 @@ function memoryCrossSessionTenancyPartitionKey(
 }
 
 const TEMPORAL_TAIL_RE =
-  /\s+(?:last\s+(?:week|month|year|night|friday|monday|tuesday|wednesday|thursday|saturday|sunday)|yesterday|today|recently|now|currently|since\s+\S+|in\s+\d{4}|as\s+of\s+\S+)$/i;
+  / (?:last (?:week|month|year|night|friday|monday|tuesday|wednesday|thursday|saturday|sunday)|yesterday|today|recently|now|currently|since [^ ]+|in \d{4}|as of [^ ]+)$/i;
 
 function cleanClaimValue(raw: string): string {
   const firstClause = raw.split(/[;.\n!?]/, 1)[0] ?? raw;
-  const withoutTemporal = firstClause.trim().replace(TEMPORAL_TAIL_RE, "").trim();
+  const withoutTemporal = normalizeWhitespace(firstClause).replace(TEMPORAL_TAIL_RE, "").trim();
   return normalizeWhitespace(withoutTemporal).replace(/^["']|["']$/g, "").toLowerCase();
 }
 
@@ -116,18 +116,19 @@ const EXPLICIT_SUPERSESSION_CUE_RE =
   /\b(?:no longer|not\s+\w+\s+anymore|anymore|moved to|relocated to|switched from|switched to|migrated from|migrated to|changed from|changed to|replaced\b|instead of|formerly|used to)\b/i;
 
 const NEGATED_OBJECT_PATTERNS: readonly RegExp[] = [
-  /\bno longer\s+(?:lives? in|resides? in|works? (?:at|for)|uses?|prefers?|runs? on|is|are)\s+([^;,.!?]+)/gi,
-  /\b(?:moved|relocated|switched|migrated|changed)\s+from\s+([^;,.!?]+?)\s+to\s+([^;,.!?]+)/gi,
-  /\binstead of\s+([^;,.!?]+)/gi,
-  /\bused to\s+(?:live in|reside in|work (?:at|for)|use|prefer)\s+([^;,.!?]+)/gi
+  /\bno longer (?:lives? in|resides? in|works? (?:at|for)|uses?|prefers?|runs? on|is|are) ([^;,.!?]+)/gi,
+  /\b(?:moved|relocated|switched|migrated|changed) from ([^;,.!?]+?) to ([^;,.!?]+)/gi,
+  /\binstead of ([^;,.!?]+)/gi,
+  /\bused to (?:live in|reside in|work (?:at|for)|use|prefer) ([^;,.!?]+)/gi
 ];
 
 function extractNegatedValues(text: string): string[] {
+  const normalized = normalizeWhitespace(text);
   const out: string[] = [];
   for (const re of NEGATED_OBJECT_PATTERNS) {
     re.lastIndex = 0;
     let match: RegExpExecArray | null;
-    while ((match = re.exec(text)) !== null) {
+    while ((match = re.exec(normalized)) !== null) {
       const captured = match[1];
       if (captured !== undefined) {
         const cleaned = cleanClaimValue(captured);
@@ -179,14 +180,15 @@ export function extractPlainClaim(record: Pick<MemoryRecord, "content" | "metada
     }
   }
 
-  const trimmed = normalizeWhitespace(record.content).replace(/[.!?]+$/, "");
+  let trimmed = normalizeWhitespace(record.content);
+  while (trimmed.length > 0 && (trimmed.endsWith(".") || trimmed.endsWith("!") || trimmed.endsWith("?"))) trimmed = trimmed.slice(0, -1);
   if (trimmed.length === 0) {
     return undefined;
   }
 
   // Handle "X moved/switched/migrated/changed from OLD to NEW" cleanly.
   const fromToMatch =
-    /^([a-z][a-z0-9 _-]{1,40}?)\s+(moved|relocated|switched|migrated|changed)\s+from\s+(.+?)\s+to\s+(.+)$/i.exec(trimmed);
+    /^([a-z][a-z0-9 _-]{1,40}?) (moved|relocated|switched|migrated|changed) from ([^ ]+(?: [^ ]+)*?) to (.+)$/i.exec(trimmed);
   if (fromToMatch !== null) {
     const subject = fromToMatch[1]!.trim().toLowerCase();
     const verb = fromToMatch[2]!.trim().toLowerCase();

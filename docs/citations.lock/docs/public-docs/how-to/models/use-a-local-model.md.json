@@ -16,7 +16,7 @@
       "packages/core/src/models.ts:6844-6854": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:7064-7077": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],
       "packages/core/src/models.ts:7078-7092": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "7482415f2d00" }],
-      "packages/core/src/models.ts:7935-7952": [{ "text": "));", "sha": "0071b8968fe3" }],
+      "packages/core/src/models.ts:7938-7955": [{ "text": "));", "sha": "0071b8968fe3" }],
       "packages/core/src/models.ts:932-943": [{ "text": "/**", "sha": "370ad267906f" }],
       "packages/core/src/spend-budget.ts:1034-1038": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "e15225f29437" }]
     }

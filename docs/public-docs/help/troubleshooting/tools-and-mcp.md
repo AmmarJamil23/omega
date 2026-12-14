@@ -216,7 +216,7 @@ A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check
 
 <details><summary>Source</summary>
 
-Outage row: `packages/cli/src/chat/status-formatters.ts:141-143`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:65-67`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:6708-6713`, `packages/cli/src/chat/tui/live-controller.ts:6721-6729`, `packages/cli/src/chat/tui/live-controller.ts:6745-6753`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:6324`.
+Outage row: `packages/cli/src/chat/status-formatters.ts:142-144`. Status list and tool card: `packages/cli/src/chat/process-registry.ts:189-207` and `packages/cli/src/chat/tui/tool-output-preview.ts:65-67`. Reconnect: `packages/cli/src/chat/tui/live-controller.ts:6717-6722`, `packages/cli/src/chat/tui/live-controller.ts:6730-6738`, `packages/cli/src/chat/tui/live-controller.ts:6754-6762`, and `packages/cli/src/chat/tui/error-safety.ts:75-78`. Trace sink: `packages/cli/src/chat/tui/live-controller.ts:6333`.
 
 </details>
 
@@ -226,7 +226,7 @@ For a user-configured server, `/mcp disable <name>` reports `✓ disabled "<name
 
 <details><summary>Source</summary>
 
-Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:6671-6678`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:6774-6785`.
+Disable and enable receipts: `packages/cli/src/chat/tui/mcp-toggle.ts:89-115`. Disabled-entry reconnect response: `packages/cli/src/chat/tui/live-controller.ts:6680-6687`. Live unload: `packages/cli/src/chat/tui/live-controller.ts:6783-6794`.
 
 </details>
 
@@ -238,7 +238,7 @@ A strike is a failed connection attempt or a thrown call error whose message sta
 
 <details><summary>Source</summary>
 
-Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:94-111`, `packages/cli/src/chat/mcp-bridge.ts:209-216`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:115-146`, `packages/cli/src/chat/mcp-bridge.ts:228-245`, `packages/cli/src/chat/mcp-bridge.ts:459-462`.
+Inventory and availability: `packages/cli/src/chat/mcp-bridge.ts:95-112`, `packages/cli/src/chat/mcp-bridge.ts:210-217`. Strike count: `packages/cli/src/chat/mcp-supervisor.ts:43-48`, `packages/cli/src/chat/mcp-supervisor.ts:194-225`. Transport matching and calls: `packages/cli/src/chat/mcp-bridge.ts:116-147`, `packages/cli/src/chat/mcp-bridge.ts:229-246`, `packages/cli/src/chat/mcp-bridge.ts:480-483`.
 
 </details>
 
@@ -262,7 +262,7 @@ After a successful user-scope probe, exit and restart `omega chat --no-tui`. Che
 
 <details><summary>Source</summary>
 
-Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1087-1098`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:930-947`, `packages/cli/src/chat/mcp-bridge.ts:94-111`.
+Line-mode guidance: `packages/cli/src/chat/capability-surface.ts:1087-1098`. Inventory statuses: `packages/cli/src/chat/status-formatters.ts:931-948`, `packages/cli/src/chat/mcp-bridge.ts:95-112`.
 
 </details>
 
@@ -274,7 +274,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:374-381`, `packages/cli/src/chat/tui/live-controller.ts:6655-6658`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:374-381`, `packages/cli/src/chat/tui/live-controller.ts:6664-6667`.
 
 </details>
 
@@ -294,7 +294,7 @@ Run `omega plugins list --json` and find the plugin ID in `plugins`; check its `
 
 <details><summary>Source</summary>
 
-Plugin list and verify: `packages/cli/src/plugin-command.ts:151-167`, `packages/cli/src/plugin-command.ts:439-444`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:100-102`.
+Plugin list and verify: `packages/cli/src/plugin-command.ts:151-167`, `packages/cli/src/plugin-command.ts:450-455`. Startup skip line: `packages/cli/src/chat/plugin-mcp-servers.ts:100-102`.
 
 </details>
 
@@ -425,7 +425,7 @@ Error: MCP stdio server exited with code 1 signal null.
 
 <details><summary>Source</summary>
 
-`packages/core/src/mcp.ts:1690-1695`.
+`packages/core/src/mcp.ts:1691-1696`.
 
 </details>
 
@@ -446,7 +446,7 @@ Error: MCP request timed out: initialize
 
 <details><summary>Source</summary>
 
-The default is `packages/core/src/mcp.ts:1386`, and the timer `packages/core/src/mcp.ts:1748-1772`.
+The default is `packages/core/src/mcp.ts:1387`, and the timer `packages/core/src/mcp.ts:1749-1773`.
 
 </details>
 

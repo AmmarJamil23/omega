@@ -7144,8 +7144,10 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
   if (vendor === "anthropic" || vendor === "claude") {
     const apiKey = options.apiKey ?? (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || "");
     const rawAnthropicBase = env.ANTHROPIC_BASE_URL?.trim();
-    const customAnthropicBaseUrl = rawAnthropicBase
-      ? rawAnthropicBase.replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
+    let trimmedAnthropicBase = rawAnthropicBase ?? "";
+    while (trimmedAnthropicBase.endsWith("/")) trimmedAnthropicBase = trimmedAnthropicBase.slice(0, -1);
+    const customAnthropicBaseUrl = trimmedAnthropicBase
+      ? trimmedAnthropicBase.replace(/\/v1(?:\/messages)?$/iu, "")
       : undefined;
     return registerKeyHint(builtFromModelString(new AnthropicMessagesProvider({
       id: modelSpec,
@@ -7170,7 +7172,8 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
     }
     if (vendor === "azure") return createAzureOpenAIProviderFromModelSpec(modelSpec, model, env, options, ChatCompletionsCompatibleProvider);
     if (vendor === "bedrock") return createBedrockProviderFromModel(modelSpec, model, { ...options, env });
-    const nativeProvider = nativeProtocolRoute(vendor)?.(modelSpec, model, env, options);
+    const nativeRoute = nativeProtocolRoute(vendor);
+    const nativeProvider = typeof nativeRoute === "function" ? nativeRoute(modelSpec, model, env, options) : undefined;
     if (nativeProvider !== undefined) return nativeProvider;
     // No hand-written or native route: every other vendor resolves from the models.dev provider
     // snapshot, or throws `Unknown model vendor` (see createProviderFromModelsDev at the end of this file).
@@ -9756,7 +9759,12 @@ function uniqueStrings(values: readonly string[]): string[] {
 }
 
 function safeId(value: string): string {
-  return value.toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_+|_+$/g, "") || "provider";
+  const collapsed = value.toLowerCase().replace(/[^a-z0-9]+/g, "_");
+  let start = 0;
+  let end = collapsed.length;
+  while (start < end && collapsed.charCodeAt(start) === 95) start += 1;
+  while (end > start && collapsed.charCodeAt(end - 1) === 95) end -= 1;
+  return collapsed.slice(start, end) || "provider";
 }
 
 function stableJsonString(value: JsonValue): string {

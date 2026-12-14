@@ -8,11 +8,11 @@
       "packages/core/src/runtime.ts:2272": [{ "text": "/** The resolved `memory` option; see {@link OmegaRuntimeOptions.memory}. */", "sha": "9d5fa77fc71f" }],
       "packages/memory/src/backends/memory-pgvector.ts:446-470": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],
       "packages/memory/src/rank/resolution.ts:108": [{ "text": "export const DEFAULT_MEMORY_RANK_RESOLUTION = true;", "sha": "b7c14a2ded3d" }],
-      "packages/memory/src/stores/memory.ts:11912-11918": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
-      "packages/memory/src/stores/memory.ts:12282-12285": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:12457-12486": [{ "text": "// `FusionTieRule` for why the default is `\"average\"` and not `\"competition\"`. The choice is", "sha": "74c1aa467baf" }],
-      "packages/memory/src/stores/memory.ts:15314-15316": [{ "text": "const referenceMs = memoryRecencyReferenceMs ?? Date.now();", "sha": "156231ceb379" }],
-      "packages/memory/src/stores/memory.ts:264-294": [{ "text": "/**", "sha": "af7eb7834a60" }]
+      "packages/memory/src/stores/memory.ts:11916-11922": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "b31a16070265" }],
+      "packages/memory/src/stores/memory.ts:12286-12289": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
+      "packages/memory/src/stores/memory.ts:12461-12490": [{ "text": "// `FusionTieRule` for why the default is `\"average\"` and not `\"competition\"`. The choice is", "sha": "74c1aa467baf" }],
+      "packages/memory/src/stores/memory.ts:15318-15320": [{ "text": "const referenceMs = memoryRecencyReferenceMs ?? Date.now();", "sha": "156231ceb379" }],
+      "packages/memory/src/stores/memory.ts:266-296": [{ "text": "/**", "sha": "af7eb7834a60" }]
     }
   }
 }

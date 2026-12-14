@@ -243,7 +243,7 @@ The scripted server: `packages/core/src/testing/fake-openai-server.ts:69-166`.
 
 <details><summary>Source</summary>
 
-The status is read from typed fields first: `packages/core/src/model-retry.ts:790-796`. The buffered stream: `packages/core/src/framework.ts:4515-4536`. The budget moves inside the router and wraps each route: `packages/core/src/framework.ts:4421-4427`, `packages/core/src/spend-budget.ts:1074-1078`. A budget refusal propagates: `packages/core/src/framework.ts:4866-4887`. A call that fails after dispatch settles as `failed` and is charged its reservation, and a refused one as `not_dispatched`: `packages/core/src/spend-budget.ts:1271-1275`, `packages/core/src/spend-budget.ts:1337-1349`, `packages/core/src/spend-budget.ts:937-949`.
+The status is read from typed fields first: `packages/core/src/model-retry.ts:790-796`. The buffered stream: `packages/core/src/framework.ts:4515-4536`. The budget moves inside the router and wraps each route: `packages/core/src/framework.ts:4421-4427`, `packages/core/src/spend-budget.ts:1091-1095`. A budget refusal propagates: `packages/core/src/framework.ts:4866-4887`. A call that fails after dispatch settles as `failed` and is charged its reservation, and a refused one as `not_dispatched`: `packages/core/src/spend-budget.ts:1288-1292`, `packages/core/src/spend-budget.ts:1354-1366`, `packages/core/src/spend-budget.ts:951-963`.
 
 </details>
 

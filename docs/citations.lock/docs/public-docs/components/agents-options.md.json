@@ -30,9 +30,9 @@
       "packages/core/src/context-rot.ts:227-230": [{ "text": "/** Whether a disposition stops the run (the runtime breaks the tool loop) vs merely logging it. */", "sha": "258956bfe790" }],
       "packages/core/src/context-rot.ts:232-240": [{ "text": "/** True for content the agent would be planning on with no usable information. */", "sha": "c8ffe341d682" }],
       "packages/core/src/context-rot.ts:89-113": [{ "text": "export interface ContextRotDetectorOptions {", "sha": "7b805ec63287" }],
-      "packages/core/src/contexts.ts:369-380": [{ "text": "function canonicalContextDay(value: unknown): string | undefined {", "sha": "c3c1a27b0266" }],
-      "packages/core/src/contexts.ts:4941-4969": [{ "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }, { "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }, { "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }],
-      "packages/core/src/contexts.ts:586-595": [{ "text": "const currentDate = memoryAnswerCurrentDate(pack, request.options);", "sha": "f92a77fbd743" }],
+      "packages/core/src/contexts.ts:5093-5121": [{ "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }, { "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }, { "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }],
+      "packages/core/src/contexts.ts:518-529": [{ "text": "function canonicalContextDay(value: unknown): string | undefined {", "sha": "c3c1a27b0266" }],
+      "packages/core/src/contexts.ts:735-744": [{ "text": "const currentDate = memoryAnswerCurrentDate(pack, request.options);", "sha": "f92a77fbd743" }],
       "packages/core/src/framework-handoff-pending.ts:20-42": [{ "text": "function digestOf(record: JsonObject): string {", "sha": "05b1f9c3af97" }],
       "packages/core/src/framework-handoff-pending.ts:26-42": [{ "text": "/** `record` with its `digest`, and its `signature` when a key is given. */", "sha": "f11c26b5afe1" }],
       "packages/core/src/framework.ts:1710": [{ "text": "*/", "sha": "ed9623369ff0" }, { "text": "*/", "sha": "ed9623369ff0" }],
@@ -119,7 +119,7 @@
       "packages/core/src/harness-os/syscall/table.ts:224-233": [{ "text": "function mergePolicyWithCapabilities(base: OmegaAccessPolicy, capabilities: CapabilitySet): OmegaAccessPolicy {", "sha": "a5507ef405a0" }],
       "packages/core/src/harness-os/syscall/table.ts:82-173": [{ "text": "export function createSyscallTable(options: CreateSyscallTableOptions): SyscallTable {", "sha": "67a8e133e735" }, { "text": "export function createSyscallTable(options: CreateSyscallTableOptions): SyscallTable {", "sha": "67a8e133e735" }],
       "packages/core/src/model-call-limit-exit.test.ts:303-316": [{ "text": "it(\"blocks context-overflow refit at admission and retains the previous assistant output\", async () => {", "sha": "c4758c69e569" }, { "text": "it(\"blocks context-overflow refit at admission and retains the previous assistant output\", async () => {", "sha": "c4758c69e569" }],
-      "packages/core/src/models.ts:1626-1628": [{ "text": "}", "sha": "c28cdb237462" }],
+      "packages/core/src/models.ts:1613-1615": [{ "text": "}", "sha": "c28cdb237462" }],
       "packages/core/src/models.ts:3079-3093": [{ "text": "...(summary !== undefined && ownField(this.options, \"reasoningSummary\") === undefined ? [\"reasoningSummary\"] : []),", "sha": "e5ec7e8e6a60" }],
       "packages/core/src/models.ts:5066-5071": [{ "text": "? (ownField(managed, \"edits\") as unknown[]).map((edit) => ownField(edit, \"type\")).filter((type): type is string => typeof type === \"string\") : [];", "sha": "5faa0a3c0d19" }, { "text": "? (ownField(managed, \"edits\") as unknown[]).map((edit) => ownField(edit, \"type\")).filter((type): type is string => typeof type === \"string\") : [];", "sha": "5faa0a3c0d19" }],
       "packages/core/src/models.ts:5134": [{ "text": "}", "sha": "d10b36aa74a5" }],
@@ -128,7 +128,7 @@
       "packages/core/src/models.ts:5386-5395": [{ "text": ": request.toolChoice !== undefined", "sha": "cecb897f9f4f" }],
       "packages/core/src/models.ts:7073": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/core/src/models.ts:7109": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/core/src/models.ts:7145-7159": [{ "text": "const apiKey = options.apiKey ?? (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || \"\");", "sha": "9fb2a242a446" }],
+      "packages/core/src/models.ts:7145-7161": [{ "text": "const apiKey = options.apiKey ?? (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || \"\");", "sha": "68b5dc9ca739" }],
       "packages/core/src/openai-responses-state.ts:107-133": [{ "text": "/** The chain to send for this call, or the reason the whole history goes (absent for a first call). */", "sha": "501e0379aaf7" }],
       "packages/core/src/operation-authorization.ts:352-361": [{ "text": "function grantMatches(grant: OmegaAccessGrant, request: OmegaOperationRequest): boolean {", "sha": "4cd805a88689" }],
       "packages/core/src/operation-authorization.ts:82-110": [{ "text": "export function authorizeOmegaOperation(", "sha": "29f7b26e8ba9" }],
@@ -267,7 +267,7 @@
       "packages/memory/src/memory-decay-eviction.ts:63-80": [{ "text": "/** Whether a record is eligible for an eviction verdict at all: the exemptions above. */", "sha": "bb264af8284a" }],
       "packages/memory/src/memory-maintenance.ts:22-34": [{ "text": "export async function runMemoryMaintenance(store: MemoryStore, options: MemoryMaintenanceOptions = {}): Promise<MemoryMaintenanceResult> {", "sha": "38501b853ca5" }],
       "packages/memory/src/memory-maintenance.ts:70-97": [{ "text": "export async function runMemoryMaintenanceIfDue(store: MemoryStore, options: MemoryMaintenanceScheduleOptions = {}): Promise<MemoryMaintenanceIfDueResult> {", "sha": "013a3d74b2d3" }],
-      "packages/memory/src/stores/memory.ts:14011-14043": [{ "text": "conflicts: conflicts.map(memoryConflictToJson),", "sha": "7d459a3f6be0" }]
+      "packages/memory/src/stores/memory.ts:14015-14047": [{ "text": "conflicts: conflicts.map(memoryConflictToJson),", "sha": "7d459a3f6be0" }]
     }
   }
 }

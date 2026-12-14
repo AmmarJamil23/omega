@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/chatbot-with-memory.md": {
-      "packages/core/src/contexts.ts:179-253": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "2bddbe605cd0" }],
-      "packages/core/src/contexts.ts:248": [{ "text": "...(ownField(request.input, \"userId\") !== undefined ? { ownerId: ownField(request.input, \"userId\")! } : {}), // the run's ids, never Object.prototype's (P-POLL PP-48)", "sha": "3e02123c1304" }],
+      "packages/core/src/contexts.ts:275-349": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "2bddbe605cd0" }],
+      "packages/core/src/contexts.ts:344": [{ "text": "...(ownField(request.input, \"userId\") !== undefined ? { ownerId: ownField(request.input, \"userId\")! } : {}), // the run's ids, never Object.prototype's (P-POLL PP-48)", "sha": "3e02123c1304" }],
       "packages/core/src/runtime-memory-write-screen.ts:24-35": [{ "text": "export function resolveRuntimeMemoryWriteGate(option: RuntimeMemoryWriteGateOption | undefined): MemoryWriteGate | undefined {", "sha": "47ef7941354f" }],
       "packages/core/src/runtime.ts:10282": [{ "text": "try { generated = withGatewayErrorResendRun(context, () => withGenerateResendTrace((resend) => trace.record(traceEvent(context.traceId, context.runId, \"model.generate.resent\", { turn, model: providerRequest.agent.model, ...resend })), () => provider.generate(approvedRequest))); }", "sha": "83638b6421fb" }],
       "packages/core/src/runtime.ts:7899-7931": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }, { "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }],
@@ -23,13 +23,13 @@
       "packages/memory/src/memory-store-conformance.ts:142-155": [{ "text": "export async function seedMemoryStoreExact(store: MemoryStore, bundle: MemorySnapshotBundle): Promise<void> {", "sha": "bab7623ce0de" }],
       "packages/memory/src/memory-store-conformance.ts:386-646": [{ "text": "export async function runMemoryStoreConformance(", "sha": "57bb8e90a7de" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:11992-12024": [{ "text": "policy = Object.defineProperties(Object.create(Object.getPrototypeOf(policy)), descriptors) as MemoryRetrievalPolicy;", "sha": "7485632bb520" }],
-      "packages/memory/src/stores/memory.ts:13365-13366": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "274975a4f173" }],
-      "packages/memory/src/stores/memory.ts:13384-13394": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
-      "packages/memory/src/stores/memory.ts:3055-3057": [{ "text": "export interface SupportsMemoryOperationRedaction {", "sha": "ae50bc232c2c" }],
-      "packages/memory/src/stores/memory.ts:4560": [{ "text": "this.records.set(saved.id, saved);", "sha": "5f66f890092e" }],
-      "packages/memory/src/stores/memory.ts:4595-4597": [{ "text": "const plan = resolveMemoryRetrievalPlan(query);", "sha": "f3ffefe3f2e9" }],
-      "packages/memory/src/stores/memory.ts:4660-4670": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "9222afac416a" }]
+      "packages/memory/src/stores/memory.ts:11996-12028": [{ "text": "policy = Object.defineProperties(Object.create(Object.getPrototypeOf(policy)), descriptors) as MemoryRetrievalPolicy;", "sha": "7485632bb520" }],
+      "packages/memory/src/stores/memory.ts:13369-13370": [{ "text": "memoryTenantFilterIds(identity, \"list\", false); return records.filter((record) => memoryRecordVisibleToScopeIdentity(record, identity)); // S4c round 2: the identity's ids through the one boundary", "sha": "274975a4f173" }],
+      "packages/memory/src/stores/memory.ts:13388-13398": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
+      "packages/memory/src/stores/memory.ts:3057-3059": [{ "text": "export interface SupportsMemoryOperationRedaction {", "sha": "ae50bc232c2c" }],
+      "packages/memory/src/stores/memory.ts:4564": [{ "text": "this.records.set(saved.id, saved);", "sha": "5f66f890092e" }],
+      "packages/memory/src/stores/memory.ts:4599-4601": [{ "text": "const plan = resolveMemoryRetrievalPlan(query);", "sha": "f3ffefe3f2e9" }],
+      "packages/memory/src/stores/memory.ts:4664-4674": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "9222afac416a" }]
     }
   }
 }

@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/in-agents.md": {
-      "packages/core/src/contexts.ts:179-341": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "039c3acb9da1" }],
-      "packages/core/src/contexts.ts:239-259": [{ "text": "const recallStartedAt = Date.now();", "sha": "9afb2430d797" }],
+      "packages/core/src/contexts.ts:275-490": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "9cc38788cdb0" }],
+      "packages/core/src/contexts.ts:335-408": [{ "text": "const recallStartedAt = Date.now();", "sha": "4c30ce396ec6" }],
       "packages/core/src/framework.ts:2917-2942": [{ "text": "* from the vendor's env var). So the smallest working idiom is just `tool` + `runAgent`:", "sha": "6662e9cea024" }],
       "packages/core/src/memory-tools.ts:75-207": [{ "text": "export function memoryTools(options: MemoryToolsOptions): [ToolDefinition, ToolDefinition] {", "sha": "c2877f149e74" }],
       "packages/core/src/otel-genai-spans.ts:92-108": [{ "text": "const parents = new Map(sorted.filter((event) => event.kind === \"run.started\" || event.kind === \"workflow.started\")", "sha": "99aeb0f514a5" }],
@@ -43,9 +43,9 @@
       "packages/memory/src/memory-operational-provenance.ts:8": [{ "text": "export const OPERATIONAL_LESSON_SCOPE = \"agent\" as const;", "sha": "db1e55cc3254" }],
       "packages/memory/src/stores/memory-store-write-gate.ts:111-134": [{ "text": "export function screenMemoryRecordWrite<T extends RecordInput>(option: MemoryStoreWriteGateOption | undefined, record: T): T {", "sha": "3b3103b5fa6d" }],
       "packages/memory/src/stores/memory-write-snapshot.ts:21-62": [{ "text": "export function memoryWriteSnapshot<T extends object>(record: T, content: unknown, change?: { readonly metadata: JsonObject }): T {", "sha": "381ce59efecd" }],
-      "packages/memory/src/stores/memory.ts:11853-11860": [{ "text": "...(link.metadata !== undefined ? { metadata: link.metadata } : {})", "sha": "e2fd815a15c7" }],
-      "packages/memory/src/stores/memory.ts:6195-6249": [{ "text": "return omitted > 0 ? `\\nOmitted memories due to budget: ${omitted}` : \"\";", "sha": "a0ba12c581bc" }],
-      "packages/memory/src/stores/memory.ts:6464-6522": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "5d211a6aa4e4" }],
+      "packages/memory/src/stores/memory.ts:11857-11864": [{ "text": "...(link.metadata !== undefined ? { metadata: link.metadata } : {})", "sha": "e2fd815a15c7" }],
+      "packages/memory/src/stores/memory.ts:6199-6253": [{ "text": "return omitted > 0 ? `\\nOmitted memories due to budget: ${omitted}` : \"\";", "sha": "a0ba12c581bc" }],
+      "packages/memory/src/stores/memory.ts:6468-6526": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "5d211a6aa4e4" }],
       "packages/memory/src/types.ts:167-174": [{ "text": "/** Default-on learned system instructions; still requires host-configured proceduralInstructionApprovals.", "sha": "af14a7a194e5" }],
       "packages/memory/src/types.ts:175-179": [{ "text": "/**", "sha": "db34a606d2f5" }],
       "packages/memory/src/types.ts:208-222": [{ "text": "/**", "sha": "c0fab9d153d1" }]

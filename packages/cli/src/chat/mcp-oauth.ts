@@ -102,201 +102,6 @@ export function resolveMcpOAuthProvider(
 }
 
 
-function isHttpUrl(value: unknown): value is string {
-  if (typeof value !== "string" || value.trim() === "") return false;
-  try {
-    const parsed = new URL(value);
-    return parsed.protocol === "https:" || parsed.protocol === "http:";
-  } catch {
-    return false;
-  }
-}
-
-function parseResourceMetadataFromWwwAuthenticate(header: string | null): string | undefined {
-  if (!header) return undefined;
-  const m = /resource_metadata="([^"]+)"/iu.exec(header) ?? /resource_metadata=([^\s,]+)/iu.exec(header);
-  const candidate = m?.[1]?.trim();
-  return isHttpUrl(candidate) ? candidate : undefined;
-}
-
-async function fetchJsonObject(
-  fetchImpl: typeof fetch,
-  url: string,
-  init?: RequestInit
-): Promise<{ readonly status: number; readonly headers: Headers; readonly json?: Record<string, unknown> } | undefined> {
-  try {
-    const res = await fetchImpl(url, {
-      ...init,
-      signal: AbortSignal.timeout(10_000)
-    });
-    let json: Record<string, unknown> | undefined;
-    try {
-      const parsed = (await res.json()) as unknown;
-      if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-        json = parsed as Record<string, unknown>;
-      }
-    } catch {
-      // Non-JSON response body
-    }
-    return { status: res.status, headers: res.headers, ...(json !== undefined ? { json } : {}) };
-  } catch {
-    return undefined;
-  }
-}
-
-/**
- * Discover OAuth 2.1 endpoints for a remote MCP server via:
- *   1. HTTP 401 `WWW-Authenticate: Bearer resource_metadata="..."` (MCP Authorization spec)
- *   2. RFC 9728 Protected Resource Metadata (`/.well-known/oauth-protected-resource`)
- *   3. RFC 8414 / OIDC Authorization Server Metadata (`/.well-known/oauth-authorization-server`, `/.well-known/openid-configuration`)
- *   4. RFC 7591 Dynamic Client Registration (when no `client_id` is configured)
- */
-export async function discoverMcpOAuthProvider(
-  entry: McpOAuthServerEntry,
-  options: { readonly fetch?: typeof fetch } = {}
-): Promise<{ readonly ok: true; readonly provider: McpOAuthProvider; readonly discovered: true } | { readonly ok: false; readonly reason: string }> {
-  const serverUrl = ownField(entry, "url");
-  if (!isHttpUrl(serverUrl)) {
-    return {
-      ok: false,
-      reason: `server "${entry.name}" has no valid http(s) URL for OAuth discovery.`
-    };
-  }
-  const fetchImpl = options.fetch ?? globalThis.fetch;
-  const parsedServer = new URL(serverUrl);
-  const trimmedPath = parsedServer.pathname.replace(/\/+$/u, "");
-
-  // 1. Collect RFC 9728 Protected Resource Metadata candidates (including optional 401 WWW-Authenticate hint)
-  const prmCandidates: string[] = [];
-  const probe = await fetchJsonObject(fetchImpl, serverUrl, {
-    method: "POST",
-    headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
-    body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "omega-cli", version: "1.0" } } })
-  });
-  if (probe !== undefined) {
-    const fromChallenge = parseResourceMetadataFromWwwAuthenticate(probe.headers.get("www-authenticate"));
-    if (fromChallenge !== undefined) prmCandidates.push(fromChallenge);
-  }
-  if (trimmedPath !== "") {
-    prmCandidates.push(`${parsedServer.origin}/.well-known/oauth-protected-resource${trimmedPath}`);
-  }
-  prmCandidates.push(`${parsedServer.origin}/.well-known/oauth-protected-resource`);
-
-  let authServerUrl: string | undefined;
-  let prmScopes: readonly string[] = [];
-  let prmResource: string | undefined;
-
-  for (const prmUrl of new Set(prmCandidates)) {
-    const res = await fetchJsonObject(fetchImpl, prmUrl, { method: "GET", headers: { accept: "application/json" } });
-    if (res === undefined || res.status < 200 || res.status >= 300 || res.json === undefined) continue;
-    const servers = ownField(res.json, "authorization_servers");
-    if (Array.isArray(servers)) {
-      const first = servers.find((s): s is string => isHttpUrl(s));
-      if (first !== undefined) authServerUrl = first;
-    }
-    const scopesRaw = ownField(res.json, "scopes_supported");
-    if (Array.isArray(scopesRaw)) {
-      prmScopes = scopesRaw.filter((s): s is string => typeof s === "string" && s.trim() !== "");
-    }
-    const resourceRaw = ownField(res.json, "resource");
-    if (isHttpUrl(resourceRaw)) prmResource = resourceRaw;
-    if (authServerUrl !== undefined) break;
-  }
-
-  // 2. Discover Authorization Server Metadata (RFC 8414 / OIDC)
-  const issuer = new URL(authServerUrl ?? parsedServer.origin);
-  const issuerPath = issuer.pathname.replace(/\/+$/u, "");
-  const asCandidates: string[] = [];
-  if (issuerPath !== "") {
-    asCandidates.push(`${issuer.origin}/.well-known/oauth-authorization-server${issuerPath}`);
-    asCandidates.push(`${issuer.origin}/.well-known/openid-configuration${issuerPath}`);
-    asCandidates.push(`${issuer.origin}${issuerPath}/.well-known/openid-configuration`);
-  }
-  asCandidates.push(`${issuer.origin}/.well-known/oauth-authorization-server`);
-  asCandidates.push(`${issuer.origin}/.well-known/openid-configuration`);
-
-  let authorizeUrl: string | undefined = entry.oauth?.authorizeUrl;
-  let tokenUrl: string | undefined = entry.oauth?.tokenUrl;
-  let registrationEndpoint: string | undefined;
-  let asScopes: readonly string[] = [];
-
-  for (const asUrl of new Set(asCandidates)) {
-    const res = await fetchJsonObject(fetchImpl, asUrl, { method: "GET", headers: { accept: "application/json" } });
-    if (res === undefined || res.status < 200 || res.status >= 300 || res.json === undefined) continue;
-    const authEp = ownField(res.json, "authorization_endpoint");
-    const tokEp = ownField(res.json, "token_endpoint");
-    const regEp = ownField(res.json, "registration_endpoint");
-    const scopesRaw = ownField(res.json, "scopes_supported");
-    if (authorizeUrl === undefined && isHttpUrl(authEp)) authorizeUrl = authEp;
-    if (tokenUrl === undefined && isHttpUrl(tokEp)) tokenUrl = tokEp;
-    if (isHttpUrl(regEp)) registrationEndpoint = regEp;
-    if (Array.isArray(scopesRaw)) {
-      asScopes = scopesRaw.filter((s): s is string => typeof s === "string" && s.trim() !== "");
-    }
-    if (authorizeUrl !== undefined && tokenUrl !== undefined) break;
-  }
-
-  if (authorizeUrl === undefined || tokenUrl === undefined) {
-    return {
-      ok: false,
-      reason:
-        `Could not discover OAuth endpoints for server "${entry.name}" via /.well-known/oauth-protected-resource or /.well-known/oauth-authorization-server. Configure them explicitly:
-` +
-        `  omega mcp add ${entry.name} --url ${serverUrl} --oauth-authorize <URL> --oauth-token <URL> --oauth-client-id <ID> [--oauth-scope <s>]`
-    };
-  }
-
-  // 3. Resolve client_id via explicit config or RFC 7591 Dynamic Client Registration
-  let clientId = entry.oauth?.clientId;
-  if (clientId === undefined && registrationEndpoint !== undefined) {
-    const redirectUri = entry.oauth?.redirectUri ?? "http://127.0.0.1/callback";
-    const regRes = await fetchJsonObject(fetchImpl, registrationEndpoint, {
-      method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json" },
-      body: JSON.stringify({
-        client_name: "Omega CLI",
-        redirect_uris: [redirectUri],
-        grant_types: ["authorization_code", "refresh_token"],
-        response_types: ["code"],
-        token_endpoint_auth_method: "none"
-      })
-    });
-    const regClientId = regRes?.json !== undefined ? ownField(regRes.json, "client_id") : undefined;
-    if (typeof regClientId === "string" && regClientId.trim() !== "") {
-      clientId = regClientId.trim();
-    }
-  }
-
-  if (clientId === undefined) {
-    return {
-      ok: false,
-      reason:
-        `Discovered OAuth endpoints for server "${entry.name}" (${authorizeUrl}, ${tokenUrl}), but the authorization server did not provide dynamic client registration. Pass --oauth-client-id <ID>.`
-    };
-  }
-
-  const scopes =
-    entry.oauth?.scopes !== undefined && entry.oauth.scopes.length > 0
-      ? entry.oauth.scopes
-      : prmScopes.length > 0
-        ? prmScopes
-        : asScopes;
-  const resource = entry.oauth?.resource ?? prmResource ?? serverUrl;
-
-  return {
-    ok: true,
-    discovered: true,
-    provider: {
-      authorizeUrl,
-      tokenUrl,
-      clientId,
-      scopes,
-      ...(resource !== undefined ? { resource } : {}),
-      ...(entry.oauth?.redirectUri !== undefined ? { redirectUri: entry.oauth.redirectUri } : {})
-    }
-  };
-}
-
 /** Bind the actual transport resource, never an unrelated oauth.resource override. */
 export function resolveMcpServerBinding(entry: McpOAuthServerEntry): McpTokenBinding | undefined {
   const cfg = entry.oauth;
@@ -855,6 +660,17 @@ export async function discoverMcpOAuthProvider(
       if (probeRes.status === 401) {
         headerMetaUrl = parseResourceMetadataFromHeader(probeRes.headers.get("www-authenticate"));
       }
+      if (headerMetaUrl === undefined) {
+        const postRes = await fetchImpl(baseUrl, {
+          method: "POST",
+          headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+          body: JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: "2025-03-26", capabilities: {}, clientInfo: { name: "omega-cli", version: "1.0" } } }),
+          signal: probeController.signal
+        });
+        if (postRes.status === 401) {
+          headerMetaUrl = parseResourceMetadataFromHeader(postRes.headers.get("www-authenticate"));
+        }
+      }
     } finally {
       clearTimeout(probeTimer);
     }
@@ -865,7 +681,7 @@ export async function discoverMcpOAuthProvider(
   // 2. RFC 9728 Protected Resource Metadata.
   const prmCandidates: string[] = [];
   if (headerMetaUrl !== undefined) prmCandidates.push(headerMetaUrl);
-  const pathSuffix = serverUrl.pathname && serverUrl.pathname !== "/" ? serverUrl.pathname.replace(/\/+$/, "") : "";
+  const pathSuffix = serverUrl.pathname && serverUrl.pathname !== "/" ? serverUrl.pathname.slice(0, serverUrl.pathname.length - (serverUrl.pathname.endsWith("/") ? 1 : 0)) : "";
   if (pathSuffix) prmCandidates.push(`${serverUrl.origin}/.well-known/oauth-protected-resource${pathSuffix}`);
   prmCandidates.push(`${serverUrl.origin}/.well-known/oauth-protected-resource`);
 
@@ -888,7 +704,7 @@ export async function discoverMcpOAuthProvider(
     if (firstValid !== undefined) {
       const parsedAs = new URL(firstValid);
       authServerOrigin = parsedAs.origin;
-      authServerPath = parsedAs.pathname && parsedAs.pathname !== "/" ? parsedAs.pathname.replace(/\/+$/, "") : "";
+      authServerPath = parsedAs.pathname && parsedAs.pathname !== "/" ? parsedAs.pathname.slice(0, parsedAs.pathname.length - (parsedAs.pathname.endsWith("/") ? 1 : 0)) : "";
     }
   }
   const authorizationServer = `${authServerOrigin}${authServerPath}`;

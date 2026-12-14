@@ -28,7 +28,7 @@ Start with `InMemoryMemoryStore`, or pass one of <!-- n: memory-backends -->30<!
 
 <details><summary>Source</summary>
 
-The interface is `packages/memory/src/stores/memory.ts:264-294`, and a runtime with no `memory` option creates an `InMemoryMemoryStore` (`packages/core/src/runtime.ts:2272`). `admittedMemoryRecords` applies the admission predicate (`packages/memory/src/stores/memory.ts:11912-11918`); shared ranking checks it before scoring each record (`packages/memory/src/stores/memory.ts:12282-12285`). For a backend example, pgvector performs admission before invoking its shared search helper (`packages/memory/src/backends/memory-pgvector.ts:446-470`). Each enabled preset lists `"session"` in `scopes` (`packages/core/src/framework.ts:7576-7586`), and the runtime's automatic write-scope selection picks `session` when no `writeScope` is set (`packages/core/src/runtime.ts:10803-10815`).
+The interface is `packages/memory/src/stores/memory.ts:266-296`, and a runtime with no `memory` option creates an `InMemoryMemoryStore` (`packages/core/src/runtime.ts:2272`). `admittedMemoryRecords` applies the admission predicate (`packages/memory/src/stores/memory.ts:11916-11922`); shared ranking checks it before scoring each record (`packages/memory/src/stores/memory.ts:12286-12289`). For a backend example, pgvector performs admission before invoking its shared search helper (`packages/memory/src/backends/memory-pgvector.ts:446-470`). Each enabled preset lists `"session"` in `scopes` (`packages/core/src/framework.ts:7576-7586`), and the runtime's automatic write-scope selection picks `session` when no `writeScope` is set (`packages/core/src/runtime.ts:10803-10815`).
 
 </details>
 
@@ -224,7 +224,7 @@ In a [built checkout](../get-started/installation.md), import from `@omega/memor
 
 <details><summary>Source</summary>
 
-Recency in whole days: `packages/memory/src/stores/memory.ts:15314-15316`. Ties: `packages/memory/src/stores/memory.ts:12457-12486`, `packages/memory/src/rank/resolution.ts:108`.
+Recency in whole days: `packages/memory/src/stores/memory.ts:15318-15320`. Ties: `packages/memory/src/stores/memory.ts:12461-12490`, `packages/memory/src/rank/resolution.ts:108`.
 
 </details>
 

@@ -24,7 +24,7 @@ Every field of the workflow runtime providers, the adapter config for any engine
 | `name` | `string` | No | `"Omega local workflow provider"` | — |
 | `tags` | `string[]` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
-| `version` | `string` | No | `"0.1.0"` | — |
+| `version` | `string` | No | — | — |
 | `evidenceRefs` | `string[]` | No | — | — |
 | `capabilities` | `("agent_run" \| "workflow_run" \| "workflow_resume" \| "tool_call" \| "streaming" \| "checkpoint" \| "human_handoff" \| "multimodal_input" \| "multimodal_output" \| "memory_read" \| "memory_write" \| "context_lease" \| "trace_export" \| "metric_export" \| "eval_export" \| "secret_binding" \| "sandbox" \| "rollback" \| "drift_monitor")[]` | No | — | — |
 | `modalities` | `("text" \| "image" \| "audio" \| "video" \| "file" \| "event" \| "search_result")[]` | No | — | — |
@@ -274,6 +274,7 @@ What the handler answers. The provider stores it under the job's id for the stat
 | `journal` | [`RuntimeJournalOptions`](../../components/runtime-and-context-options.md#crash-recovery-journal) \| `false` | No | — | The tool journal for `tool` nodes, so a resume does not repeat an effect that already ran. Defaults to the runtime's own `journal`, then the process default (`setDefaultToolJournal`), then a file beside a `FileWorkflowRunStore`; `false` turns it off. |
 | `onEvent` | `OmegaGraphWorkflowRuntimeEventHandler` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `maxCachedRuns` | `number` | No | — | Maximum number of invocations cached in memory (LRU eviction). Default: 512. |
 | `name` | `string` | No | `"Omega graph workflow provider"` | — |
 | `id` | `string` | No | — | — |
 | `tags` | `string[]` | No | — | — |
@@ -1384,6 +1385,7 @@ The adapter example [above](#omegaworkflowruntimeadapterconfig) runs the kit wit
 | `journal` | [`RuntimeJournalOptions`](../../components/runtime-and-context-options.md#crash-recovery-journal) \| `false` | No | — | The tool journal for `tool` nodes, so a resume does not repeat an effect that already ran. Defaults to the runtime's own `journal`, then the process default (`setDefaultToolJournal`), then a file beside a `FileWorkflowRunStore`; `false` turns it off. |
 | `onEvent` | `OmegaGraphWorkflowRuntimeEventHandler` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `maxCachedRuns` | `number` | No | — | Maximum number of invocations cached in memory (LRU eviction). Default: 512. |
 | `name` | `string` | No | — | — |
 | `id` | `string` | No | `"omega-local-workflow-provider"` | — |
 | `tags` | `string[]` | No | — | — |
@@ -1499,6 +1501,7 @@ graph: passed; resume succeeded
 | `journal` | [`RuntimeJournalOptions`](../../components/runtime-and-context-options.md#crash-recovery-journal) \| `false` | No | — | The tool journal for `tool` nodes, so a resume does not repeat an effect that already ran. Defaults to the runtime's own `journal`, then the process default (`setDefaultToolJournal`), then a file beside a `FileWorkflowRunStore`; `false` turns it off. |
 | `onEvent` | `OmegaGraphWorkflowRuntimeEventHandler` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `maxCachedRuns` | `number` | No | — | Maximum number of invocations cached in memory (LRU eviction). Default: 512. |
 | `name` | `string` | No | — | — |
 | `id` | `string` | No | `"omega-local-workflow-provider"` | — |
 | `tags` | `string[]` | No | — | — |
@@ -1551,6 +1554,7 @@ graph: passed; resume succeeded
 | `journal` | [`RuntimeJournalOptions`](../../components/runtime-and-context-options.md#crash-recovery-journal) \| `false` | No | — | The tool journal for `tool` nodes, so a resume does not repeat an effect that already ran. Defaults to the runtime's own `journal`, then the process default (`setDefaultToolJournal`), then a file beside a `FileWorkflowRunStore`; `false` turns it off. |
 | `onEvent` | `OmegaGraphWorkflowRuntimeEventHandler` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `maxCachedRuns` | `number` | No | — | Maximum number of invocations cached in memory (LRU eviction). Default: 512. |
 | `name` | `string` | No | — | — |
 | `id` | `string` | No | `"omega-local-workflow-provider"` | — |
 | `tags` | `string[]` | No | — | — |

@@ -1705,7 +1705,7 @@ support-bot (tenant acme) — current v0
 
 <details><summary>Source</summary>
 
-`packages/cli/src/living-agents-command.ts:19-29`, `packages/cli/src/living-agents-command.ts:108-113`, `packages/cli/src/living-agents-command.ts:151-187`.
+`packages/cli/src/living-agents-command.ts:19-29`, `packages/cli/src/living-agents-command.ts:109-114`, `packages/cli/src/living-agents-command.ts:152-193`.
 
 </details>
 
@@ -1805,7 +1805,7 @@ Pure JavaScript runs in-process unless given `sandbox` and `pureBodiesInSandbox:
 
 <details><summary>Source</summary>
 
-`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:56`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
+`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:57`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
 
 </details>
 

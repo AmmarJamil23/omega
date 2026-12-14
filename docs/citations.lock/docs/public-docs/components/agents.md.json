@@ -31,7 +31,7 @@
       "packages/core/src/models.ts:5167-5169": [{ "text": "return toolWireNameMaps(`anthropic:${this.id}`, tools, this.toolAliasRules(), commit, (maps, prior) => {", "sha": "36944d143673" }],
       "packages/core/src/models.ts:5179-5185": [{ "text": "const properties: unknown = ownField(tool.inputSchema, \"properties\");", "sha": "7e87a77a2697" }],
       "packages/core/src/models.ts:5386-5395": [{ "text": ": request.toolChoice !== undefined", "sha": "cecb897f9f4f" }],
-      "packages/core/src/models.ts:7142-7162": [{ "text": "refuseResponsesOnlyOptions(modelSpec, options);", "sha": "60ba01bac360" }],
+      "packages/core/src/models.ts:7142-7164": [{ "text": "refuseResponsesOnlyOptions(modelSpec, options);", "sha": "98bf48a0296c" }],
       "packages/core/src/runtime.ts:10280-10283": [{ "text": "const approvedRequest = withMcpApprover(physicalRequest, this.remoteMcpApprover(context, physicalRequest.signal));", "sha": "e025fe994345" }, { "text": "const approvedRequest = withMcpApprover(physicalRequest, this.remoteMcpApprover(context, physicalRequest.signal));", "sha": "e025fe994345" }],
       "packages/core/src/runtime.ts:10377-10418": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "abb421e0e25c" }],
       "packages/core/src/runtime.ts:10382": [{ "text": "detectors: [...untrusted.detectors],", "sha": "3f90055c4807" }],

@@ -159,7 +159,7 @@ A block's content longer than its `limit` is cut to that many characters, not re
 
 <details><summary>Source</summary>
 
-The block fields, and content cut to `limit`: `packages/memory/src/stores/memory.ts:999-1006`. Blocks are rendered before recalled records: `packages/memory/src/stores/memory.ts:5382-5408`.
+The block fields, and content cut to `limit`: `packages/memory/src/stores/memory.ts:1001-1008`. Blocks are rendered before recalled records: `packages/memory/src/stores/memory.ts:5386-5412`.
 
 </details>
 

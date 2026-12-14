@@ -6,8 +6,8 @@
       ".github/ISSUE_TEMPLATE/bug_report.yml:1-60": [{ "text": "name: Bug report", "sha": "cedfe1def87d" }],
       ".github/ISSUE_TEMPLATE/config.yml:1-11": [{ "text": "blank_issues_enabled: false", "sha": "b983d6aa31b2" }],
       "packages/cli/src/doctor/checks.ts:75-312": [{ "text": "export function checkNodeVersion(version: string, min = NODE_FLOOR): DoctorCheckResult {", "sha": "75f32c7c1f40" }],
-      "packages/cli/src/doctor/doctor-command.ts:154-162": [{ "text": "return { results: withInitFindings(results, workspaceRoot, env, sandboxIo), chatConfigPath };", "sha": "11bf3144cec1" }],
-      "packages/cli/src/doctor/doctor-command.ts:191-248": [{ "text": "if (unknown === undefined) return undefined;", "sha": "11bd70e16de6" }],
+      "packages/cli/src/doctor/doctor-command.ts:155-163": [{ "text": "return { results: withInitFindings(results, workspaceRoot, env, sandboxIo), chatConfigPath };", "sha": "11bf3144cec1" }],
+      "packages/cli/src/doctor/doctor-command.ts:192-255": [{ "text": "if (unknown === undefined) return undefined;", "sha": "8577b17bf5a3" }],
       "packages/cli/src/doctor/fixes.ts:31-51": [{ "text": "export function applyChatBackendFix(configPath: string, vendor: string): FixOutcome {", "sha": "44a739be63f9" }]
     }
   }

@@ -118,7 +118,7 @@ Use `providerDefaults` when `runAgent` builds a provider from a `vendor:model` s
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:2875-2887`, `packages/core/src/models.ts:7073`, `packages/core/src/models.ts:7109`, `packages/core/src/models.ts:7145-7159`.
+`packages/core/src/framework.ts:2875-2887`, `packages/core/src/models.ts:7073`, `packages/core/src/models.ts:7109`, `packages/core/src/models.ts:7145-7161`.
 
 </details>
 
@@ -1636,7 +1636,7 @@ These go with one run: as the second argument of `runAgent` or `app.run`, or in 
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1512-1519`, `packages/core/src/runtime.ts:2486-2494`, `packages/core/src/runtime.ts:9992-9996`, `packages/core/src/contexts.ts:369-380`, `packages/core/src/contexts.ts:586-595`, `packages/core/src/contexts.ts:4941-4969`.
+`packages/core/src/types.ts:1512-1519`, `packages/core/src/runtime.ts:2486-2494`, `packages/core/src/runtime.ts:9992-9996`, `packages/core/src/contexts.ts:518-529`, `packages/core/src/contexts.ts:735-744`, `packages/core/src/contexts.ts:5093-5121`.
 
 </details>
 
@@ -1820,7 +1820,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:601-603`, `packages/core/src/framework.ts:640-641`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:4479-4485`, `packages/core/src/runtime.ts:5253`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1626-1628`, `packages/core/src/models.ts:5296-5311`, `packages/core/src/models.ts:5066-5071`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:601-603`, `packages/core/src/framework.ts:640-641`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:4479-4485`, `packages/core/src/runtime.ts:5253`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1613-1615`, `packages/core/src/models.ts:5296-5311`, `packages/core/src/models.ts:5066-5071`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -1899,7 +1899,7 @@ The run checks the choice before any model call. A malformed policy or id, an id
 
 <details><summary>Source</summary>
 
-`currentDate`: `packages/core/src/framework.ts:2019-2022`, `packages/core/src/framework.ts:5388-5391`, `packages/core/src/framework.ts:8930-8938`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4941-4969`. `outputTruncation`: `packages/core/src/framework.ts:601-636`, `packages/core/src/framework.ts:2244-2252`, `packages/core/src/framework.ts:5131-5138`, `packages/core/src/runtime.ts:2603-2605`, `packages/core/src/runtime.ts:11866-11883`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/framework.ts:601-636`, `packages/core/src/framework.ts:5131-5138`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7663-7665`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11886-11893`.
+`currentDate`: `packages/core/src/framework.ts:2019-2022`, `packages/core/src/framework.ts:5388-5391`, `packages/core/src/framework.ts:8930-8938`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:5093-5121`. `outputTruncation`: `packages/core/src/framework.ts:601-636`, `packages/core/src/framework.ts:2244-2252`, `packages/core/src/framework.ts:5131-5138`, `packages/core/src/runtime.ts:2603-2605`, `packages/core/src/runtime.ts:11866-11883`, `packages/core/src/output-byte-cap.ts:10-21`. `runContext`: `packages/core/src/framework.ts:601-636`, `packages/core/src/framework.ts:5131-5138`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7663-7665`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11886-11893`.
 
 </details>
 
@@ -2065,7 +2065,7 @@ Three more inherited options are ignored by `app.session` and apply only when pa
 
 <details><summary>Source</summary>
 
-Session construction stores identity only (`packages/core/src/framework.ts:2702-2718`); per-call forwarding (`packages/core/src/framework.ts:2745-2752`, `packages/core/src/framework.ts:2766-2773`, `packages/core/src/framework.ts:2792-2809`, `packages/core/src/framework.ts:5131-5138`, `packages/core/src/framework.ts:5388-5391`); validation and runtime behavior (`packages/core/src/contexts.ts:4941-4969`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:11886-11893`.
+Session construction stores identity only (`packages/core/src/framework.ts:2702-2718`); per-call forwarding (`packages/core/src/framework.ts:2745-2752`, `packages/core/src/framework.ts:2766-2773`, `packages/core/src/framework.ts:2792-2809`, `packages/core/src/framework.ts:5131-5138`, `packages/core/src/framework.ts:5388-5391`); validation and runtime behavior (`packages/core/src/contexts.ts:5093-5121`, `packages/core/src/output-byte-cap.ts:10-21`, `packages/core/src/runtime-run-context.ts:8-20`), `packages/core/src/runtime.ts:11886-11893`.
 
 </details>
 
@@ -2314,7 +2314,7 @@ A check passed in `guardrailChecks`. It runs for every agent that declares a gua
 
 <details><summary>Source</summary>
 
-`AgentSpec` and `GuardrailPolicy` are declared at `packages/core/src/types.ts:1087-1255`, `DefineAgentGuardrail` at `packages/core/src/framework.ts:441-451`, `GuardrailCheck` at `packages/core/src/guardrails.ts:74-97` and the registry that picks an agent's own check first at `packages/core/src/guardrails.ts:117-139`, `RunInput` at `packages/core/src/types.ts:1468-1521`, and `OmegaReliabilityPolicy` at `packages/core/src/types.ts:301-306`. The configured memory conflict gate reviews the records the write's session, agent and tenant can see (in a `"multi-tenant"` store, only `global` records and its organization's), with their contradiction links, and refuses a write the policy blocks (`packages/core/src/runtime.ts:11107-11179`); a refused conversation write is traced and not stored (`packages/core/src/runtime.ts:11208-11218`), and the learning engine and `context.remember` pass the same gate (`packages/core/src/runtime.ts:3836-3857`, `packages/core/src/runtime.ts:7904-7926`). In `strict` mode any open contradiction over the budget, 0 by default, blocks (`packages/memory/src/stores/memory.ts:14011-14043`). `OmegaAppRunOptions` and `OmegaSessionOptions` are at `packages/core/src/framework.ts:640-683`, and a call's options override a `RunInput` object at `packages/core/src/framework.ts:5398-5414`. `journal` is one of the keys `app.run` forwards to every agent run (`packages/core/src/framework.ts:620-638`, `packages/core/src/framework.ts:4686-4693`), and `app.session()` refuses one (`packages/core/src/framework.ts:8287-8291`). The journal reads a run's ids from its input (`packages/core/src/runtime-tool-journal-tenancy.ts:50-56`), keys each call by them (`packages/core/src/runtime-tool-journal-tenancy.ts:88-101`) and refuses an entry that records other ids (`packages/core/src/runtime-tool-journal-tenancy.ts:107-131`). The reliability disposition is applied at `packages/core/src/runtime.ts:8690-8720`.
+`AgentSpec` and `GuardrailPolicy` are declared at `packages/core/src/types.ts:1087-1255`, `DefineAgentGuardrail` at `packages/core/src/framework.ts:441-451`, `GuardrailCheck` at `packages/core/src/guardrails.ts:74-97` and the registry that picks an agent's own check first at `packages/core/src/guardrails.ts:117-139`, `RunInput` at `packages/core/src/types.ts:1468-1521`, and `OmegaReliabilityPolicy` at `packages/core/src/types.ts:301-306`. The configured memory conflict gate reviews the records the write's session, agent and tenant can see (in a `"multi-tenant"` store, only `global` records and its organization's), with their contradiction links, and refuses a write the policy blocks (`packages/core/src/runtime.ts:11107-11179`); a refused conversation write is traced and not stored (`packages/core/src/runtime.ts:11208-11218`), and the learning engine and `context.remember` pass the same gate (`packages/core/src/runtime.ts:3836-3857`, `packages/core/src/runtime.ts:7904-7926`). In `strict` mode any open contradiction over the budget, 0 by default, blocks (`packages/memory/src/stores/memory.ts:14015-14047`). `OmegaAppRunOptions` and `OmegaSessionOptions` are at `packages/core/src/framework.ts:640-683`, and a call's options override a `RunInput` object at `packages/core/src/framework.ts:5398-5414`. `journal` is one of the keys `app.run` forwards to every agent run (`packages/core/src/framework.ts:620-638`, `packages/core/src/framework.ts:4686-4693`), and `app.session()` refuses one (`packages/core/src/framework.ts:8287-8291`). The journal reads a run's ids from its input (`packages/core/src/runtime-tool-journal-tenancy.ts:50-56`), keys each call by them (`packages/core/src/runtime-tool-journal-tenancy.ts:88-101`) and refuses an entry that records other ids (`packages/core/src/runtime-tool-journal-tenancy.ts:107-131`). The reliability disposition is applied at `packages/core/src/runtime.ts:8690-8720`.
 
 </details>
 

@@ -26,7 +26,7 @@ describe("omega auth (Mode C API-key spine)", () => {
   function io(extra: Partial<AuthCommandIo> = {}): AuthCommandIo {
     return {
       stdout: capture().stdout,
-      env: {} as NodeJS.ProcessEnv,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
       store: new OmegaConnectStore({ dir: home }),
       isTty: false,
       ...extra
@@ -567,7 +567,7 @@ describe("omega setup (frictionless detection)", () => {
     const answers = ["anthropic", ANTHRO_KEY];
     let i = 0;
     const out = capture();
-    const code = await setupCommand(["--verbose"], {
+    const code = await setupCommand([], {
       stdout: out.stdout,
       env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
       store: new OmegaConnectStore({ dir: home }),

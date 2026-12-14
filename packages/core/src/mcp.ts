@@ -3123,7 +3123,12 @@ function collectMcpHttpSecrets(headers: Headers, authToken: string | undefined, 
   headers.forEach((value, name) => {
     if (!/(?:authorization|api[-_]?key|token|secret|cookie|credential|session[-_]?id)/i.test(name)) return;
     if (value.length > 0) target.add(value);
-    const credential = value.match(/^\s*(?:bearer|basic|token|apikey)\s+(.+)$/i)?.[1]?.trim();
+    const trimmedValue = value.trim();
+    const spaceIdx = trimmedValue.search(/\s/);
+    const scheme = spaceIdx > 0 ? trimmedValue.slice(0, spaceIdx).toLowerCase() : "";
+    const credential = (scheme === "bearer" || scheme === "basic" || scheme === "token" || scheme === "apikey")
+      ? trimmedValue.slice(spaceIdx + 1).trim()
+      : undefined;
     if (credential) target.add(credential);
   });
 }

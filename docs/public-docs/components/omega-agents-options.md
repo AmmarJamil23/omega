@@ -45,6 +45,8 @@ Read this page to look up an option. The use cases, each with an example, are on
 | `maxSessionBytes` | `number` | No | — | Named sessions: most bytes of stored session state, checked before parsing and before every write. Default 64000000 (the ceiling). |
 | `context` | [`OmegaAgentContextOptions`](#omegaagentcontextoptions) | No | — | Local sessions compact automatically. Output offload requires opt-in. |
 | `memory` | [`OmegaAgentMemoryOptions`](#omegaagentmemoryoptions) \| `false` | No | — | Local persistence defaults to automatic memory in scope "default". false disables it; ephemeral has no default memory. |
+| `embedder` | `MemoryEmbedder & { id: string }` | No | — | Optional host-supplied embedder; auto-enables semantic recall when memory is configured unless OMEGA_OFFLINE is set. |
+| `permissionMode` | `"ask"` \| `"auto"` \| `"plan"` | No | — | Permission mode for interactive write prompts; "ask" always prompts for memory_remember. |
 | `handoffs` | [`OmegaAgentHandoffOptions`](#omegaagenthandoffoptions) | No | — | Opt-in native control-transfer targets, sharing this invocation's restrictions, budgets and cancellation. |
 | `delegation` | [`OmegaAgentDelegationOptions`](#omegaagentdelegationoptions) | No | — | Opt-in declared specialists and the `omega_delegate` tool. Absent: no delegation. |
 | `skills` | [`OmegaAgentSkillsOptions`](#omegaagentskillsoptions) | No | — | Opt-in local skills (instructions only). Absent: no skills are loaded. |
@@ -65,7 +67,7 @@ Read this page to look up an option. The use cases, each with an example, are on
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/types.ts:313-315`, `packages/agent-harness/src/agents/create.ts:61-66`, `packages/agent-harness/src/agents/create.ts:113-121`, `packages/agent-harness/src/agents/create.ts:171-176`.
+`packages/agent-harness/src/agents/types.ts:320-322`, `packages/agent-harness/src/agents/create.ts:62-67`, `packages/agent-harness/src/agents/create.ts:119-127`, `packages/agent-harness/src/agents/create.ts:177-182`.
 
 </details>
 
@@ -73,17 +75,17 @@ Read this page to look up an option. The use cases, each with an example, are on
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/types.ts:318-319`, `packages/agent-harness/src/agents/create.ts:60-87`, `packages/agent-harness/src/agents/search.ts:7-10`, `packages/agent-harness/src/agents/search.ts:67-89`, `packages/agent-harness/src/agents/tools.ts:146-150`, `packages/agent-harness/src/agents/create.ts:469-483`, `packages/agent-harness/src/agents/workspace.ts:49-56`.
+`packages/agent-harness/src/agents/types.ts:325-326`, `packages/agent-harness/src/agents/create.ts:61-88`, `packages/agent-harness/src/agents/search.ts:7-10`, `packages/agent-harness/src/agents/search.ts:67-89`, `packages/agent-harness/src/agents/tools.ts:146-150`, `packages/agent-harness/src/agents/create.ts:475-489`, `packages/agent-harness/src/agents/workspace.ts:49-56`.
 
 </details>
 
-`CreateOmegaAgentOptions.maxSessionModelCalls` caps cumulative model calls in a named session, including summaries and specialists, rather than only one run's calls. It is optional with no session cap by default and is ignored for ephemeral runs; for a named session, the remaining allowance also bounds the run's `maxModelCalls`. Set a nonnegative safe integer when you need a session-wide ceiling (`0` forbids model calls); an invalid value rejects `createOmegaAgent` with `maxSessionModelCalls must be an integer in 0..9007199254740991`, before provider resolution or workspace access. When a model request would exceed the remaining allowance, the ledger refuses it with `OMEGA_MODEL_CALL_LIMIT`; a session-cap stop returns `status: "budget_exhausted"`, an `error` saying `Session model-call limit maxSessionModelCalls <limit> reached (<used> calls used).`, and a `budget` record with the session limit and usage. The continuation hint tells you to raise `maxSessionModelCalls` or start a new session id, with additional recovery instructions if a write left the session interrupted. (`packages/agent-harness/src/agents/types.ts:337-338`, `packages/agent-harness/src/agents/create.ts:43-46`, `packages/agent-harness/src/agents/create.ts:61-76`, `packages/agent-harness/src/agents/create.ts:405-419`, `packages/agent-harness/src/agents/budget.ts:18-42`, `packages/agent-harness/src/agents/create.ts:581-586`, `packages/agent-harness/src/agents/create.ts:686-705`, `packages/agent-harness/src/agents/budget.ts:137-162`)
+`CreateOmegaAgentOptions.maxSessionModelCalls` caps cumulative model calls in a named session, including summaries and specialists, rather than only one run's calls. It is optional with no session cap by default and is ignored for ephemeral runs; for a named session, the remaining allowance also bounds the run's `maxModelCalls`. Set a nonnegative safe integer when you need a session-wide ceiling (`0` forbids model calls); an invalid value rejects `createOmegaAgent` with `maxSessionModelCalls must be an integer in 0..9007199254740991`, before provider resolution or workspace access. When a model request would exceed the remaining allowance, the ledger refuses it with `OMEGA_MODEL_CALL_LIMIT`; a session-cap stop returns `status: "budget_exhausted"`, an `error` saying `Session model-call limit maxSessionModelCalls <limit> reached (<used> calls used).`, and a `budget` record with the session limit and usage. The continuation hint tells you to raise `maxSessionModelCalls` or start a new session id, with additional recovery instructions if a write left the session interrupted. (`packages/agent-harness/src/agents/types.ts:344-345`, `packages/agent-harness/src/agents/create.ts:44-47`, `packages/agent-harness/src/agents/create.ts:62-77`, `packages/agent-harness/src/agents/create.ts:411-425`, `packages/agent-harness/src/agents/budget.ts:18-42`, `packages/agent-harness/src/agents/create.ts:618-623`, `packages/agent-harness/src/agents/create.ts:723-742`, `packages/agent-harness/src/agents/budget.ts:137-162`)
 
 `CreateOmegaAgentOptions.maxSessionToolCalls` caps actual tool executions across a named session's runs and resumes, including specialists and executions that fail or are canceled after starting, but not merely planned or denied calls. Omission leaves no configured session cap, and ephemeral runs ignore it; set a positive safe integer to bound cumulative tool work, otherwise creation rejects the option. At the cap a final answer can still complete, but another tool execution is refused with `OMEGA_TOOL_CALL_LIMIT` and the run reports `budget_exhausted`. Raise the cap or start a new session id to allow more executions, inspecting any uncertain writes before continuing.
 
 <details><summary>Source</summary>
 
-Declaration: `packages/agent-harness/src/agents/types.ts:339-340`; validation and persisted count: `packages/agent-harness/src/agents/create.ts:43-46`, `packages/agent-harness/src/agents/create.ts:73-75`, `packages/agent-harness/src/agents/create.ts:418-419`; execution gate and stop reporting: `packages/agent-harness/src/agents/budget.ts:64-88`, `packages/agent-harness/src/agents/create.ts:691-704`, `packages/agent-harness/src/agents/budget.ts:143-156`.
+Declaration: `packages/agent-harness/src/agents/types.ts:346-347`; validation and persisted count: `packages/agent-harness/src/agents/create.ts:44-47`, `packages/agent-harness/src/agents/create.ts:74-76`, `packages/agent-harness/src/agents/create.ts:424-425`; execution gate and stop reporting: `packages/agent-harness/src/agents/budget.ts:64-88`, `packages/agent-harness/src/agents/create.ts:728-741`, `packages/agent-harness/src/agents/budget.ts:143-156`.
 
 </details>
 
@@ -104,7 +106,7 @@ Declaration: `packages/agent-harness/src/agents/types.ts:339-340`; validation an
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/create.ts:86-88`, `packages/agent-harness/src/agents/create.ts:119-134`, `packages/agent-harness/src/agents/decision-types.ts:12-17`.
+`packages/agent-harness/src/agents/create.ts:87-89`, `packages/agent-harness/src/agents/create.ts:125-140`, `packages/agent-harness/src/agents/decision-types.ts:12-17`.
 
 </details>
 
@@ -112,7 +114,7 @@ Use `ask` when the main agent needs a person's answer rather than a yes-or-no ap
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/ask.ts:51-69`, `packages/agent-harness/src/agents/approvals.ts:65-74`, `packages/agent-harness/src/agents/session-run.ts:275-290`.
+`packages/agent-harness/src/agents/ask.ts:51-69`, `packages/agent-harness/src/agents/approvals.ts:67-76`, `packages/agent-harness/src/agents/session-run.ts:275-290`.
 
 </details>
 
@@ -316,7 +318,9 @@ The `memory` field: one named scope of this workspace.
 | `maxRecallResults` | `number` | No | — | Most records one recall returns. Default 5, at most 10 when explicitly set; the opted-in answer arm may use a wider window when unset. |
 | `maxBytes` | `number` | No | — | Size cap of the scope's memory file, in bytes. Default 4000000. Checked on every write (a note that could take the file past it is refused before anything is written) and at open (a scope already above it, e.g. after lowering the cap, is refused until the cap is raised). Run policy, not session identity. |
 | `redactPii` | `boolean` | No | — | Mask personal data (email addresses, phone numbers, card numbers) in a `memory_remember` note before it is stored. Default true: the note is stored as `[REDACTED:<detector>]` and the tool result's `masked` names the kinds masked (never the values), so the agent can tell the user. The `false` setting (CLI `--memory-no-redact-pii`) keeps personal data as written; a note matching a configured secret detector is refused either way. Run policy, not session identity. |
-| `retrieval` | [`OmegaAgentMemoryRetrievalOptions`](#omegaagentmemoryretrievaloptions) | No | — | Opt-in semantic recall. Absent: lexical recall exactly as before, even with a process-default embedder. |
+| `retrieval` | [`OmegaAgentMemoryRetrievalOptions`](#omegaagentmemoryretrievaloptions) | No | — | Opt-in semantic recall. Absent: lexical recall unless a host embedder is supplied (OMEGA_OFFLINE always stays lexical). |
+| `embedder` | `MemoryEmbedder & { id: string }` | No | — | Optional host-supplied embedder that enables semantic recall without an extra flag unless OMEGA_OFFLINE is set. |
+| `rememberApproval` | `"always"` \| `"auto-unless-untrusted"` | No | — | Approval posture for memory_remember: "always" (default) or "auto-unless-untrusted" (clean private runs only). |
 
 <!-- /fields -->
 
@@ -332,7 +336,7 @@ The `memory` field: one named scope of this workspace.
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/types.ts:145-148`, `packages/agent-harness/src/agents/memory-options.ts:125-153`, `packages/agent-harness/src/agents/memory-options.ts:156-175`, `packages/agent-harness/src/agents/memory.ts:195-208`, `packages/agent-harness/src/agents/memory.ts:339-356`, `packages/agent-harness/src/agents/create.ts:60-93`.
+`packages/agent-harness/src/agents/types.ts:145-148`, `packages/agent-harness/src/agents/memory-options.ts:125-153`, `packages/agent-harness/src/agents/memory-options.ts:204-223`, `packages/agent-harness/src/agents/memory.ts:195-208`, `packages/agent-harness/src/agents/memory.ts:355-372`, `packages/agent-harness/src/agents/create.ts:61-99`.
 
 </details>
 
@@ -446,7 +450,7 @@ Use `deferLoading` when the provider supports tool search and should load tool d
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/mcp.ts:61-67`, `packages/agent-harness/src/agents/mcp.ts:128-131`, `packages/core/src/mcp.ts:3932-3948`, `packages/core/src/models.ts:3057-3058`, `packages/core/src/models.ts:5141-5146`.
+`packages/agent-harness/src/agents/mcp.ts:63-69`, `packages/agent-harness/src/agents/mcp.ts:130-133`, `packages/core/src/mcp.ts:3938-3954`, `packages/core/src/models.ts:3057-3058`, `packages/core/src/models.ts:5141-5146`.
 
 </details>
 

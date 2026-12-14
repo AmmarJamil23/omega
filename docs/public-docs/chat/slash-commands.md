@@ -40,7 +40,7 @@ Three prefixes start something other than a message to the model:
 
 <details><summary>Source</summary>
 
-The effect labels are `packages/cli/src/chat/command-discovery-metadata.ts:50-54`; the categories and their labels are `packages/cli/src/chat/command-discovery-metadata.ts:1-37`. The prefixes are `packages/cli/src/chat/tui/keybindings.ts:74-80` and the help text at `packages/cli/src/chat/help-text.ts:105`. The palette's Basics group is `SLASH_MENU_BASICS_COMMANDS` (`packages/cli/src/chat/tui/slash-discovery.ts:249-251`), its search ranking is `commandSearchTier` (`packages/cli/src/chat/tui/command-search.ts:35-59`), and its height is `commandPaletteLayout` (`packages/cli/src/chat/tui/components/CommandPalette.tsx:40-52`). The palette and completion keys are `packages/cli/src/chat/tui/keybindings.ts:30` and `packages/cli/src/chat/tui/keybindings.ts:51`. The registry is `ChatSlashRegistry` (`packages/cli/src/chat-slash-registry.ts:300`), filled by `registerBuiltinSlashCommands` (`packages/cli/src/chat/slash-command-registration.ts:185-192`).
+The effect labels are `packages/cli/src/chat/command-discovery-metadata.ts:50-54`; the categories and their labels are `packages/cli/src/chat/command-discovery-metadata.ts:1-37`. The prefixes are `packages/cli/src/chat/tui/keybindings.ts:74-80` and the help text at `packages/cli/src/chat/help-text.ts:108`. The palette's Basics group is `SLASH_MENU_BASICS_COMMANDS` (`packages/cli/src/chat/tui/slash-discovery.ts:249-251`), its search ranking is `commandSearchTier` (`packages/cli/src/chat/tui/command-search.ts:35-59`), and its height is `commandPaletteLayout` (`packages/cli/src/chat/tui/components/CommandPalette.tsx:40-52`). The palette and completion keys are `packages/cli/src/chat/tui/keybindings.ts:30` and `packages/cli/src/chat/tui/keybindings.ts:51`. The registry is `ChatSlashRegistry` (`packages/cli/src/chat-slash-registry.ts:300`), filled by `registerBuiltinSlashCommands` (`packages/cli/src/chat/slash-command-registration.ts:189-196`).
 The menu’s row budget and its plan are `packages/cli/src/chat/tui/components/SlashMenu.tsx:48-58` and `packages/cli/src/chat/tui/components/SlashMenu.tsx:98-119`, and the arguments card's is `packages/cli/src/chat/tui/components/SlashMenu.tsx:531-555`; a file row's width and its cut are `packages/cli/src/chat/tui/components/SlashMenu.tsx:450-455` and `packages/cli/src/chat/tui/components/SlashMenu.tsx:331-344`.
 
 </details>
@@ -311,7 +311,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 
 <details><summary>Source</summary>
 
-The tables are what `/commands --all --json` prints. The guidance-only commands are the entries of `EXTERNAL_PLATFORM_COMMANDS` (`packages/cli/src/chat/external-platform-surface.ts:610-1203`) that are not marked inventory-only; they are registered at `packages/cli/src/chat/external-platform-surface.ts:1412-1470`, hidden from the registry's palette and completion at `packages/cli/src/chat/external-platform-surface.ts:1815-1818`, and each prints its one line from `CHAT_RETIRED_COMMANDS` (`packages/cli/src/chat/command-retirement.ts:19-55`) or, with `--json`, the receipt built at `packages/cli/src/chat/external-platform-surface.ts:1985-2037`, with `status: "guidance-only"` and no writes. The maintainer commands are `CHAT_MAINTAINER_COMMANDS` (`packages/cli/src/chat/command-retirement.ts:70-81`), listed only when `OMEGA_MAINTAINER` is `1` (`packages/cli/src/chat/command-retirement.ts:84-86`, `packages/cli/src/chat/command-palette.ts:3201-3207`, `packages/cli/src/chat/slash-command-runtime.ts:232-238`). A view you read leaves them out through `isMaintainerCommandHidden` and `offeredCommandLine` (`packages/cli/src/chat/command-retirement.ts:104-142`), which the `--json` receipts skip. In the full-screen terminal, `/keybindings` is an alias of `/keys` (`packages/cli/src/chat/tui/slash.ts:127`). `/agent` only records the preference (`packages/cli/src/chat/agent-control-surface.ts:33-81`), which becomes a line in front of each message (`packages/cli/src/chat/operator-state.ts:298-300`). Line-mode `/login` prints the receipt built at `packages/cli/src/chat/auth-surface.ts:126-163`, with `chatMutatesCredentials: false`; the full-screen terminal opens its sign-in menu instead (`packages/cli/src/chat/tui/slash.ts:868-879`).
+The tables are what `/commands --all --json` prints. The guidance-only commands are the entries of `EXTERNAL_PLATFORM_COMMANDS` (`packages/cli/src/chat/external-platform-surface.ts:610-1193`) that are not marked inventory-only; they are registered at `packages/cli/src/chat/external-platform-surface.ts:1402-1460`, hidden from the registry's palette and completion at `packages/cli/src/chat/external-platform-surface.ts:1805-1808`, and each prints its one line from `CHAT_RETIRED_COMMANDS` (`packages/cli/src/chat/command-retirement.ts:19-55`) or, with `--json`, the receipt built at `packages/cli/src/chat/external-platform-surface.ts:1975-2027`, with `status: "guidance-only"` and no writes. The maintainer commands are `CHAT_MAINTAINER_COMMANDS` (`packages/cli/src/chat/command-retirement.ts:70-81`), listed only when `OMEGA_MAINTAINER` is `1` (`packages/cli/src/chat/command-retirement.ts:84-86`, `packages/cli/src/chat/command-palette.ts:3201-3207`, `packages/cli/src/chat/slash-command-runtime.ts:232-238`). A view you read leaves them out through `isMaintainerCommandHidden` and `offeredCommandLine` (`packages/cli/src/chat/command-retirement.ts:104-142`), which the `--json` receipts skip. In the full-screen terminal, `/keybindings` is an alias of `/keys` (`packages/cli/src/chat/tui/slash.ts:130`). `/agent` only records the preference (`packages/cli/src/chat/agent-control-surface.ts:33-81`), which becomes a line in front of each message (`packages/cli/src/chat/operator-state.ts:301-303`). Line-mode `/login` prints the receipt built at `packages/cli/src/chat/auth-surface.ts:162-199`, with `chatMutatesCredentials: false`; the full-screen terminal opens its sign-in menu instead (`packages/cli/src/chat/tui/slash.ts:876-887`).
 
 </details>
 
@@ -403,7 +403,7 @@ A server that does not answer, or has no models, saves nothing and exits 1 with 
 
 <details><summary>Source</summary>
 
-A pick in `/model` asks for a key when its row is not configured and its vendor takes one (`modelPickNeedsApiKey`, `packages/cli/src/chat/auth-actions.ts:62-68`); the App opens the key field for that vendor and, once the key is stored, switches to the model picked (`packages/cli/src/chat/tui/App.tsx:1967-1974`, `packages/cli/src/chat/tui/App.tsx:4165-4226`, `packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:95-141`). The vendors that take a key are every Connect vendor but the local servers (`packages/cli/src/chat/auth-actions.ts:29`, `packages/cli/src/connect/vendor-argument.ts:120`). The local-server probe, its timeout and its row text are `packages/cli/src/connect/local-server-probe.ts:89-113` and `packages/cli/src/connect/local-server-probe.ts:196-201`; the model it binds, `packages/cli/src/connect/local-server-probe.ts:216-249`. The chat asks the servers when `/model` or the chooser opens (`packages/cli/src/chat/tui/App.tsx:2678-2684`, `packages/cli/src/chat/tui/live-controller.ts:5143-5162`), and again on a pick (`packages/cli/src/chat/tui/live-controller.ts:5168-5176`, `packages/cli/src/chat/tui/live-controller.ts:5359-5364`). The row is `packages/cli/src/chat/tui/components/ModelPicker.tsx:80-102`. The setup chooser's closing line is `setupRecapModelLine`, `packages/cli/src/chat/onboarding-wizard.ts:209-229`, and the offline reply's variable notice `packages/cli/src/chat/backend-resolution.ts:68-76`. `omega setup`'s answer for a local server is `packages/cli/src/setup-command.ts:233-274`. The tests drive the real chat and `omega setup` in a terminal against a local Ollama stand-in: `packages/cli/src/chat/tui/model-binds.pty.test.ts`.
+A pick in `/model` asks for a key when its row is not configured and its vendor takes one (`modelPickNeedsApiKey`, `packages/cli/src/chat/auth-actions.ts:62-68`); the App opens the key field for that vendor and, once the key is stored, switches to the model picked (`packages/cli/src/chat/tui/App.tsx:1967-1974`, `packages/cli/src/chat/tui/App.tsx:4167-4228`, `packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:95-141`). The vendors that take a key are every Connect vendor but the local servers (`packages/cli/src/chat/auth-actions.ts:29`, `packages/cli/src/connect/vendor-argument.ts:120`). The local-server probe, its timeout and its row text are `packages/cli/src/connect/local-server-probe.ts:89-113` and `packages/cli/src/connect/local-server-probe.ts:196-201`; the model it binds, `packages/cli/src/connect/local-server-probe.ts:216-249`. The chat asks the servers when `/model` or the chooser opens (`packages/cli/src/chat/tui/App.tsx:2678-2684`, `packages/cli/src/chat/tui/live-controller.ts:5152-5171`), and again on a pick (`packages/cli/src/chat/tui/live-controller.ts:5177-5185`, `packages/cli/src/chat/tui/live-controller.ts:5368-5373`). The row is `packages/cli/src/chat/tui/components/ModelPicker.tsx:90-112`. The setup chooser's closing line is `setupRecapModelLine`, `packages/cli/src/chat/onboarding-wizard.ts:209-229`, and the offline reply's variable notice `packages/cli/src/chat/backend-resolution.ts:68-76`. `omega setup`'s answer for a local server is `packages/cli/src/setup-command.ts:254-295`. The tests drive the real chat and `omega setup` in a terminal against a local Ollama stand-in: `packages/cli/src/chat/tui/model-binds.pty.test.ts`.
 
 </details>
 What some of them take in the full-screen terminal:
@@ -431,7 +431,35 @@ The full-screen terminal also accepts these names and runs the Omega command bes
 
 <details><summary>Source</summary>
 
-The full-screen commands are `TUI_NATIVE_COMMANDS` (`packages/cli/src/chat/tui/slash.ts:114`) and the other names are `COMPETITOR_ALIASES` (`packages/cli/src/chat/tui/slash.ts:302`).
+The full-screen commands are `TUI_NATIVE_COMMANDS` (`packages/cli/src/chat/tui/slash.ts:117`) and the other names are `COMPETITOR_ALIASES` (`packages/cli/src/chat/tui/slash.ts:306`).
+
+</details>
+
+## Custom project slash commands
+
+Projects can define custom slash commands as JSON manifests under `.omega/slash-commands/*.json` (loaded only when the directory is trusted; see [Directory trust](sandbox-and-safety-trust.md#directory-trust)).
+
+Each manifest must declare a lowercase `[a-z0-9-]` `name` and a non-empty `prompt`. Optional fields `summary`, `usage`, and `argumentHint` appear in `/help` and Tab completion. Every custom command is registered under the `user:` prefix (`user:<name>`, invoked with a leading slash) so it can never shadow a built-in command.
+
+Create `.omega/slash-commands/release-check.json`:
+
+<!-- include: examples/docs/chat/custom-slash-command/release-check.json -->
+<!-- verified-by: examples/docs/chat/custom-slash-command/release-check.test.ts -->
+```json
+{
+  "name": "release-check",
+  "summary": "Check the working tree and summarize release readiness",
+  "usage": "/user:release-check [scope]",
+  "argumentHint": "[scope]",
+  "prompt": "Inspect the current workspace status and recent diffs, verify tests pass, and summarize release readiness."
+}
+```
+
+Start `omega chat` in the trusted project directory and invoke the custom `user:release-check` command (any trailing text is appended to the prompt). Passing `--json` previews the resolved prompt without queuing a model turn.
+
+<details><summary>Source</summary>
+
+Discovery and validation live in `discoverExtensionCommands` and `loadExtensionManifest` (`packages/cli/src/chat-slash-registry.ts`). Registration in trusted folders is wired through `registerChatSlashExtensions` (`packages/cli/src/chat/slash-command-runtime.ts`).
 
 </details>
 

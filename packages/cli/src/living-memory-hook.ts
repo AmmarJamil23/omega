@@ -25,7 +25,16 @@ import {
   type TraceEvent
 } from "@omega/core";
 
+import { isQuestionOnlyUserInput } from "./chat/turn-checkpoint.js";
+
 export const LIVING_BRIEF_MARKER = "<!-- OMEGA-LIVING-WAKEUP-BRIEF -->";
+
+const ABSTENTION_SUMMARY_RE = /\b(?:not\s+in\s+memory|don't\s+have\s+(?:that|any\s+record|information)\s+in\s+memory|do\s+not\s+have\s+(?:that|any\s+record|information)\s+in\s+memory|no\s+(?:record|information)\s+(?:of|about|in\s+memory)|not\s+found\s+in\s+memory|cannot\s+store\s+memory|can't\s+store\s+memory|unable\s+to\s+store\s+memory)\b/i;
+
+export function isMemoryAbstentionSummary(summary: string | undefined): boolean {
+  if (typeof summary !== "string") return false;
+  return ABSTENTION_SUMMARY_RE.test(summary.trim());
+}
 
 export function isLivingLearningEnabled(
   args: readonly string[],
@@ -133,19 +142,26 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
 }
 
-/** Derive honest episode outcome from settled tool results / trace events. */
+/** Derive honest episode outcome from settled tool results, trace events, and assistant reply. */
 export function deriveClosedLoopOutcome(
   toolResults: readonly ClosedLoopToolResult[] | undefined,
-  traceEvents?: readonly TraceEvent[]
+  traceEvents?: readonly TraceEvent[],
+  summary?: string
 ): ActionEpisodeOutcome {
   const { steps, errors } = extractStepsAndErrors(traceEvents, toolResults);
+  const abstained = isMemoryAbstentionSummary(summary);
   if (steps.length > 0) {
     const failedCount = steps.filter((step) => step.status === "error").length;
-    if (failedCount === 0) return errors.length > 0 ? "partial" : "success";
+    if (failedCount === 0) {
+      if (errors.length > 0 || abstained) return "partial";
+      return "success";
+    }
     if (failedCount === steps.length) return "failure";
+    if (abstained) return "partial";
     return steps[steps.length - 1]?.status === "ok" ? "success" : "partial";
   }
-  return errors.length > 0 ? "failure" : "success";
+  if (errors.length > 0) return "failure";
+  return abstained ? "partial" : "success";
 }
 
 /** Extract structured tool steps & errors from Omega runtime `TraceEvent`s and/or settled `ToolResult`s. */
@@ -261,6 +277,9 @@ export async function recordClosedLoopActionEpisode(
       ? "failure"
       : options.outcome;
     const { steps, errors } = extractStepsAndErrors(options.traceEvents, options.toolResults);
+    if (effectiveOutcome === "partial" && errors.length === 0 && isMemoryAbstentionSummary(options.summary)) {
+      return { recorded: false, distilledPlaybooks: 0 };
+    }
     const actions: ActionToolStep[] =
       steps.length > 0
         ? steps
@@ -282,7 +301,7 @@ export async function recordClosedLoopActionEpisode(
     });
 
     let distilledPlaybooks = 0;
-    const hadRecovery = effectiveOutcome === "success" && (errors.length > 0 || steps.length >= 2);
+    const hadRecovery = effectiveOutcome === "success" && !isQuestionOnlyUserInput(options.task) && (errors.length > 0 || steps.length >= 2);
     if (options.reconcileOnRecovery !== false && hadRecovery) {
       const recon = await runLivingReconciliation(options.memory, options.tenant, { dryRun: false });
       distilledPlaybooks = recon.distilledPlaybooks.length;

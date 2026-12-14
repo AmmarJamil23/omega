@@ -560,7 +560,7 @@ Before the first answer call the runtime makes one recall search, and after the 
 
 <details><summary>Source</summary>
 
-The recall search and the pack: `packages/core/src/contexts.ts:179-341`. The system prompt: `packages/core/src/runtime.ts:9489-9495`. The `memory.recalled` event: `packages/core/src/runtime.ts:9439-9478`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:6195-6249`, `packages/memory/src/stores/memory.ts:6464-6522`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8590-8593`.
+The recall search and the pack: `packages/core/src/contexts.ts:275-490`. The system prompt: `packages/core/src/runtime.ts:9489-9495`. The `memory.recalled` event: `packages/core/src/runtime.ts:9439-9478`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:6199-6253`, `packages/memory/src/stores/memory.ts:6468-6526`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8590-8593`.
 
 </details>
 
@@ -601,7 +601,7 @@ The test saves on Monday, and a Friday run in a new session recalls `Ada prefers
 
 <details><summary>Source</summary>
 
-`context.remember` reads the record's tenancy ids as it declares them and refuses an id only a Proxy's `get` trap answers (`toolMemoryRecord` in `packages/core/src/tool-memory-record.ts:47-61`). The runtime's write screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). It captures content once and passes an immutable-content snapshot onward; original identity can be retained only for an eligible non-Proxy record with immutable own content and no findings or metadata changes (`packages/memory/src/stores/memory-store-write-gate.ts:111-134`, `packages/memory/src/stores/memory-write-snapshot.ts:21-62`). See [Known issues](../help/known-issues.md#a-proxy-is-read-through-its-property-descriptors) for the opt-out, prototype and custom-store limitations. The screened record passes through the conflict gate when the agent has one (`packages/core/src/runtime.ts:7156-7180`). `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:11853-11860`.
+`context.remember` reads the record's tenancy ids as it declares them and refuses an id only a Proxy's `get` trap answers (`toolMemoryRecord` in `packages/core/src/tool-memory-record.ts:47-61`). The runtime's write screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). It captures content once and passes an immutable-content snapshot onward; original identity can be retained only for an eligible non-Proxy record with immutable own content and no findings or metadata changes (`packages/memory/src/stores/memory-store-write-gate.ts:111-134`, `packages/memory/src/stores/memory-write-snapshot.ts:21-62`). See [Known issues](../help/known-issues.md#a-proxy-is-read-through-its-property-descriptors) for the opt-out, prototype and custom-store limitations. The screened record passes through the conflict gate when the agent has one (`packages/core/src/runtime.ts:7156-7180`). `checkMemoryDurability`: `packages/memory/src/stores/memory.ts:11857-11864`.
 
 </details>
 
@@ -809,7 +809,7 @@ The refusal messages of `put` are listed on [Stores](stores.md#what-put-refuses)
 
 <details><summary>Source</summary>
 
-Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:239-259`. The automatic writes await `put`: `packages/core/src/runtime.ts:8455-8477`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:10348-10358`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:10497-10507`, from `packages/core/src/runtime.ts:3640` and `packages/core/src/runtime.ts:7181`.
+Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:335-408`. The automatic writes await `put`: `packages/core/src/runtime.ts:8455-8477`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:10348-10358`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:10497-10507`, from `packages/core/src/runtime.ts:3640` and `packages/core/src/runtime.ts:7181`.
 
 </details>
 

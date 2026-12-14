@@ -128,7 +128,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-Declaration and copy: `packages/core/src/framework.ts:361-365`, `packages/core/src/framework.ts:3231-3246`; readers: `packages/core/src/models.ts:5179-5185`, `packages/core/src/models.ts:5386-5395`, `packages/core/src/models.ts:5134`, `packages/core/src/models.ts:5167-5169`, `packages/core/src/models.ts:7142-7162`, `packages/core/src/runtime.ts:11871-11890`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
+Declaration and copy: `packages/core/src/framework.ts:361-365`, `packages/core/src/framework.ts:3231-3246`; readers: `packages/core/src/models.ts:5179-5185`, `packages/core/src/models.ts:5386-5395`, `packages/core/src/models.ts:5134`, `packages/core/src/models.ts:5167-5169`, `packages/core/src/models.ts:7142-7164`, `packages/core/src/runtime.ts:11871-11890`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
 
 </details>
 

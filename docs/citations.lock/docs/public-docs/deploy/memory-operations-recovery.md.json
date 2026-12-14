@@ -4,9 +4,9 @@
   "docs": {
     "docs/public-docs/deploy/memory-operations-recovery.md": {
       "packages/cli/src/chat/agent-runtime.ts:912": [{ "text": "memberInstructionRenderers.set(leanInstructions, renderMember);", "sha": "8ce9d8522747" }],
-      "packages/cli/src/memory-command.ts:1027-1039": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
+      "packages/cli/src/memory-command.ts:1084-1096": [{ "text": "throw new Error(", "sha": "c647a68ab042" }],
       "packages/cli/src/memory-command.ts:142-144": [{ "text": "/**", "sha": "c35fd13a1e40" }],
-      "packages/core/src/sqlite.ts:2570-2576": [{ "text": "db.exec(\"PRAGMA foreign_keys = ON;\");", "sha": "4f1d18336484" }],
+      "packages/core/src/sqlite.ts:2692-2698": [{ "text": "db.exec(\"PRAGMA foreign_keys = ON;\");", "sha": "4f1d18336484" }],
       "packages/memory/src/event-log/event-log.ts:251-277": [{ "text": "this.doFsync = options.fsync ?? true;", "sha": "3415a1cbdde6" }],
       "packages/memory/src/event-log/event-log.ts:373": [{ "text": "return this.promotionIdFor(eventId) !== undefined ? \"durable\" : \"unverified\";", "sha": "e3428451d52c" }],
       "packages/memory/src/event-log/hash-chain.ts:29-58": [{ "text": "readonly reason?:", "sha": "5e8a21ff0347" }],
@@ -30,13 +30,13 @@
       "packages/memory/src/mgmt/types.ts:100-102": [{ "text": "export function canonicalSha256(value: unknown): string {", "sha": "efb9252d8101" }],
       "packages/memory/src/stores/memory-file-document.ts:56-123": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "833a8a12273e" }],
       "packages/memory/src/stores/memory-file-encryption.ts:241-248": [{ "text": "/** The document in `raw` as parsed JSON: an empty file is a new store (`{}`), anything else goes through {@link open}. */", "sha": "979b56392aec" }],
-      "packages/memory/src/stores/memory.ts:4506-4510": [{ "text": "if (current === undefined) throw noWrite;", "sha": "1ccee7c712e8" }],
-      "packages/memory/src/stores/memory.ts:5165": [{ "text": "this.adoptFileState(documentState(document));", "sha": "6f67a7ffc97a" }],
-      "packages/memory/src/stores/memory.ts:5222-5235": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "90ef51d07220" }],
-      "packages/memory/src/stores/memory.ts:5225-5238": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "45071511b0f8" }],
-      "packages/memory/src/stores/memory.ts:5472-5488": [{ "text": "throw new Error(\"Memory snapshot bundle store is read-only: updateBlock\");", "sha": "26f49b5318d6" }],
-      "packages/memory/src/stores/memory.ts:8436": [{ "text": "if (filter.reviewStatus !== undefined) {", "sha": "799389247227" }],
-      "packages/memory/src/stores/memory.ts:8551-8672": [{ "text": "planFingerprint: plan.fingerprint,", "sha": "2698cfcbd9ac" }]
+      "packages/memory/src/stores/memory.ts:4510-4514": [{ "text": "if (current === undefined) throw noWrite;", "sha": "1ccee7c712e8" }],
+      "packages/memory/src/stores/memory.ts:5169": [{ "text": "this.adoptFileState(documentState(document));", "sha": "6f67a7ffc97a" }],
+      "packages/memory/src/stores/memory.ts:5226-5239": [{ "text": "if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined;", "sha": "90ef51d07220" }],
+      "packages/memory/src/stores/memory.ts:5229-5242": [{ "text": "/** Publish and reconcile while holding the outer dispatch -> publication lease. */", "sha": "45071511b0f8" }],
+      "packages/memory/src/stores/memory.ts:5476-5492": [{ "text": "throw new Error(\"Memory snapshot bundle store is read-only: updateBlock\");", "sha": "26f49b5318d6" }],
+      "packages/memory/src/stores/memory.ts:8440": [{ "text": "if (filter.reviewStatus !== undefined) {", "sha": "799389247227" }],
+      "packages/memory/src/stores/memory.ts:8555-8676": [{ "text": "planFingerprint: plan.fingerprint,", "sha": "2698cfcbd9ac" }]
     }
   }
 }

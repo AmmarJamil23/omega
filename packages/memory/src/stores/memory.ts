@@ -11918,7 +11918,7 @@ export function planMemoryRecallSearch(text: string): Pick<MemoryQuery, "text" |
   }
 
   const candidates = uniqueStrings([
-    ...Array.from(text.matchAll(/[A-Za-z0-9]+(?:[-_.:][A-Za-z0-9]+)+/g), (match) => match[0]),
+    ...Array.from(text.matchAll(/\b[A-Za-z0-9]+(?:[-_.:][A-Za-z0-9]+)+\b/g), (match) => match[0]),
     ...Array.from(text.matchAll(/\b[A-Za-z0-9]{16,}\b/g), (match) => match[0])
   ]).filter(isOpaqueMemoryIdentifier);
 
@@ -18480,7 +18480,7 @@ const MEMORY_READ_LOG_ENCRYPTED_STORE_MESSAGE =
  * Escapes closing XML/HTML tags, model control markers, newlines, bidi/format controls, and quote
  * lookalikes so recalled memory content cannot break out of its data fence or forge system/section lines.
  */
-const MEMORY_ROW_NEEDS_FENCE = /[\r\n\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Cf}]|<\/|<\|[^>]*\|>|\[\/?INST\]|<<\/?SYS>>|```/u;
+const MEMORY_ROW_NEEDS_FENCE = /[\r\n\u0000-\u001f\u007f-\u009f\u2028\u2029\p{Bidi_Control}\p{Default_Ignorable_Code_Point}\p{Cf}]|<\/|<\|[^<>|]*\|>|\[\/?INST\]|<<\/?SYS>>|```/u;
 
 export function fenceUntrustedMemoryData(text: string): string {
   return fencedJsonString(text)

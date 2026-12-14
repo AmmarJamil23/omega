@@ -86,7 +86,7 @@ The record has no `agentId`, so every agent that recalls `user` scope can read i
 
 <details><summary>Source</summary>
 
-`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:9714-9722`, `packages/memory/src/stores/memory.ts:9755-9771`, `packages/memory/src/stores/memory.ts:2853-2858`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:9937-9950`. The user-scope rule: `packages/memory/src/stores/memory.ts:11397-11398`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:11369-11382`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:241-253`.
+`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:9718-9726`, `packages/memory/src/stores/memory.ts:9759-9775`, `packages/memory/src/stores/memory.ts:2855-2860`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:9941-9954`. The user-scope rule: `packages/memory/src/stores/memory.ts:11401-11402`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:11373-11386`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:337-349`.
 
 </details>
 
@@ -155,7 +155,7 @@ The runtime appends the recalled records to the system message, one line each, s
 
 <details><summary>Source</summary>
 
-The system message and the rendered line: `packages/core/src/runtime.ts:10344-10350`, `packages/memory/src/stores/memory.ts:5122-5131`.
+The system message and the rendered line: `packages/core/src/runtime.ts:10344-10350`, `packages/memory/src/stores/memory.ts:5126-5135`.
 
 </details>
 

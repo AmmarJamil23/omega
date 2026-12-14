@@ -18,7 +18,7 @@
       "packages/cli/src/cli-main.ts:1415-1434": [{ "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "90c94529c895" }, { "text": "const { sandboxCommand } = await import(\"./sandbox-command.js\");", "sha": "90c94529c895" }],
       "packages/cli/src/cli-main.ts:1471": [{ "text": "process.exitCode = await evaluatorsCommand(args.slice(1));", "sha": "7c2c81be9706" }],
       "packages/cli/src/cli-main.ts:1485": [{ "text": "if (command === \"eval\") {", "sha": "b0fec1bff365" }],
-      "packages/cli/src/connect/models-dev.ts:176-177": [{ "text": "const offline = env.OMEGA_OFFLINE === \"1\" || env.OMEGA_MODELS_DEV_REFRESH === \"0\";", "sha": "459519393aa6" }],
+      "packages/cli/src/connect/models-dev.ts:177-178": [{ "text": "const offline = env.OMEGA_OFFLINE === \"1\" || env.OMEGA_MODELS_DEV_REFRESH === \"0\";", "sha": "459519393aa6" }],
       "packages/cli/src/connect/store.ts:161-172": [{ "text": "/**", "sha": "f0a9fbea7e56" }],
       "packages/cli/src/connect/store.ts:198-201": [{ "text": "/** Absolute path to `connect.json` under the Connect home. */", "sha": "fb97ba52093a" }],
       "packages/cli/src/update/installer-release-source.ts:54-88": [{ "text": "/** The source recorded beside the install that holds `packageDir`, when an installer owns it and wrote one. */", "sha": "48b471ff671b" }],

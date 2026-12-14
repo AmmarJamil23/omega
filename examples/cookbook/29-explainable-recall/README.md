@@ -171,7 +171,7 @@ A `metadata.expiresAt` in the past keeps the record in the store, but recall wit
 
 <details><summary>Source</summary>
 
-The actor on an operation-log entry: `packages/memory/src/stores/memory.ts:3039-3046`, `packages/memory/src/stores/memory.ts:4092-4098`. The expiry gate: `packages/memory/src/stores/memory.ts:13088-13090`.
+The actor on an operation-log entry: `packages/memory/src/stores/memory.ts:3041-3048`, `packages/memory/src/stores/memory.ts:4095-4101`. The expiry gate: `packages/memory/src/stores/memory.ts:13092-13094`.
 
 </details>
 
@@ -213,7 +213,7 @@ Before the one model call, the runtime searches org memory with the run's `orgId
 
 <details><summary>Source</summary>
 
-The recall query: `packages/core/src/contexts.ts:239-251`. The system message: `packages/core/src/runtime.ts:10344-10350`, rendered by `packages/memory/src/stores/memory.ts:6456-6462`. `memoriesRecalled`: `packages/core/src/runtime.ts:9420-9422`.
+The recall query: `packages/core/src/contexts.ts:335-347`. The system message: `packages/core/src/runtime.ts:10344-10350`, rendered by `packages/memory/src/stores/memory.ts:6460-6466`. `memoriesRecalled`: `packages/core/src/runtime.ts:9420-9422`.
 
 </details>
 
@@ -251,7 +251,7 @@ Every record this query's identity may read is either admitted or held back by a
 
 <details><summary>Source</summary>
 
-The runtime plans its query with `planMemoryRecallSearch`: `packages/core/src/contexts.ts:181-186`, defined at `packages/memory/src/stores/memory.ts:11881-11895`. The explanation re-runs the search with diagnostics, counts gates and itemizes only visible records: `packages/memory/src/memory-explain.ts:195-256`. The keyword law and the leg terms: `packages/memory/src/memory-explain-arithmetic.ts:59-109`. Seed and hop weights: `packages/memory/src/graph/graph.ts:55-60`, `packages/memory/src/graph/graph.ts:437-443`, `packages/memory/src/graph/graph.ts:474`. Re-admission decay: `packages/memory/src/stores/memory.ts:12925-12951`. The tolerance: `packages/memory/src/memory-explain.ts:352-374`. A withheld entry has no content field: `packages/memory/src/memory-explain.ts:101-106`.
+The runtime plans its query with `planMemoryRecallSearch`: `packages/core/src/contexts.ts:277-282`, defined at `packages/memory/src/stores/memory.ts:11885-11899`. The explanation re-runs the search with diagnostics, counts gates and itemizes only visible records: `packages/memory/src/memory-explain.ts:195-256`. The keyword law and the leg terms: `packages/memory/src/memory-explain-arithmetic.ts:59-109`. Seed and hop weights: `packages/memory/src/graph/graph.ts:55-60`, `packages/memory/src/graph/graph.ts:437-443`, `packages/memory/src/graph/graph.ts:474`. Re-admission decay: `packages/memory/src/stores/memory.ts:12929-12955`. The tolerance: `packages/memory/src/memory-explain.ts:352-374`. A withheld entry has no content field: `packages/memory/src/memory-explain.ts:101-106`.
 
 </details>
 
@@ -274,7 +274,7 @@ The explanation then lists those shares as its terms, `fusion.lexical`, `fusion.
 
 <details><summary>Source</summary>
 
-The fused score replaces the additive one, which is kept as `additiveScore`: `packages/memory/src/stores/memory.ts:12410-12455`. Shares rounded to eight decimals: `packages/memory/src/rank/fusion.ts:217`, `packages/memory/src/rank/fusion.ts:231`. Fused terms: `packages/memory/src/memory-explain-arithmetic.ts:124-150`.
+The fused score replaces the additive one, which is kept as `additiveScore`: `packages/memory/src/stores/memory.ts:12414-12459`. Shares rounded to eight decimals: `packages/memory/src/rank/fusion.ts:217`, `packages/memory/src/rank/fusion.ts:231`. Fused terms: `packages/memory/src/memory-explain-arithmetic.ts:124-150`.
 
 </details>
 
@@ -302,7 +302,7 @@ The fused score replaces the additive one, which is kept as `additiveScore`: `pa
 
 <details><summary>Source</summary>
 
-The question is cut at 12,000 characters: `packages/core/src/semantic-goal.ts:3`, `packages/core/src/semantic-goal.ts:21-29`. The runtime also passes the policy's `kinds` and `retrieval`: `packages/core/src/contexts.ts:239-251`. Counts cover only the records this identity may read: `packages/memory/src/memory-explain.ts:214-230`. The `records` option: `packages/memory/src/memory-explain.ts:143-147`.
+The question is cut at 12,000 characters: `packages/core/src/semantic-goal.ts:3`, `packages/core/src/semantic-goal.ts:21-29`. The runtime also passes the policy's `kinds` and `retrieval`: `packages/core/src/contexts.ts:335-347`. Counts cover only the records this identity may read: `packages/memory/src/memory-explain.ts:214-230`. The `records` option: `packages/memory/src/memory-explain.ts:143-147`.
 
 </details>
 

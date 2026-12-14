@@ -84,7 +84,7 @@ export const handbookQa = agent({
 
 <details><summary>Source</summary>
 
-The system prompt combines the agent instructions, skill instructions and rendered memory context (`packages/core/src/runtime.ts:10280-10283`), whose entries carry `mem:` citations based on their record ids (`packages/memory/src/stores/memory.ts:6085`, `packages/memory/src/stores/memory.ts:6287`). Automatic user and assistant writes require memory to be enabled and their respective write flags to be on (`packages/core/src/runtime.ts:9311-9324`, `packages/core/src/runtime.ts:9345-9360`).
+The system prompt combines the agent instructions, skill instructions and rendered memory context (`packages/core/src/runtime.ts:10280-10283`), whose entries carry `mem:` citations based on their record ids (`packages/memory/src/stores/memory.ts:6089`, `packages/memory/src/stores/memory.ts:6291`). Automatic user and assistant writes require memory to be enabled and their respective write flags to be on (`packages/core/src/runtime.ts:9311-9324`, `packages/core/src/runtime.ts:9345-9360`).
 
 </details>
 
@@ -144,7 +144,7 @@ export async function main(question = "Do I need approval for a 700 EUR expense?
 
 <details><summary>Source</summary>
 
-The run's `orgId` goes into the recall query (`packages/core/src/contexts.ts:249`), and the `org` scope admits a record only on a matching `orgId` (`packages/memory/src/stores/memory.ts:13369-13374`).
+The run's `orgId` goes into the recall query (`packages/core/src/contexts.ts:345`), and the `org` scope admits a record only on a matching `orgId` (`packages/memory/src/stores/memory.ts:13373-13378`).
 
 </details>
 <!-- /steps -->
