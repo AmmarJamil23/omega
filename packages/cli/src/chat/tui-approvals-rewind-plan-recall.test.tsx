@@ -26,7 +26,8 @@ import { MessageLine } from "./tui/components/MessageLine.js";
 import { decideOrganismWorkflowChoice, READ_ONLY_REPOSITORY_INVENTORY_DIRECT_REASON } from "./organism-workflow-choice/decision.js";
 import { chatMemoryPolicy } from "./agent-runtime.js";
 import { recordClosedLoopActionEpisode } from "../living-memory-hook.js";
-import { createRewindCheckpointStore } from "./rewind-checkpoints.js";
+import { createRewindCheckpointMiddleware, createRewindCheckpointStore } from "./rewind-checkpoints.js";
+import { reconcileTurnVerdict } from "./interactive-verification.js";
 import { createRewindSlashCommand } from "./rewind-surface.js";
 import { CHAT_COMMAND_PALETTE } from "./command-palette.js";
 import { executeChatPlan, renderChatPlanReceipt, type ChatPlan } from "../chat-plan.js";
@@ -94,7 +95,7 @@ describe("approval diff viewer (>80 lines) and long-command unlock", () => {
     await new Promise((r) => setTimeout(r, 40));
     expect(decisions).toEqual([]);
 
-    // Open full view, page to end, and approve once directly
+    // Open full view and page to the end; digits there are viewer keys, never consent
     stdin.write("v");
     await new Promise((r) => setTimeout(r, 40));
     for (let i = 0; i < 6; i += 1) {
@@ -102,6 +103,12 @@ describe("approval diff viewer (>80 lines) and long-command unlock", () => {
       await new Promise((r) => setTimeout(r, 25));
     }
     expect(lastFrame() ?? "").toContain("VALUE_090 = 90");
+    stdin.write("1");
+    await new Promise((r) => setTimeout(r, 40));
+    expect(decisions).toEqual([]);
+    // Back on the card (warning and options on screen), the review unlocks approve once
+    stdin.write("q");
+    await new Promise((r) => setTimeout(r, 40));
     stdin.write("1");
     await new Promise((r) => setTimeout(r, 40));
     expect(decisions).toEqual(["once"]);
@@ -713,5 +720,103 @@ describe("TrajectDB --user legacy recovery notice without userId and /privacy ne
     const safetyDoc = readFileSync(new URL("../../../../docs/public-docs/chat/sandbox-and-safety.md", import.meta.url), "utf8");
     expect(safetyDoc).toContain("127.0.0.1:8090/health");
     expect(safetyDoc).toContain("three automatic network requests");
+  });
+});
+
+describe("re-review fixes: fd prefixes, globbed paths, argv evidence, shell rewinds, one verdict, linear regex", () => {
+  it("keeps an all-digit pattern as the pattern and flags globbed or variable outside paths", () => {
+    const dir = makeTempDir("omega-ac2-digits-");
+    writeFileSync(path.join(dir, "local.log"), "404\n");
+    const check = (command: string) =>
+      outsideWorkspacePathForCommand(
+        { toolName: "shell", arguments: { command } } as unknown as ToolApprovalRequest,
+        new NoopSandbox() as never,
+        { workspaceRoot: dir } as never
+      );
+    for (const cmd of [
+      "grep 404 /var/log/syslog",
+      "grep -C 2 error /var/log/syslog",
+      "grep -m 1 root /etc/passwd",
+      "awk 1 /etc/passwd",
+      "rg -A 3 foo /etc",
+      "cat /etc/*/passwd",
+      "cat /home/$USER/.bashrc"
+    ]) {
+      expect(check(cmd), cmd).toBeDefined();
+    }
+    // A digit touching a redirect is its fd number; the PR's regex patterns stay unflagged.
+    expect(check("grep 404 local.log 2>/dev/null")).toBeUndefined();
+    expect(check("grep -n foo local.log 2>&1")).toBeUndefined();
+    expect(check("sed -n '/^class numeric_range/,/^def /p' local.log")).toBeUndefined();
+    expect(check("grep -n '/api/v1' local.log")).toBeUndefined();
+  });
+
+  it("reads files written by the shell tool from its real argv evidence.commandLine", () => {
+    const dir = makeTempDir("omega-shell-argv-");
+    const files = extractChangedFilesFromToolResults(
+      [
+        {
+          name: "shell",
+          content: {
+            exitCode: 0,
+            stdout: "",
+            stderr: "",
+            evidence: { commandLine: ["bash", "-lc", "cat <<'EOF' > todo.py\na = 1\nEOF\necho done > out.txt"] }
+          }
+        } as never
+      ],
+      dir
+    );
+    expect(files).toEqual(["out.txt", "todo.py"]);
+  });
+
+  it("restores shell-written files on a file rewind once a path-less mutating call ran", async () => {
+    const dir = makeTempDir("omega-rewind-shell-");
+    writeFileSync(path.join(dir, "palette.txt"), "teal\n");
+    const store = createRewindCheckpointStore({ workspaceRoot: dir });
+    const middleware = createRewindCheckpointMiddleware({ store, tools: [] });
+    const context = { agent: { id: "agent" } } as never;
+    middleware.beforeAgent?.({ agentId: "agent" } as never);
+    await middleware.beforeTool?.({ id: "c1", name: "file_write", arguments: { path: "palette.txt" } } as never, context);
+    writeFileSync(path.join(dir, "palette.txt"), "coral\n");
+    await middleware.beforeTool?.({ id: "c2", name: "shell", arguments: { command: "echo made > gen.txt" } } as never, context);
+    writeFileSync(path.join(dir, "gen.txt"), "made\n");
+
+    const restored = await store.restoreRewind(1, { dryRun: false, trimTurns: false });
+    expect(restored.applied).toBe(true);
+    expect(readFileSync(path.join(dir, "palette.txt"), "utf8")).toBe("teal\n");
+    expect(() => readFileSync(path.join(dir, "gen.txt"), "utf8")).toThrow();
+  });
+
+  it("shows one final verdict that never hides a refuted or failed independent check behind a fast PASS", () => {
+    const caveat = "⚠ the total is wrong";
+    const receipt = (verdict: string) => ({ verdict, summaryLine: `verify[fast] ${verdict.toUpperCase()}` });
+    expect(reconcileTurnVerdict(undefined, undefined)).toEqual([]);
+    expect(reconcileTurnVerdict(undefined, receipt("skipped"))).toEqual([]);
+    for (const verdict of ["pass", "warn", "fail"]) {
+      expect(reconcileTurnVerdict(undefined, receipt(verdict))).toEqual([{ kind: "verify", text: receipt(verdict).summaryLine }]);
+    }
+    expect(reconcileTurnVerdict(caveat, undefined)).toEqual([{ kind: "caveat", text: caveat }]);
+    expect(reconcileTurnVerdict(caveat, receipt("skipped"))).toEqual([{ kind: "caveat", text: caveat }]);
+    // A fast PASS would contradict the caveat: only the caveat is shown.
+    expect(reconcileTurnVerdict(caveat, receipt("pass"))).toEqual([{ kind: "caveat", text: caveat }]);
+    // A fast WARN/FAIL agrees with it: the caveat leads, the fast detail follows.
+    for (const verdict of ["warn", "fail"]) {
+      expect(reconcileTurnVerdict(caveat, receipt(verdict))).toEqual([
+        { kind: "caveat", text: caveat },
+        { kind: "verify", text: receipt(verdict).summaryLine }
+      ]);
+    }
+  });
+
+  it("classifies adversarial arithmetic task text in linear time with the same answers", () => {
+    const hostile = `compute the sum of 1 and 2${" return x".repeat(5000)}.z`;
+    const started = performance.now();
+    // Not the trivial two-number form (it ends ".z"), so the aggregation patterns still gate it.
+    expect(deterministicSynthesisCapacityRequired(hostile)).toBe(true);
+    expect(performance.now() - started).toBeLessThan(250);
+    expect(deterministicSynthesisCapacityRequired("Compute the sum of 110 and 93. Return just the digits, no spaces.")).toBe(false);
+    expect(deterministicSynthesisCapacityRequired("What is the sum of 2 and 3; reply with the number only")).toBe(false);
+    expect(deterministicSynthesisCapacityRequired("Compute the sum of 110 and 93. Return x. Give y.")).toBe(false);
   });
 });

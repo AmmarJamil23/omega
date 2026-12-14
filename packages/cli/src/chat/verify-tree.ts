@@ -391,6 +391,16 @@ export function extractShellWrittenPaths(command: string): string[] {
   return [...out];
 }
 
+/**
+ * The shell text carried by a tool result's command field. Core's `shell` tool records its evidence as an argv
+ * (`commandLine: ["bash", "-lc", command]`), other surfaces as one string; each string element is scanned.
+ */
+function shellCommandTexts(cmd: unknown): string[] {
+  if (typeof cmd === "string") return cmd.length > 0 ? [cmd] : [];
+  if (Array.isArray(cmd)) return cmd.filter((part): part is string => typeof part === "string" && part.length > 0);
+  return [];
+}
+
 /** Extract workspace-relative file paths mutated by tool results. */
 export function extractChangedFilesFromToolResults(
   toolResults: readonly ToolResult[] | undefined,
@@ -444,8 +454,8 @@ export function extractChangedFilesFromToolResults(
           evidenceRec !== undefined ? ownField(evidenceRec, "command") : undefined
         ];
         for (const cmd of candidateCmds) {
-          if (typeof cmd === "string" && cmd.length > 0) {
-            for (const written of extractShellWrittenPaths(cmd)) {
+          for (const text of shellCommandTexts(cmd)) {
+            for (const written of extractShellWrittenPaths(text)) {
               addPath(written);
             }
           }
@@ -458,8 +468,8 @@ export function extractChangedFilesFromToolResults(
       if (SHELL_WRITING_TOOL_NAMES.has(result.name)) {
         const candidateCmds = [ownField(metaRec, "command"), ownField(metaRec, "commandLine")];
         for (const cmd of candidateCmds) {
-          if (typeof cmd === "string" && cmd.length > 0) {
-            for (const written of extractShellWrittenPaths(cmd)) {
+          for (const text of shellCommandTexts(cmd)) {
+            for (const written of extractShellWrittenPaths(text)) {
               addPath(written);
             }
           }

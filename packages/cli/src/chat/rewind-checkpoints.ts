@@ -176,6 +176,8 @@ export interface RewindCheckpointStore {
   ensureCheckpointForActiveTurn(options?: { readonly label?: string }): Promise<RewindCheckpointRecord | undefined>;
   captureCheckpoint(options?: CaptureCheckpointOptions): Promise<RewindCheckpointRecord>;
   trackManagedPath(candidatePath: string): void;
+  /** A mutating tool ran whose written paths are unknown (a shell command, a tool without a path argument). */
+  noteUntrackedMutation?(): void;
   previewRewind(turnsAgo: number): Promise<RewindRestoreResult>;
   restoreRewind(turnsAgo: number, options?: RestoreRewindOptions): Promise<RewindRestoreResult>;
   redoLastRestore?(): Promise<RewindRestoreResult>;
@@ -806,6 +808,9 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   const turnSlots: TurnSlot[] = [];
   const sessionManagedPaths = new Set<string>();
   const explicitlyTrackedPaths = new Set<string>();
+  // Set once a mutating tool ran whose written paths are unknown (shell redirects, heredocs, scripts, cp/mv, sed -i).
+  // Scoping a restore to explicitly tracked paths would then leave those writes in place, so it is not applied.
+  let untrackedMutationSeen = false;
   const initialBaselineUntracked = new Set<string>();
   let baselineInitialized = false;
   let nextTurnIndex = 0;
@@ -1078,7 +1083,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     for (const relPath of unionPaths) {
       // Never touch or delete user-edited/user-created files outside agent-managed paths when
       // explicit agent-managed paths have been tracked during the session.
-      if (explicitlyTrackedPaths.size > 0 && !explicitlyTrackedPaths.has(relPath)) {
+      if (explicitlyTrackedPaths.size > 0 && !untrackedMutationSeen && !explicitlyTrackedPaths.has(relPath)) {
         continue;
       }
       const inSnapshot = snapshot.entries.has(relPath);
@@ -1336,6 +1341,9 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         explicitlyTrackedPaths.add(rel);
       }
     },
+    noteUntrackedMutation(): void {
+      untrackedMutationSeen = true;
+    },
     async previewRewind(turnsAgo: number): Promise<RewindRestoreResult> {
       return await runRestoreOrPreview(turnsAgo, { dryRun: true });
     },
@@ -1402,6 +1410,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       turnSlots.length = 0;
       sessionManagedPaths.clear();
       explicitlyTrackedPaths.clear();
+      untrackedMutationSeen = false;
       initialBaselineUntracked.clear();
       baselineInitialized = false;
       lastPreRestoreSnapshot = undefined;
@@ -1453,14 +1462,18 @@ export function createRewindCheckpointMiddleware(options: RewindCheckpointMiddle
       try {
         await options.store.ensureCheckpointForActiveTurn({ label: call.name });
         const args = ownField(call, "arguments");
+        let trackedAny = false;
         if (args !== null && typeof args === "object" && !Array.isArray(args)) {
           for (const key of PATH_ARGUMENT_KEYS) {
             const candidate = ownField(args as Record<string, unknown>, key);
             if (typeof candidate === "string" && candidate.length > 0) {
               options.store.trackManagedPath(candidate);
+              trackedAny = true;
             }
           }
         }
+        // A mutating call with no path argument (shell, terminal_exec, most MCP tools) may write anywhere.
+        if (!trackedAny) options.store.noteUntrackedMutation?.();
       } catch {
         // Best-effort checkpoint capture never crashes tool execution.
       }

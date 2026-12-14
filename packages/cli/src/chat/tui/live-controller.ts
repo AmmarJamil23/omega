@@ -382,7 +382,7 @@ import { PROVIDER_RECOVERY_FAILURE_HEADLINE } from "./provider-recovery-copy.js"
 import { dispatchBackendSlashCommand, offlineSlashRefusal } from "./backend-bridge.js";
 import { terminalClipboardCopyText } from "../clipboard-delivery.js";
 import { formatTuiStartupException } from "./turn-error-copy.js";
-import { chatSkepticJudgedRun, foregroundTurnReview, formatVerificationCaveat } from "../interactive-verification.js";
+import { chatSkepticJudgedRun, foregroundTurnReview, formatVerificationCaveat, reconcileTurnVerdict } from "../interactive-verification.js";
 import { readWorkspaceBaseRevision, readWorkspaceDiff, workspaceDiffReviewable } from "./workspace-diff.js";
 import {
   exactAnswerWithheldError, formatTuiTurnFailure,
@@ -2407,7 +2407,10 @@ const DETERMINISTIC_SYNTHESIS_TASK_PATTERNS: readonly RegExp[] = [
  * mentions those hypothetically even when the concrete request does not require computation.
  */
 const EXPLICIT_NO_TOOLS_RE = /\b(?:no\s+tools|without\s+(?:using\s+)?(?:any\s+)?tools|do\s+not\s+use\s+(?:any\s+)?tools|don't\s+use\s+(?:any\s+)?tools)\b/iu;
-const TRIVIAL_INLINE_BINARY_ARITHMETIC_RE = /^(?:please\s+)?(?:compute|calculate|find|what(?:'s|\s+is)|give|return)\s+(?:the\s+)?(?:sum|product|difference|quotient)\s+of\s+-?\d+(?:\.\d+)?\s+and\s+-?\d+(?:\.\d+)?(?:\s*[.,;!]|\s+(?:return|give|reply|respond|answer)\b[^.\n]*)*\.?\s*$/iu;
+// The instruction clause after a keyword reads to the next `.`/newline in one atomic step (`(?=(…))\1`, JS has no
+// possessive quantifier). Without it `[^.\n]*` inside the repeated group can split " return x return x …" in
+// exponentially many ways, and a non-matching task text froze the TUI. The accepted language is unchanged.
+const TRIVIAL_INLINE_BINARY_ARITHMETIC_RE = /^(?:please\s+)?(?:compute|calculate|find|what(?:'s|\s+is)|give|return)\s+(?:the\s+)?(?:sum|product|difference|quotient)\s+of\s+-?\d+(?:\.\d+)?\s+and\s+-?\d+(?:\.\d+)?(?:\s*[.,;!]|\s+(?:return|give|reply|respond|answer)\b(?=([^.\n]*))\1)*\.?\s*$/iu;
 
 export function deterministicSynthesisCapacityRequired(taskText: string): boolean {
   const text = String(taskText ?? "").trim();
@@ -11337,29 +11340,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   toolResults: settledRun.toolResults
                 }).catch(() => undefined)
               : undefined;
-            const verificationCaveat = formatVerificationCaveat(settledRun);
+            // One final verdict: the independent check's caveat (refuted / abstained) leads and is never contradicted
+            // by a fast-verify PASS line; a fast WARN/FAIL agrees with it and follows as detail.
             if (!signal.aborted && ownsTurn()) {
-              if (verifyReceipt !== undefined && verifyReceipt.verdict === "pass") {
+              for (const line of reconcileTurnVerdict(formatVerificationCaveat(settledRun), verifyReceipt)) {
                 h.onMessage({
-                  id: `verify-tree-${turn}-${createIdentifierSuffix()}`,
+                  id: `${line.kind === "caveat" ? "verify-caveat" : "verify-tree"}-${turn}-${createIdentifierSuffix()}`,
                   role: "system",
-                  text: verifyReceipt.summaryLine
+                  text: line.text
                 });
-              } else {
-                if (verificationCaveat !== undefined) {
-                  h.onMessage({
-                    id: `verify-caveat-${turn}-${createIdentifierSuffix()}`,
-                    role: "system",
-                    text: verificationCaveat
-                  });
-                }
-                if (verifyReceipt !== undefined && verifyReceipt.verdict !== "skipped") {
-                  h.onMessage({
-                    id: `verify-tree-${turn}-${createIdentifierSuffix()}`,
-                    role: "system",
-                    text: verifyReceipt.summaryLine
-                  });
-                }
               }
             }
             // M10K-009 — record the actual active model (never the generic provider id "gateway") and

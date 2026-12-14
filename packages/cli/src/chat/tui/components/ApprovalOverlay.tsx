@@ -408,7 +408,7 @@ export function ApprovalOverlay({
   const isScriptCard = cardKind === "orchestration-script";
   const tipText = browserLoginTakeover
     ? undefined
-    : !reviewAllowed
+    : !reviewAllowed && !isScriptCard
       ? "tip: press v or ctrl-o and page through hidden lines with Space to unlock approve"
       : approvalTip(cardKind, opts.includes("always"), shortcutsArmed && reviewAllowed && opts.includes("session"), strayHint);
   const pillOf = (opt: TuiApprovalDecision, shown: { readonly digits: boolean; readonly esc: boolean }): string => {
@@ -637,21 +637,12 @@ export function ApprovalOverlay({
         return;
       }
       // The script card's letters work inside the full view too (same arming): d denies, a approves once every
-      // row was on screen. On non-script cards, `1` approves once directly from the full view after every required
-      // row has been seen. Either closes the view and decides through the path below.
-      const fullViewArmed = consentShortcutsArmed({
-        shownMs: shownMs(Date.now()),
-        strayText: strayTextRef.current,
-        arrivalBarrier: arrivalBarrierRef.current
-      });
+      // row was on screen. Either closes the view and decides through the path below. Digits stay viewer keys here:
+      // the card's warning is not on screen in the full view, so a grant is only taken from the card itself.
       const viewLetter = isScriptCard && (ch === "a" || ch === "d") && key.meta !== true
-        && fullViewArmed
+        && consentShortcutsArmed({ shownMs: shownMs(Date.now()), strayText: strayTextRef.current, arrivalBarrier: arrivalBarrierRef.current })
         && (ch === "d" || editReviewRef.current.allowed);
-      const viewApproveOnce = !isScriptCard && ch === "1" && key.ctrl !== true && key.meta !== true
-        && fullViewArmed
-        && editReviewRef.current.allowed
-        && opts.includes("once");
-      if (viewLetter || viewApproveOnce) {
+      if (viewLetter) {
         viewTopRef.current = undefined;
         setViewTop(undefined);
       } else {
@@ -916,11 +907,7 @@ export function ApprovalOverlay({
   // Measure the exact page (including its actual position string), not a maximum
   // digit-count estimate. Every entry below is painted as its own Text node.
   const viewHeadline = plan.chrome.headline;
-  const viewHint = isScriptCard && shortcutsArmed
-    ? `a approve · d deny · ${APPROVAL_FULL_VIEW_HINT}`
-    : !isScriptCard && reviewAllowed && opts.includes("once") && shortcutsArmed
-      ? `1 once · ${APPROVAL_FULL_VIEW_HINT}`
-      : APPROVAL_FULL_VIEW_HINT;
+  const viewHint = isScriptCard && shortcutsArmed ? `a approve · d deny · ${APPROVAL_FULL_VIEW_HINT}` : APPROVAL_FULL_VIEW_HINT;
   const viewLabel = isEdit ? (plan.notPreviewed > 0 ? "the change as previewed" : "the whole change") : "the whole request";
   const page = (count: number) => {
     const start = viewTop === undefined ? 0 : Math.max(0, Math.min(viewTop, Math.max(0, fullViewRows.length - count)));

@@ -1576,6 +1576,9 @@ function extractShellPathCandidates(commandLine: string): string[] {
   const rawTokens: string[] = [];
   let current = "";
   let hasToken = false;
+  // True while the current token is made only of unquoted, unescaped characters; only such a token can be an
+  // fd prefix (`2>`, `1>>`). A quoted or escaped `"2"` is an ordinary argument.
+  let tokenBare = true;
   let quote: "'" | '"' | undefined;
   let escape = false;
   const flush = (): void => {
@@ -1584,6 +1587,7 @@ function extractShellPathCandidates(commandLine: string): string[] {
       current = "";
       hasToken = false;
     }
+    tokenBare = true;
   };
   for (let i = 0; i < commandLine.length; i += 1) {
     const ch = commandLine[i]!;
@@ -1596,6 +1600,7 @@ function extractShellPathCandidates(commandLine: string): string[] {
     if (ch === "\\" && quote !== "'") {
       escape = true;
       hasToken = true;
+      tokenBare = false;
       continue;
     }
     if (quote !== undefined) {
@@ -1607,6 +1612,7 @@ function extractShellPathCandidates(commandLine: string): string[] {
     if (ch === "'" || ch === '"') {
       quote = ch;
       hasToken = true;
+      tokenBare = false;
       continue;
     }
     if (/\s/.test(ch)) {
@@ -1625,6 +1631,12 @@ function extractShellPathCandidates(commandLine: string): string[] {
       continue;
     }
     if (ch === "<" || ch === ">") {
+      // An all-digit word touching the redirect (`2>`, `1>>`) is its fd number, not an argument: drop it.
+      // A digit word separated from the redirect by whitespace (`grep 404 > out`) stays an argument.
+      if (hasToken && tokenBare && /^\d+$/.test(current)) {
+        current = "";
+        hasToken = false;
+      }
       flush();
       const next = commandLine[i + 1];
       if (next === ch || next === "&") {
@@ -1660,10 +1672,6 @@ function extractShellPathCandidates(commandLine: string): string[] {
     }
     if (raw === "<" || raw === ">" || raw === ">>" || raw === "<<" || raw === ">&" || raw === "<&") {
       afterRedirect = true;
-      continue;
-    }
-    // Strip fd prefix before redirect (e.g. `2>` tokenized as `2` then `>`).
-    if (!afterRedirect && /^\d+$/.test(raw)) {
       continue;
     }
     if (afterRedirect) {
@@ -1804,6 +1812,10 @@ function looksLikeNonPathSlashExpression(token: string): boolean {
   const hasAddressOrSyntax = /,\/|[(){}\s]/u.test(token);
   const hasRegexDelimitedBody = token.lastIndexOf("/") > 0 && /[\^$\[\]*+?|\\;]/u.test(token.slice(1, token.lastIndexOf("/")));
   if (hasAddressOrSyntax || hasRegexDelimitedBody) {
+    // A glob or variable under a real top-level directory (`/etc/*/passwd`, `/home/$USER/.bashrc`) is a path the
+    // shell expands, not a regex: never exempt it when its first segment names an existing directory.
+    const firstSegment = token.slice(1).split("/")[0] ?? "";
+    if (firstSegment.length > 0 && !/[\s(){},]/u.test(firstSegment) && tryRealpath(`/${firstSegment}`) !== undefined) return false;
     const resolved = path.resolve(token);
     if (tryRealpath(resolved) !== undefined) return false;
     const parent = path.dirname(resolved);
