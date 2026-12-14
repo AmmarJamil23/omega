@@ -1006,7 +1006,7 @@ Against the same server, `omega deploy runs list --url` and `omega runs list --s
 - `packages/cli/src/deploy-data.ts:28`, `packages/cli/src/deploy-data.ts:46-47`: `--thread` and the routes read.
 - `packages/cli/src/deploy-data.ts:117-122`: `list` rows are `id`, `status`, `updatedAt`, `entryId` joined by two spaces; `get` prints the answer as one JSON line; the empty message.
 - `packages/cli/src/deploy-data.ts:112-114`: the message for a server without run routes.
-- `packages/studio/src/routes/runs.ts:171-204`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
+- `packages/studio/src/routes/runs.ts:172-205`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
 - `packages/cli/src/deploy-data.ts:133-135`: help text, `runs list`, `runs export`, `runs get`.
 
 </details>
@@ -1215,6 +1215,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 
 | Flag | Used by | Description |
 | --- | --- | --- |
+| `--allow-secret-file <path>` | deploy, bundle | Explicitly allow a project-relative file past bundle content secret scanning (repeatable). |
 | `--image-uri <ref@sha256:digest>` | deploy with `--local-docker` or `--control-plane` | Start a new deployment from a digest-pinned Omega serving image. Requires `--name`; `--project` is then a state directory, not a project to inspect. |
 | `--image-credential <NAME>` | deploy with `--image-uri` and `--control-plane` | Name of the registry credential configured by the control-plane operator. Pass its name, not its value. |
 | `--project <dir\|omega.studio.json>`, `-p` | deploy, bundle, local status, teardown and rollback, rotate-token, build, dockerfile | The project (default: this directory). `build` and `dockerfile` also take it as a path, without the flag. |

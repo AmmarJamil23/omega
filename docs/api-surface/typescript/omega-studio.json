@@ -205,5 +205,6 @@
   {"id":"typescript:omega-studio/testing/dropPostgresStudioRunStoreSchema","kind":"function","signature":"a130466816ca2fab","doc":"6fe8d66da1200fff","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio/testing"]},
   {"id":"typescript:omega-studio/testing/receiptRoutes","kind":"variable","signature":"5aaf3f1fbcc56aed","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio/testing"]},
   {"id":"typescript:omega-studio/testing/serveChangeStream","kind":"function","signature":"bb4ad8185acb8bfe","doc":"e3b0c44298fc1c14","documented":false,"deprecated":false,"edition":"oss","importPaths":["@omega/studio/testing"]},
+  {"id":"typescript:omega-studio/testing/setSteerWaitMsForTesting","kind":"function","signature":"fed2a0014ab7fbfc","doc":"6ef89bbc85839ab1","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio/testing"]},
   {"id":"typescript:omega-studio/testing/studioChangeHub","kind":"function","signature":"af26d18104166f2a","doc":"557019eb6f91db9f","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/studio/testing"]}
 ]

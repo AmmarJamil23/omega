@@ -93,7 +93,7 @@
       "packages/agent-server/src/serve/mounts/a2a.ts:996-1089": [{ "text": "if (request.method === \"ListTasks\") {", "sha": "8849dbdf3045" }, { "text": "if (request.method === \"ListTasks\") {", "sha": "8849dbdf3045" }],
       "packages/agent-server/src/serve/revision-control.ts:9-16": [{ "text": "export function createDeploymentTokenCheck(tokenDigest: string): (header: string | undefined) => boolean {", "sha": "b2de57f2e3c9" }],
       "packages/cli/src/serve-command.ts:330-343": [{ "text": "// A wildcard bind is not a place a client can connect to: show the loopback address Next and Check it use (127.0.0.1", "sha": "74ed5c780f04" }],
-      "packages/cli/src/serve-command.ts:482-496": [{ "text": "* The A2A cards on one line (RC walk 10 R6): the first entry's card URL in full, up to two more entries as paths, then", "sha": "0b230a2345cd" }],
+      "packages/cli/src/serve-command.ts:486-500": [{ "text": "function a2aCardLines(handle: AgentServerHandle, ids: readonly string[]): string[] {", "sha": "26115f016b55" }],
       "packages/studio-protocol/src/auth.ts:18": [{ "text": "export const STUDIO_AUTH_CHALLENGE = 'Bearer realm=\"omega-studio\"' as const;", "sha": "5f4e4665f688" }]
     }
   }
