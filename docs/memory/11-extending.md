@@ -315,7 +315,7 @@ embedding term is added, never substituted (`packages/memory/src/stores/memory.t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12449-12475`.
+`packages/memory/src/stores/memory.ts:12456-12482`.
 
 </details>
 
@@ -426,7 +426,7 @@ dashboards on it, that is the number you are looking at.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3532-3541`.
+`packages/memory/src/stores/memory.ts:3539-3547`.
 
 </details>
 
@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11638-11647
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11631-11640
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -921,10 +921,10 @@ export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts
 and the legs are composed by hard-coded, sequential statements, with a context-key step after them when `retrieval.contextKeys` is on outside `exact` mode:
 
 ```text
-const semantic   = embedding === undefined || mode === "exact" ? scored    : combineWithEmbeddingScore(…);  // `:11858`
-const associated = graph     === undefined || mode === "exact" ? semantic  : combineWithGraphScore(…);      // `:11866`
-const lexicalCombined = lexical === undefined || mode === "exact" ? associated: combineWithLexicalScore(…); // `:11874`
-const combined   = contextSidecars === undefined ? lexicalCombined : combineWithContextKeyScore(…);  // `:11877`
+const semantic   = embedding === undefined || mode === "exact" ? scored    : combineWithEmbeddingScore(…);  // `:11865`
+const associated = graph     === undefined || mode === "exact" ? semantic  : combineWithGraphScore(…);      // `:11873`
+const lexicalCombined = lexical === undefined || mode === "exact" ? associated: combineWithLexicalScore(…); // `:11881`
+const combined   = contextSidecars === undefined ? lexicalCombined : combineWithContextKeyScore(…);  // `:11884`
 ```
 
 There is no leg registry, no array of scorers, no `legs: MemoryLeg[]` option.
@@ -940,7 +940,7 @@ A fifth leg means, at minimum:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11624-11633`, `packages/memory/src/stores/memory.ts:11889-11909`, `packages/memory/src/stores/memory.ts:12611`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3429`, `packages/memory/src/stores/memory.ts:4158`.
+`packages/memory/src/stores/memory.ts:11631-11640`, `packages/memory/src/stores/memory.ts:11896-11916`, `packages/memory/src/stores/memory.ts:12618`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3430`, `packages/memory/src/stores/memory.ts:4165`.
 
 </details>
 
@@ -953,7 +953,7 @@ when comparing a bundle store's recall with an embedding-enabled store.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4994`, `packages/memory/src/stores/memory.ts:5036-5040`.
+`packages/memory/src/stores/memory.ts:5001`, `packages/memory/src/stores/memory.ts:5043-5047`.
 
 </details>
 
@@ -965,8 +965,8 @@ whose job is to stop you discovering it on day three.
 A record with no signal from any leg is filtered out before you see it:
 
 ```text
-const minScore = retrieval.minScore ?? 0;                                  // `:11885`
-if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :12000
+const minScore = retrieval.minScore ?? 0;                                  // `:11892`
+if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :11993
 ```
 
 Set `minScore` **negative** and the filter admits score-`0` records — which gives
@@ -1014,7 +1014,7 @@ Three properties of this workaround, stated so you can judge it:
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11527`.
+  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11534`.
 
   </details>
 
@@ -1165,7 +1165,7 @@ current backend conformance.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3429`.
+`packages/memory/src/stores/memory.ts:3430`.
 
 </details>
 
@@ -1252,7 +1252,7 @@ law, and a reader who goes looking for it will not find it on the barrel.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12723`, `packages/memory/src/stores/memory.ts:11527`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
+`packages/memory/src/stores/memory.ts:12730`, `packages/memory/src/stores/memory.ts:11534`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
 
 </details>
 
