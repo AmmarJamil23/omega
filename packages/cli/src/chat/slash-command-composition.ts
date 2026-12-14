@@ -728,7 +728,7 @@ export function createChatSlashComposition(
         request,
         sessionId: liveSessionId(),
         workspaceId: input.projectId,
-        ...(input.userId !== undefined ? { userId: input.userId } : {}),
+        ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
         ...(signal !== undefined ? { signal } : {})
       });
       // The side turn is session spend: /cost and the session token and cost budgets count it.

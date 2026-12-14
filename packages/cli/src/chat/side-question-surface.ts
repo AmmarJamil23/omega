@@ -64,7 +64,7 @@ export function sideQuestionReadOnlyToolNames(
 ): string[] {
   const names: string[] = [];
   for (const tool of tools) {
-    const annotations: unknown = tool.annotations;
+    const annotations: unknown = ownField(tool, "annotations");
     if (annotations === null || typeof annotations !== "object") continue;
     if (ownField(annotations, "readOnly") !== true || ownField(annotations, "destructive") === true) continue;
     if (mcpToolNames.has(tool.name)) continue;
@@ -118,7 +118,7 @@ export async function runSideQuestionTurn(input: {
     input: input.request.question,
     sessionId: input.sessionId,
     workspaceId: input.workspaceId,
-    ...(input.userId !== undefined ? { userId: input.userId } : {}),
+    ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
     ...(input.request.history.length > 0 ? { history: [...input.request.history] } : {}),
     ...(input.signal !== undefined ? { signal: input.signal } : {})
   }, SIDE_QUESTION_RUN_OPTIONS);
