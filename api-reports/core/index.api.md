@@ -16583,7 +16583,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     get toolResultMedia(): readonly ["image"] | undefined;
 }
 
-// @public
+// @public (undocumented)
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider;
 
 // @public
@@ -16870,7 +16870,7 @@ export interface ClaimBinding {
 // @public (undocumented)
 type Claims = Partial<Readonly<Record<ModelCapabilityKey, ModelCapability>>>;
 
-// @public
+// @public (undocumented)
 export function claimWaitingWorkflowRun(store: WorkflowRunStore, id: string, options?: WorkflowRunClaimOptions): Promise<WorkflowRunClaim>;
 
 // @public
@@ -27988,6 +27988,9 @@ export const DEFAULT_VERTEX_EMBEDDING_MODEL: "text-embedding-004";
 // @public
 export const DEFAULT_VERTEX_EMBEDDING_TASK_TYPES: VertexEmbeddingTaskTypes;
 
+// @public
+export const DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS = 300000;
+
 // @public (undocumented)
 export const DEFAULT_WORKSPACE_ARTIFACT_MAX_FILE_BYTES: number;
 
@@ -31373,6 +31376,7 @@ export interface ElasticScalingPlan {
 
 // @public
 export interface ElasticSocietyOptions {
+    readonly circuitBreakerFailureRatio?: number;
     readonly circuitBreakerRounds?: number;
     readonly collaborate: (results: readonly MemberResult[], feedback: string | undefined, round: number) => Promise<void>;
     readonly deadlineMs?: number;
@@ -31389,6 +31393,7 @@ export interface ElasticSocietyOptions {
         round: number;
         attempt: number;
         attempts: number;
+        signal?: AbortSignal;
     }) => Promise<string>;
     readonly verify: () => Promise<ElasticVerdict>;
 }
@@ -34984,6 +34989,8 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     // (undocumented)
     list(filter?: OmegaDurableTaskJournalFilter): Promise<OmegaDurableTaskJournalRecord[]>;
     // (undocumented)
+    prune(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number>;
+    // (undocumented)
     save(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): Promise<OmegaDurableTaskJournalRecord>;
 }
 
@@ -35327,7 +35334,13 @@ export class FileWorkflowDispatchPolicyPromotionReceiptStore implements Workflow
 export class FileWorkflowRunStore implements WorkflowRunStore {
     constructor(filePath: string);
     // (undocumented)
+    appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
+    // (undocumented)
     deleteByThread(threadId: string): Promise<WorkflowThreadDeletion>;
+    // (undocumented)
+    findByMetadata(key: WorkflowRunMetadataIndexKey, value: string, options?: {
+        readonly limit?: number;
+    }): Promise<WorkflowRunRecord[]>;
     // (undocumented)
     get(id: string): Promise<WorkflowRunRecord | undefined>;
     // (undocumented)
@@ -35338,6 +35351,11 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
     }): Promise<WorkflowRunRecord[]>;
     // (undocumented)
     listOrdered(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]>;
+    // (undocumented)
+    listWaitingExpiryCandidates(options?: {
+        readonly limit?: number;
+        readonly offset?: number;
+    }): Promise<readonly WorkflowRunExpiryCandidate[]>;
     // (undocumented)
     pruneThread(threadId: string, options: WorkflowThreadPruneQuery): Promise<number>;
     // (undocumented)
@@ -35813,6 +35831,9 @@ export interface ForageResult {
     readonly researched: boolean;
     readonly topPageText?: string;
 }
+
+// @public
+export function forceReleaseWorkflowRunClaim(store: WorkflowRunStore, id: string): Promise<boolean>;
 
 // @public
 export const FOREST_ROUTER_MAX_AGENTS = 256;
@@ -41181,6 +41202,8 @@ export class InMemoryOmegaDurableTaskJournalStore implements OmegaDurableTaskJou
     // (undocumented)
     list(filter?: OmegaDurableTaskJournalFilter): Promise<OmegaDurableTaskJournalRecord[]>;
     // (undocumented)
+    prune(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number>;
+    // (undocumented)
     save(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): Promise<OmegaDurableTaskJournalRecord>;
 }
 
@@ -41650,10 +41673,16 @@ export class InMemoryWorkflowNodeCache implements WorkflowNodeCache {
     set(key: string, value: JsonValue, ttlMs?: number, scope?: WorkflowNodeCacheScope): Promise<void>;
 }
 
-// @public
+// @public (undocumented)
 export class InMemoryWorkflowRunStore implements WorkflowRunStore {
     // (undocumented)
+    appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
+    // (undocumented)
     deleteByThread(threadId: string): Promise<WorkflowThreadDeletion>;
+    // (undocumented)
+    findByMetadata(key: WorkflowRunMetadataIndexKey, value: string, options?: {
+        readonly limit?: number;
+    }): Promise<WorkflowRunRecord[]>;
     // (undocumented)
     get(id: string): Promise<WorkflowRunRecord | undefined>;
     // (undocumented)
@@ -41664,6 +41693,11 @@ export class InMemoryWorkflowRunStore implements WorkflowRunStore {
     }): Promise<WorkflowRunRecord[]>;
     // (undocumented)
     listOrdered(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]>;
+    // (undocumented)
+    listWaitingExpiryCandidates(options?: {
+        readonly limit?: number;
+        readonly offset?: number;
+    }): Promise<readonly WorkflowRunExpiryCandidate[]>;
     // (undocumented)
     pruneThread(threadId: string, options: WorkflowThreadPruneQuery): Promise<number>;
     // (undocumented)
@@ -58740,6 +58774,7 @@ export interface OmegaCausalAttribution {
 export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCompatibleOptions, "id" | "baseUrl"> {
     readonly baseUrl?: string;
     readonly id?: string;
+    readonly retry?: boolean | ModelRetryOptions;
 }
 
 // @public (undocumented)
@@ -60391,6 +60426,16 @@ export interface OmegaDurableTaskJournalFilter {
     readonly taskId?: string;
 }
 
+// @public
+export interface OmegaDurableTaskJournalPruneFilter {
+    // (undocumented)
+    readonly epochId?: string;
+    readonly olderThanIso?: string;
+    // (undocumented)
+    readonly taskId?: string;
+    readonly terminalOnly?: boolean;
+}
+
 // @public (undocumented)
 export interface OmegaDurableTaskJournalRecord extends OmegaDurableTaskJournalRecordInput {
     // (undocumented)
@@ -60440,6 +60485,7 @@ export type OmegaDurableTaskJournalStatus = "started" | "succeeded" | "failed" |
 export interface OmegaDurableTaskJournalStore {
     get(idempotencyKey: string): Promise<OmegaDurableTaskJournalRecord | undefined>;
     list(filter?: OmegaDurableTaskJournalFilter): Promise<OmegaDurableTaskJournalRecord[]>;
+    prune?(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number>;
     save(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): Promise<OmegaDurableTaskJournalRecord>;
 }
 
@@ -73720,6 +73766,10 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
     });
     deleteByThread(threadId: string): Promise<WorkflowThreadDeletion>;
     // (undocumented)
+    findByMetadata(key: WorkflowRunMetadataIndexKey, value: string, options?: {
+        readonly limit?: number;
+    }): Promise<WorkflowRunRecord[]>;
+    // (undocumented)
     get(id: string): Promise<WorkflowRunRecord | undefined>;
     // (undocumented)
     list(status?: AgentWorkflowRunStatus): Promise<WorkflowRunRecord[]>;
@@ -73728,6 +73778,11 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
     }): Promise<WorkflowRunRecord[]>;
     // (undocumented)
     listOrdered(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]>;
+    // (undocumented)
+    listWaitingExpiryCandidates(options?: {
+        readonly limit?: number;
+        readonly offset?: number;
+    }): Promise<readonly WorkflowRunExpiryCandidate[]>;
     pruneThread(threadId: string, options: WorkflowThreadPruneQuery): Promise<number>;
     // (undocumented)
     save(input: WorkflowRunCreate): Promise<WorkflowRunRecord>;
@@ -79990,6 +80045,7 @@ export interface RemoteA2aAgentOptions {
     // (undocumented)
     readonly clientOptions?: A2AHttpClientOptions;
     readonly description?: string;
+    readonly followTimeoutMs?: number;
     // (undocumented)
     readonly id: AgentId;
     // (undocumented)
@@ -80392,6 +80448,12 @@ export function renderTbDiagnosisReport(aggregate: TbDiagnosisAggregate): string
 
 // @public
 export function renderToolSkillSummary(summary: ToolSkillSummary): string;
+
+// @public
+export function renewWorkflowRunClaim(store: WorkflowRunStore, id: string, claimId: string, options?: {
+    readonly leaseMs?: number;
+    readonly now?: () => number;
+}): Promise<boolean>;
 
 // @public
 export interface RepairedContextPack {
@@ -90133,6 +90195,7 @@ export interface SocietyDispatchPlane {
 // @public
 export interface SocietyDispatchPlaneInput {
     readonly budgetPressure?: boolean;
+    readonly durable?: boolean;
     readonly kernel?: AgentProcessKernel;
     readonly leaseVisibilityMs?: number;
     readonly members?: readonly SocietyDispatchPlaneMemberInput[];
@@ -93619,6 +93682,10 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     // (undocumented)
     deleteByThread(threadId: string): Promise<WorkflowThreadDeletion>;
     // (undocumented)
+    findByMetadata(key: WorkflowRunMetadataIndexKey, value: string, options?: {
+        readonly limit?: number;
+    }): Promise<WorkflowRunRecord[]>;
+    // (undocumented)
     get(id: string): Promise<WorkflowRunRecord | undefined>;
     // (undocumented)
     list(status?: AgentWorkflowRunStatus): Promise<WorkflowRunRecord[]>;
@@ -93628,6 +93695,11 @@ export class SqliteWorkflowRunStore implements WorkflowRunStore {
     }): Promise<WorkflowRunRecord[]>;
     // (undocumented)
     listOrdered(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]>;
+    // (undocumented)
+    listWaitingExpiryCandidates(options?: {
+        readonly limit?: number;
+        readonly offset?: number;
+    }): Promise<readonly WorkflowRunExpiryCandidate[]>;
     // (undocumented)
     static open(databasePath: string, options?: SqliteStoreOptions): Promise<SqliteWorkflowRunStore>;
     // (undocumented)
@@ -103591,14 +103663,20 @@ export type WorkflowCheckpointEncryptionErrorCode = "invalid_option" | "invalid_
 // @public
 export interface WorkflowCheckpointer {
     // (undocumented)
+    readonly claimLeaseMs?: number;
+    // (undocumented)
     readonly durability: WorkflowCheckpointDurability;
+    // (undocumented)
+    readonly maxCheckpoints?: number;
     // (undocumented)
     readonly store: WorkflowRunStore;
 }
 
 // @public
 export interface WorkflowCheckpointerOptions {
+    readonly claimLeaseMs?: number;
     readonly durability?: WorkflowCheckpointDurability;
+    readonly maxCheckpoints?: number;
     readonly store: WorkflowRunStore;
 }
 
@@ -105217,6 +105295,38 @@ export interface WorkflowRunCandidate extends WorkflowRunKey {
 // @public
 export function workflowRunCheckpoint(record: WorkflowRunRecord, checkpointId: string): AgentWorkflowCheckpoint;
 
+// @public
+export interface WorkflowRunCheckpointAppend {
+    // (undocumented)
+    readonly checkpoint: AgentWorkflowCheckpoint;
+    // (undocumented)
+    readonly createdAt?: string;
+    // (undocumented)
+    readonly endedAt: string;
+    // (undocumented)
+    readonly input: AgentWorkflowRunInput;
+    readonly isFirst?: boolean;
+    readonly maxCheckpoints?: number;
+    // (undocumented)
+    readonly metadata?: JsonObject;
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly startedAt: string;
+    // (undocumented)
+    readonly state?: JsonObject;
+    // (undocumented)
+    readonly status: AgentWorkflowRunStatus;
+    // (undocumented)
+    readonly supersteps: number;
+    // (undocumented)
+    readonly traceId: string;
+    // (undocumented)
+    readonly workflow: AgentWorkflow;
+    // (undocumented)
+    readonly workflowId: string;
+}
+
 // @public (undocumented)
 export interface WorkflowRunCheckpointEvidence {
     // (undocumented)
@@ -105281,9 +105391,14 @@ export class WorkflowRunClaimError extends Error {
 export function workflowRunClaimId(record: WorkflowRunRecord | undefined): string | undefined;
 
 // @public
+export function workflowRunClaimIsExpired(record: WorkflowRunRecord | undefined, atMs?: number, _defaultLeaseMs?: number): boolean;
+
+// @public
 export interface WorkflowRunClaimOptions {
     readonly claimId?: string;
     readonly expectedCheckpointId?: string;
+    readonly leaseMs?: number;
+    readonly now?: () => number;
     readonly source?: string;
 }
 
@@ -105376,6 +105491,14 @@ export function workflowRunEvidence(record: WorkflowRunRecord): WorkflowRunEvide
 export function workflowRunExpiresAt(record: WorkflowRunRecord): string | undefined;
 
 // @public
+export interface WorkflowRunExpiryCandidate {
+    // (undocumented)
+    readonly expiresAt?: string;
+    // (undocumented)
+    readonly id: string;
+}
+
+// @public
 export interface WorkflowRunExpiryMark extends JsonObject {
     readonly expiredAt: string;
     readonly expiresAt: string;
@@ -105385,6 +105508,9 @@ export interface WorkflowRunExpiryMark extends JsonObject {
 
 // @public
 export function workflowRunExpiryMark(record: WorkflowRunRecord): WorkflowRunExpiryMark | undefined;
+
+// @public
+export function workflowRunHasActiveClaim(record: WorkflowRunRecord | undefined, atMs?: number, defaultLeaseMs?: number): boolean;
 
 // @public
 export interface WorkflowRunKey {
@@ -105407,6 +105533,9 @@ export interface WorkflowRunListQuery {
     readonly statuses?: readonly AgentWorkflowRunStatus[];
     readonly updatedAtGte?: string;
 }
+
+// @public
+export type WorkflowRunMetadataIndexKey = "resumedFromCheckpointId" | "adapterInvocationId" | "conversationId";
 
 // @public
 export function workflowRunMetadataWithoutClaim(metadata: JsonObject | undefined): JsonObject | undefined;
@@ -105479,13 +105608,21 @@ export interface WorkflowRunStepEvidence {
 
 // @public
 export interface WorkflowRunStore {
+    appendCheckpoint?(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
     deleteByThread?(threadId: string): Promise<WorkflowThreadDeletion>;
+    findByMetadata?(key: WorkflowRunMetadataIndexKey, value: string, options?: {
+        readonly limit?: number;
+    }): Promise<WorkflowRunRecord[]>;
     get(id: string): Promise<WorkflowRunRecord | undefined>;
     list(status?: AgentWorkflowRunStatus): Promise<WorkflowRunRecord[]>;
     listByThread?(threadId: string, options?: {
         readonly limit?: number;
     }): Promise<WorkflowRunRecord[]>;
     listOrdered?(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]>;
+    listWaitingExpiryCandidates?(options?: {
+        readonly limit?: number;
+        readonly offset?: number;
+    }): Promise<readonly WorkflowRunExpiryCandidate[]>;
     pruneThread?(threadId: string, options: WorkflowThreadPruneQuery): Promise<number>;
     save(record: WorkflowRunCreate): Promise<WorkflowRunRecord>;
     saveIf?(id: string, build: (current: WorkflowRunRecord | undefined) => WorkflowRunCreate | undefined): Promise<WorkflowRunRecord | undefined>;
