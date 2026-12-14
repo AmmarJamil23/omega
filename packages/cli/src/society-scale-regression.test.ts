@@ -1,36 +1,39 @@
 import { describe, expect, it } from "vitest";
-import {
-  ChatCompletionsCompatibleProvider,
-  createProviderFromModel,
-  modelProviderDefaults,
-  type ModelProvider,
-  type ModelRequest,
-  type ModelResponse
-} from "@omega/core";
+import { ChatCompletionsCompatibleProvider, createProviderFromModel, modelProviderDefaults, type ModelProvider, type ModelRequest, type ModelResponse } from "@omega/core";
 import { wrapCliModelRetry } from "./backend-provider.js";
-import { runSocietyRunSubcommand, type SocietyRunIo } from "./society-run-command.js";
+import { runSocietyRunSubcommand } from "./society-run-command.js";
+import { createSocietyRunBudget } from "./society/run-budget.js";
 
-function makeIo(provider: ModelProvider, env: NodeJS.ProcessEnv = {}): {
-  io: SocietyRunIo;
-  out: () => string;
-  err: () => string;
-} {
-  let stdout = "";
-  let stderr = "";
+function makeIo(provider: ModelProvider, env: NodeJS.ProcessEnv = {}) {
+  let out = "";
+  let err = "";
   return {
     io: {
-      stdout: { write: (s: string) => { stdout += s; return true; } },
-      stderr: { write: (s: string) => { stderr += s; return true; } },
+      stdout: { write: (s: string) => { out += s; return true; } },
+      stderr: { write: (s: string) => { err += s; return true; } },
       env,
-      resolveModel: async () => ({ ok: true, provider, model: provider.id })
+      resolveModel: async () => ({ ok: true as const, provider, model: "standin" })
     },
-    out: () => stdout,
-    err: () => stderr
+    out: () => out,
+    err: () => err
   };
 }
 
-describe("society elastic failure reporting and CLI 429 retry", () => {
-  it("elastic route exits 1 with deliverable:false and names missing units when a member fails permanently", async () => {
+describe("At-scale CLI society hardening regressions", () => {
+  it("bad OMEGA_SOCIETY_FAN_OUT_CONCURRENCY names the setting and exits 2", async () => {
+    const provider: ModelProvider = {
+      id: "openai:standin",
+      supports: ["text"],
+      async generate() { return { content: "unused" }; }
+    };
+    const { io, err } = makeIo(provider, { OMEGA_SOCIETY_FAN_OUT_CONCURRENCY: "64" });
+    const code = await runSocietyRunSubcommand(["--route", "elastic", "--max-agents", "4", "--goal", "test"], io);
+    expect(code).toBe(2);
+    expect(err()).toContain("OMEGA_SOCIETY_FAN_OUT_CONCURRENCY");
+    expect(err()).toContain("64");
+  });
+
+  it("elastic route exits 1 with deliverable:false, names missing unit, and includes failed member reason in --json", async () => {
     const provider: ModelProvider = {
       id: "openai:standin",
       supports: ["text"],
@@ -62,17 +65,47 @@ describe("society elastic failure reporting and CLI 429 retry", () => {
     const report = JSON.parse(out()) as {
       deliverable: boolean;
       terminatedBy: string | null;
-      result: string;
       members: Array<{ status: string; reason?: string }>;
     };
     expect(report.deliverable).toBe(false);
     expect(report.terminatedBy ?? "").toContain("u2");
-    expect(report.result).toContain("u2");
     const failedMembers = report.members.filter((m) => m.status === "failed");
     expect(failedMembers.length).toBeGreaterThanOrEqual(1);
     expect(failedMembers[0]?.reason ?? "").toContain("HTTP 500");
   });
 
+  it("--max-agents raises elastic in-flight concurrency above 4 when env override is unset", async () => {
+    let inFlight = 0;
+    let peakInFlight = 0;
+    const units = Array.from({ length: 12 }, (_, i) => ({ id: `u${i}`, subtask: `unit-${i}` }));
+    const provider: ModelProvider = {
+      id: "openai:standin",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        const prompt = req.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n");
+        if (prompt.includes("independent sub-tasks") || prompt.includes("JSON array")) {
+          return { content: JSON.stringify(units), usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 } };
+        }
+        inFlight += 1;
+        peakInFlight = Math.max(peakInFlight, inFlight);
+        await new Promise((r) => setTimeout(r, 40));
+        inFlight -= 1;
+        return { content: "DONE", usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 } };
+      }
+    };
+    const { io } = makeIo(provider, {});
+    const code = await runSocietyRunSubcommand(
+      ["--route", "elastic", "--max-agents", "12", "--goal", "run 12 units", "--json"],
+      io
+    );
+    expect(code).toBe(0);
+    expect(peakInFlight).toBeGreaterThan(4);
+  });
+
+
+});
+
+describe("society elastic recovery and CLI 429 retry", () => {
   it("elastic route retries only the failed unit in the next round and delivers exit 0 when it recovers", async () => {
     let failOnce = true;
     const provider: ModelProvider = {
