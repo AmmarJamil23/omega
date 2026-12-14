@@ -1006,7 +1006,7 @@ Against the same server, `omega deploy runs list --url` and `omega runs list --s
 - `packages/cli/src/deploy-data.ts:28`, `packages/cli/src/deploy-data.ts:46-47`: `--thread` and the routes read.
 - `packages/cli/src/deploy-data.ts:117-122`: `list` rows are `id`, `status`, `updatedAt`, `entryId` joined by two spaces; `get` prints the answer as one JSON line; the empty message.
 - `packages/cli/src/deploy-data.ts:112-114`: the message for a server without run routes.
-- `packages/studio/src/routes/runs.ts:171-204`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
+- `packages/studio/src/routes/runs.ts:172-205`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
 - `packages/cli/src/deploy-data.ts:133-135`: help text, `runs list`, `runs export`, `runs get`.
 
 </details>
