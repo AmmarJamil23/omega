@@ -202,7 +202,7 @@ The test checks what the lead was shown: one tool, `omega_handoff`, whose `agent
 
 <details><summary>Source</summary>
 
-`omega_handoff` is offered only to an agent with `handoffs` (`packages/core/src/runtime.ts:4804-4809`). The routing loop, the `maxHandoffs` default, the carried history and input, and `handoffChain`: `packages/core/src/framework.ts:1891-2045`.
+`omega_handoff` is offered only to an agent with `handoffs` (`packages/core/src/runtime.ts:4807-4812`). The routing loop, the `maxHandoffs` default, the carried history and input, and `handoffChain`: `packages/core/src/framework.ts:1895-2049`.
 
 </details>
 
@@ -322,7 +322,7 @@ In Deep Agents, the supervisor's model calls `task()` for each piece of work it 
 
 Deep Agents: [subagents](https://docs.langchain.com/oss/javascript/deepagents/subagents), checked 2026-09-30.
 
-The tool, its defaults and its input schema: `packages/core/src/delegate-society-tool.ts:484-525`, `packages/core/src/delegate-society-tool.ts:1186-1255`. The planner's message and the role list: `packages/core/src/society-runtime.ts:3230-3242`. The plan becomes waves: `packages/core/src/society-runtime.ts:3301-3305`. One subtask at a time by default: `packages/core/src/society-runtime.ts:2978`. A member's prompt and what it is sent: `packages/core/src/society-runtime.ts:4164-4182`, `packages/core/src/society-runtime.ts:4250-4268`. The notice and where the runtime applies it: `packages/core/src/society-answer-qualification.ts:389-391`, `packages/core/src/runtime.ts:9327-9330`. Tested in `examples/cookbook/48-delegate-to-society-tool/index.test.mjs` and this tutorial's `checkpoints.test.ts`.
+The tool, its defaults and its input schema: `packages/core/src/delegate-society-tool.ts:484-525`, `packages/core/src/delegate-society-tool.ts:1186-1255`. The planner's message and the role list: `packages/core/src/society-runtime.ts:3230-3242`. The plan becomes waves: `packages/core/src/society-runtime.ts:3301-3305`. One subtask at a time by default: `packages/core/src/society-runtime.ts:2978`. A member's prompt and what it is sent: `packages/core/src/society-runtime.ts:4164-4182`, `packages/core/src/society-runtime.ts:4250-4268`. The notice and where the runtime applies it: `packages/core/src/society-answer-qualification.ts:389-391`, `packages/core/src/runtime.ts:9331-9334`. Tested in `examples/cookbook/48-delegate-to-society-tool/index.test.mjs` and this tutorial's `checkpoints.test.ts`.
 
 </details>
 
@@ -648,7 +648,7 @@ With `maxHandoffs: 2` the run stops after the first visit, and the handoff to sh
 
 LangGraph: [langgraph-supervisor for Python](https://github.com/langchain-ai/langgraph-supervisor-py), checked 2026-09-27; [its JavaScript README](https://github.com/langchain-ai/langgraphjs/tree/main/libs/langgraph-supervisor), checked 2026-09-26.
 
-`app.run` does not refuse an agent that already ran, so a specialist can hand back to the lead, and each hop counts against `maxHandoffs` (`packages/core/src/framework.ts:1922-2045`).
+`app.run` does not refuse an agent that already ran, so a specialist can hand back to the lead, and each hop counts against `maxHandoffs` (`packages/core/src/framework.ts:1926-2049`).
 
 </details>
 

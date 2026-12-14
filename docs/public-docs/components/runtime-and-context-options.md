@@ -124,7 +124,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime-middleware.ts:231-246`, `packages/core/src/runtime-middleware.ts:387-407`, `packages/core/src/runtime.ts:2459`, `packages/core/src/runtime.ts:4556-4583`, `packages/core/src/runtime.ts:6032-6040`, `packages/core/src/runtime.ts:6041-6083`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
+`packages/core/src/runtime-middleware.ts:231-246`, `packages/core/src/runtime-middleware.ts:387-407`, `packages/core/src/runtime.ts:2459`, `packages/core/src/runtime.ts:4559-4586`, `packages/core/src/runtime.ts:6032-6040`, `packages/core/src/runtime.ts:6041-6083`, `packages/core/src/model-call-limit-exit.test.ts:303-316`.
 
 </details>
 
@@ -182,7 +182,7 @@ Declaration and default (`packages/core/src/runtime.ts:1658-1659`, `packages/cor
 
 <details><summary>Source</summary>
 
-Declaration and default (`packages/core/src/runtime.ts:1701-1707`, `packages/core/src/runtime.ts:2381`); boundary handling (`packages/core/src/runtime.ts:4515-4524`, `packages/core/src/runtime.ts:9082-9084`).
+Declaration and default (`packages/core/src/runtime.ts:1701-1707`, `packages/core/src/runtime.ts:2381`); boundary handling (`packages/core/src/runtime.ts:4518-4527`, `packages/core/src/runtime.ts:9082-9084`).
 
 </details>
 
@@ -409,7 +409,7 @@ The test also checks that no request reached the vendor in the refused runs, and
 
 <details><summary>Source</summary>
 
-The two refusals, before the provider is wrapped for the run (`packages/core/src/runtime.ts:3198-3220`).
+The two refusals, before the provider is wrapped for the run (`packages/core/src/runtime.ts:3199-3221`).
 
 </details>
 
@@ -833,7 +833,7 @@ Each run made one model request: no verifier model was called. The test also che
 
 <details><summary>Source</summary>
 
-The two forms (`packages/core/src/adversarial-verify.ts:576-697`) and the model-backed verifier (`packages/core/src/adversarial-verify.ts:494-574`). Exhaustion under each policy, and the refuted receipt (`packages/core/src/runtime.ts:3444-3499`). The executed-spec verifier fails open on an error unless `onError` is `"block"` (`packages/core/src/spec-grounded-verify.ts:2881-2884`). When the official grader decides (`packages/core/src/runtime.ts:793-806`, `packages/core/src/runtime.ts:3561-3580`), and what the run records (`packages/core/src/runtime.ts:3628-3641`).
+The two forms (`packages/core/src/adversarial-verify.ts:576-697`) and the model-backed verifier (`packages/core/src/adversarial-verify.ts:494-574`). Exhaustion under each policy, and the refuted receipt (`packages/core/src/runtime.ts:3445-3500`). The executed-spec verifier fails open on an error unless `onError` is `"block"` (`packages/core/src/spec-grounded-verify.ts:2881-2884`). When the official grader decides (`packages/core/src/runtime.ts:793-806`, `packages/core/src/runtime.ts:3562-3581`), and what the run records (`packages/core/src/runtime.ts:3629-3642`).
 
 </details>
 
@@ -935,7 +935,7 @@ The test also checks that the prompt carries the task, the claim, the evidence a
 
 <details><summary>Source</summary>
 
-The input (`packages/core/src/adversarial-verify.ts:38-93`); the prompt (`packages/core/src/adversarial-verify.ts:388-455`); how a reply is read (`packages/core/src/adversarial-verify.ts:458-492`, `packages/core/src/adversarial-verify-judgement.ts:37-39`); the options and the error handling (`packages/core/src/adversarial-verify.ts:494-574`); what the runtime passes (`packages/core/src/runtime.ts:3319-3331`) and its evidence (`packages/core/src/runtime-adversarial-evidence.ts:61-90`). The run-shape fields and their prompt line (`packages/core/src/adversarial-verify.ts:737-771`), and how the runtime sets them and each call's `mutating` (`packages/core/src/runtime.ts:12141-12190`).
+The input (`packages/core/src/adversarial-verify.ts:38-93`); the prompt (`packages/core/src/adversarial-verify.ts:388-455`); how a reply is read (`packages/core/src/adversarial-verify.ts:458-492`, `packages/core/src/adversarial-verify-judgement.ts:37-39`); the options and the error handling (`packages/core/src/adversarial-verify.ts:494-574`); what the runtime passes (`packages/core/src/runtime.ts:3320-3332`) and its evidence (`packages/core/src/runtime-adversarial-evidence.ts:61-90`). The run-shape fields and their prompt line (`packages/core/src/adversarial-verify.ts:737-771`), and how the runtime sets them and each call's `mutating` (`packages/core/src/runtime.ts:12141-12190`).
 
 </details>
 
@@ -2261,7 +2261,7 @@ A forged tool's code runs in your process by default, not in the sandbox. Give t
 
 <details><summary>Source</summary>
 
-The constructor registers forge controls when an engine is set (`packages/core/src/runtime.ts:2436-2450`). Before the first request, the runtime offers the forge's tools whose names are available and whose registration succeeds (`packages/core/src/runtime.ts:4464-4466`, `packages/core/src/forge-run-offer.ts:58-111`). Forged bodies run in-process unless the generated runtime or `pureBodiesInSandbox` selects a sandbox (`packages/core/src/tool-forge-loop.ts:145-166`, `packages/core/src/forge-pure-in-sandbox.ts:34-37`).
+The constructor registers forge controls when an engine is set (`packages/core/src/runtime.ts:2436-2450`). Before the first request, the runtime offers the forge's tools whose names are available and whose registration succeeds (`packages/core/src/runtime.ts:4467-4469`, `packages/core/src/forge-run-offer.ts:58-111`). Forged bodies run in-process unless the generated runtime or `pureBodiesInSandbox` selects a sandbox (`packages/core/src/tool-forge-loop.ts:145-166`, `packages/core/src/forge-pure-in-sandbox.ts:34-37`).
 
 </details>
 
@@ -2684,7 +2684,7 @@ When a qualified proposal gets a text-only draft that is not sent back, the run 
 
 <details><summary>Source</summary>
 
-`packages/core/src/runtime.ts:676-695`, `packages/core/src/runtime.ts:2644-2648`, `packages/core/src/runtime.ts:6443-6494`, `packages/core/src/runtime.ts:5479-5495`, `packages/core/src/runtime.ts:4361-4422`.
+`packages/core/src/runtime.ts:676-695`, `packages/core/src/runtime.ts:2644-2648`, `packages/core/src/runtime.ts:6443-6494`, `packages/core/src/runtime.ts:5479-5495`, `packages/core/src/runtime.ts:4364-4425`.
 
 </details>
 
@@ -3123,7 +3123,7 @@ Nothing was rewritten in this run, so the carry is empty. The test checks that i
 
 <details><summary>Source</summary>
 
-The carry on a checkpoint (`packages/core/src/runtime.ts:1336-1342`) and the option (`packages/core/src/runtime.ts:1430-1435`); the run's ledger, seeded from the option (`packages/core/src/runtime.ts:3865`, `packages/core/src/society-receipt-carry.ts:97-127`).
+The carry on a checkpoint (`packages/core/src/runtime.ts:1336-1342`) and the option (`packages/core/src/runtime.ts:1430-1435`); the run's ledger, seeded from the option (`packages/core/src/runtime.ts:3866`, `packages/core/src/society-receipt-carry.ts:97-127`).
 
 </details>
 
@@ -3206,7 +3206,7 @@ opted out episode written: false, curiosity observed: false, verifier calls: 0, 
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/runtime.ts:1483-1508`); where each flag takes effect (`packages/core/src/runtime.ts:4132-4137`, `packages/core/src/runtime.ts:8589-8608`, `packages/core/src/runtime.ts:8945`, `packages/core/src/runtime.ts:9035`).
+The options (`packages/core/src/runtime.ts:1483-1508`); where each flag takes effect (`packages/core/src/runtime.ts:4135-4140`, `packages/core/src/runtime.ts:8589-8608`, `packages/core/src/runtime.ts:8945`, `packages/core/src/runtime.ts:9035`).
 
 </details>
 

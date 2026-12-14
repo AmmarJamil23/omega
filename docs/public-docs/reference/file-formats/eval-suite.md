@@ -55,6 +55,6 @@ A case with no judges scores 1 and passes, so a suite with no judges and no `exp
 
 <details><summary>Source</summary>
 
-Suite and case normalization: `packages/core/src/framework.ts:3505-3551`, `packages/core/src/framework.ts:3510-3547`. Judge scoring: `packages/core/src/evals.ts:1041-1153`.
+Suite and case normalization: `packages/core/src/framework.ts:3509-3555`, `packages/core/src/framework.ts:3514-3551`. Judge scoring: `packages/core/src/evals.ts:1041-1153`.
 
 </details>

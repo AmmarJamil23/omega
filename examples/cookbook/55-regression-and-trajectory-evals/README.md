@@ -148,7 +148,7 @@ The suite's `judges` run on every case, before the case's own. The judges used h
 
 <details><summary>Source</summary>
 
-The judges (`packages/core/src/evals.ts:1077-1184`); the pass rule and `passThreshold` (`packages/core/src/evals.ts:461-483`); `required` defaults to true (`packages/core/src/evals.ts:1528`); the sequence modes (`packages/core/src/eval-judge-validation.ts:68-76`).
+The judges (`packages/core/src/evals.ts:1080-1187`); the pass rule and `passThreshold` (`packages/core/src/evals.ts:461-483`); `required` defaults to true (`packages/core/src/evals.ts:1531`); the sequence modes (`packages/core/src/eval-judge-validation.ts:68-76`).
 
 </details>
 
@@ -213,7 +213,7 @@ export async function runSuite({ suite = loadSuite(), model = createModel(), tra
 
 <details><summary>Source</summary>
 
-`evaluate` (`packages/core/src/framework.ts:2440-2448`) and one run per case, with its trace read back (`packages/core/src/evals.ts:407-426`).
+`evaluate` (`packages/core/src/framework.ts:2444-2452`) and one run per case, with its trace read back (`packages/core/src/evals.ts:407-426`).
 
 </details>
 

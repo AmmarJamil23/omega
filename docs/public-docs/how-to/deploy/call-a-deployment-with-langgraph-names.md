@@ -128,7 +128,7 @@ Both responses describe the assistant's entry, not a graph specialized by its ov
 
 <details><summary>Source</summary>
 
-Chat graph around the agent: `packages/studio/src/chat/agent-kind.ts:17-18`, `packages/studio/src/chat/agent-kind.ts:44-57`; its `input` and `final` nodes: `packages/core/src/framework.ts:3841-3842`, `packages/core/src/framework.ts:5657-5671`. Undeclared state schema: `packages/studio/src/routes/schemas.ts:27`.
+Chat graph around the agent: `packages/studio/src/chat/agent-kind.ts:17-18`, `packages/studio/src/chat/agent-kind.ts:44-57`; its `input` and `final` nodes: `packages/core/src/framework.ts:3845-3846`, `packages/core/src/framework.ts:5681-5695`. Undeclared state schema: `packages/studio/src/routes/schemas.ts:27`.
 
 </details>
 

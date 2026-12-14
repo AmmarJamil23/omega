@@ -22,7 +22,7 @@ A memory backend stores records and, when you give it an embedder, their vectors
 
 <details><summary>Source</summary>
 
-The shared ranking function is `packages/memory/src/stores/memory.ts:10093-10135`; each driver's `search` calls it, for example `packages/memory/src/backends/memory-redis.ts:234-252`. The kit is `packages/memory/src/memory-store-conformance.ts:386-633`.
+The shared ranking function is `packages/memory/src/stores/memory.ts:10093-10135`; each driver's `search` calls it, for example `packages/memory/src/backends/memory-redis.ts:266-284`. The kit is `packages/memory/src/memory-store-conformance.ts:386-633`.
 
 </details>
 
@@ -52,7 +52,7 @@ What a backend does not change is the cost of a search. Each search reads the re
 
 <details><summary>Source</summary>
 
-The runtime's default store is `packages/core/src/runtime.ts:2362`, and an app's agents run on its runtime's store (`packages/core/src/framework.ts:1702-1703`). The Vertex AI embedder's batch size is `packages/core/src/vertex-embedder.ts:204`. Prefix options, for example: `packages/memory/src/backends/memory-pgvector.ts:138`, `packages/memory/src/backends/memory-redis.ts:83`, `packages/memory/src/backends/memory-qdrant.ts:139`, `packages/memory/src/backends/memory-elastic.ts:157`, `packages/memory/src/backends/memory-pinecone.ts:154`. The admission gate is `packages/memory/src/stores/memory.ts:10053-10059` and the ranking function `packages/memory/src/stores/memory.ts:10093-10135`; each driver's `search` loads its records and calls both, for example `packages/memory/src/backends/memory-pgvector.ts:381-405`. Erasure works through the four `MemoryStore` methods: `packages/memory/src/memory-deletion.ts:125-218`.
+The runtime's default store is `packages/core/src/runtime.ts:2362`, and an app's agents run on its runtime's store (`packages/core/src/framework.ts:1702-1703`). The Vertex AI embedder's batch size is `packages/core/src/vertex-embedder.ts:204`. Prefix options, for example: `packages/memory/src/backends/memory-pgvector.ts:138`, `packages/memory/src/backends/memory-redis.ts:84`, `packages/memory/src/backends/memory-qdrant.ts:139`, `packages/memory/src/backends/memory-elastic.ts:157`, `packages/memory/src/backends/memory-pinecone.ts:154`. The admission gate is `packages/memory/src/stores/memory.ts:10053-10059` and the ranking function `packages/memory/src/stores/memory.ts:10093-10135`; each driver's `search` loads its records and calls both, for example `packages/memory/src/backends/memory-pgvector.ts:381-405`. Erasure works through the four `MemoryStore` methods: `packages/memory/src/memory-deletion.ts:125-218`.
 
 </details>
 
@@ -414,7 +414,7 @@ Every backend supports the four retrieval legs. In the default exact mode, a sto
 
 <details><summary>Source</summary>
 
-`retrievalMode` with `"ann"` is declared in the options of `packages/memory/src/backends/memory-pgvector.ts:109-177`, `packages/memory/src/backends/memory-elastic.ts:142-179` and the other ANN drivers. Database-assigned order is `bigserial` (`packages/memory/src/backends/memory-pgvector.ts:258-263`), `AUTO_INCREMENT` (`packages/memory/src/backends/memory-mysql.ts:199-207`) and the SQLite insert (`packages/memory/src/backends/memory-sqlite-vector.ts:245-253`); the others keep a process-local counter, for example `packages/memory/src/backends/memory-redis.ts:101-103`.
+`retrievalMode` with `"ann"` is declared in the options of `packages/memory/src/backends/memory-pgvector.ts:109-177`, `packages/memory/src/backends/memory-elastic.ts:142-179` and the other ANN drivers. Database-assigned order is `bigserial` (`packages/memory/src/backends/memory-pgvector.ts:258-263`), `AUTO_INCREMENT` (`packages/memory/src/backends/memory-mysql.ts:199-207`) and the SQLite insert (`packages/memory/src/backends/memory-sqlite-vector.ts:245-253`); the others keep a process-local counter, for example `packages/memory/src/backends/memory-redis.ts:102-104`.
 
 </details>
 
@@ -681,7 +681,7 @@ A real model chooses its own words and calls, so the answers differ from the rec
 
 <details><summary>Source</summary>
 
-An app's agents run on its runtime, whose memory store is the app's (`packages/core/src/framework.ts:1703-1704`). A tool's `remember` writes to that store (`packages/core/src/runtime.ts:7893-7925`). A routed handoff runs the target with the run's session, user, org and workspace ids (`packages/core/src/framework.ts:2012-2023`). A refused call returns `{ approval: "rejected", reason }` to the model without running (`packages/core/src/runtime.ts:11014-11035`). An empty `tools` list runs with a strict allowlist on the app's run methods (`packages/core/src/framework.ts:5135-5156`), while an absent one means every registered tool (`packages/core/src/tools.ts:567-591`).
+An app's agents run on its runtime, whose memory store is the app's (`packages/core/src/framework.ts:1707-1708`). A tool's `remember` writes to that store (`packages/core/src/runtime.ts:7897-7929`). A routed handoff runs the target with the run's session, user, org and workspace ids (`packages/core/src/framework.ts:2016-2027`). A refused call returns `{ approval: "rejected", reason }` to the model without running (`packages/core/src/runtime.ts:11041-11062`). An empty `tools` list runs with a strict allowlist on the app's run methods (`packages/core/src/framework.ts:5159-5180`), while an absent one means every registered tool (`packages/core/src/tools.ts:567-591`).
 
 </details>
 

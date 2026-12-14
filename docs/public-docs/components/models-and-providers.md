@@ -350,7 +350,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:94-202`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:362-366`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:348-354`, `packages/core/src/model-retry.ts:320-329`. What counts as transient: `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:633-635`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:362-482`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:484-539`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:121-136`, `packages/core/src/models.ts:4850`, `packages/core/src/model-provider-http-error.ts:30-70`.
+The options and defaults: `packages/core/src/model-retry.ts:40-46`, `packages/core/src/model-retry.ts:94-202`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:362-366`; the capped exponential delay, jitter and vendor floor: `packages/core/src/model-retry.ts:348-354`, `packages/core/src/model-retry.ts:320-329`. What counts as transient: `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:634-636`. The replay-safe rule and the retry loop: `packages/core/src/model-retry.ts:362-482`. Stream output barriers and the one-shot replacement decision: `packages/core/src/model-retry.ts:485-540`. The HTTP providers throw a `ModelProviderHttpError`, with the status in its `status` field and the status and body in its message: `packages/core/src/model-provider-http-error.ts:121-136`, `packages/core/src/models.ts:4850`, `packages/core/src/model-provider-http-error.ts:30-70`.
 
 </details>
 
@@ -1138,7 +1138,7 @@ Add `stream()` to stream ([Streaming](streaming.md#write-a-streaming-provider)).
 
 <details><summary>Source</summary>
 
-A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9672-9675`. The run's signal reaches each request: `packages/core/src/runtime.ts:2759-2760`, `packages/core/src/runtime.ts:5253`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4037-4048`.
+A request with a modality the provider does not support is refused before the call: `packages/core/src/runtime.ts:9672-9675`. The run's signal reaches each request: `packages/core/src/runtime.ts:2759-2760`, `packages/core/src/runtime.ts:5253`. Reported usage is summed over the run: `packages/core/src/runtime.ts:4038-4049`.
 
 </details>
 
@@ -1188,7 +1188,7 @@ google  Google (Gemini)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:69-479`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:431-484`.
+`packages/cli/src/providers/providers-command.ts:70-480`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:431-484`.
 
 </details>
 
@@ -1232,7 +1232,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The providers and their routes: `packages/core/src/models.ts:6802-6817`, `packages/core/src/models.ts:7013-7096`. The request bodies the providers build: `packages/core/src/models.ts:1510-1612`, `packages/core/src/models.ts:3002-3179`, `packages/core/src/models.ts:5086-5326`. The text the providers read from a reply: `packages/core/src/models.ts:1237-1241`, `packages/core/src/models.ts:8350-8376`, `packages/core/src/models.ts:6112-6124`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8557-8625`. What retry covers: `packages/core/src/model-retry.ts:362-389`. The request fields a provider receives: `packages/core/src/types.ts:363-460`. The Chat Completions options: `packages/core/src/models.ts:695-944`. The run options carry no tool choice: `packages/core/src/types.ts:1468-1521`, `packages/core/src/framework.ts:599-615`, `packages/core/src/framework.ts:639-674`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1438-1443`, `packages/core/src/runtime.ts:5231-5234`. The router collects each route's stream: `packages/core/src/framework.ts:4441-4547`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:166-172`.
+The providers and their routes: `packages/core/src/models.ts:6802-6817`, `packages/core/src/models.ts:7013-7096`. The request bodies the providers build: `packages/core/src/models.ts:1510-1612`, `packages/core/src/models.ts:3002-3179`, `packages/core/src/models.ts:5086-5326`. The text the providers read from a reply: `packages/core/src/models.ts:1237-1241`, `packages/core/src/models.ts:8350-8376`, `packages/core/src/models.ts:6112-6124`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8557-8625`. What retry covers: `packages/core/src/model-retry.ts:362-389`. The request fields a provider receives: `packages/core/src/types.ts:363-460`. The Chat Completions options: `packages/core/src/models.ts:695-944`. The run options carry no tool choice: `packages/core/src/types.ts:1468-1521`, `packages/core/src/framework.ts:599-615`, `packages/core/src/framework.ts:639-674`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1438-1443`, `packages/core/src/runtime.ts:5231-5234`. The router collects each route's stream: `packages/core/src/framework.ts:4441-4547`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:167-173`.
 
 </details>
 

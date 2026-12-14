@@ -114,10 +114,10 @@ A run with a memory policy does two things with the store
 
 <details><summary>Source</summary>
 
-- `packages/core/src/runtime.ts:9306-9319`
+- `packages/core/src/runtime.ts:9310-9323`
 - `packages/core/src/contexts.ts:241-253`
-- `packages/core/src/runtime.ts:9340-9355`
-- `packages/core/src/runtime.ts:9281`
+- `packages/core/src/runtime.ts:9344-9359`
+- `packages/core/src/runtime.ts:9285`
 
 </details>
 
@@ -584,7 +584,7 @@ conformance kit.
 
 <details><summary>Source</summary>
 
-`packages/core/src/sqlite.ts:208-244`, `packages/memory/src/stores/memory.ts:267-293`
+`packages/core/src/sqlite.ts:210-246`, `packages/memory/src/stores/memory.ts:267-293`
 
 </details>
 
@@ -600,7 +600,7 @@ but the shape of your latency curve will.
 
 <details><summary>Source</summary>
 
-- `packages/core/src/sqlite.ts:265-277`
+- `packages/core/src/sqlite.ts:267-279`
 - `packages/memory/src/backends/memory-sqlite-vector.ts:70`
 
 </details>

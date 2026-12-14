@@ -115,7 +115,7 @@ export function withSources(result: RunOutput) {
 
 <details><summary>Source</summary>
 
-`memoriesRecalled` is the recalled records (`packages/core/src/runtime.ts:9415-9417`). The row label: `packages/memory/src/ingest/connector-tabular.ts:157`, `packages/memory/src/ingest/connector-tabular.ts:183-187`.
+`memoriesRecalled` is the recalled records (`packages/core/src/runtime.ts:9419-9421`). The row label: `packages/memory/src/ingest/connector-tabular.ts:157`, `packages/memory/src/ingest/connector-tabular.ts:183-187`.
 
 </details>
 

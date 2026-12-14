@@ -63,7 +63,7 @@ The live run gives the model one turn to call tools (`maxTurns: 1`) and stops at
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6102-6161`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6106-6165`).
 
 </details>
 
@@ -156,7 +156,7 @@ A call whose arguments fail the tool's input schema is refused before any of thi
 
 <details><summary>Source</summary>
 
-The rules of the table: `toolApprovalReason` and `isRiskAtLeast` (`packages/core/src/runtime.ts:10898-10938`). The default threshold: `packages/core/src/runtime.ts:2399`. Validation runs first (`packages/core/src/runtime.ts:7133-7176`).
+The rules of the table: `toolApprovalReason` and `isRiskAtLeast` (`packages/core/src/runtime.ts:10925-10965`). The default threshold: `packages/core/src/runtime.ts:2399`. Validation runs first (`packages/core/src/runtime.ts:7137-7180`).
 
 </details>
 
@@ -185,7 +185,7 @@ On a denial the tool body does not run. The call becomes a failed tool result wh
 
 <details><summary>Source</summary>
 
-`ToolApprovalRequest` and `ToolApprovalDecision`: `packages/core/src/types.ts:2132` and `packages/core/src/types.ts:2152`, with an approval's edited `arguments` at `packages/core/src/types.ts:2787-2794`. The failed result a denial produces: `rejectedToolResult`, `packages/core/src/runtime.ts:11014-11035`.
+`ToolApprovalRequest` and `ToolApprovalDecision`: `packages/core/src/types.ts:2132` and `packages/core/src/types.ts:2152`, with an approval's edited `arguments` at `packages/core/src/types.ts:2787-2794`. The failed result a denial produces: `rejectedToolResult`, `packages/core/src/runtime.ts:11041-11062`.
 
 </details>
 
@@ -293,7 +293,7 @@ So a trace store does not collect deploy targets, amounts or message text. Any t
 
 <details><summary>Source</summary>
 
-The default denial when no handler is set: `packages/core/src/runtime.ts:10154`. The requested event keeps argument keys only: `approvalRequestToJson`, `packages/core/src/runtime.ts:10953-10963`. The resolved event: `packages/core/src/runtime.ts:10185-10197`.
+The default denial when no handler is set: `packages/core/src/runtime.ts:10178`. The requested event keeps argument keys only: `approvalRequestToJson`, `packages/core/src/runtime.ts:10980-10990`. The resolved event: `packages/core/src/runtime.ts:10209-10221`.
 
 </details>
 
@@ -321,7 +321,7 @@ The default denial when no handler is set: `packages/core/src/runtime.ts:10154`.
 
 <details><summary>Source</summary>
 
-The tool's reason is asked first and the host's `approvalRequired` second: `packages/core/src/runtime.ts:9992`. The handler is awaited with no catch: `packages/core/src/runtime.ts:10139-10144`. The toolkit's default: `packages/core/src/agent-toolkit.ts:216`.
+The tool's reason is asked first and the host's `approvalRequired` second: `packages/core/src/runtime.ts:9976`. The handler is awaited with no catch: `packages/core/src/runtime.ts:10163-10168`. The toolkit's default: `packages/core/src/agent-toolkit.ts:216`.
 
 </details>
 

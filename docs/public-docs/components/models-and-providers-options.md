@@ -1296,7 +1296,7 @@ These fields describe a provider to other parts of Omega, and a provider you wri
 
 <details><summary>Source</summary>
 
-The interface: `packages/core/src/types.ts:867-953`. The symbol-keyed members and the wrappers that set them: `packages/core/src/types.ts:819-827`, `packages/core/src/model-retry.ts:451`, `packages/core/src/framework.ts:4399`, `packages/core/src/spend-budget.ts:1074-1081`. The budget's checks: `packages/core/src/spend-budget.ts:775-822`, `packages/core/src/spend-budget.ts:1005-1025`. A `warn` budget plans and settles without the provider: `packages/core/src/spend-budget.ts:446-461`, `packages/core/src/runtime.ts:5221-5229`, `packages/core/src/runtime.ts:5892-5922`. The input estimator: `packages/core/src/spend-budget.ts:265-288`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4783-4786`.
+The interface: `packages/core/src/types.ts:867-953`. The symbol-keyed members and the wrappers that set them: `packages/core/src/types.ts:819-827`, `packages/core/src/model-retry.ts:451`, `packages/core/src/framework.ts:4427`, `packages/core/src/spend-budget.ts:1074-1081`. The budget's checks: `packages/core/src/spend-budget.ts:775-822`, `packages/core/src/spend-budget.ts:1005-1025`. A `warn` budget plans and settles without the provider: `packages/core/src/spend-budget.ts:446-461`, `packages/core/src/runtime.ts:5225-5233`, `packages/core/src/runtime.ts:5900-5930`. The input estimator: `packages/core/src/spend-budget.ts:265-288`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4787-4790`.
 
 </details>
 
@@ -1777,7 +1777,7 @@ A decline has these fields:
 
 <details><summary>Source</summary>
 
-The types: `packages/core/src/types.ts:462-719`. How each provider reads usage: `packages/core/src/models.ts:8557-8625`, `packages/core/src/vertex-gemini-stream.ts:795-827`. What the runtime does with a response: `packages/core/src/runtime.ts:6273-6357`; blank content: `packages/core/src/runtime.ts:1015-1024`; the summed usage: `packages/core/src/runtime.ts:4037-4048`; the decline on the result: `packages/core/src/runtime.ts:9425`. The finish reasons read from `raw`: `packages/core/src/model-finish-reason.ts:41-73`; the routing record: `packages/core/src/runtime.ts:11042-11086`. The error: `packages/core/src/runtime.ts:906-941`.
+The types: `packages/core/src/types.ts:462-719`. How each provider reads usage: `packages/core/src/models.ts:8557-8625`, `packages/core/src/vertex-gemini-stream.ts:795-827`. What the runtime does with a response: `packages/core/src/runtime.ts:6273-6357`; blank content: `packages/core/src/runtime.ts:1015-1024`; the summed usage: `packages/core/src/runtime.ts:4038-4049`; the decline on the result: `packages/core/src/runtime.ts:9425`. The finish reasons read from `raw`: `packages/core/src/model-finish-reason.ts:41-73`; the routing record: `packages/core/src/runtime.ts:11042-11086`. The error: `packages/core/src/runtime.ts:906-941`.
 
 </details>
 

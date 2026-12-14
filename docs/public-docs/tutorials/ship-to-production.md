@@ -324,7 +324,7 @@ The test also replays a change that skips the policy check. Its answers still re
 
 <details><summary>Source</summary>
 
-`parseEvalSuite` and what it checks: `packages/core/src/evals.ts:870-911`. `EvalRunner.runSuite` runs cases one after another by default: `packages/core/src/evals.ts:345-405`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`. The judges used here: `packages/core/src/evals.ts:1093-1190`.
+`parseEvalSuite` and what it checks: `packages/core/src/evals.ts:873-914`. `EvalRunner.runSuite` runs cases one after another by default: `packages/core/src/evals.ts:345-405`. A sink that cannot list makes trace judges fail as "trace unavailable": `packages/core/src/eval-judge-checks.ts:38-39`. The judges used here: `packages/core/src/evals.ts:1096-1193`.
 
 </details>
 

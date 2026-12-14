@@ -3,11 +3,11 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/help/troubleshooting/workflows-and-durable-runs.md": {
-      "packages/cli/src/cli-main.ts:1906-1920": [{ "text": "// vendor @omega/core routes (cohere, bedrock, ...) takes --model and names its key variables in NATIVE_PROTOCOL_VENDOR_INFO.", "sha": "31d2691ba7d7" }],
-      "packages/cli/src/cli-main.ts:4942-4967": [{ "text": "`Kind: ${input.record.kind}`,", "sha": "914ee4f84548" }],
-      "packages/cli/src/cli-main.ts:5105-5114": [{ "text": "// A shared alias cannot select a gate. Preserve the approver-policy refusal for ambiguous listed steps.", "sha": "0ed2657e5603" }],
-      "packages/core/src/durable-task-journal-store.ts:342-368": [{ "text": "const retryingPreExecutionMediaDenial =", "sha": "5658eca52f18" }, { "text": "const retryingPreExecutionMediaDenial =", "sha": "5658eca52f18" }],
-      "packages/core/src/durable-task.ts:2193-2204": [{ "text": "export function omegaDurableTaskStepIdempotencyKey(input: {", "sha": "9e676f710e3b" }],
+      "packages/cli/src/cli-main.ts:1886-1900": [{ "text": "}", "sha": "6d8b0a5974be" }],
+      "packages/cli/src/cli-main.ts:4922-4947": [{ "text": "`Protocol: ${input.record.protocol}`,", "sha": "88a7f690e4a6" }],
+      "packages/cli/src/cli-main.ts:5085-5094": [{ "text": "process.stderr.write(\"omega workflow approve: Add a reason to reject: it is kept on the receipt and passed to the workflow. Give it with --reason \\\"<why>\\\". Nothing was decided.\\n\");", "sha": "42038b1fef2d" }],
+      "packages/core/src/durable-task-journal-store.ts:606-632": [{ "text": "const retryingPreExecutionMediaDenial =", "sha": "5658eca52f18" }, { "text": "const retryingPreExecutionMediaDenial =", "sha": "5658eca52f18" }],
+      "packages/core/src/durable-task.ts:2293-2304": [{ "text": "export function omegaDurableTaskStepIdempotencyKey(input: {", "sha": "9e676f710e3b" }],
       "packages/core/src/harness-os/sdk/define-agent-process.ts:342-357": [{ "text": "recordSpend: (delta) => {", "sha": "aabfb7250ba5" }],
       "packages/core/src/runs-supervision.ts:134-151": [{ "text": "private async renewLease(): Promise<void> {", "sha": "c40924bde622" }],
       "packages/core/src/runs.ts:1323-1377": [{ "text": "return claim === undefined ? this.fence.terminalWrite(id, write) : this.fence.dispatchWrite(id, lease, write);", "sha": "a5c8d9a3bf12" }],

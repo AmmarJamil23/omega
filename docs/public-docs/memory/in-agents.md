@@ -133,7 +133,7 @@ Set a policy as `memory` on `agent()` or on an `AgentSpec`. `agent()` also takes
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2561-2563`, `packages/core/src/runtime.ts:2598-2600`, `packages/core/src/runtime.ts:5051-5055`, `packages/core/src/runtime.ts:9839-9849`, `packages/core/src/runtime.ts:8477-8490`, `packages/core/src/runtime.ts:8498-8526`.
+`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2561-2563`, `packages/core/src/runtime.ts:2598-2600`, `packages/core/src/runtime.ts:5054-5058`, `packages/core/src/runtime.ts:9858-9868`, `packages/core/src/runtime.ts:8481-8494`, `packages/core/src/runtime.ts:8502-8530`.
 
 </details>
 
@@ -788,7 +788,7 @@ Every store, and the database-backed backends, is covered on [Stores](stores.md)
 
 <details><summary>Source</summary>
 
-The runtime's default store: `packages/core/src/runtime.ts:2240`. `runAgent` builds a new app for each call: `packages/core/src/framework.ts:2914-2939`.
+The runtime's default store: `packages/core/src/runtime.ts:2240`. `runAgent` builds a new app for each call: `packages/core/src/framework.ts:2918-2943`.
 
 </details>
 
@@ -809,7 +809,7 @@ The refusal messages of `put` are listed on [Stores](stores.md#what-put-refuses)
 
 <details><summary>Source</summary>
 
-Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:239-259`. The automatic writes await `put`: `packages/core/src/runtime.ts:8449-8471`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:10333-10343`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:10482-10492`, from `packages/core/src/runtime.ts:3639` and `packages/core/src/runtime.ts:7175`.
+Recall catches a store error around the search and records it as `recallError`: `packages/core/src/contexts.ts:239-259`. The automatic writes await `put`: `packages/core/src/runtime.ts:8453-8475`. A blocked automatic write is traced and returns nothing: `packages/core/src/runtime.ts:10360-10370`. A `"multi-tenant"` store's refusal of a learning promotion or a `remember` is traced at `packages/core/src/runtime.ts:10509-10519`, from `packages/core/src/runtime.ts:3640` and `packages/core/src/runtime.ts:7179`.
 
 </details>
 

@@ -190,7 +190,7 @@ if (process.argv[1] === import.meta.filename) await main(process.argv[2], true);
 
 <details><summary>Source</summary>
 
-The request's tools: `packages/core/src/types.ts:337-343`, `packages/core/src/types.ts:373-375`. The replayed assistant message and the tool result: `packages/core/src/runtime.ts:6676-6678`, `packages/core/src/runtime.ts:8332-8340`. The adapter, its descriptor and its default `supports`: `packages/model-provider-adapter/src/index.ts:91-136`. A request with a modality the provider lacks is refused: `packages/core/src/runtime.ts:9672-9675`.
+The request's tools: `packages/core/src/types.ts:337-343`, `packages/core/src/types.ts:373-375`. The replayed assistant message and the tool result: `packages/core/src/runtime.ts:6680-6682`, `packages/core/src/runtime.ts:8336-8344`. The adapter, its descriptor and its default `supports`: `packages/model-provider-adapter/src/index.ts:91-136`. A request with a modality the provider lacks is refused: `packages/core/src/runtime.ts:9691-9694`.
 
 </details>
 
@@ -233,7 +233,7 @@ service request 3: turns system, user; functions none
 
 <details><summary>Source</summary>
 
-The smoke request and its one-time phrase: `packages/core/src/models.ts:6426-6475`, `packages/core/src/models.ts:9572-9602`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6723-6749`. The live gate: `packages/core/src/models.ts:7276-7297`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
+The smoke request and its one-time phrase: `packages/core/src/models.ts:6426-6475`, `packages/core/src/models.ts:9573-9603`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6723-6749`. The live gate: `packages/core/src/models.ts:7276-7297`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
 
 </details>
 

@@ -163,7 +163,7 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 Source:
 
 - `packages/core/src/models.ts:5166-5175`
-- `packages/core/src/models.ts:10087-10092`
+- `packages/core/src/models.ts:10088-10093`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1286`
+- `packages/cli/src/cli-main.ts:1287`
 
 </details>
 

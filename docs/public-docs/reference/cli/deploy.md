@@ -824,7 +824,7 @@ A schedule is five fields or `@hourly`, `@daily`, `@weekly` or `@monthly`, read 
 
 ## omega deploy github rotate-secret
 
-Replaces the GitHub webhook signing secret of a deployment on a control plane and prints the new secret. The old secret stops working at once, so GitHub deliveries fail their signature check from that moment, and the fix is to paste the new secret into the repository's webhook settings (`packages/cli/src/deploy-github-rotate-secret.ts:67-69`). The command sends one `POST` request to the deployment's `source/github/webhook-secret` route with an `Idempotency-Key` header (`packages/cli/src/deploy-github-rotate-secret.ts:1-8`, `packages/agent-server/src/deploy/client.ts:867-874`).
+Replaces the GitHub webhook signing secret of a deployment on a control plane and prints the new secret. The old secret stops working at once, so GitHub deliveries fail their signature check from that moment, and the fix is to paste the new secret into the repository's webhook settings (`packages/cli/src/deploy-github-rotate-secret.ts:67-69`). The command sends one `POST` request to the deployment's `source/github/webhook-secret` route with an `Idempotency-Key` header (`packages/cli/src/deploy-github-rotate-secret.ts:1-8`, `packages/agent-server/src/deploy/client.ts:868-875`).
 
 ### Usage
 
@@ -887,11 +887,11 @@ Idempotency-Key <key>.
 ```
 
 - If the secret holds characters outside printable ASCII (`!` to `~`), the second line is `New webhook secret, shown once as a JSON string because it holds characters outside printable ASCII (paste the text between the quotes, unescaped):` and the secret is printed as a JSON string (`packages/cli/src/deploy-github-rotate-secret.ts:110-115`).
-- If the answer carries no usable webhook URL, the fourth line reads `(Settings > Webhooks > the deployment's webhook > Secret)` in place of `the webhook for <url>` (`packages/cli/src/deploy-github-rotate-secret.ts:116`, `packages/agent-server/src/deploy/client.ts:1731-1737`).
+- If the answer carries no usable webhook URL, the fourth line reads `(Settings > Webhooks > the deployment's webhook > Secret)` in place of `the webhook for <url>` (`packages/cli/src/deploy-github-rotate-secret.ts:116`, `packages/agent-server/src/deploy/client.ts:1732-1738`).
 
 ### Idempotency
 
-The command sends the `Idempotency-Key` it chose: a fresh UUID, or the value of `--idempotency-key` (`packages/cli/src/deploy-github-rotate-secret.ts:66`, `packages/cli/src/deploy-github-rotate-secret.ts:91`). When the control plane answers a key it has already seen, the answer carries no `secret`. The client marks such an answer `created: false` and `replayed: true`, and nothing is rotated by that call (`packages/agent-server/src/deploy/client.ts:1735-1741`, `packages/agent-server/src/deploy/client.ts:423-424`). The command exits `0` and prints (`packages/cli/src/deploy-github-rotate-secret.ts:121-126`):
+The command sends the `Idempotency-Key` it chose: a fresh UUID, or the value of `--idempotency-key` (`packages/cli/src/deploy-github-rotate-secret.ts:66`, `packages/cli/src/deploy-github-rotate-secret.ts:91`). When the control plane answers a key it has already seen, the answer carries no `secret`. The client marks such an answer `created: false` and `replayed: true`, and nothing is rotated by that call (`packages/agent-server/src/deploy/client.ts:1736-1742`, `packages/agent-server/src/deploy/client.ts:424-425`). The command exits `0` and prints (`packages/cli/src/deploy-github-rotate-secret.ts:121-126`):
 
 ```text
 That Idempotency-Key (<key>) was already used for <name>, so this is the first rotation's answer: nothing rotated now.
@@ -909,13 +909,13 @@ With `--json` the command prints one JSON object with 2-space indentation (`pack
 | Field | Type | Meaning |
 | --- | --- | --- |
 | `deployment` | object | `id` and `name` of the deployment (`packages/cli/src/deploy-github-rotate-secret.ts:93`). |
-| `url` | string | The webhook URL GitHub delivers to. An empty string when the answer carries no valid URL (`packages/agent-server/src/deploy/client.ts:414-416`, `packages/agent-server/src/deploy/client.ts:1731-1737`). |
-| `secret` | string | The new secret, as given. Present only on the call that rotated (`packages/agent-server/src/deploy/client.ts:417-418`, `packages/agent-server/src/deploy/client.ts:1738`). |
-| `request_id` | string | The control plane's request id. Present when the answer carries a string of at most 64 characters (`packages/agent-server/src/deploy/client.ts:1739`). |
-| `receipt` | object | The answer's `receipt` object, as returned. Present when the answer carries an object (`packages/agent-server/src/deploy/client.ts:1740`). |
-| `created` | boolean | `true` when this call rotated the secret (`packages/agent-server/src/deploy/client.ts:421-422`, `packages/agent-server/src/deploy/client.ts:1741`). |
-| `replayed` | boolean | `true` when the key was used before (`packages/agent-server/src/deploy/client.ts:423-424`, `packages/agent-server/src/deploy/client.ts:1741`). |
-| `idempotencyKey` | string | The key the request was sent with (`packages/agent-server/src/deploy/client.ts:425-426`, `packages/agent-server/src/deploy/client.ts:873`). |
+| `url` | string | The webhook URL GitHub delivers to. An empty string when the answer carries no valid URL (`packages/agent-server/src/deploy/client.ts:415-417`, `packages/agent-server/src/deploy/client.ts:1732-1738`). |
+| `secret` | string | The new secret, as given. Present only on the call that rotated (`packages/agent-server/src/deploy/client.ts:418-419`, `packages/agent-server/src/deploy/client.ts:1739`). |
+| `request_id` | string | The control plane's request id. Present when the answer carries a string of at most 64 characters (`packages/agent-server/src/deploy/client.ts:1740`). |
+| `receipt` | object | The answer's `receipt` object, as returned. Present when the answer carries an object (`packages/agent-server/src/deploy/client.ts:1741`). |
+| `created` | boolean | `true` when this call rotated the secret (`packages/agent-server/src/deploy/client.ts:422-423`, `packages/agent-server/src/deploy/client.ts:1742`). |
+| `replayed` | boolean | `true` when the key was used before (`packages/agent-server/src/deploy/client.ts:424-425`, `packages/agent-server/src/deploy/client.ts:1742`). |
+| `idempotencyKey` | string | The key the request was sent with (`packages/agent-server/src/deploy/client.ts:426-427`, `packages/agent-server/src/deploy/client.ts:874`). |
 
 ### Exit codes
 
@@ -1102,9 +1102,9 @@ The parser keeps only these fields. A `schemaVersion` other than `omega-workspac
 
 - `--limit must be a whole number from 1 to 200 for omega deploy run-history.` (`packages/cli/src/deploy-run-history.ts:26`).
 - `--cursor must be the cursor a previous page printed: 1 to 512 characters.` (`packages/cli/src/deploy-run-history.ts:34`).
-- `No deployment named <name>.` when the control plane lists no deployment with that name (`packages/agent-server/src/deploy/client.ts:756-759`).
-- `The control plane returned an invalid response to the request to list the deployment's runs.` when a page fails the checks above. No part of that page is shown (`packages/agent-server/src/deploy/client.ts:819-820`, `packages/agent-server/src/deploy/client.ts:1312-1314`).
-- A control plane that has run events off keeps no run index. It answers HTTP 409, and the message ends `run events are off on this control plane, so it keeps no run index.` (`packages/agent-server/src/deploy/client.ts:2033`, `packages/cli/src/deploy-run-history.test.ts:288-300`).
+- `No deployment named <name>.` when the control plane lists no deployment with that name (`packages/agent-server/src/deploy/client.ts:757-760`).
+- `The control plane returned an invalid response to the request to list the deployment's runs.` when a page fails the checks above. No part of that page is shown (`packages/agent-server/src/deploy/client.ts:820-821`, `packages/agent-server/src/deploy/client.ts:1313-1315`).
+- A control plane that has run events off keeps no run index. It answers HTTP 409, and the message ends `run events are off on this control plane, so it keeps no run index.` (`packages/agent-server/src/deploy/client.ts:2034`, `packages/cli/src/deploy-run-history.test.ts:288-300`).
 - A refused token adds `Check --token-file or OMEGA_CONTROL_PLANE_TOKEN and workspace permissions.` (`packages/cli/src/deploy-list.ts:88-94`).
 - With `--all`, a failure on any page fails the whole command: nothing is printed for the pages already read (`packages/cli/src/deploy-run-history.ts:100-102`, `packages/cli/src/deploy-run-history.test.ts:212`).
 
@@ -1122,7 +1122,7 @@ Prints a deployment's audit trail from the control plane, oldest first: who crea
 
 `omega deploy events --control-plane <url> --token-file <path> (--name <name> | --id <dep-id>) [--limit <n>] [--json] [--region <name>]`
 
-(`packages/cli/src/cli-main.ts:9716`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
+(`packages/cli/src/cli-main.ts:9715`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
 
 ### Flags
 
@@ -1184,7 +1184,7 @@ Each event carries `id`, `seq`, `at`, `recordedAt`, `actor`, `actorDisplayName`,
 
 ### Requests
 
-The command sends one `GET` to `/workspace/deployments/{id}/events`, which takes no query. With `--name` it first reads the deployment list to find the id; with `--id` it sends only the events request. It sends no Idempotency-Key and does not retry (`packages/agent-server/src/deploy/client.ts:25`, `packages/agent-server/src/deploy/client.ts:794-800`, `packages/cli/src/deploy-audit-events.ts:73-76`).
+The command sends one `GET` to `/workspace/deployments/{id}/events`, which takes no query. With `--name` it first reads the deployment list to find the id; with `--id` it sends only the events request. It sends no Idempotency-Key and does not retry (`packages/agent-server/src/deploy/client.ts:25`, `packages/agent-server/src/deploy/client.ts:795-801`, `packages/cli/src/deploy-audit-events.ts:73-76`).
 
 ### Exit codes
 
@@ -1201,9 +1201,9 @@ The command sends one `GET` to `/workspace/deployments/{id}/events`, which takes
 - `--limit must be a whole number from 1 to 9007199254740991.` (`packages/cli/src/deploy-audit-events.ts:26`).
 - `--id is for omega deploy events.` and `--limit is for omega deploy events and run-history.` when the flag is used on another verb (`packages/cli/src/deploy-audit-events.ts:45`, `packages/cli/src/deploy-audit-events.ts:48`).
 - `Remote management needs --name <name>: lowercase letters, digits and dashes, starting with a letter, at most 40 characters.` when neither `--name` nor `--id` is given (`packages/cli/src/deploy-command.ts:279`).
-- `No deployment named <name>.` when the list holds no deployment with that name. Read a deleted deployment with `--id` (`packages/agent-server/src/deploy/client.ts:759`, `packages/cli/src/deploy-audit-events.ts:59`).
-- `More than one deployment named <name>; refusing an ambiguous target.` when the list holds two deployments with that name (`packages/agent-server/src/deploy/client.ts:760`).
-- `The control plane returned an invalid response to the request to read the deployment's events.` when a required field is missing, a value has the wrong type or shape, or the answer is for another deployment id. No part of the page is shown (`packages/agent-server/src/deploy/client.ts:797-798`, `packages/agent-server/src/deploy/client.ts:1312-1314`, `packages/agent-server/src/deploy/deployment-events.ts:5-8`, `packages/agent-server/src/deploy/deployment-events.ts:91-96`).
+- `No deployment named <name>.` when the list holds no deployment with that name. Read a deleted deployment with `--id` (`packages/agent-server/src/deploy/client.ts:760`, `packages/cli/src/deploy-audit-events.ts:59`).
+- `More than one deployment named <name>; refusing an ambiguous target.` when the list holds two deployments with that name (`packages/agent-server/src/deploy/client.ts:761`).
+- `The control plane returned an invalid response to the request to read the deployment's events.` when a required field is missing, a value has the wrong type or shape, or the answer is for another deployment id. No part of the page is shown (`packages/agent-server/src/deploy/client.ts:798-799`, `packages/agent-server/src/deploy/client.ts:1313-1315`, `packages/agent-server/src/deploy/deployment-events.ts:5-8`, `packages/agent-server/src/deploy/deployment-events.ts:91-96`).
 - When the control plane refuses the token or the permission, the message adds `Check --token-file or OMEGA_CONTROL_PLANE_TOKEN and workspace permissions.`, or `Check the profile's controlPlaneTokenFile and workspace permissions.` when the connection came from the active profile (`packages/cli/src/deploy-list.ts:88-93`, `packages/cli/src/deploy-connection-output.ts:37-40`).
 
 ### Example

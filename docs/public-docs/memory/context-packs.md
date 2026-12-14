@@ -688,7 +688,7 @@ The instructions come first, then the pack. The office-hours record matched no w
 
 <details><summary>Source</summary>
 
-`assembleContextPack` uses the memory policy's `topK`, then the assembly options' `maxEntries`, then its default for the search limit (`packages/core/src/contexts.ts:213-216`). Packing gives explicit assembly `maxEntries` and `tokenBudget` precedence over the policy's `topK` and `contextBudget` (`packages/core/src/contexts.ts:320-321`). The runtime joins instructions, skill guidance and the rendered pack into its system prompt (`packages/core/src/runtime.ts:10265-10268`).
+`assembleContextPack` uses the memory policy's `topK`, then the assembly options' `maxEntries`, then its default for the search limit (`packages/core/src/contexts.ts:213-216`). Packing gives explicit assembly `maxEntries` and `tokenBudget` precedence over the policy's `topK` and `contextBudget` (`packages/core/src/contexts.ts:320-321`). The runtime joins instructions, skill guidance and the rendered pack into its system prompt (`packages/core/src/runtime.ts:10292-10295`).
 
 </details>
 

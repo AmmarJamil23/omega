@@ -42,7 +42,7 @@ Send traces to an OpenTelemetry collector over OTLP/HTTP with a JSON body by def
 
 <details><summary>Source</summary>
 
-Trace delivery: the traces URL (`packages/core/src/otel-egress.ts:484-488`), request headers (`packages/core/src/otel-egress.ts:926-935`), and the default retry and per-attempt timeout (`packages/core/src/otel-egress-delivery.ts:66-67`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/otel-egress.ts:1121-1124`). The metrics emitter resolves its own URL and posts JSON (`packages/core/src/otel-genai-metrics.ts:40-48`, `packages/core/src/otel-genai-metrics.ts:255-260`). Per-trace sampling (`packages/core/src/otel-egress.ts:401-410`, `packages/core/src/otel-egress.ts:618-646`). `omega run` and `omega a2a` tee the configured exporter beside their own sink (`packages/cli/src/cli-main.ts:1467-1471`, `packages/cli/src/a2a-command.ts:475-487`); automatic runtime tracing uses the default sink when no `trace` is supplied (`packages/core/src/runtime.ts:2371-2376`, `packages/core/src/default-trace-sink.ts:271-279`).
+Trace delivery: the traces URL (`packages/core/src/otel-egress.ts:484-488`), request headers (`packages/core/src/otel-egress.ts:926-935`), and the default retry and per-attempt timeout (`packages/core/src/otel-egress-delivery.ts:66-67`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/otel-egress.ts:1111`). The metrics emitter resolves its own URL and posts JSON (`packages/core/src/otel-genai-metrics.ts:40-48`, `packages/core/src/otel-genai-metrics.ts:255-260`). Per-trace sampling (`packages/core/src/otel-egress.ts:401-410`, `packages/core/src/otel-egress.ts:618-646`). `omega run` and `omega a2a` tee the configured exporter beside their own sink (`packages/cli/src/cli-main.ts:1468-1472`, `packages/cli/src/a2a-command.ts:475-487`); automatic runtime tracing uses the default sink when no `trace` is supplied (`packages/core/src/runtime.ts:2371-2376`, `packages/core/src/default-trace-sink.ts:271-279`).
 
 </details>
 
@@ -176,7 +176,7 @@ Any 2xx answer counts as delivered. The span names and attributes are listed und
 
 <details><summary>Source</summary>
 
-The envelope (`packages/core/src/otel-egress.ts:974-988`); batching and idle or age delivery (`packages/core/src/otel-egress.ts:849-864`, `packages/core/src/otel-egress.ts:894-896`, `packages/core/src/otel-egress.ts:915-921`); id normalization and allowlist filtering (`packages/core/src/otel-egress.ts:367-376`, `packages/core/src/otel-egress.ts:953-970`); kinds, times and attribute values (`packages/core/src/otel-export.ts:30-45`, `packages/core/src/otel-export.ts:134-222`); and a 2xx counted as exported (`packages/core/src/otel-egress-delivery.ts:112-118`, `packages/core/src/otel-egress.ts:940-942`). The `chat` span name: `packages/core/src/otel-genai-spans.ts:432-437`.
+The envelope (`packages/core/src/otel-egress.ts:974-988`); batching and idle or age delivery (`packages/core/src/otel-egress.ts:849-864`, `packages/core/src/otel-egress.ts:894-896`, `packages/core/src/otel-egress.ts:915-921`); id normalization and allowlist filtering (`packages/core/src/otel-egress.ts:367-376`, `packages/core/src/otel-egress.ts:953-970`); kinds, times and attribute values (`packages/core/src/otel-export.ts:30-45`, `packages/core/src/otel-export.ts:134-222`); and a 2xx counted as exported (`packages/core/src/otel-egress-delivery.ts:118-124`, `packages/core/src/otel-egress.ts:940-942`). The `chat` span name: `packages/core/src/otel-genai-spans.ts:432-437`.
 
 </details>
 
@@ -475,7 +475,7 @@ The queue cap and eviction by first-seen time (`packages/core/src/otel-egress.ts
 
 <details><summary>Source</summary>
 
-`record` catches errors (`packages/core/src/otel-egress.ts:532-543`, `packages/core/src/otel-egress.ts:581-595`); the default retry and counters (`packages/core/src/otel-egress-delivery.ts:66-67`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/otel-egress.ts:940-942`); timeout selection (`packages/core/src/otel-egress.ts:1121-1124`); and the `beforeExit` flush (`packages/core/src/otel-egress.ts:510-519`).
+`record` catches errors (`packages/core/src/otel-egress.ts:532-543`, `packages/core/src/otel-egress.ts:581-595`); the default retry and counters (`packages/core/src/otel-egress-delivery.ts:66-67`, `packages/core/src/otel-egress-delivery.ts:96-127`, `packages/core/src/otel-egress.ts:940-942`); timeout selection (`packages/core/src/otel-egress.ts:1111`); and the `beforeExit` flush (`packages/core/src/otel-egress.ts:510-519`).
 
 </details>
 

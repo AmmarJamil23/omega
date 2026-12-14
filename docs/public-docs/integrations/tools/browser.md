@@ -43,7 +43,7 @@ Let an agent use a real browser driven through Playwright, with every action dec
 
 <details><summary>Source</summary>
 
-The governed agent (`packages/browser-tools-provider/src/governed-agent.ts:23-47`, `packages/browser-tools-provider/src/governed-agent.ts:286-352`); the origin boundary (`packages/browser-tools-provider/src/index.ts:417-444`); the engines (`packages/browser-tools-provider/src/index.ts:310`); the package (`packages/browser-tools-provider/package.json:1-24`); the OpenAI key variable (`packages/core/src/models.ts:6800`). CI installs Chromium independently in `docs-examples` before the snippet tests (`.github/workflows/ci.yml:254-255`) and in `docs-outputs` before checking displayed output (`.github/workflows/ci.yml:346-347`).
+The governed agent (`packages/browser-tools-provider/src/governed-agent.ts:23-47`, `packages/browser-tools-provider/src/governed-agent.ts:286-352`); the origin boundary (`packages/browser-tools-provider/src/index.ts:417-444`); the engines (`packages/browser-tools-provider/src/index.ts:310`); the package (`packages/browser-tools-provider/package.json:1-24`); the OpenAI key variable (`packages/core/src/models.ts:6800`). CI installs Chromium independently in `docs-examples` before the snippet tests (`.github/workflows/ci.yml:256-257`) and in `docs-outputs` before checking displayed output (`.github/workflows/ci.yml:348-349`).
 
 **Run it on a real model.** A live test runs the governed agent with `gemini-3.5-flash` on Vertex AI, a real Chromium and a page served on loopback. The task asks for the allowed page and then for an off-list site; CI does not run it:
 
@@ -716,7 +716,7 @@ Governed agent and run options (`packages/browser-tools-provider/src/governed-ag
 
 <details><summary>Source</summary>
 
-`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:329-345`, `packages/core/src/runtime-middleware.ts:387-407`, `packages/core/src/runtime.ts:2831-2849`, `packages/core/src/runtime.ts:4555-4583`, `packages/core/src/runtime.ts:6165-6174`.
+`packages/browser-tools-provider/src/governed-agent.ts:314-327`, `packages/browser-tools-provider/src/governed-agent.ts:329-345`, `packages/core/src/runtime-middleware.ts:387-407`, `packages/core/src/runtime.ts:2831-2849`, `packages/core/src/runtime.ts:4558-4586`, `packages/core/src/runtime.ts:6165-6174`.
 
 </details>
 
@@ -801,7 +801,7 @@ Inherited option, generated spec and forwarding (`packages/browser-tools-provide
 
 <details><summary>Source</summary>
 
-Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); declaration and default (`packages/core/src/runtime.ts:1701-1707`, `packages/core/src/runtime.ts:2381`); error and stop reason (`packages/core/src/runtime.ts:4515-4524`); boundary after tool execution (`packages/core/src/runtime.ts:9082-9084`).
+Inherited option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:168-170`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); declaration and default (`packages/core/src/runtime.ts:1701-1707`, `packages/core/src/runtime.ts:2381`); error and stop reason (`packages/core/src/runtime.ts:4518-4527`); boundary after tool execution (`packages/core/src/runtime.ts:9082-9084`).
 
 </details>
 

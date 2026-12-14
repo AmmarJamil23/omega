@@ -183,7 +183,7 @@ An `interrupt` inside a tool, to review each call before it runs, needs no workf
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` registers the workflow's tools on the app before it runs (`packages/core/src/framework.ts:2307-2321`, `packages/core/src/framework.ts:2371-2403`); `AgentWorkflowRunner.resume` registers nothing and runs the remaining steps with the runtime it was given (`packages/core/src/workflow.ts:1010-1044`).
+`app.runWorkflow` registers the workflow's tools on the app before it runs (`packages/core/src/framework.ts:2311-2325`, `packages/core/src/framework.ts:2375-2407`); `AgentWorkflowRunner.resume` registers nothing and runs the remaining steps with the runtime it was given (`packages/core/src/workflow.ts:1010-1044`).
 
 </details>
 

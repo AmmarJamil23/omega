@@ -150,7 +150,7 @@ order-desk: 1/2 cases passed
 
 <details><summary>Source</summary>
 
-`app.evaluate` runs each case on the app's runtime: `packages/core/src/framework.ts:2440-2448`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`. `withReplay`: `packages/core/src/testing/replay-fetch.ts:389`.
+`app.evaluate` runs each case on the app's runtime: `packages/core/src/framework.ts:2444-2452`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`. `withReplay`: `packages/core/src/testing/replay-fetch.ts:389`.
 
 </details>
 
@@ -261,7 +261,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The shorthand is turned into a suite by `evalSuite` (`packages/core/src/framework.ts:3505-3557`), and `expectedOutputContains` into the `expected-output` judge by `outputContainsJudges` (`packages/core/src/framework.ts:7276-7288`). A JSON input is serialized by `agentConformanceInput` (`packages/core/src/framework.ts:7290-7295`), and the default id by `slugId` (`packages/core/src/framework.ts:7671-7674`). The session, the run metadata and the pass rule are at `packages/core/src/evals.ts:395-419`, and the empty-judge score at `packages/core/src/evals.ts:1455-1464`. The run metadata reaches the provider as `ModelRequest.metadata` (`packages/core/src/types.ts:453-457`).
+The shorthand is turned into a suite by `evalSuite` (`packages/core/src/framework.ts:3509-3561`), and `expectedOutputContains` into the `expected-output` judge by `outputContainsJudges` (`packages/core/src/framework.ts:7300-7312`). A JSON input is serialized by `agentConformanceInput` (`packages/core/src/framework.ts:7314-7319`), and the default id by `slugId` (`packages/core/src/framework.ts:7695-7698`). The session, the run metadata and the pass rule are at `packages/core/src/evals.ts:395-419`, and the empty-judge score at `packages/core/src/evals.ts:1458-1467`. The run metadata reaches the provider as `ModelRequest.metadata` (`packages/core/src/types.ts:453-457`).
 
 </details>
 
@@ -337,7 +337,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`evaluateJudge` applies the defaults of `id`, `weight`, `required` and `threshold` (`packages/core/src/evals.ts:528-545`). The judge kinds and their parameters are documented on `EvalJudgeKind` (`packages/core/src/evals.ts:31-71`); scoring is `scoreJudge` (`packages/core/src/evals.ts:1040-1152`). The weighted mean falls back to the plain mean when the weights sum to 0 (`packages/core/src/evals.ts:1455-1464`).
+`evaluateJudge` applies the defaults of `id`, `weight`, `required` and `threshold` (`packages/core/src/evals.ts:528-545`). The judge kinds and their parameters are documented on `EvalJudgeKind` (`packages/core/src/evals.ts:31-71`); scoring is `scoreJudge` (`packages/core/src/evals.ts:1043-1155`). The weighted mean falls back to the plain mean when the weights sum to 0 (`packages/core/src/evals.ts:1458-1467`).
 
 </details>
 
@@ -415,7 +415,7 @@ case-2: failed, 2/3 runs passed, mean 0.667, stddev 0.471
 
 <details><summary>Source</summary>
 
-`evaluate` builds an `EvalRunner` for `this.getAgent(options.agentId)` (`packages/core/src/framework.ts:2440-2448`), and `getAgent` throws for an unknown id (`packages/core/src/framework.ts:1812-1822`).
+`evaluate` builds an `EvalRunner` for `this.getAgent(options.agentId)` (`packages/core/src/framework.ts:2444-2452`), and `getAgent` throws for an unknown id (`packages/core/src/framework.ts:1816-1826`).
 
 </details>
 
@@ -546,7 +546,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`evaluateWorkflow` merges the app's agents with the workflow's and `options.agents` (`packages/core/src/framework.ts:2462-2475`, `packages/core/src/framework.ts:2377-2403`, `packages/core/src/framework.ts:5511-5516`). The runner's superstep default and limit are at `packages/core/src/workflow.ts:904` and `packages/core/src/workflow.ts:1494-1496`, and a failed run's output is built at `packages/core/src/workflow.ts:2049-2067`.
+`evaluateWorkflow` merges the app's agents with the workflow's and `options.agents` (`packages/core/src/framework.ts:2466-2479`, `packages/core/src/framework.ts:2381-2407`, `packages/core/src/framework.ts:5535-5540`). The runner's superstep default and limit are at `packages/core/src/workflow.ts:904` and `packages/core/src/workflow.ts:1494-1496`, and a failed run's output is built at `packages/core/src/workflow.ts:2049-2067`.
 
 </details>
 
@@ -952,7 +952,7 @@ The tool judges read each call's name and success from `RunOutput.toolResults`; 
 
 <details><summary>Source</summary>
 
-`EvalJudgeKind` and `scoreJudge`: `packages/core/src/evals.ts:30-70`, `packages/core/src/evals.ts:1041-1153`. The `model.route` evidence is read from `model.requested` and `model.responded` events: `packages/core/src/evals.ts:1260-1368`. The tool-use penalties: `packages/core/src/tool-use-eval.ts:137-142`, `packages/core/src/tool-use-eval.ts:261-267`; a repeat is keyed on the tool's name and result content: `packages/core/src/tool-use-eval.ts:496-502`.
+`EvalJudgeKind` and `scoreJudge`: `packages/core/src/evals.ts:30-70`, `packages/core/src/evals.ts:1044-1156`. The `model.route` evidence is read from `model.requested` and `model.responded` events: `packages/core/src/evals.ts:1263-1371`. The tool-use penalties: `packages/core/src/tool-use-eval.ts:137-142`, `packages/core/src/tool-use-eval.ts:261-267`; a repeat is keyed on the tool's name and result content: `packages/core/src/tool-use-eval.ts:496-502`.
 
 </details>
 
@@ -1169,7 +1169,7 @@ The baseline answered B-200 without looking it up, so its `looked-up` judge fail
 
 <details><summary>Source</summary>
 
-`packages/core/src/eval-registry.ts:649-701`, `packages/core/src/eval-registry.ts:846-1038`, `packages/core/src/sqlite.ts:1225-1232`, `packages/cli/src/eval-registry-store.ts:1-30`.
+`packages/core/src/eval-registry.ts:649-701`, `packages/core/src/eval-registry.ts:846-1038`, `packages/core/src/sqlite.ts:1227-1234`, `packages/cli/src/eval-registry-store.ts:1-30`.
 
 </details>
 
@@ -1434,7 +1434,7 @@ model call throws in case b: a passed: Output contained 1/1 expected text fragme
 
 <details><summary>Source</summary>
 
-`assertEvalSuite` and `validateJudges`: `packages/core/src/evals.ts:890-915`, `packages/core/src/eval-judge-validation.ts:12-73`; the judge-key check: `packages/core/src/eval-suite-keys.ts:4-49`. Judge-free scoring: `packages/core/src/evals.ts:362-379`, `packages/core/src/evals.ts:1467-1470`. A run that throws becomes a failed case: `packages/core/src/evals.ts:407-416`, `packages/core/src/evals.ts:1494-1537`; the contract is checked once first: `packages/core/src/evals.ts:348-356`. A tool error becomes a failed result: `packages/core/src/runtime.ts:1361-1366`, `packages/core/src/tools.ts:941-971`. The empty tools list: `packages/core/src/agent-tool-allowlist.ts:16-22`. The trace-unavailable result: `packages/core/src/eval-judge-checks.ts:10-69`, `packages/core/src/evals.ts:460-465`; the same for workflow evals and simulations: `packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:143-149`. The default sinks all list: `packages/core/src/default-trace-sink.ts:23-27`.
+`assertEvalSuite` and `validateJudges`: `packages/core/src/evals.ts:893-918`, `packages/core/src/eval-judge-validation.ts:12-73`; the judge-key check: `packages/core/src/eval-suite-keys.ts:4-49`. Judge-free scoring: `packages/core/src/evals.ts:362-379`, `packages/core/src/evals.ts:1470-1473`. A run that throws becomes a failed case: `packages/core/src/evals.ts:407-416`, `packages/core/src/evals.ts:1497-1540`; the contract is checked once first: `packages/core/src/evals.ts:348-356`. A tool error becomes a failed result: `packages/core/src/runtime.ts:1361-1366`, `packages/core/src/tools.ts:941-971`. The empty tools list: `packages/core/src/agent-tool-allowlist.ts:16-22`. The trace-unavailable result: `packages/core/src/eval-judge-checks.ts:10-69`, `packages/core/src/evals.ts:460-465`; the same for workflow evals and simulations: `packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:143-149`. The default sinks all list: `packages/core/src/default-trace-sink.ts:23-27`.
 
 </details>
 
@@ -1452,7 +1452,7 @@ model call throws in case b: a passed: Output contained 1/1 expected text fragme
 
 <details><summary>Source</summary>
 
-The `app.evaluate` normalization: `packages/core/src/framework.ts:2439-2447`, `packages/core/src/framework.ts:3501-3553`. The runner's options and the fixed judge switch: `packages/core/src/evals.ts:283-291`, `packages/core/src/evals.ts:1077-1185`. `omega eval` writes no store without `--record-run`: `packages/cli/src/cli-main.ts:5947-6009`, `packages/cli/src/eval-registry-store.ts:46-70`; `workflow eval` does: `packages/cli/src/cli-main.ts:2074-2102`.
+The `app.evaluate` normalization: `packages/core/src/framework.ts:2439-2447`, `packages/core/src/framework.ts:3501-3553`. The runner's options and the fixed judge switch: `packages/core/src/evals.ts:283-291`, `packages/core/src/evals.ts:1080-1188`. `omega eval` writes no store without `--record-run`: `packages/cli/src/cli-main.ts:5947-6009`, `packages/cli/src/eval-registry-store.ts:46-70`; `workflow eval` does: `packages/cli/src/cli-main.ts:2074-2102`.
 
 </details>
 

@@ -161,7 +161,7 @@ The graph is JSON rather than `defineWorkflow` because it has two output nodes a
 
 <details><summary>Source</summary>
 
-`executeApprovalNode` is at `packages/core/src/workflow.ts:3977-4040`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3761-3770`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3850` and `packages/core/src/framework.ts:5692-5694`.
+`executeApprovalNode` is at `packages/core/src/workflow.ts:3977-4040`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3761-3770`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3854` and `packages/core/src/framework.ts:5716-5718`.
 
 </details>
 
@@ -204,7 +204,7 @@ The agent spec comes from `release-writer.agent.json`, with its `model` replaced
 
 <details><summary>Source</summary>
 
-The CLI's built-in `remember` tool is registered at `packages/cli/src/contract-registries.ts:30-42`. `FileWorkflowRunStore` is at `packages/core/src/workflow-runs.ts:413`.
+The CLI's built-in `remember` tool is registered at `packages/cli/src/contract-registries.ts:30-42`. `FileWorkflowRunStore` is at `packages/core/src/workflow-runs.ts:613`.
 
 </details>
 
@@ -242,7 +242,7 @@ The recipe points `HOME` at the working directory, so the CLI never touches your
 
 <details><summary>Source</summary>
 
-`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:629`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:4882`, builds the decision at `packages/cli/src/cli-main.ts:4951-4982`, and resumes and saves at `packages/cli/src/cli-main.ts:4945-4985`. The update-check switch is read at `packages/cli/src/update/update-command.ts:674`.
+`workflowApprovalQueue` is at `packages/core/src/workflow-runs.ts:972`. `omega workflow approve` is at `packages/cli/src/cli-main.ts:4882`, builds the decision at `packages/cli/src/cli-main.ts:4951-4982`, and resumes and saves at `packages/cli/src/cli-main.ts:4945-4985`. The update-check switch is read at `packages/cli/src/update/update-command.ts:764`.
 
 </details>
 
