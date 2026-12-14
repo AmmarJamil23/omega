@@ -161,7 +161,7 @@ offered: add
 
 <details><summary>Source</summary>
 
-The registry validates only with `validateInput` (`packages/core/src/tools.ts:634-654`), and the app uses a registry you pass as it is (`packages/core/src/framework.ts:5411-5423`).
+The registry validates only with `validateInput` (`packages/core/src/tools.ts:634-654`), and the app uses a registry you pass as it is (`packages/core/src/framework.ts:5435-5447`).
 
 </details>
 
@@ -203,7 +203,7 @@ The provider request's schema filter leaves a tool that has annotations but does
 
 <details><summary>Source</summary>
 
-The checks run in this order in the runtime's tool loop: the allowlist (`packages/core/src/runtime.ts:7029-7056`), media (`packages/core/src/runtime.ts:7058-7098`), `beforeTool` middleware (`packages/core/src/runtime.ts:7104-7113`), validation (`packages/core/src/runtime.ts:7118-7161`), the repeat policy (`packages/core/src/runtime.ts:7162-7209`), approval (`packages/core/src/runtime.ts:7532-7577`), the pre-action authorizer (`packages/core/src/runtime.ts:7648-7685`), the syscall table (`packages/core/src/runtime.ts:7706-7750`) and `execute` (`packages/core/src/runtime.ts:7440-7452`), whose result `afterTool` middleware sees next (`packages/core/src/runtime.ts:8148-8182`).
+The checks run in this order in the runtime's tool loop: the allowlist (`packages/core/src/runtime.ts:7032-7059`), media (`packages/core/src/runtime.ts:7061-7101`), `beforeTool` middleware (`packages/core/src/runtime.ts:7107-7116`), validation (`packages/core/src/runtime.ts:7121-7164`), the repeat policy (`packages/core/src/runtime.ts:7165-7212`), approval (`packages/core/src/runtime.ts:7535-7580`), the pre-action authorizer (`packages/core/src/runtime.ts:7651-7688`), the syscall table (`packages/core/src/runtime.ts:7709-7753`) and `execute` (`packages/core/src/runtime.ts:7443-7455`), whose result `afterTool` middleware sees next (`packages/core/src/runtime.ts:8151-8185`).
 
 </details>
 
@@ -333,7 +333,7 @@ Refusals by the approval gate and the pre-action authorizer are failed calls too
 
 <details><summary>Source</summary>
 
-The `tool.finished` trace event carries the call's name, id, `ok` and metadata (`packages/core/src/runtime.ts:8238-8247`), and a thrown error's message is on the result's `error`, not in its metadata (`packages/core/src/tools.ts:941-946`).
+The `tool.finished` trace event carries the call's name, id, `ok` and metadata (`packages/core/src/runtime.ts:8241-8250`), and a thrown error's message is on the result's `error`, not in its metadata (`packages/core/src/tools.ts:941-946`).
 
 </details>
 

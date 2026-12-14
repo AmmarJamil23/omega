@@ -772,7 +772,7 @@ To call forged tools in an unattended worker, run it without `--forge-governed` 
 
 <details><summary>Source</summary>
 
-A composite's annotations: `packages/core/src/attached-tool-annotations.ts:78-101`; its steps: `packages/core/src/agent-toolkit-compose.ts:41-75`. The runtime's checks of each step: `packages/core/src/runtime.ts:7918` and `packages/core/src/nested-tool-call.ts:168-293`; the MCP tool server: `packages/core/src/mcp-server.ts:527-549`; with no run, the tool's own policy decides: `packages/core/src/nested-tool-call.ts:82-97`. The proposal composer: `packages/core/src/tool-composition.ts:755-814`. The forged tools' policy: `packages/core/src/agent-toolkit.ts:239-248` and `packages/core/src/attached-tool-annotations.ts:52-63`; the registry that refuses a tool with no annotations: `packages/core/src/agent-toolkit.ts:250` and `packages/core/src/attached-tool-annotations.ts:108-138`. The forge's policy and the code's SHA-256 on each tool it attaches: `packages/core/src/runtime-tool-forge.ts:1006-1007`, `packages/core/src/runtime-tool-forge.ts:882` and `packages/core/src/runtime-tool-forge.ts:1038-1041`. `omega code-worker` passes the forge's approver to its runtime: `packages/cli/src/code-worker-chat-runtime.ts:465-468` and `packages/cli/src/code-worker-chat-runtime.ts:562-563`; the approver, the profile's policy and the `forge_tool` and `improve_tool` check: `packages/cli/src/code-worker-forged-tool-approval.ts:62-148`; the prompt and how it ends: `packages/cli/src/code-worker-forged-tool-approval.ts:159-205`; the notice at start: `packages/cli/src/code-worker-tool-forge.ts:103-117`. `sync_tools`: `packages/core/src/agent-toolkit.ts:265-270`. An earlier composite is refused: `packages/core/src/forged-composite-stub.ts:12-14`, `packages/core/src/agent-toolkit-compose.ts:92-95` and `packages/core/src/forged-tool-persistence.ts:240`.
+A composite's annotations: `packages/core/src/attached-tool-annotations.ts:78-101`; its steps: `packages/core/src/agent-toolkit-compose.ts:41-75`. The runtime's checks of each step: `packages/core/src/runtime.ts:7921` and `packages/core/src/nested-tool-call.ts:168-293`; the MCP tool server: `packages/core/src/mcp-server.ts:527-549`; with no run, the tool's own policy decides: `packages/core/src/nested-tool-call.ts:82-97`. The proposal composer: `packages/core/src/tool-composition.ts:755-814`. The forged tools' policy: `packages/core/src/agent-toolkit.ts:239-248` and `packages/core/src/attached-tool-annotations.ts:52-63`; the registry that refuses a tool with no annotations: `packages/core/src/agent-toolkit.ts:250` and `packages/core/src/attached-tool-annotations.ts:108-138`. The forge's policy and the code's SHA-256 on each tool it attaches: `packages/core/src/runtime-tool-forge.ts:1006-1007`, `packages/core/src/runtime-tool-forge.ts:882` and `packages/core/src/runtime-tool-forge.ts:1038-1041`. `omega code-worker` passes the forge's approver to its runtime: `packages/cli/src/code-worker-chat-runtime.ts:465-468` and `packages/cli/src/code-worker-chat-runtime.ts:562-563`; the approver, the profile's policy and the `forge_tool` and `improve_tool` check: `packages/cli/src/code-worker-forged-tool-approval.ts:62-148`; the prompt and how it ends: `packages/cli/src/code-worker-forged-tool-approval.ts:159-205`; the notice at start: `packages/cli/src/code-worker-tool-forge.ts:103-117`. `sync_tools`: `packages/core/src/agent-toolkit.ts:265-270`. An earlier composite is refused: `packages/core/src/forged-composite-stub.ts:12-14`, `packages/core/src/agent-toolkit-compose.ts:92-95` and `packages/core/src/forged-tool-persistence.ts:240`.
 
 </details>
 
@@ -1005,7 +1005,7 @@ With the old code, the refunds agent is offered no tools and cannot call `issue_
 
 <details><summary>Source</summary>
 
-An agent with no `tools` key and no `toolAccess: "all"` runs with `tools: []` next to another agent (`packages/core/src/agent-tool-allowlist.ts:31-33`): on the app's run methods, for example `app.run` and `app.runJson` (`packages/core/src/framework.ts:1869`, `packages/core/src/framework.ts:2189`), and in workflow agent steps (`packages/core/src/workflow.ts:2646-2656`, `packages/core/src/workflow.ts:5265-5283`). `agent({ tools: "all" })` sets `toolAccess` (`packages/core/src/framework.ts:8363`), `parseAgentSpec` reads a spec file's `"tools": "all"` the same way (`packages/core/src/agent-tool-allowlist.ts:41-50`), and `validateAgentSpec` warns on a missing key (`packages/core/src/schema.ts:2762-2766`).
+An agent with no `tools` key and no `toolAccess: "all"` runs with `tools: []` next to another agent (`packages/core/src/agent-tool-allowlist.ts:31-33`): on the app's run methods, for example `app.run` and `app.runJson` (`packages/core/src/framework.ts:1873`, `packages/core/src/framework.ts:2193`), and in workflow agent steps (`packages/core/src/workflow.ts:2646-2656`, `packages/core/src/workflow.ts:5265-5283`). `agent({ tools: "all" })` sets `toolAccess` (`packages/core/src/framework.ts:8387`), `parseAgentSpec` reads a spec file's `"tools": "all"` the same way (`packages/core/src/agent-tool-allowlist.ts:41-50`), and `validateAgentSpec` warns on a missing key (`packages/core/src/schema.ts:2762-2766`).
 
 </details>
 
@@ -1063,7 +1063,7 @@ The old code's match fails, so the failure escapes it. The error is still an `Er
 
 <details><summary>Source</summary>
 
-The repair loop and the error: `packages/core/src/framework.ts:7732-7763`, `packages/core/src/structured-output-repair.ts:19-75`. The default of one repair turn: `packages/core/src/structured-output-repair.ts:8-9`.
+The repair loop and the error: `packages/core/src/framework.ts:7756-7787`, `packages/core/src/structured-output-repair.ts:19-75`. The default of one repair turn: `packages/core/src/structured-output-repair.ts:8-9`.
 
 </details>
 
@@ -1220,7 +1220,7 @@ Tool input is checked against the same bounds: `createOmega` and `runAgent` turn
 
 <details><summary>Source</summary>
 
-The tool input check and its message: `packages/core/src/tools.ts:631-665`. The bounds on numbers: `packages/core/src/tool-contract.ts:400-407`. `createOmega` turns the check on for a list of tools unless `validateToolInput` is `false`: `packages/core/src/framework.ts:5411-5423`.
+The tool input check and its message: `packages/core/src/tools.ts:631-665`. The bounds on numbers: `packages/core/src/tool-contract.ts:400-407`. `createOmega` turns the check on for a list of tools unless `validateToolInput` is `false`: `packages/core/src/framework.ts:5435-5447`.
 
 </details>
 
@@ -1236,7 +1236,7 @@ This app does not see a tool added there: it was built from `toolkit.tools`, a c
 
 <details><summary>Source</summary>
 
-In the `fullAccess: false` profile both tools carry an `always` approval policy: `packages/core/src/agent-toolkit.ts:107-110`, `packages/core/src/agent-toolkit.ts:144-160`, `packages/core/src/agent-toolkit.ts:260-262` and `packages/core/src/agent-toolkit.ts:255-264`. A call that needs approval is refused when the app has no handler: `packages/core/src/runtime.ts:10138-10154`. `toolkit.tools` reads the toolkit's registry each time: `packages/core/src/agent-toolkit.ts:90-102` and `packages/core/src/agent-toolkit.ts:279-284`. `createOmega` copies the list into a registry of its own when it is built: `packages/core/src/framework.ts:5411-5423`. `attachTo` also registers each later tool in the app's registry: `packages/core/src/agent-toolkit.ts:275-277` and `packages/core/src/agent-toolkit-forge.ts:314-342`.
+In the `fullAccess: false` profile both tools carry an `always` approval policy: `packages/core/src/agent-toolkit.ts:107-110`, `packages/core/src/agent-toolkit.ts:144-160`, `packages/core/src/agent-toolkit.ts:260-262` and `packages/core/src/agent-toolkit.ts:255-264`. A call that needs approval is refused when the app has no handler: `packages/core/src/runtime.ts:10146-10162`. `toolkit.tools` reads the toolkit's registry each time: `packages/core/src/agent-toolkit.ts:90-102` and `packages/core/src/agent-toolkit.ts:279-284`. `createOmega` copies the list into a registry of its own when it is built: `packages/core/src/framework.ts:5435-5447`. `attachTo` also registers each later tool in the app's registry: `packages/core/src/agent-toolkit.ts:275-277` and `packages/core/src/agent-toolkit-forge.ts:314-342`.
 
 </details>
 
@@ -1252,7 +1252,7 @@ A tool made with `tool()` does not throw here: with no `inputSchema` it gets a s
 
 <details><summary>Source</summary>
 
-The check: `packages/core/src/tools.ts:523-545`. `createOmega` registers each tool it is given: `packages/core/src/framework.ts:5411-5423`. `tool()` fills in an empty object schema that allows no other properties: `packages/core/src/framework.ts:3358-3364` and `packages/core/src/framework.ts:5248-5254`.
+The check: `packages/core/src/tools.ts:523-545`. `createOmega` registers each tool it is given: `packages/core/src/framework.ts:5435-5447`. `tool()` fills in an empty object schema that allows no other properties: `packages/core/src/framework.ts:3362-3368` and `packages/core/src/framework.ts:5272-5278`.
 
 </details>
 

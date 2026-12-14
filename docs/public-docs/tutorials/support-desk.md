@@ -265,7 +265,7 @@ A refused call reaches the model as the tool result `{ approval: "rejected", rea
 
 <details><summary>Source</summary>
 
-Arguments are checked against the input schema before approval (`packages/core/src/runtime.ts:7118-7161`). Which annotations need approval: `toolApprovalReason` (`packages/core/src/runtime.ts:10897-10930`). With no handler the decision is a refusal (`packages/core/src/runtime.ts:10138-10154`), and every decision is recorded as a `tool.approval.resolved` trace event (`packages/core/src/runtime.ts:10184-10196`). A refused call's result: `rejectedToolResult` (`packages/core/src/runtime.ts:11013-11034`).
+Arguments are checked against the input schema before approval (`packages/core/src/runtime.ts:7121-7164`). Which annotations need approval: `toolApprovalReason` (`packages/core/src/runtime.ts:10908-10941`). With no handler the decision is a refusal (`packages/core/src/runtime.ts:10146-10162`), and every decision is recorded as a `tool.approval.resolved` trace event (`packages/core/src/runtime.ts:10192-10204`). A refused call's result: `rejectedToolResult` (`packages/core/src/runtime.ts:11024-11045`).
 
 </details>
 
@@ -368,7 +368,7 @@ The test checks what triage was shown: one tool, `omega_handoff`, whose `agent` 
 
 <details><summary>Source</summary>
 
-`omega_handoff` is offered only to an agent with `handoffs`, with the list as its enum (`packages/core/src/runtime.ts:4799-4808`, `packages/core/src/runtime.ts:10361-10402`), and a handoff request ends the run (`packages/core/src/runtime.ts:8709-8723`). The routing loop: the `maxHandoffs` default, the approval refusal, the carried history and input, and `handoffChain` (`packages/core/src/framework.ts:1921-2036`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5131-5152`), and a missing list as every tool (`packages/core/src/tools.ts:567-583`).
+`omega_handoff` is offered only to an agent with `handoffs`, with the list as its enum (`packages/core/src/runtime.ts:4801-4810`, `packages/core/src/runtime.ts:10372-10413`), and a handoff request ends the run (`packages/core/src/runtime.ts:8712-8726`). The routing loop: the `maxHandoffs` default, the approval refusal, the carried history and input, and `handoffChain` (`packages/core/src/framework.ts:1925-2040`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5155-5176`), and a missing list as every tool (`packages/core/src/tools.ts:567-583`).
 
 </details>
 
@@ -454,7 +454,7 @@ The nine messages are the customer's question, triage's handoff call and its res
 
 <details><summary>Source</summary>
 
-The history goes between the system prompt and the new message (`packages/core/src/runtime.ts:10330-10334`), and the run's `messages` go on its result (`packages/core/src/runtime.ts:9395`). A routed hop builds its history the same way, without the system message (`packages/core/src/framework.ts:1994-1998`, `packages/core/src/framework.ts:2011-2022`, `packages/core/src/framework.ts:5062-5096`).
+The history goes between the system prompt and the new message (`packages/core/src/runtime.ts:10341-10345`), and the run's `messages` go on its result (`packages/core/src/runtime.ts:9398`). A routed hop builds its history the same way, without the system message (`packages/core/src/framework.ts:1998-2002`, `packages/core/src/framework.ts:2015-2026`, `packages/core/src/framework.ts:5086-5120`).
 
 </details>
 

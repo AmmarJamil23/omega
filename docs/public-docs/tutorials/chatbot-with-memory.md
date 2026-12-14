@@ -205,7 +205,7 @@ Recall picks stored turns that share words with the new message. A question such
 
 <details><summary>Source</summary>
 
-Recall is skipped unless the policy is enabled with a scope, and searches with the run's `sessionId`, `userId` and `topK` (`packages/core/src/contexts.ts:179-253`). The recalled block joins the instructions in the system prompt (`packages/core/src/runtime.ts:10636`). Automatic user and assistant writes, when enabled, use the run's `automaticWriteScope`, which resolves to `session` unless the memory policy names a `writeScope` or lists `scopes` that select `user` or `agent` (and the run carries the matching id), with `ownerId` set from `userId` (`packages/core/src/runtime.ts:9288-9302`). A `session` record requires the same `sessionId` and owner; an omitted owner matches only owner-less records (`packages/memory/src/stores/memory.ts:13052-13062`).
+Recall is skipped unless the policy is enabled with a scope, and searches with the run's `sessionId`, `userId` and `topK` (`packages/core/src/contexts.ts:179-253`). The recalled block joins the instructions in the system prompt (`packages/core/src/runtime.ts:10647`). Automatic user and assistant writes, when enabled, use the run's `automaticWriteScope`, which resolves to `session` unless the memory policy names a `writeScope` or lists `scopes` that select `user` or `agent` (and the run carries the matching id), with `ownerId` set from `userId` (`packages/core/src/runtime.ts:9291-9305`). A `session` record requires the same `sessionId` and owner; an omitted owner matches only owner-less records (`packages/memory/src/stores/memory.ts:13052-13062`).
 
 </details>
 
@@ -302,7 +302,7 @@ The test checks what each model call was sent. Maya's Friday system prompt holds
 
 <details><summary>Source</summary>
 
-A tool's `context.remember` screens the record through the run's `memoryWriteGate`, applies its conflict policy when configured, and writes to the run's store (`packages/core/src/runtime.ts:7878-7910`, `packages/core/src/runtime.ts:9945-9964`). The screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). The `user` scope requires the query's owner to match the record's (`packages/memory/src/stores/memory.ts:13033-13034`), and recall sets the query's owner from the run's `userId` (`packages/core/src/contexts.ts:248`).
+A tool's `context.remember` screens the record through the run's `memoryWriteGate`, applies its conflict policy when configured, and writes to the run's store (`packages/core/src/runtime.ts:7881-7913`, `packages/core/src/runtime.ts:9953-9972`). The screen is on by default (`packages/core/src/runtime-memory-write-screen.ts:24-35`). The `user` scope requires the query's owner to match the record's (`packages/memory/src/stores/memory.ts:13033-13034`), and recall sets the query's owner from the run's `userId` (`packages/core/src/contexts.ts:248`).
 
 </details>
 
@@ -377,7 +377,7 @@ The tool returned the stored copy, so the model was shown the markers, and told 
 
 <details><summary>Source</summary>
 
-The gate's defaults: detected secrets block, detected secrets and personal data are redacted, poison is only recorded (`packages/memory/src/guards/gate.ts:245-252`). A detector that throws becomes a `detector-error` finding (`packages/memory/src/guards/gate.ts:119-139`), which blocks by default but is not redacted, since only secret and personal-data findings are (`packages/memory/src/guards/gate.ts:254-270`). The phone detector matches a `+`, then 8 to 15 digits (`packages/memory/src/guards/secret-scan.ts:460-461`). Automatic writes and `context.remember` screen the record through `memoryWriteGate`, on by default, before calling the store's `put` (`packages/core/src/runtime.ts:9228-9284`, `packages/core/src/runtime.ts:7878-7910`). Step 3 turns that screen off and wraps the store, so its own gate screens both paths.
+The gate's defaults: detected secrets block, detected secrets and personal data are redacted, poison is only recorded (`packages/memory/src/guards/gate.ts:245-252`). A detector that throws becomes a `detector-error` finding (`packages/memory/src/guards/gate.ts:119-139`), which blocks by default but is not redacted, since only secret and personal-data findings are (`packages/memory/src/guards/gate.ts:254-270`). The phone detector matches a `+`, then 8 to 15 digits (`packages/memory/src/guards/secret-scan.ts:460-461`). Automatic writes and `context.remember` screen the record through `memoryWriteGate`, on by default, before calling the store's `put` (`packages/core/src/runtime.ts:9231-9287`, `packages/core/src/runtime.ts:7881-7913`). Step 3 turns that screen off and wraps the store, so its own gate screens both paths.
 
 </details>
 

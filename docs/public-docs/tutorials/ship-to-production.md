@@ -188,7 +188,7 @@ The test also asks for a $60 refund: the handler refuses it, the tool body does 
 
 <details><summary>Source</summary>
 
-An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5397-5409`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2953-2959`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:269-285`, `packages/core/src/agent-contract.ts:545-603`.
+An app's registry holds the built-in `echo` provider and the providers you pass, and nothing else: `packages/core/src/framework.ts:5421-5433`. `runAgent` alone builds one from the model string: `packages/core/src/framework.ts:2957-2963`. The release contract policy's sandbox, approval and evidence rules: `packages/core/src/agent-contract.ts:269-285`, `packages/core/src/agent-contract.ts:545-603`.
 
 </details>
 

@@ -213,7 +213,7 @@ Before the one model call, the runtime searches org memory with the run's `orgId
 
 <details><summary>Source</summary>
 
-The recall query: `packages/core/src/contexts.ts:239-251`. The system message: `packages/core/src/runtime.ts:10328-10334`, rendered by `packages/memory/src/stores/memory.ts:6124-6130`. `memoriesRecalled`: `packages/core/src/runtime.ts:9399-9401`.
+The recall query: `packages/core/src/contexts.ts:239-251`. The system message: `packages/core/src/runtime.ts:10339-10345`, rendered by `packages/memory/src/stores/memory.ts:6124-6130`. `memoriesRecalled`: `packages/core/src/runtime.ts:9402-9404`.
 
 </details>
 

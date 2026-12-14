@@ -443,7 +443,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The planner's prompt (`packages/core/src/society-runtime.ts:3232-3242`), the fixed-plan refusal (`packages/core/src/society-runtime.ts:3306-3328`), the planner's default (`packages/core/src/society-runtime.ts:3034-3038`), the fallback lanes and their count (`packages/core/src/society-runtime.ts:3330-3383`), and `planSubstituted` and the status it caps (`packages/core/src/society-runtime.ts:3482-3484`, `packages/core/src/society-runtime.ts:7117-7121`). `minimumSubtasks` and its `plan-too-small` diagnostic (`packages/core/src/society-runtime.ts:3259-3263`, `packages/core/src/tb-task-decomposition.ts:726-743`), asserted by `packages/core/src/society-one-subtask-plan.test.ts:1-99` and `packages/core/src/society-planning-defaults.test.ts`. The child handoff rendering (`packages/core/src/society-child-handoff.ts:27-54`).
+The planner's prompt (`packages/core/src/society-runtime.ts:3232-3242`), the fixed-plan refusal (`packages/core/src/society-runtime.ts:3306-3328`), the planner's default (`packages/core/src/society-runtime.ts:3034-3038`), the fallback lanes and their count (`packages/core/src/society-runtime.ts:3330-3383`), and `planSubstituted` and the status it caps (`packages/core/src/society-runtime.ts:3482-3484`, `packages/core/src/society-runtime.ts:7117-7121`). `minimumSubtasks` and its `plan-too-small` diagnostic (`packages/core/src/society-runtime.ts:3259-3263`, `packages/core/src/tb-task-decomposition.ts:759-776`), asserted by `packages/core/src/society-one-subtask-plan.test.ts:1-99` and `packages/core/src/society-planning-defaults.test.ts`. The child handoff rendering (`packages/core/src/society-child-handoff.ts:27-54`).
 
 </details>
 
@@ -3944,7 +3944,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`runElasticSociety` and its defaults (`packages/core/src/elastic-society.ts:241-495`). The `omega chat` elastic team's whole-task answer: `packages/cli/src/society/elastic-turn.ts:540-594`.
+`runElasticSociety` and its defaults (`packages/core/src/elastic-society.ts:241-495`). The `omega chat` elastic team's whole-task answer: `packages/cli/src/society/elastic-turn.ts:576-635`.
 
 </details>
 

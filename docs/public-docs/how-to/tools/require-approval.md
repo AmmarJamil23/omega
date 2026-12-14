@@ -122,7 +122,7 @@ export async function main(ask: Ask = askOnTerminal) {
 
 <details><summary>Source</summary>
 
-The runtime derives an approval reason from `toolApprovalReason` or `approvalRequired`; a truthy reason causes the configured handler to be awaited, and required approval without a handler is denied (`packages/core/src/runtime.ts:10019-10200`). Annotation policy, risk and `unannotatedTools` contribute to that reason (`packages/core/src/runtime.ts:10897-10930`). The call waits for approval before execution (`packages/core/src/runtime.ts:7562-7566`); approval-gated calls are serial (`packages/core/src/runtime.ts:8341-8358`), and serial calls run in input order (`packages/core/src/tool-dispatch.ts:34-48`).
+The runtime derives an approval reason from `toolApprovalReason` or `approvalRequired`; a truthy reason causes the configured handler to be awaited, and required approval without a handler is denied (`packages/core/src/runtime.ts:10027-10208`). Annotation policy, risk and `unannotatedTools` contribute to that reason (`packages/core/src/runtime.ts:10908-10941`). The call waits for approval before execution (`packages/core/src/runtime.ts:7565-7569`); approval-gated calls are serial (`packages/core/src/runtime.ts:8344-8361`), and serial calls run in input order (`packages/core/src/tool-dispatch.ts:34-48`).
 
 </details>
 
@@ -180,7 +180,7 @@ The first two calls did not reach `execute`. The third was refused for its size.
 
 <details><summary>Source</summary>
 
-A decision with `response` or `result` answers the call, and the tool does not run (`packages/core/src/runtime.ts:7578-7589`). The checks, including the 16 KiB limits, the `outputSchema` match and the ban on `arguments` or both fields together, are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. `examples/docs/how-to/tools/ht2/answer-in-the-tools-place.test.ts` runs the command above.
+A decision with `response` or `result` answers the call, and the tool does not run (`packages/core/src/runtime.ts:7581-7592`). The checks, including the 16 KiB limits, the `outputSchema` match and the ban on `arguments` or both fields together, are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. `examples/docs/how-to/tools/ht2/answer-in-the-tools-place.test.ts` runs the command above.
 
 </details>
 
@@ -194,7 +194,7 @@ A decision with `response` or `result` answers the call, and the tool does not r
 
 <details><summary>Source</summary>
 
-The threshold defaults to `"high"` (`packages/core/src/runtime.ts:2399`), and a tool with a risk and no policy is gated at or above it (`packages/core/src/runtime.ts:10923-10927`).
+The threshold defaults to `"high"` (`packages/core/src/runtime.ts:2399`), and a tool with a risk and no policy is gated at or above it (`packages/core/src/runtime.ts:10934-10938`).
 
 </details>
 
@@ -212,7 +212,7 @@ The threshold defaults to `"high"` (`packages/core/src/runtime.ts:2399`), and a 
 
 <details><summary>Source</summary>
 
-With no handler, the runtime decides `approved: false` with that reason (`packages/core/src/runtime.ts:10138-10154`). The handler is awaited with no catch, so its error rejects the run (`packages/core/src/runtime.ts:10138-10143`).
+With no handler, the runtime decides `approved: false` with that reason (`packages/core/src/runtime.ts:10146-10162`). The handler is awaited with no catch, so its error rejects the run (`packages/core/src/runtime.ts:10146-10151`).
 
 </details>
 
