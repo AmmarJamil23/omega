@@ -86,14 +86,41 @@ export function verifiedClaims(log: MemoryEventLog): string[] {
 
 export async function research(model: string, web: Web) {
   const log = createMemoryEventLog();
-  const tools = [...researchTools(web), claimTool(log)];
+  const searchErrors: string[] = [];
+  let searchCalls = 0;
+  let searchHits = 0;
+  const baseTools = researchTools(web);
+  const trackedTools = baseTools.map((t) =>
+    t.name !== "web_search"
+      ? t
+      : {
+          ...t,
+          async execute(input: unknown, context: unknown) {
+            searchCalls += 1;
+            try {
+              const out = await (t.execute as (i: unknown, c: unknown) => Promise<unknown>)(input, context);
+              const rec = out as { ok?: boolean; error?: string; resultCount?: number } | undefined;
+              if (rec?.ok === false) {
+                searchErrors.push(String(rec.error ?? "web_search failed"));
+              } else {
+                searchHits += typeof rec?.resultCount === "number" ? rec.resultCount : 0;
+              }
+              return out;
+            } catch (error) {
+              searchErrors.push(error instanceof Error ? error.message : String(error));
+              throw error;
+            }
+          }
+        }
+  );
+  const tools = [...trackedTools, claimTool(log)];
   const researchers = Object.entries(PARTS).map(([id, part]) =>
     researcher(id, `${part} Record each finding with record_claim before you answer.`, model, tools)
   );
   const app = createOmega({ providers: [createProviderFromModel(model)], toolConcurrency: 4 });
   await app.runWorkflow(researchWorkflow(researchers), QUESTION);
   const outcomes = await verifyClaims(log, web.pages);
-  return { log, outcomes, verified: verifiedClaims(log) };
+  return { log, outcomes, verified: verifiedClaims(log), searchCalls, searchHits, searchErrors };
 }
 
 export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {

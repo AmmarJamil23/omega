@@ -6,7 +6,7 @@
       "packages/core/src/models.ts:1262-1264": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
       "packages/core/src/models.ts:1556-1611": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "8d22a964a937" }],
       "packages/core/src/models.ts:6809-6810": [{ "text": "];", "sha": "4ad06d554d5e" }],
-      "packages/core/src/models.ts:695-944": [{ "text": "export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOptions, ChatCompletionsRouteOptions {", "sha": "7aebd26f480c" }],
+      "packages/core/src/models.ts:695-944": [{ "text": "export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOptions, ChatCompletionsRouteOptions {", "sha": "be5fb003d9a9" }],
       "packages/core/src/models.ts:7041-7058": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "be58a0372c29" }],
       "packages/core/src/models.ts:7057-7058": [{ "text": "const wrapped = retryDisabled(options, modelSpec) ? provider : createRetryingModelProvider(provider, withRefusedRetry(typeof options.retry === \"object\" ? options.retry : {}));", "sha": "9e9785737ef7" }],
       "packages/core/src/models.ts:7079-7095": [{ "text": "", "sha": "359aa9f34825" }],

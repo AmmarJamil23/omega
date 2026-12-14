@@ -1889,7 +1889,7 @@ async function runChatCommand(
   // follow-up line is folded as a course-correction over the preserved (partial) work, not a cold-start prompt.
   // Undefined except in the one turn immediately after an interrupt. See chat-steering.ts.
   let steerContext: SteerContext | undefined;
-  let oneShotFailed = false; const endsOnReducedStop = (input: string): boolean => { reportReducedRunRefusals({ io, json, turn, line: input, latch: reducedRunStop }); const stop = reducedRunStop.stopped; if (stop !== undefined) { renderReducedRunStop({ io, json, turn, line: input, stop }); oneShotFailed = true; } return stop !== undefined; }; // a slash command's nested run that hit a reduced-directory stop ends chat as a model turn's stop does: the record, exit 1
+  let oneShotFailed = false, pipedJsonTurnFailed = false; const endsOnReducedStop = (input: string): boolean => { reportReducedRunRefusals({ io, json, turn, line: input, latch: reducedRunStop }); const stop = reducedRunStop.stopped; if (stop !== undefined) { renderReducedRunStop({ io, json, turn, line: input, stop }); oneShotFailed = true; } return stop !== undefined; }; // a slash command's nested run that hit a reduced-directory stop ends chat as a model turn's stop does: the record, exit 1
   let homeShortcutArmed = !json && isTty && turn === 0 && history.length === 0;
   let exitAfterActiveTurnCommand = false;
   const bufferedLineQueue = createChatBufferedLineQueueController();
@@ -2655,7 +2655,7 @@ async function runChatCommand(
         responseDetail: "failed",
         readiness: "blocked"
       });
-      oneShotFailed = oneShot || reducedStop !== undefined; // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1.
+      oneShotFailed = oneShot || reducedStop !== undefined; if (json && !isTty && !oneShot) pipedJsonTurnFailed = true; // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1.
       await activeTurnCommands.drain();
       if (exitAfterActiveTurnCommand || oneShotFailed) {
         break;
@@ -3052,7 +3052,7 @@ async function runChatCommand(
     if (pending !== undefined) {
       const message = error instanceof Error ? error.message : String(error);
       try {
-        renderFailedTurnOutput({ io: legacyRecordIo, json: true, turn: pending.turn, line: pending.line, message, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, pending.sessionId, sessionRecord.id) } : {}) });
+        renderFailedTurnOutput({ io: legacyRecordIo, json: true, turn: pending.turn, line: pending.line, message, ...(oneShot ? { oneShot: oneShotFailureContext(cfgArgs, model, pending.sessionId, sessionRecord.id) } : {}) }); if (!isTty && !oneShot) pipedJsonTurnFailed = true;
       } catch { /* keep the original error */ }
     }
     throw error;
@@ -3088,7 +3088,7 @@ async function runChatCommand(
     oneShotWorkspaceTransactions?.dispose();
     await toolRuntime.dispose().catch(() => undefined);
   }
-  return oneShotFailed ? 1 : 0;
+  return oneShotFailed || pipedJsonTurnFailed ? 1 : 0;
 }
 
 /**

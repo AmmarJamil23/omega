@@ -336,3 +336,27 @@ test("the publish plan refuses every JSON legacy manifest coordinate and returns
     });
   }
 });
+
+
+test("publish guard refuses staging and 0.0.0-stage versions on public registries", () => {
+  for (const version of ["0.0.0-stage", "1.0.2-stage.1", "1.0.2-staging", "1.0.2-atest"]) {
+    const reasons = refusals({
+      version,
+      registries: "npm",
+      env: {
+        GITHUB_EVENT_NAME: "workflow_dispatch",
+        GITHUB_REF: `refs/tags/v${version}`,
+        GITHUB_SHA: "abc1234",
+        GITHUB_REPOSITORY: "future-agi/omega",
+        REPOSITORY_PRIVATE: "false"
+      },
+      policy: { publish: { repository: "future-agi/omega" } },
+      tagCommit: () => "abc1234",
+      notesLinks: []
+    });
+    assert.ok(
+      reasons.some((r) => /staging\/rehearsal/i.test(r)),
+      `expected staging refusal for ${version}, got: ${reasons.join("; ")}`
+    );
+  }
+});

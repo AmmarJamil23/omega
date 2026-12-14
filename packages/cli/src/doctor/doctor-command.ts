@@ -88,7 +88,7 @@ export interface CollectedDoctorChecks {
  * Read the filesystem once and run the shared registry. This is THE builder both `omega doctor` and
  * the chat `/doctor` call, so the two surfaces measure the same files and emit the same check ids.
  */
-export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: string): CollectedDoctorChecks {
+export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: string, sandboxIo?: Pick<ChatCommandIo, "sandboxNetworkHost" | "sandboxShellMountNamespace">): CollectedDoctorChecks {
   const chatConfigPath = projectChatConfigPath(workspaceRoot);
   const userConfigPath = userChatConfigPath(env);
   const chatConfigFile = readJsonFile(chatConfigPath);
@@ -152,7 +152,7 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       } : {})
     };
   });
-  return { results: withInitFindings(results, workspaceRoot), chatConfigPath };
+  return { results: withInitFindings(results, workspaceRoot, env, sandboxIo), chatConfigPath };
 }
 
 /** The machine-readable report (`--json`, support bundles, and the chat `/doctor --json` receipt). */
@@ -212,7 +212,7 @@ export async function runDoctorCommand(
   const fix = hasFlag(args, "--fix");
   const json = hasFlag(args, "--json");
 
-  let { results, chatConfigPath } = collectDoctorChecks(env, workspaceRoot);
+  let { results, chatConfigPath } = collectDoctorChecks(env, workspaceRoot, io);
   const fixable = results.filter((r): r is DoctorCheckResult & { fix: NonNullable<DoctorCheckResult["fix"]> } => r.fix !== undefined);
 
   const fixLines: string[] = [];
@@ -226,7 +226,7 @@ export async function runDoctorCommand(
       }
     }
     // Re-measure so the printed rows / report describe the post-fix state, not the one just repaired.
-    results = collectDoctorChecks(env, workspaceRoot).results;
+    results = collectDoctorChecks(env, workspaceRoot, io).results;
   }
 
   const doctorTelemetry = getTelemetryClient({ env });
@@ -352,17 +352,36 @@ function warningsFooter(results: readonly DoctorCheckResult[]): string {
  * whose `omega.agent.json` names the echo model says it needs none, and a sandbox `.omega/first-run.json` records as
  * not ready gets a project row. A missing or unreadable file changes nothing. Never throws.
  */
-function withInitFindings(results: readonly DoctorCheckResult[], workspaceRoot: string): readonly DoctorCheckResult[] {
+function withInitFindings(
+  results: readonly DoctorCheckResult[],
+  workspaceRoot: string,
+  env: NodeJS.ProcessEnv = process.env,
+  sandboxIo?: Pick<ChatCommandIo, "sandboxNetworkHost" | "sandboxShellMountNamespace">
+): readonly DoctorCheckResult[] {
   const spec = readJsonFile(path.join(workspaceRoot, "omega.agent.json")).parsed;
   const specModel = spec === undefined ? undefined : ownField(spec, "model");
   const shown = results.map((result) => withEchoProjectConnection(result, specModel));
+  const hostSandboxReport = buildDoctorSandboxReport(workspaceRoot, { env, ...sandboxIo });
+  const restriction = ownField(hostSandboxReport.networkNone, "restriction");
+  const hostSandbox = checkHostSandbox({
+    enforceable: hostSandboxReport.networkNone.enforceable,
+    ...(hostSandboxReport.networkNone.mechanism !== undefined ? { mechanism: hostSandboxReport.networkNone.mechanism } : {}),
+    ...(hostSandboxReport.networkNone.reason !== undefined ? { reason: hostSandboxReport.networkNone.reason } : {}),
+    ...(hostSandboxReport.networkNone.shortReason !== undefined ? { shortReason: hostSandboxReport.networkNone.shortReason } : {}),
+    ...(restriction !== undefined ? { restriction } : {}),
+    ...(hostSandboxReport.networkNone.fixParts?.options !== undefined
+      ? { fixOptions: hostSandboxReport.networkNone.fixParts.options.map((opt) => opt.text) }
+      : {}),
+    ...(hostSandboxReport.networkNone.fix !== undefined ? { fix: hostSandboxReport.networkNone.fix } : {}),
+    chatShellMountNamespace: hostSandboxReport.chatShellMountNamespace
+  });
   const sandbox = checkInitSandbox(initPostureItems(workspaceRoot));
   const featureRows = [
     checkProjectMemoryStore(readJsonFile(path.join(workspaceRoot, ".omega", "memory.json"))),
     checkProjectHooksConfig(readJsonFile(path.join(workspaceRoot, ".omega", "hooks.json"))),
     checkProjectSkillPacks(readJsonFile(path.join(workspaceRoot, ".omega", "skillpacks", "installations.json")))
   ].filter((row): row is DoctorCheckResult => row !== undefined);
-  return [...shown, ...(sandbox === undefined ? [] : [sandbox]), ...featureRows];
+  return [...shown, hostSandbox, ...(sandbox === undefined ? [] : [sandbox]), ...featureRows];
 }
 
 /**
@@ -381,11 +400,11 @@ function initPostureItems(workspaceRoot: string): readonly { readonly kind: stri
   }
 }
 
-import { checkInitSandbox, withEchoProjectConnection } from "./checks.js";
+import { checkHostSandbox, checkInitSandbox, withEchoProjectConnection } from "./checks.js";
 import { parseFirstRunProof } from "../first-run-command.js";
 
 // `omega doctor sandbox`, last so the lines the docs cite above stay where they are.
-import { runDoctorSandboxCommand } from "./sandbox-command.js";
+import { buildDoctorSandboxReport, runDoctorSandboxCommand } from "./sandbox-command.js";
 
 /** `omega doctor`: `sandbox` prints this host's sandbox (sandbox-command.ts); anything else is this machine's checks or a server's. */
 export async function runDoctorCli(

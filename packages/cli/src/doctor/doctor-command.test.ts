@@ -108,11 +108,20 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
     rmSync(home, { recursive: true, force: true });
   });
 
-  const run = async (args: string[], extra: Record<string, string> = {}): Promise<{ code: number; out: string }> => {
+  const enforcedSandbox = {
+    sandboxNetworkHost: { platform: "darwin" as const, hasExecutable: () => true },
+    sandboxShellMountNamespace: () => ({ enforced: true, readOnlyPaths: [], hiddenPaths: [], skipped: [] })
+  };
+  const run = async (
+    args: string[],
+    extra: Record<string, string> = {},
+    sandboxIo: Pick<Parameters<typeof runDoctorCommand>[1] & object, "sandboxNetworkHost" | "sandboxShellMountNamespace"> = enforcedSandbox
+  ): Promise<{ code: number; out: string }> => {
     let out = "";
     const code = await runDoctorCommand(args, {
       env: { OMEGA_HOME: home, PATH: "", ...extra } as NodeJS.ProcessEnv,
       workspace,
+      ...sandboxIo,
       stdout: { write(value: string) { out += value; return true; } }
     });
     return { code, out };
@@ -237,5 +246,35 @@ describe("omega doctor (no --server) prints short rows and a footer that names t
     });
     const syntheticCandidate = ["Abcd", "1234", "EFGH", "567890"].join("");
     expect(secretMask.push(`candidate: ${syntheticCandidate}`) + secretMask.flush()).toBe("candidate: [redacted]");
+  });
+
+  it("warns with cause and fixes when the host sandbox cannot be enforced instead of reporting all good", async () => {
+    const restrictedSandbox = {
+      sandboxNetworkHost: {
+        platform: "linux" as const,
+        hasExecutable: () => false,
+        probe: () => ({
+          ok: false as const,
+          reason: "an unprivileged network namespace could not be created; this host sets kernel.apparmor_restrict_unprivileged_userns=1, which restricts unprivileged user namespaces",
+          restriction: { sysctl: "kernel.apparmor_restrict_unprivileged_userns", value: "1", allow: "0" }
+        })
+      },
+      sandboxShellMountNamespace: () => ({ enforced: false, reason: "no user namespaces", readOnlyPaths: [], hiddenPaths: [], skipped: [] })
+    };
+    const { code, out } = await run([], { OPENAI_API_KEY: "doctor-fixture-only" }, restrictedSandbox);
+    expect(code).toBe(0);
+    expect(out).not.toContain("✓ all good");
+    expect(out).toContain("▲ sandbox · not enforceable on this host");
+    expect(out).toContain("kernel.apparmor_restrict_unprivileged_userns=1");
+    expect(out).toContain("home credential stores stay readable");
+    expect(out).toContain("omega doctor sandbox");
+    expect(out.split("\n").slice(-3)).toEqual(["", "  ▲ 1 warning: sandbox.", ""]);
+  });
+
+  it("reports sandbox enforced and all good once the host enforces local sandboxes", async () => {
+    const { code, out } = await run([], { OPENAI_API_KEY: "doctor-fixture-only" }, enforcedSandbox);
+    expect(code).toBe(0);
+    expect(out).toContain("    ✓ sandbox · enforced on this host (");
+    expect(out.split("\n").slice(-3)).toEqual(["", "  ✓ all good", ""]);
   });
 });

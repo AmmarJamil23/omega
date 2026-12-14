@@ -69,7 +69,7 @@ Read on 2026-10-08 from [Fireworks AI's documentation](https://docs.fireworks.ai
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://api.fireworks.ai/inference/v1 |
+| Base URL | Checked | `https://api.fireworks.ai/inference/v1` |
 | Auth header | Checked | Authorization: Bearer |
 | Key variable | Not verified | the page tells OpenAI clients to put the Fireworks key in OPENAI_API_KEY and names no Fireworks variable; FIREWORKS_API_KEY is the catalog's |
 | Example models | Checked | checked against a real key on 2026-10-08: GET /inference/v1/models lists `accounts/fireworks/models/gpt-oss-120b` with tools; the docs example `llama-v3p1-8b-instruct` and Omega's live-matrix default `gpt-oss-20b` both returned 404 (not served for that account) |

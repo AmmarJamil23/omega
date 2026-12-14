@@ -40,8 +40,8 @@ whatsapp verify wrong token 403 {"ok":false,"reason":"challenge_failed"}
 whatsapp text               202 {"ok":true,"status":"accepted"}
 whatsapp status receipt     200 {"ok":true,"ignored":true}
 whatsapp bad signature      401 {"ok":false,"reason":"invalid_signature"}
-sent -> https://slack.com/api/chat.postMessage {"channel":"D0DEMO","text":"On it: \"checkout is returning 502s\". The on-call engineer has been paged."}
-sent -> https://graph.facebook.com/v25.0/15550001111/messages {"messaging_product":"whatsapp","recipient_type":"individual","to":"15551234567","type":"text","text":{"body":"On it: \"is the API down?\". The on-call engineer has been paged."},"context":{"message_id":"wamid.in-1"}}
+sent -> https://slack.com/api/chat.postMessage {"channel":"D0DEMO","text":"On it: \"checkout is returning 502s\". Paged on-call (INC-1)."}
+sent -> https://graph.facebook.com/v25.0/15550001111/messages {"messaging_product":"whatsapp","recipient_type":"individual","to":"15551234567","type":"text","text":{"body":"On it: \"is the API down?\". Paged on-call (INC-2)."},"context":{"message_id":"wamid.in-1"}}
 gateway: slack received U0ALICE
 gateway: slack replied U0ALICE
 gateway: slack received U0ALICE
@@ -50,7 +50,8 @@ gateway: slack received U0MALLORY
 gateway: slack denied U0MALLORY
 gateway: whatsapp received 15551234567
 gateway: whatsapp replied 15551234567
-model calls: 2
+on-call pages: [{"incidentId":"INC-1","platform":"slack","summary":"checkout is returning 502s"},{"incidentId":"INC-2","platform":"whatsapp","summary":"is the API down?"}]
+model calls: 4
 ```
 
 Every delivery is answered `202 accepted` before its turn runs, so the answer does not say what became of the message. The `gateway:` lines do: the retry is a `duplicate`, the stranger is `denied`, and only the two allowed messages were `replied`. The recipe waits for each turn with `registry.settled()` before it sends the next request. A server does not need to.
@@ -81,7 +82,7 @@ The agent makes two model calls, one per platform message, and refuses a third. 
 <!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L18-L40 -->
 ```js
 import { createServer } from "node:http";
-import { runAgent } from "@omega/core";
+import { runAgent, tool } from "@omega/core";
 import {
   createGatewayRunner,
   createGatewayWebhookRegistry,
@@ -102,24 +103,39 @@ import {
   whatsAppChallenge
 } from "../../../packages/gateway/dist/index.js";
 import { isMain } from "../_shared/fixtures.mjs";
-import { liveOrScripted } from "@omega/core/testing";
+import { lastToolOutputs, liveOrScripted } from "@omega/core/testing";
 ```
 
 </details>
 
-<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L61-L79 -->
+<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L65-L98 -->
 ```js
 export function createOnCallBrain({ model = createModel() } = {}) {
   const turns = [];
+  const pages = [];
   return {
     turns,
+    pages,
     async runTurn({ sessionKey, source, text }) {
       turns.push({ platform: source.platform, sessionKey, userId: source.userId, text });
+      const pageOncall = tool({
+        name: "page_oncall",
+        description: "Page the on-call engineer with an incident summary and return the incident id.",
+        inputSchema: { summary: { type: "string", minLength: 1 } },
+        execute: ({ summary }) => {
+          const entry = { incidentId: `INC-${pages.length + 1}`, platform: source.platform, summary };
+          pages.push(entry);
+          return entry;
+        }
+      });
       const result = await runAgent(
         {
           name: "On-call assistant",
-          instructions: `You answer incident reports sent over ${source.platform}. Reply in plain text, two sentences at most.`,
-          model: model.id
+          instructions:
+            `You answer incident reports sent over ${source.platform}. Always call page_oncall once with a short summary, ` +
+            "then reply in plain text (two sentences at most) naming the returned incidentId.",
+          model: model.id,
+          tools: [pageOncall]
         },
         text,
         { providers: [model], run: { sessionId: sessionKey, userId: source.userId } }
@@ -134,7 +150,7 @@ Each message is one `runAgent` call. The instructions name the platform, so the 
 
 ### 2. One registry, two platforms
 
-<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L81-L108 -->
+<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L100-L127 -->
 ```js
 // 2. One registry, two platforms. Each registration is data: the secret, how to verify a request, how
 //    to decode it, and the adapter that sends the answer. Slack adds `intercept` for its signed
@@ -188,7 +204,7 @@ Slack: the signature and its 300-second window (`packages/gateway/src/adapters/s
 
 ### 3. The server: GET is a handshake, POST is a delivery
 
-<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L110-L128 -->
+<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L129-L147 -->
 ```js
 // 3. The HTTP server: GET is a registration handshake (answered as plain text when it passes), POST is
 //    a delivery. The registry gets the RAW body, because both platforms sign the exact bytes.
@@ -221,7 +237,7 @@ export function createWebhookServer(registry) {
 
 ### 4. The outbound side, faked
 
-<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L139-L152 -->
+<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L158-L171 -->
 ```js
 // 4. Fake platform APIs: a `fetch` that answers chat.postMessage and the Graph API /messages send the
 //    way the real ones do, records every call, and refuses anything else, so nothing leaves the machine.
@@ -251,7 +267,7 @@ Slack's adapter can also edit a message (`chat.update`). If your brain reports p
 
 ### 5. Signing like the platforms do
 
-<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L154-L163 -->
+<!-- include: examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs#L173-L182 -->
 ```js
 // 5. Clients that sign the way Slack and Meta do.
 export async function postSlack(base, payload, { secret = DEMO.slack.signingSecret, timestamp = Math.floor(Date.now() / 1000) } = {}) {

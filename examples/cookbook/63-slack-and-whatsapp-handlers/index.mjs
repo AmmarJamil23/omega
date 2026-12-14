@@ -16,7 +16,7 @@
  *     node examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs
  */
 import { createServer } from "node:http";
-import { runAgent } from "@omega/core";
+import { runAgent, tool } from "@omega/core";
 import {
   createGatewayRunner,
   createGatewayWebhookRegistry,
@@ -37,7 +37,7 @@ import {
   whatsAppChallenge
 } from "../../../packages/gateway/dist/index.js";
 import { isMain } from "../_shared/fixtures.mjs";
-import { liveOrScripted } from "@omega/core/testing";
+import { lastToolOutputs, liveOrScripted } from "@omega/core/testing";
 
 // Demo credentials. In production they come from your Slack app (signing secret, bot token) and your
 // Meta app (app secret, the verify token you chose, a system-user access token, the phone number id).
@@ -51,24 +51,43 @@ export const ALLOWED = { [SLACK_PLATFORM]: ["U0ALICE"], [WHATSAPP_PLATFORM]: ["1
 // 1. The brain: one runAgent call per message. The instructions name the platform, so the agent can
 //    keep to what the platform renders. The scripted model answers from the text it was shown.
 export function createModel() {
-  const reply = (request) => {
+  const callPage = (request) => {
     const asked = request.messages.findLast((message) => message.role === "user").content;
-    return { content: `On it: "${asked}". The on-call engineer has been paged.` };
+    return { content: "", toolCalls: [{ id: "call_page", name: "page_oncall", arguments: { summary: asked } }] };
   };
-  return liveOrScripted({ scripted: { id: "scripted-on-call", turns: [reply, reply] }, maxCalls: 2 });
+  const confirmPage = (request) => {
+    const page = lastToolOutputs(request).find((item) => item.name === "page_oncall").output;
+    return { content: `On it: "${page.summary}". Paged on-call (${page.incidentId}).` };
+  };
+  return liveOrScripted({ scripted: { id: "scripted-on-call", turns: [callPage, confirmPage, callPage, confirmPage] }, maxCalls: 6 });
 }
 
 export function createOnCallBrain({ model = createModel() } = {}) {
   const turns = [];
+  const pages = [];
   return {
     turns,
+    pages,
     async runTurn({ sessionKey, source, text }) {
       turns.push({ platform: source.platform, sessionKey, userId: source.userId, text });
+      const pageOncall = tool({
+        name: "page_oncall",
+        description: "Page the on-call engineer with an incident summary and return the incident id.",
+        inputSchema: { summary: { type: "string", minLength: 1 } },
+        execute: ({ summary }) => {
+          const entry = { incidentId: `INC-${pages.length + 1}`, platform: source.platform, summary };
+          pages.push(entry);
+          return entry;
+        }
+      });
       const result = await runAgent(
         {
           name: "On-call assistant",
-          instructions: `You answer incident reports sent over ${source.platform}. Reply in plain text, two sentences at most.`,
-          model: model.id
+          instructions:
+            `You answer incident reports sent over ${source.platform}. Always call page_oncall once with a short summary, ` +
+            "then reply in plain text (two sentences at most) naming the returned incidentId.",
+          model: model.id,
+          tools: [pageOncall]
         },
         text,
         { providers: [model], run: { sessionId: sessionKey, userId: source.userId } }
@@ -226,11 +245,11 @@ export async function runPlatformsDemo({ model = createModel(), apis = createFak
   } finally {
     await new Promise((resolveClose) => server.close(resolveClose));
   }
-  return { exchanges, sent: apis.calls, turns: brain.turns, events, model };
+  return { exchanges, sent: apis.calls, turns: brain.turns, pages: brain.pages, events, model };
 }
 
 if (isMain(import.meta.url)) {
-  const { exchanges, sent, events, model } = await runPlatformsDemo();
+  const { exchanges, sent, pages, events, model } = await runPlatformsDemo();
   for (const { name, status, body } of exchanges) {
     console.log(`${name.padEnd(27)} ${status} ${typeof body === "string" ? body : JSON.stringify(body)}`);
   }
@@ -238,5 +257,6 @@ if (isMain(import.meta.url)) {
     console.log(`sent -> ${call.url} ${JSON.stringify(call.body)}`);
   }
   for (const event of events) console.log(`gateway: ${event.platform} ${event.kind} ${event.userId}`);
+  console.log(`on-call pages: ${JSON.stringify(pages)}`);
   console.log(`model calls: ${model.calls}`);
 }

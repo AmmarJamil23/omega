@@ -16,7 +16,7 @@
 import { spawnSync } from "node:child_process";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
-import { runAgent } from "@omega/core";
+import { runAgent, tool } from "@omega/core";
 import {
   createFsIdentityStore,
   createFsPairingStore,
@@ -30,11 +30,15 @@ import {
   verifyTelegramSecretToken
 } from "../../../packages/gateway/dist/index.js";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
-import { liveOrScripted } from "@omega/core/testing";
+import { lastToolOutputs, liveOrScripted } from "@omega/core/testing";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const OMEGA_BIN = join(HERE, "../../../packages/cli/dist/index.js");
 export const WEBHOOK_SECRET = "tg-secret-token-demo";
+
+export const ACCOUNT_PLANS = {
+  "acct-ana": { plan: "Team", seats: 5, renewsOn: "1 October" }
+};
 
 // 1. The brain runs the agent and meters the turn. The runner passes `accountId` once the gate has
 //    resolved the sender to an account; the ledger records it with the tokens the model reported.
@@ -42,9 +46,18 @@ export function createModel() {
   return liveOrScripted({
     scripted: {
       id: "scripted-concierge",
-      turns: [{ content: "You are on the Team plan: 5 seats, renews on 1 October.", usage: { inputTokens: 120, outputTokens: 18, totalTokens: 138 } }]
+      turns: [
+        { content: "", toolCalls: [{ id: "call_plan", name: "lookup_plan", arguments: { accountId: "acct-ana" } }], usage: { inputTokens: 50, outputTokens: 10, totalTokens: 60 } },
+        (request) => {
+          const plan = lastToolOutputs(request).find((item) => item.name === "lookup_plan").output;
+          return {
+            content: `You are on the ${plan.plan} plan: ${plan.seats} seats, renews on ${plan.renewsOn}.`,
+            usage: { inputTokens: 70, outputTokens: 8, totalTokens: 78 }
+          };
+        }
+      ]
     },
-    maxCalls: 1
+    maxCalls: 3
   });
 }
 
@@ -53,8 +66,24 @@ export function createMeteredBrain({ model = createModel() } = {}) {
   return {
     ledger,
     async runTurn({ sessionKey, source, text, accountId }) {
+      const lookupPlan = tool({
+        name: "lookup_plan",
+        description: "Look up the billing plan, seat count and renewal date for a paired accountId.",
+        inputSchema: { accountId: { type: "string", minLength: 1 } },
+        execute: ({ accountId: id }) => {
+          const record = ACCOUNT_PLANS[id] ?? ACCOUNT_PLANS[accountId];
+          return record ? { accountId: id, ...record } : { accountId: id, plan: "unknown" };
+        }
+      });
       const result = await runAgent(
-        { name: "Concierge", instructions: "You answer account questions for paired users. One sentence.", model: model.id },
+        {
+          name: "Concierge",
+          instructions:
+            `You answer account questions for paired users (caller accountId: ${accountId}). ` +
+            `Always call lookup_plan with accountId "${accountId}" first, then reply in one sentence with the plan, seats and renewal date.`,
+          model: model.id,
+          tools: [lookupPlan]
+        },
         text,
         { providers: [model], run: { sessionId: sessionKey, userId: `${source.platform}:${source.userId}` } }
       );

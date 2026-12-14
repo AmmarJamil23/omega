@@ -69,7 +69,7 @@ Read on 2026-10-08 from [Alibaba Qwen (DashScope)'s documentation](https://www.a
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Differs | Omega sends to dashscope-intl.aliyuncs.com/compatible-mode/v1; the page marks that host as the old domain and moves to a per-workspace host (https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1). The old host still answers; the new one needs `chatCompletionsModel` |
+| Base URL | Differs | Omega sends to dashscope-intl.aliyuncs.com/compatible-mode/v1; the page marks that host as the old domain and moves to a per-workspace host (`https://{WorkspaceId}.ap-southeast-1.maas.aliyuncs.com/compatible-mode/v1`). The old host still answers; the new one needs `chatCompletionsModel` |
 | Auth header | Checked | Authorization: Bearer |
 | Key variable | Checked | DASHSCOPE_API_KEY |
 | Example models | Checked | `qwen-plus` is named on the page |

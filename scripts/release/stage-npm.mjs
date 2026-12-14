@@ -95,7 +95,7 @@ export function linkFields(dist, workspaceDir, repoRoot) {
   const directory = path.relative(repoRoot, workspaceDir).split(path.sep).join("/");
   const links = dist.links;
   return {
-    homepage: links.docs,
+    homepage: links.homepage ?? links.docs,
     ...(links.issues ? { bugs: links.issues } : {}),
     ...(links.repository ? { repository: { type: "git", url: `git+${links.repository}.git`, directory } } : {})
   };
@@ -304,6 +304,7 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
     name: published,
     version,
     ...(thin.description ? { description: rewriteMentions(dist, thin.description) } : {}),
+    ...(Array.isArray(workspace.keywords) && workspace.keywords.length > 0 ? { keywords: workspace.keywords } : Array.isArray(thin.keywords) && thin.keywords.length > 0 ? { keywords: thin.keywords } : {}),
     license: workspace.license ?? "Apache-2.0",
     type: thin.type,
     bin: thin.bin,

@@ -89,6 +89,15 @@ import { createPsqlQueryClient } from "./pg-client.mjs";
 
 const CLAIMS_PROTOCOL = "omega-multinode-node/claims-v1";
 
+// Suppress only Node 22's experimental node:sqlite banner on stderr so manual runs match the docs output.
+const origEmitWarning = process.emitWarning.bind(process);
+process.emitWarning = (warning, ...rest) => {
+  const name = typeof warning === "object" && warning !== null ? warning.name : (typeof rest[0] === "string" ? rest[0] : rest[0]?.type);
+  const message = typeof warning === "string" ? warning : String(warning?.message ?? "");
+  if (name === "ExperimentalWarning" && /SQLite/i.test(message)) return;
+  return origEmitWarning(warning, ...rest);
+};
+
 // ---------------------------------------------------------------------------------------------
 // Configuration
 // ---------------------------------------------------------------------------------------------

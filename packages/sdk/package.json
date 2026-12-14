@@ -3,7 +3,7 @@
   "version": "1.0.1",
   "private": true,
   "type": "module",
-  "description": "The stable public API of Omega: the main functions of @omega/core for building governed agents.",
+  "description": "TypeScript client SDK for deploying, streaming, and managing Omega agents, threads, runs, and evaluations.",
   "keywords": [
     "agent",
     "agents",
@@ -68,5 +68,16 @@
     "directory": "packages/sdk"
   },
   "homepage": "https://github.com/future-agi/omega/tree/main/packages/sdk",
-  "bugs": "https://github.com/future-agi/omega/issues"
+  "bugs": "https://github.com/future-agi/omega/issues",
+  "homepage": "https://docs.futureagi.com/docs/omega/overview",
+  "keywords": [
+    "omega",
+    "sdk",
+    "ai-agents",
+    "agent-client",
+    "deployments",
+    "streaming",
+    "typescript",
+    "future-agi"
+  ]
 }

@@ -69,7 +69,7 @@ Read on 2026-10-08 from [Cerebras's documentation](https://inference-docs.cerebr
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://api.cerebras.ai/v1 |
+| Base URL | Checked | `https://api.cerebras.ai/v1` |
 | Auth header | Not verified | the page does not state the header; Bearer is assumed |
 | Key variable | Checked | CEREBRAS_API_KEY |
 | Example models | Checked | gpt-oss-120b is named on the page |

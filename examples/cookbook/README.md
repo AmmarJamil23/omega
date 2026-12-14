@@ -3,6 +3,8 @@
 
 Each recipe is a small, complete example in its own folder: a page, a runnable `index.mjs` and a test that asserts what it does. All <!-- n: cookbook-recipes -->74<!-- /n --> recipes run with no API key, and most can also run live on a supported vendor, Vertex AI or a local server.
 
+> **Note:** Recipe numbers `71` and `74` are retired; remaining numbers stay stable.
+
 <!-- cards cols=3 -->
 - [01 · Your first agent](01-first-agent/README.md): one agent, one tool, one run.
 - [02 · Tool-calling agent](02-tool-calling-agent/README.md): input validation and token usage.
@@ -151,7 +153,7 @@ node examples/cookbook/run-all.mjs --only 01-first-agent     # the test, through
 node examples/cookbook/run-all.mjs                           # every test; exits 1 on any failure
 ```
 
-The runner runs the tests of `_shared/`, then each `<nn-slug>/index.test.mjs` in order, with `node --test` and a 120-second limit per file. It removes `OMEGA_LIVE_VERTEX` and `OMEGA_LIVE_MODEL`, so a keyless run never spends money. A folder with no test, a test file that runs no test, and a folder whose name is not `<nn>-<slug>` all count as failures.
+The runner runs `_shared/` tests then each `<nn-slug>/index.test.mjs` via `node --test` (120 s limit), stripping `OMEGA_LIVE_VERTEX` and `OMEGA_LIVE_MODEL` so keyless runs never bill. Missing tests, empty suites, and malformed folder names fail.
 
 <details><summary>Source</summary>
 
@@ -212,9 +214,7 @@ The live model: `packages/core/src/testing/live-model.ts:180-190`. The prefixes 
 
 ## Examples outside the cookbook
 
-The rest of `examples/` holds older, larger examples that the cookbook's runner does not run. Most need a model key, Docker or both, and [the examples README](../README.md) says how to run each one.
-
-Where a recipe covers the same ground, start with the recipe: it runs with no key, and CI tests it.
+Other folders under `examples/` hold larger reference examples outside the runner (most need API keys or Docker; see [the examples README](../README.md)). Prefer a tested cookbook recipe where one exists.
 
 | Example | What it is | Start with | Covered on |
 | --- | --- | --- | --- |

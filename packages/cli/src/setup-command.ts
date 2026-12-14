@@ -106,7 +106,7 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
   const store = io.store ?? new OmegaConnectStore({ env });
   const config = await store.load();
   const json = args.includes("--json");
-  const verbose = args.includes("--verbose"); // the chat setup contract sheet, also in --json
+  const verbose = args.includes("--verbose") || args.includes("-v"); // the chat setup contract sheet, also in --json
   const workspaceRoot = path.resolve(io.workspaceRoot ?? process.cwd());
   const projectId = path.basename(workspaceRoot) || "workspace";
 
@@ -213,18 +213,24 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     if (overToken === "none") {
       await store.setCredential(credential);
     }
-    persistDefaultUserChatBackend(store.dir, vendor, DEFAULT_MODELS[vendor]);
-    const refreshed = await store.load();
-    const refreshedReady = detectReadySetupBackends(refreshed, env);
-    const receipt = buildSetupChatOnboardingReceipt({
-      ready: refreshedReady,
-      workspaceRoot,
-      projectId,
-      env
-    });
+    const defaultModel = DEFAULT_MODELS[vendor];
+    const modelInput = (await prompt(`Model [${defaultModel}] (Enter to keep default): `)).trim();
+    const chosenModel = modelInput.length > 0 ? modelInput : defaultModel;
+    persistDefaultUserChatBackend(store.dir, vendor, chosenModel);
+    const effectiveEnv: NodeJS.ProcessEnv = env.OMEGA_HOME ? env : { ...env, OMEGA_HOME: store.dir };
     writeOut(io, `✓ Stored ${vendor} API key.\n`);
-    writeOut(io, setupReadyLine(vendor, workspaceRoot, env, "apiKey"));
-    if (verbose) writeOut(io, formatSetupChatOnboardingReceipt(receipt));
+    writeOut(io, setupReadyLine(vendor, workspaceRoot, effectiveEnv, "apiKey"));
+    if (verbose) {
+      const refreshed = await store.load();
+      const refreshedReady = detectReadySetupBackends(refreshed, env);
+      const receipt = buildSetupChatOnboardingReceipt({
+        ready: refreshedReady,
+        workspaceRoot,
+        projectId,
+        env
+      });
+      writeOut(io, formatSetupChatOnboardingReceipt(receipt));
+    }
     return 0;
   } catch (error) {
     if (error instanceof PromptInterruptedError) {

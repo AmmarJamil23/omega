@@ -82,7 +82,6 @@ export const EXCLUDE = [
   "docs/memory/06-comparison.md",
   // An empty draft: it stays out of the navigation, the sitemap, the search index and llms.txt
   // until it has content. Remove this line and restore its NAV entry in nav/reference.mjs then.
-  "docs/public-docs/reference/cheatsheet.md"
 ];
 
 /**

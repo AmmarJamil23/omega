@@ -68,7 +68,7 @@ Read on 2026-10-08 from [Nebius Token Factory's documentation](https://docs.toke
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://api.tokenfactory.nebius.com/v1/ |
+| Base URL | Checked | `https://api.tokenfactory.nebius.com/v1/` |
 | Auth header | Checked | Authorization: Bearer |
 | Key variable | Checked | NEBIUS_API_KEY |
 | Example models | Checked | the page's example id; it does not mention tool calling |

@@ -11,16 +11,16 @@ import { REPO, containerCommand, execForm, inCheckout, lastValue, main, readStag
 
 const read = (path: string) => readFileSync(join(REPO, path), "utf8");
 
-test("the CLI image runs `node /app/packages/cli/dist/index.js help` from /app, in exec form", () => {
+test("the CLI image runs `node -- /app/omega-launch.cjs help` from /app, in exec form", () => {
   const { workdir, argv } = containerCommand();
   assert.equal(workdir, "/app");
-  assert.deepEqual(argv, ["node", "/app/packages/cli/dist/index.js", "help"]);
+  assert.deepEqual(argv, ["node", "--", "/app/omega-launch.cjs", "help"]);
 });
 
 test("the entrypoint names its script by absolute path, so `-w` can pick another working directory", () => {
   const runtime = readStages(read("Dockerfile")).at(-1)!;
   const entrypoint = execForm(lastValue(runtime, "ENTRYPOINT"))!;
-  assert.ok(entrypoint[1]!.startsWith("/app/"), entrypoint[1]);
+  assert.ok(entrypoint.at(-1)!.startsWith("/app/"), entrypoint.at(-1));
   assert.deepEqual(inCheckout(["node", "/app/packages/cli/dist/index.js", "/apps/x"], "/app", "/checkout"), [
     "node",
     join("/checkout", "packages/cli/dist/index.js"),
@@ -47,22 +47,14 @@ test("the build stage installs the locked dependencies and builds the CLI and wh
   assert.equal(runtime!.name, "runtime");
 });
 
-test("the build stage gathers a production-only runtime tree: manifests, dist and links, no source", () => {
+test("the build stage gathers a self-contained CLI bundle runtime tree with normalized permissions, no source", () => {
   const [build] = readStages(read("Dockerfile"));
   const runs = build!.instructions.filter((i) => i.keyword === "RUN").map((i) => i.value);
   const tree = runs.at(-1)!;
-  // Dev dependencies are dropped from the store-linked node_modules before anything is gathered.
-  assert.ok(tree.startsWith("pnpm install --frozen-lockfile --offline --prod"), tree);
-  assert.match(tree, /cp -a package\.json pnpm-workspace\.yaml node_modules \/runtime\//);
-  // Of each built package: its manifest, dist/, links and shipped files, nothing else.
-  const [built, plain] = tree.split(/\belif\b/);
-  assert.match(built!, /if \[ -d "\$dir\/dist" \]/);
-  assert.match(built!, /for part in package\.json dist node_modules provisioners README\.md LICENSE; do/);
-  // Only a package with no dist/ and a plain-ESM entry (@omega/hub) ships its JavaScript, schema and templates.
-  assert.match(plain!, /^ \[ -f "\$dir\/src\/index\.mjs" \]/);
-  assert.match(plain!, /for part in package\.json src schema template index\.d\.ts README\.md LICENSE; do/);
-  assert.doesNotMatch(built!, /\bsrc\b/, "a built package's src is not gathered");
-  for (const left of ["docs", "examples", "scripts", "test"]) {
+  assert.ok(tree.startsWith("pnpm --filter \"@omega/cli\" bundle"), tree);
+  assert.match(tree, /cp -a packages\/cli\/dist-bundle\/\. \/runtime\//);
+  assert.match(tree, /chmod -R a\+rX,go-w \/runtime/);
+  for (const left of ["src", "docs", "examples", "scripts", "test", "node_modules"]) {
     assert.doesNotMatch(tree, new RegExp(`\\b${left}\\b`), `${left} is not gathered`);
   }
 });
@@ -208,7 +200,7 @@ test("check that it works: the command the image runs prints the CLI's help", as
   const run = await main();
   assert.equal(run.status, 0);
   const printed = log.mock.calls.map((call) => String(call.arguments[0])).join("\n").split("\n");
-  assert.equal(printed[0], "$ node /app/packages/cli/dist/index.js help");
+  assert.equal(printed[0], "$ node -- /app/omega-launch.cjs help");
   assert.equal(printed[1], "omega — terminal-first agent framework");
   assert.ok(printed.includes("  omega run --spec <file> --input \"...\"  run an agent spec"));
 });

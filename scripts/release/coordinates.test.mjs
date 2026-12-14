@@ -5,6 +5,7 @@ import {
   DISTRIBUTION_FILE,
   OWNED_ZONES,
   docsUrl,
+  homepageUrl,
   installSteps,
   isOwnedHost,
   loadDistribution,
@@ -107,6 +108,7 @@ test("only the public repository may use GitHub; other published URLs stay on ow
   const dist = loadDistribution();
   assert.deepEqual(OWNED_ZONES, ["futureagi.com"]);
   assert.equal(docsUrl(dist), "https://docs.futureagi.com/");
+  assert.equal(homepageUrl(dist), "https://docs.futureagi.com/docs/omega/overview");
   assert.equal(releaseServerBaseUrl(dist), "https://releases.futureagi.com");
   assert.equal(isOwnedHost("docs.futureagi.com"), true);
   assert.equal(isOwnedHost("futureagi.com."), true);

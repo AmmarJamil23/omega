@@ -160,7 +160,7 @@ omega serve --project . --channels-config gmail-channels.json
 
 <details><summary>Source</summary>
 
-The file is read and checked in `packages/cli/src/serve-channels-config.ts:142-240`; `packages/cli/src/serve-command.ts:234-238` turns the channel's own refusal at startup into exit 2. Tested in `packages/cli/src/serve-command.channels-config.test.ts`, which also starts `omega serve` with a mailbox and sees the watch registered on `watchTopic`.
+The file is read and checked in `packages/cli/src/serve-channels-config.ts:142-240`; `packages/cli/src/serve-command.ts:235-239` turns the channel's own refusal at startup into exit 2. Tested in `packages/cli/src/serve-command.channels-config.test.ts`, which also starts `omega serve` with a mailbox and sees the watch registered on `watchTopic`.
 
 </details>
 

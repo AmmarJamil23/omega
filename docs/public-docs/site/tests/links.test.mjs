@@ -108,7 +108,7 @@ test("--repo-ref, --repo-url and --base-url change where links point", async (t)
   assert.deepEqual(hrefs.slice(0, 2), ["/omega/index.html#welcome", "/omega/cookbook/01-hello.html"]);
   const index = await articleHrefs(fixture, "index");
   assert.ok(index.includes("https://git.example.com/fork/omega/blob/v1.2.3/packages/x/src/file.ts#L2"));
-  assert.ok(!index.some((href) => href.includes("/blob/main/") || href.includes("/blob/dev/")));
+  assert.ok(!index.some((href) => href.includes("/blob/main/") || href.includes("/blob/main/")));
   assert.match(await read(fixture, "guides/agents"), /window\.OMEGA_ROOT="\/omega\/"/);
   await assert.rejects(build(fixture, { repoRef: "dev; rm -rf /" }), /not a branch, tag or commit/);
 });

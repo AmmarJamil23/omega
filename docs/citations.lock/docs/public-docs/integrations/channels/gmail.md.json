@@ -29,7 +29,7 @@
       "packages/agent-server/src/serve/mounts/channels-gmail.ts:88": [{ "text": "const watchTopic = /^projects\\/[a-z][a-z0-9-]{4,28}[a-z0-9]\\/topics\\/[A-Za-z][A-Za-z0-9._~%+-]{2,254}$/;", "sha": "9f1e8a755296" }],
       "packages/agent-server/src/serve/mounts/channels-gmail.ts:95-118": [{ "text": "export function resolveGmailChannel(config: GmailChannelConfig, env: NodeJS.ProcessEnv) {", "sha": "9b424dcb1dfc" }],
       "packages/cli/src/serve-channels-config.ts:142-240": [{ "text": "export function readServeChannelsConfig(file: string, env: NodeJS.ProcessEnv = process.env): ServeChannelsConfig {", "sha": "33230e511093" }],
-      "packages/cli/src/serve-command.ts:234-238": [{ "text": "catch (error) {", "sha": "3bdd9509f48f" }],
+      "packages/cli/src/serve-command.ts:235-239": [{ "text": "catch (error) {", "sha": "3bdd9509f48f" }],
       "packages/gateway/src/adapters/gmail-watch.ts:136-150": [{ "text": "if (session.previousStop) return session.stopping = session.previousStop;", "sha": "be5f09caec9c" }],
       "packages/gateway/src/adapters/gmail-watch.ts:86": [{ "text": "const renewalDelay = (expiration: number) => Math.min(6 * DAY, Math.max(HOUR, expiration - now() - DAY));", "sha": "29c64d6e3c30" }],
       "packages/gateway/src/adapters/gmail-watch.ts:94-107": [{ "text": "async function renew(session: Session): Promise<void> {", "sha": "3b28d4680f94" }],

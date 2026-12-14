@@ -538,7 +538,7 @@ RELEASE_MODEL=vertex:gemini-3.5-flash \
 The key file names the project unless `GOOGLE_CLOUD_PROJECT` is set. [Use Vertex AI](../how-to/models/use-vertex-ai.md) covers the service account.
 <!-- /tabs -->
 
-With no `schedule.json`, the first `tick` is due at once, and its time becomes the nightly time. To release at 02:00 instead, first write `schedule.json` with `lastRunAt` set to the last 02:00, as the checkpoint in step 4 does. Then decide from the same checkout:
+On a live run, stderr prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT]` once because the tutorial workflow omits a durable tool journal; configure a `journal` on `createOmega` for non-idempotent production tools ([Pause inside a tool step](../orchestration/workflows-execution.md#pause-inside-a-tool-step)). With no `schedule.json`, the first `tick` is due at once, and its time becomes the nightly time. To release at 02:00 instead, first write `schedule.json` with `lastRunAt` set to the last 02:00, as the checkpoint in step 4 does. Then decide from the same checkout:
 
 ```text title="Not run by CI: reads and writes .omega/releases"
 node --import tsx examples/docs/tutorials/approval-workflow/04-run-nightly.ts pending

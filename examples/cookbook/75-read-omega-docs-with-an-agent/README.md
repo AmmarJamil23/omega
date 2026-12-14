@@ -37,7 +37,7 @@ tools: docs_search_docs, docs_get_page
 approvals asked: docs_search_docs=approved, docs_get_page=approved
 top hit: Reference › Environment variables › Network and updates
 doc-version matches HEAD: true
-answer: Set OMEGA_OFFLINE=1. Source: /reference/env.html#network-and-updates
+answer: Set OMEGA_OFFLINE=1. Source: https://docs.futureagi.com/docs/omega/reference/env#network-and-updates
 ```
 <!-- tab: Your provider -->
 > [!CAUTION]
@@ -52,7 +52,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/75
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs
 ```
 
-Only the agent's model changes: the model chooses its own searches and writes its own answer. The run is capped at six model calls, and the docs server is still the local one.
+Only the agent's model changes: the model chooses its own searches and writes its own answer. The run is capped at six model calls, and the docs server is still the local one. If a live answer omits or alters the canonical URL returned by the docs tools, the recipe prints a citation error and exits 1.
 <!-- /tabs -->
 
 ## How it works
@@ -73,12 +73,12 @@ import { lastToolOutputs, liveOrScripted } from "@omega/core/testing";
 
 </details>
 
-<!-- include: examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs#L31-L38 -->
+<!-- include: examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs#L32-L39 -->
 ```js
-// 1. Build the docs site the server reads, stamped with the commit it was built from.
-//    Readers run `node scripts/docs/mcp/server.mjs build` once; it writes .omega/docs-site.
-export function buildDocs(site = join(tempDir("omega-cookbook-75-"), "docs-site")) {
-  const args = [DOCS_SERVER, "--site", site, "build"];
+// 1. Build the docs site the server reads, stamped with the commit it was built from and using the
+//    published docs routes (`--base-url` + `--clean-urls`) so every cited canonical URL opens live.
+export function buildDocs(site = join(tempDir("omega-cookbook-75-"), "docs-site"), { baseUrl = PUBLISHED_DOCS_BASE_URL, cleanUrls = true } = {}) {
+  const args = [DOCS_SERVER, "--site", site, "build", ...(baseUrl ? ["--base-url", baseUrl] : []), ...(cleanUrls ? ["--clean-urls"] : [])];
   const run = spawnSync(process.execPath, args, { encoding: "utf8", timeout: 180_000 });
   if (run.status !== 0) throw new Error(`the docs build failed:\n${run.stderr}`);
   return site;
@@ -91,13 +91,13 @@ The server never builds while a client connects. When the site is missing or was
 
 <details><summary>Source</summary>
 
-The build, its stamp and the swap into place (`scripts/docs/mcp/site.mjs:168-201`, `scripts/docs/mcp/site.mjs:141-158`); the commit it stamps (`scripts/docs/mcp/site.mjs:45-49`); the default directory (`scripts/docs/mcp/site.mjs:38-42`); the answer for a missing or stale site (`scripts/docs/mcp/site.mjs:119-128`), checked on every tool call and built there only with `--auto-build` (`scripts/docs/mcp/context.mjs:31-43`, `scripts/docs/mcp/context.mjs:55-58`).
+The build, its stamp and the swap into place (`scripts/docs/mcp/site.mjs:169-208`, `scripts/docs/mcp/site.mjs:142-159`); the commit it stamps (`scripts/docs/mcp/site.mjs:45-49`); the default directory (`scripts/docs/mcp/site.mjs:38-42`); the answer for a missing or stale site (`scripts/docs/mcp/site.mjs:120-129`), checked on every tool call and built there only with `--auto-build` (`scripts/docs/mcp/context.mjs:31-43`, `scripts/docs/mcp/context.mjs:55-58`).
 
 </details>
 
 ### 2. Mount it through the allowlist
 
-<!-- include: examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs#L40-L61 -->
+<!-- include: examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs#L41-L62 -->
 ```js
 // 2. Mount the server. Only an id in the curated catalog or in `allowlist` may connect. The
 //    server is not marked trusted, so its tools are imported as risk "high" and every call
@@ -133,7 +133,7 @@ The allowlist, then the catalog (`packages/core/src/mcp-registry.ts:215-228`), c
 
 ### 3. The approver
 
-<!-- include: examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs#L63-L73 -->
+<!-- include: examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs#L64-L74 -->
 ```js
 // 3. The approver: the read-only docs tools are approved, everything else is denied.
 export const READ_ONLY_DOCS_TOOLS = ["docs_search_docs", "docs_get_page"];
@@ -154,13 +154,13 @@ A denied call never reaches the server. It comes back to the model as a failed t
 
 <details><summary>Source</summary>
 
-Tool annotations determine automatic approval requirements: `approval.mode` takes precedence over the risk and destructive defaults (`packages/core/src/runtime.ts:10896-10912`). The runtime also consults `approvalRequired`, calls `approveTool` when approval is needed, and returns a denial if no handler is configured (`packages/core/src/runtime.ts:10017-10055`, `packages/core/src/runtime.ts:10123-10139`). The recipe's denied-feedback test is at `examples/cookbook/75-read-omega-docs-with-an-agent/index.test.mjs:64-74`.
+Tool annotations determine automatic approval requirements: `approval.mode` takes precedence over the risk and destructive defaults (`packages/core/src/runtime.ts:10896-10912`). The runtime also consults `approvalRequired`, calls `approveTool` when approval is needed, and returns a denial if no handler is configured (`packages/core/src/runtime.ts:10017-10055`, `packages/core/src/runtime.ts:10123-10139`). The recipe's denied-feedback test is at `examples/cookbook/75-read-omega-docs-with-an-agent/index.test.mjs:65-75`.
 
 </details>
 
 ### 4. The agent
 
-<!-- include: examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs#L103-L132 -->
+<!-- include: examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs#L104-L134 -->
 ```js
 // 4. The agent: the docs_* tools, the approver, and instructions to cite what it used.
 export async function askTheDocs({ site, feedbackFile, model = createModel(), approvals = [],
@@ -179,7 +179,8 @@ export async function askTheDocs({ site, feedbackFile, model = createModel(), ap
           name: "Docs reader",
           instructions:
             "Answer from the docs_* tools only: call docs_search_docs once with just a short query (no filters), " +
-            "then docs_get_page once for the top hit, then stop calling tools and answer in one sentence citing its canonical URL.",
+            "then docs_get_page once for the top hit, then stop calling tools and answer in one sentence. " +
+            "Copy the exact canonical URL returned by docs_get_page verbatim — never invent a host or alter the URL.",
           model: model.id,
           tools: [...mounted.toolNames]
         }
@@ -198,7 +199,7 @@ The agent is an ordinary Omega agent whose tools happen to come from an MCP serv
 
 ### 5. The scripted model
 
-<!-- include: examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs#L75-L101 -->
+<!-- include: examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs#L76-L102 -->
 ```js
 // The scripted model searches, reads the top hit, then answers from what the page said, citing
 // the canonical URL from the tool result. Turns 2 and 3 type nothing: both read the tool
@@ -238,7 +239,7 @@ The test checks each link of that chain. The search result carries a `doc-versio
 
 <details><summary>Source</summary>
 
-The assertions (`examples/cookbook/75-read-omega-docs-with-an-agent/index.test.mjs:43-61`); `lastToolOutputs`, the results of the latest tool turn (`packages/core/src/testing/tool-outputs.ts:24-28`).
+The assertions (`examples/cookbook/75-read-omega-docs-with-an-agent/index.test.mjs:43-62`); `lastToolOutputs`, the results of the latest tool turn (`packages/core/src/testing/tool-outputs.ts:24-28`).
 
 </details>
 
@@ -249,13 +250,13 @@ The assertions (`examples/cookbook/75-read-omega-docs-with-an-agent/index.test.m
 > - The docs are your checkout's. The server reads the site built from your working tree and stamps it with `HEAD`: changes you have not committed are in the build, but the stamp still names `HEAD`.
 > - A commit makes the site stale. After `git pull` or a new commit, every tool answers with the rebuild command until you run `node scripts/docs/mcp/server.mjs build`, or you start the server with `--auto-build`.
 > - `build` fails, and leaves the previous site in place, when any page in your working tree does not build, such as a page with a broken link. This recipe then exits 1 before it starts the agent.
-> - The canonical URL is a path from the site root, such as `/reference/env.html#...`, unless the site was built with an absolute `--base-url`. Open it in the site you built.
+> - This recipe builds the local docs site with `--base-url https://docs.futureagi.com/docs/omega --clean-urls`, so every canonical URL matches a published docs page such as `https://docs.futureagi.com/docs/omega/reference/env#network-and-updates`. Without `--base-url`, `server.mjs build` emits site-relative paths (`/reference/env.html#...`) for a local site. If an answer cites no canonical URL returned by the docs tools, the recipe exits 1.
 > - The approver sees tool names, not intent. Allowing `docs_get_page` allows any page of the built site; the server refuses paths outside it.
 > - The server is a child process. A program that mounts it and never calls `mounted.client.close()` leaves it running.
 
 <details><summary>Source</summary>
 
-The stamp is `git rev-parse HEAD`, taken while the working tree is built (`scripts/docs/mcp/site.mjs:45-49`, `scripts/docs/mcp/site.mjs:168-199`); a stale site answered with the build command (`scripts/docs/mcp/site.mjs:119-128`) unless `--auto-build` is on (`scripts/docs/mcp/context.mjs:31-43`); a failed build removes only its own output (`scripts/docs/mcp/site.mjs:185-190`), and the recipe stops on it (`examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs:33-38`); the canonical URL (`scripts/docs/mcp/catalog.mjs:124-133`); paths outside the site refused (`scripts/docs/mcp/catalog.mjs:139-162`); `close()` stops the process (`packages/core/src/mcp.ts:1583-1605`).
+The stamp is `git rev-parse HEAD`, taken while the working tree is built (`scripts/docs/mcp/site.mjs:45-49`, `scripts/docs/mcp/site.mjs:169-208`); a stale site answered with the build command (`scripts/docs/mcp/site.mjs:120-129`) unless `--auto-build` is on (`scripts/docs/mcp/context.mjs:31-43`); a failed build removes only its own output (`scripts/docs/mcp/site.mjs:186-191`), and the recipe stops on it (`examples/cookbook/75-read-omega-docs-with-an-agent/index.mjs:34-39`); the canonical URL (`scripts/docs/mcp/catalog.mjs:125-134`); paths outside the site refused (`scripts/docs/mcp/catalog.mjs:148-171`); `close()` stops the process (`packages/core/src/mcp.ts:1583-1605`).
 
 </details>
 

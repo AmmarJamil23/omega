@@ -604,6 +604,8 @@ The map step reuses an item whose record says `succeeded`, resumes the others fr
 
 ## Run it on a real model
 
+On a live run, stderr prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT]` once because the tutorial workflow runs without a durable tool journal; add a `journal` when your workflow tools have side effects that must not re-run on resume ([Pause inside a tool step](../orchestration/workflows-execution.md#pause-inside-a-tool-step)).
+
 The summarizer and the digest writer call a model; the escalation tools are stand-ins and call nothing. `FEEDBACK_MODEL` picks the model; set the vendor's key beside it.
 
 > [!CAUTION]

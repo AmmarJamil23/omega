@@ -29,7 +29,10 @@ const originalReadme = (name) => readFile(path.join(REPO_ROOT, "packages", short
 
 function checkPublicReadme(text, original, name) {
   const published = `${dist.names.npm}-${shortName(name)}`;
-  assert.ok(text.includes(`Install \`${published}\` from public npm`), `${name}: the preserved install section must describe public npm`);
+  assert.ok(
+    text.includes(`Install \`${published}\` from public npm`) || text.includes(`npm install ${published}`),
+    `${name}: the preserved install section must describe public npm`
+  );
   assert.doesNotMatch(text, /is not on npm|not published to npm|"private": true|name on the public npm registry belongs to another project|<your Omega package channel>/);
   assert.doesNotMatch(text, /From the repository root, .* resolves by name/);
   // Everything outside the obsolete install section, including all package-specific limitations,
@@ -38,9 +41,14 @@ function checkPublicReadme(text, original, name) {
   const body = text.split("\n\n## Package channel\n\n")[0];
   assert.equal(withoutInstall(body), withoutInstall(rewriteMentions(dist, original).trimEnd()));
   if (name === "@omega/core") {
-    const subpaths = original.split("\n").find((line) => line.startsWith("From the repository root,")).split("Besides ")[1];
-    assert.ok(text.includes(`Besides ${rewriteMentions(dist, subpaths)}`), "keep Core's subpath documentation");
-    assert.ok(text.includes(rewriteMentions(dist, "Core imports the built `@omega/memory` package, so build the whole workspace rather than core alone.")));
+    const legacyLine = original.split("\n").find((line) => line.startsWith("From the repository root,"));
+    if (legacyLine) {
+      const subpaths = legacyLine.split("Besides ")[1];
+      assert.ok(text.includes(`Besides ${rewriteMentions(dist, subpaths)}`), "keep Core's subpath documentation");
+      assert.ok(text.includes(rewriteMentions(dist, "Core imports the built `@omega/memory` package, so build the whole workspace rather than core alone.")));
+    } else {
+      assert.ok(text.includes("## Key capabilities & subpaths"), "keep Core's subpath documentation");
+    }
   }
 }
 
@@ -161,7 +169,7 @@ async function checkPackages(out, manifest, registry) {
     } else {
       assert.ok(readme.includes(`npm config set ${npmScope(dist)}:registry <your Omega package channel>\n`), entry.workspace);
       if (realReadmePackages.includes(entry.workspace)) {
-        const footer = stagedReadme(dist, { published: entry.published, kind: "library", homepage: dist.links.docs });
+        const footer = stagedReadme(dist, { published: entry.published, kind: "library", homepage: dist.links.homepage ?? dist.links.docs });
         assert.equal(readme, `${rewriteMentions(dist, await originalReadme(entry.workspace)).trimEnd()}\n\n## Package channel\n\n${footer.replace(/^# .+\n\n/, "")}`);
       }
     }

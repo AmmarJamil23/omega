@@ -122,6 +122,7 @@ Some commands separate a usage or input error (2) from a failure (1). This is pe
 | `omega chat --json hello` | 0 | `Echo: hello` | A prompt given as an argument is one turn: chat prints one JSON turn record and exits. With no model connected, the offline echo model answers, and the record's `content` says so and names `omega login`. |
 | `omega chat --json --model openai:gpt-4o-mini hello` | 1 | `OPENAI_API_KEY` | `--model <vendor>:<model>` names the backend. With no key for it, chat prints a `setupRequired` JSON record that names the key, and exits 1 without answering. |
 | `omega chat --json --model gpt-4o-mini hello` | 1 | `names no backend` | A model with no backend to run on is refused the same way; it is never answered by the echo model. |
+| `OPENAI_API_KEY=fixture-invalid-key-offline-only omega chat --json --backend openai` | 1 | `"status":"failed"` | Piped non-TTY `omega chat --json` (shown here with a prompt piped on stdin under `OMEGA_OFFLINE=1` so no provider is called): later piped turns keep running, each failing turn carries `error` and `recovery.status: "failed"`, and the process exits 1 if any piped turn failed — matching one-shot `omega chat --json "<prompt>"`. A fully successful piped run exits 0. |
 | `omega gateway --platform slack` | 1 | `is not served by omega gateway` | The local gateway serves only `telegram`; `@omega/gateway` has Slack, WhatsApp and echo adapters for a webhook server you run yourself (`packages/cli/src/gateway/gateway-config.ts:42`). |
 
 ## Hosted-server commands

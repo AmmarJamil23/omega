@@ -29,13 +29,14 @@ node examples/cookbook/62-signed-webhook-agent/index.mjs
 
 <!-- output-of: node examples/cookbook/62-signed-webhook-agent/index.mjs -->
 ```text
-signed    200 {"ok":true,"status":"ok","sessionKey":"echo:dm:cust-1","reply":"Thanks. I have logged your message (\"Invoice INV-2207 was charged twice.\") and a person will reply today."}
+signed    200 {"ok":true,"status":"ok","sessionKey":"echo:dm:cust-1","reply":"Thanks. I logged ticket TKT-1 (\"Invoice INV-2207 was charged twice.\") and a person will reply today."}
 replayed  200 {"ok":true,"status":"duplicate","sessionKey":"echo:dm:cust-1"}
 unsigned  401 {"ok":false,"reason":"invalid_signature"}
 tampered  401 {"ok":false,"reason":"invalid_signature"}
 stranger  200 {"ok":false,"status":"denied","sessionKey":"echo:dm:c-9"}
 malformed 400 {"ok":false,"reason":"invalid_body"}
-agent turns: 1, model calls: 1
+tickets logged: [{"ticketId":"TKT-1","summary":"Invoice INV-2207 was charged twice."}]
+agent turns: 1, model calls: 2
 ```
 
 A scripted model plays the LLM, and every request goes to 127.0.0.1.
@@ -52,7 +53,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/62
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/62-signed-webhook-agent/index.mjs
 ```
 
-Only the first request reaches the agent, so the run makes one model call and refuses a second. A live model writes its own reply, so the `signed` line varies. The other five lines do not change: the gateway settles them before any model is involved.
+Only the first request reaches the agent: the agent calls its `log_ticket` tool and answers with the returned ticket id (usually two model calls, capped at three). A live model writes its own reply, so the `signed` and `tickets logged` lines vary. The other five lines do not change: the gateway settles them before any model is involved.
 <!-- /tabs -->
 
 ## How it works
@@ -64,7 +65,7 @@ Only the first request reaches the agent, so the run makes one model call and re
 <!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L16-L26 -->
 ```js
 import { createServer } from "node:http";
-import { agent, createOmega } from "@omega/core";
+import { agent, createOmega, tool } from "@omega/core";
 import {
   createGatewayRunner,
   createGatewayWebhookRegistry,
@@ -73,25 +74,40 @@ import {
   signTimestampedRequest
 } from "../../../packages/gateway/dist/index.js";
 import { isMain } from "../_shared/fixtures.mjs";
-import { liveOrScripted } from "@omega/core/testing";
+import { lastToolOutputs, liveOrScripted } from "@omega/core/testing";
 ```
 
 </details>
 
-<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L50-L68 -->
+<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L54-L89 -->
 ```js
 export function createSupportBrain({ model = createModel() } = {}) {
+  const tickets = [];
+  const logTicket = tool({
+    name: "log_ticket",
+    description: "Record a customer support message in the ticket queue and return its ticket id.",
+    inputSchema: { summary: { type: "string", minLength: 1 } },
+    execute: ({ summary }) => {
+      const entry = { ticketId: `TKT-${tickets.length + 1}`, summary };
+      tickets.push(entry);
+      return entry;
+    }
+  });
   const support = agent({
     id: "support-desk",
     name: "Support desk",
-    instructions: "You triage customer messages that arrive by webhook. Acknowledge the problem in one sentence.",
-    model: model.id
+    instructions:
+      "You triage customer messages that arrive by webhook. Always call log_ticket once with a short summary of the message, " +
+      "then reply in one sentence naming the returned ticketId.",
+    model: model.id,
+    tools: [logTicket]
   });
   const app = createOmega({ providers: [model], agents: [support], defaultAgent: "support-desk" });
   const turns = [];
   return {
     model,
     turns,
+    tickets,
     async runTurn({ sessionKey, source, text }) {
       const result = await app.run(text, { sessionId: sessionKey, userId: source.userId });
       turns.push({ sessionKey, userId: source.userId, text, sessionId: result.sessionId });
@@ -99,6 +115,8 @@ export function createSupportBrain({ model = createModel() } = {}) {
     }
   };
 }
+
+// 2. The gateway. The runner allows only the listed user ids (its default is to deny everyone). The
 ```
 
 `@omega/gateway` holds no model and no agent. For each accepted message it calls the `runTurn` you give it with the sender, the text and a session key, and it sends back the string you return. Here one `createOmega` app serves every message. The recipe uses the checkout's built `dist/`; the library is also published as `@future-agi/omega-gateway`.
@@ -124,10 +142,8 @@ If `runTurn` throws, the caller gets the fixed text `⚠️ Something went wrong
 
 ### 2. The gateway: who may talk, and how a request is checked
 
-<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L70-L83 -->
+<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L91-L104 -->
 ```js
-// 2. The gateway. The runner allows only the listed user ids (its default is to deny everyone). The
-//    registry maps a platform name to its secret and decoder. `echo` is the generic platform: a JSON
 //    body { chatId, userId, text, messageId }. By default it refuses a request whose signed timestamp
 //    is more than 300 seconds from now, so the sender uses signTimestampedRequest.
 export function createGateway({ brain, secret = DEMO_SECRET, allowed = ALLOWED_USERS, events = [] }) {
@@ -140,6 +156,8 @@ export function createGateway({ brain, secret = DEMO_SECRET, allowed = ALLOWED_U
   registry.register({ platform: ECHO_PLATFORM, secret, decode: decodeEchoBody });
   return registry;
 }
+
+// 3. The HTTP server. It hands the registry the RAW body, byte for byte, because the signature is
 ```
 
 `createGatewayRunner` denies every sender unless you pass `authorize`. For each message it runs three checks in order:
@@ -160,10 +178,8 @@ Deny by default (`packages/gateway/src/runner.ts:100`); dedupe, then `authorize`
 
 ### 3. The server: pass the raw bytes
 
-<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L85-L106 -->
+<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L106-L127 -->
 ```js
-// 3. The HTTP server. It hands the registry the RAW body, byte for byte, because the signature is
-//    over those bytes, and a header reader. The registry answers every refusal with a status and a
 //    JSON body, which the server writes back; only a callback of yours that throws rejects the call.
 export function createWebhookServer(registry) {
   return createServer(async (req, res) => {
@@ -184,6 +200,8 @@ export function createWebhookServer(registry) {
     sendJson(res, result.status, result.body);
   });
 }
+
+function sendJson(res, status, body) {
 ```
 
 The signature covers the exact bytes the sender sent. If you parse the JSON and serialize it again, key order or spacing can change, and every request fails with 401. So the server collects the body as it arrived and hands the registry that string and a header reader. `registry.handle` returns a status and a JSON body for every outcome:
@@ -212,15 +230,15 @@ Every outcome of `handle` (`packages/gateway/src/webhook-registry.ts:274-329`); 
 
 ### 4. The sender
 
-<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L118-L124 -->
+<!-- include: examples/cookbook/62-signed-webhook-agent/index.mjs#L139-L145 -->
 ```js
-// 4. A client. The sender signs a timestamp together with the exact bytes it sends:
-//    `signTimestampedRequest` returns the timestamp and signature headers. Pass `sign: null` to send none.
 export async function post(url, rawBody, { sign = signTimestampedRequest(DEMO_SECRET, rawBody) } = {}) {
   const headers = { "content-type": "application/json", ...sign };
   const response = await fetch(url, { method: "POST", headers, body: rawBody });
   return { status: response.status, body: await response.json() };
 }
+
+// 5. The demo: one good request, then five that the gateway must refuse.
 ```
 
 `signTimestampedRequest` returns the headers: the current Unix time, and `sha256=<hex>` of the HMAC-SHA256 of `<timestamp>.<body>` under the shared secret. Any language's HMAC library produces the same value. Sign again for every send, and keep the sender's clock synced. The demo also sends the same bytes with no signature, and a changed body under the original signature; both get 401.

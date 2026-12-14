@@ -14,7 +14,7 @@
  *     node examples/cookbook/62-signed-webhook-agent/index.mjs
  */
 import { createServer } from "node:http";
-import { agent, createOmega } from "@omega/core";
+import { agent, createOmega, tool } from "@omega/core";
 import {
   createGatewayRunner,
   createGatewayWebhookRegistry,
@@ -23,7 +23,7 @@ import {
   signTimestampedRequest
 } from "../../../packages/gateway/dist/index.js";
 import { isMain } from "../_shared/fixtures.mjs";
-import { liveOrScripted } from "@omega/core/testing";
+import { lastToolOutputs, liveOrScripted } from "@omega/core/testing";
 
 export const DEMO_SECRET = "whsec-cookbook-62";
 export const ALLOWED_USERS = ["cust-1"];
@@ -39,26 +39,45 @@ export function createModel() {
       turns: [
         (request) => {
           const asked = request.messages.findLast((message) => message.role === "user").content;
-          return { content: `Thanks. I have logged your message ("${asked}") and a person will reply today.` };
+          return { content: "", toolCalls: [{ id: "call_log", name: "log_ticket", arguments: { summary: asked } }] };
+        },
+        (request) => {
+          const ticket = lastToolOutputs(request).find((item) => item.name === "log_ticket").output;
+          return { content: `Thanks. I logged ticket ${ticket.ticketId} ("${ticket.summary}") and a person will reply today.` };
         }
       ]
     },
-    maxCalls: 1
+    maxCalls: 3
   });
 }
 
 export function createSupportBrain({ model = createModel() } = {}) {
+  const tickets = [];
+  const logTicket = tool({
+    name: "log_ticket",
+    description: "Record a customer support message in the ticket queue and return its ticket id.",
+    inputSchema: { summary: { type: "string", minLength: 1 } },
+    execute: ({ summary }) => {
+      const entry = { ticketId: `TKT-${tickets.length + 1}`, summary };
+      tickets.push(entry);
+      return entry;
+    }
+  });
   const support = agent({
     id: "support-desk",
     name: "Support desk",
-    instructions: "You triage customer messages that arrive by webhook. Acknowledge the problem in one sentence.",
-    model: model.id
+    instructions:
+      "You triage customer messages that arrive by webhook. Always call log_ticket once with a short summary of the message, " +
+      "then reply in one sentence naming the returned ticketId.",
+    model: model.id,
+    tools: [logTicket]
   });
   const app = createOmega({ providers: [model], agents: [support], defaultAgent: "support-desk" });
   const turns = [];
   return {
     model,
     turns,
+    tickets,
     async runTurn({ sessionKey, source, text }) {
       const result = await app.run(text, { sessionId: sessionKey, userId: source.userId });
       turns.push({ sessionKey, userId: source.userId, text, sessionId: result.sessionId });
@@ -142,13 +161,14 @@ export async function runWebhookDemo({ model = createModel() } = {}) {
   } finally {
     await new Promise((resolveClose) => server.close(resolveClose));
   }
-  return { exchanges, turns: brain.turns, events, model };
+  return { exchanges, turns: brain.turns, tickets: brain.tickets, events, model };
 }
 
 if (isMain(import.meta.url)) {
-  const { exchanges, turns, model } = await runWebhookDemo();
+  const { exchanges, turns, tickets, model } = await runWebhookDemo();
   for (const { name, status, body } of exchanges) {
     console.log(`${name.padEnd(9)} ${status} ${JSON.stringify(body)}`);
   }
+  console.log(`tickets logged: ${JSON.stringify(tickets)}`);
   console.log(`agent turns: ${turns.length}, model calls: ${model.calls}`);
 }

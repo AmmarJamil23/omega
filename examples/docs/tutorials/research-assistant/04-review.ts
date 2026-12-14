@@ -63,12 +63,20 @@ export function replyOf(society: SocietyRunResult, subtaskId: string): string | 
 }
 
 export async function main(model = "openai:gpt-4o-mini", web = liveWeb()) {
-  const { outcomes, verified } = await research(model, web);
+  const { outcomes, verified, searchCalls, searchHits, searchErrors } = await research(model, web);
   const rejected = outcomes.filter((outcome) => outcome.decision !== "promote").length;
   console.log(`claims: ${verified.length} verified, ${rejected} rejected`);
   if (verified.length === 0) { // (6)
+    const searchFailed = searchErrors.length > 0 || (searchCalls > 0 && searchHits === 0);
+    if (searchFailed) {
+      const reason = searchErrors[0] ?? "every web_search query returned 0 results";
+      console.error(`web search returned no results (${reason}); set BRAVE_API_KEY (or another search provider key) to use a keyed search API.`);
+      console.log("brief: none, because web search returned no results");
+      process.exitCode = 1;
+      return { society: undefined, brief: undefined, verified, searchFailed: true, searchErrors };
+    }
     console.log("brief: none, because no claim was verified");
-    return { society: undefined, brief: undefined, verified };
+    return { society: undefined, brief: undefined, verified, searchFailed: false, searchErrors };
   }
 
   const society = await reviewClaims(verified, model);

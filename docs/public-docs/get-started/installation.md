@@ -12,6 +12,7 @@ npm i -g @future-agi/omega
 npx @future-agi/omega --version
 
 # Omega CLI via Homebrew (macOS / Linux)
+# Linux: run `sudo apt-get install build-essential` first (until the tap ships a bottle)
 brew install future-agi/tap/omega
 
 # TypeScript runtime, SDK, and Memory packages (npm)
@@ -41,6 +42,8 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |
+| Sandboxing on Linux | Isolation for `omega chat` shell and local `network: "none"` sandboxes needs Docker (`docker` group) or `bubblewrap` (`bwrap`) with unprivileged user namespaces (`kernel.apparmor_restrict_unprivileged_userns=0` on Ubuntu 24.04). Otherwise `omega doctor` warns, chat's shell lacks filesystem isolation, and `network: "none"` refuses shell commands (`omega doctor sandbox`) |
+| Python (optional) | Python 3.10+ for `omega-client` and the LangGraph Python starter. On Debian/Ubuntu, install `python3-venv` (`sudo apt-get install python3-venv`); install [`uv`](https://docs.astral.sh/uv/) or use the `python3 -m venv` fallback |
 
 Get pnpm with `corepack enable`: Node 22 ships corepack, which selects the pinned version. With a system Node, a non-root user gets `EACCES` from it and from `npm install -g`; a Node in your home folder avoids that. Node 25 and later omit corepack, so install pnpm with npm into a prefix you own:
 
@@ -54,7 +57,9 @@ pnpm -v
 
 Packages are Apache-2.0 licensed. The `@omega/` names in this repository are workspace names, not the names on npm.
 
-### If Node is older than 22.18
+<a id="if-node-is-older-than-2218"></a>
+
+### If Node is missing or older than 22.18
 
 On Node 22.11.0, `pnpm install` warns `Unsupported engine` and `pnpm build` fails with `does not provide an export named 'stripTypeScriptTypes'`. Install Node 22 in your home folder, no root needed (Linux x64; other systems: [nodejs.org](https://nodejs.org/en/download)):
 
@@ -157,7 +162,7 @@ npm install -g /tmp/packs/omega-cli-1.0.0.tgz
 
 ### One-command install
 
-The `install.sh` script builds and installs a standalone CLI under `~/.local/share/omega`, linking `omega` into `~/.local/bin`, without `sudo`. Override these locations with absolute paths in `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`.
+Run `./install.sh` directly from a clone: it builds once and links standalone `omega` into `~/.local/bin` (`~/.local/share/omega`, no `sudo`). Up-to-date workspace builds are reused automatically (`--no-build` requires reuse; `--force-build` rebuilds). Override paths via `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`.
 
 ```text title="Not run by CI: no CI job runs install.sh"
 ./install.sh                      # install
@@ -176,7 +181,7 @@ What the script installs and where: `install.sh:1-12`. Its Node and pnpm checks:
 
 ### Your own agent file (npm or source checkout)
 
-In standalone projects, install `@future-agi/omega-core`, `@future-agi/omega-sdk`, and `@future-agi/omega-memory` from npm. Inside a built checkout (`https://github.com/future-agi/omega`), run examples with `node --import tsx --import ./examples/docs/_shared/preload.ts` (resolves both `@future-agi/omega*` and `@omega/*`) or import `<checkout>/packages/core/dist/index.js` by path.
+Standalone projects install `@future-agi/omega-core`, `@future-agi/omega-sdk`, and `@future-agi/omega-memory` from npm. In a checkout, `./examples/docs/_shared/preload.ts` is offline-only (network guard + test stand-in). For live calls, run `@omega/*` with `node --import tsx <file>` or pass `--import ./examples/docs/_shared/resolve-workspace.ts` for `@future-agi/omega*`.
 
 ## State, credentials and network
 

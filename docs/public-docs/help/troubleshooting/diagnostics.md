@@ -23,6 +23,7 @@ omega doctor — checking your setup
   core
     ✓ Node.js · Node v<version>
     ✓ update cache · none yet
+    ▲ sandbox · not enforceable on this host (kernel.apparmor_restrict_unprivileged_userns=1 restricts unprivileged user namespaces); chat's shell tool runs without filesystem isolation (home credential stores stay readable) · fix: start Docker (docker version did not answer) and use a docker sandbox with "network": "none" (omega init writes one where Docker answers) or allow unprivileged user namespaces host-wide with sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0 — details: omega doctor sandbox
   model
     ▲ AI connection · none connected · fix: omega login
     ✓ chat default model · no user or project chat config — connect defaults apply
@@ -35,7 +36,7 @@ omega doctor — checking your setup
     ✓ project chat config · none — defaults apply
     ✓ user config · none — defaults apply
 
-  ▲ 1 warning: AI connection. Next: omega login
+  ▲ 2 warnings: AI connection, sandbox. Next: omega login
 ```
 
 Each row reads: status, check, what it measured, and the command that fixes it when one does. A failing or warning row with no such command ends with what a healthy setup looks like, in parentheses; `--json` carries that for every check. The last line counts the warnings, names them and gives the first fix command. The `▲ AI connection` warning is expected before you connect a vendor; the keyless examples need none.
@@ -46,6 +47,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 | --- | --- | --- |
 | Node.js | ✗ the major version is below 22; ▲ the version cannot be read | `nvm install 22` |
 | update cache | ▲ `~/.omega/update-check.json` is unreadable, its last check is in the future, or its count of updates behind is not a number of 0 or more | `omega update --check` |
+| sandbox | ▲ neither Docker nor bubblewrap with unprivileged user namespaces can enforce local sandboxes on this host | `omega doctor sandbox` |
 | AI connection | ▲ no stored vendor or recognized non-empty API-key environment variable is found; an environment-only key counts and is shown as not stored | `omega login` |
 | chat default model | ▲ project chat is pinned to the offline `echo` model | `omega doctor --fix` or `omega login` |
 | backend vendor | ▲ the project chat backend is not a vendor the CLI knows | `omega login` |
@@ -111,7 +113,7 @@ $ omega doctor
   1 fixable issue — re-run `omega doctor --fix` to repair:
     • point the chat default at anthropic (currently claude-sonnet-4-6) in project config ./.omega/chat.config.json
   …
-  ▲ 1 warning: chat default model. Next: omega doctor --fix
+  ▲ 2 warnings: chat default model, sandbox. Next: omega doctor --fix
 
 $ omega doctor --fix
   …
@@ -119,7 +121,7 @@ $ omega doctor --fix
   …
   ✓ fixed: point the chat default at anthropic (currently claude-sonnet-4-6) in project config ./.omega/chat.config.json → wrote anthropic/claude-sonnet-4-6 (backed up to ./.omega/chat.config.json.bak)
   …
-  ✓ all good
+  ▲ 1 warning: sandbox.
 
 $ cat .omega/chat.config.json
 {
@@ -151,8 +153,8 @@ $ cat .omega/chat.config.json
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/diagnostics/transcripts.ts doctor-json -->
 ```text
 protocol: omega-doctor-report/v1
-ok: true  summary: {"ok":9,"warn":1,"fail":0}
-checks: node=ok, update-cache=ok, credentials=warn, chat-backend=ok, backend-vendor=ok, mcp-config=ok, mcp-command=ok, mcp-placeholder=ok, chat-config=ok, user-config=ok
+ok: true  summary: {"ok":9,"warn":2,"fail":0}
+checks: node=ok, update-cache=ok, credentials=warn, chat-backend=ok, backend-vendor=ok, mcp-config=ok, mcp-command=ok, mcp-placeholder=ok, chat-config=ok, user-config=ok, sandbox=warn
 exit status 0
 ```
 

@@ -19,8 +19,8 @@ import {
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
 delete process.env.OMEGA_LIVE_VERTEX;
 
-const REPLY_SLACK = 'On it: "checkout is returning 502s". The on-call engineer has been paged.';
-const REPLY_WHATSAPP = 'On it: "is the API down?". The on-call engineer has been paged.';
+const REPLY_SLACK = 'On it: "checkout is returning 502s". Paged on-call (INC-1).';
+const REPLY_WHATSAPP = 'On it: "is the API down?". Paged on-call (INC-2).';
 
 async function demo() {
   const model = createModel();
@@ -56,7 +56,7 @@ test("Slack: a retry, the bot's own message, a stranger and a stale signature ne
   assert.deepEqual(got["slack stranger"], { status: 202, body: { ok: true, status: "accepted" } });
   assert.deepEqual(got["slack stale timestamp"], { status: 401, body: { ok: false, reason: "invalid_signature" } });
 
-  assert.equal(model.calls, 2); // one Slack DM + one WhatsApp text, nothing else
+  assert.equal(model.calls, 4); // two calls per message (page_oncall + reply) for Slack DM + WhatsApp text
   assert.equal(sent.filter((call) => { const h = new URL(call.url).hostname; return h === "slack.com" || h.endsWith(".slack.com"); }).length, 1);
   assert.ok(!JSON.stringify(sent).includes("prod access"));
   assert.deepEqual(events.filter((event) => event.platform === "slack").map((event) => `${event.kind}:${event.userId}`), [
@@ -78,7 +78,7 @@ test("WhatsApp: the GET handshake needs the verify token, and a signed text is a
   assert.deepEqual(got["whatsapp status receipt"], { status: 200, body: { ok: true, ignored: true } });
   assert.deepEqual(got["whatsapp bad signature"], { status: 401, body: { ok: false, reason: "invalid_signature" } });
 
-  assert.equal(model.requests[1].messages.findLast((message) => message.role === "user").content, "is the API down?");
+  assert.equal(model.requests[2].messages.findLast((message) => message.role === "user").content, "is the API down?");
   assert.deepEqual(sent[1], {
     url: `https://graph.facebook.com/${WHATSAPP_GRAPH_API_VERSION}/15550001111/messages`,
     authorization: "Bearer EAAG-demo",
@@ -145,5 +145,5 @@ test("node examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs prints eve
   assert.match(run.stdout, /^whatsapp verify +200 1158201444$/m);
   assert.match(run.stdout, /^sent -> https:\/\/slack\.com\/api\/chat\.postMessage \{"channel":"D0DEMO"/m);
   assert.match(run.stdout, new RegExp(`^sent -> https://graph\\.facebook\\.com/${WHATSAPP_GRAPH_API_VERSION.replaceAll(".", "\\.")}/15550001111/messages `, "m"));
-  assert.match(run.stdout, /^model calls: 2$/m);
+  assert.match(run.stdout, /^model calls: 4$/m);
 });

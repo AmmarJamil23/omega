@@ -69,7 +69,7 @@ Read on 2026-10-08 from [ModelScope's documentation](https://modelscope.cn/docs/
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Not verified | the documentation page returned only its title; https://api-inference.modelscope.cn/v1 is the catalog's |
+| Base URL | Not verified | the documentation page returned only its title; `https://api-inference.modelscope.cn/v1` is the catalog's |
 | Auth header | Not verified | not readable |
 | Key variable | Not verified | not readable; MODELSCOPE_API_KEY is the catalog's |
 | Example models | Not verified | not readable; this id is not checked |

@@ -3,7 +3,7 @@
   "version": "1.0.1",
   "private": true,
   "type": "module",
-  "description": "Configurable agent profiles and benchmark runners; the legacy createHarnessAgent fullProfile defaults to society off and fresh in-memory stores per task, while setting memory.persistDir selects file-backed stores.",
+  "description": "Governed AI agent harness profiles, sandboxed execution, and benchmark evaluation runners for Omega.",
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -18,7 +18,10 @@
       "import": "./dist/agents/index.js"
     }
   },
-  "files": ["dist", "bin"],
+  "files": [
+    "dist",
+    "bin"
+  ],
   "bin": {
     "agent-harness": "./bin/cli.mjs",
     "omega-agents": "./bin/omega-agents.mjs"
@@ -34,5 +37,16 @@
     "@omega/core": "workspace:*"
   },
   "devDependencies": {},
-  "license": "Apache-2.0"
+  "license": "Apache-2.0",
+  "keywords": [
+    "omega",
+    "agent-harness",
+    "ai-agents",
+    "evals",
+    "benchmarks",
+    "sandbox",
+    "typescript",
+    "future-agi"
+  ],
+  "homepage": "https://docs.futureagi.com/docs/omega/overview"
 }

@@ -41,6 +41,8 @@ USAGE
 ACTION="install"
 PURGE_USER_DATA=false
 INSTALL_FROM_SOURCE=false
+NO_BUILD=false
+FORCE_BUILD=false
 PREBUILT_TARBALL="${OMEGA_RELEASE_TARBALL:-}"
 PREBUILT_SHA256="${OMEGA_RELEASE_SHA256:-}"
 
@@ -578,10 +580,49 @@ elif [ -n "${PREBUILT_TARBALL}" ] && [ "${INSTALL_FROM_SOURCE}" = false ]; then
     || die "SHA-256 verification failed for ${PREBUILT_TARBALL} (expected ${EXPECTED_SHA256}, got ${ACTUAL_SHA256})"
   ok "Verified release tarball SHA-256 (${EXPECTED_SHA256})"
 else
-  say "Installing dependencies (pnpm install --frozen-lockfile)…"
-  pnpm install --frozen-lockfile
-  say "Building the CLI and its dependencies (pnpm --filter @omega/cli... build)…"
-  pnpm --filter "@omega/cli..." build
+  _reuse_build=false
+  if [ "${NO_BUILD}" = true ]; then
+    [ -f "${ROOT}/packages/cli/dist/index.js" ] || die "--no-build requires an existing build (packages/cli/dist/index.js not found)"
+    _reuse_build=true
+  elif [ "${FORCE_BUILD}" != true ] && [ -d "${ROOT}/node_modules" ] && [ -f "${ROOT}/packages/cli/dist/index.js" ]; then
+    if node -e '
+      const fs = require("node:fs");
+      const path = require("node:path");
+      const root = process.argv[1];
+      const cliDist = path.join(root, "packages", "cli", "dist", "index.js");
+      const builtMtime = fs.statSync(cliDist).mtimeMs;
+      const lockMtime = fs.existsSync(path.join(root, "pnpm-lock.yaml")) ? fs.statSync(path.join(root, "pnpm-lock.yaml")).mtimeMs : 0;
+      if (lockMtime > builtMtime) process.exit(1);
+      const pkgsDir = path.join(root, "packages");
+      for (const entry of fs.readdirSync(pkgsDir, { withFileTypes: true })) {
+        if (!entry.isDirectory()) continue;
+        const pkgDir = path.join(pkgsDir, entry.name);
+        const pkgJson = path.join(pkgDir, "package.json");
+        if (fs.existsSync(pkgJson) && fs.statSync(pkgJson).mtimeMs > builtMtime) process.exit(1);
+        const srcDir = path.join(pkgDir, "src");
+        if (!fs.existsSync(srcDir)) continue;
+        const stack = [srcDir];
+        while (stack.length > 0) {
+          const cur = stack.pop();
+          for (const item of fs.readdirSync(cur, { withFileTypes: true })) {
+            const full = path.join(cur, item.name);
+            if (item.isDirectory()) stack.push(full);
+            else if (fs.statSync(full).mtimeMs > builtMtime) process.exit(1);
+          }
+        }
+      }
+    ' "${ROOT}" 2>/dev/null; then
+      _reuse_build=true
+    fi
+  fi
+  if [ "${_reuse_build}" = true ]; then
+    ok "Reusing existing up-to-date workspace build (skipping pnpm install and build; pass --force-build to rebuild)"
+  else
+    say "Installing dependencies (pnpm install --frozen-lockfile)…"
+    pnpm install --frozen-lockfile
+    say "Building the CLI and its dependencies (pnpm --filter @omega/cli... build)…"
+    pnpm --filter "@omega/cli..." build
+  fi
   say "Bundling the standalone CLI artifact…"
   pnpm --filter "@omega/cli" bundle
   BUNDLE_DIR="${ROOT}/packages/cli/dist-bundle"

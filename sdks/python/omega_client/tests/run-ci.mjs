@@ -100,6 +100,7 @@ const suites = [
   ["./test_tracing.py", "python-client-tracing.json", false],
   ["./test_sandbox.py", "python-client-sandbox.json", false],
   ["./test_telemetry.py", "python-client-telemetry.json", false],
+  ["./test_public_api_docs.py", "python-client-public-api-docs.json", false],
 ];
 let failed = false;
 for (const [file, report, oracle] of suites) {
