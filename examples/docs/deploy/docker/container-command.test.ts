@@ -109,13 +109,21 @@ test("compose runs the server and Studio by default, puts the CLI, sandbox and c
     "GEMINI_API_KEY=",
     "GOOGLE_API_KEY=",
     "OPENROUTER_API_KEY=",
+    "OMEGA_MODEL=",
+    "OMEGA_SAMPLE_MODEL=",
     "FUTUREAGI_API_KEY=",
     "AGENTCC_API_KEY=",
+    "AGENTCC_BASE_URL=",
     "OMEGA_GATEWAY_URL=",
     "OMEGA_API_KEY=",
+    "GOOGLE_APPLICATION_CREDENTIALS=",
+    "GOOGLE_CLOUD_PROJECT=",
+    "GOOGLE_CLOUD_LOCATION=",
+    "OMEGA_VERTEX_CREDS=",
+    "OMEGA_VERTEX_SA=",
     "OMEGA_PORT=4100",
     "OMEGA_STUDIO_PORT=4110",
-    "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.0"
+    "OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1"
   ]);
 });
 

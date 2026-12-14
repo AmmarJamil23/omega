@@ -406,9 +406,13 @@ function sampleJsonValueForSchema(schema: unknown): unknown {
       ? (record.properties as Record<string, unknown>)
       : undefined;
     if (props === undefined) return {};
+    const propKeys = Object.keys(props);
+    const firstProp = propKeys[0];
     const requiredKeys = Object.hasOwn(record, "required") && Array.isArray(record.required)
       ? record.required.filter((key): key is string => typeof key === "string")
-      : Object.keys(props).slice(0, 1);
+      : firstProp !== undefined
+        ? [firstProp]
+        : [];
     const out: Record<string, unknown> = {};
     for (const key of requiredKeys) {
       out[key] = Object.hasOwn(props, key) ? sampleJsonValueForSchema(props[key]) : "hello";

@@ -77,7 +77,7 @@ function translateServerFlagToUrl(args: readonly string[]): string[] {
     if (arg === "--server") {
       out.push("--url");
     } else if (arg.startsWith("--server=")) {
-      out.push(`--url=${arg.slice("--server=".length)}`);
+      out.push(arg.replace(/^--server=/u, "--url="));
     } else {
       out.push(arg);
     }

@@ -4,13 +4,17 @@
     "record": "Record the outcome of one of the agent's runs.",
     "history": "Show an agent's recorded runs and their grades.",
     "list": "List deployed agents.",
-    "rollback": "Roll back an applied living-agent spec modification to an earlier revision."
+    "rollback": "Roll back an applied living-agent spec modification to an earlier revision.",
+    "improve": "Evaluate an agent's recorded runs and propose or apply a spec modification."
   },
   "subcommandFlags": {
     "rollback": {
       "--applied": "Path to the applied modification receipt JSON to roll back.",
       "--out": "Write the restored `AgentSpec` JSON to this file.",
       "--to": "Target revision or snapshot ID to restore."
+    },
+    "improve": {
+      "--apply": "Apply the proposed modification to the agent's spec instead of running a dry-run preview."
     }
   },
   "flags": {
