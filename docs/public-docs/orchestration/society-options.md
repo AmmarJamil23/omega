@@ -3719,6 +3719,7 @@ The defaults (`packages/core/src/society-tree.ts:2016-2083`, `:2097-2098`) and t
 | `deadlineMs` | `number` | No | — | Absolute deadline, as epoch milliseconds compared with `now()`, not a duration. Checked before each round, after the fork and after verification. When absent, only the round cap (1000) and the circuit breaker stop an unaccepted run. |
 | `signal` | `AbortSignal` | No | — | Outer cancellation (TUI Esc/Ctrl-C). Checked before each round and each queued member, and after each stage, so a cancelled run starts no further work and is not accepted. A member that is already running stops only cooperatively: the caller's `solveMember` port must pass the signal to its own work. |
 | `circuitBreakerRounds` | `number` | No | — | Circuit breaker: stop re-forking after this many CONSECUTIVE rounds in which EVERY member failed (default 3). Without it, a systemic failure — a provider outage, an expired token, a broken tool — makes members fail instantly, so the loop churns rounds at machine speed and burns the entire agent budget to the 1000-round cap in seconds (observed: 1000 agents in 26s on an expired OAuth token). Once K rounds in a row are all-failure, re-forking cannot help: stop and surface the error. |
+| `circuitBreakerFailureRatio` | `number` | No | `0.5` | Failure ratio threshold in (0, 1] for the circuit breaker (default 0.5). A round trips the consecutive failure counter when all members fail OR when failed/total exceeds this ratio. |
 | `now` | `() => number` | No | `Date.now` | Clock in epoch milliseconds, compared with `deadlineMs`. |
 | `onProgress` | `(stage: string, meta: Record<string, unknown>) => void` | No | — | Called with a stage name and details at each step (`society_scale`, `society_forked`, `society_verify`, and the stop reasons). |
 
@@ -3809,7 +3810,8 @@ export async function main() {
 - `maxConcurrent` is how many run at once: `maxMembers` unless set, and at most `maxMembers`.
 - `minMembers`, 1 unless set, is the fewest members a round runs. A round with fewer units repeats them in order and stops when that many members run: with units a and b and `minMembers: 5`, the members run a, b, a, b, a. Each is an independent attempt of its unit. `solveMember` gets `ctx.attempt` (from 1) and `ctx.attempts`, and `collaborate` receives every attempt's result with its `attempt`. A round with at least `minMembers` units runs one member per unit.
 - A `minMembers` that is not a whole number of at least 1 throws `RangeError` before any round.
-- `circuitBreakerRounds`, 3 unless set, stops the loop after that many rounds in a row in which every member failed.
+- `circuitBreakerRounds`, 3 unless set, stops the loop after that many rounds in a row that each tripped the breaker: every member failed, or more than `circuitBreakerFailureRatio` of them did.
+- `circuitBreakerFailureRatio`, 0.5 unless set, is the share of failed members above which a round trips the breaker even though some members succeeded. Raise it toward 1 to count only rounds in which nearly every member failed. A value that is not a finite number greater than 0 and at most 1 throws `RangeError` before any round.
 - `deadlineMs` is an absolute time in epoch milliseconds, such as `Date.now() + 60_000`, not a duration. It is compared with `now()`, `Date.now` unless set, before each round, after the fork and after verification.
 - `signal` stops the loop at the start of the next round.
 

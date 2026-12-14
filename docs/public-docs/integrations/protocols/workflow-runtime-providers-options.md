@@ -274,6 +274,7 @@ What the handler answers. The provider stores it under the job's id for the stat
 | `journal` | [`RuntimeJournalOptions`](../../components/runtime-and-context-options.md#crash-recovery-journal) \| `false` | No | — | The tool journal for `tool` nodes, so a resume does not repeat an effect that already ran. Defaults to the runtime's own `journal`, then the process default (`setDefaultToolJournal`), then a file beside a `FileWorkflowRunStore`; `false` turns it off. |
 | `onEvent` | `OmegaGraphWorkflowRuntimeEventHandler` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `maxCachedRuns` | `number` | No | — | Maximum number of invocations cached in memory (LRU eviction). Default: 512. |
 | `name` | `string` | No | `"Omega graph workflow provider"` | — |
 | `id` | `string` | No | — | — |
 | `tags` | `string[]` | No | — | — |
@@ -317,6 +318,7 @@ The recommended value is 24 hours (`86_400_000`). It is longer than the slowest 
 
 - **`allowGraphChange`** lets `workflow_resume` continue a waiting checkpoint even when the workflow definition's graph fingerprint changed. Unset (`false`) by default, so resuming under a changed graph returns a `failed` response (`"The workflow graph changed since this checkpoint was written"`) while leaving the checkpoint resumable; set `true` once completed steps remain compatible. Passing any non-boolean own value throws `TypeError` at construction.
 - **`allowUnfingerprintedCheckpoint`** lets `workflow_resume` accept a legacy checkpoint that carries no `graphFingerprint`, logging a warning on each resume. Unset (`false`) by default, so resuming an unfingerprinted checkpoint returns a `failed` response (`"This workflow checkpoint has no graph fingerprint"`) while leaving the checkpoint resumable; set `true` only when migrating older checkpoints. Passing any non-boolean own value throws `TypeError` at construction.
+- **`maxCachedRuns`** caps how many invocations the provider keeps in memory, dropping the least recently used first. It is 512 unless set, and a value that is not a whole number of at least 1 falls back to 512. A run dropped from memory is read back from `workflowStore` when a later call names it; without a `workflowStore` it is gone. Lower it to bound memory in a long-lived provider, or raise it when many conversations stay open at once.
 
 <details><summary>Source</summary>
 
@@ -1384,6 +1386,7 @@ The adapter example [above](#omegaworkflowruntimeadapterconfig) runs the kit wit
 | `journal` | [`RuntimeJournalOptions`](../../components/runtime-and-context-options.md#crash-recovery-journal) \| `false` | No | — | The tool journal for `tool` nodes, so a resume does not repeat an effect that already ran. Defaults to the runtime's own `journal`, then the process default (`setDefaultToolJournal`), then a file beside a `FileWorkflowRunStore`; `false` turns it off. |
 | `onEvent` | `OmegaGraphWorkflowRuntimeEventHandler` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `maxCachedRuns` | `number` | No | — | Maximum number of invocations cached in memory (LRU eviction). Default: 512. |
 | `name` | `string` | No | — | — |
 | `id` | `string` | No | `"omega-local-workflow-provider"` | — |
 | `tags` | `string[]` | No | — | — |
@@ -1499,6 +1502,7 @@ graph: passed; resume succeeded
 | `journal` | [`RuntimeJournalOptions`](../../components/runtime-and-context-options.md#crash-recovery-journal) \| `false` | No | — | The tool journal for `tool` nodes, so a resume does not repeat an effect that already ran. Defaults to the runtime's own `journal`, then the process default (`setDefaultToolJournal`), then a file beside a `FileWorkflowRunStore`; `false` turns it off. |
 | `onEvent` | `OmegaGraphWorkflowRuntimeEventHandler` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `maxCachedRuns` | `number` | No | — | Maximum number of invocations cached in memory (LRU eviction). Default: 512. |
 | `name` | `string` | No | — | — |
 | `id` | `string` | No | `"omega-local-workflow-provider"` | — |
 | `tags` | `string[]` | No | — | — |
@@ -1551,6 +1555,7 @@ graph: passed; resume succeeded
 | `journal` | [`RuntimeJournalOptions`](../../components/runtime-and-context-options.md#crash-recovery-journal) \| `false` | No | — | The tool journal for `tool` nodes, so a resume does not repeat an effect that already ran. Defaults to the runtime's own `journal`, then the process default (`setDefaultToolJournal`), then a file beside a `FileWorkflowRunStore`; `false` turns it off. |
 | `onEvent` | `OmegaGraphWorkflowRuntimeEventHandler` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `maxCachedRuns` | `number` | No | — | Maximum number of invocations cached in memory (LRU eviction). Default: 512. |
 | `name` | `string` | No | — | — |
 | `id` | `string` | No | `"omega-local-workflow-provider"` | — |
 | `tags` | `string[]` | No | — | — |
