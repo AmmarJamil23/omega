@@ -2675,6 +2675,7 @@ async function runChatCommand(
       transcriptUserContent: prompt,
       userInputForMemory: line,
       assistantContent: content,
+      skipQuestionOnlyWorkspaceMemory: true, // OME-2453: a question stays in the transcript, not in project memory
       ...(correction !== undefined ? { correction } : {})
     });
     const turnFilesChanged = extractChangedFilesFromToolResults(run.toolResults, workspaceRoot);
@@ -2739,7 +2740,7 @@ async function runChatCommand(
         task: line,
         agentId: agent.spec.id,
         sessionId: liveSessionId,
-        outcome: deriveClosedLoopOutcome(run.toolResults, lastTraceSink?.events),
+        outcome: deriveClosedLoopOutcome(run.toolResults, lastTraceSink?.events, content),
         summary: content,
         traceEvents: lastTraceSink?.events,
         toolResults: run.toolResults
