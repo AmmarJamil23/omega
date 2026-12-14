@@ -16,8 +16,13 @@
       "noun": "recipes",
       "from": "examples/cookbook/<nn>-<slug>/README.md"
     },
+    "cookbook-timeout-seconds": {
+      "value": "240",
+      "noun": "seconds",
+      "from": "examples/cookbook/run-all.mjs TIMEOUT_MS"
+    },
     "core-subpaths": {
-      "value": "80",
+      "value": "81",
       "noun": "subpaths",
       "from": "packages/core/package.json exports"
     },

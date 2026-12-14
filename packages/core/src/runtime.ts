@@ -909,7 +909,7 @@ function readableRuntimeFailureToken(error: unknown, field: "name" | "code"): st
 }
 
 const OMEGA_FINALIZATION_INSTRUCTION =
-  "[FINAL RESPONSE REQUIRED] Tool execution is complete. Answer the user now from the evidence already in the conversation. Do not call tools, describe future work, or leave the response empty.";
+  "[FINAL RESPONSE REQUIRED] Tool execution has ended. Answer the user now from the evidence already in the conversation, and explicitly report any requested action whose tool did not run as not done. Do not call tools or leave the response empty.";
 
 /** The user-role turn that ends the retry after an empty reply (see the finalization block in `run`). */
 const OMEGA_FINALIZATION_CONTINUATION =
@@ -4140,7 +4140,7 @@ export class OmegaRuntime {
             selectorCalls += 1; foldReportedUsage(response.usage, selectorUsage);
             if (policy === undefined || plan === undefined) return;
             const settlement = settleSpendBudgetCall({
-              policy, spent: spend, estimate: plan.estimate, usage: response.usage, modelId: runProvider.id,
+              policy, spent: spend, estimate: plan.estimate, usage: response.usage, modelId: runProvider.id, ...(runProvider.billing !== undefined ? { billing: runProvider.billing } : {}),
               ...(request.maxOutputTokens === undefined ? {} : { maxOutputTokens: request.maxOutputTokens })
             });
             // Replace the advisory hold before trace awaits. A timed-out/failed call retains its hold.
@@ -6075,7 +6075,7 @@ export class OmegaRuntime {
             spent: spend,
             estimate: spendPlan.estimate,
             usage: response.usage,
-            modelId: provider.id,
+            modelId: provider.id, ...(provider.billing !== undefined ? { billing: provider.billing } : {}),
             ...(spendPlan.maxOutputTokens !== undefined ? { maxOutputTokens: spendPlan.maxOutputTokens } : {})
           });
           spend = settlement.spend;
@@ -9629,26 +9629,41 @@ export class OmegaRuntime {
         } catch {
           return;
         }
-        // A store that throws is not the run's failure: the answer already exists. Trace it and go on.
-        try {
-          const saved = await persistAutomaticConversationMemoryRecord({
-            memory: this.memory,
-            trace: this.trace,
-            traceId,
-            runId,
-            record,
-            ...(agent.memoryConflictPolicy !== undefined
-              ? { conflictPolicy: agent.memoryConflictPolicy }
-              : {})
-          });
+        // A store that throws is not the run's failure: the answer already exists. Retry transient lock timeouts before tracing failure.
+        let lastWriteError: unknown;
+        let saved: MemoryRecord | undefined;
+        let writeSucceeded = false;
+        for (let attempt = 0; attempt < 3; attempt += 1) {
+          try {
+            saved = await persistAutomaticConversationMemoryRecord({
+              memory: this.memory,
+              trace: this.trace,
+              traceId,
+              runId,
+              record,
+              ...(agent.memoryConflictPolicy !== undefined
+                ? { conflictPolicy: agent.memoryConflictPolicy }
+                : {})
+            });
+            writeSucceeded = true;
+            break;
+          } catch (error) {
+            lastWriteError = error;
+            const code = error && typeof error === "object" ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
+            if (code !== "MEMORY_LOCK_TIMEOUT" || attempt >= 2) break;
+            const backoffMs = Math.floor((100 * (attempt + 1)) * (0.5 + Math.random()));
+            await new Promise((resolve) => setTimeout(resolve, backoffMs));
+          }
+        }
+        if (writeSucceeded) {
           if (saved !== undefined) {
             memoriesWritten.push(saved);
             if (conversationSource(saved) !== undefined) acceptedConversationSources.push(saved);
           }
-        } catch (error) {
+        } else {
           await this.trace.record(traceEvent(traceId, runId, "memory.write.failed", {
             scope: record.scope,
-            error: error instanceof Error ? error.message : String(error)
+            error: lastWriteError instanceof Error ? lastWriteError.message : String(lastWriteError)
           }));
         }
       };

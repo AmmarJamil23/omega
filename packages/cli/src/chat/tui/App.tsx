@@ -1,4 +1,7 @@
 import { useComposerDraft } from "./composer-draft.js";
+import { getProviderCredential } from "../../auth/keyring.js";
+import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
+import { offlineSlashRefusal } from "./backend-bridge.js";
 import { registerTuiExitEpilogue } from "./exit-epilogue.js";
 import { Box, Text, useApp, useInput, useStdin, useStdout } from "ink";
 import { lazy, Suspense, useEffect, useMemo, useReducer, useRef, useState } from "react";
@@ -57,6 +60,7 @@ import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker } from "./components/ModelPicker.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
+import { answerLinks } from "./answer-links.js";
 import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
@@ -785,7 +789,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [apiKeyOverlayOpen, setApiKeyOverlayOpen] = useState(false);
   // TUI-B06 (FR-03): a /model pick of a provider with no key opens the key field for THAT provider; once
   // the key is saved, the switch goes on to the model already chosen.
-  const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string } | undefined>(undefined);
+  const [apiKeyPick, setApiKeyPick] = useState<{ readonly vendor: string; readonly modelId?: string; readonly requestedName?: string; readonly source?: "login" | "model" } | undefined>(undefined);
   // WOW-5 — detection stats a known Codex store without reading credentials. The shared menu rule
   // filters the result, so a detected store cannot restore the hidden reuse action.
   const reusableLoginOfferLine = useMemo(
@@ -2487,6 +2491,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // Phase W — Shift+Tab cycles the permission posture (default→auto-edit→plan) in-place; the HUD tag updates
     // and a one-line confirmation lands in the transcript. (full-access is reachable only via `/mode full-access`.)
     if (key.tab && key.shift) {
+      if (controller.hasStartupFailure?.()) {
+        dispatch({ type: "system", text: offlineSlashRefusal("/mode") ?? "permission mode requires an active session." });
+        return;
+      }
       const next = controller.cyclePermissionMode?.();
       if (next !== undefined) {
         dispatch({ type: "system", text: `permission mode → ${describePermissionMode(next)}` });
@@ -2704,6 +2712,27 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (line.trim() === "/paste") {
       dispatch({ type: "localEcho", text: line });
       pasteClipboardIntoPrompt();
+      return;
+    }
+    if (/^\/links(?:\s|$)/u.test(line)) {
+      dispatch({ type: "localEcho", text: line });
+      const reply = [...state.messages].reverse().find((message) => message.role === "assistant");
+      const links = answerLinks(reply?.text ?? "", workspaceRoot);
+      const copy = /^\/links copy (\d+)$/u.exec(line);
+      if (copy) {
+        const target = links[Number(copy[1]) - 1];
+        if (!target) dispatch({ type: "system", text: "No such link. Use /links to list targets." });
+        else {
+          const delivery = deliverCopy(target.label);
+          const result = delivery === "clipboard" ? "Copied" : delivery === "osc52" ? "Sent to terminal clipboard" : "Copy manually";
+          dispatch({ type: "system", text: `${result}: ${target.label}` });
+        }
+      } else if (line !== "/links" || !links.length) {
+        dispatch({ type: "system", text: links.length ? "Use /links or /links copy N." : "No web links or workspace files in the last answer." });
+      } else {
+        dispatch({ type: "message", message: { id: `links-${state.messages.length}`, role: "system",
+          text: links.map(({ label }, i) => `${i + 1}. ${label}`).join("\n"), answerLinks: links } });
+      }
       return;
     }
     const pagerCommand = parsePagerCommand(line);
@@ -3450,13 +3479,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setAuthProvidersOverlay({});
           return;
         }
-        // Honor `/login <provider>` by pre-selecting that provider for the API-key form instead of
-        // defaulting to Anthropic and mis-saving the pasted key under the wrong vendor.
+        // Honor `/login <provider>` by validating the vendor (resolving aliases such as gemini→google,
+        // claude→anthropic, gpt/codex→openai, grok→xai) and rejecting unknown names before opening any menu.
         if (requested !== undefined && requested.trim().length > 0) {
-          const requestedVendor = requested.trim().split(/\s+/u)[0]!.toLowerCase();
-          setApiKeyPick({ vendor: requestedVendor });
+          const requestedToken = requested.trim().split(/\s+/u)[0]!;
+          const resolvedArg = resolveVendorArgument([requestedToken]);
           dispatch({ type: "localEcho", text: line });
-          dispatch({ type: "system", text: `connect "${safeTuiText(requestedVendor).slice(0, 40)}" — pick a sign-in method or paste its API key below.` });
+          if (resolvedArg.kind === "unknown") {
+            dispatch({ type: "system", text: unknownVendorMessage(resolvedArg.token, "login").trim() });
+            return;
+          }
+          if (resolvedArg.kind === "vendor") {
+            setApiKeyPick({ vendor: resolvedArg.vendor, source: "login" });
+            dispatch({ type: "system", text: `connect "${safeTuiText(resolvedArg.vendor).slice(0, 40)}" — pick a sign-in method or paste its API key below.` });
+          } else {
+            setApiKeyPick(undefined);
+          }
         } else {
           setApiKeyPick(undefined);
         }
@@ -3496,9 +3534,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               import("../../providers/provider-store.js"),
               import("../config.js")
             ]);
+            const [{ isUnusedClaudeToken }, { CONNECT_VENDORS, DEFAULT_MODELS }] = await Promise.all([
+              import("../../connect/store.js"),
+              import("../../connect/backend.js")
+            ]);
             const connectStore = new OmegaConnectStore(env !== undefined ? { env } : {});
             const loaded = await connectStore.load();
-            const providerStore = new OmegaProviderStore({ ...(env !== undefined ? { env } : {}), dir: connectStore.dir });
+            const providerStore = env?.["OMEGA_PROVIDERS_FILE"]?.trim()
+              ? new OmegaProviderStore({ env })
+              : new OmegaProviderStore({ ...(env !== undefined ? { env } : {}), dir: connectStore.dir });
             const vendorsToRemove: string[] = targetArg === "all"
               ? Object.keys(loaded.credentials)
               : targetVendor !== undefined
@@ -3506,7 +3550,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 : [];
             for (const vendorKey of vendorsToRemove) {
               let removedAny = false;
-              if (Object.prototype.hasOwnProperty.call(loaded.credentials, vendorKey)) {
+              if (Object.hasOwn(loaded.credentials, vendorKey)) {
                 await connectStore.clearCredential(vendorKey as Parameters<typeof connectStore.clearCredential>[0]);
                 removedAny = true;
               }
@@ -3521,7 +3565,23 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 removedAny = true;
               }
               if (removedAny) {
-                repairDefaultUserChatBackendOnLogout(connectStore.dir, vendorKey);
+                const remaining = await connectStore.load();
+                let fallbackVendor = CONNECT_VENDORS.find((v) => v !== vendorKey && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
+                if (fallbackVendor === undefined) {
+                  for (const candidate of CONNECT_VENDORS) {
+                    if (candidate === vendorKey) continue;
+                    const remAccts = (await providerStore.accountsFor(candidate).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
+                    if (remAccts.length > 0) { fallbackVendor = candidate; break; }
+                    const cAuthId = normalizeProviderId(candidate);
+                    const cKey = cAuthId !== undefined ? getProviderCredential(cAuthId, env) : undefined;
+                    if (cKey !== undefined && !isUnusedClaudeToken(candidate, cKey.authMethod === "oauth_pkce" || cKey.authMethod === "oauth_device" ? "oauth" : "apiKey")) { fallbackVendor = candidate; break; }
+                  }
+                }
+                repairDefaultUserChatBackendOnLogout(
+                  connectStore.dir,
+                  vendorKey,
+                  fallbackVendor !== undefined ? { backend: fallbackVendor, model: DEFAULT_MODELS[fallbackVendor] } : undefined
+                );
                 removedNotes.push(`${vendorKey} credential`);
               }
             }
@@ -3675,6 +3735,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (resolved.kind === "cycle") {
+          if (controller.hasStartupFailure?.()) {
+            dispatch({ type: "system", text: offlineSlashRefusal("/mode") ?? "permission mode requires an active session." });
+            return;
+          }
           const next = controller.cyclePermissionMode?.();
           dispatch({ type: "system", text: next !== undefined ? `permission mode → ${describePermissionMode(next)}` : "permission modes unavailable (still starting up)" });
           return;
@@ -3685,6 +3749,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         if (resolved.kind === "unknown") {
           dispatch({ type: "system", text: `unknown mode "${resolved.token}". choose: default · auto-edit · plan · full-access` });
+          return;
+        }
+        if (controller.hasStartupFailure?.()) {
+          dispatch({ type: "system", text: offlineSlashRefusal("/mode") ?? "permission mode requires an active session." });
           return;
         }
         controller.setPermissionMode?.(resolved.mode);
@@ -3705,6 +3773,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // autonomy from this controller, then the governed tool list from the registered command.
           dispatch({ type: "system", text: formatBrowserAutonomyStatus(current) });
           runBackendSlash("/browser");
+          return;
+        }
+        if (controller.hasStartupFailure?.()) {
+          dispatch({ type: "system", text: offlineSlashRefusal("/browser") ?? "browser autonomy requires an active session." });
           return;
         }
         const next = target === "auto" || target === "approve" ? target : current === "auto" ? "approve" : "auto";
@@ -4194,7 +4266,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // the draft. Gates the composer (overlayActive) until the user decides (decideDirectoryTrust).
         <TrustPrompt
           theme={theme}
-          ceremony={trustCeremony} inventory={trustInventory} maxInventoryRows={Math.max(2, rows - 17)}
+          ceremony={trustCeremony} rows={rows} inventory={trustInventory} maxInventoryRows={Math.max(2, rows - 17)}
           columns={cols}
           onDecide={decideDirectoryTrust}
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn })}
@@ -4725,6 +4797,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // TUI-B06: a key asked for by a /model pick switches to the model that was picked.
               // BUG-015: updating the API key for the CURRENT active vendor preserves the user's selected
               // model instead of resetting it back to the vendor default.
+              if (controller.hasStartupFailure?.()) {
+                dispatch({ type: "system", text: `✓ ${vendor} API key saved. Starting session…` });
+                const restarted = await controller.retryStart?.(vendor);
+                if (restarted?.ok) {
+                  dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
+                } else if (restarted !== undefined) {
+                  dispatch({ type: "system", text: restarted.reason ?? `Saved ${vendor} key, but startup still failed.` });
+                }
+                return;
+              }
+              if (pick?.source === "login") {
+                dispatch({ type: "system", text: `✓ ${vendor} API key saved. Your project model is unchanged (use /model ${vendor} to switch).` });
+                return;
+              }
               const activeVendorId = (state.status.vendor ?? state.status.providerId ?? "").toLowerCase();
               const preserveActiveModel =
                 pick?.modelId === undefined &&
