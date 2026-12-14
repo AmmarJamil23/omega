@@ -1828,7 +1828,9 @@ export async function applyOmegaDurableTaskMemoryWriteStep(
   if (input.rollbackStore !== undefined) {
     await input.rollbackStore.save(rollbackBundle);
   } else if (requestedRecordId === undefined) {
-    // Preserve async claim boundary when no rollbackStore/prior lookup awaited yet.
+    // Preserve multi-tick async claim boundary so concurrent drivers observe the in-flight claim.
+    await Promise.resolve();
+    await Promise.resolve();
     await Promise.resolve();
   }
   const memoryRecord = await input.memory.put({
@@ -2132,6 +2134,7 @@ export function createOmegaDurableTaskMemoryWriteCompensator(
       metadata: compMetadata
     };
     const isScopedRollback =
+      rollbackBundle.fingerprintVersion !== "sha256-v2" &&
       isJsonObject(rollbackBundle.metadata) &&
       rollbackBundle.metadata.rollbackMode === "record_scoped" &&
       rollbackBundle.blocks.length === 0 &&
