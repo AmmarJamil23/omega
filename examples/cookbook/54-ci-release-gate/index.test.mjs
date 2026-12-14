@@ -315,30 +315,3 @@ test("evalDetail lists the first five errored IDs and counts the rest", () => {
   };
   assert.equal(evalDetail(json), "1/9 cases passed, score 0.111; 7 errored: three, one, six, two, five, ... (2 more)");
 });
-
-test("gate with a missing project folder or missing spec/suite exits 2 with usage and no stack trace", async () => {
-  const runGate = async (args) => {
-    const child = spawn(process.execPath, [INDEX, "gate", ...args], { encoding: "utf8" });
-    let stdout = "";
-    let stderr = "";
-    child.stdout.setEncoding("utf8").on("data", (c) => (stdout += c));
-    child.stderr.setEncoding("utf8").on("data", (c) => (stderr += c));
-    const [code] = await once(child, "close");
-    return { code, stdout, stderr };
-  };
-
-  const missing = await runGate(["/path/to/project", "--health-url", "https://staging.example.com/health"]);
-  assert.equal(missing.code, 2);
-  assert.match(missing.stderr, /project folder not found: \/path\/to\/project.*omega\.agent\.json.*omega\.eval\.json/);
-  assert.match(missing.stderr, /usage: node examples\/cookbook\/54-ci-release-gate\/index\.mjs gate <project-dir> --health-url <url>/);
-  assert.doesNotMatch(missing.stderr, /^\s+at /m);
-
-  const emptyDir = join(dir, ".omega", "empty-project-test");
-  const { mkdirSync: mk } = await import("node:fs");
-  mk(emptyDir, { recursive: true });
-  const incomplete = await runGate([emptyDir, "--health-url", "https://staging.example.com/health"]);
-  assert.equal(incomplete.code, 2);
-  assert.match(incomplete.stderr, /missing omega\.agent\.json and omega\.eval\.json/);
-  assert.match(incomplete.stderr, /usage: node examples\/cookbook\/54-ci-release-gate\/index\.mjs gate <project-dir> --health-url <url>/);
-  assert.doesNotMatch(incomplete.stderr, /^\s+at /m);
-});

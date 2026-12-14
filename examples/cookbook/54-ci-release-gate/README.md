@@ -105,15 +105,12 @@ The `release` contract policy (`packages/core/src/agent-contract.ts:269-285`) an
 
 ### 2. The gate: seven commands, stop at the first no
 
-<!-- include: examples/cookbook/54-ci-release-gate/index.mjs#L69-L112 -->
+<!-- include: examples/cookbook/54-ci-release-gate/index.mjs#L57-L98 -->
 ```js
-
 // 3. The gate. Each step is one CLI command plus the check CI needs from it. `release create` exits 1
 //    for a blocked record but 0 for a review_required one, so that step checks the record's status too.
 //    Evidence files land in .omega/gate/ so the release record can cite them.
 export async function runReleaseGate({ dir, healthUrl, suite = "omega.eval.json", promotedBy = "ci" }) {
-  const problem = validateProjectDir(dir, suite);
-  if (problem) throw new Error(problem);
   const evidence = (name) => join(".omega", "gate", name);
   mkdirSync(join(dir, ".omega", "gate"), { recursive: true });
   const steps = [
@@ -151,6 +148,7 @@ export async function runReleaseGate({ dir, healthUrl, suite = "omega.eval.json"
     if (!ok) break;
   }
   return { ok: results.length === steps.length && results.every((result) => result.ok), results, runs: done };
+}
 ```
 
 What each step proves, and the exit code the gate reads:
@@ -179,11 +177,11 @@ The recipe's `omega()` helper runs each command as a child process. It is asynch
 
 <!-- include: examples/cookbook/54-ci-release-gate/index.mjs#L100-L104 -->
 ```js
-  ];
-
-  const done = {};
-  const results = [];
-  for (const step of steps) {
+// 4. Rollback appends a rolled_back record for a promoted release. It changes no deployment by
+//    itself: your deploy system does that, and the record says what happened and why.
+export async function rollback(dir, releaseId, { by = "on-call", reason = "error rate above the SLO" } = {}) {
+  return omega(["release", "rollback", releaseId, "--rolled-back-by", by, "--reason", reason, "--json"], { cwd: dir });
+}
 ```
 
 The release store is append-only. `promote` does not change the `ready` record: it saves a new `promoted` record whose `metadata.promotedFromReleaseId` names the ready one. `rollback` saves a third record, `rolled_back`, with `metadata.rolledBackFromReleaseId`, `rolledBackBy` and `reason`.
