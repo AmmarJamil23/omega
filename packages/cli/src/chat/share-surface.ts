@@ -176,7 +176,16 @@ export function createSessionShare(input: {
   return record;
 }
 
-const SAFE_SHARE_ID_RE = /^shr_[0-9a-f]+$/u;
+function isSafeShareId(shareId: string): boolean {
+  if (!shareId.startsWith("shr_") || shareId.length <= 4) return false;
+  for (let i = 4; i < shareId.length; i += 1) {
+    const code = shareId.charCodeAt(i);
+    const isDigit = code >= 48 && code <= 57;
+    const isLowerHex = code >= 97 && code <= 102;
+    if (!isDigit && !isLowerHex) return false;
+  }
+  return true;
+}
 
 function safeRemoveShareFile(baseDir: string, filePath: string): void {
   const resolvedBase = path.resolve(baseDir);
@@ -193,7 +202,7 @@ function safeRemoveShareFile(baseDir: string, filePath: string): void {
 }
 
 export function revokeSessionShare(workspaceRoot: string, shareId: string, now: () => Date = () => new Date()): SessionShareRecord | undefined {
-  if (!SAFE_SHARE_ID_RE.test(shareId)) return undefined;
+  if (!isSafeShareId(shareId)) return undefined;
   const rows = readShareIndex(workspaceRoot);
   const idx = rows.findIndex((r) => ownField(r as unknown as Record<string, unknown>, "id") === shareId);
   if (idx === -1) return undefined;
