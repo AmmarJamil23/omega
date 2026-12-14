@@ -523,7 +523,7 @@ the CLI: the snapshot bundle and the portable bundle.
 
 <details><summary>Source</summary>
 
-`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1275-1284`.
+`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1333-1342`.
 
 </details>
 
@@ -1110,7 +1110,7 @@ a fixed heap footprint or a universal record-count limit.
 <details><summary>Source</summary>
 
 - Default dimension: `DEFAULT_VERTEX_EMBEDDING_DIM`, `packages/core/src/vertex-embedder.ts:72`; configurable selection: `packages/core/src/vertex-embedder.ts:198-204`.
-- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:3971-3973`. This is shape evidence, not an exact heap measurement.
+- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:3976-3978`. This is shape evidence, not an exact heap measurement.
 
 </details>
 
@@ -1144,7 +1144,7 @@ embedding cache is the `.vectors.jsonl` sidecar ("What to actually copy", above)
 <details><summary>Source</summary>
 
 - In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3260-3262`.
-- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3971-3973`.
+- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3976-3978`.
 - Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:3740-3755`; file store, `packages/memory/src/stores/memory.ts:4608-4625`.
 - Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:4840-4850`.
 - Pgvector persisted vectors table and writes: `packages/memory/src/backends/memory-pgvector.ts:264-269`, `packages/memory/src/backends/memory-pgvector.ts:471-479`.
@@ -1265,7 +1265,7 @@ or graph option, so it has no embedding, graph or gist leg; `SqliteVectorMemoryS
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore`: `packages/core/src/sqlite.ts:237`. `open`: `packages/core/src/sqlite.ts:244-247`. `search`: `packages/core/src/sqlite.ts:265-277`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:2998-3025`. `memorySearchSql`: `packages/core/src/sqlite.ts:3032-3106`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
+`SqliteMemoryStore`: `packages/core/src/sqlite.ts:241`. `open`: `packages/core/src/sqlite.ts:244-247`. `search`: `packages/core/src/sqlite.ts:265-277`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3130-3157`. `memorySearchSql`: `packages/core/src/sqlite.ts:3123-3197`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
 
 </details>
 

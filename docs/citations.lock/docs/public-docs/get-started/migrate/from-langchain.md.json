@@ -75,8 +75,8 @@
       "packages/core/src/society-runtime.ts:4331-4336": [{ "text": "const result = await runMemberAgent(subtaskId, memberId,", "sha": "c023075baa65" }],
       "packages/core/src/society-runtime.ts:4451-4476": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "9e61740bc798" }],
       "packages/core/src/society-runtime.ts:4477-4503": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
-      "packages/core/src/society-runtime.ts:6453-6468": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "8acfaf90a28b" }],
-      "packages/core/src/society-runtime.ts:7484-7491": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
+      "packages/core/src/society-runtime.ts:6454-6469": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "8acfaf90a28b" }],
+      "packages/core/src/society-runtime.ts:7485-7492": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
       "packages/core/src/society-tree.ts:2130-2151": [{ "text": "if (options.mesh?.enabled === true) {", "sha": "02c0198dd51a" }],
       "packages/core/src/spend-budget.ts:124-127": [{ "text": "export const OMEGA_KNOWN_MODEL_PRICES: Readonly<Record<string, OmegaModelPrice>> = Object.freeze(Object.fromEntries(", "sha": "5b449f111f96" }],
       "packages/core/src/spend-budget.ts:155-159": [{ "text": "/**", "sha": "42e2dc410b7f" }],
@@ -101,10 +101,10 @@
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-pgvector.ts:397": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11579-11585": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
-      "packages/memory/src/stores/memory.ts:12751-12754": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
-      "packages/memory/src/stores/memory.ts:12787-12793": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
-      "packages/memory/src/stores/memory.ts:15157-15199": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }]
+      "packages/memory/src/stores/memory.ts:11583-11589": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
+      "packages/memory/src/stores/memory.ts:12755-12758": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
+      "packages/memory/src/stores/memory.ts:12791-12797": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
+      "packages/memory/src/stores/memory.ts:15161-15203": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }]
     }
   }
 }

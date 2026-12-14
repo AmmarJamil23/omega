@@ -5,10 +5,10 @@
     "docs/public-docs/concepts/tenancy-and-identity.md": {
       "packages/core/src/contexts.ts:337-349": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/durable-task-epoch-tenancy.ts:145-207": [{ "text": "function entryTenancies(entry: OmegaDurableTaskJournalRecord): EntryTenancy[] | string {", "sha": "70296d97d852" }],
-      "packages/core/src/durable-task.ts:1072-1078": [{ "text": "export async function replayOmegaDurableTaskEpoch(", "sha": "9f4e810419a3" }],
-      "packages/core/src/durable-task.ts:1355-1360": [{ "text": "export async function planOmegaDurableTaskRecovery(", "sha": "12f46a8c9561" }],
-      "packages/core/src/durable-task.ts:2115-2123": [{ "text": "export async function compensateOmegaDurableTaskEpoch(", "sha": "ed7c6f4d40e9" }],
-      "packages/core/src/durable-task.ts:2964-2996": [{ "text": "async function omegaDurableTaskMemoryWriteStepKey(", "sha": "b4f2de255dad" }],
+      "packages/core/src/durable-task.ts:1087-1093": [{ "text": "export async function replayOmegaDurableTaskEpoch(", "sha": "9f4e810419a3" }],
+      "packages/core/src/durable-task.ts:1370-1375": [{ "text": "export async function planOmegaDurableTaskRecovery(", "sha": "12f46a8c9561" }],
+      "packages/core/src/durable-task.ts:2266-2274": [{ "text": "export async function compensateOmegaDurableTaskEpoch(", "sha": "ed7c6f4d40e9" }],
+      "packages/core/src/durable-task.ts:3115-3147": [{ "text": "async function omegaDurableTaskMemoryWriteStepKey(", "sha": "b4f2de255dad" }],
       "packages/core/src/harness-os/process-queue/queue.ts:4-12": [{ "text": "* DESIGN LAWS this file enforces (each is tested in `harness-os-process-queue.test.ts`):", "sha": "f0da0190b6b6" }],
       "packages/core/src/harness-os/process-queue/scheduler.ts:38-39": [{ "text": "/** Fairness bucket for items with no `tenantId` - they still get a fair share, not a bypass. */", "sha": "34a60ecc7c07" }],
       "packages/core/src/harness-os/process-queue/scheduler.ts:6-14": [{ "text": "* THE SCHEDULING LAW (in strict order):", "sha": "c0101f00f395" }],
@@ -27,10 +27,10 @@
       "packages/gateway/src/runner.ts:82-85": [{ "text": "* @remarks Security: every sender is denied until you pass `authorize` or `gate`. The dedupe ring lives", "sha": "cefc7f929161" }],
       "packages/gateway/src/runner.ts:84-85": [{ "text": "* own. The sender identity comes from the platform decode, so it is only as trustworthy as the", "sha": "f8a2a9a0f45e" }],
       "packages/gateway/src/session-key.ts:1-25": [{ "text": "/**", "sha": "800fa228fec1" }],
-      "packages/memory/src/stores/memory.ts:12787-12797": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "b90e90963c4a" }],
-      "packages/memory/src/stores/memory.ts:12996-13002": [{ "text": "readonly orgId?: string;", "sha": "8bd162af4cd2" }],
-      "packages/memory/src/stores/memory.ts:13019-13071": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "bf30c03b6e82" }],
-      "packages/memory/src/stores/memory.ts:277-281": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "fa6b3fd27ef2" }],
+      "packages/memory/src/stores/memory.ts:12791-12801": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "b90e90963c4a" }],
+      "packages/memory/src/stores/memory.ts:13000-13006": [{ "text": "readonly orgId?: string;", "sha": "8bd162af4cd2" }],
+      "packages/memory/src/stores/memory.ts:13023-13075": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "bf30c03b6e82" }],
+      "packages/memory/src/stores/memory.ts:279-283": [{ "text": "/** Return the records the query may see, ranked. The query's scope and tenant rules apply; a `multi-tenant` store first checks its ids name one tenant.", "sha": "fa6b3fd27ef2" }],
       "packages/memory/src/types.ts:1071-1096": [{ "text": "/**", "sha": "b640e9f7cbdc" }]
     }
   }

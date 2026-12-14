@@ -1,7 +1,7 @@
 import { Box, Text } from "ink";
 import type { TuiMessage, WithTheme } from "../types.js";
 import { Markdown } from "./Markdown.js";
-import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, type DiffSummary, type DiffFileState, type DiffAnnotatedLine } from "../markdown-format.js";
+import { looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, type DiffSummary, type DiffFileState, type DiffAnnotatedLine } from "../markdown-format.js";
 import { toolDisplayName } from "../tool-format.js";
 import { deriveTuiToolState, isRefusedLookup } from "../tool-result-status.js";
 import { statusToolCardDetail } from "../../status-tool-card-summary.js";
@@ -136,6 +136,8 @@ export interface MessageLineProps extends WithTheme {
   readonly outputMax?: number;
   /** Actual terminal width, used by nested markdown blocks instead of Ink's ambient stdout fallback. */
   readonly columns?: number;
+  /** Render assistant replies as raw plain text without styled Markdown or table borders (`--plain`). */
+  readonly plain?: boolean;
 }
 
 /**
@@ -262,7 +264,7 @@ function SpeakerHeader({ theme, color, name, meta }: WithTheme & { readonly colo
   );
 }
 
-export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns }: MessageLineProps) {
+export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false }: MessageLineProps) {
   if (message.role === "user") {
     // You: magenta gutter + label, text indented under it so the turn reads as one block.
     return (
@@ -280,13 +282,16 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
 
   if (message.role === "assistant") {
     // Omega: brand gutter + label, markdown body indented to align under the name.
+    const bodyColumns = columns !== undefined ? Math.max(1, columns - BODY_INDENT) : undefined;
     return (
       <Box flexDirection="column" marginTop={1}>
         <SpeakerHeader theme={theme} color={theme.brand} name="omega" />
         <Box paddingLeft={BODY_INDENT} flexDirection="column">
-          {/(?:https?:\/\/|[\w.-]+\/[\w./-]+\.\w+\b|\b[\w-]+\.(?:md|tsx?|jsx?|py|json)\b)/iu.test(message.text)
-            ? <Text color={theme.muted}>/links · open or copy references</Text> : null}
-          <Markdown theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} />
+          {plain ? (
+            <Text wrap="wrap">{message.text}</Text>
+          ) : (
+            <Markdown theme={theme} text={message.text} {...(bodyColumns !== undefined ? { columns: bodyColumns } : {})} />
+          )}
         </Box>
       </Box>
     );
@@ -481,12 +486,6 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
         </Box>
       </Box>
     );
-  }
-
-  if (message.answerLinks) {
-    return <Box flexDirection="column">{message.answerLinks.map(({ label, href }, i) => (
-      <Text key={label}>{i + 1}. {label} · <Text underline color={theme.accent}>{osc8Link("Open", href)}</Text> · /links copy {i + 1}</Text>
-    ))}</Box>;
   }
 
   // system: a quiet aside — a slash-command receipt, a notice, an error — indented to sit under the

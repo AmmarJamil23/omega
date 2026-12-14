@@ -43,13 +43,13 @@
       "packages/core/src/society-runtime.ts:4272-4302": [{ "text": "dependencyContext.length > 0 ? `PRIOR SUBTASK HANDOFF:\\n${dependencyContext}` : \"\",", "sha": "63d423730c4d" }],
       "packages/core/src/society-runtime.ts:4451-4476": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "9e61740bc798" }],
       "packages/core/src/society-runtime.ts:4477-4503": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
-      "packages/core/src/society-runtime.ts:6453-6469": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "d4cf97f8ef0f" }],
-      "packages/core/src/society-runtime.ts:7484-7491": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
+      "packages/core/src/society-runtime.ts:6454-6470": [{ "text": "// OPEN MESH cross-node coordination: beyond same-room peer negotiation, this worker reaches a peer", "sha": "d4cf97f8ef0f" }],
+      "packages/core/src/society-runtime.ts:7485-7492": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
       "packages/core/src/society-tree.ts:2128-2160": [{ "text": "// Mesh delivery is part of the same canonical tree stream as lifecycle events.", "sha": "d796eda7840e" }],
       "packages/core/src/speech.ts:127-146": [{ "text": "export interface OmegaSpeechProvider {", "sha": "3cdb94254a64" }],
       "packages/core/src/spend-budget.ts:123-126": [{ "text": "*/", "sha": "87d40f0bacec" }],
       "packages/core/src/spend-budget.ts:154-157": [{ "text": "readonly maxRunTokens?: number;", "sha": "8b7f2e133dd3" }],
-      "packages/core/src/spend-budget.ts:783-796": [{ "text": "// needs. They name that declaration and carry no limit or projection, because none was evaluated.", "sha": "3943ed6a48c2" }],
+      "packages/core/src/spend-budget.ts:795-808": [{ "text": "// needs. They name that declaration and carry no limit or projection, because none was evaluated.", "sha": "3943ed6a48c2" }],
       "packages/core/src/streaming.ts:40-42": [{ "text": "/** True when the provider has a `stream()` method. */", "sha": "c9b7d1985690" }],
       "packages/core/src/tool-skill.ts:138-146": [{ "text": "export interface OmegaToolSkillRecord {", "sha": "ae3a6c4a9489" }],
       "packages/core/src/types.ts:1465-1521": [{ "text": "/**", "sha": "b65bfe057745" }],
@@ -63,10 +63,10 @@
       "packages/memory/src/backends/memory-neo4j.ts:336": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-pgvector.ts:397": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
       "packages/memory/src/backends/memory-qdrant.ts:372": [{ "text": "return searchAdmittedMemory(records, admitted, query, {", "sha": "61683c84b5b2" }],
-      "packages/memory/src/stores/memory.ts:11949-11952": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
-      "packages/memory/src/stores/memory.ts:12751-12754": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
-      "packages/memory/src/stores/memory.ts:12787-12793": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
-      "packages/memory/src/stores/memory.ts:15157-15199": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }]
+      "packages/memory/src/stores/memory.ts:11953-11956": [{ "text": "// `mode: \"exact\"` is excluded on the same rule `termSpecificity` states: literal lookup stays", "sha": "665c2f0f4931" }],
+      "packages/memory/src/stores/memory.ts:12755-12758": [{ "text": "* reporting a bare absence. `tenant_identity` is the fail-closed cross-tenant boundary", "sha": "d0b2e158680b" }],
+      "packages/memory/src/stores/memory.ts:12791-12797": [{ "text": "// Quarantine gate. Unlike `expired` (the record is junk) and the temporal gate", "sha": "79254c394ec5" }],
+      "packages/memory/src/stores/memory.ts:15161-15203": [{ "text": "const epoch = this.observationEpoch;", "sha": "e600e23bbc9b" }]
     }
   }
 }

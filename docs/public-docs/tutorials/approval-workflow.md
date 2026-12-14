@@ -295,7 +295,7 @@ The CLI can make the same decision from a terminal, with `omega workflow approve
 
 <details><summary>Source</summary>
 
-The store's lock and merge: `packages/core/src/workflow-runs.ts:408-431`. `"latest"` and the refusal of a finished run: `packages/core/src/workflow-runs.ts:539-569`. The queue, oldest first: `packages/core/src/workflow-runs.ts:625-644`. Resume starts from the checkpoint's next steps: `packages/core/src/workflow.ts:997-1013`. `continueWorkflowRunRecord` keeps the stored id: `packages/core/src/workflow-run-lineage.ts:130-177`.
+The store's lock and merge: `packages/core/src/workflow-runs.ts:608-631`. `"latest"` and the refusal of a finished run: `packages/core/src/workflow-runs.ts:879-909`. The queue, oldest first: `packages/core/src/workflow-runs.ts:965-984`. Resume starts from the checkpoint's next steps: `packages/core/src/workflow.ts:997-1013`. `continueWorkflowRunRecord` keeps the stored id: `packages/core/src/workflow-run-lineage.ts:130-177`.
 
 </details>
 
@@ -498,7 +498,7 @@ Give cron the check, and run `recover` once when the host starts. `flock -n` ski
 
 <details><summary>Source</summary>
 
-When a schedule is due, and its epoch named after the due time: `packages/core/src/durable-task.ts:1179-1243`, `packages/core/src/durable-task.ts:1136-1140`, `packages/core/src/durable-task.ts:2508-2516`. The key `<scheduleId>::<taskId>::<epochId>`: `packages/core/src/durable-task.ts:1341-1347`. Each due plan goes to the port, and a `false` answer counts as already queued: `packages/core/src/durable-task.ts:1293-1305`.
+When a schedule is due, and its epoch named after the due time: `packages/core/src/durable-task.ts:1194-1258`, `packages/core/src/durable-task.ts:1151-1155`, `packages/core/src/durable-task.ts:2659-2667`. The key `<scheduleId>::<taskId>::<epochId>`: `packages/core/src/durable-task.ts:1356-1362`. Each due plan goes to the port, and a `false` answer counts as already queued: `packages/core/src/durable-task.ts:1308-1320`.
 
 </details>
 

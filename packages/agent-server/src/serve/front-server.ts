@@ -23,6 +23,7 @@ import { REVISION_STRIP_HEADERS, REVISION_TICKET_HEADER } from "@omega/studio";
 import { decideServeRequest, SERVE_ALLOW_ALL, SERVE_PROJECT_COUNT_OPERATIONS, serveActionOf, serveSecondActionOf, serveSecondScopeOf, serveRunAnalyticsReadRefusal, serveHasRunAnalyticsHandler, serveHasHandlers, serveLoopbackPriceAllowance, serveHasPriceHandler, serveWithPriceWriteAllowance, serveThreadScopeOf, serveProjectScopeOf, serveNameRunProjects, serveThreadRunOperation, servePresetReadable, serveThreadStampOf, serveStampsNewThread, SERVE_ENTRY_FILTER_REASON, serveStampSatisfiesFilter, SERVE_UNSTAMPED_SCOPE_REASON, type ServeAuthDecision, type ServeAuthenticate, type ServeAuthHandlers, type ServePrincipal, type ServeUserPrincipal } from "./auth/actions.js";
 import type { ServeHealthBody } from "./health.js";
 import { SERVE_MOUNTS, serveMountFor, type ServeMount, type ServeMountContext } from "./mounts/index.js";
+import { restorePersistedA2aPushScopes } from "./mounts/a2a.js";
 import type { ServeOriginPolicy } from "./origin-policy.js";
 import { serveGroupOf } from "./disabled-groups.js";
 import { PRESET_DECISION_OPERATIONS } from "./preset-decision.js";
@@ -302,6 +303,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
   options = { ...options, publicOriginHostGated: advertised !== undefined && (source === "loopback-bound" || (source === "deploy" && advertised.startsWith("http:"))) };
   const metricsExport = startRuntimeMetricsExport(runtimeMetrics, options.env);
   server.once("close", () => metricsExport?.stop());
+  restorePersistedA2aPushScopes({ lifetime: server, upstream: options.upstream, server, ...(options.env?.OMEGA_A2A_PUSH_STORE_DIR ? { storeDir: options.env.OMEGA_A2A_PUSH_STORE_DIR } : {}) });
   return {
     server, host: options.host, port: address.port, publicOrigin: advertised, publicOriginSource: source,
     overloadSnapshot: () => overloadGate.snapshot(),

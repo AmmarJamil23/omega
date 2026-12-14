@@ -450,19 +450,61 @@ function groupCanWrite(socket: string, caller: LinuxGroupIsolationProbe): boolea
  * target is planned), and the workspace is left out. A directory this user cannot list is reported in `skipped` (by path only):
  * its sockets cannot be found here.
  */
-function socketCensus(roots: readonly string[], workspace: string, skipped: { path: string; reason: string }[]): { found: string[]; complete: boolean } {
-  const found: string[] = [];
-  const walked = new Set<string>();
-  const pending: string[] = [];
-  for (const entry of roots) {
-    const real = realpathOrUndefined(entry);
-    if (real !== undefined) pending.push(real);
+const SOCKET_CENSUS_CACHE_TTL_MS = 5_000;
+const SOCKET_CENSUS_CACHE_MAX_ROOTS = 64;
+const SANDBOX_PRIVATE_TEMP_PREFIX = "omega-tmp-";
+
+interface CachedSocketCensusRoot {
+  readonly found: readonly string[];
+  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
+  readonly complete: boolean;
+  readonly scannedAt: number;
+  readonly mtimeMs: number;
+  dirty: boolean;
+  watcher?: ReturnType<typeof watch>;
+}
+
+const socketCensusCache = new Map<string, CachedSocketCensusRoot>();
+
+function clearSocketCensusCache(): void {
+  for (const entry of socketCensusCache.values()) {
+    try { entry.watcher?.close(); } catch { /* already closed */ }
   }
+  socketCensusCache.clear();
+}
+
+function readLinuxFilesystemUnixSockets(): { readonly ok: boolean; readonly paths: readonly string[] } {
+  if (process.platform !== "linux") return { ok: false, paths: [] };
+  let text: string;
+  try {
+    text = readFileSync(PROC_NET_UNIX, "utf8");
+  } catch {
+    return { ok: false, paths: [] };
+  }
+  const paths = new Set<string>();
+  for (const line of text.split("\n")) {
+    const match = /^\s*\S+:\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+\s+\S+ (.+)$/u.exec(line);
+    if (match === null) continue;
+    const raw = match[1]!.trim();
+    if (raw.startsWith("/")) paths.add(raw);
+  }
+  return { ok: true, paths: [...paths] };
+}
+
+function walkSingleCensusRoot(realRoot: string): {
+  readonly found: string[];
+  readonly skipped: { path: string; reason: string }[];
+  readonly complete: boolean;
+} {
+  const found: string[] = [];
+  const skipped: { path: string; reason: string }[] = [];
+  const walked = new Set<string>();
+  const pending: string[] = [realRoot];
   let budget = LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES;
   while (pending.length > 0) {
     const directory = pending.shift()!;
     const identity = identityOf(directory);
-    if (identity === undefined || walked.has(identity) || contains(workspace, directory)) continue;
+    if (identity === undefined || walked.has(identity)) continue;
     walked.add(identity);
     let entries: Dirent[];
     try {
@@ -474,15 +516,118 @@ function socketCensus(roots: readonly string[], workspace: string, skipped: { pa
     for (const entry of entries) {
       if (budget-- <= 0) {
         skipped.push({ path: directory, reason: `the socket census stopped after ${LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES} entries, so a socket beyond them is not hidden` });
-        return { found, complete: false };
+        return { found, skipped, complete: false };
       }
       const child = path.join(directory, entry.name);
-      if (entry.isDirectory()) pending.push(child);
-      else if (entry.isSocket()) found.push(child);
-      else if (entry.isSymbolicLink() && resolvesToSocket(child)) found.push(child);
+      if (entry.isDirectory()) {
+        // Private per-sandbox temp directories cannot host system daemons; active sockets inside them are still captured from /proc/net/unix.
+        if (entry.name.startsWith(SANDBOX_PRIVATE_TEMP_PREFIX)) continue;
+        pending.push(child);
+      } else if (entry.isSocket()) {
+        found.push(child);
+      } else if (entry.isSymbolicLink() && resolvesToSocket(child)) {
+        found.push(child);
+      }
     }
   }
-  return { found, complete: true };
+  return { found, skipped, complete: true };
+}
+
+function cachedDirectorySocketCensus(realRoot: string): {
+  readonly found: readonly string[];
+  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
+  readonly complete: boolean;
+} {
+  let mtimeMs = -1;
+  try { mtimeMs = lstatSync(realRoot).mtimeMs; } catch { /* handled by walk */ }
+  const now = Date.now();
+  const existing = socketCensusCache.get(realRoot);
+  if (
+    existing !== undefined
+    && !existing.dirty
+    && mtimeMs !== -1
+    && existing.mtimeMs === mtimeMs
+    && (now - existing.scannedAt) < SOCKET_CENSUS_CACHE_TTL_MS
+  ) {
+    return existing;
+  }
+  if (existing !== undefined) {
+    try { existing.watcher?.close(); } catch { /* already closed */ }
+    socketCensusCache.delete(realRoot);
+  }
+  const fresh = walkSingleCensusRoot(realRoot);
+  const record: CachedSocketCensusRoot = {
+    found: fresh.found,
+    skipped: fresh.skipped,
+    complete: fresh.complete,
+    scannedAt: now,
+    mtimeMs,
+    dirty: false
+  };
+  try {
+    const watcher = watch(realRoot, { persistent: false }, () => { record.dirty = true; });
+    watcher.on("error", () => { record.dirty = true; });
+    record.watcher = watcher;
+  } catch {
+    // Non-fatal: TTL + mtimeMs still bound freshness.
+  }
+  if (socketCensusCache.size >= SOCKET_CENSUS_CACHE_MAX_ROOTS) {
+    const oldestKey = socketCensusCache.keys().next().value;
+    if (oldestKey !== undefined) {
+      const oldest = socketCensusCache.get(oldestKey);
+      try { oldest?.watcher?.close(); } catch { /* already closed */ }
+      socketCensusCache.delete(oldestKey);
+    }
+  }
+  socketCensusCache.set(realRoot, record);
+  return record;
+}
+
+function socketCensus(roots: readonly string[], workspace: string, skipped: { path: string; reason: string }[]): { found: string[]; complete: boolean } {
+  const found = new Set<string>();
+  const seenRoots = new Set<string>();
+  const realTmp = process.platform === "linux" ? realpathOrUndefined("/tmp") : undefined;
+  const procSockets = process.platform === "linux" ? readLinuxFilesystemUnixSockets() : { ok: false, paths: [] };
+  let complete = true;
+
+  for (const entry of roots) {
+    const real = realpathOrUndefined(entry);
+    if (real === undefined || seenRoots.has(real) || contains(workspace, real)) continue;
+    seenRoots.add(real);
+
+    // On Linux, never synchronously walk host /tmp on the main thread (other sandboxes and tenants can push it past 100k entries).
+    // Enumerate active host sockets under /tmp directly from /proc/net/unix, failing closed if the kernel socket table is unreadable.
+    if (realTmp !== undefined && real === realTmp) {
+      if (!procSockets.ok) {
+        skipped.push({ path: real, reason: "the host Unix socket table cannot be read, so host sockets under /tmp cannot be enumerated" });
+        complete = false;
+        continue;
+      }
+      for (const sockPath of procSockets.paths) {
+        const realSock = realpathOrUndefined(sockPath);
+        if (realSock !== undefined && contains(real, realSock) && !contains(workspace, realSock) && isSocket(realSock)) {
+          found.add(realSock);
+        }
+      }
+      continue;
+    }
+
+    const rootResult = cachedDirectorySocketCensus(real);
+    if (!rootResult.complete) complete = false;
+    for (const item of rootResult.skipped) skipped.push({ ...item });
+    for (const sock of rootResult.found) {
+      if (!contains(workspace, sock)) found.add(sock);
+    }
+    if (procSockets.ok) {
+      for (const sockPath of procSockets.paths) {
+        const realSock = realpathOrUndefined(sockPath);
+        if (realSock !== undefined && contains(real, realSock) && !contains(workspace, realSock) && isSocket(realSock)) {
+          found.add(realSock);
+        }
+      }
+    }
+  }
+  return { found: [...found], complete };
 }
 
 function resolvesToSocket(target: string): boolean {
@@ -1013,6 +1158,7 @@ let procNetUnixPath = PROC_NET_UNIX;
 /** Test seam: the file read in place of `/proc/net/unix` (`undefined` restores it). */
 export function setLinuxProcNetUnixPathForTests(file: string | undefined): void {
   procNetUnixPath = file ?? PROC_NET_UNIX;
+  clearSocketCensusCache();
 }
 
 /** The abstract names (`@…`) in a `/proc/net/unix` text, each once, in order. Names only: nothing else of the table is kept. */

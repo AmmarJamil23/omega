@@ -1674,7 +1674,7 @@ A dataset path that does not exist exits 2.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1203-1211`.
+`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1204-1212`.
 
 </details>
 
@@ -1694,9 +1694,9 @@ omega living-agents history --agent support-bot --tenant acme
 <!-- output-of: node --import tsx examples/docs/production/self-improvement/living-agents.ts -->
 ```text
 deployed support-bot (tenant acme) at v0
-recorded success (graded: passed, score=1) for support-bot@v0 (1 total)
-recorded success (graded: not passed, score=0.5 < 1 pass threshold) for support-bot@v0 (2 total)
-recorded failure (ungraded; pass --score <0..1> to grade in history) for support-bot@v0 (3 total)
+recorded success for support-bot@v0 (1 total)
+recorded success for support-bot@v0 (2 total)
+recorded failure for support-bot@v0 (3 total)
 support-bot (tenant acme) — current v0
   v0  graded=2 passed=1 rate=0.500
 ```
@@ -1705,7 +1705,7 @@ support-bot (tenant acme) — current v0
 
 <details><summary>Source</summary>
 
-`packages/cli/src/living-agents-command.ts:19-29`, `packages/cli/src/living-agents-command.ts:109-114`, `packages/cli/src/living-agents-command.ts:152-193`.
+`packages/cli/src/living-agents-command.ts:19-29`, `packages/cli/src/living-agents-command.ts:108-113`, `packages/cli/src/living-agents-command.ts:151-187`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:6935-6972`, `packages/cli/src/cli-main.ts:6609-6644`, `packages/cli/src/cli-main.ts:9903-9908`, `packages/cli/src/cli-main.ts:10383-10385`.
+`packages/cli/src/cli-main.ts:6952-6989`, `packages/cli/src/cli-main.ts:6626-6661`, `packages/cli/src/cli-main.ts:9905-9910`, `packages/cli/src/cli-main.ts:10386-10388`.
 
 </details>
 

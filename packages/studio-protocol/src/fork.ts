@@ -350,7 +350,7 @@ export function parseStudioThreadStateUpdate(value: unknown): StudioThreadStateU
   refuseMcpServers(value);
   const bad = (field: string, message: string) => new StudioProtocolError("invalid_request", `state update ${field} ${message}`, 400, { field });
   if (!isJsonObject(value)) throw new StudioProtocolError("invalid_request", "state update must be a JSON object", 400);
-  const unknown = Object.keys(value).find((key) => !["values", "asNode", "checkpointId", "checkpointNs", "reason", "acknowledgeDrift", "allowGraphChange", "allowUnfingerprintedCheckpoint"].includes(key));
+  const unknown = Object.keys(value).find((key) => !["values", "asNode", "checkpointId", "checkpointNs", "reason", "acknowledgeDrift", "allowGraphChange", "allowUnfingerprintedCheckpoint", "breakpoints"].includes(key));
   if (unknown !== undefined) throw bad(unknown, "is not a field it takes");
   const values = ownField(value, "values"), reason = ownField(value, "reason"), acknowledgeDrift = ownField(value, "acknowledgeDrift");
   for (const field of ["asNode", "checkpointId", "checkpointNs"] as const) {

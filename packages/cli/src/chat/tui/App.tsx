@@ -57,7 +57,6 @@ import { ApprovalWaitingBanner } from "./components/ApprovalWaitingBanner.js";
 import { approvalReleaseReason, useApprovalSubmission } from "./useApprovalSubmission.js";
 import { ModelPicker } from "./components/ModelPicker.js";
 import { OnboardingWizard, type WizardState } from "./components/OnboardingWizard.js";
-import { answerLinks } from "./answer-links.js";
 import { TrustPrompt, trustCardFooterKeysForWidth, trustCardOpensOn, trustCommandCard, type TrustCommandCard, type TrustPromptChoice } from "./components/TrustPrompt.js";
 import { CommandPalette } from "./components/CommandPalette.js";
 import { WorkingIndicator } from "./components/WorkingIndicator.js";
@@ -75,7 +74,6 @@ import { workflowReceiptSettledLine, workflowReceiptIsNotable } from "./workflow
 import { TodoPanel } from "./components/TodoPanel.js";
 import { annotateTodoChanges, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
 import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
-import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
 import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
@@ -204,7 +202,7 @@ import {
   type TuiPreferencesStore,
 } from "./preferences.js";
 import { MOTION_LEVELS, type MotionLevel } from "./motion.js";
-import { accessAppearance, accessNotifyToggles, accessProfileReceipt, accessProfileStatusLine, HARDWARE_CURSOR_SHOW_SEQ, LINEAR_MODE_HINT } from "./access-profile.js";
+import { accessAppearance, accessNotifyToggles, accessProfileReceipt, accessProfileStatusLine } from "./access-profile.js";
 import {
   fileNotifySettingsStore,
   memoryNotifySettingsStore,
@@ -303,7 +301,7 @@ export interface ChatAppProps {
   readonly rows?: number;
   /** R3 — full-screen app mode: a contained alt-screen layout (fixed header, bounded auto-scroll transcript,
    *  pinned composer + status) instead of native scrollback. Opt-in (`--fullscreen`); default stays scrollback. */
-  readonly fullscreen?: boolean;
+  readonly fullscreen?: boolean; readonly plain?: boolean;
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
   /** Backend slash-command bridge (real registry). Injectable for tests; defaults to the live bridge. */
@@ -419,33 +417,7 @@ function launchTrustAnswerSignal(): { readonly answered: Promise<void>; readonly
   return { answered, answer };
 }
 
-const INTERNAL_WORKFLOW_DIAGNOSTIC_LINE_RE = /^\s*(?:prior\s+)?workflow\s*:?\s+.*\|\s*inspect=\/route last --json\b.*$/i;
-const WORKFLOW_CLEARED_LINE_RE = /^\s*Workflow receipt cleared for (?:new|reset) chat context\.\s*$/;
-
-function stripNonVerboseWorkflowDiagnostics(message: TuiMessage): TuiMessage | undefined {
-  const raw = message.text;
-  if (!raw || raw.trimStart().startsWith("{") || raw.trimStart().startsWith("[")) return message;
-  if (!raw.includes("inspect=/route last --json")) return message;
-  // Keep explicit /route or /workflow inspection replies intact.
-  if (/^\s*(?:route|workflow route|override)\s*:/im.test(raw)) return message;
-  let strippedAny = false;
-  const kept = raw.split("\n").filter((line) => {
-    if (INTERNAL_WORKFLOW_DIAGNOSTIC_LINE_RE.test(line)) {
-      strippedAny = true;
-      return false;
-    }
-    if (strippedAny && WORKFLOW_CLEARED_LINE_RE.test(line)) {
-      return false;
-    }
-    return true;
-  });
-  if (!strippedAny) return message;
-  const nextText = kept.join("\n").replace(/\n{3,}/g, "\n\n").trimEnd();
-  if (nextText.trim().length === 0) return undefined;
-  return { ...message, text: nextText };
-}
-
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -1058,7 +1030,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (liveRef !== undefined && controller.loadSessionTranscript !== undefined) {
       try {
         const record = await withDeadline(controller.loadSessionTranscript(liveRef.sessionId), PAGER_RECORD_TIMEOUT_MS);
-        return buildTranscriptEntries(state.messages, record);
+        return buildTranscriptEntries(state.messages.filter((m) => m.compacted !== true), record);
       } catch (error) {
         // unreadable (or stalled) record → fall through to the live-only view (the header says so)
         if (error instanceof DeadlineExceeded) {
@@ -1066,7 +1038,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
       }
     }
-    return buildTranscriptEntries(state.messages, undefined);
+    return buildTranscriptEntries(state.messages.filter((m) => m.compacted !== true), undefined);
   };
   // Ctrl-T used to await the record with no loading state, no timeout, no dedupe and no catch: a slow
   // store made the key look dead, every press started another load, and a late result mounted the
@@ -1411,12 +1383,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Model-steering machinery (gates, guards, audit receipts) is /verbose-only: the compact
         // transcript is the conversation, not the controller's notes to the model.
         if (message.verboseOnly === true && !verboseRef.current) return;
-        const normalized = !verboseRef.current && message.role === "system"
-          ? stripNonVerboseWorkflowDiagnostics(message)
-          : message;
-        if (normalized === undefined) return;
         flushStream();
-        dispatch({ type: "message", message: reserveMessageId(normalized) });
+        dispatch({ type: "message", message: reserveMessageId(message) });
       },
       onStreamDelta: (text) => streamBatcher.delta(text),
       onStreamEnd: () => { flushStream(); dispatch({ type: "streamEnd" }); },
@@ -2203,7 +2171,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const restored = composeSteerFlushText({ queued: [draft, ...queued], steers });
     if (restored.length > 0 && restored !== draft) {
       queueMicrotask(() => setInput(restored));
-    }
+    } if (queued.length > 0) { dispatch({ type: "message", message: { id: `queue-returned-${crypto.randomUUID()}`, role: "system", text: `Returned ${queued.length} queued message${queued.length === 1 ? "" : "s"} to the composer draft.` } }); }
   };
   // Phase R — Escape: tracks the last Esc time so a quick double-Esc (when idle) rewinds the previous
   // message into the composer for editing (Claude-Code-style). The Composer reducer treats Esc as a no-op,
@@ -2738,27 +2706,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       pasteClipboardIntoPrompt();
       return;
     }
-    if (/^\/links(?:\s|$)/u.test(line)) {
-      dispatch({ type: "localEcho", text: line });
-      const reply = [...state.messages].reverse().find((message) => message.role === "assistant");
-      const links = answerLinks(reply?.text ?? "", workspaceRoot);
-      const copy = /^\/links copy (\d+)$/u.exec(line);
-      if (copy) {
-        const target = links[Number(copy[1]) - 1];
-        if (!target) dispatch({ type: "system", text: "No such link. Use /links to list targets." });
-        else {
-          const delivery = deliverCopy(target.label);
-          const result = delivery === "clipboard" ? "Copied" : delivery === "osc52" ? "Sent to terminal clipboard" : "Copy manually";
-          dispatch({ type: "system", text: `${result}: ${target.label}` });
-        }
-      } else if (line !== "/links" || !links.length) {
-        dispatch({ type: "system", text: links.length ? "Use /links or /links copy N." : "No web links or workspace files in the last answer." });
-      } else {
-        dispatch({ type: "message", message: { id: `links-${state.messages.length}`, role: "system",
-          text: links.map(({ label }, i) => `${i + 1}. ${label}`).join("\n"), answerLinks: links } });
-      }
-      return;
-    }
     const pagerCommand = parsePagerCommand(line);
     if (pagerCommand !== undefined) {
       dispatch({ type: "localEcho", text: line });
@@ -2883,20 +2830,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       onboarding: () => {
         controller.refreshModelOptions?.();
         dispatch({ type: "onboarding", show: true });
-      },
-      clearSession: (command?: string) => {
-        if (refuseSessionMutationWhileBusy(command ?? "/clear")) { return; }
-        pendingTranscriptReloadRef.current = undefined;
-        controller.clearInterruptedTurn?.();
-        clearScreen();
-        dispatch({ type: "clear" });
-        setTodoModel(undefined);
-        setTranscriptKey((k) => k + 1);
-        if (controller.dispatchSlash !== undefined) {
-          controller.dispatchSlash("/clear");
-        } else {
-          dispatch({ type: "system", text: "In-memory chat context cleared (partial: durable session recall store unavailable). Use /cls to clear only the screen." });
-        }
       },
       clear: (command?: "/cls") => {
         // View-only: it touches no model history, so while the session is only STARTING (nothing is
@@ -3145,23 +3078,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           : prefsSaved && notifySaved
             ? " (saved)"
             : " (couldn't save — session only)";
-        if (on && process.stdout.isTTY) { process.stdout.write(HARDWARE_CURSOR_SHOW_SEQ); }
-        dispatch({ type: "system", text: accessProfileReceipt(on, suffix, on) });
+        dispatch({ type: "system", text: accessProfileReceipt(on, suffix) });
       },
       accessStatus: () => {
         dispatch({ type: "localEcho", text: line });
-        dispatch({ type: "system", text: `${accessProfileStatusLine({ motion: motionLevel, theme: themeName, skin: skinName })} · ${LINEAR_MODE_HINT} · /access cursor on|off` });
-      },
-      accessCursor: (visible) => {
-        dispatch({ type: "localEcho", text: line });
-        if (visible && process.stdout.isTTY) {
-          process.stdout.write(HARDWARE_CURSOR_SHOW_SEQ);
-        }
-        dispatch({ type: "system", text: `✓ hardware cursor: ${visible ? "on (visible at input for screen magnifiers)" : "off (default TUI cursor)"}` });
-      },
-      accessLinear: () => {
-        dispatch({ type: "localEcho", text: line });
-        dispatch({ type: "system", text: `${LINEAR_MODE_HINT}. Run /access cursor on to keep the hardware cursor visible inside the TUI.` });
+        dispatch({ type: "system", text: accessProfileStatusLine({ motion: motionLevel, theme: themeName, skin: skinName }) });
       },
       keymapConfig: (argv) => {
         dispatch({ type: "localEcho", text: line });
@@ -4092,6 +4013,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             contentRef={fsTranscript.contentRef}
             columns={cols}
             {...(verbose ? { outputMax: 1000 } : {})}
+            {...(plain ? { plain: true } : {})}
           />
         </>
       ) : (
@@ -4101,6 +4023,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           resetKey={transcriptKey}
           {...(verbose ? { outputMax: 1000 } : {})}
+          {...(plain ? { plain: true } : {})}
           header={brandingHeader}
         />
       )}
@@ -4273,7 +4196,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // the draft. Gates the composer (overlayActive) until the user decides (decideDirectoryTrust).
         <TrustPrompt
           theme={theme}
-          ceremony={trustCeremony} rows={rows} inventory={trustInventory} maxInventoryRows={Math.max(2, rows - 17)}
+          ceremony={trustCeremony} inventory={trustInventory} maxInventoryRows={Math.max(2, rows - 17)}
           columns={cols}
           onDecide={decideDirectoryTrust}
           {...(trustCommand !== undefined ? { current: trustCommand.current, opensOn: trustCommand.opensOn, saved: trustCommand.saved } : { opensOn: launchTrustOpensOn })}
@@ -4657,34 +4580,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onStrayInput={(text) => setInput((draft) => draft + text)}
           onChoose={(method: AuthMethod) => {
             setAuthOverlayOpen(false);
-            // Enforce managed auth policy (forceLoginMethod, allowedLoginMethods, allowedProviders, forceOrgId).
-            {
-              const loadedManaged = loadManagedSettings(env);
-              if (loadedManaged.failClosed === true) {
-                const refusal = `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).`;
-                dispatch({ type: "system", text: refusal });
-                if (state.onboarding) setOnboardingNotice(refusal);
-                return;
-              }
-              const mappedMethod: ManagedLoginMethod = method === "gateway"
-                ? "gateway"
-                : oauthMethodToVendor(method) !== undefined || method === "reuse"
-                  ? "oauth-browser"
-                  : "api-key";
-              const mappedProvider = oauthMethodToVendor(method) ?? (method === "browser-anthropic" ? "anthropic" : method === "gateway" ? "future-agi" : undefined);
-              const orgId = (env ?? process.env)["OMEGA_ORG_ID"]?.trim();
-              const managedCheck = checkManagedLoginPolicy(loadedManaged.settings, {
-                method: mappedMethod,
-                ...(mappedProvider !== undefined ? { provider: mappedProvider } : {}),
-                ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {})
-              });
-              if (!managedCheck.allowed) {
-                const refusal = `Login blocked by managed settings: ${managedCheck.reason}`;
-                dispatch({ type: "system", text: refusal });
-                if (state.onboarding) setOnboardingNotice(refusal);
-                return;
-              }
-            }
             // Refuse before every action, including the Console and API-key overlay.
             if (controller.signInRefusal !== undefined) {
               const refusal = signInFailureText(controller.signInRefusal, "Signing in is not available in this session.");
@@ -4908,6 +4803,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // this user under-uses, from the live registry so nothing advertised is missing.
         <QuickHelp
           theme={theme}
+          keymap={resolvedKeymap}
           mode={state.status.busy ? "busy" : "idle"}
           history={history}
           commands={commandEntries.map((e) => ({ name: e.name, summary: e.summary }))}

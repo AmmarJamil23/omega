@@ -1,3 +1,4 @@
+import { corePackageVersion } from "./package-version-internal.js";
 /**
  * OTLP egress — the transport that posts trace events to a collector.
  *
@@ -495,7 +496,7 @@ export class OtelEgressSink implements TraceSink {
     this.doFetch = options.fetch ?? globalThis.fetch;
     this.now = options.now ?? ((): number => Date.now());
     this.serviceName = options.serviceName ?? DEFAULT_OTEL_SERVICE_NAME;
-    this.serviceVersion = options.serviceVersion ?? "0.0.1";
+    this.serviceVersion = options.serviceVersion ?? corePackageVersion();
     this.attributeAllowlist = withoutSessionAliases(options.attributeAllowlist ?? OTEL_SPAN_ATTRIBUTE_ALLOWLIST);
     this.maxTraceAgeMs = options.maxTraceAgeMs ?? DEFAULT_MAX_TRACE_AGE_MS;
     this.encodeTrace = options.encodeTrace;

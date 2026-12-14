@@ -27,14 +27,14 @@
       "packages/memory/src/memory-explain-arithmetic.ts:83-85": [{ "text": "if (signals.embeddingScore !== undefined) {", "sha": "6c1614a027eb" }],
       "packages/memory/src/memory-explain.ts:195-256": [{ "text": "export async function explainMemoryRecall(", "sha": "2a203a767a2e" }],
       "packages/memory/src/memory-lexical-default.ts:136": [{ "text": "export const DEFAULT_MEMORY_LEXICAL_LEG = false;", "sha": "124a065e9911" }],
-      "packages/memory/src/stores/memory.ts:12530-12556": [{ "text": "}", "sha": "73882e1f5a42" }],
-      "packages/memory/src/stores/memory.ts:12629-12635": [{ "text": "return scored;", "sha": "efb703e5920d" }],
-      "packages/memory/src/stores/memory.ts:13036-13041": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
-      "packages/memory/src/stores/memory.ts:15883-15886": [{ "text": "memoryDeleteAuditEntry,", "sha": "63b9fc745992" }],
-      "packages/memory/src/stores/memory.ts:4327-4337": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "9222afac416a" }],
-      "packages/memory/src/stores/memory.ts:4375-4409": [{ "text": "* loss it produced the worst possible pairing, measured:", "sha": "2de2e1d916d8" }],
-      "packages/memory/src/stores/memory.ts:5751-5758": [{ "text": "function buildLegacyContextPack(results: MemorySearchResult[], options: ContextPackOptions = {}): ContextPack {", "sha": "79cb4169bed2" }],
-      "packages/memory/src/stores/memory.ts:6061-6079": [{ "text": "if (first === undefined) {", "sha": "460287e94abc" }]
+      "packages/memory/src/stores/memory.ts:12534-12560": [{ "text": "}", "sha": "73882e1f5a42" }],
+      "packages/memory/src/stores/memory.ts:12633-12639": [{ "text": "return scored;", "sha": "efb703e5920d" }],
+      "packages/memory/src/stores/memory.ts:13040-13045": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
+      "packages/memory/src/stores/memory.ts:15887-15890": [{ "text": "memoryDeleteAuditEntry,", "sha": "63b9fc745992" }],
+      "packages/memory/src/stores/memory.ts:4331-4341": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "9222afac416a" }],
+      "packages/memory/src/stores/memory.ts:4379-4413": [{ "text": "* loss it produced the worst possible pairing, measured:", "sha": "2de2e1d916d8" }],
+      "packages/memory/src/stores/memory.ts:5755-5762": [{ "text": "function buildLegacyContextPack(results: MemorySearchResult[], options: ContextPackOptions = {}): ContextPack {", "sha": "79cb4169bed2" }],
+      "packages/memory/src/stores/memory.ts:6065-6083": [{ "text": "if (first === undefined) {", "sha": "460287e94abc" }]
     }
   }
 }

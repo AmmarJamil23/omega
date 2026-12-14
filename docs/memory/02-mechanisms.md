@@ -11,13 +11,13 @@ if one has moved, the symbol name is the stable handle.
 ```
 caller
   → put(record)                                  ``packages/memory/src/stores/memory.ts:3320-3335`` (in-memory) / packages/memory/src/stores/memory.ts:4011-4027 (file)
-  → createMemoryRecord                           ```````````packages/memory/src/stores/memory.ts:11000```````````      id + createdAt + updatedAt
+  → createMemoryRecord                           ```````````packages/memory/src/stores/memory.ts:11004```````````      id + createdAt + updatedAt
   → assertPersistableMemoryRecord                `````````packages/memory/src/stores/memory.ts:11041`````````      the write/read symmetry gate
   → records.set(id, saved)
   → recordOperation("record.put", …)                                 the audit entry
   → flush()                                      packages/memory/src/stores/memory.ts:4842-4860      (file store only)
       → writeFileExclusively                     memory-file-lock.ts:…
-          → mergeExternalWrites                  packages/memory/src/stores/memory.ts:4904
+          → mergeExternalWrites                  packages/memory/src/stores/memory.ts:4909
           → serialize + rename over the target
 ```
 
@@ -141,7 +141,7 @@ the boot, unless `strictLoad` is set.
 ## 2.2 The recall path
 
 ```
-search(query)                                    packages/memory/src/stores/memory.ts:3429-3509 (in-memory) / packages/memory/src/stores/memory.ts:4158-4162 (file)
+search(query)                                    packages/memory/src/stores/memory.ts:3429-3509 (in-memory) / packages/memory/src/stores/memory.ts:4149-4153 (file)
   → load / list all records
   → admittedMemoryRecords                        ````````````packages/memory/src/stores/memory.ts:11608-11614````````````    ONE admission law
   → resolveMemoryEmbeddingSearchOptions          memory-embedding.ts   (one async query embed)

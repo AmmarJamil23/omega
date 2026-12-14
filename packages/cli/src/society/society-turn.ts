@@ -371,11 +371,19 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
   const provider = ledger.provider(input.provider);
   const diagnostics = createSocietyExecutionRecorder();
   let retainedTree = EMPTY_SOCIETY_TREE;
+  const completedMemberOutputs: Array<{ readonly agentId: string; readonly label: string; readonly output: string }> = [];
+  const memberLabels = new Map<string, string>();
   try {
     return await runBoundedSocietyChatTurn({ ...input, signal: bound.signal, shareTools: shareTools ?? false,
       ...(input.workerExecutor !== undefined ? { workerExecutor: ledger.fixedMemberRunner(input.workerExecutor) } : {}),
       getWorkBlockReason: () => input.getWorkBlockReason?.() ?? ledger.blockReason(),
-      onEvent: (event) => { if (bound.reason() === undefined) input.onEvent?.(event); },
+      onEvent: (event) => {
+        if (event.kind === "agent.start") memberLabels.set(event.agentId, event.label);
+        if (event.kind === "agent.end" && event.ok && typeof event.summary === "string" && event.summary.trim().length > 0) {
+          completedMemberOutputs.push({ agentId: event.agentId, label: memberLabels.get(event.agentId) ?? event.agentId, output: event.summary.trim() });
+        }
+        if (bound.reason() === undefined) input.onEvent?.(event);
+      },
       onTree: (tree) => {
         if (bound.reason() === undefined) { retainedTree = tree; input.onTree?.(tree); }
       },
@@ -385,7 +393,26 @@ export async function runSocietyChatTurn(input: SocietyChatTurnInput): Promise<S
       input.signal?.throwIfAborted();
       throw error;
     }
-    const text = withSocietyMemberCopiesStatus(`I stopped before completing the answer: the fixed society reached its total wall-clock limit (maxWallClockMs:${maxWallClockMs}).`, (error as { readonly memberCopies?: SocietyMemberCopiesOutcome } | undefined)?.memberCopies);
+    // Collect finished member outputs from events and retainedTree so partial work is never discarded on timeout.
+    const partialLines: string[] = [];
+    const seenAgents = new Set<string>();
+    for (const item of completedMemberOutputs) {
+      seenAgents.add(item.agentId);
+      partialLines.push(`- ${item.label} (${item.agentId}): ${item.output}`);
+    }
+    for (const node of retainedTree.nodes.values()) {
+      for (const agent of node.agents) {
+        if (agent.status === "ok" && !seenAgents.has(agent.id) && typeof agent.activity === "string" && agent.activity.trim().length > 0) {
+          seenAgents.add(agent.id);
+          partialLines.push(`- ${agent.label} (${agent.id}): ${agent.activity.trim()}`);
+        }
+      }
+    }
+    const baseStopMsg = `I stopped before completing the answer: the fixed society reached its total wall-clock limit (maxWallClockMs:${maxWallClockMs}).`;
+    const partialBody = partialLines.length > 0
+      ? `${baseStopMsg}\n\nPartial results completed before the time limit:\n${partialLines.join("\n")}`
+      : baseStopMsg;
+    const text = withSocietyMemberCopiesStatus(partialBody, (error as { readonly memberCopies?: SocietyMemberCopiesOutcome } | undefined)?.memberCopies);
     for (const node of retainedTree.nodes.values()) {
       for (const agent of node.agents) {
         if (agent.status === "running") retainedTree = foldSocietyEvent(retainedTree,

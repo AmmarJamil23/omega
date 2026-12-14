@@ -25,16 +25,7 @@ import {
   type TraceEvent
 } from "@omega/core";
 
-import { isQuestionOnlyUserInput } from "./chat/turn-checkpoint.js";
-
 export const LIVING_BRIEF_MARKER = "<!-- OMEGA-LIVING-WAKEUP-BRIEF -->";
-
-const ABSTENTION_SUMMARY_RE = /\b(?:not\s+in\s+memory|don't\s+have\s+(?:that|any\s+record|information)\s+in\s+memory|do\s+not\s+have\s+(?:that|any\s+record|information)\s+in\s+memory|no\s+(?:record|information)\s+(?:of|about|in\s+memory)|not\s+found\s+in\s+memory|cannot\s+store\s+memory|can't\s+store\s+memory|unable\s+to\s+store\s+memory)\b/i;
-
-export function isMemoryAbstentionSummary(summary: string | undefined): boolean {
-  if (typeof summary !== "string") return false;
-  return ABSTENTION_SUMMARY_RE.test(summary.trim());
-}
 
 export function isLivingLearningEnabled(
   args: readonly string[],
@@ -142,26 +133,19 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
 }
 
-/** Derive honest episode outcome from settled tool results, trace events, and assistant reply. */
+/** Derive honest episode outcome from settled tool results / trace events. */
 export function deriveClosedLoopOutcome(
   toolResults: readonly ClosedLoopToolResult[] | undefined,
-  traceEvents?: readonly TraceEvent[],
-  summary?: string
+  traceEvents?: readonly TraceEvent[]
 ): ActionEpisodeOutcome {
   const { steps, errors } = extractStepsAndErrors(traceEvents, toolResults);
-  const abstained = isMemoryAbstentionSummary(summary);
   if (steps.length > 0) {
     const failedCount = steps.filter((step) => step.status === "error").length;
-    if (failedCount === 0) {
-      if (errors.length > 0 || abstained) return "partial";
-      return "success";
-    }
+    if (failedCount === 0) return errors.length > 0 ? "partial" : "success";
     if (failedCount === steps.length) return "failure";
-    if (abstained) return "partial";
     return steps[steps.length - 1]?.status === "ok" ? "success" : "partial";
   }
-  if (errors.length > 0) return "failure";
-  return abstained ? "partial" : "success";
+  return errors.length > 0 ? "failure" : "success";
 }
 
 /** Extract structured tool steps & errors from Omega runtime `TraceEvent`s and/or settled `ToolResult`s. */
@@ -271,17 +255,19 @@ export async function recordClosedLoopActionEpisode(
   }
 
   try {
+    const isMemoryAbstentionRefusal = options.summary !== undefined
+      && /^(?:no information available|not in memory)\.?$/iu.test(options.summary.trim());
+    const effectiveOutcome: ActionEpisodeOutcome = isMemoryAbstentionRefusal && options.outcome === "success"
+      ? "failure"
+      : options.outcome;
     const { steps, errors } = extractStepsAndErrors(options.traceEvents, options.toolResults);
-    if (options.outcome === "partial" && errors.length === 0 && isMemoryAbstentionSummary(options.summary)) {
-      return { recorded: false, distilledPlaybooks: 0 };
-    }
     const actions: ActionToolStep[] =
       steps.length > 0
         ? steps
         : [
             {
               tool: "agent.respond",
-              status: options.outcome === "success" ? "ok" : "error",
+              status: effectiveOutcome === "success" ? "ok" : "error",
               ...(options.summary !== undefined ? { outputSummary: options.summary.slice(0, 160) } : {}),
               ...(options.durationMs !== undefined ? { durationMs: options.durationMs } : {})
             }
@@ -289,14 +275,14 @@ export async function recordClosedLoopActionEpisode(
     const saved = await recordActionEpisode(options.memory, options.tenant, {
       goal: options.task.slice(0, 400),
       ...(options.sessionId !== undefined ? { sessionId: options.sessionId } : {}),
-      outcome: options.outcome,
+      outcome: effectiveOutcome,
       actions,
       errors,
       ...(options.summary !== undefined ? { resolution: options.summary.slice(0, 600) } : {})
     });
 
     let distilledPlaybooks = 0;
-    const hadRecovery = options.outcome === "success" && !isQuestionOnlyUserInput(options.task) && (errors.length > 0 || steps.length >= 2);
+    const hadRecovery = effectiveOutcome === "success" && (errors.length > 0 || steps.length >= 2);
     if (options.reconcileOnRecovery !== false && hadRecovery) {
       const recon = await runLivingReconciliation(options.memory, options.tenant, { dryRun: false });
       distilledPlaybooks = recon.distilledPlaybooks.length;

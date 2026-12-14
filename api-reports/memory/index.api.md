@@ -3859,7 +3859,7 @@ export function createMemoryProjection(input: {
 export function createMemoryPromotionQueue(options?: MemoryPromotionQueueOptions): MemoryPromotionQueue;
 
 // @public
-export function createMemoryRecord(record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, put?: MemoryStoreWriteGateOptions): MemoryRecord;
+export function createMemoryRecord(record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, put?: MemoryStoreWriteGateOptions, recordId?: string): MemoryRecord;
 
 // @public
 export function createMemoryRestCyclePressureFromBundle(bundle: MemorySnapshotBundle, options?: MemoryRestCyclePressureOptions): MemoryRestCyclePressure;
@@ -7063,12 +7063,14 @@ export interface HostedLiveSubjectBuilder {
 // @public
 export function htmlConnector(): MemorySourceConnector;
 
-// @public
+// @public (undocumented)
 export function httpCrawlFetch(init?: {
     readonly userAgent?: string;
     readonly timeoutMs?: number;
     readonly maxBytes?: number;
     readonly headers?: Readonly<Record<string, string>>;
+    readonly allowPrivateNetwork?: boolean;
+    readonly fetchImpl?: typeof fetch;
 }): MemoryCrawlFetch;
 
 // @public
@@ -15273,6 +15275,7 @@ export interface MemoryStoreEmbeddingOptions {
 export interface MemoryStoreMutationOptions {
     readonly actor?: MemoryOperationActor;
     readonly deduplicate?: boolean;
+    readonly recordId?: string;
     readonly redactContent?: boolean;
 }
 

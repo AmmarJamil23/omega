@@ -43,7 +43,7 @@
       "packages/core/src/society-runtime.ts:4451": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "4cf45f55f64d" }],
       "packages/core/src/society-runtime.ts:4451-4503": [{ "text": "if (options.workerCriterionVerifier !== undefined) {", "sha": "d7ccc084813a" }],
       "packages/core/src/society-runtime.ts:4477-4503": [{ "text": "} else if (options.checkQuotedCriteria !== false && artifactOutcome.ok && !timedOutSubtaskIds.has(subtaskId)) {", "sha": "1dcd3f94250a" }],
-      "packages/core/src/society-runtime.ts:7484-7491": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
+      "packages/core/src/society-runtime.ts:7485-7492": [{ "text": "function memberApprovalRunOptions(approval: SocietyMemberApproval | undefined): Pick<RunAgentOptions, \"approveTool\" | \"approvalRiskThreshold\" | \"approvalRequired\"> {", "sha": "b9e2ecac20df" }],
       "packages/core/src/society-tree.ts:1433-1435": [{ "text": "const finishedSubs = await Promise.all(", "sha": "756a3b8ffedb" }],
       "packages/core/src/society-tree.ts:1508-1545": [{ "text": "const runtimeOptions: SocietyRuntimeOptions = {", "sha": "e09e04e43462" }],
       "packages/core/src/society-tree.ts:1729-1737": [{ "text": "const helperTokens = helperTokenBudget(updatedNode.charter.budget.tokens, tokenBudget);", "sha": "61af91772d38" }],

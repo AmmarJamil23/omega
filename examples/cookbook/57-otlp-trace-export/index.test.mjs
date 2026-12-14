@@ -50,7 +50,7 @@ test("the SDK run posts one OTLP batch with the header, service name, span tree 
     assert.equal(post.headers.authorization, "Bearer demo-token");
     assert.equal(post.headers["content-type"], "application/json");
     const resource = Object.fromEntries(JSON.parse(post.body).resourceSpans[0].resource.attributes.map((item) => [item.key, item.value.stringValue]));
-    assert.deepEqual(resource, { "service.name": "order-desk", "service.version": "0.0.1", "telemetry.sdk.name": "omega" });
+    assert.deepEqual(resource, { "service.name": "order-desk", "service.version": "1.0.1", "telemetry.sdk.name": "omega" });
 
     // The span tree: the run is the root; model calls and the tool call are its children.
     const spans = collector.spans();

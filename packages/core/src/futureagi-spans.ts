@@ -1,3 +1,4 @@
+import { corePackageVersion } from "./package-version-internal.js";
 /**
  * TRACE-FI — Omega trace events as the spans Future AGI ingests.
  *
@@ -126,7 +127,7 @@ export function toFutureAgiTraceRequest(
     const entry = byProject.get(project) ?? { spans: [], sessions: [] };
     byProject.set(project, { spans: [...entry.spans, ...spans], sessions: [...entry.sessions, ...sessions.values()] });
   }
-  const scopeVersion = options.serviceVersion ?? "0.0.1";
+  const scopeVersion = options.serviceVersion ?? corePackageVersion();
   const version = options.serviceVersion ?? deploymentServiceVersion(options.deployment) ?? scopeVersion;
   return {
     resourceSpans: [...byProject].map(([project, { spans, sessions }]) => {

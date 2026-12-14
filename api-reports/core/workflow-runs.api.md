@@ -252,6 +252,9 @@ interface AgentWorkflowStopReason {
 }
 
 // @public (undocumented)
+export function applyCheckpointAppendToRecord(existing: WorkflowRunRecord | undefined, entry: WorkflowRunCheckpointAppend): WorkflowRunRecord;
+
+// @public (undocumented)
 interface ApprovalWaitingState extends JsonObject {
     // (undocumented)
     readonly nodeId: string;
@@ -321,7 +324,13 @@ interface EventPart extends ContentPartBase {
 export class FileWorkflowRunStore implements WorkflowRunStore {
     constructor(filePath: string);
     // (undocumented)
+    appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
+    // (undocumented)
     deleteByThread(threadId: string): Promise<WorkflowThreadDeletion>;
+    // (undocumented)
+    findByMetadata(key: WorkflowRunMetadataIndexKey, value: string, options?: {
+        readonly limit?: number;
+    }): Promise<WorkflowRunRecord[]>;
     // (undocumented)
     get(id: string): Promise<WorkflowRunRecord | undefined>;
     // (undocumented)
@@ -332,6 +341,11 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
     }): Promise<WorkflowRunRecord[]>;
     // (undocumented)
     listOrdered(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]>;
+    // (undocumented)
+    listWaitingExpiryCandidates(options?: {
+        readonly limit?: number;
+        readonly offset?: number;
+    }): Promise<readonly WorkflowRunExpiryCandidate[]>;
     // (undocumented)
     pruneThread(threadId: string, options: WorkflowThreadPruneQuery): Promise<number>;
     // (undocumented)
@@ -343,10 +357,16 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
 // @public
 type ImageDetail = "auto" | "low" | "high" | "original";
 
-// @public
+// @public (undocumented)
 export class InMemoryWorkflowRunStore implements WorkflowRunStore {
     // (undocumented)
+    appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
+    // (undocumented)
     deleteByThread(threadId: string): Promise<WorkflowThreadDeletion>;
+    // (undocumented)
+    findByMetadata(key: WorkflowRunMetadataIndexKey, value: string, options?: {
+        readonly limit?: number;
+    }): Promise<WorkflowRunRecord[]>;
     // (undocumented)
     get(id: string): Promise<WorkflowRunRecord | undefined>;
     // (undocumented)
@@ -357,6 +377,11 @@ export class InMemoryWorkflowRunStore implements WorkflowRunStore {
     }): Promise<WorkflowRunRecord[]>;
     // (undocumented)
     listOrdered(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]>;
+    // (undocumented)
+    listWaitingExpiryCandidates(options?: {
+        readonly limit?: number;
+        readonly offset?: number;
+    }): Promise<readonly WorkflowRunExpiryCandidate[]>;
     // (undocumented)
     pruneThread(threadId: string, options: WorkflowThreadPruneQuery): Promise<number>;
     // (undocumented)
@@ -640,6 +665,38 @@ export interface WorkflowRunCandidate extends WorkflowRunKey {
 // @public
 export function workflowRunCheckpoint(record: WorkflowRunRecord, checkpointId: string): AgentWorkflowCheckpoint;
 
+// @public
+export interface WorkflowRunCheckpointAppend {
+    // (undocumented)
+    readonly checkpoint: AgentWorkflowCheckpoint;
+    // (undocumented)
+    readonly createdAt?: string;
+    // (undocumented)
+    readonly endedAt: string;
+    // (undocumented)
+    readonly input: AgentWorkflowRunInput;
+    readonly isFirst?: boolean;
+    readonly maxCheckpoints?: number;
+    // (undocumented)
+    readonly metadata?: JsonObject;
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly startedAt: string;
+    // (undocumented)
+    readonly state?: JsonObject;
+    // (undocumented)
+    readonly status: AgentWorkflowRunStatus;
+    // (undocumented)
+    readonly supersteps: number;
+    // (undocumented)
+    readonly traceId: string;
+    // (undocumented)
+    readonly workflow: AgentWorkflow;
+    // (undocumented)
+    readonly workflowId: string;
+}
+
 // @public (undocumented)
 export interface WorkflowRunCheckpointEvidence {
     // (undocumented)
@@ -733,6 +790,14 @@ export function workflowRunEvidence(record: WorkflowRunRecord): WorkflowRunEvide
 export function workflowRunExpiresAt(record: WorkflowRunRecord): string | undefined;
 
 // @public
+export interface WorkflowRunExpiryCandidate {
+    // (undocumented)
+    readonly expiresAt?: string;
+    // (undocumented)
+    readonly id: string;
+}
+
+// @public
 export interface WorkflowRunKey {
     // (undocumented)
     readonly id: string;
@@ -750,6 +815,9 @@ export interface WorkflowRunListQuery {
     readonly statuses?: readonly AgentWorkflowRunStatus[];
     readonly updatedAtGte?: string;
 }
+
+// @public
+export type WorkflowRunMetadataIndexKey = "resumedFromCheckpointId" | "adapterInvocationId" | "conversationId";
 
 // @public
 export interface WorkflowRunRecord {
@@ -819,13 +887,21 @@ export interface WorkflowRunStepEvidence {
 
 // @public
 export interface WorkflowRunStore {
+    appendCheckpoint?(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
     deleteByThread?(threadId: string): Promise<WorkflowThreadDeletion>;
+    findByMetadata?(key: WorkflowRunMetadataIndexKey, value: string, options?: {
+        readonly limit?: number;
+    }): Promise<WorkflowRunRecord[]>;
     get(id: string): Promise<WorkflowRunRecord | undefined>;
     list(status?: AgentWorkflowRunStatus): Promise<WorkflowRunRecord[]>;
     listByThread?(threadId: string, options?: {
         readonly limit?: number;
     }): Promise<WorkflowRunRecord[]>;
     listOrdered?(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]>;
+    listWaitingExpiryCandidates?(options?: {
+        readonly limit?: number;
+        readonly offset?: number;
+    }): Promise<readonly WorkflowRunExpiryCandidate[]>;
     pruneThread?(threadId: string, options: WorkflowThreadPruneQuery): Promise<number>;
     save(record: WorkflowRunCreate): Promise<WorkflowRunRecord>;
     saveIf?(id: string, build: (current: WorkflowRunRecord | undefined) => WorkflowRunCreate | undefined): Promise<WorkflowRunRecord | undefined>;

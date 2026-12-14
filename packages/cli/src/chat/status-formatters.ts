@@ -3837,13 +3837,17 @@ export interface ChatAgentsStatusInput {
 }
 
 export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
-  const agents = input.manualSubagents.map((agent) => ({
-    id: agent.id,
-    name: agent.name,
-    scope: agent.scope,
-    route: `/delegate ${agent.id} <task>`,
-    backgroundRoute: `/background ${agent.id} <task>`
-  }));
+  const agents = input.manualSubagents.map((agent) => {
+    const toolNames = (agent as { readonly toolNames?: readonly string[] }).toolNames;
+    return {
+      id: agent.id,
+      name: agent.name,
+      scope: agent.scope,
+      ...(toolNames !== undefined ? { tools: [...toolNames] } : {}),
+      route: `/delegate ${agent.id} <task>`,
+      backgroundRoute: `/background ${agent.id} <task>`
+    };
+  });
   const background = backgroundTaskCounts(input.backgroundTasks);
   if (input.json) {
     return `${JSON.stringify({
@@ -3859,7 +3863,12 @@ export function formatAgentsStatus(input: ChatAgentsStatusInput): string {
     })}\n`;
   }
   const roster = agents
-    .map((agent) => `    ${agent.id.padEnd(10)} ${agent.scope.padEnd(9)} ${agent.name} · ${agent.route}`)
+    .map((agent) => {
+      const toolLabel = "tools" in agent && Array.isArray(agent.tools) && agent.tools.length > 0
+        ? `tools: ${agent.tools.join(", ")}`
+        : agent.scope;
+      return `    ${agent.id.padEnd(10)} ${toolLabel.padEnd(9)} ${agent.name} · ${agent.route}`;
+    })
     .join("\n");
   return [
     "",

@@ -1,4 +1,5 @@
 let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand = studioProcessCommandNotLoaded; // set by loadStudioProcessCommand (#12848)
+import { SANDBOX_COMMAND_USAGE } from "./sandbox-command.js";
 import { withOutputTruncationNotice } from "./output-truncation.js";
 import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
 import { randomUUID } from "node:crypto";
@@ -655,7 +656,7 @@ let { memoryCommand } = {} as typeof import("./memory-command.js");
 let { mcpCommand } = {} as typeof import("./mcp-command.js");
 let { pluginCommand } = {} as typeof import("./plugin-command.js");
 import { RUNS_COMMAND_USAGE, runsCommand } from "./runs-command.js";
-import { cliUnknownProviderError, createCliModelProvider, parseMaxOutputTokens, withMaxOutputTokens, withProviderId } from "./cli-model-providers.js";
+import { cliUnknownProviderError, createCliModelProvider, parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 let { learningCommand } = {} as typeof import("./learning-command.js");
 let { promptCommand } = {} as typeof import("./prompt-command.js");
 let { contextCommand } = {} as typeof import("./context-command.js");
@@ -872,16 +873,6 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     } else {
       args[1] === "society" ? (({ societyCommand } = await import("./society-command.js")), await societyCommand(["help"])) : printHelp(); // `omega help society`: the family's own help
     }
-    return;
-  }
-
-  if (command === "telemetry") {
-    const { telemetryCommand } = await import("./telemetry/index.js");
-    process.exitCode = await telemetryCommand(args.slice(1), {
-      stdout: process.stdout,
-      stderr: process.stderr,
-      env: process.env
-    });
     return;
   }
 
@@ -1392,27 +1383,6 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   if (command === "mcp") {
     if (args[1] === "serve") { process.exitCode = await (await import("./mcp-serve-command.js")).mcpServeCommand(args.slice(2)); return; }
     ({ mcpCommand } = await import("./mcp-command.js")); process.exitCode = await mcpCommand(args.slice(1)); return;
-  }
-
-  if (command === "ide") {
-    const [, ...ideArgs] = args;
-    const { ideCommand } = await import("./ide-command.js");
-    process.exitCode = await ideCommand(ideArgs);
-    return;
-  }
-
-  if (command === "sessions") {
-    const [, ...sessionArgs] = args;
-    const { sessionsCommand } = await import("./sessions-command.js");
-    process.exitCode = await sessionsCommand(sessionArgs);
-    return;
-  }
-
-  if (command === "acp") {
-    const [, ...acpArgs] = args;
-    const { acpCommand } = await import("./ide-command.js");
-    process.exitCode = await acpCommand(acpArgs);
-    return;
   }
 
   if (command === "plugins" || command === "plugin") {
@@ -5368,14 +5338,36 @@ async function workflowExpire(args: string[]): Promise<number> {
   const runStorePath = workflowRunStorePath(args);
   const store = await workflowRunStoreFromPath(runStorePath);
   const at = new Date();
-  const waiting = await store.list("waiting");
-  const due = new Map(workflowRunsPastExpiry(waiting, at).map((record) => [record.id, record]));
+  const atMs = at.getTime();
+  const due = new Map<string, string>();
+  if (typeof store.listWaitingExpiryCandidates === "function") {
+    const pageSize = 200;
+    for (let offset = 0; ; offset += pageSize) {
+      const page = await store.listWaitingExpiryCandidates({ limit: pageSize, offset });
+      for (const stub of page) {
+        if (stub.expiresAt !== undefined) {
+          const parsed = Date.parse(stub.expiresAt);
+          if (!Number.isFinite(parsed) || parsed > atMs) continue;
+        }
+        const record = await store.get(stub.id);
+        if (record !== undefined && workflowRunsPastExpiry([record], at).length > 0) {
+          due.set(record.id, workflowRunExpiresAt(record) ?? "");
+        }
+      }
+      if (page.length < pageSize) break;
+    }
+  } else {
+    const waiting = await store.list("waiting");
+    for (const record of workflowRunsPastExpiry(waiting, at)) {
+      due.set(record.id, workflowRunExpiresAt(record) ?? "");
+    }
+  }
   const text = (value: unknown) => workflowApprovalDisplayText(String(value));
   const lines: string[] = [];
   let resumed: readonly { readonly id: string; readonly status: string }[] = [];
   let skipped: readonly { readonly id: string; readonly reason: string }[] = [];
   if (hasFlag(args, "--dry-run")) {
-    lines.push(...[...due.values()].map((record) => `- ${text(record.id)} expired at ${text(workflowRunExpiresAt(record))}: due`));
+    lines.push(...[...due.entries()].map(([id, expiresAt]) => `- ${text(id)} expired at ${text(expiresAt)}: due`));
   } else if (due.size > 0) {
     const { runtime } = await workflowResumeRuntime(args, capabilities);
     const agents = await loadWorkflowAgents(args);
@@ -5389,7 +5381,7 @@ async function workflowExpire(args: string[]): Promise<number> {
       });
     }, { at }));
     lines.push(
-      ...resumed.map((item) => `- ${text(item.id)} expired at ${text(due.has(item.id) ? workflowRunExpiresAt(due.get(item.id)!) : "")}: resumed, ${text(item.status)}`),
+      ...resumed.map((item) => `- ${text(item.id)} expired at ${text(due.get(item.id) ?? "")}: resumed, ${text(item.status)}`),
       ...skipped.map((item) => `- ${text(item.id)} skipped: ${text(item.reason)}`)
     );
   }
@@ -5937,14 +5929,8 @@ async function worker(args: string[]): Promise<number> {
 
   const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
   const trace = new InMemoryTraceSink(); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return 1;
-  const workerProviders = new ProviderRegistry().register(provider.provider);
-  const explicitProviderId = valueAfter(args, "--provider-id");
-  const workerModelFlag = valueAfter(args, "--model");
-  if (explicitProviderId === undefined && workerModelFlag !== undefined && workerModelFlag !== provider.provider.id) {
-    workerProviders.register(withProviderId(provider.provider, workerModelFlag).provider);
-  }
   const runtime = new OmegaRuntime({
-    providers: workerProviders,
+    providers: new ProviderRegistry().register(provider.provider),
     memory: runMemoryStoreFromArgs(args),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
@@ -8726,24 +8712,10 @@ function printWorkerResult(input: {
     `Trace events: ${input.traceEvents}`,
     "",
     ...input.result.runs.map((record) => `- ${record.id}: ${record.status}${record.error ? ` (${record.error})` : ""}`),
-    ...workerMissingProviderHints(input.result.runs),
     "",
     `Exit ${input.verdict.code}: ${input.stale?.cause ?? input.verdict.reason}`, ...(input.stale !== undefined ? [input.stale.hint] : [])
   ];
   process.stdout.write(`${lines.join("\n")}\n`);
-}
-
-function workerMissingProviderHints(runs: ReadonlyArray<{ readonly error?: unknown }>): string[] {
-  const missingModels = new Set<string>();
-  for (const run of runs) {
-    const errText = Object.hasOwn(run, "error") && typeof run.error === "string" ? run.error : "";
-    const match = /No provider is registered for model '([^']+)'/.exec(errText);
-    if (match?.[1]) missingModels.add(match[1]);
-  }
-  if (missingModels.size === 0) return [];
-  return [...missingModels].map(
-    (modelId) => `Hint: pass --provider-id ${/^[A-Za-z0-9._:/-]+$/.test(modelId) ? modelId : JSON.stringify(modelId)} to omega worker so this worker serves runs whose agent spec uses model '${modelId}'.`
-  );
 }
 
 function printRemoteWorkerResult(input: {
@@ -9755,6 +9727,7 @@ export function fullHelpText(): string {
   return `omega
 
 The Omega runtime API server is not included in this public CLI. Use --server with remote operator commands. omega serve serves a Studio project.
+Command families marked [hosted Future AGI service] require a Future AGI account or hosted control plane not bundled in this open-source release (note: omega fleet studio mode works locally against omega serve, while its console/workspace modes require hosted Future AGI).
 
 Commands:
   omega setup                                      guided first-run chat setup
@@ -9771,9 +9744,7 @@ First-run chat path:
 
   omega init my-agent [--name "My Agent"] [--model echo] [--brief "..."] [--json]
   omega export (--definition <omega-agent.json> | --archive <omega-agent.zip> | --server <url> --agent <id> --token-file <path>) --out <dir> [--json]
-  omega sandbox list [--provider e2b|daytona] [--json]
-  omega sandbox tunnel <sandboxId> --port <1..65535> [--provider e2b|daytona] [--json]
-  omega sandbox stop <sandboxId> [--provider e2b|daytona] --yes [--json]
+${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega evaluators add <file.json> --name <name> [--force] [--store <dir>]
   omega evaluators list [--json] [--store <dir>]
   omega evaluators show <name> [--json] [--store <dir>]
@@ -9796,7 +9767,7 @@ First-run chat path:
   omega threads delete <threadId> [--yes] [--dry-run] [--idempotency-key <key>] [--json] --server <url> --token-file <path>
   omega threads prune (<threadId>... | --older-than <duration|iso> [--status <status>]) [--dry-run] [--yes] [--json] --server <url> --token-file <path>
   omega threads copy <threadId> [--name <name>] [--idempotency-key <key>] [--json] --server <url> --token-file <path>
-  omega crons list [--json] [--server <url> --token-file <path>]
+  omega crons list [--json] [--server <url> --token-file <path>]   [hosted Future AGI service]
   omega crons search [--entry <id>] [--thread <id>|--no-thread] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega crons count [--entry <id>] [--thread <id>|--no-thread] [--json] [--server <url> --token-file <path>]
   omega assistants list [--entry <id>] [--json] [--server <url> --token-file <path>]
@@ -9898,11 +9869,11 @@ First-run chat path:
   omega deploy target current [--json]
   omega deploy build --tag <ref> [--project <dir>] [--name <name>] [--json] [--platform <list>] [--push] [--build-arg NAME=VALUE] [--cache-from <ref>]
   omega deploy dockerfile [--out <dir>] [--stdout] [--force] [--compose]
-  omega deploy cron create (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--json]
-  omega deploy cron list (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
-  omega deploy cron pause <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
-  omega deploy cron resume <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
-  omega deploy cron delete <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --yes [--json]
+  omega deploy cron create --control-plane <url> --token-file <path> --name <name> --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--json]
+  omega deploy cron list --control-plane <url> --token-file <path> --name <name> [--json]
+  omega deploy cron pause <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
+  omega deploy cron resume <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
+  omega deploy cron delete <cron-id> --control-plane <url> --token-file <path> --name <name> --yes [--json]
   omega deploy cron update <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--schedule "<cron>"] [--timezone <IANA>] [--input <json|@file>] [--metadata <json-object|@file>] [--pause|--resume] [--project <dir>] [--timeout <seconds>] [--json]
                      give at least one change; input and metadata replace their saved values, rather than merge.
   omega deploy cron run <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json]
@@ -9932,7 +9903,7 @@ ${renderFamilyReference(CODE_WORKER_COMMANDS)}
 ${renderFamilyReference(DELEGATED_WORK_COMMANDS)}
 ${renderFamilyReference(RELEASE_COMMANDS)}
   omega portable replay --spec portable-replay.json [--out .omega/portable-replay.json] [--require-proof-receipt-equality] [--allow-single-family] [--check] [--json]
-  omega deployment check [--target deployment.json | --endpoint http://127.0.0.1:8787/health] [--json]
+  omega deployment check [--target deployment.json | --endpoint http://127.0.0.1:8787/health] [--json]   [hosted Future AGI service]
 ${renderFamilyReference(FRAMEWORK_COMMANDS)}
   omega first-run status [--dir .] [--evidence .omega/first-run-evidence.json] [--json] [--require-complete]
   omega first-run evidence [--dir .] [--secret OMEGA_MODEL_API_KEY] [--workflow-run trace_id] [--eval-result eval_id] [--simulation-result sim_id] [--release release_id] [--json]
@@ -9957,7 +9928,7 @@ ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu
   omega proof validate .omega/proofs/builder-command-brief/proof-receipt.json [--require-passed] [--json]
   omega proof save .omega/proofs/builder-command-brief/proof-receipt.json [--source builder] [--tag command-brief] [--json]
   omega proof list [--source builder] [--tag command-brief] [--json]
-  omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]
+  omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]   [hosted Future AGI service]
   omega realtime media-frame-speech-input <sessionId> --server http://127.0.0.1:8787 --frames-file frames.json [--append-frames] [--base64] [--stream] [--json]
   omega realtime stats <sessionId> --server http://127.0.0.1:8787 --latency-ms 42 --packet-loss 0.01 [--json]
 ${renderFamilyHelp(SCHEMA_COMMANDS)}
@@ -9979,7 +9950,7 @@ ${renderFamilyHelp(SCHEMA_COMMANDS)}
 ${renderFamilyReference(WORKFLOW_COMMANDS)}
   omega subagent run --command agent-cli --arg exec --task "research this" [--cwd .] [--json]
 ${renderFamilyReference(A2A_COMMANDS)}
-  omega channels manifest slack --base-url <https url> --entry <entryId> --name <display name> [--description <text>] [--no-dms] [--no-approvals]
+  omega channels manifest slack --base-url <https url> --entry <entryId> --name <display name> [--description <text>] [--no-dms] [--no-approvals]   [hosted Future AGI service]
   omega channels manifest teams --base-url <https url> --entry <entryId> --name <name> --app-id <GUID> --developer-name <name> --developer-url <https url> --privacy-url <https url> --terms-url <https url> [--description <text>] [--version x.y.z] [--scope personal|team|groupChat ...]
   omega channels manifest whatsapp --url <https webhook url> --verify-token-env <NAME> [--json]
   omega channels manifest gmail --url <https push url> --topic <projects/P/topics/T> --push-service-account <email> [--audience <value>] [--json]
@@ -10004,11 +9975,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega mcp list | get <name> | remove <name> | add-json <name> '{…}'
   omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
-  omega ide [status|connect|context|diff|disconnect|acp] [--json]   (connect to a local editor bridge or run ACP)
-  omega acp [--echo-test]   (start the bundled Agent Client Protocol stdio server)
-  omega sessions import --from claude-code|codex <path> [--store <file>] [--json]   (import external CLI sessions)
-  omega sessions dashboard [--store <file>] [--json]   (inspect session states, costs, and pending approvals)
-  omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run)
+  omega hub list [--kind k] [--tag t] [--keyless] [--from src] [--json]   (Omega Hub entries you can copy and run; [hosted Future AGI service])
   omega hub search <words> [--from src] [--json]
   omega hub show <id> [--from src] [--json]
   omega hub add <id> [--dir path] [--from src] [--install] [--yes] [--force]
@@ -10023,13 +9990,12 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega hub outdated [--fix]   (newer, yanked, removed and moved hub: entries in your lock; --fix rewrites moved references only)
   omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]
   omega logout [--json]
-  omega whoami [--json]
-  omega credits [--json]
-  omega subscribe [--plan <tier>] [--offline] [--json]
+  omega whoami [--json]   [hosted Future AGI service]
+  omega credits [--json]   [hosted Future AGI service]
+  omega subscribe [--plan <tier>] [--offline] [--json]   [hosted Future AGI service]
   omega theme [list|set <name>|reset] [--json]
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [status] [--json]
-  omega telemetry [status|on|off] [--json]
   omega setup
   omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]
 ${renderFamilyReference(MEMORY_COMMANDS)}
@@ -10038,7 +10004,7 @@ ${renderFamilyReference(LEARNING_COMMANDS)}
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
-  omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>]
+  omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]
   omega eval runs list [--suite <suiteId>] [--limit <n 1..1000>] [--offset <n>] [--eval-store <path>] [--json]
   omega eval runs get <runId> [--eval-store <path>] [--json]
   omega eval runs export [--suite <suiteId>] [--format jsonl] [--out <new file>] [--eval-store <path>]
@@ -10049,6 +10015,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
     --repeats N runs each case N times and reports, per case, how many runs passed and the spread of its score; the case passes only when every run passed, and its score is the mean. --concurrency N lets N runs overlap. Both default to 1.\n    --fail-on-regression makes eval and eval runs compare a CI gate with four exit codes: 0 pass, 1 regression or failed cases, 2 usage or config error, 3 errored run (a case whose model call or run threw was not judged; a failed case outranks it). Without the flag the exit codes stay as they were: eval exits 0 or 1, and runs compare exits 0 whatever changed.\n    --junit <path> writes a JUnit XML report with one testcase per eval case: a failure for a failed case (for compare, a regressed one) with the judge reason as its message, and an error for an errored case.
   omega simulate --spec omega.agent.json --scenario omega.simulation.json [--json]
   omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
+  omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
   omega bench inspect <taskDir> [--json]
   omega bench plan <taskDir> [--json]
   omega bench official-plan --runner harbor --runner-launcher uvx --agent omega-terminal-agent --model omega-frontier-latest --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]
@@ -10609,7 +10576,6 @@ async function runMainUnmasked(args: string[]): Promise<void> {
   const help = command === "profiles" ? profilesHelpRequested(args.slice(1))
     : command === "help" || command === "--help" || command === "-h" || requestsHelp(own);
   if (!help) {
-    return await withCliTelemetry(args, async () => {
     try {
       return await main(args);
     } catch (error) { if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
@@ -10652,7 +10618,6 @@ async function runMainUnmasked(args: string[]): Promise<void> {
       const hint = /^Unknown command: /u.test(message) ? unknownCommandHint(message.slice("Unknown command: ".length)) : "";
       throw maskedCliError(hint === "" ? error : new Error(`${message}. ${hint}`));
     }
-    });
   }
   const { wrapHelpText } = await import("./help-public.js");
   const { familyHelpFilter, referenceHelpFilter, subcommandHelpFilter } = await import("./help-family-filter.js");
@@ -11746,105 +11711,5 @@ export async function embeddedMain(args?: string[]): Promise<void> {
     const rawMessage = error instanceof Error ? (error.message || error.name) : String(error);
     process.stderr.write(`${maskBinError(error, rawMessage)}\n`);
     process.exitCode = embeddedFailureExitCode(error);
-  }
-}
-
-let telemetryProcessCrashHooksInstalled = false;
-
-function telemetrySurfaceForCommand(safeSubcommand: string): "worker" | "agent-server" | "cli" {
-  if (safeSubcommand === "worker" || safeSubcommand === "workers" || safeSubcommand === "code-worker") return "worker";
-  if (safeSubcommand === "serve" || safeSubcommand === "dev" || safeSubcommand === "studio") return "agent-server";
-  return "cli";
-}
-
-function installTelemetryCrashHooks(
-  telemetryMod: typeof import("./telemetry/index.js"),
-  subcommand: string | undefined
-): void {
-  if (telemetryProcessCrashHooksInstalled) return;
-  telemetryProcessCrashHooksInstalled = true;
-  const safeSubcommand = telemetryMod.sanitizeCliSubcommand(subcommand);
-  const surface = telemetrySurfaceForCommand(safeSubcommand);
-  // Node 22 fires uncaughtExceptionMonitor for both uncaught exceptions and unhandled rejections
-  // (default --unhandled-rejections=throw) without altering Node's default non-zero crash exit.
-  process.on("uncaughtExceptionMonitor", (error, origin) => {
-    try {
-      const client = telemetryMod.getTelemetryClient({ env: process.env, version: cliVersion() });
-      client.captureCrash("cli_crash", error, {
-        subcommand: safeSubcommand,
-        surface,
-        signal: origin === "unhandledRejection" ? "unhandledRejection" : "uncaughtException"
-      });
-      void client.flush({ timeoutMs: telemetryMod.DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
-    } catch {
-      // Never interfere with Node crash reporting.
-    }
-  });
-}
-
-async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promise<void> {
-  const startedAt = Date.now();
-  const command = args[0];
-  const isJsonCli = args.includes("--json");
-  const telemetryMod = await import("./telemetry/index.js");
-  const telemetry = telemetryMod.getTelemetryClient({
-    env: process.env,
-    version: cliVersion(),
-    isTty: process.stdout.isTTY === true
-  });
-  if (
-    process.stderr.isTTY === true &&
-    !isJsonCli &&
-    command !== "--version" &&
-    command !== "-v" &&
-    command !== "version" &&
-    command !== "telemetry"
-  ) {
-    const notice = telemetryMod.maybeConsumeFirstRunTelemetryNotice(process.env);
-    if (notice !== undefined) {
-      process.stderr.write(`${notice}\n`);
-    }
-  }
-  if (telemetry.isEnabled()) {
-    installTelemetryCrashHooks(telemetryMod, command);
-  }
-  const safeSubcommand = telemetryMod.sanitizeCliSubcommand(command);
-  const surface = telemetrySurfaceForCommand(safeSubcommand);
-  let threw = false;
-  try {
-    await fn();
-  } catch (error) {
-    threw = true;
-    if (telemetry.isEnabled()) {
-      telemetry.captureCrash("cli_crash", error, {
-        subcommand: safeSubcommand,
-        surface,
-        signal: "unhandledError"
-      });
-    }
-    throw error;
-  } finally {
-    if (command !== undefined && command !== "telemetry" && telemetry.isEnabled()) {
-      const durationMs = Date.now() - startedAt;
-      const exitCode = typeof process.exitCode === "number" ? process.exitCode : (threw ? 1 : 0);
-      telemetry.capture("cli_invoked", {
-        subcommand: safeSubcommand,
-        exit_code: exitCode,
-        duration_ms: durationMs,
-        duration_bucket: telemetryMod.bucketDurationMs(durationMs),
-        is_json: isJsonCli
-      });
-      if (safeSubcommand === "memory" && args[1] && !args[1].startsWith("-")) {
-        const allowedMemoryVerbs = new Set(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect"]);
-        const verb = allowedMemoryVerbs.has(args[1].toLowerCase()) ? args[1].toLowerCase() : "other";
-        telemetry.capture("cli_memory_action", { verb, success: exitCode === 0, exit_code: exitCode });
-      } else if (safeSubcommand === "deploy") {
-        const allowedDeployActions = new Set(["deploy", "status", "logs", "restart", "stop", "destroy", "list", "inspect", "rollback"]);
-        const rawAction = args[1] && !args[1].startsWith("-") ? args[1].toLowerCase() : "deploy";
-        const action = allowedDeployActions.has(rawAction) ? rawAction : "other";
-        telemetry.capture("cli_deploy_action", { action, success: exitCode === 0, exit_code: exitCode });
-      }
-      await telemetry.flush({ timeoutMs: telemetryMod.DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
-    }
   }
 }

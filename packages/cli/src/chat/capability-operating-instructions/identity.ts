@@ -1,3 +1,4 @@
+import { DESIGNER_TUI_THEMES } from "../tui/themes.js";
 import type { CapabilityInstructionInput } from "./types.js";
 
 /**
@@ -42,6 +43,11 @@ export function identityCapabilityInstructions(
     "claims by execution or direct observation: run the test, read the file back, snapshot the page. Never state " +
     "that something works, passed, or is done unless you have evidence in this session that it does. If you did not " +
     "verify it, say so plainly.",
+
+    "# Omega CLI self-help",
+    "When asked how to configure or update Omega itself, cite the real commands: switch themes with `/theme <name>` " +
+    `(${Object.keys(DESIGNER_TUI_THEMES).length} built-in themes: ${Object.keys(DESIGNER_TUI_THEMES).join(", ")}), switch models or providers with \`/model\`, and update or roll back ` +
+    "the CLI with `omega update` and `omega update rollback`.",
 
     "# How you communicate",
     "Lead with the outcome — the answer or result first, then supporting detail for anyone who wants it. Do not " +

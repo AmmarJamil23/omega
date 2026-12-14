@@ -72,6 +72,7 @@ The line names the agent entry because a project's default entry can be a workfl
 
 The first deploy of an `omega init` project prints a short summary: what is live, the line that calls the agent, three next commands and this page.
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 Deployed demo revision 1 to local Docker
   URL             http://127.0.0.1:32995
@@ -236,6 +237,7 @@ A local Docker deploy's progress names each step (bundle, build, release command
 
 The curl line reads the token file when it runs (a token path with spaces or quotes is single-quoted for the shell); the token itself is not printed. A deploy that replaced a live revision prints a short summary instead: its headline, the URL, an Entries row only for an entry that is not ready, and the revisions `omega deploy rollback <n> --local-docker` can serve, the list a refused rollback names as valid targets (`none` when no other revision keeps its image). `--json` prints the same deployment object either way.
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 Deployed sample revision 9 to local Docker (replaced revision 8)
   URL               http://127.0.0.1:18721
@@ -278,6 +280,7 @@ While the command runs, each line it prints streams into the deploy's progress a
 
 A recorded command runs again only when this machine can vouch for it. A later deploy, `env set`, `env unset` or `--release-timeout` alone that would repeat it checks two things first. The live revision must be proven: its `secretsMac` verifies under this user's local deploy key, and Docker holds its container and image labelled as this project's (see [omega deploy rollback](#omega-deploy-rollback)). And the live entry's `releaseCommandSha256`, which that MAC binds, must be the sha-256 of the command the record holds. Otherwise (a record from a cloned repository, an edited one, one with nothing live, or one written before this version) the change is refused before anything starts or stops, and exits 2:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 The recorded release command (<the command, shown as above>) is not proven written on this machine for the live revision (the record may come from a cloned repository or have been edited), so it is not run. Pass --release-command '<command>' to run a command you chose, or --no-release-command to clear it.
 ```
@@ -327,6 +330,7 @@ omega deploy frameworks [--help|-h]
 Implemented Python SDK adapters (shipped capabilities, not project detection):
   autogen-agentchat | implemented | serializable AssistantAgent; caller-mediated save; message stream; no interrupts
   claude-agent-sdk | implemented | ClaudeSDKClient; native sessions; text messages; no caller-selected sessions or interrupts
+  crewai | implemented | Crew; replay state; message stream; no interrupts
   google-adk | implemented | root BaseAgent; native SQLite sessions; message/update streams; no interrupts
   langgraph | implemented | CompiledStateGraph without configured checkpointer; native SQLite checkpoints; message/update streams; no interrupts
   openai-agents | implemented | Agent; native SQLite sessions; message/update streams; no interrupts/tool approvals
@@ -337,6 +341,9 @@ Explicit Python synchronous callable: module:export; replay state (not an SDK ad
 
 Implemented Node adapters (a root langgraph.json selects the graph):
   langgraph-js | implemented | CompiledStateGraph selected by langgraph.json (.js, .mjs, .ts, .mts, .cts) without a configured checkpointer; native thread checkpoints managed by the Node bridge; object input passed to the graph; final channel values as output; message stream; no interrupts
+  claude-agent-sdk (Node) | implemented | Claude Agent SDK adapter via Node bridge
+  mastra | implemented | Mastra Agent adapter via Node bridge
+  vercel-ai | implemented | Vercel AI SDK adapter via Node bridge
 
 Catalogue only: does not inspect project files or dependencies, import/execute project code, read environment values, or contact Docker/network.
 
@@ -347,7 +354,7 @@ Configure bridge.command in omega.studio.json per https://docs.futureagi.com/doc
 
 <details><summary>Source</summary>
 
-- Catalogue help and invalid arguments: `packages/cli/src/deploy-frameworks.ts:25-31`.
+- Catalogue help and invalid arguments: `packages/cli/src/deploy-frameworks.ts:29-35`.
 - Environment selector refusal: `packages/cli/src/deploy-command.ts:150-152`; `packages/cli/src/deploy-command.ts:466-468`.
 
 </details>
@@ -487,6 +494,7 @@ Run `omega deploy status --local-docker --name sample` after the container of a 
 
 `omega deploy status --local-docker --json` starts with two summary fields; the fields it printed already follow as they were. `serving` is `true` only when status exits 0: the container runs, `/health` answers 200 and no stop is known or unreadable. `stop` is `null` when no stop is known, else `{source, at, by, emergency, startNeedsYes}`. `source` is `record`, `runtime` or `unreadable`; it is the stop the first line leads with. When `startNeedsYes` is `true`, run the start command the first line prints, and confirm with `--yes` after review.
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 sample: revision 11 running, health 200 ok
   URL        http://127.0.0.1:18721
@@ -520,6 +528,7 @@ With `--json`: `{ deployment, health, liveRevision }`.
 
 With `--local-docker`: permanently deletes the deployment's stored runs and access token, so it asks before it deletes, or needs `--yes`. At a terminal it first previews what it will delete: the containers, every image tag (then the untagged images, counted and named by short id, as in `1 untagged image (c51b2251c785, left by a rebuilt tag)`: an earlier build whose tag a rebuild took), the run store volume (the stored runs), the access token file and the network. It then offers `--keep-data` before anything is deleted: answer `y` to delete all of it, `k` to keep the stored runs, the token and the images (the same as `--keep-data`), or anything else (or Enter) to cancel; a cancelled teardown prints `Teardown cancelled. Nothing was removed.` and exits 1. With `--yes` it deletes without previewing or asking. With `--keep-data` alone it needs no `--yes` and no answer, because it deletes neither the stored runs nor the token. Without `--yes` and without `--keep-data` in a shell that is not interactive (a script, CI, a pipe), it refuses and exits `2`. It first prints the same preview a terminal gets (read-only; when Docker cannot be read, no preview), then the refusal and the two commands that go ahead, each pasteable as printed (with `--project`, `--prefix` and `--json` as you gave them):
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 Teardown permanently deletes sample's containers, images, stored runs, access token and network.
 To delete all of it: omega deploy teardown --local-docker --name sample --yes
@@ -532,6 +541,7 @@ It removes the deployment's containers, deployment-built images, run store volum
 
 It prints `Removed <name>, including its stored runs and access token.` (with `--keep-data`: `Removed <name>'s containers. Its images, stored runs and access token were kept.`, or `Removed <name>'s containers and images. Its stored runs and access token were kept.` when it removed images), then one indented line for each kind of resource, naming only what it removed:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 Removed rux, including its stored runs and access token.
   containers: 2 removed (omega-deploy-rux-r3, omega-deploy-rux-front)
@@ -593,6 +603,7 @@ A revision is `queued`, `building`, `deploying`, `live`, `failed` or `superseded
 
 With `--local-docker`: a header row, then one row per recorded revision, newest first, with its columns aligned and the live one marked `*`. For example, after seven deploys (the fourth failed in its release command), an `env set`, then `omega deploy rollback 6 --local-docker --yes` (which records r9):
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
     REV  STATUS                           DEPLOYED                  IMAGE                               BUNDLE        CHANGE
   * r9   live                             2026-11-24T09:09:00.000Z  omega-deploy-ux:r9 (image from r6)  52e8a0f3c1b9  rollback to r6
@@ -744,6 +755,7 @@ Even from a proven revision, a setting that steers how the server loads code or 
 
 Run `omega deploy --local-docker --name ux --reset-settings` to see what it drops. Without `--yes` it deploys nothing and exits 2, on stderr:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 --reset-settings would drop FEATURE (set, 2 chars) and LOG_LEVEL=info (set with env set on revision 18); the memory and cpu limits are kept. Nothing was deployed.
 To drop them: omega deploy --local-docker --name ux --reset-settings --yes
@@ -854,6 +866,7 @@ Each argument, connection-flag or `--name` refusal prints its message and then `
 
 When `--control-plane` is not given and no region selects one, the connection comes from the active profile's `controlPlane` and `controlPlaneTokenFile` (`packages/cli/src/deploy-profile-connection.ts:27`, `packages/cli/src/deploy-profile-connection.ts:157-176`). Both must be set in the profile, and passing `--token-file` or `OMEGA_CONTROL_PLANE_TOKEN` without `--control-plane` is refused (`packages/cli/src/deploy-profile-connection.ts:157-161`). On a profile connection, stderr names the profile and host before the request is sent (`packages/cli/src/deploy-profile-connection.ts:53-55`, `packages/cli/src/deploy-profile-connection.ts:96-99`):
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 Profile <profile>, control plane <host>.
 ```
@@ -870,6 +883,7 @@ On success the command looks the deployment up by `--name`, then sends the rotat
 
 When this call rotated the secret, the output is (`packages/cli/src/deploy-github-rotate-secret.ts:107-119`):
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 Rotated the GitHub webhook secret for <name>. The old secret has stopped working.
 New webhook secret (shown once; it is not shown again):
@@ -886,6 +900,7 @@ Idempotency-Key <key>.
 
 The command sends the `Idempotency-Key` it chose: a fresh UUID, or the value of `--idempotency-key` (`packages/cli/src/deploy-github-rotate-secret.ts:66`, `packages/cli/src/deploy-github-rotate-secret.ts:91`). When the control plane answers a key it has already seen, the answer carries no `secret`. The client marks such an answer `created: false` and `replayed: true`, and nothing is rotated by that call (`packages/agent-server/src/deploy/client.ts:1735-1741`, `packages/agent-server/src/deploy/client.ts:423-424`). The command exits `0` and prints (`packages/cli/src/deploy-github-rotate-secret.ts:121-126`):
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 That Idempotency-Key (<key>) was already used for <name>, so this is the first rotation's answer: nothing rotated now.
 The secret was shown when that rotation first ran and is not shown again.
@@ -944,6 +959,7 @@ In these messages `<later>` reads `in <n> s` when the control plane sent a retry
 
 `omega deploy github rotate-secret --control-plane https://deploy.example.com --token-file ./deploy-token --name support-bot --yes`
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 Rotated the GitHub webhook secret for support-bot. The old secret has stopped working.
 New webhook secret (shown once; it is not shown again):
@@ -970,6 +986,7 @@ Reads the runs a deployment's own runtime holds, through its `/studio/v1/runs` r
 
 One line per run, in the order the server returns them, with the fields joined by two spaces: the run id, its status, `updatedAt` and `entryId`; a field the run lacks prints `-`. The text form has no header, no totals line and no page limit. An empty list prints `No runs on <target>.`, where `<target>` is the URL or deployment the command resolved. This is the output against a server holding eight runs of a one-entry project (entry `k`), first three lines:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 workflow_run_56572e59-d7a8-466e-9cd3-406ca6e6a80f  succeeded  2026-11-25T00:59:37.877Z  k
 workflow_run_dcffcdf1-b692-41c6-900b-1ed2e5d0d2db  succeeded  2026-11-25T00:59:37.806Z  k
@@ -982,6 +999,7 @@ With `--json`, `list` prints the server's body: `{ runs, total, nextOffset }`. `
 
 `get <runId>` prints the run's whole record as one line of JSON in text, and the same record indented with `--json`. Beyond the summary fields it has `startedAt`, `endedAt`, `output`, `supersteps`, `steps` (each with `nodeId`, `kind`, `status`, `superstep`, its times, `input` and `output`), `checkpoints` (each with `id`, `phase`, `superstep`, `createdAt`, the completed, scheduled and next node ids, matched edge ids, and `state`) and `policy` (`multitaskStrategy`, `onDisconnect`, `afterSeconds`, `durability`, `startAfter`, `rerunOf`). Text output of the run `workflow_run_56572e59-d7a8-466e-9cd3-406ca6e6a80f`:
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 {"id":"workflow_run_56572e59-d7a8-466e-9cd3-406ca6e6a80f","workflowId":"k","traceId":"trace_6e5c98c3-b926-41dd-a37d-f1036dfaa72d","status":"succeeded","createdAt":"2026-11-25T00:59:37.832Z","updatedAt":"2026-11-25T00:59:37.877Z","startedAt":"2026-11-25T00:59:37.832Z","endedAt":"2026-11-25T00:59:37.866Z","output":"hello","supersteps":1,"steps":[{"nodeId":"input","kind":"input","status":"succeeded","superstep":0,"startedAt":"2026-11-25T00:59:37.852Z","endedAt":"2026-11-25T00:59:37.856Z","input":"hello","output":"hello"}],"checkpoints":[{"id":"workflow_checkpoint_05a7f33f-001c-41ea-a9da-2b6042f3ac6b","phase":"after_superstep","superstep":0,"createdAt":"2026-11-25T00:59:37.861Z","completedNodeIds":["input"],"scheduledNodeIds":["input"],"matchedEdgeIds":[],"nextNodeIds":[],"state":{"input":"hello","nodes":{"input":"hello"},"steps":[{"nodeId":"input","kind":"input","status":"succeeded","superstep":0,"startedAt":"2026-11-25T00:59:37.852Z","endedAt":"2026-11-25T00:59:37.856Z","input":"hello","output":"hello"}]}},{"id":"workflow_checkpoint_be2316aa-7225-4427-aea8-cba8e301d90a","phase":"finished","superstep":0,"createdAt":"2026-11-25T00:59:37.866Z","completedNodeIds":["input"],"scheduledNodeIds":["input"],"matchedEdgeIds":[],"nextNodeIds":[],"state":{"input":"hello","nodes":{"input":"hello"},"steps":[{"nodeId":"input","kind":"input","status":"succeeded","superstep":0,"startedAt":"2026-11-25T00:59:37.852Z","endedAt":"2026-11-25T00:59:37.856Z","input":"hello","output":"hello"}]}}],"lastCheckpointId":"workflow_checkpoint_be2316aa-7225-4427-aea8-cba8e301d90a","threadId":null,"entryId":"k","policy":{"multitaskStrategy":null,"onDisconnect":"continue","afterSeconds":null,"durability":"sync","startAfter":null,"rerunOf":null}}
 ```
@@ -1006,7 +1024,7 @@ Against the same server, `omega deploy runs list --url` and `omega runs list --s
 - `packages/cli/src/deploy-data.ts:28`, `packages/cli/src/deploy-data.ts:46-47`: `--thread` and the routes read.
 - `packages/cli/src/deploy-data.ts:117-122`: `list` rows are `id`, `status`, `updatedAt`, `entryId` joined by two spaces; `get` prints the answer as one JSON line; the empty message.
 - `packages/cli/src/deploy-data.ts:112-114`: the message for a server without run routes.
-- `packages/studio/src/routes/runs.ts:172-205`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
+- `packages/studio/src/routes/runs.ts:171-204`: `limit` defaults to unbounded, and the page is `{ runs, total, nextOffset }`.
 - `packages/cli/src/deploy-data.ts:133-135`: help text, `runs list`, `runs export`, `runs get`.
 
 </details>
@@ -1019,7 +1037,7 @@ This is not [`omega deploy runs`](#omega-deploy-runs). That command reads the de
 
 `omega deploy run-history --control-plane <url> --token-file <path> --name <name> [--limit <n>] [--cursor <cursor>] [--all] [--json] [--region <name>]`
 
-The usage line is `packages/cli/src/cli-main.ts:9736`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
+The usage line is `packages/cli/src/cli-main.ts:9740`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
 
 ### Flags
 
@@ -1038,6 +1056,7 @@ The usage line is `packages/cli/src/cli-main.ts:9736`. The command reads one pag
 
 ### What it prints
 
+<!-- verified-by: packages/cli/src/cli-help-and-polish.test.ts -->
 ```text
 support-bot: 2 runs, newest first.
   ended (UTC)       created (UTC)     status       replica  run id                                thread
@@ -1115,7 +1134,7 @@ Prints a deployment's audit trail from the control plane, oldest first: who crea
 
 `omega deploy events --control-plane <url> --token-file <path> (--name <name> | --id <dep-id>) [--limit <n>] [--json] [--region <name>]`
 
-(`packages/cli/src/cli-main.ts:9735`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
+(`packages/cli/src/cli-main.ts:9739`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
 
 ### Flags
 
@@ -1325,7 +1344,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 | --- | --- |
 | `0` | The command did what it says: a deploy is live, a status check passed, a list or revisions read, a log ended cleanly, a rollback or a teardown was accepted, a token was saved, an image was built and tagged, a Dockerfile was written, metadata was imported, or the framework catalogue was printed. `--help` too. |
 | `1` | A usage error other than those under `2`: an unknown option, a missing or invalid value, a missing target or `--name`, and a missing `--yes` for remote teardown, rollback and rotate-token (also with `--local-docker`), and cron delete. These `omega deploy rollback` refusals exit 1: a missing `--yes`, two different revisions (`omega deploy rollback 3 --revision 4`, which exited 2 before), and a missing or malformed revision. Also: a refused or failed request, a failed or timed-out deploy, a failed status check, no deployment with that `--name`, a log that did not end cleanly, a token that could not be saved, a refused `--tag` or `--out`, a failed image build. The reason is on stderr (`packages/cli/src/deploy-command.ts:179`, `packages/cli/src/deploy-confirmation.ts:14-15`, `packages/cli/src/deploy-confirmation.ts:26-27`, `packages/cli/src/deploy-rotate-token.ts:30-32`, `packages/cli/src/deploy-command.ts:851-852`). |
-| `2` | A usage error caught before any credential is read or request is sent: arguments to `omega deploy frameworks` other than `--help` or `-h` (stdout is empty); a missing `--yes` (and `--keep-data`) for teardown with `--local-docker` in a shell that is not interactive; a missing `--yes` for stop with `--local-docker`, restart, redeploy, env set and unset, a scale change, github disconnect, github rotate-secret, previews rm, domains remove, alerts create and delete, and run-limits set; and the region, platform, log-filter, profile-token-file, build-override, run-store, reset-settings, scale, SBOM, events, run-history, env pull and release-command usage errors, and, with `--local-docker`, a flag that a plain deploy, `env set`, `env unset`, `scale`, `rollback` or `teardown` takes but does not read (`packages/cli/src/deploy-no-effect-flags.ts:47-60`). With `--local-docker`, also a refusal that names a revision the record does not prove this machine's: a rollback or `rotate-token` whose revision's secrets MAC does not verify, a `scale`, `env set` or `env unset` whose live revision is unproven or whose recorded image is not this deployment's own, a deploy whose record-named live container is not this deployment's, a deploy, `scale`, `env set`, `env unset`, rollback or `rotate-token` whose recorded release command is not proven written on this machine for the live revision, and a managed `stop` or `start` whose record-named boot is not this deployment's live boot; each is refused before anything changes. Also with `--local-docker`, a rollback (or `redeploy --revision <n>`) refused before anything changes: a revision whose recorded secrets are missing, and a refused target (live, failed, unknown, or without its image), which exited 1 before. `omega deploy github rotate-secret` returns 2 for each of its own argument errors, with its usage line (except the missing `--yes` refusal, which has none) (`packages/cli/src/deploy-frameworks.ts:25-29`, `packages/cli/src/deploy-confirmation.ts:11-25`, `packages/cli/src/deploy-github.ts:74`, `packages/cli/src/deploy-command.ts:851-852`, `packages/cli/src/deploy-github-rotate-secret.ts:26-42`). |
+| `2` | A usage error caught before any credential is read or request is sent: arguments to `omega deploy frameworks` other than `--help` or `-h` (stdout is empty); a missing `--yes` (and `--keep-data`) for teardown with `--local-docker` in a shell that is not interactive; a missing `--yes` for stop with `--local-docker`, restart, redeploy, env set and unset, a scale change, github disconnect, github rotate-secret, previews rm, domains remove, alerts create and delete, and run-limits set; and the region, platform, log-filter, profile-token-file, build-override, run-store, reset-settings, scale, SBOM, events, run-history, env pull and release-command usage errors, and, with `--local-docker`, a flag that a plain deploy, `env set`, `env unset`, `scale`, `rollback` or `teardown` takes but does not read (`packages/cli/src/deploy-no-effect-flags.ts:47-60`). With `--local-docker`, also a refusal that names a revision the record does not prove this machine's: a rollback or `rotate-token` whose revision's secrets MAC does not verify, a `scale`, `env set` or `env unset` whose live revision is unproven or whose recorded image is not this deployment's own, a deploy whose record-named live container is not this deployment's, a deploy, `scale`, `env set`, `env unset`, rollback or `rotate-token` whose recorded release command is not proven written on this machine for the live revision, and a managed `stop` or `start` whose record-named boot is not this deployment's live boot; each is refused before anything changes. Also with `--local-docker`, a rollback (or `redeploy --revision <n>`) refused before anything changes: a revision whose recorded secrets are missing, and a refused target (live, failed, unknown, or without its image), which exited 1 before. `omega deploy github rotate-secret` returns 2 for each of its own argument errors, with its usage line (except the missing `--yes` refusal, which has none) (`packages/cli/src/deploy-frameworks.ts:29-33`, `packages/cli/src/deploy-confirmation.ts:11-25`, `packages/cli/src/deploy-github.ts:74`, `packages/cli/src/deploy-command.ts:851-852`, `packages/cli/src/deploy-github-rotate-secret.ts:26-42`). |
 
 ## Examples
 

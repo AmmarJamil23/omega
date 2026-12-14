@@ -43,15 +43,15 @@
       "packages/core/src/models.ts:7084-7089": [{ "text": "function openRouterProviderOption(", "sha": "738727e612b8" }],
       "packages/core/src/models.ts:7130-7143": [{ "text": "`createProviderFromModel: '${vendor}:' sends no native structured-output format, so nativeStructuredOutput: true cannot apply. ` +", "sha": "cfed1b154724" }],
       "packages/core/src/models.ts:7636-7645": [{ "text": "* Shape an audio `BinaryPart` into a provider-neutral native audio content block.", "sha": "cbfef51225f5" }],
-      "packages/core/src/models.ts:8006-8031": [{ "text": "role: \"assistant\",", "sha": "6459ae7d542c" }],
-      "packages/core/src/models.ts:8555-8623": [{ "text": "/** The `<tool>_call` item types of the built-in tools this request sends. */", "sha": "b2d21ee475f7" }],
-      "packages/core/src/models.ts:8740-8812": [{ "text": "readonly index: number;", "sha": "707b029cd7e4" }],
-      "packages/core/src/models.ts:8861-8870": [{ "text": "}", "sha": "fccc8bf2b97a" }, { "text": "}", "sha": "fccc8bf2b97a" }],
-      "packages/core/src/models.ts:9934-9945": [{ "text": "}", "sha": "082d7fff9cd7" }],
+      "packages/core/src/models.ts:8007-8032": [{ "text": "role: \"assistant\",", "sha": "6459ae7d542c" }],
+      "packages/core/src/models.ts:8556-8624": [{ "text": "/** The `<tool>_call` item types of the built-in tools this request sends. */", "sha": "b2d21ee475f7" }],
+      "packages/core/src/models.ts:8741-8813": [{ "text": "readonly index: number;", "sha": "707b029cd7e4" }],
+      "packages/core/src/models.ts:8862-8871": [{ "text": "}", "sha": "fccc8bf2b97a" }, { "text": "}", "sha": "fccc8bf2b97a" }],
+      "packages/core/src/models.ts:9935-9946": [{ "text": "}", "sha": "082d7fff9cd7" }],
       "packages/core/src/one-key-gateway.ts:518-579": [{ "text": "export function oneKeyGatewayRoute(", "sha": "428d113cd9c9" }],
       "packages/core/src/runtime.ts:5242-5280": [{ "text": "}", "sha": "455e1ab54a6b" }],
       "packages/core/src/runtime.ts:9656-9659": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "3982eddf677d" }],
-      "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
+      "packages/core/src/spend-budget.ts:1034-1042": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }]
     }
   }
 }

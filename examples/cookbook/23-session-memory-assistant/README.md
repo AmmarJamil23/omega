@@ -100,7 +100,7 @@ Before the run, the runtime searches the store with the user's input as the quer
 
 <details><summary>Source</summary>
 
-Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:4241-4314`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9286-9339`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:13051-13061`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7561-7563`).
+Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:4092-4165`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9286-9339`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:13055-13065`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7561-7563`).
 
 </details>
 
@@ -164,7 +164,7 @@ The user's question stays the only user message, which is why the scripted turn 
 
 <details><summary>Source</summary>
 
-The system message: `packages/core/src/runtime.ts:10313-10319`. The rendered block: `packages/memory/src/stores/memory.ts:5522-5547`.
+The system message: `packages/core/src/runtime.ts:10313-10319`. The rendered block: `packages/memory/src/stores/memory.ts:5526-5551`.
 
 </details>
 
@@ -206,7 +206,7 @@ Pass the same `sessionId` on every turn. Without one, the runtime mints a new `s
 
 <details><summary>Source</summary>
 
-The presets write the same session records: `packages/core/src/framework.ts:7573-7584`. No default embedder unless one is installed: `packages/memory/src/memory-embedding-default.ts:106-109`; BM25 off by default: `packages/memory/src/memory-lexical-default.ts:136`, `packages/memory/src/stores/memory.ts:325-336`.
+The presets write the same session records: `packages/core/src/framework.ts:7573-7584`. No default embedder unless one is installed: `packages/memory/src/memory-embedding-default.ts:106-109`; BM25 off by default: `packages/memory/src/memory-lexical-default.ts:136`, `packages/memory/src/stores/memory.ts:327-338`.
 
 </details>
 

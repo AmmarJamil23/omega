@@ -227,6 +227,8 @@ export type MemoryRecordUpdate = Partial<Pick<MemoryRecord, "content" | "importa
 
 /** Options for one `put`, `update` or `delete` on a memory store. */
 export interface MemoryStoreMutationOptions {
+  /** Optional deterministic id for the created record (used by durable consolidation writes). */
+  readonly recordId?: string;
   /** Who made the change. It is recorded on the operation-log entry for the write or delete. */
   readonly actor?: MemoryOperationActor;
   /**
@@ -3331,7 +3333,8 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">,
     opts?: MemoryStoreMutationOptions
   ): Promise<MemoryRecord> {
-    let saved = createMemoryRecord(memoryCallerRecord(record, this.tenancy), this.options); opts = memoryActorOptions(opts, "put"); // multi-tenant: a record naming no orgId is refused first; S4c round 3: then the actor's ids
+    const requestedId = opts !== undefined && typeof ownField(opts, "recordId") === "string" && (ownField(opts, "recordId") as string).trim().length > 0 ? (ownField(opts, "recordId") as string).trim() : undefined;
+    let saved = createMemoryRecord(memoryCallerRecord(record, this.tenancy), this.options, requestedId); opts = memoryActorOptions(opts, "put"); // multi-tenant: a record naming no orgId is refused first; S4c round 3: then the actor's ids
     const shouldDeduplicate =
       (opts !== undefined && ownField(opts, "deduplicate") === true)
       || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true);
@@ -4054,7 +4057,8 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     opts?: FileMemoryStoreWriteOptions
   ): Promise<MemoryRecord> {
     const record = memoryCallerRecord(given, this.tenancy); opts = memoryActorOptions(opts, "put"); await this.load(); // multi-tenant: a record naming no orgId is refused before the file is read; S4c round 3: then the actor's ids
-    let saved = createMemoryRecord(record, this.options);
+    const requestedId = opts !== undefined && typeof ownField(opts, "recordId") === "string" && (ownField(opts, "recordId") as string).trim().length > 0 ? (ownField(opts, "recordId") as string).trim() : undefined;
+    let saved = createMemoryRecord(record, this.options, requestedId);
     const shouldDeduplicate =
       (opts !== undefined && ownField(opts, "deduplicate") === true)
       || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true);
@@ -10997,11 +11001,11 @@ function memoryRecordHistory(
 }
 
 /** Assigns a fresh ID and timestamps, checks declared IDs and persistability, and applies write screening when options are supplied. */
-export function createMemoryRecord(record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, put?: MemoryStoreWriteGateOptions): MemoryRecord {
-  const timestamp = nowIso(); record = memoryRecordInput(memoryRecordWithDeclaredIds(record)); // S4c round 3: its scope, five tenant ids and metadata ids through the one boundary, in either tenancy
+export function createMemoryRecord(record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">, put?: MemoryStoreWriteGateOptions, recordId?: string): MemoryRecord {
+  const timestamp = nowIso(); record = memoryRecordInput(memoryRecordWithDeclaredIds(record));
   return assertPersistableMemoryRecord({
     ...(put === undefined ? record : screenMemoryRecordWrite(put.writeGate, record)),
-    id: createId("mem"),
+    id: recordId !== undefined && recordId.trim().length > 0 ? recordId.trim() : createId("mem"),
     createdAt: timestamp,
     updatedAt: timestamp
   });
