@@ -199,7 +199,7 @@ Every other default in the memory surface, with its live value:
 | `EVAL_INGEST_IMPORTANCE` | `0.5` | `packages/memory/src/eval/ingest.ts` | importance the eval harness writes corpus items at |
 
 The ranking law's per-signal weights are **not** exported constants — they are
-inline `??` defaults inside `scoreHybridMemoryRecord` (`packages/memory/src/stores/memory.ts:15138`):
+inline `??` defaults inside `scoreHybridMemoryRecord` (`packages/memory/src/stores/memory.ts:15222`):
 
 | `MemoryRetrievalPolicy` field | Default | Multiplies |
 | --- | --- | --- |
@@ -313,7 +313,7 @@ Three consequences a caller should act on:
   change: **4,608 sweeps, 38,400 results, 0 leaks**, canary world **36,864**
   (measured 2026-07-29, identical on `97a9e335` and `da993c53`).
 
-### `createMemoryRecord` — STABLE — `packages/memory/src/stores/memory.ts:11280-11288`
+### `createMemoryRecord` — STABLE — `packages/memory/src/stores/memory.ts:11364-11372`
 
 ```
 createMemoryRecord({ scope: "global", content: "c", tags: [], importance: 0.5 })
@@ -392,12 +392,12 @@ It has one method `InMemoryMemoryStore` does not:
 **`isDurable(id): Promise<boolean>`** — reads the **file**, not the in-memory map,
 with no cache and no repair. A document that will not parse answers `false`
 rather than throwing. Use it through **`checkMemoryDurability`** (STABLE,
-`packages/memory/src/stores/memory.ts:11830-11836`), which prefers the disk check and *names the weaker one* when it
+`packages/memory/src/stores/memory.ts:11914-11920`), which prefers the disk check and *names the weaker one* when it
 has to fall back:
 
 ```ts
 checkMemoryDurability(store, id) // -> { durable: boolean, checkedAgainst: "disk" | "in-memory" }
-supportsDurableReadBack(store)   // packages/memory/src/stores/memory.ts:11825-11827 — the type guard
+supportsDurableReadBack(store)   // packages/memory/src/stores/memory.ts:11909-11911 — the type guard
 ```
 
 An `InMemoryMemoryStore` always reports `checkedAgainst: "in-memory"`, and an
@@ -450,9 +450,9 @@ entry.
 Three `assert*` functions run **before** the in-memory map is touched, so a
 refusal is a refusal and not a half-applied write. All three throw plain `Error`.
 
-- **`assertPersistableMemoryRecord`** — STABLE — `packages/memory/src/stores/memory.ts:11321-11338`
-- **`assertPersistableMemoryBlock`** — STABLE — `packages/memory/src/stores/memory.ts:11589-11597`
-- **`assertPersistableMemoryLink`** — STABLE — `packages/memory/src/stores/memory.ts:11624-11632`
+- **`assertPersistableMemoryRecord`** — STABLE — `packages/memory/src/stores/memory.ts:11405-11422`
+- **`assertPersistableMemoryBlock`** — STABLE — `packages/memory/src/stores/memory.ts:11673-11681`
+- **`assertPersistableMemoryLink`** — STABLE — `packages/memory/src/stores/memory.ts:11708-11716`
 
 The record guard's ground truth is not a field checklist: it performs the exact
 operation the store performs — `JSON.stringify` then `JSON.parse` — and asks
@@ -524,7 +524,7 @@ position (`metadata.n is a bigint`), because an earlier version reported
 | --- | --- | --- | --- |
 | `mode` | `"keyword" \| "hybrid" \| "exact"` | **`"keyword"`** | `hybrid` enables entity matching and the additive legs; `exact` is a literal substring lookup that bypasses **every** leg and every one of the four booleans below |
 | `strategy` | `MemoryRetrievalStrategyRequest?` | **`"auto"`** | which of five ranking laws runs; `"off"` restores the pre-strategy law *and* result shape |
-| `includeDiagnostics` | `boolean?` | **`false`** | populates `signals` in keyword/exact mode; hybrid matches carry signals without this flag, and unmatched records admitted by a negative `minScore` can omit them (the keyword and exact scorers set `signals` only when the flag is on, `packages/memory/src/stores/memory.ts:15073` and `:14665`; the hybrid scorer builds them unconditionally, `:14720-14721`; a result carries whatever `signals` the scorer returned, `:12326-12338`) |
+| `includeDiagnostics` | `boolean?` | **`false`** | populates `signals` in keyword/exact mode; hybrid matches carry signals without this flag, and unmatched records admitted by a negative `minScore` can omit them (the keyword and exact scorers set `signals` only when the flag is on, `packages/memory/src/stores/memory.ts:15157` and `:14665`; the hybrid scorer builds them unconditionally, `:14720-14721`; a result carries whatever `signals` the scorer returned, `:12410-12422`) |
 | `termSpecificity` | `boolean?` | **`false`** in a direct store search; on in the runtime default recall, for an agent with no `memory.retrieval` policy (doc comment at `packages/memory/src/types.ts:533-544`) | pays the keyword leg per term's corpus specificity, `ln(1+N/df)/ln(1+N)`, instead of per term |
 | `rankResolution` | `boolean?` | **`true`** | breaks *exact* score ties by specificity instead of insertion order |
 | `keywordStem` | `boolean?` | **`true`** | stems the keyword leg on both sides with the BM25 leg's stemmer (`seat` finds `seats`); a whole-token match outranks a stem-only one; own data `false` restores whole words; `exact` ignores it |
@@ -591,7 +591,7 @@ is why `MEMORY_EXPLAIN_ARITHMETIC_EPSILON` exists.
 | `memoryAdmissionVerdict` | STABLE | `packages/memory/src/stores/memory.ts:12670-12721` | `(record, query) => MemoryAdmissionVerdict` — **the** admission law |
 | `isMemoryRecord` | STABLE | `packages/memory/src/stores/memory.ts` | read-path predicate; the write guard's oracle |
 
-`matchesMemoryQuery` (`packages/memory/src/stores/memory.ts:13113`) is the boolean projection of the same law
+`matchesMemoryQuery` (`packages/memory/src/stores/memory.ts:13197`) is the boolean projection of the same law
 and is **not exported** — it is `function matchesMemoryQuery(…)`, module-private,
 reached only through `admittedMemoryRecords`. (The
 [README](README.md) names it as part of the design argument and cites it at
@@ -635,10 +635,10 @@ direction: a query naming **no** tenant gets nothing, not everything.
 
 `MemoryAdmissionVerdict` exposes `admitted: boolean`, optional `gate`, and optional
 `detail`; the admission function supplies the latter two on refusal. The eleven
-`MemoryAdmissionGate` gates (`packages/memory/src/stores/memory.ts:13034-13045`) are `scope_not_requested`, `expired`,
+`MemoryAdmissionGate` gates (`packages/memory/src/stores/memory.ts:13118-13129`) are `scope_not_requested`, `expired`,
 `temporal_out_of_view`, `kind_not_requested`, `tenant_identity`, `owner_mismatch`,
 `workspace_mismatch`, `agent_mismatch`, `session_mismatch`, `tag_mismatch` and
-`quarantined`. The implementation is `packages/memory/src/stores/memory.ts:13045-13096`;
+`quarantined`. The implementation is `packages/memory/src/stores/memory.ts:13129-13180`;
 `withheldByGate` counts the gates reported by an explanation.
 
 **`MemoryScopeIdentity`** / **`memoryRecordVisibleToScopeIdentity`** /

@@ -603,7 +603,7 @@ the id of its last operation, not their full contents.
 
 <details><summary>Source</summary>
 
-`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:6643-6665`.
+`memorySnapshotBundleFingerprint`: `packages/memory/src/stores/memory.ts:6727-6749`.
 
 </details>
 
@@ -1055,7 +1055,7 @@ pass is the floor under all four columns.
 
 <details><summary>Source</summary>
 
-`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11888`.
+`admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11972`.
 
 File store admission and pool: `packages/memory/src/stores/memory.ts:4175-4176`; scoring loop: `packages/memory/src/stores/memory.ts:11867-11870`; the limit and the pool: `packages/memory/src/stores/recall-pool.ts:6`, `packages/memory/src/stores/recall-pool.ts:100-102`.
 
@@ -1110,7 +1110,7 @@ a fixed heap footprint or a universal record-count limit.
 <details><summary>Source</summary>
 
 - Default dimension: `DEFAULT_VERTEX_EMBEDDING_DIM`, `packages/core/src/vertex-embedder.ts:72`; configurable selection: `packages/core/src/vertex-embedder.ts:198-204`.
-- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:4176-4178`. This is shape evidence, not an exact heap measurement.
+- Declared file-store cache: `embeddingIndex`, `packages/memory/src/stores/memory.ts:4250-4252`. This is shape evidence, not an exact heap measurement.
 
 </details>
 
@@ -1143,8 +1143,8 @@ embedding cache is the `.vectors.jsonl` sidecar ("What to actually copy", above)
 
 <details><summary>Source</summary>
 
-- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3383-3385`.
-- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:4176-4178`.
+- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3449-3451`.
+- File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:4250-4252`.
 - Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:3740-3755`; file store, `packages/memory/src/stores/memory.ts:4608-4625`.
 - Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:4840-4850`.
 - Pgvector persisted vectors table and writes: `packages/memory/src/backends/memory-pgvector.ts:264-269`, `packages/memory/src/backends/memory-pgvector.ts:471-479`.
@@ -1265,7 +1265,7 @@ or graph option, so it has no embedding, graph or gist leg; `SqliteVectorMemoryS
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore`: `packages/core/src/sqlite.ts:264`. `open`: `packages/core/src/sqlite.ts:271-274`. `search`: `packages/core/src/sqlite.ts:265-277`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3246-3273`. `memorySearchSql`: `packages/core/src/sqlite.ts:3272-3346`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
+`SqliteMemoryStore`: `packages/core/src/sqlite.ts:291`. `open`: `packages/core/src/sqlite.ts:298-301`. `search`: `packages/core/src/sqlite.ts:292-304`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3246-3273`. `memorySearchSql`: `packages/core/src/sqlite.ts:3272-3346`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
 
 </details>
 

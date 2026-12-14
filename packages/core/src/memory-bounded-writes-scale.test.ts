@@ -308,7 +308,9 @@ describe("bounded memory queries on automatic conversation writes (scale & corre
       instructions: "Test",
       memory: { enabled: true, scopes: ["session"] as const, writeUserMessages: true, writeAssistantMessages: true }
     };
-    const omega = createOmega({ memory: store, providers: [fastStubProvider()], agents: [agentOff, agentOn] });
+    // The same 15 ms model turn as the SQLite case. With a zero-delay stub every run is one chain of microtasks, the event
+    // loop never reaches its timers, and the stall monitor records no sample at all (a vacuous pass of the 200 ms bound).
+    const omega = createOmega({ memory: store, providers: [fastStubProvider(15)], agents: [agentOff, agentOn] });
 
     // Warmup builds lazy session index once.
     await omega.run("mem-scale-off", { input: "warmup", sessionId: "warm-off" });
@@ -330,5 +332,7 @@ describe("bounded memory queries on automatic conversation writes (scale & corre
     expect(listSpy).not.toHaveBeenCalled();
     expect(maxStallMs).toBeLessThan(200);
     expect(dtOn).toBeLessThan(Math.max(dtOff * 2, dtOff + 250));
-  }, 60_000);
+    // Each phase is ~30 s on a 16-core VM, and as long with writes off: every InMemory search admits all 50k records,
+    // which is recall's cost, not the write path's, so the limit fits two phases instead of one.
+  }, 180_000);
 });
