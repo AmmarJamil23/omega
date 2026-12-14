@@ -56,6 +56,8 @@ export interface CompletedTurnCheckpointResult {
    * turn's own write when cleanup retires it: the notice reports what was written and masked, not what remains.
    */
   readonly record?: MemoryRecord;
+  /** Human-readable warning surfaced on the turn when project memory could not be saved. */
+  readonly memoryWarning?: string;
 }
 
 
@@ -145,13 +147,31 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
       }
     };
     assertHeldSecretAdmission();
-    const record = await input.memory.put(entry);
+    let record: MemoryRecord | undefined;
+    let lastError: unknown;
+    for (let attempt = 0; attempt < 4; attempt += 1) {
+      try {
+        record = await input.memory.put(entry);
+        break;
+      } catch (err) {
+        lastError = err;
+        const code = err && typeof err === "object" ? Object.getOwnPropertyDescriptor(err, "code")?.value : undefined;
+        if (code !== "MEMORY_LOCK_TIMEOUT" || attempt >= 3) throw err;
+        const backoffMs = Math.floor((100 * (attempt + 1)) * (0.5 + Math.random()));
+        await new Promise((resolve) => setTimeout(resolve, backoffMs));
+      }
+    }
+    if (record === undefined) throw lastError ?? new Error("project memory write failed");
     if (!explicitCorrection) {
-      await deleteOlderCheckpointCopies(input.memory, record);
+      await deleteOlderCheckpointCopies(input.memory, record).catch(() => undefined);
     }
     return { memoryRecorded: true, memorySkipped: false, record };
-  } catch {
-    return { memoryRecorded: false, memorySkipped: false };
+  } catch (error) {
+    const code = error && typeof error === "object" ? Object.getOwnPropertyDescriptor(error, "code")?.value : undefined;
+    const memoryWarning = code === "MEMORY_LOCK_TIMEOUT"
+      ? "not saved to project memory: the project is busy"
+      : "not saved to project memory: write failed";
+    return { memoryRecorded: false, memorySkipped: false, memoryWarning };
   }
 }
 

@@ -27,7 +27,7 @@ omega workflow expire [--dry-run] [--run-store <file>] [--json]
 
 <details><summary>Source</summary>
 
-Dispatch: `packages/cli/src/workflow-run-store-command.ts:28-42`. `list`: `packages/cli/src/workflow-run-store-command.ts:44-53`, and the accepted statuses `packages/cli/src/workflow-run-store-command.ts:307-316`. `approvals`: `packages/cli/src/workflow-run-store-command.ts:55-71`. `get`: `packages/cli/src/workflow-run-store-command.ts:73-93`. `approve`: `packages/cli/src/cli-main.ts:5049-5207`; `expire`: `packages/cli/src/cli-main.ts:5352-5395`. `resume`: `packages/cli/src/cli-main.ts:5224-5350`, and its refusal of a succeeded run: `packages/core/src/workflow-runs.ts:553-555`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
+Dispatch: `packages/cli/src/workflow-run-store-command.ts:28-42`. `list`: `packages/cli/src/workflow-run-store-command.ts:44-53`, and the accepted statuses `packages/cli/src/workflow-run-store-command.ts:307-316`. `approvals`: `packages/cli/src/workflow-run-store-command.ts:55-71`. `get`: `packages/cli/src/workflow-run-store-command.ts:73-93`. `approve`: `packages/cli/src/cli-main.ts:5053-5207`; `expire`: `packages/cli/src/cli-main.ts:5356-5395`. `resume`: `packages/cli/src/cli-main.ts:5228-5350`, and its refusal of a succeeded run: `packages/core/src/workflow-runs.ts:553-555`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 

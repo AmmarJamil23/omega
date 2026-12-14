@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4952,
+    "filesScanned": 4955,
     "variables": 590,
     "documented": 517,
     "undocumented": 73,
     "namedOnly": 265,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
-    "literalOnlyNotShown": 124,
+    "literalOnlyNotShown": 125,
     "readSites": 592,
-    "namedSites": 763
+    "namedSites": 766
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -180,7 +180,7 @@
       "packages/studio/src/worker/spawn.ts:34"
     ],
     "OMEGA_MCP_CALL_DENIED": [
-      "packages/core/src/runtime.ts:11232"
+      "packages/core/src/runtime.ts:11247"
     ],
     "OMEGA_MCP_HOST_PROCESS": [
       "packages/agent-harness/src/agents/mcp.ts:77"
@@ -283,6 +283,9 @@
     ],
     "OMEGA_SANDBOX_STORE_UNLISTED": [
       "packages/core/src/sandbox-shell-confinement.ts:635"
+    ],
+    "OMEGA_SERVER_TOKEN": [
+      "packages/cli/src/experiment-command.ts:95"
     ],
     "OMEGA_SNAPSHOT_PY": [
       "packages/core/src/protected-authored-check.ts:114"
@@ -539,8 +542,8 @@
         "packages/cli/src/chat/backend-resolution.ts:396",
         "packages/cli/src/mcp-command.ts:239",
         "packages/cli/src/startup-fast-path.ts:42",
-        "packages/cli/src/startup-fast-path.ts:402",
-        "packages/cli/src/startup-fast-path.ts:418",
+        "packages/cli/src/startup-fast-path.ts:450",
+        "packages/cli/src/startup-fast-path.ts:466",
         "packages/core/src/one-key-gateway.ts:58",
         "packages/studio-protocol/src/manifest.ts:277",
         "packages/studio/src/keys/one-key.ts:34"
@@ -1582,6 +1585,7 @@
         "packages/sandbox-hosted-provider/src/omega.ts:43"
       ],
       "literals": [
+        "packages/cli/src/experiment-command.ts:97",
         "packages/core/src/child-env-scrub.ts:38"
       ]
     },
@@ -1628,6 +1632,7 @@
         "packages/sandbox-hosted-provider/src/omega.ts:44"
       ],
       "literals": [
+        "packages/cli/src/experiment-command.ts:97",
         "packages/core/src/child-env-scrub.ts:39"
       ]
     },
@@ -1907,6 +1912,7 @@
       "documented": true,
       "packages": [
         "@omega/browser-tools-provider",
+        "@omega/core",
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
@@ -1914,6 +1920,7 @@
       ],
       "named": [
         "packages/browser-tools-provider/src/egress-proxy-upstream.ts:198",
+        "packages/core/src/env-proxy-fetch.ts:94",
         "packages/sandbox-hosted-provider/src/shell.ts:35"
       ],
       "literals": [
@@ -1932,6 +1939,7 @@
       "documented": true,
       "packages": [
         "@omega/browser-tools-provider",
+        "@omega/core",
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
@@ -1939,6 +1947,7 @@
       ],
       "named": [
         "packages/browser-tools-provider/src/egress-proxy-upstream.ts:197",
+        "packages/core/src/env-proxy-fetch.ts:95",
         "packages/sandbox-hosted-provider/src/shell.ts:34"
       ],
       "literals": [
@@ -2227,12 +2236,14 @@
       "documented": true,
       "packages": [
         "@omega/browser-tools-provider",
+        "@omega/core",
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
         "packages/browser-tools-provider/src/egress-proxy-upstream.ts:61"
       ],
       "named": [
+        "packages/core/src/env-proxy-fetch.ts:46",
         "packages/sandbox-hosted-provider/src/shell.ts:37"
       ],
       "literals": [
@@ -2286,7 +2297,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/serve/front-server.ts:275"
+        "packages/agent-server/src/serve/front-server.ts:279"
       ],
       "named": [],
       "literals": []
@@ -3442,7 +3453,7 @@
       "reads": [],
       "named": [
         "packages/agent-server/src/deploy/protocol.ts:113",
-        "packages/agent-server/src/serve/front-server.ts:236"
+        "packages/agent-server/src/serve/front-server.ts:240"
       ],
       "literals": []
     },
@@ -3474,7 +3485,7 @@
         "packages/core/src/trace-context/deployment-identity.ts:67"
       ],
       "named": [
-        "packages/agent-server/src/deploy/local-docker.ts:2723",
+        "packages/agent-server/src/deploy/local-docker.ts:2745",
         "packages/agent-server/src/deploy/protocol.ts:113"
       ],
       "literals": [
@@ -4009,7 +4020,7 @@
         "packages/cli/src/gateway-cli-commands.ts:524"
       ],
       "named": [
-        "packages/cli/src/startup-fast-path.ts:404"
+        "packages/cli/src/startup-fast-path.ts:452"
       ],
       "literals": []
     },
@@ -4108,9 +4119,9 @@
         "packages/cli/src/chat/approval-gate.ts:1545",
         "packages/cli/src/chat/sandbox-policy.ts:54",
         "packages/cli/src/chat/skill-files.ts:161",
-        "packages/cli/src/connect/store.ts:167",
+        "packages/cli/src/connect/store.ts:168",
         "packages/cli/src/connect/stored-secret-values.ts:62",
-        "packages/cli/src/connect/stored-secret-values.ts:121",
+        "packages/cli/src/connect/stored-secret-values.ts:138",
         "packages/cli/src/gateway-auth-store.ts:53",
         "packages/core/src/mcp-config.ts:66",
         "packages/core/src/sandbox-linux-mount-confinement.ts:336",
@@ -4473,7 +4484,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/serve/front-server.ts:269"
+        "packages/agent-server/src/serve/front-server.ts:273"
       ],
       "named": [],
       "literals": []
@@ -4748,7 +4759,7 @@
         "packages/agent-harness/src/agent/provider.ts:291",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
         "packages/cli/src/chat/gateway-billed-cost.ts:509",
-        "packages/cli/src/cli-main.ts:11651",
+        "packages/cli/src/cli-main.ts:11657",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:184",
         "packages/core/src/model-transient-retry.ts:239",
@@ -5346,11 +5357,11 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/connect/store.ts:194",
+        "packages/cli/src/connect/store.ts:195",
         "packages/core/src/mcp-config.ts:68"
       ],
       "named": [
-        "packages/cli/src/connect/store.ts:147",
+        "packages/cli/src/connect/store.ts:148",
         "packages/cli/src/profiles-command.ts:135",
         "packages/cli/src/startup-fast-path.ts:242"
       ],
@@ -5398,7 +5409,7 @@
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:187",
-        "packages/cli/src/startup-fast-path.ts:276"
+        "packages/cli/src/startup-fast-path.ts:324"
       ],
       "literals": []
     },
@@ -5986,7 +5997,9 @@
       "named": [
         "packages/cli/src/account/session-store.ts:226"
       ],
-      "literals": []
+      "literals": [
+        "packages/cli/src/experiment-command.ts:95"
+      ]
     },
     "OMEGA_SERVE_AUTH_USER_EMAIL": {
       "group": "Stores and paths",
@@ -6019,7 +6032,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/deploy/local-docker.ts:2398"
+        "packages/agent-server/src/deploy/local-docker.ts:2420"
       ],
       "named": [
         "packages/agent-server/src/serve/agent-server.ts:237"
@@ -6047,7 +6060,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/agent-server/src/serve/front-server.ts:237",
+        "packages/agent-server/src/serve/front-server.ts:241",
         "packages/cli/src/serve-command.ts:424"
       ],
       "literals": []
