@@ -534,6 +534,8 @@ describe("deployment A2A send SSE", () => {
       const abort = new AbortController();
       const stream = await sse(await sendStream(f, "SendStreamingMessage", v1Send, 0, abort.signal));
       await stream.next();
+      // The shared change feed opens with the first subscriber; let its request land so the count below is exact.
+      await vi.waitFor(() => expect(f.seen.some((request) => request.path === changeFeedPath)).toBe(true), { timeout: 3000 });
       if (blockedRead) {
         f.state.hang = true;
         await vi.waitFor(() => expect(f.seen.filter((request) => request.path === "/studio/v1/runs/r1")).toHaveLength(2),
