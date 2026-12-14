@@ -622,14 +622,6 @@ export interface ProviderTextPiece {
 }
 const providerMaskSnapshots = new WeakMap<object, ProviderMaskSnapshot>();
 
-/**
- * CLASS INVARIANT: protected provider text contains no known spelling from this collected snapshot AFTER
- * every event render, part/tool join, system-prompt assembly and media-placeholder composition. A leaf mask
- * is not an egress check. All such composition goes through composeProviderText, including after projection.
- * User/assistant text, protocol ids and schema-key tokens retain their exclusions. Binary bytes stay binary.
- * Private, per-dispatch clones carry provenance; never tag caller-owned objects (concurrent requests may share
- * those objects with different snapshots or roles). No credential or masking policy is added to wire objects.
- */
 const sensitiveEnvNameCache = new Map<string, boolean>();
 function isSensitiveEnvNameCached(name: string): boolean {
   const cached = sensitiveEnvNameCache.get(name);
@@ -660,13 +652,23 @@ function computeEnvSecretFingerprint(): string | undefined {
   }
 }
 
+/**
+ * CLASS INVARIANT: protected provider text contains no known spelling from this collected snapshot AFTER
+ * every event render, part/tool join, system-prompt assembly and media-placeholder composition. A leaf mask
+ * is not an egress check. All such composition goes through composeProviderText, including after projection.
+ * User/assistant text, protocol ids and schema-key tokens retain their exclusions. Binary bytes stay binary.
+ * Private, per-dispatch clones carry provenance; never tag caller-owned objects (concurrent requests may share
+ * those objects with different snapshots or roles). No credential or masking policy is added to wire objects.
+ */
 export function maskModelRequestForProvider(request: ModelRequest): ModelRequest {
   // Delegating providers retain the outer dispatch's snapshot rather than recollecting between stages.
   const existing = providerMaskSnapshots.get(request); if (existing !== undefined) return remaskProviderRequest(request, existing);
   const fingerprint = computeEnvSecretFingerprint();
   if (fingerprint !== undefined && cachedEnvSnapshot !== undefined && cachedEnvSnapshot.fingerprint === fingerprint) {
+    // The spellings array is shared, never copied: its identity carries which spellings are URI-encoded forms
+    // (percentSpellings), so a copy would stop masking percent-encoded variants. Snapshots replace it, never mutate it.
     const freshSnapshot: ProviderMaskSnapshot = {
-      spellings: [...cachedEnvSnapshot.spellings],
+      spellings: cachedEnvSnapshot.spellings,
       complete: cachedEnvSnapshot.collection.complete,
       values: new Set(cachedEnvSnapshot.collection.values)
     };
@@ -678,9 +680,9 @@ export function maskModelRequestForProvider(request: ModelRequest): ModelRequest
   const collection = collectKnownSecretValues();
   const spellings = secretValueSpellings(collection.values);
   if (fingerprint !== undefined && collection.complete) {
-    cachedEnvSnapshot = { fingerprint, collection: { values: [...collection.values], complete: collection.complete }, spellings: [...spellings] };
+    cachedEnvSnapshot = { fingerprint, collection: { values: [...collection.values], complete: collection.complete }, spellings };
   }
-  const snapshot: ProviderMaskSnapshot = { spellings: [...spellings], complete: collection.complete, values: new Set(collection.values) };
+  const snapshot: ProviderMaskSnapshot = { spellings, complete: collection.complete, values: new Set(collection.values) };
   return bindProviderRequest(maskRequestFromCollection(request, collection, spellings), snapshot);
 }
 
