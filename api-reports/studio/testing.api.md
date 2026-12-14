@@ -1362,6 +1362,9 @@ interface ServeAuthUser {
 // @public (undocumented)
 export function serveChangeStream(context: StudioRouteContext): Promise<void>;
 
+// @public
+export function setSteerWaitMsForTesting(ms: number | undefined): void;
+
 // @public (undocumented)
 interface SqliteConnection {
     // (undocumented)

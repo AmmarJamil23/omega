@@ -17,6 +17,8 @@ import type { IncomingHttpHeaders } from 'node:http';
 import type { IncomingMessage } from 'node:http';
 import { MemoryEmbedder } from '@omega/core';
 import { MemoryStore } from '@omega/core';
+import { OssTelemetryConfigOptions } from '@omega/core/oss-telemetry';
+import { OssTelemetryFetch } from '@omega/core/oss-telemetry';
 import { OutboundFile } from '@omega/gateway';
 import { RevisionDrainState } from '@omega/studio';
 import { RunControlRecord } from '@omega/studio-protocol';
@@ -149,12 +151,24 @@ export interface AgentServerOptions {
     readonly platformCredentialDigest?: string;
     readonly projectMemoryStorePath?: string;
     readonly stage?: AgentServerStage;
+    // (undocumented)
+    readonly telemetry?: AgentServerTelemetryOptions;
 }
 
 // @public
 interface AgentServerStage {
     // (undocumented)
     codeReady(worker: StudioWorkerHost): Promise<void>;
+}
+
+// @public (undocumented)
+interface AgentServerTelemetryOptions extends OssTelemetryConfigOptions {
+    // (undocumented)
+    readonly fetch?: OssTelemetryFetch;
+    // (undocumented)
+    readonly flushIntervalMs?: number;
+    // (undocumented)
+    readonly version?: string;
 }
 
 // @public

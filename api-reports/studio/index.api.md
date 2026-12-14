@@ -29,6 +29,8 @@ import { normalizeStudioOrigin } from '@omega/studio-protocol';
 import { OmegaWorkflowLike } from '@omega/core';
 import { OmegaWorkflowResumeOptions } from '@omega/core';
 import { OmegaWorkflowRunOptions } from '@omega/core';
+import { OssTelemetryConfigOptions } from '@omega/core/oss-telemetry';
+import { OssTelemetryFetch } from '@omega/core/oss-telemetry';
 import { parseStudioCronSchedule } from '@omega/studio-protocol';
 import { parseStudioCronUpdate } from '@omega/studio-protocol';
 import { RunControlRecord } from '@omega/studio-protocol';
@@ -3814,6 +3816,8 @@ export interface StudioServerOptions {
     // (undocumented)
     readonly startStopped?: boolean;
     readonly store?: WorkflowRunStore;
+    // (undocumented)
+    readonly telemetry?: StudioTelemetryOptions;
     readonly token?: string;
     readonly trustedRunBodyBytes?: number;
 }
@@ -3983,6 +3987,18 @@ class StudioTeamStore {
     constructor(db: SqliteConnection);
     add(entryId: string, agentId: string, at: string): boolean;
     members(entryId: string): string[];
+}
+
+// @public (undocumented)
+interface StudioTelemetryOptions extends OssTelemetryConfigOptions {
+    // (undocumented)
+    readonly fetch?: OssTelemetryFetch;
+    // (undocumented)
+    readonly flushIntervalMs?: number;
+    // (undocumented)
+    readonly serverMode?: "dev" | "serve";
+    // (undocumented)
+    readonly skipLifecycle?: boolean;
 }
 
 // @public
