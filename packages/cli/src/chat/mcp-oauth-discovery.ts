@@ -1,6 +1,7 @@
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import type { McpServerOAuthConfig } from "./mcp-oauth.js";
+import { ownField, splitLiteral } from "../own-fields.js";
 
 /**
  * OME-2201 — OAuth discovery for a URL-only remote MCP server, so `omega mcp add <name> --url <URL>`
@@ -85,7 +86,7 @@ export function parseBearerChallenge(header: string | null): { resourceMetadata?
   if (header === null) return {};
   const bearer = /(?:^|,)\s*Bearer\b(.*)$/i.exec(header);
   if (bearer === null) return {};
-  const params: Record<string, string> = {};
+  const params: Record<string, string> = Object.create(null);
   const re = /([A-Za-z_][A-Za-z0-9_-]*)\s*=\s*(?:"((?:[^"\\]|\\.)*)"|([^\s,]+))/g;
   let match: RegExpExecArray | null;
   while ((match = re.exec(bearer[1] ?? "")) !== null) {
@@ -340,7 +341,9 @@ export async function discoverMcpOAuthConfig(options: McpOAuthDiscoveryOptions):
   const issuer = resource?.authorizationServer ?? server.origin;
   const metadata = await readAuthorizationServerMetadata(fetchImpl, issuer, timeoutMs, loopbackServer);
 
-  const challengeScopes = challenge.scope?.split(/\s+/).filter(Boolean) ?? [];
+  // RFC 6749 §3.3: scope tokens are separated by single spaces.
+  const challengeScope = ownField(challenge, "scope");
+  const challengeScopes = challengeScope !== undefined ? splitLiteral(challengeScope, " ").filter(Boolean) : [];
   const scopes = configured.scopes !== undefined && configured.scopes.length > 0
     ? [...configured.scopes]
     : challengeScopes.length > 0 ? challengeScopes : [...(resource?.scopes ?? [])];

@@ -820,8 +820,8 @@ import { writeShortMcpCredentialWarnings } from "./mcp-credential-floor.js";
 async function resolveOrDiscoverMcpOAuth(
   entry: McpServerEntry, file: string, scope: string, io: McpCommandIo, out: (text: string) => void
 ): Promise<ReturnType<typeof resolveMcpOAuthProvider>> {
-  const resolved = resolveMcpOAuthProvider({ name: entry.name, ...(entry.url !== undefined ? { url: entry.url } : {}), ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) });
   const entryUrl = ownField(entry, "url");
+  const resolved = resolveMcpOAuthProvider({ name: entry.name, ...(entryUrl !== undefined ? { url: entryUrl } : {}), ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) });
   if (resolved.ok || typeof entryUrl !== "string") return resolved;
   try {
     const discovered = await discoverMcpOAuthConfig({
