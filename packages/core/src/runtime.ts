@@ -909,7 +909,7 @@ function readableRuntimeFailureToken(error: unknown, field: "name" | "code"): st
 }
 
 const OMEGA_FINALIZATION_INSTRUCTION =
-  "[FINAL RESPONSE REQUIRED] Tool execution is complete. Answer the user now from the evidence already in the conversation. Do not call tools, describe future work, or leave the response empty.";
+  "[FINAL RESPONSE REQUIRED] Tool execution has ended. Answer the user now from the evidence already in the conversation, and explicitly report any requested action whose tool did not run as not done. Do not call tools or leave the response empty.";
 
 /** The user-role turn that ends the retry after an empty reply (see the finalization block in `run`). */
 const OMEGA_FINALIZATION_CONTINUATION =
