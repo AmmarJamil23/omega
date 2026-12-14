@@ -395,6 +395,8 @@ export class TrajectClient {
             if (background) socket.unref();
             else socket.ref();
           });
+          // Only the TrajectDB background exporter's batches let the process exit under them; an awaited call keeps it alive.
+          if (background) req.on("socket", (socket) => socket.unref());
           req.on("timeout", () => req.destroy(new Error("TrajectDB request timeout")));
           req.on("error", (err) => {
             activeSocket?.unref();

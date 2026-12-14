@@ -2284,7 +2284,7 @@ export function createTrajectDBTraceSink(
 }
 
 // The TrajectClient sockets and retry timers of these batches are unreffed (see `isTrajectBackgroundBatch` in
-// trajectdb-client.ts), so a finished process never waits on background export; awaited client calls stay reffed.
+// trajectdb-client.ts), so a short-lived process never waits on background export; awaited client calls stay reffed.
 function markTrajectBackgroundBatch<T>(batch: T[]): T[] {
   Object.defineProperty(batch, Symbol.for("omega.trajectdb.backgroundBatch"), { value: true });
   return batch;
