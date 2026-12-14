@@ -46,7 +46,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 | Python 3.10 or later with `venv` and `pip` (only for the Python client and the LangGraph Python starter) | Stock Debian and Ubuntu Python has neither: `python3 -m venv` fails with `ensurepip is not available` and `pip` is not found. Install them with `sudo apt install python3-venv python3-pip`. The LangGraph Python starter is tested on Python 3.12 |
 | [uv](https://docs.astral.sh/uv/) (optional, for the LangGraph Python starter) | The starter's first step is `uv venv --python 3.12 && uv pip install -r requirements.txt`. Without uv, run `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` instead |
 
-Get pnpm with `corepack enable`: Node 22 ships corepack, which selects the pinned version. With a system Node, a non-root user gets `EACCES` from it and from `npm install -g`; a Node in your home folder avoids that. Node 25 and later omit corepack, so install pnpm with npm into a prefix you own:
+Get pnpm with `corepack enable`: Node 22 ships corepack, which selects the pinned version. With a system Node, a non-root user gets `EACCES` from it and from `npm install -g`. Node 25 and later omit corepack, so install pnpm with npm into a prefix you own:
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
@@ -103,7 +103,7 @@ omega --version
 omega doctor
 ```
 
-`omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model; keyless examples need none. Some Linux hosts also warn about the [shell sandbox](#before-you-start):
+`omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model. Some Linux hosts also warn about the [shell sandbox](#before-you-start):
 
 ```text title="Excerpt of the output, about 18 lines in full (your Node version and paths differ)"
 omega doctor — checking your setup

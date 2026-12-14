@@ -137,10 +137,10 @@ docker rm -f omega-redis-acl
 | `<prefix>:seq` | hash | record id → the record's position |
 | `<prefix>:vectors:<embedder id>` | hash | record id → the vector as JSON text, so every digit of the float64 survives |
 | `<prefix>:spaces` | set | every embedder id that has stored vectors under this prefix |
-| `<prefix>:buckets` | hash | record id → its tenant bucket (`global`, `org:<orgId>`, `workspace:<workspaceId>`, `user:<ownerId>`, `agent:<agentId>` or `session:<sessionId>`) |
-| `<prefix>:idx:<bucket>` | set | the ids of the records in that tenant bucket |
+| `<prefix>:buckets` | hash | record id → its tenant bucket |
+| `<prefix>:idx:<bucket>` | set | that bucket's record ids |
 
-`search` reads the ids in the `idx` set of each tenant bucket the query can see, fetches those records from the `records` hash, and keeps what the query's scope and tenant ids admit. It then asks the current embedder's hash for the vectors of admitted ids only, at most 200 per request. `delete` removes the record, its position, its bucket entries, and its vector in every space listed in `spaces`. Positions are learned when the store opens and assigned by the process that writes, so run one writer per prefix.
+`search` reads the query's tenant buckets and keeps what the query's scope and tenant ids admit. It then reads the current embedder's vectors for admitted ids only, at most 200 per request. `delete` removes the record, its position and bucket entries, and its vector in every space listed in `spaces`. Positions are learned when the store opens and assigned by the process that writes, so run one writer per prefix.
 
 <details><summary>Source</summary>
 

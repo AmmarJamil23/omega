@@ -113,7 +113,7 @@ The suite, the variables it reads and its skip are `packages/memory/src/backends
 
 Each graph key holds two kinds of node:
 
-- `(:Record {rid, rec, seq, bucket})`: the record id, the record's exact JSON text, its insertion position and its tenant bucket. Replacing a record keeps its position.
+- `(:Record {rid, rec, seq, bucket})`: the record id, its exact JSON text, its insertion position and its tenant bucket. Replacing a record keeps its position.
 - `(:Vector {space, vec})-[:VECTOR_OF]->(:Record)`: one node per record and embedder, with the embedder's `id` in `space` and the vector as JSON text in `vec`, so every digit of the float64 survives.
 
 `GRAPH.QUERY` takes no separate parameters, so the store sends each value in a `CYPHER name='...'` prefix as URL-safe base64, which has no quote, backslash or newline: no record text can break out of the query.
