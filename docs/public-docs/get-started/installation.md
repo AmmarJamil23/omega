@@ -103,7 +103,7 @@ omega --version
 omega doctor
 ```
 
-`omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model; keyless examples need none. Some Linux hosts also warn about the [shell sandbox](#before-you-start):
+`omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model; keyless examples need none:
 
 ```text title="Excerpt of the output, about 18 lines in full (your Node version and paths differ)"
 omega doctor — checking your setup

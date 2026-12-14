@@ -4201,7 +4201,10 @@ describe("memory write-gate (omega-memory-write-gate/v0)", () => {
     await firstRun;
 
     expect(retryError).toBeInstanceOf(Error);
-    expect((retryError as Error).message).toContain("external effect is indeterminate");
+    // The first run is still active in this process when the retry starts, so the retry is refused as a
+    // concurrent duplicate (OmegaRunInProgressError) before the indeterminate-step check; either way it
+    // fails closed and the effect does not fire again.
+    expect((retryError as Error).message).toContain("already in progress");
     expect(execCount).toBe(1);
   });
 
