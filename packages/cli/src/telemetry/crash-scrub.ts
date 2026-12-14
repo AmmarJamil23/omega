@@ -5,7 +5,6 @@
  * arbitrary local paths, URLs, email addresses, and API keys/tokens before computing
  * a deterministic crash fingerprint.
  */
-import { createHash } from "node:crypto";
 import os from "node:os";
 import path from "node:path";
 import { regExpExec, regExpReplace, regExpTest, splitLiteral } from "../own-fields.js";
@@ -94,6 +93,23 @@ export function scrubCrashText(text: string, options: CrashScrubOptions = {}): s
   return out;
 }
 
+const FNV64_OFFSET = 0xcbf29ce484222325n;
+const FNV64_PRIME = 0x100000001b3n;
+const UINT64_MASK = 0xffffffffffffffffn;
+
+/**
+ * 64-bit FNV-1a of the scrubbed crash signature, as 16 hex digits. The fingerprint only groups
+ * identical crashes; it protects no secret and is never compared as a credential, so it uses a
+ * plain non-cryptographic hash rather than a cryptographic digest.
+ */
+function crashFingerprintHex(source: string): string {
+  let hash = FNV64_OFFSET;
+  for (const byte of new TextEncoder().encode(source)) {
+    hash = ((hash ^ BigInt(byte)) * FNV64_PRIME) & UINT64_MASK;
+  }
+  return hash.toString(16).padStart(16, "0");
+}
+
 export function buildScrubbedCrashReport(
   error: unknown,
   options: CrashScrubOptions = {}
@@ -114,7 +130,7 @@ export function buildScrubbedCrashReport(
     .slice(0, 3)
     .map((line) => regExpReplace(line.trim(), LINE_COL_RE, ":L:C"));
   const fpSource = `${errorName}|${topFrames.length > 0 ? topFrames.join("|") : errorMessage.slice(0, 80)}`;
-  const crashFingerprint = createHash("sha256").update(fpSource).digest("hex").slice(0, 16);
+  const crashFingerprint = crashFingerprintHex(fpSource);
 
   return {
     errorName,
