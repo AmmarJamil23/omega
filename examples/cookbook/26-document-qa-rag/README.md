@@ -145,7 +145,7 @@ The policy recalls `org` scope only and sets neither write flag, so employees' q
 
 <details><summary>Source</summary>
 
-The org-scope rule: `packages/memory/src/stores/memory.ts:11403-11408`.
+The org-scope rule: `packages/memory/src/stores/memory.ts:11411-11416`.
 
 </details>
 
@@ -179,9 +179,9 @@ export function createModel() {
 }
 ```
 
-The question matches more chunks than `topK: 3` keeps, so the recall's extra model call comes first, and the scripted reply keeps the top three in recall's order. The answer call then gets the kept chunks in its system message, one line each, best first, each with `recorded-at=<time>`. The first line reads:
+The question matches more chunks than `topK: 3` keeps, so the recall's extra model call comes first, and the scripted reply keeps the top three in recall's order. The answer call then gets the kept chunks in its system message, one line each, best first, each with `recorded-at=` (when the chunk was written; an ingested chunk carries no date of its own). The first line reads:
 
-Example output (yours differs: the `mem_…` id and timestamp are new on every run):
+Example output (yours differs: the `mem_…` id and the time are new on every run):
 
 ```text
 - [mem:mem_d948f24b-…] [org] recorded-at=<time> Expenses up to $500 need no approval. Expenses over $500 need director approval before you pay.
@@ -258,7 +258,7 @@ if (isMain(import.meta.url)) {
 
 <details><summary>Source</summary>
 
-`buildContextPack`: `packages/memory/src/stores/memory.ts:4786-4803`. The store's `lexical` option: `packages/memory/src/stores/memory.ts:334-345`, off by default: `packages/memory/src/memory-lexical-default.ts:136`.
+`buildContextPack`: `packages/memory/src/stores/memory.ts:4794-4811`. The store's `lexical` option: `packages/memory/src/stores/memory.ts:334-345`, off by default: `packages/memory/src/memory-lexical-default.ts:136`.
 
 </details>
 

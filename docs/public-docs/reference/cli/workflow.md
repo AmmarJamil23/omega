@@ -27,7 +27,7 @@ omega workflow expire [--dry-run] [--run-store <file>] [--json]
 
 <details><summary>Source</summary>
 
-Dispatch: `packages/cli/src/workflow-run-store-command.ts:28-42`. `list`: `packages/cli/src/workflow-run-store-command.ts:44-53`, and the accepted statuses `packages/cli/src/workflow-run-store-command.ts:307-316`. `approvals`: `packages/cli/src/workflow-run-store-command.ts:55-71`. `get`: `packages/cli/src/workflow-run-store-command.ts:73-93`. `approve`: `packages/cli/src/cli-main.ts:5028-5186`; `expire`: `packages/cli/src/cli-main.ts:5331-5374`. `resume`: `packages/cli/src/cli-main.ts:5203-5329`, and its refusal of a succeeded run: `packages/core/src/workflow-runs.ts:553-555`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
+Dispatch: `packages/cli/src/workflow-run-store-command.ts:28-42`. `list`: `packages/cli/src/workflow-run-store-command.ts:44-53`, and the accepted statuses `packages/cli/src/workflow-run-store-command.ts:307-316`. `approvals`: `packages/cli/src/workflow-run-store-command.ts:55-71`. `get`: `packages/cli/src/workflow-run-store-command.ts:73-93`. `approve`: `packages/cli/src/cli-main.ts:5033-5187`; `expire`: `packages/cli/src/cli-main.ts:5336-5375`. `resume`: `packages/cli/src/cli-main.ts:5208-5330`, and its refusal of a succeeded run: `packages/core/src/workflow-runs.ts:553-555`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 
@@ -39,7 +39,7 @@ A `run` or `resume` that stops at an approval prints the command that decides it
 
 `--approval <approvalId>` names which approval of the run to decide. It is optional when the run has exactly one approval pending: the command reads the id from the queue. With none or several pending, it exits 1 with `Approval id required for <runId>. Use omega workflow approvals --run-store <file>`; pass the id from `omega workflow approvals`. An id the run is not waiting at prints `Workflow approval not found: <runId> approval=<id>` and `Store: <file>`, and exits 1.
 
-`approve` claims the run before it resumes it, so of two decisions at the same moment the second is refused. It records the CLI user as the approver (the OS user, or `OMEGA_APPROVER`) and refuses a name that the step's `approvers` does not list; `--approver` takes only one of those names. This is a local check, not authentication. An interrupted CLI `approve` leaves its claim: `--release-claim` clears that CLI claim once no other `approve` or `resume` of the run is running. For a Studio claim, follow [Studio approval claim recovery](../../help/known-issues.md#a-worker-exit-can-strand-a-workflow-approval-claim).
+`approve` claims the run before it resumes it, so of two decisions at the same moment the second is refused. It records the CLI user as the approver (the OS user, or `OMEGA_APPROVER`) and refuses a name that the step's `approvers` does not list; `--approver` takes only one of those names. This is a local check, not authentication. An interrupted CLI `approve` leaves its claim: `--release-claim` clears that CLI claim once no other `approve` or `resume` of the run is running. It also clears a claim that the workflow thread checkpointer left. That claim has a lease (`claimLeaseMs` on `createWorkflowCheckpointer`, default 5 minutes), so a later `runWorkflow` on the thread also takes it over once the lease runs out; a CLI or Studio claim has no lease. For a Studio claim, follow [Studio approval claim recovery](../../help/known-issues.md#a-worker-exit-can-strand-a-workflow-approval-claim).
 
 The run resumes with the keyless `echo` provider unless `--provider` names another, and with none of your tool code. Steps after the gate that call your tools or a vendor model need an approval decided from code.
 
@@ -47,7 +47,7 @@ With `--json`, the command prints one object with `provider`, `workflow`, `trace
 
 <details><summary>Source</summary>
 
-Inferring the approval id: `packages/cli/src/cli-main.ts:9277-9280`, and the refusals: `packages/cli/src/cli-main.ts:5052-5088`. The default reasons: `packages/cli/src/cli-main.ts:5098-5099`. The waiting line: `packages/cli/src/cli-main.ts:11216`. The claim, `--release-claim` and the resume: `packages/cli/src/cli-main.ts:5117-5169`. The result and exit code: `packages/cli/src/cli-main.ts:5170-5185`.
+Inferring the approval id: `packages/cli/src/cli-main.ts:9278-9281`, and the refusals: `packages/cli/src/cli-main.ts:5053-5089`. The default reasons: `packages/cli/src/cli-main.ts:5099-5100`. The waiting line: `packages/cli/src/cli-main.ts:11216`. The claim, `--release-claim` and the resume: `packages/cli/src/cli-main.ts:5118-5170`. The result and exit code: `packages/cli/src/cli-main.ts:5171-5186`.
 
 </details>
 
@@ -120,7 +120,7 @@ The sweep each store open runs: `packages/cli/src/run-stores.ts:18-31`. The mark
 
 <details><summary>Source</summary>
 
-`validate`: `packages/cli/src/cli-main.ts:2032-2046`.
+`validate`: `packages/cli/src/cli-main.ts:2033-2047`.
 
 </details>
 

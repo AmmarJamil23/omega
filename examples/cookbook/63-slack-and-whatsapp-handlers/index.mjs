@@ -10,8 +10,8 @@
  *
  * Keyless by default: a scripted model plays the LLM, and the platform APIs are a fake `fetch` that
  * records what would have been sent to slack.com and graph.facebook.com. Nothing leaves the machine.
- * With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the agent runs on Gemini through Vertex AI: two
- * calls, one per platform message. The platform APIs stay fake either way.
+ * With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the agent
+ * runs on that model: two calls, one per platform message. The platform APIs stay fake either way.
  *
  *     node examples/cookbook/63-slack-and-whatsapp-handlers/index.mjs
  */
@@ -53,7 +53,7 @@ export const ALLOWED = { [SLACK_PLATFORM]: ["U0ALICE"], [WHATSAPP_PLATFORM]: ["1
 export function createModel() {
   const reply = (request) => {
     const asked = request.messages.findLast((message) => message.role === "user").content;
-    return { content: `On it: "${asked}". The on-call engineer has been paged.` };
+    return { content: `Thanks for the report: "${asked}". If users are affected, please page the on-call engineer.` };
   };
   return liveOrScripted({ scripted: { id: "scripted-on-call", turns: [reply, reply] }, maxCalls: 2 });
 }

@@ -214,23 +214,20 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:674-676`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1182-1186`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1414-1433`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:161-172`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:198-201`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1470`, `packages/core/src/default-trace-sink.ts:332-347`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:674-676`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:176-177`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1182-1186`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1414-1433`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:161-172`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:198-201`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1470`, `packages/core/src/default-trace-sink.ts:374-389`).
 
 </details>
 
 ### Compose
 
-`docker-compose.yml` is the open-source Docker stack. `docker compose up -d --wait` starts two services from the prebuilt release images, `docker compose -f docker-compose.yml -f docker-compose.build.yml up --build -d --wait` builds them from source instead, and profiles add the rest:
+`docker-compose.yml` is the open-source Docker stack. `docker compose up --build -d` starts two services, and profiles add the rest:
 
 <!-- include: docker-compose.yml -->
 ```yaml
-# Omega open-source Docker stack (prebuilt GHCR release images).
+# Omega open-source Docker stack.
 #
 #   cp .env.example .env              # add a model provider key
-#   docker compose up -d --wait       # pulls prebuilt release images: omega-server :4100, omega-studio :4110
-#
-# To build from source instead (tagged :dev so pulled release tags are never overwritten):
-#   docker compose -f docker-compose.yml -f docker-compose.build.yml up --build -d --wait
+#   docker compose up --build -d      # omega-server on 127.0.0.1:4100, omega-studio on 127.0.0.1:4110
 #
 # Profiles add the other images: `--profile cli` (omega-cli), `--profile sandbox` (omega-sandbox) and
 # `--profile computer-use` (omega-computer-use, omega-browser-takeover).
@@ -264,6 +261,9 @@ services:
   # /app/project (the bundled support-desk sample; mount your own project there to serve it).
   # API calls need the bearer token: docker compose exec omega-server cat /data/serve-token
   omega-server:
+    build:
+      context: .
+      dockerfile: docker/agent-server.Dockerfile
     image: ghcr.io/future-agi/omega-server:${OMEGA_VERSION:-1.0.1}
     environment: *omega-env
     ports:
@@ -283,6 +283,9 @@ services:
   # Studio: the web app and its API on the same project. Open http://localhost:4110 and paste
   # the token from: docker compose exec omega-studio cat /data/serve-token
   omega-studio:
+    build:
+      context: .
+      dockerfile: docker/studio.Dockerfile
     image: ghcr.io/future-agi/omega-studio:${OMEGA_VERSION:-1.0.1}
     environment: *omega-env
     ports:
@@ -300,17 +303,26 @@ services:
     restart: unless-stopped
 
   # The CLI/TUI image: prints help and exits. Run commands with
-  #   docker compose --profile cli run --rm omega-cli <command>
+  #   docker compose run --rm omega-cli <command>
   omega-cli:
     profiles: [cli]
+    build: .
     image: ghcr.io/future-agi/omega-cli:${OMEGA_VERSION:-1.0.1}
     command: ["help"]
+    user: "${UID:-1000}:${GID:-1000}"
     environment: *omega-env
 
   # The execution sandbox: no network, read-only root filesystem, a throwaway writable /workspace,
   # every capability dropped. It stays up for `docker compose --profile sandbox exec omega-sandbox bash`.
+  # Tag the built sandbox with the documented name, so `container: { image: … }` in the
+  # harness and `OMEGA_SANDBOX_IMAGE` in `.env` refer to the same image, and also as
+  # omega-agent-sandbox:latest, the image Omega's Docker sandbox uses when none is named.
   omega-sandbox:
     profiles: [sandbox]
+    build:
+      context: .
+      dockerfile: docker/sandbox.Dockerfile
+      tags: ["omega-agent-sandbox:latest"]
     image: ${OMEGA_SANDBOX_IMAGE:-ghcr.io/future-agi/omega-sandbox:${OMEGA_VERSION:-1.0.1}}
     command: ["sleep", "infinity"]
     network_mode: none
@@ -327,6 +339,8 @@ services:
   # server listens on the container's loopback only; no port is published.
   omega-computer-use:
     profiles: [computer-use]
+    build:
+      context: docker/computer-use
     image: ghcr.io/future-agi/omega-computer:${OMEGA_VERSION:-1.0.1}
     network_mode: none
     read_only: true
@@ -374,7 +388,10 @@ volumes:
 
 <!-- include: .env.example -->
 ```text
-# Model providers (set the key for whichever vendor you use)
+# Model providers (set the key for whichever vendor you use). docker compose forwards these five
+# into the containers; Omega supports more providers (GROQ_API_KEY, XAI_API_KEY, MISTRAL_API_KEY, ...,
+# listed in docs/public-docs/components/models-and-providers.md): add such a key to `x-omega-env` in
+# docker-compose.yml, or use the Future AGI gateway below, to reach them from the Docker stack
 OPENAI_API_KEY=
 ANTHROPIC_API_KEY=
 GEMINI_API_KEY=
@@ -386,20 +403,33 @@ FUTUREAGI_API_KEY=
 AGENTCC_API_KEY=
 OMEGA_GATEWAY_URL=
 OMEGA_API_KEY=
+# Optional: Future AGI gateway base URL for the one-key route (defaults to OMEGA_GATEWAY_URL when unset)
+# AGENTCC_BASE_URL=
 
-# Optional: override the support-desk sample model (defaults to the first vendor key set above, or Vertex)
+# Optional: the model, as <vendor>:<model>, for the README examples and the support-desk sample that
+# docker compose serves (the sample defaults to the first vendor key set above, or Vertex)
+# OMEGA_MODEL=openrouter:qwen/qwen3-coder
+# Optional: override the support-desk sample model only (wins over OMEGA_MODEL there)
 # OMEGA_SAMPLE_MODEL=openai:gpt-4o-mini
-# Optional: Google Vertex AI credentials for vertex:gemini-3.5-flash
+# Optional: Google Vertex AI credentials for vertex:gemini-3.5-flash: a service-account JSON path
+# (checked in the order OMEGA_VERTEX_CREDS, OMEGA_VERTEX_SA, GOOGLE_APPLICATION_CREDENTIALS)
 # GOOGLE_APPLICATION_CREDENTIALS=
 # OMEGA_VERTEX_CREDS=
+# OMEGA_VERTEX_SA=
+# Optional: Vertex project (defaults to the service account's project) and region (for example us-central1)
+# GOOGLE_CLOUD_PROJECT=
+# GOOGLE_CLOUD_LOCATION=
 
 # Docker stack (docker compose up): host ports for the agent server and Studio, bound to 127.0.0.1
 OMEGA_PORT=4100
 OMEGA_STUDIO_PORT=4110
 
-# Execution sandbox image tag: `docker compose -f docker-compose.yml -f docker-compose.build.yml --profile sandbox build` builds docker/sandbox.Dockerfile
+# Execution sandbox image tag: `docker compose --profile sandbox build` builds docker/sandbox.Dockerfile
 # under this name; name the same tag as the `image` of a DockerSandbox or harness container provider
 OMEGA_SANDBOX_IMAGE=ghcr.io/future-agi/omega-sandbox:1.0.1
+
+# Optional: noVNC password for omega-browser-takeover (`--profile computer-use`), 8+ non-whitespace chars
+# VNC_PASSWORD=
 
 # Optional: hosted Omega Sandbox / platform API credentials
 # FUTUREAGI_OMEGA_API_KEY=
@@ -426,7 +456,7 @@ reference machine provisioner's defaults and `OMEGA_MACHINE_DOCKER_USER` overrid
 in the [core README](../../../packages/core/README.md#reference-docker-machine-provisioner);
 that environment variable does not configure the harness container provider.
 
-Run `docker compose -f docker-compose.yml -f docker-compose.build.yml --profile sandbox build omega-sandbox` to build the sandbox image; the build override tags it `omega-sandbox:dev` and `omega-agent-sandbox:latest`. To run tool calls in the sandbox image, name its tag as the `image` of a [`DockerSandbox`](../components/sandbox.md#dockersandbox) policy, or as `container.image` of a [harness sandbox provider](../components/sandbox.md#harness-sandbox-providers). For the harness provider, setting `container.image` alone is insufficient on root-owned private mounts: configure the workspace identity as described next. No Omega code reads `OMEGA_SANDBOX_IMAGE`.
+Run `docker compose --profile sandbox build omega-sandbox` to build the sandbox image. To run tool calls in the sandbox image, name its tag as the `image` of a [`DockerSandbox`](../components/sandbox.md#dockersandbox) policy, or as `container.image` of a [harness sandbox provider](../components/sandbox.md#harness-sandbox-providers). For the harness provider, setting `container.image` alone is insufficient on root-owned private mounts: configure the workspace identity as described next. No Omega code reads `OMEGA_SANDBOX_IMAGE`.
 
 ### Harness sandbox workspace identity
 

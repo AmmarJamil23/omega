@@ -6,8 +6,8 @@
  * depends on the research subtask, so the reviewer runs second and is handed the researcher's
  * artifact. The result is one merged artifact, the plan the society actually ran, and who ran what.
  *
- * Keyless by default: a fixed plan and a scripted worker model. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 the two
- * members run on Gemini through Vertex AI: two model calls. The plan stays fixed in both modes.
+ * Keyless by default: a fixed plan and a scripted worker model. With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the two members run on that model: two model calls. The plan stays fixed in both modes.
  *
  *     node examples/cookbook/47-research-review-society/index.mjs
  */
@@ -98,22 +98,25 @@ export async function runResearchReview({ worker = createWorker(), plan = PLAN, 
   });
 }
 
-export async function runMain(options = {}) {
+// 5. The script: print the run, and exit 1 when the society did not complete, naming each failed
+//    subtask's reason on stderr, so a gate that checks the exit code sees the failure.
+export async function main({ worker, askMember = false } = {}) {
   const events = [];
-  const result = await runResearchReview({ ...options, onMemberEvent: (event) => events.push(event) });
+  const result = await runResearchReview({ ...(worker !== undefined ? { worker } : {}), askMember, onMemberEvent: (event) => events.push(event) });
   for (const event of events) console.log(`${event.kind} ${event.subtaskId} -> ${event.memberId}`);
   for (const step of result.subtaskExecution) {
-    const reason = step.failReason ? ` — ${step.failReason}` : "";
-    console.log(`subtask ${step.subtaskId}: ${step.assignee} ${step.state} (attempts ${step.attempts})${reason}`);
+    console.log(`subtask ${step.subtaskId}: ${step.assignee} ${step.state} (attempts ${step.attempts})`);
   }
   console.log(`status: ${result.status}`);
   console.log(`merged artifact:\n${result.mergedArtifact}`);
   if (result.status !== "completed") {
+    for (const step of result.subtaskExecution.filter((entry) => entry.state !== "done")) {
+      console.error(`subtask ${step.subtaskId} ${step.state}: ${step.failReason ?? "no reason recorded"}`);
+    }
+    console.error(`society ${result.status}${result.terminatedBy !== undefined ? ` (${result.terminatedBy})` : ""}`);
     process.exitCode = 1;
   }
   return result;
 }
 
-if (isMain(import.meta.url)) {
-  await runMain();
-}
+if (isMain(import.meta.url)) await main();

@@ -201,29 +201,23 @@ test("node examples/cookbook/48-delegate-to-society-tool/index.mjs prints the de
   assert.match(run.stdout, /^ {2}a second delegation: rejected \(delegation-limit\)/m);
 });
 
-test("LANES includes the product catalog prices and seat limits for live specialists and runMain sets exitCode 1 on failure", async () => {
-  const { LANES, runMain } = await import("./index.mjs");
-  const prices = LANES.find((lane) => lane.id === "prices");
-  const limits = LANES.find((lane) => lane.id === "limits");
-  assert.match(prices.objective, /Starter \$10\/month/);
-  assert.match(limits.objective, /unlimited seats/);
-  const originalExitCode = process.exitCode;
-  const origLog = console.log;
-  const origErr = console.error;
-  console.log = () => {};
-  console.error = () => {};
-  try {
-    process.exitCode = undefined;
-    const { createSocietyTool } = await import("./index.mjs");
-    const lead = await runMain({
-      tool: createSocietyTool({ worker: scriptedModel({ id: "scripted-spec-fail", turns: [new Error("specialist failed"), new Error("specialist failed")] }) })
-    });
-    const delegation = lead.toolResults.find((r) => r.name === "delegate_to_society");
-    assert.equal(delegation.content.executionSucceeded, false);
-    assert.equal(process.exitCode, 1);
-  } finally {
-    console.log = origLog;
-    console.error = origErr;
-    process.exitCode = originalExitCode;
-  }
+// Runs `body` in a child node process that has imported this recipe as `recipe` and scriptedModel, so a
+// test sees the exit code the script itself would end with. Keyless: the live switches are removed.
+function runScript(body) {
+  const env = { ...process.env };
+  delete env.OMEGA_LIVE_VERTEX;
+  delete env.OMEGA_LIVE_MODEL;
+  const script = [
+    `import * as recipe from ${JSON.stringify(new URL("./index.mjs", import.meta.url).href)};`,
+    `import { scriptedModel } from ${JSON.stringify(import.meta.resolve("@omega/core/testing"))};`,
+    body
+  ].join("\n");
+  return spawnSync(process.execPath, ["--input-type=module", "--eval", script], { env, encoding: "utf8" });
+}
+
+test("the script exits 1 when the delegation fails, and prints why on stderr", () => {
+  const run = runScript(`await recipe.main({ worker: scriptedModel({ id: "scripted-members", turns: [recipe.laneTurn, () => new Error("429 rate limited")] }) });`);
+  assert.equal(run.status, 1, run.stderr);
+  assert.match(run.stdout, /^delegate_to_society: executionSucceeded=false members=1 nodes=1$/m);
+  assert.match(run.stderr, /^delegation failed: .*1 member lane failed: limits \(429 rate limited\)/m);
 });

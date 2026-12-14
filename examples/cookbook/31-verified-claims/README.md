@@ -106,7 +106,7 @@ export async function startHarness(rootDir) {
 }
 ```
 
-With a `rootDir`, the event log is `memory/events.jsonl` and the ledger is `promotion/decisions.jsonl`. `defineHarness` is imported directly from `@omega/core` (and is also re-exported by `@omega/sdk`).
+With a `rootDir`, the event log is `memory/events.jsonl` and the ledger is `promotion/decisions.jsonl`.
 
 <details><summary>Source</summary>
 

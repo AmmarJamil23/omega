@@ -49,7 +49,9 @@ fact: In WAL mode, SQLite readers keep reading while a writer commits.
 fact: Redis holds its dataset in memory and persists it with snapshots or an append-only file.
 ```
 
-Your terminal also prints a one-time stderr warning, `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal`, because this fan-out runs without a durable tool journal. The `facts` tool step here is read-only and safe to re-run; pass a `journal` when a tool step has non-idempotent side effects ([Pause inside a tool step](../../../docs/public-docs/orchestration/workflows-execution.md#pause-inside-a-tool-step)).
+Your terminal also prints two lines on stderr: the warning `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal`, with a link to the docs, and the hint to run with `--trace-warnings`. A workflow run with a tool step and no durable tool journal prints it once per process.
+
+It is harmless here: `lookup_facts` and `compile_brief` only read and merge data, so running them again on a resume ([section 5](#5-when-a-branch-fails-resume-from-the-failed-checkpoint)) repeats no side effect. [Pause inside a tool step](../../../docs/public-docs/orchestration/workflows-execution.md#pause-inside-a-tool-step) explains the warning and how to set up a tool journal. `NODE_NO_WARNINGS=1` in front of the command hides it.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.

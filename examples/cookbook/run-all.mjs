@@ -213,14 +213,4 @@ function failureSummary(r) {
   return first ? first[1] : text.trim().split("\n").slice(-3).join(" | ");
 }
 
-/** Catch live recipes that exited 0 despite printing a failed society/tree or missing a gated write call. */
-function liveOutputFailure(out, err) {
-  const combined = `${out}\n${err}`;
-  if (/^status:\s*failed$/m.test(combined)) return "live output reported status: failed";
-  if (/\bexecutionSucceeded=false\b/.test(combined)) return "live output reported executionSucceeded=false";
-  if (/\bsucceeded=false\b/.test(combined)) return "live output reported succeeded=false";
-  if (/\baccepted=false\b/.test(combined)) return "live output reported accepted=false";
-  if (/\bverified=false\b/.test(combined)) return "live output reported verified=false";
-  if (/^WARNING: no (?:gated )?(?:write )?tool call\b/m.test(combined)) return "live run never attempted the gated tool call";
-  return null;
-}
+import { liveOutputFailure } from "./_shared/live-gate.mjs";

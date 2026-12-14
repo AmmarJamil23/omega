@@ -52,7 +52,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/15
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/15-rest-api-agent-openapi/index.mjs
 ```
 
-The live run gives the model up to three tool turns (`maxTurns: 3`) and stops at six model calls so the model can look up the order and then call the refund and cancel operations (a one-turn live run can spend its only turn on read calls and never reach the approval handler). If a live run never attempts `shop_createRefund` or `shop_cancelOrder`, the script prints a warning and exits non-zero.
+The live run gives the model up to three tool turns (`maxTurns: 3`) and stops at six model calls so the model can look up the order and then call the refund and cancel operations (a one-turn live run can spend its only turn on read calls and never reach the approval handler). Exact wording and call order still vary by model; if a live run never attempts `shop_createRefund` or `shop_cancelOrder`, the script prints a warning and exits non-zero.
 <!-- /tabs -->
 
 <details><summary>Source</summary>

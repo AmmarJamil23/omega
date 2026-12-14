@@ -43,7 +43,9 @@ answer: Dana Reyes owns the Tejo Pulp contract, which renews on 2027-03-31 [1]. 
   [2] https://acme.test/returns (Returns)
 ```
 
-Nothing touches the network: the "website" is a fake transport that serves six URLs from a map in `index.mjs`, and the database is an in-memory `node:sqlite` database. On Node 22, loading `node:sqlite` prints `ExperimentalWarning: SQLite is an experimental feature` on stderr; it is harmless and `NODE_NO_WARNINGS=1` hides it.
+Nothing touches the network: the "website" is a fake transport that serves six URLs from a map in `index.mjs`, and the database is an in-memory `node:sqlite` database.
+
+On Node <!-- n: node-tested -->22<!-- /n --> your terminal also prints two lines on stderr: `ExperimentalWarning: SQLite is an experimental feature and might change at any time`, and the hint to run with `--trace-warnings`. Node prints them whenever a program loads `node:sqlite`, as this database does. They are harmless, and `NODE_NO_WARNINGS=1` in front of the command hides them.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.
@@ -108,7 +110,7 @@ export async function syncWebsite(store, { site = createFakeSite(), binding = AC
 
 <details><summary>Source</summary>
 
-The crawl loop, `robots.txt` first, scope and content-type checks: `packages/memory/src/ingest/connector-crawl.ts:186-283`. The defaults: `packages/memory/src/ingest/connector-crawl.ts:115-117`. `fetch` is a required option and `sleep` defaults to a timer: `packages/memory/src/ingest/connector-crawl.ts:60-64`, `packages/memory/src/ingest/connector-crawl.ts:103-107`, `packages/memory/src/ingest/connector-crawl.ts:197`. `httpCrawlFetch`: `packages/memory/src/ingest/connector-crawl.ts:430-438`. The scope rule: `packages/memory/src/ingest/crawl-policy.ts:244-262`. The template rule: `packages/memory/src/ingest/crawl-boilerplate.ts:80-82`, `packages/memory/src/ingest/crawl-boilerplate.ts:152-156`. The elements the HTML connector drops: `packages/memory/src/ingest/html-sanitize.ts:40`. The feed: binding before pull at `packages/memory/src/ingest/source-pull.ts:185-202`, document ids at `packages/memory/src/ingest/source-pull.ts:175-178`, and replacement at `packages/memory/src/ingest/pipeline.ts:313-320`.
+The crawl loop, `robots.txt` first, scope and content-type checks: `packages/memory/src/ingest/connector-crawl.ts:188-285`. The defaults: `packages/memory/src/ingest/connector-crawl.ts:117-119`. `fetch` is a required option and `sleep` defaults to a timer: `packages/memory/src/ingest/connector-crawl.ts:62-66`, `packages/memory/src/ingest/connector-crawl.ts:105-109`, `packages/memory/src/ingest/connector-crawl.ts:199`. `httpCrawlFetch`: `packages/memory/src/ingest/connector-crawl.ts:432-481`. The scope rule: `packages/memory/src/ingest/crawl-policy.ts:244-262`. The template rule: `packages/memory/src/ingest/crawl-boilerplate.ts:80-82`, `packages/memory/src/ingest/crawl-boilerplate.ts:152-156`. The elements the HTML connector drops: `packages/memory/src/ingest/html-sanitize.ts:40`. The feed: binding before pull at `packages/memory/src/ingest/source-pull.ts:185-202`, document ids at `packages/memory/src/ingest/source-pull.ts:175-178`, and replacement at `packages/memory/src/ingest/pipeline.ts:313-320`.
 
 </details>
 
@@ -190,7 +192,7 @@ The memory policy recalls org-scoped records and sets no write flag, so asking a
 
 <details><summary>Source</summary>
 
-The recall query and `topK`: `packages/core/src/contexts.ts:213-253`. The automatic writes need their own flags: `packages/core/src/runtime.ts:9286-9339`. The rendered lines: `packages/memory/src/stores/memory.ts:4796-4805`, `packages/core/src/runtime.ts:10313-10316`.
+The recall query and `topK`: `packages/core/src/contexts.ts:213-253`. The automatic writes need their own flags: `packages/core/src/runtime.ts:9286-9339`. The rendered lines: `packages/memory/src/stores/memory.ts:4804-4813`, `packages/core/src/runtime.ts:10313-10316`.
 
 </details>
 
@@ -234,7 +236,7 @@ The provenance on every chunk: `packages/memory/src/ingest/pipeline.ts:451-490`.
 
 <details><summary>Source</summary>
 
-The feed ingests only what the puller yields and deletes nothing else: `packages/memory/src/ingest/source-pull.ts:218-278`. No JavaScript: `packages/memory/src/ingest/connector-crawl.ts:17-22`. The document cap and `ok`: `packages/memory/src/ingest/source-pull.ts:128`, `packages/memory/src/ingest/source-pull.ts:280-292`. Failures per document: `packages/memory/src/ingest/source-pull.ts:273-283`. The content type is known only from the response: `packages/memory/src/ingest/connector-crawl.ts:265-281`.
+The feed ingests only what the puller yields and deletes nothing else: `packages/memory/src/ingest/source-pull.ts:218-278`. No JavaScript: `packages/memory/src/ingest/connector-crawl.ts:17-22`. The document cap and `ok`: `packages/memory/src/ingest/source-pull.ts:128`, `packages/memory/src/ingest/source-pull.ts:280-292`. Failures per document: `packages/memory/src/ingest/source-pull.ts:273-283`. The content type is known only from the response: `packages/memory/src/ingest/connector-crawl.ts:267-283`.
 
 </details>
 

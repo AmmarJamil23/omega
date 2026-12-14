@@ -13,9 +13,9 @@
  *   reviewer  gate     refuses any verdict that is not backed by an executed check; it must come
  *                      from a different lineage than the solver, or it fails the tree closed
  *
- * Keyless by default: a scripted model plays the estimator. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 (and
- * OMEGA_VERTEX_CREDS) the estimator is Gemini on Vertex AI, capped at six calls (two attempts). If
- * the live model gets the total right, the root verifies at once and nothing is decomposed.
+ * Keyless by default: a scripted model plays the estimator. With OMEGA_LIVE_MODEL=<vendor>:<model> (or
+ * OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the estimator is that model, capped at six calls (two
+ * attempts). If the live model gets the total right, the root verifies at once and nothing is decomposed.
  *
  *     node examples/cookbook/50-verified-task-tree-with-reviewer/index.mjs
  */
@@ -126,9 +126,11 @@ export async function priceOrder({ ports = createPorts(), hooks = createOrgans()
   return { result, events };
 }
 
-export async function runMain(options = {}) {
+// 6. The script: print the tree, and exit 1 when the root is not verified, so a gate that checks the
+//    exit code sees the failure.
+export async function main({ reviewerLineage } = {}) {
   const auditLog = [];
-  const { result, events } = await priceOrder({ hooks: createOrgans({ auditLog }), ...options });
+  const { result, events } = await priceOrder({ hooks: createOrgans({ auditLog, ...(reviewerLineage !== undefined ? { reviewerLineage } : {}) }) });
   const label = (goal) => (lineOf(goal) === undefined ? "PO-7 total" : goal);
   for (const event of events.filter((e) => ["certify", "decompose", "compose_certify", "verified", "abandon"].includes(e.kind))) {
     console.log(`${event.kind.padEnd(15)} ${label(event.goal).padEnd(11)} ${event.detail ?? ""}`.trimEnd());
@@ -136,13 +138,11 @@ export async function runMain(options = {}) {
   console.log(`verified=${result.verified} total=${result.root.output} (${result.root.evidence})`);
   const reviews = (result.lifecycleEvents ?? []).filter((e) => e.organId === "reviewer" && e.kind === "completed").length;
   console.log(`reviewer judged ${reviews} verdicts; audit saw ${auditLog.length} lifecycle points`);
-  if (!result.verified) {
-    console.error(`verification failed: ${result.reason ?? result.root.status}`);
+  if (result.verified !== true) {
+    console.error(`not verified: ${result.reason ?? "no reason recorded"}`);
     process.exitCode = 1;
   }
-  return result;
+  return { result, events };
 }
 
-if (isMain(import.meta.url)) {
-  await runMain();
-}
+if (isMain(import.meta.url)) await main();
