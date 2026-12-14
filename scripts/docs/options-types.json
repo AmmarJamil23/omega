@@ -495,8 +495,8 @@
     ]
   },
   "counts": {
-    "types": 1694,
-    "fields": 13401
+    "types": 1720,
+    "fields": 13748
   },
   "types": [
     {
@@ -1114,6 +1114,7 @@
       "fields": [
         "id",
         "model",
+        "env",
         "category",
         "defaultCategory"
       ]
@@ -1480,6 +1481,10 @@
         "timestamp",
         "evidenceRefs",
         "reviewedById",
+        "reviewedByIds",
+        "reviewDecision",
+        "operatorApprovedById",
+        "operatorDecision",
         "mergedById",
         "learnedMemoryRefs",
         "metadata"
@@ -2932,6 +2937,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -3221,6 +3231,7 @@
       "reachedFrom": "createBaselineBashTools(options) (@omega/core API imported by a docs example)",
       "fields": [
         "maxOutputChars",
+        "salienceCompression",
         "fileReadToolName",
         "defaultTimeoutMs",
         "findFilesTimeoutMs",
@@ -3335,6 +3346,27 @@
         "governorDecision",
         "metadata",
         "idFactory"
+      ]
+    },
+    {
+      "id": "BeginTrajectoryInput",
+      "name": "BeginTrajectoryInput",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/trajectdb.ts",
+      "reachedFrom": "createTrajectDB().beginTrajectory(input) (@omega/core API imported by a docs example)",
+      "fields": [
+        "trajectoryId",
+        "runId",
+        "agentId",
+        "orgId",
+        "tenantId",
+        "surface",
+        "promptPrefix",
+        "createdAt",
+        "parentTrajectoryId",
+        "forkedFromStep",
+        "interventionLabel",
+        "metadata"
       ]
     },
     {
@@ -3521,12 +3553,14 @@
       "declaredIn": "packages/memory/src/backends/memory-memgraph-client.ts",
       "reachedFrom": "createBoltQueryClient(options) (@omega/memory API used on a docs page)",
       "fields": [
+        "url",
         "host",
         "port",
         "username",
         "password",
         "userAgent",
-        "connectTimeoutMs"
+        "connectTimeoutMs",
+        "tls"
       ]
     },
     {
@@ -3783,7 +3817,8 @@
         "fetchImpl",
         "executedVerificationIsolationPolicy",
         "agentIds",
-        "skipUnreadMetacognition"
+        "skipUnreadMetacognition",
+        "toolSkillCautionsOnly"
       ]
     },
     {
@@ -4031,10 +4066,12 @@
       "declaredIn": "packages/memory/src/backends/memory-cassandra-client.ts",
       "reachedFrom": "createCassandraCqlClient(options) (@omega/memory API used on a docs page)",
       "fields": [
+        "url",
         "host",
         "port",
         "username",
-        "password"
+        "password",
+        "tls"
       ]
     },
     {
@@ -4094,6 +4131,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -4108,6 +4150,24 @@
           "from": "MemoryStoreWriteGateOptions",
           "in": "packages/memory/src/stores/memory-store-write-gate.ts"
         }
+      ]
+    },
+    {
+      "id": "CausalCreditOptions",
+      "name": "CausalCreditOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/causal-credit.ts",
+      "reachedFrom": "CausalMemoryCreditEngine(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "quarantineEpsilon",
+        "confidenceDelta",
+        "minPropensity",
+        "minTreatedObservations",
+        "minControlObservations",
+        "minNegativePointEstimate",
+        "rewardMin",
+        "rewardMax",
+        "now"
       ]
     },
     {
@@ -4244,6 +4304,11 @@
         },
         {
           "name": "selectionCache",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicateOnPut",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -4789,6 +4854,24 @@
       ]
     },
     {
+      "id": "CompileTrajectEvalOptions",
+      "name": "CompileTrajectEvalOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/trajectdb.ts",
+      "reachedFrom": "createTrajectDB().compileEvalCase(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "pivotStepIndex",
+        "rootCauseSummary",
+        "expectedFixSummary",
+        "forbiddenErrorSubstrings",
+        "requiredStateKeys",
+        "expectedActionName",
+        "minReward",
+        "requirePcaeReceiptForIrreversible",
+        "customSensitiveStrings"
+      ]
+    },
+    {
       "id": "CompleteWorkOptions",
       "name": "CompleteWorkOptions",
       "module": "@omega/core",
@@ -5105,12 +5188,12 @@
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
         },
         {
-          "name": "network",
+          "name": "memory",
           "from": "ContainerSandboxProviderConfig",
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
         },
         {
-          "name": "memory",
+          "name": "network",
           "from": "ContainerSandboxProviderConfig",
           "in": "packages/core/src/harness-os/sandbox-docker/types.ts"
         },
@@ -6198,6 +6281,7 @@
         "workItems",
         "phases",
         "mergeStrategy",
+        "quorumSize",
         "learningLoop",
         "expectedEvidenceRefs",
         "metadata"
@@ -6657,7 +6741,10 @@
         "env",
         "modelPriceTable",
         "browserOriginPolicy",
-        "actionFollowThrough"
+        "actionFollowThrough",
+        "trajectDb",
+        "trajectSurface",
+        "skills"
       ]
     },
     {
@@ -8140,6 +8227,11 @@
         },
         {
           "name": "selectionCache",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicateOnPut",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -9640,6 +9732,11 @@
           "in": "packages/core/src/sandbox.ts"
         },
         {
+          "name": "egressAllowedPorts",
+          "from": "LocalSandboxPolicy",
+          "in": "packages/core/src/sandbox.ts"
+        },
+        {
           "name": "commandApproval",
           "from": "LocalSandboxPolicy",
           "in": "packages/core/src/sandbox.ts"
@@ -9764,6 +9861,92 @@
         "mimeType",
         "filename",
         "source"
+      ]
+    },
+    {
+      "id": "DreamCycleOptions",
+      "name": "DreamCycleOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/dreaming/types.ts",
+      "reachedFrom": "new DreamingEngine().runDreamCycle(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "dryRun",
+        "maxCostUsd",
+        "maxTokens",
+        "costPer1kTokensUsd",
+        "now",
+        "idFactory",
+        "clusterer",
+        "minClusterSize",
+        "tagSimilarityThreshold",
+        "signals",
+        "conflictPolicy",
+        "highStakesImportance",
+        "autoResolveReliabilityMargin",
+        "ambiguousRecencyWindowMs",
+        "echoDemotionDelta",
+        "minSessionsForLesson",
+        "decayConfig",
+        "decayEviction",
+        "maxEvictions",
+        "maxPurges",
+        "scope",
+        "eventLog",
+        "eventLogCompactionDecayAgeMs",
+        "synthesizer",
+        "actorId",
+        "trigger",
+        "storeFilePath",
+        "stateDir",
+        "lockTtlMs"
+      ]
+    },
+    {
+      "id": "DreamScheduleConfig",
+      "name": "DreamScheduleConfig",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/dreaming/types.ts",
+      "reachedFrom": "DreamSchedulerOptions.initialConfig",
+      "fields": [
+        "protocol",
+        "enabled",
+        "cron",
+        "idleAfterMs",
+        "maxCostUsd",
+        "maxTokens",
+        "dryRun",
+        "updatedAt"
+      ]
+    },
+    {
+      "id": "DreamSchedulerOptions",
+      "name": "DreamSchedulerOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/dreaming/scheduler.ts",
+      "reachedFrom": "DreamScheduler(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "engine",
+        "configPath",
+        "initialConfig",
+        "pollIntervalMs",
+        "now",
+        "runOptions",
+        "reloadConfigOnTick",
+        "onDreamCompleted",
+        "onError"
+      ]
+    },
+    {
+      "id": "DreamingEngineOptions",
+      "name": "DreamingEngineOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/dreaming/engine.ts",
+      "reachedFrom": "DreamingEngine(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "store",
+        "receiptStore",
+        "storeFilePath",
+        "stateDir"
       ]
     },
     {
@@ -10070,6 +10253,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -10321,7 +10509,8 @@
       "reachedFrom": "new EvalRunner().runSuite(options) (@omega/core API imported by a docs example)",
       "fields": [
         "repeats",
-        "concurrency"
+        "concurrency",
+        "judgeProvider"
       ]
     },
     {
@@ -10361,7 +10550,8 @@
       "reachedFrom": "EvalRunner(options) (@omega/core API imported by a docs example)",
       "fields": [
         "runtime",
-        "agent"
+        "agent",
+        "judgeProvider"
       ]
     },
     {
@@ -11073,6 +11263,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -11190,6 +11385,11 @@
         },
         {
           "name": "selectionCache",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicateOnPut",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -11319,6 +11519,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -11351,6 +11556,11 @@
         },
         {
           "name": "redactContent",
+          "from": "MemoryStoreMutationOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicate",
           "from": "MemoryStoreMutationOptions",
           "in": "packages/memory/src/stores/memory.ts"
         }
@@ -11463,6 +11673,382 @@
         "collectionPrefix",
         "maxDocumentBytes",
         "maxListRuns"
+      ]
+    },
+    {
+      "id": "FleetAgentListOptions",
+      "name": "FleetAgentListOptions",
+      "module": "@omega/sdk",
+      "declaredIn": "packages/sdk/src/fleet.ts",
+      "reachedFrom": "new FleetClient().list(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "includeArchived",
+        "status",
+        "limit",
+        "cursor",
+        "surface",
+        {
+          "name": "signal",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "timeoutMs",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "maxRetries",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "idempotencyKey",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "headers",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        }
+      ]
+    },
+    {
+      "id": "FleetApproveOptions",
+      "name": "FleetApproveOptions",
+      "module": "@omega/sdk",
+      "declaredIn": "packages/sdk/src/fleet.ts",
+      "reachedFrom": "new FleetClient().approve(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "reason",
+        "arguments",
+        "response",
+        "surface",
+        {
+          "name": "signal",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "timeoutMs",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "maxRetries",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "idempotencyKey",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "headers",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        }
+      ]
+    },
+    {
+      "id": "FleetClientOptions",
+      "name": "FleetClientOptions",
+      "module": "@omega/sdk",
+      "declaredIn": "packages/sdk/src/fleet.ts",
+      "reachedFrom": "FleetClient(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "url",
+        "apiKey",
+        "token",
+        "mode",
+        "fetch",
+        "timeoutMs",
+        "maxRetries",
+        "retryBaseDelayMs",
+        "headers"
+      ]
+    },
+    {
+      "id": "FleetControlOptions",
+      "name": "FleetControlOptions",
+      "module": "@omega/sdk",
+      "declaredIn": "packages/sdk/src/fleet.ts",
+      "reachedFrom": "new FleetClient().pause(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "targetKind",
+        "reason",
+        "surface",
+        {
+          "name": "signal",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "timeoutMs",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "maxRetries",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "idempotencyKey",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "headers",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        }
+      ]
+    },
+    {
+      "id": "FleetInvokeOptions",
+      "name": "FleetInvokeOptions",
+      "module": "@omega/sdk",
+      "declaredIn": "packages/sdk/src/fleet.ts",
+      "reachedFrom": "new FleetClient().invoke(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "async",
+        "wait",
+        "title",
+        "metadata",
+        "surface",
+        "modelId",
+        "mode",
+        "pollIntervalMs",
+        {
+          "name": "signal",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "timeoutMs",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "maxRetries",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "idempotencyKey",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "headers",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        }
+      ]
+    },
+    {
+      "id": "FleetLogsOptions",
+      "name": "FleetLogsOptions",
+      "module": "@omega/sdk",
+      "declaredIn": "packages/sdk/src/fleet.ts",
+      "reachedFrom": "new FleetClient().logs(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "since",
+        "limit",
+        "agent",
+        "surface",
+        {
+          "name": "signal",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "timeoutMs",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "maxRetries",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "idempotencyKey",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "headers",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        }
+      ]
+    },
+    {
+      "id": "FleetMarkdownAgentCreateInput",
+      "name": "FleetMarkdownAgentCreateInput",
+      "module": "@omega/sdk",
+      "declaredIn": "packages/sdk/src/fleet.ts",
+      "reachedFrom": "new FleetClient().create(input) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "markdown",
+        "name",
+        "deploy",
+        "metadata"
+      ]
+    },
+    {
+      "id": "FleetRejectOptions",
+      "name": "FleetRejectOptions",
+      "module": "@omega/sdk",
+      "declaredIn": "packages/sdk/src/fleet.ts",
+      "reachedFrom": "new FleetClient().reject(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "reason",
+        "surface",
+        {
+          "name": "signal",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "timeoutMs",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "maxRetries",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "idempotencyKey",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "headers",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        }
+      ]
+    },
+    {
+      "id": "FleetRequestOptions",
+      "name": "FleetRequestOptions",
+      "module": "@omega/sdk",
+      "declaredIn": "packages/sdk/src/fleet.ts",
+      "reachedFrom": "new FleetClient().get(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "signal",
+        "timeoutMs",
+        "maxRetries",
+        "idempotencyKey",
+        "headers"
+      ]
+    },
+    {
+      "id": "FleetRewindOptions",
+      "name": "FleetRewindOptions",
+      "module": "@omega/sdk",
+      "declaredIn": "packages/sdk/src/fleet.ts",
+      "reachedFrom": "new FleetClient().rewind(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "step",
+        "upToMessageId",
+        "checkpointId",
+        "input",
+        "surface",
+        {
+          "name": "signal",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "timeoutMs",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "maxRetries",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "idempotencyKey",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "headers",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        }
+      ]
+    },
+    {
+      "id": "FleetStreamOptions",
+      "name": "FleetStreamOptions",
+      "module": "@omega/sdk",
+      "declaredIn": "packages/sdk/src/fleet.ts",
+      "reachedFrom": "new FleetClient().stream(options) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "title",
+        "metadata",
+        "surface",
+        "modelId",
+        "mode",
+        "runId",
+        "lastEventId",
+        "maxReconnects",
+        "reconnectDelayMs",
+        {
+          "name": "signal",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "timeoutMs",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "maxRetries",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "idempotencyKey",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        },
+        {
+          "name": "headers",
+          "from": "FleetRequestOptions",
+          "in": "packages/sdk/src/fleet.ts"
+        }
+      ]
+    },
+    {
+      "id": "FleetWorkforceAgentCreateInput",
+      "name": "FleetWorkforceAgentCreateInput",
+      "module": "@omega/sdk",
+      "declaredIn": "packages/sdk/src/fleet.ts",
+      "reachedFrom": "new FleetClient().create(input) (PUBLIC_SDK_VALUE_EXPORTS)",
+      "fields": [
+        "name",
+        "role",
+        "purpose",
+        "responsibilities",
+        "workMode",
+        "connectorBindingIds",
+        "modelId",
+        "markdown",
+        "tools",
+        "metadata"
       ]
     },
     {
@@ -11708,6 +12294,11 @@
         },
         {
           "name": "maxOutputChars",
+          "from": "BaselineBashToolOptions",
+          "in": "packages/core/src/baseline-bash-tools.ts"
+        },
+        {
+          "name": "salienceCompression",
           "from": "BaselineBashToolOptions",
           "in": "packages/core/src/baseline-bash-tools.ts"
         },
@@ -12088,7 +12679,11 @@
         "runner",
         "onDeliveryError",
         "maxInFlight",
-        "now"
+        "now",
+        "retry",
+        "dlq",
+        "replayGuard",
+        "deliveryIdHeader"
       ]
     },
     {
@@ -12632,17 +13227,17 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "memory",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "standingDirectives",
           "from": "StandingDirectiveRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
         {
           "name": "sessionDigests",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "memory",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -13643,6 +14238,31 @@
           "name": "carryGoalStack",
           "from": "HarnessProfile",
           "in": "packages/agent-harness/src/agent/profiles.ts"
+        },
+        {
+          "name": "dedupeIdenticalMutations",
+          "from": "HarnessProfile",
+          "in": "packages/agent-harness/src/agent/profiles.ts"
+        },
+        {
+          "name": "rawStringToolResults",
+          "from": "HarnessProfile",
+          "in": "packages/agent-harness/src/agent/profiles.ts"
+        },
+        {
+          "name": "strictAllowedTools",
+          "from": "HarnessProfile",
+          "in": "packages/agent-harness/src/agent/profiles.ts"
+        },
+        {
+          "name": "preWriteVerify",
+          "from": "HarnessProfile",
+          "in": "packages/agent-harness/src/agent/profiles.ts"
+        },
+        {
+          "name": "policyCompleteness",
+          "from": "HarnessProfile",
+          "in": "packages/agent-harness/src/agent/profiles.ts"
         }
       ]
     },
@@ -14501,6 +15121,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -14573,6 +15198,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -14641,6 +15271,11 @@
         },
         {
           "name": "selectionCache",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicateOnPut",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -15311,6 +15946,7 @@
           "in": "packages/core/src/types.ts"
         },
         "antiLeak",
+        "egressAllowedPorts",
         "commandApproval",
         "commandApprover",
         "confineShell",
@@ -16574,6 +17210,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -16835,6 +17476,11 @@
         },
         {
           "name": "redactContent",
+          "from": "MemoryStoreMutationOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicate",
           "from": "MemoryStoreMutationOptions",
           "in": "packages/memory/src/stores/memory.ts"
         }
@@ -17188,6 +17834,11 @@
         },
         {
           "name": "redactContent",
+          "from": "MemoryStoreMutationOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicate",
           "from": "MemoryStoreMutationOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -18496,6 +19147,11 @@
         "selector",
         "selectionCache",
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -18520,7 +19176,8 @@
       "reachedFrom": "new InMemoryMemoryStore().put(opts)",
       "fields": [
         "actor",
-        "redactContent"
+        "redactContent",
+        "deduplicate"
       ]
     },
     {
@@ -18544,6 +19201,23 @@
       ]
     },
     {
+      "id": "MemoryTlsOptions",
+      "name": "MemoryTlsOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/backends/memory-tls.ts",
+      "reachedFrom": "BoltClientOptions.tls",
+      "fields": [
+        "ca",
+        "cert",
+        "key",
+        "passphrase",
+        "servername",
+        "rejectUnauthorized",
+        "minVersion",
+        "ALPNProtocols"
+      ]
+    },
+    {
       "id": "MemoryTombstoneOptions",
       "name": "MemoryTombstoneOptions",
       "module": "@omega/memory",
@@ -18560,6 +19234,11 @@
         },
         {
           "name": "redactContent",
+          "from": "MemoryStoreMutationOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicate",
           "from": "MemoryStoreMutationOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -19048,6 +19727,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -19271,6 +19955,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -19305,7 +19994,8 @@
       "declaredIn": "packages/core/src/model-retry.ts",
       "reachedFrom": "ModelRetryOptions.connectionBackoff",
       "fields": [
-        "floorMs"
+        "floorMs",
+        "maxResends"
       ]
     },
     {
@@ -19342,7 +20032,12 @@
       "fields": [
         "contextTokens",
         "inputTokens",
-        "outputTokens"
+        "outputTokens",
+        {
+          "name": "requestBodyBytes",
+          "from": "ModelLimits",
+          "in": "packages/core/src/model-registry/capabilities.ts"
+        }
       ]
     },
     {
@@ -19851,11 +20546,15 @@
       "declaredIn": "packages/memory/src/backends/memory-mongodb-client.ts",
       "reachedFrom": "createMongoWireClient(options) (@omega/memory API used on a docs page)",
       "fields": [
+        "url",
         "host",
         "port",
         "username",
         "password",
-        "authSource"
+        "authSource",
+        "tls",
+        "resolveSrv",
+        "resolveTxt"
       ]
     },
     {
@@ -19911,6 +20610,11 @@
         },
         {
           "name": "selectionCache",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicateOnPut",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -20149,6 +20853,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -20284,6 +20993,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -20374,6 +21088,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -20457,6 +21176,11 @@
         },
         {
           "name": "selectionCache",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicateOnPut",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -20884,7 +21608,7 @@
       "name": "OmegaAgentSkillsOptions",
       "module": "@omega/agent-harness",
       "declaredIn": "packages/agent-harness/src/agents/extension-types.ts",
-      "reachedFrom": "CreateOmegaAgentOptions.skills",
+      "reachedFrom": "CreateHarnessAgentOptions.skills",
       "fields": [
         "directories",
         "use",
@@ -21079,6 +21803,11 @@
           "name": "concurrency",
           "from": "EvalRunOptions",
           "in": "packages/core/src/eval-repeats.ts"
+        },
+        {
+          "name": "judgeProvider",
+          "from": "EvalRunOptions",
+          "in": "packages/core/src/eval-repeats.ts"
         }
       ]
     },
@@ -21097,6 +21826,11 @@
         },
         {
           "name": "model",
+          "from": "AgentBuilderBriefOptions",
+          "in": "packages/core/src/builder.ts"
+        },
+        {
+          "name": "env",
           "from": "AgentBuilderBriefOptions",
           "in": "packages/core/src/builder.ts"
         },
@@ -21126,17 +21860,17 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "memory",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "standingDirectives",
           "from": "StandingDirectiveRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
         {
           "name": "sessionDigests",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "memory",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -21554,17 +22288,17 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "memory",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "standingDirectives",
           "from": "StandingDirectiveRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
         {
           "name": "sessionDigests",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "memory",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -23180,6 +23914,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "defaultMaxOutputTokens",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "nativeStructuredOutput",
           "from": "OmegaNativeStructuredOutputOptions",
           "in": "packages/core/src/structured-output-native.ts"
@@ -23327,6 +24066,11 @@
         },
         {
           "name": "imageDetailPolicy",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "defaultMaxOutputTokens",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -23572,6 +24316,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "defaultMaxOutputTokens",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "nativeStructuredOutput",
           "from": "OmegaNativeStructuredOutputOptions",
           "in": "packages/core/src/structured-output-native.ts"
@@ -23737,6 +24486,11 @@
         },
         {
           "name": "imageDetailPolicy",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "defaultMaxOutputTokens",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24147,6 +24901,8 @@
         "baseUrl",
         "apiKey",
         "env",
+        "apiMode",
+        "promptCacheKey",
         {
           "name": "reasoningEffort",
           "from": "ChatCompletionsCompatibleOptions",
@@ -24249,6 +25005,11 @@
         },
         {
           "name": "imageDetailPolicy",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "defaultMaxOutputTokens",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -25697,6 +26458,7 @@
         "description",
         "instructions",
         "model",
+        "env",
         "connectors",
         "workspaceRoot",
         "includeDefaultReleaseGates",
@@ -25770,7 +26532,11 @@
         "toolCallId",
         "arguments",
         "context",
-        "tool"
+        "tool",
+        "systemPrompt",
+        "messages",
+        "toolResults",
+        "hasPriorHistory"
       ]
     },
     {
@@ -26257,6 +27023,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "keepsTurnHints",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "maxToolCalls",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -26398,6 +27169,16 @@
         },
         {
           "name": "safetyIdentifier",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "cacheSystemInInput",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "defaultPromptCacheKey",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         }
@@ -26533,6 +27314,11 @@
           "in": "packages/model-response-provider/src/index.ts"
         },
         {
+          "name": "keepsTurnHints",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "maxToolCalls",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -26691,6 +27477,16 @@
           "name": "safetyIdentifier",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "cacheSystemInInput",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "defaultPromptCacheKey",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
         }
       ]
     },
@@ -26755,6 +27551,11 @@
           "name": "supports",
           "from": "OmegaResponseModelProviderConfig",
           "in": "packages/model-response-provider/src/index.ts"
+        },
+        {
+          "name": "keepsTurnHints",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
         },
         {
           "name": "maxToolCalls",
@@ -26913,6 +27714,16 @@
         },
         {
           "name": "safetyIdentifier",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "cacheSystemInInput",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "defaultPromptCacheKey",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         }
@@ -27952,7 +28763,14 @@
         "onContextWindowExceeded",
         "failOnOutputTruncation",
         "verifyBeforeFinish",
+        "budgetWarning",
+        "requestBodyLimitBytes",
         "verifyGate",
+        "epistemicLedger",
+        "pidBudgetController",
+        "promptCacheKey",
+        "workspaceTransactions",
+        "contractVerifier",
         "preFinishCheck",
         "completionAudit",
         "actionFollowThrough",
@@ -28015,6 +28833,11 @@
         },
         {
           "name": "beforeFirstModelDispatch",
+          "from": "OmegaRuntimeRunOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
+          "name": "rawStringToolResults",
           "from": "OmegaRuntimeRunOptions",
           "in": "packages/core/src/runtime.ts"
         }
@@ -28698,6 +29521,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "keepsTurnHints",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "maxToolCalls",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -28839,6 +29667,16 @@
         },
         {
           "name": "safetyIdentifier",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "cacheSystemInInput",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "defaultPromptCacheKey",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         }
@@ -30547,6 +31385,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -31161,6 +32004,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -31290,6 +32138,11 @@
         },
         {
           "name": "selectionCache",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicateOnPut",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -31918,6 +32771,11 @@
         },
         {
           "name": "selectionCache",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicateOnPut",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -32967,11 +33825,13 @@
       "declaredIn": "packages/memory/src/backends/memory-redis-client.ts",
       "reachedFrom": "createRedisRespClient(options) (@omega/memory API used on a docs page)",
       "fields": [
+        "url",
         "host",
         "port",
         "username",
         "password",
-        "database"
+        "database",
+        "tls"
       ]
     },
     {
@@ -33057,6 +33917,11 @@
         },
         {
           "name": "selectionCache",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicateOnPut",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -33527,6 +34392,25 @@
       ]
     },
     {
+      "id": "ResolveMultiHopFactsOptions",
+      "name": "ResolveMultiHopFactsOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/memory-multihop-resolve.ts",
+      "reachedFrom": "resolveMultiHopFacts(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "store",
+        "query",
+        "initialResults",
+        "extractor",
+        "maxHops",
+        "candidateLimit",
+        "timeoutMs",
+        "signal",
+        "fallbackMode",
+        "verifyBridge"
+      ]
+    },
+    {
       "id": "ResolveProviderOptions",
       "name": "ResolveProviderOptions",
       "module": "@omega/agent-harness",
@@ -33880,17 +34764,17 @@
           "in": "packages/core/src/runtime.ts"
         },
         {
+          "name": "memory",
+          "from": "OmegaRuntimeOptions",
+          "in": "packages/core/src/runtime.ts"
+        },
+        {
           "name": "standingDirectives",
           "from": "StandingDirectiveRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
         {
           "name": "sessionDigests",
-          "from": "OmegaRuntimeOptions",
-          "in": "packages/core/src/runtime.ts"
-        },
-        {
-          "name": "memory",
           "from": "OmegaRuntimeOptions",
           "in": "packages/core/src/runtime.ts"
         },
@@ -35077,6 +35961,7 @@
         "minObservationsForHint",
         "cautionBelowMastery",
         "confidenceAboveMastery",
+        "cautionsOnly",
         "injectedEmbedder",
         "injectedClock",
         "injectedId"
@@ -35246,6 +36131,11 @@
         },
         {
           "name": "selectionCache",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicateOnPut",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -37131,6 +38021,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -37321,6 +38216,9 @@
         "mcpServers",
         "mcpApproval",
         "mcpApprovalBridge",
+        "keepsTurnHints",
+        "cacheSystemInInput",
+        "defaultPromptCacheKey",
         {
           "name": "nativeStructuredOutput",
           "from": "OmegaNativeStructuredOutputOptions",
@@ -37676,6 +38574,11 @@
         },
         {
           "name": "selectionCache",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicateOnPut",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -38150,6 +39053,17 @@
       "fields": [
         "scopeKey",
         "status"
+      ]
+    },
+    {
+      "id": "TemporalEnvelopeApplyOptions",
+      "name": "TemporalEnvelopeApplyOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/stores/memory.ts",
+      "reachedFrom": "new InMemoryMemoryStore().applyTemporalEnvelope(opts)",
+      "fields": [
+        "onStale",
+        "expectedCurrentEnvelope"
       ]
     },
     {
@@ -38968,6 +39882,57 @@
       ]
     },
     {
+      "id": "TrajectDBOptions",
+      "name": "TrajectDBOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/trajectdb.ts",
+      "reachedFrom": "createTrajectDB(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "maxTrajectories",
+        "maxStepsPerTrajectory",
+        "persistPath",
+        "remoteClient",
+        "remoteUrl",
+        "remoteApiKey",
+        "now"
+      ]
+    },
+    {
+      "id": "TrajectListFilter",
+      "name": "TrajectListFilter",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/trajectdb.ts",
+      "reachedFrom": "createTrajectDB().listTrajectories(filter) (@omega/core API imported by a docs example)",
+      "fields": [
+        "tenantId",
+        "orgId",
+        "agentId",
+        "surface",
+        "status",
+        "limit"
+      ]
+    },
+    {
+      "id": "TrajectStepCheckpointInput",
+      "name": "TrajectStepCheckpointInput",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/trajectdb.ts",
+      "reachedFrom": "createTrajectDB().recordStep(input) (@omega/core API imported by a docs example)",
+      "fields": [
+        "stepIndex",
+        "timestamp",
+        "action",
+        "cowStateSnapshot",
+        "domOrScreenMaterial",
+        "domOrScreenHash",
+        "memoryIdsRead",
+        "pcaeReceiptId",
+        "pcaeCertificate",
+        "vcrCalls",
+        "outcome"
+      ]
+    },
+    {
       "id": "TransitionOmegaWorktreeLeaseInput",
       "name": "TransitionOmegaWorktreeLeaseInput",
       "module": "@omega/core",
@@ -39101,6 +40066,11 @@
         },
         {
           "name": "selectionCache",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
+          "name": "deduplicateOnPut",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
         },
@@ -39242,6 +40212,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -39311,7 +40286,8 @@
         "requestedBy",
         "now",
         "verifyAttempts",
-        "verifyRetryDelayMs"
+        "verifyRetryDelayMs",
+        "remoteMirrors"
       ]
     },
     {
@@ -39686,6 +40662,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -39970,6 +40951,11 @@
           "in": "packages/memory/src/stores/memory.ts"
         },
         {
+          "name": "deduplicateOnPut",
+          "from": "MemoryStoreEmbeddingOptions",
+          "in": "packages/memory/src/stores/memory.ts"
+        },
+        {
           "name": "ingestSeq",
           "from": "MemoryStoreEmbeddingOptions",
           "in": "packages/memory/src/stores/memory.ts"
@@ -40025,6 +41011,17 @@
           "from": "WebPageOptions",
           "in": "packages/core/src/document-loaders.ts"
         }
+      ]
+    },
+    {
+      "id": "WebFetchToolOptions",
+      "name": "WebFetchToolOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/web-research.ts",
+      "reachedFrom": "createWebFetchTool(opts) (@omega/core API imported by a docs example)",
+      "fields": [
+        "deadlineMs",
+        "approveArtifactWrite"
       ]
     },
     {

@@ -62,7 +62,7 @@ export type TuiSlashAction =
   | { readonly kind: "memory" }
   | { readonly kind: "memorySearch"; readonly query?: string }
   | { readonly kind: "remember"; readonly fact: string }
-  | { readonly kind: "forget"; readonly query?: string }
+  | { readonly kind: "forget"; readonly query?: string; readonly yes?: true; readonly undo?: true; readonly confirm?: true; readonly cancel?: true }
   | { readonly kind: "correction"; readonly command: "/correct" | "/learn"; readonly prompt?: string }
   | { readonly kind: "skills" }
   | { readonly kind: "societyConfig"; readonly verb?: "depth" | "agents"; readonly value?: number } | { readonly kind: "societyMemberCopies"; readonly on: boolean }
@@ -70,7 +70,7 @@ export type TuiSlashAction =
   | { readonly kind: "mode"; readonly target?: string }
   | { readonly kind: "browserMode"; readonly target?: "auto" | "approve" | "status" | "toggle" }
   | { readonly kind: "login"; readonly requested?: string }
-  | { readonly kind: "logout" }
+  | { readonly kind: "logout"; readonly requested?: string }
   | { readonly kind: "credits" }
   | { readonly kind: "subscribe" }
   | { readonly kind: "migrate"; readonly argv: readonly string[] }
@@ -143,6 +143,7 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/forget", summary: "erase a remembered fact — /forget <what> (with deletion proof)" },
   { name: "/dream", summary: "run or preview a 4-phase memory sleep consolidation cycle (/dream [--dry-run|status|history|rollback <id>])" },
   { name: "/evolve", summary: "run or preview a governed self-improvement & living reconciliation cycle (/evolve [--dry-run|--apply|status])" },
+  { name: "/trajectdb", summary: "inspect recorded trajectories, search past runs, and toggle TrajectDB recall (/trajectdb [status|recent|search|inspect|connect|recall])", aliases: ["/traces"] },
   { name: "/skills", summary: "inspect stored custom tools and loaded skill entries", aliases: ["/forged"] },
   { name: "/society-config", summary: "set how many agents the team can use and how deeply it splits work", aliases: ["/societyconfig", "/society-settings"] },
   { name: "/overview", summary: "session at a glance — model · memory · skills · tasks (also /glance)", aliases: ["/glance"] },
@@ -154,9 +155,9 @@ export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/mode", summary: "what Omega can do without asking — default | auto-edit | plan | full-access", aliases: ["/permission-mode"] },
   { name: "/browser", summary: "browser autonomy — auto (default) | approve (ask per action) | status" },
   { name: "/login", summary: "connect Future AGI Gateway or an AI provider — sign in or paste a key (also /signin)", aliases: ["/signin"] },
-  { name: "/logout", summary: "sign out of Future AGI AI Gateway and remove local ~/.omega/auth.json" },
+  { name: "/logout", summary: "sign out and remove stored provider or Gateway credentials — /logout [vendor|gateway|all]" },
   { name: "/credits", summary: "show live Future AGI Gateway credit balance, session spend, and top-up URL (also /billing)", aliases: ["/billing"] },
-  { name: "/subscribe", summary: "view Future AGI Direct Subscription plans (Free · Pro · Team · Enterprise · BYOC), live balance, and top-up URL" },
+  { name: "/subscribe", summary: "view Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr), 0% model markup, active vCPU-only billing, and top-up URL" },
   { name: "/migrate", summary: "1-command migration from Claude Code, OpenCode, Codex, Cursor, Windsurf, or LangGraph/CrewAI/Mem0/Composio (read-only source + 1-click rollback)" },
   { name: "/tools", summary: "search across Gateway's 2,000+ tools and active MCP/local tools — /tools [query]" },
   // TUI-B08 — the same words as the catalog line TUI-B09 adds for /trust (CHAT_TRUST_COMMAND_PALETTE_ENTRY).
@@ -558,7 +559,16 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       return { kind: "help" };
     case "/help":
     case "/commands": {
-      const hasArgs = trimmed.split(/\s+/).length > 1;
+      const parts = trimmed.split(/\s+/);
+      const topic = parts[1]?.toLowerCase().replace(/^\//, "");
+      if (parts.length === 2 && topic === "forget") {
+        return {
+          kind: "usage",
+          command: "/forget",
+          text: "/forget <query> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches and asks before erasing; --yes skips confirmation; /forget undo restores the last forget."
+        };
+      }
+      const hasArgs = parts.length > 1;
       return hasArgs ? { kind: "passthrough", text: trimmed } : { kind: "help" };
     }
     case "/model":
@@ -567,9 +577,10 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     // `/modelswitch` are cross-vendor model/backend switches → the picker already switches across vendors.
     case "/backend":
     case "/modelswitch": {
+      // Honor `--json` / receipt flags in fullscreen by passing through to the backend receipt handler
+      // instead of swallowing `--json` and opening the interactive picker.
+      if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
       // `/model` opens the picker; `/model <name>` still opens it, but the App flags an unknown name first.
-      // X-7 — `/model --json` opened the picker pre-filtered by the literal string "--json" (always an
-      // unknown model); the flag is stripped so it opens the plain picker instead.
       const query = slashArgTail(trimmed);
       return query.length > 0 ? { kind: "modelPicker", query } : { kind: "modelPicker" };
     }
@@ -656,11 +667,39 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/rewind":
     case "/checkpoint": {
-      // `/rewind [turns]` truncates the live model history. Only the forms the backend accepts are
-      // native (so a typo gets the backend's own argument error and nothing is reloaded).
+      // `/rewind [turns] [--conversation|--files|--both] [--dry-run] [--json]`
+      // Mutating forms that rewrite conversation history (`bare`, `--both`, `--conversation`) take
+      // `transcriptRewrite` so the App applies the mid-turn busy guard AND reloads the visible
+      // transcript on settle. `--files` (without `--dry-run`) mutates disk files without truncating
+      // conversation history, so it passes through and is busy-guarded by `sessionMutatingBackendSlash`.
+      // `--dry-run` is read-only and invalid forms keep the backend's own argument error (SC-001).
       const words = slashArgWords(trimmed);
-      const valid = words.length === 0 || (words.length === 1 && /^[1-9]\d{0,5}$/.test(words[0]!));
-      return valid ? { kind: "transcriptRewrite", text: trimmed } : { kind: "passthrough", text: trimmed };
+      let seenCount = false;
+      let mode: "conversation" | "files" | "both" | undefined;
+      let dryRun = false;
+      let valid = true;
+      for (const word of words) {
+        if (word === "--dry-run") {
+          dryRun = true;
+          continue;
+        }
+        if (word === "--conversation" || word === "--files" || word === "--both") {
+          const nextMode = word.slice(2) as "conversation" | "files" | "both";
+          if (mode !== undefined && mode !== nextMode) { valid = false; break; }
+          mode = nextMode;
+          continue;
+        }
+        if (!seenCount && /^[1-9]\d{0,5}$/.test(word)) {
+          seenCount = true;
+          continue;
+        }
+        valid = false;
+        break;
+      }
+      if (!valid || dryRun || mode === "files") {
+        return { kind: "passthrough", text: trimmed };
+      }
+      return { kind: "transcriptRewrite", text: trimmed };
     }
     case "/delete": {
       // `/delete confirm` empties the live model history; any other form is the backend's usage answer.
@@ -789,9 +828,15 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       return fact.length > 0 ? { kind: "remember", fact } : { kind: "memory" };
     }
     case "/forget": {
-      // Verifiable erase of a remembered fact. No arg → usage; with a query → erase the matches (capped, with proof).
-      const query = trimmed.split(/\s+/).slice(1).filter((arg) => arg.toLowerCase() !== "--json").join(" ").trim();
-      return query.length > 0 ? { kind: "forget", query } : { kind: "forget" };
+      // Verifiable erase with preview/confirm, --yes for scripts, and undo.
+      const tokens = trimmed.split(/\s+/).slice(1).filter((arg) => arg.toLowerCase() !== "--json");
+      const yes = tokens.some((arg) => arg === "--yes" || arg === "-y");
+      const query = tokens.filter((arg) => arg !== "--yes" && arg !== "-y").join(" ").trim();
+      const lower = query.toLowerCase();
+      if (lower === "undo") return { kind: "forget", undo: true };
+      if (lower === "confirm") return { kind: "forget", confirm: true };
+      if (lower === "cancel") return { kind: "forget", cancel: true };
+      return query.length > 0 ? { kind: "forget", query, ...(yes ? { yes: true as const } : {}) } : { kind: "forget" };
     }
     case "/correct":
     case "/learn": {
@@ -846,7 +891,8 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/logout": {
       if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
-      return { kind: "logout" };
+      const words = slashArgWords(trimmed);
+      return words.length > 0 ? { kind: "logout", requested: words.join(" ") } : { kind: "logout" };
     }
     case "/credits":
     case "/billing": {
@@ -863,6 +909,10 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     }
     case "/tools": {
       if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
+      const words = slashArgWords(trimmed);
+      if (words.some((w) => w === "--builtin" || w === "--local" || w === "--mcp" || w === "list" || w === "search")) {
+        return { kind: "passthrough", text: trimmed };
+      }
       const q = slashArgTail(trimmed);
       return q.length > 0 ? { kind: "tools", query: q } : { kind: "tools" };
     }
@@ -940,10 +990,18 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     case "/config":
     case "/settings":
       return resolveTuiConfigAssignment(trimmed) ?? { kind: "passthrough", text: trimmed };
-    case "/undo":
-      return { kind: "undo" };
-    case "/redo":
-      return { kind: "redo" };
+    case "/undo": {
+      const words = slashArgWords(trimmed);
+      if (words.length === 0) return { kind: "undo" };
+      if (words.every((w) => w === "--json")) return { kind: "passthrough", text: trimmed };
+      return usageAction("/undo", trimmed);
+    }
+    case "/redo": {
+      const words = slashArgWords(trimmed);
+      if (words.length === 0) return { kind: "redo" };
+      if (words.every((w) => w === "--json")) return { kind: "passthrough", text: trimmed };
+      return usageAction("/redo", trimmed);
+    }
     default:
       // A real backend slash command — hand to the controller to route through the slash registry.
       return { kind: "passthrough", text: trimmed };
@@ -1027,7 +1085,7 @@ export interface TuiSubmitHandlers {
   /** Durably persist a user-fact (D4) — `/remember <fact>`; confirms the write by reading it back. */
   readonly remember: (fact: string) => void;
   /** Verifiably erase a remembered fact (R15) — `/forget <what>`; no arg shows usage. */
-  readonly forget: (query?: string) => void;
+  readonly forget: (query?: string, opts?: { readonly yes?: true; readonly undo?: true; readonly confirm?: true; readonly cancel?: true }) => void;
   /** Teach a correction/convention as a model turn (`/correct <text>` or `/learn <text>`). */
   readonly correction: (command: "/correct" | "/learn", prompt?: string) => void;
   /** List the tools Omega has forged for itself (R16) — `/skills`. */
@@ -1042,8 +1100,8 @@ export interface TuiSubmitHandlers {
   readonly browserMode: (target?: "auto" | "approve" | "status" | "toggle") => void;
   /** Open the in-TUI auth method menu (Phase AUTH); `requested` is what followed `/login`, if anything. */
   readonly login: (requested?: string) => void;
-  /** Sign out of Future AGI AI Gateway (`/logout`). */
-  readonly logout?: () => void;
+  /** Sign out of Future AGI AI Gateway and/or stored provider credentials (`/logout [vendor]`). */
+  readonly logout?: (requested?: string) => void;
   /** Open the live Gateway credits & billing card (`/credits`, `/billing`). */
   readonly credits?: () => void;
   /** Open the Future AGI Direct Subscription card (`/subscribe`). */
@@ -1128,7 +1186,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "mode": handlers.mode(action.target); return "mode";
     case "browserMode": handlers.browserMode(action.target); return "browserMode";
     case "login": if (action.requested !== undefined) { handlers.login(action.requested); } else { handlers.login(); } return "login";
-    case "logout": handlers.logout?.(); return "logout";
+    case "logout": handlers.logout?.(action.requested); return "logout";
     case "credits": handlers.credits?.(); return "credits";
     case "subscribe": handlers.subscribe?.(); return "subscribe";
     case "migrate": handlers.migrate?.(action.argv); return "migrate";
@@ -1147,7 +1205,7 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
     case "memory": handlers.memory(); return "memory";
     case "memorySearch": handlers.memorySearch(action.query); return "memorySearch";
     case "remember": handlers.remember(action.fact); return "remember";
-    case "forget": handlers.forget(action.query); return "forget";
+    case "forget": if (action.yes || action.undo || action.confirm || action.cancel) { handlers.forget(action.query, action); } else { handlers.forget(action.query); } return "forget";
     case "correction": handlers.correction(action.command, action.prompt); return "correction";
     case "skills": handlers.skills(); return "skills";
     case "societyConfig": handlers.societyConfig(action.verb, action.value); return "societyConfig"; case "societyMemberCopies": if (handlers.societyMemberCopies !== undefined) handlers.societyMemberCopies(action.on); else handlers.societyConfig(); return "societyConfig";
@@ -1328,7 +1386,7 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
   if (["/workflow", "/society-mode", "/talk", "/society-config", "/processes", "/schedule", "/import", "/diff", "/undo", "/redo"].includes(name)) {
     return "workflow";
   }
-  if (["/memory", "/recall", "/remember", "/forget", "/dream", "/evolve", "/skills"].includes(name)) {
+  if (["/memory", "/recall", "/remember", "/forget", "/dream", "/evolve", "/trajectdb", "/skills"].includes(name)) {
     return "memory";
   }
   if (["/sessions", "/resume", "/continue", "/new", "/clear", "/overview", "/exit"].includes(name)) {
@@ -1372,11 +1430,13 @@ function tuiNativeUsage(name: string): string {
     case "/remember":
       return "/remember <fact>";
     case "/forget":
-      return "/forget <memory query>";
+      return "/forget <memory query> [--yes] | confirm | cancel | undo";
     case "/dream":
       return "/dream [--dry-run | status | history | rollback <dreamId>]";
     case "/evolve":
       return "/evolve [--dry-run | --apply | status]";
+    case "/trajectdb":
+      return "/trajectdb [status | recent [n] | search <query> | inspect <id> | connect <url> | recall on|off]";
     case "/society-config":
       return "/society-config [depth|agents] <n>";
     case "/mode":
@@ -1415,6 +1475,7 @@ function tuiNativeAcceptsArgs(name: string): boolean {
     "/forget",
     "/dream",
     "/evolve",
+    "/trajectdb",
     "/society-config",
     "/mode",
     "/motion",

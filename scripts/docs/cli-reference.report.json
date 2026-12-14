@@ -3,10 +3,10 @@
   "cli": "packages/cli/dist/index.js",
   "heuristic": "A family's `--help` counts as EXECUTED when it creates files in its scratch working directory or scratch HOME, or does not exit within the timeout. Other signals (non-zero exit, printing the whole reference, never naming the command, a line over the help line limit) are listed per family. The page shows each public family's slice of `help --all`, and one sentence for each internal family.",
   "counts": {
-    "families": 83,
-    "publicFamilies": 83,
+    "families": 91,
+    "publicFamilies": 91,
     "internalFamilies": 0,
-    "familiesWithAliases": 29,
+    "familiesWithAliases": 30,
     "eeLabelledFamilies": 9,
     "eeWholeFamilies": 5,
     "interactiveListedNotRun": 2,
@@ -130,7 +130,6 @@
         "omega deploy env unset --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--prefix <prefix>] (NAME | --secret NAME)... --yes [--skip-release-command] [--timeout <seconds>] [--json]",
         "omega deploy env unset --control-plane <url> --token-file <path> --name <name> (NAME | --secret NAME)... --yes [--idempotency-key <key>] [--json] [--region <name>]",
         "omega deploy scale --control-plane <url> --token-file <path> --name <name> [--min <n>] [--max <n>] [--size <name>] --yes [--idempotency-key <key>] [--json] [--region <name>]",
-        "omega deploy cron create --control-plane <url> --token-file <path> --name <name> --schedule \"<cron>\" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--project <dir>] [--json]",
         "omega deploy threads list (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json] [--search <text>] [--status <idle|busy|interrupted|error>] [--limit <n>] [--offset <n>]",
         "omega deploy threads export (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json] [--search <text>] [--status <idle|busy|interrupted|error>] [--limit <n>] [--max <n>] [--out <new file>] [--format jsonl]",
         "omega deploy threads get <threadId> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json]",
@@ -177,7 +176,14 @@
       "createdInHome": [],
       "signals": [],
       "pageSource": "omega help --all",
-      "expandedUsage": [],
+      "expandedUsage": [
+        "omega prompt from-spec --spec omega.agent.json [--store .omega/prompts.json] [--prompt-id id] [--label <label>] [--author-id <id>] [--tag release] [--tags a,b] [--metadata <json>] [--json]",
+        "omega prompt version --name \"Support triage\" (--template \"Classify {{ticket}}\"|--template-file <path>) [--prompt-id id] [--role system|user|assistant] [--model <id>] [--label <label>] [--author-id <id>] [--previous-version-id <id>] [--tag release] [--tags a,b] [--variable ticket:string:required] [--metadata <json>] [--store .omega/prompts.json] [--json]",
+        "omega prompt list [--store .omega/prompts.json] [--prompt-id id] [--tag release] [--tags a,b] [--limit 10] [--full] [--json] [--server <url> --token-file <path> [--timeout 30]]",
+        "omega prompt get <versionId|latest> [--id <versionId>] [--prompt-id id] [--store .omega/prompts.json] [--json] [--server <url> --token-file <path> [--timeout 30]]",
+        "omega prompt diff --from <versionId> --to <versionId> [--prompt-id id] [--store .omega/prompts.json] [--json] [--server <url> --token-file <path> [--timeout 30]]",
+        "omega prompt pull <promptId> [--tag release | --version <versionId>] [--store .omega/prompts.json] [--json] [--timeout 30] [--server <url> --token-file <path>]"
+      ],
       "collapsedUsage": []
     },
     {
@@ -248,7 +254,9 @@
       "createdInHome": [],
       "signals": [],
       "pageSource": "omega help --all",
-      "expandedUsage": [],
+      "expandedUsage": [
+        "omega framework bundle --spec omega.agent.json [--workflow omega.workflow.json] [--out-dir .omega/framework/app] [--id <id>] [--name <name>] [--description <text>] [--version <semver>] [--case-id <id>] [--case-input <text>] [--expected-output-contains <text>] [--team-protocol <name>] [--json]"
+      ],
       "collapsedUsage": []
     },
     {
@@ -550,7 +558,7 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]"
+        "omega society run --goal <text> [--route <route>] [--model <vendor:model>] [--max-agents <n>] [--max-seconds <n>] [--token-budget <n>] [--cost-budget-usd <usd>] [--max-output-tokens <n>] [--sandbox <auto|local|docker>] [--docker-image <image>] [--json] [--member-copies [--max-concurrent-subtasks <n>]]"
       ],
       "collapsedUsage": []
     },
@@ -608,7 +616,79 @@
       "collapsedUsage": []
     },
     {
+      "family": "migrate",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "theme",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "subscribe",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
       "family": "login",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "logout",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "whoami",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "credits",
       "executed": false,
       "status": 0,
       "signal": null,
@@ -791,8 +871,8 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega workflow run omega.workflow.json [--input \"do the thing\"] [--input-json '{\"route\":\"fast\"}'] [--stream] [--server http://127.0.0.1:8787] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--no-run-store] [--json]",
-        "omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]",
+        "omega workflow run omega.workflow.json [--input \"do the thing\"] [--input-json '{\"route\":\"fast\"}'] [--spec omega.agent.json] [--provider <provider>] [--backend <vendor>] [--model <id>] [--base-url <url>] [--max-turns <n>] [--max-supersteps <n>] [--stream] [--server http://127.0.0.1:8787] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--no-run-store] [--json]",
+        "omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--spec omega.agent.json] [--provider <provider>] [--backend <vendor>] [--model <id>] [--max-turns <n>] [--max-supersteps <n>] [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--tag <tag>] [--author <id>] [--label <label>] [--force-new-version] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]",
         "omega workflow eval-compare <baselineWorkflowEvalRunId> <candidateWorkflowEvalRunId> [--eval-store .omega/evals.json|.omega/evals.sqlite] [--out workflow.eval-compare.json] [--fail-on-regression|--fail-on-critical] [--json]",
         "omega workflow optimize --plan omega.workflow.optimize.json [--communication-profile communication.profile.json|--communication-policy latest] [--ship-cockpit-route-dispatch-plan release.scorecard.json] [--selected-workflow-out .omega/selected.workflow.json] [--trace-out .omega/traces/workflow-optimization.json] [--repeats N] [--json]",
         "omega workflow adapt-communication --workflow-eval-result workflow.eval.json [--base-profile communication.profile.json] [--profile-out communication.profile.json] [--json]",
@@ -853,6 +933,29 @@
       "collapsedUsage": []
     },
     {
+      "family": "fleet",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [
+        "omega fleet invoke <agent> [--input <text> | <prompt>] [--stream | --async] [--title <text>] [--idempotency-key <key>] [--workspace] [--url <url>] [--api-key <key>] [--json]",
+        "omega fleet rewind <runId> --step <n|msgId> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
+        "omega fleet fork <runId> [--step <n|msgId>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
+        "omega fleet schedule create --prompt <text> --cadence <cron|interval> [--title <text>] [--agent <id>] [--disabled] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--json]",
+        "omega fleet budget set [--agent <id>] [--run <id>] [--daily-usd <n>] [--monthly-usd <n>] [--per-run-usd <n>] [--cap-id <id> --limit-micros <n|null>] [--expected-revision <rev>] [--url <url>] [--api-key <key>] [--json]"
+      ],
+      "collapsedUsage": [
+        {
+          "line": "omega fleet create (--markdown <file> | --name <name> --role <role> --purpose <text> [--responsibility <text>...] [--model <id>]) [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        }
+      ]
+    },
+    {
       "family": "personal",
       "executed": false,
       "status": 0,
@@ -898,8 +1001,21 @@
         "omega memory snapshot restore --bundle .omega/memory/baseline.json [--replace-operations] [--allow-fingerprint-mismatch] [--allow-org-rehome --actor-user-id <id>] [--json]",
         "omega memory consolidation receipt apply --receipt <receiptId|receipt.json> --bundle .omega/memory/baseline.json [--rehearsal rehearsal.json] [--mode dry_run|apply] [--json]",
         "omega memory consolidation rollback apply --receipt <receiptId|receipt.json> --rollback-bundle .omega/memory/baseline.json [--undo-rehearsal undo.json] [--apply-result apply.json] [--mode dry_run|apply] [--approval-ref approval:id] [--proof-out proof.json] [--proof-store .omega/proof-receipts.json|--save-proof] [--json]",
+        "omega memory dream schedule [--store .omega/memory.json] [--cron \"0 3 * * *\"] [--idle-after <duration>] [--max-cost <usd>] [--max-tokens <n>] [--enable|--disable] [--json]",
         "omega memory put --content \"...\" --importance <0..1> [--content-file <path|->] [--scope <user|agent|workspace|org|session|global>] [--kind <semantic|procedural|episodic>] [--workspace-id <id>] [--agent-id <id>] [--session-id <id>] [--org-id <id>] [--owner-id <id>] [--tag <tag>] [--metadata <json>] [--provenance-source <runtime|learning|tool|conversation|user|unified-mind|import|society|unknown>] [--provenance-note \"...\"] [--no-write-gate] [--no-redact-pii] [--store <path>] [--json]"
       ],
+      "collapsedUsage": []
+    },
+    {
+      "family": "evolve",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
       "collapsedUsage": []
     },
     {

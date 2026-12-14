@@ -12,6 +12,7 @@ import type {
   TuiTool,
   TuiToolCard
 } from "./types.js";
+import { looksLikeDiff, summarizeDiff } from "./markdown-format.js";
 import type { SocietyTree } from "../../society/contract.js";
 import { deriveTuiToolState } from "./tool-result-status.js";
 
@@ -85,15 +86,39 @@ function nextId(prefix: string): string {
   return `${prefix}-${messageSeq}`;
 }
 
+/**
+ * Hard character cap on `output` and `raw` retained on settled tool cards inside `TuiAppState.messages`.
+ * Compact card rendering truncates at 4,000 chars and verbose mode renders a bounded window; capping
+ * settled payloads prevents 200+ turn TUI sessions from retaining megabytes of raw tool dumps.
+ */
+export const MAX_SETTLED_TOOL_CARD_CHARS = 16_384;
+
+function capSettledToolText(text: string): string {
+  if (text.length <= MAX_SETTLED_TOOL_CARD_CHARS) return text;
+  return `${text.slice(0, MAX_SETTLED_TOOL_CARD_CHARS)}\n…(${text.length - MAX_SETTLED_TOOL_CARD_CHARS} chars truncated)`;
+}
+
 function toolCardFromEvent(tool: TuiTool): TuiToolCard {
+  const fullDiffSource =
+    tool.raw !== undefined && looksLikeDiff(tool.raw) && tool.raw.length > (tool.output?.length ?? 0)
+      ? tool.raw
+      : tool.output !== undefined && looksLikeDiff(tool.output)
+        ? tool.output
+        : undefined;
+  const diffTruncated = fullDiffSource !== undefined && fullDiffSource.length > MAX_SETTLED_TOOL_CARD_CHARS;
+  const diffSummary = diffTruncated ? summarizeDiff(fullDiffSource) : undefined;
+  const diffTotalLines = diffTruncated ? fullDiffSource.split("\n").length : undefined;
   return {
     name: tool.name,
     state: tool.state,
     ...(tool.detail !== undefined ? { detail: tool.detail } : {}),
-    ...(tool.output !== undefined ? { output: tool.output } : {}),
-    ...(tool.raw !== undefined ? { raw: tool.raw } : {}),
+    ...(tool.output !== undefined ? { output: capSettledToolText(tool.output) } : {}),
+    ...(tool.raw !== undefined ? { raw: capSettledToolText(tool.raw) } : {}),
     ...(tool.summary !== undefined ? { summary: tool.summary } : {}),
-    ...(tool.elapsedMs !== undefined ? { elapsedMs: tool.elapsedMs } : {})
+    ...(tool.elapsedMs !== undefined ? { elapsedMs: tool.elapsedMs } : {}),
+    ...(diffSummary !== undefined ? { diffSummary } : {}),
+    ...(diffTruncated ? { diffTruncated: true } : {}),
+    ...(diffTotalLines !== undefined ? { diffTotalLines } : {})
   };
 }
 

@@ -159,7 +159,7 @@ describe("Claude login routes", () => {
     await store.acknowledgeTos("2026-10-22T00:00:00Z");
     const r = recorder({ answers: [], tty: true });
     const code = await loginViaOAuth(store, "anthropic", r.io);
-    expect(code).toBe(1);
+    expect(code).toBe(2);
     expect(r.opened).toEqual([]);
     expect(r.fetched).toEqual([]);
     expect((await store.load()).credentials.anthropic).toBeUndefined();

@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import {
@@ -241,7 +242,7 @@ export function loadAuthKeyring(env: NodeJS.ProcessEnv = process.env): MultiProv
         org: {
           id: typeof orgObj["id"] === "string" ? orgObj["id"] : "org_default",
           name: typeof orgObj["name"] === "string" ? orgObj["name"] : "Future AGI",
-          plan: typeof orgObj["plan"] === "string" ? orgObj["plan"] : "pro"
+          plan: typeof orgObj["plan"] === "string" ? orgObj["plan"] : "developer"
         },
         ...(typeof parsed["defaultModel"] === "string" ? { defaultModel: parsed["defaultModel"] } : {}),
         ...(typeof parsed["cachedBalanceUsd"] === "number" ? { cachedBalanceUsd: parsed["cachedBalanceUsd"] } : {}),
@@ -314,7 +315,7 @@ function writeKeyringAtomic(keyring: MultiProviderKeyring, env: NodeJS.ProcessEn
     payload["org"] = legacy?.org ?? {
       id: "org_gateway",
       name: fg.orgName ?? "Future AGI",
-      plan: fg.plan ?? "pro"
+      plan: fg.plan ?? "developer"
     };
     payload["savedAt"] = fg.updatedAt;
     if (fg.expiresAt !== undefined) payload["expiresAt"] = fg.expiresAt;
@@ -324,7 +325,7 @@ function writeKeyringAtomic(keyring: MultiProviderKeyring, env: NodeJS.ProcessEn
     if (legacy?.topUpUrl !== undefined) payload["topUpUrl"] = legacy.topUpUrl;
   }
 
-  const tmpPath = `${filePath}.${process.pid}.${Date.now()}.tmp`;
+  const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
   writeFileSync(tmpPath, `${JSON.stringify(payload, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
   chmodSync(tmpPath, 0o600);
   renameSync(tmpPath, filePath);

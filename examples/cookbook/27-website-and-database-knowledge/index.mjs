@@ -7,9 +7,9 @@
  * happens in the database, and every row keeps its key for citation. Both land under one tenancy
  * binding that the caller supplies, never the source. The agent only recalls; it writes nothing.
  *
- * Keyless by default: the "website" is a fake transport serving pages from memory, the database is
- * an in-memory node:sqlite database, and a scripted model plays the LLM. With OMEGA_LIVE_VERTEX=1 the
- * answer comes from Gemini on Vertex AI (one model call). The crawl and the database stay local.
+ * Keyless by default: the "website" is a fake transport serving pages from memory, the database is an in-memory
+ * node:sqlite database, and a scripted model plays the LLM. With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1
+ * for Gemini on Vertex AI) the answer comes from that model (one model call). The crawl and the database stay local.
  *
  *     node examples/cookbook/27-website-and-database-knowledge/index.mjs
  */
@@ -117,8 +117,8 @@ function answerFromMemory(request) {
   const contract = entries.find((entry) => entry.text.includes("supplier: Tejo Pulp"));
   const returns = entries.find((entry) => /returned within/.test(entry.text));
   if (contract === undefined || returns === undefined) return { content: "I could not find that in the company knowledge." };
-  const owner = contract.text.match(/^owner: (.+)$/m)[1];
-  const renews = contract.text.match(/^renews_on: (.+)$/m)[1];
+  const owner = contract.text.match(/(?:^|\\n)owner: ([^\\"\n]+)/m)[1];
+  const renews = contract.text.match(/(?:^|\\n)renews_on: ([^\\"\n]+)/m)[1];
   const policy = returns.text.match(/(Unopened paper[^.]*)\./)[1];
   return { content: `${owner} owns the Tejo Pulp contract, which renews on ${renews} [${contract.citation}]. ${policy} [${returns.citation}].` };
 }

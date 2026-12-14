@@ -7,13 +7,13 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { connect } from "../dist/index.js";
+import { serveUrl } from "./serve-url.mjs";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const CLI = join(REPO, "packages/cli/dist/index.js");
@@ -45,14 +45,6 @@ let url = "";
 let serve;
 let serveLog = "";
 
-async function freePort() {
-  const server = createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
-
 before(async () => {
   root = mkdtempSync(join(tmpdir(), "omega-thread-prune-"));
   // Inside the checkout so the copied agent resolves @omega/core from the workspace.
@@ -63,20 +55,22 @@ before(async () => {
   const manifest = JSON.parse(readFileSync(join(project, "omega.studio.json"), "utf8"));
   writeFileSync(join(project, "omega.studio.json"), JSON.stringify({ ...manifest, auth: { path: "./auth.mjs:auth" } }, null, 2));
   writeFileSync(join(project, "auth.mjs"), AUTH_MODULE);
-  const port = await freePort();
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, TMPDIR: tmpdir(), OMEGA_NO_UPDATE_CHECK: "1", NO_COLOR: "1",
     NODE_NO_WARNINGS: "1", OMEGA_SERVE_TOKEN: `sha256:${DIGEST}`,
     ...(process.env.NODE_OPTIONS === undefined ? {} : { NODE_OPTIONS: process.env.NODE_OPTIONS })
   };
-  serve = spawn(process.execPath, [CLI, "serve", "--project", project, "--host", "127.0.0.1", "--port", String(port),
+  serve = spawn(process.execPath, [CLI, "serve", "--project", project, "--host", "127.0.0.1", "--port", "0",
     "--store", join(root, "runs.sqlite")], { cwd: REPO, env, stdio: ["ignore", "pipe", "pipe"] });
   serve.stdout.setEncoding("utf8").on("data", (chunk) => { serveLog += chunk; });
   serve.stderr.setEncoding("utf8").on("data", (chunk) => { serveLog += chunk; });
-  url = `http://127.0.0.1:${port}`;
-  // One overall startup budget; each probe is bounded by what is left of it.
+  // One overall startup budget for the URL line and then /health; each probe is bounded by what is left of it.
   const deadline = Date.now() + 60_000;
   while (serve.exitCode === null && serve.signalCode === null && Date.now() < deadline) {
+    if (url === "") {
+      url = serveUrl(serveLog);
+      if (url === "") { await sleep(100); continue; }
+    }
     const left = Math.max(1, Math.min(2_000, deadline - Date.now()));
     if ((await fetch(`${url}/health`, { signal: AbortSignal.timeout(left) }).catch(() => undefined))?.status === 200) return;
     await sleep(100);
@@ -188,7 +182,17 @@ test("the JavaScript client prunes with keep_latest: the thread keeps its newest
     removedCheckpoints: result.pruned[0].removedCheckpoints, keptCheckpoints: 1 }, serveLog);
   assert.ok(result.pruned[0].removedCheckpoints > 0);
   assert.equal((await client.threads.get(thread.id)).id, thread.id, "the thread stays");
-  assert.deepEqual(await client.threads.getState(thread.id), before, "its state is unchanged");
+  // The conversation reflects the retained run's turns; every other field of the state stays unchanged.
+  const after = await client.threads.getState(thread.id);
+  assert.equal(before.values.messages.length, 4);
+  assert.deepEqual(after.values.messages, before.values.messages.slice(2));
+  assert.deepEqual(after.state.values.messages, before.state.values.messages.slice(2));
+  const withoutTurns = (snapshot) => ({
+    ...snapshot,
+    values: { ...snapshot.values, messages: undefined },
+    state: { ...snapshot.state, values: { ...snapshot.state.values, messages: undefined } }
+  });
+  assert.deepEqual(withoutTurns(after), withoutTurns(before), "every non-message field of state is unchanged");
   const history = await client.threads.getHistory(thread.id);
   assert.equal(history.items.length, 1, "history holds the one kept checkpoint");
   await assert.rejects(client.runs.get(first.id), (error) => error.status === 404);
@@ -217,8 +221,16 @@ try:
     first_after = "found"
 except RemoteAgentError as error:
     first_after = error.status
+def without_turns(snapshot):
+    copy = json.loads(json.dumps(snapshot))
+    if isinstance(copy.get("values"), dict):
+        copy["values"].pop("messages", None)
+    if isinstance(copy.get("state"), dict) and isinstance(copy["state"].get("values"), dict):
+        copy["state"]["values"].pop("messages", None)
+    return copy
 print(json.dumps({"thread": thread["id"], "first": first["id"], "last_checkpoint": ended["checkpoints"][-1]["id"], "result": result,
-                  "same_state": before == after, "history": len(history), "history_is_list": isinstance(history, list),
+                  "before_messages": before["values"]["messages"], "after_messages": after["values"]["messages"],
+                  "same_other_state": without_turns(before) == without_turns(after), "history": len(history), "history_is_list": isinstance(history, list),
                   "history_checkpoint": [(item.get("checkpoint") or {}).get("checkpoint_id") for item in history], "first_after": first_after}))
 `;
   const run = spawnSync("python3", ["-I", "-c", program], {
@@ -231,7 +243,9 @@ print(json.dumps({"thread": thread["id"], "first": first["id"], "last_checkpoint
   assert.equal(out.result.prunedCount, 1);
   assert.deepEqual(out.result.pruned.map((item) => [item.threadId, item.checkpointId, item.deletedRunIds, item.keptCheckpoints]),
     [[out.thread, out.last_checkpoint, [out.first], 1]]);
-  assert.equal(out.same_state, true);
+  assert.equal(out.before_messages.length, 4);
+  assert.deepEqual(out.after_messages, out.before_messages.slice(2));
+  assert.equal(out.same_other_state, true);
   // get_history is LangGraph's form: a list of ThreadState items, here the one kept checkpoint.
   assert.equal(out.history_is_list, true);
   assert.equal(out.history, 1, "history holds the one kept checkpoint");

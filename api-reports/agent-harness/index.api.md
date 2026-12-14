@@ -68,6 +68,7 @@ import { SandboxExecutedVerificationAttemptOptions } from '@omega/core';
 import { SandboxFactory } from '@omega/core';
 import { SandboxRunCommand } from '@omega/core';
 import { SearchFetch } from '@omega/core';
+import { SkillRegistry } from '@omega/core';
 import type { SocietyAskMemberOptions } from '@omega/core';
 import { SocietyCandidate } from '@omega/core';
 import { SocietyIntegratorMode } from '@omega/core';
@@ -104,6 +105,8 @@ import type { ToolResult } from '@omega/core';
 import type { ToolRiskLevel } from '@omega/core';
 import type { TraceEvent } from '@omega/core';
 import { TraceSink } from '@omega/core';
+import { TrajectDB } from '@omega/core';
+import { TrajectSurface } from '@omega/core';
 import { unknownSurfaceFact } from '@omega/core';
 import { VerifyBeforeFinishPolicy } from '@omega/core';
 import type { VerifyGatePolicy } from '@omega/core';
@@ -1111,6 +1114,7 @@ export function benchSurfaceBindingGaps(input: {
     readonly governance: GovernanceWiring;
     readonly hostSuppliedSandboxFactory: boolean;
     readonly learning?: LearningStore;
+    readonly skills?: SkillRegistry;
     readonly taskMiddleware?: readonly RuntimeMiddleware[];
     readonly taskOwnsSandboxLifetime?: boolean;
     readonly browserOriginPolicy: SurfaceParityValue<SurfaceBrowserOriginPolicy>;
@@ -1156,6 +1160,7 @@ export interface BenchSurfaceBindingInput {
     readonly sandboxFactory: SandboxFactory;
     // (undocumented)
     readonly sandboxIdentity: JsonValue;
+    readonly skills?: SkillRegistry;
     // (undocumented)
     readonly societyDeclaration: JsonValue;
     readonly taskMiddleware?: readonly RuntimeMiddleware[];
@@ -1353,7 +1358,10 @@ export interface CreateHarnessAgentOptions {
     readonly profile?: HarnessProfile;
     readonly provider?: ModelProvider;
     readonly sandboxFor?: (task: AgentTaskInput, workdir: string) => Sandbox;
+    readonly skills?: OmegaAgentSkillsOptions;
     readonly traceSinks?: readonly TraceSink[];
+    readonly trajectDb?: TrajectDB;
+    readonly trajectSurface?: TrajectSurface;
     readonly workdirRoot?: string;
 }
 
@@ -1843,6 +1851,7 @@ export interface HarnessAgentHandle {
     // (undocumented)
     readonly profile: HarnessProfile;
     readonly runTask: AgentRunner;
+    readonly trajectDb?: TrajectDB;
 }
 
 // @public (undocumented)
@@ -4433,6 +4442,7 @@ export interface VerifyGateFs {
 
 // @public
 export interface VerifyGateOptions {
+    readonly allowCompoundVerification?: boolean;
     readonly extendedTestRunners?: boolean;
     readonly fs?: VerifyGateFs;
     readonly graderPaths?: readonly string[];

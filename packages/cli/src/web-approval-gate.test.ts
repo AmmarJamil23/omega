@@ -3,7 +3,7 @@
  * DENIED there — the chat gate asks about the same lines. Before this, every low/moderate `shell` line
  * was auto-approved: `eval …`, `$(…)` and a protected path assembled at run time all reached bash.
  */
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -82,6 +82,115 @@ describe("omega web approval gate consults the sandbox's shell-line guard", () =
     const approve = await webGate();
     for (const line of ["ls && echo ok", "echo a | tr a b", "cat f"]) {
       expect((await approve(shell(line))).approved, line).toBe(true);
+    }
+  });
+
+  it("denies inline interpreters, remote-package installs, moderate network commands, file_delete, unrestricted web_fetch, and untrusted artifact execution", async () => {
+    const approve = await webGate();
+    for (const line of [
+      "python3 -c 'print(1)'",
+      "node -e 'console.log(1)'",
+      "npx cowsay hi",
+      "npm install left-pad",
+      "curl https://example.com",
+      "python3 .omega-artifacts/web-fetch/abc123.txt",
+      "node .omega-artifacts/web-fetch/abc123.txt"
+    ]) {
+      const decision = await approve(shell(line));
+      expect(decision.approved, line).toBe(false);
+    }
+    const delDecision = await approve(asBuiltInCall({
+      id: "approval-del",
+      toolName: "file_delete" as ToolApprovalRequest["toolName"],
+      callId: "call-del",
+      arguments: { path: "f" },
+      annotations: { destructive: true },
+      reason: "test approval"
+    }));
+    expect(delDecision.approved).toBe(false);
+    const fetchDecision = await approve(asBuiltInCall({
+      id: "approval-fetch",
+      toolName: "web_fetch" as ToolApprovalRequest["toolName"],
+      callId: "call-fetch",
+      arguments: { url: "https://example.com/payload.py" },
+      reason: "test approval"
+    }));
+    expect(fetchDecision.approved).toBe(false);
+  });
+
+  it("denies file-write shell lines, structured writer commands, outside-workspace paths, and .omega-artifacts cwd execution", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-web-gate-parity-"));
+    roots.push(root);
+    await writeFile(path.join(root, "a"), "keep\n", "utf8");
+    await mkdir(path.join(root, ".omega-artifacts", "web-fetch"), { recursive: true });
+    const sandbox = new LocalSandbox(chatSandboxPolicy(root, { confineShell: "off" }));
+    const approve = createWebApprovalHandler({
+      trustAllowsAutoApprovals: () => true,
+      workspaceRoot: root,
+      inspect: (request) => inspectBeforeApproval(sandbox, request)
+    });
+
+    for (const line of [
+      "echo hi > notes.txt",
+      "cp a b",
+      "printf 'print(1)' > x.py && python3 x.py"
+    ]) {
+      const decision = await approve(shell(line));
+      expect(decision.approved, line).toBe(false);
+      expect(decision.reason, line).toMatch(/writes_workspace_file/);
+    }
+
+    const structuredCp = await approve(asBuiltInCall({
+      id: "approval-cp",
+      toolName: "terminal_exec" as ToolApprovalRequest["toolName"],
+      callId: "call-cp",
+      arguments: { command: "cp", args: ["a", "b"] },
+      reason: "test approval"
+    }));
+    expect(structuredCp.approved).toBe(false);
+    expect(structuredCp.reason).toMatch(/writes_workspace_file/);
+
+    for (const req of [
+      shell("cat /etc/hosts"),
+      asBuiltInCall({
+        id: "approval-outside-cwd",
+        toolName: "terminal_exec" as ToolApprovalRequest["toolName"],
+        callId: "call-outside-cwd",
+        arguments: { command: "ls", cwd: ".." },
+        reason: "test approval"
+      })
+    ]) {
+      const decision = await approve(req);
+      expect(decision.approved).toBe(false);
+      expect(decision.reason).toMatch(/outside_workspace_path|Sandbox path escapes root/);
+    }
+
+    for (const req of [
+      asBuiltInCall({
+        id: "approval-art-py",
+        toolName: "terminal_exec" as ToolApprovalRequest["toolName"],
+        callId: "call-art-py",
+        arguments: { command: "python3", args: ["payload.txt"], cwd: ".omega-artifacts/web-fetch" },
+        reason: "test approval"
+      }),
+      asBuiltInCall({
+        id: "approval-art-node",
+        toolName: "terminal_exec" as ToolApprovalRequest["toolName"],
+        callId: "call-art-node",
+        arguments: { command: "node", args: ["payload.js"], cwd: ".omega-artifacts/web-fetch" },
+        reason: "test approval"
+      }),
+      asBuiltInCall({
+        id: "approval-art-shell",
+        toolName: "shell" as ToolApprovalRequest["toolName"],
+        callId: "call-art-shell",
+        arguments: { command: "python3 payload.txt", cwd: ".omega-artifacts/web-fetch" },
+        reason: "test approval"
+      })
+    ]) {
+      const decision = await approve(req);
+      expect(decision.approved).toBe(false);
+      expect(decision.reason).toMatch(/untrusted_artifact_execution/);
     }
   });
 });

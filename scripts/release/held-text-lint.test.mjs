@@ -103,7 +103,7 @@ test("ruling-711 CLI coordinates in a staged manifest and README are not reposit
   const files = {
     "package.json": JSON.stringify({ name: dist.names.npm, omegaRelease: releaseIdentityField(dist) }),
     "README.md": stagedReadme(dist, {
-      published: dist.names.npm, description: "Omega command-line tools.", kind: "cli", homepage: dist.links.docs
+      published: dist.names.npm, description: "Omega command-line tools.", kind: "cli", homepage: dist.links.homepage
     })
   };
   for (const [file, text] of Object.entries(files)) {
@@ -249,5 +249,23 @@ test("Markdown delimiters never split a URL into an exempt public slug", () => {
   }
   for (const reference of [`[source](${distribution.links.repository})`, `(${distribution.links.repository})`, `[future-agi/omega]`]) {
     assert.deepEqual(rules("README.md", `Source: ${reference}\n`, distribution), [], reference);
+  }
+});
+
+test("raw.githubusercontent.com references pass only for the configured public GitHub repository", () => {
+  const distribution = { ...loadDistribution(), links: { ...loadDistribution().links, repository: "https://github.com/future-agi/omega" } };
+  const rawInstall = "https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh";
+  assert.deepEqual(rules("chunks/update-command.mjs", `return \`curl -fsSL ${rawInstall} | sh\`;\n`, distribution), []);
+  assert.deepEqual(rules("chunks/update-command.mjs", `return \`curl -fsSL ${rawInstall} | sh\`;\n`, { ...distribution, links: {} }), ["internal-repository"]);
+  assert.deepEqual(rules("chunks/update-command.mjs", `return \`curl -fsSL ${rawInstall} | sh\`;\n`, { ...distribution, links: { ...distribution.links, repository: "https://github.com/future-agi/omega-public" } }), ["internal-repository"]);
+  for (const bad of [
+    "https://raw.githubusercontent.com/future-agi/omega-private/main/scripts/install-remote.sh",
+    "https://raw.githubusercontent.com/future-agi/omega/../omega-private/main/scripts/install-remote.sh",
+    "https://raw.githubusercontent.com/future-agi/omega.git/main/scripts/install-remote.sh",
+    "https://raw.githubusercontent.com.evil.example/future-agi/omega/main/scripts/install-remote.sh",
+    "http://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh",
+    "ssh://git@raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh"
+  ]) {
+    assert.deepEqual(rules("README.md", `Install: ${bad}\n`, distribution), ["internal-repository"], bad);
   }
 });

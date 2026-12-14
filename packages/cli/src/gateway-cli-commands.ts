@@ -1,5 +1,8 @@
 import { defaultOpenBrowser } from "./open-browser.js";
-import { vendorForBackend } from "./connect/vendor-metadata.js";
+import { CONNECT_VENDORS, vendorEnvApiKey, vendorForBackend } from "./connect/vendor-metadata.js";
+import { OmegaConnectStore, isUnusedClaudeToken } from "./connect/store.js";
+import { OmegaProviderStore } from "./providers/provider-store.js";
+import { getProviderCredential, maskSecret, normalizeProviderId } from "./auth/keyring.js";
 import {
   DEFAULT_GATEWAY_URL,
   clearGatewayAuth,
@@ -69,11 +72,16 @@ function defaultSleep(ms: number): Promise<void> {
 function resolveGatewayUrlFromArgs(args: readonly string[], env: NodeJS.ProcessEnv): string {
   const fromFlag = valueAfter(args, "--gateway-url");
   if (fromFlag) return normalizeGatewayUrl(fromFlag);
-  const fromEnv = env["OMEGA_GATEWAY_URL"]?.trim();
+  const fromEnv = env["OMEGA_GATEWAY_URL"]?.trim() || env["AGENTCC_BASE_URL"]?.trim();
   if (fromEnv) return normalizeGatewayUrl(fromEnv);
   const stored = loadGatewayAuth(env);
   if (stored?.gatewayUrl) return stored.gatewayUrl;
   return DEFAULT_GATEWAY_URL;
+}
+
+function resolveGatewayEnvToken(env: NodeJS.ProcessEnv): string | undefined {
+  const candidate = env["AGENTCC_API_KEY"]?.trim() || env["OMEGA_GATEWAY_API_KEY"]?.trim();
+  return candidate && candidate.length > 0 ? candidate : undefined;
 }
 
 /**
@@ -81,7 +89,7 @@ function resolveGatewayUrlFromArgs(args: readonly string[], env: NodeJS.ProcessE
  * (device code / API key / gateway URL) instead of the legacy BYOK vendor login (`omega login openai`).
  */
 export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.ProcessEnv = process.env): boolean {
-  if (hasFlag(args, "--device") || hasFlag(args, "--gateway-url")) {
+  if (hasFlag(args, "--gateway-url")) {
     return true;
   }
   const firstPositional = args.find((arg) => !arg.startsWith("-"));
@@ -90,9 +98,18 @@ export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.P
     if (lower === "gateway" || lower === "futureagi" || lower === "future-agi") {
       return true;
     }
+    // `omega login <vendor> --oauth --device` is a vendor OAuth device-code login, not Gateway login.
     if (vendorForBackend(lower) !== undefined) {
       return false;
     }
+  }
+  // A vendor named as a flag (`omega login --openai --device`) is a vendor login, not Gateway login.
+  if (args.some((arg) => vendorForBackend(/^--([^=]+)$/.exec(arg)?.[1]) !== undefined)) {
+    return false;
+  }
+  // `--device` alone is the Gateway device login; with `--oauth` it is a vendor OAuth flag.
+  if (hasFlag(args, "--device") && !hasFlag(args, "--oauth")) {
+    return true;
   }
   // `omega login --api-key <key>` with no BYOK vendor targets Future AGI Gateway.
   if (valueAfter(args, "--api-key") !== undefined) {
@@ -333,13 +350,13 @@ export async function gatewayLogoutCommand(args: readonly string[], io: GatewayC
   return 0;
 }
 
-/** `omega whoami [--json]` */
+/** `omega whoami [--gateway-url <url>] [--json]` */
 export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
   if (hasFlag(args, "--help") || hasFlag(args, "-h")) {
     writeOut(
       io,
       [
-        "Usage: omega whoami [--json]",
+        "Usage: omega whoami [--gateway-url <url>] [--json]",
         "",
         "Show the authenticated Future AGI AI Gateway user, organization, plan, and live credit balance.",
         ""
@@ -350,30 +367,132 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
   const env = io.env ?? process.env;
   const json = hasFlag(args, "--json");
   const stored = loadGatewayAuth(env);
+  const envToken = stored === undefined ? resolveGatewayEnvToken(env) : undefined;
+  const accessToken = stored?.accessToken ?? envToken;
 
-  if (!stored) {
+  if (!accessToken) {
+    const store = new OmegaConnectStore({ env });
+    const localProviders: Array<{
+      readonly vendor: string;
+      readonly source: "store" | "env";
+      readonly authMode: string;
+      readonly preview?: string;
+      readonly envVar?: string;
+    }> = [];
+    let storedCreds: Partial<Record<string, { readonly authMode: string; readonly secret: { preview(): string } }>> = {};
+    try {
+      storedCreds = (await store.load()).credentials;
+    } catch {
+      storedCreds = {};
+    }
+    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
+      ? new OmegaProviderStore({ env })
+      : new OmegaProviderStore({ env, dir: store.dir });
+    for (const vendor of CONNECT_VENDORS) {
+      const cred = Object.hasOwn(storedCreds, vendor) ? storedCreds[vendor] : undefined;
+      if (cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode)) {
+        localProviders.push({
+          vendor,
+          source: "store",
+          authMode: cred.authMode,
+          preview: cred.secret.preview()
+        });
+        continue;
+      }
+      const accounts = (await providerStore.accountsFor(vendor).catch(() => [])).filter((a) => (Object.hasOwn(a, "provenance") ? a.provenance : undefined) !== "connect-v1");
+      if (accounts.length > 0) {
+        localProviders.push({
+          vendor,
+          source: "store",
+          authMode: "apiKey",
+          preview: "****"
+        });
+        continue;
+      }
+      const authId = normalizeProviderId(vendor);
+      const keyringCred = authId !== undefined ? getProviderCredential(authId, env) : undefined;
+      if (keyringCred !== undefined && !isUnusedClaudeToken(vendor, keyringCred.authMethod === "oauth_pkce" || keyringCred.authMethod === "oauth_device" ? "oauth" : "apiKey")) {
+        localProviders.push({
+          vendor,
+          source: "store",
+          authMode: keyringCred.authMethod,
+          preview: maskSecret(keyringCred.accessToken)
+        });
+        continue;
+      }
+      const envKey = vendorEnvApiKey(vendor, env);
+      if (envKey !== undefined) {
+        localProviders.push({
+          vendor,
+          source: "env",
+          authMode: "apiKey",
+          envVar: envKey.envVar
+        });
+      }
+    }
+    if (localProviders.length > 0) {
+      if (json) {
+        writeOut(
+          io,
+          `${JSON.stringify({
+            authenticated: true,
+            mode: "local-providers",
+            gatewayAuthenticated: false,
+            storePath: store.file,
+            providers: localProviders
+          }, null, 2)}\n`
+        );
+      } else {
+        const summary = localProviders
+          .map((p) => (p.source === "store" ? `${p.vendor} (${p.authMode}, stored ${p.preview ?? "****"})` : `${p.vendor} (env ${p.envVar})`))
+          .join(", ");
+        writeOut(
+          io,
+          [
+            "Local model auth (no Future AGI Gateway session):",
+            `  Providers  : ${summary}`,
+            `  Auth store : ${store.file}`,
+            "Run `omega auth status` for full details, or `omega login --api-key <gateway-key>` to sign in to Future AGI Gateway.",
+            ""
+          ].join("\n")
+        );
+      }
+      return 0;
+    }
     if (json) {
-      writeOut(io, `${JSON.stringify({ authenticated: false })}\n`);
+      writeOut(io, `${JSON.stringify({ authenticated: false, gatewayAuthenticated: false, providers: [] })}\n`);
     } else {
-      writeOut(io, "Guest (not logged in). Run `omega login --device` or `omega login --api-key <key>`.\n");
+      writeOut(
+        io,
+        "Not logged in (no model providers or Future AGI Gateway session configured).\n" +
+          "Run `omega setup` or `omega login <vendor> --api-key` to connect a model, or `omega login --api-key <gateway-key>` for Future AGI Gateway.\n"
+      );
     }
     return 1;
   }
 
+  const gatewayUrl = valueAfter(args, "--gateway-url")
+    ? normalizeGatewayUrl(valueAfter(args, "--gateway-url"))
+    : env["OMEGA_GATEWAY_URL"]?.trim()
+      ? normalizeGatewayUrl(env["OMEGA_GATEWAY_URL"])
+      : stored?.gatewayUrl ?? resolveGatewayUrlFromArgs(args, env);
+
   try {
     const live = await fetchGatewayWhoami({
-      gatewayUrl: stored.gatewayUrl,
-      accessToken: stored.accessToken,
+      gatewayUrl,
+      accessToken,
       ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
     });
-    updateStoredGatewayBalance(
-      { balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd },
-      env
-    );
+    if (stored !== undefined) {
+      updateStoredGatewayBalance(
+        { balanceUsd: live.balanceUsd, monthlySpendUsd: live.monthlySpendUsd },
+        env
+      );
+    }
     const payload = {
       authenticated: true,
-      gatewayUrl: live.gatewayUrl ?? stored.gatewayUrl,
-      authMode: stored.authMode,
+      gatewayUrl: live.gatewayUrl ?? gatewayUrl,
+      authMode: stored?.authMode ?? "api_key",
       user: live.user,
       org: live.org,
       plan: live.plan,
@@ -407,13 +526,13 @@ export async function gatewayWhoamiCommand(args: readonly string[], io: GatewayC
   }
 }
 
-/** `omega credits [--json]` */
+/** `omega credits [--gateway-url <url>] [--json]` */
 export async function gatewayCreditsCommand(args: readonly string[], io: GatewayCliIo): Promise<number> {
   if (hasFlag(args, "--help") || hasFlag(args, "-h")) {
     writeOut(
       io,
       [
-        "Usage: omega credits [--json]",
+        "Usage: omega credits [--gateway-url <url>] [--json]",
         "",
         "Show live Future AGI AI Gateway credit balance, monthly spend, top-up URL, and recent transactions.",
         ""
@@ -424,29 +543,40 @@ export async function gatewayCreditsCommand(args: readonly string[], io: Gateway
   const env = io.env ?? process.env;
   const json = hasFlag(args, "--json");
   const stored = loadGatewayAuth(env);
+  const envToken = stored === undefined ? resolveGatewayEnvToken(env) : undefined;
+  const accessToken = stored?.accessToken ?? envToken;
 
-  if (!stored) {
-    const msg = "Not logged in. Run `omega login --device` or `omega login --api-key <key>` first.";
+  if (!accessToken) {
+    const msg = "Not logged in to Future AGI AI Gateway. Run `omega login --api-key <gateway-key>` first.";
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `${msg}\n`);
     return 1;
   }
 
+  const gatewayUrl = valueAfter(args, "--gateway-url")
+    ? normalizeGatewayUrl(valueAfter(args, "--gateway-url"))
+    : env["OMEGA_GATEWAY_URL"]?.trim()
+      ? normalizeGatewayUrl(env["OMEGA_GATEWAY_URL"])
+      : stored?.gatewayUrl ?? resolveGatewayUrlFromArgs(args, env);
+
   try {
     const credits = await fetchGatewayCredits({
-      gatewayUrl: stored.gatewayUrl,
-      accessToken: stored.accessToken,
+      gatewayUrl,
+      accessToken,
       ...(io.fetchImpl !== undefined ? { fetchImpl: io.fetchImpl } : {})
     });
-    updateStoredGatewayBalance(
-      { balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd },
-      env
-    );
+    if (stored !== undefined) {
+      updateStoredGatewayBalance(
+        { balanceUsd: credits.balanceUsd, monthlySpendUsd: credits.monthlySpendUsd },
+        env
+      );
+    }
     if (json) {
       writeOut(io, `${JSON.stringify(credits, null, 2)}\n`);
     } else {
+      const orgLabel = stored?.org.name ?? credits.orgId;
       const lines = [
-        `Future AGI Gateway Credits — ${stored.org.name} (${credits.plan} plan)`,
+        `Future AGI Gateway Credits — ${orgLabel} (${credits.plan} plan)`,
         `  Balance       : ${formatUsd(credits.balanceUsd)} ${credits.currency}`,
         `  Monthly spend : ${formatUsd(credits.monthlySpendUsd)}`,
         `  Top up        : ${credits.topUpUrl}`

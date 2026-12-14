@@ -6,6 +6,24 @@ export {
   DEFAULT_SERVE_GRACE_MS, DEFAULT_SERVE_HOST, DEFAULT_SERVE_PORT, startAgentServer, withoutServerToken,
   type AgentServerHandle, type AgentServerOptions, type DrainReport
 } from "./serve/agent-server.js";
+export {
+  createServeMemoryDreaming,
+  type CreateServeMemoryDreamingInput,
+  type ServeMemoryDreaming,
+  type ServeMemoryDreamingOptions
+} from "./serve/memory-dreaming.js";
+export {
+  createServeOverloadGate,
+  DEFAULT_SERVE_MAX_CONCURRENT_RUNS,
+  DEFAULT_SERVE_OVERLOAD_RETRY_AFTER_SECONDS,
+  resolveServeMaxConcurrentRuns,
+  resolveServeOverloadRetryAfterSeconds,
+  SERVE_MAX_CONCURRENT_RUNS_ENV,
+  SERVE_OVERLOAD_RETRY_AFTER_ENV,
+  type ServeOverloadGate,
+  type ServeOverloadGateOptions,
+  type ServeOverloadSnapshot
+} from "./serve/overload-gate.js";
 export { prepareManagedRevisionServer, type ManagedRevisionOptions, type ManagedRevisionServer } from "./serve/managed-revision-server.js";
 export type { RevisionActivationRequest, RevisionActivationReceipt, RevisionControlRuntime, RevisionControlState } from "./serve/revision-control.js";
 export { startsRun } from "./serve/front-server.js";
@@ -30,7 +48,7 @@ export {
   bundleProject, BundleError, DEFAULT_BUNDLE_MAX_BYTES, DEFAULT_BUNDLE_MAX_FILES, directoryExclusion, fileExclusion, isExcludedFromBundle,
   type BundleExclusion, type BundleExclusionReason, type BundleLimits, type ProjectBundle
 } from "./deploy/bundle.js";
-export { bundleSecretFiles, withBundleSecretFiles } from "./deploy/bundle-secret-files.js";
+export { bundleSecretFiles, withBundleSecretFiles, withBundleAllowedSecretFiles } from "./deploy/bundle-secret-files.js";
 export { gzipDeterministic, readTar, TarError, writeTar, type TarEntry } from "./deploy/tar.js";
 export { checkDeployProject, DeployProjectError, type DeployProjectCheckOptions, type DeployProject, type DeployProjectEntry } from "./deploy/project-check.js";
 export {
@@ -80,7 +98,7 @@ export { HealthWaitError, waitForHealth, type HealthWaitOptions } from "./deploy
 export {
   ALLOWED_INSTRUCTIONS, DEFAULT_NODE_MAJOR, applyBuildOverrides, dockerfileLineProblem, parseBuildConfig, parseBuildOverrides, readBuildConfig, SUPPORTED_NODE_MAJORS, type BuildConfig, type BuildOverrides
 } from "./deploy/build-config.js";
-export { DependencyPlanError, INSTALL_FIX, LOCKFILES, planInstall, type InstallPlan, type PackageManagerName } from "./deploy/deps/install-plan.js";
+export { defaultRuntimeProvidesPublishedCore, DependencyPlanError, INSTALL_FIX, LOCKFILES, planInstall, type InstallPlan, type PackageManagerName, type PlanInstallOptions } from "./deploy/deps/install-plan.js";
 export { IMAGE_STAGES, planStages } from "./deploy/stages/index.js";
 export { installCommand } from "./deploy/stages/node-dependencies.js";
 export {

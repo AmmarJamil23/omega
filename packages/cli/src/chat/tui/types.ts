@@ -21,6 +21,7 @@ import type { ChatWorkflowRouteOverride } from "../workflow-route-override.js";
 import type { ChatWorkflowMode, ChatWorkflowStatus } from "../workflow-route-status.js";
 import type { ChatWorkflowTurnReceipt } from "../workflow-turn-receipt.js";
 import type { TuiOAuthLoginHooks } from "./oauth-login-relay.js";
+import type { DiffSummary } from "./markdown-format.js";
 
 export type TuiRole = "user" | "assistant" | "system" | "tool";
 
@@ -34,6 +35,12 @@ export interface TuiToolCard {
   readonly raw?: string;
   readonly summary?: string;
   readonly elapsedMs?: number;
+  /** Precomputed full-diff summary captured before settled-card truncation (preserves exact totals and file list). */
+  readonly diffSummary?: DiffSummary;
+  /** True when the diff payload was truncated before storage, so the card displays a visible preview-truncation notice. */
+  readonly diffTruncated?: boolean;
+  /** Total line count of the full diff before truncation. */
+  readonly diffTotalLines?: number;
 }
 
 export interface TuiCompactionSummary {
@@ -44,6 +51,7 @@ export interface TuiCompactionSummary {
 }
 
 export interface TuiMessage {
+  readonly answerLinks?: readonly import("./answer-links.js").AnswerLink[];
   readonly id: string;
   readonly role: TuiRole;
   /** Markdown text (assistant) or plain text (user/system). */
@@ -590,7 +598,9 @@ export interface ChatTuiController {
   /** Verifiably erase the remembered user-facts matching `query` (R15, `/forget`); resolves to what was erased +
    *  a SHA-256 proof per record (re-read-confirmed absent). Capped; only deletes deliberate user-facts. Rejects with the
    *  fixed value-free note "could not read memory; nothing was forgotten" when the memory cannot be read. */
+  previewForgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly derived: boolean }[]>;
   forgetUserFact?(query: string): Promise<readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[]>;
+  undoForgetUserFact?(): Promise<readonly { readonly content: string; readonly id: string }[]>;
   /** Durably persist a deliberate user-fact (D4, `/remember <fact>`) and read it back before reporting success;
    *  returns the stored content and optional masking notice; `ok` requires confirmed presence. */
   rememberUserFact?(fact: string): ReturnType<typeof rememberVerifiedUserFact>;
@@ -609,6 +619,10 @@ export interface ChatTuiController {
   browserAutonomy?(): "auto" | "approve";
   /** Update browser autonomy without changing file or shell permission policy. */
   setBrowserAutonomy?(mode: "auto" | "approve"): void;
+  /** True when initial provider startup failed (TUI-STARTUP-001) and no live session is active. */
+  hasStartupFailure?(): boolean;
+  /** Retry provider startup in-process after fixing credentials (e.g. via /login or /retry-start). */
+  retryStart?(overrideVendor?: string): Promise<{ ok: boolean; reason?: string }>;
   /**
    * F30 — the display settings this screen owns (the App keeps them in React state + the preferences
    * file). The App calls this at mount and on every change so the backend receipts that report them

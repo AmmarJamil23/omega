@@ -5,13 +5,18 @@
 
 Versioned local Omega Studio protocol DTOs and validation.
 
-The npm coordinate is `@future-agi/omega-studio-protocol`. This checkout has no publication receipt for it; see [Installation](../../get-started/installation.md) for installation instructions. Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-studio-protocol@1.0.1` at `https://registry.npmjs.org/` (2026-12-11T03:38:08.014Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+
+```sh
+npm config set @future-agi:registry https://registry.npmjs.org/
+npm install @future-agi/omega-studio-protocol@1.0.1
+```
 
 ## Entry points
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 770 |
+| `@omega/studio-protocol` | No module comment. | `packages/studio-protocol/src/index.ts` | `packages/studio-protocol/dist/index.js` | 772 |
 | `@omega/studio-protocol/client` | The browser-safe Studio client: `@omega/studio-protocol/client`. | `packages/studio-protocol/src/client/index.ts` | `packages/studio-protocol/dist/client/index.js` | 470 |
 | `@omega/studio-protocol/zone` | No module comment. | `packages/studio-protocol/src/run-analytics-zone.ts` | `packages/studio-protocol/dist/run-analytics-zone.js` | 6 |
 | `@omega/studio-protocol/testing` | `@omega/studio-protocol/testing`: helpers for tests of Studio's views, never imported by the page or the server. | `packages/studio-protocol/src/testing/index.ts` | `packages/studio-protocol/dist/testing/index.js` | 4 |
@@ -195,6 +200,7 @@ The npm coordinate is `@future-agi/omega-studio-protocol`. This checkout has no 
 | `STUDIO_LOCAL_DEPLOYMENT_STATUSES` | const | Every state, in the order the type lists them. | `packages/studio-protocol/src/local-deployments.ts` |
 | `STUDIO_LOOP_COMPONENT_SCHEMAS` | const | The JSON Schemas of the loop shapes (loop declaration, loop summary, stop reason, fork loop plan) for the OpenAPI document. | `packages/studio-protocol/src/loops.ts` |
 | `STUDIO_MAX_AFTER_SECONDS` | const | The longest delayed start a run may ask for: 100 years (of 365.25 days). | `packages/studio-protocol/src/stream-modes.ts` |
+| `STUDIO_MAX_JSON_DEPTH` | const | Maximum permitted JSON nesting depth across Studio protocol parsers and redactors. | `packages/studio-protocol/src/json.ts` |
 | `STUDIO_MAX_PRICE_PER_MILLION_USD` | const | The most a price may be, in USD per million tokens (a sanity bound, far above any model's list price). | `packages/studio-protocol/src/prices.ts` |
 | `STUDIO_MAX_SESSION_KEY_LENGTH` | const | The longest key (or service-account file path) Studio takes. | `packages/studio-protocol/src/model-keys.ts` |
 | `STUDIO_MCP_SERVERS_REFUSAL` | const | The code and sentence a request gets when it tries to add MCP servers. | `packages/studio-protocol/src/mcp-refusal.ts` |
@@ -412,6 +418,7 @@ The npm coordinate is `@future-agi/omega-studio-protocol`. This checkout has no 
 | `approvalSubjectForHash` | function | The object a server hashes for `ApprovalRecordV1.subjectSha256`: the subject's own `tool`, `arguments`, `argv`, `destination` and `script`, only the keys present. | `packages/studio-protocol/src/approvals.ts` |
 | `asJsonObject` | function | — | `packages/studio-protocol/src/json.ts` |
 | `assembleStudioOpenApi` | function | The document the fragments make, in the order given. | `packages/studio-protocol/src/conformance/openapi-fragments.ts` |
+| `assertJsonDepth` | function | Throws a 400 `invalid_request` when `value` nests plain objects/arrays deeper than `maxDepth`. | `packages/studio-protocol/src/json.ts` |
 | `assertJsonValue` | function | — | `packages/studio-protocol/src/json.ts` |
 | `assertStudioGraphWords` | function | Checks a graph document's three framework words (the rest of the document is checked by its JSON Schema): every node kind and edge kind is one a document may carry, a `conditional` edge names the routing result that selects it in its `label` and carries no `condition` (the condition is code), and `observed` is only ever `true`. | `packages/studio-protocol/src/graph.ts` |
 | `assessStudioCompareNoise` | function | Classifies whether the paired score delta across compared rows is within statistical noise (pure). | `packages/studio-protocol/src/experiment-compare.ts` |
@@ -527,7 +534,7 @@ The npm coordinate is `@future-agi/omega-studio-protocol`. This checkout has no 
 | `parseStudioAnnotationQueueQuery` | function | The list query: `limit` 1 to 200 (default 50), an opaque `cursor`, and for items an exact `status`. | `packages/studio-protocol/src/annotation-queue.ts` |
 | `parseStudioAnnotationQueueRequest` | function | Checks the body that makes a queue and returns it with only the fields that were sent. | `packages/studio-protocol/src/annotation-queue.ts` |
 | `parseStudioAnnotationQueueReviewRequest` | function | Checks a review body. The body's own shape is a 400; an invalid feedback item inside it is a 422 that names the item (`$.feedback[1].key: ...`) so nothing is written. | `packages/studio-protocol/src/annotation-queue.ts` |
-| `parseStudioBreakpoints` | function | Shape only: lists of node ids. Whether a breakpoint can fire on the workflow is core's typed check. | `packages/studio-protocol/src/run.ts` |
+| `parseStudioBreakpoints` | function | Shape only: lists of node ids. Whether a breakpoint can fire on the workflow is core's typed check. | `packages/studio-protocol/src/breakpoints.ts` |
 | `parseStudioBulkCancelRequest` | function | Strict shared preflight: serve must authorize exactly the selector Studio will execute. | `packages/studio-protocol/src/stream-modes.ts` |
 | `parseStudioCallTryRequest` | function | The request's shape; whether its model, tools and messages fit the call is the server's check. | `packages/studio-protocol/src/call-try.ts` |
 | `parseStudioCancelAction` | function | The `action` of `POST /runs/{id}/cancel` (default `interrupt`). | `packages/studio-protocol/src/stream-modes.ts` |

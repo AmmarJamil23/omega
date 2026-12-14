@@ -44,6 +44,7 @@ import {
   resolveInterrupt, StudioClientError, type StudioClient, type StudioGraphDocument, type StudioGraphNode, type StudioProjectState
 } from "@omega/studio-protocol/client";
 import { BreakpointsScope, useEntryBreakpoints } from "../breakpoints/Breakpoints.js";
+import { BreakpointsProvider } from "../breakpoints/breakpoints-context.js";
 import { useEntryModel } from "../add-model/useEntryModel.js";
 import { useModelGateContext } from "../add-model/useModelGate.js";
 import { useConnection, useLive } from "../connection/ConnectionProvider.js";
@@ -160,6 +161,8 @@ export interface EntryViewProps {
   readonly map?: readonly [boolean, Dispatch<SetStateAction<boolean>>];
   /** A view's own top bar (an agent's Graph: Chat | Graph), beside the conversations rail as Chat's bar is, so the rail never moves. */
   readonly bar?: ReactNode;
+  /** Opens the global Help & shortcuts sheet when `?` is pressed inside this workspace (OME-1547). */
+  readonly onHelp?: () => void;
 }
 
 /** Two columns from this width; narrower, the story takes the width and the map opens over it. */
@@ -285,7 +288,7 @@ export function useCompareDeepLink(route: GraphRoute, { open, openDrawer, close,
   }, [linked, route.kind, place, route.runId, route.view, openDrawer, repoint]);
 }
 
-export function EntryView({ route, entryId, navigate, theme, onThreadChange, onEntry, onWhere, railOpenWhenWide, map, bar }: EntryViewProps): ReactElement {
+export function EntryView({ route, entryId, navigate, theme, onThreadChange, onEntry, onWhere, railOpenWhenWide, map, bar, onHelp }: EntryViewProps): ReactElement {
   const { xray } = route;
   const threadId = route.kind === "thread" ? route.threadId : undefined;
   const { connection, gate, epoch } = useConnection();
@@ -349,7 +352,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const runId = run.gone === undefined ? route.runId : undefined;
   // What belongs to the run (its totals, its trace tree) is read once the run itself was: a link to a run that is gone
   // would only answer 404 to those reads too, before its own read says it is gone.
-  const readRunId = run.model !== undefined && run.model.runId === route.runId ? runId : undefined;
+  const readRunId = run.model !== undefined && run.model.runId === route.runId ? runId : undefined; const inspectedRunRef = useRef<string | undefined>(undefined); useEffect(() => { if (readRunId !== undefined && run.model !== undefined && inspectedRunRef.current !== `${readRunId}:${route.step ?? ""}`) { inspectedRunRef.current = `${readRunId}:${route.step ?? ""}`; trackEntryRunInspected(readRunId, route.step, run.model.status); } }, [readRunId, route.step, run.model]); const prevMapOpenRef = useRef<boolean | undefined>(undefined); useEffect(() => { trackEntryMapToggle(prevMapOpenRef.current, mapOpen); prevMapOpenRef.current = mapOpen; }, [mapOpen]);
   const presets = usePresets(entryId);
   const modelChoice = useModelChoice(entryId);
   // Run settings offer a reasoning effort only where the run's model sends one (an `openai:` model): the chosen one, else the agents'.
@@ -642,7 +645,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
       else if (selection !== undefined) closePanel();
       else if (!wide && mapOpen) setMapOpen(false);
     },
-    help: () => setHelp(true),
+    help: () => { if (onHelp !== undefined) onHelp(); else setHelp(true); },
     // Alt+S: the shown turn's subagents (its run's ⋯ > Subagents), from the message box too.
     ...(runId === undefined ? {} : { subagents: () => drawers.openDrawer(SUBAGENTS_DRAWER) }),
     // `m`: story or map below 1280 px; with both on screen, the map takes focus (its arrows move between nodes).
@@ -721,7 +724,12 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const [originalRunId, setOriginalRunId] = useState<string | undefined>();
   const [storyReady, setStoryReady] = useState(false);
   const { openDrawer, runTurnAgain } = useTurnMoves({
-    routeRunId: route.runId, runId, modelRunId: model?.runId, drawers, runAgain: () => run.runAgain(runPolicyOf(runOptions)), showRun: (id) => showRun(id, threadId)
+    routeRunId: route.runId, runId, modelRunId: model?.runId, drawers,
+    runAgain: () => {
+      const saved = breakpoints.sendable();
+      run.runAgain({ ...runPolicyOf(runOptions), ...(saved === undefined ? {} : { breakpoints: saved }) });
+    },
+    showRun: (id) => showRun(id, threadId)
   });
   // New conversation, from an answer's ⋯ (the conversations list keeps no footer here: calm rule 14, verdict S1-r10).
   const newConversation = useCallback(() => connection.call((api) => createNamedThread(api, entryId)).then(
@@ -757,6 +765,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   // Its code can be edited while the file does not load (that is how it is fixed); its settings cannot be saved then.
   const editors = useNodeEditors({
     entryId, graph: doc, run: model, load: loadProblem, capabilities, presets, readOnly: cannotRun !== undefined, settingsReadOnly: !runsHere,
+    codeReadOnly: entry.state === "ready" && entry.value.kind === "bridge",
     openNode: (nodeId, tab) => { navigate({ ...withNode(route, nodeId), tab }); if (!wide) setMapOpen(false); },
     openRun: (id, thread) => showRun(id, thread ?? undefined), close: closePanel
   });
@@ -822,6 +831,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
   const SidePanel = showMap && selection !== undefined && selection.kind !== "node" && selection.kind !== "fork" ? panel?.Panel : undefined;
   return (
     <StepNamesProvider graph={named}>
+    <BreakpointsProvider value={breakpoints}>
     <LangGraphEntryScope value={entry.state === "ready" ? isLangGraphEntry(entry.value) : undefined}>
     <div className="workspace workspace-story" data-testid="entry-view" data-entry-id={entryId} data-thread-id={threadId ?? ""} data-wide={wide}
       data-sheet={narrowDrawers.sheet} onClickCapture={(event) => { stepActivation.current = event.nativeEvent; }}>
@@ -957,6 +967,7 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
       {workspace.sheet}
     </div>
     </LangGraphEntryScope>
+    </BreakpointsProvider>
     </StepNamesProvider>
   );
 }
@@ -965,3 +976,5 @@ export function EntryView({ route, entryId, navigate, theme, onThreadChange, onE
 function BarColumn({ bar, children }: { readonly bar: ReactNode; readonly children: ReactNode }): ReactElement {
   return bar === undefined ? <>{children}</> : <div className="workspace-column">{bar}{children}</div>;
 }
+
+import { trackEntryMapToggle, trackEntryRunInspected } from "../telemetry/client.js";

@@ -37,8 +37,8 @@ tree: 4 nodes, depth 1, succeeded=true
   verify node-1 (node-output): ok
   verify node-2 (node-output): ok
   verify vendor-choice (node-output): rejected, Bolt lead time 21d misses the 14-day deadline
-  expanded node-54: add-verifier "Resolve the unmet goal (the team struggled — verification failed: Bolt l…"
-  verify node-54 (node-output): ok
+  expanded node-3: add-verifier "Resolve the unmet goal (the team struggled — verification failed: Bolt l…"
+  verify node-3 (node-output): ok
   verify vendor-choice (post-merge): ok
   final: RECOMMEND Acme unit=$12.50 lead=9d
 elastic: accepted=true rounds=2 peakMembers=5 peakInFlight=2
@@ -73,7 +73,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/49
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/49-society-tree-and-elastic-workers/index.mjs
 ```
 
-A section usually takes one call. An empty reply costs one or two more, and a section that still fails is retried in the next round, so the recipe caps the run at six calls. The tree stays scripted: one tree run makes nine to twelve model calls.
+A section usually takes one call. An empty reply costs one or two more, and a section that still fails is retried in the next round, so the recipe caps the run at six calls. The tree stays scripted: one tree run makes nine to twelve model calls. If the tree does not succeed or the elastic society does not accept its notes, the recipe prints why on stderr and exits 1.
 <!-- /tabs -->
 
 ## How it works
@@ -126,7 +126,7 @@ The workers' model (`createWorkerModel` in `index.mjs`) reads each subtask's obj
 
 <details><summary>Source</summary>
 
-A node calls `runSociety` unless work or its token budget is already blocked (`packages/core/src/society-tree.ts:1558-1571`); its runtime options carry the remaining tree wall-clock budget (`packages/core/src/society-tree.ts:1507-1518`). The planner's prompt is built at `packages/core/src/society-runtime.ts:3231-3242`. The child handoff block is built at `packages/core/src/society-child-handoff.ts:16-40`.
+A node calls `runSociety` unless work or its token budget is already blocked (`packages/core/src/society-tree.ts:1559-1572`); its runtime options carry the remaining tree wall-clock budget (`packages/core/src/society-tree.ts:1508-1519`). The planner's prompt is built at `packages/core/src/society-runtime.ts:3231-3242`. The child handoff block is built at `packages/core/src/society-child-handoff.ts:16-40`.
 
 </details>
 
@@ -173,7 +173,7 @@ export async function runVendorTree({ planner = createPlannerModel(), workers = 
 
 <details><summary>Source</summary>
 
-The options and the budget check: `packages/core/src/society-tree.ts:2069-2079`. Seeded children and their depth: `packages/core/src/society-tree.ts:2204-2221`. A charter at depth 0 cannot expand: `packages/core/src/society-tree.ts:669`. Children run concurrently: `packages/core/src/society-tree.ts:1432-1434`. Verification and its event: `packages/core/src/society-tree.ts:1200-1235`, `packages/core/src/society-tree.ts:1642-1653`.
+The options and the budget check: `packages/core/src/society-tree.ts:2070-2080`. Seeded children and their depth: `packages/core/src/society-tree.ts:2205-2222`. A charter at depth 0 cannot expand: `packages/core/src/society-tree.ts:669`. Children run concurrently: `packages/core/src/society-tree.ts:1433-1435`. Verification and its event: `packages/core/src/society-tree.ts:1201-1236`, `packages/core/src/society-tree.ts:1643-1654`.
 
 </details>
 
@@ -223,7 +223,7 @@ The merged artifact keeps everything, root first: the rejected `RECOMMEND Bolt` 
 
 <details><summary>Source</summary>
 
-Verification comes first in the growth decision: `packages/core/src/society-tree.ts:988-1000`. The helper's charter: `packages/core/src/society-tree.ts:1657-1699`. The merge and the post-merge check: `packages/core/src/society-tree.ts:1824-1852`.
+Verification comes first in the growth decision: `packages/core/src/society-tree.ts:989-1001`. The helper's charter: `packages/core/src/society-tree.ts:1658-1700`. The merge and the post-merge check: `packages/core/src/society-tree.ts:1825-1853`.
 
 </details>
 
@@ -341,7 +341,7 @@ The loop, its defaults and the breaker: `packages/core/src/elastic-society.ts:23
 >
 <details><summary>Source</summary>
 
-The spend-ledger check: `packages/core/src/society-runtime.ts:2787-2817`. The peer review default: `packages/core/src/society-runtime.ts:2933`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6275-6319`, `packages/core/src/runtime.ts:904-939`.
+The spend-ledger check: `packages/core/src/society-runtime.ts:2787-2817`. The peer review default: `packages/core/src/society-runtime.ts:2933`, `packages/core/src/society-peer-review.ts:62-119`. Membership, the `whole` unit and the round cap: `packages/core/src/elastic-society.ts:269-293`, `packages/core/src/elastic-society.ts:118-128`. The empty-reply retry and the error: `packages/core/src/runtime.ts:6297-6341`, `packages/core/src/runtime.ts:906-941`.
 
 </details>
 

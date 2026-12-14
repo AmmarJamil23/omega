@@ -120,7 +120,7 @@ Without `parallelSubtasks`, no role gets a second member. `maxSeats` stops the e
 
 <details><summary>Source</summary>
 
-`formSociety` and its rules (`packages/core/src/society-emergence.ts:267-455`); a role is required unless `required` is `false` (`packages/core/src/society-emergence.ts:375`); only a required role whose bids all fail blocks the plan (`packages/core/src/society-emergence.ts:372-380`); the capability scorer (`packages/core/src/society-default-bidder.ts:89-104`), which `omega society form` uses without `--model` (`packages/cli/src/society-command.ts:507-519`); `formSocietyWithModel` (`packages/core/src/society-llm-emergence.ts:243-279`).
+`formSociety` and its rules (`packages/core/src/society-emergence.ts:267-455`); a role is required unless `required` is `false` (`packages/core/src/society-emergence.ts:375`); only a required role whose bids all fail blocks the plan (`packages/core/src/society-emergence.ts:372-380`); the capability scorer (`packages/core/src/society-default-bidder.ts:89-104`), which `omega society form` uses without `--model` (`packages/cli/src/society-command.ts:514-526`); `formSocietyWithModel` (`packages/core/src/society-llm-emergence.ts:243-279`).
 
 </details>
 
@@ -485,7 +485,7 @@ The notice is built from counts only, not from tool text, and the result's `meta
 
 <details><summary>Source</summary>
 
-`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:531-588`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:273-277`); the runtime prepends the notice (`packages/core/src/runtime.ts:9289-9292`, `packages/core/src/society-answer-qualification.ts:614-625`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
+`societyAnswerQualification` (`packages/core/src/society-answer-qualification.ts:531-588`); the two encodings of a failed delegation (`packages/core/src/society-answer-qualification.ts:273-277`); the runtime prepends the notice (`packages/core/src/runtime.ts:9311-9314`, `packages/core/src/society-answer-qualification.ts:614-625`); the carry (`packages/core/src/society-receipt-carry.ts:97-210`).
 
 </details>
 
@@ -565,7 +565,7 @@ Issues are found for every phase, and only the checked phases get gates, which i
 
 <details><summary>Source</summary>
 
-`createAgentSocietySessionPlan` and `createAgentSocietySessionReceipt` (`packages/core/src/agent-society-session.ts:326-409`); the dissent roles (`packages/core/src/agent-society-session.ts:1145-1152`).
+`createAgentSocietySessionPlan` and `createAgentSocietySessionReceipt` (`packages/core/src/agent-society-session.ts:327-410`); the dissent roles (`packages/core/src/agent-society-session.ts:1152-1159`).
 
 </details>
 

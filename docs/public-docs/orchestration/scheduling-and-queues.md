@@ -341,7 +341,7 @@ A throttled job stays in the queue and loses no attempt: it gets a later `notBef
 
 <details><summary>Source</summary>
 
-The schedule and its defaults: `packages/core/src/durable-task.ts:377-401`, `packages/core/src/durable-task.ts:2388-2419`, `packages/core/src/durable-task.ts:2443-2458`, `packages/core/src/durable-task.ts:2508-2524`. The queue's options and defaults: `packages/core/src/harness-os/process-queue/types.ts:219-268`, `packages/core/src/harness-os/process-queue/queue.ts:55-95`. Replay on open: `packages/core/src/harness-os/process-queue/queue.ts:140-170`, `packages/core/src/harness-os/runtime/persistence.ts:228-246`. Leases, pressure and the sweep: `packages/core/src/harness-os/process-queue/queue.ts:244-286`, `packages/core/src/harness-os/process-queue/queue.ts:323-371`. Priority, aging and fairness: `packages/core/src/harness-os/process-queue/scheduler.ts:1-24`, `packages/core/src/harness-os/process-queue/scheduler.ts:79-134`.
+The schedule and its defaults: `packages/core/src/durable-task.ts:382-406`, `packages/core/src/durable-task.ts:2488-2519`, `packages/core/src/durable-task.ts:2543-2558`, `packages/core/src/durable-task.ts:2608-2624`. The queue's options and defaults: `packages/core/src/harness-os/process-queue/types.ts:219-268`, `packages/core/src/harness-os/process-queue/queue.ts:55-95`. Replay on open: `packages/core/src/harness-os/process-queue/queue.ts:140-170`, `packages/core/src/harness-os/runtime/persistence.ts:228-246`. Leases, pressure and the sweep: `packages/core/src/harness-os/process-queue/queue.ts:244-286`, `packages/core/src/harness-os/process-queue/queue.ts:323-371`. Priority, aging and fairness: `packages/core/src/harness-os/process-queue/scheduler.ts:1-24`, `packages/core/src/harness-os/process-queue/scheduler.ts:79-134`.
 
 </details>
 
@@ -430,15 +430,18 @@ A schedule file holds one schedule, a list, or `{ "schedules": [...] }`, with th
 
 `due-run` keeps its state in the run store. A schedule with no `lastRunAt`, from `--last-run-at` or its file, takes the time the latest run the store holds for it fell due, whatever that run's status. So a second check inside one interval queues nothing, and the next epoch is that time plus the interval. A failed run is not queued again; `--force` queues a new epoch.
 
-To decide yourself when a night counts as done, keep `lastRunAt` in the schedule file and move it forward after each successful run: a `lastRunAt` you give takes precedence over the stored value. The due run's metadata carries the time it fell due (`durableTaskScheduleDueState.nextRunAt`). Set `lastRunAt` to that time, and the schedule stays anchored at 02:00 however late the run finished. [Cookbook 41](../../../examples/cookbook/41-nightly-scheduled-agent/README.md) does this in its `tick` command, which is ready to call from cron. A crontab line for it (not run by CI):
+To decide yourself when a night counts as done, keep `lastRunAt` in the schedule file and move it forward after each successful run: a `lastRunAt` you give takes precedence over the stored value. The due run's metadata carries the time it fell due (`durableTaskScheduleDueState.nextRunAt`). Set `lastRunAt` to that time, and the schedule stays anchored at 02:00 however late the run finished. [Cookbook 41](../../../examples/cookbook/41-nightly-scheduled-agent/README.md) does this in its `tick` command, which is ready to call from cron, after its `init` command has set up the project directory.
 
+A crontab line for it; the line itself is not run by CI, the recipe's test runs the tick it calls:
+
+<!-- verified-by: examples/cookbook/41-nightly-scheduled-agent/index.test.mjs -->
 ```text
-*/15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick /srv/digest
+*/15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick "$HOME/digest"
 ```
 
 <details><summary>Source</summary>
 
-The commands: `packages/cli/src/durable-task-command.ts:156-198`, `packages/cli/src/durable-task-command.ts:258-294`. Queued runs carry the due state: `packages/core/src/runs.ts:2172-2191`.
+The commands: `packages/cli/src/durable-task-command.ts:156-198`, `packages/cli/src/durable-task-command.ts:258-294`. Queued runs carry the due state: `packages/core/src/runs.ts:2180-2199`.
 
 </details>
 
@@ -468,7 +471,7 @@ So every check within one period names the same epoch. `DurableRunDueTaskSchedul
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:1136-1243`, `packages/core/src/durable-task.ts:1341-1347`, `packages/core/src/runs.ts:1724-1769`.
+`packages/core/src/durable-task.ts:1141-1248`, `packages/core/src/durable-task.ts:1346-1352`, `packages/core/src/runs.ts:1724-1769`.
 
 </details>
 
@@ -598,7 +601,7 @@ The queue's operations and their laws: `packages/core/src/harness-os/process-que
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1299-1321`, `packages/core/src/runs.ts:487-501`, `packages/core/src/runs.ts:1724-1769`, `packages/cli/src/durable-task-due-run-state.ts:15-49`, `packages/core/src/durable-task.ts:1136-1143`, `packages/core/src/durable-task.ts:1227-1243`, `packages/core/src/durable-task.ts:2388-2433`, `packages/core/src/harness-os/process-queue/queue.ts:140-170`, `packages/core/src/harness-os/process-queue/queue.ts:391-424`, `packages/core/src/harness-os/process-queue/queue.ts:566-598`.
+`packages/core/src/runs.ts:1299-1321`, `packages/core/src/runs.ts:487-501`, `packages/core/src/runs.ts:1724-1769`, `packages/cli/src/durable-task-due-run-state.ts:15-49`, `packages/core/src/durable-task.ts:1141-1148`, `packages/core/src/durable-task.ts:1232-1248`, `packages/core/src/durable-task.ts:2488-2533`, `packages/core/src/harness-os/process-queue/queue.ts:140-170`, `packages/core/src/harness-os/process-queue/queue.ts:391-424`, `packages/core/src/harness-os/process-queue/queue.ts:566-598`.
 
 </details>
 

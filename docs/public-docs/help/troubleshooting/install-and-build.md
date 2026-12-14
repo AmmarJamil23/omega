@@ -25,7 +25,7 @@ nvm install 22
 
 <details><summary>Source</summary>
 
-`install.sh:36`, `packages/cli/bin/check-node.mjs:3-7`, `packages/cli/src/doctor/checks.ts:20-21`, `packages/cli/src/doctor/checks.ts:74-90`. The README asks for 22.18 or later: `README.md:177`.
+`install.sh:36`, `packages/cli/bin/check-node.mjs:3-7`, `packages/cli/src/doctor/checks.ts:21-22`, `packages/cli/src/doctor/checks.ts:75-91`. The README asks for 22.18 or later: `README.md:133`.
 
 </details>
 
@@ -36,7 +36,7 @@ nvm install 22
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl1/install-and-build/what-you-see.ts no-pnpm -->
 ```text
 $ ./install.sh
-✗ pnpm not found. Run: npm install -g pnpm@10.12.1
+✗ pnpm not found. Run: npm install -g pnpm@10.12.1 (or pass --tarball <url> --sha256 <hex>)
 ```
 
 **Why.** The build needs pnpm, the version the root `package.json` pins. `install.sh` runs `corepack enable` first, and stops when `pnpm` is still not on your `PATH`.
@@ -117,7 +117,7 @@ $ node my-agent.mjs
 runAgent: function
 ```
 
-**Related:** [Your own agent file](../../get-started/installation.md#your-own-agent-file-source-checkout)
+**Related:** [Your own agent file](../../get-started/installation.md#your-own-agent-file-npm-or-source-checkout)
 
 <details><summary>Source</summary>
 
@@ -138,7 +138,7 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@omega/core' imported from <y
 
 **Fix.** To use the example's package import, keep your file inside the checkout or link the workspace package; otherwise, import `<checkout>/packages/core/dist/index.js` by absolute path.
 
-**Related:** [Your own agent file](../../get-started/installation.md#your-own-agent-file-source-checkout)
+**Related:** [Your own agent file](../../get-started/installation.md#your-own-agent-file-npm-or-source-checkout)
 
 <details><summary>Source</summary>
 
@@ -156,7 +156,7 @@ Error [ERR_MODULE_NOT_FOUND]: Cannot find package '@omega/core' imported from <y
 
 <details><summary>Source</summary>
 
-`packages/cli/src/init-command.ts:1251-1254,1248-1257`; the test that removes a runner's `npm_config_frozen_lockfile` before the install, because it beats the scaffold's setting, is `examples/docs/get-started/project-dev.test.ts:44-46`.
+`packages/cli/src/init-command.ts:1253-1256,1248-1257`; the test that removes a runner's `npm_config_frozen_lockfile` before the install, because it beats the scaffold's setting, is `examples/docs/get-started/project-dev.test.ts:44-46`.
 
 </details>
 

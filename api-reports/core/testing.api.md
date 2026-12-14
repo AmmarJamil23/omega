@@ -1737,6 +1737,11 @@ interface ModelLimits {
     readonly outputTokens?: LimitValue;
 }
 
+// @public
+interface ModelLimits {
+    readonly requestBodyBytes?: LimitValue;
+}
+
 // @public (undocumented)
 type ModelName = string;
 
@@ -1774,7 +1779,9 @@ type ModelProviderBillingSource = "managed" | "caller" | "unknown";
 // @public
 interface ModelProviderHardBudgetCapability {
     // (undocumented)
-    estimateInputTokens(request: ModelRequest): number;
+    estimateInputTokens(request: ModelRequest, options?: {
+        readonly requiresUsdPricing?: boolean;
+    }): number;
 }
 
 // @public (undocumented)

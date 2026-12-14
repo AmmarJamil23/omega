@@ -9,7 +9,7 @@
  *              optional compactLowValueMemories + snapshot-backed 1-click rollbackDreamCycle)
  */
 
-import { createHash } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createId, nowIso } from "../internal/id.js";
@@ -18,6 +18,11 @@ import type { MemoryEventLog } from "../event-log/index.js";
 import { evictDecayedMemories } from "../memory-decay-eviction.js";
 import { demoteMemoryEchoCandidates, memoryTurnRole } from "../memory-echo-demotion.js";
 import { purgeExpired } from "../memory-expired-purge.js";
+import {
+  detectPlainLanguageContradictions,
+  memoryTenancyDuplicateKey,
+  normalizeMemoryDuplicateText
+} from "../memory-plain-contradictions.js";
 import { isQuarantinedMemoryRecord } from "../memory-quarantine.js";
 import { memoryRecordExplicitlyHumanAuthored } from "../memory-record-authorship.js";
 import {
@@ -317,7 +322,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
 
   private async writeAll(receipts: readonly DreamReceipt[]): Promise<void> {
     await mkdir(path.dirname(this.filePath), { recursive: true });
-    const tmpPath = `${this.filePath}.${process.pid}.${Date.now()}.tmp`;
+    const tmpPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
     const body = JSON.stringify(
       { protocol: OMEGA_MEMORY_DREAMING_PROTOCOL, receipts },
       null,
@@ -572,8 +577,14 @@ function stripUndo(receipt: DreamReceipt): Omit<DreamReceipt, "undo"> {
 // ---------------------------------------------------------------------------
 
 class DreamBudgetTracker {
+  /** Actual model tokens consumed (0 unless a real model synthesizer executed). */
   tokensUsed = 0;
+  /** Actual model USD spend (0 unless a real model synthesizer executed). */
   costUsd = 0;
+  /** Heuristic token volume processed (used strictly to bound work against `maxTokens`/`maxCostUsd`). */
+  estimatedTokens = 0;
+  /** Heuristic estimated cost corresponding to `estimatedTokens` (never billed when no model ran). */
+  estimatedCostUsd = 0;
   exhausted = false;
   stoppedAtPhase: 1 | 2 | 3 | 4 | undefined;
 
@@ -584,23 +595,34 @@ class DreamBudgetTracker {
   ) {}
 
   canAfford(additionalTokens: number, explicitCostUsd?: number): boolean {
-    const projectedTokens = this.tokensUsed + additionalTokens;
+    const projectedTokens = this.estimatedTokens + additionalTokens;
     const projectedCost =
-      this.costUsd + (explicitCostUsd ?? (additionalTokens / 1000) * this.costPer1kTokensUsd);
+      this.estimatedCostUsd + (explicitCostUsd ?? (additionalTokens / 1000) * this.costPer1kTokensUsd);
     return projectedTokens <= this.maxTokens && projectedCost <= this.maxCostUsd + 1e-12;
   }
 
-  consume(phase: 1 | 2 | 3 | 4, tokens: number, explicitCostUsd?: number): boolean {
-    const cost = explicitCostUsd ?? (tokens / 1000) * this.costPer1kTokensUsd;
-    if (this.tokensUsed + tokens > this.maxTokens || this.costUsd + cost > this.maxCostUsd + 1e-12) {
+  consume(
+    phase: 1 | 2 | 3 | 4,
+    estimatedTokens: number,
+    modelUsage?: { readonly tokensUsed: number; readonly costUsd?: number }
+  ): boolean {
+    const budgetTokens = modelUsage !== undefined ? modelUsage.tokensUsed : estimatedTokens;
+    const budgetCost =
+      modelUsage?.costUsd ?? (budgetTokens / 1000) * this.costPer1kTokensUsd;
+    if (this.estimatedTokens + budgetTokens > this.maxTokens || this.estimatedCostUsd + budgetCost > this.maxCostUsd + 1e-12) {
       this.exhausted = true;
       if (this.stoppedAtPhase === undefined) {
         this.stoppedAtPhase = phase;
       }
       return false;
     }
-    this.tokensUsed += tokens;
-    this.costUsd = Number((this.costUsd + cost).toFixed(6));
+    this.estimatedTokens += budgetTokens;
+    this.estimatedCostUsd = Number((this.estimatedCostUsd + budgetCost).toFixed(6));
+    if (modelUsage !== undefined) {
+      this.tokensUsed += modelUsage.tokensUsed;
+      const actualCost = modelUsage.costUsd ?? (modelUsage.tokensUsed / 1000) * this.costPer1kTokensUsd;
+      this.costUsd = Number((this.costUsd + actualCost).toFixed(6));
+    }
     return true;
   }
 }
@@ -758,6 +780,8 @@ export class DreamingEngine {
       const p1Start = Date.now();
       const p1TokensBefore = budget.tokensUsed;
       const p1CostBefore = budget.costUsd;
+      const p1EstTokensBefore = budget.estimatedTokens;
+      const p1EstCostBefore = budget.estimatedCostUsd;
       const abstractions: Array<{
         readonly summaryRecordId: string;
         readonly content: string;
@@ -812,8 +836,7 @@ export class DreamingEngine {
           }
 
           let summaryContent = proposal.semanticSummary.content;
-          let usedTokens = inputTokens;
-          let explicitCost: number | undefined;
+          let modelUsage: { readonly tokensUsed: number; readonly costUsd?: number } | undefined;
 
           if (options.synthesizer?.synthesizeAbstraction !== undefined) {
             const synth = await options.synthesizer.synthesizeAbstraction({
@@ -822,11 +845,13 @@ export class DreamingEngine {
               tags: proposal.semanticSummary.tags
             });
             summaryContent = synth.content;
-            if (synth.tokensUsed !== undefined) usedTokens = synth.tokensUsed;
-            explicitCost = synth.costUsd;
+            modelUsage = {
+              tokensUsed: synth.tokensUsed ?? inputTokens,
+              ...(synth.costUsd !== undefined ? { costUsd: synth.costUsd } : {})
+            };
           }
 
-          if (!budget.consume(1, usedTokens, explicitCost)) {
+          if (!budget.consume(1, inputTokens, modelUsage)) {
             p1Capped = true;
             break;
           }
@@ -920,6 +945,8 @@ export class DreamingEngine {
         durationMs: Math.max(0, Date.now() - p1Start),
         tokensUsed: budget.tokensUsed - p1TokensBefore,
         costUsd: Number((budget.costUsd - p1CostBefore).toFixed(6)),
+        estimatedTokens: budget.estimatedTokens - p1EstTokensBefore,
+        estimatedCostUsd: Number((budget.estimatedCostUsd - p1EstCostBefore).toFixed(6)),
         detail: `Merged ${episodesMerged} episodic record(s) into ${abstractions.length} semantic summary record(s).`
       });
 
@@ -929,6 +956,8 @@ export class DreamingEngine {
       const p2Start = Date.now();
       const p2TokensBefore = budget.tokensUsed;
       const p2CostBefore = budget.costUsd;
+      const p2EstTokensBefore = budget.estimatedTokens;
+      const p2EstCostBefore = budget.estimatedCostUsd;
       const resolvedConflicts: DreamResolvedConflict[] = [];
       const flaggedConflicts: DreamFlaggedConflict[] = [];
       const demotedEchoes: DreamDemotedEcho[] = [];
@@ -954,8 +983,22 @@ export class DreamingEngine {
       const processedConflictPairs = new Set<string>();
       const newlySupersededIds = new Set<string>();
 
+      const MAX_P2_FINDINGS_PER_KEY = 1_000;
+      const MAX_P2_FINDINGS_PER_DREAM = 5_000;
+      let totalP2Findings = 0;
+      let lastYieldMs = performance.now();
+      const yieldEventLoop = async (): Promise<void> => {
+        if (performance.now() - lastYieldMs < 25) return;
+        await new Promise<void>((resolve) => setImmediate(resolve));
+        lastYieldMs = performance.now();
+      };
+
       for (const tenantKey of [...recordsByTenant.keys()].sort()) {
-        if (p2Capped) break;
+        if (p2Capped || budget.exhausted) {
+          p2Capped = true;
+          break;
+        }
+        await yieldEventLoop();
         const tenantRecords = recordsByTenant.get(tenantKey) ?? [];
         const existingSuperseded = supersededMemoryIds(tenantRecords);
         const activeRecords = tenantRecords.filter((r) => !existingSuperseded.has(r.id));
@@ -970,7 +1013,9 @@ export class DreamingEngine {
 
         // Detect opposing claims within this tenancy (structured fact key or opposing content predicate).
         const byClaimKey = new Map<string, Array<{ readonly record: MemoryRecord; readonly value: string }>>();
-        for (const record of activeRecords) {
+        for (let idx = 0; idx < activeRecords.length; idx += 1) {
+          if (idx > 0 && idx % 500 === 0) await yieldEventLoop();
+          const record = activeRecords[idx]!;
           const extracted = extractFactKey(record) ?? extractHeuristicClaim(record);
           if (extracted === undefined) continue;
           const bucket = byClaimKey.get(extracted.key) ?? [];
@@ -978,19 +1023,59 @@ export class DreamingEngine {
           byClaimKey.set(extracted.key, bucket);
         }
 
-        const detectedPairMeta = new Map<string, { readonly subject: string; readonly reason: string }>();
+        const detectedPairMeta = new Map<string, { readonly subject: string; readonly reason: string; readonly explicitSupersession?: boolean; readonly winnerId?: string; readonly loserId?: string }>();
+        await yieldEventLoop();
+        for (const plain of detectPlainLanguageContradictions(activeRecords)) {
+          if (totalP2Findings >= MAX_P2_FINDINGS_PER_DREAM) {
+            p2Capped = true;
+            break;
+          }
+          const pairKey = plain.older.id < plain.newer.id
+            ? `${plain.older.id}:${plain.newer.id}`
+            : `${plain.newer.id}:${plain.older.id}`;
+          detectedPairMeta.set(pairKey, {
+            subject: plain.subject,
+            reason: plain.reason,
+            explicitSupersession: plain.explicitSupersession,
+            ...(plain.explicitSupersession ? { winnerId: plain.newer.id, loserId: plain.older.id } : {})
+          });
+          if (!combinedSignals.has(plain.older.id)) {
+            combinedSignals.set(plain.older.id, { recordId: plain.older.id, contradictsPeerId: plain.newer.id });
+          } else {
+            const cur = combinedSignals.get(plain.older.id)!;
+            if (cur.contradictsPeerId === undefined) {
+              combinedSignals.set(plain.older.id, { ...cur, contradictsPeerId: plain.newer.id });
+            }
+          }
+          totalP2Findings += 1;
+        }
         for (const [claimKey, entries] of byClaimKey) {
+          if (p2Capped || budget.exhausted) break;
           if (entries.length < 2) continue;
+          await yieldEventLoop();
           const sortedEntries = [...entries].sort(
             (a, b) => Date.parse(a.record.updatedAt) - Date.parse(b.record.updatedAt) || (a.record.id < b.record.id ? -1 : 1)
           );
-          for (let i = 0; i < sortedEntries.length; i += 1) {
-            for (let j = i + 1; j < sortedEntries.length; j += 1) {
-              const a = sortedEntries[i]!;
-              const b = sortedEntries[j]!;
-              if (a.value === b.value) continue;
-              const pairKey = [a.record.id, b.record.id].sort().join(":");
-              if (detectedPairMeta.has(pairKey)) continue;
+          // Linear O(K) pass per claim key: compare each record with the current chronological winner
+          // rather than comparing all K*(K-1)/2 pairs.
+          let currentWinner = sortedEntries[0]!;
+          let keyFindings = 0;
+          for (let i = 1; i < sortedEntries.length; i += 1) {
+            if (i % 500 === 0) await yieldEventLoop();
+            if (keyFindings >= MAX_P2_FINDINGS_PER_KEY || totalP2Findings >= MAX_P2_FINDINGS_PER_DREAM) {
+              p2Capped = true;
+              break;
+            }
+            const b = sortedEntries[i]!;
+            const a = currentWinner;
+            if (a.value === b.value) {
+              currentWinner = b;
+              continue;
+            }
+            const pairKey = a.record.id < b.record.id
+              ? `${a.record.id}:${b.record.id}`
+              : `${b.record.id}:${a.record.id}`;
+            if (!detectedPairMeta.has(pairKey)) {
               detectedPairMeta.set(pairKey, {
                 subject: claimKey,
                 reason: `Conflicting values for "${claimKey}": "${a.value.slice(0, 60)}" vs "${b.value.slice(0, 60)}"`
@@ -1003,14 +1088,21 @@ export class DreamingEngine {
                   combinedSignals.set(a.record.id, { ...cur, contradictsPeerId: b.record.id });
                 }
               }
+              keyFindings += 1;
+              totalP2Findings += 1;
             }
+            currentWinner = b;
           }
         }
 
+        await yieldEventLoop();
         // Call our REAL reconcileMemory organ for contradiction resolution & homeostasis re-weighting.
+        // Phase 2 only consumes contradictionResolutionProposals and reweightingProposals, so skip
+        // abstraction clustering here to avoid unnecessary quadratic similarity scans.
         const recon = reconcileMemory(activeRecords, {
           now: startedAt,
           signals: combinedSignals,
+          clusterer: { cluster: () => [] },
           idFactory: (prefix, idx) => idFactory(`${dreamId}_${prefix}`, idx)
         });
 
@@ -1019,8 +1111,11 @@ export class DreamingEngine {
           if (processedConflictPairs.has(pairKey)) continue;
           processedConflictPairs.add(pairKey);
 
-          const winner = workingRecords.get(proposal.keepId);
-          const loser = workingRecords.get(proposal.flagId);
+          const meta = detectedPairMeta.get(pairKey);
+          const resolvedKeepId = meta?.winnerId ?? proposal.keepId;
+          const resolvedFlagId = meta?.loserId ?? proposal.flagId;
+          const winner = workingRecords.get(resolvedKeepId);
+          const loser = workingRecords.get(resolvedFlagId);
           if (winner === undefined || loser === undefined) continue;
 
           // Skip if already resolved in a previous dream cycle.
@@ -1037,7 +1132,6 @@ export class DreamingEngine {
             break;
           }
 
-          const meta = detectedPairMeta.get(pairKey);
           const subject = meta?.subject ?? "contradiction";
           const reason = meta?.reason ?? proposal.conflictDescription;
 
@@ -1048,6 +1142,7 @@ export class DreamingEngine {
             (winner.importance >= highStakesImportance || isPinned(winner) || memoryRecordExplicitlyHumanAuthored(winner)) &&
             (loser.importance >= highStakesImportance || isPinned(loser) || memoryRecordExplicitlyHumanAuthored(loser));
           const ambiguous =
+            meta?.explicitSupersession !== true &&
             bothHighStakes &&
             Math.abs(relWinner - relLoser) < autoResolveReliabilityMargin &&
             (Number.isNaN(timeGapMs) || timeGapMs <= ambiguousRecencyWindowMs);
@@ -1279,6 +1374,8 @@ export class DreamingEngine {
         durationMs: Math.max(0, Date.now() - p2Start),
         tokensUsed: budget.tokensUsed - p2TokensBefore,
         costUsd: Number((budget.costUsd - p2CostBefore).toFixed(6)),
+        estimatedTokens: budget.estimatedTokens - p2EstTokensBefore,
+        estimatedCostUsd: Number((budget.estimatedCostUsd - p2EstCostBefore).toFixed(6)),
         detail: `Resolved ${resolvedConflicts.length} conflict(s), flagged ${flaggedConflicts.length}, demoted ${demotedEchoes.length} echo(es), reweighted ${reweightedRecords} record(s).`
       });
 
@@ -1288,6 +1385,8 @@ export class DreamingEngine {
       const p3Start = Date.now();
       const p3TokensBefore = budget.tokensUsed;
       const p3CostBefore = budget.costUsd;
+      const p3EstTokensBefore = budget.estimatedTokens;
+      const p3EstCostBefore = budget.estimatedCostUsd;
       const lessons: DreamSynthesizedLesson[] = [];
       let p3Capped = false;
       const minSessions = options.minSessionsForLesson ?? 2;
@@ -1331,8 +1430,7 @@ export class DreamingEngine {
               break;
             }
             let content = `[Cross-session preference profile across ${prefSessions.length} sessions] ${prefProfile.lines.join(" | ")}`;
-            let usedTokens = estimated;
-            let explicitCost: number | undefined;
+            let modelUsage: { readonly tokensUsed: number; readonly costUsd?: number } | undefined;
             if (options.synthesizer?.synthesizeLesson !== undefined) {
               const synth = await options.synthesizer.synthesizeLesson({
                 records: prefRecords,
@@ -1342,10 +1440,12 @@ export class DreamingEngine {
                 defaultLesson: content
               });
               content = synth.content;
-              if (synth.tokensUsed !== undefined) usedTokens = synth.tokensUsed;
-              explicitCost = synth.costUsd;
+              modelUsage = {
+                tokensUsed: synth.tokensUsed ?? estimated,
+                ...(synth.costUsd !== undefined ? { costUsd: synth.costUsd } : {})
+              };
             }
-            if (!budget.consume(3, usedTokens, explicitCost)) {
+            if (!budget.consume(3, estimated, modelUsage)) {
               p3Capped = true;
               break;
             }
@@ -1415,8 +1515,27 @@ export class DreamingEngine {
           byTopic.set(topic, bucket);
         }
 
-        for (const [topic, members] of [...byTopic.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
+        const contestedRecordIds = new Set<string>(
+          flaggedConflicts.flatMap((conflict) => [conflict.recordAId, conflict.recordBId])
+        );
+        for (const [topic, rawMembers] of [...byTopic.entries()].sort(([a], [b]) => (a < b ? -1 : 1))) {
           if (p3Capped) break;
+          // Never promote unresolved contradicting facts into a merged procedural lesson.
+          const members = rawMembers.filter((record) => {
+            if (contestedRecordIds.has(record.id)) return false;
+            try {
+              const env = readBitemporalEnvelope(record.metadata);
+              if (env?.supersededBy !== undefined || env?.invalidatedAt !== undefined) return false;
+            } catch {
+              // ignore malformed envelope
+            }
+            return true;
+          });
+          if (members.length < 2) continue;
+          const plainContradictions = detectPlainLanguageContradictions(members);
+          if (plainContradictions.some((finding) => finding.kind === "contradiction")) {
+            continue;
+          }
           const distinctSessions = [...new Set(members.map(sessionOfRecord).filter((s): s is string => s !== undefined))].sort();
           if (distinctSessions.length < minSessions) continue;
 
@@ -1442,8 +1561,7 @@ export class DreamingEngine {
             .slice(0, 3)
             .map((r) => r.content.trim());
           let content = `[Cross-session ${lessonKind} lesson: ${topic} (${distinctSessions.length} sessions)] ${snippets.join(" ; ")}`;
-          let usedTokens = estimated;
-          let explicitCost: number | undefined;
+          let modelUsage: { readonly tokensUsed: number; readonly costUsd?: number } | undefined;
 
           if (options.synthesizer?.synthesizeLesson !== undefined) {
             const synth = await options.synthesizer.synthesizeLesson({
@@ -1454,11 +1572,13 @@ export class DreamingEngine {
               defaultLesson: content
             });
             content = synth.content;
-            if (synth.tokensUsed !== undefined) usedTokens = synth.tokensUsed;
-            explicitCost = synth.costUsd;
+            modelUsage = {
+              tokensUsed: synth.tokensUsed ?? estimated,
+              ...(synth.costUsd !== undefined ? { costUsd: synth.costUsd } : {})
+            };
           }
 
-          if (!budget.consume(3, usedTokens, explicitCost)) {
+          if (!budget.consume(3, estimated, modelUsage)) {
             p3Capped = true;
             break;
           }
@@ -1528,6 +1648,8 @@ export class DreamingEngine {
         durationMs: Math.max(0, Date.now() - p3Start),
         tokensUsed: budget.tokensUsed - p3TokensBefore,
         costUsd: Number((budget.costUsd - p3CostBefore).toFixed(6)),
+        estimatedTokens: budget.estimatedTokens - p3EstTokensBefore,
+        estimatedCostUsd: Number((budget.estimatedCostUsd - p3EstCostBefore).toFixed(6)),
         detail: `Synthesized ${lessons.length} cross-session lesson(s) across recurring patterns.`
       });
 
@@ -1537,9 +1659,12 @@ export class DreamingEngine {
       const p4Start = Date.now();
       const p4TokensBefore = budget.tokensUsed;
       const p4CostBefore = budget.costUsd;
+      const p4EstTokensBefore = budget.estimatedTokens;
+      const p4EstCostBefore = budget.estimatedCostUsd;
 
       let decayedEvicted = 0;
       let expiredPurged = 0;
+      let duplicatesPruned = 0;
       let eventLogCompacted = 0;
       let prunedTokens = 0;
 
@@ -1707,7 +1832,58 @@ export class DreamingEngine {
         eventLogCompacted = eventLogCompaction.evicted.length;
       }
 
-      const recordsPruned = decayedEvicted + expiredPurged + eventLogCompacted;
+      // 4d: Exact/normalized duplicate pruning within the same scope, kind, and tenancy.
+      const duplicateGroups = new Map<string, MemoryRecord[]>();
+      const allLiveSuperseded = supersededMemoryIds([...workingRecords.values()]);
+      for (const rec of workingRecords.values()) {
+        if (isQuarantinedMemoryRecord(rec)) continue;
+        const normText = normalizeMemoryDuplicateText(rec.content);
+        if (normText.length === 0) continue;
+        const groupKey = `${memoryTenancyDuplicateKey(rec)}\0${normText}`;
+        const list = duplicateGroups.get(groupKey) ?? [];
+        list.push(rec);
+        duplicateGroups.set(groupKey, list);
+      }
+
+      for (const group of duplicateGroups.values()) {
+        if (group.length < 2) continue;
+        const ordered = [...group].sort((a, b) => {
+          const aSup = allLiveSuperseded.has(a.id) ? 1 : 0;
+          const bSup = allLiveSuperseded.has(b.id) ? 1 : 0;
+          if (aSup !== bSup) return aSup - bSup;
+          const aProt = protectedSources.has(a.id) ? 0 : 1;
+          const bProt = protectedSources.has(b.id) ? 0 : 1;
+          if (aProt !== bProt) return aProt - bProt;
+          if (a.importance !== b.importance) return b.importance - a.importance;
+          const aTs = Date.parse(a.updatedAt);
+          const bTs = Date.parse(b.updatedAt);
+          if (Number.isFinite(aTs) && Number.isFinite(bTs) && aTs !== bTs) return bTs - aTs;
+          return a.id < b.id ? -1 : 1;
+        });
+        const keeper = ordered[0]!;
+        for (const dup of ordered.slice(1)) {
+          if (protectedSources.has(dup.id)) continue;
+          if (!dryRun) {
+            const removed = await this.store.delete(dup.id, { actor });
+            if (!removed) continue;
+            purgedRecordIds.push(dup.id);
+          }
+          duplicatesPruned += 1;
+          prunedTokens += recordTokenEstimate(dup);
+          workingRecords.delete(dup.id);
+          diff.push({
+            action: "pruned",
+            phase: 4,
+            recordId: dup.id,
+            ...(dup.kind !== undefined ? { kind: dup.kind } : {}),
+            scope: dup.scope,
+            summary: `${dryRun ? "[Dry-run] Would prune" : "Pruned"} duplicate of ${keeper.id}: ${dup.content.slice(0, 100)}`,
+            beforeImportance: dup.importance
+          });
+        }
+      }
+
+      const recordsPruned = decayedEvicted + expiredPurged + duplicatesPruned + eventLogCompacted;
 
       phases.push({
         phase: 4,
@@ -1716,7 +1892,9 @@ export class DreamingEngine {
         durationMs: Math.max(0, Date.now() - p4Start),
         tokensUsed: budget.tokensUsed - p4TokensBefore,
         costUsd: Number((budget.costUsd - p4CostBefore).toFixed(6)),
-        detail: `Pruned ${recordsPruned} record(s) (decay=${decayedEvicted}, expired=${expiredPurged}, compacted=${eventLogCompacted}).`
+        estimatedTokens: budget.estimatedTokens - p4EstTokensBefore,
+        estimatedCostUsd: Number((budget.estimatedCostUsd - p4EstCostBefore).toFixed(6)),
+        detail: `Pruned ${recordsPruned} record(s) (decay=${decayedEvicted}, expired=${expiredPurged}, duplicates=${duplicatesPruned}, compacted=${eventLogCompacted}).`
       });
 
       // Compute exact before/after metrics.
@@ -1756,10 +1934,13 @@ export class DreamingEngine {
         recordsPruned,
         decayedEvicted,
         expiredPurged,
+        duplicatesPruned,
         eventLogCompacted,
         tokensReclaimed,
         tokensUsed: budget.tokensUsed,
-        costUsd: budget.costUsd
+        costUsd: budget.costUsd,
+        estimatedTokens: budget.estimatedTokens,
+        estimatedCostUsd: budget.estimatedCostUsd
       };
 
       const undo: DreamUndoSnapshot | undefined = dryRun
@@ -1810,7 +1991,10 @@ export class DreamingEngine {
         ...(undo !== undefined ? { undo } : {})
       };
 
-      await this.receiptStore.save(receipt);
+      // SC-006 — dry-run preview promises zero mutations: never persist a dry_run receipt to disk/store.
+      if (!dryRun) {
+        await this.receiptStore.save(receipt);
+      }
       return receipt;
     } finally {
       await lock.release();
@@ -1894,7 +2078,7 @@ export class DreamingEngine {
       let actualFileSha256: string | undefined;
       if (storeFilePath !== undefined && undo.priorFileBytesBase64 !== undefined) {
         const expectedBytes = Buffer.from(undo.priorFileBytesBase64, "base64");
-        const tmpFile = `${storeFilePath}.rollback.${process.pid}.${Date.now()}.tmp`;
+        const tmpFile = `${storeFilePath}.rollback.${process.pid}.${randomUUID()}.tmp`;
         await writeFile(tmpFile, expectedBytes, { mode: 0o600 });
         await rename(tmpFile, storeFilePath);
         const diskBytes = await readFile(storeFilePath);

@@ -5,6 +5,8 @@
  */
 import type { MemoryRecord, MemoryStore } from "@omega/core";
 import { checkMemoryDurability, maskedMemoryWrite, verifiablyDeleteMemory } from "@omega/core";
+import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
+import { ownField } from "../own-fields.js";
 
 export const MEMORY_USER_FACT_TAG = "user-fact";
 export const FORGET_MAX_MATCHES = 5;
@@ -30,7 +32,7 @@ export interface MemoryInspectRow {
 }
 
 export function isUserFactRecord(record: MemoryRecord): boolean {
-  return record.tags.includes(MEMORY_USER_FACT_TAG);
+  return record.tags.includes(MEMORY_USER_FACT_TAG) || record.metadata?.source === MEMORY_USER_FACT_TAG;
 }
 
 export function isLearnedConvention(record: MemoryRecord): boolean {
@@ -135,10 +137,85 @@ export interface ForgetFailure {
   readonly reason: string;
 }
 
+export interface ForgetTargetPlan {
+  readonly direct: readonly MemoryRecord[];
+  readonly derived: readonly MemoryRecord[];
+  readonly all: readonly MemoryRecord[];
+}
+
 export interface ForgetReport {
   readonly erased: readonly { readonly content: string; readonly proofSha256: string; readonly verified: boolean }[];
   /** Facts the operator asked to forget that are STILL in the store. Never silently dropped. */
   readonly failed: readonly ForgetFailure[];
+  /** Full erased records captured immediately before deletion so `/forget undo` can restore them. */
+  readonly snapshots?: readonly MemoryRecord[];
+}
+
+export interface ForgetRestoreReport {
+  readonly restored: readonly { readonly content: string; readonly id: string }[];
+  readonly failed: readonly ForgetFailure[];
+}
+
+/**
+ * Preview the exact records `/forget <query>` will erase without deleting anything.
+ * Direct targets match `/recall`'s exact lexical predicate; derived records are included only when
+ * at least one direct user-fact matched, the derived record references an erased fact id or carries
+ * the fact's content (see {@link derivedRecordCarriesFact}), AND it matches the query under the same
+ * recall matcher so `/forget` never deletes records `/recall` would not surface.
+ */
+export async function planForgetTargets(
+  store: MemoryStore,
+  query: string,
+  ctx: MemoryProjectScope
+): Promise<ForgetTargetPlan> {
+  const needle = query.trim();
+  if (needle.length === 0) return { direct: [], derived: [], all: [] };
+  const direct = await findForgetTargets(store, needle, ctx);
+  const directIds = new Set(direct.map((record) => record.id));
+  const derived =
+    direct.length === 0
+      ? []
+      : (await listProjectMemoryRecords(store, ctx)).filter((record) => {
+          if (directIds.has(record.id) || isUserFactRecord(record)) return false;
+          if (recordReferencesAnyId(record, directIds)) return true;
+          if (!recordMatchesRecallQuery(record, needle)) return false;
+          return direct.some((erasedFact) => derivedRecordCarriesFact(record, erasedFact));
+        });
+  return { direct, derived, all: [...direct, ...derived] };
+}
+
+/** Restore records captured in {@link ForgetReport.snapshots} (for `/forget undo`). */
+export async function restoreForgottenRecords(
+  store: MemoryStore,
+  snapshots: readonly MemoryRecord[],
+  ctx: MemoryProjectScope
+): Promise<ForgetRestoreReport> {
+  const restored: Array<{ content: string; id: string }> = [];
+  const failed: ForgetFailure[] = [];
+  for (const record of snapshots) {
+    try {
+      const workspaceId = ownField(record, "workspaceId");
+      const agentId = ownField(record, "agentId");
+      const sessionId = ownField(record, "sessionId");
+      const ownerId = ownField(record, "ownerId");
+      const putResult = await store.put({
+        scope: record.scope,
+        workspaceId: workspaceId ?? ctx.projectId,
+        ...(agentId !== undefined ? { agentId } : {}),
+        ...(sessionId !== undefined ? { sessionId } : {}),
+        ...(ownerId !== undefined ? { ownerId } : {}),
+        ...(record.kind !== undefined ? { kind: record.kind } : {}),
+        content: record.content,
+        tags: [...(record.tags ?? [])],
+        importance: record.importance,
+        ...(record.metadata !== undefined ? { metadata: record.metadata } : {})
+      });
+      restored.push({ content: putResult.content, id: putResult.id });
+    } catch (error) {
+      failed.push({ content: record.content, id: record.id, reason: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return { restored, failed };
 }
 
 /**
@@ -151,15 +228,18 @@ export async function forgetUserFactsReport(
   ctx: MemoryProjectScope
 ): Promise<ForgetReport> {
   const needle = query.trim();
-  if (needle.length === 0) return { erased: [], failed: [] };
-  const targets = await findForgetTargets(store, needle, ctx);
+  if (needle.length === 0) return { erased: [], failed: [], snapshots: [] };
+  const plan = await planForgetTargets(store, needle, ctx);
+  const targets = plan.all;
   const erased: Array<{ content: string; proofSha256: string; verified: boolean }> = [];
   const failed: ForgetFailure[] = [];
+  const snapshots: MemoryRecord[] = [];
   for (const record of targets) {
     try {
       const receipt = await verifiablyDeleteMemory(store, record.id, { reason: `user /forget: ${needle}` });
       if (receipt.deleted) {
         erased.push({ content: record.content, proofSha256: receipt.contentSha256 ?? "", verified: receipt.verified });
+        snapshots.push(record);
       } else {
         failed.push({ content: record.content, id: record.id, reason: "the store did not delete the record" });
       }
@@ -167,7 +247,58 @@ export async function forgetUserFactsReport(
       failed.push({ content: record.content, id: record.id, reason: error instanceof Error ? error.message : String(error) });
     }
   }
-  return { erased, failed };
+  return { erased, failed, snapshots };
+}
+
+/** Share of an erased fact's content terms a derived record must repeat to count as a paraphrase of it. */
+export const FORGET_PARAPHRASE_TERM_OVERLAP = 0.75;
+const FORGET_PARAPHRASE_MIN_TERMS = 3;
+
+/**
+ * OME-2172 — does a derived record (a /dream or /evolve lesson, a consolidation) still carry an erased
+ * fact's content? A model-written lesson rarely repeats the fact verbatim, so besides the verbatim text
+ * this also counts a distinctive identifier from the fact (a token with a digit, such as `ZK-4127` or
+ * `5439`) or a paraphrase that repeats most of the fact's content terms. Callers additionally require
+ * the record to match the `/forget` query, so a lesson that merely shares a topic word survives.
+ */
+export function derivedRecordCarriesFact(record: MemoryRecord, fact: MemoryRecord): boolean {
+  const factText = fact.content.trim().toLowerCase();
+  if (factText.length === 0) return false;
+  const haystack = record.content.toLowerCase();
+  if (factText.length >= 6 && haystack.includes(factText)) return true;
+  const recordTokens = new Set(identifierTokens(haystack));
+  if (identifierTokens(factText).some((token) => /\d/u.test(token) && token.length >= 3 && recordTokens.has(token))) {
+    return true;
+  }
+  const factTerms = [...new Set(contentTerms(factText))];
+  if (factTerms.length < FORGET_PARAPHRASE_MIN_TERMS) return false;
+  const recordTerms = new Set(contentTerms(haystack));
+  const shared = factTerms.filter((term) => recordTerms.has(term)).length;
+  return shared >= FORGET_PARAPHRASE_MIN_TERMS && shared / factTerms.length >= FORGET_PARAPHRASE_TERM_OVERLAP;
+}
+
+/** Whole identifier-like tokens, keeping inner `-`, `_`, `.`, `:` and `/` (`zk-4127`, `v1.2`, `port:5439`) plus their parts. */
+function identifierTokens(text: string): string[] {
+  const tokens: string[] = [];
+  for (const compound of text.match(/[a-z0-9]+(?:[-_.:/][a-z0-9]+)*/gu) ?? []) {
+    tokens.push(compound);
+    const parts = compound.split(/[-_.:/]/u);
+    if (parts.length > 1) tokens.push(...parts);
+  }
+  return tokens;
+}
+
+function contentTerms(text: string): string[] {
+  return (text.match(/[a-z0-9]+/gu) ?? []).filter((term) => term.length >= 3 && !RECALL_STOPWORDS.has(term));
+}
+
+function recordReferencesAnyId(record: MemoryRecord, ids: ReadonlySet<string>): boolean {
+  if (ids.size === 0 || record.metadata === undefined || record.metadata === null) return false;
+  const serialized = JSON.stringify(record.metadata);
+  for (const id of ids) {
+    if (serialized.includes(id)) return true;
+  }
+  return false;
 }
 
 /** Compatibility shape for callers that only render what WAS erased (the frozen TUI). Use {@link forgetUserFactsReport} to see failures. */
@@ -184,17 +315,21 @@ export async function findForgetTargets(
   query: string,
   ctx: MemoryProjectScope
 ): Promise<readonly MemoryRecord[]> {
+  const needle = query.trim();
+  if (needle.length === 0) return [];
+  // Use the exact same lexical matcher as `/recall` (`recordMatchesRecallQuery`) so `/forget`
+  // never erases unrelated facts that `store.search` returned solely on recency or importance.
   if (typeof store.search === "function") {
     try {
       const hits = await store.search({
-        text: query,
+        text: needle,
         ...userScopedQuery(["workspace"], ctx),
         workspaceId: ctx.projectId,
         retrieval: { strategy: "off" }
       });
       const matched = hits
         .map((hit) => hit.record)
-        .filter((record) => isUserFactRecord(record) && recordBelongsToProject(record, ctx))
+        .filter((record) => isUserFactRecord(record) && recordBelongsToProject(record, ctx) && recordMatchesRecallQuery(record, needle))
         .slice(0, FORGET_MAX_MATCHES);
       if (matched.length > 0) {
         return matched;
@@ -203,10 +338,37 @@ export async function findForgetTargets(
       // Fall through to a scoped list scan so /forget never silently no-ops.
     }
   }
-  const needle = query.toLowerCase();
   return (await listProjectMemoryRecords(store, ctx))
-    .filter((record) => isUserFactRecord(record) && record.content.toLowerCase().includes(needle))
+    .filter((record) => isUserFactRecord(record) && recordMatchesRecallQuery(record, needle))
     .slice(0, FORGET_MAX_MATCHES);
+}
+
+const RECALL_STOPWORDS = new Set([
+  "the", "and", "for", "that", "this", "with", "from", "have", "what", "when", "where",
+  "which", "into", "your", "about", "is", "are", "was", "were", "be", "to", "of", "in",
+  "on", "at", "by", "an", "my", "our", "it", "as"
+]);
+
+/** SC-008 — require genuine lexical overlap so recency/importance-scored session rows never surface as false `/recall` matches. */
+function recordMatchesRecallQuery(record: MemoryRecord, query: string): boolean {
+  const lowerNeedle = query.trim().toLowerCase();
+  if (lowerNeedle.length === 0) return false;
+  const tagText = Array.isArray(record.tags) ? record.tags.join(" ") : "";
+  const haystack = `${record.content} ${tagText}`.toLowerCase();
+  if (haystack.includes(lowerNeedle)) {
+    return true;
+  }
+  const rawTerms = lowerNeedle.match(/[a-z0-9]+/gu) ?? [];
+  const terms = rawTerms.filter((term) => term.length >= 2 && !RECALL_STOPWORDS.has(term));
+  const effective = terms.length > 0 ? terms : rawTerms;
+  if (effective.length === 0) {
+    return false;
+  }
+  const matched = effective.filter((term) => haystack.includes(term)).length;
+  if (effective.length <= 2) {
+    return matched === effective.length;
+  }
+  return matched >= Math.ceil(effective.length * 0.5);
 }
 
 export async function searchProjectMemoryRecords(
@@ -228,7 +390,7 @@ export async function searchProjectMemoryRecords(
       });
       const scoped = hits
         .map((hit) => hit.record)
-        .filter((record) => recordBelongsToProject(record, ctx));
+        .filter((record) => recordBelongsToProject(record, ctx) && recordMatchesRecallQuery(record, needle));
       if (scoped.length > 0) {
         return scoped.slice(0, MEMORY_SEARCH_LIMIT);
       }
@@ -236,15 +398,17 @@ export async function searchProjectMemoryRecords(
       // Fall through to a list scan so a search-blind store still answers.
     }
   }
-  const lower = needle.toLowerCase();
   return (await listProjectMemoryRecords(store, ctx))
-    .filter((record) => record.content.toLowerCase().includes(lower))
+    .filter((record) => recordMatchesRecallQuery(record, needle))
     .slice(0, MEMORY_SEARCH_LIMIT);
 }
 
+export const MEMORY_BOARD_PREVIEW_MAX_CHARS = 120;
+const MEMORY_FACT_PREVIEW_MAX_CHARS = 180;
+
 export function formatTuiMemoryBoard(
   records: readonly MemoryRecord[],
-  options: { readonly jsonRequested?: boolean } = {}
+  options: { readonly jsonRequested?: boolean; readonly livingMemory?: LivingMemoryTelemetry } = {}
 ): string {
   const facts = records.filter(isUserFactRecord);
   const rest = records.filter((record) => !isUserFactRecord(record));
@@ -254,16 +418,19 @@ export function formatTuiMemoryBoard(
   } else {
     lines.push(`saved facts (${facts.length}):`);
     for (const fact of facts) {
-      lines.push(`  • ${fact.content}`);
+      lines.push(`  • ${oneLine(fact.content, MEMORY_FACT_PREVIEW_MAX_CHARS)}`);
     }
   }
   if (rest.length > 0) {
     lines.push(`also in this project (${rest.length}):`);
     for (const record of rest) {
-      lines.push(`  • ${memoryInspectKind(record)} — ${oneLine(record.content)}`);
+      lines.push(`  • ${memoryInspectKind(record)} — ${oneLine(record.content, MEMORY_BOARD_PREVIEW_MAX_CHARS)}`);
     }
   } else if (facts.length === 0) {
     lines.push("nothing else stored for this project yet.");
+  }
+  if (options.livingMemory !== undefined) {
+    lines.push(formatLivingMemoryStatusLine(options.livingMemory));
   }
   lines.push("/memory search <q>  ·  /forget <what>  ·  /learned");
   if (options.jsonRequested === true) {
@@ -283,7 +450,7 @@ export function formatTuiMemorySearch(
   }
   const lines = [`💭 ${records.length} match${records.length === 1 ? "" : "es"} for "${query}":`];
   for (const record of records) {
-    lines.push(`  • ${memoryInspectKind(record)} — ${oneLine(record.content)}`);
+    lines.push(`  • ${memoryInspectKind(record)} — ${oneLine(record.content, MEMORY_BOARD_PREVIEW_MAX_CHARS)}`);
   }
   lines.push("/memory lists the full project table.");
   if (options.jsonRequested === true) {
@@ -292,8 +459,13 @@ export function formatTuiMemorySearch(
   return lines.join("\n");
 }
 
-function oneLine(text: string): string {
-  return text.replace(/\s+/g, " ").trim();
+function oneLine(text: string, maxChars = MEMORY_BOARD_PREVIEW_MAX_CHARS): string {
+  const clean = text.replace(/\s+/gu, " ").trim();
+  if (clean.length <= maxChars) return clean;
+  const slice = clean.slice(0, Math.max(1, maxChars - 1));
+  const lastSpace = slice.lastIndexOf(" ");
+  const cut = lastSpace >= Math.floor(maxChars * 0.6) ? slice.slice(0, lastSpace) : slice;
+  return `${cut.trimEnd()}…`;
 }
 
 /** OME-1160 — a session record admits only the same owner, no owner counting as equal (memory.ts:12976-12979). */

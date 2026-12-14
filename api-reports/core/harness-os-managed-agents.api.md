@@ -5258,6 +5258,11 @@ interface ModelLimits {
     readonly outputTokens?: LimitValue;
 }
 
+// @public
+interface ModelLimits {
+    readonly requestBodyBytes?: LimitValue;
+}
+
 // @public (undocumented)
 type ModelName = string;
 
@@ -5300,7 +5305,9 @@ type ModelProviderBillingSource = "managed" | "caller" | "unknown";
 // @public
 interface ModelProviderHardBudgetCapability {
     // (undocumented)
-    estimateInputTokens(request: ModelRequest): number;
+    estimateInputTokens(request: ModelRequest, options?: {
+        readonly requiresUsdPricing?: boolean;
+    }): number;
 }
 
 // @public (undocumented)
@@ -6206,6 +6213,16 @@ interface OmegaDurableTaskJournalFilter {
     readonly taskId?: string;
 }
 
+// @public
+interface OmegaDurableTaskJournalPruneFilter {
+    // (undocumented)
+    readonly epochId?: string;
+    readonly olderThanIso?: string;
+    // (undocumented)
+    readonly taskId?: string;
+    readonly terminalOnly?: boolean;
+}
+
 // @public (undocumented)
 interface OmegaDurableTaskJournalRecord extends OmegaDurableTaskJournalRecordInput {
     // (undocumented)
@@ -6252,6 +6269,7 @@ type OmegaDurableTaskJournalStatus = "started" | "succeeded" | "failed" | "compe
 interface OmegaDurableTaskJournalStore {
     get(idempotencyKey: string): Promise<OmegaDurableTaskJournalRecord | undefined>;
     list(filter?: OmegaDurableTaskJournalFilter): Promise<OmegaDurableTaskJournalRecord[]>;
+    prune?(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number>;
     save(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): Promise<OmegaDurableTaskJournalRecord>;
 }
 
@@ -10262,7 +10280,13 @@ type TraceEventKind =
 /** Optional selection fallback: allowlisted reason and attempts only. */
 | "memory.selection.fallback" | "runtime.budget_warning"
 /** Transient tool-loop / error-recovery / pacing guidance injected for the next model turn. */
-| "runtime.tool_guidance" | "model.spend_budget.blocked" | "model.spend_budget.warned" | "model.spend_budget.reserved" | "model.spend_budget.settled" | "model.adversarial_verify.refuted" | "model.adversarial_verify.exhausted"
+| "runtime.tool_guidance"
+/** Prefix-safe epistemic delta-debugging pivot advisory emitted on thrash or limit-cycle detection. */
+| "runtime.epistemic_pivot"
+/** Prefix-safe PID compute/wall-time budget pacing advisory emitted at a phase transition. */
+| "runtime.pid_budget_advisory" | "clth.fusion.completed"
+/** Clean-context executable Design-by-Contract + QuickCheck verification pass completed. */
+| "model.contract_verify.completed" | "model.spend_budget.blocked" | "model.spend_budget.warned" | "model.spend_budget.reserved" | "model.spend_budget.settled" | "model.adversarial_verify.refuted" | "model.adversarial_verify.exhausted"
 /** `adversarialVerify.continueOnRefutation` sent an exhausted refutation back to work; `data.count` is the continuation number. */
 | "model.adversarial_verify.continued"
 /** With `continueOnRefutation` set, an exhausted refutation that did not continue; `data.reason` is a closed enum (finalization_only, unjudged, exhaustion_policy, repair_none, count_spent, turn_bound, model_call_bound, cancelled). */
@@ -10285,7 +10309,7 @@ type TraceEventKind =
 * A request was cut to fit the model's context window: the run's oldest tool results became receipts, or its oldest
 * turns a digest. `data.trigger` is `estimate` (cut before sending) or `provider_rejection` (cut and sent once more).
 */
-| "model.context_overflow.trimmed" | "model.requested" | "model.tool_result_media.projected"
+| "model.context_overflow.trimmed" | "model.context_compacted_for_limit" | "model.requested" | "model.tool_result_media.projected"
 /**
 * A request carrying image, audio, video or file blocks inside tool results was refused with HTTP 400, 402, 413 or
 * 415, and the turn was sent once more with each block replaced by a text note (kept in the transcript). `data.status`
@@ -10616,6 +10640,9 @@ export type WorkspaceArtifactRefusalReason = "symlink" | "not_regular_file" | "h
 
 // @public
 export function workspaceIsHostVisible(ctx: Pick<ManagedTaskExecutionContext, "sandbox">): boolean;
+
+// @public
+export function workspaceSupportsExecHarvest(ctx: Pick<ManagedTaskExecutionContext, "sandbox">): boolean;
 
 // @public
 export function writePendingTranscriptCheckpoint(workspaceRootDir: string, messages: readonly Message[], index: number, scope?: string, organActivation?: ManagedOrganActivationCheckpointState, reasoning?: string, receiptCarry?: SocietyReceiptCarry, memberModelAttribution?: ManagedMemberModelCheckpointState): void;

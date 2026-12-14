@@ -85,23 +85,52 @@ export function workspaceExports(repo = DEFAULT_REPO) {
   return map;
 }
 
-/**
- * The `paths` block `examples/docs/tsconfig.json` must hold: one entry per export of every unlinked
- * package, pointing at its `.d.ts` relative to the tsconfig's directory.
- */
-export function expectedTsconfigPaths(repo = DEFAULT_REPO, tsconfigDir = join(DEFAULT_REPO, "examples/docs")) {
-  const paths = {};
-  for (const [specifier, entry] of workspaceExports(repo)) {
-    if (entry.linked || entry.typesFile === undefined) continue;
-    paths[specifier] = [relative(tsconfigDir, entry.typesFile).split("\\").join("/")];
-  }
-  return paths;
+const PUBLIC_CLI_SPECIFIER = "@future-agi/omega";
+const PUBLIC_PACKAGE_PREFIX = "@future-agi/omega-";
+
+function toPublicSpecifier(specifier) {
+  if (specifier === "@omega/cli") return PUBLIC_CLI_SPECIFIER;
+  if (specifier.startsWith("@omega/cli/")) return `${PUBLIC_CLI_SPECIFIER}${specifier.slice("@omega/cli".length)}`;
+  if (specifier.startsWith("@omega/")) return `${PUBLIC_PACKAGE_PREFIX}${specifier.slice("@omega/".length)}`;
+  return undefined;
 }
 
-/** Where an unlinked `@omega/*` specifier resolves after Node could not find it; rethrows `error` otherwise. */
+/**
+ * The `paths` block `examples/docs/tsconfig.json` must hold: one entry per export of every unlinked
+ * `@omega/*` package plus every published `@future-agi/omega*` package name, pointing at its `.d.ts`
+ * relative to the tsconfig's directory.
+ */
+export function expectedTsconfigPaths(repo = DEFAULT_REPO, tsconfigDir = join(DEFAULT_REPO, "examples/docs")) {
+  const entries = [];
+  for (const [specifier, entry] of workspaceExports(repo)) {
+    if (entry.typesFile === undefined) continue;
+    const target = [relative(tsconfigDir, entry.typesFile).split("\\").join("/")];
+    if (!entry.linked) {
+      entries.push([specifier, target]);
+    }
+    const publicSpecifier = toPublicSpecifier(specifier);
+    if (publicSpecifier !== undefined) {
+      entries.push([publicSpecifier, target]);
+    }
+  }
+  entries.sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+  return Object.fromEntries(entries);
+}
+
+function toWorkspaceSpecifier(specifier) {
+  if (specifier.startsWith("@omega/")) return specifier;
+  if (specifier === PUBLIC_CLI_SPECIFIER) return "@omega/cli";
+  if (specifier.startsWith(`${PUBLIC_CLI_SPECIFIER}/`)) return `@omega/cli${specifier.slice(PUBLIC_CLI_SPECIFIER.length)}`;
+  if (specifier.startsWith(PUBLIC_PACKAGE_PREFIX)) return `@omega/${specifier.slice(PUBLIC_PACKAGE_PREFIX.length)}`;
+  return undefined;
+}
+
+/** Where an unlinked `@omega/*` or published `@future-agi/omega*` specifier resolves after Node could not find it; rethrows `error` otherwise. */
 function fallback(specifier, error) {
-  if (error?.code !== "ERR_MODULE_NOT_FOUND" || !specifier.startsWith("@omega/")) throw error;
-  const entry = workspaceExports().get(specifier);
+  if (error?.code !== "ERR_MODULE_NOT_FOUND") throw error;
+  const workspaceSpecifier = toWorkspaceSpecifier(specifier);
+  if (workspaceSpecifier === undefined) throw error;
+  const entry = workspaceExports().get(workspaceSpecifier);
   if (entry === undefined) throw error;
   if (!existsSync(entry.runtimeFile)) {
     throw new Error(

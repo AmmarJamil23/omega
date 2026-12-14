@@ -27,7 +27,7 @@ Issues: 2 error(s), 0 warning(s), 0 info
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1859-1873` and the runner's check (`packages/core/src/workflow.ts:967-971`).
+`packages/cli/src/cli-main.ts:1886-1900` and the runner's check (`packages/core/src/workflow.ts:967-971`).
 
 </details>
 
@@ -113,7 +113,7 @@ Runs: 1
 
 <details><summary>Source</summary>
 
-`workflowResume` (`packages/cli/src/cli-main.ts:5058-5067`).
+`workflowResume` (`packages/cli/src/cli-main.ts:5085-5094`).
 
 </details>
 
@@ -168,7 +168,7 @@ Output: {"notes":"Echo: Faster cold start","approved":true}
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:4895-4920`.
+`packages/cli/src/cli-main.ts:4922-4947`.
 
 </details>
 
@@ -308,7 +308,7 @@ export async function main(storePath = ".omega/runs.json") {
 
 <details><summary>Source</summary>
 
-`requireKnownRun` (`packages/core/src/runs.ts:2240-2245`).
+`requireKnownRun` (`packages/core/src/runs.ts:2248-2253`).
 
 </details>
 
@@ -361,7 +361,7 @@ export function worker(controller: DurableRunController, workerId: string) {
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1323-1377` and `isStaleRunning` (`packages/core/src/runs.ts:2110-2117`); the live-lease check (`packages/core/src/runs.ts:1379-1389`) and the heartbeat's lease renewal (`packages/core/src/runs-supervision.ts:134-151`).
+`packages/core/src/runs.ts:1323-1377` and `isStaleRunning` (`packages/core/src/runs.ts:2118-2125`); the live-lease check (`packages/core/src/runs.ts:1379-1389`) and the heartbeat's lease renewal (`packages/core/src/runs-supervision.ts:134-151`).
 
 </details>
 
@@ -477,7 +477,7 @@ export async function main(bankUp: () => boolean) {
 
 <details><summary>Source</summary>
 
-The key covers the epoch (`packages/core/src/durable-task.ts:2193-2204`), and the refusal (`packages/core/src/durable-task-journal-store.ts:342-368`).
+The key covers the epoch (`packages/core/src/durable-task.ts:2293-2304`), and the refusal (`packages/core/src/durable-task-journal-store.ts:342-368`).
 
 </details>
 

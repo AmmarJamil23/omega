@@ -54,6 +54,8 @@ import { readLangGraphHttp } from "./langgraph-http.js";
 import { readThreadTtlConfig, serveThreadTtl, type ThreadTtlTiming } from "./thread-ttl.js";
 import { FileMemoryStore, OUTPUT_TRUNCATION_ENV, outputTruncationLimitFromEnv, resolveOutputTruncationLimit, stripProviderCredentialEnv, type MemoryStore } from "@omega/core";
 import { serveMemories } from "./memories-mount.js";
+import { createServeMemoryDreaming, type ServeMemoryDreaming, type ServeMemoryDreamingOptions } from "./memory-dreaming.js";
+import { resolveServeMaxConcurrentRuns, resolveServeOverloadRetryAfterSeconds } from "./overload-gate.js";
 import { createRevisionRuntime, preparedRevisionRuntime, type ManagedRuntimeOptions } from "./revision-runtime.js";
 import { serveAdmission, serveCronRevision, serveRevisionDigest, type AgentServerStage } from "./revision-staging.js";
 export const DEFAULT_SERVE_HOST = "127.0.0.1";
@@ -148,6 +150,12 @@ export interface AgentServerOptions {
   readonly crons?: { readonly clock?: () => number; readonly tickMs?: number; readonly server?: string };
   /** Host-only TTL clock and timer overrides for tests; policy comes from the project manifest. */
   readonly threadTtl?: ThreadTtlTiming;
+  /** Scheduled & idle-time Memory Dreaming runner options (starts DreamScheduler when enabled or configured). */
+  readonly memoryDreaming?: ServeMemoryDreamingOptions;
+  /** Bounded concurrent run cap (positive integer or `false` to disable; defaults to OMEGA_SERVE_MAX_CONCURRENT_RUNS or 32). */
+  readonly maxConcurrentRuns?: number | false;
+  /** Whole seconds sent in `Retry-After` on overload 503 responses (defaults to OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS or 1). */
+  readonly overloadRetryAfterSeconds?: number;
 }
 
 export interface DrainReport {
@@ -183,6 +191,8 @@ export interface AgentServerHandle {
   /** Value-free state; array configurations return one entry-labelled state per app, in configuration order. */
   readonly slackState?: { readonly status: "enabled" | "disabled"; readonly reason?: string }
     | readonly { readonly entryId: string; readonly status: "enabled" | "disabled"; readonly reason?: string }[] | undefined;
+  /** Active Memory Dreaming scheduler runner, when configured or a saved schedule exists for this project. */
+  readonly memoryDreaming?: ServeMemoryDreaming;
   /**
    * Stops new runs (503) and /health turns 503; resolves when work finishes or the grace period ends.
    * Managed servers wait through accepted queue dispatch and final persistence; legacy servers only wait for workers.
@@ -219,6 +229,9 @@ export async function startAgentServer(options: AgentServerOptions): Promise<Age
   const outputTruncation = Object.hasOwn(options, "outputTruncation") && options.outputTruncation !== undefined
     ? resolveOutputTruncationLimit(options.outputTruncation) as number | false
     : outputTruncationLimitFromEnv(startEnv);
+  // Bounded concurrency admission control (C1272 / C1192): validated once up front before worker/listener startup.
+  resolveServeMaxConcurrentRuns(Object.hasOwn(options, "maxConcurrentRuns") ? options.maxConcurrentRuns : undefined, startEnv);
+  resolveServeOverloadRetryAfterSeconds(Object.hasOwn(options, "overloadRetryAfterSeconds") ? options.overloadRetryAfterSeconds : undefined, startEnv);
   const stopped = Object.hasOwn(startEnv, "OMEGA_DEPLOYMENT_STOPPED") ? startEnv.OMEGA_DEPLOYMENT_STOPPED : undefined;
   if (stopped !== undefined && stopped !== "" && stopped !== "1" && stopped !== "true") throw new Error("OMEGA_DEPLOYMENT_STOPPED must be 1 or true, or empty/unset");
   const noStudio = Object.hasOwn(startEnv, "OMEGA_SERVE_NO_STUDIO") ? startEnv.OMEGA_SERVE_NO_STUDIO : undefined;
@@ -342,7 +355,7 @@ async function startWithProjectAuth(
   });
   const storeMove = new AbortController(); // aborted when the dev store closes: the project Store move stops with it
   let devStore: StudioDevStore | undefined;
-  let studio: StudioServerHandle | undefined;
+  let studio: StudioServerHandle | undefined; let telemetry: ReturnType<typeof createAgentServerTelemetryMount> | undefined;
   let custom: Awaited<ReturnType<typeof createCustomMount>> | undefined;
   const slack: ReturnType<typeof createSlackChannelMount>[] = [];
   const gmail: ReturnType<typeof createGmailChannelMount>[] = [];
@@ -351,6 +364,7 @@ async function startWithProjectAuth(
   const whatsapp: ReturnType<typeof createWhatsAppChannelMount>[] = [];
   let front: FrontServer;
   let crons: ServeCrons | undefined;
+  let dreaming: ServeMemoryDreaming | undefined;
   let draining = false;
   // True once this server began stopping. A managed revision drains earlier, when its successor takes admission; the front
   // holds a run start between the two (front-server.ts, stopping).
@@ -400,13 +414,14 @@ async function startWithProjectAuth(
     const onLost = () => {
       draining = true;
       void crons?.stop().catch(() => undefined);
+      void dreaming?.stop().catch(() => undefined);
     };
     if (prepared !== undefined) await prepared.bindAsync(onLost);
     else await managed?.startAsync(devStore, onLost);
     // Every sidecar kind this server reaches outside the shared file; none is fenced by it, so a cutover refuses overlap.
     if (managed !== undefined && revisionOverlapEnabled()) await devStore.revisionLedger.declareRevisionSidecars(managed.identity, ["control", "file", "mcp", "trace"]);
     const runtime = managed?.identity ?? (stamp === null ? undefined : await devStore.revisionLedger.ownership.activeRuntime(stamp.name, stamp.revision));
-    studio = await startStudioServer({
+    const telemetryOptions = Object.hasOwn(options, "telemetry") && options.telemetry !== undefined ? options.telemetry : undefined; telemetry = createAgentServerTelemetryMount({ env: options.env ?? process.env, ...(telemetryOptions === undefined ? {} : telemetryOptions) }); studio = await startStudioServer({ telemetry: { skipLifecycle: true, env: options.env ?? process.env, ...(telemetryOptions === undefined ? {} : telemetryOptions) },
       dev: worker, devStore, host: "127.0.0.1", port: 0, token: studioToken, trustedRunBodyBytes: CHANNEL_RUN_BODY_BYTES, ...(projectMemory === undefined ? {} : { projectMemory }), startStopped: stopped === "1" || stopped === "true",
       outputTruncationBytes: outputTruncation, privateAskPrincipal: true,
       ...(runtime === undefined ? {} : { runtime }), ...(revisionDigest === undefined ? {} : { revisionDigest }),
@@ -458,11 +473,29 @@ async function startWithProjectAuth(
     for (const factory of teamsFactories) teams.push(factory({ inbox, upstream: studioUpstream, auth: boundAuth ?? {}, draining: () => draining, stopped: studioStopped, control }));
     for (const factory of telegramFactories) telegram.push(factory({ inbox, upstream: studioUpstream, auth: boundAuth ?? {}, draining: () => draining, stopped: studioStopped, control }));
     for (const factory of whatsappFactories) whatsapp.push(factory({ inbox, upstream: studioUpstream, auth: boundAuth ?? {}, draining: () => draining, stopped: studioStopped }));
+    dreaming = await createServeMemoryDreaming({
+      projectRoot: root,
+      storePath: options.storePath,
+      projectMemory,
+      projectMemoryStorePath,
+      omegaMemoryStore,
+      checkRun: (options.env ?? process.env).OMEGA_RUN_SOURCE === "check",
+      options: Object.hasOwn(options, "memoryDreaming") ? options.memoryDreaming : undefined
+    });
     const admission = serveAdmission(devStore, managed); // revision overlap on (the default) and managed only
+    const maxConcurrentRuns = resolveServeMaxConcurrentRuns(Object.hasOwn(options, "maxConcurrentRuns") ? options.maxConcurrentRuns : undefined, startEnv);
+    const overloadRetryAfterSeconds = resolveServeOverloadRetryAfterSeconds(Object.hasOwn(options, "overloadRetryAfterSeconds") ? options.overloadRetryAfterSeconds : undefined, startEnv);
     front = await startFrontServer({
       host: listenHost,
       ...(Object.hasOwn(options, "publicOrigin") && options.publicOrigin !== undefined ? { publicOrigin: options.publicOrigin } : {}),
       port: (Object.hasOwn(options, "port") ? options.port : undefined) ?? DEFAULT_SERVE_PORT, tokenDigest, ...(Object.hasOwn(options, "platformCredentialDigest") && options.platformCredentialDigest !== undefined ? { platformCredentialDigest: options.platformCredentialDigest } : {}),
+      maxConcurrentRuns,
+      overloadRetryAfterSeconds,
+      activeRuns: () => {
+        const activity = readServeActivity(worker, studio!);
+        return activity === undefined ? worker.inFlight : activity.running + activity.queued;
+      },
+      ...(dreaming === undefined ? {} : { onActivity: () => { dreaming?.recordActivity(); } }), onUnhandledError: (error) => { telemetry?.serverClient.captureException(error, { component: "http.request", handled: false }); },
       // Named after its run store: two deployments sharing a directory never share continuations.
       // A managed revision owns its own continuation store while the previous revision still serves; a call paused
       // there is answered "expired by redeploy" here (earlier stores are only read), never resumed twice or lost silently.
@@ -480,7 +513,7 @@ async function startWithProjectAuth(
       worker: () => ({ ...worker.info(), inFlight: worker.inFlight }), env: options.env ?? process.env,
       ...(boundAuth === undefined ? {} : { auth: boundAuth }), mounts: [...slack, ...gmail, ...teams, ...telegram, ...whatsapp, serveMemoryStore(devStore, { ...memoryStore, storePolicy, project: () => worker.project, signal: storeMove.signal }),
         ...(omegaMemoryStore === undefined ? [] : [serveMemories(devStore, omegaMemoryStore, storePolicy)]), crons.mount, threadPruneMount, presetDeleteMount, createLocalDeploymentsMount({ projectRoot: root, project: () => worker.project.name, onReadError: (name, error) => { process.stderr.write(`omega serve: the local deployment record ${name} could not be read (${error instanceof Error ? `${error.name}: ${error.message}` : "error"})\n`); },
-          runtimeStop: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRuntimeStop }, { spawnDocker }] = await Promise.all([import("../deploy/local-docker-ops.js"), import("../deploy/docker-runner.js")]); return await liveRuntimeStop(spawnDocker(), root, name, record); }, runtimeRuns: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRunCount }, { spawnDocker }] = await Promise.all([import("../deploy/local-runtime-runs.js"), import("../deploy/docker-runner.js")]); return await liveRunCount(spawnDocker(), root, name, record); }, runtimeContainer: async (_name, record) => { const [{ readLiveContainer }, { spawnDocker }] = await Promise.all([import("./local-deployments-container.js"), import("../deploy/docker-runner.js")]); return await readLiveContainer(spawnDocker(), record); } }), custom, ...SERVE_MOUNTS],
+          runtimeStop: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRuntimeStop }, { spawnDocker }] = await Promise.all([import("../deploy/local-docker-ops.js"), import("../deploy/docker-runner.js")]); return await liveRuntimeStop(spawnDocker(), root, name, record); }, runtimeRuns: async (name, record) => { if (!Object.hasOwn(record, "managed")) return undefined; const [{ liveRunCount }, { spawnDocker }] = await Promise.all([import("../deploy/local-runtime-runs.js"), import("../deploy/docker-runner.js")]); return await liveRunCount(spawnDocker(), root, name, record); }, runtimeContainer: async (_name, record) => { const [{ readLiveContainer }, { spawnDocker }] = await Promise.all([import("./local-deployments-container.js"), import("../deploy/docker-runner.js")]); return await readLiveContainer(spawnDocker(), record); } }), custom, telemetry.mount, ...SERVE_MOUNTS],
       ...(authenticate === undefined ? {} : { authenticate }),
       authUserEmail: authUserEmailOn(options, options.env ?? process.env),
       threadExists: async id => await devStore!.records.threads.get(id) !== undefined,
@@ -513,29 +546,33 @@ async function startWithProjectAuth(
       await studio?.close();
       await managed?.revokeAsync();
     } catch { managed?.stop(); }
-    storeMove.abort();
+    await telemetry?.shutdown().catch(() => undefined); storeMove.abort();
     devStore?.close();
     throw error;
   }
   const store = devStore;
-  const inner = studio;
+  const inner = studio; const stopTelemetry = startAgentServerTelemetryLifecycle({ telemetry: telemetry!, mode: managed !== undefined ? "managed" : "serve", studioPage, disabledGroups: langGraphHttp?.disabled ?? [], langGraphEnabled: langGraphHttp !== undefined, channelCount: slack.length + gmail.length + teams.length + telegram.length + whatsapp.length, mountCount: SERVE_MOUNTS.length + slack.length + gmail.length + teams.length + telegram.length + whatsapp.length + 6, entryKinds: worker.project.entries.map((entry) => entry.kind), authEnabled: authenticate !== undefined || projectAuth !== undefined, storeExternal: store.runStoreExternal, storeLocation: store.location });
   // Notices Studio queued at its start (runs a previous server left running) go out with the rest.
   const sender = runEvents.credential === undefined ? undefined : new ServeRunEventsSender({ notices: serveRunEventsNotices(store), credential: runEvents.credential });
   sender?.start();
   const cronLoop = crons;
   if (!draining) cronLoop.start(); // with a run store URL the loop reads and claims the crons in its database (crons.ts)
+  const dreamRunner = dreaming;
+  if (!draining) dreamRunner?.start();
   const threadTtl = serveThreadTtl({ devStore: store, config: threadTtlConfig,
     upstream: { port: inner.port, token: studioToken },
     ...(Object.hasOwn(options, "threadTtl") && options.threadTtl !== undefined ? { timing: options.threadTtl } : {}) });
   let threadTtlStopped: Promise<void> | undefined;
   let cronsStopped: Promise<void> | undefined;
+  let dreamingStopped: Promise<void> | undefined;
   let drainPromise: Promise<DrainReport> | undefined;
   const drain = (): Promise<DrainReport> => {
     drainPromise ??= (async () => {
       draining = true;
       stopping = true;
-      // No cron starts a run from here on; a start already sent settles before the store closes.
+      // No cron or scheduled dream starts from here on; a start already sent settles before the store closes.
       cronsStopped ??= cronLoop.stop();
+      dreamingStopped ??= dreamRunner?.stop();
       threadTtlStopped ??= threadTtl.stop();
       const started = Date.now();
       await Promise.all([...slack, ...gmail, ...teams, ...telegram, ...whatsapp].map(mount => mount.close(graceMs)));
@@ -579,11 +616,12 @@ async function startWithProjectAuth(
           await custom?.close().catch(() => undefined);
           await sender?.stop();
           await (cronsStopped ?? cronLoop.stop()).catch(() => undefined);
+          await (dreamingStopped ?? dreamRunner?.stop())?.catch(() => undefined);
           // After the front: requests still answered while draining need their auth.
           await projectAuth?.close?.();
         } finally { managed?.stop(); }
       }
-      try { await managed?.revokeAsync(); } finally { storeMove.abort(); store.close(); }
+      await stopTelemetry(report.unfinished === 0); try { await managed?.revokeAsync(); } finally { storeMove.abort(); store.close(); }
       return pendingNotices === undefined ? report : { ...report, pendingNotices };
     })();
     return closePromise;
@@ -599,7 +637,7 @@ async function startWithProjectAuth(
     get project() { return worker.project; },
     get slackState() { return slackIsArray ? slack.map((mount, index) => ({ entryId: slackEntryIds[index]!, ...mount.state() })) : slack[0]?.state(); },
     a2aCardOrigin: { origin: front.publicOrigin, source: front.publicOriginSource ?? "relative" },
-    storePath: store.location, studioPage, ...(studioNotice === undefined ? {} : { studioNotice }), allowedOrigins: origins.origins, ...(authenticate === undefined ? {} : { projectAuthentication: true as const }), worker, studioPort: inner.port, drain, close
+    storePath: store.location, studioPage, ...(studioNotice === undefined ? {} : { studioNotice }), allowedOrigins: origins.origins, ...(authenticate === undefined ? {} : { projectAuthentication: true as const }), ...(dreamRunner === undefined ? {} : { memoryDreaming: dreamRunner }), worker, studioPort: inner.port, drain, close
   };
   servingStops.set(handle, studio!.deploymentStop);
   return handle;
@@ -708,7 +746,7 @@ export interface AgentServerOptions {
    */
   readonly platformCredentialDigest?: string;
   /** Internal: the staged code-ready listener a candidate waits at until its admission is enabled. */
-  readonly stage?: AgentServerStage;
+  readonly stage?: AgentServerStage; readonly telemetry?: AgentServerTelemetryOptions;
 }
 
 /** Whether `host` is a loopback address, so only this machine can reach the page. */
@@ -716,3 +754,5 @@ function isLoopbackHost(host: string): boolean {
   const name = host.trim().toLowerCase().replace(/^\[|\]$/g, "");
   return name === "localhost" || name === "::1" || name === "::ffff:127.0.0.1" || /^127(\.\d{1,3}){3}$/.test(name);
 }
+
+import { createAgentServerTelemetryMount, startAgentServerTelemetryLifecycle, type AgentServerTelemetryOptions } from "./mounts/telemetry.js";

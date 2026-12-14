@@ -22,6 +22,7 @@ import {
 } from "./memory-dream-usage.js";
 import { operationalLessonStats, renderExpiredPurge, renderLessonStats } from "./memory-lessons-report.js";
 import { memoryPortableCommand } from "./memory-portable-command.js";
+import { ensureMemoryStoreMigrated, needsPlaintextMemoryMigration } from "./user-data-migration.js";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -163,9 +164,21 @@ type Mutable<T> = {
 export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdout: process.stdout, stdin: process.stdin }): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
+  }
+
+  if (command !== "key" && command !== "keys" && !commandArgs.includes("--help") && !commandArgs.includes("-h")) {
+    const targetStore = storePathFromArgs(commandArgs);
+    if (needsPlaintextMemoryMigration(targetStore, process.env)) {
+      await ensureMemoryStoreMigrated(targetStore, {
+        env: process.env,
+        notice: (line) => {
+          process.stderr.write(`${line}\n`);
+        }
+      });
+    }
   }
 
   if (command === "put") {
@@ -262,7 +275,30 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
     return (await import("./memory-living-command.js")).evolveCommand(commandArgs, io);
   }
   if (command === "audit-global") return memoryAuditGlobalCommand(commandArgs, io); if (command === "key") return memoryKeyCommand(commandArgs, io); if (command === "quarantine") return memoryQuarantineCommand(commandArgs, io); if (command === "status") return memoryConsolidation(["status", ...commandArgs], io); if (command === "repair-tenant-ids") return memoryRepairTenantIdsCommand(commandArgs, io); if (command === "erase") return (await import("./memory-erase-command.js")).memoryEraseCommand(commandArgs, io); // read-only (S4b, ruling 58(a)); a dry run unless --apply (S4c round 2)
-  throw new Error(`Unknown memory command: ${command}`);
+  const knownMemoryCommands = ["put", "search", "list", "get", "delete", "consolidate", "export", "import", "inspect", "doctor", "mcp", "proxy", "evolve", "audit-global", "key", "quarantine", "status", "repair-tenant-ids", "erase", "help"];
+  const levenshtein = (a: string, b: string): number => {
+    const dp: number[] = Array.from({ length: b.length + 1 }, (_, j) => j);
+    for (let i = 1; i <= a.length; i += 1) {
+      let prev = dp[0]!;
+      dp[0] = i;
+      for (let j = 1; j <= b.length; j += 1) {
+        const tmp = dp[j]!;
+        dp[j] = a[i - 1] === b[j - 1] ? prev : 1 + Math.min(prev, dp[j]!, dp[j - 1]!);
+        prev = tmp;
+      }
+    }
+    return dp[b.length]!;
+  };
+  let best: string | undefined;
+  let bestDist = 3;
+  for (const candidate of knownMemoryCommands) {
+    const d = levenshtein(command.toLowerCase(), candidate);
+    if (d < bestDist) {
+      bestDist = d;
+      best = candidate;
+    }
+  }
+  throw new Error(best !== undefined ? `Unknown memory command: ${command}. Did you mean: ${best}?` : `Unknown memory command: ${command}`);
 }
 
 function printMemoryHelp(io: MemoryCommandIo = { stdout: process.stdout, stdin: process.stdin }): void {
@@ -350,13 +386,20 @@ async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
   const kind = kindFromArgs(args);
   const ownerId = ownerIdFromArgs(args);
   const orgId = valueAfter(args, "--org-id");
-  const workspaceId = valueAfter(args, "--workspace-id");
+  const explicitScope = valueAfter(args, "--scope");
+  const scope = scopeFromArgs(args, "workspace");
+  const explicitWorkspaceId = valueAfter(args, "--workspace-id") ?? valueAfter(args, "--project");
+  const workspaceId =
+    explicitWorkspaceId ??
+    (explicitScope === undefined && scope === "workspace"
+      ? (path.basename(process.cwd()) || "workspace")
+      : undefined);
   const agentId = valueAfter(args, "--agent-id");
   const sessionId = valueAfter(args, "--session-id");
   const metadata = metadataFromArgs(args);
   const input: Mutable<Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">> = {
     content,
-    scope: scopeFromArgs(args, "workspace"),
+    scope,
     tags: tagsFromArgs(args),
     // O6 (closed 2026-07-28). This read `numberFromArgs(args, "--importance", 0.5)`, which FABRICATED the
     // one ranking input `MemoryStore.put` refuses to fabricate — the docs state twice that importance is
@@ -381,7 +424,7 @@ async function memoryPut(args: string[], io: MemoryCommandIo): Promise<void> {
       note: valueAfter(args, "--provenance-note"), ungated
     })
   );
-  const record = await store.put(stamped).catch(withCliWriteGateHint);
+  const record = await store.put(stamped, { deduplicate: !args.includes("--allow-duplicate") }).catch(withCliWriteGateHint);
   // Masking is never silent: say which fields and kinds were masked (never the values) and how to keep them.
   const masked = maskedMemoryWrite(record, CLI_KEEP_PERSONAL_DATA);
   output(io, args, { store: storePathFromArgs(args), record, ...(masked !== undefined ? { masked } : {}) }, [
@@ -438,10 +481,25 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   const sessionId = valueAfter(args, "--session-id");
   const tags = tagsFromArgs(args);
   const limit = optionalInt(args, "--limit");
+  const rawAsOf = valueAfter(args, "--as-of");
+  let asOfIso: string | undefined;
+  if (args.includes("--as-of") || args.some((a) => a.startsWith("--as-of="))) {
+    if (!rawAsOf || rawAsOf.trim().length === 0 || Number.isNaN(Date.parse(rawAsOf))) {
+      const msg = `Invalid --as-of date "${rawAsOf ?? ""}". Pass a valid ISO-8601 timestamp or date (e.g. 2026-01-01).`;
+      if (args.includes("--json")) {
+        io.stdout.write(`${JSON.stringify({ ok: false, error: msg })}\n`);
+      } else {
+        io.stdout.write(`${msg}\n`);
+      }
+      return 2;
+    }
+    asOfIso = new Date(rawAsOf).toISOString();
+  }
   const queryInput: Mutable<MemoryQuery> = {
     text: query,
     scopes: scopesFromArgs(args)
   };
+  if (asOfIso !== undefined) setOwn(queryInput, "asOf", { validTime: asOfIso, transactionTime: asOfIso });
   if (kinds.length) queryInput.kinds = kinds;
   if (ownerId !== undefined) queryInput.ownerId = ownerId;
   if (orgId !== undefined) queryInput.orgId = orgId;
@@ -470,7 +528,14 @@ async function memorySearch(args: string[], io: MemoryCommandIo): Promise<number
   if (refusal !== undefined) {
     return refuseScopeQuery(io, args, "memory search", refusal);
   }
-  const results = await store.search(tenancy === "multi-tenant" ? memoryCallerQuery(queryInput, tenancy) : queryInput); // OME-1045: the multi-tenant gate's copy, so an org-less record is no organization's
+  const rawResults = await store.search(tenancy === "multi-tenant" ? memoryCallerQuery(queryInput, tenancy) : queryInput); // OME-1045: the multi-tenant gate's copy, so an org-less record is no organization's
+  const asOfMs = asOfIso !== undefined ? Date.parse(asOfIso) : undefined;
+  const results = asOfMs !== undefined
+    ? rawResults.filter((hit) => {
+        const ts = Date.parse(hit.record.createdAt);
+        return !Number.isNaN(ts) && ts <= asOfMs;
+      })
+    : rawResults;
   // The law is printed ABOVE the rows, once, because it is a property of the query and identical for
   // every row. Silent when the store reported none (`--strategy off`), so the human output never
   // names a law that did not run.
@@ -597,7 +662,7 @@ async function memoryDelete(args: string[], io: MemoryCommandIo): Promise<number
 async function memoryBlock(args: string[], io: MemoryCommandIo): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }
@@ -731,7 +796,7 @@ async function memoryBlockDetach(args: string[], io: MemoryCommandIo): Promise<v
 async function memoryLink(args: string[], io: MemoryCommandIo): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }
@@ -866,7 +931,33 @@ async function memoryConflictResolve(args: string[], io: MemoryCommandIo): Promi
   if (!conflict.suggestedActions.includes(action)) {
     throw new Error(`Action ${action} is not valid for ${conflict.kind}.`);
   }
-  const deleted = await store.deleteLink(linkId, conflictResolutionActorFromArgs(args, conflict, action));
+  let deleted: boolean;
+  if (linkId.startsWith("implicit_")) {
+    const winnerId = action === "accept_target" ? conflict.link.targetId : conflict.link.sourceId;
+    const loserId = action === "accept_target" ? conflict.link.sourceId : conflict.link.targetId;
+    const loser = await store.get(loserId);
+    const winner = await store.get(winnerId);
+    if (loser !== undefined) {
+      await store.update(loserId, {
+        metadata: {
+          ...(loser.metadata ?? {}),
+          conflict_resolved: true,
+          resolved_in_favor_of: winnerId
+        }
+      });
+    }
+    if (winner !== undefined && action !== "dismiss") {
+      await store.update(winnerId, {
+        metadata: {
+          ...(winner.metadata ?? {}),
+          supersedes: loserId
+        }
+      });
+    }
+    deleted = true;
+  } else {
+    deleted = await store.deleteLink(linkId, conflictResolutionActorFromArgs(args, conflict, action));
+  }
   const nextReview = createMemoryConflictReview({
     records: await store.list(),
     blocks: await store.listBlocks(),
@@ -1021,7 +1112,7 @@ async function memoryProject(args: string[], io: MemoryCommandIo): Promise<void>
 async function memorySnapshot(args: string[], io: MemoryCommandIo): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }
@@ -1487,7 +1578,7 @@ function outputRestCycleReceipt(
 async function memoryConsolidation(args: string[], io: MemoryCommandIo): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }
@@ -1621,7 +1712,7 @@ async function memoryConsolidationPlan(args: string[], io: MemoryCommandIo): Pro
 async function memoryConsolidationReceipt(args: string[], io: MemoryCommandIo): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }
@@ -1651,7 +1742,7 @@ async function memoryConsolidationReceipt(args: string[], io: MemoryCommandIo): 
 async function memoryConsolidationRollback(args: string[], io: MemoryCommandIo): Promise<number> {
   const command = args[0];
   const commandArgs = args.slice(1);
-  if (!command || command === "help" || command === "--help") {
+  if (!command || command === "help" || command === "--help" || command === "-h") {
     printMemoryHelp(io);
     return 0;
   }
@@ -2990,7 +3081,7 @@ const MEMORY_COMMON_VALUE_FLAGS = [
   "--reviewed-cluster",
   "--reviewed-clusters"
 ] as const;
-const MEMORY_SEARCH_VALUE_FLAGS = [...MEMORY_COMMON_VALUE_FLAGS, "--query", "-q", "--strategy", "--tenancy"] as const;
+const MEMORY_SEARCH_VALUE_FLAGS = [...MEMORY_COMMON_VALUE_FLAGS, "--query", "-q", "--strategy", "--tenancy", "--as-of"] as const;
 const MEMORY_DELETE_VALUE_FLAGS = [...MEMORY_COMMON_VALUE_FLAGS, "--id", "--receipt-out", "--requested-by", "--tenancy"] as const;
 const MEMORY_BLOCK_CREATE_VALUE_FLAGS = [...MEMORY_COMMON_VALUE_FLAGS, "--label", "--content", "--content-file", "--description"] as const;
 const MEMORY_BLOCK_UPDATE_VALUE_FLAGS = [...MEMORY_BLOCK_CREATE_VALUE_FLAGS, "--id"] as const;
@@ -3354,6 +3445,9 @@ function withCliWriteGateHint(error: unknown): never {
         "Remove the secret, or pass --no-write-gate to store the content as given."
     );
   }
+  if (error instanceof Error && /\bworkspaceId\b/u.test(error.message) && !error.message.includes("--workspace-id")) {
+    throw new Error(`${error.message} Pass --workspace-id <id> (or omit --scope to default to the current workspace).`);
+  }
   throw error;
 }
 
@@ -3401,7 +3495,7 @@ interface MemoryCliRefusal {
 }
 
 function memoryCliRefusal(code: MemoryCliRefusal["code"], cause: string, next: string, kind: MemoryCliRefusal["kind"]): MemoryCliRefusal {
-  return { kind, code, cause, next, docs: "docs/public-docs/memory/cli-options.md", retryable: false };
+  return { kind, code, cause, next, docs: "https://docs.futureagi.com/docs/omega/memory/cli-options", retryable: false };
 }
 
 interface MemoryBlockLimitedWrite {

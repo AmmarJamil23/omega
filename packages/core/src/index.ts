@@ -431,6 +431,7 @@ export * from "./worker-patch-capture.js";
 export * from "./code-worker-patch-release-gate.js";
 export * from "./worker-transcript-compaction.js";
 export * from "./worker-command-approval.js";
+export * from "./sandbox-command-risk.js";
 // GATE-CT-018 — what a command line would WRITE, and the decline that outlives one tool call.
 export * from "./shell-file-writes.js";
 export * from "./terminal-exec-command.js";
@@ -1474,3 +1475,4 @@ export * from "./rsi-frontier-engine.js";
 export * from "./trajectdb-client.js";
 export * from "./trajectdb.js";
 export { ModelRequestTooLargeError, ONE_KEY_REQUEST_BODY_LIMIT_BYTES, estimateRequestBodyBytes, requestLimitRefusal, routeRequestBodyLimitBytes, type ModelRequestTooLargeDetails, type RequestLimitCause } from "./request-size-limit.js";
+export { envProxyFetch, isBypassedByNoProxy, resolveEnvProxyUrl } from "./env-proxy-fetch.js";

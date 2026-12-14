@@ -5,6 +5,7 @@
 import { existsSync, lstatSync, mkdirSync, readFileSync, type Stats } from "node:fs";
 import path from "node:path";
 import { createInterface } from "node:readline/promises";
+import { omegaDocsUrl } from "./docs-urls.js";
 import { ACTIONS } from "./deploy-routing.js";
 import { DEPLOY_PREVIEW_DISCLOSURE, deployRemoteCommand } from "./deploy-remote.js";
 import { cutForDisplay, maskForDisplay } from "./display-cut.js";
@@ -112,6 +113,7 @@ const baseDeployFlags: readonly DeployFlag[] = [
   { names: ["--env"], value: "<NAME=value>", help: "a plain setting for the served project (repeatable)", apply: (d, v) => { if (d.action === "env") addEnvQuietly(d.env, v); else addEnv(d.env, v); } },
   { names: ["--env-file"], value: "<file>", help: "secret values from a dotenv file (--local-docker; values stay out of the argument list; refused with --control-plane, which takes the file langgraph.json `env` names); env set: settings to send", apply: (d, v) => { d.envFile = v; } },
   { names: ["--no-project-env"], help: "do not read or send the langgraph.json `env` (a file of secret values, or a map of settings); only --env, --env-file and --secret values are sent", apply: (d) => { d.noProjectEnv = true; } },
+  { names: ["--allow-secret-file"], value: "<path>", help: "explicitly allow a project-relative file past bundle content secret scanning (repeatable)", apply: (d, v) => { const list = (ownField(d, "allowSecretFiles") as string[] | undefined) ?? []; list.push(v); setOwn(d, "allowSecretFiles", list); } },
   { names: ["--secret"], value: "<NAME>", help: "a secret by name: its value from this shell (--local-docker; rollback, scale and env set/unset also read a recorded secret you did not pass from the environment when it is set) or the control plane's store; env set/unset: add/remove that reference", apply: (d, v) => { d.secrets.push(d.action === "env" ? quietEnvName(v, "--secret") : envName(v)); } },
   { names: ["--no-studio"], help: "do not serve the Studio page in the deployment", apply: (d) => { d.studio = false; } },
   { names: ["--port"], value: "<n>", help: "--local-docker: 127.0.0.1 port (current one, else a free one); kept by env set, scale, rollback", apply: (d, v) => { d.port = port(v); } },
@@ -1659,7 +1661,7 @@ import { deployAgentLines, describedAgentLines } from "./deploy-agents-output.js
 import { deployDockerSandboxShortLines } from "./deploy-sandbox-note.js";
 import { deployFrameworksCommand, DEPLOY_PROJECT_GUIDANCE } from "./deploy-frameworks.js";
 import { watchLocalDeploy } from "./deploy-watch.js";
-import { LiveRevisionUnproven, osvBaseUrl, ReleaseCommandUnproven, withBundleSecretFiles } from "@omega/agent-server";
+import { LiveRevisionUnproven, osvBaseUrl, ReleaseCommandUnproven, withBundleAllowedSecretFiles, withBundleSecretFiles } from "@omega/agent-server";
 import { deployOutputDestination, writeDeployOutput } from "./deploy-output-file.js";
 import { profileBundleCredentialPaths } from "./chat/profiles.js";
 import { deployProfileSelectionEnv } from "./deploy-profile-connection.js";
@@ -1672,7 +1674,15 @@ export function deployCommand(args: readonly string[], io: DeployCommandIo = DEF
   return withBundleSecretFiles(() => {
     try { return profileBundleCredentialPaths(deployProfileSelectionEnv(io.env)); }
     catch { throw new ProfileTokenFileError("Cannot establish credential exclusions: repair the selected profile connection before packaging."); }
-  }, () => runDeployCommand(args, io));
+  }, () => {
+    const allowed: string[] = [];
+    for (let i = 0; i < args.length; i += 1) {
+      const tok = args[i]!;
+      if (tok === "--allow-secret-file" && typeof args[i + 1] === "string") { allowed.push(args[i + 1]!); i += 1; }
+      else if (tok.startsWith("--allow-secret-file=")) { allowed.push(tok.slice("--allow-secret-file=".length)); }
+    }
+    return allowed.length > 0 ? withBundleAllowedSecretFiles(allowed, () => runDeployCommand(args, io)) : runDeployCommand(args, io);
+  });
 }
 
 // Appended last so the line numbers above, which the docs cite, are unchanged: build and dockerfile
@@ -1729,7 +1739,7 @@ function localFrontHelp(): string[] {
  */
 function langGraphRefusal(error: DeployProjectError, io: DeployCommandIo, output: DeployOutputRedactor, json: boolean): number {
   const envelope = cliRefusal({ kind: "input", code: "DEPLOY_LANGGRAPH_JSON_INVALID", cause: error.problems.join(" "),
-    next: "change langgraph.json as above, then run omega deploy again.", docs: "docs/public-docs/reference/refusals.md#deploy_langgraph_json_invalid" }, (text) => output.text(text));
+    next: "change langgraph.json as above, then run omega deploy again.", docs: "https://docs.futureagi.com/docs/omega/reference/refusals#deploy_langgraph_json_invalid" }, (text) => output.text(text));
   if (json) { printRefusal(envelope, { json, stdout: (line) => io.print(line), stderr: (line) => io.printError(line) }); return 1; }
   // Text keeps one line per reason, then the next step.
   for (const problem of error.problems) io.printError(output.text(problem));
@@ -1923,7 +1933,7 @@ import { fileURLToPath } from "node:url";
 import { detectCliOrigin } from "./cli-origin.js";
 
 /** The public page for the local Docker summary's rows: an installed omega carries no docs folder, so it links this. */
-export const LOCAL_SUMMARY_DOCS_URL = "https://docs.futureagi.com/reference/cli/deploy.html#the-local-docker-summary";
+export const LOCAL_SUMMARY_DOCS_URL = omegaDocsUrl("reference/cli/deploy#the-local-docker-summary");
 
 /**
  * Where the summary's "Details:" line sends the deployer. An installed omega (a release or the installer bundle) names the

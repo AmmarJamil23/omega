@@ -610,7 +610,7 @@ This is not isolation: a forged body shares your process's thread and memory, an
 
 <details><summary>Source</summary>
 
-The context, its options, its report and the JSON envelope (`packages/core/src/forged-context.ts:1-44`, `packages/core/src/forged-context.ts:164-240`), the one compile behind every in-process path (`packages/core/src/forge-compile.ts:28-58`), node's flags in the sandbox (`packages/core/src/forge-sandbox-runtime.ts:50`, `packages/core/src/forge-sandbox-runtime.ts:144`, `packages/core/src/forge-sandbox-runtime.ts:246-249`; for a team-written tool, `packages/cli/src/chat/forged-tools.ts:227`), and what a node that rejects `--no-expose-wasm` gets: the `--jitless` check, or the refusal (`packages/core/src/forge-sandbox-runtime.ts:348-410`). A team-written tool's permission model, without `--allow-child-process`, or none on an older node: `packages/cli/src/chat/forged-tools.ts:114-120`, `packages/cli/src/chat/forged-tools.ts:146-159` and, for a test, `packages/cli/src/chat/forged-tools.ts:219`. `packages/core/src/forged-tool-context.test.ts` runs a forged body through each path, and checks that a forged body lacks each name this section lists; `packages/cli/src/chat/forged-tools-confinement.test.ts` checks that a team-written tool cannot start a process.
+The context, its options, its report and the JSON envelope (`packages/core/src/forged-context.ts:1-44`, `packages/core/src/forged-context.ts:190-271`), the one compile behind every in-process path (`packages/core/src/forge-compile.ts:28-58`), node's flags in the sandbox (`packages/core/src/forge-sandbox-runtime.ts:50`, `packages/core/src/forge-sandbox-runtime.ts:144`, `packages/core/src/forge-sandbox-runtime.ts:246-249`; for a team-written tool, `packages/cli/src/chat/forged-tools.ts:227`), and what a node that rejects `--no-expose-wasm` gets: the `--jitless` check, or the refusal (`packages/core/src/forge-sandbox-runtime.ts:348-410`). A team-written tool's permission model, without `--allow-child-process`, or none on an older node: `packages/cli/src/chat/forged-tools.ts:114-120`, `packages/cli/src/chat/forged-tools.ts:146-159` and, for a test, `packages/cli/src/chat/forged-tools.ts:219`. `packages/core/src/forged-tool-context.test.ts` runs a forged body through each path, and checks that a forged body lacks each name this section lists; `packages/cli/src/chat/forged-tools-confinement.test.ts` checks that a team-written tool cannot start a process.
 
 </details>
 
@@ -834,6 +834,7 @@ The record, its digest and its defaults (`packages/core/src/forged-tool-persiste
 | `minObservationsForHint` | `number` | No | `3` | How many outcomes a tool must have recorded before recall says anything about it, so a few calls do not produce hints. |
 | `cautionBelowMastery` | `number` | No | `0.5` | The estimated success rate (0 to 1) at or below which recall warns that a tool tends to fail. |
 | `confidenceAboveMastery` | `number` | No | `0.85` | The estimated success rate (0 to 1) at or above which recall notes that a tool is reliable. Keep it above `cautionBelowMastery`. |
+| `cautionsOnly` | `boolean` | No | `false` | When true, suppress positive `"is RELIABLE"` confidence hints and emit only cautions for failing tools, avoiding per-turn prompt churn that invalidates KV prefix caches on long healthy runs. |
 | `injectedEmbedder` | `SyncEmbedder` | No | — | The embedder used to merge similar scenarios. When absent, a built-in deterministic embedder (no I/O). Inject one to make tests fully deterministic. |
 | `injectedClock` | `() => number` | No | — | Injected monotonic clock (engine hint ids). Absent ⇒ a pure internal counter. |
 | `injectedId` | `() => string` | No | — | Injected id generator (engine hint ids). Absent ⇒ a pure internal counter. |
@@ -842,6 +843,7 @@ The record, its digest and its defaults (`packages/core/src/forged-tool-persiste
 
 - **`minObservationsForHint`** (default 3, at least 1) is how many outcomes a tool needs before it is talked about.
 - **`cautionBelowMastery`** (default 0.5) and **`confidenceAboveMastery`** (default 0.85) bound the estimated success rate, `(successes + 1) / (calls + 2)`. At or below the first the hint is a caution, which names the arguments that failed and the fix it learned. At or above the second it is a reliability note. Between them the tool gets no hint. When several tools qualify, a caution wins.
+- **`cautionsOnly`** (default `false`) suppresses positive reliability notes and emits only cautions for failing tools, avoiding prompt churn on long healthy runs.
 - **`injectedEmbedder`** embeds the scenario of each new hint. A hint whose scenario embeds within a cosine of 0.92 of an existing hint's is dropped as a repeat. The default compares character codes. Recall ranks hints by their keyword count and confidence, not by this embedder.
 - **`injectedId`** names new hints and recipes; the default is a counter inside the instance. Set it for ids that are the same on every run. **`injectedClock`** is accepted but read by nothing: no engine function calls the clock.
 
@@ -934,7 +936,7 @@ What an instance learns stays in memory: pass the same instance to every run tha
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/runtime-tool-skill.ts:64-140`); outcomes, recall and the summary (`packages/core/src/runtime-tool-skill.ts:324-536`); hints from a failure and a success, and the learned values (`packages/core/src/runtime-tool-skill.ts:586-644`, `packages/core/src/runtime-tool-skill.ts:724-751`); the hint text (`packages/core/src/runtime-tool-skill.ts:809-837`). The clock and id ports (`packages/core/src/runtime-tool-skill.ts:361-362`); only the id is called (`packages/core/src/tool-skill.ts:348`, `packages/core/src/runtime-tool-skill.ts:715`). The runtime asks with the agent's `tools` list and reports each call (`packages/core/src/runtime.ts:5073-5087`, `packages/core/src/runtime.ts:9028-9041`), with the arguments as one JSON-like object of sorted, JSON-encoded names and values, `{"name":value,...}` (`packages/core/src/runtime.ts:10704-10718`). The repeat check (`packages/core/src/tool-skill.ts:259-373`).
+The options (`packages/core/src/runtime-tool-skill.ts:64-140`); outcomes, recall and the summary (`packages/core/src/runtime-tool-skill.ts:324-536`); hints from a failure and a success, and the learned values (`packages/core/src/runtime-tool-skill.ts:586-644`, `packages/core/src/runtime-tool-skill.ts:724-751`); the hint text (`packages/core/src/runtime-tool-skill.ts:809-837`). The clock and id ports (`packages/core/src/runtime-tool-skill.ts:361-362`); only the id is called (`packages/core/src/tool-skill.ts:348`, `packages/core/src/runtime-tool-skill.ts:715`). The runtime asks with the agent's `tools` list and reports each call (`packages/core/src/runtime.ts:5095-5109`, `packages/core/src/runtime.ts:9050-9063`), with the arguments as one JSON-like object of sorted, JSON-encoded names and values, `{"name":value,...}` (`packages/core/src/runtime.ts:10726-10740`). The repeat check (`packages/core/src/tool-skill.ts:259-373`).
 
 </details>
 
@@ -1733,7 +1735,7 @@ open_incident              -> forge
 
 <details><summary>Source</summary>
 
-`packages/core/src/build-loop.ts:220-291`; `packages/core/src/tool-composition.ts:629-684`, `packages/core/src/tool-composition.ts:755-814`; the suggestion is `packages/core/src/runtime.ts:8582-8612`.
+`packages/core/src/build-loop.ts:220-291`; `packages/core/src/tool-composition.ts:629-684`, `packages/core/src/tool-composition.ts:755-814`; the suggestion is `packages/core/src/runtime.ts:8604-8634`.
 
 </details>
 
@@ -1912,7 +1914,7 @@ tool_search({ names: ["open_incident"] }): {"ok":true,"query":"","count":1,"resu
 
 <details><summary>Source</summary>
 
-`packages/cli/src/chat/help-text.ts:55-59`, `packages/cli/src/chat/omega-runtime.ts:462-464`, `packages/cli/src/chat/omega-runtime.ts:1060-1106`, `packages/cli/src/chat/chat-forge-wiring.ts:317-438`, `packages/cli/src/chat/forge-surface.ts:222-231`, `packages/cli/src/code-worker-chat-runtime.ts:295-316`, `packages/cli/src/code-worker-chat-runtime.ts:461-465`, `packages/cli/src/code-worker-chat-runtime.ts:541-564`, `packages/cli/src/code-worker-tool-forge.ts:79-130`, `packages/cli/src/forge-embedder-consent.ts:53-66`, `packages/cli/src/code-worker-forged-tool-approval.ts:62-212`, `packages/cli/src/code-worker-chat-runtime.ts:1727-1731`, `packages/cli/src/code-worker-chat-runtime.ts:1743-1754`, `packages/cli/src/chat/forge-sandbox.ts:79-93`, `packages/cli/src/chat/forge-sandbox.ts:7-66`, `packages/cli/src/chat/forge-governed-wiring.ts:30-105`, `packages/cli/src/chat/tui/slash.ts:139`, `packages/cli/src/chat/forged-tools.ts:1-28`, `packages/cli/src/chat/forged-tools-store.ts:1-16`, `packages/cli/src/chat/forged-tools-store.ts:54-93`, `packages/cli/src/chat/forged-tool-tests.ts:1-123` (the budget refusal at `:147-153`).
+`packages/cli/src/chat/help-text.ts:56-60`, `packages/cli/src/chat/omega-runtime.ts:462-464`, `packages/cli/src/chat/omega-runtime.ts:1060-1106`, `packages/cli/src/chat/chat-forge-wiring.ts:317-438`, `packages/cli/src/chat/forge-surface.ts:222-231`, `packages/cli/src/code-worker-chat-runtime.ts:295-316`, `packages/cli/src/code-worker-chat-runtime.ts:461-465`, `packages/cli/src/code-worker-chat-runtime.ts:541-564`, `packages/cli/src/code-worker-tool-forge.ts:79-130`, `packages/cli/src/forge-embedder-consent.ts:53-66`, `packages/cli/src/code-worker-forged-tool-approval.ts:62-212`, `packages/cli/src/code-worker-chat-runtime.ts:1734-1738`, `packages/cli/src/code-worker-chat-runtime.ts:1750-1761`, `packages/cli/src/chat/forge-sandbox.ts:79-93`, `packages/cli/src/chat/forge-sandbox.ts:7-66`, `packages/cli/src/chat/forge-governed-wiring.ts:30-105`, `packages/cli/src/chat/tui/slash.ts:139`, `packages/cli/src/chat/forged-tools.ts:1-28`, `packages/cli/src/chat/forged-tools-store.ts:1-16`, `packages/cli/src/chat/forged-tools-store.ts:54-93`, `packages/cli/src/chat/forged-tool-tests.ts:1-123` (the budget refusal at `:147-153`).
 
 </details>
 

@@ -1068,6 +1068,9 @@ export function parseStudioRunShareRevoked(value: unknown): StudioRunShareRevoke
 export function parseStudioRunShareStatus(value: unknown): StudioRunShareStatus;
 
 // @public
+export function parseStudioRunSteerTraceRecord(value: unknown): StudioRunSteerTraceRecord | undefined;
+
+// @public
 export function parseStudioRunStreamOptions(body: Record<string, unknown>): StudioRunStreamOptions;
 
 // @public
@@ -2079,6 +2082,12 @@ export const STUDIO_RUN_SHARE_TOKEN_PATTERN = "^[A-Za-z0-9_-]{43,128}$";
 export const STUDIO_RUN_SHARE_URL_PREFIX = "/studio/v1/shared/";
 
 // @public
+export const STUDIO_RUN_STEER_EVENT_KIND = "studio.run.steer";
+
+// @public
+export const STUDIO_RUN_STEERS_PROTOCOL = "studio-run-steers/1";
+
+// @public
 export const STUDIO_RUN_STREAM_KEYS: readonly (keyof StudioRunStreamOptions)[];
 
 // @public
@@ -2901,6 +2910,7 @@ export interface StudioChatAgentMessage {
     readonly runId: string;
     // (undocumented)
     readonly status: StudioRunStatus;
+    readonly steers?: readonly StudioRunSteer[];
     readonly text: string;
     // (undocumented)
     readonly toolCalls: readonly StudioChatToolCall[];
@@ -3201,6 +3211,7 @@ export class StudioClient {
         readonly wait?: boolean;
         readonly reason?: string;
     }): Promise<StudioRunControlAnswer>;
+    cancelExperiment(experimentId: string): Promise<StudioExperiment>;
     cancelRuns(selection: StudioBulkCancelSelection): Promise<StudioBulkCancelControlResult>;
     chat(threadId: string, leaf?: string): Promise<StudioChatView>;
     // (undocumented)
@@ -3242,6 +3253,7 @@ export class StudioClient {
     deleteDataset(name: string): Promise<StudioDatasetDeleted>;
     // (undocumented)
     deleteDatasetRow(name: string, rowId: string): Promise<StudioDatasetRowDeleted>;
+    deleteExperiment(experimentId: string): Promise<StudioExperimentDeleted>;
     deletePreset(presetId: string, options?: {
         readonly deleteThreads?: boolean;
     }): Promise<StudioPresetDeleted>;
@@ -4129,7 +4141,7 @@ export interface StudioErrorBody {
 // @public (undocumented)
 export type StudioErrorCode = "invalid_request" | "deploy_unavailable" | "invalid_manifest" | "invalid_graph" | "invalid_run" | "run_failed" | "storage_unavailable" | "memory_unavailable" | "memory_store_not_configured" | "deployment_stopped" | "erase_incomplete" | "server_closing" | "not_found" | "origin_forbidden" | "host_forbidden" | "body_too_large" | "method_not_allowed" | "invalid_breakpoint" | "entry_not_found" | "entry_unavailable" | "agent_not_found" | "subgraph_not_found" | "unauthorized" | "forbidden" | "thread_not_found" | "thread_exists" | "thread_busy" | "values_scan_too_large" | "idempotency_conflict" | "idempotency_in_flight" | "run_not_cancellable" | "run_not_steerable" | "run_not_deletable" | "run_file_not_served" | "worker_unavailable"
 /** A run that nests workflows needs a store the worker can write their history to, and has none. */
-| "child_store_unreachable" | "worker_exited" | "invalid_preset" | "invalid_context" | "preset_not_found" | "preset_exists" | "preset_moved" | "preset_replaced" | "dataset_not_found" | "invalid_dataset" | "invalid_rows" | "unsupported_media_type" | "experiment_not_found" | "experiment_running" | "invalid_experiment" | "feedback_limit" | "feedback_not_owned" | "queue_exists" | "queue_not_found" | "queue_not_empty" | "item_not_found" | "item_claimed" | "item_reviewed" | "share_exists" | "share_disabled" | "run_not_terminal" | "share_not_permitted" | "rate_limited" | "actor_required" | "project_exists" | "project_not_found" | "interrupt_not_found" | "no_waiting_interrupt" | "interrupt_already_resolved" | "invalid_interrupt_batch" | "invalid_decision" | "invalid_answer" | "breakpoint_before_entry" | "breakpoint_after_terminal" | "breakpoint_unknown_node" | "invalid_tool_arguments" | "checkpoint_not_found" | "checkpoint_not_replayable" | "patch_requires_after_step_checkpoint" | "patch_unknown_node" | "patch_forbidden_node_kind" | "patch_out_of_scope" | "patch_invalid_pointer" | "fork_child_level" | "checkpoint_not_forkable" | "subgraph_replay_unsupported" | "drift_not_acknowledged" | "thread_has_no_state" | "as_node_required" | "agent_messages_before_answer" | "key_refused" | "provider_unreachable" | "prices_file_invalid" | "sample_not_here" | "content_lane_off" | "content_not_kept" | "call_not_found" | "unknown_tool" | "model_unavailable" | "model_unknown" | "subagent_model_invalid" | "subagent_model_not_allowed" | "call_try_failed" | "source_edit_unavailable" | "source_outside_project" | "source_not_editable" | "source_too_large" | "source_changed" | "webhook_unavailable" | "invalid_prompt" | "prompt_not_found" | "version_not_found" | "version_conflict" | "secret_in_prompt" | "provider_file_id_not_allowed" | "mcp_servers_not_allowed" | "approval_not_found" | "approval_not_allowed" | "approval_already_decided" | "approval_subject_changed" | "approval_expired"
+| "child_store_unreachable" | "worker_exited" | "invalid_preset" | "invalid_context" | "preset_not_found" | "preset_exists" | "preset_moved" | "preset_replaced" | "dataset_not_found" | "invalid_dataset" | "invalid_rows" | "unsupported_media_type" | "experiment_not_found" | "experiment_running" | "experiment_not_cancellable" | "invalid_experiment" | "feedback_limit" | "feedback_not_owned" | "queue_exists" | "queue_not_found" | "queue_not_empty" | "item_not_found" | "item_claimed" | "item_reviewed" | "share_exists" | "share_disabled" | "run_not_terminal" | "share_not_permitted" | "rate_limited" | "actor_required" | "project_exists" | "project_not_found" | "interrupt_not_found" | "no_waiting_interrupt" | "interrupt_already_resolved" | "invalid_interrupt_batch" | "invalid_decision" | "invalid_answer" | "breakpoint_before_entry" | "breakpoint_after_terminal" | "breakpoint_unknown_node" | "invalid_tool_arguments" | "checkpoint_not_found" | "checkpoint_not_replayable" | "patch_requires_after_step_checkpoint" | "patch_unknown_node" | "patch_forbidden_node_kind" | "patch_out_of_scope" | "patch_invalid_pointer" | "fork_child_level" | "checkpoint_not_forkable" | "subgraph_replay_unsupported" | "drift_not_acknowledged" | "thread_has_no_state" | "as_node_required" | "agent_messages_before_answer" | "key_refused" | "provider_unreachable" | "prices_file_invalid" | "sample_not_here" | "content_lane_off" | "content_not_kept" | "call_not_found" | "unknown_tool" | "model_unavailable" | "model_unknown" | "subagent_model_invalid" | "subagent_model_not_allowed" | "call_try_failed" | "source_edit_unavailable" | "source_outside_project" | "source_not_editable" | "source_too_large" | "source_changed" | "webhook_unavailable" | "invalid_prompt" | "prompt_not_found" | "version_not_found" | "version_conflict" | "secret_in_prompt" | "provider_file_id_not_allowed" | "mcp_servers_not_allowed" | "approval_not_found" | "approval_not_allowed" | "approval_already_decided" | "approval_subject_changed" | "approval_expired"
 /** The request conflicts with the stored resource, such as an ended orchestration-script run put back to running. */
 | "conflict";
 
@@ -4293,6 +4305,16 @@ export interface StudioExperimentCreateRequest {
 }
 
 // @public
+export interface StudioExperimentDeleted {
+    // (undocumented)
+    readonly deleted: true;
+    // (undocumented)
+    readonly experimentId: string;
+    // (undocumented)
+    readonly protocol: typeof STUDIO_EXPERIMENTS_PROTOCOL;
+}
+
+// @public
 export interface StudioExperimentEvaluator {
     readonly id?: string;
     // (undocumented)
@@ -4398,7 +4420,7 @@ export interface StudioExperimentRunTag {
 }
 
 // @public
-export type StudioExperimentStatus = "running" | "completed" | "interrupted";
+export type StudioExperimentStatus = "running" | "completed" | "interrupted" | "cancelled";
 
 // @public (undocumented)
 export interface StudioExperimentSummary {
@@ -4493,6 +4515,7 @@ export interface StudioForkPatchOperation {
 
 // @public
 export interface StudioForkPlan {
+    readonly breakpoints?: StudioBreakpoints;
     // (undocumented)
     readonly checkpointId: string;
     readonly drift: {
@@ -4544,6 +4567,7 @@ export interface StudioForkRequest {
     readonly allowGraphChange?: boolean;
     readonly allowUnfingerprintedCheckpoint?: boolean;
     readonly asNode?: string;
+    readonly breakpoints?: StudioBreakpoints;
     readonly checkpointId: string;
     readonly checkpointNs?: string;
     readonly ns?: readonly string[];
@@ -6460,7 +6484,7 @@ export interface StudioReceipt {
 }
 
 // @public
-export type StudioReceiptAction = "run.start" | "run.cancel" | "run.continue" | "run.resume" | "interrupt.resolve" | "thread.create" | "thread.update" | "thread.delete" | "breakpoints.set" | "write" | "deployment.stop" | "deployment.resume" | "run.fork" | "run.replay" | "thread.copy" | "thread.import" | "run.pause";
+export type StudioReceiptAction = "run.start" | "run.cancel" | "run.continue" | "run.resume" | "interrupt.resolve" | "thread.create" | "thread.update" | "thread.delete" | "breakpoints.set" | "write" | "deployment.stop" | "deployment.resume" | "run.fork" | "run.replay" | "thread.copy" | "thread.import" | "run.pause" | "run.steer";
 
 // @public
 export interface StudioReceiptBreak {
@@ -6529,6 +6553,8 @@ export type StudioReloadMode = "restart" | "defer" | "off";
 
 // @public
 export interface StudioRerunRequest extends StudioRunPolicy {
+    // (undocumented)
+    readonly breakpoints?: StudioBreakpoints;
     // (undocumented)
     readonly webhook?: null;
 }
@@ -7261,7 +7287,32 @@ interface StudioRunStats {
 export type StudioRunStatus = AgentWorkflowRunStatus | StudioLifecycleStatus;
 
 // @public
-interface StudioRunSteerAgent {
+export type StudioRunSteer = {
+    readonly runId: string;
+    readonly actor: string;
+    readonly agent: StudioRunSteerAgent;
+    readonly status: "delivered";
+    readonly step: number;
+    readonly afterTool?: string;
+    readonly at: string;
+} | {
+    readonly runId: string;
+    readonly actor: string;
+    readonly agent: StudioRunSteerAgent;
+    readonly status: "queued";
+    readonly at: string;
+} | {
+    readonly runId: string;
+    readonly actor: string;
+    readonly agent: StudioRunSteerAgent;
+    readonly status: "not_delivered";
+    readonly reason: "finished_first";
+    readonly resend: string;
+    readonly at: string;
+};
+
+// @public
+export interface StudioRunSteerAgent {
     // (undocumented)
     readonly id: string;
     // (undocumented)
@@ -7269,7 +7320,13 @@ interface StudioRunSteerAgent {
 }
 
 // @public
-type StudioRunSteerResult = {
+export interface StudioRunSteerRequest {
+    // (undocumented)
+    readonly message: string;
+}
+
+// @public
+export type StudioRunSteerResult = {
     readonly runId: string;
     readonly status: "delivered";
     readonly agent: StudioRunSteerAgent;
@@ -7288,6 +7345,24 @@ type StudioRunSteerResult = {
     readonly status: "queued";
     readonly agent?: StudioRunSteerAgent;
     readonly receipt: string;
+};
+
+// @public
+export type StudioRunSteerTraceRecord = {
+    readonly protocol: typeof STUDIO_RUN_STEERS_PROTOCOL;
+    readonly runId: string;
+    readonly status: "delivered";
+    readonly step: number;
+    readonly afterTool: string | null;
+    readonly from: string | null;
+    readonly at: string;
+} | {
+    readonly protocol: typeof STUDIO_RUN_STEERS_PROTOCOL;
+    readonly runId: string;
+    readonly status: "not_delivered";
+    readonly reason: "finished_first";
+    readonly from: string | null;
+    readonly at: string;
 };
 
 // @public
@@ -7461,6 +7536,7 @@ export interface StudioRunView extends StudioRun {
     readonly request?: StudioRunRequestView;
     readonly runRecord?: RunRecordV1;
     readonly startedBy?: StudioRunStarter;
+    readonly steers?: readonly StudioRunSteer[];
     readonly subagentModel?: StudioRunSubagentModel;
     // (undocumented)
     readonly threadId: string | null;
@@ -8000,6 +8076,9 @@ export class StudioSseParser {
     // (undocumented)
     push(chunk: string): void;
 }
+
+// @public
+export function studioSteerResendTemplate(runId: string): string;
 
 // @public
 export function studioStepLimitOf(metadata: unknown): number | undefined;

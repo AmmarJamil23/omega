@@ -24,7 +24,8 @@ import { ChatAskState } from "./ChatAskState.js";
 import type { CollectableAsk } from "./chat-asks.js";
 import type { LiveReply } from "./chat-model.js";
 import { ToolCallRow } from "./ToolCallRow.js";
-import { useAskedRuns } from "./useAskedRuns.js";
+import { useAskedRunsState } from "./useAskedRuns.js";
+import { TurnSteers } from "../story/TurnSteers.js";
 import { chatItems, type GraphRun } from "./graph-runs.js";
 import { useCallerRefusal } from "../connection/caller-may.js";
 import { useComposerRefusal } from "../input/composer-refusal.js";
@@ -39,6 +40,8 @@ export interface TranscriptProps {
   readonly title: string;
   /** The agent's entry: when given, each reply says which assistant it ran with (absent for an observed run, which has none). */
   readonly entryId?: string | undefined;
+  /** The open thread id, so an echo-model notice can switch the chat onto a real model (OME-1553). */
+  readonly threadId?: string | undefined;
   readonly loading: boolean;
   readonly showTools: boolean;
   readonly captureOff?: boolean;
@@ -242,7 +245,7 @@ export function deniedNext(error: string | null): string | undefined {
 }
 
 function AgentMessage({
-  message, choices, actions, showTools, entryId, title, onChoose, onRetry, onSubagents, picked, live, names, onDraftQuestion, onCollect, collectDisabled,
+  message, choices, actions, showTools, entryId, threadId, title, onChoose, onRetry, onSubagents, picked, live, names, onDraftQuestion, onCollect, collectDisabled,
   reviewOf, readReviews, waitingOn, captureOff = false
 }: AgentRowProps): ReactElement {
   const running = message.status === "running";
@@ -250,7 +253,12 @@ function AgentMessage({
   const waits = running && waitingOn !== undefined && waitingOn.runId === message.runId;
   const waitingCall = waits && waitingOn?.kind === "tool" ? waitingOn.tool?.callId ?? waitingOn.key : undefined;
   const refused = useCallerRefusal("run");
-  const asked = useAskedRuns(message);
+  const { asked, steers } = useAskedRunsState(message);
+  const askRunIds = new Set<string>([
+    ...message.toolCalls.flatMap((call) => call.ask?.runId == null ? [] : [call.ask.runId]),
+    ...Array.from(asked.values(), (item) => item.runId)
+  ]);
+  const directSteers = steers?.filter((item) => !askRunIds.has(item.runId));
   const askTurnComplete = message.status === "succeeded" && message.toolCalls.some((call) => call.ask !== undefined);
   const failedWith = message.status === "failed" && message.preset !== undefined ? message.preset : undefined;
   return (
@@ -259,13 +267,14 @@ function AgentMessage({
       {showTools && message.toolCalls.length > 0 && (
         <ul className="chat-calls" aria-label="Tool calls" data-testid="chat-tool-calls">
           {message.toolCalls.map((call, index) => <ToolCallRow key={`${index}:${call.id}`} call={call} calls={message.toolCalls} caller={title} onDraftQuestion={onDraftQuestion}
-            onCollect={onCollect} collectDisabled={collectDisabled} names={names} asked={asked.get(call.id)}
+            onCollect={onCollect} collectDisabled={collectDisabled} names={names} asked={asked.get(call.id)} steers={steers}
             review={reviewOf?.(message.runId, call.id)} waiting={call.id === waitingCall} captureOff={captureOff}
             onNeedReview={readReviews === undefined ? undefined : () => readReviews(message.runId)} />)}
         </ul>
       )}
       <ChatAskState message={message} agent={title} tools={live?.runId === message.runId ? live.tools : undefined} names={names}
-        toolsShown={showTools && message.toolCalls.length > 0} asked={asked} onDraftQuestion={onDraftQuestion} onCollect={onCollect} collectDisabled={collectDisabled} />
+        toolsShown={showTools && message.toolCalls.length > 0} asked={asked} steers={steers} onDraftQuestion={onDraftQuestion} onCollect={onCollect} collectDisabled={collectDisabled} />
+      {directSteers !== undefined && directSteers.length > 0 && <TurnSteers steers={directSteers} />}
       {(message.text !== "" || (running && !waits)) && (
         <div className="chat-bubble" data-testid="chat-text">{message.text === "" ? <span className="muted">Writing…</span> : message.text}</div>
       )}
@@ -298,7 +307,7 @@ function AgentMessage({
         </div>
       )}
       {/* The turn's meta line, as Graph shows it under the same turn: it says which assistant the reply ran with. */}
-      {!running && <ReplyRunLine runId={message.runId} status={message.status}
+      {!running && <ReplyRunLine runId={message.runId} status={message.status} entryId={entryId} threadId={threadId}
         setting={message.preset !== undefined || entryId !== undefined ? ranWithLabel(entryId ?? "", message.preset, title) : undefined} />}
       <div className="chat-tools">
         <Choices navigation={choices} what="Attempt" onChoose={onChoose} />

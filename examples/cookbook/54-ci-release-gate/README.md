@@ -58,14 +58,14 @@ Each line is one real CLI call, in a temporary copy of [`agent/`](agent/) with i
 node examples/cookbook/54-ci-release-gate/index.mjs gate /path/to/project --health-url https://staging.example.com/health
 ```
 
-The project directory needs `omega.agent.json` and `omega.eval.json`. The gate writes its evidence to `.omega/gate/` and the release records to `.omega/releases.json` there.
+The project directory needs `omega.agent.json` and `omega.eval.json`; when the folder or either file is missing, the gate prints which one and the usage line, and exits 2. The gate writes its evidence to `.omega/gate/` and the release records to `.omega/releases.json` there.
 <!-- tab: Your provider -->
 This recipe has no live run, and `OMEGA_LIVE_MODEL` has no effect. `omega eval` runs on the built-in echo model by default. With `--provider chat-completions` (any OpenAI-compatible endpoint) or `--provider anthropic`, also pass `--provider-id` set to the spec's `model`, because the runtime looks the provider up by that id. The rest of the gate never calls a model. [04 · Any OpenAI-compatible endpoint](../04-openai-compatible-endpoint/README.md) runs a suite against an endpoint.
 <!-- /tabs -->
 
 <details><summary>Source</summary>
 
-The providers `omega eval` takes, and the provider id it looks up (`packages/cli/src/cli-main.ts:9807-9808`).
+The providers `omega eval` takes, and the provider id it looks up (`packages/cli/src/cli-main.ts:9838-9839`).
 
 </details>
 
@@ -169,7 +169,7 @@ The recipe's `omega()` helper runs each command as a child process. It is asynch
 
 <details><summary>Source</summary>
 
-`framework check` (`packages/cli/src/framework-command.ts:60-70`); `release create` returns 1 only for a blocked record (`packages/cli/src/release-command.ts:244-248`, `packages/cli/src/release-command.ts:591`); `promote` refuses with exit 1 (`packages/cli/src/release-command.ts:1434-1457`); the status from the required gates (`packages/core/src/releases.ts:7193-7205`).
+`framework check` (`packages/cli/src/framework-command.ts:60-80`); `release create` returns 1 only for a blocked record (`packages/cli/src/release-command.ts:244-248`, `packages/cli/src/release-command.ts:591`); `promote` refuses with exit 1 (`packages/cli/src/release-command.ts:1434-1457`); the status from the required gates (`packages/core/src/releases.ts:7193-7205`).
 
 </details>
 

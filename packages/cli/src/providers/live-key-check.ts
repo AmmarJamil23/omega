@@ -6,18 +6,20 @@
  * proxy the run uses is used here too). The lines it returns hold the vendor's reason only as the key lines show it
  * (key shapes taken out, the key it sent taken out by value); the caller masks them again before printing.
  */
-import { ANTHROPIC_MESSAGES_VERSION, globalModelFetch } from "@omega/core";
+import { ANTHROPIC_MESSAGES_VERSION, globalModelFetch, normalizeOpenAIBaseUrl } from "@omega/core";
+import { normalizeAnthropicBaseUrl } from "../connect/vendor-metadata.js";
 import { keyRefusedSentence, MODEL_NETWORK_ERROR_DOCS, modelNetworkErrorSentence, vendorLabel, vendorReplyReason } from "../model-network-error.js";
 
-/** The vendors `--live` checks, each with its own models endpoint: the only URL its key is sent to. */
+/** The vendors `--live` checks, each with its own endpoint: the only URL its key is sent to. */
 export const LIVE_CHECK_MODELS_URLS = {
   anthropic: "https://api.anthropic.com/v1/models",
-  openai: "https://api.openai.com/v1/models"
+  openai: "https://api.openai.com/v1/models",
+  openrouter: "https://openrouter.ai/api/v1/auth/key"
 } as const;
 
 export type LiveCheckVendor = keyof typeof LIVE_CHECK_MODELS_URLS;
 
-/** Whether `--live` checks keys for `providerId` on `endpointId`: Anthropic's and OpenAI's own API endpoints. */
+/** Whether `--live` checks keys for `providerId` on `endpointId`: Anthropic, OpenAI, and OpenRouter API endpoints. */
 export function isLiveCheckRoute(providerId: string, endpointId: string): providerId is LiveCheckVendor {
   return Object.hasOwn(LIVE_CHECK_MODELS_URLS, providerId) && endpointId === "api";
 }
@@ -56,16 +58,49 @@ export type LiveKeyCheck =
   | { readonly outcome: "active"; readonly status: number; readonly url: string }
   | { readonly outcome: "refused" | "unreachable" | "not-checked"; readonly line: string };
 
+/** Resolve the `/models` check URL for an explicit custom base URL (`ANTHROPIC_BASE_URL` / `OPENAI_BASE_URL`). */
+export function liveCheckCustomModelsUrl(vendor: LiveCheckVendor, baseUrl: unknown): string | undefined {
+  if (typeof baseUrl !== "string" || baseUrl.trim().length === 0) return undefined;
+  try {
+    const parsed = new URL(baseUrl.trim());
+    if (parsed.protocol !== "http:" && parsed.protocol !== "https:") return undefined;
+    if (vendor === "anthropic") {
+      return `${normalizeAnthropicBaseUrl(baseUrl)}/v1/models`;
+    }
+    if (vendor === "openrouter") {
+      return `${normalizeOpenAIBaseUrl(baseUrl)}/auth/key`;
+    }
+    return `${normalizeOpenAIBaseUrl(baseUrl)}/models`;
+  } catch {
+    return undefined;
+  }
+}
+
 /**
  * Sends `GET <models URL>` for `vendor` with the key `key()` returns, and reads the answer (a `route` whose baseUrl is
- * not the vendor's own host is not checked and nothing is sent, see {@link liveCheckHostMismatch}): a 2xx is active; a 401 or
+ * not the vendor's own host is not checked and nothing is sent unless `allowCustomBaseUrl` is set from an explicit
+ * `ANTHROPIC_BASE_URL`/`OPENAI_BASE_URL` override, see {@link liveCheckHostMismatch}): a 2xx is active; a 401 or
  * 403 is refused, with the status and the vendor's reason (`fix` says what to do); no answer is unreachable, with the
  * run's "Could not reach <host>" sentence; any other status is not checked.
  */
-export async function liveKeyCheck(vendor: LiveCheckVendor, key: () => string, fix: string, route: { readonly label: string; readonly baseUrl: unknown }): Promise<LiveKeyCheck> {
-  const mismatch = liveCheckHostMismatch(vendor, route.label, route.baseUrl);
-  if (mismatch !== undefined) return { outcome: "not-checked", line: mismatch };
-  const url = LIVE_CHECK_MODELS_URLS[vendor];
+export async function liveKeyCheck(
+  vendor: LiveCheckVendor,
+  key: () => string,
+  fix: string,
+  route: { readonly label: string; readonly baseUrl: unknown; readonly allowCustomBaseUrl?: boolean }
+): Promise<LiveKeyCheck> {
+  let url: string;
+  if (route.allowCustomBaseUrl === true) {
+    const customUrl = liveCheckCustomModelsUrl(vendor, route.baseUrl);
+    if (customUrl === undefined) {
+      return { outcome: "not-checked", line: liveCheckHostMismatch(vendor, route.label, route.baseUrl) ?? `${route.label} has an invalid custom base URL.` };
+    }
+    url = customUrl;
+  } else {
+    const mismatch = liveCheckHostMismatch(vendor, route.label, route.baseUrl);
+    if (mismatch !== undefined) return { outcome: "not-checked", line: mismatch };
+    url = LIVE_CHECK_MODELS_URLS[vendor];
+  }
   const name = vendorLabel(vendor) ?? vendor;
   const sent = key();
   const headers: Record<string, string> = vendor === "anthropic"

@@ -68,7 +68,7 @@ Only the travel desk's model changes: the model writes its own request to the FX
 
 ### 1. The remote agent's card
 
-<!-- include: examples/cookbook/69-a2a-client/peer.mjs#L42-L58 -->
+<!-- include: examples/cookbook/69-a2a-client/peer.mjs#L44-L60 -->
 ```js
     // The Agent Card, at both the A2A 0.3 path and the older one.
     if (req.method === "GET" && (req.url === "/.well-known/agent-card.json" || req.url === "/.well-known/agent.json")) {
@@ -139,7 +139,7 @@ The test runs the tokenless call both ways and checks what the peer received.
 
 <details><summary>Source</summary>
 
-The card fetch, its cache and the headers on it (`packages/core/src/a2a-client.ts:939-1007`); headers merged into every request (`packages/core/src/a2a-client.ts:1925-1938`); the auth policy check and its refusal (`packages/core/src/a2a-client.ts:1962-1984`), off unless set (`packages/core/src/a2a-client.ts:3756-3767`); the HTTP error (`packages/core/src/a2a-client.ts:1640-1646`).
+The card fetch, its cache and the headers on it (`packages/core/src/a2a-client.ts:939-1007`); headers merged into every request (`packages/core/src/a2a-client.ts:1929-1942`); the auth policy check and its refusal (`packages/core/src/a2a-client.ts:1966-1988`), off unless set (`packages/core/src/a2a-client.ts:3760-3771`); the HTTP error (`packages/core/src/a2a-client.ts:1644-1650`).
 
 </details>
 
@@ -170,7 +170,7 @@ A JSON-RPC error from the peer is thrown as `A2AClientError`, and so is an HTTP 
 
 <details><summary>Source</summary>
 
-`sendMessage` (`packages/core/src/a2a-client.ts:1068-1077`); the message it builds (`packages/core/src/a2a-client.ts:1803-1825`); the exchange it returns (`packages/core/src/a2a-client.ts:1758-1801`); JSON-RPC errors (`packages/core/src/a2a-client.ts:3688-3692`); a thrown tool error as `ok: false` (`packages/core/src/tools.ts:912-972`).
+`sendMessage` (`packages/core/src/a2a-client.ts:1068-1077`); the message it builds (`packages/core/src/a2a-client.ts:1807-1829`); the exchange it returns (`packages/core/src/a2a-client.ts:1762-1805`); JSON-RPC errors (`packages/core/src/a2a-client.ts:3692-3696`); a thrown tool error as `ok: false` (`packages/core/src/tools.ts:912-972`).
 
 </details>
 
@@ -198,25 +198,43 @@ The keyless model's second turn is a function of the request it receives: it rea
 
 ### 5. The same peer from the command line
 
-These are the commands the recipe runs, with `omega` meaning `node packages/cli/dist/index.js`:
+To run these commands yourself, start the peer on its own in one terminal, at the repository root. It prints the peer's origin, its card URL and its bearer token as shell export lines, and serves until you press Ctrl-C:
 
 <!-- verified-by: examples/cookbook/69-a2a-client/index.test.mjs -->
 ```bash
-omega a2a card-url http://127.0.0.1:PORT
+node examples/cookbook/69-a2a-client/peer.mjs
+```
+
+It prints these three lines, with the random port it listens on in place of `PORT`:
+
+<!-- verified-by: examples/cookbook/69-a2a-client/index.test.mjs -->
+```text
+export PEER=http://127.0.0.1:PORT
+export CARD=http://127.0.0.1:PORT/.well-known/agent-card.json
+export TOKEN=fx-desk-token-for-this-demo
+```
+
+Paste those three lines into a second terminal, also at the repository root, then run the commands the recipe runs. The first line makes `omega` mean `node packages/cli/dist/index.js`:
+
+<!-- verified-by: examples/cookbook/69-a2a-client/index.test.mjs -->
+```bash
+omega() { node packages/cli/dist/index.js "$@"; }
+omega a2a card-url "$PEER"
 omega a2a auth-profile --card "$CARD" --header "Authorization=Bearer $TOKEN"
 omega a2a send --card "$CARD" --input "100 USD to GBP" --auth-policy enforce
-omega a2a send --card "$CARD" --input "100 USD to GBP" --header "Authorization=Bearer $TOKEN" --json --trace-out a2a-trace.json
-omega a2a task get task-2 --card "$CARD" --header "Authorization=Bearer $TOKEN"
-omega a2a task cancel task-2 --card "$CARD" --header "Authorization=Bearer $TOKEN"
+TASK=$(omega a2a send --card "$CARD" --input "100 USD to GBP" --header "Authorization=Bearer $TOKEN" --json --trace-out a2a-trace.json | node -p 'JSON.parse(require("fs").readFileSync(0, "utf8")).responses[0].result.id')
+omega a2a task get "$TASK" --card "$CARD" --header "Authorization=Bearer $TOKEN"
+omega a2a task cancel "$TASK" --card "$CARD" --header "Authorization=Bearer $TOKEN"
 ```
+
+Two of these exit 1 on purpose: the `send` without the token, and `task cancel`. The bullets below say why.
 
 - `card-url` prints the card URL for an origin and contacts nothing.
 - `auth-profile` fetches the card, lists its security requirements, and says which ones the headers you pass satisfy. It exits 1 when none is satisfied.
 - `send` without the token and with `--auth-policy enforce` is refused before the message leaves your machine: exit 1, and the peer sees only the card fetch.
 - `send`, `task` and the push-config commands (`push set`, `get`, `list`, `delete`) take `--card <url>`, `--card-file <file>` or `--endpoint <url>`. They also take repeatable `--header Name=value`, sent to the agent's endpoint; the card fetch gets those only when `--endpoint` is on the card's origin. A card that needs its own credential takes repeatable `--card-header Name=value`, sent with the card fetch only. `push verify-payload` contacts no peer, so it takes no `--card`, `--card-file` or `--endpoint`; its `--header` values are the headers of the webhook request it checks.
-- `send`, `task` and the push-config commands (`push set`, `get`, `list`, `delete`) take `--card <url>`, `--card-file <file>` or `--endpoint <url>`. They also take repeatable `--header Name=value`. `push verify-payload` contacts no peer, so it takes no `--card`, `--card-file` or `--endpoint`; its `--header` values are the headers of the webhook request it checks.
 - `send` and `task get` print the latest message from the peer as `Response:`. This peer answers only in `artifacts`; each artifact with parts is in the interaction trace as a message from the peer (unless it repeats the peer's last `history` message), so the trace has three events.
-- `--json` prints the whole exchange. The `--trace-out` option writes trace events with scalar values under recognized secret-field names and known credential patterns in strings masked. The test checks that its token is absent.
+- `--json` prints the whole exchange. The `TASK=` line keeps the id of the task that `send` created, so `task get` and `task cancel` act on that task whatever ids the peer has handed out before. The `--trace-out` option writes trace events with scalar values under recognized secret-field names and known credential patterns in strings masked. The test checks that its token is absent.
 - A JSON-RPC or HTTP error ends the command with the message on stderr and exit 1, as `task cancel` shows.
 
 <details><summary>Source</summary>
@@ -257,7 +275,7 @@ The report's `recommendedStatus` is what to answer the sender: 202, or 401 when 
 
 <details><summary>Source</summary>
 
-`verifyA2APushNotification` (`packages/core/src/a2a-client.ts:2931-3005`); the payload shape (`packages/core/src/a2a-client.ts:3303-3339`); where the token is read (`packages/core/src/a2a-client.ts:3491-3500`); the command and its exit code (`packages/cli/src/a2a-command.ts:410-441`).
+`verifyA2APushNotification` (`packages/core/src/a2a-client.ts:2935-3009`); the payload shape (`packages/core/src/a2a-client.ts:3307-3343`); where the token is read (`packages/core/src/a2a-client.ts:3495-3504`); the command and its exit code (`packages/cli/src/a2a-command.ts:410-441`).
 
 </details>
 
@@ -274,7 +292,7 @@ The report's `recommendedStatus` is what to answer the sender: 202, or 401 when 
 
 <details><summary>Source</summary>
 
-The card URL (`packages/core/src/a2a-client.ts:2339-2354`); a card with no security passes unless authentication is required (`packages/core/src/a2a-client.ts:2466-2491`), and the object form of the policy (`packages/core/src/a2a-client.ts:3756-3767`).
+The card URL (`packages/core/src/a2a-client.ts:2343-2358`); a card with no security passes unless authentication is required (`packages/core/src/a2a-client.ts:2470-2495`), and the object form of the policy (`packages/core/src/a2a-client.ts:3760-3771`).
 
 </details>
 

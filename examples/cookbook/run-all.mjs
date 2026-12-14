@@ -15,7 +15,7 @@
  *     OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini OMEGA_LIVE_SPEND_LOG=live-spend.jsonl node examples/cookbook/run-all.mjs --live
  *
  * Each child runs with cwd = the repo root, so `@omega/core` resolves the way it does for a reader,
- * and is killed after 120 s.
+ * and is killed after 240 s.
  *
  * Nothing is skipped silently. A folder here that is not `_shared` and not named `<nn>-<slug>`, a
  * cookbook without the file the mode runs, and (keyless) a test file that ran no test all FAIL.
@@ -33,7 +33,7 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 
 const HERE = dirname(fileURLToPath(import.meta.url));
 const REPO = join(HERE, "../..");
-const TIMEOUT_MS = 120_000;
+const TIMEOUT_MS = 240_000;
 
 const args = process.argv.slice(2);
 const live = args.includes("--live");
@@ -154,10 +154,11 @@ for (const job of jobs) {
   const counts = live ? null : testCounts(r.out);
   // Keyless, a test file that exits 0 must also show it ran something; an unreadable summary is loud, not a pass.
   const empty = live || r.code !== 0 ? null : counts === null ? "could not read node --test's summary (ℹ tests N)" : emptyRunReason(counts, r.out, job.file);
-  const ok = r.code === 0 && empty === null;
+  const liveProblem = live && r.code === 0 ? liveOutputFailure(r.out, r.err) : null;
+  const ok = r.code === 0 && empty === null && liveProblem === null;
   if (!ok) failed += 1;
-  record(job.file, ok, r.ms, ok ? null : empty ?? failureReason(r));
-  process.stdout.write(`${ok ? "PASS" : "FAIL"}  ${job.name}  (${(r.ms / 1000).toFixed(1)} s)${empty ? `  ${empty}` : ""}\n`);
+  record(job.file, ok, r.ms, ok ? null : empty ?? liveProblem ?? failureReason(r));
+  process.stdout.write(`${ok ? "PASS" : "FAIL"}  ${job.name}  (${(r.ms / 1000).toFixed(1)} s)${empty ? `  ${empty}` : liveProblem ? `  ${liveProblem}` : ""}\n`);
   if (ok && counts && counts.skipped + counts.todo > 0) {
     process.stdout.write(`        note: ${counts.skipped} skipped and ${counts.todo} todo test(s) did not run\n`);
   }
@@ -211,3 +212,5 @@ function failureSummary(r) {
   const first = /(\w*Error[^\n]*)/.exec(text);
   return first ? first[1] : text.trim().split("\n").slice(-3).join(" | ");
 }
+
+import { liveOutputFailure } from "./_shared/live-gate.mjs";

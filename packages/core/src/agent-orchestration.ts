@@ -17,6 +17,7 @@ import {
   type InteractionTrace
 } from "./agent-communication.js";
 import { nowIso } from "./id.js";
+import { ownField } from "./own-fields.js";
 import type { AgentSpec, JsonObject, JsonValue, MemoryKind, ToolName } from "./types.js";
 
 export const OMEGA_AGENT_ORCHESTRATION_PLAN_PROTOCOL = "omega-agent-orchestration-plan/v0" as const;
@@ -164,8 +165,16 @@ export interface CreateAgentOrchestrationPlanInput {
    * `review`, `integrate`, `consolidate`).
    */
   readonly phases?: readonly AgentOrchestrationPhase[];
-  /** `reviewer_gate` and `quorum_gate` require review evidence for every work item; `owner_integrates` and `operator_gate` only for items with a reviewer. Default: `reviewer_gate`. */
+  /**
+   * Merge approval strategy:
+   * - `owner_integrates`: review required only for work items naming a reviewer.
+   * - `reviewer_gate` (default): review approval required for every work item.
+   * - `quorum_gate`: requires at least `quorumSize` (default `Math.max(2, Math.floor(reviewerPool / 2) + 1)`) distinct non-owner reviewer approvals per work item.
+   * - `operator_gate`: requires explicit approval from an `operator` (or `human`) participant per work item.
+   */
   readonly mergeStrategy?: AgentOrchestrationMergeStrategy;
+  /** Minimum distinct non-owner approving votes required per work item under `quorum_gate`. */
+  readonly quorumSize?: number;
   /** The learning loop; fields left out take their defaults (see `AgentOrchestrationLearningLoop`). */
   readonly learningLoop?: Partial<AgentOrchestrationLearningLoop>;
   /** Plan-level evidence refs, listed on the plan with every work item's `expectedEvidence`. */
@@ -192,6 +201,7 @@ export interface AgentOrchestrationPlan {
   readonly workItems: readonly AgentOrchestrationWorkItem[];
   readonly phases: readonly AgentOrchestrationPhase[];
   readonly mergeStrategy: AgentOrchestrationMergeStrategy;
+  readonly quorumSize?: number;
   readonly learningLoop: AgentOrchestrationLearningLoop;
   readonly expectedEvidenceRefs: readonly string[];
   readonly tasks: readonly AgentTask[];
@@ -215,6 +225,14 @@ export interface AgentOrchestrationProgressInput {
   readonly evidenceRefs?: readonly string[];
   /** Who reviewed it. Default: the work item's reviewer; with neither, no review message is added. */
   readonly reviewedById?: string;
+  /** Multiple distinct reviewers casting votes (e.g. for `quorum_gate`). Merged with `reviewedById`. */
+  readonly reviewedByIds?: readonly string[];
+  /** Review vote decision (`accepted` or `rejected`). Defaults to `rejected` when `status === "failed"`, else `accepted`. */
+  readonly reviewDecision?: "accepted" | "rejected";
+  /** Operator participant id granting or denying explicit approval (for `operator_gate`). */
+  readonly operatorApprovedById?: string;
+  /** Operator gate decision (`approved` or `rejected`). Defaults to `approved` when `operatorApprovedById` is set. */
+  readonly operatorDecision?: "approved" | "rejected";
   /** Who merged it. Setting it adds the integrate message even when `status` is not `merged`. Default sender: the plan's initiator. */
   readonly mergedById?: string;
   /** Memory records learned from the work. A non-empty list adds a consolidate message, sent by the `memory_steward` participant or the initiator. */
@@ -261,6 +279,8 @@ export interface AgentOrchestrationIssue {
     | "work_unfinished"
     | "work_failed"
     | "review_missing"
+    | "quorum_not_met"
+    | "operator_approval_missing"
     | "merge_missing"
     | "learning_consolidation_missing"
     | "expected_evidence_missing";
@@ -314,6 +334,10 @@ interface OrchestrationFacts {
   readonly completedWorkIds: Set<string>;
   readonly failedWorkIds: Set<string>;
   readonly reviewedWorkIds: Set<string>;
+  readonly reviewApprovalsByWorkId: Map<string, Set<string>>;
+  readonly reviewRejectionsByWorkId: Map<string, Set<string>>;
+  readonly operatorApprovedWorkIds: Set<string>;
+  readonly operatorRejectedWorkIds: Set<string>;
   readonly mergedWorkIds: Set<string>;
   readonly consolidatedWorkIds: Set<string>;
   readonly leasedWorkIds: Set<string>;
@@ -348,8 +372,26 @@ export function createAgentOrchestrationPlan(input: CreateAgentOrchestrationPlan
   const initiator = normalizeInitiator(input.initiator, participants);
   const phases = normalizePhases(input.phases);
   const mergeStrategy = input.mergeStrategy ?? "reviewer_gate";
+  const quorumSize = input.quorumSize !== undefined ? Math.max(1, Math.floor(input.quorumSize)) : undefined;
   const learningLoop = normalizeLearningLoop(input.learningLoop);
   const workItems = input.workItems.map((workItem) => normalizeWorkItem(workItem, participantMap));
+  if (mergeStrategy === "quorum_gate" && quorumSize !== undefined) {
+    for (const workItem of workItems) {
+      const eligible = participants.filter(
+        (participant) =>
+          participant.endpoint.id !== workItem.owner.id
+          && (participant.role === "reviewer"
+            || participant.role === "critic"
+            || participant.role === "operator"
+            || participant.role === "integrator")
+      ).length;
+      if (quorumSize > eligible) {
+        throw new RangeError(
+          `quorumSize (${quorumSize}) exceeds eligible non-owner reviewers (${eligible}) for work item ${workItem.id}.`
+        );
+      }
+    }
+  }
   const expectedEvidenceRefs = uniqueStrings([
     ...(input.expectedEvidenceRefs ?? []),
     ...workItems.flatMap((workItem) => workItem.expectedEvidence)
@@ -364,6 +406,7 @@ export function createAgentOrchestrationPlan(input: CreateAgentOrchestrationPlan
     workItems,
     phases,
     mergeStrategy,
+    ...(quorumSize !== undefined ? { quorumSize } : {}),
     learningLoop,
     expectedEvidenceRefs,
     metadata: input.metadata
@@ -445,8 +488,6 @@ export function createAgentOrchestrationProgressEvents(input: AgentOrchestration
   }
   const commitment = input.plan.commitments.find((item) => jsonString(item.metadata, "workItemId") === workItem.id);
   const evidenceRefs = uniqueStrings(input.evidenceRefs ?? []);
-  const actor = workItem.owner;
-  const reviewer = input.reviewedById !== undefined ? resolveParticipant(input.plan, input.reviewedById) : workItem.reviewer;
   const integrator = input.mergedById !== undefined ? resolveParticipant(input.plan, input.mergedById) : input.plan.initiator;
   const taskStatus = input.status === "failed" ? "failed" : "succeeded";
   const events: AgentInteractionEvent[] = [];
@@ -506,9 +547,20 @@ export function createAgentOrchestrationProgressEvents(input: AgentOrchestration
     }));
   }
 
-  if (reviewer !== undefined) {
+  const reviewerIds = uniqueStrings([
+    ...(input.reviewedByIds ?? []),
+    ...(input.reviewedById !== undefined ? [input.reviewedById] : []),
+    ...(input.reviewedById === undefined && (input.reviewedByIds === undefined || input.reviewedByIds.length === 0) && workItem.reviewer !== undefined
+      ? [workItem.reviewer.id]
+      : [])
+  ]);
+  const reviewDecision = input.reviewDecision ?? (input.status === "failed" ? "rejected" : "accepted");
+
+  for (const [reviewIdx, revId] of reviewerIds.entries()) {
+    const reviewer = resolveParticipant(input.plan, revId);
+    const suffix = reviewerIds.length === 1 ? "review" : `review_${sanitizeId(revId)}_${reviewIdx}`;
     const reviewMessage = createAgentMessage(cleanObject({
-      id: `msg_${input.plan.planId}_${sanitizeId(workItem.id)}_review`,
+      id: `msg_${input.plan.planId}_${sanitizeId(workItem.id)}_${suffix}`,
       ...(input.plan.conversationId !== undefined ? { conversationId: input.plan.conversationId } : {}),
       taskId: task.id,
       from: reviewer,
@@ -516,7 +568,7 @@ export function createAgentOrchestrationProgressEvents(input: AgentOrchestration
       intent: "approval",
       content: {
         workItemId: workItem.id,
-        status: input.status === "failed" ? "rejected" : "accepted",
+        status: reviewDecision,
         evidenceRefs
       },
       artifactRefs: evidenceRefs,
@@ -536,6 +588,46 @@ export function createAgentOrchestrationProgressEvents(input: AgentOrchestration
         protocol: OMEGA_AGENT_ORCHESTRATION_RECEIPT_PROTOCOL,
         planId: input.plan.planId,
         phase: "review",
+        workItemId: workItem.id
+      }
+    }));
+  }
+
+  if (input.operatorApprovedById !== undefined) {
+    const operator = resolveParticipant(input.plan, input.operatorApprovedById);
+    const operatorDecision = input.operatorDecision ?? "approved";
+    const opMessage = createAgentMessage(cleanObject({
+      id: `msg_${input.plan.planId}_${sanitizeId(workItem.id)}_operator_approval_${sanitizeId(operator.id)}`,
+      ...(input.plan.conversationId !== undefined ? { conversationId: input.plan.conversationId } : {}),
+      taskId: task.id,
+      from: operator,
+      to: input.plan.initiator,
+      intent: "approval",
+      content: {
+        workItemId: workItem.id,
+        status: operatorDecision,
+        operatorApproval: true,
+        evidenceRefs
+      },
+      artifactRefs: evidenceRefs,
+      timestamp,
+      metadata: {
+        protocol: OMEGA_AGENT_ORCHESTRATION_RECEIPT_PROTOCOL,
+        planId: input.plan.planId,
+        phase: "review",
+        operatorApproval: true,
+        workItemId: workItem.id
+      }
+    }));
+    events.push(createAgentInteractionEvent("agent.message.sent", {
+      id: `evt_${opMessage.id}`,
+      timestamp,
+      message: opMessage,
+      metadata: {
+        protocol: OMEGA_AGENT_ORCHESTRATION_RECEIPT_PROTOCOL,
+        planId: input.plan.planId,
+        phase: "review",
+        operatorApproval: true,
         workItemId: workItem.id
       }
     }));
@@ -931,6 +1023,10 @@ function collectOrchestrationFacts(
     completedWorkIds: new Set(),
     failedWorkIds: new Set(),
     reviewedWorkIds: new Set(),
+    reviewApprovalsByWorkId: new Map(),
+    reviewRejectionsByWorkId: new Map(),
+    operatorApprovedWorkIds: new Set(),
+    operatorRejectedWorkIds: new Set(),
     mergedWorkIds: new Set(),
     consolidatedWorkIds: new Set(),
     leasedWorkIds: new Set(),
@@ -939,8 +1035,30 @@ function collectOrchestrationFacts(
     openCommitmentWorkIds: new Set(),
     evidenceRefs: new Set(extraEvidenceRefs)
   };
+  const operatorParticipantIds = new Set(
+    plan.participants
+      .filter((participant) => participant.role === "operator" || participant.endpoint.kind === "human")
+      .map((participant) => participant.endpoint.id)
+  );
+  const quorumEligibleParticipantIds = new Set(
+    plan.participants
+      .filter(
+        (participant) =>
+          participant.role === "reviewer"
+          || participant.role === "critic"
+          || participant.role === "operator"
+          || participant.role === "integrator"
+      )
+      .map((participant) => participant.endpoint.id)
+  );
+  const workItemOwnerById = new Map(plan.workItems.map((workItem) => [workItem.id, workItem.owner.id]));
+  const operatorDecisionsByWorkId = new Map<string, Map<string, "approved" | "rejected">>();
+  const orderedEvents = trace.events
+    .map((event, index) => ({ event, index, ts: Date.parse(event.timestamp) }))
+    .sort((a, b) => (Number.isFinite(a.ts) && Number.isFinite(b.ts) && a.ts !== b.ts ? a.ts - b.ts : a.index - b.index))
+    .map((entry) => entry.event);
 
-  for (const event of trace.events) {
+  for (const event of orderedEvents) {
     addEvidenceRefs(facts.evidenceRefs, event.metadata);
     const workItemId = eventWorkItemId(event);
     if (event.contextLease !== undefined) {
@@ -973,13 +1091,56 @@ function collectOrchestrationFacts(
         facts.evidenceRefs.add(ref);
       }
       addEvidenceRefs(facts.evidenceRefs, event.message.metadata);
-      if (workItemId !== undefined && jsonString(event.message.metadata, "phase") === "review") {
-        facts.reviewedWorkIds.add(workItemId);
+      const msgPhase = jsonString(event.message.metadata, "phase");
+      const msgContentObj =
+        event.message.content !== null && typeof event.message.content === "object" && !Array.isArray(event.message.content)
+          ? (event.message.content as JsonObject)
+          : undefined;
+      const decisionStatus = msgContentObj !== undefined ? ownField(msgContentObj, "status") : undefined;
+      const senderId = event.message.from.id;
+      const ownerId = workItemId !== undefined ? workItemOwnerById.get(workItemId) : undefined;
+      const isRejected = decisionStatus === "rejected" || decisionStatus === "denied";
+      // Only declared plan operators/human participants (never an outsider spoofing kind:"human" and never the work item owner) satisfy operator_gate.
+      const isOperatorSender = operatorParticipantIds.has(senderId) && senderId !== ownerId;
+      const isOperatorApprovalFlag =
+        event.message.metadata?.operatorApproval === true || msgContentObj?.operatorApproval === true || msgPhase === "operator_approval";
+
+      if (workItemId !== undefined && (msgPhase === "review" || msgPhase === "operator_approval")) {
+        if (!isRejected) {
+          if (quorumEligibleParticipantIds.has(senderId)) {
+            facts.reviewedWorkIds.add(workItemId);
+            if (senderId !== ownerId) {
+              const voters = facts.reviewApprovalsByWorkId.get(workItemId) ?? new Set<string>();
+              voters.add(senderId);
+              facts.reviewApprovalsByWorkId.set(workItemId, voters);
+              facts.reviewRejectionsByWorkId.get(workItemId)?.delete(senderId);
+            }
+          } else if (plan.mergeStrategy !== "quorum_gate") {
+            facts.reviewedWorkIds.add(workItemId);
+          }
+          if (isOperatorSender && (event.message.intent === "approval" || isOperatorApprovalFlag)) {
+            const opMap = operatorDecisionsByWorkId.get(workItemId) ?? new Map<string, "approved" | "rejected">();
+            opMap.set(senderId, "approved");
+            operatorDecisionsByWorkId.set(workItemId, opMap);
+          }
+        } else {
+          if (quorumEligibleParticipantIds.has(senderId) && senderId !== ownerId) {
+            facts.reviewApprovalsByWorkId.get(workItemId)?.delete(senderId);
+          }
+          const rejectors = facts.reviewRejectionsByWorkId.get(workItemId) ?? new Set<string>();
+          rejectors.add(senderId);
+          facts.reviewRejectionsByWorkId.set(workItemId, rejectors);
+          if (isOperatorSender) {
+            const opMap = operatorDecisionsByWorkId.get(workItemId) ?? new Map<string, "approved" | "rejected">();
+            opMap.set(senderId, "rejected");
+            operatorDecisionsByWorkId.set(workItemId, opMap);
+          }
+        }
       }
-      if (workItemId !== undefined && jsonString(event.message.metadata, "phase") === "integrate") {
+      if (workItemId !== undefined && msgPhase === "integrate") {
         facts.mergedWorkIds.add(workItemId);
       }
-      if (workItemId !== undefined && jsonString(event.message.metadata, "phase") === "consolidate") {
+      if (workItemId !== undefined && msgPhase === "consolidate") {
         facts.consolidatedWorkIds.add(workItemId);
       }
     }
@@ -1006,6 +1167,16 @@ function collectOrchestrationFacts(
     }
   }
 
+  for (const [workId, decisions] of operatorDecisionsByWorkId) {
+    let hasApproval = false;
+    let hasRejection = false;
+    for (const verdict of decisions.values()) {
+      if (verdict === "approved") hasApproval = true;
+      else if (verdict === "rejected") hasRejection = true;
+    }
+    if (hasApproval && !hasRejection) facts.operatorApprovedWorkIds.add(workId);
+    if (hasRejection) facts.operatorRejectedWorkIds.add(workId);
+  }
   return facts;
 }
 
@@ -1114,6 +1285,32 @@ function collectOrchestrationIssues(plan: AgentOrchestrationPlan, facts: Orchest
         message: `Work item ${workItem.id} needs review evidence before integration.`
       });
     }
+    if (plan.mergeStrategy === "quorum_gate") {
+      const requiredQuorum = requiredQuorumForWorkItem(plan, workItem);
+      const approvals = facts.reviewApprovalsByWorkId.get(workItem.id)?.size ?? 0;
+      if (approvals < requiredQuorum) {
+        issues.push({
+          code: "quorum_not_met",
+          severity: "blocker",
+          workItemId: workItem.id,
+          message: `Work item ${workItem.id} has ${approvals}/${requiredQuorum} distinct non-owner reviewer approval(s) required for quorum_gate.`,
+          metadata: { approvals, requiredQuorum }
+        });
+      }
+    }
+    if (plan.mergeStrategy === "operator_gate") {
+      const approved = facts.operatorApprovedWorkIds.has(workItem.id) && !facts.operatorRejectedWorkIds.has(workItem.id);
+      if (!approved) {
+        issues.push({
+          code: "operator_approval_missing",
+          severity: "blocker",
+          workItemId: workItem.id,
+          message: facts.operatorRejectedWorkIds.has(workItem.id)
+            ? `Work item ${workItem.id} was rejected by an operator under operator_gate.`
+            : `Work item ${workItem.id} requires explicit operator approval under operator_gate.`
+        });
+      }
+    }
     if (plan.phases.includes("integrate") && !facts.mergedWorkIds.has(workItem.id)) {
       issues.push({
         code: "merge_missing",
@@ -1193,16 +1390,47 @@ function createOrchestrationGate(
       });
     }
     case "review": {
-      const missing = issues.filter((issue) => issue.code === "review_missing");
+      const blockers = issues.filter(
+        (issue) =>
+          issue.code === "review_missing"
+          || issue.code === "quorum_not_met"
+          || issue.code === "operator_approval_missing"
+      );
       const needsReview = plan.workItems.filter((workItem) => requiresReview(plan, workItem)).length;
-      return gate(phase, missing.length > 0 ? "blocked" : "passed", missing.length > 0 ? "Review evidence is missing." : "Review evidence covers required work.", [...facts.reviewedWorkIds], {
+      const summary = blockers.some((issue) => issue.code === "quorum_not_met")
+        ? "Quorum approval count is not met."
+        : blockers.some((issue) => issue.code === "operator_approval_missing")
+          ? "Explicit operator approval is missing."
+          : blockers.length > 0
+            ? "Review evidence is missing."
+            : "Review evidence covers required work.";
+      return gate(phase, blockers.length > 0 ? "blocked" : "passed", summary, [...facts.reviewedWorkIds], {
         reviewed: facts.reviewedWorkIds.size,
-        required: needsReview
+        required: needsReview,
+        mergeStrategy: plan.mergeStrategy,
+        ...(plan.mergeStrategy === "quorum_gate"
+          ? { requiredQuorum: plan.quorumSize ?? defaultQuorumSize(plan) }
+          : {}),
+        ...(plan.mergeStrategy === "operator_gate"
+          ? { operatorApproved: facts.operatorApprovedWorkIds.size }
+          : {})
       });
     }
     case "integrate": {
-      const missing = issues.filter((issue) => issue.code === "merge_missing");
-      return gate(phase, missing.length > 0 ? "blocked" : "passed", missing.length > 0 ? "Integrated output evidence is missing." : "Completed work is integrated.", [...facts.mergedWorkIds], {
+      const blockers = issues.filter(
+        (issue) =>
+          issue.code === "merge_missing"
+          || issue.code === "quorum_not_met"
+          || issue.code === "operator_approval_missing"
+      );
+      const summary = blockers.some((issue) => issue.code === "quorum_not_met")
+        ? "Integration is blocked until quorum approvals are met."
+        : blockers.some((issue) => issue.code === "operator_approval_missing")
+          ? "Integration is blocked awaiting explicit operator approval."
+          : blockers.length > 0
+            ? "Integrated output evidence is missing."
+            : "Completed work is integrated.";
+      return gate(phase, blockers.length > 0 ? "blocked" : "passed", summary, [...facts.mergedWorkIds], {
         merged: facts.mergedWorkIds.size,
         required: workItemCount
       });
@@ -1274,6 +1502,32 @@ function orchestrationNextActions(
 
 function requiresReview(plan: AgentOrchestrationPlan, workItem: AgentOrchestrationWorkItem): boolean {
   return workItem.reviewer !== undefined || plan.mergeStrategy === "reviewer_gate" || plan.mergeStrategy === "quorum_gate";
+}
+
+function defaultQuorumSize(plan: AgentOrchestrationPlan): number {
+  const reviewerPool = plan.participants.filter(
+    (participant) =>
+      participant.role === "reviewer"
+      || participant.role === "critic"
+      || participant.role === "operator"
+      || participant.role === "integrator"
+  ).length;
+  return Math.max(2, Math.floor(reviewerPool / 2) + 1);
+}
+
+function requiredQuorumForWorkItem(plan: AgentOrchestrationPlan, workItem: AgentOrchestrationWorkItem): number {
+  if (plan.quorumSize !== undefined) {
+    return Math.max(1, Math.floor(plan.quorumSize));
+  }
+  const eligible = plan.participants.filter(
+    (participant) =>
+      participant.endpoint.id !== workItem.owner.id
+      && (participant.role === "reviewer"
+        || participant.role === "critic"
+        || participant.role === "operator"
+        || participant.role === "integrator")
+  ).length;
+  return Math.max(2, Math.floor(eligible / 2) + 1);
 }
 
 function workItemHasRefs(workItem: AgentOrchestrationWorkItem): boolean {

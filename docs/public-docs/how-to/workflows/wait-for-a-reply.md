@@ -163,7 +163,7 @@ The resume does not run the asker again, and uses the graph stored with the run.
 
 <details><summary>Source</summary>
 
-The wait step and its key: `packages/core/src/framework.ts:4233-4242`, `packages/core/src/workflow.ts:3926-3936`, `packages/core/src/workflow.ts:2555-2571`. What a waiting run returns: `packages/core/src/workflow.ts:1826-1840`. `inline`: `packages/core/src/framework.ts:4196-4210`, `packages/core/src/workflow.ts:3156-3164`. The file store: `packages/core/src/workflow-runs.ts:409-436`. `"latest"`: `packages/core/src/workflow-runs.ts:552-570`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:121-177`.
+The wait step and its key: `packages/core/src/framework.ts:4238-4247`, `packages/core/src/workflow.ts:3926-3936`, `packages/core/src/workflow.ts:2555-2571`. What a waiting run returns: `packages/core/src/workflow.ts:1826-1840`. `inline`: `packages/core/src/framework.ts:4201-4215`, `packages/core/src/workflow.ts:3156-3164`. The file store: `packages/core/src/workflow-runs.ts:409-436`. `"latest"`: `packages/core/src/workflow-runs.ts:552-570`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:121-177`.
 
 </details>
 
@@ -210,7 +210,7 @@ The first run stopped `waiting`. The reply resumed it to `succeeded`, with the t
 > [!WARNING]
 > **Limits.**
 > - A wait's deadline applies when a sweep or resume runs after it. [Details](../../help/known-issues.md#no-process-wakes-an-expired-wait-or-approval-on-its-own)
-> - Recover an abandoned CLI claim with `omega workflow resume <run id> --release-claim`, or follow [Studio claim recovery](../../help/known-issues.md#a-worker-exit-can-strand-a-workflow-approval-claim).
+> - Recover an abandoned CLI or checkpointer claim with `omega workflow resume <run id> --release-claim`, or follow [Studio claim recovery](../../help/known-issues.md#a-worker-exit-can-strand-a-workflow-approval-claim).
 > - A SQLite store keeps the ticket and answer unencrypted. [Details](../../help/known-issues.md#plain-text-run-stores)
 
 <details><summary>Source</summary>

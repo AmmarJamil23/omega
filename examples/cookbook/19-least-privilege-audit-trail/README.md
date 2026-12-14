@@ -50,7 +50,7 @@ tamper editedAndRechained: hash_mismatch at entry 0
 tamper newestEntryDropped: length_anchor_mismatch at entry 2
 ```
 
-The ledger lines are oldest first. The key is random on every run, so the ledger can be verified only while the process holds it.
+The ledger lines are oldest first. The key is random on every run and the ledger sits in a temporary directory, so this run's ledger can be verified only while the process holds it. To keep the ledger and its key, run with `--store` ([step 4](#4-read-the-ledger-from-the-command-line)).
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.
@@ -64,12 +64,12 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/19
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/19-least-privilege-audit-trail/index.mjs
 ```
 
-The live run gives the model one tool turn (`maxTurns: 1`) and stops at three model calls. Whatever the model calls on its tool turn, the grant decides and the ledger records it. A live model that calls no tool leaves an empty ledger, and the recipe stops after `verifyChain`.
+The live run gives the model up to three tool turns (`maxTurns: 3`) and stops at six model calls so it can read the ticket and still attempt `post_webhook` (a one-turn run often stops after reading and never reaches the grant). Whatever the model calls, the grant decides and the ledger records it; exact phrasing varies by model, and if a live model never attempts `post_webhook`, the recipe prints a warning and exits non-zero.
 <!-- /tabs -->
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6076-6135`). The key and the early stop: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:205-219`.
+Six calls cover up to three tool turns, the final-answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6098-6157`). The key: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:213`. The live guard and early stop: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:228-265`.
 
 </details>
 
@@ -82,7 +82,7 @@ Three calls cover a tool turn, the answer turn with tools off, and the one extra
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   FileOmegaAuditLogStore,
@@ -147,7 +147,7 @@ These annotations set no `risk` or `destructive` flag at the tool level, and no 
 
 <details><summary>Source</summary>
 
-The surfaces and grants: `packages/core/src/types.ts:1855-1886`. The built-in declarations: `packages/core/src/baseline-bash-tools.ts:237-239`, `packages/core/src/baseline-bash-tools.ts:504`. The annotation-based approval rule reads tool-level `risk`, `destructive` and `approval`, not the risk of an individual permission; the runtime also supports `unannotatedTools` and an `approvalRequired` callback (`packages/core/src/runtime.ts:10860-10893`, `packages/core/src/runtime.ts:9982-9985`).
+The surfaces and grants: `packages/core/src/types.ts:1855-1886`. The built-in declarations: `packages/core/src/baseline-bash-tools.ts:237-239`, `packages/core/src/baseline-bash-tools.ts:537`. The annotation-based approval rule reads tool-level `risk`, `destructive` and `approval`, not the risk of an individual permission; the runtime also supports `unannotatedTools` and an `approvalRequired` callback (`packages/core/src/runtime.ts:10882-10915`, `packages/core/src/runtime.ts:10004-10007`).
 
 </details>
 
@@ -234,7 +234,7 @@ The ledger is `FileOmegaAuditLogStore(file, key)`. Each entry holds the whole au
 
 <details><summary>Source</summary>
 
-The table: `packages/core/src/harness-os/syscall/table.ts:82`. The gates in order and the denied result: `packages/core/src/runtime.ts:7540-7544`, `packages/core/src/runtime.ts:7641`, `packages/core/src/runtime.ts:7680-7728`. The file store: `packages/core/src/audit-log-store.ts:230`. `verifyChain` reads from disk: `packages/core/src/audit-log-store.ts:279-306`. The anchor only moves forward: `packages/core/src/audit-log-store.ts:334-357`.
+The table: `packages/core/src/harness-os/syscall/table.ts:82`. The gates in order and the denied result: `packages/core/src/runtime.ts:7562-7566`, `packages/core/src/runtime.ts:7648`, `packages/core/src/runtime.ts:7688-7736`. The file store: `packages/core/src/audit-log-store.ts:230`. `verifyChain` reads from disk: `packages/core/src/audit-log-store.ts:279-306`. The anchor only moves forward: `packages/core/src/audit-log-store.ts:334-357`.
 
 </details>
 
@@ -251,13 +251,45 @@ export function listDenialsWithCli(ledgerFile) {
 }
 ```
 
-To read a ledger yourself, point `omega audit logs` at the file:
+To read the ledger yourself, keep it: run the recipe with `--store <file>`, then point `omega audit logs` at that file. `verify` needs the HMAC key the ledger was written with. Give the recipe a key you hold in `OMEGA_COOKBOOK_AUDIT_KEY`, and name that variable with `--key-env`:
+
+<!-- include: examples/cookbook/19-least-privilege-audit-trail/index.mjs#L204-L224 -->
+```js
+// 7. Keeping the ledger. `--store <file>` writes the ledger (and its signed `<file>.anchor`) where you say and
+//    leaves it there, so `omega audit logs` can read it after the recipe exits. Verifying it later needs the
+//    HMAC key it was written with: the recipe reads that key from OMEGA_COOKBOOK_AUDIT_KEY (base64, as
+//    `omega audit logs --key-env` reads it), or makes one and prints it.
+export const KEY_ENV = "OMEGA_COOKBOOK_AUDIT_KEY";
+
+/** The ledger file and key for this run: `--store <file>` keeps the ledger, else a temporary one with a random key. */
+export async function ledgerFromArgs(argv = process.argv, env = process.env) {
+  const at = argv.indexOf("--store");
+  if (at === -1) return { key: randomBytes(32) }; // keep it out of the agent's reach; verification needs the same key
+  const ledgerFile = resolve(argv[at + 1] ?? "audit-log.json");
+  const given = env[KEY_ENV]?.trim();
+  const key = given ? Buffer.from(given, "base64") : randomBytes(32);
+  if (existsSync(ledgerFile)) {
+    // Appending under another key would break the chain. Check the key first and touch nothing if it is wrong.
+    if (!given) return { ledgerFile, error: `${ledgerFile} already holds a ledger; set ${KEY_ENV} to the base64 key it was written with, or pass a new file` };
+    const check = await new FileOmegaAuditLogStore(ledgerFile, key).verifyChain();
+    if (!check.ok) return { ledgerFile, error: `${ledgerFile} does not verify with ${KEY_ENV} (${check.firstBreak.reason}); use the key it was written with, or pass a new file` };
+  }
+  return { ledgerFile, key, madeKey: !given };
+}
+```
 
 <!-- verified-by: examples/cookbook/19-least-privilege-audit-trail/index.test.mjs -->
 ```bash
-node packages/cli/dist/index.js audit logs list --store path/to/audit-log.json --decision deny --json
-node packages/cli/dist/index.js audit logs list --store path/to/audit-log.json
+export OMEGA_COOKBOOK_AUDIT_KEY="$(openssl rand -base64 32)"
+node examples/cookbook/19-least-privilege-audit-trail/index.mjs --store /tmp/audit-log.json
+node packages/cli/dist/index.js audit logs list --store /tmp/audit-log.json --decision deny --json
+node packages/cli/dist/index.js audit logs list --store /tmp/audit-log.json
+node packages/cli/dist/index.js audit logs verify --store /tmp/audit-log.json --key-env OMEGA_COOKBOOK_AUDIT_KEY
 ```
+
+The recipe leaves the ledger at `/tmp/audit-log.json` and its signed height anchor at `/tmp/audit-log.json.anchor`, and prints the path and the two commands that read it. The first `list` returns the `post_webhook` denial, and `verify` prints `chain ok: 3 entries`. Without `OMEGA_COOKBOOK_AUDIT_KEY` the recipe makes a key and prints the `export` line that sets it.
+
+Run it again with the same file and key, and it appends three entries to the same chain. With no key or a different key it leaves an existing file alone and exits 2, because appending under another key would break the chain.
 
 Without `--json`, `list` prints one line per entry, newest first. `get <entryId>` prints one entry. Both only read. `list` warns on stderr when the chain does not verify, and `omega audit logs verify --store <file> --key-env <VAR>` checks a keyed chain and exits 1 when it is broken.
 

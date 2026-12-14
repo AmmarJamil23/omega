@@ -13,9 +13,10 @@
 // text tells a reader to install a third-party name, and no shipped string generates code under one;
 // `lintStagedText` enforces both.
 
+import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { installSteps, mapSpecifier, npmNameMap, npmScope, publishedNpmName, shortName, stagingRegistry } from "./coordinates.mjs";
+import { homepageUrl, installSteps, mapSpecifier, npmNameMap, npmScope, publishedNpmName, shortName, stagingRegistry } from "./coordinates.mjs";
 import { HELD_NAME_WARNING, isBrowserAsset, lintStagedText } from "./held-text-lint.mjs";
 import { isSourceFile, moduleSpecifiers, rewriteGuidance, rewriteMentions, rewriteProse, rewriteText } from "./rewrite-specifiers.mjs";
 import { checkLoadSites, loadSitesReport, shippedFileKind } from "./load-sites.mjs";
@@ -95,7 +96,7 @@ export function linkFields(dist, workspaceDir, repoRoot) {
   const directory = path.relative(repoRoot, workspaceDir).split(path.sep).join("/");
   const links = dist.links;
   return {
-    homepage: links.docs,
+    homepage: homepageUrl(dist),
     ...(links.issues ? { bugs: links.issues } : {}),
     ...(links.repository ? { repository: { type: "git", url: `git+${links.repository}.git`, directory } } : {})
   };
@@ -154,8 +155,14 @@ export async function stagedRuntimeLoads(stageDir, { artifact }) {
   const shipped = await walk(stageDir);
   for (const file of shipped) {
     if (isBrowserAsset(file)) continue;
-    // The CLI's shell scripts are code too (load-sites.mjs reads them); a library ships none it runs.
-    if (/\.[cm]?js$/.test(file) || (artifact === "cli" && shippedFileKind(file) === "shell")) files[file] = await readFile(path.join(stageDir, file), "utf8");
+    // For the CLI artifact, load-sites.mjs classifies isolated bridge runtimes ("node-bridge",
+    // "python-bridge") and browser assets separately from CLI "js" and "shell" code; only feed
+    // CLI "js"/"shell" files to checkLoadSites so node_runtime/ user-project loaders aren't scanned
+    // as CLI self-imports while unknown node_runtime/* files still fail shippedFileKind() in checkLoadSites.
+    const kind = artifact === "cli" ? shippedFileKind(file) : undefined;
+    if (artifact === "cli" ? (kind === "js" || kind === "shell") : /\.[cm]?js$/.test(file)) {
+      files[file] = await readFile(path.join(stageDir, file), "utf8");
+    }
   }
   if (artifact === "cli") {
     const { problems, ...summary } = loadSitesReport(checkLoadSites(files, { shipped, everyRowUsed: true }));
@@ -274,8 +281,23 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
   await mkdir(stageDir, { recursive: true });
   await requireThirdPartyNotices(path.join(bundleDir, 'THIRD-PARTY-NOTICES'));
   if (!thin.files.includes('THIRD-PARTY-NOTICES')) throw new Error('the CLI manifest must include THIRD-PARTY-NOTICES');
+  if (!thin.files.includes("node_runtime")) throw new Error("the CLI manifest must include node_runtime");
+  if (!thin.files.includes("python-bridge")) throw new Error("the CLI manifest must include python-bridge");
   const shipped = thin.files.filter((entry) => entry !== "README.md");
   for (const entry of shipped) await cp(path.join(bundleDir, entry), path.join(stageDir, entry), { recursive: true });
+  for (const requiredBridgeFile of [
+    "node_runtime/runtime.mjs",
+    "node_runtime/registry.mjs",
+    "node_runtime/adapters/langgraph-js.js",
+    "node_runtime/adapters/vercel-ai.js",
+    "node_runtime/adapters/mastra.js",
+    "python-bridge/omega_bridge/bootstrap.py",
+    "python-bridge/omega_bridge/adapters/langgraph.py"
+  ]) {
+    if (!existsSync(path.join(stageDir, requiredBridgeFile))) {
+      throw new Error(`the staged CLI bundle is missing required bridge runtime file: ${requiredBridgeFile}`);
+    }
+  }
   await cp(path.join(repoRoot, "LICENSE"), path.join(stageDir, "LICENSE"));
 
   let labels = 0;

@@ -8,13 +8,13 @@ import { spawn, spawnSync } from "node:child_process";
 import { createHash, randomBytes } from "node:crypto";
 import { once } from "node:events";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { createServer } from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { after, before, test } from "node:test";
 import { setTimeout as sleep } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
 import { connect } from "../dist/index.js";
+import { serveUrl } from "./serve-url.mjs";
 
 const REPO = fileURLToPath(new URL("../../../", import.meta.url));
 const CLI = join(REPO, "packages/cli/dist/index.js");
@@ -35,14 +35,6 @@ let url = "";
 let serve;
 let serveLog = "";
 
-async function freePort() {
-  const server = createServer();
-  await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
-  const { port } = server.address();
-  await new Promise((resolve) => server.close(resolve));
-  return port;
-}
-
 before(async () => {
   root = mkdtempSync(join(tmpdir(), "omega-runs-cancel-many-"));
   // Inside the checkout so the copied agent resolves @omega/core from the workspace.
@@ -53,20 +45,22 @@ before(async () => {
   const manifest = JSON.parse(readFileSync(join(project, "omega.studio.json"), "utf8"));
   writeFileSync(join(project, "omega.studio.json"), JSON.stringify({ ...manifest, auth: { path: "./auth.mjs:auth" } }, null, 2));
   writeFileSync(join(project, "auth.mjs"), AUTH_MODULE);
-  const port = await freePort();
   const env = {
     PATH: process.env.PATH ?? "/usr/bin:/bin", HOME: root, TMPDIR: tmpdir(), OMEGA_NO_UPDATE_CHECK: "1", NO_COLOR: "1",
     NODE_NO_WARNINGS: "1", OMEGA_SERVE_TOKEN: `sha256:${DIGEST}`,
     ...(process.env.NODE_OPTIONS === undefined ? {} : { NODE_OPTIONS: process.env.NODE_OPTIONS })
   };
-  serve = spawn(process.execPath, [CLI, "serve", "--project", project, "--host", "127.0.0.1", "--port", String(port),
+  serve = spawn(process.execPath, [CLI, "serve", "--project", project, "--host", "127.0.0.1", "--port", "0",
     "--store", join(root, "runs.sqlite")], { cwd: REPO, env, stdio: ["ignore", "pipe", "pipe"] });
   serve.stdout.setEncoding("utf8").on("data", (chunk) => { serveLog += chunk; });
   serve.stderr.setEncoding("utf8").on("data", (chunk) => { serveLog += chunk; });
-  url = `http://127.0.0.1:${port}`;
-  // One overall startup budget; each probe is bounded by what is left of it.
+  // One overall startup budget for the URL line and then /health; each probe is bounded by what is left of it.
   const deadline = Date.now() + 60_000;
   while (serve.exitCode === null && serve.signalCode === null && Date.now() < deadline) {
+    if (url === "") {
+      url = serveUrl(serveLog);
+      if (url === "") { await sleep(100); continue; }
+    }
     const left = Math.max(1, Math.min(2_000, deadline - Date.now()));
     if ((await fetch(`${url}/health`, { signal: AbortSignal.timeout(left) }).catch(() => undefined))?.status === 200) return;
     await sleep(100);
@@ -90,6 +84,12 @@ after(async () => {
   }
 });
 
+function assertCancelled(result, expected, message) {
+  assert.deepEqual({ cancelled: result.cancelled, skipped: result.skipped }, expected, message);
+  assert.equal(result.control?.schema, "omega.run-control/v1", message);
+  assert.equal(result.control?.action, "cancel", message);
+}
+
 test("the JavaScript client cancels runs by id, by thread and with rollback", { timeout: 120_000 }, async () => {
   // Every request is bounded, so a server that does not answer fails the test instead of holding it open.
   const client = connect(url, { token: TOKEN, fetch: (input, init) => fetch(input, { ...init, signal: init?.signal ?? AbortSignal.timeout(30_000) }) });
@@ -101,8 +101,8 @@ test("the JavaScript client cancels runs by id, by thread and with rollback", { 
   await assert.rejects(client.runs.cancelMany({ runIds: [first.id, "run_missing_js", second.id] }),
     (error) => error.status === 404 && error.code === "not_found");
   assert.equal((await client.runs.get(first.id)).status, "queued", "a refused request cancels nothing");
-  assert.deepEqual(await client.runs.cancelMany({ runIds: [second.id, first.id] }), { cancelled: [second.id, first.id], skipped: [] }, serveLog);
-  assert.deepEqual(await client.runs.cancelMany({ runIds: [first.id, second.id] }), { cancelled: [], skipped: [first.id, second.id] },
+  assertCancelled(await client.runs.cancelMany({ runIds: [second.id, first.id] }), { cancelled: [second.id, first.id], skipped: [] }, serveLog);
+  assertCancelled(await client.runs.cancelMany({ runIds: [first.id, second.id] }), { cancelled: [], skipped: [first.id, second.id] },
     "runs that already ended are skipped");
 
   const thread = await client.threads.create({ name: "js bulk cancel" });
@@ -115,7 +115,7 @@ test("the JavaScript client cancels runs by id, by thread and with rollback", { 
   assert.equal((await client.runs.get(elsewhere.id)).status, "queued", "another thread's run is untouched");
 
   const rolled = await delayed("js rollback");
-  assert.deepEqual(await client.runs.cancelMany({ runIds: [rolled.id], action: "rollback" }), { cancelled: [rolled.id], skipped: [] });
+  assertCancelled(await client.runs.cancelMany({ runIds: [rolled.id], action: "rollback" }), { cancelled: [rolled.id], skipped: [] });
   await assert.rejects(client.runs.get(rolled.id), (error) => error.status === 404, "a rolled back run is deleted");
 
   for (const run of [first, second, ...onThread]) {
@@ -124,7 +124,7 @@ test("the JavaScript client cancels runs by id, by thread and with rollback", { 
     assert.equal(Object.hasOwn(stored, "cancellationReason"), false, "a user's cancel carries no cancellationReason");
   }
   await assert.rejects(client.runs.cancelMany({ threadId: thread.id }), (error) => error.code === "invalid_request" && error.status === null);
-  assert.deepEqual(await client.runs.cancelMany({ threadId: other.id, status: "all" }), { cancelled: [elsewhere.id], skipped: [] });
+  assertCancelled(await client.runs.cancelMany({ threadId: other.id, status: "all" }), { cancelled: [elsewhere.id], skipped: [] });
 });
 
 test("the Python client cancels runs by id, by thread and with rollback against the same server", { timeout: 120_000 }, () => {
@@ -174,14 +174,14 @@ print(json.dumps(out))
   assert.deepEqual(out.queued, ["queued", "queued"]);
   assert.deepEqual(out.unknown, { status: 404, code: "not_found" });
   assert.equal(out.after_unknown, "queued", "a refused request cancels nothing");
-  assert.deepEqual(out.by_ids, { cancelled: [second, first], skipped: [] });
-  assert.deepEqual(out.again, { cancelled: [], skipped: [first, second] });
+  assertCancelled(out.by_ids, { cancelled: [second, first], skipped: [] });
+  assertCancelled(out.again, { cancelled: [], skipped: [first, second] });
   assert.deepEqual([...out.by_thread.cancelled].sort(), [...out.thread_ids].sort());
   assert.deepEqual(out.by_thread.skipped, []);
   assert.equal(out.elsewhere, "queued");
-  assert.deepEqual(out.rollback, { cancelled: [out.rolled_id], skipped: [] });
+  assertCancelled(out.rollback, { cancelled: [out.rolled_id], skipped: [] });
   assert.equal(out.rolled_get.status, 404);
   assert.deepEqual(out.stored, [["cancelled", false], ["cancelled", false], ["cancelled", false], ["cancelled", false]]);
   assert.deepEqual(out.missing_status, { status: null, code: "invalid_request" });
-  assert.deepEqual(out.cleanup, { cancelled: [out.elsewhere_id], skipped: [] });
+  assertCancelled(out.cleanup, { cancelled: [out.elsewhere_id], skipped: [] });
 });

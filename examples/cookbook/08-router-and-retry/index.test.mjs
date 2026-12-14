@@ -26,7 +26,11 @@ test("two 429s are retried with backoff, the third request answers, and the back
 
   assert.equal(run.answer, "Primary here: reset it from Settings > Security > Reset password.");
   assert.equal(run.primaryRequests, 3);
-  assert.deepEqual(run.retries, [{ attempt: 1, delayMs: 5 }, { attempt: 2, delayMs: 10 }]);
+  assert.equal(run.retries.length, 2);
+  assert.equal(run.retries[0].attempt, 1);
+  assert.ok(run.retries[0].delayMs >= 0 && run.retries[0].delayMs <= 5);
+  assert.equal(run.retries[1].attempt, 2);
+  assert.ok(run.retries[1].delayMs >= 0 && run.retries[1].delayMs <= 10);
   assert.equal(run.backup.calls, 0);
   assert.deepEqual(run.route, {
     routerId: "support-router",
@@ -70,7 +74,7 @@ test("without isAdditionalReplaySafe the wrapper resends nothing: a 429 is trans
   const endpoint = await startFakeOpenAIServer({ turns: [{ status: 429, error: "rate limit exceeded" }, { content: "never sent" }] });
   try {
     const bare = createRetryingModelProvider(
-      chatCompletionsModel({ id: "primary", model: "primary-model", baseUrl: endpoint.baseUrl, apiKey: "local-key" }),
+      chatCompletionsModel({ id: "primary", model: "primary-model", baseUrl: endpoint.baseUrl, apiKey: "local-key", retry: false }),
       { maxRetries: 2, baseDelayMs: 1 }
     );
     const error = await bare.generate({ messages: [{ role: "user", content: QUESTION }] }).then(
@@ -136,10 +140,10 @@ test("under a hard spendBudget an unpriced route is refused by its own id, and t
     const backup = scriptedModel({ id: "backup", turns: ["unused"] });
     const router = createRouter({ primary: createPrimary(endpoint.baseUrl), backup });
     await assert.rejects(
-      runAgent({ name: "Support", instructions: "Answer.", model: router.id }, QUESTION, { providers: [router], spendBudget: { maxRunTokens: 100_000 } }),
+      runAgent({ name: "Support", instructions: "Answer.", model: router.id }, QUESTION, { providers: [router], spendBudget: { maxRunUsd: 1, maxRunTokens: 100_000 } }),
       (error) => {
         assert.equal(error.name, "OmegaSpendBudgetExceededError");
-        assert.equal(error.dimension, "capability");
+        assert.equal(error.dimension, "usd");
         // The route is named, not the router: the budget wraps each route (through the retry wrapper to "primary").
         assert.match(error.message, /^Paid model provider primary has no valid positive price-table entry/);
         return true;

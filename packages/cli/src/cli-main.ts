@@ -1,4 +1,5 @@
 let currentProcessCommand: typeof import("@omega/studio").currentProcessCommand = studioProcessCommandNotLoaded; // set by loadStudioProcessCommand (#12848)
+import { SANDBOX_COMMAND_USAGE } from "./sandbox-command.js";
 import { withOutputTruncationNotice } from "./output-truncation.js";
 import { commandOwnsProcess, markBinOwnsProcess } from "./bin-process.js";
 import { randomUUID } from "node:crypto";
@@ -71,6 +72,9 @@ import {
   AGENT_MAILBOX_COMMANDS,
   LEARNING_COMMANDS,
   SCHEMA_COMMANDS,
+  FRAMEWORK_COMMANDS,
+  PROMPT_COMMANDS,
+  PERSONAL_COMMANDS,
   renderFamilyHelp,
   renderFamilyReference
 } from "./family-command-lines.js";
@@ -598,6 +602,7 @@ import {
   createId,
   onModelStreamStallRetry,
   projectModelRequestForProviderToolResultMedia,
+  closeDefaultTraceEgress,
   teeWithDefaultTraceEgress
 } from "@omega/core";
 import {
@@ -895,6 +900,27 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
+  // Automatic, backup-before-migrate, idempotent `~/.omega/` user-data upgrade on first real
+  // CLI/TUI invocation. Never runs on help/version/schema/completion or `memory key` inspection.
+  const skipAutoMigration =
+    requestsHelp(args.slice(1)) ||
+    command === "schema" ||
+    command === "completion" ||
+    command === "completions" ||
+    command === "doctor" ||
+    command === "mcp" ||
+    (command === "memory" && (args[1] === "key" || args[1] === "keys"));
+  if (!skipAutoMigration) {
+    const { ensureOmegaUserDataMigrated } = await import("./user-data-migration.js");
+    await ensureOmegaUserDataMigrated({
+      env: process.env,
+      workspaceRoot: process.cwd(),
+      notice: (line) => {
+        process.stderr.write(`${line}\n`);
+      }
+    });
+  }
+
   if (command === "run") {
     await runSpec(args.slice(1));
     return;
@@ -920,12 +946,12 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  if (command === "dev") { ({ studioDevCommand, studioDevHelp } = await import("./dev/dev-command.js"));
+  if (command === "dev" || command === "studio") { ({ studioDevCommand, studioDevHelp } = await import("./dev/dev-command.js"));
     if (requestsHelp(args.slice(1))) {
       process.stdout.write(`${studioDevHelp()}\n`);
       return;
     }
-    await studioDevCommand(args.slice(1));
+    if (args[0] === "studio") process.stderr.write("Note: `omega studio` is an alias for `omega dev`.\n"); await studioDevCommand(args.slice(1));
     return;
   }
 
@@ -1678,16 +1704,17 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     discloseRoutePolicies();
     const answer = withOutputTruncationNotice(renderContent(output.content), output);
     if (livingLearningEnabled && valueAfter(args, "--memory-store") !== undefined) {
-      const { recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
+      const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
       await recordClosedLoopActionEpisode({
         memory: runMemory,
         tenant: livingTenant,
         enabled: true,
         task: input,
         agentId: ranAgent.id,
-        outcome: "success",
+        outcome: deriveClosedLoopOutcome(output.toolResults, trace.events),
         summary: answer,
-        traceEvents: trace.events
+        traceEvents: trace.events,
+        toolResults: output.toolResults
       });
     }
     if (events !== undefined) {
@@ -6078,8 +6105,8 @@ async function evalSpec(args: string[]): Promise<number> {
     throw new Error("Usage: omega eval --spec omega.agent.json --suite omega.eval.json");
   }
 
-  const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
-  const suite = parseEvalSuite(JSON.parse(await readFile(suitePath, "utf8")));
+  const agent = parseAgentSpec(JSON.parse(await readEvalInputFile(specPath, "spec")));
+  const suite = parseEvalSuite(JSON.parse(await readEvalInputFile(suitePath, "suite")));
   const provider = createProvider(args); const keyToMask = evalKeyToMask(args); // the key it sends, for masking only (fi-sec r9 P3 a)
   let modelCallFix: EvalModelCallFixContext | undefined; // for the Fix line after a 401 or 403 (UX walk E5/E6)
   if (valueAfter(args, "--provider") === "chat-completions") { // said before the first case: without a key every case ends in the same refusal
@@ -7698,9 +7725,15 @@ function createUncappedProvider(
     // provider rather than --provider chat-completions. Mirrors the connect-stored apiKey path.
     const id = valueAfter(args, "--provider-id") ?? "omega-anthropic";
     const model = valueAfter(args, "--model") ?? env.OMEGA_MODEL;
-    const apiKeyEnv = valueAfter(args, "--api-key-env") ?? "ANTHROPIC_API_KEY";
-    const apiKey = env[apiKeyEnv];
-    const baseUrl = valueAfter(args, "--base-url") ?? env.OMEGA_MODEL_BASE_URL;
+    const explicitApiKeyEnv = valueAfter(args, "--api-key-env");
+    const apiKeyEnv = explicitApiKeyEnv ?? "ANTHROPIC_API_KEY";
+    const apiKey = explicitApiKeyEnv !== undefined
+      ? env[explicitApiKeyEnv]
+      : (env.ANTHROPIC_API_KEY?.trim() || env.ANTHROPIC_AUTH_TOKEN?.trim() || undefined);
+    const rawBaseUrl = valueAfter(args, "--base-url") ?? env.ANTHROPIC_BASE_URL ?? env.OMEGA_MODEL_BASE_URL;
+    const baseUrl = rawBaseUrl?.trim()
+      ? rawBaseUrl.trim().replace(/\/+$/u, "").replace(/\/v1(?:\/messages)?$/iu, "")
+      : undefined;
 
     if (!model) {
       throw new Error("Missing --model or OMEGA_MODEL for anthropic provider.");
@@ -8481,7 +8514,7 @@ function printEvalResult(input: {
     input.regression?.skipped ? `Regression suite skipped: ${input.regression.reason}` : undefined,
     ...recordedEvalRunLines(input.recorded),
     "",
-    ...evalCaseLines(input.result),
+    ...evalCaseLines(input.result, input.keyToMask),
     ...evalErrorSummaryLines(input.result, input.keyToMask),
     ...(fix !== undefined ? [`Fix: ${fix}`] : [])
   ].filter((line): line is string => line !== undefined);
@@ -9688,9 +9721,7 @@ First-run chat path:
 
   omega init my-agent [--name "My Agent"] [--model echo] [--brief "..."] [--json]
   omega export (--definition <omega-agent.json> | --archive <omega-agent.zip> | --server <url> --agent <id> --token-file <path>) --out <dir> [--json]
-  omega sandbox list [--provider e2b|daytona] [--json]
-  omega sandbox tunnel <sandboxId> --port <1..65535> [--provider e2b|daytona] [--json]
-  omega sandbox stop <sandboxId> [--provider e2b|daytona] --yes [--json]
+${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega evaluators add <file.json> --name <name> [--force] [--store <dir>]
   omega evaluators list [--json] [--store <dir>]
   omega evaluators show <name> [--json] [--store <dir>]
@@ -9815,11 +9846,11 @@ First-run chat path:
   omega deploy target current [--json]
   omega deploy build --tag <ref> [--project <dir>] [--name <name>] [--json] [--platform <list>] [--push] [--build-arg NAME=VALUE] [--cache-from <ref>]
   omega deploy dockerfile [--out <dir>] [--stdout] [--force] [--compose]
-  omega deploy cron create --control-plane <url> --token-file <path> --name <name> --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--json]
-  omega deploy cron list --control-plane <url> --token-file <path> --name <name> [--json]
-  omega deploy cron pause <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
-  omega deploy cron resume <cron-id> --control-plane <url> --token-file <path> --name <name> [--json]
-  omega deploy cron delete <cron-id> --control-plane <url> --token-file <path> --name <name> --yes [--json]
+  omega deploy cron create (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --schedule "<cron>" (--input <json> | --input-file <file>) [--entry <id>] [--thread <id>] [--timezone <zone>] [--json]
+  omega deploy cron list (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+  omega deploy cron pause <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+  omega deploy cron resume <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--json]
+  omega deploy cron delete <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) --yes [--json]
   omega deploy cron update <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--schedule "<cron>"] [--timezone <IANA>] [--input <json|@file>] [--metadata <json-object|@file>] [--pause|--resume] [--project <dir>] [--timeout <seconds>] [--json]
                      give at least one change; input and metadata replace their saved values, rather than merge.
   omega deploy cron run <cron-id> (--control-plane <url> --token-file <path> --name <name> | --url <served url> --token-file <path>) [--project <dir>] [--timeout <seconds>] [--json]
@@ -9835,10 +9866,7 @@ First-run chat path:
   omega deploy import <langgraph.json>
   omega deploy frameworks [--help|-h]
   omega contract --spec omega.agent.json [--backend <vendor> [--model <id>]] [--policy development|release|enterprise] [--version-out .omega/contract.json] [--diff-from previous.contract.json] [--policy-file policy.json] [--json]
-  omega prompt from-spec --spec omega.agent.json [--store .omega/prompts.json] [--json]
-  omega prompt version --name "Support triage" --template "Classify {{ticket}}" [--store .omega/prompts.json] [--json]
-  omega prompt render <versionId|latest> --prompt-id id --var ticket="..." [--store .omega/prompts.json] [--json]
-  omega prompt diff --from <versionId> --to <versionId> [--store .omega/prompts.json] [--json]
+${renderFamilyReference(PROMPT_COMMANDS)}
 ${renderFamilyReference(CONTEXT_COMMANDS)}
   omega subagent run --command <cli> --task "..." [--max-depth <n|Infinity>] [--max-concurrent <n|Infinity>] [--store .omega/subagent-sessions.json] [--json]
       Runs one command-line subagent with the task on its standard input. A spawn is refused past depth 3 (OMEGA_SUBAGENT_DEPTH carries the depth from a parent omega process; --max-depth raises it) and past 20 live sessions per omega process (--max-concurrent). Infinity turns a cap off.
@@ -9853,10 +9881,7 @@ ${renderFamilyReference(DELEGATED_WORK_COMMANDS)}
 ${renderFamilyReference(RELEASE_COMMANDS)}
   omega portable replay --spec portable-replay.json [--out .omega/portable-replay.json] [--require-proof-receipt-equality] [--allow-single-family] [--check] [--json]
   omega deployment check [--target deployment.json | --endpoint http://127.0.0.1:8787/health] [--json]
-  omega framework check .omega/framework/omega.framework.json [--json]
-  omega framework bundle --spec omega.agent.json [--workflow omega.workflow.json] [--out-dir .omega/framework/app] [--json]
-  omega framework commands .omega/framework/omega.framework.json [--json|--script]
-  omega framework status .omega/framework/omega.framework.json [--json] [--require-complete]
+${renderFamilyReference(FRAMEWORK_COMMANDS)}
   omega first-run status [--dir .] [--evidence .omega/first-run-evidence.json] [--json] [--require-complete]
   omega first-run evidence [--dir .] [--secret OMEGA_MODEL_API_KEY] [--workflow-run trace_id] [--eval-result eval_id] [--simulation-result sim_id] [--release release_id] [--json]
 ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu, (smoke) => // its exit codes go under it, not under the family's last line
@@ -9913,9 +9938,7 @@ ${renderFamilyReference(RUNTIME_ADAPTER_COMMANDS)}
   omega personal start --spec omega.agent.json [--state .omega/personal-process.json] [--port 8787] [--durability-preset file|sqlite] [--run-store .omega/runs.json|.omega/runs.sqlite] [--workflow-run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--memory-store .omega/memory.json] [--memory-consolidation-receipt-store .omega/memory-consolidation-receipts.json] [--memory-consolidation-rollback-store .omega/memory-consolidation-rollbacks.json] [--proof-receipt-store .omega/proof-receipts.json|.omega/proof-receipts.sqlite] [--runtime-adapter-store .omega/runtime-adapters.json] [--delegated-work-store .omega/delegated-work.json|.omega/delegated-work.sqlite] [--worker-recovery-session-store .omega/worker-recovery-sessions.json] [--context-store .omega/contexts.json] [--context-repair-policy-store .omega/context-repair-policies.json] [--context-repair-policy-record-store .omega/context-repair-policy-records.json|.omega/context-repair-policy-records.sqlite] [--model-route-policy-store .omega/model-route-policies.json] [--architecture-graph-proposal-store .omega/architecture-graph-proposals.json] [--workflow-communication-policy-store .omega/workflow-communication-policies.json] [--workflow-dispatch-policy-receipt-store .omega/workflow-dispatch-policy-promotion-receipts.json] [--mcp-bridge-intake-store .omega/mcp-bridge-intakes.json] [--mcp-bridge-activation-receipt-store .omega/mcp-bridge-activation-receipts.json] [--audit-log-store .omega/audit-log.json] [--benchmark-repair-store .omega/bench-repairs.json|.omega/bench-repairs.sqlite] [--benchmark-schedule-run-store .omega/bench-scheduled-runs.json|.omega/bench-scheduled-runs.sqlite] [--benchmark-checkpoint-store .omega/bench-repair-checkpoints.json] [--benchmark-snapshot-store .omega/bench-workspace-snapshots.json] [--a2a-task-store .omega/a2a-tasks.json] [--a2a-push-config-store .omega/a2a-push-configs.json] [--a2a-artifact-store .omega/a2a-artifacts] [--a2a-inline-artifact-max-bytes 65536] [--a2a-artifact-max-bytes <bytes>] [--a2a-artifact-store-max-bytes <bytes>] [--a2a-artifact-retention-ms <ms>] [--a2a-artifact-url-signing-secret-env OMEGA_A2A_ARTIFACT_SIGNING_SECRET] [--a2a-artifact-url-expires-ms 900000] [--learning-skill-store .omega/learning-skills.json] [--a2a-push-task-id <taskId> --a2a-push-auth-scheme Bearer --a2a-push-auth-credentials-env A2A_PUSH_TOKEN] [--allow-origin http://127.0.0.1:5178]   (hosted product only: the public CLI refuses omega personal start before parsing any flag, and these flags apply to the hosted product)
   omega personal supervise --spec omega.agent.json [--state .omega/personal-process.json] [--max-restarts 10]
   omega personal service install --spec omega.agent.json [--activate]
-  omega personal health [--state .omega/personal-process.json] [--service] [--json]
-  omega personal recover [--state .omega/personal-process.json] [--service] [--apply] [--json]
-  omega personal status [--state .omega/personal-process.json] [--json]
+${renderFamilyReference(PERSONAL_COMMANDS)}
 ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega audit logs list [--store .omega/audit-log.json] [--decision allow|deny] [--principal <id>] [--json]
   omega audit logs get <entryId> [--store .omega/audit-log.json] [--json]
@@ -9958,7 +9981,7 @@ ${renderFamilyReference(LEARNING_COMMANDS)}
     Without --watch the worker drains up to --max-runs runs and exits at the first empty poll. --watch keeps polling until --max-runs is reached or the process is stopped. --idle-timeout-ms N stops either mode at the first empty poll N ms after start.
 ${workerExitCodeHelp().map((line) => `  ${line}`).join("\n")}
 ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
-  omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>]
+  omega eval --spec omega.agent.json --suite omega.eval.json [--provider echo|chat-completions|anthropic|vertex|openai|gemini|groq|openrouter|xai|deepseek|mistral] [--provider-id <id>] [--base-url <url>] [--model <name>] [--api-key-env OMEGA_MODEL_API_KEY] [--service-account <key.json>] [--project <id>] [--location global] [--max-turns ${DEFAULT_CLI_RUN_MAX_TURNS}] [--trace-out trace.json] [--json] [--regression-out regressions.json] [--repeats N] [--concurrency N] [--fail-on-regression] [--junit <path>] [--record-run] [--eval-store <path>] [--label <label>]
   omega eval runs list [--suite <suiteId>] [--limit <n 1..1000>] [--offset <n>] [--eval-store <path>] [--json]
   omega eval runs get <runId> [--eval-store <path>] [--json]
   omega eval runs export [--suite <suiteId>] [--format jsonl] [--out <new file>] [--eval-store <path>]
@@ -9969,6 +9992,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
     --repeats N runs each case N times and reports, per case, how many runs passed and the spread of its score; the case passes only when every run passed, and its score is the mean. --concurrency N lets N runs overlap. Both default to 1.\n    --fail-on-regression makes eval and eval runs compare a CI gate with four exit codes: 0 pass, 1 regression or failed cases, 2 usage or config error, 3 errored run (a case whose model call or run threw was not judged; a failed case outranks it). Without the flag the exit codes stay as they were: eval exits 0 or 1, and runs compare exits 0 whatever changed.\n    --junit <path> writes a JUnit XML report with one testcase per eval case: a failure for a failed case (for compare, a regressed one) with the judge reason as its message, and an error for an errored case.
   omega simulate --spec omega.agent.json --scenario omega.simulation.json [--json]
   omega optimize --plan omega.optimize.json [--json] [--selected-out selected.agent.json] [--repeats N]
+  omega optimize --generate --spec omega.agent.json --suite eval.json [--rounds N] [--candidates-per-round N] [--max-calls N] [--budget-usd N] [--seed N] [--json]
   omega bench inspect <taskDir> [--json]
   omega bench plan <taskDir> [--json]
   omega bench official-plan --runner harbor --runner-launcher uvx --agent omega-terminal-agent --model omega-frontier-latest --dataset terminal-bench@2.0 --n-attempts 5 [--n-concurrent 8] [--out manifest.json]
@@ -10061,31 +10085,14 @@ Serve and deploy commands run a Studio project in production: omega serve answer
 }
 
 function printWorkflowHelp(): void {
+  const commands = renderFamilyHelp(WORKFLOW_COMMANDS).replace(
+    /^ {2}omega workflow run [^\n]*$/mu,
+    (runLine) => [runLine, ...workflowRunStoreHelpLines()].join("\n")
+  );
   writeWorkflowOutput(workflowOutputWriter("stdout"), { lines: `omega workflow
 
 Commands:
-  omega workflow validate omega.workflow.json [--json]
-  omega workflow run omega.workflow.json [--input "do the thing"] [--input-json '{"route":"fast"}'] [--stream] [--server http://127.0.0.1:8787] ${workflowRunStoreUsageFragment()} [--json]
-${workflowRunStoreHelpLines().join("\n")}
-  omega workflow eval omega.workflow.json --suite omega.workflow.eval.json [--record-run --save-suite --eval-store .omega/evals.json|.omega/evals.sqlite] [--trace-out .omega/traces/workflow-eval.json] [--repeats N] [--json]
-  omega workflow eval-compare <baselineWorkflowEvalRunId> <candidateWorkflowEvalRunId> [--eval-store .omega/evals.json|.omega/evals.sqlite] [--out workflow.eval-compare.json] [--fail-on-regression|--fail-on-critical] [--json]
-  omega workflow optimize --plan omega.workflow.optimize.json [--communication-profile communication.profile.json|--communication-policy latest] [--ship-cockpit-route-dispatch-plan release.scorecard.json] [--selected-workflow-out .omega/selected.workflow.json] [--trace-out .omega/traces/workflow-optimization.json] [--repeats N] [--json]
-  omega workflow adapt-communication --workflow-eval-result workflow.eval.json [--base-profile communication.profile.json] [--profile-out communication.profile.json] [--json]
-  omega workflow communication-policy save [--profile communication.profile.json|--adaptation communication.adapt.json|--workflow-optimization-result workflow.opt.json] [--policy-id team-coordination] [--status accepted] [--store .omega/workflow-communication-policies.json] [--json]
-  omega workflow communication-policy promote-from-optimization --workflow-optimization-result workflow.opt.json [--policy-id team-coordination] [--release-id release] [--json]
-  omega workflow communication-policy list [--store .omega/workflow-communication-policies.json] [--status accepted|promoted] [--json]
-  omega workflow communication-policy promote <policyRecordId> [--reviewer id] [--json]
-  omega workflow dispatch-policy-receipt save [receipt.json|--receipt receipt.json] [--store .omega/workflow-dispatch-policy-promotion-receipts.json] [--json]
-  omega workflow dispatch-policy-receipt list [--store .omega/workflow-dispatch-policy-promotion-receipts.json] [--candidate-id id] [--route validation] [--json]
-  omega workflow dispatch-policy-receipt get <receiptId> [--store .omega/workflow-dispatch-policy-promotion-receipts.json] [--json]
-  omega workflow dispatch-policy-receipt materialize-memory <receiptId> [--store .omega/workflow-dispatch-policy-promotion-receipts.json] [--memory-store .omega/memory.json] [--scope agent] [--agent-id id] [--json]
-  omega workflow list [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--status succeeded|failed|waiting] [--json]
-  omega workflow approvals [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]
-  omega workflow approve <runId> [--approval <approvalId>] [--reject] [--reason "why"] [--approver id] [--release-claim] [--allow-unfingerprinted-checkpoint] [--allow-graph-change] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]
-  omega workflow get <runId> [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]
-  omega workflow evidence <runId> [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]
-  omega workflow resume <runId> [--checkpoint latest|checkpointId] [--value text|--value-json json] [--resume-key key] [--release-claim] [--allow-unfingerprinted-checkpoint] [--allow-graph-change] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]
-  omega workflow expire [--dry-run] [--run-store .omega/workflow-runs.json|.omega/workflow-runs.sqlite] [--json]
+${commands}
 
 omega workflow eval --json emits the canonical WorkflowEvalSuiteResult under "result" next to the display summary, so its output pipes straight into adapt-communication, optimize and release create --workflow-eval-result. Those readers also accept the display summary (cases/judges) and a response wrapping the result under result, run.result or runRecord.result.
 Every run that returns - succeeded, waiting or failed - is persisted to .omega/workflow-runs.json so it stays discoverable through omega workflow list, get, evidence and approvals; the record is written when the run returns, so a process killed mid-run leaves no record. Pass --run-store to choose another store or --no-run-store for an ephemeral run.
@@ -10161,14 +10168,7 @@ function printPersonalHelp(): void {
 Local personal hosting (start, supervise, and service) is part of the hosted Future AGI product.
 
 Commands:
-  omega personal health [--state .omega/personal-process.json] [--id <processId>] [--stale-ms 30000] [--no-probe] [--service] [--require-service] [--json]
-      Check persisted process state and optional hosted server health.
-  omega personal recover [--state .omega/personal-process.json] [--service] [--install-service] [--activate-service] [--apply] [--json]
-      Build a recovery plan from persisted state and health checks.
-  omega personal status [--state .omega/personal-process.json] [--id <processId>] [--json]
-      Inspect the latest persisted personal process state.
-  omega personal stop [--state .omega/personal-process.json] [--id <processId>] [--reason "why"] [--json]
-      Request shutdown for a persisted personal process.
+${renderFamilyHelp(PERSONAL_COMMANDS)}
 `);
 }
 
@@ -10901,7 +10901,11 @@ export async function runMainUntilExit(args = process.argv.slice(2)): Promise<vo
   // Before any exit can begin (review R24-OPS-LATE-EXIT-ORDER-STILL-EXITS-ZERO): a failure first raised during the exit
   // event itself is still kept.
   latchExitFailure();
-  await runMain(args);
+  try {
+    await runMain(args);
+  } finally {
+    await closeDefaultTraceEgress().catch(() => undefined);
+  }
 }
 
 /** Writes `text` to standard error with the writer it had before runMainUntilExit masked it (the bin's error report). */
@@ -11127,7 +11131,7 @@ const SCHEMA_REPORT_LEAVES: ReadonlySet<string> = new Set(["migration-plan", "pl
 const SCHEMA_SUMMARY_LEAVES: ReadonlySet<string> = new Set(["artifacts", "list", "bindings", "sdk-bindings", "codegen", "sdk-codegen", "generated-sdk"]);
 
 /** Commands with no structured standard output, whatever their arguments (the census): --json does not make them JSON. */
-const NO_STRUCTURED_STDOUT: ReadonlySet<string> = new Set(["dev", "serve", "web", "web-chat", "gui", "gateway", "update", "upgrade", "login", "auth", "account", "completion", "completions"]);
+const NO_STRUCTURED_STDOUT: ReadonlySet<string> = new Set(["dev", "studio", "serve", "web", "web-chat", "gui", "gateway", "update", "upgrade", "login", "auth", "account", "completion", "completions"]);
 
 /**
  * A failed command's message as the bin prints it (fw107b r25/r26, reviews R25-BIN-ERROR-BYPASSES-PROTECTED-SPELLINGS,
@@ -11511,9 +11515,15 @@ function withEvalKeyMasked(text: string, keyToMask: string | undefined): string 
 import { maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";
 
 /** Walk 2 E5/E6: the case lines of `omega eval`'s text output: one line when every case errored the same way, else r9's line per case. */
-function evalCaseLines(result: EvalSuiteResult): string[] {
+function evalCaseLines(result: EvalSuiteResult, keyToMask?: string): string[] {
   const collapsed = evalAllErroredCasesLine(result);
-  return collapsed !== undefined ? [collapsed] : result.caseResults.map(evalCaseLine);
+  if (collapsed !== undefined) return [collapsed];
+  return result.caseResults.flatMap((caseResult) => {
+    const lines = [evalCaseLine(caseResult)];
+    const outputLine = evalFailedCaseOutputLine(caseResult, keyToMask);
+    if (outputLine !== undefined) lines.push(outputLine);
+    return lines;
+  });
 }
 
 /**
@@ -11685,4 +11695,25 @@ export async function embeddedMain(args?: string[]): Promise<void> {
     process.stderr.write(`${maskBinError(error, rawMessage)}\n`);
     process.exitCode = embeddedFailureExitCode(error);
   }
+}
+
+async function readEvalInputFile(filePath: string, kind: "spec" | "suite"): Promise<string> {
+  try {
+    return await readFile(filePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+      throw new Error(`${kind} file not found: ${filePath}`);
+    }
+    throw error;
+  }
+}
+
+function evalFailedCaseOutputLine(caseResult: EvalCaseOutcome, keyToMask?: string): string | undefined {
+  if (caseResult.passed || evalCaseErrored(caseResult)) return undefined;
+  const raw = typeof caseResult.output?.content === "string" ? caseResult.output.content : "";
+  const normalized = raw.replace(/\s+/g, " ").trim();
+  if (normalized.length === 0) return undefined;
+  const masked = redactWithKnownValues(withEvalKeyMasked(normalized, keyToMask));
+  const truncated = cutForDisplay(masked, 240);
+  return `  output: ${truncated}`;
 }

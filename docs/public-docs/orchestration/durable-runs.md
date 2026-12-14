@@ -4,8 +4,8 @@
 A [durable run](../reference/glossary.md#durable-run) is an agent run recorded in a run store: submitted, then claimed and run later by a worker, and recorded with its status and result. The SDK controller keeps runs in memory unless you give it a store; the CLI's default run store is `.omega/runs.json`. Read this after [Agents](../components/agents.md); [Durability](../concepts/durability.md) compares it with the other ways to record progress.
 
 <!-- glance -->
-- **Import:** `import { DurableRunController, DurableRunWorker, runOmegaDurableTaskEpoch } from "@omega/core"`
-- **Package:** `@omega/core`; `omega run --durable`, `omega worker` and `omega runs` are in `@omega/cli`
+- **Import:** `import { DurableRunController, DurableRunWorker, runOmegaDurableTaskEpoch } from "@future-agi/omega-core"`
+- **Package:** `@future-agi/omega-core`; `omega run --durable`, `omega worker` and `omega runs` are in `@omega/cli`
 - **Evidence:** tested in CI; agent runs use fixture responses; opt-in live test on Gemini 3.5 Flash (Vertex AI), 6 Oct 2026
 - **Run it:** `pnpm docs:snippets --only orchestration/durable-runs`
 - **Errors:** a run's failure is recorded on it, not thrown; see [How it behaves under failure](#how-it-behaves-under-failure)
@@ -27,7 +27,7 @@ A [durable run](../reference/glossary.md#durable-run) is an agent run recorded i
 
 ## Smallest working example
 
-<!-- include: examples/docs/orchestration/durable-runs/smallest-example.ts#L3-L37 -->
+<!-- include: examples/docs/orchestration/durable-runs/smallest-example.ts#L3-L41 -->
 ```ts
 import {
   DurableRunController,
@@ -35,10 +35,11 @@ import {
   FileDurableRunStore,
   createOmega,
   createProviderFromModel
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main(storePath = ".omega/runs.json") {
-  const app = createOmega({ providers: [createProviderFromModel("openai:gpt-4o-mini")] });
+  const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
+  const app = createOmega({ providers: [createProviderFromModel(model)] });
   const controller = new DurableRunController({
     runtime: app.runtime, // (1)
     store: new FileDurableRunStore(storePath) // (2)
@@ -48,7 +49,7 @@ export async function main(storePath = ".omega/runs.json") {
     id: "ticket-triage",
     name: "Ticket triage",
     instructions: "Reply with the ticket's category and urgency in one sentence.",
-    model: "openai:gpt-4o-mini",
+    model,
     tools: []
   };
   const queued = await controller.submit(triage, {
@@ -58,12 +59,15 @@ export async function main(storePath = ".omega/runs.json") {
 
   const worker = new DurableRunWorker({ controller, workerId: "worker-1" }); // (3)
   const result = await worker.run();
-  for (const run of result.runs) console.log(`${run.status}: ${run.output?.content}`);
+  for (const run of result.runs) console.log(`${run.status}: ${run.status === "failed" ? (run.error ?? "unknown error") : run.output?.content}`);
   console.log(`${result.workerId} ran ${result.dispatched}, then stopped: ${result.stoppedReason}`);
   return { queued, result };
 }
 
-if (process.argv[1] === import.meta.filename) await main();
+if (process.argv[1] === import.meta.filename) {
+  const { result } = await main();
+  if (result.runs.some((run) => run.status === "failed")) process.exitCode = 1;
+}
 ```
 
 <!-- annotations -->
@@ -356,7 +360,7 @@ The CLI worker builds one model provider, and a queued run whose `model` it cann
 
 <details><summary>Source</summary>
 
-`omega run --durable` is in `runSpec`: `packages/cli/src/cli-main.ts:1371`, `packages/cli/src/cli-main.ts:1462-1488`. `omega worker`: `packages/cli/src/cli-main.ts:5720-5793`. Exit codes: `packages/cli/src/worker-exit-code.ts:13-18`. The provider and tools: `packages/cli/src/cli-main.ts:7499-7577`, `packages/cli/src/cli-model-providers.ts:108-160`, `packages/core/src/project-capabilities.ts:7-23`.
+`omega run --durable` is in `runSpec`: `packages/cli/src/cli-main.ts:1397`, `packages/cli/src/cli-main.ts:1488-1514`. `omega worker`: `packages/cli/src/cli-main.ts:5747-5820`. Exit codes: `packages/cli/src/worker-exit-code.ts:13-18`. The provider and tools: `packages/cli/src/cli-main.ts:7526-7604`, `packages/cli/src/cli-model-providers.ts:108-160`, `packages/core/src/project-capabilities.ts:7-23`.
 
 </details>
 
@@ -390,19 +394,24 @@ Run store: runs.json
 
 $ omega runs pause <run-1> --reason "Waiting on refund approval." --run-store runs.json
 paused: <run-1>  paused             ticket-triage  updated <time>
+Paused by you: Waiting on refund approval.
 (exit 0)
 
 $ omega runs list --run-store runs.json
-<run-2>  queued             ticket-triage  updated <time>
-<run-1>  paused             ticket-triage  updated <time>  reason PAUSED
+ID        STATUS  AGENT          STARTED  STEPS    COST
+<run-2>  queued  ticket-triage  <age>    unknown  unknown
+<run-1>  paused  ticket-triage  <age>    unknown  unknown
+  reason PAUSED
 (exit 0)
 
 $ omega runs resume <run-1> --run-store runs.json
 re-queued: <run-1>  queued             ticket-triage  updated <time>
+Resumed by you.
 (exit 0)
 
 $ omega runs cancel <run-2> --run-store runs.json
 cancelled: <run-2>  cancelled          ticket-triage  updated <time>
+Stopped by you.
 (exit 0)
 
 $ omega runs resume <run-2> --run-store runs.json
@@ -410,7 +419,8 @@ error: Durable run <run-2> is cancelled and cannot be resumed.
 (exit 1)
 
 $ omega runs list --status queued --run-store runs.json
-<run-1>  queued             ticket-triage  updated <time>
+ID        STATUS  AGENT          STARTED  STEPS    COST
+<run-1>  queued  ticket-triage  <age>    unknown  unknown
 (exit 0)
 ```
 
@@ -434,7 +444,7 @@ Each command takes `--run-store` (as `omega run --durable` does) and `--json`. `
 
 <details><summary>Source</summary>
 
-`packages/cli/src/runs-command.ts:277-365`, dispatched at `packages/cli/src/cli-main.ts:1330-1333`. The test beside the example checks each output and exit code.
+`packages/cli/src/runs-command.ts:277-365`, dispatched at `packages/cli/src/cli-main.ts:1356-1359`. The test beside the example checks each output and exit code.
 
 The reason in the list row: `packages/cli/src/runs-command.ts:100-109`. The `get` lines: `packages/cli/src/runs-command.ts:366-374`, `packages/cli/src/runs-reason.ts:26-60`. The codes and the retry fields: `packages/core/src/runs-reason.ts:70-104`.
 
@@ -521,7 +531,7 @@ Run it after the wait. 15,000 ms is three missed 5,000 ms heartbeats, so live ru
 
 <details><summary>Source</summary>
 
-The lines: `packages/cli/src/worker-exit-code.ts:153-192`, `packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5782`, `packages/cli/src/cli-main.ts:8493` and `packages/cli/src/cli-main.ts:8510`. The test beside the example, `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts` check them.
+The lines: `packages/cli/src/worker-exit-code.ts:153-192`, `packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5809`, `packages/cli/src/cli-main.ts:8526` and `packages/cli/src/cli-main.ts:8543`. The test beside the example, `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts` check them.
 
 </details>
 
@@ -533,7 +543,7 @@ A threshold shorter than the gap between record updates can take over live runs,
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1323-1377`, `packages/core/src/runs.ts:2110-2117`. The redispatch resumes the agent after its latest saved tool turn: `packages/core/src/runs.ts:930-1147`.
+`packages/core/src/runs.ts:1323-1377`, `packages/core/src/runs.ts:2118-2125`. The redispatch resumes the agent after its latest saved tool turn: `packages/core/src/runs.ts:930-1147`.
 
 </details>
 
@@ -674,7 +684,7 @@ A `memory_write` step comes with its own compensator, `createOmegaDurableTaskMem
 
 <details><summary>Source</summary>
 
-The epoch runner: `packages/core/src/durable-task.ts:847-1063`. Replay: `packages/core/src/durable-task.ts:1072-1126`. The key: `packages/core/src/durable-task.ts:2193-2204`. Planning: `packages/core/src/durable-task.ts:1355-1547`. Applying: `packages/core/src/durable-task.ts:1556-1599`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2195-2197`, `packages/core/src/durable-task.ts:2234-2242`. Compensation: `packages/core/src/durable-task.ts:2115-2191`. The journal's transitions: `packages/core/src/durable-task-journal-store.ts:327-409`.
+The epoch runner: `packages/core/src/durable-task.ts:852-1068`. Replay: `packages/core/src/durable-task.ts:1077-1131`. The key: `packages/core/src/durable-task.ts:2293-2304`. Planning: `packages/core/src/durable-task.ts:1360-1552`. Applying: `packages/core/src/durable-task.ts:1561-1604`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2203-2205`, `packages/core/src/durable-task.ts:2334-2342`. Compensation: `packages/core/src/durable-task.ts:2215-2291`. The journal's transitions: `packages/core/src/durable-task-journal-store.ts:327-409`.
 
 </details>
 
@@ -701,7 +711,7 @@ A graph workflow `tool` node journals its calls the same way: see [Tool nodes in
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:168-180`, `packages/core/src/runs.ts:930-1147`, `packages/core/src/runs.ts:1261-1321`, `packages/core/src/runs.ts:2235-2245`. The epoch's rejections: `packages/core/src/durable-task.ts:1028-1049`, `packages/core/src/durable-task-journal-store.ts:327-369`.
+`packages/core/src/runs.ts:168-180`, `packages/core/src/runs.ts:930-1147`, `packages/core/src/runs.ts:1261-1321`, `packages/core/src/runs.ts:2243-2253`. The epoch's rejections: `packages/core/src/durable-task.ts:1033-1054`, `packages/core/src/durable-task-journal-store.ts:327-369`.
 
 </details>
 

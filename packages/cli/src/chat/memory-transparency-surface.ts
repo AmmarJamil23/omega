@@ -18,6 +18,8 @@ import {
 } from "@omega/core";
 import {
   forgetUserFactsReport,
+  planForgetTargets,
+  restoreForgottenRecords,
   type ForgetFailure,
   isLearnedConvention,
   listProjectMemoryRecords,
@@ -41,6 +43,10 @@ import {
   formatWorkflowCockpitSummary,
   type ChatWorkflowCockpitSummary
 } from "./workflow-cockpit-summary.js";
+import {
+  formatLivingMemoryStatusLine,
+  type LivingMemoryTelemetry
+} from "./living-memory-bridge.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 const TRANSPARENCY_COMMANDS = new Set([
@@ -80,6 +86,8 @@ export interface MemoryTransparencySlashCommandInput {
   readonly json: boolean;
   readonly io: ChatCommandIo;
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
+  /** Optional live Living Memory telemetry (recall, episodes, dreams, TrajectDB count). */
+  readonly getLivingMemoryTelemetry?: () => LivingMemoryTelemetry | undefined;
 }
 
 export interface ChatMemoryTransparencyStatusInput {
@@ -144,13 +152,20 @@ interface ParsedTransparencyCommand {
   readonly valueArgs: readonly string[];
   readonly inlineJson: boolean;
   readonly dryRun: boolean;
+  readonly yes: boolean;
   readonly input: string;
   readonly unexpectedArgs?: string;
+}
+
+interface ForgetSessionState {
+  lastSnapshots: MemoryRecord[];
+  pendingQuery: string | undefined;
 }
 
 export function createMemoryTransparencySlashCommand<Ctx>(
   input: MemoryTransparencySlashCommandInput
 ): ChatSlashCommand<Ctx> {
+  const forgetState: ForgetSessionState = { lastSnapshots: [], pendingQuery: undefined };
   return {
     name: "/memory",
     aliases: ["/memories", "/learned", "/audit", "/rollback", "/remember", "/recall", "/forget"],
@@ -158,7 +173,7 @@ export function createMemoryTransparencySlashCommand<Ctx>(
     source: "builtin",
     match: (line) => isTransparencyCommand(line),
     run: async (line) => {
-      await handleTransparencyCommand(line, input);
+      await handleTransparencyCommand(line, input, forgetState);
     }
   };
 }
@@ -168,7 +183,7 @@ function isTransparencyCommand(line: string): boolean {
   return TRANSPARENCY_COMMANDS.has(token);
 }
 
-async function handleTransparencyCommand(line: string, ctx: TransparencyContext): Promise<void> {
+async function handleTransparencyCommand(line: string, ctx: TransparencyContext, forgetState: ForgetSessionState): Promise<void> {
   const parsed = parseTransparencyCommand(line);
   const commandCtx = parsed.inlineJson && !ctx.json ? { ...ctx, json: true } : ctx;
   if (parsed.unexpectedArgs !== undefined) {
@@ -216,7 +231,7 @@ async function handleTransparencyCommand(line: string, ctx: TransparencyContext)
       await handleMemoryInspect(parsed.input, commandCtx);
       return;
     case "/forget":
-      await handleForget(parsed.arg, parsed.input, commandCtx);
+      await handleForget(parsed.arg, parsed.input, commandCtx, parsed.yes, forgetState);
       return;
     default:
       return;
@@ -230,7 +245,8 @@ function parseTransparencyCommand(line: string): ParsedTransparencyCommand {
   const token = (tokenRaw ?? "").toLowerCase();
   const inlineJson = args.includes("--json");
   const dryRun = token === "/rollback" && args.includes("--dry-run");
-  const valueArgs = args.filter((arg) => arg !== "--json" && !(token === "/rollback" && arg === "--dry-run"));
+  const yes = token === "/forget" && (args.includes("--yes") || args.includes("-y"));
+  const valueArgs = args.filter((arg) => arg !== "--json" && !(token === "/rollback" && arg === "--dry-run") && !(token === "/forget" && (arg === "--yes" || arg === "-y")));
   const subcommand = parseMemorySubcommand(token, valueArgs);
   const unexpectedArgs = parseUnexpectedTransparencyArgs(token, args, valueArgs);
   return {
@@ -240,6 +256,7 @@ function parseTransparencyCommand(line: string): ParsedTransparencyCommand {
     valueArgs,
     inlineJson,
     dryRun,
+    yes,
     input,
     ...(unexpectedArgs !== undefined ? { unexpectedArgs } : {})
   };
@@ -392,6 +409,7 @@ async function handleMemoryInspect(input: string, ctx: TransparencyContext): Pro
   const records = await recallProjectMemoryRecords(ctx);
   const status = memoryStatus(records, ctx);
   const workflow = memoryWorkflowCockpit(ctx);
+  const livingMemory = ctx.getLivingMemoryTelemetry?.();
   if (ctx.json) {
     const views = records.map((record) => toMemoryRecordView(record));
     writeOut(
@@ -402,6 +420,7 @@ async function handleMemoryInspect(input: string, ctx: TransparencyContext): Pro
         learnedCount: status.learnedCount,
         scopes: status.scopes,
         capabilities: status.capabilities,
+        ...(livingMemory !== undefined ? { livingMemory } : {}),
         ...(workflow !== undefined ? { workflow } : {}),
         records: views
       }, false)
@@ -410,6 +429,7 @@ async function handleMemoryInspect(input: string, ctx: TransparencyContext): Pro
   }
   writeOut(ctx.io, renderMemoryTable(records, ctx.projectId, status, {
     ...transparencyStyleOptions(ctx),
+    ...(livingMemory !== undefined ? { livingMemory } : {}),
     ...(workflow !== undefined ? { workflow } : {})
   }));
 }
@@ -445,16 +465,102 @@ function rememberFailureReason(failure: "empty" | "rejected" | "not-durable" | u
   return "memory store rejected the write";
 }
 
-async function handleForget(query: string, input: string, ctx: TransparencyContext): Promise<void> {
+async function handleForget(
+  query: string,
+  input: string,
+  ctx: TransparencyContext,
+  yes: boolean,
+  forgetState: ForgetSessionState
+): Promise<void> {
   if (query.length === 0) {
     writeOut(ctx.io, formatForgetMissingArgumentError(input, ctx));
     return;
   }
-  const { erased, failed } = await forgetUserFactsReport(ctx.memory, query, transparencyScope(ctx));
+  const scope = transparencyScope(ctx);
+  const lower = query.trim().toLowerCase();
+  if (lower === "undo") {
+    if (forgetState.lastSnapshots.length === 0) {
+      writeOut(ctx.io, ctx.json
+        ? formatMemoryTransparencyReceipt("forget", input, ctx, { action: "undo", ok: false, restored: [], reason: "nothing_to_undo" }, false)
+        : "\n  Nothing to undo from /forget.\n");
+      return;
+    }
+    const { restored, failed } = await restoreForgottenRecords(ctx.memory, forgetState.lastSnapshots, scope);
+    if (restored.length > 0 && failed.length === 0) {
+      forgetState.lastSnapshots = [];
+    }
+    writeOut(ctx.io, ctx.json
+      ? formatMemoryTransparencyReceipt("forget", input, ctx, { action: "undo", ok: failed.length === 0, restored, failed }, restored.length > 0)
+      : `\n  Restored ${restored.length} forgotten fact${restored.length === 1 ? "" : "s"}:\n${restored.map((r) => `    • ${r.content}`).join("\n")}\n`);
+    return;
+  }
+  if (lower === "cancel") {
+    forgetState.pendingQuery = undefined;
+    writeOut(ctx.io, ctx.json
+      ? formatMemoryTransparencyReceipt("forget", input, ctx, { action: "cancel", ok: true }, false)
+      : "\n  Cancelled pending /forget; nothing was erased.\n");
+    return;
+  }
+  let effectiveQuery = query;
+  let confirmed = yes;
+  if (lower === "confirm") {
+    if (forgetState.pendingQuery === undefined) {
+      writeOut(ctx.io, ctx.json
+        ? formatMemoryTransparencyReceipt("forget", input, ctx, { action: "confirm", ok: false, reason: "no_pending_forget" }, false)
+        : "\n  No pending /forget to confirm. Run /forget <query> first.\n");
+      return;
+    }
+    effectiveQuery = forgetState.pendingQuery;
+    forgetState.pendingQuery = undefined;
+    confirmed = true;
+  }
+  if (!confirmed) {
+    const plan = await planForgetTargets(ctx.memory, effectiveQuery, scope);
+    if (plan.all.length === 0) {
+      writeOut(ctx.io, formatForgetReceipt({ input, ctx, query: effectiveQuery, erased: [], failed: [] }));
+      return;
+    }
+    const previewLines = plan.all.map((r) => {
+      const tag = plan.derived.some((d) => d.id === r.id) ? " [derived]" : "";
+      return `    • ${r.content}${tag}`;
+    });
+    if (typeof ctx.io.confirm === "function" && !ctx.json) {
+      writeOut(ctx.io, `\n  /forget preview (${plan.all.length} match${plan.all.length === 1 ? "" : "es"}):\n${previewLines.join("\n")}\n`);
+      const ok = await ctx.io.confirm({
+        command: `/forget ${effectiveQuery}`,
+        detail: `Erase ${plan.all.length} remembered record${plan.all.length === 1 ? "" : "s"}?`,
+        risk: "moderate",
+        grants: []
+      });
+      if (!ok) {
+        writeOut(ctx.io, "\n  Cancelled; nothing was forgotten.\n");
+        return;
+      }
+      confirmed = true;
+    } else {
+      forgetState.pendingQuery = effectiveQuery;
+      writeOut(ctx.io, ctx.json
+        ? formatMemoryTransparencyReceipt("forget", input, ctx, {
+            query: effectiveQuery,
+            requiresConfirmation: true,
+            count: 0,
+            erased: [],
+            preview: plan.all.map((r) => ({ id: r.id, content: r.content, derived: plan.derived.some((d) => d.id === r.id) })),
+            next: `/forget ${effectiveQuery} --yes`
+          }, false)
+        : `\n  /forget preview — ${plan.all.length} match${plan.all.length === 1 ? "" : "es"} (nothing erased yet):\n${previewLines.join("\n")}\n  Confirm with \`/forget confirm\` or \`/forget ${effectiveQuery} --yes\`, or \`/forget cancel\`.\n`);
+      return;
+    }
+  }
+  const { erased, failed, snapshots } = await forgetUserFactsReport(ctx.memory, effectiveQuery, scope);
+  if (snapshots !== undefined && snapshots.length > 0) {
+    forgetState.lastSnapshots = [...snapshots];
+  }
+  forgetState.pendingQuery = undefined;
   writeOut(ctx.io, formatForgetReceipt({
     input,
     ctx,
-    query,
+    query: effectiveQuery,
     erased,
     failed
   }));
@@ -1138,6 +1244,7 @@ interface TransparencyStyleOptions {
   readonly color: boolean;
   readonly width?: number;
   readonly workflow?: ChatWorkflowCockpitSummary;
+  readonly livingMemory?: LivingMemoryTelemetry;
 }
 
 /** Derive the color + terminal-width styling decision for a human transparency list from the chat io. */
@@ -1160,6 +1267,9 @@ function renderMemoryTable(
   const style = chatStyle(options.color);
   const width = transparencyRuleWidth(options.width);
   const statusLines = renderMemoryStatusLines(status, style);
+  const livingMemoryLine = options.livingMemory !== undefined
+    ? `  ${style.muted(formatLivingMemoryStatusLine(options.livingMemory))}`
+    : undefined;
   const workflowLine = options.workflow !== undefined
     ? `  ${style.muted(`workflow: ${formatWorkflowCockpitSummary(options.workflow)}`)}`
     : undefined;
@@ -1168,6 +1278,7 @@ function renderMemoryTable(
       "",
       `  ${sectionRule(`memory \u00b7 ${projectId}`, width, style)}`,
       statusLines,
+      ...(livingMemoryLine !== undefined ? [livingMemoryLine] : []),
       ...(workflowLine !== undefined ? [workflowLine] : []),
       `  ${style.muted("no memory yet for this project.")}`,
       ""
@@ -1186,6 +1297,7 @@ function renderMemoryTable(
     "",
     `  ${sectionRule(`memory \u00b7 ${records.length}`, width, style)}`,
     statusLines,
+    ...(livingMemoryLine !== undefined ? [livingMemoryLine] : []),
     ...(workflowLine !== undefined ? [workflowLine] : []),
     body,
     "",

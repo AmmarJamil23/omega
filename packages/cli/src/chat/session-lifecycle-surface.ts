@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { lstat, mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { AgentSpec, DurableRunRecord, DurableRunStore, Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
@@ -35,7 +35,7 @@ import {
   type SessionHandoffTarget
 } from "./session-handoff.js";
 import { isScheduleDaemonAlive, readScheduleDaemonHeartbeat, resolveScheduleDaemonHeartbeatPath } from "../schedule-daemon.js";
-import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js";
+import type { ChatCommandIo } from "./types.js"; import { COMPACT_SUMMARY_HEADER, readableCompactSummary } from "./auto-compaction.js"; import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js"; import { countTranscriptTurns, isCompactionSummaryMessage, summarizedTurnsFields, summarizedTurnsSuffix, transcriptRowTurns, type TranscriptRowTurn, type TranscriptTurnCount } from "./transcript-turns.js"; import { isRuntimeSteeringText } from "./tui/resumed-transcript.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -54,6 +54,7 @@ export interface SessionLifecycleSlashCommandInput {
   readonly projectId: string; /** The chat's user (OME-1160): sessions listed, searched and resumed are that user's. */ readonly userId?: string;
   readonly workspaceRoot: string;
   readonly sessionRecordId: string;
+  readonly recordFileUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
   readonly history: Message[];
   readonly getLastWorkflowReceipt?: () => ChatWorkflowTurnReceipt | undefined;
   readonly afterArchive: (archivedAt: string) => Promise<void>;
@@ -396,24 +397,27 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
       // Finding 31 — the exported provenance names the LIVE session (post-`/resume`/`/fork`
       // switch truth), matching the switch receipt, not the frozen startup id.
       const sessionId = liveSessionId(input);
+      // SC-012 — filter internal harness guardrail prompts (`[tool convergence guard]`, etc.) so
+      // exported Markdown contains only genuine user/assistant turns, matching resumed transcripts.
+      const exportHistory = filterExportableTranscriptHistory(input.history);
       const content = formatTranscriptMarkdown({
         sessionId,
         projectId: input.projectId,
-        history: input.history
+        history: exportHistory
       });
       if (parsed.path === undefined) {
         writeOut(input.io, formatExportReceipt({
           json: parsed.json,
-          ok: input.history.length > 0,
+          ok: exportHistory.length > 0,
           target: "stdout",
           sessionId,
           projectId: input.projectId,
-          turns: countTurns(input.history),
-          messages: input.history.length,
+          turns: countTurns(exportHistory),
+          messages: exportHistory.length,
           chars: content.length,
           content,
           ...(workflow !== undefined ? { workflow } : {}),
-          ...(input.history.length === 0 ? { reason: "empty_transcript" } : {})
+          ...(exportHistory.length === 0 ? { reason: "empty_transcript" } : {})
         }));
         return;
       }
@@ -422,7 +426,7 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         writeOut(input.io, formatExportArgumentError(line, parsed.path, parsed.json, "path-outside-workspace"));
         return;
       }
-      if (input.history.length === 0) {
+      if (exportHistory.length === 0) {
         writeOut(input.io, formatExportReceipt({
           json: parsed.json,
           ok: false,
@@ -440,27 +444,39 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         return;
       }
       let writeAttempted = false;
+      let previousContent: string | undefined;
+      if (parsed.force === true) {
+        const existingIsFile = await lstat(target.absolutePath).then((st) => st.isFile()).catch(() => false);
+        if (existingIsFile) {
+          previousContent = await readFile(target.absolutePath, "utf8").catch(() => undefined);
+        }
+      }
       try {
         await mkdir(path.dirname(target.absolutePath), { recursive: true });
         writeAttempted = true;
-        await writeFile(target.absolutePath, content, { encoding: "utf8", mode: 0o600 });
+        await writeFile(target.absolutePath, content, { encoding: "utf8", mode: 0o600, flag: parsed.force === true ? "w" : "wx" });
       } catch (error) {
-        const code = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
+        const rawCode = typeof error === "object" && error !== null && "code" in error ? error.code : undefined;
         // Ordinary filesystem refusals stay local; unexpected runtime failures still propagate.
-        if (typeof code !== "string" || !["EISDIR", "EACCES", "EPERM", "ENOTDIR", "EEXIST", "ENOENT", "EROFS", "ENAMETOOLONG", "ELOOP", "ENOSPC", "EDQUOT"].includes(code)) throw error;
+        if (typeof rawCode !== "string" || !["EISDIR", "EACCES", "EPERM", "ENOTDIR", "EEXIST", "ENOENT", "EROFS", "ENAMETOOLONG", "ELOOP", "ENOSPC", "EDQUOT"].includes(rawCode)) throw error;
+        const isDirConflict = rawCode === "EEXIST" && await lstat(target.absolutePath).then((st) => st.isDirectory()).catch(() => false);
+        const code = isDirConflict ? "EISDIR" : rawCode;
+        const diagnostic = isDirConflict
+          ? `EISDIR: illegal operation on a directory, open '${target.absolutePath}'`
+          : error instanceof Error ? error.message : undefined;
         writeOut(input.io, formatExportReceipt({
           json: parsed.json,
           ok: false,
           target: "workspace-file",
           sessionId,
           projectId: input.projectId,
-          turns: countTurns(input.history),
-          messages: input.history.length,
+          turns: countTurns(exportHistory),
+          messages: exportHistory.length,
           chars: content.length,
           path: target.relativePath,
           absolutePath: target.absolutePath,
           reason: code,
-          ...(error instanceof Error ? { diagnostic: error.message } : {}),
+          ...(diagnostic !== undefined ? { diagnostic } : {}),
           // A failed capacity-limited write can truncate or partially update an existing file.
           // Do not claim that no write happened; mkdir failures never attempt the file write.
           writeState: writeAttempted && (code === "ENOSPC" || code === "EDQUOT") ? "unknown" : "not-started",
@@ -468,14 +484,17 @@ function createExportSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput)
         }));
         return;
       }
+      if (previousContent !== undefined) {
+        input.recordFileUndo?.({ path: target.relativePath, before: previousContent, after: content });
+      }
       writeOut(input.io, formatExportReceipt({
         json: parsed.json,
         ok: true,
         target: "workspace-file",
         sessionId,
         projectId: input.projectId,
-        turns: countTurns(input.history),
-        messages: input.history.length,
+        turns: countTurns(exportHistory),
+        messages: exportHistory.length,
         chars: content.length,
         path: target.relativePath,
         absolutePath: target.absolutePath,
@@ -497,19 +516,20 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
   let previewed: { readonly sessionId: string; readonly instruction: string } | undefined;
   return {
     name: "/offload",
-    summary: "hand this session to the personal service to run without a terminal - /offload <task> | confirm | list | review [id]",
+    summary: "record a session handoff in the offload queue (executes only when a runner is armed) - /offload <task> | confirm | list | review [id]",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/offload",
     run: async (line) => {
       const parsed = parseOffloadArgs(line, input.json);
       const store = input.handoffStore ?? fileSessionHandoffStore(input.workspaceRoot);
+      const runnerArmed = offloadRunnerArmed(input);
       if (parsed.sub === "list") {
-        writeOut(input.io, formatOffloadList(store, parsed.json, offloadRunnerArmed(input)));
+        writeOut(input.io, formatOffloadList(store, parsed.json, runnerArmed));
         return;
       }
       if (parsed.sub === "review") {
-        writeOut(input.io, formatOffloadReview(store, parsed.reviewId, parsed.json, offloadRunnerArmed(input)));
+        writeOut(input.io, formatOffloadReview(store, parsed.reviewId, parsed.json, runnerArmed));
         return;
       }
       if (parsed.target === undefined) {
@@ -527,14 +547,14 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
       const sessionId = liveSessionId(input);
       if (parsed.sub === "push" && parsed.instruction.length === 0) {
         previewed = { sessionId, instruction };
-        writeOut(input.io, formatOffloadConfirmRequest(instruction, parsed.target, parsed.json));
+        writeOut(input.io, formatOffloadConfirmRequest(instruction, parsed.target, parsed.json, { runnerArmed }));
         return;
       }
       // A confirm with no preview is its own explicit consent; one AFTER a preview must match it.
       if (parsed.sub === "confirm" && previewed !== undefined
         && (previewed.sessionId !== sessionId || previewed.instruction !== instruction)) {
         previewed = { sessionId, instruction };
-        writeOut(input.io, formatOffloadConfirmRequest(instruction, parsed.target, parsed.json, { changed: true }));
+        writeOut(input.io, formatOffloadConfirmRequest(instruction, parsed.target, parsed.json, { changed: true, runnerArmed }));
         return;
       }
       previewed = undefined;
@@ -546,7 +566,7 @@ function createOffloadSlashCommand<Ctx>(input: SessionLifecycleSlashCommandInput
         turns: countTurns(input.history),
         transcriptDigest: buildSessionHandoffTranscriptDigest(input.history)
       });
-      writeOut(input.io, formatOffloadPushReceipt(record, store.persistent, quarantinedTo, parsed.json));
+      writeOut(input.io, formatOffloadPushReceipt(record, store.persistent, quarantinedTo, parsed.json, runnerArmed));
     }
   };
 }
@@ -612,11 +632,14 @@ function shortHandoffId(id: string): string {
   return id.slice(0, 8);
 }
 
+const SHIPPED_OFFLOAD_RUNNER_HINT = "omega worker --watch or omega run --spec <file> --input \"<task>\"";
+
 function formatOffloadPushReceipt(
   record: SessionHandoffRecord,
   persistent: boolean,
   quarantinedTo: string | undefined,
-  json: boolean
+  json: boolean,
+  runnerArmed: boolean
 ): string {
   const short = shortHandoffId(record.id);
   if (json) {
@@ -629,20 +652,30 @@ function formatOffloadPushReceipt(
         status: record.status,
         turns: record.turns,
         artifactOnly: true,
+        runner: runnerArmed ? "armed" : "not-armed",
+        recordOnly: !runnerArmed,
         saved: persistent,
         ...(quarantinedTo !== undefined ? { quarantinedPriorStore: quarantinedTo } : {}),
         instruction: truncate(record.instruction, 200),
-        next: ["omega personal", "/offload list", `/offload review ${short}`]
+        next: runnerArmed
+          ? ["/offload list", `/offload review ${short}`]
+          : ["/offload list", `/offload review ${short}`, "omega worker --watch", "omega run --spec <file> --input \"<task>\""]
       }
     })}\n`;
   }
   return [
     "",
-    `  ⇢ offloaded to the personal service — pending run ${short}${persistent ? " (saved)" : ""}`,
+    runnerArmed
+      ? `  ⇢ offloaded to background queue — pending run ${short}${persistent ? " (saved)" : ""}`
+      : `  ⇢ recorded in the local handoff queue — pending ${short}${persistent ? " (saved)" : ""} (record-only; no runner is armed)`,
     `  session ${record.sessionId} · ${record.turns} turn(s) · target ${record.target}`,
     `  task: "${truncate(record.instruction, 160)}"`,
-    "  runs without your terminal; results return as a reviewable artifact (never a direct merge).",
-    `  arm the runner: omega personal · check back: /offload list · review: /offload review ${short}`,
+    runnerArmed
+      ? "  runner: armed — runs without your terminal; results return as a reviewable artifact (never a direct merge)."
+      : "  no background runner is armed in this CLI, so this handoff is record-only and will stay pending until a runner drains it.",
+    runnerArmed
+      ? `  check back: /offload list · review: /offload review ${short}`
+      : `  run directly: ${SHIPPED_OFFLOAD_RUNNER_HINT} · inspect: /offload list · review: /offload review ${short}`,
     ...(quarantinedTo !== undefined ? [`  ⚠ a prior handoff queue failed verification — moved aside to ${quarantinedTo}`] : []),
     ...(persistent ? [] : ["  (in-memory — not saved; this build has no durable handoff queue)"]),
     ""
@@ -659,7 +692,10 @@ function offloadRunnerArmed(input: SessionLifecycleSlashCommandInput): boolean {
     return input.runnerArmed();
   }
   try {
-    return isScheduleDaemonAlive(readScheduleDaemonHeartbeat(resolveScheduleDaemonHeartbeatPath(input.workspaceRoot)), Date.now());
+    const heartbeat = readScheduleDaemonHeartbeat(resolveScheduleDaemonHeartbeatPath(input.workspaceRoot));
+    const hasHandoffConsumer =
+      heartbeat !== undefined && (heartbeat as { readonly handoffConsumer?: boolean }).handoffConsumer === true;
+    return hasHandoffConsumer && isScheduleDaemonAlive(heartbeat, Date.now());
   } catch {
     return false;
   }
@@ -686,14 +722,16 @@ function formatOffloadList(store: SessionHandoffStore, json: boolean, runnerArme
     })}\n`;
   }
   if (snapshot.records.length === 0) {
-    return "\n  No offloaded runs yet. /offload <task> pushes this session to the personal service.\n";
+    return "\n  No offloaded runs yet. /offload <task> records a session handoff in the offload queue.\n";
   }
   return [
     "",
     `  offloaded runs: ${snapshot.records.length}`,
     ...(snapshot.chainOk ? [] : ["  ⚠ handoff queue failed verification — listed below but NONE will run (fail-closed)."]),
     ...(awaiting
-      ? [runnerArmed ? "  runner: armed — pending runs start on its next tick" : "  runner: not armed — pending runs wait until you start it: omega personal"]
+      ? [runnerArmed
+        ? "  runner: armed — pending runs start on its next tick"
+        : `  runner: not armed — pending handoffs are record-only until a runner drains them (run directly: ${SHIPPED_OFFLOAD_RUNNER_HINT})`]
       : []),
     ...snapshot.records.map((record, index) => `  ${index + 1}. ${shortHandoffId(record.id)} · ${record.status} · session ${record.sessionId} · ${record.target}${offloadTail(record)}`),
     ""
@@ -729,7 +767,7 @@ function formatOffloadReview(
     }
     return reviewId !== undefined
       ? `\n  Command not run: no offloaded run matches "${reviewId}".\n  Try: /offload list\n`
-      : "\n  No offloaded runs yet. /offload <task> pushes this session to the personal service.\n";
+      : "\n  No offloaded runs yet. /offload <task> records a session handoff in the offload queue.\n";
   }
   const review = sessionHandoffReturnReview(record);
   if (json) {
@@ -772,16 +810,17 @@ function formatOffloadReview(
   }
   return runnerArmed
     ? `\n  offload ${short} — pending: not started yet — the runner is armed and picks it up on its next tick.\n`
-    : `\n  offload ${short} — pending: not started — no runner is armed, so nothing is running it. Start one: omega personal\n`;
+    : `\n  offload ${short} — pending: not started — no runner is armed, so this handoff is record-only and nothing is running it. Run directly with: ${SHIPPED_OFFLOAD_RUNNER_HINT}\n`;
 }
 
 function formatOffloadConfirmRequest(
   instruction: string,
   target: SessionHandoffTarget,
   json: boolean,
-  options: { readonly changed?: boolean } = {}
+  options: { readonly changed?: boolean; readonly runnerArmed?: boolean } = {}
 ): string {
   const changed = options.changed === true;
+  const runnerArmed = options.runnerArmed === true;
   if (json) {
     return `${JSON.stringify({
       offloadConfirm: {
@@ -789,6 +828,8 @@ function formatOffloadConfirmRequest(
         reason: changed ? "preview-changed" : "confirm-required",
         instruction: truncate(instruction, 200),
         target,
+        runner: runnerArmed ? "armed" : "not-armed",
+        recordOnly: !runnerArmed,
         next: ["/offload confirm", "/offload <task>"]
       }
     })}\n`;
@@ -796,10 +837,12 @@ function formatOffloadConfirmRequest(
   return [
     "",
     changed
-      ? `  Command not run: your last message changed since the /offload preview — nothing was pushed. It would now push (target ${target}):`
-      : `  Command not run: /offload with no task would push your last message to the personal service (target ${target}):`,
+      ? `  Command not run: your last message changed since the /offload preview — nothing was queued. It would now ${runnerArmed ? "push" : "record"} (target ${target}):`
+      : `  Command not run: /offload with no task would ${runnerArmed ? "push your last message to the background queue" : "record your last message in the local handoff queue (record-only; no runner is armed)"} (target ${target}):`,
     `    "${truncate(instruction, 160)}"`,
-    "  It runs without your terminal. To push exactly that: /offload confirm · or name the task: /offload <task>",
+    runnerArmed
+      ? "  The background runner is armed and will execute it without your terminal. To push exactly that: /offload confirm · or name the task: /offload <task>"
+      : `  No background runner is armed in this CLI, so confirming records a pending handoff only (to run tasks directly: ${SHIPPED_OFFLOAD_RUNNER_HINT}). To record it: /offload confirm · or name the task: /offload <task>`,
     ""
   ].join("\n");
 }
@@ -861,31 +904,40 @@ function parseHistoryArgs(line: string, globalJson: boolean): ParsedHistoryArgs 
 }
 
 type ParsedExportArgs =
-  | { readonly ok: true; readonly json: boolean; readonly path?: string }
-  | { readonly ok: false; readonly json: boolean; readonly args: string; readonly reason: "too-many-arguments" | "path-outside-workspace" };
+  | { readonly ok: true; readonly json: boolean; readonly force?: boolean; readonly path?: string }
+  | { readonly ok: false; readonly json: boolean; readonly args: string; readonly reason: "too-many-arguments" | "path-outside-workspace" | "unknown-option" };
 
 function parseExportArgs(line: string, globalJson: boolean): ParsedExportArgs {
   const args = line.trim().split(/\s+/).slice(1);
-  let start = 0;
-  let end = args.length;
   let json = globalJson;
-  while (start < end && args[start] === "--json") {
-    json = true;
-    start += 1;
+  let force = false;
+  const values: string[] = [];
+  for (const arg of args) {
+    if (arg === "--json") {
+      json = true;
+    } else if (arg === "--force") {
+      force = true;
+    } else {
+      values.push(arg);
+    }
   }
-  while (end > start && args[end - 1] === "--json") {
-    json = true;
-    end -= 1;
-  }
-  const values = args.slice(start, end);
   if (values.length === 0) {
-    return { ok: true, json };
+    return { ok: true, json, ...(force ? { force: true } : {}) };
+  }
+  if (values.some((value) => value.startsWith("-"))) {
+    return { ok: false, json, args: args.join(" "), reason: "unknown-option" };
   }
   if (values.length === 1) {
     const requestedPath = values[0];
-    return requestedPath === undefined ? { ok: true, json } : { ok: true, json, path: requestedPath };
+    return requestedPath === undefined
+      ? { ok: true, json, ...(force ? { force: true } : {}) }
+      : { ok: true, json, ...(force ? { force: true } : {}), path: requestedPath };
   }
   return { ok: false, json, args: args.join(" "), reason: "too-many-arguments" };
+}
+
+function filterExportableTranscriptHistory(history: readonly Message[]): Message[] {
+  return history.filter((message) => !(message.role === "user" && typeof message.content === "string" && isRuntimeSteeringText(message.content)));
 }
 
 function formatTranscriptMarkdown(input: {
@@ -893,16 +945,17 @@ function formatTranscriptMarkdown(input: {
   readonly projectId: string;
   readonly history: readonly Message[];
 }): string {
+  const exportHistory = filterExportableTranscriptHistory(input.history);
   const lines = [
     `# Omega Chat Transcript`,
     "",
     `Session: ${input.sessionId}`,
     `Project: ${input.projectId}`,
-    `Turns: ${countTurns(input.history)}`,
-    `Messages: ${input.history.length}`,
+    `Turns: ${countTurns(exportHistory)}`,
+    `Messages: ${exportHistory.length}`,
     ""
   ];
-  input.history.forEach((message, index) => {
+  exportHistory.forEach((message, index) => {
     lines.push(`## ${index + 1}. ${message.role}`, "", messageContentToMarkdown(message.content), "");
   });
   return `${lines.join("\n").trimEnd()}\n`;
@@ -1477,6 +1530,8 @@ function formatExportReceipt(input: {
       `  ${message}`,
       ...(input.reason !== undefined && input.reason !== "empty_transcript"
         ? [`  ${input.reason}: ${input.absolutePath ?? input.path ?? ""}`] : []),
+      ...(input.reason === "EEXIST"
+        ? [`  File already exists. Pass \`/export ${input.path ?? ""} --force\` to replace it.`] : []),
       ...(input.diagnostic !== undefined ? [`  ${input.diagnostic}`] : []),
       ...(input.workflow !== undefined ? [`  Workflow: ${formatWorkflowCockpitSummary(input.workflow)}`] : []),
       ""
@@ -1503,17 +1558,19 @@ function formatExportArgumentError(
   line: string,
   args: string,
   json: boolean,
-  reason: "too-many-arguments" | "path-outside-workspace"
+  reason: "too-many-arguments" | "path-outside-workspace" | "unknown-option"
 ): string {
   const error = {
     protocol: "omega-chat-command-error/v0",
     input: line.trim(),
     token: "/export",
-    reason: reason === "too-many-arguments" ? "invalid-arguments" : "invalid-path",
+    reason: reason === "path-outside-workspace" ? "invalid-path" : "invalid-arguments",
     args,
-    detail: reason === "too-many-arguments"
-      ? "expected at most one workspace-relative output path"
-      : "export path must stay inside the current workspace",
+    detail: reason === "unknown-option"
+      ? `unknown option in "${args}" (only --json is supported)`
+      : reason === "too-many-arguments"
+        ? "expected at most one workspace-relative output path"
+        : "export path must stay inside the current workspace",
     valid: ["--json", "<workspace-relative-file> --json"],
     examples: ["/export --json", "/export .omega/transcript.md --json"],
     next: {
@@ -1526,7 +1583,9 @@ function formatExportArgumentError(
   }
   return [
     "",
-    "  Command not run: /export expects at most one workspace-relative file path.",
+    reason === "unknown-option"
+      ? "  Command not run: /export does not recognize that flag (only --json is supported)."
+      : "  Command not run: /export expects at most one workspace-relative file path.",
     `  ${error.detail}.`,
     args.length > 0 ? `  Arguments: ${args}` : "  Arguments: none",
     "  Try: /export .omega/transcript.md --json",

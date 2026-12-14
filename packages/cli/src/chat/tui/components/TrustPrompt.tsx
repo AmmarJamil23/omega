@@ -68,6 +68,7 @@ export interface TrustPromptProps extends WithTheme {
   readonly ceremony: TrustCeremonyModel;
   /** Terminal width — caps the card so it doesn't stretch into a full-width empty band. */
   readonly columns?: number;
+  readonly rows?: number;
   readonly onDecide: (choice: TrustPromptChoice) => void;
   /**
    * T4 — text the user typed while this card was up. The overlay REPLACES the composer, so without this the
@@ -240,7 +241,7 @@ export function trustRememberLine(state: { readonly remember: boolean; readonly 
     : `[ ] remember (space) — off: this session only; ${nextLaunch}`;
 }
 
-export function TrustPrompt({ theme, ceremony, columns, onDecide, onStrayInput, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -286,10 +287,15 @@ export function TrustPrompt({ theme, ceremony, columns, onDecide, onStrayInput, 
     if (decisionPending.current) {
       return;
     }
-    // A chord is never text and never a choice. Ctrl-C is "decide later", exactly like Esc.
+    // A chord is never text and never a choice.
+    // BUG-007: Ctrl-C on the trust check must NOT silently decide trust ("decide later" -> reduced mode
+    // + opening Onboarding Wizard). Keep the card open with an exit warning so a second Ctrl-C exits
+    // cleanly via the terminal input guard, while Esc remains the explicit "decide later" / "no change" key.
     if (key.ctrl) {
       if (input === "c") {
-        decide({ kind: "later" });
+        setRefusal(current !== undefined
+          ? "press Ctrl-C again to exit · esc leaves trust unchanged"
+          : "press Ctrl-C again to exit · esc decides later");
       }
       return;
     }
@@ -344,6 +350,7 @@ export function TrustPrompt({ theme, ceremony, columns, onDecide, onStrayInput, 
   });
 
   const width = columns !== undefined ? Math.min(columns, 88) : undefined;
+  const short = rows !== undefined && rows <= 17;
   const compact = columns !== undefined && columns <= 60;
   const { escalation } = ceremony;
   const selected = TRUST_OPTIONS[Math.min(sel, TRUST_OPTIONS.length - 1)] ?? SAFE_TRUST_DECISION;
@@ -388,6 +395,25 @@ export function TrustPrompt({ theme, ceremony, columns, onDecide, onStrayInput, 
     ? (Math.min(columns ?? 0, 88) - 4 >= compactStored.length ? compactStored : "~/.omega/directory-trust · /trust")
     : "~/.omega/directory-trust (out-of-repo) · /trust changes it · /trust reset";
 
+  if (short) {
+    const pathBudget = (width ?? 40) * 2;
+    const directory = ceremony.directory.length > pathBudget ? `…${ceremony.directory.slice(1 - pathBudget)}` : ceremony.directory;
+    return (
+      <Box flexDirection="column" {...(width !== undefined ? { width } : {})}>
+        <Text bold color={theme.warn}>Directory trust check</Text>
+        <Box height={2} overflow="hidden"><Text color={theme.text}>{directory}</Text></Box>
+        <Text color={theme.warn} wrap="truncate-end">{escalation.reason ?? escalation.scopeNote}</Text>
+        <Text color={theme.warn}>Risk: prompt injection</Text>
+        <Text color={theme.success}>Risky shell still requires approval</Text>
+        <Text color={theme.muted}>Trust · Run reduced · Preview</Text>
+        <Text color={theme.text} bold>{`Selected: ${TRUST_LABELS[selected]}`}</Text>
+        <Text color={theme.muted}>{locked ? "Remember: off after typing" : `Remember: ${remember ? "on" : "off"} (space)`}</Text>
+        {refusal ? <Text color={theme.warn} wrap="truncate-end">{refusal}</Text> : null}
+        {preview && <Text wrap="truncate-end">{preview.join(", ") || "No files to load"}</Text>}
+        <Text color={theme.muted}>{`↑↓ select · Enter · ${escWord}`}</Text>
+      </Box>
+    );
+  }
   return (
     <Box
       flexDirection="column"

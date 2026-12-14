@@ -1,10 +1,11 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { spawnSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import test from "node:test";
+import { validateReadmeBenchmarkClaims } from "./benchmark-claims-guard.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 const page = (path) => readFileSync(join(root, "docs/public-docs", `${path}.md`), "utf8");
@@ -161,11 +162,14 @@ test("H614-DOTH-06: when-to-use is an error in ordinary checks", () => {
 
 test("Omega Agents page: Studio runs an omegaAgentEntry", () => {
   const text = page("components/omega-agents");
+  const ops = page("components/omega-agents-operations");
   assert.doesNotMatch(text, /Studio has no Omega Agents adapter|no Omega Agents Studio adapter|Has no Omega Agents adapter/);
+  assert.doesNotMatch(ops, /Studio has no Omega Agents adapter|no Omega Agents Studio adapter|Has no Omega Agents adapter/);
   assert.match(text, /omegaAgentEntry/);
-  const start = text.indexOf("\n## Studio and observation\n");
-  assert.ok(start >= 0, "the page must keep its Studio and observation section");
-  const studio = text.slice(start, text.indexOf("\n## ", start + 1));
+  const start = ops.indexOf("\n## Studio and observation\n");
+  assert.ok(start >= 0, "the operations page must keep its Studio and observation section");
+  const nextHeading = ops.indexOf("\n## ", start + 1);
+  const studio = nextHeading >= 0 ? ops.slice(start, nextHeading) : ops.slice(start);
   // The manifest shown is a whole omega.studio.json, not one bare entry.
   const manifests = [...studio.matchAll(/`(\{[^`]*"kind": "omega-agent"[^`]*\})`/g)].map((match) => JSON.parse(match[1]));
   assert.ok(manifests.length > 0, "the section must show its omega.studio.json");
@@ -235,4 +239,220 @@ test("LGJSON-PARA-NO-CITATION: the filter paragraph carries no path:line citatio
   const para = lgjsonFilterParagraph();
   assert.ok(para.length > 0);
   assert.doesNotMatch(para, /\b[\w./-]+\.(ts|mjs|js|py|md):\d+/);
+});
+
+test("README benchmark section uses honest sealed Dec-2026 evaluations with per-row and collapsed-list labels and zero unverified ranking claims", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  const errors = validateReadmeBenchmarkClaims(readme);
+  assert.deepEqual(errors, [], errors.join("\n"));
+  for (const required of [
+    "claude-opus-5-5",
+    "48/66",
+    "72.73%",
+    "167/175",
+    "95.43%",
+    "92/100",
+    "92.00%",
+    "0.9619",
+    "34/36",
+    "94.44%",
+    "0.7699",
+    "138.6×",
+    "not independently audited",
+    "long-running, proactive, ever-running",
+    "achieve goals and self-improve"
+  ]) {
+    assert.ok(readme.includes(required), `README.md must contain ${required}`);
+  }
+});
+
+test("README benchmark claims guard fails closed on unlabelled/unlinked rows, collapsed items, and SOTA/1st/superhuman wording", () => {
+  const baseline = readFileSync(join(root, "README.md"), "utf8");
+  assert.deepEqual(validateReadmeBenchmarkClaims(baseline), []);
+
+  // 1. Bare ranking / SOTA / superhuman phrases must fail in both table rows and collapsed bullets
+  for (const forbidden of [
+    "#1 · 85.39%",
+    "1st place overall",
+    "World SOTA on coding",
+    "SOTA memory score",
+    "Superhuman GAIA",
+    "top of the leaderboard"
+  ]) {
+    const mutatedTable = baseline.replace("| **72.73%** (`48/66`) |", `| **${forbidden}** |`);
+    assert.ok(
+      validateReadmeBenchmarkClaims(mutatedTable).length > 0,
+      `Expected table mutation with "${forbidden}" to fail`
+    );
+    const mutatedCollapsed = baseline.replace(
+      "  - **LongMemEval-S**",
+      `  - **LongMemEval-S** (${forbidden})`
+    );
+    assert.ok(
+      validateReadmeBenchmarkClaims(mutatedCollapsed).length > 0,
+      `Expected collapsed-list mutation with "${forbidden}" to fail`
+    );
+  }
+
+  // 2. Removing both unverified label and public link from a table row must fail; restoring either passes
+  const tableRowTarget =
+    "Sealed internal Dec-2026 pure single-model run on Grandmaster-tier competitive programming problems (not independently audited; artifacts on request)";
+  assert.ok(baseline.includes(tableRowTarget));
+  const strippedTable = baseline.replace(
+    tableRowTarget,
+    "Dec-2026 pure single-model run on Grandmaster-tier competitive programming problems"
+  );
+  assert.ok(validateReadmeBenchmarkClaims(strippedTable).length > 0);
+  const restoredTableWithLabel = strippedTable.replace(
+    "Dec-2026 pure single-model run on Grandmaster-tier competitive programming problems",
+    "Dec-2026 pure single-model run (not independently verified)"
+  );
+  assert.deepEqual(validateReadmeBenchmarkClaims(restoredTableWithLabel), []);
+  const restoredTableWithUrl = strippedTable.replace(
+    "Dec-2026 pure single-model run on Grandmaster-tier competitive programming problems",
+    "Dec-2026 pure single-model run (https://example.org/evals/gm100.json)"
+  );
+  assert.deepEqual(validateReadmeBenchmarkClaims(restoredTableWithUrl), []);
+
+  // 3. Removing both unverified label and public link from a collapsed <details> bullet must fail; restoring either passes
+  const collapsedTarget =
+    "  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (`+41.00 pp` over C-BM25 on multi-hop; internal evaluation, not independently verified).";
+  assert.ok(baseline.includes(collapsedTarget));
+  const strippedCollapsed = baseline.replace(
+    collapsedTarget,
+    "  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (`+41.00 pp` over C-BM25 on multi-hop)."
+  );
+  assert.ok(validateReadmeBenchmarkClaims(strippedCollapsed).length > 0);
+  const restoredCollapsedWithLabel = strippedCollapsed.replace(
+    "  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (`+41.00 pp` over C-BM25 on multi-hop).",
+    "  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (not independently verified)."
+  );
+  assert.deepEqual(validateReadmeBenchmarkClaims(restoredCollapsedWithLabel), []);
+  const restoredCollapsedWithUrl = strippedCollapsed.replace(
+    "  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (`+41.00 pp` over C-BM25 on multi-hop).",
+    "  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (https://example.org/evals/mab.json)."
+  );
+  assert.deepEqual(validateReadmeBenchmarkClaims(restoredCollapsedWithUrl), []);
+});
+
+test("README presents Omega as a TypeScript framework with a Python client and framework adapters", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  const lines = readme.split("\n");
+  const badge = lines.find((line) => line.includes("img.shields.io/badge/TypeScript"));
+  assert.ok(badge, "README.md must keep a language badge");
+  assert.doesNotMatch(badge.replace(/Python(?: |%20)client/g, ""), /Python/, "the badge may name Python only as a client");
+  const taglineIndex = lines.findIndex((line) => line.startsWith("**Omega is the next-generation open-source"));
+  assert.ok(taglineIndex !== -1, "README.md must keep its tagline");
+  assert.doesNotMatch(lines[taglineIndex], /Python/, "the tagline must not call Omega a Python framework");
+  assert.doesNotMatch(readme, /TypeScript (?:and|&) Python framework|SDKs-TypeScript%20%26%20Python/);
+  const below = lines.slice(taglineIndex + 1, taglineIndex + 4).join("\n");
+  for (const target of ["docs/public-docs/deploy/connect-from-python.md", "docs/public-docs/deploy/frameworks/index.md"]) {
+    assert.ok(below.includes(`](${target})`), `the lines under the tagline must link ${target}`);
+    assert.ok(existsSync(join(root, target)), `${target} must exist`);
+  }
+  assert.match(below, /pip install omega-client/);
+  assert.match(below, /defined in TypeScript/);
+});
+
+test("README and installation docs consistently list live public GA install channels and fail-closed installer", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  const install = page("get-started/installation");
+  for (const [label, text] of [["README.md", readme], ["installation.md", install]]) {
+    assert.doesNotMatch(text, /is publishing next|packages are not on npm/i, label);
+    assert.doesNotMatch(text, /install-remote\.sh\s*\|\s*sh\b/, `${label} must not pipe curl directly into sh`);
+    for (const channel of [
+      "npm i -g @future-agi/omega",
+      "npx @future-agi/omega",
+      "brew install future-agi/tap/omega",
+      "pip install omega-client",
+      "ghcr.io/future-agi/omega-",
+      "https://github.com/future-agi/omega"
+    ]) {
+      assert.ok(text.includes(channel), `${label} must document ${channel}`);
+    }
+  }
+});
+
+test("the Python setup steps name python3-venv, python3-pip and uv, and install omega-client from PyPI", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  const install = page("get-started/installation");
+  const before = install.slice(install.indexOf("## Before you start"), install.indexOf("## Steps"));
+  assert.match(before, /^\| Python 3\.10 or later with `venv` and `pip`.*python3-venv python3-pip/mu, "installation.md Before you start must list a Python row naming python3-venv and python3-pip");
+  assert.match(before, /^\| \[uv\]\(https:\/\/docs\.astral\.sh\/uv\/\).*python3 -m venv \.venv && \.venv\/bin\/pip install -r requirements\.txt/mu, "installation.md Before you start must list uv with a stdlib fallback");
+  const quick = install.slice(install.indexOf("## Quick install"), install.indexOf("## Before you start"));
+  assert.ok(quick.includes("python3 -m venv .venv && .venv/bin/pip install omega-client"), "installation.md quick install must carry the venv note");
+  assert.match(readme, /python3 -m venv \.venv && \.venv\/bin\/pip install omega-client.*python3-venv/u, "README.md venv hint must name python3-venv");
+  const connect = page("deploy/connect-from-python");
+  const prereq = connect.slice(connect.indexOf("## Before you start"), connect.indexOf("## Steps"));
+  assert.ok(prereq.includes("`pip install omega-client`"), "connect-from-python.md must install the client from PyPI");
+  assert.doesNotMatch(prereq, /^Install `sdks\/python\/omega_client`/mu, "connect-from-python.md must not lead with a source install");
+  const init = page("reference/cli/init");
+  assert.ok(init.includes("python3 -m venv .venv && .venv/bin/pip install -r requirements.txt"), "init.md must give a stdlib fallback for the LangGraph Python starter");
+});
+
+test("checkout workspace-resolve preload resolves published @future-agi/omega* names and rejects nonexistent specifiers", () => {
+  const ok = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      "--import",
+      "./examples/docs/_shared/preload.ts",
+      "-e",
+      'import { createOmega } from "@future-agi/omega-core"; console.log(typeof createOmega);'
+    ],
+    { cwd: root, encoding: "utf8", timeout: 15_000 }
+  );
+  assert.equal(ok.status, 0, ok.stderr);
+  assert.equal(ok.stdout.trim(), "function");
+
+  const bad = spawnSync(
+    process.execPath,
+    [
+      "--import",
+      "tsx",
+      "--import",
+      "./examples/docs/_shared/preload.ts",
+      "-e",
+      'await import("@future-agi/omega-nonexistent-package");'
+    ],
+    { cwd: root, encoding: "utf8", timeout: 15_000 }
+  );
+  assert.notEqual(bad.status, 0);
+  assert.match(bad.stderr, /ERR_MODULE_NOT_FOUND/);
+});
+
+test("login docs never list Anthropic as an OAuth or subscription sign-in vendor", () => {
+  const text = page("chat/setup-and-login");
+  const row = text.split("\n").find((line) => line.startsWith("| `omega login <vendor> --oauth` |"));
+  assert.ok(row, "the `omega login <vendor> --oauth` row exists");
+  const vendors = row.match(/supported OAuth vendor \(([^)]*)\)/)?.[1] ?? "";
+  assert.match(vendors, /`openai`/);
+  assert.doesNotMatch(vendors, /anthropic|claude/i);
+  assert.match(row, /`anthropic`, which takes an API key only/);
+  assert.match(text, /Omega does not sign in to Claude plans/);
+});
+
+test("the coding-agents page calls Omega generally available and names its npm packages", () => {
+  const text = page("get-started/coding-agents");
+  assert.doesNotMatch(text, /pre-release/i);
+  assert.doesNotMatch(text, /`0\.\d+\.\d+`/);
+  const lead = text.split("\n## ")[0];
+  assert.match(lead, /generally available on npm/);
+  for (const name of ["@future-agi/omega`", "@future-agi/omega-core", "@future-agi/omega-sdk"]) assert.ok(lead.includes(name), `the lead names ${name}`);
+  const prompt = text.split("<!-- prompt: Build the Omega quickstart with your coding agent -->")[1]?.split("\n```\n")[0] ?? "";
+  assert.match(prompt, /generally available on npm/);
+  for (const name of ["@future-agi/omega`", "@future-agi/omega-core`", "@future-agi/omega-sdk`"]) assert.ok(prompt.includes(name), `the prompt names ${name.trim()}`);
+  assert.match(prompt, /Read its docs\s+before writing code, not your memory\./);
+});
+
+test("the omega-core skill and the docs MCP server do not call Omega pre-release", () => {
+  const skill = readFileSync(join(root, "skills/omega-core/SKILL.md"), "utf8");
+  assert.doesNotMatch(skill, /pre-release|not on npm/i);
+  assert.match(skill, /generally available on npm as `@future-agi\/omega` \(the CLI\), `@future-agi\/omega-core` and `@future-agi\/omega-sdk`/);
+  for (const file of ["scripts/docs/mcp/prompts.mjs", "scripts/docs/mcp/protocol.mjs"]) {
+    const source = readFileSync(join(root, file), "utf8");
+    assert.doesNotMatch(source, /pre-release/i, `${file} calls Omega pre-release`);
+    assert.match(source, /Omega changes quickly/, `${file} keeps the prefer-the-docs instruction`);
+  }
 });

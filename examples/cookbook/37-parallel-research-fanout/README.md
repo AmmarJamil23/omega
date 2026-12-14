@@ -48,6 +48,10 @@ fact: SQLite allows one write transaction at a time per database file.
 fact: In WAL mode, SQLite readers keep reading while a writer commits.
 fact: Redis holds its dataset in memory and persists it with snapshots or an append-only file.
 ```
+
+Your terminal also prints two lines on stderr: the warning `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal`, with a link to the docs, and the hint to run with `--trace-warnings`. A workflow run with a tool step and no durable tool journal prints it once per process.
+
+It is harmless here: `lookup_facts` and `compile_brief` only read and merge data, so running them again on a resume ([section 5](#5-when-a-branch-fails-resume-from-the-failed-checkpoint)) repeats no side effect. [Pause inside a tool step](../../../docs/public-docs/orchestration/workflows-execution.md#pause-inside-a-tool-step) explains the warning and how to set up a tool journal. `NODE_NO_WARNINGS=1` in front of the command hides it.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.
@@ -66,7 +70,7 @@ A live model writes its own arguments, so the `for:` and `against:` lines vary; 
 
 <details><summary>Source</summary>
 
-The app runs with `maxTurns: 1` at `examples/cookbook/37-parallel-research-fanout/index.mjs:120`, and the live model is capped at six calls at `examples/cookbook/37-parallel-research-fanout/index.mjs:112`. A tool the agent was not offered is refused without running at `packages/core/src/runtime.ts:7004-7034`, and the answer-turn retry is at `packages/core/src/runtime.ts:5622-5631`.
+The app runs with `maxTurns: 1` at `examples/cookbook/37-parallel-research-fanout/index.mjs:120`, and the live model is capped at six calls at `examples/cookbook/37-parallel-research-fanout/index.mjs:112`. A tool the agent was not offered is refused without running at `packages/core/src/runtime.ts:7026-7056`, and the answer-turn retry is at `packages/core/src/runtime.ts:5644-5653`.
 
 </details>
 
@@ -144,7 +148,7 @@ A tool node calls its tool directly, with no model in between. When the node set
 
 <details><summary>Source</summary>
 
-The strict allowlist for an agent step with `tools: []` is set at `packages/core/src/workflow.ts:2648-2656`, the same rule as `runtimeRunOptionsForAgent` at `packages/core/src/framework.ts:5126-5147`. A tool node's arguments are built at `packages/core/src/workflow.ts:2739-2743`.
+The strict allowlist for an agent step with `tools: []` is set at `packages/core/src/workflow.ts:2648-2656`, the same rule as `runtimeRunOptionsForAgent` at `packages/core/src/framework.ts:5131-5152`. A tool node's arguments are built at `packages/core/src/workflow.ts:2739-2743`.
 
 </details>
 
@@ -188,7 +192,7 @@ A node with more than one matched incoming edge gets `{ inputs: [...] }`, one en
 
 <details><summary>Source</summary>
 
-`defineWorkflow` is at `packages/core/src/framework.ts:3822`, and `AgentWorkflowRunner` at `packages/core/src/workflow.ts:810`. A superstep's nodes run under `Promise.all`, or a bounded pool when `maxConcurrency` is set, at `packages/core/src/workflow.ts:1528-1530`. Readiness is decided by `nodeIsReady` at `packages/core/src/workflow-scheduling.ts:64-88`, and the join's input by `inputFromMatchedIncoming` at `packages/core/src/workflow.ts:3609-3640`.
+`defineWorkflow` is at `packages/core/src/framework.ts:3827`, and `AgentWorkflowRunner` at `packages/core/src/workflow.ts:810`. A superstep's nodes run under `Promise.all`, or a bounded pool when `maxConcurrency` is set, at `packages/core/src/workflow.ts:1528-1530`. Readiness is decided by `nodeIsReady` at `packages/core/src/workflow-scheduling.ts:64-88`, and the join's input by `inputFromMatchedIncoming` at `packages/core/src/workflow.ts:3609-3640`.
 
 </details>
 
@@ -244,7 +248,7 @@ export async function runResearch({ model = createModel(), question = QUESTION, 
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` is at `packages/core/src/framework.ts:2312-2321`, `packages/core/src/framework.ts:2374-2416`. The runner awaits `onEvent` at `packages/core/src/workflow.ts:3319-3328`.
+`app.runWorkflow` is at `packages/core/src/framework.ts:2314-2323`, `packages/core/src/framework.ts:2376-2418`. The runner awaits `onEvent` at `packages/core/src/workflow.ts:3319-3328`.
 
 </details>
 

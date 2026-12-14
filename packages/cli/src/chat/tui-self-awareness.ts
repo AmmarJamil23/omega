@@ -1,4 +1,6 @@
 import { loadWorkspaceLifecycleHooks } from "./lifecycle-hooks.js";
+import { ownField } from "../own-fields.js";
+import { DESIGNER_THEME_IDS } from "./tui/themes.js";
 
 /** Live status of one configured or connected MCP server for TUI self-awareness. */
 export interface OmegaTuiSelfAwarenessMcpServer {
@@ -12,6 +14,8 @@ export interface OmegaTuiSelfAwarenessHooks {
   readonly status: "active" | "untrusted" | "none" | "invalid";
   readonly totalHooks: number;
   readonly events: readonly string[];
+  /** Count of validation errors for entries the loader skipped while the valid hooks stay active. */
+  readonly invalidEntries?: number;
 }
 
 /**
@@ -33,6 +37,14 @@ export interface OmegaTuiSelfAwarenessInput {
   readonly permissionMode?: string;
   readonly mcpServers?: readonly OmegaTuiSelfAwarenessMcpServer[];
   readonly mcpToolCount?: number;
+  /** Omega MCP v3.1 progressive deferLoading / tool_search smart routing posture. */
+  readonly mcpSmartRouting?: {
+    readonly active: boolean;
+    readonly deferredCount: number;
+    readonly totalMcpTools: number;
+    readonly savedTokens: number;
+    readonly savingsPct: number;
+  };
   readonly loadedSkills?: readonly string[];
   readonly forgedTools?: readonly string[];
   readonly hooks?: OmegaTuiSelfAwarenessHooks;
@@ -40,6 +52,32 @@ export interface OmegaTuiSelfAwarenessInput {
     readonly enabled: boolean;
     readonly learningEnabled: boolean;
     readonly scopes?: readonly string[];
+  };
+  /** Live Living Memory auto-recall/auto-capture & 4-phase Dreaming telemetry. */
+  readonly livingMemory?: {
+    readonly enabled: boolean;
+    readonly autoRecall?: boolean;
+    readonly autoCapture?: boolean;
+    readonly recallCount: number;
+    readonly episodesCaptured: number;
+    readonly episodesSinceLastDream?: number;
+    readonly dreamCount: number;
+    readonly dreamReady?: boolean;
+  };
+  /** Live OMEGA-VERIFY-TREE / Diff-Budget & Monotone Rollback posture. */
+  readonly verifyTree?: {
+    readonly mode: "off" | "fast" | "deep";
+    readonly lastVerdict?: string;
+    readonly totalRuns?: number;
+    readonly totalRollbacks?: number;
+  };
+  /** Live TrajectDB closed-loop recording & pre-turn trajectory recall posture. */
+  readonly trajectDb?: {
+    readonly connected: boolean;
+    readonly url?: string;
+    readonly storePath?: string;
+    readonly totalTrajectories: number;
+    readonly recallEnabled: boolean;
   };
   readonly instructionFiles?: {
     readonly loaded: readonly string[];
@@ -67,7 +105,7 @@ export interface RenderOmegaTuiSelfAwarenessOptions {
   readonly detail?: "compact" | "detailed";
 }
 
-const CODING_COMMANDS = ["/diff", "/undo", "/redo", "/rewind", "/fork", "/add", "/run", "/test", "/lint", "/git"] as const;
+const CODING_COMMANDS = ["/diff", "/undo", "/redo", "/rewind", "/fork", "/verify", "/add", "/run", "/test", "/lint", "/git"] as const;
 const MEMORY_AND_PLAN_COMMANDS = [
   "/memory",
   "/remember",
@@ -75,6 +113,8 @@ const MEMORY_AND_PLAN_COMMANDS = [
   "/forget",
   "/dream",
   "/evolve",
+  "/trajectdb",
+  "/traces",
   "/skills",
   "/hooks",
   "/instructions",
@@ -109,7 +149,7 @@ const CONTROL_COMMANDS = [
 const COMPACT_CODING_COMMANDS = ["/diff", "/undo", "/rewind", "/fork"] as const;
 const COMPACT_PLAN_COMMANDS = ["/plan", "/compact"] as const;
 const COMPACT_TEAM_COMMANDS = ["/agents", "/society", "/tasks"] as const;
-const COMPACT_CONTROL_COMMANDS = ["/help", "/model", "/mode", "/status", "/doctor", "/trust"] as const;
+const COMPACT_CONTROL_COMMANDS = ["/help", "/model", "/theme", "/mode", "/status", "/doctor", "/trust"] as const;
 
 const CORE_CODING_TOOL_NAMES = new Set([
   "file_read",
@@ -141,13 +181,20 @@ const TEAM_TOOL_NAMES = [
 const CAPABILITY_INQUIRY_PATTERNS: readonly RegExp[] = [
   /\bwhat\s+(?:can|could)\s+(?:you|we|omega)\s+do\b/iu,
   /\bwhat\s+(?:can|could)\s+we\s+(?:build|work\s+on|accomplish)\s+together\b/iu,
-  /\bwhat\s+(?:are\s+)?(?:your|omega(?:'s)?|the\s+tui(?:'s)?)\s+(?:capabilities|features|powers|abilities)\b/iu,
+  /\bwhat\s+(?:are\s+)?(?:all\s+(?:of\s+)?)?(?:your|omega(?:'s)?|the\s+tui(?:'s)?)\s+(?:(?:live|current|active|available|enabled|loaded|mounted|built-?in|core|full)\s+){0,3}(?:capabilities|features|powers|abilities|subsystems?)\b/iu,
+  /\bwhat\s+(?:live|active|enabled|available|current)\s+(?:capabilities|subsystems?|features)\b/iu,
   /\bhow\s+can\s+(?:you|omega)\s+help\b/iu,
   /\bwhat\s+(?:slash\s+)?commands?\b[^\n?]{0,60}(?:do\s+you\s+have|are\s+(?:available|supported|registered)|can\s+i\s+(?:use|run)|exist)/iu,
-  /\b(?:list|show)\s+(?:all\s+|your\s+|available\s+)?(?:slash\s+commands?|capabilities|shortcuts|keybindings|tools)\b/iu,
+  /\b(?:list|show)\s+(?:all\s+|your\s+|available\s+|active\s+|live\s+|current\s+){0,3}(?:slash\s+commands?|capabilities|shortcuts|keybindings|tools|themes?|subsystems?)\b/iu,
   /\bwhat\s+tools?\s+(?:do\s+you\s+have|are\s+(?:available|mounted|loaded|enabled))\b/iu,
-  /\bhow\s+(?:do\s+i|to|can\s+i)\s+use\s+(?:slash\s+commands?|\/[a-z][a-z0-9-]*|memory|skills?|hooks?|sub-?agents?|teams?|society|mcp|sandbox(?:es)?|browser|rewind|fork|plan|compact|shortcuts?|keybindings?)\b/iu,
-  /\b(?:tell|explain)\s+(?:me\s+)?(?:about\s+)?(?:your|omega(?:'s)?)\s+(?:slash\s+commands?|capabilities|tools|features|memory|sub-?agents?|mcp|hooks?|skills?|sandbox(?:es)?)\b/iu,
+  /\bhow\s+(?:do\s+i|to|can\s+i)\s+use\s+(?:slash\s+commands?|\/[a-z][a-z0-9-]*|memory|dream(?:ing)?|trajectdb|traces|verify(?:-?tree)?|skills?|hooks?|sub-?agents?|teams?|society|mcp|sandbox(?:es)?|browser|rewind|fork|plan|compact|shortcuts?|keybindings?|themes?)\b/iu,
+  /\b(?:tell|explain)\s+(?:me\s+)?(?:about\s+)?(?:your|omega(?:'s)?)\s+(?:slash\s+commands?|capabilities|tools|features|memory|dream(?:ing)?|trajectdb|traces|verify(?:-?tree)?|sub-?agents?|mcp|hooks?|skills?|sandbox(?:es)?|themes?|models?)\b/iu,
+  /\b(?:how\s+(?:do\s+i|to|can\s+i)\s+(?:switch|change|set)|which|what)\b[^\n?]{0,60}\b(?:color\s+)?themes?\b/iu,
+  /\bthemes?\b[^\n?]{0,40}\b(?:exist|available|supported)\b/iu,
+  /\b(?:which|what)\s+model\s+(?:are\s+you|am\s+i|is\s+(?:this|active|running))\b/iu,
+  /\b(?:command|how)\b[^\n?]{0,60}\b(?:switch|change)\s+models?\b/iu,
+  /\b(?:how\s+(?:do\s+i|to|can\s+i)|command\s+to)\b[^\n?]{0,60}\b(?:update|upgrade|roll\s*back)\b/iu,
+  /\b(?:can\s+you|are\s+you\s+able\s+to|do\s+you\s+support)\b[^\n?]{0,120}\b(?:browse|web|desktop|computer|sub-?agents?|teams?|society|mcp|skills?|hooks?|memory|dream(?:ing)?|trajectdb|traces|verify(?:-?tree)?|rollback|tool\s+routing|themes?|models?|sandbox)\b/iu,
 ];
 
 export function isTuiCapabilityInquiry(text: string): boolean {
@@ -168,7 +215,7 @@ export function inspectTuiSelfAwarenessHooks(
   if (loaded.skipped === "not_configured") {
     return { status: "none", totalHooks: 0, events: [] };
   }
-  if (!loaded.ok) {
+  if (!loaded.ok && loaded.partial !== true) {
     return { status: "invalid", totalHooks: 0, events: [] };
   }
   if (loaded.totalHooks === 0 || loaded.hooksByEvent === undefined) {
@@ -181,6 +228,7 @@ export function inspectTuiSelfAwarenessHooks(
     status: "active",
     totalHooks: loaded.totalHooks,
     events,
+    ...(loaded.partial === true ? { invalidEntries: loaded.errors?.length ?? 0 } : {}),
   };
 }
 
@@ -226,10 +274,13 @@ function formatMcpCompact(input: OmegaTuiSelfAwarenessInput, hasMcpCmd: boolean)
   const servers = input.mcpServers ?? [];
   const connected = servers.filter((s) => s.status === "connected");
   const cmdHint = hasMcpCmd ? "(/mcp)" : "";
+  const routingHint = input.mcpSmartRouting?.active === true
+    ? `[smart-routing:${input.mcpSmartRouting.deferredCount}/${input.mcpSmartRouting.totalMcpTools},-${input.mcpSmartRouting.savingsPct}%]`
+    : "";
   if (connected.length > 0) {
     const names = formatBoundedList(connected.map((s) => s.name), 3);
     const count = input.mcpToolCount ?? connected.reduce((sum, s) => sum + (s.toolCount ?? 0), 0);
-    return count > 0 ? `MCP=${names}[${count} tools]${cmdHint}` : `MCP=${names}${cmdHint}`;
+    return count > 0 ? `MCP=${names}[${count} tools]${routingHint}${cmdHint}` : `MCP=${names}${routingHint}${cmdHint}`;
   }
   if (servers.length > 0) {
     return `MCP=0/${servers.length} connected${cmdHint}`;
@@ -244,7 +295,10 @@ function formatMcpDetailed(input: OmegaTuiSelfAwarenessInput, registered: Readon
   const cmds = intersectCommands(registered, ["/mcp", "/connect", "/tools"]);
   const cmdSuffix = cmds.length > 0 ? ` (${cmds.join(", ")})` : "";
   if (connected.length === 0 && unavailable.length === 0) {
-    return `none connected${cmdSuffix}`;
+    const srSuffix = input.mcpSmartRouting !== undefined
+      ? `; smart progressive routing (deferLoading via \`tool_search\`): inactive`
+      : "";
+    return `none connected${srSuffix}${cmdSuffix}`;
   }
   const parts: string[] = [];
   if (connected.length > 0) {
@@ -260,14 +314,78 @@ function formatMcpDetailed(input: OmegaTuiSelfAwarenessInput, registered: Readon
   if (unavailable.length > 0) {
     parts.push(`unavailable: ${formatBoundedList(unavailable.map((s) => s.name), 4)}`);
   }
+  if (input.mcpSmartRouting !== undefined) {
+    if (input.mcpSmartRouting.active) {
+      parts.push(
+        `smart progressive routing (deferLoading via \`tool_search\`): active (${input.mcpSmartRouting.deferredCount}/${input.mcpSmartRouting.totalMcpTools} deferred, ~${input.mcpSmartRouting.savedTokens} tokens saved, -${input.mcpSmartRouting.savingsPct}%)`
+      );
+    } else {
+      parts.push(
+        `smart progressive routing (deferLoading via \`tool_search\`): inactive (${input.mcpSmartRouting.totalMcpTools} MCP tool(s) eager)`
+      );
+    }
+  }
   return `${parts.join("; ")}${cmdSuffix}`;
+}
+
+function formatVerifyTreeCompact(verifyTree: OmegaTuiSelfAwarenessInput["verifyTree"]): string | undefined {
+  if (verifyTree === undefined) return undefined;
+  return `verify=${verifyTree.mode}${verifyTree.lastVerdict !== undefined ? `(${verifyTree.lastVerdict})` : ""}`;
+}
+
+function formatVerifyTreeDetailed(
+  verifyTree: OmegaTuiSelfAwarenessInput["verifyTree"],
+  registered: ReadonlySet<string>
+): string | undefined {
+  if (verifyTree === undefined) return undefined;
+  const cmds = intersectCommands(registered, ["/verify", "/rewind"]);
+  const cmdHint = cmds.length > 0 ? ` (${cmds.join(", ")})` : "";
+  const modeDetail = verifyTree.mode === "deep"
+    ? "deep — C0 checkpoint + Independent Acceptance Check + Monotone Checkpoint Ascent with automatic rollback on regression"
+    : verifyTree.mode === "fast"
+      ? "fast — Diff-Budget & Lockfile Hygiene Guard + Security-Refusal Short-Circuit"
+      : "off — post-turn automatic verification disabled";
+  const statsParts: string[] = [];
+  if (verifyTree.lastVerdict !== undefined) statsParts.push(`last=${verifyTree.lastVerdict}`);
+  if (verifyTree.totalRollbacks !== undefined && verifyTree.totalRollbacks > 0) {
+    statsParts.push(`${verifyTree.totalRollbacks} regression rollback(s)`);
+  }
+  const stats = statsParts.length > 0 ? `; ${statsParts.join(", ")}` : "";
+  return `Verify-Tree=${modeDetail}${stats}${cmdHint}`;
+}
+
+function formatTrajectDbCompact(
+  trajectDb: OmegaTuiSelfAwarenessInput["trajectDb"],
+  hasTrajectCmd: boolean
+): string | undefined {
+  if (trajectDb === undefined) return undefined;
+  const trajectUrl = ownField(trajectDb, "url");
+  const target = trajectDb.connected && trajectUrl !== undefined ? trajectUrl : "local";
+  const recall = trajectDb.recallEnabled ? "on" : "off";
+  return `trajectdb=${target}[${trajectDb.totalTrajectories};recall=${recall}]${hasTrajectCmd ? "(/trajectdb)" : ""}`;
+}
+
+function formatTrajectDbDetailed(
+  trajectDb: OmegaTuiSelfAwarenessInput["trajectDb"],
+  registered: ReadonlySet<string>
+): string | undefined {
+  if (trajectDb === undefined) return undefined;
+  const cmds = intersectCommands(registered, ["/trajectdb", "/traces"]);
+  const cmdHint = cmds.length > 0 ? ` (${cmds.join(", ")})` : "";
+  const trajectUrl = ownField(trajectDb, "url");
+  const backend = trajectDb.connected && trajectUrl !== undefined
+    ? `connected to Rust TrajectDB at \`${trajectUrl}\``
+    : `local JSONL fallback (\`${trajectDb.storePath ?? "~/.omega/trajectories/trajectories.jsonl"}\`)`;
+  const recall = trajectDb.recallEnabled ? "pre-turn trajectory recall=on" : "pre-turn trajectory recall=off";
+  return `${backend}; ${trajectDb.totalTrajectories} stored trajector${trajectDb.totalTrajectories === 1 ? "y" : "ies"}; ${recall}${cmdHint}`;
 }
 
 function formatHooksCompact(hooks: OmegaTuiSelfAwarenessHooks | undefined): string {
   if (hooks === undefined || hooks.status === "none") return "hooks=none";
   if (hooks.status === "untrusted") return "hooks=untrusted";
   if (hooks.status === "invalid") return "hooks=invalid";
-  return `hooks=${hooks.totalHooks}(${hooks.events.join("/")})`;
+  const skipped = hooks.invalidEntries !== undefined && hooks.invalidEntries > 0 ? `+${hooks.invalidEntries}invalid` : "";
+  return `hooks=${hooks.totalHooks}(${hooks.events.join("/")})${skipped}`;
 }
 
 function formatHooksDetailed(hooks: OmegaTuiSelfAwarenessHooks | undefined, hasHooksCmd: boolean): string {
@@ -281,7 +399,10 @@ function formatHooksDetailed(hooks: OmegaTuiSelfAwarenessHooks | undefined, hasH
   if (hooks.status === "invalid") {
     return `invalid config in \`.omega/hooks.json\`${cmdHint}`;
   }
-  return `${hooks.totalHooks} active (${hooks.events.join(", ")}) from \`.omega/hooks.json\`${cmdHint}`;
+  const skipped = hooks.invalidEntries !== undefined && hooks.invalidEntries > 0
+    ? `; ${hooks.invalidEntries} validation error${hooks.invalidEntries === 1 ? "" : "s"}, those entries skipped`
+    : "";
+  return `${hooks.totalHooks} active (${hooks.events.join(", ")}) from \`.omega/hooks.json\`${skipped}${cmdHint}`;
 }
 
 function formatSkillsCompact(input: OmegaTuiSelfAwarenessInput): string {
@@ -344,6 +465,46 @@ function formatBrowserDetailed(
   return `${availability}, autonomy=${autonomy}${cmdHint}`;
 }
 
+const WEB_TOOL_NAMES = ["web_search", "web_fetch", "web_fetch_many"] as const;
+
+function formatWebSearchFetchCompact(
+  activeSet: ReadonlySet<string>,
+  deferredSet: ReadonlySet<string>,
+): string | undefined {
+  if (WEB_TOOL_NAMES.some((name) => activeSet.has(name))) return "web=on";
+  if (WEB_TOOL_NAMES.some((name) => deferredSet.has(name))) return "web=on-demand";
+  return undefined;
+}
+
+function formatWebSearchFetchDetailed(
+  activeSet: ReadonlySet<string>,
+  deferredSet: ReadonlySet<string>,
+): string {
+  const mounted = WEB_TOOL_NAMES.filter((name) => activeSet.has(name));
+  const deferred = WEB_TOOL_NAMES.filter((name) => deferredSet.has(name));
+  if (mounted.length > 0 && deferred.length > 0) {
+    return `mounted now (${mounted.join(", ")}); also on demand via \`tool_search\` (${deferred.join(", ")})`;
+  }
+  if (mounted.length > 0) {
+    return `mounted now (${mounted.join(", ")})`;
+  }
+  if (deferred.length > 0) {
+    return `available on demand via \`tool_search\` (${deferred.join(", ")})`;
+  }
+  return "not mounted in this session";
+}
+
+function formatComputerUseDetailed(
+  activeSet: ReadonlySet<string>,
+  deferredSet: ReadonlySet<string>,
+): string {
+  const mounted = [...activeSet].filter((name) => /^computer[_:-]/i.test(name) || /desktop/i.test(name)).sort();
+  if (mounted.length > 0) return `mounted now (${formatBoundedList(mounted, 6)})`;
+  const deferred = [...deferredSet].filter((name) => /^computer[_:-]/i.test(name) || /desktop/i.test(name)).sort();
+  if (deferred.length > 0) return `available on demand via \`tool_search\` (${formatBoundedList(deferred, 6)})`;
+  return "unconfigured in this session (requires a computer-use or desktop MCP integration)";
+}
+
 /**
  * Render the dynamically grounded `# Omega TUI Self-Awareness` system-prompt section.
  * Every command, tool, integration, and availability claim is derived strictly from `input`.
@@ -374,25 +535,37 @@ export function renderOmegaTuiSelfAwareness(
     const evalPart = registered.has("/eval") ? ", /eval" : "";
     const deployPart = input.deployCliAvailable !== false ? ", `omega deploy`" : "";
     const teamCmdPart = teamCmds.length > 0 ? `;${teamCmds.join(" ")}` : "";
+    const webPart = formatWebSearchFetchCompact(activeSet, deferredSet);
     const keysPart = input.surface === "tui"
       ? "; `/`, `@`, Ctrl+P/T/S, Esc, Shift+Tab, `!cmd`"
       : "; `!cmd` shell";
     const onDemandNote = hasToolSearch || deferredSet.size > 0
       ? " vs on-demand (`tool_search`)"
       : "";
+    const modelPart = input.model ? `(${input.model})` : "";
+
+    const verifyPart = formatVerifyTreeCompact(input.verifyTree);
+    const trajectPart = formatTrajectDbCompact(input.trajectDb, registered.has("/trajectdb"));
+    const livingPart = input.livingMemory !== undefined
+      ? !input.livingMemory.enabled
+        ? ", living=off"
+        : (input.livingMemory.episodesCaptured > 0 || input.livingMemory.dreamCount > 0 || input.livingMemory.dreamReady === true)
+          ? `, ep=${input.livingMemory.episodesCaptured}/dr=${input.livingMemory.dreamCount}${registered.has("/dream") ? "(/dream)" : ""}`
+          : ""
+      : "";
 
     const lines = [
       "# Omega TUI Self-Awareness",
-      `Live ${input.surface === "tui" ? "TUI" : "CLI"} state: answer capability questions truthfully (mounted${onDemandNote} vs unconfigured/approval-gated).`,
-      `- Code: files/search/shell/tests${codingCmds.length > 0 ? `; ${codingCmds.join(" ")}` : ""}.`,
-      `- Memory: mem=${memOn}(learn=${learnOn}), AGENTS.md/.omega/rules, ${formatSkillsCompact(input)}, ${formatHooksCompact(input.hooks)}${planCmds.length > 0 ? `; ${planCmds.join(" ")}` : ""}.`,
-      `- Tools: teams(${team.status}${teamCmdPart}), ${formatMcpCompact(input, registered.has("/mcp"))}, sandbox=${sandboxMode}, ${formatBrowserCompact(input, activeSet, deferredSet, registered.has("/browser"))}${evalPart}${deployPart}.`,
+      `Live ${input.surface === "tui" ? "TUI" : "CLI"}${modelPart}: answer truthfully (mounted${onDemandNote} vs unconfigured/gated).`,
+      `- Code: files/search/shell/tests${verifyPart ? `, ${verifyPart}` : ""}${codingCmds.length > 0 ? `; ${codingCmds.join(" ")}` : ""}.`,
+      `- Memory: mem=${memOn}(learn=${learnOn}${livingPart})${trajectPart ? `, ${trajectPart}` : ""}, AGENTS.md/.omega/rules, ${formatSkillsCompact(input)}, ${formatHooksCompact(input.hooks)}${planCmds.length > 0 ? `; ${planCmds.join(" ")}` : ""}.`,
+      `- Tools: teams(${team.status}${teamCmdPart}), ${formatMcpCompact(input, registered.has("/mcp"))}, sandbox=${sandboxMode}${webPart ? `, ${webPart}` : ""}, ${formatBrowserCompact(input, activeSet, deferredSet, registered.has("/browser"))}${evalPart}${deployPart}.`,
       `- Keys: ${controlCmds.length > 0 ? controlCmds.join(" ") : "/help"}${keysPart}.`,
     ];
     return lines.join("\n").trim();
   }
 
-  // Detailed view: all six capability pillars grounded in exact live registered commands & runtime state.
+  // Detailed view: all capability pillars grounded in exact live registered commands & runtime state.
   const codingCmds = intersectCommands(registered, CODING_COMMANDS);
   const memoryPlanCmds = intersectCommands(registered, MEMORY_AND_PLAN_COMMANDS);
   const teamCmds = intersectCommands(registered, TEAM_AND_AGENT_COMMANDS);
@@ -409,9 +582,16 @@ export function renderOmegaTuiSelfAwareness(
     : "none deferred";
 
   const memScopes = input.memory?.scopes?.length ? input.memory.scopes.join("/") : "session/workspace";
+  const livingDetail = input.livingMemory === undefined
+    ? ""
+    : input.livingMemory.enabled
+      ? `; Living Memory (@omega/memory): auto-recall=${input.livingMemory.autoRecall === false ? "off" : "on"}, auto-capture=${input.livingMemory.autoCapture === false ? "off" : "on"}, ${input.livingMemory.recallCount} recalled, ${input.livingMemory.episodesCaptured} episode(s), ${input.livingMemory.dreamCount} dream cycle(s)${input.livingMemory.dreamReady === true ? " (ready for /dream)" : ""}${intersectCommands(registered, ["/memory", "/dream", "/evolve"]).length > 0 ? ` (${intersectCommands(registered, ["/memory", "/dream", "/evolve"]).join(", ")})` : ""}`
+      : "; Living Memory: disabled";
   const memText = input.memory?.enabled === false
     ? "off"
-    : `on (${memScopes}; learning=${input.memory?.learningEnabled === false ? "off" : "on"})`;
+    : `on (${memScopes}; learning=${input.memory?.learningEnabled === false ? "off" : "on"})${livingDetail}`;
+  const verifyDetail = formatVerifyTreeDetailed(input.verifyTree, registered);
+  const trajectDetail = formatTrajectDbDetailed(input.trajectDb, registered);
   const loadedInstr = input.instructionFiles?.loaded ?? [];
   const withheldInstr = input.instructionFiles?.withheldCount ?? 0;
   const instrText = loadedInstr.length > 0
@@ -441,15 +621,23 @@ export function renderOmegaTuiSelfAwareness(
     input.permissionMode ? `approval=${input.permissionMode}` : undefined,
   ].filter((part): part is string => part !== undefined).join(" · ");
 
+  const modelSwitchClause = registered.has("/model")
+    ? "switch models in chat with `/model` (or launch with `omega chat --model <spec>`) — do NOT suggest `/workflow` to switch models (`/workflow` only changes multi-agent routing mode)"
+    : "launch with `omega chat --model <spec>` to choose a model";
+  const themeClause = registered.has("/theme")
+    ? `switch color themes in chat with \`/theme <name>\` or via CLI \`omega theme list\` / \`omega theme set <name>\` / \`omega theme reset\` (7 built-in themes: ${DESIGNER_THEME_IDS.join(", ")})`
+    : `manage color themes via CLI \`omega theme list\` / \`omega theme set <name>\` / \`omega theme reset\` (7 built-in themes: ${DESIGNER_THEME_IDS.join(", ")})`;
+
   const lines = [
     "# Omega TUI Self-Awareness",
     `You are running in Omega ${input.surface === "tui" ? "TUI (interactive terminal)" : "CLI (interactive chat)"}${sessionMeta ? ` (${sessionMeta})` : ""}. Active tools: ${mountedSummary}; deferred tools: ${deferredSummary}.`,
-    `- **Coding, Shell & Workspace:** ${activeCodingTools.length > 0 ? `mounted coding tools (${activeCodingTools.join(", ")})` : "workspace file, search, and shell tools"} with approval posture \`${input.permissionMode ?? "default"}\`; git diffs, undo/redo, and checkpoints${codingCmds.length > 0 ? `: ${codingCmds.join(" ")}` : ""}; \`!cmd\` runs governed quick-shell commands.`,
+    `- **Coding, Shell & Workspace:** ${activeCodingTools.length > 0 ? `mounted coding tools (${activeCodingTools.join(", ")})` : "workspace file, search, and shell tools"} with approval posture \`${input.permissionMode ?? "default"}\`; git diffs, undo/redo, and checkpoints${codingCmds.length > 0 ? `: ${codingCmds.join(" ")}` : ""}; \`!cmd\` runs governed quick-shell commands.${verifyDetail !== undefined ? ` **Verification & Rollback:** ${verifyDetail}.` : ""}`,
     `- **Slash Commands & Interactive Controls:** ${registered.size} registered command${registered.size === 1 ? "" : "s"} live in this session — controls: ${controlCmds.join(" ") || "/help"}; coding: ${codingCmds.join(" ") || "none"}; memory/plans: ${memoryPlanCmds.join(" ") || "none"}; teams: ${teamCmds.join(" ") || "none"}; integrations: ${integrationCmds.join(" ") || "none"}${extCmds.length > 0 ? `; workspace extensions: ${formatBoundedList(extCmds, 6)}` : ""}.${input.surface === "tui" ? " Shortcuts: `/` command menu, `@` attach file, `Ctrl+P` palette, `Ctrl+T` transcript pager, `Ctrl+S` steer running turn, `Esc` interrupt (`Esc Esc` edit last message), `Shift+Tab` cycle approval mode, `/keys` & `/keymap`." : ""}`,
-    `- **Memory, Skills, Hooks & Plans:** memory=${memText}; instructions: ${instrText}; skills: ${formatSkillsDetailed(input, registered.has("/skills"))}; hooks: ${formatHooksDetailed(input.hooks, registered.has("/hooks"))}; planning & compaction${intersectCommands(registered, ["/plan", "/compact"]).length > 0 ? ` (${intersectCommands(registered, ["/plan", "/compact"]).join(", ")})` : ""}.`,
+    `- **Model, Themes & CLI Maintenance:** active model is \`${input.model ?? "session default"}\`; ${modelSwitchClause}; ${themeClause}; update the CLI with \`omega update\` (or \`omega update --check\`) and roll back an update with \`omega update rollback\`.`,
+    `- **Memory, Skills, Hooks & Plans:** memory=${memText};${trajectDetail !== undefined ? ` **TrajectDB:** ${trajectDetail};` : ""} instructions: ${instrText}; skills: ${formatSkillsDetailed(input, registered.has("/skills"))} (auto-discovered from \`.agents/skills\`, \`.omega/skills\`, \`~/.omega/skills\`); hooks: ${formatHooksDetailed(input.hooks, registered.has("/hooks"))}; planning & compaction${intersectCommands(registered, ["/plan", "/compact"]).length > 0 ? ` (${intersectCommands(registered, ["/plan", "/compact"]).join(", ")})` : ""}.`,
     `- **Multi-Agent Subagents & Teams:** parallel background lanes, society teams, and task trees are ${teamDetail}${teamCmds.length > 0 ? `; commands: ${teamCmds.join(" ")}` : ""}.`,
-    `- **MCP, Browser, Sandboxes & Deployments:** MCP: ${formatMcpDetailed(input, registered)}; sandbox: ${sandboxMode}${registered.has("/sandbox") ? " (`/sandbox`, `/permissions`)" : ""}; browser: ${formatBrowserDetailed(input, activeSet, deferredSet, registered.has("/browser"))}${evalAndDeployParts.length > 0 ? `; ${evalAndDeployParts.join("; ")}` : ""}.`,
-    "- **Honesty Rule:** Answer capability questions strictly from this live session state. Always distinguish what is mounted right now vs loadable on demand via `tool_search` vs unconfigured, trust-gated (`/trust`), or requiring approval. Never invent slash commands or claim unmounted tools/integrations are active.",
+    `- **MCP, Browser, Sandboxes & Deployments:** MCP: ${formatMcpDetailed(input, registered)}; sandbox: ${sandboxMode}${registered.has("/sandbox") ? " (`/sandbox`, `/permissions`)" : ""}; web search/fetch: ${formatWebSearchFetchDetailed(activeSet, deferredSet)}; browser: ${formatBrowserDetailed(input, activeSet, deferredSet, registered.has("/browser"))}; desktop/computer use: ${formatComputerUseDetailed(activeSet, deferredSet)}${evalAndDeployParts.length > 0 ? `; ${evalAndDeployParts.join("; ")}` : ""}.`,
+    "- **Honesty Rule:** Answer capability, model, theme, and CLI usage questions directly and strictly from this live session state — do not search project files or guess commands for Omega's own features. Always distinguish what is mounted right now vs loadable on demand via `tool_search` vs unconfigured, trust-gated (`/trust`), or requiring approval. Never invent slash commands or claim unmounted tools/integrations are active.",
   ];
   return lines.join("\n").trim();
 }

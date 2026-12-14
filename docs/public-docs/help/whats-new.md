@@ -13,10 +13,10 @@ List supported extensions in `OMEGA_A2A_EXTENSIONS` or the front server's `a2aEx
 
 Source:
 
-- `packages/agent-server/src/serve/front-server.ts:243-245`
+- `packages/agent-server/src/serve/front-server.ts:274-276`
 - `packages/agent-server/src/serve/mounts/a2a-card.ts:129-163`
-- `packages/agent-server/src/serve/mounts/a2a.ts:816-817`
-- `packages/agent-server/src/serve/mounts/a2a.ts:899-909`
+- `packages/agent-server/src/serve/mounts/a2a.ts:824-825`
+- `packages/agent-server/src/serve/mounts/a2a.ts:907-917`
 - `packages/agent-server/src/serve/mounts/a2a-rest.ts:93-93`
 - `packages/agent-server/src/serve/origin-policy.ts:24-25`
 
@@ -33,9 +33,9 @@ Source:
 - `packages/core/src/a2a-client.ts:16-23`
 - `packages/core/src/a2a-client.ts:526-527`
 - `packages/core/src/a2a-client.ts:541-542`
-- `packages/core/src/a2a-client.ts:1553-1554`
-- `packages/core/src/a2a-client.ts:1571-1574`
-- `packages/core/src/a2a-client.ts:1940-1945`
+- `packages/core/src/a2a-client.ts:1555-1556`
+- `packages/core/src/a2a-client.ts:1573-1576`
+- `packages/core/src/a2a-client.ts:1944-1949`
 
 </details>
 
@@ -47,12 +47,12 @@ A `signaturePolicy` that gives a key or key set enforces by default, and the cli
 
 Source:
 
-- `packages/core/src/a2a-client.ts:1525-1533`
-- `packages/core/src/a2a-client.ts:1565-1570`
-- `packages/core/src/a2a-client.ts:3769-3797`
+- `packages/core/src/a2a-client.ts:1527-1535`
+- `packages/core/src/a2a-client.ts:1567-1572`
+- `packages/core/src/a2a-client.ts:3773-3801`
 - `packages/core/src/a2a-signature-keys.ts:4-13`
 - `packages/core/src/a2a-signature-keys.ts:84-89`
-- `packages/core/src/a2a-client.ts:4422-4440`
+- `packages/core/src/a2a-client.ts:4426-4444`
 
 </details>
 
@@ -147,8 +147,8 @@ Source:
 - `sdks/python/omega_bridge/store_migrate.py:36-45`
 - `sdks/python/omega_bridge/store_migrate.py:108-119`
 - `sdks/python/omega_bridge/store_migrate.py:150-151`
-- `sdks/python/omega_bridge/bootstrap.py:119-121`
-- `sdks/python/omega_bridge/bootstrap.py:264-267`
+- `sdks/python/omega_bridge/bootstrap.py:121-123`
+- `sdks/python/omega_bridge/bootstrap.py:267-270`
 
 </details>
 
@@ -163,7 +163,7 @@ The Anthropic provider sends `strict: true` on each function tool whose schema t
 Source:
 
 - `packages/core/src/models.ts:5166-5175`
-- `packages/core/src/models.ts:10080-10085`
+- `packages/core/src/models.ts:10085-10090`
 - `packages/core/src/structured-output-native.ts:137-158`
 
 </details>
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3287-3288`
-- `packages/memory/src/stores/memory.ts:3339-3349`
+- `packages/memory/src/stores/memory.ts:3299-3300`
+- `packages/memory/src/stores/memory.ts:3372-3382`
 
 </details>
 
@@ -269,8 +269,8 @@ Source:
 Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
-- `packages/cli/src/society-run-command.ts:42-48`
-- `packages/cli/src/society-run-command.ts:208-303`
+- `packages/cli/src/society-run-command.ts:44-53`
+- `packages/cli/src/society-run-command.ts:233-341`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1260`
+- `packages/cli/src/cli-main.ts:1286`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:457-469`
-- `packages/core/src/sandbox.ts:607-614`
+- `packages/core/src/sandbox.ts:456-468`
+- `packages/core/src/sandbox.ts:606-613`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6500-6571`
+- `packages/core/src/sandbox.ts:6519-6590`
 
 </details>
 
@@ -356,8 +356,8 @@ Source:
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
 - `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2255-2255`
-- `packages/core/src/mcp.ts:2306-2312`
+- `packages/core/src/mcp.ts:2262`
+- `packages/core/src/mcp.ts:2313-2319`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3161-3165`
-- `packages/core/src/mcp.ts:3925-3941`
+- `packages/core/src/mcp.ts:3168-3172`
+- `packages/core/src/mcp.ts:3932-3948`
 - `packages/core/src/mcp-config.ts:135-139`
 - `packages/core/src/mcp-config.ts:184-193`
 - `packages/core/src/mcp-registry.ts:254-267`

@@ -54,7 +54,7 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/23
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/23-session-memory-assistant/index.mjs
 ```
 
-The live run makes two model calls, one per turn, and refuses a third. A live model words its answers its own way, but which records are recalled does not depend on the model: recall happens before the model is called.
+The live run makes two model calls, one per turn, and refuses a third. One call a turn holds on any model because the agent sets `workingMemory: false`, so the model is offered no tool (see [What the model is shown](#2-what-the-model-is-shown)). A live model words its answers its own way, but which records are recalled does not depend on the model: recall happens before the model is called.
 <!-- /tabs -->
 
 ## How it works
@@ -78,7 +78,7 @@ import { liveOrScripted } from "@omega/core/testing";
 // 1. The memory policy lives on the agent. After each run the runtime stores the user's turn and the
 //    answer (`writeUserMessages`, `writeAssistantMessages`). Before each run it recalls up to `topK`
 //    records from the listed `scopes` into the system prompt. A session-scoped record is recalled
-//    only by a run that passes the same `sessionId`.
+//    only by a run that passes the same `sessionId`. `workingMemory: false` offers the model no tool, so each turn is one call.
 export function tripAssistant(model) {
   return {
     id: "trip-assistant",
@@ -87,7 +87,7 @@ export function tripAssistant(model) {
       "You keep track of one traveller's trip. When they tell you a detail, confirm it in one short sentence. " +
       "When they ask a question, answer from the memory context if it holds the answer; otherwise say you have nothing noted.",
     model: model.id,
-    memory: { enabled: true, scopes: ["session"], writeUserMessages: true, writeAssistantMessages: true, topK: 5 }
+    memory: { enabled: true, scopes: ["session"], writeUserMessages: true, writeAssistantMessages: true, topK: 5, workingMemory: false }
   };
 }
 ```
@@ -96,11 +96,13 @@ A store handed to the runtime is only a place to put records. Recall runs only w
 
 After the run, the runtime stores the user's turn and the final answer as two records. Each gets `scope: "session"`, the run's `sessionId`, `ownerId` set to the `userId`, `agentId` set to the agent's id, `importance: 0.3` and `tags: ["conversation"]`, unless the policy sets its own `tags`.
 
+`workingMemory: false` turns off the working-memory block. An enabled policy whose `scopes` list `session` otherwise pins an editable block into the prompt and offers the model an `update_working_memory` tool to rewrite it. This recipe remembers through recalled records, not that block.
+
 Before the run, the runtime searches the store with the user's input as the query. The search is limited to the policy's scopes and carries the run's `sessionId`, `userId`, `orgId` and `workspaceId` and the agent's id. A session-scoped record is admitted only when the query's `sessionId` equals the record's. `topK` caps how many records are recalled.
 
 <details><summary>Source</summary>
 
-Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:4092-4165`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9264-9317`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:12970-12980`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7554-7556`).
+Recall is skipped unless the policy is enabled with a scope, and searches with the run's identity and `topK` (`packages/core/src/contexts.ts:4092-4165`). The automatic writes and their fields are at `packages/core/src/runtime.ts:9286-9339`. The session admission rule requires a matching session id and equal owners, with both owners absent counting as equal (`packages/memory/src/stores/memory.ts:13051-13061`). `memory: false` and `"off"` disable memory (`packages/core/src/framework.ts:7561-7563`). An enabled policy whose `scopes` list `session` gets the working-memory block and its update tool unless `workingMemory` is `false` (`packages/memory/src/types.ts:88-89`).
 
 </details>
 
@@ -160,11 +162,13 @@ t= is each record's own date (its event or source date, else the date it was wri
 - [mem:<id>] [session] t=<date> said-at=<time> Noted: your Lisbon flight leaves at 07:40 from gate B12.
 ```
 
+The request carries no tools. With the working-memory block left on, it would also offer `update_working_memory`. A live model may call that tool before it answers, so turn 1 takes two model calls and the live run's two-call cap refuses turn 2. `workingMemory: false` in step 1 keeps each turn to one call.
+
 The user's question stays the only user message, which is why the scripted turn reads the system message. That is also the assertion worth copying into your own tests: check what was placed in the context, rather than asking a model whether it remembered.
 
 <details><summary>Source</summary>
 
-The system message: `packages/core/src/runtime.ts:10291-10297`. The rendered block: `packages/memory/src/stores/memory.ts:5470-5495`.
+The system message: `packages/core/src/runtime.ts:10313-10319`. The rendered block: `packages/memory/src/stores/memory.ts:5522-5547`.
 
 </details>
 
@@ -191,7 +195,7 @@ Pass the same `sessionId` on every turn. Without one, the runtime mints a new `s
 
 <details><summary>Source</summary>
 
-`runAgent` splits off `run` and passes it to `app.run`: `packages/core/src/framework.ts:8465-8473`, `packages/core/src/framework.ts:2946-2965`. A run with no `sessionId` gets a new one: `packages/core/src/runtime.ts:2745`.
+`runAgent` splits off `run` and passes it to `app.run`: `packages/core/src/framework.ts:8472-8480`, `packages/core/src/framework.ts:2951-2970`. A run with no `sessionId` gets a new one: `packages/core/src/runtime.ts:2751`.
 
 </details>
 
@@ -206,7 +210,7 @@ Pass the same `sessionId` on every turn. Without one, the runtime mints a new `s
 
 <details><summary>Source</summary>
 
-The presets write the same session records: `packages/core/src/framework.ts:7566-7577`. No default embedder unless one is installed: `packages/memory/src/memory-embedding-default.ts:106-109`; BM25 off by default: `packages/memory/src/memory-lexical-default.ts:136`, `packages/memory/src/stores/memory.ts:315-326`.
+The presets write the same session records: `packages/core/src/framework.ts:7573-7584`. No default embedder unless one is installed: `packages/memory/src/memory-embedding-default.ts:106-109`; BM25 off by default: `packages/memory/src/memory-lexical-default.ts:136`, `packages/memory/src/stores/memory.ts:325-336`.
 
 </details>
 

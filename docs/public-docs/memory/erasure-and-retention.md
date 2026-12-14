@@ -30,7 +30,7 @@ Erasure is the verified removal of one [memory record](../reference/glossary.md#
 import { FileMemoryStore, verifiablyDeleteMemory } from "@omega/memory";
 
 export async function eraseAPhoneNumber(file: string) {
-  const store = new FileMemoryStore(file);
+  const store = new FileMemoryStore(file, { writeGate: { redactPii: false } });
   const record = await store.put({
     scope: "user",
     ownerId: "alice",
@@ -103,6 +103,7 @@ phone number still in the store file: false
 | `now` | `() => string` | No | — | Injected clock for deterministic tests, returning an ISO-8601 timestamp for the receipt's `deletedAt`. Defaults to wall-clock (`new Date().toISOString()`). |
 | `verifyAttempts` | `number` | No | `5` | How many times to re-read the store before reporting that the record is still there (default 5). An eventually consistent store (a serverless vector index) can list a deleted record for a few seconds. A store that is consistent passes on the first read and never waits. |
 | `verifyRetryDelayMs` | `number` | No | — | Wait between those re-reads, in milliseconds (default 1500). |
+| `remoteMirrors` | `RemoteMemoryMirror[]` | No | — | Optional explicit remote memory mirrors to erase & verify alongside any registered mirrors. |
 
 <!-- /fields -->
 
@@ -111,6 +112,7 @@ phone number still in the store file: false
 - **`redactAuditContent`** scrubs associated audit payloads, including record and link snapshots, actor metadata, labels and nested copies, keeping only an audit envelope and SHA-256 digests. It defaults to `true`. With `false`, or a store that cannot redact its log, the report says `auditContentResidual: true`, `auditEntriesRedacted: 0` and `verified: false`. A raw connector re-reads its audit after redaction. The file store also re-reads the actual backing file: unsupported or malformed entries remain preserved, but prevent verification and produce a value-free `auditVerificationReason`. Tenant views cannot scrub hidden links: they report those obligations without exposing link ids, also through provenance and explainable wrappers. Reported `physicalResidual: true` also prevents verification.
 - **`reason`** and **`requestedBy`** are copied onto the report as they are, for your audit trail: why the record was erased and who asked. Omitted, the report has no such field. They are not written to the store.
 - **`now`** is the clock that stamps the report's `deletedAt`, as an ISO-8601 string. It defaults to the wall clock. Pass one in tests, or to stamp the time a request was received rather than the time it was processed.
+- **`remoteMirrors`** lists explicit remote memory mirrors to erase and verify alongside any mirrors registered on the store; when absent, only registered mirrors run.
 
 <!-- include: examples/docs/memory/erasure-and-retention/options/verifiable-delete-options/cascade-links.ts#L2-L33 -->
 ```ts
@@ -264,7 +266,7 @@ memory <id> erased · links cascaded=0 · audit redacted=1 · verified ✓
 
 <details><summary>Source</summary>
 
-Defaults and the order of the steps: `packages/memory/src/memory-deletion.ts:125-198`. How `auditContentResidual` is set: `packages/memory/src/memory-deletion.ts:169-178`. The fields copied onto the report: `packages/memory/src/memory-deletion.ts:200-217`. Which stores can redact their operation log: `packages/memory/src/stores/memory.ts:3038-3048`.
+Defaults and the order of the steps: `packages/memory/src/memory-deletion.ts:125-198`. How `auditContentResidual` is set: `packages/memory/src/memory-deletion.ts:169-178`. The fields copied onto the report: `packages/memory/src/memory-deletion.ts:200-217`. Which stores can redact their operation log: `packages/memory/src/stores/memory.ts:3049-3059`.
 
 </details>
 
@@ -595,7 +597,7 @@ From the command line, `omega memory delete <id> --erase` (or `--verify`) runs t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-deletion.ts:120-218`, `packages/memory/src/memory-deletion.ts:73-110`. The command: `packages/cli/src/memory-command.ts:514-558`.
+`packages/memory/src/memory-deletion.ts:120-218`, `packages/memory/src/memory-deletion.ts:73-110`. The command: `packages/cli/src/memory-command.ts:579-623`.
 
 </details>
 
@@ -616,7 +618,7 @@ On the event log, a `delete` or `redact` event hides the target from context pac
 import { InMemoryMemoryStore, verifiablyDeleteMemory } from "@omega/memory";
 
 export async function main() {
-  const store = new InMemoryMemoryStore({ lexical: true }); // (1)
+  const store = new InMemoryMemoryStore({ lexical: true, writeGate: { redactPii: false } }); // (1)
   const remember = (content: string) =>
     store.put({ scope: "user", ownerId: "alice", content, tags: [], importance: 0.5 });
   const phone = await remember("Alice's phone number is +351 912 345 678.");
@@ -648,7 +650,7 @@ after:  ["Alice prefers phone calls after 6pm."]
 
 <details><summary>Source</summary>
 
-Embedding vectors: `packages/memory/src/stores/memory.ts:3557-3563`, `packages/memory/src/stores/memory.ts:4895-4901`. BM25 postings: `packages/memory/src/memory-lexical-recall.ts:262-271`. The graph walk: `packages/memory/src/memory-graph-recall.ts:43-53`. The event log's packer and graph gate: `packages/memory/src/read/packer.ts:78-87`, `packages/memory/src/read/recall.ts:260-270`.
+Embedding vectors: `packages/memory/src/stores/memory.ts:3595-3601`, `packages/memory/src/stores/memory.ts:4955-4961`. BM25 postings: `packages/memory/src/memory-lexical-recall.ts:262-271`. The graph walk: `packages/memory/src/memory-graph-recall.ts:43-53`. The event log's packer and graph gate: `packages/memory/src/read/packer.ts:78-87`, `packages/memory/src/read/recall.ts:260-270`.
 
 </details>
 

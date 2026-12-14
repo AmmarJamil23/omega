@@ -19,6 +19,7 @@ import { ensureLocalPostgres, localPostgresNames, recordedRunStore, resolveRunSt
 import { containerImageOf } from "./container-dockerfile.js";
 import { recordedRevisionDigest, REVISION_DIGEST_ENV, revisionCodeDigest } from "./revision-digest.js";
 import { STUDIO_PROJECT_MANIFEST_FILE, type StudioDeployPhase, type StudioEntryList } from "@omega/studio-protocol";
+import { BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE } from "@omega/studio-adapter-bridge";
 import { mintServeToken, SERVE_TOKEN_ENV, serveTokenDigest, writeServeTokenFile,
   mintRevisionControlCredential, PLATFORM_CREDENTIAL_DIGEST_ENV, REVISION_CONTROL_DIGEST_ENV, revisionControlDigest } from "../serve/token.js";
 import { bundleProject, type ProjectBundle } from "./bundle.js";
@@ -50,6 +51,7 @@ import { recordedResumeStop, type LocalResumeConfirmation, type LocalResumeStop,
 import { reconcilePendingCutover, type RevisionCutoverOutcome } from "./revision-cutover.js";
 import { aimFront, applyFrontPlan, ensureFrontNetwork, ensureFrontStateVolume, finishCutoverCommand, frontTargetOf, observeFrontCutover, prepareFirstFront, readFrontTarget, removeIdleFirstFront, resolveImageId, revisionServePort,
   settledFrontOf, startFrontContainer, type FrontPlanSteps } from "./local-docker-front.js";
+import { retargetFront } from "./front-proxy.js";
 import type { SbomSummary } from "./sbom.js";
 
 export { projectBuildArgs } from "./local-images.js";
@@ -1279,6 +1281,32 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       managed = { ...managed, expectedAdmissionGeneration: boot.receipt.committedAdmissionGeneration };
     }
   }
+  // OME-1974: when Docker's restart policy restarted the live container (crash or OOM kill), the container
+  // self-activated at a higher admission generation than the record still holds. Sync the record to the live
+  // container's current active receipt before starting a candidate so env set / scale / cutover do not fail
+  // with "Revision ownership lost".
+  if (managed !== undefined && record !== undefined && previousManaged !== undefined && record.current != null &&
+      controlField(record, "pendingCutover") === undefined && controlField(record, "pendingBootstrap") === undefined) {
+    const liveCred = readControlCredential(project.root, name, record.current);
+    if (liveCred !== undefined) {
+      const refreshed = await readActiveStateForRefresh(
+        docker,
+        previousManaged.containerId,
+        REVISION_CONTROL_PORT_IN_CONTAINER,
+        liveCred,
+        { deploymentId: name, revision: record.current, minAdmissionGeneration: previousManaged.receipt.committedAdmissionGeneration }
+      ).catch(() => undefined);
+      if (refreshed !== undefined && refreshed.committedAdmissionGeneration > previousManaged.receipt.committedAdmissionGeneration) {
+        log(`Revision ${record.current} was restarted by Docker (admission generation ${refreshed.committedAdmissionGeneration}, record had ${previousManaged.receipt.committedAdmissionGeneration}); syncing record before cutover`);
+        const updatedManaged: ManagedRevision = { ...previousManaged, receipt: refreshed };
+        writeLocalRecord(project.root, { ...record, managed: updatedManaged }, generation);
+        record = readLocalRecord(project.root, name)!;
+        generation = localRecordGeneration(record);
+        previousManaged = updatedManaged;
+        managed = { ...managed, expectedAdmissionGeneration: Math.max(managed.expectedAdmissionGeneration, refreshed.committedAdmissionGeneration) };
+      }
+    }
+  }
   // OME-57: a stop made on the running deployment itself (a token or Studio stop through POST /studio/v1/deployment/stop, an emergency
   // stop included) is held by its runtime only, not in the record. A managed redeploy carries it as it carries the record's own: the
   // record takes it (masked fields only), so the new revision boots stopped, takes over stopped and comes back stopped, and the start
@@ -1525,7 +1553,10 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   let settled: LocalDeployError | undefined, candidateRetired = false;
   // OME-57: the admission CAS's own fixed refusal the candidate's activate answered with, said in the cutover's error (never other text).
   let activationRefusal: string | undefined;
-  const refusedBecause = () => activationRefusal === undefined ? "" : ` The candidate's activation was refused: ${activationRefusal}.`;
+  const refusedBecause = () => activationRefusal === undefined ? "" :
+    activationRefusal === "Revision admission refused: tickets"
+      ? ` The candidate's activation was refused: ${activationRefusal}. In-flight requests were still being admitted; retry shortly.`
+      : ` The candidate's activation was refused: ${activationRefusal}.`;
   const controlPort = REVISION_CONTROL_PORT_IN_CONTAINER;
   const controlUrl = `http://127.0.0.1:${controlPort}`;
   // A managed record names the volume its admission generation was read from (the record keeps the first one it was given).
@@ -1729,9 +1760,20 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       generation += 1;
     }
     if (parallel) {
-      const ready = await waitForControl(() => revisionControlExec(docker, candidateId!, controlPort, controlCredential(project.root, name, revision), { deploymentId: name, revision }),
-        options.healthTimeoutMs ?? 120_000);
-      if (ready.phase !== "prepared") throw new RevisionControlError("rejected");
+      let ready;
+      try {
+        ready = await waitForControl(
+          () => revisionControlExec(docker, candidateId!, controlPort, controlCredential(project.root, name, revision), { deploymentId: name, revision }),
+          options.healthTimeoutMs ?? 120_000,
+          () => checkCandidateStartupAlive(docker, candidateId!, revision, resources)
+        );
+      } catch (error) {
+        if (error instanceof RevisionControlError) {
+          throw new LocalDeployError(startupNotReadyMessage(revision, options.healthTimeoutMs ?? 120_000, resources));
+        }
+        throw error;
+      }
+      if (ready.phase !== "prepared") throw new LocalDeployError(startupNotReadyMessage(revision, options.healthTimeoutMs ?? 120_000, resources));
       const activationCredential = controlCredential(project.root, name, revision);
       const request = { operationId: randomUUID(), runtime: ready.runtime, expectedAdmissionGeneration: managed!.expectedAdmissionGeneration };
       cutoverRequest = request;
@@ -1743,13 +1785,42 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       placeholderUnreserved = false;
       activationSent = true; // From here on, a transport failure is not permission to delete either boot.
       let receipt;
+      const ticketsRetryDeadline = Date.now() + Math.min(options.healthTimeoutMs ?? 120_000, 4_000);
+      let ticketsRetryDelayMs = 25;
       try {
-        receipt = await revisionControlExec(docker, candidateId!, controlPort, activationCredential, request.runtime, "activate", request);
-        if (receipt.phase !== "active") throw new RevisionControlError("unknown");
+        for (;;) {
+          try {
+            receipt = await revisionControlExec(docker, candidateId!, controlPort, activationCredential, request.runtime, "activate", request);
+            if (receipt.phase !== "active") throw new RevisionControlError("unknown");
+            break;
+          } catch (attemptError) {
+            if (
+              attemptError instanceof RevisionControlError &&
+              attemptError.refusal === "Revision admission refused: tickets" &&
+              Date.now() < ticketsRetryDeadline
+            ) {
+              const remainingMs = ticketsRetryDeadline - Date.now();
+              await new Promise((resolve) => setTimeout(resolve, Math.min(ticketsRetryDelayMs, Math.max(1, remainingMs))));
+              ticketsRetryDelayMs = Math.min(150, ticketsRetryDelayMs + 25);
+              continue;
+            }
+            throw attemptError;
+          }
+        }
       } catch (error) {
         if (error instanceof RevisionControlError && error.refusal !== undefined) activationRefusal = error.refusal;
         if (!(error instanceof RevisionControlError) || error.outcome !== "unknown") throw error;
-        const dead = await provenDeadContainer(docker, candidateId!) ? candidateId : undefined;
+        let dead = await provenDeadContainer(docker, candidateId!) ? candidateId : undefined;
+        // A definite 409 activation refusal (fixed ADMISSION_REFUSAL cause) proves the candidate did not commit the CAS.
+        // Stop and prove it dead before reconciling whenever the previous boot is still active, so a refused candidate
+        // never wedges the deployment in pendingCutover or leaks an orphaned container (C1273).
+        if (dead === undefined && activationRefusal !== undefined) {
+          const prevReply = await previousBootState(docker, project.root, name, previousManaged!.containerId, controlPort)(previousManaged!.receipt).catch(() => undefined);
+          if (controlField(prevReply, "phase") === "active") {
+            await docker(["stop", candidateId!]);
+            if (await provenDeadContainer(docker, candidateId!)) dead = candidateId;
+          }
+        }
         const outcome = await reconcilePendingCutover(project.root, name, generation + 1, "", dead, {
           candidate: (action, ack) => revisionControlExec(docker, candidateId!, controlPort,
             controlCredential(project.root, name, ack.runtime.revision), ack.runtime, action, ack),
@@ -1783,8 +1854,12 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       liveManaged = { containerId: candidateId!, controlUrl, receipt };
     }
     if (managed !== undefined && !parallel) liveManaged = { containerId: candidateId!, controlUrl,
-      receipt: await waitForControl(() => readBootstrapReceipt(docker, candidateId!, controlPort, controlCredential(project.root, name, revision),
-        { deploymentId: name, revision }, managed!.expectedAdmissionGeneration), options.healthTimeoutMs ?? 120_000) };
+      receipt: await waitForControl(
+        () => readBootstrapReceipt(docker, candidateId!, controlPort, controlCredential(project.root, name, revision),
+          { deploymentId: name, revision }, managed!.expectedAdmissionGeneration),
+        options.healthTimeoutMs ?? 120_000,
+        () => checkCandidateStartupAlive(docker, candidateId!, revision, resources)
+      ) };
     let cutoverGeneration = generation + 1;
     try {
       // Behind a front the candidate answers on a loopback port of its own until the front moves to it: say so, not its number.
@@ -1793,6 +1868,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       options.onPhase?.("health");
       await waitForHealth(base, { revision, timeoutMs: options.healthTimeoutMs ?? 120_000, alive: () => containerAliveFirstTime(docker, container) });
       // /health is 200 once any one entry can run: every entry must have loaded, or the revision is not live.
+      // Verify every entry BEFORE moving the front proxy so a partially loaded revision never receives live traffic.
       await assertEntriesLoaded(ownRead(), token);
       if (parallel) await entriesOf(ownRead(), token, true);
       if (frontTarget !== undefined) {
@@ -2346,11 +2422,15 @@ async function restartManagedRevision(docker: DockerRunner, root: string, record
   env[REVISION_CONTROL_DIGEST_ENV] = revisionControlDigest(credential);
   env[SERVE_TOKEN_ENV] = serveTokenDigest(token);
   const oldDrainS = recordDrainTimeoutS(record);
+  // OME-1958: preserve the live revision's recorded memory and CPU limits across restart, redeploy, rotate-token, and rollback restore.
+  const oldLimits = revisionResources(old);
   // Behind a front the boot comes back on its own port and network, so the front's target (its container name) reaches it again.
   const ownPort = revisionServePort(record, old.revision);
   const args = runArgs({ container: old.container, image: old.image, port: ownPort, volume: record.volume, stopped: record.stopped ?? null, studio: record.studio, publicOrigin: `http://127.0.0.1:${record.port}`,
     prefix: record.prefix, name: record.name, revision: old.revision, environment: record.environment, env: {}, secrets: Object.keys(env).filter(key => key !== SERVE_TOKEN_ENV && (record.environment === undefined || key !== DEPLOY_ENVIRONMENT_ENV)),
     ...(oldDrainS === undefined ? {} : { stopTimeoutS: oldDrainS }),
+    ...(oldLimits?.memory === undefined ? {} : { memory: oldLimits.memory }),
+    ...(oldLimits?.cpus === undefined ? {} : { cpus: oldLimits.cpus }),
     // Behind a front, or with a Postgres run store, the boot joins the deployment network (one network, <prefix>-<name>-net, serves both).
     ...(Object.hasOwn(record, "front") || record.runStore === "postgres" ? { network: localNames(record.prefix, record.name).network } : {}) });
   args.splice(1, 0, "--label", `${LABELS.owner}=${owner}`);
@@ -2368,8 +2448,12 @@ async function restartManagedRevision(docker: DockerRunner, root: string, record
   // The run store's admission row names this revision, so its boot self-activates `restart-<incarnation>` at the volume's own
   // generation, whatever generation it was given (serve/managed-revision-server.ts with revision-runtime.ts). Its receipt is read as
   // what it is: active for this revision at the expected generation or later, bootstrap or restart; consumePendingBootstrap records it.
-  const receipt = await waitForControl(() => readActiveStateForRefresh(docker, containerId, REVISION_CONTROL_PORT_IN_CONTAINER, controlCredential(root, record.name, old.revision),
-    { deploymentId: record.name, revision: old.revision, minAdmissionGeneration: expectedAdmissionGeneration + 1 }), timeoutMs);
+  const receipt = await waitForControl(
+    () => readActiveStateForRefresh(docker, containerId, REVISION_CONTROL_PORT_IN_CONTAINER, controlCredential(root, record.name, old.revision),
+      { deploymentId: record.name, revision: old.revision, minAdmissionGeneration: expectedAdmissionGeneration + 1 }),
+    timeoutMs,
+    () => checkCandidateStartupAlive(docker, containerId, old.revision, oldLimits)
+  );
   return { containerId, controlUrl: `http://127.0.0.1:${REVISION_CONTROL_PORT_IN_CONTAINER}`, receipt };
 }
 
@@ -2447,17 +2531,72 @@ export async function restartManagedBoot(options: {
   const live = record.revisions.find(item => item.revision === record.current);
   if (live === undefined) throw new LocalDeployError(`${options.name} has no live revision to restart.`);
   await refuseUnprovenReuse(options.docker, options.root, options.name, record.prefix, live, "restart");
+  // Sync admission generation if Docker crash-restarted the live boot earlier before stopping it.
+  // Do not start a second boot of the same revision while the live boot still holds admission:
+  // the same-revision boot self-activates immediately on the shared run store, so stopping and proving
+  // the live boot dead before restorePreviousBoot (which reserves pendingBootstrap, validates health and
+  // every entry, commits the receipt, preserves limits/network, and reuses the canonical container name)
+  // keeps a durable recovery point and front continuity.
+  let syncedRecord = record;
+  let syncedManaged = managed;
+  const liveCred = readControlCredential(options.root, options.name, live.revision);
+  if (liveCred !== undefined && await containerRunning(options.docker, options.oldId).catch(() => false)) {
+    const refreshed = await readActiveStateForRefresh(
+      options.docker,
+      options.oldId,
+      REVISION_CONTROL_PORT_IN_CONTAINER,
+      liveCred,
+      { deploymentId: options.name, revision: live.revision, minAdmissionGeneration: syncedManaged.receipt.committedAdmissionGeneration }
+    ).catch(() => undefined);
+    if (refreshed !== undefined && refreshed.committedAdmissionGeneration > syncedManaged.receipt.committedAdmissionGeneration) {
+      syncedManaged = { ...syncedManaged, receipt: refreshed };
+      writeLocalRecord(options.root, { ...syncedRecord, managed: syncedManaged }, localRecordGeneration(syncedRecord));
+      syncedRecord = readLocalRecord(options.root, options.name)!;
+    }
+  }
   await options.docker(["stop", "--time", String(options.drainTimeoutS), options.oldId]);
   if (!await provenDeadContainer(options.docker, options.oldId)) throw new LocalDeployError("The live boot could not be proven stopped; nothing was restarted.");
   return restorePreviousBoot(options.docker, options.root, options.name, options.oldId, options.owner, ensureToken(tokenFileOf(options.root, options.name)),
-    managed.receipt.committedAdmissionGeneration, options.releaseMs ?? PORT_RELEASE_MS, options.timeoutMs ?? 60_000, { generation: localRecordGeneration(record) });
+    syncedManaged.receipt.committedAdmissionGeneration, options.releaseMs ?? PORT_RELEASE_MS, options.timeoutMs ?? 60_000, { generation: localRecordGeneration(syncedRecord) });
 }
 
-async function waitForControl<T>(read: () => Promise<T>, timeoutMs: number): Promise<T> {
+function formatLimitSuffix(resources: LocalRevisionResources | undefined): string {
+  const parts = [
+    ...(resources?.memory !== undefined ? [`--memory ${resources.memory}`] : []),
+    ...(resources?.cpus !== undefined ? [`--cpus ${resources.cpus}`] : [])
+  ];
+  return parts.length === 0 ? "" : ` within its configured limits (${parts.join(", ")})`;
+}
+
+function startupNotReadyMessage(revision: number, timeoutMs: number, resources: LocalRevisionResources | undefined): string {
+  const seconds = Math.max(1, Math.round(timeoutMs / 1000));
+  const limitHint = resources !== undefined ? `${formatLimitSuffix(resources)}; increase --memory or --cpus and retry` : "";
+  return `Revision ${revision} did not become ready within ${seconds} s${limitHint}. Check container logs with omega deploy logs --local-docker.`;
+}
+
+/** OME-1976: detect an OOM-killed or exited candidate container immediately instead of polling control for 2 minutes. */
+async function checkCandidateStartupAlive(docker: DockerRunner, containerId: string, revision: number, resources: LocalRevisionResources | undefined): Promise<void> {
+  const inspected = await docker(["container", "inspect", "--format", "{{json .State}}", containerId]).catch(() => undefined);
+  if (inspected === undefined || controlField(inspected, "code") !== 0) return;
+  let state: unknown;
+  try { state = JSON.parse(String(controlField(inspected, "stdout") ?? "")); } catch { return; }
+  if (controlField(state, "Running") !== false) return;
+  const oomKilled = controlField(state, "OOMKilled") === true;
+  const exitCode = typeof controlField(state, "ExitCode") === "number" ? controlField(state, "ExitCode") as number : undefined;
+  const status = typeof controlField(state, "Status") === "string" ? controlField(state, "Status") as string : "exited";
+  const limits = formatLimitSuffix(resources);
+  if (oomKilled || exitCode === 137) {
+    throw new LocalDeployError(`Revision ${revision} was killed by out-of-memory (OOMKilled${exitCode !== undefined ? `, exit code ${exitCode}` : ""}) during startup${limits}. Increase --memory and retry.`);
+  }
+  throw new LocalDeployError(`Revision ${revision} exited during startup (status ${status}${exitCode !== undefined ? `, exit code ${exitCode}` : ""})${limits}. Check logs or increase --memory / --cpus.`);
+}
+
+async function waitForControl<T>(read: () => Promise<T>, timeoutMs: number, checkAlive?: () => Promise<void>): Promise<T> {
   const deadline = Date.now() + timeoutMs;
   for (;;) {
     try { return await read(); }
     catch (error) {
+      if (checkAlive !== undefined) await checkAlive();
       if (Date.now() >= deadline) throw error;
       await new Promise(resolve => setTimeout(resolve, Math.min(100, deadline - Date.now())));
     }
@@ -2591,6 +2730,9 @@ export interface RunPlan {
 
 /** `docker run` arguments: loopback port, the run store volume, settings by value and secrets by name only. */
 export function runArgs(plan: RunPlan): string[] {
+  const deployDeclaredEnv = [...new Set([...Object.keys(plan.env), ...plan.secrets])]
+    .filter((key) => !/^(?:OMEGA_|FI_|PYTHON|NODE_)/i.test(key))
+    .sort();
   return [
     "run", "--detach", "--name", plan.container, ...labelArgs(plan.prefix, plan.name, { [LABELS.revision]: String(plan.revision) }),
     "--restart", plan.restart ?? "unless-stopped", "--stop-timeout", String(plan.stopTimeoutS ?? CONTAINER_STOP_TIMEOUT_S),
@@ -2603,6 +2745,7 @@ export function runArgs(plan: RunPlan): string[] {
     ...(Object.hasOwn(plan.env, "OMEGA_DEPLOY_REVISION") || plan.secrets.includes("OMEGA_DEPLOY_REVISION") ? [] : ["--env", `OMEGA_DEPLOY_REVISION=${plan.revision}`]),
     ...Object.entries(plan.env).flatMap(([key, value]) => ["--env", `${key}=${value}`]),
     ...plan.secrets.flatMap((key) => ["--env", key]),
+    ...(deployDeclaredEnv.length > 0 ? ["--env", `${BRIDGE_DEPLOY_DECLARED_ENV_VARIABLE}=${deployDeclaredEnv.join(",")}`] : []),
     ...(Object.hasOwn(plan, "publicOrigin") && plan.publicOrigin !== undefined ? ["--env", `OMEGA_DEPLOY_PUBLIC_ORIGIN=${plan.publicOrigin}`] : []),
     ...(Object.hasOwn(plan, "environment") && plan.environment !== undefined ? ["--env", `${DEPLOY_ENVIRONMENT_ENV}=${plan.environment}`] : []),
     ...Object.entries(startStoppedEnv(Object.hasOwn(plan, "stopped") ? plan.stopped : null)).flatMap(([key, value]) => ["--env", `${key}=${value}`]),

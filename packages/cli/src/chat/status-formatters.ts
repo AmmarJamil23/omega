@@ -1,13 +1,20 @@
 import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
+import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
+import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
 import { chatSandboxReceipt } from "./sandbox-policy.js";
+import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
 import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./society-lane-tree.js";
 import type { CognitionClassification } from "../chat-cognition-header.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
 import { mcpServerToolPrefix, type ChatMcpBridgeDiagnostic, type ChatMcpToolOutage } from "./mcp-bridge.js";
+import { computeMcpSmartRoutingPlan, type McpSmartRoutingPlan } from "./mcp-tool-selection.js";
+import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
+import type { TrajectDbBridgeStatus } from "./trajectdb-bridge.js";
+import type { VerifyTreeMode } from "./verify-tree.js";
 import {
   ACTIVITY_ALIASES,
   ACTIVITY_STOP_COMMANDS,
@@ -436,6 +443,8 @@ export interface ChatMcpInventoryInput {
   readonly mcpNotes: readonly string[];
   readonly mcpDiagnostics?: readonly ChatMcpBridgeDiagnostic[];
   readonly mcpOutages?: readonly ChatMcpToolOutage[];
+  readonly mcpSmartRouting?: McpSmartRoutingPlan;
+  readonly mcpDeferLoading?: boolean;
   readonly workflow?: ChatWorkflowCockpitSummary;
   readonly color?: boolean;
   readonly width?: number;
@@ -447,6 +456,7 @@ export interface ChatMcpInventory {
   readonly bridgedTools: readonly string[];
   readonly notes: readonly string[];
   readonly diagnostics: readonly ChatMcpBridgeDiagnostic[];
+  readonly smartRouting?: McpSmartRoutingPlan;
   readonly resources: ChatMcpCapabilityGate;
   readonly prompts: ChatMcpCapabilityGate;
   readonly sampling: ChatMcpCapabilityGate;
@@ -755,6 +765,7 @@ export function formatMcpInventory(input: ChatMcpInventoryInput): string {
     "",
     styledKv(s, "resources/prompts", `${inventory.resources.status} · ${inventory.resources.gate} · ${inventory.resources.reason}`, 19),
     styledKv(s, "sampling/elicit", `${inventory.sampling.status} · ${inventory.sampling.gate}`, 19),
+    ...(inventory.smartRouting?.active === true ? [styledKv(s, "smart routing", inventory.smartRouting.receipt, 19)] : []),
     ...(inventory.workflow !== undefined ? [styledKv(s, "workflow", formatWorkflowCockpitSummary(inventory.workflow), 19)] : []),
     styledKv(s, "safety", "no server auto-start, no default network probe, configuration lists environment and header names", 19),
     `  ${s.muted(inventory.manage.join("  ·  "))}`,
@@ -798,7 +809,7 @@ export function formatMcpReviewSurface(input: ChatMcpReviewSurfaceInput): string
     }
     const label = input.kind === "resources" ? "mcp resources live probe" : "mcp prompts live probe";
     const liveNameWidth = Math.min(Math.max(0, ...input.live.servers.map((server) => server.name.length)), 18);
-    const serverRows = input.live.servers.map((server) => {
+    const serverRows = input.live.servers.flatMap((server) => {
       const dot = server.trusted ? s.accent("●") : s.warn("·");
       const trust = server.trusted ? s.success("trusted") : s.warn("gated  ");
       const counts = input.live?.action.type === "read"
@@ -809,7 +820,45 @@ export function formatMcpReviewSurface(input: ChatMcpReviewSurfaceInput): string
         ? `${server.counts.resources ?? 0} resource(s), ${server.counts.resourceTemplates ?? 0} template(s)`
         : `${server.counts.prompts ?? 0} prompt(s)`;
       const detail = server.status === "error" && server.error !== undefined ? ` · ${s.danger(server.error)}` : "";
-      return `   ${dot} ${s.accent(server.name.padEnd(liveNameWidth))}  ${s.muted(server.transport.padEnd(5))} ${trust} ${s.muted(server.status.padEnd(11))} ${s.muted(counts)}${detail}`;
+      const rows = [
+        `   ${dot} ${s.accent(server.name.padEnd(liveNameWidth))}  ${s.muted(server.transport.padEnd(5))} ${trust} ${s.muted(server.status.padEnd(11))} ${s.muted(counts)}${detail}`
+      ];
+      if (Array.isArray(server.prompts) && server.prompts.length > 0) {
+        for (const p of server.prompts.slice(0, 20)) {
+          const desc = p.description ? ` — ${p.description.slice(0, 80)}` : "";
+          rows.push(`      · prompt ${p.name}${desc}`);
+        }
+      }
+      if (Array.isArray(server.resources) && server.resources.length > 0) {
+        for (const r of server.resources.slice(0, 20)) {
+          const labelPart = r.name && r.name !== r.uri ? `${r.name} (${r.uri})` : r.uri;
+          const desc = r.description ? ` — ${r.description.slice(0, 80)}` : "";
+          rows.push(`      · resource ${labelPart}${desc}`);
+        }
+      }
+      if (Array.isArray(server.resourceTemplates) && server.resourceTemplates.length > 0) {
+        for (const t of server.resourceTemplates.slice(0, 10)) {
+          const desc = t.description ? ` — ${t.description.slice(0, 80)}` : "";
+          rows.push(`      · template ${t.name} (${t.uriTemplate})${desc}`);
+        }
+      }
+      if (server.resourceRead !== undefined) {
+        for (const block of server.resourceRead.contents.slice(0, 10)) {
+          const preview = block.textPreview !== undefined
+            ? block.textPreview.slice(0, 400)
+            : block.blobBytes !== undefined
+              ? `[binary ${block.blobBytes} bytes]`
+              : "[empty]";
+          rows.push(`      · ${block.uri}${block.mimeType ? ` (${block.mimeType})` : ""}: ${preview}`);
+        }
+      }
+      if (server.promptGet !== undefined) {
+        for (const msg of server.promptGet.messages.slice(0, 10)) {
+          const preview = (msg as { readonly textPreview?: string }).textPreview;
+          rows.push(`      · [${msg.role}] ${preview !== undefined ? preview.slice(0, 400) : msg.contentKeys.join(", ")}`);
+        }
+      }
+      return rows;
     });
     const actionSummary = input.live.action.type === "read"
       ? `read ${input.live.action.uri}${input.live.action.server !== undefined ? ` from ${input.live.action.server}` : ""}`
@@ -935,12 +984,23 @@ export function buildMcpInventory(input: Omit<ChatMcpInventoryInput, "json"> & {
       reconnect: `/mcp reconnect ${server.name} re-applies config live — loads it if unloaded, tears down + re-bridges if connected; no restart`
     };
   });
+  const computedSmartRouting = input.mcpSmartRouting ?? (
+    toolNames.length > 0
+      ? computeMcpSmartRoutingPlan({
+          mcpTools: input.tools.filter((tool) => input.mcpToolNames.has(tool.name) && !withheld.has(tool.name)),
+          servers: input.mcpServers,
+          ...(input.mcpDeferLoading !== undefined ? { configDeferLoading: input.mcpDeferLoading } : {}),
+          hasToolSearch: input.tools.some((tool) => tool.name === "tool_search")
+        })
+      : undefined
+  );
   return {
     protocol: "omega-chat-mcp-inventory/v0",
     servers,
     bridgedTools: toolNames,
     notes: [...input.mcpNotes],
     diagnostics: input.mcpDiagnostics ?? [],
+    ...(computedSmartRouting?.active === true ? { smartRouting: computedSmartRouting } : {}),
     resources: {
       status: "not-probed",
       gate: "human-review",
@@ -1834,8 +1894,12 @@ export interface ChatSessionStatus {
   readonly projectId: string;
   readonly workspaceRoot: string;
   readonly turns: number;
-  readonly cost: { readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
+  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
   readonly operator: ChatOperatorSnapshot;
+  readonly mcpSmartRouting?: McpSmartRoutingPlan;
+  readonly verifyTree?: { readonly mode: VerifyTreeMode; readonly lastVerdict?: string; readonly totalRuns?: number; readonly totalRollbacks?: number };
+  readonly trajectDb?: Pick<TrajectDbBridgeStatus, "mode" | "connected" | "url" | "recallEnabled" | "totalTrajectories">;
+  readonly livingMemory?: LivingMemoryTelemetry;
 }
 
 export interface ChatStatusOperatorLoop {
@@ -1926,7 +1990,11 @@ export function buildStatusOperatorLoop(): ChatStatusOperatorLoop {
   };
 }
 
-export function formatSessionStatus(status: ChatSessionStatus, json: boolean): string {
+export function formatSessionStatus(
+  status: ChatSessionStatus,
+  json: boolean,
+  options?: { readonly compact?: boolean }
+): string {
   const operatorLoop = buildStatusOperatorLoop();
   const liveTerminalUx = buildChatLiveTerminalUxReceipt("/status --json");
   const requestedModel = requestedModelName(status.model, status.requestedModel);
@@ -1942,13 +2010,18 @@ export function formatSessionStatus(status: ChatSessionStatus, json: boolean): s
         provider: status.provider,
         project: status.projectId,
         workspace: status.workspaceRoot,
-        turns: status.turns,
+        turns: status.cost.outcomes?.submitted ?? status.turns,
+        ...(status.cost.outcomes ? { outcomes: status.cost.outcomes } : {}),
         cost: {
           inputTokens: status.cost.inputTokens,
           outputTokens: status.cost.outputTokens,
           ...(status.cost.priced ? { usd: Number(status.cost.usd.toFixed(4)) } : {})
         },
         operator: status.operator,
+        ...(status.verifyTree !== undefined ? { verifyTree: status.verifyTree } : {}),
+        ...(status.trajectDb !== undefined ? { trajectDb: status.trajectDb } : {}),
+        ...(status.livingMemory !== undefined ? { livingMemory: status.livingMemory } : {}),
+        ...(status.mcpSmartRouting?.active === true ? { mcpSmartRouting: status.mcpSmartRouting } : {}),
         operatorLoop,
         liveTerminalUx
       }
@@ -1956,13 +2029,38 @@ export function formatSessionStatus(status: ChatSessionStatus, json: boolean): s
   }
   const costLine = `${status.cost.inputTokens} tok in · ${status.cost.outputTokens} out` +
     (status.cost.priced ? ` · ~$${status.cost.usd.toFixed(2)}` : ` · (${unpricedCostReason(status.cost) ?? "price unknown"})`);
-  return [
+  const summaryLines = [
     "",
     `  session: ${status.sessionId}   (resume later with --session ${status.sessionId})`,
     `  agent: ${status.agentId} · model: ${formatChatModelLabel(status.model, requestedModel)} · provider: ${status.provider}`,
     `  project: ${status.projectId} · sandbox: ${status.workspaceRoot}`,
-    `  turns this session: ${status.turns} · ${costLine}`,
+    status.cost.outcomes ? `  ${outcomeLine(status.cost.outcomes)}\n  ${costLine}` : `  turns this session: ${status.turns} · ${costLine}`,
     `  operator: ${formatOperatorOneLine(status.operator)}`,
+    ...(status.verifyTree !== undefined
+      ? [`  verify-tree: ${status.verifyTree.mode}${status.verifyTree.lastVerdict !== undefined ? ` (last: ${status.verifyTree.lastVerdict})` : ""}`]
+      : []),
+    ...(status.trajectDb !== undefined
+      ? (() => {
+          const tdbUrl = ownField(status.trajectDb, "url");
+          return [`  trajectdb: ${status.trajectDb.mode}${status.trajectDb.connected && tdbUrl !== undefined ? ` (${tdbUrl})` : ""} · ${status.trajectDb.totalTrajectories} trace(s) · recall=${status.trajectDb.recallEnabled ? "on" : "off"}`];
+        })()
+      : []),
+    ...(status.livingMemory !== undefined
+      ? [`  ${formatLivingMemoryStatusLine(status.livingMemory)}`]
+      : []),
+    ...(status.mcpSmartRouting?.active === true
+      ? [`  mcp routing: ${status.mcpSmartRouting.receipt}`]
+      : [])
+  ];
+  if (options?.compact === true) {
+    return [
+      ...summaryLines,
+      "  tips: /status --json (full telemetry) · /overview · /doctor · /model",
+      ""
+    ].join("\n");
+  }
+  return [
+    ...summaryLines,
     `  operator loop: ${operatorLoop.nowCommand} · ${operatorLoop.activityCommand} (${operatorLoop.activityAliases.join(", ")}) · ${operatorLoop.terminalSetupCommand} · ${operatorLoop.homeCommand} · stop ${operatorLoop.interruptCommands.join(" | ")} · queues command-only slash after turn`,
     `  live ux: ${formatLiveTerminalUxOneLine(liveTerminalUx)}`,
     `  states: ${formatOperatorStateGuide(operatorLoop.stateGuide)}`,
@@ -2094,6 +2192,52 @@ function formatTerminalPreferencesOneLine(preferences: NonNullable<ChatConfig["t
   return parts.length > 0 ? parts.join(" · ") : "none";
 }
 
+export type EgressHostSource = "contacted" | "session_grant" | "one_time_grant" | "env_allowlist";
+
+export interface EgressHostEntry {
+  readonly host: string;
+  readonly sources: readonly EgressHostSource[];
+}
+
+export interface EgressHostStatusRecord {
+  readonly host: string;
+  readonly sources: readonly EgressHostSource[];
+  readonly labels: readonly string[];
+}
+
+const EGRESS_SOURCE_ORDER: readonly EgressHostSource[] = ["session_grant", "one_time_grant", "env_allowlist", "contacted"];
+const EGRESS_SOURCE_LABELS: Readonly<Record<EgressHostSource, string>> = {
+  session_grant: "session grant",
+  one_time_grant: "one-time grant",
+  env_allowlist: "env allowlist",
+  contacted: "used"
+};
+
+export function recordEgressHostSource(
+  store: Map<string, Set<EgressHostSource>>,
+  host: string,
+  kind: "session_grant" | "one_time_grant" | "contacted" | "granted"
+): void {
+  const normalized = host.trim().toLowerCase();
+  if (!normalized) return;
+  const source: EgressHostSource = kind === "granted" ? "session_grant" : kind;
+  let set = store.get(normalized);
+  if (set === undefined) {
+    set = new Set<EgressHostSource>();
+    store.set(normalized, set);
+  }
+  set.add(source);
+}
+
+export function snapshotEgressHostEntries(store: ReadonlyMap<string, ReadonlySet<EgressHostSource>>): EgressHostEntry[] {
+  return [...store.entries()]
+    .map(([host, sources]) => ({
+      host,
+      sources: EGRESS_SOURCE_ORDER.filter((source) => sources.has(source))
+    }))
+    .sort((a, b) => a.host.localeCompare(b.host));
+}
+
 export interface ChatPermissionsStatusInput {
   readonly json: boolean;
   readonly workspaceRoot: string;
@@ -2106,6 +2250,12 @@ export interface ChatPermissionsStatusInput {
   readonly workflow?: ChatWorkflowCockpitSummary;
   /** Test seam: the network-"none" host probes behind the receipt's `networkNone`. Unset, this host is asked. */
   readonly networkHost?: SandboxNetworkNoneHostInput;
+  /** Session-granted or contacted `web_fetch` / `web_fetch_many` egress hosts (OME-1577 AC3). */
+  readonly egressHosts?: readonly string[];
+  /** Source-tagged egress hosts (`session_grant`, `one_time_grant`, `env_allowlist`, `contacted`). */
+  readonly egressHostEntries?: readonly EgressHostEntry[];
+  /** Environment used to resolve `OMEGA_WEB_FETCH_ALLOWED_DOMAINS` for `/permissions`. */
+  readonly env?: Readonly<Record<string, string | undefined>>;
 }
 
 /** The one plain sentence /permissions leads with — derived from the LIVE operator mode, never hardcoded. */
@@ -2174,6 +2324,43 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     input.operator.extraReadDirs,
     input.networkHost !== undefined ? { networkHost: input.networkHost } : {}
   );
+  const envAllowlistedEgress = parseWebFetchAllowedDomains(input.env ?? process.env);
+  const mergedEgress = new Map<string, Set<EgressHostSource>>();
+  const addEgressSource = (host: string, source: EgressHostSource): void => {
+    const normalized = host.trim().toLowerCase();
+    if (!normalized) return;
+    let set = mergedEgress.get(normalized);
+    if (set === undefined) {
+      set = new Set<EgressHostSource>();
+      mergedEgress.set(normalized, set);
+    }
+    set.add(source);
+  };
+  for (const host of envAllowlistedEgress) addEgressSource(host, "env_allowlist");
+  for (const entry of input.egressHostEntries ?? []) {
+    for (const source of entry.sources) addEgressSource(entry.host, source);
+  }
+  for (const host of input.egressHosts ?? []) {
+    const normalized = host.trim().toLowerCase();
+    if (!normalized) continue;
+    if (!mergedEgress.has(normalized) || (mergedEgress.get(normalized)!.size === 1 && mergedEgress.get(normalized)!.has("env_allowlist"))) {
+      addEgressSource(normalized, "contacted");
+    }
+  }
+  const egressHostDetails: EgressHostStatusRecord[] = [...mergedEgress.entries()]
+    .map(([host, set]) => {
+      const sources = EGRESS_SOURCE_ORDER.filter((source) => set.has(source));
+      return {
+        host,
+        sources,
+        labels: sources.map((source) => EGRESS_SOURCE_LABELS[source])
+      };
+    })
+    .sort((a, b) => a.host.localeCompare(b.host));
+  const egressHosts = egressHostDetails.map((entry) => entry.host);
+  const sessionEgressGrants = egressHostDetails
+    .filter((entry) => entry.sources.includes("session_grant"))
+    .map((entry) => entry.host);
   const status = {
     workspace: input.workspaceRoot,
     sandbox: {
@@ -2193,8 +2380,13 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
       fileEdits: gates.fileEdits,
       irreversibleDeletes: gates.irreversibleDeletes,
       preactionDeny: input.preactionDeny,
-      sessionApprovals: input.operator.approvedCommands
+      sessionApprovals: input.operator.approvedCommands,
+      sessionEgressGrants,
+      egressHosts,
+      egressHostDetails
     },
+    egressHosts,
+    egressHostDetails,
     extraReadDirs: input.operator.extraReadDirs,
     tools: {
       readOnly: readOnlyTools,
@@ -2206,9 +2398,17 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
   if (input.json) {
     return `${JSON.stringify({ permissions: status })}\n`;
   }
-  const sessionAllows = input.operator.approvedCommands.length > 0
-    ? `${input.operator.approvedCommands.length} command prefix(es): ${input.operator.approvedCommands.join(", ")}`
-    : "none";
+  const sessionAllowParts: string[] = [];
+  if (input.operator.approvedCommands.length > 0) {
+    sessionAllowParts.push(`${input.operator.approvedCommands.length} command prefix(es): ${input.operator.approvedCommands.join(", ")}`);
+  }
+  if (sessionEgressGrants.length > 0) {
+    sessionAllowParts.push(`session host grant(s): ${sessionEgressGrants.join(", ")}`);
+  }
+  const sessionAllows = sessionAllowParts.length > 0 ? sessionAllowParts.join(" · ") : "none";
+  const egressLine = egressHostDetails.length > 0
+    ? [`    Egress hosts: ${egressHostDetails.map((entry) => `${entry.host} (${entry.labels.join(", ")})`).join(", ")}`]
+    : [];
   return [
     "",
     "  permissions:",
@@ -2221,6 +2421,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
         : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"} · /sandbox for the rules`,
     ...(networkNone.enforceable ? [] : [`    Network "none": ${networkNone.summary.replace(/^network "none": /u, "")}`]),
     `    Allowed without asking this session: ${sessionAllows}`,
+    ...egressLine,
     `    Tools: ${readOnlyTools.length} read-only · ${mutatingTools.length} can make changes · ${mcpTools.length} from connected apps`,
     "    Details: /permissions --json · switch modes with /mode or Shift+Tab",
     ""
@@ -2632,7 +2833,7 @@ export interface ChatUsageStatusInput {
   readonly json: boolean;
   readonly turn: number;
   readonly historyMessages: number;
-  readonly cost: { readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
+  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
   readonly sentinel: SentinelStatus;
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
   readonly health?: ChatHealthSnapshot;
@@ -2641,7 +2842,8 @@ export interface ChatUsageStatusInput {
 export function formatUsageStatus(input: ChatUsageStatusInput): string {
   const background = backgroundTaskCounts(input.backgroundTasks);
   const usage = {
-    turns: input.turn,
+    turns: input.cost.outcomes?.submitted ?? input.turn,
+    ...(input.cost.outcomes ? { outcomes: input.cost.outcomes } : {}),
     historyMessages: input.historyMessages,
     inputTokens: input.cost.inputTokens,
     outputTokens: input.cost.outputTokens,
@@ -2665,7 +2867,7 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
   return [
     "",
     "  usage:",
-    `    turns/messages    : ${input.turn} / ${input.historyMessages}`,
+    input.cost.outcomes ? `    ${outcomeLine(input.cost.outcomes)} · ${input.historyMessages} messages` : `    turns/messages    : ${input.turn} / ${input.historyMessages}`,
     `    tokens/cost       : ${cost}`,
     `    sentinel          : ${input.sentinel.level} · ${input.sentinel.summary}`,
     `    background tasks  : ${background.running} running · ${background.done} done · ${background.failed} failed · ${background.stale} stale · ${background.cancelled} cancelled`,

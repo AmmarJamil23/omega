@@ -22,7 +22,7 @@ omega run: cannot read the agent spec omega.agent.json: no such file. Pass --spe
 
 <details><summary>Source</summary>
 
-`packages/cli/src/run-spec-file.ts:122-137` and the `runSpec` call in `packages/cli/src/cli-main.ts:884-886`.
+`packages/cli/src/run-spec-file.ts:122-137` and the `runSpec` call in `packages/cli/src/cli-main.ts:889-891`.
 
 </details>
 
@@ -39,6 +39,8 @@ Warning: the spec is valid but 1 capability declaration(s) resolve to nothing th
 Declare them in omega.capabilities.json, register them through the SDK, or remove them from the spec. `omega contract --spec agent.json` is the full registry verdict.
 
 $ omega run --spec agent.json --input "How do I install Omega?"
+mcp: no user-scope server in ~/.omega/config.json provides the tool the spec names (see `omega mcp list`)
+mcp: no user-scope servers in ~/.omega/config.json (add one with `omega mcp add`)
 Agent contract blocked:
 $.tools[0]: No tool is registered for 'search_docs'.
 (exit status 1)
@@ -56,6 +58,7 @@ $ cat omega.capabilities.json
 
 $ omega run --spec agent.json --input "How do I install Omega?"
 Echo: How do I install Omega?
+ran docs-helper (agent.json, model echo) · to run it in Studio and see each step: omega dev
 ```
 
 **Why.** In a spec, `tools` is a list of names, and the CLI can run only the tools it has. The contract check stops the run before the first model call. `runAgent` fails the same way for a tool name no one registered.
@@ -66,7 +69,7 @@ Echo: How do I install Omega?
 
 <details><summary>Source</summary>
 
-A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:1630-1645`); the contract check's message is `packages/core/src/agent-contract.ts:1027-1029`.
+A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:6-23`). `omega validate` warns on stderr (`packages/cli/src/cli-main.ts:1656-1671`); the contract check's message is `packages/core/src/agent-contract.ts:1027-1029`.
 
 </details>
 
@@ -82,7 +85,7 @@ A declared tool registers as a stub (`packages/core/src/project-capabilities.ts:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1389-1408`, `packages/core/src/models.ts:611-619`.
+`packages/cli/src/cli-main.ts:1415-1434`, `packages/core/src/models.ts:611-619`.
 
 </details>
 
@@ -143,7 +146,7 @@ export async function main(maxTurns = 8) {
 
 <details><summary>Source</summary>
 
-The error: `packages/core/src/runtime.ts:910-939`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5232-5233`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6275-6285`), and a second empty turn throws (`packages/core/src/runtime.ts:6319`).
+The error: `packages/core/src/runtime.ts:912-941`. A final-response turn is sent with `toolChoice: "none"` (`packages/core/src/runtime.ts:5254-5255`), an empty turn gets one retry with thinking off (`packages/core/src/runtime.ts:6297-6307`), and a second empty turn throws (`packages/core/src/runtime.ts:6341`).
 
 </details>
 
@@ -166,7 +169,7 @@ model calls: 4
 
 <details><summary>Source</summary>
 
-`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1686-1694`, `packages/core/src/runtime.ts:2374`). The skipped call and the second one: `packages/core/src/runtime.ts:6076-6094`.
+`maxTurns` defaults to 8 (`packages/core/src/runtime.ts:1692-1700`, `packages/core/src/runtime.ts:2380`). The skipped call and the second one: `packages/core/src/runtime.ts:6098-6116`.
 
 </details>
 
@@ -217,7 +220,7 @@ export async function main(question = "What is the capital of Portugal?") {
 
 <details><summary>Source</summary>
 
-The checks and their messages: `packages/core/src/framework.ts:5163-5197`, `packages/core/src/framework.ts:7815-7827`. The repair turns: `packages/core/src/framework.ts:7725-7756`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5335-5357`, `packages/core/src/framework.ts:5359-5366`.
+The checks and their messages: `packages/core/src/framework.ts:5168-5202`, `packages/core/src/framework.ts:7822-7834`. The repair turns: `packages/core/src/framework.ts:7732-7763`. The schema goes into the instructions as text: `packages/core/src/framework.ts:5340-5362`, `packages/core/src/framework.ts:5364-5371`.
 
 </details>
 
@@ -257,7 +260,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-Built-in prices: `packages/core/src/spend-budget.ts:107-127`. The refusal and its `dimension`: `packages/core/src/spend-budget.ts:1015-1023`.
+Built-in prices: `packages/core/src/spend-budget.ts:107-127`. The refusal and its `dimension`: `packages/core/src/spend-budget.ts:1017-1025`.
 
 </details>
 
@@ -340,7 +343,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5753-5755`, `packages/cli/src/cli-main.ts:9826-9827`, `packages/cli/src/worker-exit-code.ts:63-72`.
+`packages/cli/src/cli-main.ts:5780-5782`, `packages/cli/src/cli-main.ts:9857-9858`, `packages/cli/src/worker-exit-code.ts:63-72`.
 
 </details>
 
@@ -356,7 +359,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5782`, `packages/cli/src/cli-main.ts:8493` and `packages/cli/src/cli-main.ts:8510`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
+`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5809`, `packages/cli/src/cli-main.ts:8526` and `packages/cli/src/cli-main.ts:8543`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
 
 </details>
 
@@ -372,7 +375,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-The daily interval: `packages/cli/src/update/start-notice.ts:23`. The opt-outs: `packages/cli/src/update/update-command.ts:651-653`, `packages/cli/src/connect/models-dev.ts:176`.
+The daily interval: `packages/cli/src/update/start-notice.ts:25`. The opt-outs: `packages/cli/src/update/update-command.ts:674-676`, `packages/cli/src/connect/models-dev.ts:176`.
 
 </details>
 

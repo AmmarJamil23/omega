@@ -5,13 +5,18 @@
 
 Messaging gateway library for Omega: platform adapters (Telegram, Slack, WhatsApp, a generic signed echo platform), a signed-webhook registry, pairing and a per-message runner over an agent brain you supply. The CLI's `omega gateway` command uses its runner and Telegram poller; the hosted server gateway is part of the hosted Future AGI product.
 
-The npm coordinate is `@future-agi/omega-gateway`. This checkout has no publication receipt for it; see [Installation](../../get-started/installation.md) for installation instructions. Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+Publication receipt: `@future-agi/omega-gateway@1.0.1` at `https://registry.npmjs.org/` (2026-12-11T03:36:30.652Z). Summaries are quoted from the source; a dash means the declaration has no doc comment yet.
+
+```sh
+npm config set @future-agi:registry https://registry.npmjs.org/
+npm install @future-agi/omega-gateway@1.0.1
+```
 
 ## Entry points
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `@omega/gateway` | `@omega/gateway` — the native messaging-gateway contract + runtime, hosted by the server daemon (one shared agent-run brain for web + messaging) or run locally by the CLI. | `packages/gateway/src/index.ts` | `packages/gateway/dist/index.js` | 95 |
+| `@omega/gateway` | `@omega/gateway` — the native messaging-gateway contract + runtime, hosted by the server daemon (one shared agent-run brain for web + messaging) or run locally by the CLI. | `packages/gateway/src/index.ts` | `packages/gateway/dist/index.js` | 99 |
 
 ## `@omega/gateway` value exports
 
@@ -36,7 +41,7 @@ The npm coordinate is `@future-agi/omega-gateway`. This checkout has no publicat
 | `TELEGRAM_ALLOWED_UPDATES` | const | The update kinds this adapter decodes (messages only): what `getUpdates` and `setWebhook` are asked to deliver. | `packages/gateway/src/adapters/telegram.ts` |
 | `TELEGRAM_PLATFORM` | const | Platform id of the Telegram adapter. | `packages/gateway/src/adapters/telegram.ts` |
 | `TELEGRAM_SECRET_TOKEN_HEADER` | const | The header Telegram echoes the webhook secret token in. | `packages/gateway/src/adapters/telegram.ts` |
-| `WHATSAPP_GRAPH_API_VERSION` | const | The default Graph API version of the Cloud API URL. | `packages/gateway/src/adapters/whatsapp.ts` |
+| `WHATSAPP_GRAPH_API_VERSION` | const | The default Graph API version of the Cloud API URL (`v25.0`, supported by Meta until July 29, 2028 — >= 12 months past December 2026 launch). | `packages/gateway/src/adapters/whatsapp.ts` |
 | `WHATSAPP_PLATFORM` | const | Platform id of the WhatsApp adapter. | `packages/gateway/src/adapters/whatsapp.ts` |
 | `WHATSAPP_SIGNATURE_HEADER` | const | The header Meta sends the body signature in. | `packages/gateway/src/adapters/whatsapp.ts` |
 | `WHATSAPP_WEBHOOK_FIELDS` | const | The webhook fields to subscribe in the Meta app: the `messages` change is the only one decoded. | `packages/gateway/src/adapters/whatsapp.ts` |
@@ -52,6 +57,8 @@ The npm coordinate is `@future-agi/omega-gateway`. This checkout has no publicat
 | `createGatewayWebhookRegistry` | function | Creates the webhook registry. Register each platform with its secret and decoder, then pass every delivery to `handle`. | `packages/gateway/src/webhook-registry.ts` |
 | `createGmailAdapter` | function | Google transport with instance-local JWKS and OAuth caches. | `packages/gateway/src/adapters/gmail.ts` |
 | `createGmailWatch` | function | One host-owned mailbox watch. Tokens and provider error bodies never escape through errors or callbacks. | `packages/gateway/src/adapters/gmail-watch.ts` |
+| `createMemoryReplayGuard` | function | Bounded in-memory replay guard with deterministic TTL expiration and FIFO capacity cap. | `packages/gateway/src/webhook-dlq.ts` |
+| `createMemoryWebhookDlq` | function | Bounded in-memory Dead-Letter Queue for failed ack-first webhook deliveries. | `packages/gateway/src/webhook-dlq.ts` |
 | `createPairingGate` | function | Creates the pairing gate: a linked sender is allowed (and meters to their account); an unknown sender gets a fresh one-time pairing code and the agent does not run. | `packages/gateway/src/gate.ts` |
 | `createPairingStore` | function | Creates a pairing store. Codes are 6 characters from an alphabet without look-alike characters, expire after the TTL (at least one second), and can be claimed once; claiming is case-insensitive. | `packages/gateway/src/pairing.ts` |
 | `createSlackAdapter` | function | The outbound Slack transport (`chat.postMessage`); a reply to a threaded message goes to its thread (`thread_ts`). | `packages/gateway/src/adapters/slack.ts` |
@@ -89,6 +96,7 @@ The npm coordinate is `@future-agi/omega-gateway`. This checkout has no publicat
 | `parseTelegramUpdate` | function | Map a Telegram update to a `MessageEvent`. | `packages/gateway/src/adapters/telegram.ts` |
 | `pollTelegramOnce` | function | One long-poll cycle: `getUpdates(offset, timeout)`, dispatch each parsed message, return the next offset. | `packages/gateway/src/adapters/telegram.ts` |
 | `removeGatewayPlatform` | function | Remove one platform's config and persist. | `packages/gateway/src/fs-stores.ts` |
+| `replayWebhookDeadLetter` | function | Replay one dead-lettered delivery through `deliverStreaming` (with optional retry) and mark the DLQ entry `replayed: true` on success. | `packages/gateway/src/webhook-dlq.ts` |
 | `saveGatewayPlatform` | function | Upsert one platform's config (merging with any existing fields) and persist. | `packages/gateway/src/fs-stores.ts` |
 | `sendWithRetry` | function | Runs `attempt` until it succeeds, is refused, or runs out of attempts; returns the last result. | `packages/gateway/src/send-retry.ts` |
 | `signHmacHeader` | function | Produce the `sha256=<hex>` signature header a well-behaved client (or a test) would send. | `packages/gateway/src/signature.ts` |
@@ -109,6 +117,7 @@ The npm coordinate is `@future-agi/omega-gateway`. This checkout has no publicat
 | `verifyTelegramSecretToken` | function | Verify Telegram's webhook secret-token header (its auth model — a shared token, not an HMAC). | `packages/gateway/src/adapters/telegram.ts` |
 | `verifyTimestampedSignature` | function | Verify the timestamped scheme: the timestamp header must be whole Unix seconds within the window of now, and the signature header must be the HMAC of `<timestamp>.<body>`. | `packages/gateway/src/signature.ts` |
 | `verifyWhatsAppSignature` | function | Verify Meta's `X-Hub-Signature-256` (HMAC-SHA256 over the raw body) — same primitive as GitHub. | `packages/gateway/src/adapters/whatsapp.ts` |
+| `webhookDeliveryReplayKey` | function | Build a collision-safe replay key from platform + explicit delivery id or raw body/timestamp hash. | `packages/gateway/src/webhook-dlq.ts` |
 | `whatsAppChallenge` | function | Build the GET verification handshake handler for a given `verifyToken` (the app-configured value). | `packages/gateway/src/adapters/whatsapp.ts` |
 | `whatsappWebhookManifest` | function | What the Meta app dashboard needs to wire one WhatsApp number to a deployed agent, without network or environment access: the callback URL, the NAME of the variable that holds the verify token (never its value), the webhook fields to subscribe and the `omega serve --channels-config` entry fields to set. | `packages/gateway/src/adapters/whatsapp-manifest.ts` |
 | `withNotSentNotice` | function | The text and the notice: the notice after the text when some file of the reply goes out, before it when none does. | `packages/gateway/src/files.ts` |

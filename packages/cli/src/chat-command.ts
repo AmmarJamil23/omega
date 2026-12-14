@@ -1,6 +1,11 @@
 import { AsyncLocalStorage } from "node:async_hooks";
 import path from "node:path";
 import { commandOwnsProcess } from "./bin-process.js";
+import {
+  recordEgressHostSource,
+  snapshotEgressHostEntries,
+  type EgressHostSource
+} from "./chat/status-formatters.js";
 import { canFoldDefaultHistory } from "./chat/compact-surface.js";
 import {
   autoCompactOptInFilePath, autoCompactSavedOptIn, chatAutoCompactEnabled, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
@@ -8,7 +13,7 @@ import {
 } from "./chat/auto-compaction.js";
 import { contextWindowForModel } from "./chat/tui/context-ledger.js";
 import { withKnownCredentialMemoryWrites } from "./chat/known-credential-memory.js";
-import { durableTurnRunId } from "./chat/durable-turn.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
+import { durableTurnRunId } from "./chat/durable-turn.js"; import { createLifecycleHookConfigWarner } from "./chat/lifecycle-hooks.js"; import { chatNobodyCanAnswer, chatReducedRunStopOption, dispatchHoldingReducedRunStop, reducedDirectoryRunStop, refusedToolNames, renderReducedRunStop, reportReducedRunRefusals, takeReducedRunRefusals } from "./chat/reduced-run-stop.js";
 import { drainDueScheduledTaskStore, scheduledLineRefusal, scheduledPromptRefusal } from "./chat/scheduler.js";
 import { workspaceOmegaStoresTrusted, workspaceOmegaWithheldNotice, workspaceScheduledTaskStore } from "./chat/scheduler-store.js";
 import { createScheduleSurfaceBeaconWriter } from "./schedule-daemon.js";
@@ -137,6 +142,7 @@ import {
 } from "./chat/agent-runtime.js";
 import {
   inspectTuiSelfAwarenessHooks,
+  isTuiCapabilityInquiry,
   type OmegaTuiSelfAwarenessInput,
   type OmegaTuiSelfAwarenessMcpServer
 } from "./chat/tui-self-awareness.js";
@@ -430,7 +436,7 @@ export type {
  * is fully testable without a TTY, a network, or a real model: tests pass a scripted line `stdin`,
  * an in-memory `stdout`, `isTty: false`, a fixture streaming `provider`, and a temp `workspace`.
  */
-/** How long a piped session waits, once its input ends, for background lanes still running (OME-74). */
+/** How long a piped session waits, once its input ends, for background lanes still running. */
 const CHAT_LANE_SETTLE_ON_INPUT_END_MS = 60_000;
 
 export async function chatCommand(
@@ -494,6 +500,18 @@ async function runChatCommand(
   // `--json` or `--no-tui` launch (e.g. `omega chat --print hello < /dev/null`) printed the banner, ran
   // 0 turns and exited 0 with the flag silently dropped.
   {
+    const verifyTreeLaunch = parseVerifyTreeLaunchArgs(args);
+    if (verifyTreeLaunch.error !== undefined) {
+      process.stderr.write(verifyTreeLaunch.error);
+      return 2;
+    }
+    args = verifyTreeLaunch.strippedArgs;
+    if (verifyTreeLaunch.mode !== undefined) {
+      io = {
+        ...io,
+        env: { ...(io.env ?? process.env), [CHAT_VERIFY_TREE_ENV]: verifyTreeLaunch.mode }
+      };
+    }
     const unknownFlags = unknownChatTuiFlags(args, io.env ?? process.env);
     if (unknownFlags.includes("--provider")) {
       const { writeChatUnknownFlagRefusal } = await import("./chat-command/provider-flag-refusal.js");
@@ -731,7 +749,7 @@ async function runChatCommand(
   // On shutdown, stop the MCP children before exiting. Without a listener Node terminates
   // immediately, and a stdio server that ignores stdin EOF can be orphaned.
   // During an interactive line-mode turn the per-turn trigger owns the first SIGINT.
-  let eventStream: ReturnType<typeof import("./event-stream.js").createEventStream> | undefined;
+  let eventStream: ReturnType<typeof import("./event-stream.js").createEventStream> | undefined; let pipedJsonTurnFailed = false; // a failed turn of a piped --json session; the session runs on, and the command exits 1
   // Loaded before the signals are taken over, so a turn creates its stream with no await in the shutdown window.
   const eventStreamModule = eventsOutput === undefined ? undefined : await import("./event-stream.js");
   const recordToolArguments = !hasFlag(args, "--no-record-tool-arguments") && process.env.OMEGA_RECORD_TOOL_ARGUMENTS !== "0";
@@ -848,13 +866,23 @@ async function runChatCommand(
   // is reused as-is — no new memory primitive.
   // `graph: true`: associative recall over the same governed records (see the TUI controller for the
   // rationale). Non-TUI chat is the same product surface and must not have a weaker memory.
+  const resolvedChatMemoryPath = resolveMemoryStorePath(args, workspaceRoot);
+  if (io.memory === undefined) {
+    const { ensureMemoryStoreMigrated } = await import("./user-data-migration.js");
+    await ensureMemoryStoreMigrated(resolvedChatMemoryPath, {
+      env: io.env ?? process.env,
+      notice: (line) => {
+        process.stderr.write(`${line}\n`);
+      }
+    });
+  }
   const memory: MemoryStore = withKnownCredentialMemoryWrites(
-    io.memory ?? new FileMemoryStore(resolveMemoryStorePath(args, workspaceRoot), { graph: true }),
+    io.memory ?? new FileMemoryStore(resolvedChatMemoryPath, { graph: true }),
     io.env ?? process.env
   );
   sharedSocietyBrain = openSocietyBrain(args, { workspaceRoot, env: io.env ?? process.env });
   const toolWorkspaceId = resolveProjectId(args, workspaceRoot);
-  // OME-1160: the one resolved `--user` value for every run, tool and session call of this chat.
+  // the one resolved `--user` value for every run, tool and session call of this chat.
   const userId = resolveChatUserId(args);
   let activeToolSessionId = "chat-session";
   const memoryTools = createChatMemoryTools({
@@ -1069,6 +1097,7 @@ async function runChatCommand(
   // re-applies `after` and moves it back. A fresh edit clears the redo stack (standard editor LIFO).
   // In-session only.
   const runtimePermissionMode = () => permissionModeForChatRun(operatorState.permissionMode);
+  const sessionEgressHostSources = new Map<string, Set<EgressHostSource>>();
   const approveTool = makeChatApproveTool(promptIo, isTty, mentionSandbox, json, () => operatorState.approvedCommandPrefixes, (path, before, after) => {
     editUndoStack.push({ path, before, after });
     editRedoStack.length = 0; // a new edit invalidates the redo history
@@ -1092,7 +1121,8 @@ async function runChatCommand(
   // rule) the moment the session ran in line mode instead of the TUI. Same decision store, same
   // constructor as the other two assemblies, read fresh per approval.
   directoryTrustAutoApprovalGate({ workspaceRoot, env: io.env ?? process.env }),
-  () => operatorState.browserAutonomy, undefined, getSubagents);
+  () => operatorState.browserAutonomy, undefined, getSubagents,
+  (host, kind) => { recordEgressHostSource(sessionEgressHostSources, host, kind); });
   // GATE-CT-018 — a decline binds the FILE, not just the tool call that asked. Wrapping here (rather
   // than inside the gate) keeps the refusal ABOVE every remembered approval: a saved "always" rule
   // must not outrank a decline the operator gave a moment ago in this same conversation.
@@ -1110,8 +1140,8 @@ async function runChatCommand(
   // across turns. Before each turn we snapshot the current event count; after the turn we slice from
   // that index to construct a per-turn view for /why attribution. Additive: no behavior change, no extra
   // output. The sink is passed into createOmega so the runtime writes into it automatically.
-  const sharedTraceSink = new InMemoryTraceSink();
-  const turnActivityTrace = createChatCommandTurnTrace(sharedTraceSink, eventsOutput !== undefined);
+  const sharedTraceSink = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
+  let activeTurnTraceBuffer: TraceEvent[] | undefined; const capturingTraceSink = createCapturingTraceSink(sharedTraceSink, () => activeTurnTraceBuffer); const turnActivityTrace = createChatCommandTurnTrace(capturingTraceSink, eventsOutput !== undefined);
   const rsiEnabled = hasFlag(args, "--rsi");
 
   // GATE-CMP-019 (twin) — the directory-trust CORE/SEAM DELTA names TWO relaxations "reduced" is
@@ -1150,10 +1180,12 @@ async function runChatCommand(
     getProvider: () => activeProvider,
     model: activeProviderId,
     tools,
-    // MCP servers are operator-enabled, so the default core/lean tool surface always sends their tools.
+    // MCP servers are operator-enabled; Omega MCP v3.1 smart routing auto-defers >12 MCP tools behind tool_search unless opted out.
     oneShot,
     alwaysVisibleToolNames: [
-      ...mcpToolNames,
+      ...(toolRuntime.mcpSmartRouting?.active === true
+        ? toolRuntime.mcpSmartRouting.eagerToolNames
+        : [...mcpToolNames]),
       ...learnedSkills.registeredTools.map((tool) => tool.name),
       ...(autonomyTools.orchestrationRuns !== undefined && tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME)
         ? [ORCHESTRATION_SCRIPT_TOOL_NAME] : []),
@@ -1171,11 +1203,55 @@ async function runChatCommand(
     trace: teeWithDefaultTraceEgress(turnActivityTrace),
     isTty,
     json, ...chatReducedRunStopOption(io, isTty, workspaceRoot), // nobody can answer: a reduced directory stops the run at its first command or network tool
-    io
+    onLifecycleHookAudit: createLifecycleHookConfigWarner((line) => { if (json) process.stderr.write(`omega chat: ${line}\n`); else writeOut(io, `omega chat: ${line}\n`); }), io // skipped .omega/hooks.json entries, once per error set
   });
   runtimeFlagshipOrgans = flagshipOrgans;
   runtimeForgeEnabled = forgeEnabled;
   runtimePreactionDeny = preactionDeny;
+  const effectiveEnv = io.env ?? process.env;
+  const verifyTreeController = createVerifyTreeController({
+    initialMode: resolveVerifyTreeMode({ args, env: effectiveEnv, config }),
+    env: effectiveEnv,
+    persistToUserConfig: isInteractiveChatIo(io)
+  });
+  const explicitMemoryStorePath = valueAfter(args, "--memory-store");
+  const memoryScopedTrajectoryStore =
+    explicitMemoryStorePath !== undefined && config.trajectdb?.storePath === undefined
+      ? path.join(path.dirname(path.resolve(workspaceRoot, explicitMemoryStorePath)), "trajectories.jsonl")
+      : undefined;
+  const vitestIsolatedTrajectoryStore =
+    memoryScopedTrajectoryStore === undefined
+    && process.env["VITEST"] !== undefined
+    && io.env?.["OMEGA_HOME"] === undefined
+    && io.env?.["HOME"] === undefined
+    && config.trajectdb?.storePath === undefined
+    && userId === undefined
+      ? path.join(workspaceRoot, ".omega", "trajectories.jsonl")
+      : undefined;
+  const echoBackendOnly = valueAfter(args, "--backend")?.trim().toLowerCase() === "echo"
+    && config.trajectdb?.storePath === undefined
+    && effectiveEnv["OMEGA_TRAJECTDB_URL"] === undefined
+    && effectiveEnv["TRAJECTDB_URL"] === undefined;
+  const trajectDbBridge = createTrajectDbBridge({
+    workspaceRoot,
+    env: effectiveEnv,
+    ...(userId !== undefined ? { userId } : {}),
+    ...(config.trajectdb !== undefined ? { config: config.trajectdb } : {}),
+    ...(memoryScopedTrajectoryStore !== undefined
+      ? { storePath: memoryScopedTrajectoryStore }
+      : vitestIsolatedTrajectoryStore !== undefined
+        ? { storePath: vitestIsolatedTrajectoryStore }
+        : {}),
+    persistConfig: isInteractiveChatIo(io)
+  });
+  if (
+    io.provider === undefined
+    || effectiveEnv["OMEGA_TRAJECTDB_URL"] !== undefined
+    || (config.trajectdb !== undefined && ownField(config.trajectdb, "url") !== undefined)
+  ) {
+    void trajectDbBridge.warmupAutoDetect();
+  }
+  let livingMemoryCoordinator: LivingMemoryCoordinator | undefined;
   let lineSlashCommandsFn: () => readonly string[] = () => [];
   const lineChatEnvironment = (detail?: "compact" | "detailed"): ChatOperatingEnvironment => {
     const base: ChatOperatingEnvironment = {
@@ -1194,6 +1270,10 @@ async function runChatCommand(
       status: diag.status === "imported" ? "connected" : "unavailable",
       ...(diag.status === "imported" ? { toolCount: diag.toolCount } : {})
     }));
+    const vtStats = verifyTreeController.getStats();
+    const tdbStatus = trajectDbBridge.getStatus();
+    const tdbUrl = ownField(tdbStatus, "url");
+    const lmTelemetry = livingMemoryCoordinator?.telemetry();
     const selfAwareness: OmegaTuiSelfAwarenessInput = {
       surface: "cli",
       registeredSlashCommands: lineSlashCommandsFn(),
@@ -1202,6 +1282,15 @@ async function runChatCommand(
       permissionMode: operatorState.permissionMode,
       mcpServers,
       mcpToolCount: mcpToolNames.size,
+      ...(toolRuntime.mcpSmartRouting !== undefined ? {
+        mcpSmartRouting: {
+          active: toolRuntime.mcpSmartRouting.active,
+          deferredCount: toolRuntime.mcpSmartRouting.deferredCount,
+          totalMcpTools: toolRuntime.mcpSmartRouting.totalMcpTools,
+          savedTokens: toolRuntime.mcpSmartRouting.savedTokens,
+          savingsPct: toolRuntime.mcpSmartRouting.savingsPct
+        }
+      } : {}),
       loadedSkills: learnedSkills.entries.map((entry) => entry.name),
       forgedTools: forgeTools,
       hooks: inspectTuiSelfAwarenessHooks(workspaceRoot, io.env ?? process.env),
@@ -1209,6 +1298,31 @@ async function runChatCommand(
         enabled: true,
         learningEnabled: resolveLearningEnabled(cfgArgs),
         scopes: userId !== undefined && userId.length > 0 ? ["session", "user", "workspace"] : ["session", "workspace"]
+      },
+      ...(lmTelemetry !== undefined ? {
+        livingMemory: {
+          enabled: lmTelemetry.enabled,
+          autoRecall: lmTelemetry.enabled,
+          autoCapture: lmTelemetry.enabled,
+          recallCount: lmTelemetry.recallCount,
+          episodesCaptured: lmTelemetry.episodesCaptured,
+          episodesSinceLastDream: lmTelemetry.episodesSinceLastDream,
+          dreamCount: lmTelemetry.dreamCount,
+          dreamReady: lmTelemetry.dreamReady
+        }
+      } : {}),
+      verifyTree: {
+        mode: vtStats.mode,
+        ...(vtStats.lastReceipt !== undefined ? { lastVerdict: vtStats.lastReceipt.verdict } : {}),
+        totalRuns: vtStats.totalRuns,
+        totalRollbacks: vtStats.totalRollbacks
+      },
+      trajectDb: {
+        connected: tdbStatus.connected,
+        ...(tdbUrl !== undefined ? { url: tdbUrl } : {}),
+        storePath: tdbStatus.storePath,
+        totalTrajectories: tdbStatus.totalTrajectories,
+        recallEnabled: tdbStatus.recallEnabled
       },
       instructionFiles: {
         loaded: projectInstructionStatus.sources
@@ -1237,7 +1351,7 @@ async function runChatCommand(
   const initialChatAgent = chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment());
   let memberBaseAgentSpec: AgentSpec = initialChatAgent.spec;
   let lastLineBaseInstructions: string = initialChatAgent.spec.instructions;
-  let refreshMemberToolBridge = (): void => {}; let memoryBlockSection = ""; // OME-1160: the project memory-block section the composed prompt ends with ("" sends none)
+  let refreshMemberToolBridge = (): void => {}; let memoryBlockSection = ""; // the project memory-block section the composed prompt ends with ("" sends none)
   const composeChatAgent = (next: ReturnType<typeof chatAgent>): ReturnType<typeof chatAgent> => ({
     ...next,
     spec: {
@@ -1289,7 +1403,7 @@ async function runChatCommand(
     history,
     restoredTurns: liveRestoredTurns, restoredTurnCount,
     restoredInputHistory
-  } = sessionRuntime; const restoredTurns = liveRestoredTurns + restoredTurnCount.summarized + restoredTurnCount.uncountedSummaries; // a resumed fold counts its summary (OME-989)
+  } = sessionRuntime; const restoredTurns = liveRestoredTurns + restoredTurnCount.summarized + restoredTurnCount.uncountedSummaries; // a resumed fold counts its summary
   instructionFileEvents.restore(sessionId, sessionRecord, sessionStore, workspaceRoot);
   activeElasticSessionId = sessionId;
   activeToolSessionId = sessionId;
@@ -1314,12 +1428,23 @@ async function runChatCommand(
       ...(userId !== undefined ? { userId } : {}), ...(resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: chatSocietyMemberCopyTools({ workspaceRoot, tools }) } : {}),
     });
   };
-  refreshMemberToolBridge(); const memoryBlockSend = resolveChatMemoryBlockSend(cfgArgs); const readChatMemoryBlocks = chatScopeMemoryBlockReader(memory, () => ({ projectId, agentId: CHAT_AGENT_ID })); const refreshChatMemoryBlockSection = async (): Promise<void> => { const blocksPart = memoryBlockSend.enabled ? renderChatMemoryBlockSection(planChatMemoryBlockSend((await readChatMemoryBlocks().catch(() => undefined)) ?? [], memoryBlockSend.capTokens)) : ""; let livingPart = ""; if (resolveLearningEnabled(cfgArgs)) { try { const { hydrateAgentWithLivingBrief } = await import("./living-memory-hook.js"); const hydrated = await hydrateAgentWithLivingBrief({ agent: { ...agent.spec, instructions: "" }, memory, tenant: { scope: "workspace", workspaceId: projectId, agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { ownerId: userId } : {}), strict: false }, enabled: true, maxTokens: 600 }); if (hydrated.injected && typeof hydrated.agent.instructions === "string") livingPart = hydrated.agent.instructions.trim(); } catch { /* fail-safe */ } } const next = [blocksPart, livingPart].filter((s) => s.length > 0).join("\n\n"); if (next === memoryBlockSection) return; memoryBlockSection = next; agent = composeChatAgent({ ...agent, spec: memberBaseAgentSpec }); app.registerAgent(agent); }; // OME-1160 + Wave-12 Living Wake-Up Brief: read each turn, so a block or distilled skill made mid-session reaches the next turn
+  refreshMemberToolBridge(); const memoryBlockSend = resolveChatMemoryBlockSend(cfgArgs); const readChatMemoryBlocks = chatScopeMemoryBlockReader(memory, () => ({ projectId, agentId: CHAT_AGENT_ID })); const refreshChatMemoryBlockSection = async (): Promise<void> => { const blocksPart = memoryBlockSend.enabled ? renderChatMemoryBlockSection(planChatMemoryBlockSend((await readChatMemoryBlocks().catch(() => undefined)) ?? [], memoryBlockSend.capTokens)) : ""; let livingPart = ""; if (resolveLearningEnabled(cfgArgs)) { try { const { hydrateAgentWithLivingBrief } = await import("./living-memory-hook.js"); const hydrated = await hydrateAgentWithLivingBrief({ agent: { ...agent.spec, instructions: "" }, memory, tenant: { scope: "workspace", workspaceId: projectId, agentId: CHAT_AGENT_ID, ...(userId !== undefined ? { ownerId: userId } : {}), strict: false }, enabled: true, maxTokens: 600 }); if (hydrated.injected && typeof hydrated.agent.instructions === "string") livingPart = hydrated.agent.instructions.trim(); } catch { /* fail-safe */ } } const next = [blocksPart, livingPart].filter((s) => s.length > 0).join("\n\n"); if (next === memoryBlockSection) return; memoryBlockSection = next; agent = composeChatAgent({ ...agent, spec: memberBaseAgentSpec }); app.registerAgent(agent); }; // + Wave-12 Living Wake-Up Brief: read each turn, so a block or distilled skill made mid-session reaches the next turn
   // Phase 2B control switch: lifelong-learning capture/promotion is ON by default and disabled by
   // `--no-learning` (alias `--learning off`). With it OFF, a correction is NOT captured/promoted, so
   // no convention record is written and later sessions recall nothing — the falsifiable control that
   // proves the learning gain is the LEARNING, not the base model.
   const learningEnabled = resolveLearningEnabled(cfgArgs);
+  livingMemoryCoordinator = createLivingMemoryCoordinator({
+    memory,
+    projectId,
+    workspaceRoot,
+    agentId: CHAT_AGENT_ID,
+    ...(userId !== undefined ? { userId } : {}),
+    enabled: learningEnabled,
+    dreamStateDir: path.join(workspaceRoot, ".omega"),
+    trajectDb: trajectDbBridge
+  });
+  void livingMemoryCoordinator.refreshDreamHistory();
   // Phase 3B recovery: a chat turn that fails on a TRANSIENT provider error (5xx / dropped connection
   // / rate limit / timeout) is retried with bounded exponential backoff so a provider blip does not
   // kill the session; a non-transient error (4xx / auth / content policy) fails the turn immediately,
@@ -1465,6 +1590,8 @@ async function runChatCommand(
     emptyLineWizardCommand
   } = createChatSlashComposition({
     getSessionSpend: () => sessionSpend, // an automatic fold's helper call counts toward /cost and the budgets
+    getEgressHosts: () => [...sessionEgressHostSources.keys()].sort(),
+    getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
     args,
     cfgArgs,
     io,
@@ -1488,6 +1615,10 @@ async function runChatCommand(
     mcpToolNames,
     mcpNotes,
     mcpDiagnostics,
+    getMcpSmartRouting: () => toolRuntime.mcpSmartRouting,
+    verifyTree: verifyTreeController,
+    trajectDb: trajectDbBridge,
+    livingMemory: livingMemoryCoordinator,
     mentionSandbox,
     memory,
     operatorState,
@@ -1512,7 +1643,7 @@ async function runChatCommand(
     editUndoStack, learnedSkillRows: () => learnedSkillRows(learnedSkills), // SW-TOOLS-11: line-mode /skills lists the learned set
     editRedoStack,
     backgroundRuntime,
-    getOrchestrationRuns: () => autonomyTools.orchestrationRuns, // OME-74 — /scripts
+    getOrchestrationRuns: () => autonomyTools.orchestrationRuns, // /scripts
     backgroundTasks,
     taskTreeReceipts,
     pinnedContexts,
@@ -1525,7 +1656,7 @@ async function runChatCommand(
     prepareProvider: decorateReasoningProvider,
     getProvider: () => activeProvider,
     setProvider: (next) => { activeProvider = next; },
-    getAgent: () => agent, getMemoryBlockSend: () => memoryBlockSend, // OME-1160
+    getAgent: () => agent, getMemoryBlockSend: () => memoryBlockSend,
     setAgent: (next) => {
       memberBaseAgentSpec = next.spec;
       agent = composeChatAgent(next);
@@ -1694,7 +1825,7 @@ async function runChatCommand(
   })[Symbol.asyncIterator](), () => bufferedLineQueue.dequeue());
   // A turn's loop pass ends when the loop asks for the next line; after a signal, no line is read.
   const operatorLines = assembleMultilineInputLines(inputCoordinator.activeLineIterable())[Symbol.asyncIterator]();
-  // OME-74 step 4: piped input (a script, a heredoc, `omega chat < steps.txt`) ends as soon as its last line
+  // step 4: piped input (a script, a heredoc, `omega chat < steps.txt`) ends as soon as its last line
   // is read. A lane started by one of those lines is usually still waiting on its first model reply then,
   // and detaching at once aborted it there: `/task` last showed "in progress · 0 tool results" and a
   // `/continue-task` steer was lost. Let running lanes settle first, bounded so a lane whose provider
@@ -1715,7 +1846,7 @@ async function runChatCommand(
     const summary = `  lanes after input ended: ${settled.join(" · ")}\n`;
     if (json) process.stderr.write(summary); else writeOut(io, summary);
   };
-  // OME-74: set when the operator's input ends (end of piped stdin), not on /exit or a signal.
+  // set when the operator's input ends (end of piped stdin), not on /exit or a signal.
   let operatorInputEnded = false;
   const chatTurnLines = (async function* endTurnPasses(): AsyncGenerator<{
     rawLine: string; origin: "schedule" | "operator";
@@ -1893,7 +2024,7 @@ async function runChatCommand(
     turn += 1;
     // A trust decision recorded since the instructions were read (another process, `omega permissions
     // trust-directory`, or a trust log that stopped verifying) applies to this turn's prompt: read them again.
-    if (instructionTrustChanged()) reloadProjectInstructions(); await refreshLearnedSkills().catch(() => []); await refreshChatMemoryBlockSection(); // OME-1160: this turn sends the blocks as stored at its start
+    if (instructionTrustChanged()) reloadProjectInstructions(); await refreshLearnedSkills().catch(() => []); await refreshChatMemoryBlockSection(); // this turn sends the blocks as stored at its start
 
     // W1-12: after a `/resume`/`/fork` switch, THIS turn belongs to the LIVE session — display,
     // memory scoping, and checkpoints all use the switched id (record writes are redirected by the
@@ -1971,6 +2102,23 @@ async function runChatCommand(
     stopActiveTurnActivity = stopThisTurnActivity;
     activity.start();
 
+    const preTurnTrajectRecall = !oneShot && learningEnabled && trajectDbBridge.isRecallEnabled() && trajectDbBridge.getStatus().totalTrajectories > 0
+      ? await trajectDbBridge.recallForPrompt(typeof operatorModelInput === "string" ? operatorModelInput : line, {
+          workspace: workspaceRoot
+        }).catch(() => ({ hits: [], hint: undefined }))
+      : { hits: [], hint: undefined };
+    const actionableTrajectHits = preTurnTrajectRecall.hits.filter((hit) =>
+      hit.record.toolsUsed.length > 0
+      || hit.record.filesChanged.length > 0
+      || hit.record.lessons.length > 0
+      || hit.record.status === "failed"
+    );
+    const preTurnTrajectHint = actionableTrajectHits.length > 0
+      ? formatPriorTrajectoriesHint(actionableTrajectHits)
+      : undefined;
+    if (preTurnTrajectHint !== undefined) {
+      livingMemoryCoordinator?.recordRecall(actionableTrajectHits.length);
+    }
     const workflowRun = buildChatWorkflowRunInput({
       // For a `/correct …`/`/learn …` command the model sees the stripped convention text; for
       // everything else `prompt === line`. `@file` mentions (X3) augment it with governed file context.
@@ -1994,7 +2142,7 @@ async function runChatCommand(
     // run. After the run completes, we slice from this index to produce a per-turn InMemoryTraceSink
     // holding only THAT TURN'S events. This lets /why attribute the correct turn, not the session.
     // Additive: no behavior change to the turn itself (the sharedTraceSink just accumulates).
-    const preTurnTraceLen = sharedTraceSink.events.length;
+    const preTurnTraceBuffer: TraceEvent[] = []; activeTurnTraceBuffer = preTurnTraceBuffer;
     let turnTraceEvents: TraceEvent[] = [];
     // DEFECT 2 — receipts are now captured at the tool boundary (below), so settlement-time persistence
     // keys on the registry having GROWN this turn, not on the settle-time append finding anything new.
@@ -2042,9 +2190,21 @@ async function runChatCommand(
       turnInFlight = true;
       // Scoped to this single turn's retry attempts so completed turn tool payloads are released for GC.
       const turnToolJournal = new InMemoryOmegaDurableTaskJournalStore();
+      const turnInquiryText = typeof runInput.input === "string" ? runInput.input : line;
+      const baseTurnAgentSpec =
+        !oneShot &&
+        io.oneShot !== true &&
+        toolSurface.mode !== "lean" &&
+        isTuiCapabilityInquiry(turnInquiryText) &&
+        memberBaseAgentSpec.instructions === lastLineBaseInstructions
+          ? composeChatAgent(chatAgent(activeProviderId, tools, projectInstructionText, lineChatEnvironment("detailed"))).spec
+          : agent.spec;
+      const turnAgentSpec = preTurnTrajectHint !== undefined
+        ? { ...baseTurnAgentSpec, instructions: `${baseTurnAgentSpec.instructions}\n\n${preTurnTrajectHint}` }
+        : baseTurnAgentSpec;
       if (json && eventsOutput === undefined) legacyTurnAwaitingRecord = { turn, line, sessionId: liveSessionId };
       turnRuntime = await runChatCommandTurnRuntime({
-        run: (hooks) => turnActivityTrace.run(hooks.onTraceEvent, () => app.runtime.run(agent.spec, runInput, {
+        run: (hooks) => turnActivityTrace.run(hooks.onTraceEvent, () => app.runtime.run(turnAgentSpec, runInput, {
           // One stable run id per turn: when the turn is re-run after a transient model failure, the
           // journal replays every tool that already succeeded instead of firing it a second time.
           journal: { store: turnToolJournal, runId: durableTurnRunId({ sessionId: liveSessionId, turn }) },
@@ -2053,7 +2213,7 @@ async function runChatCommand(
           ...(oneShot ? { completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...(oneShotWorkspaceTransactions !== undefined ? { workspaceTransactions: oneShotWorkspaceTransactions } : {}), ...chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, io.env ?? process.env), provider: activeProvider, workspaceRoot }) } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           contextOverflowRefillFraction: CHAT_ALPHA_PARITY_COST_OPTIONS.contextOverflowRefillFraction,
           ...(CHAT_ALPHA_PARITY_COST_OPTIONS.cacheSafeOverflowTrim ? { cacheSafeOverflowTrim: true } : {}),
-          signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // OME-1368: the model input is the line the owner typed (no extension prompt, file context or frame added)
+          signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
           // A multi-call run's total usage is spend, not the size of one context window.
           onModelResponse: (response) => {
             lastCallContextTokens = (response.usage?.inputTokens ?? 0) + (response.usage?.outputTokens ?? 0);
@@ -2125,7 +2285,7 @@ async function runChatCommand(
           tools,
           sandboxFactory,
           approveTool: approveToolGoverned,
-          trace: teeWithDefaultTraceEgress(sharedTraceSink),
+          trace: teeWithDefaultTraceEgress(capturingTraceSink),
           fullAccess: operatorState.permissionMode === "full-access",
           ...(output !== undefined ? { phase1Output: output } : {}),
           phase1Content: phase1SummaryText,
@@ -2167,16 +2327,16 @@ async function runChatCommand(
     // not the session's full history. The slice always runs (even on interrupt/error) so /why on the
     // NEXT turn can at least see the previous good turn's events. Additive: no output change.
     {
-      const turnEvents = sharedTraceSink.events.slice(preTurnTraceLen);
+      activeTurnTraceBuffer = undefined; const turnEvents = preTurnTraceBuffer;
       turnTraceEvents = turnEvents;
-      const perTurnSink = new InMemoryTraceSink();
+      const perTurnSink = new InMemoryTraceSink({ maxEvents: CHAT_TRACE_SINK_MAX_EVENTS });
       for (const ev of turnEvents) {
         perTurnSink.record(ev);
       }
       lastTraceSink = perTurnSink;
       // Keep the shared session trace bounded across long multi-hundred-turn sessions once this turn is sliced.
-      if (sharedTraceSink.events.length > 2_000) {
-        sharedTraceSink.events.splice(0, sharedTraceSink.events.length - 2_000);
+      if (sharedTraceSink.events.length > CHAT_TRACE_SINK_MAX_EVENTS) {
+        sharedTraceSink.events.splice(0, sharedTraceSink.events.length - CHAT_TRACE_SINK_MAX_EVENTS);
       }
       // lastRunOutput is updated below on success; on interrupt/error the old value is preserved
       // (a previous good run stays attributable, consistent with /why's "last run" semantics).
@@ -2278,6 +2438,20 @@ async function runChatCommand(
         sessionRecordId: sessionRecord.id,
         userContent: prompt, ...(userId !== undefined ? { userId } : {})
       });
+      if (!echoBackendOnly) {
+        await trajectDbBridge.recordTurn({
+          workspace: workspaceRoot,
+          goal: line,
+          model: activeProviderId,
+          toolsUsed: toolCalls.map((c) => c.name),
+          filesChanged: [],
+          verifyVerdict: "skipped",
+          status: "failed",
+          lessons: [message.slice(0, 200)],
+          durationMs: phase1ElapsedMs,
+          sessionId: liveSessionId
+        }).catch(() => undefined);
+      }
       renderChatTurnStatusline({
         io,
         json: json || oneShot,
@@ -2301,7 +2475,7 @@ async function runChatCommand(
         responseDetail: "failed",
         readiness: "blocked"
       });
-      oneShotFailed = oneShot || reducedStop !== undefined; // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1.
+      oneShotFailed = oneShot || reducedStop !== undefined; if (json && !(io.stdinIsTty ?? (io.stdin !== undefined ? isTty : process.stdin.isTTY === true))) pipedJsonTurnFailed = true; // A prompt given as an argument is one turn, and a reduced-directory stop ends the run: chat ends here and exits 1. A failed turn of piped --json input lets the later lines run, then exits 1.
       await activeTurnCommands.drain();
       if (exitAfterActiveTurnCommand || oneShotFailed) {
         break;
@@ -2389,8 +2563,54 @@ async function runChatCommand(
       assistantContent: content,
       ...(correction !== undefined ? { correction } : {})
     });
-    if (learningEnabled && toolCalls.length > 0) {
-      const { recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
+    const turnFilesChanged = extractChangedFilesFromToolResults(run.toolResults, workspaceRoot);
+    const verifyTreeReceipt = verifyTreeController.getMode() !== "off"
+      ? await verifyTreeController.evaluateTurn({
+          workspaceRoot,
+          goal: line,
+          assistantText: content,
+          filesChanged: turnFilesChanged,
+          toolResults: run.toolResults
+        }).catch(() => undefined)
+      : undefined;
+    const recordedTrajectory = echoBackendOnly
+      ? undefined
+      : await trajectDbBridge.recordTurn({
+      workspace: workspaceRoot,
+      goal: line,
+      model: activeProviderId,
+      toolsUsed: [...new Set([...toolCalls.map((c) => c.name), ...run.toolResults.map((r) => r.name)])],
+      filesChanged: turnFilesChanged,
+      verifyVerdict: verifyTreeReceipt?.verdict ?? "unverified",
+      status: "completed",
+      lessons: verifyTreeReceipt !== undefined && verifyTreeReceipt.findings.length > 0
+        ? verifyTreeReceipt.findings.slice(0, 3).map((f) => `${f.code}: ${f.message}`)
+        : [],
+      tokens: {
+        input: settledTurn.usage?.inputTokens ?? 0,
+        output: settledTurn.usage?.outputTokens ?? 0
+      },
+      costUsd: turnCostUsd ?? 0,
+      durationMs: phase1ElapsedMs,
+      sessionId: liveSessionId
+    }).catch(() => undefined);
+    const capturedEpisode: CaptureTaskEpisodeResult = learningEnabled && livingMemoryCoordinator !== undefined
+      ? await livingMemoryCoordinator.captureTaskEpisode({
+          goal: line,
+          status: "completed",
+          verifyVerdict: verifyTreeReceipt?.verdict ?? "unverified",
+          toolsUsed: [...new Set([...toolCalls.map((c) => c.name), ...run.toolResults.map((r) => r.name)])],
+          filesChanged: turnFilesChanged,
+          lessons: verifyTreeReceipt !== undefined && verifyTreeReceipt.findings.length > 0
+            ? verifyTreeReceipt.findings.slice(0, 2).map((f) => f.message)
+            : [],
+          ...(recordedTrajectory !== undefined ? { trajectoryId: recordedTrajectory.id } : {}),
+          sessionId: liveSessionId,
+          runId: run.id
+        }).catch((): CaptureTaskEpisodeResult => ({ captured: false }))
+      : { captured: false };
+    if (learningEnabled && (toolCalls.length > 0 || run.toolResults.length > 0)) {
+      const { deriveClosedLoopOutcome, recordClosedLoopActionEpisode } = await import("./living-memory-hook.js");
       await recordClosedLoopActionEpisode({
         memory,
         tenant: {
@@ -2405,9 +2625,10 @@ async function runChatCommand(
         task: line,
         agentId: agent.spec.id,
         sessionId: liveSessionId,
-        outcome: "success",
+        outcome: deriveClosedLoopOutcome(run.toolResults, lastTraceSink?.events),
         summary: content,
-        traceEvents: lastTraceSink?.events
+        traceEvents: lastTraceSink?.events,
+        toolResults: run.toolResults
       });
     }
     if (eventStream !== undefined) takeReducedRunRefusals(reducedRunStop);
@@ -2426,6 +2647,7 @@ async function runChatCommand(
       toolCalls,
       ...(learned !== undefined ? { learned } : {}),
       ...(checkpoint.record !== undefined ? { chatMemoryWrites: [checkpoint.record] } : {}),
+      ...(checkpoint.memoryWarning !== undefined ? { memoryWarning: checkpoint.memoryWarning } : {}),
       ...(sentinelRecord !== undefined ? { sentinelRecord } : {}),
       workflowReceipt,
       attempt,
@@ -2441,6 +2663,12 @@ async function runChatCommand(
     const verificationCaveat = json ? undefined : formatVerificationCaveat(run);
     if (verificationCaveat !== undefined) {
       writeOut(io, `${verificationCaveat}\n`);
+    }
+    if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
+      writeOut(io, `  ${verifyTreeReceipt.summaryLine}\n`);
+    }
+    if (!json && !oneShot && capturedEpisode.dreamNotice !== undefined) {
+      writeOut(io, `  ${capturedEpisode.dreamNotice}\n`);
     }
 
     const completedBackgroundMerge = turnBackgroundMerge ?? pendingBackgroundMerge;
@@ -2626,7 +2854,7 @@ async function runChatCommand(
     oneShotWorkspaceTransactions?.dispose();
     await toolRuntime.dispose().catch(() => undefined);
   }
-  return oneShotFailed ? 1 : 0;
+  return oneShotFailed || pipedJsonTurnFailed ? 1 : 0;
 }
 
 /**
@@ -2670,7 +2898,7 @@ async function resolveContinueSessionArgs(
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan, maskEchoedField } from "./environment-variable-name.js";
-// OME-1160 (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
+// (S4): the project's memory blocks in each turn's prompt (fenced, capped; --no-memory-blocks turns it off). Appended so no line above moves.
 import { planChatMemoryBlockSend, renderChatMemoryBlockSection, withChatMemoryBlockSection } from "./chat/memory-block-send.js"; import { resolveChatMemoryBlockSend } from "./chat/memory-block-flag.js";
 import { chatScopeMemoryBlockReader } from "./chat/memory-transparency-surface.js";
 import { chatHeadlessVerifyGateOption, chatVerifyGateLaunchError, chatVerifyGateSetting } from "./chat/headless-verify-gate.js"; // appended so no line above moves
@@ -2680,6 +2908,17 @@ import { EpistemicLedger, PidBudgetController, WorkspaceTransactionManager, crea
 import { countsAsReadOnlyTool } from "./chat/approval-tool-source.js";
 import { chatHeadlessContractVerifierOption, resolveChatContractVerifierSetting } from "./chat/headless-contract-verifier.js";
 import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
+import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "./chat/living-memory-bridge.js";
+import { createTrajectDbBridge, formatPriorTrajectoriesHint } from "./chat/trajectdb-bridge.js";
+import { CHAT_TRACE_SINK_MAX_EVENTS } from "./chat/turn-trace-sink.js";
+import { ownField } from "./own-fields.js";
+import {
+  CHAT_VERIFY_TREE_ENV,
+  createVerifyTreeController,
+  extractChangedFilesFromToolResults,
+  parseVerifyTreeLaunchArgs,
+  resolveVerifyTreeMode
+} from "./chat/verify-tree.js";
 
 function createSafeWorkspaceTransactions(workspaceRoot: string): WorkspaceTransactionManager | undefined {
   try {
@@ -2700,4 +2939,17 @@ function chatRsiAvailableTools(
       (!withholdLoadSkill || tool.name !== LOAD_SKILL_TOOL_NAME) &&
       (!preactionDeny || countsAsReadOnlyTool(tool))
   );
+}
+
+function createCapturingTraceSink(
+  sharedTraceSink: InMemoryTraceSink,
+  getBuffer: () => TraceEvent[] | undefined
+): Pick<InMemoryTraceSink, "list" | "record"> {
+  return {
+    list: () => sharedTraceSink.list(),
+    record(event: TraceEvent): void {
+      sharedTraceSink.record(event);
+      getBuffer()?.push(event);
+    }
+  };
 }

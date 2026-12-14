@@ -713,7 +713,7 @@ type AgentOrchestrationGateStatus = "passed" | "warning" | "blocked" | "skipped"
 // @public (undocumented)
 interface AgentOrchestrationIssue {
     // (undocumented)
-    readonly code: "missing_required_participant" | "unknown_owner" | "unknown_reviewer" | "dependency_missing" | "dependency_unfinished" | "context_lease_missing" | "delegation_missing" | "commitment_missing" | "commitment_open" | "work_unfinished" | "work_failed" | "review_missing" | "merge_missing" | "learning_consolidation_missing" | "expected_evidence_missing";
+    readonly code: "missing_required_participant" | "unknown_owner" | "unknown_reviewer" | "dependency_missing" | "dependency_unfinished" | "context_lease_missing" | "delegation_missing" | "commitment_missing" | "commitment_open" | "work_unfinished" | "work_failed" | "review_missing" | "quorum_not_met" | "operator_approval_missing" | "merge_missing" | "learning_consolidation_missing" | "expected_evidence_missing";
     // (undocumented)
     readonly evidenceRefs?: readonly string[];
     // (undocumented)
@@ -2356,7 +2356,7 @@ interface EvalCaseResult {
 }
 
 // @public
-type EvalJudgeKind = "output.contains" | "output.exact" | "output.regex" | "tool.called" | "tool.not_called" | "tool.sequence" | "tool.trajectory" | "tool.success_rate" | "tool.use_correctness" | "model.route" | "trace.includes" | "trace.excludes" | "trace.max_turns";
+type EvalJudgeKind = "output.contains" | "output.exact" | "output.regex" | "tool.called" | "tool.not_called" | "tool.sequence" | "tool.trajectory" | "tool.success_rate" | "tool.use_correctness" | "model.route" | "model.judge" | "model-judge" | "trace.includes" | "trace.excludes" | "trace.max_turns";
 
 // @public
 interface EvalJudgeResult {
@@ -5857,7 +5857,13 @@ type TraceEventKind =
 /** Optional selection fallback: allowlisted reason and attempts only. */
 | "memory.selection.fallback" | "runtime.budget_warning"
 /** Transient tool-loop / error-recovery / pacing guidance injected for the next model turn. */
-| "runtime.tool_guidance" | "model.spend_budget.blocked" | "model.spend_budget.warned" | "model.spend_budget.reserved" | "model.spend_budget.settled" | "model.adversarial_verify.refuted" | "model.adversarial_verify.exhausted"
+| "runtime.tool_guidance"
+/** Prefix-safe epistemic delta-debugging pivot advisory emitted on thrash or limit-cycle detection. */
+| "runtime.epistemic_pivot"
+/** Prefix-safe PID compute/wall-time budget pacing advisory emitted at a phase transition. */
+| "runtime.pid_budget_advisory" | "clth.fusion.completed"
+/** Clean-context executable Design-by-Contract + QuickCheck verification pass completed. */
+| "model.contract_verify.completed" | "model.spend_budget.blocked" | "model.spend_budget.warned" | "model.spend_budget.reserved" | "model.spend_budget.settled" | "model.adversarial_verify.refuted" | "model.adversarial_verify.exhausted"
 /** `adversarialVerify.continueOnRefutation` sent an exhausted refutation back to work; `data.count` is the continuation number. */
 | "model.adversarial_verify.continued"
 /** With `continueOnRefutation` set, an exhausted refutation that did not continue; `data.reason` is a closed enum (finalization_only, unjudged, exhaustion_policy, repair_none, count_spent, turn_bound, model_call_bound, cancelled). */
@@ -5880,7 +5886,7 @@ type TraceEventKind =
 * A request was cut to fit the model's context window: the run's oldest tool results became receipts, or its oldest
 * turns a digest. `data.trigger` is `estimate` (cut before sending) or `provider_rejection` (cut and sent once more).
 */
-| "model.context_overflow.trimmed" | "model.requested" | "model.tool_result_media.projected"
+| "model.context_overflow.trimmed" | "model.context_compacted_for_limit" | "model.requested" | "model.tool_result_media.projected"
 /**
 * A request carrying image, audio, video or file blocks inside tool results was refused with HTTP 400, 402, 413 or
 * 415, and the turn was sent once more with each block replaced by a text note (kept in the transcript). `data.status`

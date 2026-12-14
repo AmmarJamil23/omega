@@ -38,6 +38,11 @@ import { ownCopy, ownField, ownJsonCopy } from "../internal/own-fields.js";
 export { MEMORY_SUPERSEDES_METADATA_KEY } from "../memory-supersession.js";
 import { memorySupersedesIds, newestMemoryFirst, supersededMemoryIds } from "../memory-supersession.js";
 import {
+  detectPlainLanguageContradictions,
+  memoryTenancyDuplicateKey,
+  normalizeMemoryDuplicateText
+} from "../memory-plain-contradictions.js";
+import {
   createOmegaEvidenceProofReceipt,
   type OmegaEvidenceProofReceipt,
   type OmegaVisualProofReceiptCheck
@@ -234,6 +239,11 @@ export interface MemoryStoreMutationOptions {
    * @default false
    */
   readonly redactContent?: boolean;
+  /**
+   * When `true`, `put` checks for an existing live record in the same scope, kind, and tenancy whose
+   * normalized content matches, merging higher importance and tags in place rather than storing a duplicate.
+   */
+  readonly deduplicate?: boolean;
 }
 
 /**
@@ -798,7 +808,8 @@ async function withMemoryFileDispatchTurn<T>(filePath: string, call: (remainingM
       if (remaining <= 0) throw new MemoryFileLockError(
         "Timed out waiting for the memory dispatch lease; refusing to dispatch or write without it.", filePath, "MEMORY_LOCK_TIMEOUT");
       if (released) continue;
-      try { await waitForMemoryDispatchTurn(Math.min(delayMs, remaining), undefined, ownCopy({ signal })); }
+      const jitteredDelay = Math.max(1, Math.floor(delayMs * (0.5 + Math.random())));
+      try { await waitForMemoryDispatchTurn(Math.min(jitteredDelay, remaining), undefined, ownCopy({ signal })); }
       catch (error) { if (signal?.aborted) throw aborted(); throw error; }
       delayMs = Math.min(25, delayMs * 2);
     }
@@ -3238,6 +3249,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
   readonly restoreChecksExpectedState = true as const;
   /** Host-only capability: `search` honors `selection.pickLimit` (see {@link MemoryStore.selectionPickLimit}). */
   readonly selectionPickLimit = true as const;
+  private bulkMutationEpoch = 0;
   private mutationEpoch = {}; private nextIngestSeq = 0; // OME-1341: on this line so no line below it moves
   private records = new Map<string, MemoryRecord>();
   private blocks = new Map<string, MemoryBlock>();
@@ -3322,6 +3334,27 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     opts?: MemoryStoreMutationOptions
   ): Promise<MemoryRecord> {
     let saved = createMemoryRecord(memoryCallerRecord(record, this.tenancy), this.options); opts = memoryActorOptions(opts, "put"); // multi-tenant: a record naming no orgId is refused first; S4c round 3: then the actor's ids
+    const shouldDeduplicate =
+      (opts !== undefined && ownField(opts, "deduplicate") === true)
+      || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true);
+    if (shouldDeduplicate) {
+      const existing = findNormalizedDuplicateRecord(this.records.values(), saved);
+      if (existing !== undefined) {
+        const merged = mergeDuplicateMemoryRecord(existing, saved);
+        if (merged !== existing) {
+          this.records.set(merged.id, merged);
+          this.mutationEpoch = {};
+          this.embeddingIndex.delete(merged.id);
+          this.recordOperation("record.update", {
+            ...ownActorOption(opts),
+            memoryId: merged.id, loggedOrg: memoryLoggedOrg(merged),
+            before: memoryRecordToJson(existing),
+            after: memoryRecordToJson(merged)
+          });
+        }
+        return merged;
+      }
+    }
     saved = withSourceTimeEnvelope(saved, this.options); if (ownDataTrue(this.options, "ingestSeq")) saved = withIngestSeq(saved, ++this.nextIngestSeq);
     this.records.set(saved.id, saved);
     this.mutationEpoch = {};
@@ -3448,6 +3481,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     const selector = this.selectionDisabled ? undefined : (selection === undefined ? undefined : ownField(selection, "selector")) ?? this.selector;
     const pickQuery = memorySelectionPickQuery(query, selector, selection);
     const epoch = this.mutationEpoch;
+    const bulkEpoch = this.bulkMutationEpoch;
     const selecting = memorySelectionQueryEnabled(pickQuery, selector);
     const everyAdmitted = admittedMemoryRecords(everyRecord, query);
     const tieOptions = ownDataTrue(ownField(query, "retrieval"), "ingestSeqTieBreak") ? { ingestSeq: true as const } : undefined; const pooled = this.recallPool.pool(everyAdmitted, memoryRecallPoolText(query), this.recallCandidateLimit, this.records, tieOptions), records = pooled ?? everyRecord, admitted = pooled ?? everyAdmitted; // beyond the limit, only the bounded pool is scored
@@ -3460,46 +3494,50 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       ...(plan?.graphDepth !== undefined ? { depth: plan.graphDepth } : {}),
       ...(plan?.graphWeight !== undefined ? { weight: plan.graphWeight } : {})
     });
-    // Old snapshots cannot maintain shared indexes. Selection can keep still-admitted captured rows.
-    if (epoch !== this.mutationEpoch && !selecting) return [];
-    const liveAdmitted = selecting ? admitted.filter((record) => this.records.get(record.id) === record && matchesMemoryQuery(record, query)) : admitted;
+    if (bulkEpoch !== this.bulkMutationEpoch && !selecting) return [];
+    // Per-row revalidation on concurrent writes: keep still-live admitted rows instead of dropping the whole search.
+    let liveAdmitted = (selecting || epoch !== this.mutationEpoch)
+      ? admitted.filter((record) => this.records.get(record.id) === record && matchesMemoryQuery(record, query))
+      : admitted;
     publishMemoryVectorBatch(liveAdmitted, pendingEmbedding, this.records, this.embeddingIndex);
     const lexical = resolveMemoryLexicalSearchOptions(this.lexicalRecall, query,
-      selecting ? Array.from(this.records.values()) : records, liveAdmitted);
+      (selecting || epoch !== this.mutationEpoch) ? Array.from(this.records.values()) : records, liveAdmitted);
     // gist and factKey derive from the embedding, so a rescore under another embedding derives them again.
     const rank = async (embeddingNow: MemoryEmbeddingSearchOptions | undefined) => {
       const pendingGist = new Map<string, number[]>();
       const sidecars: MemorySidecarUse = { check: memorySidecarValidator(memorySidecarSnapshot(Array.from(this.records.values()), query)), used: new Map() };
       const gist = await resolveMemoryGistSearchOptions(this.embedder, this.gistEmbeddingIndex, pendingGist, embeddingNow, query, liveAdmitted, sidecars);
-      if (epoch !== this.mutationEpoch && !selecting) return undefined;
       const factKey = await resolveMemoryFactKeySearchOptions(this.embedder, embeddingNow, query, liveAdmitted);
-      if (epoch !== this.mutationEpoch && !selecting) return undefined;
+      const currentLiveAdmitted = epoch !== this.mutationEpoch
+        ? liveAdmitted.filter((record) => this.records.get(record.id) === record && matchesMemoryQuery(record, query))
+        : liveAdmitted;
       if (gist !== undefined) memorySidecarsLive(sidecars, this.records, query, gist);
-      publishMemoryVectorBatch(liveAdmitted, pendingGist, this.records, this.gistEmbeddingIndex);
+      publishMemoryVectorBatch(currentLiveAdmitted, pendingGist, this.records, this.gistEmbeddingIndex);
       const depth = pickQuery === query ? memorySearchDepth(query, selector) : Math.max(query.limit!, memorySearchDepth(pickQuery, selector));
       const discovery = query.retrieval?.contextKeys === true && query.retrieval.mode !== "exact"
         ? { check: memorySidecarValidator(memorySidecarSnapshot(Array.from(this.records.values()), query)), used: sidecars.used }
         : sidecars;
       const verdict: MemoryCertifiedWindowReport = {};
+      const liveRecords = epoch !== this.mutationEpoch ? records.filter((record) => this.records.get(record.id) === record) : records;
       // The reply gate protects the caller's result window, not the wider selection pool this pass scores.
       const ranked = withReplyGateWindow(query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT,
-        () => searchMemoryRecordsWithSidecars(records, { ...query, limit: depth }, caller, embeddingNow, graph, lexical, gist, discovery,
-          query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, factKey, selecting ? undefined : verdict, pickQuery === query ? undefined : pickQuery.limit, memoryRecapTenancyOf(query, this.tenancy)));
+        () => searchMemoryRecordsWithSidecars(liveRecords, { ...query, limit: depth }, caller, embeddingNow, graph, lexical, gist, discovery,
+          query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT, factKey, (selecting || epoch !== this.mutationEpoch) ? undefined : verdict, pickQuery === query ? undefined : pickQuery.limit, memoryRecapTenancyOf(query, this.tenancy)));
       return { ranked, sidecars, verdict };
     };
     let scoredPass = await rank(embedding);
-    if (scoredPass === undefined) return [];
     if (embedding?.unreturnedCosineBound !== undefined && scoredPass.verdict.proven !== true) {
       // A bounded vector window that is not proven equal to the full scan: ask for every vector and rescore.
       const pendingRetry = new Map<string, number[]>();
       const full = await resolveMemoryEmbeddingSearchOptions(this.embedder, this.embeddingIndex, pendingRetry, this.embeddingWeight, query, admitted,
         this.vectorSource, { retry: true });
-      if (epoch !== this.mutationEpoch && !selecting) return [];
+      if (epoch !== this.mutationEpoch) {
+        liveAdmitted = admitted.filter((record) => this.records.get(record.id) === record && matchesMemoryQuery(record, query));
+      }
       if (full !== undefined) {
         publishMemoryVectorBatch(liveAdmitted, pendingRetry, this.records, this.embeddingIndex);
         embedding = full;
         scoredPass = await rank(full);
-        if (scoredPass === undefined) return [];
       }
     }
     const { ranked, sidecars } = scoredPass;
@@ -3508,11 +3546,11 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       const supported = memorySidecarsLive(sidecars, this.records, query);
       return (row: MemorySearchResult) => supported && live(row);
     }, undefined, pickQuery === query ? undefined : query.limit);
-    // Preserve the protected singleton lexical deletion contract as well as ordinary epoch fencing.
-    if (epoch !== this.mutationEpoch && (!selecting || (lexical !== undefined && pickQuery.limit === 1
+    // Preserve the protected singleton lexical deletion contract.
+    if (epoch !== this.mutationEpoch && selecting && lexical !== undefined && pickQuery.limit === 1
       && ranked.some((row) => !this.records.has(row.record.id))
       && selected.some((row) => row.selection?.named === 0 && (row.selection.removed ?? 0) > 0
-        && row.selection.error === undefined)))) return [];
+        && row.selection.error === undefined)) return [];
     // A ranking that leaned on a support removed since is fenced, not trimmed.
     if (!memorySidecarsLive(sidecars, this.records, query)) return [];
     return projectMemorySidecarResults(liveMemorySearchResults(selected, this.records, query, pickQuery !== query), this.records, query);
@@ -3712,6 +3750,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
    * `importPortableMemoryBundle`. Throws, changing nothing, on an invalid value or an id already held.
    */
   async importPortableState(state: MemoryPortableState, options?: { readonly allowErased?: boolean }): Promise<void> {
+    this.bulkMutationEpoch += 1;
     const prepared = preparePortableMemoryState({ records: [], blocks: [], links: [], operations: [] }, state); refuseBlockedMemoryWrites(this.options, prepared.records); refuseParkedMemoryIds(this, prepared.records.map((record) => record.id), "import"); const allowErased = options !== undefined && ownField(ownCopy(options), "allowErased") === true; /* OME-69 v3.8 H5 (review #18486 F-3): an own allowErased only, as restoreSnapshot reads it */ refuseErasedIds(new Map(memoryHeldErasedIds(this).map((id): [string, string] => [id, ""])), prepared.records.map((record) => record.id), allowErased, "import"); /* OME-69 v3.8 H4 (fi-security 57657cd9 R3(a)): the File store's erased-id refusal of an import, before any change; allowErased re-adds */ const stored = scrubErasedIdsFromIncoming(prepared, memoryIncomingScrubIds([...memoryRedactedRecordIds(this.operations, this.records), ...memoryParkedScrubIds(this, this.records), ...memoryHeldErasedIds(this)], ownField(state, "erasedIds"), prepared.records), undefined, erasureIncomingGuard(this, new Map([...this.records, ...prepared.records.map((record): [string, MemoryRecord] => [record.id, record])]), this.operations)); // the copy that is stored is the copy that is screened; an id parked here refuses the whole import, before any change; C4: an id erased here leaves the incoming links and log entries first
     const heldBefore = this.lexicalRecall === undefined ? undefined : new Map(this.records);
     const priorLog = this.operations.length + this.records.size, appended = appendPortableMemoryState(
@@ -4024,7 +4063,28 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   ): Promise<MemoryRecord> {
     const record = memoryCallerRecord(given, this.tenancy); opts = memoryActorOptions(opts, "put"); await this.load(); // multi-tenant: a record naming no orgId is refused before the file is read; S4c round 3: then the actor's ids
     let saved = createMemoryRecord(record, this.options);
+    const shouldDeduplicate =
+      (opts !== undefined && ownField(opts, "deduplicate") === true)
+      || (this.options !== undefined && ownField(this.options, "deduplicateOnPut") === true);
+    let deduplicated: MemoryRecord | undefined;
     await this.flush(() => {
+      if (shouldDeduplicate) {
+        const existing = findNormalizedDuplicateRecord(this.records.values(), saved);
+        if (existing !== undefined) {
+          const merged = mergeDuplicateMemoryRecord(existing, saved);
+          if (merged !== existing) {
+            this.records.set(merged.id, merged);
+            this.recordOperation("record.update", {
+              ...ownActorOption(opts),
+              memoryId: merged.id, loggedOrg: memoryLoggedOrg(merged),
+              before: memoryRecordToJson(existing),
+              after: memoryRecordToJson(merged)
+            });
+          }
+          deduplicated = merged;
+          return;
+        }
+      }
       saved = withSourceTimeEnvelope(saved, this.options); if (ownDataTrue(this.options, "ingestSeq")) saved = withIngestSeq(saved, ++this.nextIngestSeq);
       this.records.set(saved.id, saved);
       this.recordOperation("record.put", {
@@ -4033,7 +4093,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         after: memoryRecordToJson(saved)
       });
     }, opts);
-    return saved;
+    return deduplicated ?? saved;
   }
 
   /** See {@link InMemoryMemoryStore.get}; refreshes from the file before reading the record. */
@@ -11669,6 +11729,35 @@ function searchMemoryRecordsWithSidecars(
 
 type DeferredSessionSummary = { append: ((rows: MemorySearchResult[], limit: number) => void) | undefined };
 
+function applyImplicitSupersessionRanking(rows: MemorySearchResult[], query: MemoryQuery): MemorySearchResult[] {
+  if (rows.length < 2 || ownField(query, "asOf") !== undefined || rows.some((row) => ownField(row.record.metadata ?? {}, "fact") !== undefined || row.dialogueGroup !== undefined)) return rows;
+  const findings = detectPlainLanguageContradictions(rows.map((row) => row.record));
+  const supersessions = findings.filter((finding) => finding.kind === "supersession");
+  if (supersessions.length === 0) return rows;
+
+  const scores = new Map(rows.map((row) => [row.record.id, row.score]));
+  let changed = false;
+  for (const finding of supersessions) {
+    const newerScore = scores.get(finding.newer.id);
+    const olderScore = scores.get(finding.older.id);
+    if (newerScore === undefined || olderScore === undefined) continue;
+    const targetOlder = Number((olderScore * 0.85).toFixed(6));
+    const targetNewer = Number((Math.max(newerScore, olderScore) + 0.25).toFixed(6));
+    if (targetOlder !== olderScore || targetNewer !== newerScore) {
+      scores.set(finding.older.id, targetOlder);
+      scores.set(finding.newer.id, targetNewer);
+      changed = true;
+    }
+  }
+  if (!changed) return rows;
+  return rows
+    .map((row) => {
+      const nextScore = scores.get(row.record.id);
+      return nextScore !== undefined && nextScore !== row.score ? { ...row, score: nextScore } : row;
+    })
+    .sort((left, right) => right.score - left.score);
+}
+
 function scoreAndOrderMemoryRecords(
   records: MemoryRecord[],
   query: MemoryQuery,
@@ -11684,14 +11773,14 @@ function scoreAndOrderMemoryRecords(
   summaryLimit?: number,
   cueText: string = query.text, // the caller's question, read for the recommendation cue (an aggregate expansion pass scores another text)
   deferredSummary?: DeferredSessionSummary | false
-): MemorySearchResult[] { const expanded = aggregateExpansionSearch(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, summaryLimit); if (expanded !== undefined) return expanded; // aggregateExpansion: see the end of this file.
+): MemorySearchResult[] { const expanded = aggregateExpansionSearch(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, summaryLimit); if (expanded !== undefined) return applyImplicitSupersessionRanking(expanded, query); // aggregateExpansion: see the end of this file.
   // PREFERENCE INTENT (`strategy/preference-intent.ts`). Opt-in on the caller's own DATA true with an own
   // string ownerId only, so every other search runs the base pass exactly as before. The exact-mode check
   // is the planner's stamp predicate on the policy the scorer reads. Its candidates are this pass's own
   // scored results, so they have passed every admission gate and minScore, and keep their real scores.
   if (memoryPreferenceIntentOwner(query) === undefined || memoryPreferenceIntentCue(cueText) === undefined
     || !memoryPreferenceIntentActive(ownField(query, "retrieval"), resolveMemoryRetrievalPlan(query)?.policy ?? query.retrieval ?? {})) {
-    return scoreAndOrderBaseMemoryRecords(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, undefined, certified, summaryLimit, deferredSummary);
+    return applyImplicitSupersessionRanking(scoreAndOrderBaseMemoryRecords(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, undefined, certified, summaryLimit, deferredSummary), query);
   }
   const pool: { ranked?: readonly MemorySearchResult[]; unscored?: readonly MemorySearchResult[]; folded?: ReadonlySet<string> } = {};
   const served = scoreAndOrderBaseMemoryRecords(records, query, caller, embedding, graph, lexical, gist, sidecars, callerLimit, factKey, pool, undefined, summaryLimit, deferredSummary);
@@ -11699,7 +11788,7 @@ function scoreAndOrderMemoryRecords(
   // The reserved slot reads the caller's own limit (a widened selection pass carries it as `callerLimit`),
   // so a short list gains the slot at its end and a widened list gains it inside the caller's window.
   const unfolded = (rows: readonly MemorySearchResult[] | undefined): readonly MemorySearchResult[] => pool.folded === undefined ? rows ?? [] : (rows ?? []).filter((row) => !pool.folded!.has(row.record.id));
-  return fuseMemoryPreferenceIntent(served, unfolded(pool.ranked), query, served.length, unfolded(pool.unscored), callerLimit ?? query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT);
+  return applyImplicitSupersessionRanking(fuseMemoryPreferenceIntent(served, unfolded(pool.ranked), query, served.length, unfolded(pool.unscored), callerLimit ?? query.limit ?? DEFAULT_MEMORY_SEARCH_LIMIT), query);
 }
 
 function scoreAndOrderBaseMemoryRecords(
@@ -13513,6 +13602,69 @@ export function createMemoryConflictReview(input: MemoryConflictReviewInput): Me
       source,
       target,
       link,
+      suggestedActions
+    });
+  }
+
+  // Also detect plain-language contradictions and supersessions among live visible records that have
+  // no explicit link yet (e.g. "Alice lives in Paris." vs "Alice moved to Berlin; no longer lives in Paris.").
+  const explicitPairs = new Set<string>();
+  for (const link of input.links) {
+    if (memoryConflictKindFromLink(link) !== undefined) {
+      explicitPairs.add([link.sourceId, link.targetId].sort().join(":"));
+    }
+  }
+  const plainConflicts = detectPlainLanguageContradictions(filteredRecords, {
+    includeResolved: input.includeResolved === true
+  });
+  for (const finding of plainConflicts) {
+    const pairKey = [finding.older.id, finding.newer.id].sort().join(":");
+    if (explicitPairs.has(pairKey)) {
+      continue;
+    }
+    const kind = finding.kind;
+    const linkKind: MemoryLinkKind = kind === "supersession" ? "updates" : "contradicts";
+    const syntheticLinkId = `implicit_${stableFingerprint({
+      sourceId: finding.newer.id,
+      targetId: finding.older.id,
+      kind: linkKind
+    })}`;
+    const syntheticLink: MemoryLink = {
+      id: syntheticLinkId,
+      sourceId: finding.newer.id,
+      targetId: finding.older.id,
+      kind: linkKind,
+      weight: 1,
+      label: finding.subject,
+      createdAt: finding.newer.createdAt,
+      metadata: {
+        implicit: true,
+        subject: finding.subject,
+        reason: finding.reason
+      }
+    };
+    const source = memoryConflictEntityForId(finding.newer.id, allRecordsById, allBlocksById);
+    const target = memoryConflictEntityForId(finding.older.id, allRecordsById, allBlocksById);
+    const severity = kind === "contradiction" ? "error" : "warning";
+    const label = memoryConflictLabel(kind, source, target);
+    const suggestedActions = memoryConflictSuggestedActions(kind);
+    const id = `memconf_${stableFingerprint({
+      linkId: syntheticLink.id,
+      kind,
+      source: memoryConflictEntityToJson(source),
+      target: memoryConflictEntityToJson(target),
+      link: memoryLinkToJson(syntheticLink)
+    })}`;
+    conflicts.push({
+      id,
+      linkId: syntheticLink.id,
+      kind,
+      severity,
+      label,
+      message: finding.reason,
+      source,
+      target,
+      link: syntheticLink,
       suggestedActions
     });
   }
@@ -17781,6 +17933,7 @@ import { recordIngestSeq } from "../rank/index.js";
 import { maxRecordIngestSeq, withIngestSeq } from "../ingest/atomic-records.js";
 
 export interface MemoryStoreEmbeddingOptions {
+  readonly deduplicateOnPut?: boolean;
   /**
    * Opt-in monotonic ingest sequence stamping on `put()` (`metadata.ingestSeq`, 1-based positive
    * safe integer). Own data `true` only (no getter calls). Default `false` leaves stored records
@@ -18088,4 +18241,41 @@ function memoryTemporalEnvelopeShouldApply(
     throw new TemporalEnvelopeStaleError(id, heldTime, incomingTime, older ? "older-transaction" : "reopens-closed-interval");
   }
   return false;
+}
+
+/** Find an existing live (non-quarantined, non-superseded) record with identical tenancy, scope, kind, and normalized content. */
+function findNormalizedDuplicateRecord(
+  records: Iterable<MemoryRecord>,
+  candidate: MemoryRecord
+): MemoryRecord | undefined {
+  const candidateNorm = normalizeMemoryDuplicateText(candidate.content);
+  if (candidateNorm.length === 0) return undefined;
+  const candidateKey = memoryTenancyDuplicateKey(candidate);
+  const all = [...records];
+  const superseded = supersededMemoryIds(all);
+  for (const existing of all) {
+    if (isQuarantinedMemoryRecord(existing) || superseded.has(existing.id)) continue;
+    if (memoryTenancyDuplicateKey(existing) !== candidateKey) continue;
+    if (normalizeMemoryDuplicateText(existing.content) === candidateNorm) {
+      return existing;
+    }
+  }
+  return undefined;
+}
+
+/** Merge a duplicate write into the existing record (preserving id/createdAt, taking max importance and union of tags). */
+function mergeDuplicateMemoryRecord(existing: MemoryRecord, incoming: MemoryRecord): MemoryRecord {
+  const nextImportance = Math.max(existing.importance, incoming.importance);
+  const mergedTags = [...new Set([...existing.tags, ...incoming.tags])];
+  const tagsChanged = mergedTags.length !== existing.tags.length;
+  const importanceChanged = nextImportance !== existing.importance;
+  if (!tagsChanged && !importanceChanged) {
+    return existing;
+  }
+  return {
+    ...existing,
+    importance: nextImportance,
+    tags: mergedTags,
+    updatedAt: incoming.updatedAt
+  };
 }

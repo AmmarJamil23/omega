@@ -49,6 +49,7 @@ export function chatHelpText(): string {
     ...helpOption("--user <id>", "User for memory and saved sessions in this project. Alias: --user-id."),
     ...helpOption("--memory-store <p>", "Memory store file (default: <workspace>/.omega/chat-memory.json)."), ...helpOption("--no-memory-blocks", "Send no project memory block to the model."), // OME-1160
     ...helpOption("--session-store <p>", "Transcript store file (default: <workspace>/.omega/chat-sessions.json)."),
+    ...helpOption("--mcp <name>", "Select a configured MCP server by name for this chat session."),
     ...helpOption("--no-learning", "Save no conventions from this session (alias: --learning off)."),
     ...helpOption("--no-learned-skills", "Load no stored skill or runbook this session: no index or load_skill tool."),
     ...helpOption("--rsi", "Propose a governed agent improvement after each turn."),
@@ -69,7 +70,7 @@ export function chatHelpText(): string {
     ...helpOption("--context-repair-policy-record-store <p>", "Apply the promoted context repair policies in this file (JSON, or SQLite for .sqlite, .sqlite3, .db). Default: .omega/context-repair-policy-records.json when it exists."),
     ...helpOption("--context-store <p>", "Where run context is read and recorded (default: .omega/contexts.json)."),
     ...helpOption("--no-context-repair-policy", "Apply no promoted context repair policy this session."),
-    ...helpOption("--dangerously-allow-all-tools", "Approve all (--yolo, --full-access); off: headless high-risk denied."),
+    ...helpOption("--dangerously-allow-all-tools", "Approve all except interactive rm deletes (--yolo, --full-access); off: headless high-risk denied."),
     ...helpOption("--browser-approve", "Ask for every browser action, reads included. No terminal: decline; full access: approve."),
     ...helpOption("--json", "Print one structured turn record per line instead of terminal text."),
     ...helpOption("--events", "with --json: one JSON line per event as it happens (model text, tool calls, approvals, turns) instead of one per turn"),
@@ -111,7 +112,7 @@ export function chatHelpText(): string {
 export const CHAT_HELP_MAX_LINE = 100;
 
 /** The approved help line budget, shared by unit and PTY help checks. It grew from 85 when every accepted flag got its line (121: OME-1160 `--user`). */
-export const CHAT_HELP_MAX_LINES = 124; // 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
+export const CHAT_HELP_MAX_LINES = 126; // 124: `--orchestration-scripts, --no-orchestration-scripts` (+1) and `--verify-gate on|off` (+1) on top of 122 (`--user` + `--no-memory-blocks`)
 
 /** Option text starts in this column; a longer flag keeps its text on the same line, two spaces after it. */
 const CHAT_HELP_OPTION_INDENT = " ".repeat(23);

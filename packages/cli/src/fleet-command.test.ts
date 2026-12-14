@@ -54,12 +54,14 @@ describe("omega fleet CLI (real local HTTP/SSE server)", () => {
   let baseUrl = "";
   let scratchDir = "";
   let pollCount = 0;
+  const hits: string[] = [];
 
   beforeAll(async () => {
     scratchDir = mkdtempSync(path.join(tmpdir(), "omega-fleet-cli-"));
     server = http.createServer((req, res) => {
       const fullUrl = new URL(req.url ?? "/", "http://127.0.0.1");
       const pathname = fullUrl.pathname;
+      hits.push(`${req.method ?? "GET"} ${pathname}`);
       const chunks: Buffer[] = [];
       req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", () => {
@@ -351,6 +353,34 @@ describe("omega fleet CLI (real local HTTP/SSE server)", () => {
     const apList = captureIo();
     expect(await fleetCommand(["approvals", "--conversation", "conv_ws", ...conn, "--json"], apList.io)).toBe(0);
     expect(JSON.parse(apList.stdout())[0].id).toBe("ap_42");
+
+    const apNestedList = captureIo();
+    expect(await fleetCommand(["approvals", "list", "--conversation", "conv_ws", ...conn, "--json"], apNestedList.io)).toBe(0);
+    expect(JSON.parse(apNestedList.stdout())[0].id).toBe("ap_42");
+
+    // OME-1575 AC1/AC3: nested `omega fleet approvals approve|reject|deny <id>`, bogus actions, and
+    // extra positionals on `fleet list` exit 2 with a usage hint and send ZERO HTTP requests.
+    const hitsBeforeBadForms = hits.length;
+    const nestedApproved = captureIo();
+    expect(await fleetCommand(["approvals", "approve", "ap_42", ...conn], nestedApproved.io)).toBe(2);
+    expect(nestedApproved.stderr()).toContain("omega fleet approve <approvalId>");
+
+    const nestedRejected = captureIo();
+    expect(await fleetCommand(["approvals", "reject", "ap_42", ...conn], nestedRejected.io)).toBe(2);
+    expect(nestedRejected.stderr()).toContain("omega fleet reject <approvalId>");
+
+    const nestedDenied = captureIo();
+    expect(await fleetCommand(["approvals", "deny", "ap_42", ...conn], nestedDenied.io)).toBe(2);
+    expect(nestedDenied.stderr()).toContain("omega fleet reject <approvalId>");
+
+    const nestedBogus = captureIo();
+    expect(await fleetCommand(["approvals", "bogus", ...conn], nestedBogus.io)).toBe(2);
+    expect(nestedBogus.stderr()).toContain('Unknown approvals action "bogus"');
+
+    const extraListArg = captureIo();
+    expect(await fleetCommand(["list", "extra-arg", ...conn], extraListArg.io)).toBe(2);
+    expect(extraListArg.stderr()).toContain('Unexpected argument "extra-arg"');
+    expect(hits.length).toBe(hitsBeforeBadForms);
 
     const approved = captureIo();
     expect(await fleetCommand(["approve", "ap_42", "--reason", "ok", "--edit", '{"amount":50}', ...conn, "--json"], approved.io)).toBe(0);

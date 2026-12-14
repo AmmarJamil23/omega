@@ -1,7 +1,33 @@
 # Installation
 <!-- page: type=how-to status=ready backed-by=examples/docs/get-started/setup.test.ts -->
 
-Install the standalone `omega` CLI via the 1-line GitHub Releases installer (`curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh | sh -s -- --github`) or Homebrew (`brew install future-agi/tap/omega`); `npm install -g @future-agi/omega` is publishing next. To build from source instead, this page builds and checks a checkout.
+Install Omega `v1.0.1` from [GitHub](https://github.com/future-agi/omega), npm, PyPI, Homebrew, or GHCR, or build from source below.
+
+## Quick install (GA `v1.0.1`)
+
+<!-- verified-by: scripts/release/install-remote.test.mjs -->
+```bash
+# Omega CLI via npm global install or zero-install npx (Node.js >=22.18.0)
+npm i -g @future-agi/omega
+npx @future-agi/omega --version
+
+# Omega CLI via Homebrew (macOS / Linux)
+# Linux: Homebrew builds this formula from source (no bottle yet), so first run: sudo apt-get install -y build-essential
+brew install future-agi/tap/omega
+
+# TypeScript runtime, SDK, and Memory packages (npm)
+npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
+
+# Python client (PyPI; on PEP 668 externally-managed Python, such as Debian/Ubuntu or Homebrew, run inside a venv:
+# python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx)
+pip install omega-client
+
+# Prebuilt container images (GHCR)
+docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*
+
+# Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
+sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
+```
 
 > **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_BASE_URL` to your own collector before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
@@ -13,10 +39,13 @@ Install the standalone `omega` CLI via the 1-line GitHub Releases installer (`cu
 
 | You need | Why |
 | --- | --- |
-| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | The SQLite-backed stores use `node:sqlite`, which Node ships without a flag from 22.13. CI tests on this major. The packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check with `node -v`; below 22.18, [install a newer Node in your home folder](#if-node-is-older-than-2218) |
+| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |
+| On Linux, unprivileged user namespaces and util-linux `unshare` | Chat's shell tool runs in a Linux mount namespace that hides the credential stores in your home folder, and a local sandbox with `network: "none"` uses a network namespace; both need unprivileged user namespaces. Ubuntu 23.10 and later restrict them (`kernel.apparmor_restrict_unprivileged_userns=1`). Without them the shell tool runs without filesystem isolation, so your home folder's credential stores stay readable, and a project's local sandbox with `network: "none"` refuses its shell commands. `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` allows them for the whole machine, which lowers a kernel protection. Docker access for your user (the `docker` group) runs a docker sandbox with `network: "none"` and code scripts in containers instead, but chat's own shell still runs on the host. Bubblewrap (`bwrap`), which runs code scripts, also needs user namespaces. `omega doctor` warns when this host cannot confine them, and [`omega doctor sandbox`](../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
+| Python 3.10 or later with `venv` and `pip` (only for the Python client and the LangGraph Python starter) | Stock Debian and Ubuntu Python has neither: `python3 -m venv` fails with `ensurepip is not available` and `pip` is not found. Install them with `sudo apt install python3-venv python3-pip`. The LangGraph Python starter is tested on Python 3.12 |
+| [uv](https://docs.astral.sh/uv/) (optional, for the LangGraph Python starter) | The starter's first step is `uv venv --python 3.12 && uv pip install -r requirements.txt`. Without uv, run `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` instead |
 
 Get pnpm with `corepack enable`: Node 22 ships corepack, which selects the pinned version. With a system Node, a non-root user gets `EACCES` from it and from `npm install -g`; a Node in your home folder avoids that. Node 25 and later omit corepack, so install pnpm with npm into a prefix you own:
 
@@ -30,9 +59,9 @@ pnpm -v
 
 Packages are Apache-2.0 licensed. The `@omega/` names in this repository are workspace names, not the names on npm.
 
-### If Node is older than 22.18
+### If Node is missing or old
 
-On Node 22.11.0, `pnpm install` warns `Unsupported engine` and `pnpm build` fails with `does not provide an export named 'stripTypeScriptTypes'`. Install Node 22 in your home folder, no root needed (Linux x64; other systems: [nodejs.org](https://nodejs.org/en/download)):
+On Node 22.11.0, `pnpm install` warns `Unsupported engine` and `pnpm build` fails (`stripTypeScriptTypes`). Install Node 22.18+ in your home folder without root (Linux x64; others: [nodejs.org](https://nodejs.org/en/download)):
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
@@ -75,7 +104,7 @@ omega --version
 omega doctor
 ```
 
-`omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model; keyless examples need none:
+`omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model; keyless examples need none. Some Linux hosts also warn about the [shell sandbox](#before-you-start):
 
 ```text title="Excerpt of the output, about 18 lines in full (your Node version and paths differ)"
 omega doctor — checking your setup
@@ -113,7 +142,7 @@ Continue to the [Quickstart](quickstart.md).
 
 | Run | You see | If it fails | Source |
 | --- | --- | --- | --- |
-| The short route to an installed `omega`: `pnpm pack:cli --out <folder>` at the repository root, then the line it prints last. It installs and builds the workspace, bundles the CLI into `packages/cli/dist-bundle` and runs `npm pack` of it; nothing is published. Without `--out` the tarball goes to `.omega/cli-pack`. `--no-build` reuses the current build; `--dry-run` prints the lines and runs nothing | After pnpm's own `>` header, seven lines, as below: `pack-cli: step 1/4` to `step 4/4`, the log that keeps pnpm's and npm's output (`<folder>/pack-cli.log`), the tarball, then the install line | The log's last 20 lines, then `pack-cli: step <n> (<step>) failed with exit <code>; its output is in <folder>/pack-cli.log`. `npm pack` run in `packages/cli` stops with `EUNSUPPORTEDPROTOCOL`, because that `package.json` names `workspace:` dependencies: pack with `pnpm pack:cli` | `scripts/pack-cli.mjs`, `packages/cli/scripts/bundle.mjs` |
+| The short route to pack a local CLI tarball from source: `pnpm pack:cli --out <folder>` at the repository root, then install the printed `.tgz`. It installs and builds the workspace, bundles the CLI into `packages/cli/dist-bundle` and runs `npm pack` locally (for published GA releases, prefer `npm i -g @future-agi/omega`, `npx @future-agi/omega`, or `brew install future-agi/tap/omega`). Without `--out` the tarball goes to `.omega/cli-pack`. `--no-build` reuses the current build; `--dry-run` prints the lines and runs nothing | After pnpm's own `>` header, seven lines, as below: `pack-cli: step 1/4` to `step 4/4`, the log that keeps pnpm's and npm's output (`<folder>/pack-cli.log`), the tarball, then the install line | The log's last 20 lines, then `pack-cli: step <n> (<step>) failed with exit <code>; its output is in <folder>/pack-cli.log`. `npm pack` run in `packages/cli` stops with `EUNSUPPORTEDPROTOCOL`, because that `package.json` names `workspace:` dependencies: pack with `pnpm pack:cli` | `scripts/pack-cli.mjs`, `packages/cli/scripts/bundle.mjs` |
 | The last line, as printed: `npm install -g <folder>/omega-cli-<version>.tgz`. Add `--prefix <dir>` to install into a folder you own | npm reports the package added; `omega --version` prints the tarball's version | `EACCES` from a system Node: add `--prefix "$HOME/.npm-global"` and put `$HOME/.npm-global/bin` on your `PATH`. `omega requires Node.js 22.18 or later`: install a newer Node ([Before you start](#before-you-start)) | `examples/journeys/agents/walk.sh` installs a tarball this way |
 
 <!-- verified-by: scripts/pack-cli.test.mjs -->
@@ -133,7 +162,7 @@ npm install -g /tmp/packs/omega-cli-1.0.0.tgz
 
 ### One-command install
 
-The `install.sh` script builds and installs a standalone CLI under `~/.local/share/omega`, linking `omega` into `~/.local/bin`, without `sudo`. Override these locations with absolute paths in `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`.
+`install.sh` installs dependencies, builds and installs a standalone CLI under `~/.local/share/omega`, linking `omega` into `~/.local/bin`, without `sudo`. Override these locations with absolute paths in `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`. After `git clone` and `cd omega`, run it alone; [Clone and build](#clone-and-build) first builds twice.
 
 ```text title="Not run by CI: no CI job runs install.sh"
 ./install.sh                      # install
@@ -150,9 +179,9 @@ What the script installs and where: `install.sh:1-12`. Its Node and pnpm checks:
 <a id="your-own-agent-file-until-the-packages-are-published"></a>
 <a id="your-own-agent-file-source-checkout-or-npm"></a>
 
-### Your own agent file (source checkout)
+### Your own agent file (npm or source checkout)
 
-Inside a checkout, use the import from `examples/docs/get-started/hello.ts`. Outside it, build the checkout and import `<checkout>/packages/core/dist/index.js` by absolute path. The setup test checks both import styles.
+In standalone projects, install `@future-agi/omega-core`, `@future-agi/omega-sdk`, and `@future-agi/omega-memory` from npm. Inside a built checkout (`https://github.com/future-agi/omega`), run examples with `node --import tsx --import ./examples/docs/_shared/preload.ts` (resolves both `@future-agi/omega*` and `@omega/*`) or import `<checkout>/packages/core/dist/index.js` by path.
 
 ## State, credentials and network
 
@@ -168,13 +197,14 @@ State writes, paid-cloud triggers and automatic contacts. The [environment varia
 | `~/.omega/connect.json`, `~/.omega/connect.lock` | `omega login`, `omega setup`, `omega auth` | Stored model credentials, readable only by you. Treat it as a secret. The lock file is there while a write runs |
 | `~/.omega/providers.json`, `~/.omega/providers.lock` | `omega providers add`, `remove` and `default`; a model call through a stored account records when it was last used | Provider accounts and their keys, readable only by you, and the custom providers chat reads. Treat it as a secret. The lock file is there while a write runs |
 | `~/.omega/account.json` | `omega account login` | The session of your account on a managed Omega server, readable only by you |
-| `~/.omega/config.json` | `omega mcp`, `omega setup`, chat's `/mcp` and connector setup, you | User configuration, including user-scope MCP servers, the local-server backend/model `omega setup` saves, and the release server `omega update` reads |
+| `~/.omega/auth.json` | `omega subscribe` | Future AGI Gateway session token and account metadata, readable only by you. Treat it as a secret |
+| `~/.omega/config.json` | `omega mcp`, `omega setup`, `omega theme`, chat's `/mcp` and connector setup, you | User configuration, including user-scope MCP servers, the active TUI theme, the local-server backend/model `omega setup` saves, and the release server `omega update` reads |
 | `~/.omega/deploy-targets.json` | `omega deploy target add`, `remove` and `use` | The saved deploy targets: each one's control-plane URL, token file path and region, and which is the default. Readable only by you. `deploy-targets.json.lock` is there while a change runs |
 | `~/.omega/mcp-tokens.json`, `~/.omega/mcp-oauth-receipts.json` | `omega mcp login` and `logout`, and a token refresh | MCP servers' OAuth tokens, readable only by you, and a hash-chained grant, refresh and revoke record with an optional token fingerprint |
 | `~/.omega/mcp-secrets.json` | full-screen `omega chat`, when you enter an MCP server's secret | MCP servers' secrets by environment variable name, readable only by you |
 | `~/.omega/plugins.json` | `omega plugins` | Installed plugins and their integrity records, with `plugins.json.lock` while a change runs |
 | `~/.omega/registry-install-history.json` | `omega update`, on a copy installed from a package registry | The last five registry installs (package, version and the npm prefix that owns it), newest last; `omega update rollback` reads it. Readable only by you |
-| `~/.omega/update-check.json` | the update check | When updates were last checked. A file that does not parse is moved to `update-check.json.corrupt-<time>` |
+| `~/.omega/update-check.json`, `~/.omega/auto-update.lock/owner.json` | the update check and opt-in background auto-update | When updates were last checked, and the lock held while an auto-update runs. A corrupt check file moves to `update-check.json.corrupt-<time>` |
 | `~/.omega/models-dev.json` | full-screen `omega chat` | A cached copy of the models.dev model catalog |
 | `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed, and drafts as typed; some lines are not saved. Secrets are included, without masking. When a chat trims the file, it keeps at most 1,000 entries and 4 MiB. Delete it with every chat closed to clear it. See [Input history](../chat/sessions-and-context.md#input-history) |
 | `~/.omega/tui-preferences.json`, `~/.omega/tui-keymap.json`, `~/.omega/chat-first-touch-hints.json`, `~/.omega/notify-settings.json` | full-screen `omega chat` | Display settings and the saved chat auto-compaction preference, key bindings, which first-use hints were shown, and notification settings. A notification-settings file that does not parse is moved to `notify-settings.json.corrupt-<time>` |
@@ -183,7 +213,9 @@ State writes, paid-cloud triggers and automatic contacts. The [environment varia
 | `~/.omega/store.key` | the run, session and approval file stores (`omega run --durable`, `omega worker`, `omega workflow`, `omega subagent`, `omega permissions` and others), on their first save when `OMEGA_STORE_KEY` is not set | The key that encrypts those stores in `<workspace>/.omega/`, readable only by you. Back it up: without it, or the same `OMEGA_STORE_KEY`, they cannot be read. It stays in the base home under `OMEGA_PROFILE` ([Encryption at rest](../orchestration/durable-runs.md#encryption-at-rest)) |
 | `~/.omega/pairing/pairings.json`, `~/.omega/pairing.key` | `omega login --pair` | Requests to pair a headless machine, and the key their codes are hashed with. A store that does not parse is moved to `pairings.json.corrupt-<time>` |
 | `~/.omega/brain/` | `omega chat`, unless `--solo`, `--brain-dir` or `OMEGA_BRAIN_DIR` points it elsewhere | The brain chat sessions share: `insights-brain.json`, `verified-tree.json` and `decompositions-tree.json`, each with a `.lock` directory beside it while in use |
+| `~/.omega/trajectories/trajectories.jsonl`, `~/.omega/trajectories/users/<user>-<hash>.jsonl` | `omega chat` (`packages/cli/src/chat/trajectdb-bridge.ts`) | Durable local JSONL trajectory fallback recorded per chat turn (or per `--user` under `trajectories/users/*.jsonl` for multi-user isolation) when no remote TrajectDB server is configured |
 | `~/.omega/journal-corroboration/<digest>.witness` | `omega capability-packs`, when it changes an installed pack | A record, outside the workspace, of how long each pack journal is, so restoring older files beside the journal is detected |
+| `~/.omega/state-version.json`, `~/.omega/backups/` | automatic user-data upgrade on first CLI run after upgrading from an older release | Schema-version receipt and pre-migration backups (`0700`/`0600`) created before upgrading legacy memory stores, configs or credential envelopes |
 | `~/.omega/profiles.json`, `~/.omega/profiles.key`, `~/.omega/profiles/<name>/` | chat's `/profiles` | Named profiles, and the key that signs their exports. These stay in the base home under `OMEGA_PROFILE`. `profiles/<name>/` holds that profile's own copy of the `~/.omega` files above. A registry that does not parse is moved to `profiles.json.corrupt-<time>` |
 | `~/.omega/gateway.json`, `~/.omega/gateway-pairing.json`, `~/.omega/gateway-identity.json`, `~/.omega/gateway-salt` | `omega gateway connect`, `approve` and `disconnect` | For the managed gateway server, not stored under a profile: bot tokens and webhook secrets in plain text, readable only by you (treat it as a secret), pairing requests, linked identities, and the salt pairing codes are hashed with |
 | `~/.omega/gateway/<workspace>/<platform>-user-<id>-<digest>/` | `omega gateway`, when it admits more than one user | One directory per sender, created readable only by you, with every directory from `gateway/` down. The chat run for that sender keeps its session store (`chat-sessions.v2/`), memory store (`chat-memory.json` and the files beside it) and brain (`brain/`) there, so one user's chats do not reach another's. `<workspace>` is a digest of the working directory. With one allowed user the stores stay in `<workspace>/.omega/`. The bot refuses to start when `~/.omega/gateway` is inside the working directory |
@@ -200,7 +232,7 @@ One `omega chat --backend echo` turn writes only `.omega/chat-memory.json*`, `.o
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:118-121`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:162-167`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:114-125`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:123-126`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:167-172`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:114-125`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
 
 </details>
 
@@ -221,7 +253,7 @@ Chat, shared-store recall and code-worker forge embeddings have different consen
 
 <details><summary>Source</summary>
 
-The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:278-285`, `packages/cli/src/chat/backend-resolution.ts:158-165`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:835`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
+The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-resolution.ts:421-428`, `packages/cli/src/chat/backend-resolution.ts:162-169`; its model, project and location: `packages/cli/src/chat/vertex-backend.ts:35`, `packages/cli/src/chat/vertex-backend.ts:84`, `packages/cli/src/chat/vertex-backend.ts:93`. The CLI installs its embedder at start (`packages/cli/src/cli-main.ts:840`), behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/model-resolver.ts:170-187`); the order of the providers: `packages/cli/src/memory-embedder-selection.ts:60-66`; the Vertex AI embedder's model and region, and its notice: `packages/cli/src/model-resolver.ts:117-120`, `packages/cli/src/model-resolver.ts:199-209`; the other providers' notices: `packages/cli/src/memory-embedder-selection.ts:185-360`. The library has no default embedder unless one is installed (`packages/memory/src/memory-embedding-default.ts:106-114`).
 
 </details>
 
@@ -239,7 +271,7 @@ Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:67-82`) and attached by the runtime (`packages/core/src/runtime.ts:2370`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:641-676`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:176`. No telemetry: `packages/cli/src/chat/privacy-surface.ts:131`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:664-699`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:176`. No telemetry: `packages/cli/src/chat/privacy-surface.ts:131`.
 
 </details>
 

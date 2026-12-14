@@ -272,7 +272,7 @@ shipping = Ihre Bestellung wird am {date} versandt.
 
 Ship two tests with the team: one that shows your check refusing a wrong answer, and one that runs the whole team on the scripted model. A reader who runs them sees both halves of the claim you are making. They import `check` and `translate` from the team file, and `REPLIES` and `scriptedModel` from the scripted one:
 
-<!-- include: examples/docs/tutorials/share-your-agent/checkpoints.test.ts#L32-L45 -->
+<!-- include: examples/docs/tutorials/share-your-agent/checkpoints.test.ts#L33-L46 -->
 ```ts
 test("the check refuses a translation that drops a placeholder", async () => {
   const fr = { id: "n2", goal: "Translate into fr", depth: 1, attempts: 1, childIds: [] };
@@ -296,7 +296,7 @@ Scripted replies show what your team does with an answer, not how good a model's
 
 <details><summary>Source</summary>
 
-A provider's `id` is what `AgentSpec.model` selects (`packages/core/src/types.ts:867-869`), and the runtime looks the provider up by it (`packages/core/src/runtime.ts:3913-3915`). [Script the model](../production/testing.md#script-the-model) covers the scripted model's other uses.
+A provider's `id` is what `AgentSpec.model` selects (`packages/core/src/types.ts:867-869`), and the runtime looks the provider up by it (`packages/core/src/runtime.ts:3921-3923`). [Script the model](../production/testing.md#script-the-model) covers the scripted model's other uses.
 
 </details>
 
@@ -388,7 +388,7 @@ npx skills add your-account/translation-team --list
 
 <details><summary>Source</summary>
 
-The folder is read and each file normalized into a skill named `<source>.<name>` (`packages/core/src/capability-packs.ts:460-525`, `packages/core/src/capability-packs.ts:1732-1786`). The runtime joins the instructions of the skills an agent names into its system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:10229`).
+The folder is read and each file normalized into a skill named `<source>.<name>` (`packages/core/src/capability-packs.ts:460-525`, `packages/core/src/capability-packs.ts:1732-1786`). The runtime joins the instructions of the skills an agent names into its system prompt (`packages/core/src/skills.ts:40-45`, `packages/core/src/runtime.ts:10266`).
 
 </details>
 
@@ -465,7 +465,7 @@ The other three changes are the contract's fingerprint, its id, and a warning th
 
 <details><summary>Source</summary>
 
-Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1757-1805`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:407-475`).
+Skills declared in `omega.capabilities.json` are real skills, and declared tools are stubs (`packages/core/src/project-capabilities.ts:7-23`). `--version-out` writes the contract, `--diff-from` prints the diff, and the exit code follows whether the agent can run (`packages/cli/src/cli-main.ts:1784-1832`). The contract resolves the model, tools, skills and handoffs and hashes them without the instructions (`packages/core/src/agent-contract.ts:407-475`).
 
 </details>
 
@@ -473,10 +473,11 @@ Skills declared in `omega.capabilities.json` are real skills, and declared tools
 
 The translator needs no tools. When your project gives agents tools that other people install, ship them as a plugin: a folder with an `omega.plugin.json` manifest and the MCP server it starts, with the server committed as source. [Install a plugin](../how-to/tools/install-a-plugin.md) walks through one, the notes plugin, from the side of the person installing it. `omega chat` starts an installed plugin's servers, and your own code can use them too: see [Use a plugin's tools in your own agent](../integrations/plugins-and-packs.md#use-a-plugins-tools-in-your-own-agent).
 
-In your README, paste the `integrity` line that `omega plugins inspect` prints for your copy. The fingerprint covers the manifest and each file by its path inside the plugin folder, so the same files give the same line wherever they sit on disk:
+In your README, paste the `integrity` line that `omega plugins inspect` prints for your copy. The fingerprint covers the manifest and each file by its path inside the plugin folder, so the same files give the same line wherever they sit on disk. From the repository root, the first command lays out the notes plugin as [Install a plugin](../how-to/tools/install-a-plugin.md#before-you-start) does: its manifest from `examples/docs/how-to/tools/ht1/notes-plugin` and the server it starts from cookbook 16:
 
 <!-- verified-by: examples/docs/tutorials/share-your-agent/checkpoints.test.ts -->
 ```bash
+mkdir -p notes-plugin && cp examples/docs/how-to/tools/ht1/notes-plugin/omega.plugin.json examples/cookbook/16-mcp-notes-agent/notes-server.mjs notes-plugin/
 omega plugins add ./notes-plugin --disabled --yes
 omega plugins inspect acme.notes
 ```
@@ -492,7 +493,7 @@ $ omega plugins inspect acme.notes   # a downloader, in <dir>/downloader/downloa
 same fingerprint in both folders: true
 ```
 
-A downloader runs the same two commands and compares the line with your README, which confirms the files are the ones you describe, before `omega plugins enable`. Build output and installed dependencies are included, so a downloader whose `node_modules` differs from yours (another install, another package manager) gets another line: see [Install a plugin](../how-to/tools/install-a-plugin.md#limits).
+A downloader runs the same `plugins add` and `plugins inspect` commands on their copy and compares the line with your README, which confirms the files are the ones you describe, before `omega plugins enable`. Build output and installed dependencies are included, so a downloader whose `node_modules` differs from yours (another install, another package manager) gets another line: see [Install a plugin](../how-to/tools/install-a-plugin.md#limits).
 
 <details><summary>Source</summary>
 
@@ -631,7 +632,7 @@ Every tree event goes to `onEvent` as it happens (`packages/core/src/verified-ta
 
 Three things to do, from quickest to most lasting.
 
-**Show and tell.** Post in [Show and tell](https://github.com/future-agi/omega/discussions/categories/show-and-tell), a category of the repository's Discussions: what the project does, the GIF with its caption, the link, and which check decides when the work is done. The form asks whether it runs with no API key, and offers to have a maintainer add it to the Hub for you.
+**Show and tell.** Post in [Show and tell](https://github.com/orgs/future-agi/discussions/categories/show-and-tell), a category of the Future AGI Discussions: what the project does, the GIF with its caption, the link, and which check decides when the work is done. The form asks whether it runs with no API key, and offers to have a maintainer add it to the Hub for you.
 
 **The Omega Hub.** An entry is one folder, `hub/<id>/`, in a pull request of its own: the manifest, the files, a README, a keyless test and a recording of the keyless run ([Use the Omega Hub](../how-to/tools/use-the-omega-hub.md)). Scaffold it in your fork of the Omega repository, then move the team's two files in:
 
@@ -708,7 +709,7 @@ Commit the folder and open the pull request. CI runs the same `omega hub check`,
 
 ## Run it on a real model
 
-Every step file that takes a model runs on a real one when you run it yourself, and the code does not change: a `vendor:model` argument names the model, else `OMEGA_LIVE_MODEL`, else Gemini on Vertex AI when `OMEGA_LIVE_VERTEX=1`, else OpenAI. Anyone who clones your repository into a folder of a built Omega checkout runs the same command with their own key. The workspace import in this example needs the checkout's links. For a standalone project, build an Omega checkout and import its `packages/core/dist/index.js` by absolute path; document which setup your README uses ([Installation](../get-started/installation.md#your-own-agent-file-source-checkout)).
+Every step file that takes a model runs on a real one when you run it yourself, and the code does not change: a `vendor:model` argument names the model, else `OMEGA_LIVE_MODEL`, else Gemini on Vertex AI when `OMEGA_LIVE_VERTEX=1`, else OpenAI. Anyone who clones your repository into a folder of a built Omega checkout runs the same command with their own key. The workspace import in this example needs the checkout's links. For a standalone project, build an Omega checkout and import its `packages/core/dist/index.js` by absolute path; document which setup your README uses ([Installation](../get-started/installation.md#your-own-agent-file-npm-or-source-checkout)).
 
 > [!CAUTION]
 > These commands call the vendor's API with your key, and the vendor bills your account. The team makes two to four model calls.
@@ -864,7 +865,7 @@ The tests for both solutions are in `examples/docs/tutorials/share-your-agent/ch
 
 > [!WARNING]
 > **Limits.**
-> - Anyone running your repository must install the Omega packages it uses: the CLI is `@future-agi/omega` and the libraries are under the `@future-agi` scope. The checkout-based examples here still need a built Omega checkout. [Installation](../get-started/installation.md#your-own-agent-file-source-checkout)
+> - Anyone running your repository must install the Omega packages it uses: the CLI is `@future-agi/omega` and the libraries are under the `@future-agi` scope. The checkout-based examples here still need a built Omega checkout. [Installation](../get-started/installation.md#your-own-agent-file-npm-or-source-checkout)
 > - Plugins install from a local folder only, so a downloader clones yours first, and only `omega chat` starts a plugin's servers by itself. [Details](../integrations/plugins-and-packs.md#limits)
 > - The terminal agent lists skill files under `.omega/skills/` but does not load them; it loads only the skills and runbooks `omega learning review-apply` applied and verified signed skills. [Details](../chat/mcp-plugins-and-skills.md#limits)
 > - `omega run` reads the skills a spec names from `omega.capabilities.json`, not from `SKILL.md` folders, and a tool declared in that file is a stub whose every result says so. [Details](../concepts/agents-as-specs.md#running-a-spec)
@@ -875,7 +876,7 @@ The tests for both solutions are in `examples/docs/tutorials/share-your-agent/ch
 > - Skill signatures use a shared key: anyone who can verify a skill can also sign one, so a signature does not tell a stranger who wrote it. [Details](../integrations/tools/skills.md#limits)
 > - The recorder draws `runVerifiedTaskTree` events. A society tree reports events of another shape, which the recorder does not draw.
 > - `omega hub check` runs an entry's keyless path only; a model it lists for live runs is not called unless someone stamps it with `--live --stamp`. [Details](../how-to/tools/use-the-omega-hub.md#limits)
-> - Show and tell and Hub pull requests need read access to the Omega repository. While the repository is private, the site shows no like counts and the badge links to a placeholder.
+> - Show and tell and Hub pull requests target the public `future-agi/omega` repository. The site reads like counts from GitHub Discussions when built and omits them if GitHub API access is unavailable.
 
 <details><summary>Source</summary>
 

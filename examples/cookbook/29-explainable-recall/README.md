@@ -44,8 +44,8 @@ why these 3 memories (arithmetic reconciled: true):
     keyword 1 x 2 + importance 0.6 x 1 + recency 1 x 1 + graph 0.6 x 4 + bm25 0.230696 x 4
     reached 0 hop(s) via "ent:proper:etl"
     written by runbook-importer (import); logged actor sre-lead
-#3 1.92  Dana Reyes prefers incident updates in the #data-oncall channel.
-    graph 0.255 x 4 + readmissionDecay 0.9 x 1
+#3 2.02  Dana Reyes prefers incident updates in the #data-oncall channel.
+    graph 0.255 x 4 + readmissionDecay 1 x 1
     reached 1 hop(s) via "ent:proper:dana reyes"
     written by runbook-importer (import); logged actor sre-lead
 held back: expired=1; itemized expired; other tenants' records: not counted
@@ -66,7 +66,7 @@ query: "Who should I page about etl-worker-3?" scopes=[org]
 store=5 admitted=4 surfaced=3
 arithmeticReconciled=true unattributed=0
 #1 mem_abd13306-0d27-49ef-a6e1-f26ed8318ce0 score=15.7 :: The Nightly ETL job failed at 02:10 because the disk on etl-worker-3 was full.
-    keyword: 3 x 2 = 6  (query tokens found in the record text or tags)
+    keyword: 3 x 2 = 6  (query tokens found in the record text or tags (stem-only matches count 0.75))
     importance: 0.7 x 1 = 0.7  (the record's stored importance)
     recency: 1 x 1 = 1  (how recently the record was updated (30-day ramp))
     graph: 1 x 4 = 4  (association proximity in the memory graph)
@@ -171,7 +171,7 @@ A `metadata.expiresAt` in the past keeps the record in the store, but recall wit
 
 <details><summary>Source</summary>
 
-The actor on an operation-log entry: `packages/memory/src/stores/memory.ts:3029-3036`, `packages/memory/src/stores/memory.ts:3807-3813`. The expiry gate: `packages/memory/src/stores/memory.ts:12674-12676`.
+The actor on an operation-log entry: `packages/memory/src/stores/memory.ts:3040-3047`, `packages/memory/src/stores/memory.ts:3846-3852`. The expiry gate: `packages/memory/src/stores/memory.ts:12763-12765`.
 
 </details>
 
@@ -213,7 +213,7 @@ Before the one model call, the runtime searches org memory with the run's `orgId
 
 <details><summary>Source</summary>
 
-The recall query: `packages/core/src/contexts.ts:239-251`. The system message: `packages/core/src/runtime.ts:10291-10297`, rendered by `packages/memory/src/stores/memory.ts:6071-6077`. `memoriesRecalled`: `packages/core/src/runtime.ts:9377-9379`.
+The recall query: `packages/core/src/contexts.ts:239-251`. The system message: `packages/core/src/runtime.ts:10313-10319`, rendered by `packages/memory/src/stores/memory.ts:6131-6137`. `memoriesRecalled`: `packages/core/src/runtime.ts:9399-9401`.
 
 </details>
 
@@ -251,7 +251,7 @@ Every record this query's identity may read is either admitted or held back by a
 
 <details><summary>Source</summary>
 
-The runtime plans its query with `planMemoryRecallSearch`: `packages/core/src/contexts.ts:181-186`, defined at `packages/memory/src/stores/memory.ts:11496-11510`. The explanation re-runs the search with diagnostics, counts gates and itemizes only visible records: `packages/memory/src/memory-explain.ts:195-256`. The keyword law and the leg terms: `packages/memory/src/memory-explain-arithmetic.ts:59-109`. Seed and hop weights: `packages/memory/src/graph/graph.ts:55-60`, `packages/memory/src/graph/graph.ts:437-443`, `packages/memory/src/graph/graph.ts:474`. Re-admission decay: `packages/memory/src/stores/memory.ts:12511-12537`. The tolerance: `packages/memory/src/memory-explain.ts:352-374`. A withheld entry has no content field: `packages/memory/src/memory-explain.ts:101-106`.
+The runtime plans its query with `planMemoryRecallSearch`: `packages/core/src/contexts.ts:181-186`, defined at `packages/memory/src/stores/memory.ts:11556-11570`. The explanation re-runs the search with diagnostics, counts gates and itemizes only visible records: `packages/memory/src/memory-explain.ts:195-256`. The keyword law and the leg terms: `packages/memory/src/memory-explain-arithmetic.ts:59-109`. Seed and hop weights: `packages/memory/src/graph/graph.ts:55-60`, `packages/memory/src/graph/graph.ts:437-443`, `packages/memory/src/graph/graph.ts:474`. Re-admission decay: `packages/memory/src/stores/memory.ts:12600-12626`. The tolerance: `packages/memory/src/memory-explain.ts:352-374`. A withheld entry has no content field: `packages/memory/src/memory-explain.ts:101-106`.
 
 </details>
 
@@ -274,7 +274,7 @@ The explanation then lists those shares as its terms, `fusion.lexical`, `fusion.
 
 <details><summary>Source</summary>
 
-The fused score replaces the additive one, which is kept as `additiveScore`: `packages/memory/src/stores/memory.ts:11996-12041`. Shares rounded to eight decimals: `packages/memory/src/rank/fusion.ts:217`, `packages/memory/src/rank/fusion.ts:231`. Fused terms: `packages/memory/src/memory-explain-arithmetic.ts:124-150`.
+The fused score replaces the additive one, which is kept as `additiveScore`: `packages/memory/src/stores/memory.ts:12085-12130`. Shares rounded to eight decimals: `packages/memory/src/rank/fusion.ts:217`, `packages/memory/src/rank/fusion.ts:231`. Fused terms: `packages/memory/src/memory-explain-arithmetic.ts:124-150`.
 
 </details>
 

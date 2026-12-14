@@ -48,7 +48,7 @@ Every field of one benchmark-agent task, of the options a bench adapter lists it
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/contract.ts:341-344`, `packages/agent-harness/src/agent/deadline-wrapup.ts:10-44`, `packages/agent-harness/src/agent/create-harness-agent.ts:250-251`.
+`packages/agent-harness/src/agent/contract.ts:341-344`, `packages/agent-harness/src/agent/deadline-wrapup.ts:10-44`, `packages/agent-harness/src/agent/create-harness-agent.ts:252-253`.
 
 </details>
 
@@ -131,7 +131,7 @@ export async function main(provider: ModelProvider, root: string) {
 
 <details><summary>Source</summary>
 
-The input: `packages/agent-harness/src/agent/contract.ts:25-29`, `packages/agent-harness/src/agent/contract.ts:61-88`. How one task runs: `packages/agent-harness/src/agent/create-harness-agent.ts:218-236`, `packages/agent-harness/src/agent/create-harness-agent.ts:238-316`, `packages/agent-harness/src/agent/create-harness-agent.ts:591-600`, `packages/agent-harness/src/agent/create-harness-agent.ts:898-936`, `packages/agent-harness/src/agent/create-harness-agent.ts:986-1006`. Narrowing: `packages/agent-harness/src/agent/toolkit.ts:85-94`. What `runBench` adds: `packages/agent-harness/src/bench/runner.ts:143-148`. Society members: `packages/agent-harness/src/agent/society.ts:267-288`. Workspace copies and integration: `packages/agent-harness/src/agent/society.ts:138-197`, `packages/agent-harness/src/agent/society.ts:238-244`. Member sessions: `packages/agent-harness/src/agent/society.ts:541-548`. Required outputs: `packages/agent-harness/src/agent/contract.ts:81`, `packages/agent-harness/src/agent/create-harness-agent.ts:617`, `packages/agent-harness/src/agent/create-harness-agent.ts:685-687`.
+The input: `packages/agent-harness/src/agent/contract.ts:25-29`, `packages/agent-harness/src/agent/contract.ts:61-88`. How one task runs: `packages/agent-harness/src/agent/create-harness-agent.ts:220-238`, `packages/agent-harness/src/agent/create-harness-agent.ts:240-318`, `packages/agent-harness/src/agent/create-harness-agent.ts:598-608`, `packages/agent-harness/src/agent/create-harness-agent.ts:913-951`, `packages/agent-harness/src/agent/create-harness-agent.ts:1001-1021`. Narrowing: `packages/agent-harness/src/agent/toolkit.ts:85-94`. What `runBench` adds: `packages/agent-harness/src/bench/runner.ts:143-148`. Society members: `packages/agent-harness/src/agent/society.ts:267-288`. Workspace copies and integration: `packages/agent-harness/src/agent/society.ts:138-197`, `packages/agent-harness/src/agent/society.ts:238-244`. Member sessions: `packages/agent-harness/src/agent/society.ts:541-548`. Required outputs: `packages/agent-harness/src/agent/contract.ts:81`, `packages/agent-harness/src/agent/create-harness-agent.ts:625`, `packages/agent-harness/src/agent/create-harness-agent.ts:693-695`.
 
 </details>
 
@@ -222,10 +222,13 @@ The options: `packages/agent-harness/src/bench/types.ts:82-90`. The built-in ada
 | `executedVerificationIsolationPolicy` | `"abstain"` \| `"block"` | No | — | A restatement of `organs.adversarialVerify.isolationUnavailable`, for a caller that asserts the policy it expects. A value that contradicts it throws instead of overriding it, so no caller can turn a verifier that refuses to run without isolation into one that runs anyway. |
 | `agentIds` | `{ metacognition, forgeCodegen, forageRelevance, skeptic }` | No | `"harness-*"` | The ids of the agents the modules run as, shown on their model requests and in traces. Default `"harness-*"`. Pass your own to keep the ids that an existing deployment's dashboards and logs already use: each module that runs a model call uses the id named for it here, and the default id otherwise. |
 | `skipUnreadMetacognition` | `boolean` | No | — | When true, skip metacognition model calls whose FOK score is unread (`lowConfidence === undefined`). |
+| `toolSkillCautionsOnly` | `boolean` | No | — | When true, emit only caution hints from `RuntimeToolSkill` (suppressing per-turn reliability churn). |
 
 <!-- /fields -->
 
 `skipUnreadMetacognition` (default unset (`undefined`)): When true, skip metacognition model calls whose FOK score is unread (`lowConfidence === undefined`). Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
+
+`toolSkillCautionsOnly` (default unset (`undefined`)): When `true`, `RuntimeToolSkill` emits only caution hints and suppresses per-turn reliability churn; omit or set `false` for the full reliability summary.
 
 <!-- include: examples/docs/options-rem/ot4/build-organs-options/modules.ts#L3-L53 -->
 ```ts

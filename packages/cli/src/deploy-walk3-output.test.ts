@@ -36,12 +36,13 @@ const SHORT_HELP = [
   "  omega deploy import <langgraph.json>                                      start from a LangGraph project",
   "",
   "No Docker? Run it locally with: omega serve --project <dir> --token-file <path> --create-token-file  (or omega dev)",
-  "Manage: status · logs · list · revisions · rollback <n> · restart · redeploy · scale · teardown · env list|set|unset",
+  "Manage: status · logs · list · revisions · rollback <n> · stop · start · restart · redeploy · scale · teardown",
+  "        env list|set|unset",
   "Saved control planes: omega deploy target add|list|show|remove|use|current",
   "Options: --env NAME=value · --env-file <file> · --secret NAME · --port <n> · --no-studio · --reset-settings · --json",
   "Each command's flags: omega deploy --local-docker|env set|env unset|scale|rollback|teardown --help",
   "Full reference (tokens, managed redeploys, legacy token recovery): omega deploy --help --all",
-  "Reference page: docs/public-docs/reference/cli/deploy.md"
+  "Reference page: https://docs.futureagi.com/docs/omega/reference/cli/deploy"
 ].join("\n");
 
 const dirs: string[] = [];

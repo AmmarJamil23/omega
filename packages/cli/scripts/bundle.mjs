@@ -440,6 +440,80 @@ async function main() {
   }
   await requireThirdPartyNotices(path.join(studioUiApp, 'THIRD-PARTY-NOTICES'));
   await cp(studioUiApp, path.join(outDir, 'studio-ui-app'), { recursive: true });
+
+  // Ship the Python bridge runtime (launcher + omega_bridge runtime modules, excluding tests and fixtures)
+  // so `omega dev`, `omega serve`, and `omega deploy --local-docker` from a packaged CLI install can run
+  // Python LangGraph and Python agent projects without throwing "Python bridge runtime is missing" (C1276/C1196).
+  const bridgeDist = path.resolve(cliDir, '..', 'studio-adapter-bridge', 'dist');
+  const bridgeLauncherSrc = path.join(bridgeDist, 'runtimes.js');
+  const bridgePySrc = path.join(bridgeDist, 'omega_bridge');
+  try {
+    await stat(bridgeLauncherSrc);
+    await stat(path.join(bridgePySrc, 'bootstrap.py'));
+  } catch {
+    throw new Error(`the Python bridge runtime is not built (${bridgeDist}); run pnpm --filter @omega/studio-adapter-bridge build first`);
+  }
+  const pythonBridgeOut = path.join(outDir, 'python-bridge');
+  const pythonBridgeLauncherPath = path.join(pythonBridgeOut, 'runtimes.js');
+  await mkdir(path.join(pythonBridgeOut, 'omega_bridge'), { recursive: true });
+  const rawBridgeLauncher = await readFile(bridgeLauncherSrc, 'utf8');
+  const pythonBridgeLauncher = rawBridgeLauncher.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, '\n');
+  await writeFile(pythonBridgeLauncherPath, pythonBridgeLauncher);
+  const pythonBridgeShipped = [];
+  const copyPythonBridgeDir = async (fromDir, toDir) => {
+    await mkdir(toDir, { recursive: true });
+    for (const entry of await readdir(fromDir, { withFileTypes: true })) {
+      if (entry.name.startsWith('.') || entry.name === '__pycache__' || entry.name === 'fixtures') continue;
+      const src = path.join(fromDir, entry.name);
+      const dst = path.join(toDir, entry.name);
+      if (entry.isDirectory()) {
+        if (!/^[A-Za-z0-9_]+$/.test(entry.name)) continue;
+        await copyPythonBridgeDir(src, dst);
+      } else if (entry.isFile() && entry.name.endsWith('.py') && !entry.name.startsWith('test_') && /^[A-Za-z0-9_]+\.py$/.test(entry.name)) {
+        await cp(src, dst);
+        pythonBridgeShipped.push(path.relative(outDir, dst).split(path.sep).join('/'));
+      }
+    }
+  };
+  await copyPythonBridgeDir(bridgePySrc, path.join(pythonBridgeOut, 'omega_bridge'));
+  if (!pythonBridgeShipped.includes('python-bridge/omega_bridge/bootstrap.py') ||
+      !pythonBridgeShipped.includes('python-bridge/omega_bridge/adapters/langgraph.py')) {
+    throw new Error('the staged Python bridge is missing bootstrap.py or adapters/langgraph.py');
+  }
+
+  // Ship the isolated Node bridge child runtime (`node_runtime/`) so `omega dev`, `omega serve`,
+  // and `omega deploy --local-docker` from an installed CLI bundle can execute LangGraph JS/TS
+  // and other Node framework projects without throwing "The installed Node bridge runtime is missing".
+  const nodeRuntimeSrc = path.join(bridgeDist, 'node_runtime');
+  try {
+    await stat(path.join(nodeRuntimeSrc, 'runtime.mjs'));
+    await stat(path.join(nodeRuntimeSrc, 'registry.mjs'));
+  } catch {
+    throw new Error(`the Node bridge runtime is not built (${nodeRuntimeSrc}); run pnpm --filter @omega/studio-adapter-bridge build first`);
+  }
+  const nodeRuntimeOut = path.join(outDir, 'node_runtime');
+  await mkdir(path.join(nodeRuntimeOut, 'adapters'), { recursive: true });
+  const nodeBridgeShipped = [];
+  for (const name of ['runtime.mjs', 'registry.mjs', 'typescript-resolution.mjs']) {
+    const src = path.join(nodeRuntimeSrc, name);
+    const dst = path.join(nodeRuntimeOut, name);
+    const raw = await readFile(src, 'utf8');
+    await writeFile(dst, raw.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, '\n'));
+    nodeBridgeShipped.push(`node_runtime/${name}`);
+  }
+  for (const entry of await readdir(path.join(nodeRuntimeSrc, 'adapters'), { withFileTypes: true })) {
+    if (!entry.isFile() || !/^[a-z0-9-]+\.js$/.test(entry.name)) continue;
+    const src = path.join(nodeRuntimeSrc, 'adapters', entry.name);
+    const dst = path.join(nodeRuntimeOut, 'adapters', entry.name);
+    const raw = await readFile(src, 'utf8');
+    await writeFile(dst, raw.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, '\n'));
+    nodeBridgeShipped.push(`node_runtime/adapters/${entry.name}`);
+  }
+  if (!nodeBridgeShipped.includes('node_runtime/runtime.mjs') ||
+      !nodeBridgeShipped.includes('node_runtime/adapters/langgraph-js.js')) {
+    throw new Error('the staged Node bridge is missing runtime.mjs or adapters/langgraph-js.js');
+  }
+
   const nodeNotices = await thirdPartyNotices({ metafile: result.metafile, baseDir: repoRoot, repoRoot });
   const browserNotices = await readFile(path.join(studioUiApp, 'THIRD-PARTY-NOTICES'), 'utf8');
   await writeFile(path.join(outDir, 'THIRD-PARTY-NOTICES'), `${nodeNotices}\n===== Studio browser bundle =====\n\n${browserNotices}`);
@@ -513,12 +587,12 @@ import('./omega.mjs').catch((error) => {
   const loadFiles = Object.fromEntries(
     [
       ...Object.entries(chunkSources), [launcherPath, launcher], [guardPath, await readFile(guardPath, 'utf8')],
-      [swapPath, await readFile(swapPath, 'utf8')],
+      [swapPath, await readFile(swapPath, 'utf8')], [pythonBridgeLauncherPath, pythonBridgeLauncher],
     ].map(
       ([file, text]) => [path.relative(outDir, file).split(path.sep).join('/'), text],
     ),
   );
-  const loads = checkLoadSites(loadFiles, { everyRowUsed: true });
+  const loads = checkLoadSites(loadFiles, { shipped: [...Object.keys(loadFiles), ...pythonBridgeShipped, ...nodeBridgeShipped], everyRowUsed: true });
   if (loads.problems.length > 0) {
     throw new Error(`the bundle loads code it cannot vouch for:\n  ${loads.problems.join('\n  ')}`);
   }
@@ -536,6 +610,8 @@ import('./omega.mjs').catch((error) => {
       'studio-worker.mjs',
       'chunks',
       'studio-ui-app',
+      'python-bridge',
+      'node_runtime',
       'README.md',
       'THIRD-PARTY-NOTICES',
       ...(hasChangelog ? ['CHANGELOG.md'] : []),

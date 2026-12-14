@@ -1,4 +1,5 @@
-import { chmod, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
+import { constants } from "node:fs";
+import { chmod, lstat, mkdir, open, rename, unlink } from "node:fs/promises";
 import { homedir } from "node:os";
 import path from "node:path";
 import { RedactedSecret } from "./redacted-secret.js";
@@ -42,7 +43,8 @@ export type ConnectVendor =
   | "featherless"
   | "telnyx"
   | "apertis"
-  | "doubleword";
+  | "doubleword"
+  | "github-copilot";
 
 const CONNECT_VENDOR_IDS = [
   "anthropic",
@@ -77,7 +79,8 @@ const CONNECT_VENDOR_IDS = [
   "featherless",
   "telnyx",
   "apertis",
-  "doubleword"
+  "doubleword",
+  "github-copilot"
 ] as const satisfies readonly ConnectVendor[];
 
 /** How a stored credential authenticates: a sanctioned API key, or a subscription OAuth token. */
@@ -104,13 +107,15 @@ export interface ConnectCredential {
   readonly meta?: Record<string, string>;
 }
 
-/** The on-disk Connect config. `tosAcknowledged` gates every OAuth/reuse path (never default-true). */
+/** The on-disk Connect config. `tosAcknowledged` / `tosAcknowledgedVendors` gate subscription/OAuth paths. */
 export interface ConnectConfig {
   readonly version: 1;
-  /** True only after the user explicitly accepted the gray-area ToS notice in `omega setup`. */
+  /** True only after the user explicitly accepted a subscription/OAuth terms notice. */
   readonly tosAcknowledged: boolean;
-  /** When the ToS notice was acknowledged (ISO), for the audit trail. */
+  /** When a subscription/OAuth terms notice was last acknowledged (ISO), for the audit trail. */
   readonly tosAcknowledgedAt?: string;
+  /** Per-vendor terms acknowledgment timestamps (ISO), so accepting one vendor never silently accepts another. */
+  readonly tosAcknowledgedVendors?: Partial<Record<ConnectVendor, string>>;
   /** Per-vendor credentials. */
   readonly credentials: Partial<Record<ConnectVendor, ConnectCredential>>;
 }
@@ -214,12 +219,11 @@ export class OmegaConnectStore {
     this.lockFile = path.join(this.dir, LOCK_FILE);
   }
 
-  /** Load the config, or an empty one if the file does not exist. Throws on loose permissions. */
+  /** Load the config, or an empty one if the file does not exist. Throws on symlinks, non-regular files, or loose permissions. */
   async load(): Promise<ConnectConfig> {
     let raw: string;
     try {
-      await this.assertSecurePerms();
-      raw = await readFile(this.file, "utf8");
+      raw = await this.readStoreText();
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code === "ENOENT") {
         return emptyConfig();
@@ -287,16 +291,14 @@ export class OmegaConnectStore {
   }
 
   /**
-   * Remove the anthropic entry only while it is the Claude subscription token `expected` (F-L04-03; lead
-   * ruling 115 (5)). The file is edited as written, so every other entry, a vendor this version does not
-   * know included, is kept as it is. Returns false, changing nothing, when the entry is not that token.
+   * Remove only an anthropic OAuth token matching `expected`. Every other entry, including unknown
+   * vendors written by another version, is kept as written. Returns false when the entry does not match.
    */
   async removeUnusedClaudeToken(expected: RedactedSecret): Promise<boolean> {
     return await this.withLock(async () => {
-      await this.assertSecurePerms();
       let raw: string;
       try {
-        raw = await readFile(this.file, "utf8");
+        raw = await this.readStoreText();
       } catch (error) {
         if ((error as NodeJS.ErrnoException).code === "ENOENT") return false;
         throw error;
@@ -313,11 +315,21 @@ export class OmegaConnectStore {
     });
   }
 
-  /** Record the explicit ToS acknowledgment (required before any OAuth/reuse path). */
-  async acknowledgeTos(at: string): Promise<ConnectConfig> {
+  /** Record the explicit ToS acknowledgment (optionally scoped to a specific vendor). */
+  async acknowledgeTos(at: string, vendor?: ConnectVendor): Promise<ConnectConfig> {
     return await this.withLock(async () => {
       const config = await this.load();
-      const next: ConnectConfig = { ...config, tosAcknowledged: true, tosAcknowledgedAt: at };
+      const existingVendors = config.tosAcknowledgedVendors ?? {};
+      const nextVendors =
+        vendor !== undefined
+          ? { ...existingVendors, [vendor]: at }
+          : config.tosAcknowledgedVendors;
+      const next: ConnectConfig = {
+        ...config,
+        tosAcknowledged: true,
+        tosAcknowledgedAt: at,
+        ...(nextVendors !== undefined ? { tosAcknowledgedVendors: nextVendors } : {})
+      };
       await this.saveUnlocked(next);
       return next;
     });
@@ -364,23 +376,54 @@ export class OmegaConnectStore {
     }
   }
 
-  /** Fail-closed: refuse a secret file that is group/other-accessible. */
-  private async assertSecurePerms(): Promise<void> {
-    let info;
+  /** Fail-closed: refuse symlinks, FIFOs/non-regular files, and group/other-accessible secret files without blocking. */
+  private async readStoreText(): Promise<string> {
+    const linfo = await lstat(this.file);
+    if (linfo.isSymbolicLink()) {
+      throw new Error(
+        `Refusing to load ${this.file}: symbolic links are not permitted for credential files. ` +
+          `Replace it with a private regular file (mode 600).`
+      );
+    }
+    if (!linfo.isFile()) {
+      throw new Error(
+        `Refusing to load ${this.file}: not a regular file. ` +
+          `Replace it with a private regular file (mode 600).`
+      );
+    }
+    const flags = constants.O_RDONLY | (constants.O_NOFOLLOW ?? 0) | (constants.O_NONBLOCK ?? 0);
+    let handle;
     try {
-      info = await stat(this.file);
+      handle = await open(this.file, flags);
     } catch (error) {
-      if ((error as NodeJS.ErrnoException).code === "ENOENT") {
-        return;
+      if ((error as NodeJS.ErrnoException).code === "ELOOP") {
+        throw new Error(
+          `Refusing to load ${this.file}: symbolic links are not permitted for credential files. ` +
+            `Replace it with a private regular file (mode 600).`
+        );
       }
       throw error;
     }
-    const mode = info.mode & 0o777;
-    if ((mode & 0o077) !== 0) {
-      throw new Error(
-        `Refusing to load ${this.file}: it is group/other-accessible (mode ${mode.toString(8)}). ` +
-          `Secrets must be private. Fix with: chmod 600 ${this.file}`
-      );
+    try {
+      const finfo = await handle.stat();
+      if (!finfo.isFile()) {
+        throw new Error(
+          `Refusing to load ${this.file}: not a regular file. ` +
+            `Replace it with a private regular file (mode 600).`
+        );
+      }
+      if (process.platform !== "win32") {
+        const mode = finfo.mode & 0o777;
+        if ((mode & 0o077) !== 0) {
+          throw new Error(
+            `Refusing to load ${this.file}: it is group/other-accessible (mode ${mode.toString(8)}). ` +
+              `Secrets must be private. Fix with: chmod 600 ${this.file}`
+          );
+        }
+      }
+      return await handle.readFile({ encoding: "utf8" });
+    } finally {
+      await handle.close();
     }
   }
 }
@@ -416,7 +459,15 @@ function serializeConfig(config: ConnectConfig): string {
       ...(cred.meta !== undefined ? { meta: cred.meta } : {})
     };
   }
-  return `${JSON.stringify({ version: 1, tosAcknowledged: config.tosAcknowledged, ...(config.tosAcknowledgedAt !== undefined ? { tosAcknowledgedAt: config.tosAcknowledgedAt } : {}), credentials }, null, 2)}\n`;
+  return `${JSON.stringify({
+    version: 1,
+    tosAcknowledged: config.tosAcknowledged,
+    ...(config.tosAcknowledgedAt !== undefined ? { tosAcknowledgedAt: config.tosAcknowledgedAt } : {}),
+    ...(config.tosAcknowledgedVendors !== undefined && Object.keys(config.tosAcknowledgedVendors).length > 0
+      ? { tosAcknowledgedVendors: config.tosAcknowledgedVendors }
+      : {}),
+    credentials
+  }, null, 2)}\n`;
 }
 
 /** Parse on-disk JSON into a config, wrapping every secret field in a RedactedSecret. */
@@ -425,6 +476,7 @@ function parseConfig(raw: string): ConnectConfig {
     version?: number;
     tosAcknowledged?: boolean;
     tosAcknowledgedAt?: string;
+    tosAcknowledgedVendors?: Record<string, unknown>;
     credentials?: Record<string, Record<string, unknown>>;
   };
   const credentials: Partial<Record<ConnectVendor, ConnectCredential>> = {};
@@ -453,10 +505,23 @@ function parseConfig(raw: string): ConnectConfig {
         : {})
     };
   }
+  let tosAcknowledgedVendors: Partial<Record<ConnectVendor, string>> | undefined;
+  if (parsed.tosAcknowledgedVendors !== undefined && typeof parsed.tosAcknowledgedVendors === "object" && parsed.tosAcknowledgedVendors !== null) {
+    const valid: Partial<Record<ConnectVendor, string>> = {};
+    for (const [vendor, ts] of Object.entries(parsed.tosAcknowledgedVendors)) {
+      if (isConnectVendor(vendor) && typeof ts === "string" && ts.length > 0) {
+        valid[vendor] = ts;
+      }
+    }
+    if (Object.keys(valid).length > 0) {
+      tosAcknowledgedVendors = valid;
+    }
+  }
   return {
     version: 1,
-    tosAcknowledged: parsed.tosAcknowledged === true,
+    tosAcknowledged: parsed.tosAcknowledged === true || tosAcknowledgedVendors !== undefined,
     ...(typeof parsed.tosAcknowledgedAt === "string" ? { tosAcknowledgedAt: parsed.tosAcknowledgedAt } : {}),
+    ...(tosAcknowledgedVendors !== undefined ? { tosAcknowledgedVendors } : {}),
     credentials
   };
 }
@@ -466,13 +531,25 @@ export function isConnectVendor(value: string): value is ConnectVendor {
 }
 
 /**
- * A Claude subscription token an earlier Omega version stored. It stays in
- * connect.json, in quarantine, until the user removes it (`omega auth logout --claude-token` asks first and
- * removes only that token); Omega never deletes it on its own and never sends it: Anthropic does not permit
- * third-party applications to route requests through Claude plan credentials. So no surface counts it as
- * a ready credential: `omega setup`, the model picker and first-run wizard, the chat's setup checks and
- * echo notice, and `omega providers` leave it out, as Connect and `omega mcp serve` do; `omega auth
- * status` lists it as not used.
+ * Whether `config` has recorded terms acknowledgment for `vendor`.
+ *
+ * Per-vendor timestamps in `tosAcknowledgedVendors` ensure that accepting one vendor's terms
+ * (for example OpenAI ChatGPT) never silently skips another vendor's notice (for example Google's
+ * Unpaid Services Terms). For backward compatibility with legacy stores written when OpenAI was
+ * the only OAuth vendor (`tosAcknowledged: true` with no per-vendor map), `"openai"` is honored.
+ */
+export function isTosAcknowledgedForVendor(config: ConnectConfig, vendor: ConnectVendor): boolean {
+  if (config.tosAcknowledgedVendors?.[vendor] !== undefined) {
+    return true;
+  }
+  return config.tosAcknowledged === true && config.tosAcknowledgedVendors === undefined && vendor === "openai";
+}
+
+/**
+ * True for a Claude subscription token an earlier Omega version stored (`anthropic` with
+ * `authMode: "oauth"`). Anthropic does not permit third-party apps to route requests through
+ * Claude plan credentials, so Omega quarantines it: it is never sent to any API, never counts
+ * as ready, and can be cleared cleanly via `omega auth logout --claude-token`.
  */
 export function isUnusedClaudeToken(vendor: string, authMode: unknown): boolean {
   return vendor === "anthropic" && authMode === "oauth";

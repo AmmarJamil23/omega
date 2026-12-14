@@ -10,6 +10,7 @@
  * the side effect lives in fixes.ts so the checks stay unit-testable with no I/O.
  */
 import { CONNECT_VENDORS, VENDOR_PROFILES, vendorForBackend } from "../connect/backend.js";
+import { lifecycleHookErrorSummary, parseLifecycleHooksConfig } from "../chat/lifecycle-hooks.js";
 
 export type DoctorStatus = "ok" | "warn" | "fail";
 export type DoctorGroup = "core" | "model" | "mcp" | "project";
@@ -303,6 +304,10 @@ export function checkChatConfigFile(file: DoctorJsonFile): DoctorCheckResult {
   if (file.parseError !== undefined || file.parsed === undefined) {
     return { ...base, status: "fail", measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — every setting in it is being ignored` };
   }
+  const issues = findChatConfigSchemaIssues(file.parsed);
+  if (issues.length > 0) {
+    return { ...base, status: "fail", measured: `invalid field types: ${issues.slice(0, 4).join(", ")}${issues.length > 4 ? ` (+${issues.length - 4} more)` : ""}` };
+  }
   return { ...base, status: "ok", measured: "parses" };
 }
 
@@ -314,6 +319,10 @@ export function checkUserConfigFile(file: DoctorJsonFile): DoctorCheckResult {
   }
   if (file.parseError !== undefined || file.parsed === undefined) {
     return { ...base, status: "fail", measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — MCP servers and settings in it are being ignored` };
+  }
+  const issues = findChatConfigSchemaIssues(file.parsed);
+  if (issues.length > 0) {
+    return { ...base, status: "fail", measured: `invalid field types: ${issues.slice(0, 4).join(", ")}${issues.length > 4 ? ` (+${issues.length - 4} more)` : ""}` };
   }
   return { ...base, status: "ok", measured: "parses" };
 }
@@ -491,16 +500,25 @@ export function checkProjectHooksConfig(file: DoctorJsonFile): DoctorCheckResult
       measured: `unreadable: ${(file.parseError ?? "not a JSON object").slice(0, 80)} — lifecycle hooks are being ignored`
     };
   }
-  const hooksField = file.parsed["hooks"];
-  const count = Array.isArray(hooksField)
-    ? hooksField.length
-    : hooksField !== null && typeof hooksField === "object"
-      ? Object.keys(hooksField as Record<string, unknown>).length
-      : Object.keys(file.parsed).length;
+  const validated = parseLifecycleHooksConfig(file.parsed);
+  if (!validated.ok) {
+    const shown = lifecycleHookErrorSummary(validated.errors) || "invalid lifecycle hooks schema";
+    const loaded = validated.totalHooks ?? 0;
+    // Same rule as the runtime loader: entry-scoped errors skip only those entries.
+    const effect = validated.hooksByEvent !== undefined && loaded > 0
+      ? `those entries are skipped; ${loaded} valid hook ${loaded === 1 ? "entry still loads" : "entries still load"}`
+      : "ALL workspace hooks in .omega/hooks.json are ignored until fixed";
+    return {
+      ...base,
+      status: "fail",
+      measured: `invalid (${validated.errors.length} error${validated.errors.length === 1 ? "" : "s"}): ${shown} — ${effect}`
+    };
+  }
+  const count = validated.totalHooks;
   return {
     ...base,
     status: "ok",
-    measured: `${count} hook ${count === 1 ? "entry" : "entries"} configured`
+    measured: `${count} hook ${count === 1 ? "entry" : "entries"} configured and valid`
   };
 }
 
@@ -534,4 +552,59 @@ export function checkProjectSkillPacks(file: DoctorJsonFile): DoctorCheckResult 
     status: "ok",
     measured: `${installations} skill ${installations === 1 ? "pack" : "packs"} registered`
   };
+}
+
+const CONFIG_STRING_KEYS = new Set([
+  "backend", "model", "defaultModel", "theme", "skin", "spinner", "effort", "mode",
+  "permissionMode", "permissionProfile", "approvalMode", "agentId", "projectId"
+]);
+const CONFIG_BOOLEAN_KEYS = new Set([
+  "plain", "learning", "preactionDeny", "statusline", "verbose", "vim", "autoCompact", "fullscreen"
+]);
+const CONFIG_NUMBER_KEYS = new Set([
+  "maxRetries", "tokenBudget", "costBudgetUsd", "maxTurns", "contextWindow"
+]);
+const CONFIG_OBJECT_KEYS = new Set([
+  "chat", "setup", "terminalPreferences", "browser", "trajectdb", "verify", "livingMemory", "memory"
+]);
+
+/** Validate known user/project config keys for wrong JSON value types (e.g. number for string, string for array). */
+export function findChatConfigSchemaIssues(parsed: Record<string, unknown>, prefix = ""): readonly string[] {
+  const issues: string[] = [];
+  for (const [key, value] of Object.entries(parsed)) {
+    if (value === undefined) continue;
+    const field = prefix ? `${prefix}.${key}` : key;
+    if (key === "mcpServers") {
+      if (!Array.isArray(value)) {
+        issues.push(`${field} (expected array)`);
+      }
+      continue;
+    }
+    if (CONFIG_STRING_KEYS.has(key)) {
+      if (typeof value !== "string") {
+        issues.push(`${field} (expected string)`);
+      }
+      continue;
+    }
+    if (CONFIG_BOOLEAN_KEYS.has(key)) {
+      if (typeof value !== "boolean") {
+        issues.push(`${field} (expected boolean)`);
+      }
+      continue;
+    }
+    if (CONFIG_NUMBER_KEYS.has(key)) {
+      if (typeof value !== "number" || !Number.isFinite(value)) {
+        issues.push(`${field} (expected number)`);
+      }
+      continue;
+    }
+    if (CONFIG_OBJECT_KEYS.has(key)) {
+      if (value === null || typeof value !== "object" || Array.isArray(value)) {
+        issues.push(`${field} (expected object)`);
+      } else if (key === "chat" && prefix === "") {
+        issues.push(...findChatConfigSchemaIssues(value as Record<string, unknown>, "chat"));
+      }
+    }
+  }
+  return issues;
 }

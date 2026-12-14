@@ -414,16 +414,22 @@ The runner aborts the agent's signal after 50 ms, and the attempt ends `canceled
 | `modelPriceTable` | `Readonly<Record<string, OmegaModelPrice>>` | No | — | Positive authoritative prices for paid providers used by a hard spend profile. |
 | `browserOriginPolicy` | `SurfaceParityValue<SurfaceBrowserOriginPolicy>` | No | — | The navigation policy the host configured on any browser tools it injected through `extraTools`/`extraToolsFor`, for the run record's surface attestation. |
 | `actionFollowThrough` | `import("@omega/core").ActionFollowThroughPolicy` \| `false` | No | — | Core's `actionFollowThrough` run option, passed to every run of a task (the repair run too). Absent keeps core's default, on as `{ maxContinuations: 1 }`; `false` turns it off. When on, a text-only answer to the user's reply to an agent question that proposed an offered mutating tool is sent back once with a follow-through note, one extra model call. A task-check repair is a runtime continuation, not a user reply. A profile spend budget (`governance.spendBudget`) skips the send-back, as core skips it under any hard spend budget; core's room, tool-slot and decline rules apply. Read once at creation: a value that is not an object or `false` throws `TypeError`, and a `maxContinuations` that is not a nonnegative safe integer throws `RangeError`. |
+| `trajectDb` | `TrajectDB` | No | — | Optional `TrajectDB` store to capture immutable Step-t checkpoints for every task turn (fail-open). |
+| `trajectSurface` | `"cli"` \| `"tui"` \| `"browser"` \| `"computer_use"` \| `"society"` \| `"managed"` \| `"harness"` | No | `"harness"` | Surface tag stamped on captured `TrajectDB` trajectories (default: `"harness"`). |
+| `skills` | [`OmegaAgentSkillsOptions`](omega-agents-options.md#omegaagentskillsoptions) | No | — | Optional host-chosen local skills directories (`<dir>/<skill>/SKILL.md`), loaded per task as guidance only. |
 
 <!-- /fields -->
 
 - `actionFollowThrough`: enables plain-ASCII action follow-through guards so unfinished tool work is not closed prematurely (default off; respects call/room budgets).
+- `trajectDb` (default unset): optional `TrajectDB` store that captures immutable Step-t checkpoints for every task turn; fails open without aborting the task if checkpoint capture fails.
+- `trajectSurface` (default `"harness"`): surface tag (`"cli"` | `"tui"` | `"browser"` | `"computer_use"` | `"society"` | `"managed"` | `"harness"`) stamped on captured `TrajectDB` trajectories; change it when running the harness under another surface.
+- `skills` (default unset): optional host-chosen local skills directories (`<dir>/<skill>/SKILL.md`) loaded per task as guidance only; invalid paths or unreadable manifests fail task setup cleanly.
 
 `traceSinks` adds your in-process trace consumers to every task without replacing the file sink selected by `metadata.traceFile`. Omit it, or pass an empty list, when you need no additional consumers; pass sinks when you want to collect events in your own process. The harness supplies no per-sink validation or recovery here: an ordinary error that escapes the composed run becomes a `failed` result with its message, unless the task was canceled.
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/create-harness-agent.ts:121-122`, `packages/agent-harness/src/agent/create-harness-agent.ts:462-466`, `packages/agent-harness/src/agent/create-harness-agent.ts:543`, `packages/agent-harness/src/agent/create-harness-agent.ts:898-925`.
+`packages/agent-harness/src/agent/create-harness-agent.ts:121-122`, `packages/agent-harness/src/agent/create-harness-agent.ts:468-473`, `packages/agent-harness/src/agent/create-harness-agent.ts:550`, `packages/agent-harness/src/agent/create-harness-agent.ts:913-940`.
 
 </details>
 
@@ -431,7 +437,7 @@ The runner aborts the agent's signal after 50 ms, and the attempt ends `canceled
 
 <details><summary>Source</summary>
 
-Declaration: `packages/agent-harness/src/agent/create-harness-agent.ts:123-134`; setup checks and controller configuration: `packages/agent-harness/src/agent/create-harness-agent.ts:252-266`, `packages/agent-harness/src/agent/create-harness-agent.ts:308-313`.
+Declaration: `packages/agent-harness/src/agent/create-harness-agent.ts:123-134`; setup checks and controller configuration: `packages/agent-harness/src/agent/create-harness-agent.ts:254-268`, `packages/agent-harness/src/agent/create-harness-agent.ts:310-315`.
 
 </details>
 
@@ -636,7 +642,7 @@ export async function main(provider: ModelProvider) {
 
 <details><summary>Source</summary>
 
-The options and their defaults: `packages/agent-harness/src/agent/create-harness-agent.ts:90-94`, `packages/agent-harness/src/agent/create-harness-agent.ts:103-165`, `packages/agent-harness/src/agent/create-harness-agent.ts:194-207`, `packages/agent-harness/src/agent/create-harness-agent.ts:256-260`, `packages/agent-harness/src/agent/create-harness-agent.ts:315-324`. Model resolution: `packages/agent-harness/src/agent/provider.ts:37-42`, `packages/agent-harness/src/agent/provider.ts:138-152`, `packages/agent-harness/src/agent/provider.ts:264-294`, and the catalog check: `packages/agent-harness/src/agent/provider.ts:340-379`. The toolkit: `packages/agent-harness/src/agent/toolkit.ts:45-86`. The verifier preflight and the declared policy: `packages/agent-harness/src/agent/create-harness-agent.ts:405-441`, `packages/agent-harness/src/agent/create-harness-agent.ts:791-837`, `packages/agent-harness/src/agent/organs.ts:292-302`. The shell outside the workdir: `packages/agent-harness/src/agent/governance.ts:43-49`. The browser record: `packages/agent-harness/src/agent/create-harness-agent.ts:571-572`, `packages/agent-harness/src/agent/bench-surface-attestation.ts:129-141`.
+The options and their defaults: `packages/agent-harness/src/agent/create-harness-agent.ts:90-94`, `packages/agent-harness/src/agent/create-harness-agent.ts:103-165`, `packages/agent-harness/src/agent/create-harness-agent.ts:196-209`, `packages/agent-harness/src/agent/create-harness-agent.ts:258-262`, `packages/agent-harness/src/agent/create-harness-agent.ts:317-327`. Model resolution: `packages/agent-harness/src/agent/provider.ts:37-42`, `packages/agent-harness/src/agent/provider.ts:138-152`, `packages/agent-harness/src/agent/provider.ts:264-294`, and the catalog check: `packages/agent-harness/src/agent/provider.ts:340-379`. The toolkit: `packages/agent-harness/src/agent/toolkit.ts:45-86`. The verifier preflight and the declared policy: `packages/agent-harness/src/agent/create-harness-agent.ts:411-447`, `packages/agent-harness/src/agent/create-harness-agent.ts:806-852`, `packages/agent-harness/src/agent/organs.ts:292-302`. The shell outside the workdir: `packages/agent-harness/src/agent/governance.ts:43-49`. The browser record: `packages/agent-harness/src/agent/create-harness-agent.ts:578-579`, `packages/agent-harness/src/agent/bench-surface-attestation.ts:129-141`.
 
 </details>
 
@@ -671,10 +677,20 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 | `society` | `false` \| [`SocietyConfig`](#societyconfig) | Yes | — | Multi-agent mode: decompose + run members through the SAME composed runner. |
 | `verifyGateMaxNudges` | `number` | No | — | How many times the strict verify gate sends a finish back before it allows an unverified one: core's `VerifyGatePolicy.maxNudges`, an integer from 1 to 5. Absent means 1. Read only when the gate is on for the run. |
 | `carryGoalStack` | `boolean` | No | — | Carry open subgoals across turns through `AgentTaskInput.goalStack` and `AgentTaskResult.goalStack`. Absent or `false` keeps the goal stack off. When `true`, each run wires a `GoalStack` into its context manager, restores a matching-session input snapshot (ignoring and tracing a snapshot from another session), exposes `omega_subgoal` to the model, and returns the updated snapshot stamped with the run's session identifier. |
+| `dedupeIdenticalMutations` | `boolean` | No | — | Opt-in duplicate-mutation suppression (`OmegaRuntimeRunOptions.dedupeIdenticalMutations`). Absent or `false` keeps exact repeats enabled; `true` suppresses an exact repeat of a mutating tool call that already succeeded in the same run. |
+| `rawStringToolResults` | `boolean` | No | — | Opt-in raw string tool-result serialization (`OmegaRuntimeRunOptions.rawStringToolResults`). Absent or `false` keeps `JSON.stringify` on all tool messages; `true` passes successful unedited string tool outputs verbatim without double-JSON-encoding. |
+| `strictAllowedTools` | `boolean` | No | — | Opt-in strict tool allowlist enforcement when `AgentTaskInput.allowedTools` is set: passes `strictToolAllowlist: true` to the runtime (blocking silent `forge_tool` injection) while keeping explicitly opted-in protocol tools (`omega_subgoal`, `omega_plan_action`) callable. |
+| `preWriteVerify` | `boolean` \| `{ maxBlocksPerCallSignature, maxBlocksPerRun, … }` | No | — | Opt-in context-aware pre-write policy/confirmation/grounding check before mutating tool calls (`createModelPreWriteAuthorizer`). Absent or `false` keeps pre-write verification off. |
+| `policyCompleteness` | `boolean` \| `{ maxRetries?: number; maxOutputTokens?: number; }` | No | — | Opt-in policy-respecting completeness check before final replies (`createPolicyCompletenessVerifier`). Retains full system instructions, never refutes valid policy refusals or confirmation prompts, and catches partial multi-action execution or phantom state-change claims. |
 
 <!-- /fields -->
 
 - `writeGuard`: opts a harness profile into the write-guard tool execution hook (default `false`; leave off for unchanged default profile behavior).
+- `dedupeIdenticalMutations` (default `false`): enables `OmegaRuntimeRunOptions.dedupeIdenticalMutations` to suppress exact repeats of a mutating tool call that already succeeded in the same run; leave off when identical repeats are intentional.
+- `rawStringToolResults` (default `false`): enables `OmegaRuntimeRunOptions.rawStringToolResults` so successful unedited string tool outputs are passed verbatim without double-JSON-encoding.
+- `strictAllowedTools` (default `false`): passes `strictToolAllowlist: true` whenever `AgentTaskInput.allowedTools` is set, blocking silent `forge_tool` injection while keeping explicitly opted-in protocol tools (`omega_subgoal`, `omega_plan_action`) callable.
+- `preWriteVerify` (default `false`): opts into the context-aware pre-write policy, confirmation, and grounding authorizer (`createModelPreWriteAuthorizer`) before mutating tool calls; leave off to skip extra verifier calls.
+- `policyCompleteness` (default `false`): opts into the policy-respecting completeness check (`createPolicyCompletenessVerifier`) before final replies to catch partial multi-action execution or phantom state-change claims while honoring valid refusals and confirmation prompts.
 
 `carryGoalStack` (default unset (`undefined`)): Carry open subgoals across turns through `AgentTaskInput.goalStack` and `AgentTaskResult.goalStack`. Absent or `false` keeps the goal stack off. When `true`, each run wires a `GoalStack` into its context manager, restores a matching-session input snapshot (ignoring and tracing a snapshot from another session), exposes `omega_subgoal` to the model, and returns the updated snapshot stamped with the run's session identifier. Leave it at its default unless you specifically need this behavior; invalid values are rejected or ignored according to the option contract.
 
@@ -684,7 +700,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:591-606`, `packages/agent-harness/src/agent/create-harness-agent.ts:606`, `packages/agent-harness/src/agent/create-harness-agent.ts:668-671`, `packages/agent-harness/src/agent/create-harness-agent.ts:908-925`, `packages/core/src/runtime.ts:674-693`, `packages/core/src/runtime.ts:2638-2642`, `packages/core/src/runtime.ts:4348-4437`, `packages/core/src/runtime.ts:5453-5469`, `packages/core/src/runtime.ts:6405-6457`.
+`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:598-614`, `packages/agent-harness/src/agent/create-harness-agent.ts:614`, `packages/agent-harness/src/agent/create-harness-agent.ts:676-679`, `packages/agent-harness/src/agent/create-harness-agent.ts:923-940`, `packages/core/src/runtime.ts:676-695`, `packages/core/src/runtime.ts:2644-2648`, `packages/core/src/runtime.ts:4356-4445`, `packages/core/src/runtime.ts:5475-5491`, `packages/core/src/runtime.ts:6427-6479`.
 
 </details>
 
@@ -692,7 +708,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:607`, `packages/agent-harness/src/agent/create-harness-agent.ts:688-690`, `packages/agent-harness/src/agent/create-harness-agent.ts:673`, `packages/agent-harness/src/agent/create-harness-agent.ts:690-691`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4658-4663`, `packages/core/src/runtime.ts:9185-9187`.
+`packages/agent-harness/src/agent/profiles.ts:253-254`, `packages/agent-harness/src/agent/create-harness-agent.ts:615`, `packages/agent-harness/src/agent/create-harness-agent.ts:696-698`, `packages/agent-harness/src/agent/create-harness-agent.ts:681`, `packages/agent-harness/src/agent/create-harness-agent.ts:698-699`, `packages/agent-harness/src/agent/runtime-composition.ts:209-215`, `packages/core/src/runtime.ts:4675-4680`, `packages/core/src/runtime.ts:9207-9209`.
 
 </details>
 
@@ -730,7 +746,7 @@ A run that only collected tests, skipped every test, ran none or exited with cod
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:315-324`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:100-105`, `packages/core/src/baseline-bash-tools.ts:197-207`, `packages/core/src/personal-tools.ts:451-454`, `packages/core/src/personal-tools.ts:1255-1265`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:93-118`, `packages/core/src/command-output-spill.ts:153-174`.
+`packages/agent-harness/src/agent/profiles.ts:287-294`, `packages/agent-harness/src/agent/create-harness-agent.ts:317-327`, `packages/agent-harness/src/agent/toolkit.ts:59-70`, `packages/core/src/baseline-bash-tools.ts:100-105`, `packages/core/src/baseline-bash-tools.ts:197-207`, `packages/core/src/personal-tools.ts:451-454`, `packages/core/src/personal-tools.ts:1255-1265`, `packages/core/src/command-output-view.ts:12-22`, `packages/core/src/command-output-view.ts:47-51`, `packages/core/src/command-output-spill.ts:93-118`, `packages/core/src/command-output-spill.ts:153-174`.
 
 </details>
 
@@ -738,7 +754,7 @@ A run that only collected tests, skipped every test, ran none or exited with cod
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:265-266`, `packages/agent-harness/src/agent/create-harness-agent.ts:327-328`, `packages/agent-harness/src/agent/compact-tools.ts:11-17`, `packages/agent-harness/src/agent/compact-tools.ts:28-54`.
+`packages/agent-harness/src/agent/profiles.ts:265-266`, `packages/agent-harness/src/agent/create-harness-agent.ts:330-331`, `packages/agent-harness/src/agent/compact-tools.ts:11-17`, `packages/agent-harness/src/agent/compact-tools.ts:28-54`.
 
 </details>
 
@@ -746,7 +762,7 @@ A run that only collected tests, skipped every test, ran none or exited with cod
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:243-244`, `packages/agent-harness/src/agent/create-harness-agent.ts:252-266`, `packages/agent-harness/src/agent/toolkit.ts:54-77`, `packages/agent-harness/src/agent/python-session.ts:9-15`, `packages/agent-harness/src/agent/python-session.ts:140-143`.
+`packages/agent-harness/src/agent/profiles.ts:243-244`, `packages/agent-harness/src/agent/create-harness-agent.ts:254-268`, `packages/agent-harness/src/agent/toolkit.ts:54-77`, `packages/agent-harness/src/agent/python-session.ts:9-15`, `packages/agent-harness/src/agent/python-session.ts:140-143`.
 
 </details>
 
@@ -784,13 +800,13 @@ export function main() {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/benchmarking/options/harness-profile/profiles.ts -->
 ```text
 full: 10000 turns, verifier model_skeptic, society off
-  modules: contextManager curiosity toolSkill toolForge toolForgeEngine foraging pressure embodiment rotDetector adversarialVerify
+  modules: sideCalls contextManager curiosity toolSkill toolForge toolForgeEngine foraging pressure embodiment rotDetector adversarialVerify
 lean: 1000 turns, verifier none, society off
-  modules: none
+  modules: as full, without contextManager, curiosity, toolSkill, toolForge, toolForgeEngine, foraging, pressure, embodiment, rotDetector, adversarialVerify
 society: 10000 turns, verifier model_skeptic, society flat
   modules: as full
 alpha-parity-v1: no turn cap, verifier executed_spec, society off
-  modules: as full, without toolForgeEngine, foraging
+  modules: as full, without toolForge, toolForgeEngine, foraging
 full~no-foraging~no-pressure: 10000 turns, verifier model_skeptic, society off
   modules: as full, without foraging, pressure
 ```
@@ -875,7 +891,7 @@ export async function main(provider: ModelProvider, persistDir: string) {
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:241-319`, `packages/agent-harness/src/agent/profiles.ts:369-497`. The ids: `packages/agent-harness/src/agent/governance.ts:59-74`, `packages/agent-harness/src/cli.ts:257-273`. Turns and the completion text: `packages/agent-harness/src/agent/create-harness-agent.ts:402`, `packages/agent-harness/src/agent/create-harness-agent.ts:898-936`, `packages/agent-harness/src/agent/runtime-composition.ts:137-138`. Read-only concurrency: `packages/core/src/runtime.ts:1889-1900`. Memory: `packages/agent-harness/src/agent/create-harness-agent.ts:215-216`, `packages/core/src/unified-mind.ts:136-158`. The fingerprint: `packages/agent-harness/src/agent/runtime-composition.ts:120-127`, `packages/agent-harness/src/agent/runtime-composition.ts:188-221`.
+`packages/agent-harness/src/agent/profiles.ts:241-319`, `packages/agent-harness/src/agent/profiles.ts:369-497`. The ids: `packages/agent-harness/src/agent/governance.ts:59-74`, `packages/agent-harness/src/cli.ts:257-273`. Turns and the completion text: `packages/agent-harness/src/agent/create-harness-agent.ts:408`, `packages/agent-harness/src/agent/create-harness-agent.ts:913-951`, `packages/agent-harness/src/agent/runtime-composition.ts:137-138`. Read-only concurrency: `packages/core/src/runtime.ts:1895-1906`. Memory: `packages/agent-harness/src/agent/create-harness-agent.ts:217-218`, `packages/core/src/unified-mind.ts:136-158`. The fingerprint: `packages/agent-harness/src/agent/runtime-composition.ts:120-127`, `packages/agent-harness/src/agent/runtime-composition.ts:188-221`.
 
 </details>
 
@@ -919,7 +935,7 @@ export async function main(provider: ModelProvider, persistDir: string) {
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:643-658`, `packages/agent-harness/src/agent/society.ts:145-168`, `packages/agent-harness/src/agent/society.ts:267-282`, `packages/agent-harness/src/agent/society.ts:587-588`, `packages/agent-harness/src/agent/create-harness-agent.ts:679-699`.
+`packages/agent-harness/src/agent/profiles.ts:643-658`, `packages/agent-harness/src/agent/society.ts:145-168`, `packages/agent-harness/src/agent/society.ts:267-282`, `packages/agent-harness/src/agent/society.ts:587-588`, `packages/agent-harness/src/agent/create-harness-agent.ts:687-707`.
 
 </details>
 
@@ -927,7 +943,7 @@ export async function main(provider: ModelProvider, persistDir: string) {
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:659-668`, `packages/agent-harness/src/agent/create-harness-agent.ts:679-699`, `packages/agent-harness/src/agent/create-harness-agent.ts:1063-1086`, `packages/agent-harness/src/agent/society.ts:145-168`, `packages/agent-harness/src/agent/society.ts:357-362`, `packages/agent-harness/src/agent/society.ts:581-586`, `packages/agent-harness/src/agent/society.ts:633-651`.
+`packages/agent-harness/src/agent/profiles.ts:659-668`, `packages/agent-harness/src/agent/create-harness-agent.ts:687-707`, `packages/agent-harness/src/agent/create-harness-agent.ts:1078-1101`, `packages/agent-harness/src/agent/society.ts:145-168`, `packages/agent-harness/src/agent/society.ts:357-362`, `packages/agent-harness/src/agent/society.ts:581-586`, `packages/agent-harness/src/agent/society.ts:633-651`.
 
 </details>
 
@@ -986,7 +1002,7 @@ In `verified` mode one `verifyCommand` checks the whole task at every node, so o
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:205-239`, `packages/agent-harness/src/agent/create-harness-agent.ts:747-782`, `packages/agent-harness/src/agent/society.ts:91-195`, `packages/agent-harness/src/agent/verified-society.ts:1-20`, `packages/agent-harness/src/agent/verified-society.ts:54-116`. Executor revision requires `peerReviewExecutorRevision`: `packages/core/src/society-runtime.ts:4385-4400`. The harness suppresses peer rounds without it: `packages/agent-harness/src/agent/society.ts:130-134`, `packages/agent-harness/src/agent/society.ts:233`.
+`packages/agent-harness/src/agent/profiles.ts:205-239`, `packages/agent-harness/src/agent/create-harness-agent.ts:762-797`, `packages/agent-harness/src/agent/society.ts:91-195`, `packages/agent-harness/src/agent/verified-society.ts:1-20`, `packages/agent-harness/src/agent/verified-society.ts:54-116`. Executor revision requires `peerReviewExecutorRevision`: `packages/core/src/society-runtime.ts:4385-4400`. The harness suppresses peer rounds without it: `packages/agent-harness/src/agent/society.ts:130-134`, `packages/agent-harness/src/agent/society.ts:233`.
 
 </details>
 
@@ -1018,7 +1034,7 @@ export const ARMS: Record<string, Arm> = {
   "deny-high": [{ approval: "deny-high" }], // (2)
   preActionDeny: [{ preActionDeny: true }], // (3)
   syscallAudit: [{ syscallAudit: true }], // (4)
-  "budget, no prices": [{ spendBudget: { maxRunTokens: 1_000 } }], // (5)
+  "budget, no prices": [{ spendBudget: { maxRunUsd: 0.05, maxRunTokens: 1_000 } }], // (5)
   "budget, prices": [{ spendBudget: { maxRunTokens: 1_000 } }, { modelPriceTable: prices }],
   "budget, 20 tokens": [{ spendBudget: { maxRunTokens: 20 } }, { modelPriceTable: prices }]
 };
@@ -1054,7 +1070,7 @@ preActionDeny: completed; out.txt not written; tool failures 1
 syscallAudit: completed; out.txt written; tool failures 0; syscall-audit.json
 budget, no prices: budget_exhausted; out.txt not written; tool failures 0; $0.00000
     Paid model provider local-model has no valid positive price-table entry
-budget, prices: completed; out.txt written; tool failures 0; $0.00012
+budget, prices: completed; out.txt written; tool failures 0; $0.00018
 budget, 20 tokens: budget_exhausted; out.txt written; tool failures 0; $0.00006
     No output token fits the remaining token budget 20 before physical attempt on local-model.
 ```
@@ -1072,7 +1088,7 @@ budget, 20 tokens: budget_exhausted; out.txt written; tool failures 0; $0.00006
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:184-198`, `packages/agent-harness/src/agent/governance.ts:59-116`, `packages/agent-harness/src/agent/create-harness-agent.ts:218-236`, `packages/agent-harness/src/agent/create-harness-agent.ts:317-328`, `packages/agent-harness/src/agent/toolkit.ts:22-31`. The provider requirements and the price: `packages/core/src/spend-budget.ts:783-794`, `packages/core/src/spend-budget.ts:1015-1017`; the signal: `packages/core/src/spend-budget.ts:1248-1250`; the cost each attempt reports: `packages/agent-harness/src/agent/create-harness-agent.ts:955-978`.
+`packages/agent-harness/src/agent/profiles.ts:184-198`, `packages/agent-harness/src/agent/governance.ts:59-116`, `packages/agent-harness/src/agent/create-harness-agent.ts:220-238`, `packages/agent-harness/src/agent/create-harness-agent.ts:319-331`, `packages/agent-harness/src/agent/toolkit.ts:22-31`. The provider requirements and the price: `packages/core/src/spend-budget.ts:783-794`, `packages/core/src/spend-budget.ts:1017-1019`; the signal: `packages/core/src/spend-budget.ts:1250-1252`; the cost each attempt reports: `packages/agent-harness/src/agent/create-harness-agent.ts:970-993`.
 
 </details>
 
@@ -1151,7 +1167,7 @@ The modules that call a model (`metacognition`, `relevanceJudge`, `toolForgeEngi
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:18-182`, `packages/agent-harness/src/agent/organs.ts:139-283`, and the task's provider: `packages/agent-harness/src/agent/create-harness-agent.ts:318-321`. The rot kinds on the result: `packages/agent-harness/src/agent/create-harness-agent.ts:696-703`. What each module does: `packages/core/src/runtime-curiosity.ts:1-24`, `packages/core/src/runtime-tool-skill.ts:1-24`, `packages/core/src/war-pressure.ts:485-490`, `packages/core/src/context-rot.ts:100-136`, `packages/core/src/embodiment-profile.ts:383-408`.
+`packages/agent-harness/src/agent/profiles.ts:18-182`, `packages/agent-harness/src/agent/organs.ts:139-283`, and the task's provider: `packages/agent-harness/src/agent/create-harness-agent.ts:320-324`. The rot kinds on the result: `packages/agent-harness/src/agent/create-harness-agent.ts:704-711`. What each module does: `packages/core/src/runtime-curiosity.ts:1-24`, `packages/core/src/runtime-tool-skill.ts:1-24`, `packages/core/src/war-pressure.ts:485-490`, `packages/core/src/context-rot.ts:100-136`, `packages/core/src/embodiment-profile.ts:383-408`.
 
 </details>
 
@@ -1239,7 +1255,7 @@ The two values `organs.adversarialVerify` takes when it is on. `isolationUnavail
 
 <details><summary>Source</summary>
 
-The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3624-3632`.
+The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3632-3640`.
 
 </details>
 

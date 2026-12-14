@@ -41,7 +41,7 @@ export const CHAT_TUI_VALUE_FLAGS: readonly string[] = [
   "--backend", "--model", "--session", "--continue",
   "--workspace", "--project", "--workspace-id", "--memory-store", "--session-store",
   "--learning", "--max-retries", "--max-turns", "--token-budget", "--cost-budget-usd",
-  "--trust-directory", "--forged-tool-store",
+  "--trust-directory", "--forged-tool-store", "--mcp",
   // Remote workspace selection (chat/tui/workspace-controller.ts).
   "--workspace-server", "--workspace-server-url", "--workspace-transport", "--tui-workspace-transport",
   "--workspace-server-api-key-env", "--workspace-api-key-env", "--server-api-key-env",
@@ -78,8 +78,14 @@ export const CHAT_TUI_BOOL_FLAGS: readonly string[] = [
   "--help",
 ];
 
-/** Every flag the chat launch accepts. */
+/** Every flag the chat launch accepts (includes rejected `--spend-*` flags so spend-cap-guard emits a targeted refusal). */
 export const CHAT_TUI_KNOWN_FLAGS: readonly string[] = [...CHAT_TUI_VALUE_FLAGS, ...CHAT_TUI_BOOL_FLAGS];
+
+const REJECTED_SPEND_FLAGS: ReadonlySet<string> = new Set([
+  "--spend-default-ceiling", "--spend-max-tokens", "--spend-max-usd", "--spend-warn"
+]);
+/** Flags that chat actually honors (excludes rejected `--spend-*` flags routed to spend-cap-guard). */
+const CHAT_TUI_SUPPORTED_FLAGS: readonly string[] = CHAT_TUI_KNOWN_FLAGS.filter((f) => !REJECTED_SPEND_FLAGS.has(f));
 
 function valuedOrchestrationToggle(token: string): string | undefined {
   const equals = token.indexOf("=");
@@ -136,7 +142,7 @@ function flagEditDistance(a: string, b: string): number {
 export function suggestChatTuiFlag(flag: string): string | undefined {
   let best: string | undefined;
   let bestDistance = Number.POSITIVE_INFINITY;
-  for (const known of CHAT_TUI_KNOWN_FLAGS) {
+  for (const known of CHAT_TUI_SUPPORTED_FLAGS) {
     const distance = flagEditDistance(flag, known);
     if (distance < bestDistance) {
       best = known;
@@ -164,7 +170,7 @@ export function formatUnknownChatTuiFlagError(unknown: readonly string[]): strin
   return [
     `omega chat did not start: unknown flag${unknown.length === 1 ? "" : "s"} ${displayFlags.join(", ")}.`,
     ...suggestions,
-    `Supported flags: ${CHAT_TUI_KNOWN_FLAGS.join(", ")}`,
+    `Supported flags: ${CHAT_TUI_SUPPORTED_FLAGS.join(", ")}`,
     "",
   ].join("\n");
 }

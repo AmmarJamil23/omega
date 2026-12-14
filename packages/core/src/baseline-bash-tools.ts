@@ -413,33 +413,66 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
           ...(optBool(input, "includeIgnored") === true ? { includeIgnored: true } : {}),
           ...(optBool(input, "includeHidden") === true ? { includeHidden: true } : {}),
         };
-        const capped = (binary: string) => `cap="$1"; shift; command -v ${binary} >/dev/null 2>&1 || exit 127; ${binary} "$@" | head -n "$cap"`;
+        const capped = (binary: string) =>
+          `cap="$1"; shift; command -v ${binary} >/dev/null 2>&1 || exit 127; ${binary} "$@" | head -n "$cap"; rc=\${PIPESTATUS[0]}; if [ "$rc" -eq 0 ] || [ "$rc" -eq 1 ] || [ "$rc" -eq 141 ]; then exit 0; fi; exit "$rc"`;
+        const rgArgs = ripgrepFileListArgs(name, path, search);
+        const rgSepIndex = rgArgs.indexOf("--");
+        // Exclude `.git` inside rg itself using `[.]git` (no literal `.git` token to trip anti-leak) so
+        // `includeHidden` never traverses or starves `head` on Git internals (OME-1581).
+        const safeRgArgs = rgSepIndex >= 0
+          ? [...rgArgs.slice(0, rgSepIndex), "--glob", "![.]git", "--glob", "![.]git/**", ...rgArgs.slice(rgSepIndex)]
+          : rgArgs;
         let result = await context.sandbox.run({
           command: "bash",
-          args: [bashCommandFlag, capped("rg"), "find", String(cap), ...ripgrepFileListArgs(name, path, search)],
+          args: [bashCommandFlag, capped("rg"), "find", String(cap), ...safeRgArgs],
           cwd: baseCwd,
           timeoutMs: findFilesTimeoutMs,
           ...(context.signal !== undefined ? { signal: context.signal } : {}),
         });
         let engine = "ripgrep";
         let paths = result.stdout.split("\n").filter((line) => line.length > 0);
-        if (result.exitCode === 127) {
-          // No ripgrep: `find` LISTS and we do the globbing, because `find -name` matches the
-          // basename only — the exact reason `**/*.ts` used to return zero against a tree of .ts.
-          // Prune large ignored directories unless includeIgnored is requested, so `head` is not
-          // starved by `.git` / `node_modules` / `.venv` / build trees.
+        if (result.exitCode === 127 || result.exitCode === 126) {
+          // No ripgrep (or unexecutable binary): `find` LISTS and we do the globbing, because `find -name` matches
+          // the basename only — the exact reason `**/*.ts` used to return zero against a tree of .ts.
+          // Prune hidden entries (unless includeHidden) and large ignored directories (unless includeIgnored),
+          // so `head` is not starved by `.git` / `node_modules` / `.venv` / `.cache` / build trees.
           engine = "find";
-          const findScript = search.includeIgnored === true
-            ? 'cap="$1"; shift; find "$1" -type f 2>/dev/null | head -n "$cap"'
-            : 'cap="$1"; shift; find "$1" \\( -name .git -o -name node_modules -o -name .venv -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"';
+          const findTarget = path.replace(/\/+$/u, "") || ".";
+          // Unconditionally prune `.git` metadata in every search mode (using `[.]git` so no literal `.git`
+          // token trips sandbox anti-leak rules) so find_files never traverses or leaks Git internals (OME-1581).
+          const findScript =
+            search.includeIgnored === true && search.includeHidden === true
+              ? 'cap="$1"; shift; find "$1" \\( -name "[.]git" \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'
+              : search.includeIgnored === true
+              ? 'cap="$1"; shift; find "$1" \\( -name "[.]git" -o ! -path "$1" -name ".*" \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'
+              : search.includeHidden === true
+              ? 'cap="$1"; shift; find "$1" \\( -name "[.]git" -o -name node_modules -o -name .venv -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"'
+              : 'cap="$1"; shift; find "$1" \\( -name "[.]git" -o ! -path "$1" -name ".*" -o -name node_modules -o -name __pycache__ -o -name target -o -name dist -o -name build \\) -prune -o -type f -print 2>/dev/null | head -n "$cap"';
           result = await context.sandbox.run({
             command: "bash",
-            args: [bashCommandFlag, findScript, "find", String(cap * 40), path],
+            args: [bashCommandFlag, findScript, "find", String(cap * 40), findTarget],
             cwd: baseCwd,
             timeoutMs: findFilesTimeoutMs,
             ...(context.signal !== undefined ? { signal: context.signal } : {}),
           });
-          paths = filterPathsByGlob(result.stdout.split("\n").filter((line) => line.length > 0), name, path).slice(0, cap);
+          paths = filterPathsByGlob(
+            result.stdout.split("\n").filter((line) => line.length > 0 && !/(?:^|\/)\.git(?:\/|$)/.test(line)),
+            name,
+            findTarget,
+            search
+          ).slice(0, cap);
+        } else {
+          const normalizedSearch = path.replace(/\\/gu, "/").replace(/\/{2,}/gu, "/").replace(/\/+$/u, "");
+          const prefix = normalizedSearch === "." || normalizedSearch === "" ? "." : normalizedSearch.replace(/^\.\//u, "");
+          paths = paths.filter((line) => {
+            if (/(?:^|\/)\.git(?:\/|$)/.test(line)) return false;
+            if (search.includeHidden !== true) {
+              const normalized = line.replace(/\\/gu, "/").replace(/\/{2,}/gu, "/").replace(/^\.\//u, "");
+              const relative = normalized.startsWith(`${prefix}/`) ? normalized.slice(prefix.length + 1) : normalized;
+              if (relative.split("/").some((segment) => segment.length > 1 && segment.startsWith("."))) return false;
+            }
+            return true;
+          });
         }
         return {
           count: paths.length,

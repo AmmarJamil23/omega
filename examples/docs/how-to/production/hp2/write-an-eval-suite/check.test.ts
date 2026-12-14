@@ -14,21 +14,22 @@ test("check that it works: one case fails and says why; the fix makes the script
   assert.deepEqual(lines, [
     "$ bash ci-eval.sh",
     "Eval suite: returns-desk",
-    "Provider: openai:gpt-4o-mini",
+    "Provider: chat-completions (model gpt-4o-mini, provider id openai:gpt-4o-mini)",
     "Spec: omega.agent.json",
     "Suite: omega.eval.json",
     "Result: failed (2/3 cases, score 0.889)",
     "",
     "- return-window: passed score=1.000 trace=<trace id>",
     "- damaged-item: failed score=0.667 trace=<trace id>; failed: asks-for-photo",
+    "  output: Sorry it arrived cracked. You can return it within 30 days of delivery.",
     "- refund-method: passed score=1.000 trace=<trace id>",
     "(exit 1)",
     "$ omega eval ... --json > result.json",
     "answer: damaged-item: Sorry it arrived cracked. You can return it within 30 days of delivery.",
-    "why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s).",
+    'why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s). Expected any of: "photo", "picture".',
     "$ bash ci-eval.sh   # after adding the photo rule to the instructions",
     "Eval suite: returns-desk",
-    "Provider: openai:gpt-4o-mini",
+    "Provider: chat-completions (model gpt-4o-mini, provider id openai:gpt-4o-mini)",
     "Spec: omega.agent.json",
     "Suite: omega.eval.json",
     "Result: passed (3/3 cases, score 1.000)",
@@ -67,7 +68,7 @@ test("step 2: suite judges run on every case, before the case's own; a case scor
     assert.equal(Number(result.score.toFixed(3)), 0.889, "the suite score is the mean of the case scores");
     assert.deepEqual(failedJudges(result), [
       "answer: damaged-item: Sorry it arrived cracked. You can return it within 30 days of delivery.",
-      "why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s)."
+      'why: damaged-item / asks-for-photo: Output contained 0/2 expected text fragment(s). Expected any of: "photo", "picture".'
     ]);
   });
 });

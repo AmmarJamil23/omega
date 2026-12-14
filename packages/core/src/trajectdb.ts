@@ -19,14 +19,27 @@
  */
 
 import { createHash, randomUUID } from "node:crypto";
-import { appendFile } from "node:fs/promises";
 import { canonicalJson } from "./canonical-json.js";
+import { appendJsonl } from "./harness-os/runtime/jsonl-append-async.js";
+import { ownField } from "./own-fields.js";
 import type { PcaeProofCertificate } from "./pcae-kernel.js";
 import {
   TrajectClient,
   deriveTrajectSpanId,
-  deriveTrajectTraceId
+  deriveTrajectTraceId,
+  type TrajectScorePayload,
+  type TrajectSpanPayload
 } from "./trajectdb-client.js";
+
+const REMOTE_BATCH_SIZE = 100;
+const REMOTE_FLUSH_INTERVAL_MS = 50;
+const REMOTE_MAX_CONCURRENCY = 8;
+const REMOTE_MAX_QUEUED_SPANS = 50_000;
+const REMOTE_MAX_QUEUED_SCORES = 50_000;
+const REMOTE_MAX_QUEUED_BYTES = 64 * 1024 * 1024;
+const REMOTE_CIRCUIT_BREAKER_THRESHOLD = 5;
+const REMOTE_CIRCUIT_BASE_BACKOFF_MS = 2_000;
+const REMOTE_CIRCUIT_MAX_BACKOFF_MS = 30_000;
 import type { TraceEvent, TraceSink } from "./types.js";
 
 // ---------------------------------------------------------------------------
@@ -766,6 +779,17 @@ export class TrajectDB {
   private persistErrors = 0;
   private remoteChain: Promise<void> = Promise.resolve();
   private remoteErrors = 0;
+  private remoteDropped = 0;
+  private remoteDropWarned = false;
+  private readonly pendingSpans: Array<{ readonly payload: TrajectSpanPayload; readonly bytes: number }> = [];
+  private readonly pendingScores: Array<{ readonly payload: TrajectScorePayload; readonly bytes: number }> = [];
+  private pendingRemoteBytes = 0;
+  private remoteInFlight = 0;
+  private remoteFlushTimer: ReturnType<typeof setTimeout> | undefined;
+  private readonly remoteDrainResolvers: Array<() => void> = [];
+  private consecutiveRemoteFailures = 0;
+  private circuitOpenUntilMs = 0;
+  private circuitHalfOpenProbeInFlight = false;
 
   constructor(options: TrajectDBOptions = {}) {
     this.maxTrajectories = Math.max(1, Math.floor(options.maxTrajectories ?? 512));
@@ -801,6 +825,213 @@ export class TrajectDB {
     return this.byId.size;
   }
 
+  private warnRemoteDropOnce(reason: string): void {
+    if (this.remoteDropWarned) return;
+    this.remoteDropWarned = true;
+    console.warn(`[TrajectDB] Remote export dropped entries (${reason}); total dropped=${this.remoteDropped}.`);
+  }
+
+  private estimatePayloadBytes(payload: unknown): number {
+    try {
+      return Buffer.byteLength(JSON.stringify(payload), "utf8");
+    } catch {
+      return 512;
+    }
+  }
+
+  private enqueueRemoteSpan(span: TrajectSpanPayload): void {
+    if (this.remote === undefined) return;
+    if (this.circuitOpenUntilMs > 0 && Date.now() < this.circuitOpenUntilMs) {
+      this.remoteDropped += 1;
+      this.warnRemoteDropOnce("circuit_open");
+      return;
+    }
+    const bytes = this.estimatePayloadBytes(span);
+    while (
+      this.pendingSpans.length >= REMOTE_MAX_QUEUED_SPANS ||
+      (this.pendingRemoteBytes + bytes > REMOTE_MAX_QUEUED_BYTES && this.pendingSpans.length > 0)
+    ) {
+      const evicted = this.pendingSpans.shift();
+      if (evicted !== undefined) {
+        this.pendingRemoteBytes = Math.max(0, this.pendingRemoteBytes - evicted.bytes);
+        this.remoteDropped += 1;
+        this.warnRemoteDropOnce("queue_full");
+      }
+    }
+    this.pendingSpans.push({ payload: span, bytes });
+    this.pendingRemoteBytes += bytes;
+    if (this.pendingSpans.length >= REMOTE_BATCH_SIZE) {
+      this.pumpRemoteWorkers(false);
+    } else {
+      this.scheduleRemoteFlushTimer();
+    }
+  }
+
+  private enqueueRemoteScore(score: TrajectScorePayload): void {
+    if (this.remote === undefined) return;
+    if (this.circuitOpenUntilMs > 0 && Date.now() < this.circuitOpenUntilMs) {
+      this.remoteDropped += 1;
+      this.warnRemoteDropOnce("circuit_open");
+      return;
+    }
+    const bytes = this.estimatePayloadBytes(score);
+    while (
+      this.pendingScores.length >= REMOTE_MAX_QUEUED_SCORES ||
+      (this.pendingRemoteBytes + bytes > REMOTE_MAX_QUEUED_BYTES && this.pendingScores.length > 0)
+    ) {
+      const evicted = this.pendingScores.shift();
+      if (evicted !== undefined) {
+        this.pendingRemoteBytes = Math.max(0, this.pendingRemoteBytes - evicted.bytes);
+        this.remoteDropped += 1;
+        this.warnRemoteDropOnce("queue_full");
+      }
+    }
+    this.pendingScores.push({ payload: score, bytes });
+    this.pendingRemoteBytes += bytes;
+    if (this.pendingScores.length >= REMOTE_BATCH_SIZE) {
+      this.pumpRemoteWorkers(false);
+    } else {
+      this.scheduleRemoteFlushTimer();
+    }
+  }
+
+  private scheduleRemoteFlushTimer(): void {
+    if (this.remoteFlushTimer !== undefined) return;
+    this.remoteFlushTimer = setTimeout(() => {
+      this.remoteFlushTimer = undefined;
+      this.pumpRemoteWorkers(true);
+    }, REMOTE_FLUSH_INTERVAL_MS);
+    this.remoteFlushTimer.unref();
+  }
+
+  private notifyRemoteDrained(): void {
+    if (this.remoteInFlight > 0) return;
+    const circuitOpen = this.circuitOpenUntilMs > 0 && Date.now() < this.circuitOpenUntilMs;
+    if (!circuitOpen && (this.pendingSpans.length > 0 || this.pendingScores.length > 0)) return;
+    const resolvers = this.remoteDrainResolvers.splice(0, this.remoteDrainResolvers.length);
+    for (const resolve of resolvers) resolve();
+  }
+
+  private dropPendingOnCircuitOpen(): void {
+    const droppedNow = this.pendingSpans.length + this.pendingScores.length;
+    if (droppedNow > 0) {
+      this.pendingSpans.length = 0;
+      this.pendingScores.length = 0;
+      this.pendingRemoteBytes = 0;
+      this.remoteDropped += droppedNow;
+      this.warnRemoteDropOnce("circuit_open");
+    }
+  }
+
+  private pumpRemoteWorkers(force: boolean): void {
+    const client = this.remote;
+    if (client === undefined) return;
+    while (this.remoteInFlight < REMOTE_MAX_CONCURRENCY) {
+      const now = Date.now();
+      if (this.circuitOpenUntilMs > 0 && now < this.circuitOpenUntilMs) {
+        this.dropPendingOnCircuitOpen();
+        break;
+      }
+      const isHalfOpenProbe = this.circuitOpenUntilMs > 0;
+      if (isHalfOpenProbe && this.circuitHalfOpenProbeInFlight) {
+        break;
+      }
+
+      const sendSpans =
+        this.pendingSpans.length >= REMOTE_BATCH_SIZE || (force && this.pendingSpans.length > 0);
+      const sendScores =
+        !sendSpans &&
+        (this.pendingScores.length >= REMOTE_BATCH_SIZE || (force && this.pendingScores.length > 0));
+
+      if (!sendSpans && !sendScores) {
+        if (this.pendingSpans.length > 0 || this.pendingScores.length > 0) {
+          this.scheduleRemoteFlushTimer();
+        }
+        break;
+      }
+
+      this.remoteInFlight += 1;
+      if (isHalfOpenProbe) {
+        this.circuitHalfOpenProbeInFlight = true;
+      }
+
+      if (sendSpans) {
+        const chunk = this.pendingSpans.splice(0, REMOTE_BATCH_SIZE);
+        let chunkBytes = 0;
+        const payloads: TrajectSpanPayload[] = markTrajectBackgroundBatch(new Array(chunk.length));
+        for (let i = 0; i < chunk.length; i += 1) {
+          chunkBytes += chunk[i]!.bytes;
+          payloads[i] = chunk[i]!.payload;
+        }
+        this.pendingRemoteBytes = Math.max(0, this.pendingRemoteBytes - chunkBytes);
+        void client
+          .ingestSpans(payloads)
+          .then(() => {
+            this.consecutiveRemoteFailures = 0;
+            this.circuitOpenUntilMs = 0;
+            this.circuitHalfOpenProbeInFlight = false;
+          })
+          .catch(() => {
+            this.remoteErrors += 1;
+            this.remoteDropped += payloads.length;
+            this.consecutiveRemoteFailures += 1;
+            this.circuitHalfOpenProbeInFlight = false;
+            this.warnRemoteDropOnce("remote_error");
+            if (this.consecutiveRemoteFailures >= REMOTE_CIRCUIT_BREAKER_THRESHOLD) {
+              const exp = Math.min(4, this.consecutiveRemoteFailures - REMOTE_CIRCUIT_BREAKER_THRESHOLD);
+              const backoff = Math.min(REMOTE_CIRCUIT_MAX_BACKOFF_MS, REMOTE_CIRCUIT_BASE_BACKOFF_MS * 2 ** exp);
+              this.circuitOpenUntilMs = Date.now() + backoff;
+              this.dropPendingOnCircuitOpen();
+            }
+          })
+          .finally(() => {
+            this.remoteInFlight -= 1;
+            if (this.pendingSpans.length > 0 || this.pendingScores.length > 0) {
+              this.pumpRemoteWorkers(force);
+            }
+            this.notifyRemoteDrained();
+          });
+      } else {
+        const chunk = this.pendingScores.splice(0, REMOTE_BATCH_SIZE);
+        let chunkBytes = 0;
+        const payloads: TrajectScorePayload[] = markTrajectBackgroundBatch(new Array(chunk.length));
+        for (let i = 0; i < chunk.length; i += 1) {
+          chunkBytes += chunk[i]!.bytes;
+          payloads[i] = chunk[i]!.payload;
+        }
+        this.pendingRemoteBytes = Math.max(0, this.pendingRemoteBytes - chunkBytes);
+        void client
+          .putScores(payloads)
+          .then(() => {
+            this.consecutiveRemoteFailures = 0;
+            this.circuitOpenUntilMs = 0;
+            this.circuitHalfOpenProbeInFlight = false;
+          })
+          .catch(() => {
+            this.remoteErrors += 1;
+            this.remoteDropped += payloads.length;
+            this.consecutiveRemoteFailures += 1;
+            this.circuitHalfOpenProbeInFlight = false;
+            this.warnRemoteDropOnce("remote_error");
+            if (this.consecutiveRemoteFailures >= REMOTE_CIRCUIT_BREAKER_THRESHOLD) {
+              const exp = Math.min(4, this.consecutiveRemoteFailures - REMOTE_CIRCUIT_BREAKER_THRESHOLD);
+              const backoff = Math.min(REMOTE_CIRCUIT_MAX_BACKOFF_MS, REMOTE_CIRCUIT_BASE_BACKOFF_MS * 2 ** exp);
+              this.circuitOpenUntilMs = Date.now() + backoff;
+              this.dropPendingOnCircuitOpen();
+            }
+          })
+          .finally(() => {
+            this.remoteInFlight -= 1;
+            if (this.pendingSpans.length > 0 || this.pendingScores.length > 0) {
+              this.pumpRemoteWorkers(force);
+            }
+            this.notifyRemoteDrained();
+          });
+      }
+    }
+    this.notifyRemoteDrained();
+  }
+
   private scheduleRemoteSync(task: (client: TrajectClient) => Promise<unknown>): void {
     const client = this.remote;
     if (client === undefined) return;
@@ -815,25 +1046,48 @@ export class TrajectDB {
 
   /** Flush all queued remote `TrajectDB` writes (and optionally flush the remote server WAL). */
   async flushRemote(flushServer = false): Promise<void> {
-    await this.remoteChain;
-    if (flushServer && this.remote !== undefined) {
-      await this.remote.flush();
+    if (this.remoteFlushTimer !== undefined) {
+      clearTimeout(this.remoteFlushTimer);
+      this.remoteFlushTimer = undefined;
+    }
+    // Keep the Node event loop alive while an explicit flush is awaited even though
+    // background TrajectClient sockets are unreffed.
+    const keepAlive = setInterval(() => {}, 60_000);
+    try {
+      await this.remoteChain;
+      this.pumpRemoteWorkers(true);
+      while (
+        this.remoteInFlight > 0 ||
+        ((this.circuitOpenUntilMs === 0 || Date.now() >= this.circuitOpenUntilMs) &&
+          (this.pendingSpans.length > 0 || this.pendingScores.length > 0))
+      ) {
+        await new Promise<void>((resolve) => {
+          this.remoteDrainResolvers.push(resolve);
+          this.pumpRemoteWorkers(true);
+          this.notifyRemoteDrained();
+        });
+      }
+      if (flushServer && this.remote !== undefined && this.consecutiveRemoteFailures === 0) {
+        await this.remote.flush();
+      }
+    } finally {
+      clearInterval(keepAlive);
     }
   }
 
   private schedulePersist(linePayload: Record<string, unknown>): void {
     if (this.persistPath === undefined) return;
     const targetPath = this.persistPath;
-    let line: string;
+    let snapshot: unknown;
     try {
-      line = `${JSON.stringify(linePayload)}\n`;
+      snapshot = JSON.parse(JSON.stringify(linePayload));
     } catch {
       this.persistErrors += 1;
       return;
     }
     // Fail-open, non-blocking background append — never blocks or crashes agent turns.
     this.persistChain = this.persistChain
-      .then(() => appendFile(targetPath, line, "utf8"))
+      .then(() => appendJsonl(targetPath, snapshot))
       .catch(() => {
         this.persistErrors += 1;
       });
@@ -863,6 +1117,11 @@ export class TrajectDB {
     while (this.order.length > this.maxTrajectories && idx < this.order.length) {
       const candidate = this.order[idx]!;
       if (candidate === protectId || this.pinnedTrajectoryIds.has(candidate)) {
+        idx += 1;
+        continue;
+      }
+      const trj = this.byId.get(candidate);
+      if (trj !== undefined && trj.status === "running") {
         idx += 1;
         continue;
       }
@@ -1078,42 +1337,40 @@ export class TrajectDB {
         checkpoint.outcome.error !== undefined ? scrubTrajectPiiDeep(checkpoint.outcome.error).scrubbed : undefined;
       const scrubbedModelId =
         checkpoint.action.modelId !== undefined ? scrubTrajectPiiDeep(checkpoint.action.modelId).scrubbed : undefined;
-      this.scheduleRemoteSync(async (client) => {
-        await client.ingestSpan({
-          trace_id: traceId,
-          span_id: spanId,
-          ...(parentSpanId !== undefined ? { parent_span_id: parentSpanId } : {}),
-          agent_name: scrubbedAgentName,
-          user_id: trj.tenantId,
-          session_id: trj.runId,
-          name: scrubbedActionName,
-          kind: checkpoint.action.kind.toUpperCase(),
-          tool_name: scrubbedActionName,
-          ...(scrubbedModelId !== undefined ? { model: scrubbedModelId } : {}),
-          start_ns: startNs,
-          end_ns: endNs,
-          status: checkpoint.outcome.ok ? "OK" : "ERROR",
-          cost_usd: costUsd,
-          attributes: {
-            "omega.trajectory_id": trj.trajectoryId,
-            "omega.surface": trj.surface,
-            "omega.step_index": stepIndex,
-            "omega.state_digest": stateDigest,
-            "omega.pcae_chain_hash": pcaeChainHash,
-            "omega.reward": reward,
-            ...(scrubbedDomHash !== undefined ? { "omega.dom_or_screen_hash": scrubbedDomHash } : {}),
-            ...(scrubbedReceiptId !== undefined ? { "omega.pcae_receipt_id": scrubbedReceiptId } : {}),
-            ...(memoryIdsRead.length > 0 ? { "omega.memory_ids_read": memoryIdsRead.join(",") } : {}),
-            ...(scrubbedError !== undefined ? { "omega.error": scrubbedError } : {})
-          }
-        });
-        await client.putScores({
-          trace_id: traceId,
-          span_id: spanId,
-          name: "omega.step_reward",
-          value: reward,
-          annotator: "omega-trajectdb"
-        });
+      this.enqueueRemoteSpan({
+        trace_id: traceId,
+        span_id: spanId,
+        ...(parentSpanId !== undefined ? { parent_span_id: parentSpanId } : {}),
+        agent_name: scrubbedAgentName,
+        user_id: trj.tenantId,
+        session_id: trj.runId,
+        name: scrubbedActionName,
+        kind: checkpoint.action.kind.toUpperCase(),
+        tool_name: scrubbedActionName,
+        ...(scrubbedModelId !== undefined ? { model: scrubbedModelId } : {}),
+        start_ns: startNs,
+        end_ns: endNs,
+        status: checkpoint.outcome.ok ? "OK" : "ERROR",
+        cost_usd: costUsd,
+        attributes: {
+          "omega.trajectory_id": trj.trajectoryId,
+          "omega.surface": trj.surface,
+          "omega.step_index": stepIndex,
+          "omega.state_digest": stateDigest,
+          "omega.pcae_chain_hash": pcaeChainHash,
+          "omega.reward": reward,
+          ...(scrubbedDomHash !== undefined ? { "omega.dom_or_screen_hash": scrubbedDomHash } : {}),
+          ...(scrubbedReceiptId !== undefined ? { "omega.pcae_receipt_id": scrubbedReceiptId } : {}),
+          ...(memoryIdsRead.length > 0 ? { "omega.memory_ids_read": memoryIdsRead.join(",") } : {}),
+          ...(scrubbedError !== undefined ? { "omega.error": scrubbedError } : {})
+        }
+      });
+      this.enqueueRemoteScore({
+        trace_id: traceId,
+        span_id: spanId,
+        name: "omega.step_reward",
+        value: reward,
+        annotator: "omega-trajectdb"
       });
     }
 
@@ -1137,7 +1394,45 @@ export class TrajectDB {
       totalReward: trj.totalReward,
       updatedAt: trj.updatedAt
     });
-    return this.snapshotOf(trj);
+    if (this.remote !== undefined) {
+      const traceId = deriveTrajectTraceId(trj.trajectoryId);
+      const spanId = deriveTrajectSpanId(trj.trajectoryId, 0xffff_fffe);
+      const startMs = Date.parse(trj.createdAt);
+      const endMs = Date.parse(trj.updatedAt);
+      const endNs = (Number.isFinite(endMs) ? endMs : Date.now()) * 1_000_000;
+      const startNs = Number.isFinite(startMs)
+        ? Math.min(endNs, startMs * 1_000_000)
+        : Math.max(0, endNs - Math.round(trj.totalLatencyMs * 1_000_000));
+      const scrubbedAgentName = scrubTrajectPiiDeep(trj.agentId).scrubbed;
+      const stepCount = trj.steps.length;
+      const totalReward = trj.totalReward;
+      const totalCostUsd = trj.totalCostUsd;
+      const pcaeChainHeadHash = trj.pcaeChainHeadHash;
+      this.enqueueRemoteSpan({
+        trace_id: traceId,
+        span_id: spanId,
+        agent_name: scrubbedAgentName,
+        user_id: trj.tenantId,
+        session_id: trj.runId,
+        name: `${scrubbedAgentName}.run`,
+        kind: "AGENT",
+        start_ns: startNs,
+        end_ns: endNs,
+        status: status === "failed" ? "ERROR" : "OK",
+        cost_usd: totalCostUsd,
+        attributes: {
+          "omega.trajectory_id": trj.trajectoryId,
+          "omega.surface": trj.surface,
+          "omega.status": status,
+          "omega.step_count": stepCount,
+          "omega.total_reward": totalReward,
+          "omega.pcae_chain_hash": pcaeChainHeadHash
+        }
+      });
+    }
+    const snapshot = this.snapshotOf(trj);
+    this.evictIfNeeded(trajectoryId);
+    return snapshot;
   }
 
   /** Retrieve an immutable snapshot of a trajectory by ID. */
@@ -1720,6 +2015,8 @@ interface PendingRunCapture {
   readonly activeMemoryIds: Set<string>;
   readonly cowState: Record<string, string>;
   readonly toolStartMs: Map<string, number>;
+  readonly toolArgs: Map<string, Record<string, unknown>>;
+  modelId: string | undefined;
   lastPcaeReceiptId: string | undefined;
 }
 
@@ -1731,6 +2028,8 @@ export class TrajectDBTraceSink implements TraceSink {
   private readonly db: TrajectDB;
   private readonly defaults: TrajectDBTraceSinkOptions;
   private readonly runs = new Map<string, PendingRunCapture>();
+  private droppedEvents = 0;
+  private dropWarned = false;
 
   constructor(db: TrajectDB, options: TrajectDBTraceSinkOptions = {}) {
     this.db = db;
@@ -1765,6 +2064,8 @@ export class TrajectDBTraceSink implements TraceSink {
       activeMemoryIds: new Set<string>(),
       cowState: { runId: event.runId, agentId },
       toolStartMs: new Map<string, number>(),
+      toolArgs: new Map<string, Record<string, unknown>>(),
+      modelId: typeof data["model"] === "string" ? data["model"] : undefined,
       lastPcaeReceiptId: undefined
     };
     this.runs.set(event.runId, entry);
@@ -1795,20 +2096,50 @@ export class TrajectDBTraceSink implements TraceSink {
         return;
       }
 
-      if (kind === "tool.called" || kind === "tool.started") {
-        const toolName = typeof data["tool"] === "string" ? data["tool"] : typeof data["name"] === "string" ? data["name"] : "tool";
-        cap.toolStartMs.set(toolName, Date.now());
+      if (kind === "run.started" || kind === "model.requested" || kind === "model.responded") {
+        if (typeof data["model"] === "string" && data["model"].length > 0) {
+          cap.modelId = data["model"];
+          cap.cowState["model"] = data["model"];
+        }
         return;
       }
 
-      if (kind === "tool.completed" || kind === "tool.failed" || kind === "tool.result") {
+      if (kind === "tool.called" || kind === "tool.started") {
+        const toolName = typeof data["tool"] === "string" ? data["tool"] : typeof data["name"] === "string" ? data["name"] : "tool";
+        const callId = typeof data["callId"] === "string" && data["callId"].length > 0 ? data["callId"] : undefined;
+        const nowMs = Date.now();
+        cap.toolStartMs.set(toolName, nowMs);
+        if (callId !== undefined) cap.toolStartMs.set(callId, nowMs);
+        const eventArgs = ownField(data, "args");
+        const eventArguments = ownField(data, "arguments");
+        const rawArgs =
+          eventArgs !== null && typeof eventArgs === "object" && !Array.isArray(eventArgs)
+            ? (eventArgs as Record<string, unknown>)
+            : eventArguments !== null && typeof eventArguments === "object" && !Array.isArray(eventArguments)
+              ? (eventArguments as Record<string, unknown>)
+              : undefined;
+        if (rawArgs !== undefined) {
+          cap.toolArgs.set(callId ?? toolName, rawArgs);
+        }
+        return;
+      }
+
+      if (
+        kind === "tool.finished" ||
+        kind === "tool.completed" ||
+        kind === "tool.failed" ||
+        kind === "tool.error" ||
+        kind === "tool.result"
+      ) {
         const toolName =
           typeof data["tool"] === "string"
             ? data["tool"]
             : typeof data["name"] === "string"
               ? data["name"]
               : "tool";
-        const started = cap.toolStartMs.get(toolName);
+        const callId = typeof data["callId"] === "string" && data["callId"].length > 0 ? data["callId"] : undefined;
+        const started = (callId !== undefined ? cap.toolStartMs.get(callId) : undefined) ?? cap.toolStartMs.get(toolName);
+        if (callId !== undefined) cap.toolStartMs.delete(callId);
         const latencyMs =
           typeof data["durationMs"] === "number"
             ? data["durationMs"]
@@ -1817,7 +2148,27 @@ export class TrajectDBTraceSink implements TraceSink {
               : started !== undefined
                 ? Math.max(0, Date.now() - started)
                 : 0;
-        const ok = kind !== "tool.failed" && data["ok"] !== false && data["error"] === undefined;
+        const rawError = ownField(data, "error");
+        const errorText =
+          typeof rawError === "string" && rawError.length > 0
+            ? rawError
+            : rawError !== null && typeof rawError === "object" && typeof ownField(rawError, "message") === "string"
+              ? String(ownField(rawError, "message"))
+              : typeof data["errorMessage"] === "string" && data["errorMessage"].length > 0
+                ? data["errorMessage"]
+                : undefined;
+        const hasError =
+          errorText !== undefined ||
+          (rawError !== undefined && rawError !== null && rawError !== "" && rawError !== false);
+        const toolStatus = ownField(data, "status");
+        const ok =
+          kind !== "tool.failed" &&
+          kind !== "tool.error" &&
+          data["ok"] !== false &&
+          data["isError"] !== true &&
+          toolStatus !== "error" &&
+          toolStatus !== "failed" &&
+          !hasError;
         const actionKind: TrajectActionKind = toolName.startsWith("browser_")
           ? "browser"
           : toolName.startsWith("computer_") || toolName.startsWith("desktop_")
@@ -1835,10 +2186,16 @@ export class TrajectDBTraceSink implements TraceSink {
                 ? data["screenHash"]
                 : undefined;
 
+        const savedArgs = (callId !== undefined ? cap.toolArgs.get(callId) : undefined) ?? cap.toolArgs.get(toolName);
+        if (callId !== undefined) cap.toolArgs.delete(callId);
+        const finishedArgs = ownField(data, "args");
+        const finishedArguments = ownField(data, "arguments");
         const args =
-          data["args"] !== null && typeof data["args"] === "object" && !Array.isArray(data["args"])
-            ? (data["args"] as Record<string, unknown>)
-            : undefined;
+          finishedArgs !== null && typeof finishedArgs === "object" && !Array.isArray(finishedArgs)
+            ? (finishedArgs as Record<string, unknown>)
+            : finishedArguments !== null && typeof finishedArguments === "object" && !Array.isArray(finishedArguments)
+              ? (finishedArguments as Record<string, unknown>)
+              : savedArgs;
 
         cap.cowState[`last_tool`] = toolName;
         if (typeof data["url"] === "string") {
@@ -1855,7 +2212,8 @@ export class TrajectDBTraceSink implements TraceSink {
           action: {
             kind: actionKind,
             name: toolName,
-            ...(args !== undefined ? { args } : {})
+            ...(args !== undefined ? { args } : {}),
+            ...(cap.modelId !== undefined ? { modelId: cap.modelId } : {})
           },
           cowStateSnapshot: cap.cowState,
           ...(domMaterial !== undefined ? { domOrScreenMaterial: domMaterial } : {}),
@@ -1875,7 +2233,8 @@ export class TrajectDBTraceSink implements TraceSink {
             ok,
             reward: typeof data["reward"] === "number" ? data["reward"] : ok ? 1 : 0,
             latencyMs,
-            ...(typeof data["error"] === "string" ? { error: data["error"] } : {}),
+            ...(typeof data["costUsd"] === "number" && Number.isFinite(data["costUsd"]) ? { costUsd: data["costUsd"] } : {}),
+            ...(errorText !== undefined ? { error: errorText } : {}),
             ...(data["output"] !== undefined ? { output: data["output"] } : {})
           }
         });
@@ -1883,11 +2242,36 @@ export class TrajectDBTraceSink implements TraceSink {
         return;
       }
 
-      if (kind === "run.completed" || kind === "run.failed") {
-        this.db.finishTrajectory(cap.trajectoryId, kind === "run.completed" ? "succeeded" : "failed");
+      if (
+        kind === "run.finished" ||
+        kind === "run.completed" ||
+        kind === "run.failed" ||
+        kind === "run.error" ||
+        kind === "run.aborted" ||
+        kind === "run.cancelled"
+      ) {
+        const runStatus = ownField(data, "status");
+        const failed =
+          kind === "run.failed" ||
+          kind === "run.error" ||
+          kind === "run.aborted" ||
+          kind === "run.cancelled" ||
+          data["ok"] === false ||
+          runStatus === "failed" ||
+          runStatus === "error" ||
+          runStatus === "aborted" ||
+          runStatus === "cancelled" ||
+          (typeof data["error"] === "string" && data["error"].length > 0);
+        this.db.finishTrajectory(cap.trajectoryId, failed ? "failed" : "succeeded");
       }
-    } catch {
-      // Fail-open: never interfere with runtime execution.
+    } catch (err) {
+      // Fail-open: never interfere with runtime execution, but never drop silently.
+      this.droppedEvents += 1;
+      if (!this.dropWarned) {
+        this.dropWarned = true;
+        const msg = err instanceof Error ? err.message : String(err);
+        console.warn(`[TrajectDBTraceSink] Dropped trace event (${msg}); total dropped=${this.droppedEvents}.`);
+      }
     }
   }
 }
@@ -1897,4 +2281,11 @@ export function createTrajectDBTraceSink(
   options: TrajectDBTraceSinkOptions = {}
 ): TrajectDBTraceSink {
   return new TrajectDBTraceSink(db, options);
+}
+
+// The TrajectClient sockets and retry timers of these batches are unreffed (see `isTrajectBackgroundBatch` in
+// trajectdb-client.ts), so a short-lived process never waits on background export; awaited client calls stay reffed.
+function markTrajectBackgroundBatch<T>(batch: T[]): T[] {
+  Object.defineProperty(batch, Symbol.for("omega.trajectdb.backgroundBatch"), { value: true });
+  return batch;
 }

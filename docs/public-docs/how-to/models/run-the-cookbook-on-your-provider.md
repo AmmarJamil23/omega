@@ -11,7 +11,7 @@ Run a cookbook recipe on the model you use, from OpenAI to a local server. One e
 
 <details><summary>Source</summary>
 
-The live test runs recipe 01 on Ollama (`openai-compatible:qwen2.5:3b`) and Vertex AI, and the keyed commands when their keys are set. `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/models/prov/run-the-cookbook.live.test.ts`. CI does not run it. Recorded: both keyless runs called `get_weather` and answered "sunny, 24 degrees". `qwen2.5:3b` sometimes misreports the number, so the Ollama case checks only the tool call and "sunny". Keyed runs: not recorded.
+The live test runs recipe 01 on Ollama (`openai-compatible:qwen2.5:3b`) and Vertex AI, and the keyed commands when their keys are set, including recipe 23 on `openai:gpt-4o-mini`, directly and through OpenRouter. `OMEGA_DOCS_LIVE=1 OMEGA_VERTEX_CREDS=<key file> node --import tsx --test examples/docs/how-to/models/prov/run-the-cookbook.live.test.ts`. CI does not run it. Recorded: both keyless runs called `get_weather` and answered "sunny, 24 degrees". `qwen2.5:3b` sometimes misreports the number, so the Ollama case checks only the tool call and "sunny". Keyed runs: not recorded.
 
 </details>
 
@@ -368,7 +368,7 @@ GROQ_API_KEY=... ANTHROPIC_API_KEY=... OPENAI_API_KEY=... \
 
 <details><summary>Source</summary>
 
-The local server provider: `packages/core/src/testing/live-model.ts:144-151`. The Vertex AI provider, thinking off: `packages/core/src/testing/live-model.ts:217-256`. `--live` without `OMEGA_LIVE_MODEL` requires `OMEGA_VERTEX_CREDS`: `examples/cookbook/run-all.mjs:54-58`. The `google:` route and its key variable: `packages/core/src/models.ts:6809`. A handoff is routed unless `maxHandoffs` is 0: `packages/core/src/framework.ts:1919-1924`. Recall searches the run's `userId` as the owner: `packages/core/src/contexts.ts:248`. A tool policy can require approval on every call: `packages/core/src/runtime.ts:10878-10881`, and `approveTool` answers it: `packages/core/src/runtime.ts:10101-10106`.
+The local server provider: `packages/core/src/testing/live-model.ts:144-151`. The Vertex AI provider, thinking off: `packages/core/src/testing/live-model.ts:217-256`. `--live` without `OMEGA_LIVE_MODEL` requires `OMEGA_VERTEX_CREDS`: `examples/cookbook/run-all.mjs:54-58`. The `google:` route and its key variable: `packages/core/src/models.ts:6809`. A handoff is routed unless `maxHandoffs` is 0: `packages/core/src/framework.ts:1921-1926`. Recall searches the run's `userId` as the owner: `packages/core/src/contexts.ts:248`. A tool policy can require approval on every call: `packages/core/src/runtime.ts:10900-10903`, and `approveTool` answers it: `packages/core/src/runtime.ts:10123-10128`.
 
 </details>
 

@@ -3,10 +3,11 @@
 // prints the complete reference (deployHelp in deploy-command.ts) unchanged, opened by an index (withDeployHelpIndex).
 import { statSync } from "node:fs";
 import path from "node:path";
+import { omegaDocsUrl } from "./docs-urls.js";
 import { ownField } from "./own-fields.js";
 
 /** The page that documents every deploy form and flag. */
-export const DEPLOY_REFERENCE_PAGE = "docs/public-docs/reference/cli/deploy.md";
+export const DEPLOY_REFERENCE_PAGE = omegaDocsUrl("reference/cli/deploy");
 
 /** `omega deploy --help` (or -h) with no subcommand: the forms a first deploy needs, and where the rest is. */
 export function deployShortHelp(): string {
@@ -31,7 +32,8 @@ export function deployShortHelp(): string {
     "  omega deploy import <langgraph.json>                                      start from a LangGraph project",
     "",
     "No Docker? Run it locally with: omega serve --project <dir> --token-file <path> --create-token-file  (or omega dev)",
-    "Manage: status · logs · list · revisions · rollback <n> · restart · redeploy · scale · teardown · env list|set|unset",
+    "Manage: status · logs · list · revisions · rollback <n> · stop · start · restart · redeploy · scale · teardown",
+    "        env list|set|unset",
     "Saved control planes: omega deploy target add|list|show|remove|use|current",
     "Options: --env NAME=value · --env-file <file> · --secret NAME · --port <n> · --no-studio · --reset-settings · --json",
     "Each command's flags: omega deploy --local-docker|env set|env unset|scale|rollback|teardown --help",

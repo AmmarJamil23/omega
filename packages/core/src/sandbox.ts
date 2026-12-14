@@ -95,7 +95,6 @@ import { tmpdir } from "node:os";
 import type { Duplex } from "node:stream";
 import path from "node:path";
 import {
-  createOmegaWorkerCommandApproval,
   formatOmegaShellArgv,
   type OmegaWorkerCommandApproval, type OmegaWorkerCommandApproverContext,
   type OmegaWorkerCommandApprovalPolicy
@@ -765,7 +764,9 @@ export class LocalSandbox implements Sandbox {
    * and then `npm_config_update_notifier=false`, unless its environment names that variable.
    */
   async run(command: SandboxRunCommand): Promise<SandboxCommandResult> {
-    command = withSpawnObserverOf(command, ownRunCommand(command));
+    const original = command;
+    command = ownRunCommand(original);
+    withSpawnObserverOf(original, command);
     const { cwd, env, shell, proxyPort } = await this.preflightCommand(command, true);
     const timeoutMs = effectiveSandboxTimeout(command.timeoutMs, ownField(this.policy, "timeoutMs"), 30_000), commandLine = [command.command, ...(command.args ?? [])].join(" ");
     const maxOutputBytes = effectiveSandboxMaxOutputBytes(command.maxOutputBytes, ownField(this.policy, "maxOutputBytes"));
@@ -794,7 +795,7 @@ export class LocalSandbox implements Sandbox {
         // A wrapped Linux command starts without the variables that run code before a program starts (see `linuxWrapped`).
         env: { ...(confined.env ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this) },
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone.
-        ...(this.network.mechanism === "linux-network-namespace" ? { reapGroup: true } : {}), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command),
+        ...(this.network.mechanism === "linux-network-namespace" ? { reapGroup: true } : {}), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command, commandLine),
         ...(this.network.egressBridge !== undefined && this.egressProxy !== undefined ? { channel: (stream: Duplex) => this.egressProxy?.serveChannel(stream) } : {}),
         ...(command.stdin !== undefined ? { stdin: command.stdin } : {}),
         ...(command.signal !== undefined ? { signal: command.signal } : {}),
@@ -1078,7 +1079,7 @@ export class LocalSandbox implements Sandbox {
     const heldAll: { approval: OmegaWorkerCommandApproval; program: string }[] = [];
     for (const words of programs) {
       const line = words.map((word) => word ?? "<unknown>").join(" ");
-      const approval = createOmegaWorkerCommandApproval({ command: line, policy: this.commandApproval });
+      const approval = gradeSandboxCommandApproval({ command: line, policy: this.commandApproval });
       const kind = approval.matchedRule?.kind;
       if (kind === "deny") {
         held = approval; heldLine = line;
@@ -1089,7 +1090,8 @@ export class LocalSandbox implements Sandbox {
         held = approval; heldLine = line;
       }
     }
-    const own = ownField(this.policy, "commandApprover"), linePending = lineGrade.pending ?? (ask ? undefined : requiresApprovalLine(lineGrade.line, this.commandApproval)); // inspectCommand grades the line without asking
+    const stdin = ownField(where.command, "stdin");
+    const own = ownField(this.policy, "commandApprover"), linePending = lineGrade.pending ?? (ask ? undefined : requiresApprovalLine(lineGrade.line, this.commandApproval, stdin)); // inspectCommand grades the line without asking
     if (own === undefined && held?.matchedRule?.kind !== "deny" && commandApprovalOptsIn(this.policy) && (linePending !== undefined || heldAll.length > 0)) {
       // The opt-in alone picks this branch, not whether the gate is open now (it closes when the tool call ends): then `gate === undefined` refuses. Asks the gate once for the line and every held program.
       const items = [...(linePending !== undefined ? [{ approval: linePending }] : []), ...heldAll];
@@ -1099,14 +1101,15 @@ export class LocalSandbox implements Sandbox {
       const refuse = (outcome: string): Error =>
         new Error(`Sandbox command-approval ${outcome} (risk ${merged.riskLevel}): ${lineGrade.line} — ${merged.reasons.join("; ")}`);
       if (gate === undefined) throw refuse("requires_approval");
-      const binding = await commandBinding({ cwd: where.cwd, envNames: commandEnvNames(where.command) });
-      const context: SandboxCommandGateContext = { command: lineGrade.line, programs: heldAll.map((entry) => entry.program), cwd: where.cwd, envNames: binding.envNames };
+      const binding = await commandBinding({ cwd: where.cwd, envNames: commandEnvNames(where.command), ...(stdin !== undefined ? { stdin } : {}) });
+      const context: SandboxCommandGateContext = { command: lineGrade.line, programs: heldAll.map((entry) => entry.program), cwd: where.cwd, envNames: binding.envNames, ...(stdin !== undefined ? { stdin } : {}) };
       if ((await gate(merged, context)) !== true) throw refuse("requires_approval, not approved");
       // Between the yes and the spawn: the gate must still be open and the command must still be what was asked about.
       return { stillApproved: async () => {
         if (sandboxCommandApprovalGate() === undefined) throw refuse("requires_approval, not approved (the approval ended before the command ran)");
-        if ((await commandBinding({ cwd: where.cwd, envNames: commandEnvNames(where.command) })).fingerprint !== binding.fingerprint) {
-          throw refuse("requires_approval, not approved (the working directory or environment changed after approval)");
+        const currentStdin = ownField(where.command, "stdin");
+        if ((await commandBinding({ cwd: where.cwd, envNames: commandEnvNames(where.command), ...(currentStdin !== undefined ? { stdin: currentStdin } : {}) })).fingerprint !== binding.fingerprint) {
+          throw refuse("requires_approval, not approved (the working directory, environment, or stdin changed after approval)");
         }
       } };
     }
@@ -1147,6 +1150,7 @@ export class LocalSandbox implements Sandbox {
       protectedTargets.push({ path: absolute, matched });
       if (real !== absolute) protectedTargets.push({ path: real, matched });
     }
+    const stdin = ownField(command, "stdin");
     return guardShellCommand([command.command, ...(command.args ?? [])], ownCopy<ShellLineGuardPolicy>({
       root: this.root,
       cwd,
@@ -1161,6 +1165,7 @@ export class LocalSandbox implements Sandbox {
       onProgram,
       onUnresolvableConstruct,
       ...(command.signal !== undefined ? { signal: command.signal } : {}),
+      ...(stdin !== undefined ? { stdin } : {}),
       ...(forbidden.length > 0
         ? {
             protectedPathOf: antiLeakPathMatcher(this.root, forbidden),
@@ -1627,10 +1632,11 @@ export class LocalSandbox implements Sandbox {
     if (this.commandApproval === undefined) {
       return undefined;
     }
-    // Grade the full command line (binary + args), quoted so `bash -lc '<line>'` is read back as one
-    // script whose simple commands are graded too.
+    // Grade the full command line (binary + args) plus any stdin payload, quoted so `bash -lc '<line>'`
+    // is read back as one script whose simple commands are graded too.
     const line = formatOmegaShellArgv([command.command, ...(command.args ?? [])]);
-    const approval = createOmegaWorkerCommandApproval({ command: line, policy: this.commandApproval });
+    const stdin = ownField(command, "stdin");
+    const approval = gradeSandboxCommandApproval({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy: this.commandApproval });
     if (approval.decision === "allowed") {
       return { line, approved: false };
     }
@@ -1657,9 +1663,11 @@ export class LocalSandbox implements Sandbox {
     if (!this.antiLeak) {
       return;
     }
+    const stdin = ownField(command, "stdin");
     const haystack = [command.command, ...(command.args ?? [])].join(" ");
+    const tokenHaystack = stdin !== undefined && stdin.length > 0 ? `${haystack}\n${stdin}` : haystack;
     for (const token of tokens ?? []) {
-      if (containsForbiddenCommandToken(haystack, token)) {
+      if (containsForbiddenCommandToken(tokenHaystack, token)) {
         this.raiseAntiLeakViolation({
           operation: "exec",
           rule: "forbidden-command-token",
@@ -1868,7 +1876,9 @@ export class DockerSandbox implements Sandbox {
    * command's own, else the policy's `timeoutMs`, else 60 seconds.
    */
   async run(command: SandboxRunCommand): Promise<SandboxCommandResult> {
-    command = withSpawnObserverOf(command, ownRunCommand(command));
+    const original = command;
+    command = ownRunCommand(original);
+    withSpawnObserverOf(original, command);
     return this.withVerifierOperationLease(async () => {
       await this.preflightDockerCommand(command, { ask: true, report: true });
       // A refused Docker executable fails here, before any lease or container exists.
@@ -5890,9 +5900,11 @@ function assertSandboxForbiddenCommandTokens(
   command: SandboxRunCommand,
   report: boolean,
 ): void {
+  const stdin = ownField(command, "stdin");
   const haystack = [command.command, ...(command.args ?? [])].join(" ");
+  const tokenHaystack = stdin !== undefined && stdin.length > 0 ? `${haystack}\n${stdin}` : haystack;
   for (const token of ownFieldOf(antiLeak, "forbiddenCommandTokens") ?? []) {
-    if (!containsForbiddenCommandToken(haystack, token)) continue;
+    if (!containsForbiddenCommandToken(tokenHaystack, token)) continue;
     const violation: SandboxAntiLeakViolation = {
       operation: "exec",
       rule: "forbidden-command-token",
@@ -5970,8 +5982,97 @@ const SANDBOX_CONFINEMENT_KILL_MESSAGE: Readonly<Record<NonNullable<SandboxComma
   "socket-watch-failed": "Sandbox killed the command: the watch for a re-created host socket this user's groups can reach stopped holding."
 });
 
-function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult> {
+const SPAWN_RESOURCE_ERROR_CODES = new Set(["EMFILE", "ENFILE", "EAGAIN"]);
+const LOCAL_SPAWN_MAX_CONCURRENCY = 128;
+
+interface SpawnQueueEntry {
+  readonly grant: () => void;
+}
+
+let activeLocalSpawns = 0;
+const pendingLocalSpawns: SpawnQueueEntry[] = [];
+
+function acquireLocalSpawnSlot(signal?: AbortSignal): Promise<boolean> {
+  if (signal?.aborted) {
+    return Promise.resolve(false);
+  }
+  if (activeLocalSpawns < LOCAL_SPAWN_MAX_CONCURRENCY) {
+    activeLocalSpawns += 1;
+    return Promise.resolve(true);
+  }
   return new Promise((resolve) => {
+    let done = false;
+    const onAbort = () => {
+      if (done) return;
+      done = true;
+      const idx = pendingLocalSpawns.indexOf(entry);
+      if (idx >= 0) pendingLocalSpawns.splice(idx, 1);
+      resolve(false);
+    };
+    const entry: SpawnQueueEntry = {
+      grant: () => {
+        if (done) return;
+        done = true;
+        signal?.removeEventListener("abort", onAbort);
+        activeLocalSpawns += 1;
+        resolve(true);
+      }
+    };
+    signal?.addEventListener("abort", onAbort, { once: true });
+    pendingLocalSpawns.push(entry);
+  });
+}
+
+function releaseLocalSpawnSlot(): void {
+  activeLocalSpawns = Math.max(0, activeLocalSpawns - 1);
+  while (activeLocalSpawns < LOCAL_SPAWN_MAX_CONCURRENCY && pendingLocalSpawns.length > 0) {
+    const next = pendingLocalSpawns.shift();
+    if (next !== undefined) {
+      next.grant();
+      return;
+    }
+  }
+}
+
+function isSpawnResourceError(error: unknown): error is NodeJS.ErrnoException {
+  if (!(error instanceof Error)) return false;
+  const code = (error as NodeJS.ErrnoException).code;
+  return typeof code === "string" && SPAWN_RESOURCE_ERROR_CODES.has(code);
+}
+
+function formatSpawnResourceError(error: NodeJS.ErrnoException, command: string): NodeJS.ErrnoException {
+  const code = error.code ?? "EMFILE";
+  const wrapped = new Error(
+    `Failed to spawn "${command}" (${code}): ${error.message}. Raise the open-file or process limit (e.g. ulimit -n) or lower concurrent command execution.`,
+    { cause: error }
+  ) as NodeJS.ErrnoException;
+  wrapped.code = code;
+  if (error.errno !== undefined) wrapped.errno = error.errno;
+  if (error.syscall !== undefined) wrapped.syscall = error.syscall;
+  return wrapped;
+}
+
+async function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult> {
+  const acquired = await acquireLocalSpawnSlot(options.signal);
+  if (!acquired) {
+    return {
+      exitCode: 130,
+      stdout: "",
+      stderr: "Command cancelled before start.",
+      timedOut: false,
+      timeoutMs: options.timeoutMs,
+      cancelled: true
+    };
+  }
+  try {
+    return await runSpawnedCommandImmediate(options);
+  } finally {
+    releaseLocalSpawnSlot();
+  }
+}
+
+function runSpawnedCommandImmediate(options: SpawnOptions): Promise<SandboxCommandResult> {
+  return new Promise((resolve, reject) => {
     if (options.signal?.aborted) {
       resolve({
         exitCode: 130,
@@ -5984,20 +6085,33 @@ function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult>
       return;
     }
     const detached = process.platform !== "win32";
-    const child = spawn(options.command, options.args, {
-      cwd: options.cwd,
-      env: options.env,
-      stdio: options.channel === undefined ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
-      detached
-    });
-    if (options.channel !== undefined) options.channel(child.stdio[3] as Duplex); const groupSettled = detached && child.pid !== undefined ? options.onSpawned?.(child.pid) : undefined; if (child.pid !== undefined) options.onSpawn?.(child.pid);
-    // The direct child is gone: so is anything it left running (a backgrounded process, a daemon that kept the group).
-    // Defence in depth only, and not race-free: by `exit` the leader has been reaped, so if its group is already empty its id may
-    // belong to an unrelated process group by the time this signal is sent (a window of microseconds, only with pid reuse). The
-    // PID namespace's init (the bridge, or `unshare --kill-child`) ending is what removes the namespace's processes.
-    if (options.reapGroup === true) child.once("exit", () => terminateChild(child.pid, detached, "SIGKILL"));
+    let child: ChildProcess;
+    try {
+      child = spawn(options.command, options.args, {
+        cwd: options.cwd,
+        env: options.env,
+        stdio: options.channel === undefined ? ["pipe", "pipe", "pipe"] : ["pipe", "pipe", "pipe", "pipe"],
+        detached
+      });
+    } catch (error) {
+      if (isSpawnResourceError(error)) {
+        reject(formatSpawnResourceError(error, options.command));
+        return;
+      }
+      resolve({
+        exitCode: 1,
+        stdout: "",
+        stderr: error instanceof Error ? error.message : String(error),
+        timedOut: false,
+        timeoutMs: options.timeoutMs
+      });
+      return;
+    }
+
     const stdout = new SandboxOutputCapture("stdout", options.maxOutputBytes);
     const stderr = new SandboxOutputCapture("stderr", options.maxOutputBytes);
+    const stdoutObserver = new SandboxOutputObserverDispatcher(options.onStdoutChunk);
+    const stderrObserver = new SandboxOutputObserverDispatcher(options.onStderrChunk);
     // Settled results carry the captured text; `truncated` and the byte totals only when bytes were dropped.
     const captured = (): Pick<SandboxCommandResult, "stdout" | "stderr" | "truncated" | "stdoutTotalBytes" | "stderrTotalBytes"> => {
       stdoutObserver.enqueue(stdout.endLive());
@@ -6018,15 +6132,11 @@ function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult>
     let forceKillTimer: ReturnType<typeof setTimeout> | undefined;
     // The wrapper (`unshare`) and its group die at once; `unshare --kill-child` takes the PID namespace, and so everything in it, with it.
     let confinementKill: SandboxCommandResult["confinementKill"];
-    options.watchdog?.onTrip((reason) => {
-      if (settled) return;
-      confinementKill = reason;
-      terminateChild(child.pid, detached, "SIGKILL");
-    });
-    const stdoutObserver = new SandboxOutputObserverDispatcher(options.onStdoutChunk);
-    const stderrObserver = new SandboxOutputObserverDispatcher(options.onStderrChunk);
     const settleWithObservers = (result: SandboxCommandResult): void => {
       void Promise.all([stdoutObserver.close(), stderrObserver.close()]).then(() => resolve(result));
+    };
+    const rejectWithObservers = (error: unknown): void => {
+      void Promise.all([stdoutObserver.close(), stderrObserver.close()]).then(() => reject(error));
     };
 
     const timer = options.timeoutMs === 0
@@ -6054,22 +6164,18 @@ function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult>
       options.signal?.removeEventListener("abort", onAbort);
     };
 
-    // Raw bytes, so the cap counts what the command wrote; the capture decodes UTF-8 for the observers.
-    child.stdout.on("data", (chunk: Buffer) => {
-      stdoutObserver.enqueue(stdout.push(chunk));
-    });
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderrObserver.enqueue(stderr.push(chunk));
-    });
-    child.stdin.on("error", () => {
-      // The child may exit before consuming stdin; close/error handlers settle the command.
-    });
+    // Attach the error listener immediately after spawn so async EMFILE/ENFILE/EAGAIN
+    // errors never become uncaught exceptions even when child pipes were not created.
     child.on("error", (error) => {
       if (settled) {
         return;
       }
       settled = true;
       cleanup();
+      if (!cancelled && isSpawnResourceError(error)) {
+        rejectWithObservers(formatSpawnResourceError(error, options.command));
+        return;
+      }
       const output = captured();
       const result = {
         exitCode: cancelled ? 130 : 1,
@@ -6082,6 +6188,24 @@ function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult>
       };
       settleWithObservers(result);
     });
+
+    options.watchdog?.onTrip((reason) => {
+      if (settled) return;
+      confinementKill = reason;
+      terminateChild(child.pid, detached, "SIGKILL");
+    });
+
+    if (options.channel !== undefined && child.stdio[3] !== undefined && child.stdio[3] !== null) {
+      options.channel(child.stdio[3] as Duplex);
+    }
+    const groupSettled = detached && child.pid !== undefined ? options.onSpawned?.(child.pid) : undefined;
+    if (child.pid !== undefined) options.onSpawn?.(child.pid);
+    // The direct child is gone: so is anything it left running (a backgrounded process, a daemon that kept the group).
+    // Defence in depth only, and not race-free: by `exit` the leader has been reaped, so if its group is already empty its id may
+    // belong to an unrelated process group by the time this signal is sent (a window of microseconds, only with pid reuse). The
+    // PID namespace's init (the bridge, or `unshare --kill-child`) ending is what removes the namespace's processes.
+    if (options.reapGroup === true) child.once("exit", () => terminateChild(child.pid, detached, "SIGKILL"));
+
     const settleWithCode = (code: number | null): void => {
       if (settled) {
         return;
@@ -6101,12 +6225,33 @@ function runSpawnedCommand(options: SpawnOptions): Promise<SandboxCommandResult>
         ...(confinementKill !== undefined ? { confinementKill } : {})
       };
       settleWithObservers(result);
-    }; child.on("close", settleWithCode); settleOnExitAfterDrain(child, () => settled, settleWithCode, groupSettled);
+    };
+    child.on("close", settleWithCode);
+    settleOnExitAfterDrain(child, () => settled, settleWithCode, groupSettled);
 
-    if (options.stdin !== undefined) {
-      child.stdin.write(options.stdin);
+    // When spawn fails with EMFILE/ENFILE/EAGAIN, Node returns a child without pipes
+    // and emits "error" on the next tick. Guard stream access so we wait for that error
+    // instead of throwing a TypeError before the listener runs.
+    if (child.stdout !== null && child.stdout !== undefined) {
+      // Raw bytes, so the cap counts what the command wrote; the capture decodes UTF-8 for the observers.
+      child.stdout.on("data", (chunk: Buffer) => {
+        stdoutObserver.enqueue(stdout.push(chunk));
+      });
     }
-    child.stdin.end();
+    if (child.stderr !== null && child.stderr !== undefined) {
+      child.stderr.on("data", (chunk: Buffer) => {
+        stderrObserver.enqueue(stderr.push(chunk));
+      });
+    }
+    if (child.stdin !== null && child.stdin !== undefined) {
+      child.stdin.on("error", () => {
+        // The child may exit before consuming stdin; close/error handlers settle the command.
+      });
+      if (options.stdin !== undefined) {
+        child.stdin.write(options.stdin);
+      }
+      child.stdin.end();
+    }
   });
 }
 
@@ -6329,6 +6474,7 @@ async function assertDockerCommandLineNotDenied(
   const programs: AllowlistProgram[] = [];
   const constructs: string[] = [];
   let requiresApproval: string | undefined;
+  const stdin = ownField(command, "stdin");
   const verdict = await guardShellCommand([command.command, ...(command.args ?? [])], ownCopy<ShellLineGuardPolicy>({
     root,
     cwd: path.resolve(root, command.cwd ?? "."),
@@ -6338,7 +6484,8 @@ async function assertDockerCommandLineNotDenied(
     onProgram: (words, wrapped) => programs.push({ words, wrapped }),
     onUnresolvableConstruct: (detail) => constructs.push(detail),
     ...(forbidden.length > 0 ? { protectedPathOf: antiLeakPathMatcher(root, forbidden) } : {}),
-    ...(command.signal !== undefined ? { signal: command.signal } : {})
+    ...(command.signal !== undefined ? { signal: command.signal } : {}),
+    ...(stdin !== undefined ? { stdin } : {})
   }));
   if (verdict.denied !== undefined) {
     const via = verdict.denied.via !== undefined ? ` (${verdict.denied.via})` : "";
@@ -6366,7 +6513,11 @@ async function assertDockerCommandLineNotDenied(
     const own = ownField(policy, "commandApprover");
     const gated: { approval: OmegaWorkerCommandApproval; program?: string }[] = [];
     for (const [line, context] of graded) {
-      const approval = createOmegaWorkerCommandApproval({ command: line, policy: approvalPolicy });
+      const approval = gradeSandboxCommandApproval({
+        command: line,
+        ...(context.program === undefined && stdin !== undefined ? { stdin } : {}),
+        policy: approvalPolicy
+      });
       if (approval.decision === "allowed") continue;
       const refuse = (outcome: string): Error =>
         new Error(`Sandbox command-approval ${outcome} (risk ${approval.riskLevel}): ${line} — ${approval.reasons.join("; ")}`);
@@ -6386,11 +6537,12 @@ async function assertDockerCommandLineNotDenied(
         new Error(`Sandbox command-approval ${outcome} (risk ${merged.riskLevel}): ${wholeLine} — ${merged.reasons.join("; ")}`);
       const cwd = path.resolve(root, ownField(command, "cwd") ?? ".");
       const mounts = [`${root}:${ownField(policy, "containerWorkspaceRoot") ?? "/workspace"}`, ...forbidden.map((entry) => `${path.resolve(root, entry)}:ro`)];
-      const binding = await commandBinding({ cwd, envNames: commandEnvNames(command) });
-      const context: SandboxCommandGateContext = { command: wholeLine, programs: gated.flatMap((entry) => entry.program === undefined ? [] : [entry.program]), cwd, envNames: binding.envNames, mounts };
+      const binding = await commandBinding({ cwd, envNames: commandEnvNames(command), ...(stdin !== undefined ? { stdin } : {}) });
+      const context: SandboxCommandGateContext = { command: wholeLine, programs: gated.flatMap((entry) => entry.program === undefined ? [] : [entry.program]), cwd, envNames: binding.envNames, mounts, ...(stdin !== undefined ? { stdin } : {}) };
       if ((await gate(merged, context)) !== true) throw refuse("requires_approval, not approved");
       if (sandboxCommandApprovalGate() === undefined) throw refuse("requires_approval, not approved (the approval ended before the command ran)");
-      if ((await commandBinding({ cwd, envNames: commandEnvNames(command) })).fingerprint !== binding.fingerprint) throw refuse("requires_approval, not approved (the working directory or environment changed after approval)");
+      const currentStdin = ownField(command, "stdin");
+      if ((await commandBinding({ cwd, envNames: commandEnvNames(command), ...(currentStdin !== undefined ? { stdin: currentStdin } : {}) })).fingerprint !== binding.fingerprint) throw refuse("requires_approval, not approved (the working directory, environment, or stdin changed after approval)");
     }
   }
   if (verdict.protectedPath !== undefined) {
@@ -7221,13 +7373,15 @@ function commandEnvNames(command: SandboxRunCommand): string[] {
   return Object.keys(ownField(command, "env") ?? {});
 }
 
-/** What an approval is bound to: the real working directory and the environment names; changed before the spawn, it is void. */
-async function commandBinding(input: { readonly cwd: string; readonly envNames: readonly string[] }): Promise<{ readonly fingerprint: string; readonly envNames: readonly string[] }> {
+/** What an approval is bound to: the real working directory, environment names, and stdin digest; changed before the spawn, it is void. */
+async function commandBinding(input: { readonly cwd: string; readonly envNames: readonly string[]; readonly stdin?: string }): Promise<{ readonly fingerprint: string; readonly envNames: readonly string[] }> {
   const envNames = [...input.envNames].sort();
   const real = await realpathIfExists(input.cwd);
-  return { fingerprint: JSON.stringify([real ?? input.cwd, envNames]), envNames };
+  const stdinDigest = sandboxStdinDigest(ownField(input, "stdin"));
+  return { fingerprint: JSON.stringify([real ?? input.cwd, envNames, ...(stdinDigest !== undefined ? [stdinDigest] : [])]), envNames };
 }
 import { mergeCommandApprovals, sandboxCommandApprovalGate, type SandboxCommandGateContext } from "./sandbox-command-approval-gate.js";
+import { gradeSandboxCommandApproval, sandboxStdinDigest } from "./sandbox-command-risk.js";
 
 /** Whether the policy opted in to the run's approval gate (`commandApproval.ask: "approveTool"`), whether or not a gate is open right now. */
 function commandApprovalOptsIn(policy: object): boolean {
@@ -7235,8 +7389,8 @@ function commandApprovalOptsIn(policy: object): boolean {
 }
 
 /** The line's grade when `commandApproval` holds it for approval (what the line grade returns unasked, for `inspectCommand`), else undefined. */
-function requiresApprovalLine(line: string, policy: OmegaWorkerCommandApprovalPolicy): OmegaWorkerCommandApproval | undefined {
-  const approval = createOmegaWorkerCommandApproval({ command: line, policy });
+function requiresApprovalLine(line: string, policy: OmegaWorkerCommandApprovalPolicy, stdin?: string): OmegaWorkerCommandApproval | undefined {
+  const approval = gradeSandboxCommandApproval({ command: line, ...(stdin !== undefined ? { stdin } : {}), policy });
   return approval.decision === "requires_approval" ? approval : undefined;
 }
 

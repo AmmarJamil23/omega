@@ -1,4 +1,6 @@
-import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { randomUUID } from "node:crypto";
+import { chmodSync, existsSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { ensurePrivateOmegaDir } from "../config.js";
 import os from "node:os";
 import path from "node:path";
 import type { TuiTheme } from "./theme.js";
@@ -427,13 +429,13 @@ export function savePersistedThemeToConfig(
   const normalized = themeName.trim().toLowerCase();
   try {
     const dir = path.dirname(cfgPath);
-    mkdirSync(dir, { recursive: true });
+    ensurePrivateOmegaDir(dir);
     const existing = readConfigRecord(cfgPath);
     const next = {
       ...existing,
       theme: normalized
     };
-    const tmp = `${cfgPath}.${process.pid}.${Date.now()}.tmp`;
+    const tmp = `${cfgPath}.${process.pid}.${randomUUID()}.tmp`;
     writeFileSync(tmp, `${JSON.stringify(next, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
     chmodSync(tmp, 0o600);
     renameSync(tmp, cfgPath);
@@ -445,7 +447,7 @@ export function savePersistedThemeToConfig(
       try {
         const existingPrefs = readConfigRecord(prefsPath);
         const nextPrefs = { ...existingPrefs, theme: normalized };
-        const tmpPrefs = `${prefsPath}.${process.pid}.${Date.now()}.tmp`;
+        const tmpPrefs = `${prefsPath}.${process.pid}.${randomUUID()}.tmp`;
         writeFileSync(tmpPrefs, `${JSON.stringify(nextPrefs, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
         chmodSync(tmpPrefs, 0o600);
         renameSync(tmpPrefs, prefsPath);

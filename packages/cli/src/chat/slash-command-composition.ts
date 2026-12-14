@@ -1,4 +1,6 @@
+import { emptyTurnOutcomes } from "./turn-outcomes.js";
 import { randomUUID } from "node:crypto"; import { fencedJsonString } from "@omega/memory";
+import { ownField } from "../own-fields.js";
 import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import {
   estimateContextTokens, generateViaStream, modelContextWindow, ORGANIZED_COMPACTION_PINNED_METADATA_KEY,
@@ -81,6 +83,7 @@ import { createProcessSlashCommand } from "./process-surface.js";
 import { createNewChatSlashCommand } from "./new-chat-surface.js";
 import { createRewindSlashCommand } from "./rewind-surface.js";
 import { rewindCheckpointStoreForApp, type RewindCheckpointStore } from "./rewind-checkpoints.js";
+import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
 import { createSessionLifecycleSlashCommands } from "./session-lifecycle-surface.js";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
@@ -88,6 +91,14 @@ import path from "node:path";
 import { chatScopeMemoryBlockReader, createMemoryTransparencySlashCommand } from "./memory-transparency-surface.js";
 import { createDreamSlashCommand } from "./dream-slash-command.js";
 import { createEvolveSlashCommand } from "./evolve-slash-command.js";
+import type { LivingMemoryCoordinator } from "./living-memory-bridge.js";
+import type { McpSmartRoutingPlan } from "./mcp-tool-selection.js";
+import {
+  createTrajectDbBridge,
+  createTrajectDbSlashCommand,
+  type TrajectDbBridge
+} from "./trajectdb-bridge.js";
+import type { VerifyTreeController } from "./verify-tree.js";
 import { createTeamSlashCommands } from "./team-surface.js";
 import { createBackgroundLaneSlashCommands } from "./background-lane-surface.js";
 import type { OrchestrationRunRegistry } from "./orchestration-script-registry.js";
@@ -162,6 +173,12 @@ import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
 
 export type ChatSlashContext = ChatSlashRuntimeContext;
 
+/** the live route a chat surface is serving: backend and provider name. */
+export interface ChatActiveRoute {
+  readonly backend: string;
+  readonly provider: string;
+}
+
 export interface ChatSlashCompositionInput {
   readonly args: readonly string[];
   readonly cfgArgs: readonly string[];
@@ -184,6 +201,12 @@ export interface ChatSlashCompositionInput {
   readonly browserOriginPolicy: ChatBrowserOriginPolicy;
   readonly provider: ModelProvider;
   readonly getProvider?: () => ModelProvider;
+  /**
+   * the route serving the next turn as it is NOW: the backend and the provider NAME (`ollama`, not
+   * the model id). A live `/model` switch changes it; `/status`, `/config`, `/doctor`, `/model` and `/login`
+   * read it. Absent ⇒ the startup `--backend` (line mode, whose vendor never changes mid-session).
+   */
+  readonly getActiveRoute?: () => ChatActiveRoute;
   readonly chatVendor: ConnectVendor | undefined;
   readonly app: OmegaApp;
   readonly tools: readonly ToolDefinition[];
@@ -194,6 +217,18 @@ export interface ChatSlashCompositionInput {
   readonly getMcpServers?: () => readonly ChatMcpServerConfig[];
   /** f0000 — the per-server bridge outcomes as they are NOW (after a `/mcp reconnect`); absent ⇒ `mcpDiagnostics`. */
   readonly getMcpDiagnostics?: () => readonly ChatMcpBridgeDiagnostic[];
+  /** Omega MCP v3.1 smart tool routing plan reader (progressive deferLoading + token savings). */
+  readonly getMcpSmartRouting?: () => McpSmartRoutingPlan | undefined;
+  /** Native OMEGA-VERIFY-TREE controller for `/verify [off|fast|deep|status]` and `/status`. */
+  readonly verifyTree?: VerifyTreeController;
+  /** Session-granted or contacted `web_fetch` egress hosts shown by `/permissions` (active route AC3). */
+  readonly getEgressHosts?: () => readonly string[];
+  /** Source-tagged egress host entries shown by `/permissions` and `/permissions --json` (active route AC3). */
+  readonly getEgressHostEntries?: () => readonly import("./status-formatters.js").EgressHostEntry[];
+  /** Native TrajectDB closed-loop bridge for `/trajectdb` (`/traces`) and `/status`. */
+  readonly trajectDb?: TrajectDbBridge;
+  /** Living Memory coordinator for `/memory`, `/dream` synergy, and `/status`. */
+  readonly livingMemory?: LivingMemoryCoordinator;
   /** DEFECT C — the live browser take-over handle, when this surface owns a browser provider. */
   readonly getBrowserTakeover?: () => ChatBrowserTakeover | undefined;
   readonly mentionSandbox: LocalSandbox;
@@ -220,8 +255,10 @@ export interface ChatSlashCompositionInput {
   readonly editUndoStack: ChatEditDelta[];
   readonly editRedoStack: ChatEditDelta[];
   readonly rewindCheckpoints?: RewindCheckpointStore;
+  /** Called after `/rewind` rewinds turns or restores files so TUI-local edit undo stacks stay in sync (SC-001). */
+  readonly onRewind?: (event: { readonly remainingTurns: number; readonly removedTurns: number; readonly filesRestored: boolean }) => void;
   readonly backgroundRuntime: ChatBackgroundRuntime;
-  /** OME-74 — the session's live orchestration-script runs for `/scripts`; absent when orchestration scripts are off. */
+  /** the session's live orchestration-script runs for `/scripts`; absent when orchestration scripts are off. */
   readonly getOrchestrationRuns?: () => OrchestrationRunRegistry | undefined;
   readonly backgroundTasks: readonly ChatBackgroundTask[];
   /** Local society lane counts for the `/framework` society line. Absent ⇒ that line is unchanged. */
@@ -242,7 +279,7 @@ export interface ChatSlashCompositionInput {
   readonly setProvider?: (provider: ModelProvider) => void;
   /** Live controllers route model mutation through their revision-owned provider binder. */
   readonly switchModel?: (target: string) => Promise<ChatModelSwitchResult>;
-  readonly getAgent: () => OmegaAgent; readonly getMemoryBlockSend?: () => ChatMemoryBlockSendSetting; // OME-1160: whether each turn sends the project blocks, and the cap
+  readonly getAgent: () => OmegaAgent; readonly getMemoryBlockSend?: () => ChatMemoryBlockSendSetting; // whether each turn sends the project blocks, and the cap
   readonly setAgent: (agent: OmegaAgent) => void;
   readonly getProjectInstructionText: () => string | undefined;
   /** The tool surface the runtime sends, so a `/model` rebuild keeps the prompt in agreement with it. */
@@ -303,6 +340,14 @@ export function createChatSlashComposition(
   // names — and resumes — the conversation the user just forked away from. `input.sessionId` itself stays the startup
   // id: `/new`'s reset target and the lifecycle surface's initial bind depend on exactly that.
   const liveSessionId = (): string => liveChatSessionRef(input.sessionStore)?.sessionId ?? input.sessionId;
+  // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
+  // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
+  const liveRouteBackend = (): string | undefined => {
+    const route = input.getActiveRoute?.();
+    return route !== undefined ? chatProviderBackendId(route.backend) : undefined;
+  };
+  const liveRouteProvider = (): string =>
+    input.getActiveRoute?.().provider ?? input.getActiveProviderId();
 
   const healthSlashCommands = createHealthSlashCommands<ChatSlashContext>({
     io: io,
@@ -322,6 +367,7 @@ export function createChatSlashComposition(
     preactionDeny: input.preactionDeny,
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId,
+    getBackend: liveRouteBackend,
     getTurn: input.getTurn,
     getHistoryMessages: () => input.history.length,
     getCost: () => input.sessionCost,
@@ -353,6 +399,7 @@ export function createChatSlashComposition(
     ...(input.mcpDiagnostics !== undefined ? { mcpDiagnostics: input.mcpDiagnostics } : {}),
     ...(input.getMcpServers !== undefined ? { getMcpServers: input.getMcpServers } : {}),
     ...(input.getMcpDiagnostics !== undefined ? { getMcpDiagnostics: input.getMcpDiagnostics } : {}),
+    ...(input.getMcpSmartRouting !== undefined ? { getMcpSmartRouting: input.getMcpSmartRouting } : {}),
     createMcpClient: (server) => io.mcpClientFactory?.(server) ?? createChatMcpClient(server, io.env ?? process.env),
     subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
     learningEnabled: input.learningEnabled,
@@ -385,6 +432,8 @@ export function createChatSlashComposition(
     getProviderId: input.getActiveProviderId,
     getModel: input.getModel,
     getBackend: () => {
+      const live = liveRouteBackend();
+      if (live !== undefined) return live;
       const backend = valueAfter(input.cfgArgs, "--backend");
       return backend !== undefined ? chatProviderBackendId(backend) : undefined;
     },
@@ -396,7 +445,7 @@ export function createChatSlashComposition(
     json: input.json,
     getModel: input.getModel, ...(input.requestedModel !== undefined ? { requestedModel: input.requestedModel } : {}),
     getProviderId: input.getActiveProviderId,
-    getBackend: () => chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
+    getBackend: () => liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
     isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     switchModel: async (target): Promise<ChatModelSwitchResult> => {
@@ -437,8 +486,8 @@ export function createChatSlashComposition(
     buildConfigStatus: () => ({
       json: input.json,
       model: input.getModel(),
-      providerId: input.getActiveProviderId(),
-      backend: chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
+      providerId: liveRouteProvider(),
+      backend: liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
       workspaceRoot: input.workspaceRoot,
       projectId: input.projectId,
       rich: chatRichEnabled(input.rich, input.operatorState),
@@ -461,6 +510,9 @@ export function createChatSlashComposition(
       tools: input.tools,
       mcpToolNames: input.mcpToolNames,
       operator: operatorSnapshot(input.operatorState),
+      ...(input.getEgressHosts !== undefined ? { egressHosts: input.getEgressHosts() } : {}),
+      ...(input.getEgressHostEntries !== undefined ? { egressHostEntries: input.getEgressHostEntries() } : {}),
+      ...(io.env !== undefined ? { env: io.env } : {}),
       ...(io.sandboxNetworkHost !== undefined ? { networkHost: io.sandboxNetworkHost } : {})
     }),
     operatorState: input.operatorState,
@@ -488,6 +540,7 @@ export function createChatSlashComposition(
     input.setLastTraceSink(undefined);
     input.setLastCognitionClass(undefined);
     input.setLastWorkflowReceipt(undefined);
+    if (input.sessionCost.outcomes) Object.assign(input.sessionCost.outcomes, emptyTurnOutcomes());
     input.sessionCost.inputTokens = 0;
     input.sessionCost.outputTokens = 0;
     input.sessionCost.usd = 0;
@@ -637,7 +690,12 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     ...(input.getBrowserTakeover !== undefined ? { getTakeover: input.getBrowserTakeover } : {})
   });
+  const recordFileUndo = (delta: ChatEditDelta): void => {
+    input.editUndoStack.push(delta);
+    input.editRedoStack.length = 0;
+  };
   const contextSlashCommands = createContextSlashCommands<ChatSlashContext>({
+    recordFileUndo,
     io: io,
     json: input.json,
     sandbox: input.mentionSandbox,
@@ -718,6 +776,110 @@ export function createChatSlashComposition(
     resetChat: resetChatContext,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
+  const pruneRewoundSessionMemory = async (removedTurns: number, historyEmpty: boolean): Promise<void> => {
+    if (removedTurns <= 0 && !historyEmpty) {
+      return;
+    }
+    const liveRef = liveChatSessionRef(input.sessionStore);
+    const liveSessionId = liveRef?.sessionId ?? input.sessionId;
+    const agentId = input.getAgent().spec.id;
+    const deletedRunIds = new Set<string>();
+    const sortNewestFirst = <T extends { readonly createdAt?: unknown; readonly id?: unknown }>(rows: readonly T[]): T[] =>
+      [...rows].sort((a, b) => {
+        const aTime = typeof ownField(a, "createdAt") === "string" ? Date.parse(ownField(a, "createdAt") as string) : 0;
+        const bTime = typeof ownField(b, "createdAt") === "string" ? Date.parse(ownField(b, "createdAt") as string) : 0;
+        if (Number.isFinite(bTime) && Number.isFinite(aTime) && bTime !== aTime) {
+          return bTime - aTime;
+        }
+        const aId = typeof ownField(a, "id") === "string" ? (ownField(a, "id") as string) : "";
+        const bId = typeof ownField(b, "id") === "string" ? (ownField(b, "id") as string) : "";
+        return bId.localeCompare(aId);
+      });
+    try {
+      const ownerId = ownField(input, "userId");
+      const sessionRecords = await input.memory.list("session", {
+        identity: {
+          sessionId: liveSessionId,
+          agentId,
+          ...(typeof ownerId === "string" ? { ownerId } : {})
+        }
+      });
+      const ownSessionRecords = sortNewestFirst(
+        sessionRecords.filter((record) => ownField(record, "sessionId") === liveSessionId)
+      );
+      if (historyEmpty) {
+        for (const record of ownSessionRecords) {
+          const meta = ownField(record, "metadata");
+          const runId = meta !== null && typeof meta === "object" && !Array.isArray(meta)
+            ? ownField(meta as Record<string, unknown>, "runId")
+            : undefined;
+          if (typeof runId === "string" && runId.length > 0) {
+            deletedRunIds.add(runId);
+          }
+          await input.memory.delete(record.id, { identity: record }).catch(() => undefined);
+        }
+      } else {
+        const groupOrder: string[] = [];
+        const groups = new Map<string, typeof ownSessionRecords>();
+        for (const record of ownSessionRecords) {
+          const meta = ownField(record, "metadata");
+          const runId = meta !== null && typeof meta === "object" && !Array.isArray(meta)
+            ? ownField(meta as Record<string, unknown>, "runId")
+            : undefined;
+          const key = typeof runId === "string" && runId.length > 0 ? `run:${runId}` : `rec:${record.id}`;
+          let bucket = groups.get(key);
+          if (bucket === undefined) {
+            bucket = [];
+            groups.set(key, bucket);
+            groupOrder.push(key);
+          }
+          bucket.push(record);
+        }
+        for (const key of groupOrder.slice(0, removedTurns)) {
+          if (key.startsWith("run:")) {
+            deletedRunIds.add(key.slice(4));
+          }
+          for (const record of groups.get(key) ?? []) {
+            await input.memory.delete(record.id, { identity: record }).catch(() => undefined);
+          }
+        }
+      }
+    } catch {
+      // Best-effort session memory cleanup; never fail a rewind.
+    }
+    try {
+      const workspaceRecords = await input.memory.list("workspace", {
+        identity: { workspaceId: input.projectId, agentId }
+      });
+      const checkpointRecords = sortNewestFirst(
+        workspaceRecords.filter((record) => {
+          const meta = ownField(record, "metadata");
+          if (meta === null || typeof meta !== "object" || Array.isArray(meta)) {
+            return false;
+          }
+          const rec = meta as Record<string, unknown>;
+          return ownField(rec, CHECKPOINT_SOURCE_METADATA_KEY) === CHECKPOINT_SOURCE_METADATA_VALUE
+            && ownField(rec, "sessionId") === liveSessionId;
+        })
+      );
+      const toDelete = historyEmpty
+        ? checkpointRecords
+        : deletedRunIds.size > 0
+          ? checkpointRecords.filter((record) => {
+              const meta = ownField(record, "metadata") as Record<string, unknown>;
+              const runId = ownField(meta, "runId");
+              return typeof runId === "string" && deletedRunIds.has(runId);
+            })
+          : checkpointRecords.slice(0, removedTurns);
+      for (const record of toDelete) {
+        await input.memory.delete(record.id, { identity: record }).catch(() => undefined);
+      }
+    } catch {
+      // Best-effort turn-checkpoint cleanup; never fail a rewind.
+    }
+  };
+
+  let rewindRestoredFilesThisCall = false;
   const rewindSlashCommand = createRewindSlashCommand<ChatSlashContext>({
     io: io,
     json: input.json,
@@ -725,13 +887,34 @@ export function createChatSlashComposition(
     ...(rewindCheckpoints !== undefined ? { checkpointStore: rewindCheckpoints } : {}),
     getHistory: () => input.history,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    afterFilesRestored: ({ turns, mode }) => {
+      // Clear stale line-mode undo/redo entries whenever disk files are restored by rewind (SC-001).
+      input.editUndoStack.length = 0;
+      input.editRedoStack.length = 0;
+      if (mode === "files") {
+        input.onRewind?.({ remainingTurns: Math.max(0, input.getTurn() - turns), removedTurns: 0, filesRestored: true });
+      } else {
+        rewindRestoredFilesThisCall = true;
+      }
+    },
     afterRewind: async (result) => {
+      const filesRestored = rewindRestoredFilesThisCall;
+      rewindRestoredFilesThisCall = false;
+      const nextTurn = Math.max(0, input.getTurn() - result.removedTurns);
+      if (result.removedTurns > 0) {
+        input.editUndoStack.length = 0;
+        input.editRedoStack.length = 0;
+      }
       input.setLastAssistantMessage(latestAssistantMessageText(input.history));
       input.setLastRunOutput(undefined);
       input.setLastTraceSink(undefined);
       input.setLastCognitionClass(undefined);
       input.setLastWorkflowReceipt(undefined);
-      input.setTurn(Math.max(0, input.getTurn() - result.removedTurns));
+      input.setTurn(nextTurn);
+      if (result.removedTurns > 0 || filesRestored) {
+        input.onRewind?.({ remainingTurns: nextTurn, removedTurns: result.removedTurns, filesRestored });
+      }
+      await pruneRewoundSessionMemory(result.removedTurns, input.history.length === 0);
       await persistTranscript(input.sessionStore, input.sessionRecord.id, input.history);
     }
   });
@@ -742,6 +925,7 @@ export function createChatSlashComposition(
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const sessionLifecycleSlashCommands = createSessionLifecycleSlashCommands<ChatSlashContext>({
+    recordFileUndo,
     io: io,
     json: input.json,
     sessionStore: input.sessionStore,
@@ -828,13 +1012,17 @@ export function createChatSlashComposition(
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     json: input.json,
     io: io,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(input.livingMemory !== undefined ? { getLivingMemoryTelemetry: () => input.livingMemory!.telemetry() } : {})
   });
   const memoryDreamSlashCommand = createDreamSlashCommand<ChatSlashContext>({
     memory: input.memory,
     json: input.json,
     io: io,
-    stateDir: path.join(input.workspaceRoot, ".omega")
+    stateDir: path.join(input.workspaceRoot, ".omega"),
+    ...(input.livingMemory !== undefined
+      ? { onDreamComplete: (receipt) => input.livingMemory!.observeDreamCycle(receipt) }
+      : {})
   });
   const memoryEvolveSlashCommand = createEvolveSlashCommand<ChatSlashContext>({
     memory: input.memory,
@@ -844,12 +1032,25 @@ export function createChatSlashComposition(
     json: input.json,
     io: io
   });
+  const trajectDbBridge = input.trajectDb ?? createTrajectDbBridge({
+    workspaceRoot: input.workspaceRoot,
+    env: io.env ?? process.env,
+    ...(input.userId !== undefined ? { userId: input.userId } : {}),
+    ...(input.config.trajectdb !== undefined ? { config: input.config.trajectdb } : {}),
+    autoDetect: false
+  });
+  const trajectDbSlashCommand = createTrajectDbSlashCommand<ChatSlashContext>({
+    bridge: trajectDbBridge,
+    io,
+    json: input.json
+  });
+  const compositionUserId = Object.hasOwn(input, "userId") ? input.userId : undefined;
   const teamSlashCommands = createTeamSlashCommands<ChatSlashContext>({
     io: io,
     json: input.json,
     workspaceRoot: input.workspaceRoot,
     subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
-    mainAgentId: CHAT_AGENT_ID, ...(input.userId !== undefined ? { userId: input.userId } : {}),
+    mainAgentId: CHAT_AGENT_ID, ...(compositionUserId !== undefined ? { userId: compositionUserId } : {}),
     tools: input.tools,
     mcpToolNames: input.mcpToolNames,
     getModel: input.getModel,
@@ -880,7 +1081,7 @@ export function createChatSlashComposition(
     startBackgroundTask: input.backgroundRuntime.startBackgroundTask,
     resumeBackgroundTask: input.backgroundRuntime.resumeBackgroundTask,
     cancelBackgroundTask: input.backgroundRuntime.cancelBackgroundTask,
-    // OME-74 — `/continue-task`; absent on runtime doubles that predate it, so the command is not registered there.
+    // `/continue-task`; absent on runtime doubles that predate it, so the command is not registered there.
     ...(input.backgroundRuntime.continueBackgroundTask !== undefined
       ? { continueBackgroundTask: input.backgroundRuntime.continueBackgroundTask }
       : {}),
@@ -1272,7 +1473,8 @@ export function createChatSlashComposition(
     verification: {
       io: io,
       json: input.json,
-      getLastWorkflowReceipt: input.getLastWorkflowReceipt
+      getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+      ...(input.verifyTree !== undefined ? { verifyTree: input.verifyTree } : {})
     },
     dogfood: {
       io: io,
@@ -1310,7 +1512,7 @@ export function createChatSlashComposition(
       compact: async (compactArgs, ctx) => {
         // The history this fold reads; anything appended while the summary runs is kept on landing.
         const snapshot = [...input.history];
-        const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent: compactKeepRecentMessages(snapshot, compactArgs), force: true }); // OME-1281: --keep-recent <n> keeps the last n turns
+        const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent: compactKeepRecentMessages(snapshot, compactArgs), force: true }); // --keep-recent <n> keeps the last n turns
         if (plan.toSummarize.length === 0) {
           return buildCompactReceipt({
             args: compactArgs,
@@ -1337,7 +1539,7 @@ export function createChatSlashComposition(
             totalMessages: input.history.length
           });
         }
-        const foldedTurns = turnsFoldedBy(plan.toSummarize) ?? plan.toSummarize.filter((message) => message.role === "user").length, foldedTokens = estimateContextTokens(plan.toSummarize); // OME-1135 S5: a span below the floor (the summary request's own overhead) keeps its turns with no model call
+        const foldedTurns = turnsFoldedBy(plan.toSummarize) ?? plan.toSummarize.filter((message) => message.role === "user").length, foldedTokens = estimateContextTokens(plan.toSummarize); // active route S5: a span below the floor (the summary request's own overhead) keeps its turns with no model call
         if (compactSpanTooShort(foldedTokens)) return compactTooShortReceipt(buildCompactReceipt({ args: compactArgs, plan, status: "refused", reason: COMPACT_TOO_SHORT_REASON, sessionId: liveSessionId(), projectId: input.projectId, workspaceRoot: input.workspaceRoot, model: input.getModel(), providerId: input.getActiveProviderId(), totalMessages: snapshot.length }), foldedTurns, foldedTokens);
         if (!input.json && !compactArgs.json) writeOut(io, `\n  Compacting ${compactFoldedTurnsText(plan.toSummarize)} (~${plan.estimatedTokens} tokens)...\n`);
         const signal = ctx.autoCompactionSignal ?? input.getSignal?.();
@@ -1426,7 +1628,7 @@ export function createChatSlashComposition(
         // something REWROTE the transcript meanwhile (/clear, /new, a rewind), the plan no longer
         // describes it, and folding would resurrect or drop the wrong messages: fold nothing.
         const messagesBefore = input.history.length;
-        const adoption = landCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep, true); // OME-1135 S5: manual and automatic folds land only when the transcript gets smaller
+        const adoption = landCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep, true); // active route S5: manual and automatic folds land only when the transcript gets smaller
         if (adoption === "no-savings") {
           return { ...foldedNothing("refused", "the summary would not reduce the estimated transcript tokens"), [COMPACT_KEPT_TURNS]: { kind: "not-shorter" as const, turns: foldedTurns, ...estimateCompactionOnLiveHistory(input.history, snapshot, summaryMessage, plan.keep) } };
         }
@@ -1465,17 +1667,46 @@ export function createChatSlashComposition(
     status: {
       io: io,
       json: input.json,
-      buildStatus: () => ({
-        sessionId: liveSessionId(),
-        agentId: input.getAgent().spec.id,
-        model: input.getModel(), requestedModel: input.requestedModel?.get(),
-        provider: input.getActiveProviderId(),
-        projectId: input.projectId,
-        workspaceRoot: input.workspaceRoot,
-        turns: countTurns(input.history), // OME-1102: a `/compact` summary row stands for the turns it folded, a steering row is not a turn
-        cost: input.sessionCost,
-        operator: operatorSnapshot(input.operatorState)
-      }),
+      ...(input.inputLayer === "ink" ? { compact: true } : {}),
+      buildStatus: () => {
+        const vtStats = input.verifyTree?.getStats();
+        const tdbStatus = input.trajectDb?.getStatus();
+        const lmTelemetry = input.livingMemory?.telemetry();
+        const smartRouting = input.getMcpSmartRouting?.();
+        return {
+          sessionId: liveSessionId(),
+          agentId: input.getAgent().spec.id,
+          model: input.getModel(), requestedModel: input.requestedModel?.get(),
+          provider: liveRouteProvider(),
+          projectId: input.projectId,
+          workspaceRoot: input.workspaceRoot,
+          turns: countTurns(input.history), // a `/compact` summary row stands for the turns it folded, a steering row is not a turn
+          cost: input.sessionCost,
+          operator: operatorSnapshot(input.operatorState),
+          ...(vtStats !== undefined ? {
+            verifyTree: {
+              mode: vtStats.mode,
+              ...(vtStats.lastReceipt !== undefined ? { lastVerdict: vtStats.lastReceipt.verdict } : {}),
+              totalRuns: vtStats.totalRuns,
+              totalRollbacks: vtStats.totalRollbacks
+            }
+          } : {}),
+          ...(tdbStatus !== undefined ? (() => {
+            const tdbUrl = ownField(tdbStatus, "url");
+            return {
+              trajectDb: {
+                mode: tdbStatus.mode,
+                connected: tdbStatus.connected,
+                ...(tdbUrl !== undefined ? { url: tdbUrl } : {}),
+                recallEnabled: tdbStatus.recallEnabled,
+                totalTrajectories: tdbStatus.totalTrajectories
+              }
+            };
+          })() : {}),
+          ...(lmTelemetry !== undefined ? { livingMemory: lmTelemetry } : {}),
+          ...(smartRouting?.active === true ? { mcpSmartRouting: smartRouting } : {})
+        };
+      },
       ...(input.getActiveTurnQueueSnapshot !== undefined ? { getQueueSnapshot: input.getActiveTurnQueueSnapshot } : {}),
       getLastWorkflowReceipt: input.getLastWorkflowReceipt
     },
@@ -1581,7 +1812,7 @@ export function createChatSlashComposition(
     newChat: newChatSlashCommand,
     rewind: rewindSlashCommand,
     retry: retrySlashCommand,
-    // OME-74 — `/scripts` rides the background-lane family; it answers on every surface, scripts on or off.
+    // `/scripts` rides the background-lane family; it answers on every surface, scripts on or off.
     backgroundLane: [
       ...backgroundLaneSlashCommands,
       ...createOrchestrationScriptSlashCommands<ChatSlashContext>({
@@ -1605,6 +1836,7 @@ export function createChatSlashComposition(
     memoryTransparency: memoryTransparencySlashCommand,
     memoryDream: memoryDreamSlashCommand,
     memoryEvolve: memoryEvolveSlashCommand,
+    trajectdb: trajectDbSlashCommand,
     why: whySlashCommand,
     evals: evalSlashCommands,
     forge: forgeSlashCommands,
@@ -1618,7 +1850,7 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     builtins,
-    // OME-74 — saved workflows (`.omega/workflows/*.workflow.json`) as chat commands, run as background lanes.
+    // saved workflows (`.omega/workflows/*.workflow.json`) as chat commands, run as background lanes.
     savedWorkflows: {
       workspaceRoot: input.workspaceRoot,
       env: io.env ?? process.env,
@@ -2092,7 +2324,7 @@ function createCapturableSlashCommandIo(base: ChatCommandIo, isTty?: boolean): {
   };
 }
 
-// At the end so that no cited line above moves (OME-1135). The folded turns travel to the summarizer as ONE message, so
+// At the end so that no cited line above moves. The folded turns travel to the summarizer as ONE message, so
 // the request names their count the way transcript-turns.ts counts them; a summary then reports turns, not one message.
 // Left out when an earlier summary in the span has no recorded count.
 function foldedTurnsLine(toSummarize: readonly Message[]): string {

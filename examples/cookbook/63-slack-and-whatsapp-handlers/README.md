@@ -40,8 +40,8 @@ whatsapp verify wrong token 403 {"ok":false,"reason":"challenge_failed"}
 whatsapp text               202 {"ok":true,"status":"accepted"}
 whatsapp status receipt     200 {"ok":true,"ignored":true}
 whatsapp bad signature      401 {"ok":false,"reason":"invalid_signature"}
-sent -> https://slack.com/api/chat.postMessage {"channel":"D0DEMO","text":"On it: \"checkout is returning 502s\". The on-call engineer has been paged."}
-sent -> https://graph.facebook.com/v21.0/15550001111/messages {"messaging_product":"whatsapp","recipient_type":"individual","to":"15551234567","type":"text","text":{"body":"On it: \"is the API down?\". The on-call engineer has been paged."},"context":{"message_id":"wamid.in-1"}}
+sent -> https://slack.com/api/chat.postMessage {"channel":"D0DEMO","text":"Thanks for the report: \"checkout is returning 502s\". If users are affected, please page the on-call engineer."}
+sent -> https://graph.facebook.com/v25.0/15550001111/messages {"messaging_product":"whatsapp","recipient_type":"individual","to":"15551234567","type":"text","text":{"body":"Thanks for the report: \"is the API down?\". If users are affected, please page the on-call engineer."},"context":{"message_id":"wamid.in-1"}}
 gateway: slack received U0ALICE
 gateway: slack replied U0ALICE
 gateway: slack received U0ALICE
@@ -239,13 +239,13 @@ export function createFakePlatformApis() {
 }
 ```
 
-Both adapters take a `fetch` option, which is how the recipe stays offline. `createSlackAdapter` posts `{ channel, text }` to `chat.postMessage` with the bot token as a bearer token. `createWhatsAppAdapter` posts a text message to `https://graph.facebook.com/v21.0/<phoneNumberId>/messages` with the access token. An answer longer than the platform's limit is split on line boundaries into several messages.
+Both adapters take a `fetch` option, which is how the recipe stays offline. `createSlackAdapter` posts `{ channel, text }` to `chat.postMessage` with the bot token as a bearer token. `createWhatsAppAdapter` posts a text message to `https://graph.facebook.com/v25.0/<phoneNumberId>/messages` with the access token. An answer longer than the platform's limit is split on line boundaries into several messages.
 
 Slack's adapter can also edit a message (`chat.update`). If your brain reports partial output through `onProgress`, delivery streams the reply: a first message, then edits, then the final text. If that final edit fails, the whole answer is sent as new messages instead. WhatsApp cannot edit, so it gets only the final answer. The brain here does not stream.
 
 <details><summary>Source</summary>
 
-`createSlackAdapter` (`packages/gateway/src/adapters/slack.ts:225-241`); `createWhatsAppAdapter` (`packages/gateway/src/adapters/whatsapp.ts:167-193`); splitting on line boundaries (`packages/gateway/src/chunk.ts:7-33`); streaming and the fallback when the final edit fails (`packages/gateway/src/delivery.ts:108-151`). The test sends a 120-line answer and checks that it reaches Slack as several messages of at most 3900 characters (`examples/cookbook/63-slack-and-whatsapp-handlers/index.test.mjs:103-115`).
+`createSlackAdapter` (`packages/gateway/src/adapters/slack.ts:225-241`); `createWhatsAppAdapter` (`packages/gateway/src/adapters/whatsapp.ts:167-193`); splitting on line boundaries (`packages/gateway/src/chunk.ts:7-33`); streaming and the fallback when the final edit fails (`packages/gateway/src/delivery.ts:108-151`). The test sends a 120-line answer and checks that it reaches Slack as several messages of at most 3900 characters (`examples/cookbook/63-slack-and-whatsapp-handlers/index.test.mjs:104-116`).
 
 </details>
 
@@ -279,7 +279,7 @@ The demo client signs Slack requests with the current time, so the check passes.
 
 <details><summary>Source</summary>
 
-The CLI's Telegram-only check (`packages/cli/src/gateway/gateway-config.ts:41-43`) and what `connect` writes (`packages/cli/src/gateway/gateway-manage.ts:117-122`); the registry answers first unless `ackFirst` is `false` (`packages/gateway/src/webhook-registry.ts:229`, `packages/gateway/src/webhook-registry.ts:234-235`), and refuses at `maxInFlight` (`packages/gateway/src/webhook-registry.ts:230`); the de-duplication ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:151-153`). A send the platform rejects is logged, pinned by the test (`examples/cookbook/63-slack-and-whatsapp-handlers/index.test.mjs:117-134`).
+The CLI's Telegram-only check (`packages/cli/src/gateway/gateway-config.ts:41-43`) and what `connect` writes (`packages/cli/src/gateway/gateway-manage.ts:117-122`); the registry answers first unless `ackFirst` is `false` (`packages/gateway/src/webhook-registry.ts:229`, `packages/gateway/src/webhook-registry.ts:234-235`), and refuses at `maxInFlight` (`packages/gateway/src/webhook-registry.ts:230`); the de-duplication ring (`packages/gateway/src/runner.ts:21`, `packages/gateway/src/runner.ts:151-153`). A send the platform rejects is logged, pinned by the test (`examples/cookbook/63-slack-and-whatsapp-handlers/index.test.mjs:118-135`).
 
 </details>
 

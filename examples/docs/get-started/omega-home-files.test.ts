@@ -63,6 +63,16 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("dev/dev-open.ts")]: { writes: [], other: ["com.apple.launchservices.secure.plist"] },
   [cli("update/release-source.ts")]: { writes: [], other: ["config.json"] },
   [cli("update/start-notice.ts")]: { writes: ["update-check.json"], derived: ["update-check.json.corrupt-<time>"] },
+  [cli("update/auto-update.ts")]: { writes: ["auto-update.lock", "owner.json"] },
+  [cli("gateway-auth-store.ts")]: { writes: ["auth.json"] },
+  [cli("chat/project-instructions.ts")]: { writes: [], other: ["config.json"] },
+  [cli("chat/saved-workflows.ts")]: { writes: [] },
+  [cli("chat/skill-files.ts")]: { writes: [] },
+  [cli("chat/tui/themes.ts")]: { writes: ["config.json", "tui-preferences.json"] },
+  [cli("migrate/detect.ts")]: {
+    writes: [],
+    other: ["settings.json", "opencode.json", "mcp.json", "langgraph.json", "mem0.json", "config.json", "composio.json"]
+  },
   [cli("chat/mcp-token-store.ts")]: { writes: ["mcp-tokens.json", "mcp-oauth-receipts.json"] },
   [cli("chat/mcp-secrets.ts")]: { writes: ["mcp-secrets.json"] },
   [cli("plugin-store.ts")]: {
@@ -98,8 +108,24 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("studio-read-remote.ts")]: { writes: [] },
   [cli("threads-command.ts")]: { writes: [] },
   [cli("deploy-targets.ts")]: { writes: ["deploy-targets.json"], derived: ["deploy-targets.json.lock"] },
+  [cli("user-data-migration.ts")]: {
+    writes: ["state-version.json", "backups"],
+    other: ["config.json", "connect.json", "chat.config.json", "memory.json", "chat-memory.json", "profiles", "brain"]
+  },
   [cli("update/registry-rollback.ts")]: { writes: ["registry-install-history.json"] },
   [cli("society/brain-dir.ts")]: { writes: ["brain"] },
+  [cli("chat/trajectdb-bridge.ts")]: {
+    writes: ["trajectories", "users", "trajectories.jsonl"],
+    derived: ["<user>-<hash>.jsonl"]
+  },
+  // Read-only / workspace-scoped / confinement policy readers referencing home or $OMEGA_HOME without writing there.
+  [cli("chat-command.ts")]: { writes: [], other: ["trajectories.jsonl"] },
+  [cli("chat/approval-gate.ts")]: { writes: [] },
+  [cli("chat/sandbox-policy.ts")]: { writes: [] },
+  [cli("chat/tui/live-controller.ts")]: { writes: [], other: ["trajectories.jsonl"] },
+  [cli("skill-inventory.ts")]: { writes: [] },
+  "packages/core/src/sandbox-linux-mount-confinement.ts": { writes: [] },
+  "packages/core/src/sandbox-shell-confinement.ts": { writes: [] },
   [cli("society/brain-store.ts")]: {
     writes: ["insights-brain.json", "verified-tree.json", "decompositions-tree.json"],
     // Only read: the chat recalls forged tools from it and writes none.

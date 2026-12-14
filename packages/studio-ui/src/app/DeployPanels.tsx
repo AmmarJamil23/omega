@@ -12,6 +12,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactE
 import type { StudioDeploySnapshot } from "@omega/studio-protocol";
 import type { StudioLocalDeployment } from "@omega/studio-protocol/client";
 import { StudioClientError } from "@omega/studio-protocol/client";
+import { readModelNeed, type StudioModelNeed } from "../add-model/model-access.js";
 import { useConnection } from "../connection/ConnectionProvider.js";
 import { served, servedForProject, serveOwnStop } from "./header-actions.js";
 import { refusedOnAttempt, refusedReason } from "../connection/caller-may.js";
@@ -22,6 +23,35 @@ import { LazyDeploymentsSheet } from "./lazy-sheets.js";
 import {
   announceDeploymentStopChange, DEPLOYMENT_CONTAINER_HINT, deploymentContainerGone, DEPLOYMENT_STOP_CHANGED, DEPLOYMENTS_REREAD_MS, DeploymentRunsLink, deploymentRunsHref, STATE_WORDS
 } from "../deployments/deployments-menu.js";
+
+const PROVIDER_SECRET_ENV_VARS: Readonly<Record<string, string>> = {
+  openrouter: "OPENROUTER_API_KEY",
+  openai: "OPENAI_API_KEY",
+  anthropic: "ANTHROPIC_API_KEY",
+  google: "GEMINI_API_KEY",
+  gemini: "GEMINI_API_KEY",
+  groq: "GROQ_API_KEY",
+  xai: "XAI_API_KEY",
+  deepseek: "DEEPSEEK_API_KEY",
+  mistral: "MISTRAL_API_KEY",
+  futureagi: "AGENTCC_API_KEY",
+  vertex: "GOOGLE_APPLICATION_CREDENTIALS"
+};
+
+function envVarsForModelNeed(need: StudioModelNeed): readonly string[] {
+  const vars = new Set<string>();
+  const addProvider = (id: string | undefined) => {
+    if (typeof id !== "string") return;
+    const mapped = PROVIDER_SECRET_ENV_VARS[id.trim().toLowerCase()];
+    if (mapped !== undefined) vars.add(mapped);
+  };
+  if (need.provider !== null) addProvider(need.provider.id);
+  for (const m of need.models ?? []) addProvider(m.provider);
+  if (typeof need.model === "string" && need.model.includes(":")) {
+    addProvider(need.model.split(":")[0]);
+  }
+  return [...vars];
+}
 
 /** Under omega serve, the deployment and live revision this page is served by (its info's `deployment`), else null. */
 function servedDeployment(info: unknown): { readonly name: string; readonly revision: number } | null {
@@ -81,6 +111,126 @@ function ServeDeployments(): ReactElement {
   </div>;
 }
 
+/** Under omega dev: shows this project's local Docker deployments (.omega/deploy/local/*) with live state, 5s re-read, and Stop/Resume controls. */
+function DevLocalDeployments({
+  refreshKey,
+  onItems
+}: {
+  readonly refreshKey: string;
+  readonly onItems: (items: readonly StudioLocalDeployment[]) => void;
+}): ReactElement | null {
+  const { connection, epoch } = useConnection();
+  const api = useSyncExternalStore(connection.subscribeIdentity, () => connection.api);
+  const canList = typeof (api as Partial<{ readonly listLocalDeployments: unknown }> | null)?.listLocalDeployments === "function";
+  const [items, setItems] = useState<readonly StudioLocalDeployment[]>([]);
+  const [attempt, setAttempt] = useState(0);
+  const [busyName, setBusyName] = useState<string | null>(null);
+  const [note, setNote] = useState<string | null>(null);
+  const [alert, setAlert] = useState<string | null>(null);
+  const pending = useRef(false);
+
+  useEffect(() => {
+    if (!canList) return;
+    const again = () => setAttempt((count) => count + 1);
+    let timer: ReturnType<typeof setInterval> | undefined;
+    const stopTimer = () => { if (timer !== undefined) { clearInterval(timer); timer = undefined; } };
+    const arm = () => {
+      stopTimer();
+      if (typeof document === "undefined" || document.visibilityState === "visible") {
+        timer = setInterval(() => {
+          if ((typeof document === "undefined" || document.visibilityState === "visible") && !pending.current) again();
+        }, DEPLOYMENTS_REREAD_MS);
+      }
+    };
+    const visibility = () => { arm(); if (document.visibilityState === "visible") again(); };
+    arm();
+    if (typeof window !== "undefined") window.addEventListener(DEPLOYMENT_STOP_CHANGED, again);
+    if (typeof document !== "undefined") document.addEventListener("visibilitychange", visibility);
+    return () => {
+      stopTimer();
+      if (typeof window !== "undefined") window.removeEventListener(DEPLOYMENT_STOP_CHANGED, again);
+      if (typeof document !== "undefined") document.removeEventListener("visibilitychange", visibility);
+    };
+  }, [canList, epoch]);
+
+  useEffect(() => {
+    onItems(canList ? items : []);
+  }, [canList, items, onItems]);
+
+  useEffect(() => {
+    if (!canList) { setItems([]); return; }
+    let live = true;
+    pending.current = true;
+    connection.call((client) => client.listLocalDeployments()).then(
+      (list) => {
+        if (!live) return;
+        pending.current = false;
+        setItems(list);
+      },
+      () => {
+        if (!live) return;
+        pending.current = false;
+      }
+    );
+    return () => { live = false; };
+  }, [canList, connection, epoch, attempt, refreshKey]);
+
+  const control = async (item: StudioLocalDeployment, action: "stop" | "resume") => {
+    if (busyName !== null) return;
+    setBusyName(item.name);
+    setNote(null);
+    setAlert(null);
+    try {
+      const updated = await connection.call((client) =>
+        client.send<StudioLocalDeployment>("POST", `/studio/v1/deployments/${encodeURIComponent(item.name)}/${action}`, {})
+      );
+      setItems((before) => before.map((entry) => entry.name === item.name ? updated : entry));
+      setNote(action === "stop"
+        ? `Stopped ${item.name}. New runs are refused until you resume it.`
+        : `Resumed ${item.name}. It accepts new runs again.`);
+      announceDeploymentStopChange();
+    } catch (error) {
+      setAlert(error instanceof StudioClientError
+        ? `Could not ${action} ${item.name}: ${error.message}`
+        : `Could not ${action} ${item.name}. Check the connection and try again.`);
+      setAttempt((count) => count + 1);
+    } finally {
+      setBusyName(null);
+    }
+  };
+
+  if (!canList || items.length === 0) return null;
+  return <div className="deploy-stop" data-testid="dev-local-deployments">
+    {note !== null && <p role="status">{note}</p>}
+    {alert !== null && <p role="alert">{alert}</p>}
+    <ul className="preset-list deployments-list" aria-label="Local deployments">
+      {items.map((item) => {
+        const link = openable(item.url);
+        const isBusy = busyName === item.name;
+        return <li key={item.name} className="preset-row" data-testid="dev-local-deployment-row" data-name={item.name}>
+          <span className="preset-row-name">
+            <span data-testid="deployment-name">{item.name}</span>{" · "}<span data-testid="deployment-state">{STATE_WORDS[item.status]}</span>
+          </span>
+          <span className="quiet preset-row-detail">
+            <span data-testid="deployment-revision">{item.currentRevision === null ? "No current revision" : `Revision ${item.currentRevision}`}</span>
+            {link !== null && <>{" · "}<a data-testid="deployment-url" href={link} target="_blank" rel="noopener noreferrer">{link}</a></>}
+            {deploymentRunsHref(item) !== null && <>{" · "}<DeploymentRunsLink item={item} /></>}
+            {item.status === "stopped" && " · New runs are refused until you resume it."}
+            {item.status === "live" && " · Accepting new runs."}
+            {deploymentContainerGone(item) && <>{" · "}<span data-testid="deployment-container-hint">{DEPLOYMENT_CONTAINER_HINT}</span></>}
+          </span>
+          {(item.status === "live" || item.status === "stopped") && <div className="deploy-actions">
+            {isBusy ? <span role="status">{item.status === "stopped" ? "Resuming…" : "Stopping…"}</span>
+              : item.status === "live"
+                ? <button type="button" className="button" data-variant="danger" data-testid="dev-deployment-stop" onClick={() => void control(item, "stop")}>Stop</button>
+                : <button type="button" className="button" data-testid="dev-deployment-resume" onClick={() => void control(item, "resume")}>Resume</button>}
+          </div>}
+        </li>;
+      })}
+    </ul>
+  </div>;
+}
+
 /** Stop and Resume alone: from the header for a caller the list lets stop the deployment but not deploy it, and from the phone's ☰ menu. */
 export function StopPanel({ close }: { close: () => void }): ReactElement {
   const { connection } = useConnection();
@@ -117,6 +267,8 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
   const [listing, setListing] = useState(false);
   const [listSlot] = useState(newModalSlot);
   const listButton = useRef<HTMLButtonElement>(null);
+  const [devLocalItems, setDevLocalItems] = useState<readonly StudioLocalDeployment[]>([]);
+  const handleDevLocalItems = useMemo(() => (items: readonly StudioLocalDeployment[]) => setDevLocalItems(items), []);
   const scope = useMemo(() => ({ live: false, epoch: connection.epoch, reading: false, tokenVersion: 0,
     snapshot: null as StudioDeploySnapshot | null, timer: undefined as ReturnType<typeof setTimeout> | undefined }), [connection, api, epoch, available]);
   const [view, setView] = useState<{ scope: typeof scope; snapshot: StudioDeploySnapshot | null; error: string | null } | null>(null);
@@ -174,11 +326,36 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
       if (active() && scope.snapshot !== null && (scope.snapshot.state === "running" || writes.has(api))) scope.timer = setTimeout(() => void request("GET"), 1000);
     }
   };
+  const [requiredSecretVars, setRequiredSecretVars] = useState<readonly string[]>([]);
   useEffect(() => {
     scope.live = true; clearToken();
     void request("GET");
     return () => { scope.live = false; scope.tokenVersion++; clearTimeout(scope.timer); };
   }, [scope]);
+  useEffect(() => {
+    if (served(connection.info)) return;
+    let alive = true;
+    void (async () => {
+      try {
+        const listFn = (api as { listEntries?: () => Promise<ReadonlyArray<{ id: string }>> }).listEntries;
+        const entries: ReadonlyArray<{ id: string }> = typeof listFn === "function"
+          ? await connection.call((client) => (client as unknown as { listEntries: () => Promise<ReadonlyArray<{ id: string }>> }).listEntries())
+          : typeof (api as { entries?: () => Promise<{ entries: ReadonlyArray<{ id: string }> }> }).entries === "function"
+            ? (await connection.call((client) => client.entries())).entries
+            : [];
+        if (entries.length === 0) return;
+        const found = new Set<string>();
+        for (const entry of entries) {
+          try {
+            const need = await connection.call((client) => readModelNeed(client, entry.id));
+            for (const envVar of envVarsForModelNeed(need)) found.add(envVar);
+          } catch { /* older server or entry without model-need */ }
+        }
+        if (alive) setRequiredSecretVars([...found].sort());
+      } catch { /* entries list unavailable */ }
+    })();
+    return () => { alive = false; };
+  }, [connection, api]);
   const snapshot = view?.scope === scope ? view.snapshot : null;
   const error = view?.scope === scope ? view.error : null;
   const running = writes.has(api) || snapshot?.state === "running";
@@ -189,8 +366,19 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
   const target = snapshot?.target === "self-hosted" ? "Self-hosted deployment configured by your operator. " : snapshot !== null ? "Docker for this project. "
     : available && error === null ? "Reading deployment target. " : "";
   const deployment = servedDeployment(connection.info);
+  const matchedLocal = !served(connection.info)
+    ? (url !== null
+      ? devLocalItems.find((item) => item.url !== null && item.url.replace(/\/+$/, "") === url.replace(/\/+$/, ""))
+      : undefined)
+      ?? devLocalItems.find((item) => item.name === project)
+      ?? (devLocalItems.length === 1 ? devLocalItems[0] : undefined)
+    : undefined;
   const phase = error ?? (running ? logs.at(-1) ?? "Deploying…"
-    : snapshot?.state === "succeeded" ? "Deployed."
+    : snapshot?.state === "succeeded"
+      ? (matchedLocal?.status === "stopped" ? "Stopped. New runs are refused until you resume it."
+        : matchedLocal !== undefined && deploymentContainerGone(matchedLocal) ? "Deployment container is not running. Deploy again to start it."
+        : matchedLocal?.status === "unknown" ? "Last deploy succeeded, but live container status is unavailable."
+        : "Deployed.")
     : snapshot?.state === "failed" ? "The deployment did not finish. The omega dev terminal says why."
     : snapshot === null ? "Reading deployment status…" : "Ready to deploy.");
   return <><div className="sheet-backdrop" onClick={close}>
@@ -216,8 +404,30 @@ export function DeployPanel({ close, writes }: DeployPanelProps): ReactElement {
           <summary>Log</summary><pre className="value">{logs.join("\n")}</pre>
         </details>}
         <p className="muted">Closing this does not stop a deployment already requested. Open Deploy again to read its status.</p>
+        {!served(connection.info) && snapshot?.target !== "self-hosted" && (
+          <p className="muted" data-testid="deploy-secrets-note">
+            Local Docker deploys do not automatically forward API keys from your shell.{" "}
+            {requiredSecretVars.length > 0 ? (
+              <>
+                Pass {requiredSecretVars.join(", ")} with{" "}
+                <code>{`omega deploy --local-docker ${requiredSecretVars.map((v) => `--secret ${v}`).join(" ")}`}</code>.
+              </>
+            ) : (
+              <>
+                If your agents call external models, pass credentials with{" "}
+                <code>omega deploy --local-docker --secret VAR_NAME</code>.
+              </>
+            )}
+          </p>
+        )}
       </>}
       <StopControls project={connection.info?.project.name ?? null} />
+      {available && !served(connection.info) && (
+        <DevLocalDeployments
+          refreshKey={`${snapshot?.attempt ?? 0}:${snapshot?.state ?? "none"}`}
+          onItems={handleDevLocalItems}
+        />
+      )}
       <div className="deploy-actions">
         {available && error !== null && <button type="button" className="button" onClick={() => void request("GET")}>Try again</button>}
         {available && !running && snapshot !== null && <button

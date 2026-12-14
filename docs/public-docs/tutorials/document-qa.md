@@ -83,7 +83,7 @@ export const ACME = { scope: "org", orgId: "acme" } as const;
 const DOCS = new URL("./docs/", import.meta.url);
 
 export function openStore(file: string) {
-  return new FileMemoryStore(file, { lexical: true }); // (1)
+  return new FileMemoryStore(file, { lexical: true, writeGate: { redactPii: false } }); // (1)
 }
 
 export async function ingestDocuments(store: MemoryStore) {
@@ -95,7 +95,7 @@ export async function ingestDocuments(store: MemoryStore) {
       binding: ACME, // (3)
       provenance: { sourceUri: "file:///docs/handbook.md", channel: "upload", actor: "hr-team" }
     },
-    { store }
+    { store, writeGate: { redactPii: false } }
   );
   const files: MemorySourceIngestReceipt[] = [];
   for (const name of ["offices.csv", "it-help.html"]) {
@@ -103,7 +103,7 @@ export async function ingestDocuments(store: MemoryStore) {
     const result = await ingestMemorySource(
       { uri: `file:///docs/${name}`, bytes, filename: name }, // (4)
       { id: name.replace(/\.\w+$/, ""), binding: ACME, actor: "hr-team" },
-      { store }
+      { store, writeGate: { redactPii: false } }
     );
     files.push(result);
   }
@@ -223,7 +223,7 @@ The test checks the run's two model calls: the extra one its recall makes, then 
 
 <details><summary>Source</summary>
 
-The recall search uses the policy's scopes and `topK` and the run's identity (`packages/core/src/contexts.ts:213-253`). The system prompt combines agent instructions, skill instructions and the rendered context pack (`packages/core/src/runtime.ts:10228-10230`), with a bullet for each included record, tagged with its id (`packages/memory/src/stores/memory.ts:6009-6027`, `packages/memory/src/stores/memory.ts:5699-5706`). When the initial context pack has entries, `memoriesRecalled` lists their records (`packages/core/src/runtime.ts:9377-9379`). Automatic message writes require memory to be enabled and the corresponding write flag to be on (`packages/core/src/runtime.ts:9266-9268`, `packages/core/src/runtime.ts:9302`). Org-scoped recall requires the query's `orgId` to match the record's (`packages/memory/src/stores/memory.ts:12955-12960`, `packages/memory/src/stores/memory.ts:15739-15742`).
+The recall search uses the policy's scopes and `topK` and the run's identity (`packages/core/src/contexts.ts:213-253`). The system prompt combines agent instructions, skill instructions and the rendered context pack (`packages/core/src/runtime.ts:10250-10252`), with a bullet for each included record, tagged with its id (`packages/memory/src/stores/memory.ts:6069-6087`, `packages/memory/src/stores/memory.ts:5759-5766`). When the initial context pack has entries, `memoriesRecalled` lists their records (`packages/core/src/runtime.ts:9399-9401`). Automatic message writes require memory to be enabled and the corresponding write flag to be on (`packages/core/src/runtime.ts:9288-9290`, `packages/core/src/runtime.ts:9324`). Org-scoped recall requires the query's `orgId` to match the record's (`packages/memory/src/stores/memory.ts:13044-13049`, `packages/memory/src/stores/memory.ts:15891-15894`).
 
 </details>
 
@@ -297,10 +297,10 @@ The program asks, explains the same question, prints the explanation and compare
 ```text
 #1 0.03 = fusion.bm25 0.01639344 x 1 + fusion.lexical 0.01639344 x 1
    handbook.md, Expenses
-#2 0.03 = fusion.bm25 0.01587302 x 1 + fusion.lexical 0.01574803 x 1
-   handbook.md, Remote work
-#3 0.03 = fusion.bm25 0.01612903 x 1 + fusion.lexical 0.01612903 x 1
+#2 0.03 = fusion.bm25 0.01612903 x 1 + fusion.lexical 0.01612903 x 1
    handbook.md, Travel
+#3 0.03 = fusion.bm25 0.01587302 x 1 + fusion.lexical 0.01574803 x 1
+   handbook.md, Remote work
 reconciled: true; same chunks as the run: true
 admitted 6 of 6 chunks
 ```
@@ -453,7 +453,7 @@ after: The documents I was given do not answer that.
 
 <details><summary>Source</summary>
 
-`ingestDocumentIdOf` reads `metadata.ingest.documentId` (`packages/memory/src/ingest/pipeline.ts:1077-1085`). `FileMemoryStore.list()` filters by nothing but the scope you pass when the call names no `identity`, in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4275-4285`). `verifiablyDeleteMemory` deletes, scrubs the operation log and re-reads the store (`packages/memory/src/memory-deletion.ts:161-177`, `packages/memory/src/memory-deletion.ts:184-190`), and its report carries the hash, `reason` and `requestedBy` (`packages/memory/src/memory-deletion.ts:207`, `packages/memory/src/memory-deletion.ts:215-216`). A plain `delete` keeps the record's text in the operation log (`packages/memory/src/stores/memory.ts:4323-4357`).
+`ingestDocumentIdOf` reads `metadata.ingest.documentId` (`packages/memory/src/ingest/pipeline.ts:1077-1085`). `FileMemoryStore.list()` filters by nothing but the scope you pass when the call names no `identity`, in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4335-4345`). `verifiablyDeleteMemory` deletes, scrubs the operation log and re-reads the store (`packages/memory/src/memory-deletion.ts:161-177`, `packages/memory/src/memory-deletion.ts:184-190`), and its report carries the hash, `reason` and `requestedBy` (`packages/memory/src/memory-deletion.ts:207`, `packages/memory/src/memory-deletion.ts:215-216`). A plain `delete` keeps the record's text in the operation log (`packages/memory/src/stores/memory.ts:4383-4417`).
 
 </details>
 
@@ -533,7 +533,7 @@ The test checks what `createOpenAIEmbedder` sent: every request to `/v1/embeddin
 
 <details><summary>Source</summary>
 
-`indexVectors` embeds the records with no vector for the store's embedder and does not store a fallback vector (`packages/memory/src/backends/memory-sqlite-vector.ts:345-382`); `delete` removes a record's vectors too (`packages/memory/src/backends/memory-sqlite-vector.ts:260-280`). The embedding term adds cosine times the weight, plus the importance and recency of a record no word matched (`packages/memory/src/stores/memory.ts:12449-12475`), at `importanceWeight` 1 and `recencyWeight` 0.5 unless the search or its strategy sets them (`packages/memory/src/stores/memory.ts:12548-12554`). The default weight is `DEFAULT_EMBEDDING_WEIGHT` (`packages/memory/src/embedding.ts:245`). The explanation's `embedding` and `readmissionDecay` terms (`packages/memory/src/memory-explain-arithmetic.ts:83-85`, `packages/memory/src/memory-explain-arithmetic.ts:106`).
+`indexVectors` embeds the records with no vector for the store's embedder and does not store a fallback vector (`packages/memory/src/backends/memory-sqlite-vector.ts:345-382`); `delete` removes a record's vectors too (`packages/memory/src/backends/memory-sqlite-vector.ts:260-280`). The embedding term adds cosine times the weight, plus the importance and recency of a record no word matched (`packages/memory/src/stores/memory.ts:12538-12564`), at `importanceWeight` 1 and `recencyWeight` 0.5 unless the search or its strategy sets them (`packages/memory/src/stores/memory.ts:12637-12643`). The default weight is `DEFAULT_EMBEDDING_WEIGHT` (`packages/memory/src/embedding.ts:245`). The explanation's `embedding` and `readmissionDecay` terms (`packages/memory/src/memory-explain-arithmetic.ts:83-85`, `packages/memory/src/memory-explain-arithmetic.ts:106`).
 
 </details>
 

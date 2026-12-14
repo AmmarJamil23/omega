@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/event-log.md": {
-      "docs/memory/12-operations.md:1408-1440": [{ "text": "### The event log", "sha": "8b389a43eda6" }],
+      "docs/memory/12-operations.md:1431-1463": [{ "text": "### The event log", "sha": "8b389a43eda6" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:453-478": [{ "text": "durable && options.memory?.postgresEventLog !== undefined", "sha": "1d0d2d928013" }],
       "packages/core/src/harness-os/runtime/guarded-memory.ts:26-49": [{ "text": "const gate = options.gate ?? createMemoryWriteGate(options.gateOptions);", "sha": "c92345cb0a23" }],
       "packages/core/src/harness-os/sdk/define-memory-view.ts:72-91": [{ "text": "const translator = createMemoryTranslator({", "sha": "99bcec2ebd1c" }],
@@ -29,8 +29,8 @@
       "packages/memory/src/event-log/postgres-store.ts:199-202": [{ "text": "event.producer.id,", "sha": "0d52f4d9f173" }],
       "packages/memory/src/event-log/postgres-store.ts:22-102": [{ "text": "export interface MemoryPostgresEventStoreOptions {", "sha": "4f86a2f6924e" }],
       "packages/memory/src/event-log/postgres-store.ts:250-311": [{ "text": "private setup(): void {", "sha": "b009a7d1efce" }],
-      "packages/memory/src/event-log/postgres-store.ts:322-360": [{ "text": "class PsqlMemoryClient implements MemoryPostgresQueryClient {", "sha": "b102b84f2ad4" }],
-      "packages/memory/src/event-log/postgres-store.ts:479-485": [{ "text": "}", "sha": "569681a86b67" }],
+      "packages/memory/src/event-log/postgres-store.ts:322-360": [{ "text": "class PsqlMemoryClient implements MemoryPostgresQueryClient {", "sha": "3b226a31a20d" }],
+      "packages/memory/src/event-log/postgres-store.ts:483-489": [{ "text": "}", "sha": "569681a86b67" }],
       "packages/memory/src/event-log/sqlite-store.ts:173-176": [{ "text": "event.producer.id,", "sha": "34ebd7211240" }],
       "packages/memory/src/event-log/sqlite-store.ts:23-77": [{ "text": "/** Options for `createMemorySqliteEventStore`, the `node:sqlite` backend for the governed event log. */", "sha": "897186549130" }],
       "packages/memory/src/event-log/sqlite-store.ts:234-292": [{ "text": "function setupMemoryEventSchema(db: MemorySqliteDatabase): void {", "sha": "456b6662f981" }, { "text": "function setupMemoryEventSchema(db: MemorySqliteDatabase): void {", "sha": "456b6662f981" }],

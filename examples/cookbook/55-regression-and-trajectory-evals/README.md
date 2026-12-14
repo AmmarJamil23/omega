@@ -20,7 +20,7 @@ A scripted model plays the LLM. The seeded defect, `skipPolicyCheck: true`, skip
 
 ## Run it
 
-Use the source-checkout path: Node.js 22.13 or later, the checkout's pinned pnpm, then `pnpm install --frozen-lockfile` and `pnpm build` at its root ([Installation](../../../docs/public-docs/get-started/installation.md)). Run from that root, with the recipe, `refund.eval.json`, shared fixtures and built workspace packages present. A packed CLI alone does not supply this recipe; no packed-artifact install is assumed here.
+Use the source-checkout path: Node.js <!-- n: node-declared -->>=22.18.0<!-- /n -->, the checkout's pinned pnpm, then `pnpm install --frozen-lockfile` and `pnpm build` at its root ([Installation](../../../docs/public-docs/get-started/installation.md)). Run from that root, with the recipe, `refund.eval.json`, shared fixtures and built workspace packages present. A packed CLI alone does not supply this recipe; no packed-artifact install is assumed here.
 
 For the scripted run, unset `OMEGA_LIVE_MODEL` and `OMEGA_LIVE_VERTEX`. Set `OMEGA_FI_TRACING=off` and unset `OTEL_EXPORTER_OTLP_ENDPOINT` and `OTEL_EXPORTER_OTLP_TRACES_ENDPOINT` to disable ambient remote tracing. The model and tools need no service; a model key being absent does not disable configured exporters.
 
@@ -56,14 +56,30 @@ The candidate's answer for order A-100 still says it was refunded, so an output 
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.
 
-[Run the cookbook on your provider](../../../docs/public-docs/how-to/models/run-the-cookbook-on-your-provider.md) explains `OMEGA_LIVE_MODEL` and provider credentials. This optional branch is not run by CI.
+Name the model as `<vendor>:<model>` in `OMEGA_LIVE_MODEL` and set that vendor's key variable. The second line runs on Vertex AI (Gemini) with a service-account key file instead. [Run the cookbook on your provider](../../../docs/public-docs/how-to/models/run-the-cookbook-on-your-provider.md) lists every vendor, its key variable and local servers.
+
+Not run by CI. `node examples/cookbook/run-all.mjs --live --only 55-regression-and-trajectory-evals` runs it the same way:
+
+<!-- verified-by: examples/cookbook/run-all.mjs -->
+```text
+OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/55-regression-and-trajectory-evals/index.mjs
+OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/55-regression-and-trajectory-evals/index.mjs
+```
+
+The output has three lines: `live (<your model>):`, one verdict line in the scripted run's format, and the model's answer. A model that looks the order up once and answers prints:
+
+```text
+live (openai:gpt-4o-mini):
+  PASS  status-question  tools=lookup_order
+  answer: <the model's reply about order C-300>
+```
 
 It evaluates only `status-question`, with `maxTurns: 1` and a three-call cap. It prints the verdict and answer, then exits zero on normal completion **regardless of the verdict**. It does not run either refund case, the seeded candidate or regression generation. Its judges check the path, not answer quality. Setup or runtime errors can still terminate the process; a zero exit does not establish a passing evaluation.
 <!-- /tabs -->
 
 <details><summary>Source</summary>
 
-The source dependencies and local tools (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:15-74`); live selection (`packages/core/src/testing/live-model.ts:42-57`) and call cap (`packages/core/src/testing/live-model.ts:185-190`); tracing opt-out (`packages/core/src/futureagi-tracing.ts:60-71`, `packages/core/src/default-trace-sink.ts:160-163`). Final-response turns refuse tools (`packages/core/src/runtime.ts:6076-6135`).
+The source dependencies and local tools (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:15-74`); live selection (`packages/core/src/testing/live-model.ts:42-57`) and call cap (`packages/core/src/testing/live-model.ts:185-190`); tracing opt-out (`packages/core/src/futureagi-tracing.ts:61-72`, `packages/core/src/default-trace-sink.ts:271-274`). Final-response turns refuse tools (`packages/core/src/runtime.ts:6098-6157`).
 
 </details>
 
@@ -132,7 +148,7 @@ The suite's `judges` run on every case, before the case's own. The judges used h
 
 <details><summary>Source</summary>
 
-The judges (`packages/core/src/evals.ts:785-883`); the pass rule and `passThreshold` (`packages/core/src/evals.ts:445-453`); `required` defaults to true (`packages/core/src/evals.ts:1223`); the sequence modes (`packages/core/src/eval-judge-validation.ts:43-51`).
+The judges (`packages/core/src/evals.ts:1077-1184`); the pass rule and `passThreshold` (`packages/core/src/evals.ts:461-483`); `required` defaults to true (`packages/core/src/evals.ts:1528`); the sequence modes (`packages/core/src/eval-judge-validation.ts:68-76`).
 
 </details>
 
@@ -197,7 +213,7 @@ export async function runSuite({ suite = loadSuite(), model = createModel(), tra
 
 <details><summary>Source</summary>
 
-`evaluate` (`packages/core/src/framework.ts:2437-2445`) and one run per case, with its trace read back (`packages/core/src/evals.ts:396-415`).
+`evaluate` (`packages/core/src/framework.ts:2439-2447`) and one run per case, with its trace read back (`packages/core/src/evals.ts:407-426`).
 
 </details>
 
@@ -221,7 +237,7 @@ The recipe's `regressionsFrom(result, file)` writes JSON when given a path. The 
 
 <details><summary>Source</summary>
 
-`createRegressionSuiteFromEvalResult` (`packages/core/src/regression.ts:164-213`); JSON writing and the demo's temporary file (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:125-132`, `examples/cookbook/55-regression-and-trajectory-evals/index.mjs:171-175`); cleanup on exit (`examples/cookbook/_shared/fixtures.mjs:30-44`).
+`createRegressionSuiteFromEvalResult` (`packages/core/src/regression.ts:164-213`); JSON writing and the demo's temporary file (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:125-132`, `examples/cookbook/55-regression-and-trajectory-evals/index.mjs:171-175`); cleanup on exit (`examples/cookbook/_shared/fixtures.mjs:35-49`).
 
 </details>
 
@@ -292,7 +308,7 @@ The demo branches (`examples/cookbook/55-regression-and-trajectory-evals/index.m
 
 <details><summary>Source</summary>
 
-Trace-reading judges without a listable sink (`packages/core/src/eval-judge-checks.ts:31-68`, `packages/core/src/eval-judge-checks.ts:74-83`), the same in workflow evals and simulations (`packages/core/src/workflow-evals.ts:357-364`, `packages/core/src/simulation.ts:287-293`); the sequence mode check (`packages/core/src/eval-judge-validation.ts:43-51`); no failed cases (`packages/core/src/regression.ts:173-175`); the plain-object refusal (`packages/core/src/framework.ts:5513-5529`).
+Trace-reading judges without a listable sink (`packages/core/src/eval-judge-checks.ts:33-70`, `packages/core/src/eval-judge-checks.ts:76-85`), the same in workflow evals and simulations (`packages/core/src/workflow-evals.ts:358-365`, `packages/core/src/simulation.ts:287-293`); the sequence mode check (`packages/core/src/eval-judge-validation.ts:68-76`); no failed cases (`packages/core/src/regression.ts:173-175`); the plain-object refusal (`packages/core/src/framework.ts:5518-5534`).
 
 </details>
 

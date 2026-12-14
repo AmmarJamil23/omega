@@ -180,11 +180,15 @@ await store.put(createMemoryRecord({
 // Records survive process restarts
 ```
 
-The file is one plain JSON document with the keys `version`, `records`, `blocks`, `links` and
-`operations`. It is not encrypted and has no hash chain — the SHA-256 chain belongs to the event
+The underlying document holds `version`, `records`, `blocks`, `links` and `operations`, and by
+default `FileMemoryStore` seals the whole file at rest with **AES-256-GCM** using a per-store
+32-byte key in `<file>.key` (mode `0600`, created on first write) or a key configured via
+`encryption: { key | keyFile }` or `OMEGA_MEMORY_FILE_KEY` (`encryption: false` opts out to clear
+text). Losing the key loses the store — back it up separately (`omega memory key export --store
+./.omega/memory.json`). The file store has no hash chain — the SHA-256 chain belongs to the event
 log ([Governance](04-governance.md)); the operation log here carries SHA-256 digests once redacted.
-Anything you store is readable in the file, and a plain `delete` leaves the content in
-`operations` — use `verifiablyDeleteMemory` to erase ([Security §21.8](21-security.md#218-verifiable-erasure--right-to-deletion)).
+A plain `delete` leaves the content in `operations` — use `verifiablyDeleteMemory` to erase
+([Security §21.8](21-security.md#218-verifiable-erasure--right-to-deletion)).
 
 ---
 
@@ -244,7 +248,7 @@ object: `SqliteVectorMemoryStore.open("./memory.db")` (Node 22.13 or later), and
 
 One conformance kit checks every backend; [16-backends.md](16-backends.md) labels what each ran it against.
 On 2026-10-13 it passed against a real server or the real engine or package for 20 of the 30 stores, and
-against Pinecone Local for Pinecone ([record](../programs/memory-eval/BACKENDS-2026-10-13.md)). The nine
+against Pinecone Local for Pinecone (BACKENDS-2026-10-13.md). The nine
 other hosted stores have passed it only against in-process fakes of their APIs; their key-gated live tests
 have not run. CI runs the kit for SQLite + vector and the ten hosted fakes, and starts no server for it.
 Switching backends changes the transport; the ranking law, the recall behavior, and the governance

@@ -377,7 +377,11 @@ export async function handleSaveLatestAssistant(
   sandbox: LocalSandbox,
   io: ChatContextIo,
   json: boolean,
-  options: { readonly workflow?: ChatWorkflowCockpitSummary } = {}
+  options: {
+    readonly workflow?: ChatWorkflowCockpitSummary;
+    readonly force?: boolean;
+    readonly recordUndo?: (delta: { readonly path: string; readonly before: string | null; readonly after: string }) => void;
+  } = {}
 ): Promise<void> {
   const metadata = options.workflow !== undefined ? { workflow: options.workflow } : {};
   const workflow = options.workflow !== undefined
@@ -386,7 +390,7 @@ export async function handleSaveLatestAssistant(
   if (rel.length === 0) {
     writeOut(io, json
       ? `${JSON.stringify({ save: { ok: false, reason: "missing_path", ...metadata } })}\n`
-      : `\n  /save <path> — save the latest assistant reply inside the workspace.${workflow}\n`);
+      : `\n  /save <path> [--force] — save the latest assistant reply inside the workspace.${workflow}\n`);
     return;
   }
   if (latestAssistantMessage.length === 0) {
@@ -395,11 +399,26 @@ export async function handleSaveLatestAssistant(
       : `\n  Nothing to save yet (no completed assistant reply).${workflow}\n`);
     return;
   }
+  let previousContent: string | undefined;
+  try {
+    previousContent = await sandbox.readFile(rel);
+  } catch {
+    previousContent = undefined;
+  }
+  if (previousContent !== undefined && options.force !== true) {
+    writeOut(io, json
+      ? `${JSON.stringify({ save: { ok: false, path: rel, reason: "file_exists", error: `${rel} already exists; pass --force to overwrite.`, ...metadata } })}\n`
+      : `\n  Refused to overwrite existing file ${rel}. Pass \`/save ${rel} --force\` to replace it.${workflow}\n`);
+    return;
+  }
   try {
     await sandbox.writeFile(rel, latestAssistantMessage);
+    if (previousContent !== undefined) {
+      options.recordUndo?.({ path: rel, before: previousContent, after: latestAssistantMessage });
+    }
     writeOut(io, json
-      ? `${JSON.stringify({ save: { ok: true, path: rel, chars: latestAssistantMessage.length, ...metadata } })}\n`
-      : `\n  Saved latest assistant reply to ${rel} (${latestAssistantMessage.length} chars).${workflow}\n`);
+      ? `${JSON.stringify({ save: { ok: true, path: rel, chars: latestAssistantMessage.length, ...(previousContent !== undefined ? { replaced: true, undoAvailable: options.recordUndo !== undefined } : {}), ...metadata } })}\n`
+      : `\n  Saved latest assistant reply to ${rel} (${latestAssistantMessage.length} chars).${previousContent !== undefined && options.recordUndo !== undefined ? " Run /undo to restore the previous file." : ""}${workflow}\n`);
   } catch (error) {
     const detail = (error instanceof Error ? error.message : String(error)).slice(0, 160);
     writeOut(io, json

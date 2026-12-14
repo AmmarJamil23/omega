@@ -312,7 +312,62 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(maskSecret("short")).toBe("••••••••");
   });
 
-  it("renders `/subscribe` canonical Future AGI plans ($0/seat, 0% BYOK, $0.048/vCPU-h, $0.015/GiB-h, $0.00 idle) and `/model` subscription backing badges", async () => {
+  it("never offers or starts OAuth for Anthropic on `login --provider` and points to the API-key route", async () => {
+    const env = makeEnv();
+    delete env["ANTHROPIC_API_KEY"];
+    delete env["OPENAI_API_KEY"];
+    let out = "";
+    let flowStarted = 0;
+    const io = {
+      stdout: { write(v: string) { out += v; return true; } },
+      stderr: { write(v: string) { out += v; return true; } },
+      env,
+      fetchImpl: (async () => { flowStarted++; throw new Error("no OAuth request may be sent"); }) as unknown as typeof fetch,
+      openBrowser: () => { flowStarted++; },
+      onAuthorizeUrl: () => { flowStarted++; },
+      onDevicePrompt: () => { flowStarted++; }
+    };
+
+    // No credential: the hint names the API key and never --oauth / --device / --client-id.
+    for (const provider of ["anthropic", "claude"]) {
+      out = "";
+      expect(await multiProviderLoginCommand(["--provider", provider], io)).toBe(1);
+      expect(out).toContain("--api-key");
+      expect(out).toContain("ANTHROPIC_API_KEY");
+      expect(out).not.toMatch(/--oauth|--device|--client-id/);
+    }
+
+    // OAuth flags are refused before any flow starts, even with a client id and endpoints.
+    const endpoints = ["--client-id", "cid", "--authorize-url", `${oauthBaseUrl}/oauth/authorize`, "--token-url", `${oauthBaseUrl}/oauth/token`, "--device-url", `${oauthBaseUrl}/oauth/device`, "--no-open"];
+    for (const flag of ["--oauth", "--pkce", "--device"]) {
+      out = "";
+      expect(await multiProviderLoginCommand(["--provider", "anthropic", flag, ...endpoints], io)).toBe(2);
+      expect(out).toContain("OAuth sign-in isn't available for anthropic");
+      expect(out).toContain("--api-key");
+      out = "";
+      expect(await multiProviderLoginCommand(["--provider", "anthropic", flag, ...endpoints, "--json"], io)).toBe(2);
+      expect(JSON.parse(out)).toMatchObject({ ok: false });
+    }
+    expect(flowStarted).toBe(0);
+    expect(getProviderCredential("anthropic", env)).toBeUndefined();
+
+    // Help for Anthropic lists no OAuth options.
+    out = "";
+    expect(await multiProviderLoginCommand(["--provider", "anthropic", "--help"], io)).toBe(0);
+    expect(out).not.toMatch(/--oauth|--pkce|--device/);
+    expect(out).toContain("--api-key");
+
+    // Other providers keep their OAuth hint and help.
+    out = "";
+    expect(await multiProviderLoginCommand(["--provider", "openai"], io)).toBe(1);
+    expect(out).toContain("--oauth / --device");
+    out = "";
+    expect(await multiProviderLoginCommand(["--provider", "openai", "--help"], io)).toBe(0);
+    expect(out).toContain("--oauth, --pkce");
+    expect(out).toContain("--device");
+  });
+
+  it("renders `/subscribe` canonical Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr, 0% model markup, active vCPU-only billing) and `/model` subscription backing badges", async () => {
     const env = makeEnv();
     saveGatewayAuth(
       {
@@ -320,7 +375,7 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
         authMode: "device",
         accessToken: "fi_gw_token_99990000",
         user: { id: "u1", email: "dev@example.com", name: "Dev" },
-        org: { id: "o1", name: "Future AGI", plan: "pro" },
+        org: { id: "o1", name: "Future AGI", plan: "team" },
         cachedBalanceUsd: 38.4
       },
       env
@@ -336,16 +391,20 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
       env
     });
     expect(exitCode).toBe(0);
-    expect(subOut).toContain("Free");
-    expect(subOut).toContain("Pro");
+    expect(subOut).toContain("Developer");
+    expect(subOut).toContain("$0");
     expect(subOut).toContain("Team");
+    expect(subOut).toContain("$29/mo ($312/yr)");
+    expect(subOut).toContain("Business");
+    expect(subOut).toContain("$150/mo ($1,620/yr)");
+    expect(subOut).toContain("from $30K/yr");
     expect(subOut).toContain("Enterprise");
-    expect(subOut).toContain("BYOC");
-    expect(subOut).toContain("$0/seat");
-    expect(subOut).toContain("0% BYOK markup");
+    expect(subOut).toContain("Custom");
+    expect(subOut).toContain("0% model markup");
+    expect(subOut).toContain("Active vCPU-only billing");
     expect(subOut).toContain("$0.048/vCPU-h");
-    expect(subOut).toContain("$0.015/GiB-h");
     expect(subOut).toContain("$0.00 paused/idle");
+    expect(subOut).not.toContain("$0.015/GiB-h");
     expect(subOut).toContain("$38.40 USD");
     expect(subOut).not.toContain("fi_gw_token_99990000");
 
@@ -361,7 +420,7 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
           theme: DESIGNER_TUI_THEMES["future-agi"],
           data: {
             authenticated: true,
-            activePlan: "pro",
+            activePlan: "team",
             accountLabel: "dev@example.com",
             orgName: "Future AGI",
             balanceUsd: 38.4,
@@ -373,12 +432,16 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
         })
       ).lastFrame() ?? ""
     );
-    expect(subFrame).toContain("$0/seat");
-    expect(subFrame).toContain("0% BYOK markup");
+    expect(subFrame).toContain("Developer");
+    expect(subFrame).toContain("$29/mo ($312/yr)");
+    expect(subFrame).toContain("Business");
+    expect(subFrame).toContain("$150/mo ($1,620/yr)");
+    expect(subFrame).toContain("from $30K/yr");
+    expect(subFrame).toContain("0% model markup");
+    expect(subFrame).toContain("Active vCPU-only billing");
     expect(subFrame).toContain("$0.048/vCPU-h");
-    expect(subFrame).toContain("$0.015/GiB-h");
     expect(subFrame).toContain("$0.00 paused/idle");
-    expect(subFrame).toContain("BYOC");
+    expect(subFrame).not.toContain("$0.015/GiB-h");
 
     // Verify AuthProvidersOverlay TUI rendering (zero raw secrets)
     const summaries = listProviderSummaries(env);

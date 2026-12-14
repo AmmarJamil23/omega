@@ -78,7 +78,7 @@ The `next:` line: `packages/cli/src/channels-check.ts` (`formatChannelChecks`, `
 
 </details>
 
-For a local deployment rehearsal without Slack, run the [canonical loopback recipe](../integrations/channels/end-to-end.md#test-a-deployed-slack-entry-without-slack). It covers signed admission, a threaded reply, files, cancellation, the stopped-event `503`, and delivery after resume. Run the command shown there; you should see `POST /channels/slack/desk [New post while stopped] -> 503 {"error":"Deployment stopped"}`. If the command exits nonzero or the line differs, run `node scripts/docs/run-snippets.mjs --only integrations/channels/serve-slack-loopback --verbose` and inspect the fixture assertions before changing the deployed channel configuration.
+For a local deployment rehearsal without Slack, run the [canonical loopback recipe](../integrations/channels/end-to-end.md#test-a-deployed-slack-entry-without-slack). It covers signed admission, a threaded reply, files, cancellation, holding events while stopped, and delivery after resume. Run the command shown there; you should see `POST /channels/slack/desk [New post while stopped] -> 200 {"ok":true}` followed by the held notice and automatic delivery on resume. If the command exits nonzero or the line differs, run `node scripts/docs/run-snippets.mjs --only integrations/channels/serve-slack-loopback --verbose` and inspect the fixture assertions before changing the deployed channel configuration.
 
 ## Sending files
 
@@ -239,7 +239,7 @@ Notices, held replies and the cancel text: `packages/agent-server/src/serve/moun
 
 Slack preview settings: `packages/agent-server/src/channels/slack-handler.ts:76`, `packages/agent-server/src/channels/slack-handler.ts:624-626`, `packages/cli/src/serve-channels-config.ts:80-85` and `packages/cli/src/serve-channels-config.ts:184-191`. The post-decision run join omits progress (`packages/agent-server/src/channels/slack-handler.ts:999-1009`). Studio shows and performs the export in `packages/studio-ui/src/story/TurnMenu.tsx:145-146` and `packages/studio-ui/src/story/TurnMenu.tsx:160-162`. An earlier turn keeps its **⋯** in sight: `packages/studio-ui/src/story/story.css:219-221`. The held note: `packages/studio-ui/src/story/HeldNote.tsx:16-28`, from `packages/agent-server/src/serve/mounts/channels-slack.ts:116-122`. The turn's agents: `packages/studio-ui/src/team/turn-team.tsx:21-52`, recorded as `studio.agent_run` events by `packages/studio/src/runs/agent-run-tap.ts:26-37`.
 
-The final-chunk retry policy is in `packages/agent-server/src/serve/mounts/channel-send.ts:358` and `packages/gateway/src/send-retry.ts:45-58`. The server creates the inbox in `packages/agent-server/src/serve/agent-server.ts:452`; the duplicate check and pruning are in `packages/agent-server/src/serve/mounts/channel-inbox.ts:215-229` and `packages/agent-server/src/serve/mounts/channel-inbox.ts:502-512`.
+The final-chunk retry policy is in `packages/agent-server/src/serve/mounts/channel-send.ts:358` and `packages/gateway/src/send-retry.ts:45-58`. The server creates the inbox in `packages/agent-server/src/serve/agent-server.ts:467`; the duplicate check and pruning are in `packages/agent-server/src/serve/mounts/channel-inbox.ts:215-229` and `packages/agent-server/src/serve/mounts/channel-inbox.ts:502-512`.
 
 </details>
 

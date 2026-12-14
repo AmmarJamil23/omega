@@ -22,19 +22,19 @@ export const MANIFEST_SNIPPET = `{ "entries": [
 
 /** Why a found project file left the list empty: the configs of its framework that still do not open here. */
 const FOUND_WORDS: Readonly<Record<string, string>> = {
-  "langgraph.json": "LangGraph configs that use dotted module selectors, object-form Python graph locations, an env file path, Python dependencies, "
-    + "python_version or other settings Studio does not apply, or TypeScript sources don't open here yet."
+  "langgraph.json": "LangGraph configs that use dotted module selectors, object-form Python graph locations, a Python env file path, Python dependencies, "
+    + "python_version or other settings Studio does not apply don't open here yet."
 };
 
 /** STUDIO-10X §9.1, the public "Not yet" list: what Studio can't do yet, and until when. */
 export const NOT_YET: ReadonlyArray<readonly [string, string]> = [
-  ["Opening a LangGraph config with dotted module selectors, object-form Python graph locations, an env file path, Python dependencies, "
-    + "python_version or other settings Studio does not apply, or TypeScript sources",
+  ["Opening a LangGraph config with dotted module selectors, object-form Python graph locations, a Python env file path, Python dependencies, "
+    + "python_version or other settings Studio does not apply",
     "until each is proven on an unmodified project"],
-  ["OpenAI Agents SDK and CrewAI projects", "until each is proven on an unmodified project"],
+  ["OpenAI Agents SDK and CrewAI projects", "bridges are not bundled with automatic Studio discovery yet (use an explicit omega.studio.json bridge)"],
   ["Editing the memory store", "not designed yet"],
   ["Hosted review of tests", "not planned for the local Studio"],
-  ["Attaching a Python debugger", "Node's --inspect only"]
+  ["Attaching a Python debugger to non-LangGraph Python bridges", "Python LangGraph supports --debug-port (debugpy); Node uses --inspect"]
 ];
 
 export function EmptyProject({ project, found = [], skipped = [], start }: {
@@ -69,7 +69,7 @@ export function EmptyProject({ project, found = [], skipped = [], start }: {
             <p key={file} data-testid="found-framework">Found <code>{file}</code>. {FOUND_WORDS[file]}</p>
           ))}
           <p>Studio opens Omega projects, and a LangGraph project whose root <code>langgraph.json</code> names Python <code>./file.py:graph</code> graphs
-            or JavaScript or TypeScript graphs. OpenAI Agents and CrewAI projects don't open here yet.</p>
+            or JavaScript or TypeScript graphs. OpenAI Agents and CrewAI bridges are not bundled with automatic Studio discovery yet.</p>
           <details className="not-yet" data-testid="not-yet">
             <summary>What Studio can't do yet</summary>
             <ul className="not-yet-list">

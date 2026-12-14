@@ -52,12 +52,12 @@ OPENAI_API_KEY=... OMEGA_LIVE_MODEL=openai:gpt-4o-mini node examples/cookbook/15
 OMEGA_LIVE_MODEL=vertex:gemini-3.5-flash OMEGA_VERTEX_CREDS=/path/to/key.json node examples/cookbook/15-rest-api-agent-openapi/index.mjs
 ```
 
-The live run gives the model one tool turn (`maxTurns: 1`) and stops at three model calls. The keyless script takes two tool turns (look up, then refund and cancel), so a live model usually either looks the order up and stops there, or makes the writes straight away. Either way the approval handler decides on the writes.
+The live run gives the model up to three tool turns (`maxTurns: 3`) and stops at six model calls so the model can look up the order and then call the refund and cancel operations (a one-turn live run can spend its only turn on read calls and never reach the approval handler). Exact wording and call order still vary by model; if a live run never attempts `shop_createRefund` or `shop_cancelOrder`, the script prints a warning and exits non-zero.
 <!-- /tabs -->
 
 <details><summary>Source</summary>
 
-Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5622-5631`).
+Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5644-5653`).
 
 </details>
 
@@ -190,7 +190,7 @@ The key goes into the HTTP request only, not the tool's schema or its result, so
 
 <details><summary>Source</summary>
 
-`apiTools` is `importOpenApiTools`: `packages/core/src/framework.ts:3404-3406`, `packages/core/src/openapi.ts:306`. Annotations from the method and `x-omega-risk`: `packages/core/src/openapi.ts:2065-2089`. Credential bindings: `packages/core/src/openapi.ts:113`; how each scheme is applied: `packages/core/src/openapi.ts:926`.
+`apiTools` is `importOpenApiTools`: `packages/core/src/framework.ts:3409-3411`, `packages/core/src/openapi.ts:306`. Annotations from the method and `x-omega-risk`: `packages/core/src/openapi.ts:2065-2089`. Credential bindings: `packages/core/src/openapi.ts:113`; how each scheme is applied: `packages/core/src/openapi.ts:926`.
 
 </details>
 
@@ -290,7 +290,7 @@ The result object and header redaction: `packages/core/src/openapi.ts:589-616`. 
 
 <details><summary>Source</summary>
 
-The timeout default: `packages/core/src/openapi.ts:319-321`. Retry defaults, one attempt and the retried methods: `packages/core/src/openapi.ts:2003`. Reserved header names: `packages/core/src/openapi.ts:1889`. A per-run key can also come from run metadata (`packages/core/src/openapi.ts:988-996`), and the model request's metadata drops it (`packages/core/src/runtime.ts:444-462`).
+The timeout default: `packages/core/src/openapi.ts:319-321`. Retry defaults, one attempt and the retried methods: `packages/core/src/openapi.ts:2003`. Reserved header names: `packages/core/src/openapi.ts:1889`. A per-run key can also come from run metadata (`packages/core/src/openapi.ts:988-996`), and the model request's metadata drops it (`packages/core/src/runtime.ts:446-464`).
 
 </details>
 

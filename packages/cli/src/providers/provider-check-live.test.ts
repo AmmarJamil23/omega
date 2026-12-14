@@ -15,7 +15,7 @@ import { OmegaProviderStore } from "./provider-store.js";
 
 const ANTHROPIC_KEY = "sk-ant-fake-live-check-7c41d0e2";
 const OPENAI_KEY = "sk-fake-live-check-key-0000";
-const REFUSED = "https://docs.futureagi.com/help/troubleshooting/models-and-keys.html#the-model-provider-refused-the-key-401-or-403";
+const REFUSED = "https://docs.futureagi.com/docs/omega/help/troubleshooting/models-and-keys#the-model-provider-refused-the-key-401-or-403";
 
 interface Seen { readonly url: string; readonly method: string; readonly apiKey?: string; readonly authorization?: string; readonly version?: string }
 
@@ -174,7 +174,7 @@ describe("omega provider check --live", () => {
       expect(code).toBe(1);
       expect(out.join("").split("\n")).toEqual([
         "unreachable  anthropic/api/claude-sonnet-4-5  credential=env",
-        "Could not reach api.anthropic.com: the name did not resolve (ENOTFOUND), so you look offline or DNS is blocked. Check your network or proxy, then run again. See https://docs.futureagi.com/help/troubleshooting/model-provider-errors.html#typeerror-fetch-failed.",
+        "Could not reach api.anthropic.com: the name did not resolve (ENOTFOUND), so you look offline or DNS is blocked. Check your network or proxy, then run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/model-provider-errors#typeerror-fetch-failed.",
         ""
       ]);
     } finally {
@@ -197,7 +197,7 @@ describe("omega provider check --live", () => {
       const code = await providersCommand(["check", "openai/gpt-4o-mini", "--live"], io({ OPENAI_API_KEY: OPENAI_KEY }));
       expect(code).toBe(1);
       expect(out.join("")).toBe(
-        `unreachable  openai/api/gpt-4o-mini  credential=env\nCould not reach 127.0.0.1:${closedPort}: the connection was refused (ECONNREFUSED), so nothing listens there or a firewall refuses it. Check your network or proxy, then run again. See https://docs.futureagi.com/help/troubleshooting/model-provider-errors.html#typeerror-fetch-failed.\n`
+        `unreachable  openai/api/gpt-4o-mini  credential=env\nCould not reach 127.0.0.1:${closedPort}: the connection was refused (ECONNREFUSED), so nothing listens there or a firewall refuses it. Check your network or proxy, then run again. See https://docs.futureagi.com/docs/omega/help/troubleshooting/model-provider-errors#typeerror-fetch-failed.\n`
       );
     } finally {
       globalThis.fetch = before;
@@ -207,7 +207,7 @@ describe("omega provider check --live", () => {
   it("refuses --live for a vendor it does not check, and sends nothing", async () => {
     const code = await providersCommand(["check", "groq/llama-3.3-70b-versatile", "--live"], io({ GROQ_API_KEY: "gsk_fake_live_check_0123456789" }));
     expect(code).toBe(1);
-    expect(err.join("")).toContain("--live checks anthropic and openai keys");
+    expect(err.join("")).toContain("--live checks anthropic, openai, and openrouter keys");
     expect(seen).toEqual([]);
   });
 });
@@ -266,5 +266,17 @@ describe("omega provider check --live on a route that points at another host", (
     const code = await providersCommand(["check", "openai/gpt-4o-mini", "--live"], io({ OPENAI_API_KEY: OPENAI_KEY }, registry));
     expect(code, all()).toBe(0);
     expect(seen).toEqual([{ url: "https://api.openai.com/v1/models", method: "GET", authorization: `Bearer ${OPENAI_KEY}` }]);
+  });
+
+  it("BUG-002: respects explicit ANTHROPIC_BASE_URL + ANTHROPIC_AUTH_TOKEN and never leaks proxy keys to api.anthropic.com", async () => {
+    const proxyToken = ["proxy", "ant", "token", "00001"].join("-");
+    const code = await providersCommand(
+      ["check", "anthropic/claude-sonnet-4-5", "--live"],
+      io({ ANTHROPIC_BASE_URL: "http://127.0.0.1:8317", ANTHROPIC_AUTH_TOKEN: proxyToken })
+    );
+    expect(code, all()).toBe(0);
+    expect(seen).toEqual([{ url: "http://127.0.0.1:8317/v1/models", method: "GET", apiKey: proxyToken, version: "2023-06-01" }]);
+    expect(all()).not.toContain("api.anthropic.com");
+    expect(all()).not.toContain(proxyToken);
   });
 });

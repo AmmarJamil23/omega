@@ -1,7 +1,7 @@
 // The setup checks the Installation and CLI pages tell a new user to run, run the same way: the
 // checkout's built CLI, in an empty home directory, with no model credential.
 import assert from "node:assert/strict";
-import { lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { chmodSync, existsSync, lstatSync, mkdirSync, readdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { test } from "node:test";
 import { pathToFileURL } from "node:url";
@@ -42,9 +42,24 @@ function pageBlock(page: string, heading: string): string {
   return lines.slice(open + 1, close).join("\n");
 }
 
-test("a script cannot see the omega shell function: bash script.sh fails with command not found (known positive)", (t) => {
-  const elsewhere = freshDir();
-  t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
+/** The bash on this machine, as an absolute path. */
+const BASH = ["/bin/bash", "/usr/bin/bash", ...(process.env.PATH ?? "").split(":").filter(Boolean).map((dir) => join(dir, "bash"))].find((path) => existsSync(path));
+
+/**
+ * A directory holding only links to `node` and `bash`, to use as the whole PATH. A global `omega` installed next to
+ * Node (Node's tarball plus `npm i -g`, or a distro Node in /usr/bin) is then out of sight, as it is for a user who
+ * has only the shell function.
+ */
+function bareBin(dir: string): string {
+  const bin = join(dir, "bin");
+  mkdirSync(bin);
+  symlinkSync(process.execPath, join(bin, "node"));
+  symlinkSync(BASH!, join(bin, "bash"));
+  return bin;
+}
+
+/** Runs the Installation page's shell function, then `bash script.sh` (which calls `omega --version`), with `path` as PATH. */
+function functionThenScript(elsewhere: string, path: string) {
   const repo = new URL("../../../", import.meta.url).pathname;
   writeFileSync(join(elsewhere, "script.sh"), "omega --version\n");
   const script = [
@@ -52,10 +67,29 @@ test("a script cannot see the omega shell function: bash script.sh fails with co
     'omega() { node "$omega_checkout/packages/cli/dist/index.js" "$@"; }',
     `bash ${JSON.stringify(join(elsewhere, "script.sh"))}`
   ].join("\n");
-  const path = `${dirname(process.execPath)}:/usr/bin:/bin`;
-  const run = spawnSync("bash", ["-c", script], { cwd: repo, encoding: "utf8", env: { PATH: path, HOME: elsewhere, NODE_NO_WARNINGS: "1" } });
+  return spawnSync(BASH!, ["-c", script], { cwd: repo, encoding: "utf8", env: { PATH: path, HOME: elsewhere, NODE_NO_WARNINGS: "1" } });
+}
+
+test("a script cannot see the omega shell function: bash script.sh fails with command not found (known positive)", (t) => {
+  assert.ok(BASH, "bash is installed");
+  const elsewhere = freshDir();
+  t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
+  const run = functionThenScript(elsewhere, bareBin(elsewhere));
   assert.equal(run.status, 127, run.stdout + run.stderr);
   assert.match(run.stderr, /omega: command not found/);
+});
+
+test("the known positive above is not a false pass: an omega on PATH beside node would answer the script", (t) => {
+  assert.ok(BASH, "bash is installed");
+  const elsewhere = freshDir();
+  t.after(() => rmSync(elsewhere, { recursive: true, force: true }));
+  // A global install next to Node, as `npm i -g` leaves it beside a tarball Node.
+  const bin = bareBin(elsewhere);
+  writeFileSync(join(bin, "omega"), "#!/bin/sh\necho global-omega\n");
+  chmodSync(join(bin, "omega"), 0o755);
+  const run = functionThenScript(elsewhere, bin);
+  assert.equal(run.status, 0, run.stdout + run.stderr);
+  assert.equal(run.stdout.trim(), "global-omega");
 });
 
 test("the omega command from the CLI page's scripts-and-CI block runs in a child bash, from any directory", (t) => {
@@ -66,7 +100,7 @@ test("the omega command from the CLI page's scripts-and-CI block runs in a child
     rmSync(elsewhere, { recursive: true, force: true });
   });
   const repo = new URL("../../../", import.meta.url).pathname.replace(/\/$/, "");
-  const block = pageBlock("cli.md", "### An `omega` command for scripts and CI");
+  const block = pageBlock("cli-workflows.md", "## An `omega` command for scripts and CI");
   const path = `${home}/.local/bin:${dirname(process.execPath)}:/usr/bin:/bin`;
   const env = { PATH: path, HOME: home, NODE_NO_WARNINGS: "1", OMEGA_NO_UPDATE_CHECK: "1" };
   // install.sh links ~/.local/bin/omega to its installed copy; the block must replace the link, not
@@ -99,7 +133,9 @@ test("omega doctor exits 0 in an empty home, warns only that no model is connect
   const json = omega(["doctor", "--json"], { cwd: home });
   const report = JSON.parse(json.stdout) as { ok: boolean; checks: { id: string; status: string }[] };
   assert.equal(report.ok, true);
-  assert.deepEqual(report.checks.filter((check) => check.status !== "ok").map((check) => check.id), ["credentials"]);
+  // The host sandbox row depends on the machine (it appears where this host cannot confine chat's shell, as on stock
+  // Ubuntu 24.04); packages/cli/src/doctor/host-sandbox.test.ts pins it on simulated hosts.
+  assert.deepEqual(report.checks.filter((check) => check.status !== "ok" && check.id !== "host-sandbox").map((check) => check.id), ["credentials"]);
   assert.deepEqual(readdirSync(home), [], "omega doctor only reads");
 });
 
@@ -116,7 +152,7 @@ test("the login, setup, update and completions commands the CLI page names answe
   t.after(() => rmSync(home, { recursive: true, force: true }));
   const login = omega(["login", "--help"], { cwd: home });
   assert.equal(login.status, 0);
-  assert.match(login.stdout, /omega login \[claude\|anthropic\|openai\] \[--api-key \| --reuse \| --oauth\]/);
+  assert.match(login.stdout, /omega login \[<vendor>\] \[--api-key \| --oauth \| --reuse\]/);
   assert.match(login.stdout, /~\/\.omega\/connect\.json/);
   assert.equal(omega(["setup", "--help"], { cwd: home }).status, 0);
   assert.match(omega(["update", "--help"], { cwd: home }).stdout, /omega update \[--check\] \[--yes\]/);
@@ -140,7 +176,7 @@ test("one omega chat turn on echo answers offline, and keeps its state in the wo
   const turn = lines.find((line) => line.turn === 1);
   assert.equal(turn?.content, "Echo: hello there", chat.stdout);
   // `.gitignore` keeps the directory out of git: it ignores every entry except the shareable ones.
-  // OME-1037 (fi-security ruling 12-01): the chat's memory is sealed, so it keeps no read log (no chat-memory.json.reads.jsonl).
+  // host sandbox warning (fi-security ruling 12-01): the chat's memory is sealed, so it keeps no read log (no chat-memory.json.reads.jsonl).
   assert.deepEqual(readdirSync(join(project, ".omega")).sort(), [".gitignore", "chat-memory.json", "chat-memory.json.key", "chat-memory.json.tombstones.json", "chat-sessions.v2"]);
   assert.deepEqual(readdirSync(home), [], "nothing under ~/.omega");
 });
@@ -170,7 +206,7 @@ test("a file of your own imports @omega/core by name inside the checkout, and by
 test("Installation's Node-in-your-home-folder steps put the unpacked node first on PATH, with no root", (t) => {
   const home = freshDir();
   t.after(() => rmSync(home, { recursive: true, force: true }));
-  const block = pageBlock("installation.md", "### If Node is older than 22.18");
+  const block = pageBlock("installation.md", "### If Node is missing or old");
   const file = /node-v[\d.]+-linux-x64\.tar\.xz/.exec(block)?.[0];
   assert.ok(file, "the block names the tarball");
   // A stand-in tarball with the layout nodejs.org ships (bin/node), so the steps run offline.

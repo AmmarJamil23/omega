@@ -23,12 +23,14 @@
  * stopped without one (a partial result is still printed), 2 for a usage error or no model, and
  * {@link SOCIETY_RUN_BUDGET_EXIT} (3) when its budget stopped it.
  */
+import { spawnSync } from "node:child_process";
 import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, type ModelProvider } from "@omega/core";
+import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, resolveSocietyFanOutConcurrency, type ModelProvider, type Sandbox } from "@omega/core";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
 import type { SocietyEvent, SocietyTree } from "./society/contract.js";
+import type { ExecutionVerdict, RunnableLang } from "./society/execution-verifier.js";
 import { societyWorkingNotesFinalAnswer } from "./society/final-answer.js";
 import {
   createSocietyRunBudget,
@@ -40,9 +42,12 @@ import {
 
 /** The flags `omega society run` reads; any other `--flag` is refused (society-command.ts). */
 export const SOCIETY_RUN_FLAGS = Object.freeze({
-  valueFlags: Object.freeze(["--goal", "--route", "--model", "--max-agents", "--max-seconds", "--token-budget", "--cost-budget-usd", "--max-output-tokens", "--max-concurrent-subtasks"]),
+  valueFlags: Object.freeze(["--goal", "--route", "--model", "--max-agents", "--max-seconds", "--token-budget", "--cost-budget-usd", "--max-output-tokens", "--max-concurrent-subtasks", "--sandbox", "--docker-image"]),
   booleanFlags: Object.freeze(["--json", "--help", "--member-copies"])
 });
+
+export const SOCIETY_RUN_SANDBOX_MODES = Object.freeze(["auto", "local", "docker"] as const);
+export type SocietyRunSandboxMode = (typeof SOCIETY_RUN_SANDBOX_MODES)[number];
 
 export const SOCIETY_RUN_ROUTES = Object.freeze(["fixed", "elastic", "tree"] as const);
 export type SocietyRunRoute = (typeof SOCIETY_RUN_ROUTES)[number];
@@ -113,8 +118,8 @@ export async function resolveSocietyModel(
     // only: unlike the chat's startup load, this never migrates the project config file.
     const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], loadChatConfig(workspace, env)));
     if (!chat.ok) return { ok: false, message: chat.message };
-    return chat.keylessFallback === true ? { ok: false, message: NO_MODEL }
-      : { ok: true, provider: chat.provider, ...(chat.model !== undefined ? { model: chat.model } : {}) };
+    if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL };
+    return { ok: true, provider: chat.provider, ...(chat.model !== undefined ? { model: chat.model } : {}) };
   }
   const colon = spec.indexOf(":");
   const vendor = (colon < 0 ? spec : spec.slice(0, colon)).trim();
@@ -148,6 +153,18 @@ export interface SocietyRunMember {
   readonly role: string;
   readonly nodeId: string;
   readonly status: string;
+  /** Short failure reason when status is "failed". */
+  readonly reason?: string;
+}
+
+/** Execution-verification summary for `--route tree` when a runnable code block is present. */
+export interface SocietyRunVerificationReport {
+  readonly status: "passed" | "failed" | "unverified";
+  readonly verified: boolean;
+  readonly executed: boolean;
+  readonly language?: RunnableLang;
+  readonly reason: string;
+  readonly hint?: string;
 }
 
 /** What `--json` prints. `terminatedBy` is null when the run delivered its result. */
@@ -159,6 +176,9 @@ export interface SocietyRunReport {
   readonly roles: readonly string[];
   readonly result: string;
   readonly deliverable: boolean;
+  readonly verified?: boolean;
+  readonly unverified?: boolean;
+  readonly verification?: SocietyRunVerificationReport;
   readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
   readonly terminatedBy: string | null;
 }
@@ -168,6 +188,7 @@ interface RouteOutcome {
   readonly tree: SocietyTree;
   readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
   readonly deliverable: boolean;
+  readonly verification?: SocietyRunVerificationReport;
   /** Why it stopped, in the runner's own words, when it did not deliver. */
   readonly stopReason?: string;
   /** True when the runner says its whole-run wall clock ended the run. */
@@ -197,7 +218,11 @@ function reasonInText(text: string): string | undefined {
 function membersOf(tree: SocietyTree): SocietyRunMember[] {
   const members: SocietyRunMember[] = [];
   for (const node of tree.nodes.values()) {
-    for (const agent of node.agents) members.push({ id: agent.id, role: agent.label, nodeId: node.id, status: agent.status });
+    for (const agent of node.agents) {
+      const rawReason = agent.status === "failed" && agent.activity !== undefined ? agent.activity.replace(/^member failed:\s*/i, "").trim() : undefined;
+      const reason = rawReason !== undefined && rawReason.length > 0 ? cutForDisplay(rawReason.replace(/\s+/gu, " "), 160) : undefined;
+      members.push({ id: agent.id, role: agent.label, nodeId: node.id, status: agent.status, ...(reason !== undefined ? { reason } : {}) });
+    }
   }
   return members;
 }
@@ -235,6 +260,18 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   const cap = parseMaxOutputTokens(valueAfter(args, "--max-output-tokens"));
   if (!cap.ok) return usage(err, cap.message);
   const json = args.includes("--json"); const copies = parseSocietyRunMemberCopies(args, route); if (!copies.ok) return usage(err, copies.message);
+  const sandboxArg = (valueAfter(args, "--sandbox") ?? "auto") as SocietyRunSandboxMode;
+  if (!SOCIETY_RUN_SANDBOX_MODES.includes(sandboxArg)) {
+    return usage(err, `--sandbox must be auto, local or docker, not ${JSON.stringify(sandboxArg)}.`);
+  }
+  const explicitDockerImage = valueAfter(args, "--docker-image") ?? io.env.OMEGA_SOCIETY_DOCKER_IMAGE;
+  const dockerImage = explicitDockerImage ?? "python:3.12-slim";
+
+  try {
+    resolveSocietyFanOutConcurrency(io.env);
+  } catch (e) {
+    return usage(err, e instanceof Error ? e.message : String(e));
+  }
 
   const spec = valueAfter(args, "--model");
   const model = await io.resolveModel(spec, io.env);
@@ -265,7 +302,19 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   };
 
   const startedAt = Date.now();
-  const ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
+  const interruptController = new AbortController();
+  let interrupted = false;
+  const onSigint = (): void => {
+    interrupted = true;
+    interruptController.abort(new Error("interrupted by SIGINT"));
+  };
+  process.on("SIGINT", onSigint);
+  let ran: RouteOutcome;
+  try {
+    ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
+  } finally {
+    process.off("SIGINT", onSigint);
+  }
   const elapsedMs = Date.now() - startedAt;
   // A spent budget stopped the run, whatever the runner made of the calls it refused.
   const budgetStop = budget?.stopped();
@@ -296,11 +345,18 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     roles: route === "elastic" ? [] : [...new Set(members.map((member) => member.role))],
     result: outcome.text,
     deliverable: outcome.deliverable && budgetStop === undefined,
+    ...(outcome.verification !== undefined
+      ? {
+        verified: outcome.verification.verified,
+        unverified: !outcome.verification.verified,
+        verification: outcome.verification
+      }
+      : {}),
     usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
     terminatedBy: stoppedBy ?? null, ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
-  return budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
+  return interrupted ? 130 : budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
 }
 
 /** What every route is given: `--max-agents` (when set), the whole run's wall clock in milliseconds and its budget. */
@@ -310,20 +366,116 @@ interface RouteLimits {
   /** The run's budget, when one is set. Its model calls are already counted (the provider is wrapped); on `fixed`
    *  and `tree` it is also the society tree's work-block reason, so no subtask is dispatched once it is spent. */
   readonly budget: SocietyRunBudget | undefined;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly sandboxMode?: SocietyRunSandboxMode;
+  readonly dockerImage?: string;
+  readonly explicitDockerImage?: string;
+  readonly signal?: AbortSignal;
+}
+
+function isDockerDaemonReachable(): boolean {
+  try {
+    const probe = spawnSync("docker", ["info", "--format", "{{.ServerVersion}}"], {
+      stdio: "ignore",
+      timeout: 1500
+    });
+    return probe.status === 0;
+  } catch {
+    return false;
+  }
+}
+
+export function createDockerVerifierSandbox(scratch: string, defaultImage: string, explicitImage?: string): Sandbox {
+  const pythonSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: explicitImage ?? defaultImage, network: "none", timeoutMs: 30_000 });
+  if (explicitImage !== undefined) {
+    return pythonSandbox;
+  }
+  const nodeSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: "node:22-slim", network: "none", timeoutMs: 30_000 });
+  const targetFor = (command: { readonly command: string }): DockerSandbox => {
+    const cmd = command.command.trim();
+    return cmd === "node" || cmd === "npx" || cmd === "npm" ? nodeSandbox : pythonSandbox;
+  };
+  return {
+    mode: "docker",
+    readFile: (target) => pythonSandbox.readFile(target),
+    writeFile: (target, content) => pythonSandbox.writeFile(target, content),
+    listFiles: (dir) => pythonSandbox.listFiles(dir),
+    inspectCommand(command) {
+      return targetFor(command).inspectCommand(command);
+    },
+    run(command) {
+      return targetFor(command).run(command);
+    }
+  };
+}
+
+function createTreeVerifierSandbox(
+  scratch: string,
+  sandboxMode: SocietyRunSandboxMode,
+  dockerImage: string,
+  policy: ReturnType<typeof import("./chat/sandbox-policy.js").chatSandboxPolicy>,
+  env: NodeJS.ProcessEnv,
+  explicitDockerImage?: string
+): Sandbox {
+  if (sandboxMode === "docker") {
+    return createDockerVerifierSandbox(scratch, dockerImage, explicitDockerImage);
+  }
+  if (
+    sandboxMode === "auto"
+    && env.OMEGA_SOCIETY_VERIFY_UNCONFINED !== "1"
+    && env.OMEGA_SOCIETY_SANDBOX !== "local"
+    && env.VITEST === undefined
+    && isDockerDaemonReachable()
+  ) {
+    return createDockerVerifierSandbox(scratch, dockerImage, explicitDockerImage);
+  }
+  return new LocalSandbox(policy);
+}
+
+function summarizeTreeVerification(lang: RunnableLang, verdict: ExecutionVerdict): SocietyRunVerificationReport {
+  if (verdict.verified === false) {
+    const hint = lang === "python"
+      ? "Pass --sandbox docker (when Docker is running) to execute python code blocks; OMEGA_SOCIETY_VERIFY_UNCONFINED=1 runs python locally on macOS only."
+      : "Pass --sandbox docker (when Docker is running) or set OMEGA_SOCIETY_VERIFY_UNCONFINED=1 to execute bash/js code blocks.";
+    return {
+      status: "unverified",
+      verified: false,
+      executed: false,
+      language: lang,
+      reason: verdict.reason ?? `not run (${lang})`,
+      hint
+    };
+  }
+  if (!verdict.ok) {
+    return {
+      status: "failed",
+      verified: false,
+      executed: true,
+      language: lang,
+      reason: verdict.reason ?? `execution FAILED (${lang})`
+    };
+  }
+  return {
+    status: "passed",
+    verified: true,
+    executed: true,
+    language: lang,
+    reason: verdict.reason ?? `execution passed (${lang})`
+  };
 }
 
 async function runRoute(
   route: SocietyRunRoute,
   goal: string,
   provider: ModelProvider,
-  { maxAgents, maxWallClockMs, budget, memberCopies }: RouteLimits,
+  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
   const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
   if (route === "fixed") {
     const { runSocietyChatTurn } = await import("./society/society-turn.js");
     const result = await runSocietyChatTurn({ text: goal, provider, onEvent, maxWallClockMs, ...blocked,
-      ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying });
+      ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying });
     const deadline = result.execution?.["outcome"] === "deadline";
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false,
       ...(deadline ? { timeLimit: true } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}) };
@@ -331,11 +483,17 @@ async function runRoute(
   if (route === "elastic") {
     const { runElasticSocietyChatTurn } = await import("./society/elastic-turn.js");
     // As omega chat's elastic route: the decomposition sets the width, at most --max-agents members.
+    const explicitEnvWidth = env?.OMEGA_SOCIETY_FAN_OUT_CONCURRENCY;
+    const maxConcurrent = explicitEnvWidth !== undefined && explicitEnvWidth.trim().length > 0
+      ? resolveSocietyFanOutConcurrency(env)
+      : maxAgents !== undefined
+        ? Math.min(maxAgents, OMEGA_FAN_OUT_MAX_CONCURRENCY)
+        : undefined;
     const result = await runElasticSocietyChatTurn({ text: goal, provider, onEvent, minimumIndependentMembers: 1,
-      deadlineMs: maxWallClockMs, ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}) });
+      deadlineMs: maxWallClockMs, ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { maxMembers: maxAgents } : {}), ...(maxConcurrent !== undefined ? { maxConcurrent } : {}) });
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false };
   }
-  const [{ runSociety }, { createExecutionVerifier }, { createUsageCountingProvider }, { chatSandboxPolicy }] = await Promise.all([
+  const [{ runSociety }, { createExecutionVerifier, extractRunnableBlock }, { createUsageCountingProvider }, { chatSandboxPolicy }] = await Promise.all([
     import("./society/run-society.js"),
     import("./society/execution-verifier.js"),
     import("./society/usage-counter.js"),
@@ -344,12 +502,57 @@ async function runRoute(
   const counted = createUsageCountingProvider(provider);
   const scratch = await mkdtemp(path.join(tmpdir(), "omega-society-verify-"));
   try {
-    const verifyNode = createExecutionVerifier(new LocalSandbox(chatSandboxPolicy(scratch)));
+    const verifierEnv = env !== undefined && Object.hasOwn(env, "OMEGA_SOCIETY_VERIFY_UNCONFINED")
+      ? env
+      : process.env;
+    const verifierSandbox = createTreeVerifierSandbox(
+      scratch,
+      sandboxMode,
+      dockerImage,
+      chatSandboxPolicy(scratch),
+      verifierEnv,
+      explicitDockerImage
+    );
+    const rawVerifyNode = createExecutionVerifier(verifierSandbox, {
+      env: verifierEnv
+    });
+    const recordedVerdicts: Array<{ readonly lang: RunnableLang; readonly artifact: string; readonly verdict: ExecutionVerdict }> = [];
+    const verifyNode: typeof rawVerifyNode = async (input) => {
+      const verdict = await rawVerifyNode(input);
+      const block = input.artifact.split("\n---\n").reverse().map(extractRunnableBlock).find((b) => b !== undefined);
+      if (block !== undefined) {
+        recordedVerdicts.push({ lang: block.lang, artifact: input.artifact, verdict });
+      }
+      return verdict;
+    };
     const result = await runSociety({ text: goal }, { provider: counted, verifyNode, maxWallClockMs, ...blocked,
-      ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying }, onEvent);
-    const deliverable = result.stoppedEarly === undefined && result.text.trim().length > 0;
-    return { text: withSocietyMemberCopiesStatus(result.text, result.memberCopies), tree: result.tree, usage: counted.totals(), deliverable,
-      ...(result.stoppedEarly !== undefined ? { stopReason: result.stoppedEarly } : {}), ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {}) };
+      ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying }, onEvent);
+    let verification: SocietyRunVerificationReport | undefined;
+    const finalBlock = result.text.split("\n---\n").reverse().map(extractRunnableBlock).find((b) => b !== undefined);
+    if (finalBlock !== undefined) {
+      const matching = [...recordedVerdicts].reverse().find((entry) => entry.artifact === result.text);
+      const finalVerdict = matching?.verdict ?? await rawVerifyNode({ goal, artifact: result.text, nodeId: "final", depthRemaining: 0 });
+      verification = summarizeTreeVerification(finalBlock.lang, finalVerdict);
+    } else if (recordedVerdicts.length > 0) {
+      const last = recordedVerdicts.at(-1)!;
+      if (last.verdict.verified === false || !last.verdict.ok) {
+        verification = summarizeTreeVerification(last.lang, last.verdict);
+      }
+    }
+    const verificationFailed = verification?.status === "failed";
+    const deliverable = !verificationFailed && result.stoppedEarly === undefined && result.text.trim().length > 0;
+    const stopReason = verificationFailed && verification?.reason !== undefined
+      ? verification.reason
+      : result.stoppedEarly;
+    return {
+      text: withSocietyMemberCopiesStatus(result.text, result.memberCopies),
+      tree: result.tree,
+      usage: counted.totals(),
+      deliverable,
+      ...(verification !== undefined ? { verification } : {}),
+      ...(stopReason !== undefined ? { stopReason } : {}),
+      ...(result.memberCopies !== undefined ? { memberCopies: result.memberCopies } : {})
+    };
   } finally {
     await rm(scratch, { recursive: true, force: true });
   }
@@ -365,10 +568,28 @@ export function formatSocietyRun(report: SocietyRunReport): string {
   ];
   const width = Math.max(0, ...report.members.map((member) => member.role.length));
   for (const member of report.members) lines.push(`    ${member.role.padEnd(width)}  ${member.id}  ${member.status}`);
+  const verificationLines: string[] = [];
+  if (report.verification !== undefined) {
+    if (report.verification.status === "unverified") {
+      verificationLines.push(`  Verified    : no — code not run: ${report.verification.reason}`);
+      if (report.verification.hint !== undefined) {
+        verificationLines.push(`  Hint        : ${report.verification.hint}`);
+      }
+    } else if (report.verification.status === "failed") {
+      verificationLines.push(`  Verified    : failed — ${report.verification.reason}`);
+    } else {
+      verificationLines.push(`  Verified    : yes (${report.verification.reason})`);
+    }
+  }
+  const terminatedText = report.terminatedBy
+    ?? (report.verification?.status === "unverified"
+      ? "no (result returned, unverified — code not run)"
+      : "no (the run delivered its result)");
   lines.push(
     `  Roles       : ${report.roles.length > 0 ? report.roles.join(", ") : report.route === "elastic" ? "none (elastic members are lanes of the goal)" : "none"}`,
     `  Usage       : ${report.usage.inputTokens} input tokens, ${report.usage.outputTokens} output tokens`,
-    `  Terminated  : ${report.terminatedBy ?? "no (the run delivered its result)"}`,
+    ...verificationLines,
+    `  Terminated  : ${terminatedText}`,
     "",
     "Result:",
     maskForDisplay(report.result).trimEnd(), // masked whole BEFORE trimming: a registered value ending in whitespace keeps its spelling (review R32S10-SEC-FINAL-ANSWER-TRIM-RELEASES-A-REGISTERED-START)

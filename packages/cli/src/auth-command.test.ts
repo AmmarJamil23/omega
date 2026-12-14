@@ -4,7 +4,7 @@ import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { RedactedSecret } from "./connect/redacted-secret.js";
 import { OmegaConnectStore } from "./connect/store.js";
-import { resolveConnectBackend } from "./connect/backend.js";
+import { DEFAULT_MODELS, resolveConnectBackend } from "./connect/backend.js";
 import { authCommand, loginCommand, loginViaOAuth, type AuthCommandIo } from "./auth-command.js";
 import { setupCommand } from "./setup-command.js";
 
@@ -114,26 +114,27 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(out.text()).toMatch(/--api-key|interactively/i);
   });
 
-  it("login --anthropic --oauth opens the Anthropic Console and stores the pasted key as an API key; no OAuth flow runs", async () => {
+  it("login --anthropic --oauth refuses before any terms prompt, opens no browser, sends nothing, and stores nothing", async () => {
     const out = capture();
+    const err = capture();
     const opened: string[] = [];
     let fetched = 0;
     const code = await authCommand(["login", "--anthropic", "--oauth"], {
       ...io(),
       stdout: out.stdout,
-      prompt: async () => ANTHRO_KEY,
+      stderr: err.stdout,
+      prompt: async () => "yes",
       isTty: true,
       fetch: (async () => { fetched += 1; throw new Error("no request"); }) as unknown as typeof fetch,
       openBrowser: (url) => { opened.push(url); }
     });
-    expect(code).toBe(0);
-    expect(opened).toEqual(["https://platform.claude.com/settings/keys"]);
+    expect(code).toBe(2);
+    expect(opened).toEqual([]);
     expect(fetched).toBe(0);
-    expect(out.text()).not.toContain(ANTHRO_KEY);
+    expect(err.text()).toContain("OAuth sign-in isn't available for anthropic");
     const cfg = await new OmegaConnectStore({ dir: home }).load();
     expect(cfg.tosAcknowledged).toBe(false);
-    expect(cfg.credentials.anthropic?.authMode).toBe("apiKey");
-    expect(cfg.credentials.anthropic?.secret.reveal()).toBe(ANTHRO_KEY);
+    expect(cfg.credentials.anthropic).toBeUndefined();
   });
 
   it("login --anthropic --reuse is the Claude Code route: it reads no Claude credential and stores nothing", async () => {
@@ -180,7 +181,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(opened).toHaveLength(1);
     expect(new URL(opened[0]!).host).toBe("auth.openai.com");
     expect(new URL(opened[0]!).searchParams.get("state")).toMatch(/\S/);
-    expect(out.text()).toMatch(/EXPERIMENTAL/i); // honest experimental note
+    expect(out.text()).toMatch(/Sign in with ChatGPT/i);
     const cfg = await new OmegaConnectStore({ dir: home }).load();
     expect(cfg.credentials.openai?.authMode).toBe("oauth");
     expect(cfg.credentials.openai?.secret.reveal()).toBe("oai-oauth-access");
@@ -230,7 +231,7 @@ describe("loginViaOAuth (the programmatic entry point the TUI auth overlay calls
     });
     expect(code).toBe(1);
     expect(browserOpened).toBe(false);
-    expect(out.text()).toMatch(/gray area/i);
+    expect(out.text()).toMatch(/ChatGPT subscription terms/i);
     expect(out.text()).toMatch(/Refusing without acknowledgment/);
     const cfg = await new OmegaConnectStore({ dir: home }).load();
     expect(cfg.credentials.openai).toBeUndefined();
@@ -415,17 +416,17 @@ describe("omega setup (frictionless detection)", () => {
 
   it("detects an env API key and reports a ready backend without prompting", async () => {
     const out = capture();
-    const code = await setupCommand([], {
+    const code = await setupCommand(["--verbose"], {
       stdout: out.stdout,
-      env: { ANTHROPIC_API_KEY: "sk-ant-api03-ENVKEY12345" } as NodeJS.ProcessEnv,
+      env: { ANTHROPIC_API_KEY: "sk-ant-api03-ENVKEY12345", OMEGA_HOME: home } as NodeJS.ProcessEnv,
       store: new OmegaConnectStore({ dir: home }),
       workspaceRoot: workspace,
       isTty: false
     });
     expect(code).toBe(0);
     expect(out.text()).toMatch(/Credentials ready for: anthropic/);
-    expect(out.text()).toContain("Project chat setup is not complete yet:");
-    expect(out.text()).toContain("omega chat --backend anthropic");
+    expect(out.text()).toContain(`Ready. Model: ${DEFAULT_MODELS.anthropic} (change with /model). Next: omega chat --backend anthropic\n`);
+    // --verbose keeps the chat setup contract sheet the default output no longer prints.
     expect(out.text()).toContain("chat setup contract:");
     expect(out.text()).toContain("project setup not-complete");
     expect(out.text()).toContain("first run:");
@@ -554,9 +555,9 @@ describe("omega setup (frictionless detection)", () => {
     const answers = ["anthropic", ANTHRO_KEY];
     let i = 0;
     const out = capture();
-    const code = await setupCommand([], {
+    const code = await setupCommand(["--verbose"], {
       stdout: out.stdout,
-      env: {} as NodeJS.ProcessEnv,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
       store: new OmegaConnectStore({ dir: home }),
       workspaceRoot: workspace,
       isTty: true,
@@ -580,7 +581,7 @@ describe("omega setup (frictionless detection)", () => {
     const out = capture();
     const code = await setupCommand([], {
       stdout: out.stdout,
-      env: {} as NodeJS.ProcessEnv,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
       store: new OmegaConnectStore({ dir: home }),
       workspaceRoot: workspace,
       isTty: true,
@@ -592,8 +593,9 @@ describe("omega setup (frictionless detection)", () => {
     expect((await new OmegaConnectStore({ dir: home }).load()).credentials.google?.secret.reveal()).toBe(
       geminiKey
     );
-    expect(out.text()).toContain("Stored google API key. Default model: gemini-2.5-flash");
-    expect(out.text()).toContain("omega chat --backend google");
+    expect(out.text()).toContain("Stored google API key.\n");
+    // The store saved google as the default backend, so a bare `omega chat` uses it.
+    expect(out.text()).toContain("Ready. Model: gemini-2.5-flash (change with /model). Next: omega chat\n");
   });
 
   it("headless --answers --dry-run --check emits setup parity receipts without writing or leaking secrets", async () => {

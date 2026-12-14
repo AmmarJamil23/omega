@@ -20,7 +20,6 @@ import {
   applyAgentSpecModification,
   buildLivingProfile,
   createMemoryRouterProxy,
-  createOmegaAdaptationPromotionGate,
   listActionEpisodes,
   listProceduralPlaybooks,
   proposeAgentSpecModification,
@@ -85,7 +84,11 @@ export const EVOLVE_USAGE = [
   "Usage:",
   "  omega evolve [--spec <agent.json>] [--store <memory.json>] [--state <evolution-state.json>]",
   "               [--holdout <holdout.json>] [--scope <scope>] [--org <id>] [--workspace <id>]",
-  "               [--agent <id>] [--user <id>] [--dry-run] [--apply] [--json]"
+  "               [--agent <id>] [--user <id>] [--dry-run] [--apply] [--json]",
+  "  omega evolve status [--state <evolution-state.json>] [--json]",
+  "",
+  "`omega evolve` runs one cycle and writes the state file (not with --dry-run).",
+  "`omega evolve status` only reads the state file: it runs no cycle and writes nothing."
 ].join("\n");
 
 function flagValue(args: readonly string[], ...flags: string[]): string | undefined {
@@ -485,31 +488,120 @@ async function loadAgentSpecForEvolve(specPath: string | undefined, agentIdHint:
   }
 }
 
+interface EvolveGateReport {
+  readonly gateId?: string;
+  readonly decision: "promote" | "reject" | "not_evaluated";
+  readonly comparedTasks: number;
+  readonly improved: readonly string[];
+  readonly regressed: readonly string[];
+  readonly unchanged: readonly string[];
+  readonly netImprovement: number;
+  readonly reasons: readonly string[];
+}
+
 async function loadHoldoutForEvolve(
-  holdoutPath: string | undefined,
-  episodeCount: number,
-  changesCount: number
-): Promise<{ baseline: Record<string, OmegaHoldoutResult>; candidate: Record<string, OmegaHoldoutResult> }> {
-  if (holdoutPath !== undefined) {
-    const raw = await readFile(path.resolve(holdoutPath), "utf8");
-    const parsed = JSON.parse(raw) as {
-      baseline: Record<string, OmegaHoldoutResult>;
-      candidate: Record<string, OmegaHoldoutResult>;
-    };
-    return parsed;
+  holdoutPath: string | undefined
+): Promise<{ baseline: Record<string, OmegaHoldoutResult>; candidate: Record<string, OmegaHoldoutResult> } | undefined> {
+  if (holdoutPath === undefined) {
+    return undefined;
   }
-  // Synthesize deterministic held-out verification matrix grounded in observed episode count & change coverage.
-  const baseline: Record<string, OmegaHoldoutResult> = {
-    "holdout:error-recovery": { passed: changesCount === 0, score: changesCount === 0 ? 0.92 : 0.48 },
-    "holdout:tool-reliability": { passed: episodeCount === 0 && changesCount === 0, score: changesCount === 0 ? 0.9 : 0.54 },
-    "holdout:regression-guard": { passed: true, score: 0.96 }
+  const raw = await readFile(path.resolve(holdoutPath), "utf8");
+  const parsed = JSON.parse(raw) as {
+    baseline?: Record<string, OmegaHoldoutResult>;
+    candidate?: Record<string, OmegaHoldoutResult>;
   };
-  const candidate: Record<string, OmegaHoldoutResult> = {
-    "holdout:error-recovery": { passed: true, score: 0.95 },
-    "holdout:tool-reliability": { passed: true, score: 0.94 },
-    "holdout:regression-guard": { passed: true, score: 0.97 }
-  };
-  return { baseline, candidate };
+  if (
+    parsed === null ||
+    typeof parsed !== "object" ||
+    parsed.baseline === undefined ||
+    parsed.baseline === null ||
+    typeof parsed.baseline !== "object" ||
+    parsed.candidate === undefined ||
+    parsed.candidate === null ||
+    typeof parsed.candidate !== "object"
+  ) {
+    throw new Error(`Invalid --holdout file "${holdoutPath}": expected JSON object with "baseline" and "candidate" maps.`);
+  }
+  return { baseline: parsed.baseline, candidate: parsed.candidate };
+}
+
+/** Flags of `omega evolve` (and its tenant binding) that take a value in the next argument. */
+const EVOLVE_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  "--store", "--state", "--spec", "--holdout", "--scope", "--org", "--org-id", "--workspace", "--workspace-id",
+  "--agent", "--agent-id", "--user", "--user-id", "--project", "--session", "--session-id", "--owner-id"
+]);
+
+/**
+ * `omega evolve status`: report the persisted evolution state. Read-only — it runs no cycle, opens no memory store
+ * and writes no file, so checking status never changes the project.
+ */
+async function evolveStatusCommand(args: readonly string[], io: MemoryLivingCommandIo): Promise<number> {
+  const statePath = path.resolve(flagValue(args, "--state") ?? DEFAULT_EVOLVE_STATE_PATH);
+  const asJson = hasFlag(args, "--json");
+  let raw: string | undefined;
+  try {
+    raw = await readFile(statePath, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== "ENOENT") throw error;
+  }
+  if (raw === undefined) {
+    if (asJson) {
+      io.stdout.write(`${JSON.stringify({ protocol: "omega-evolve-status/v1", statePath, exists: false, cycles: 0 }, null, 2)}\n`);
+    } else {
+      io.stdout.write(
+        [
+          "Omega Evolution Status",
+          `  State:        ${statePath} (none yet)`,
+          "  Cycles:       0",
+          "  Run `omega evolve` to run a cycle (or `omega evolve --dry-run` to preview one without writing)."
+        ].join("\n") + "\n"
+      );
+    }
+    return 0;
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    throw new Error(`Invalid evolution state file "${statePath}": not JSON.`);
+  }
+  if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
+    throw new Error(`Invalid evolution state file "${statePath}": expected a JSON object.`);
+  }
+  const state = parsed as PersistedEvolutionState;
+  const cycles = Array.isArray(state.cycles) ? state.cycles : [];
+  const last = cycles.at(-1);
+  if (asJson) {
+    io.stdout.write(
+      `${JSON.stringify(
+        {
+          protocol: "omega-evolve-status/v1",
+          statePath,
+          exists: true,
+          updatedAt: state.updatedAt,
+          activeAgentId: state.activeSpec?.id,
+          cycles: cycles.length,
+          ...(last !== undefined ? { lastCycle: last } : {})
+        },
+        null,
+        2
+      )}\n`
+    );
+    return 0;
+  }
+  io.stdout.write(
+    [
+      "Omega Evolution Status",
+      `  State:        ${statePath} (read-only)`,
+      `  Agent:        ${state.activeSpec?.id ?? "(unknown)"}`,
+      `  Cycles:       ${cycles.length}`,
+      ...(last !== undefined
+        ? [`  Last cycle:   ${last.cycleId} at ${last.ranAt} (${last.decision}, ${last.changesCount} change(s)${last.applied ? ", applied" : ""})`]
+        : []),
+      `  Updated:      ${state.updatedAt ?? "(unknown)"}`
+    ].join("\n") + "\n"
+  );
+  return 0;
 }
 
 /** Execute `omega evolve` / `omega memory evolve`. */
@@ -520,6 +612,17 @@ export async function evolveCommand(
   if (hasFlag(args, "--help", "-h", "help")) {
     io.stdout.write(`${EVOLVE_USAGE}\n`);
     return 0;
+  }
+
+  // Positional words anywhere in the args (not a flag, not a flag's value): `status` selects the read-only report and any
+  // other word is refused, so neither `omega evolve --json status` nor a typo silently runs (and persists) a full cycle.
+  const positionals = args.filter((arg, i) => !arg.startsWith("-") && !(i > 0 && EVOLVE_VALUE_FLAGS.has(args[i - 1]!)));
+  if (positionals[0] === "status" && positionals.length === 1) {
+    return evolveStatusCommand(args.filter((arg) => arg !== "status"), io);
+  }
+  if (positionals.length > 0) {
+    const word = positionals.find((p) => p !== "status") ?? positionals[0]!;
+    throw new Error(`Unknown evolve command: ${word}. Try: omega evolve status, or omega evolve --help`);
   }
 
   const storePath = flagValue(args, "--store") ?? DEFAULT_STORE_PATH;
@@ -588,12 +691,32 @@ export async function evolveCommand(
   };
 
   const proposal = proposeAgentSpecModification(spec, signals, criteria, { proposedAt: nowIso });
-  const holdout = await loadHoldoutForEvolve(holdoutPath, episodes.length, proposal.changes.length);
+  const holdout = await loadHoldoutForEvolve(holdoutPath);
 
   let appliedResult: ReturnType<typeof applyAgentSpecModification> | undefined;
-  let gateSummary: ReturnType<typeof createOmegaAdaptationPromotionGate>;
+  let gateSummary: EvolveGateReport;
 
-  if (proposal.changes.length > 0) {
+  if (proposal.changes.length === 0) {
+    gateSummary = {
+      decision: "not_evaluated",
+      comparedTasks: 0,
+      improved: [],
+      regressed: [],
+      unchanged: [],
+      netImprovement: 0,
+      reasons: ["No proposal changes were generated; held-out promotion gate was not run."]
+    };
+  } else if (holdout === undefined) {
+    gateSummary = {
+      decision: "not_evaluated",
+      comparedTasks: 0,
+      improved: [],
+      regressed: [],
+      unchanged: [],
+      netImprovement: 0,
+      reasons: ["No --holdout evaluation file was provided; supply --holdout <results.json> to evaluate and promote."]
+    };
+  } else {
     appliedResult = applyAgentSpecModification(spec, proposal, {
       baseline: holdout.baseline,
       candidate: holdout.candidate,
@@ -602,15 +725,6 @@ export async function evolveCommand(
       at: nowIso
     });
     gateSummary = appliedResult.gate;
-  } else {
-    gateSummary = createOmegaAdaptationPromotionGate({
-      baseline: holdout.baseline,
-      candidate: holdout.candidate,
-      maxRegressions: 0,
-      minNetImprovement: 1,
-      candidateLabel: `${spec.id}:no-op`,
-      at: nowIso
-    });
   }
 
   // 3. Run real `@omega/memory` Living Reconciliation (distills SKILL.md playbooks, sweeps Wilson utility, rebuilds OMEGA-MEMORY.md).
@@ -634,7 +748,7 @@ export async function evolveCommand(
     proposalFingerprint: proposal.fingerprint,
     decision,
     changesCount: proposal.changes.length,
-    gateId: gateSummary.gateId,
+    ...(gateSummary.gateId !== undefined ? { gateId: gateSummary.gateId } : {}),
     netImprovement: gateSummary.netImprovement,
     regressedCount: gateSummary.regressed.length,
     distilledPlaybooksCount: reconciliation.distilledPlaybooks.length,
@@ -675,7 +789,7 @@ export async function evolveCommand(
       changes: proposal.changes
     },
     gate: {
-      gateId: gateSummary.gateId,
+      ...(gateSummary.gateId !== undefined ? { gateId: gateSummary.gateId } : {}),
       decision: gateSummary.decision,
       comparedTasks: gateSummary.comparedTasks,
       improved: gateSummary.improved,
@@ -697,13 +811,17 @@ export async function evolveCommand(
   if (asJson) {
     io.stdout.write(`${JSON.stringify(output, null, 2)}\n`);
   } else {
+    const gateLine =
+      gateSummary.decision === "not_evaluated"
+        ? `  Gate:         not_evaluated (${gateSummary.reasons[0] ?? "no held-out evaluation"})`
+        : `  Gate:         ${gateSummary.decision} (improved=${gateSummary.improved.length}, regressed=${gateSummary.regressed.length}, net=${gateSummary.netImprovement})`;
     io.stdout.write(
       [
         `Omega Governed Self-Improvement Cycle (${cycleRecord.cycleId})`,
         `  Agent:        ${spec.id}`,
         `  Episodes:     ${episodes.length} analyzed`,
         `  Proposal:     ${proposal.changes.length} change(s) (${decision})`,
-        `  Gate:         ${gateSummary.decision} (improved=${gateSummary.improved.length}, regressed=${gateSummary.regressed.length}, net=${gateSummary.netImprovement})`,
+        gateLine,
         `  Playbooks:    ${reconciliation.distilledPlaybooks.length} distilled this cycle (${playbooks.length} total)`,
         `  Wake-Up Brief:${reconciliation.brief.estimatedTokens} est. tokens`,
         `  State:        ${path.resolve(statePath)}${dryRun ? " (dry-run, not written)" : " (persisted 0600)"}`

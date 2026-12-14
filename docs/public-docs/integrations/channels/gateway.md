@@ -37,7 +37,7 @@ The gateway decides whether the sender may talk to the agent, maps the chat to a
 
 <details><summary>Source</summary>
 
-The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-136`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:23-26`).
+The workspace manifest sets `"private": true` and has no dependencies (`packages/gateway/package.json`); the published library is `@future-agi/omega-gateway`. Its exports are `packages/gateway/src/index.ts:5-146`. `OMEGA_HOME` is read by `gatewayHomeDir` (`packages/gateway/src/fs-stores.ts:23-26`).
 
 </details>
 
@@ -253,7 +253,7 @@ The test restarts the desk between two messages, and the second request still ca
 
 <details><summary>Source</summary>
 
-The `"session"` preset recalls from the `session` and `agent` scopes, at most six records, and writes both sides of each turn (`packages/core/src/framework.ts:7567-7569`).
+The `"session"` preset recalls from the `session` and `agent` scopes, at most six records, and writes both sides of each turn (`packages/core/src/framework.ts:7603-7605`).
 
 </details>
 
@@ -1137,7 +1137,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`PlatformAdapter` is `packages/gateway/src/types.ts:102-150`. `deliverStreaming` cuts and formats streamed text, reading only `messageId` from a send, at `packages/gateway/src/delivery.ts:85-101`, offers `onProgress` only with `edit` at `packages/gateway/src/delivery.ts:108-110`, and cuts the final reply with `formatChunks` at `packages/gateway/src/delivery.ts:121`. `formatChunks` (`packages/gateway/src/format/markdown.ts:473-488`) cuts with `chunkMessage` and, when the adapter has `formatMessage`, formats each chunk. Typing failures are dropped at `packages/gateway/src/delivery.ts:76`. `chunkMessage` is `packages/gateway/src/chunk.ts:7-33`. A send's missing `messageId` keeps the pump sending (`packages/gateway/src/delivery.ts:91-93`), and the final reply then takes the no-streamed-message branch (`packages/gateway/src/delivery.ts:148-150`). The Slack, Telegram, WhatsApp and Teams channels of `omega serve` send a reply's files with `sendReplyChunks` (`packages/agent-server/src/serve/mounts/channel-send.ts:397`), which gives a missing `sendFile` or a refusal that is not `retryable` a not-sent notice (`packages/agent-server/src/serve/mounts/channel-send.ts:449-502`). The Slack one is `createSlackChannelHandler`, which passes the Slack adapter's `sendFile` at `packages/agent-server/src/channels/slack-handler.ts:853` and `packages/agent-server/src/channels/slack-handler.ts:912-914`, and `@omega/agent-server` exports it at `packages/agent-server/src/index.ts:13-16`; the `omega serve` Slack channel is built on it (`packages/agent-server/src/serve/mounts/channels-slack.ts:203-205`). The Teams adapter's `sendFile` calls `fileRefusal` at `packages/gateway/src/adapters/teams.ts:288-291`, and the Teams channel applies `teamsFileRefusal` at `packages/agent-server/src/serve/mounts/channels-teams.ts:199`.
+`PlatformAdapter` is `packages/gateway/src/types.ts:102-150`. `deliverStreaming` cuts and formats streamed text, reading only `messageId` from a send, at `packages/gateway/src/delivery.ts:85-101`, offers `onProgress` only with `edit` at `packages/gateway/src/delivery.ts:108-110`, and cuts the final reply with `formatChunks` at `packages/gateway/src/delivery.ts:121`. `formatChunks` (`packages/gateway/src/format/markdown.ts:473-488`) cuts with `chunkMessage` and, when the adapter has `formatMessage`, formats each chunk. Typing failures are dropped at `packages/gateway/src/delivery.ts:76`. `chunkMessage` is `packages/gateway/src/chunk.ts:7-33`. A send's missing `messageId` keeps the pump sending (`packages/gateway/src/delivery.ts:91-93`), and the final reply then takes the no-streamed-message branch (`packages/gateway/src/delivery.ts:148-150`). The Slack, Telegram, WhatsApp and Teams channels of `omega serve` send a reply's files with `sendReplyChunks` (`packages/agent-server/src/serve/mounts/channel-send.ts:397`), which gives a missing `sendFile` or a refusal that is not `retryable` a not-sent notice (`packages/agent-server/src/serve/mounts/channel-send.ts:449-502`). The Slack one is `createSlackChannelHandler`, which passes the Slack adapter's `sendFile` at `packages/agent-server/src/channels/slack-handler.ts:853` and `packages/agent-server/src/channels/slack-handler.ts:912-914`, and `@omega/agent-server` exports it at `packages/agent-server/src/index.ts:31-34`; the `omega serve` Slack channel is built on it (`packages/agent-server/src/serve/mounts/channels-slack.ts:203-205`). The Teams adapter's `sendFile` calls `fileRefusal` at `packages/gateway/src/adapters/teams.ts:288-291`, and the Teams channel applies `teamsFileRefusal` at `packages/agent-server/src/serve/mounts/channels-teams.ts:199`.
 
 </details>
 

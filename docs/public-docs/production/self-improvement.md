@@ -141,7 +141,7 @@ Open-source Omega schedules no learning steps. Call each function or command fro
 
 <details><summary>Source</summary>
 
-Capture during a run and the default mode (`packages/core/src/runtime.ts:3816-3851`, `packages/core/src/runtime.ts:9050-9051`, `packages/core/src/learning.ts:1376-1490`, `packages/core/src/learning.ts:1575-1583`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1585-1619`, `packages/core/src/learning.ts:6376-6384`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3362-3429`, `packages/core/src/learning.ts:3431-3463`). Apply needs an approved review (`packages/core/src/learning.ts:4144-4146`).
+Capture during a run and the default mode (`packages/core/src/runtime.ts:3824-3859`, `packages/core/src/runtime.ts:9072-9073`, `packages/core/src/learning.ts:1376-1490`, `packages/core/src/learning.ts:1575-1583`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1585-1619`, `packages/core/src/learning.ts:6376-6384`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3362-3429`, `packages/core/src/learning.ts:3431-3463`). Apply needs an approved review (`packages/core/src/learning.ts:4144-4146`).
 
 </details>
 
@@ -611,7 +611,7 @@ generatedAt         2026-09-25T06:00:00.000Z
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/framework.ts:942-958`, `packages/core/src/learning.ts:225-283`). Resolving the traces and `maxEvents` (`packages/core/src/framework.ts:3074-3110`); the agent and its engine (`packages/core/src/framework.ts:2627-2681`). The events that become signals (`packages/core/src/learning.ts:5711-5932`) and their labels (`packages/core/src/learning.ts:1842-1900`). Trends, grouping and severity (`packages/core/src/learning.ts:1902-1979`, `packages/core/src/learning.ts:5934-5961`, `packages/core/src/learning.ts:6019-6031`). A trace id is read through the sink's `list` (`packages/core/src/framework.ts:3144-3156`).
+The options (`packages/core/src/framework.ts:942-958`, `packages/core/src/learning.ts:225-283`). Resolving the traces and `maxEvents` (`packages/core/src/framework.ts:3079-3115`); the agent and its engine (`packages/core/src/framework.ts:2632-2686`). The events that become signals (`packages/core/src/learning.ts:5711-5932`) and their labels (`packages/core/src/learning.ts:1842-1900`). Trends, grouping and severity (`packages/core/src/learning.ts:1902-1979`, `packages/core/src/learning.ts:5934-5961`, `packages/core/src/learning.ts:6019-6031`). A trace id is read through the sink's `list` (`packages/core/src/framework.ts:3149-3161`).
 
 </details>
 
@@ -1674,7 +1674,7 @@ A dataset path that does not exist exits 2.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1178-1186`.
+`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1204-1212`.
 
 </details>
 
@@ -1694,18 +1694,18 @@ omega living-agents history --agent support-bot --tenant acme
 <!-- output-of: node --import tsx examples/docs/production/self-improvement/living-agents.ts -->
 ```text
 deployed support-bot (tenant acme) at v0
-recorded success for support-bot@v0 (1 total)
-recorded success for support-bot@v0 (2 total)
-recorded failure for support-bot@v0 (3 total)
+recorded success for support-bot@v0 (1 total); graded: passed (score 1)
+recorded success for support-bot@v0 (2 total); graded: not passed (score 0.5 < 1; --outcome does not change the grade)
+recorded failure for support-bot@v0 (3 total); ungraded (no --score; history counts only scored runs)
 support-bot (tenant acme) — current v0
   v0  graded=2 passed=1 rate=0.500
 ```
 
-`--outcome` is informational, a score outside 0 to 1 exits 1 and records nothing, and `omega living-agents list` lists deployed agents. Improving a living agent from its history needs a model evaluation you supply; it is not a CLI command.
+`record` prints how `history` grades the run. `--outcome` is informational, a score outside 0 to 1 exits 1 and records nothing, and `omega living-agents list` lists deployed agents. The CLI only records and reports: improving a living agent from its history (the improvement tick) needs a model evaluation you supply, so it runs from the SDK with `LivingAgentService.tick`, not from a CLI command. See [Living agents](living-agents.md).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/living-agents-command.ts:17-27`, `packages/cli/src/living-agents-command.ts:97-102`, `packages/cli/src/living-agents-command.ts:140-176`.
+`packages/cli/src/living-agents-command.ts:19-29`, `packages/cli/src/living-agents-command.ts:104-109`, `packages/cli/src/living-agents-command.ts:117-125`, `packages/cli/src/living-agents-command.ts:162-198`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:6903-6940`, `packages/cli/src/cli-main.ts:6577-6612`, `packages/cli/src/cli-main.ts:9854-9862`, `packages/cli/src/cli-main.ts:10363-10365`.
+`packages/cli/src/cli-main.ts:6930-6967`, `packages/cli/src/cli-main.ts:6604-6639`, `packages/cli/src/cli-main.ts:9882-9887`, `packages/cli/src/cli-main.ts:10363-10365`.
 
 </details>
 
@@ -1805,7 +1805,7 @@ Pure JavaScript runs in-process unless given `sandbox` and `pureBodiesInSandbox:
 
 <details><summary>Source</summary>
 
-`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:55`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
+`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:56`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
 
 </details>
 
@@ -1975,7 +1975,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:693-741`.
+`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:695-743`.
 
 </details>
 
@@ -2000,7 +2000,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/adaptation-promotion-gate.ts:67-103`, `packages/core/src/agent-self-modification.ts:570-578`, `packages/core/src/agent-self-modification.ts:668-679`, `packages/core/src/learning.ts:1540-1545`, `packages/core/src/framework.ts:3100-3102`, `packages/core/src/learning.ts:4144-4146`, `packages/core/src/rsi-pr-gate.ts:118-124`, `packages/core/src/local-rsi.ts:39`, `packages/core/src/evolutionary-branch-population.ts:121-123`, `packages/core/src/evolutionary-branch-population.ts:164`.
+`packages/core/src/adaptation-promotion-gate.ts:67-103`, `packages/core/src/agent-self-modification.ts:570-578`, `packages/core/src/agent-self-modification.ts:668-679`, `packages/core/src/learning.ts:1540-1545`, `packages/core/src/framework.ts:3105-3107`, `packages/core/src/learning.ts:4144-4146`, `packages/core/src/rsi-pr-gate.ts:118-124`, `packages/core/src/local-rsi.ts:39`, `packages/core/src/evolutionary-branch-population.ts:121-123`, `packages/core/src/evolutionary-branch-population.ts:164`.
 
 </details>
 

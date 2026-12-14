@@ -1338,7 +1338,7 @@ export async function main() {
     "memory": "no receipt",
     "seen": [
       "research recalled []",
-      "review recalled [society specialization flag cy: focus on review notes: research]"
+      "review recalled [artifact: notes: research; society specialization flag cy: focus on review]"
     ]
   },
   "off": {
@@ -1356,16 +1356,7 @@ export async function main() {
     "memory": "active, required=true",
     "seen": [
       "research recalled []",
-      "review recalled [society specialization flag cy: focus on review monday: research]"
-    ]
-  },
-  "secondRun": {
-    "status": "completed",
-    "terminatedBy": "-",
-    "memory": "active, required=true",
-    "seen": [
-      "research recalled [monday: research society specialization flag ana: focus on explore monday: review]",
-      "review recalled [monday: review society specialization flag cy: focus on review society specialization flag cy: focus on review]"
+      "review recalled [artifact: monday: research; society specialization flag cy: focus on review]"
     ]
   },
   "readOnlyRequired": {
@@ -1373,8 +1364,8 @@ export async function main() {
     "terminatedBy": "shared-memory-degraded:shared_memory_failed",
     "memory": "degraded, required=true",
     "seen": [
-      "research recalled [tuesday: research monday: research society specialization flag ana: focus on explore]",
-      "review recalled [tuesday: review monday: review society specialization flag cy: focus on review]"
+      "research recalled [artifact: monday: research; artifact: monday: review]",
+      "review recalled [artifact: monday: research; artifact: monday: review]"
     ]
   },
   "readOnlyOptional": {
@@ -1382,8 +1373,17 @@ export async function main() {
     "terminatedBy": "-",
     "memory": "degraded, required=false",
     "seen": [
-      "research recalled [tuesday: research monday: research society specialization flag ana: focus on explore]",
-      "review recalled [tuesday: review monday: review society specialization flag cy: focus on review]"
+      "research recalled [artifact: monday: research; artifact: monday: review]",
+      "review recalled [artifact: monday: research; artifact: monday: review]"
+    ]
+  },
+  "secondRun": {
+    "status": "completed",
+    "terminatedBy": "-",
+    "memory": "active, required=true",
+    "seen": [
+      "research recalled [artifact: monday: research; artifact: monday: review]",
+      "review recalled [artifact: monday: research; artifact: monday: review; artifact: tuesday: research]"
     ]
   },
   "mismatch": "Society managed shared memory tenant does not match the host-bound tree tenant."
@@ -3234,7 +3234,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The limits (`packages/core/src/society-tree.ts:2067-2109`) and the seed rule (`packages/core/src/society-tree.ts:2204-2221`), the span and slot defaults (`packages/core/src/society-tree.ts:786-800`).
+The limits (`packages/core/src/society-tree.ts:2068-2110`) and the seed rule (`packages/core/src/society-tree.ts:2205-2222`), the span and slot defaults (`packages/core/src/society-tree.ts:786-801`).
 
 </details>
 
@@ -3344,7 +3344,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`verifyNode` (`packages/core/src/society-tree.ts:538-555`), a verifier that throws (`packages/core/src/society-tree.ts:1211-1219`), and the depth cap (`packages/core/src/society-tree.ts:1348-1391`).
+`verifyNode` (`packages/core/src/society-tree.ts:538-555`), a verifier that throws (`packages/core/src/society-tree.ts:1212-1220`), and the depth cap (`packages/core/src/society-tree.ts:1349-1392`).
 
 </details>
 
@@ -3503,7 +3503,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`childPolicy` and `verifyNode`'s `failedChildren` and `coveredChildren` (`packages/core/src/society-tree.ts:526-555`); the failed teams, their cover and the partial reason (`packages/core/src/society-tree.ts:1452-1461`, `packages/core/src/society-tree.ts:1850-1868`, `packages/core/src/society-tree-child-policy.ts:41-88`); the helper's charter (`packages/core/src/society-tree.ts:1699-1740`). The tree's token ledger (`packages/core/src/society-tree-budget.ts:77-116`), each node's entry and its counted providers (`packages/core/src/society-tree.ts:1397-1398`, `packages/core/src/society-tree.ts:1534-1544`), and a helper's tokens (`packages/core/src/society-tree-budget.ts:119-126`). Tested in `packages/core/src/society-tree-child-policy.test.ts` and `packages/core/src/society-tree-budget-rollup.test.ts`.
+`childPolicy` and `verifyNode`'s `failedChildren` and `coveredChildren` (`packages/core/src/society-tree.ts:526-555`); the failed teams, their cover and the partial reason (`packages/core/src/society-tree.ts:1453-1462`, `packages/core/src/society-tree.ts:1851-1869`, `packages/core/src/society-tree-child-policy.ts:41-88`); the helper's charter (`packages/core/src/society-tree.ts:1700-1741`). The tree's token ledger (`packages/core/src/society-tree-budget.ts:77-116`), each node's entry and its counted providers (`packages/core/src/society-tree.ts:1398-1399`, `packages/core/src/society-tree.ts:1535-1545`), and a helper's tokens (`packages/core/src/society-tree-budget.ts:119-126`). Tested in `packages/core/src/society-tree-child-policy.test.ts` and `packages/core/src/society-tree-budget-rollup.test.ts`.
 
 </details>
 
@@ -3697,7 +3697,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The defaults (`packages/core/src/society-tree.ts:2015-2082`, `:2097-2098`) and the tree's mesh bus (`packages/core/src/society-tree.ts:2121-2160`).
+The defaults (`packages/core/src/society-tree.ts:2016-2083`, `:2097-2098`) and the tree's mesh bus (`packages/core/src/society-tree.ts:2122-2161`).
 
 </details>
 
@@ -3717,7 +3717,7 @@ The defaults (`packages/core/src/society-tree.ts:2015-2082`, `:2097-2098`) and t
 | `maxConcurrent` | `number` | No | — | Concurrency cap (≤ maxMembers). Default = maxMembers. It is the real in-flight bound: a round runs `ceil(memberRuns / maxConcurrent)` waves deep (`memberRuns` is the round's units, or `minMembers` attempts when that is more), the `waves` its `society_scale` progress event reports. |
 | `minMembers` | `number` | No | `1` | The fewest members a round runs. Default 1. When the decomposer returns fewer units than this (an empty decomposition counts as one whole-task unit), the round repeats the units in order (unit 1, unit 2, ..., unit 1 again) until `minMembers` members run, each an independent attempt of its unit: `solveMember` gets the attempt number in `ctx.attempt`, and `collaborate` receives every attempt's result, with its `attempt`, to keep the best or merge them. A round with at least `minMembers` units runs one member per unit, as without it. Members past `maxMembers` (or `maxConcurrent`) wait for a free member. A value that is not a whole number of at least 1 makes `runElasticSociety` throw a `RangeError` before any round. |
 | `deadlineMs` | `number` | No | — | Absolute deadline, as epoch milliseconds compared with `now()`, not a duration. Checked before each round, after the fork and after verification. When absent, only the round cap (1000) and the circuit breaker stop an unaccepted run. |
-| `signal` | `AbortSignal` | No | — | Outer cancellation (TUI Esc/Ctrl-C). Checked at the top of every round so an aborted run stops BEFORE spending another decompose/fork — member executions receive the same signal through the caller's `solveMember` port, so cooperative members fail fast and the loop exits on the next round. |
+| `signal` | `AbortSignal` | No | — | Outer cancellation (TUI Esc/Ctrl-C). Checked before each round and each queued member, and after each stage, so a cancelled run starts no further work and is not accepted. A member that is already running stops only cooperatively: the caller's `solveMember` port must pass the signal to its own work. |
 | `circuitBreakerRounds` | `number` | No | — | Circuit breaker: stop re-forking after this many CONSECUTIVE rounds in which EVERY member failed (default 3). Without it, a systemic failure — a provider outage, an expired token, a broken tool — makes members fail instantly, so the loop churns rounds at machine speed and burns the entire agent budget to the 1000-round cap in seconds (observed: 1000 agents in 26s on an expired OAuth token). Once K rounds in a row are all-failure, re-forking cannot help: stop and surface the error. |
 | `now` | `() => number` | No | `Date.now` | Clock in epoch milliseconds, compared with `deadlineMs`. |
 | `onProgress` | `(stage: string, meta: Record<string, unknown>) => void` | No | — | Called with a stage name and details at each step (`society_scale`, `society_forked`, `society_verify`, and the stop reasons). |
@@ -5161,7 +5161,7 @@ A fitness record gives an agent's `successRate` on a `taskType` over `sampleSize
 
 <details><summary>Source</summary>
 
-`packages/cli/src/society-command.ts:199-215`, `:352-362`, `:497-500`; the bidder and one member per role (`packages/cli/src/society-command.ts:507-519`); the unformed plan (`packages/cli/src/society-command.ts:428-439`); the optimization thresholds (`packages/core/src/society-optimization.ts:97-100`).
+`packages/cli/src/society-command.ts:206-222`, `:352-362`, `:497-500`; the bidder and one member per role (`packages/cli/src/society-command.ts:514-526`); the unformed plan (`packages/cli/src/society-command.ts:435-446`); the optimization thresholds (`packages/core/src/society-optimization.ts:97-100`).
 
 </details>
 

@@ -148,7 +148,8 @@ export function previewLines(plan: StudioForkPlan, nameOf: NodeNamer = (id) => i
   const lines: PreviewLine[] = [];
   const same = plan.frontier.length === plan.wasFrontier.length && plan.frontier.every((id) => plan.wasFrontier.includes(id));
   if (plan.frontier.length === 0) lines.push({ id: "next", pieces: [{ text: "Nothing runs next: the turn ends at this step." }] });
-  else if (same) lines.push({ id: "next", pieces: [{ text: "Next: " }, ...names(plan.frontier), { text: " (unchanged)" }] });
+  // The same next steps as the turn had: say so plainly, not "(unchanged)", which reads as "your edit is not used".
+  else if (same) lines.push({ id: "next", pieces: [{ text: plan.frontier.length === 1 ? "Next step is still " : "Next steps are still " }, ...names(plan.frontier)] });
   else {
     lines.push({ id: "next", pieces: [{ text: "Next: " }, ...names(plan.frontier).map((piece) => ({ ...piece, strong: piece.code === true })),
       { text: " (was " }, ...(plan.wasFrontier.length === 0 ? [{ text: "nothing" }] : names(plan.wasFrontier)), { text: ")" }] });
@@ -172,6 +173,14 @@ export function previewLines(plan: StudioForkPlan, nameOf: NodeNamer = (id) => i
   // run next ("Next:" above); the rest can run, depending on what each step returns.
   const after = plan.willRun.filter((id) => !plan.frontier.includes(id));
   if (after.length > 0) lines.push({ id: "can-run", pieces: [{ text: "Can run after that: " }, ...names(after)] });
+  if (plan.breakpoints !== undefined) {
+    if ((plan.breakpoints.before?.length ?? 0) > 0) {
+      lines.push({ id: "pause-before", pieces: [{ text: "Pauses before: " }, ...names(plan.breakpoints.before!)] });
+    }
+    if ((plan.breakpoints.after?.length ?? 0) > 0) {
+      lines.push({ id: "pause-after", pieces: [{ text: "Pauses after: " }, ...names(plan.breakpoints.after!)] });
+    }
+  }
   if (plan.willRun.length > 0 || plan.frontier.length > 0) {
     lines.push({ id: "calls", pieces: [{ text: "Steps that run make their model and tool calls again." }] });
   }

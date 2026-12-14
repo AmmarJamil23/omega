@@ -489,7 +489,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options and their defaults are at `packages/memory/src/event-log/postgres-store.ts:22-102`. The default bridge and its `PGPASSWORD` handling are `PsqlMemoryClient` (`packages/memory/src/event-log/postgres-store.ts:322-360`), and identifiers are checked at `packages/memory/src/event-log/postgres-store.ts:479-485`.
+The options and their defaults are at `packages/memory/src/event-log/postgres-store.ts:22-102`. The default bridge and its `PGPASSWORD` handling are `PsqlMemoryClient` (`packages/memory/src/event-log/postgres-store.ts:322-360`), and identifiers are checked at `packages/memory/src/event-log/postgres-store.ts:483-489`.
 
 </details>
 
@@ -1011,7 +1011,7 @@ With `fsync` on, each append waits for the disk, which makes it the largest cost
 
 <details><summary>Source</summary>
 
-The measurements are in `docs/memory/12-operations.md:1408-1440`. The store interface is `MemoryEventStore` (`packages/memory/src/event-log/event-log.ts:116-133`). The SQLite and Postgres schemas are in `packages/memory/src/event-log/sqlite-store.ts:234-292` and `packages/memory/src/event-log/postgres-store.ts:250-311`. The cache key and its rules are in `packages/memory/src/event-log/vector-store.ts:26-81`, and the default sidecar is resolved at `packages/memory/src/event-log/vector-store.ts:280-291`.
+The measurements are in `docs/memory/12-operations.md:1431-1463`. The store interface is `MemoryEventStore` (`packages/memory/src/event-log/event-log.ts:116-133`). The SQLite and Postgres schemas are in `packages/memory/src/event-log/sqlite-store.ts:234-292` and `packages/memory/src/event-log/postgres-store.ts:250-311`. The cache key and its rules are in `packages/memory/src/event-log/vector-store.ts:26-81`, and the default sidecar is resolved at `packages/memory/src/event-log/vector-store.ts:280-291`.
 
 </details>
 

@@ -29,9 +29,9 @@ Run it from your checkout, after `pnpm install && pnpm build` at the repository 
 node examples/cookbook/72-local-web-gui/index.mjs
 ```
 
-Both servers listen on random ports, shown here as `PORT`:
+Both servers listen on random ports, shown here as `PORT`. The browser tool count, `B`, and the tool notes, `NOTES`, depend on the machine:
 
-<!-- output-of: node examples/cookbook/72-local-web-gui/index.mjs | sed -E 's/127\.0\.0\.1:[0-9]+/127.0.0.1:PORT/g' -->
+<!-- output-of: node examples/cookbook/72-local-web-gui/index.mjs | sed -E 's/127\.0\.0\.1:[0-9]+/127.0.0.1:PORT/g; s/ \+ [0-9]+ browser_\*/ + B browser_*/g; s/^(\/api\/tools notes:) .*/\1 NOTES/' -->
 ```text
 omega web --backend gateway at http://127.0.0.1:PORT; model endpoint http://127.0.0.1:PORT/v1
 no session: GET /api/traces 401 unauthorized; wrong token 401
@@ -39,14 +39,15 @@ sign in: GET /?token=... 303 to /, cookie HttpOnly, SameSite=Strict; the same to
 GET /: 200 text/html; charset=utf-8
 turn 1, POST /api/chat: "Noted: "Hi! What can you help me with?". Ask me anything about this workspace." (1214 tokens)
 turn 2, POST /api/chat/stream: 1 delta frame(s), then done: "This session has 2 messages from you. The first was "Hi! What can you help me with?"."
-model calls: 2, stream=true,true; tools offered: 31
-/api/tools: 31 tools; /api/posture: sandbox denies rm,sudo,shutdown,reboot,mkfs,dd; approvals: fail-closed
+model calls: 2, stream=true,true; tools offered: 17 + B browser_*
+/api/tools: 17 + B browser_* tools; /api/posture: sandbox denies rm,sudo,shutdown,reboot,mkfs,dd; approvals: fail-closed
+/api/tools notes: NOTES
 /api/traces: 2 runs, newest first: "What was my first message?", "Hi! What can you help me with?"
 cross-site POST: 403 forbidden; DNS-rebinding GET /api/traces: 403, GET /: 403; Host localhost: 200
 model calls during the refused requests: 0; runs recorded: 2
 stopped with SIGINT: exit 0
 ```
-The count of 31 tools includes the `browser_*` tools, which are offered only on a machine with a Playwright Chromium or a supported system Chrome, Chromium or Edge. Without one the list is shorter (17 on a machine with no browser), and `/api/tools` says so in its `notes`. Install a browser with `npx playwright install chromium`, or start with `--tools core` to leave the browser tools out on purpose.
+The model is offered 17 tools, plus the `browser_*` tools when `omega web` finds a Playwright Chromium or a supported system Chrome, Chromium or Edge. The recipe gives it a throwaway `HOME`, so only a system browser such as `/usr/bin/google-chrome` counts here. With one, `B` is 23 and the notes line says `none`. Without one, `B` is 0 and the notes line gives the reason from `/api/tools`: ``browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx playwright install chromium`)``. For an `omega web` you start yourself, `npx playwright install chromium` installs one; `--tools core` leaves the browser tools out.
 
 A scripted model answers behind the endpoint, and its token counts are scripted. To open the page in a browser instead, start the server yourself. With no `--backend` it uses the built-in offline echo model, which repeats your message:
 
@@ -57,6 +58,8 @@ node packages/cli/dist/index.js web --port 8919 --workspace /tmp/omega-web-demo
 ```
 
 `omega web` prints `Omega Chat web GUI running at http://127.0.0.1:8919/?token=<token>`. Open that address: the first request to it is answered with a session cookie and sent on to `/` without the token, and every `/api/` request needs the cookie. The token works once, and a new start has a new one. Stop it with Ctrl-C. The test runs the same command with `--port 0` and a temporary workspace.
+
+A directory with no trust decision runs reduced, and `omega web` says so on stderr: `omega web: this directory is running REDUCED (directory trust), so commands and network tools ask before they run, and nobody here can answer, so they are refused.` Reads inside the workspace, such as `file_list`, still run; shell commands and web fetches are refused. To lift it, run `omega permissions trust-directory trusted` in `/tmp/omega-web-demo` at a terminal and answer `y`. From the repository root that is `(cd /tmp/omega-web-demo && node "$OLDPWD/packages/cli/dist/index.js" permissions trust-directory trusted)`. Then restart `omega web`. [Directory trust](../../../docs/public-docs/chat/sandbox-and-safety-trust.md#directory-trust) has the details.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.
@@ -86,19 +89,20 @@ node packages/cli/dist/index.js web --backend gateway --port 8919 --workspace /t
 
 <details><summary>Imports</summary>
 
-<!-- include: examples/cookbook/72-local-web-gui/index.mjs#L17-L22 -->
+<!-- include: examples/cookbook/72-local-web-gui/index.mjs#L17-L23 -->
 ```js
  *
  *     node examples/cookbook/72-local-web-gui/index.mjs
  */
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { dirname, join } from "node:path";
 ```
 
 </details>
 
-<!-- include: examples/cookbook/72-local-web-gui/index.mjs#L74-L80 -->
+<!-- include: examples/cookbook/72-local-web-gui/index.mjs#L75-L81 -->
 ```js
   };
 }
@@ -115,21 +119,22 @@ The recipe's endpoint is [`startFakeOpenAIServer`](../../../docs/public-docs/ref
 
 <details><summary>Source</summary>
 
-The gateway backend and its variables (`packages/cli/src/web-command.ts:187-194`, `packages/core/src/framework.ts:4303-4328`).
+The gateway backend and its variables (`packages/cli/src/web-command.ts:187-194`, `packages/core/src/framework.ts:4308-4333`).
 
 </details>
 
 ### 2. Start the real CLI with only the variables it needs
 
-<!-- include: examples/cookbook/72-local-web-gui/index.mjs#L166-L181 -->
+<!-- include: examples/cookbook/72-local-web-gui/index.mjs#L173-L188 -->
 ```js
  */
 export async function signIn(web) {
   const reply = await call(web, { path: web.launchPath });
-  const cookie = String(reply.headers["set-cookie"] ?? "").split(";")[0];
+  const setCookie = String(reply.headers["set-cookie"] ?? ""), cookie = setCookie.split(";")[0];
   if (reply.status !== 303 || cookie === "") throw new Error(`sign-in was refused: ${reply.status} ${reply.text}`);
   web.cookie = cookie;
-  return { status: reply.status, location: reply.headers.location, setCookie: String(reply.headers["set-cookie"]) };
+  web.apiPrefix = /;\s*Path=(\/api\/s\/[A-Za-z0-9_-]+)\//i.exec(setCookie)?.[1] ?? "/api";
+  return { status: reply.status, location: reply.headers.location, setCookie };
 }
 
 const JSON_HEADERS = { "content-type": "application/json" };
@@ -138,7 +143,6 @@ const JSON_HEADERS = { "content-type": "application/json" };
 export function chat(web, message, { sessionId = "demo" } = {}) {
   return call(web, { method: "POST", path: "/api/chat", headers: { ...JSON_HEADERS, origin: web.url }, body: { message, sessionId } });
 }
-
 ```
 
 `startOmegaWeb` runs `node packages/cli/dist/index.js web --port 0 --workspace <temp dir> --backend gateway` and waits for `Omega Chat web GUI running at http://127.0.0.1:<port>/?token=<token>`. `signIn` then opens that address, as a browser does, and keeps the session cookie it is given; `call` sends it on every request. `--port 0`, or no `--port`, asks the OS for a free port. A value that is not an integer from 0 to 65535 exits 1 with `--port must be a number from 0 to 65535.`
@@ -151,13 +155,13 @@ export function chat(web, message, { sessionId = "demo" } = {}) {
 
 <details><summary>Source</summary>
 
-Backend selection (`packages/cli/src/web-command.ts:162-197`); the port check (`packages/cli/src/web-command.ts:1569-1575`); the on-disk store (`packages/cli/src/web-command.ts:1594-1599`).
+Backend selection (`packages/cli/src/web-command.ts:162-197`); the port check (`packages/cli/src/web-command.ts:1591-1597`); the on-disk store (`packages/cli/src/web-command.ts:1616-1621`).
 
 </details>
 
 ### 3. Talk to it the way the page does
 
-<!-- include: examples/cookbook/72-local-web-gui/index.mjs#L151-L164 -->
+<!-- include: examples/cookbook/72-local-web-gui/index.mjs#L158-L171 -->
 ```js
         } catch {
           json = undefined;
@@ -188,14 +192,15 @@ A `sessionId` keys an in-memory history. Turn 2 uses the same one, so `omega web
 
 <details><summary>Source</summary>
 
-The routes (`packages/cli/src/web-command.ts:464-556`); the default session (`packages/cli/src/web-command.ts:608`); the trace cap (`packages/cli/src/web-command.ts:241`).
+The routes (`packages/cli/src/web-command.ts:484-576`); the default session (`packages/cli/src/web-command.ts:628`); the trace cap (`packages/cli/src/web-command.ts:241`).
 
 </details>
 
 ### 4. What a hostile page gets
 
-<!-- include: examples/cookbook/72-local-web-gui/index.mjs#L188-L202 -->
+<!-- include: examples/cookbook/72-local-web-gui/index.mjs#L195-L209 -->
 ```js
+    .filter((block) => block.startsWith("data: "))
     .map((block) => JSON.parse(block.slice("data: ".length)));
   return { ...reply, frames };
 }
@@ -210,7 +215,6 @@ export async function runWebGuiTour({ model = createModel() } = {}) {
   });
   const report = { url: web.url, endpoint: endpoint.baseUrl };
   try {
-    // No session yet: the API refuses even this loopback caller, and a wrong token gets the same answer; a reused token gets the fixed 403.
 ```
 
 The GUI runs agent turns with file, shell and web tools, so neither another page in your browser nor another program on the machine may drive it. Each start prints an address with a one-time token. The first request to that address is answered `303` to `/` with a session cookie (`HttpOnly; SameSite=Strict`), and every `/api/` request without that cookie, or an `Authorization: Bearer` header with the same session value, gets `401 {"error":"unauthorized"}`, even from loopback. A wrong token gets the same `401`; a token already used, or older than 10 minutes, gets a fixed `403`, and no answer repeats a token or a session. The cookie's name carries the server's port, so two servers on one host keep their sessions apart. Before the session check, every request first passes two checks, and a failing request gets `403 {"error":"forbidden","reason":…}` before any route runs:
@@ -222,7 +226,7 @@ The endpoint received no request while these ran, and the traces still list two 
 
 <details><summary>Source</summary>
 
-The checks (`packages/cli/src/web-command.ts:317-354`) and where every request passes them (`packages/cli/src/web-command.ts:453-461`).
+The checks (`packages/cli/src/web-command.ts:317-365`) and where every request passes them (`packages/cli/src/web-command.ts:466-482`).
 
 </details>
 
@@ -239,7 +243,7 @@ The checks (`packages/cli/src/web-command.ts:317-354`) and where every request p
 
 <details><summary>Source</summary>
 
-The built-in agent (`packages/cli/src/web-command.ts:129-141`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1571-1577`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:60-84`) and the default workspace (`packages/cli/src/web-command.ts:373`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:95-119`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:673-683`, `packages/cli/src/chat/omega-runtime.ts:699-712`); the vendor list (`packages/cli/src/connect/backend.ts:344`); the vendor refusal (`packages/cli/src/web-command.ts:172-186`).
+The built-in agent (`packages/cli/src/web-command.ts:129-141`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1593-1599`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:60-84`) and the default workspace (`packages/cli/src/web-command.ts:384`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:106-130`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:673-683`, `packages/cli/src/chat/omega-runtime.ts:699-712`); the vendor list (`packages/cli/src/connect/backend.ts:359`); the vendor refusal (`packages/cli/src/web-command.ts:172-186`).
 
 </details>
 

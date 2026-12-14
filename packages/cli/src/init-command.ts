@@ -1,5 +1,6 @@
 import { existsSync, realpathSync } from "node:fs";
-import { LANGGRAPH_PYTHON_NEXT_COMMANDS, LANGGRAPH_PYTHON_TEMPLATE, ensureStarterDirectory, langGraphPythonStarterFiles } from "./init-langgraph-python.js";
+import { omegaDocsUrl } from "./docs-urls.js";
+import { LANGGRAPH_PYTHON_NEXT_COMMANDS, LANGGRAPH_PYTHON_TEMPLATE, LANGGRAPH_PYTHON_WITHOUT_UV_COMMAND, LANGGRAPH_PYTHON_WITHOUT_UV_LINE, ensureStarterDirectory, langGraphPythonStarterFiles } from "./init-langgraph-python.js";
 import { access, mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -207,7 +208,8 @@ export async function initCommand(args: readonly string[], io: InitCommandIo = {
     manifest: frameworkManifest,
     files: frameworkFiles
       .filter((file) => file.kind !== "manifest")
-      .map((file) => ({ path: file.path, content: file.content }))
+      .map((file) => ({ path: file.path, content: file.content })),
+    baseDir: targetDir
   });
   // One dependency plan, used by the generated package.json, sources, README and next commands, so
   // what the project installs and what the README claims cannot drift.
@@ -331,12 +333,12 @@ async function initTemplate(template: string, targetDir: string, args: readonly 
   const changeDirectory = targetDir === process.cwd() ? [] : [`cd '${targetDir.replace(/'/g, "'\\''")}'`];
   const commands = [...changeDirectory, ...LANGGRAPH_PYTHON_NEXT_COMMANDS];
   if (hasFlag(args, "--json")) {
-    writeWorkflowOutput(workflowOutputWriter("stdout", io.stdout), { json: { action: "init", template, targetDir, files: files.map((file) => file.path), commands } });
+    writeWorkflowOutput(workflowOutputWriter("stdout", io.stdout), { json: { action: "init", template, targetDir, files: files.map((file) => file.path), commands, withoutUv: LANGGRAPH_PYTHON_WITHOUT_UV_COMMAND } });
   } else {
     writeOut(io, `Python LangGraph starter written: ${workflowApprovalDisplayText(String(targetDir))}\n`);
     writeOut(io, `Files: ${workflowApprovalDisplayText(String(files.map((file) => file.path).join(", ")))}\n`);
     writeOut(io, "Next commands:\n"); writeInitCommandLines(io, commands);
-    writeOut(io, "omega dev opens Studio in your browser (or prints a link to open).\n");
+    writeOut(io, LANGGRAPH_PYTHON_WITHOUT_UV_LINE); writeOut(io, "omega dev opens Studio in your browser (or prints a link to open).\n");
   }
   return 0;
 }
@@ -720,7 +722,7 @@ function toolSource(name: string): string {
 function agentsMd(agentSpec: AgentSpec, firstRun: AgentBuilderFirstRunProof): string {
   const tools = (agentSpec.tools ?? []).map((tool) => `- ${tool}`).join("\n") || "- No tools configured.";
   const skills = (agentSpec.skills ?? []).map((skill) => `- ${skill}`).join("\n") || "- No skills configured.";
-  const guardrails = (agentSpec.guardrails ?? []).map((guardrail) => `- ${guardrail.id}: ${guardrail.description}`).join("\n") || "- No guardrails configured.";
+  const guardrails = (agentSpec.guardrails ?? []).map((guardrail) => `- ${guardrail.id}: ${guardrail.description}${guardrail.builtin === undefined ? ` (Declared policy with no check attached: each run reports it \`unenforced\`${guardrail.severity === "block" ? " and refuses to start" : " and goes on"}. Attach a check by id with \`guardrailChecks\` or set \`builtin\` to enforce it${guardrail.id === "approval-for-external-actions" ? "; until then tool approval policies and workflow approval steps gate these actions" : ""}.)` : ""}`).join("\n") || "- No guardrails configured.";
   const firstRunItems = firstRun.items.map((item) => `- ${item.label}: ${item.status} - ${item.next}`).join("\n");
   const lifecycleItems = firstRun.lifecycle?.map((stage) => `- ${stage.label}: ${stage.status} - ${stage.objective}`).join("\n") ?? "- Lifecycle workplan not generated.";
   return `# ${agentSpec.name}
@@ -1421,22 +1423,23 @@ import {
 } from "./init-wording.js";
 
 /**
- * refuse until the @future-agi packages are published (RL ruling (b) for the RC). A CLI installed from release tarballs
- * or the installer bundle has no checkout to link, so init would write registry pins for Omega's packages; they are not
- * on npm yet, so the project's install would end in E404. Flip this to false once they are published; nothing else
- * changes. OMEGA_INIT_CORE_DEPENDENCY, an explicit core spec, stays the escape hatch (init's --help and the init docs page).
+ * GA packages (`@future-agi/omega*`) are published on npm, so an installed CLI scaffolds npm projects by default.
+ * In offline/air-gapped mode (`OMEGA_OFFLINE=1` with no `OMEGA_INIT_CORE_DEPENDENCY`), init falls back to a zero-npm
+ * declared agent and refuses TypeScript-package options with `INIT_PACKAGES_NOT_ON_NPM`.
+ * OMEGA_INIT_CORE_DEPENDENCY, an explicit core spec, stays the escape hatch (init's --help and the init docs page).
  */
-const INIT_REFUSES_UNPUBLISHED_REGISTRY_PINS = true;
+const INIT_REFUSES_UNPUBLISHED_REGISTRY_PINS = false;
 
-/** The refusal envelope: cause and next on stderr, or `{ "refusal": … }` under --json. The docs path follows the CLI's repo-relative docs links. */
-const INIT_OUTSIDE_CHECKOUT_REFUSAL = { kind: "setup", code: "INIT_PACKAGES_NOT_ON_NPM", cause: "Omega's packages are not on npm, so an installed omega cannot write a project that installs them.", next: "Clone the repo and run omega init inside it: docs/public-docs/get-started/installation.md#clone-and-build.", docs: "docs/public-docs/get-started/installation.md#clone-and-build" } as const;
+/** The refusal envelope: cause and next on stderr, or `{ "refusal": … }` under --json. */
+const INIT_INSTALL_CLONE_DOCS_URL = omegaDocsUrl("get-started/installation#clone-and-build");
+const INIT_OUTSIDE_CHECKOUT_REFUSAL = { kind: "setup", code: "INIT_PACKAGES_NOT_ON_NPM", cause: "OMEGA_OFFLINE=1 disables npm package scaffolding, so an installed omega cannot write a project that fetches @future-agi/omega* from npm.", next: `Unset OMEGA_OFFLINE to use published @future-agi/omega* packages, set OMEGA_INIT_CORE_DEPENDENCY, or clone the repo and run omega init inside it: ${INIT_INSTALL_CLONE_DOCS_URL}.`, docs: INIT_INSTALL_CLONE_DOCS_URL } as const;
 
 /**
- * The one condition: init would write registry version pins (a release or bundle CLI, with no explicit core pin). A
- * checkout or runtime image links its own packages, and --template langgraph-python writes no Omega package at all.
+ * The one condition: init would write registry version pins while offline (`OMEGA_OFFLINE=1` with no explicit core pin).
+ * A checkout or runtime image links its own packages, and --template langgraph-python writes no Omega package at all.
  */
 function initRefusesOutsideCheckout(): boolean {
-  if (!INIT_REFUSES_UNPUBLISHED_REGISTRY_PINS) return false;
+  if (!INIT_REFUSES_UNPUBLISHED_REGISTRY_PINS && process.env.OMEGA_OFFLINE !== "1") return false;
   const pinned = process.env.OMEGA_INIT_CORE_DEPENDENCY?.trim();
   if (pinned !== undefined && pinned.length > 0) return false;
   const kind = detectCliOrigin(cliModuleDir).kind;
@@ -1505,7 +1508,7 @@ export const INIT_DECLARED_COMMANDS = [
 ] as const;
 
 /** The one line after `Created ...` for a declared agent. */
-export const INIT_DECLARED_LINE = "Declared agent: omega.agent.json, with no npm packages to install. TypeScript tools need a source checkout, as Omega's packages are not on npm.";
+export const INIT_DECLARED_LINE = "Declared agent: omega.agent.json, with no npm packages to install (OMEGA_OFFLINE=1). Unset OMEGA_OFFLINE for @future-agi/omega* npm packages, or use a source checkout.";
 
 /** What each next command does, on its line of the human output. */
 const INIT_DECLARED_NOTES: Readonly<Record<string, string>> = {
@@ -1668,7 +1671,7 @@ Model id: \`${input.model}\`.
 
 ## TypeScript tools
 
-Tools written in TypeScript need a source checkout: Omega's packages are not on npm. Clone the repository, build it, and run \`omega init\` there (docs/public-docs/get-started/installation.md#clone-and-build).
+Tools written in TypeScript use \`@future-agi/omega-core\` from npm (unset \`OMEGA_OFFLINE\`), a local tarball via \`OMEGA_INIT_CORE_DEPENDENCY\`, or a source checkout (${INIT_INSTALL_CLONE_DOCS_URL}).
 
 ## What Was Created
 

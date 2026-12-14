@@ -27,18 +27,17 @@ All the examples run with no key. The ones that call `openai:gpt-4o-mini` replay
 
 The smallest crew has a researcher and a writer. The research output reaches the writer through `context`, and `{topic}` and `{audience}` come from the kickoff inputs:
 
-<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L34 -->
+<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L33 -->
 ```ts
-import { agent, createOmega, createProviderFromModel, defineCrew } from "@omega/core";
+import { agent, createOmega, createProviderFromModel, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
+  const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
   const app = createOmega({
-    providers: [createProviderFromModel("openai:gpt-4o-mini")],
+    providers: [createProviderFromModel(model)],
     agents: [
-      agent({ id: "researcher", name: "Researcher", instructions: "Find facts.",
-        model: "openai:gpt-4o-mini" }),
-      agent({ id: "writer", name: "Writer", instructions: "Write plainly.",
-        model: "openai:gpt-4o-mini" })
+      agent({ id: "researcher", name: "Researcher", instructions: "Find facts.", model }),
+      agent({ id: "writer", name: "Writer", instructions: "Write plainly.", model })
     ]
   });
   const crew = defineCrew({
@@ -132,7 +131,7 @@ Input values become part of the prompt itself, while `context` outputs arrive la
 ```ts
 import {
   CrewTaskError, agent, createOmega, createProviderFromModel, defineCrew
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main() {
   const app = createOmega({
@@ -190,7 +189,7 @@ A guardrail that throws fails the kickoff with `run_failed` and the thrown error
 import {
   CrewTaskError, agent, createOmega, createProviderFromModel, defineCrew,
   type CrewGuardrailVerdict, type CrewTask
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main() {
   const app = createOmega({
@@ -243,7 +242,7 @@ Each async task keeps its own fresh history, journal epoch, retries and checks. 
 
 <!-- include: examples/docs/orchestration/crew/async.ts#L3-L25 -->
 ```ts
-import { agent, createOmega, defineCrew } from "@omega/core";
+import { agent, createOmega, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
   const app = createOmega({ // the agents name no model, so they use the built-in echo model
@@ -316,7 +315,7 @@ The next example passes all the identity options, `metadata` and `traceParent`. 
 ```ts
 import {
   InMemoryThreadStore, InMemoryTraceSink, agent, createOmega, defineCrew
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main() {
   const trace = new InMemoryTraceSink();
@@ -370,7 +369,7 @@ import {
   createProviderFromModel,
   defineCrew,
   tool
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main() {
   const store = new InMemoryOmegaDurableTaskJournalStore(); // (1)
@@ -461,7 +460,7 @@ A run's answer is accepted only when it finished normally. Each of these fails t
 ```ts
 import {
   CrewTaskError, agent, createOmega, defineCrew, type CrewRunOptions, type CrewTask
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main() {
   const writer = agent({ id: "writer", name: "Writer", instructions: "Write." });

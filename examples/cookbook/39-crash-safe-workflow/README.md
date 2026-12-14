@@ -46,6 +46,10 @@ output: Hi Ada, order 7001 is confirmed. We charged $249 (ch_7001) and your cour
 ```
 
 The warehouse, the bank and the courier are lines appended to `effects.jsonl` in a temporary directory, so every call can be counted. The directory is deleted when the recipe exits.
+
+Your terminal also prints two lines on stderr: the warning `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal`, with a link to the docs, and the hint to run with `--trace-warnings`. It is expected.
+
+A workflow run with a tool step and no durable tool journal prints it once per process, and this recipe sets up none. Without one, the tool step that was running when the process died runs again on resume: here `book_courier`, which is why it sends an idempotency key ([Limits](#limits)). The stock check and the charge do not run again, because their checkpoints were saved. [Pause inside a tool step](../../../docs/public-docs/orchestration/workflows-execution.md#pause-inside-a-tool-step) explains the warning and how to set up a journal. `NODE_NO_WARNINGS=1` hides it.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.
@@ -64,7 +68,7 @@ The confirmation writer makes one model call, after the resume: the killed run n
 
 <details><summary>Source</summary>
 
-The live model is capped at one call at `examples/cookbook/39-crash-safe-workflow/index.mjs:92`. The temporary directory is removed on exit at `examples/cookbook/_shared/fixtures.mjs:34-44`.
+The live model is capped at one call at `examples/cookbook/39-crash-safe-workflow/index.mjs:92`. The temporary directory is removed on exit at `examples/cookbook/_shared/fixtures.mjs:39-49`.
 
 </details>
 
@@ -133,7 +137,7 @@ With no `edges`, `defineWorkflow` connects the steps in order, so each step runs
 
 <details><summary>Source</summary>
 
-`defineWorkflow` connects the steps in order when `edges` is missing at `packages/core/src/framework.ts:3832-3834`. A tool step's output is built by `toolResultToJson` at `packages/core/src/workflow.ts:3887-3896`, and templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4904-4912`. A thrown tool error comes back as `ok: false` at `packages/core/src/tools.ts:941-971`, and a tool step fails on it unless `failOnError` is `false` at `packages/core/src/workflow.ts:2856-2859`. The retry loop and its event are at `packages/core/src/workflow.ts:2292-2329`, and the clamps at `packages/core/src/workflow.ts:4234-4241`.
+`defineWorkflow` connects the steps in order when `edges` is missing at `packages/core/src/framework.ts:3837-3839`. A tool step's output is built by `toolResultToJson` at `packages/core/src/workflow.ts:3887-3896`, and templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4904-4912`. A thrown tool error comes back as `ok: false` at `packages/core/src/tools.ts:941-971`, and a tool step fails on it unless `failOnError` is `false` at `packages/core/src/workflow.ts:2856-2859`. The retry loop and its event are at `packages/core/src/workflow.ts:2292-2329`, and the clamps at `packages/core/src/workflow.ts:4234-4241`.
 
 </details>
 
@@ -156,7 +160,7 @@ With `tools: []`, the runner runs the step under the runtime's strict tool allow
 
 <details><summary>Source</summary>
 
-The runner switches on the strict allowlist for an empty `tools` list at `packages/core/src/workflow.ts:2648-2656`, when the runtime has no tool forge engine, as here. The runtime refuses a call outside the allowlist at `packages/core/src/runtime.ts:7007-7034`.
+The runner switches on the strict allowlist for an empty `tools` list at `packages/core/src/workflow.ts:2648-2656`, when the runtime has no tool forge engine, as here. The runtime refuses a call outside the allowlist at `packages/core/src/runtime.ts:7029-7056`.
 
 </details>
 
@@ -195,7 +199,7 @@ The runner does not store checkpoints: its trace records each checkpoint's ids a
 
 <details><summary>Source</summary>
 
-The `after_superstep` checkpoint is taken and emitted at `packages/core/src/workflow.ts:1938-1950`, and `emit` awaits `onEvent` at `packages/core/src/workflow.ts:3319-3328`. A checkpoint's contents are built at `packages/core/src/workflow.ts:4704-4725`, and its trace record at `packages/core/src/workflow.ts:4727-4747` carries ids and step lists. A throw inside the run returns a `failed` run at `packages/core/src/workflow.ts:2029-2067`. `runWorkflow` hands `onEvent` to its runner at `packages/core/src/framework.ts:2404-2415`.
+The `after_superstep` checkpoint is taken and emitted at `packages/core/src/workflow.ts:1938-1950`, and `emit` awaits `onEvent` at `packages/core/src/workflow.ts:3319-3328`. A checkpoint's contents are built at `packages/core/src/workflow.ts:4704-4725`, and its trace record at `packages/core/src/workflow.ts:4727-4747` carries ids and step lists. A throw inside the run returns a `failed` run at `packages/core/src/workflow.ts:2029-2067`. `runWorkflow` hands `onEvent` to its runner at `packages/core/src/framework.ts:2406-2417`.
 
 </details>
 
@@ -288,7 +292,7 @@ A `failed` checkpoint lists no next steps. Resuming from one re-runs the steps t
 
 <details><summary>Source</summary>
 
-The steps of a superstep run under one `Promise.all` (a bounded pool when `maxConcurrency` is set) at `packages/core/src/workflow.ts:1528-1530`. `config.timeoutMs` feeds a budget hint at `packages/core/src/workflow.ts:4957`, and `maxSupersteps` defaults to 64 at `packages/core/src/workflow.ts:904`. `omega workflow run` saves the record after `runner.run` returns at `packages/cli/src/cli-main.ts:1937-1954`.
+The steps of a superstep run under one `Promise.all` (a bounded pool when `maxConcurrency` is set) at `packages/core/src/workflow.ts:1528-1530`. `config.timeoutMs` feeds a budget hint at `packages/core/src/workflow.ts:4957`, and `maxSupersteps` defaults to 64 at `packages/core/src/workflow.ts:904`. `omega workflow run` saves the record after `runner.run` returns at `packages/cli/src/cli-main.ts:1964-1981`.
 
 </details>
 

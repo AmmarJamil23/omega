@@ -82,7 +82,7 @@ The recipe copies both files into a temporary project directory and runs each CL
 <!-- include: examples/cookbook/41-nightly-scheduled-agent/index.mjs#L16-L25 -->
 ```js
 import { spawnSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
@@ -129,7 +129,7 @@ export const readSchedule = (dir) => JSON.parse(readFileSync(join(dir, SCHEDULE_
 
 <details><summary>Source</summary>
 
-The `manual` default: `packages/cli/src/durable-task-command.ts:274`. The cadences and their intervals: `packages/core/src/durable-task.ts:67`, `packages/core/src/durable-task.ts:2443-2458`. The worker's one provider, `echo` by default: `packages/cli/src/cli-main.ts:7497-7502`, `packages/cli/src/cli-main.ts:5708-5714`.
+The `manual` default: `packages/cli/src/durable-task-command.ts:274`. The cadences and their intervals: `packages/core/src/durable-task.ts:70`, `packages/core/src/durable-task.ts:2543-2558`. The worker's one provider, `echo` by default: `packages/cli/src/cli-main.ts:7524-7529`, `packages/cli/src/cli-main.ts:5735-5741`.
 
 </details>
 
@@ -163,7 +163,7 @@ The run is queued under the key `scheduleId::taskId::epochId`, stored in the run
 
 <details><summary>Source</summary>
 
-Due or not: `packages/core/src/durable-task.ts:1179-1243`. The epoch named after the due time: `packages/core/src/durable-task.ts:1138-1140`, `packages/core/src/durable-task.ts:2508-2516`. The run key: `packages/core/src/durable-task.ts:1341-1347`. The look-up before submit: `packages/core/src/runs.ts:1724-1762`. The input template: `packages/cli/src/durable-task-command.ts:364-371`.
+Due or not: `packages/core/src/durable-task.ts:1184-1248`. The epoch named after the due time: `packages/core/src/durable-task.ts:1143-1145`, `packages/core/src/durable-task.ts:2608-2616`. The run key: `packages/core/src/durable-task.ts:1346-1352`. The look-up before submit: `packages/core/src/runs.ts:1724-1762`. The input template: `packages/cli/src/durable-task-command.ts:364-371`.
 
 </details>
 
@@ -195,7 +195,7 @@ Each queued run carries the schedule's due state in its metadata, including `nex
 
 <details><summary>Source</summary>
 
-The one-shot worker: `packages/cli/src/cli-main.ts:5748-5769`, `packages/cli/src/cli-main.ts:5805-5811`. The exit codes: `packages/cli/src/worker-exit-code.ts:14-19`. The due state in the run's metadata: `packages/core/src/runs.ts:2166-2193`.
+The one-shot worker: `packages/cli/src/cli-main.ts:5775-5796`, `packages/cli/src/cli-main.ts:5832-5838`. The exit codes: `packages/cli/src/worker-exit-code.ts:14-19`. The due state in the run's metadata: `packages/core/src/runs.ts:2174-2201`.
 
 </details>
 
@@ -209,17 +209,25 @@ export function tick(dir, { now } = {}) {
 }
 ```
 
-For a real job, copy `omega.agent.json` and `nightly.schedule.json` into a project directory and run one tick. It queues tonight's run if it is due, drains the queue, and exits with the worker's exit code:
+For a real job, set up a project directory with `init`, then run one tick. `init` creates the directory and copies `omega.agent.json` and `nightly.schedule.json` into it. It sets `lastRunAt` to the latest 02:00 UTC that has passed. `~/digest` is in your home directory, so neither command needs root:
 
 <!-- verified-by: examples/cookbook/41-nightly-scheduled-agent/index.test.mjs -->
 ```bash
-node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick /srv/digest
+node examples/cookbook/41-nightly-scheduled-agent/index.mjs init ~/digest
+node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick ~/digest
 ```
 
-The test runs the tick with `--now 2026-09-23T02:00:07Z` in a temporary project; without `--now`, the tick reads the real clock. Tick every 15 minutes, so a missed 02:00 firing is picked up by the next one. Not run by CI:
+The first tick reports `not_due` until 02:00 UTC. The tick after that time queues tonight's run, drains the queue, and exits with the worker's exit code. Without `--now`, both commands read the real clock; the test runs them with `--now` in a temporary directory.
 
+Do not copy the shipped `nightly.schedule.json` as it is. Its `lastRunAt` is 22 September 2026, the start of the simulated replay. A `lastRunAt` in the past is caught up one night per tick, oldest first, and each of those nights is a full agent run. If you copy the files by hand, set `lastRunAt` to the last night you count as done first.
+
+The same catch-up happens after downtime: each tick runs one missed night until the schedule reaches tonight. `init` refuses to overwrite an existing schedule file, so it never resets a running job.
+
+Tick every 15 minutes, so a missed 02:00 firing is picked up by the next one. The crontab line itself is not run by CI; the test runs the tick it calls:
+
+<!-- verified-by: examples/cookbook/41-nightly-scheduled-agent/index.test.mjs -->
 ```text
-*/15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick /srv/digest >> /var/log/digest.log 2>&1
+*/15 * * * * cd /path/to/omega && node examples/cookbook/41-nightly-scheduled-agent/index.mjs tick "$HOME/digest" >> "$HOME/digest/tick.log" 2>&1
 ```
 
 ## What the test proves
@@ -234,6 +242,7 @@ The test runs the tick with `--now 2026-09-23T02:00:07Z` in a temporary project;
 - without `lastRunAt`, two calls one second apart queue two different epochs;
 - a failed night makes the worker exit 2 and leaves `lastRunAt` where it was; the next firings queue the same epoch again until three runs for it have failed, then report `alreadyQueued`, and only `--force` queues a new epoch;
 - `index.mjs tick <dir>` exits 0 and advances the schedule file.
+- `index.mjs init <dir>` creates a missing directory and sets `lastRunAt` to the latest 02:00 that has passed, so the first tick reports `not_due`, the next 02:00 tick queues that night, and no past night is run; `init` never overwrites a schedule file.
 
 ## Limits
 
@@ -247,7 +256,7 @@ The test runs the tick with `--now 2026-09-23T02:00:07Z` in a temporary project;
 
 <details><summary>Source</summary>
 
-`never_run` and its epoch: `packages/core/src/durable-task.ts:1216-1225`, `packages/core/src/durable-task.ts:2508-2516`. Look up, then submit: `packages/core/src/runs.ts:1724-1762`. `--force` sets no `nextRunAt`: `packages/core/src/durable-task.ts:1191-1199`. Declared tools become stubs: `packages/core/src/project-capabilities.ts:6-24`, `packages/core/src/project-capabilities.ts:140-144`.
+`never_run` and its epoch: `packages/core/src/durable-task.ts:1221-1230`, `packages/core/src/durable-task.ts:2608-2616`. Look up, then submit: `packages/core/src/runs.ts:1724-1762`. `--force` sets no `nextRunAt`: `packages/core/src/durable-task.ts:1196-1204`. Declared tools become stubs: `packages/core/src/project-capabilities.ts:6-24`, `packages/core/src/project-capabilities.ts:140-144`.
 
 </details>
 

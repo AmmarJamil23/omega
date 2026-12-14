@@ -469,7 +469,18 @@ classify_artifact() {
   elif legacy_installation_matches; then
     ARTIFACT_STATE="legacy"
   else
-    die "Refusing to manage artifact: install, command link, or ownership receipt does not exactly match this installer"
+    _link_target=""
+    if [ -L "${COMMAND_LINK}" ]; then
+      _link_target="$(readlink "${COMMAND_LINK}" 2>/dev/null || true)"
+    fi
+    case "${_link_target}" in
+      *node_modules/@future-agi/omega*|*npm*)
+        die "Refusing to overwrite npm-managed omega at ${COMMAND_LINK} (-> ${_link_target}). To switch from npm to a source install, run 'npm uninstall -g @future-agi/omega' first or install into a separate bin directory with OMEGA_BIN_DIR=\"\$HOME/.local/bin\" ./install.sh"
+        ;;
+      *)
+        die "Refusing to manage artifact: install, command link, or ownership receipt does not exactly match this installer (if npm installed omega here, run 'npm uninstall -g @future-agi/omega' or set OMEGA_BIN_DIR)"
+        ;;
+    esac
   fi
 }
 classify_artifact
@@ -590,6 +601,11 @@ fi
 if [ -z "${VERIFIED_TARBALL}" ]; then
   [ -f "${BUNDLE_DIR}/package.json" ] || die "Bundle did not produce ${BUNDLE_DIR}/package.json"
   [ -f "${BUNDLE_DIR}/omega.mjs" ] || die "Bundle did not produce ${BUNDLE_DIR}/omega.mjs"
+  if [ -z "${OMEGA_INSTALL_TEST_BUNDLE_DIR:-}" ]; then
+    [ -f "${BUNDLE_DIR}/python-bridge/runtimes.js" ] || die "Bundle did not produce ${BUNDLE_DIR}/python-bridge/runtimes.js"
+    [ -f "${BUNDLE_DIR}/python-bridge/omega_bridge/bootstrap.py" ] || die "Bundle did not produce ${BUNDLE_DIR}/python-bridge/omega_bridge/bootstrap.py"
+    [ -f "${BUNDLE_DIR}/python-bridge/omega_bridge/adapters/langgraph.py" ] || die "Bundle did not produce ${BUNDLE_DIR}/python-bridge/omega_bridge/adapters/langgraph.py"
+  fi
 fi
 
 # 4. Install the packed artifact and put `omega` on PATH ----------------------
@@ -615,6 +631,11 @@ BIN="${STAGE_DIR}/install/node_modules/.bin/omega"
 [ -x "${BIN}" ] || die "Packed install did not produce an omega executable"
 INSTALLED_PACKAGE="${STAGE_DIR}/install/node_modules/@omega/cli"
 [ -d "${INSTALLED_PACKAGE}" ] && [ ! -L "${INSTALLED_PACKAGE}" ] || die "Packed install unexpectedly links to the checkout"
+if [ -z "${OMEGA_INSTALL_TEST_BUNDLE_DIR:-}" ] && [ -z "${VERIFIED_TARBALL}" ]; then
+  [ -f "${INSTALLED_PACKAGE}/python-bridge/runtimes.js" ] || die "Packed install did not include python-bridge/runtimes.js"
+  [ -f "${INSTALLED_PACKAGE}/python-bridge/omega_bridge/bootstrap.py" ] || die "Packed install did not include python-bridge/omega_bridge/bootstrap.py"
+  [ -f "${INSTALLED_PACKAGE}/python-bridge/omega_bridge/adapters/langgraph.py" ] || die "Packed install did not include python-bridge/omega_bridge/adapters/langgraph.py"
+fi
 # Prove the staged executable before it can affect a working install or PATH
 # command. This also catches packed chunks missing from the artifact.
 "${BIN}" --version >/dev/null
@@ -664,8 +685,14 @@ case ":${PATH}:" in
   *":${TARGET_DIR}:"*) ;;
   *) printf '\033[33m! %s is not on your PATH. Add it:\033[0m\n    export PATH="%s:$PATH"\n' "${TARGET_DIR}" "${TARGET_DIR}" ;;
 esac
+_resolved_omega="$(command -v omega 2>/dev/null || true)"
+if [ -n "${_resolved_omega}" ] && [ "${_resolved_omega}" != "${TARGET_DIR}/omega" ]; then
+  printf '\033[33m! Warning: another omega earlier on PATH (%s) shadows the newly installed %s/omega.\033[0m\n' "${_resolved_omega}" "${TARGET_DIR}"
+  printf '  Put %s first on PATH (or run %s if the shadowing binary came from npm).\n' "${TARGET_DIR}" "'npm uninstall -g @future-agi/omega'"
+fi
 
 echo
 ok "Done. Next:"
 echo "    omega setup      # connect a model (guided)"
 echo "    omega chat       # start the terminal chat experience"
+echo "    # Note: local ./install.sh bundles record no default release server; update via 'git pull && ./install.sh' or set OMEGA_RELEASE_BASE_URL."

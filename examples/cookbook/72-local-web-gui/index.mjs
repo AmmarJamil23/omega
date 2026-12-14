@@ -12,12 +12,13 @@
  * website or a DNS-rebinding page would send, and a request with no session, and shows that they are refused
  * before any turn runs.
  *
- * With OMEGA_LIVE_VERTEX=1 (and OMEGA_VERTEX_CREDS) the endpoint answers with Gemini on Vertex AI,
- * capped at 24 model calls (two turns, and the steps a model takes in them).
+ * With OMEGA_LIVE_MODEL=<vendor>:<model> (or OMEGA_LIVE_VERTEX=1 for Gemini on Vertex AI) the endpoint
+ * answers with that model, capped at 24 model calls (two turns, and the steps a model takes in them).
  *
  *     node examples/cookbook/72-local-web-gui/index.mjs
  */
 import { spawn } from "node:child_process";
+import { readFileSync } from "node:fs";
 import { request as httpRequest } from "node:http";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -98,13 +99,16 @@ export async function startOmegaWeb({ signedIn = true, ...options } = {}) {
 }
 
 function launchOmegaWeb({ args = [], env = webEnv(), workspace = tempDir("omega-cookbook-72-ws-") } = {}) {
+  const tokenFile = args.includes("--token-file") ? undefined : join(tempDir("omega-cookbook-72-token-"), "launch.token");
+  const spawnArgs = [OMEGA_BIN, "web", "--port", "0", "--workspace", workspace, ...(tokenFile ? ["--token-file", tokenFile] : []), ...args];
   return new Promise((resolve, reject) => {
-    const child = spawn(process.execPath, [OMEGA_BIN, "web", "--port", "0", "--workspace", workspace, ...args], {
+    const child = spawn(process.execPath, spawnArgs, {
       cwd: workspace,
       env,
       stdio: ["ignore", "pipe", "pipe"]
     });
     let output = "";
+    let settled = false;
     const exited = new Promise((resolveExit) => child.on("exit", (code, signal) => resolveExit({ code, signal })));
     const timer = setTimeout(() => {
       child.kill("SIGKILL");
@@ -112,16 +116,19 @@ function launchOmegaWeb({ args = [], env = webEnv(), workspace = tempDir("omega-
     }, 60_000);
     const onData = (chunk) => {
       output += chunk;
-      const match = output.match(/running at (http:\/\/[^\s]+)/);
+      const match = !settled ? output.match(/running at (http:\/\/[^\s]+)/) : null;
       if (match) {
+        settled = true;
         clearTimeout(timer);
-        const launch = new URL(match[1]); // the address omega web printed: it carries this start's one-time token
+        const launch = new URL(match[1]);
         const url = launch.origin;
+        const token = launch.searchParams.get("token") ?? (tokenFile !== undefined ? readFileSync(tokenFile, "utf8").trim() : "");
+        const launchPath = token ? `/?token=${encodeURIComponent(token)}` : `${launch.pathname}${launch.search}`;
         const stop = async () => {
           if (child.exitCode === null && child.signalCode === null) child.kill("SIGINT");
           return exited;
         };
-        resolve({ child, url, launchPath: `${launch.pathname}${launch.search}`, port: Number(launch.port), workspace, output: () => output, stop });
+        resolve({ child, url, launchPath, port: Number(launch.port), workspace, output: () => output, stop });
       }
     };
     child.stdout.on("data", onData);
@@ -136,9 +143,9 @@ function launchOmegaWeb({ args = [], env = webEnv(), workspace = tempDir("omega-
 // 4. Talk to it over plain node:http, so the test controls every header, Host and Origin included.
 export function call(web, { method = "GET", path = "/", headers = {}, body } = {}) {
   return new Promise((resolve, reject) => {
-    // Once signed in (see signIn), every request carries the session cookie, as the browser's would.
     const session = web.cookie === undefined ? {} : { cookie: web.cookie };
-    const req = httpRequest({ host: "127.0.0.1", port: web.port, method, path, headers: { host: `127.0.0.1:${web.port}`, ...session, ...headers } }, (res) => {
+    const scoped = web.apiPrefix && path.startsWith("/api/") && !path.startsWith("/api/s/") ? `${web.apiPrefix}${path.slice(4)}` : path;
+    const req = httpRequest({ host: "127.0.0.1", port: web.port, method, path: scoped, headers: { host: `127.0.0.1:${web.port}`, ...session, ...headers } }, (res) => {
       let text = "";
       res.setEncoding("utf8");
       res.on("data", (chunk) => {
@@ -166,10 +173,11 @@ export function call(web, { method = "GET", path = "/", headers = {}, body } = {
  */
 export async function signIn(web) {
   const reply = await call(web, { path: web.launchPath });
-  const cookie = String(reply.headers["set-cookie"] ?? "").split(";")[0];
+  const setCookie = String(reply.headers["set-cookie"] ?? ""), cookie = setCookie.split(";")[0];
   if (reply.status !== 303 || cookie === "") throw new Error(`sign-in was refused: ${reply.status} ${reply.text}`);
   web.cookie = cookie;
-  return { status: reply.status, location: reply.headers.location, setCookie: String(reply.headers["set-cookie"]) };
+  web.apiPrefix = /;\s*Path=(\/api\/s\/[A-Za-z0-9_-]+)\//i.exec(setCookie)?.[1] ?? "/api";
+  return { status: reply.status, location: reply.headers.location, setCookie };
 }
 
 const JSON_HEADERS = { "content-type": "application/json" };
@@ -254,8 +262,11 @@ if (isMain(import.meta.url)) {
   console.log(`GET /: ${r.page.status} ${r.page.contentType}`);
   console.log(`turn 1, POST /api/chat: "${r.turn1.reply ?? r.turn1.error}" (${r.turn1.usage?.totalTokens ?? "no"} tokens)`);
   console.log(`turn 2, POST /api/chat/stream: ${streamed} delta frame(s), then ${done ? `done: "${done.reply}"` : "no done frame"}`);
-  console.log(`model calls: ${r.modelRequests.length}, stream=${r.modelRequests.map((body) => body.stream).join(",")}; tools offered: ${r.modelRequests[0].tools.length}`);
-  console.log(`/api/tools: ${r.tools.length} tools; /api/posture: sandbox denies ${r.posture.sandbox.deniedCommands.join(",")}; approvals: ${r.posture.approval.policy}`);
+  // The browser_* tools are offered only on a machine with a usable Chromium-family browser, so they are counted apart.
+  const split = (names) => `${names.filter((name) => !name.startsWith("browser_")).length} + ${names.filter((name) => name.startsWith("browser_")).length} browser_*`;
+  console.log(`model calls: ${r.modelRequests.length}, stream=${r.modelRequests.map((body) => body.stream).join(",")}; tools offered: ${split(r.modelRequests[0].tools.map((tool) => tool.function.name))}`);
+  console.log(`/api/tools: ${split(r.tools.map((tool) => tool.name))} tools; /api/posture: sandbox denies ${r.posture.sandbox.deniedCommands.join(",")}; approvals: ${r.posture.approval.policy}`);
+  console.log(`/api/tools notes: ${r.toolNotes.length === 0 ? "none" : r.toolNotes.join("; ")}`);
   console.log(`/api/traces: ${r.traces.length} runs, newest first: ${r.traces.map((trace) => JSON.stringify(trace.input)).join(", ")}`);
   console.log(`cross-site POST: ${r.crossSite.status} ${r.crossSite.json.error}; DNS-rebinding GET /api/traces: ${r.rebindTraces.status}, GET /: ${r.rebindPage.status}; Host localhost: ${r.localhostHost.status}`);
   console.log(`model calls during the refused requests: ${r.modelCallsDuringRefusals}; runs recorded: ${r.tracesAfterRefusals}`);

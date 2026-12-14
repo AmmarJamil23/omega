@@ -176,7 +176,7 @@ That took two model calls. The recorded first reply's summary runs to 163 charac
 
 <details><summary>Source</summary>
 
-`runJson` runs the agent with the contract and makes the repair turns: `packages/core/src/framework.ts:2284-2296`. The strict copy of the schema leaves out `minLength` and `maxLength`: `packages/core/src/structured-output-native.ts:94-110`, `packages/core/src/structured-output-native.ts:244-254`. An agent step calls `runtime.run` and returns the run as JSON: `packages/core/src/workflow.ts:2644-2731`. A failed run's output is `{ error }`: `packages/core/src/workflow.ts:2057`.
+`runJson` runs the agent with the contract and makes the repair turns: `packages/core/src/framework.ts:2286-2298`. The strict copy of the schema leaves out `minLength` and `maxLength`: `packages/core/src/structured-output-native.ts:94-110`, `packages/core/src/structured-output-native.ts:244-254`. An agent step calls `runtime.run` and returns the run as JSON: `packages/core/src/workflow.ts:2644-2731`. A failed run's output is `{ error }`: `packages/core/src/workflow.ts:2057`.
 
 </details>
 
@@ -639,6 +639,8 @@ The key file names the project unless `GOOGLE_CLOUD_PROJECT` is set. [Use Vertex
 <!-- /tabs -->
 
 A real model writes its own summaries, so the sentiments, topics and digest differ from the recorded ones. Which items it marks urgent may differ too.
+
+The run also prints `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal` on stderr, once. The batch workflow has tool steps, and this tutorial gives it no tool journal, so a tool step that a failure cut off runs again when `05-recover.ts` resumes the batch. The escalation tools are stand-ins that call nothing, so a repeat is harmless here and the warning is expected. [Pause inside a tool step](../orchestration/workflows-execution.md#pause-inside-a-tool-step) explains it and how to set up a tool journal.
 
 - `04-escalate.ts` decides each escalation with `onCall`, which pages only for a summary whose topics include `data loss`.
 - `05-recover.ts` has nothing to recover unless the vendor fails: it prints `no item failed`, and the resume only carries the escalations forward. It writes its checkpoint to `.omega/feedback/checkpoint.json`.

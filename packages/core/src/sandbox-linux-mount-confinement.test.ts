@@ -4,14 +4,16 @@ import { chmod, mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LocalSandbox } from "./index.js";
+import { LocalSandbox, SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "./index.js";
 import {
+  LINUX_MOUNT_HOME_SECRET_PATHS,
   LINUX_MOUNT_SETUP_SCRIPT,
   linuxMountCommand,
   planLinuxMountConfinement,
   probeLinuxMountConfinement,
   setLinuxMountProbeForTests
 } from "./sandbox-linux-mount-confinement.js";
+import { SANDBOX_DEFAULT_HOME_SECRET_PATHS } from "./sandbox-shell-confinement.js";
 
 /**
  * Known issues "LocalSandbox never confines shell reads" and "A protected .git catches an unpredictable git
@@ -82,6 +84,46 @@ describe("planLinuxMountConfinement", () => {
     const home = await scratch("omega-linuxns-home-");
     await mkdir(path.join(home, ".ssh"));
     expect(planLinuxMountConfinement({ root, homeDirectories: [home] }).hidden).toEqual([]);
+  });
+
+  it("keeps LINUX_MOUNT_HOME_SECRET_PATHS strictly equal to the shared SANDBOX_DEFAULT_HOME_SECRET_PATHS list", () => {
+    expect(LINUX_MOUNT_HOME_SECRET_PATHS).toEqual(SANDBOX_DEFAULT_HOME_SECRET_PATHS);
+  });
+
+  it("hides all 17 classic home credential stores plus Omega vault stores and removes them from readOnly (OME-1579)", async () => {
+    const home = await scratch("omega-linuxns-all-secrets-");
+    const dirs = [
+      ".ssh", ".aws", ".gnupg", ".config/gcloud", ".kube",
+      ".config/gh", ".azure", ".terraform.d", ".config/op", "Library/Keychains",
+      ".omega", ".config/omega", ".config/anthropic", ".config/openai", ".config/configstore"
+    ];
+    const files = [
+      ".docker/config.json", ".netrc", ".git-credentials", ".npmrc", ".pypirc",
+      ".cargo/credentials", ".cargo/credentials.toml", ".codex/auth.json",
+      ".claude/.credentials.json", ".vault-token", ".pgpass"
+    ];
+    expect(new Set([...dirs, ...files])).toEqual(new Set(LINUX_MOUNT_HOME_SECRET_PATHS));
+    expect([...LINUX_MOUNT_HOME_SECRET_PATHS]).toEqual([...SANDBOX_DEFAULT_HOME_SECRET_PATHS]);
+    for (const rel of dirs) {
+      await mkdir(path.join(home, rel), { recursive: true });
+    }
+    for (const rel of files) {
+      await mkdir(path.join(home, path.dirname(rel)), { recursive: true });
+      await writeFile(path.join(home, rel), "dummy-secret-fixture");
+    }
+    const ghPath = path.join(home, ".config/gh");
+    const gitCredPath = path.join(home, ".git-credentials");
+    const plan = planLinuxMountConfinement({
+      root,
+      hideHomeSecrets: true,
+      homeDirectories: [home],
+      protectedPaths: [ghPath, gitCredPath]
+    });
+    for (const rel of [...dirs, ...files]) {
+      const real = await realpathOf(path.join(home, rel));
+      expect(plan.hidden, `expected ${rel} to be hidden`).toContain(real);
+      expect(plan.readOnly, `expected ${rel} not to remain merely readOnly`).not.toContain(real);
+    }
   });
 });
 

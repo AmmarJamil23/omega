@@ -88,7 +88,7 @@ export const FLEET_COMMAND_LINES: readonly string[] = [
   "omega fleet logs <runId> [--since <iso>] [--limit <n>] [--os] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
   "omega fleet rewind <runId> --step <n|msgId> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
   "omega fleet fork <runId> [--step <n|msgId>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--mode <auto|console|workspace|studio>] [--json]",
-  "omega fleet approvals [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
+  "omega fleet approvals [list] [--conversation <id>] [--status <status>] [--state <state>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
   "omega fleet approve <approvalId> [--reason <text>] [--edit <json>] [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
   "omega fleet reject <approvalId> --reason <text> [--idempotency-key <key>] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
   "omega fleet pause <agentOrRun> [--run | --process] [--reason <text>] [--workspace] [--url <url>] [--api-key <key>] [--token-file <path>] [--json]",
@@ -151,6 +151,12 @@ async function runList(args: readonly string[], io: FleetCommandIo): Promise<num
   if (wantsHelp(args)) {
     printSubcommandHelp(io, "list");
     return 0;
+  }
+  const valueFlags = new Set([...COMMON_VALUE_FLAGS, "--status"]);
+  const extraPos = firstPositional(args, valueFlags);
+  if (extraPos !== undefined) {
+    writeErr(io, `Unexpected argument "${extraPos}" for \`omega fleet list\`.\n`);
+    return 2;
   }
   const ctx = resolveContext(args, io);
   const status = flagValue(args, "--status");
@@ -676,9 +682,67 @@ async function runRewindOrFork(verb: "rewind" | "fork", args: readonly string[],
 }
 
 async function runApprovals(args: readonly string[], io: FleetCommandIo): Promise<number> {
+  const [action, ...tail] = args;
+  if (action === "list") return runApprovalsList(tail, io);
+  if (action === "approve") {
+    writeErr(
+      io,
+      "Usage error: `omega fleet approvals approve <id>` is not a subcommand. Use `omega fleet approve <approvalId>` instead.\n"
+    );
+    return 2;
+  }
+  if (action === "reject" || action === "deny") {
+    writeErr(
+      io,
+      `Usage error: \`omega fleet approvals ${action} <id>\` is not a subcommand. Use \`omega fleet reject <approvalId> --reason <text>\` instead.\n`
+    );
+    return 2;
+  }
   if (wantsHelp(args)) {
     printSubcommandHelp(io, "approvals");
     return 0;
+  }
+  const valueFlags = new Set([...COMMON_VALUE_FLAGS, "--conversation", "--run", "--status", "--state", "--reason", "--edit", "--idempotency-key"]);
+  const pos = firstPositional(args, valueFlags);
+  if (pos === "list") {
+    const idx = args.indexOf(pos);
+    const rest = args.filter((_, i) => i !== idx);
+    return runApprovalsList(rest, io);
+  }
+  if (pos === "approve") {
+    writeErr(
+      io,
+      "Usage error: `omega fleet approvals approve <id>` is not a subcommand. Use `omega fleet approve <approvalId>` instead.\n"
+    );
+    return 2;
+  }
+  if (pos === "reject" || pos === "deny") {
+    writeErr(
+      io,
+      `Usage error: \`omega fleet approvals ${pos} <id>\` is not a subcommand. Use \`omega fleet reject <approvalId> --reason <text>\` instead.\n`
+    );
+    return 2;
+  }
+  if (pos !== undefined) {
+    writeErr(
+      io,
+      `Unknown approvals action "${pos}". Usage: omega fleet approvals [list] [options] — to decide an approval use \`omega fleet approve <approvalId>\` or \`omega fleet reject <approvalId> --reason <text>\`.\n`
+    );
+    return 2;
+  }
+  return runApprovalsList(args, io);
+}
+
+async function runApprovalsList(args: readonly string[], io: FleetCommandIo): Promise<number> {
+  if (wantsHelp(args)) {
+    printSubcommandHelp(io, "approvals");
+    return 0;
+  }
+  const valueFlags = new Set([...COMMON_VALUE_FLAGS, "--conversation", "--run", "--status", "--state"]);
+  const extraPos = firstPositional(args, valueFlags);
+  if (extraPos !== undefined) {
+    writeErr(io, `Unexpected argument "${extraPos}" for \`omega fleet approvals list\`.\n`);
+    return 2;
   }
   const ctx = resolveContext(args, io);
   const conversationId = flagValue(args, "--conversation") ?? flagValue(args, "--run");

@@ -2,6 +2,9 @@ import { defaultOpenBrowser } from "../open-browser.js";
 import { loadGatewayAuth } from "../gateway-auth-store.js";
 import { fetchGatewayCredits } from "../gateway-client.js";
 import { gatewayLoginCommand } from "../gateway-cli-commands.js";
+import { OmegaConnectStore } from "../connect/store.js";
+import { RedactedSecret } from "../connect/redacted-secret.js";
+import { vendorForBackend } from "../connect/vendor-metadata.js";
 import {
   ALL_AUTH_PROVIDERS,
   listProviderSummaries,
@@ -98,28 +101,67 @@ export async function subscribeCliCommand(args: readonly string[], io: MultiProv
     writeOut(
       io,
       [
-        "Usage: omega subscribe [--json]",
+        "Usage: omega subscribe [--plan <tier>] [--offline] [--json]",
         "",
-        "View Future AGI Direct Subscription plans (Free, Pro, Team, Enterprise, BYOC),",
-        "live Gateway credit balance, canonical compute rates, and direct subscribe/top-up URLs.",
+        "View Future AGI Pricing V2 plans (Developer $0 · Team $29/mo ($312/yr) · Business $150/mo ($1,620/yr) · Enterprise from $30K/yr),",
+        "live Gateway credit balance, active vCPU-only compute rates (0% model markup), and subscribe/top-up URLs.",
+        "",
+        "Options:",
+        "  --plan <tier>  Filter or highlight a plan tier (developer, team, business, enterprise)",
+        "  --offline      Skip live Gateway credit balance lookup and use cached state",
+        "  --json         Emit structured JSON output",
         ""
       ].join("\n")
     );
     return 0;
   }
 
-  const badFlag = args.find((arg) => arg !== "--json" && arg !== "--offline" && arg !== "--help" && arg !== "-h");
-  if (badFlag !== undefined) {
-    const msg = `Unknown subscribe option "${badFlag}". Run \`omega subscribe --help\` for supported flags.`;
+  let requestedPlan: string | undefined;
+  for (let i = 0; i < args.length; i += 1) {
+    const arg = args[i]!;
+    if (arg === "--json" || arg === "--offline" || arg === "--help" || arg === "-h") continue;
+    if (arg === "--plan") {
+      const val = args[i + 1];
+      if (val === undefined || val.startsWith("-")) {
+        const msg = "Option \"--plan\" requires a tier value (developer, team, business, enterprise).";
+        if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
+        else writeErr(io, `${msg}\n`);
+        return 2;
+      }
+      requestedPlan = val.trim().toLowerCase();
+      i += 1;
+      continue;
+    }
+    if (arg.startsWith("--plan=")) {
+      const val = arg.slice("--plan=".length).trim().toLowerCase();
+      if (val.length === 0) {
+        const msg = "Option \"--plan\" requires a tier value (developer, team, business, enterprise).";
+        if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
+        else writeErr(io, `${msg}\n`);
+        return 2;
+      }
+      requestedPlan = val;
+      continue;
+    }
+    const msg = `Unknown subscribe option "${arg}". Run \`omega subscribe --help\` for supported flags.`;
     if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
     else writeErr(io, `${msg}\n`);
     return 2;
+  }
+  if (requestedPlan !== undefined) {
+    const validPlans = FUTURE_AGI_PLANS.map((p) => p.id.toLowerCase());
+    if (!validPlans.includes(requestedPlan)) {
+      const msg = `Unknown plan tier "${requestedPlan}". Choose one of: ${validPlans.join(", ")}.`;
+      if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
+      else writeErr(io, `${msg}\n`);
+      return 2;
+    }
   }
 
   const stored = loadGatewayAuth(env);
   let balanceUsd = stored?.cachedBalanceUsd;
   let monthlySpendUsd = stored?.cachedMonthlySpendUsd;
-  let activePlan = stored?.org.plan ?? "free";
+  let activePlan = stored?.org.plan ?? "developer";
   let topUpUrl = stored?.topUpUrl ?? FUTURE_AGI_TOPUP_URL;
 
   if (stored && !args.includes("--offline")) {
@@ -148,6 +190,10 @@ export async function subscribeCliCommand(args: readonly string[], io: MultiProv
     topUpUrl
   };
 
+  const selectedPlans = requestedPlan !== undefined
+    ? FUTURE_AGI_PLANS.filter((p) => p.id.toLowerCase() === requestedPlan)
+    : FUTURE_AGI_PLANS;
+
   if (json) {
     writeOut(
       io,
@@ -155,8 +201,9 @@ export async function subscribeCliCommand(args: readonly string[], io: MultiProv
         {
           ok: true,
           ...view,
+          ...(requestedPlan !== undefined ? { selectedPlan: requestedPlan } : {}),
           pricing: CANONICAL_COMPUTE_PRICING,
-          plans: FUTURE_AGI_PLANS
+          plans: selectedPlans
         },
         null,
         2
@@ -166,20 +213,51 @@ export async function subscribeCliCommand(args: readonly string[], io: MultiProv
   }
 
   writeOut(io, formatSubscribeCliView(view));
+  if (requestedPlan !== undefined && selectedPlans[0] !== undefined) {
+    const plan = selectedPlans[0];
+    writeOut(io, `\nSelected plan: ${plan.name} (${plan.id}) — ${plan.priceLabel}\n`);
+  }
   return 0;
 }
 
 /**
  * `omega login --provider <future-agi|openai|anthropic|google|github-copilot|openrouter|custom>`
  * Supports:
- * - Standards-compliant OAuth 2.0 PKCE (`--oauth` / `--pkce`)
- * - Standards-compliant OAuth 2.0 Device Code (`--device`)
+ * - Standards-compliant OAuth 2.0 PKCE (`--oauth` / `--pkce`), except for API-key-only providers (`anthropic`)
+ * - Standards-compliant OAuth 2.0 Device Code (`--device`), except for API-key-only providers (`anthropic`)
  * - Official API-key / bearer-token connect (`--api-key <key>` or `--token <token>` or env fallback)
  */
 export async function multiProviderLoginCommand(args: readonly string[], io: MultiProviderCliIo): Promise<number> {
   const env = io.env ?? process.env;
   const json = args.includes("--json");
   const rawProvider = parseProviderFlag(args);
+
+  // Always handle --help / -h before reading env keys or touching credentials.
+  if (args.includes("--help") || args.includes("-h")) {
+    const providerLabel = rawProvider ? ` --provider ${rawProvider}` : ` --provider <${ALL_AUTH_PROVIDERS.join("|")}>`;
+    writeOut(
+      io,
+      [
+        `Usage: omega login${providerLabel} [--api-key <key> | --token <token>${isApiKeyOnlyProvider(rawProvider) ? "" : " | --oauth | --device"}] [--json]`,
+        "",
+        "Connect a model provider credential without printing secrets.",
+        `Supported providers: ${ALL_AUTH_PROVIDERS.join(", ")}.`,
+        "",
+        "Options:",
+        "  --provider <id>     Provider to authenticate",
+        "  --api-key <key>     Store an API key directly (or set the provider's env var)",
+        "  --token <token>     Store a bearer token",
+        ...(isApiKeyOnlyProvider(rawProvider) ? ["  (Anthropic takes an API key only: Omega does not sign in to Claude plans)"] : ["  --oauth, --pkce     Authenticate with OAuth 2.0 PKCE"]),
+        ...(isApiKeyOnlyProvider(rawProvider) ? [] : ["  --device            Authenticate with OAuth 2.0 device flow"]),
+        "  --base-url <url>    Custom API/gateway base URL",
+        "  --account <label>   Optional account label",
+        "  --json              Emit machine-readable JSON output",
+        "  -h, --help          Show this usage message without modifying credentials",
+        ""
+      ].join("\n")
+    );
+    return 0;
+  }
 
   if (!rawProvider) {
     const msg = `Missing provider value. Use --provider <${ALL_AUTH_PROVIDERS.join("|")}>.`;
@@ -235,11 +313,17 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
 
   // 1. Direct API-Key / Bearer-Token connect (never echoes token).
   if (apiKeyFlag !== undefined || tokenFlag !== undefined || (!usePkce && !useDevice)) {
-    const rawSecret = apiKeyFlag ?? tokenFlag ?? env[profile.apiKeyEnvVar]?.trim();
+    const rawSecret =
+      apiKeyFlag ??
+      tokenFlag ??
+      env[profile.apiKeyEnvVar]?.trim() ??
+      (provider === "future-agi" ? env["AGENTCC_API_KEY"]?.trim() : undefined);
     if (!rawSecret) {
-      const msg =
-        `No credential provided for ${profile.label}. Pass --api-key <key>, --token <token>, ` +
-        `set ${profile.apiKeyEnvVar}, or use --oauth / --device with --client-id <id>.`;
+      const msg = isApiKeyOnlyProvider(provider)
+        ? `No credential provided for ${profile.label}. Pass --api-key <key> or set ${profile.apiKeyEnvVar}. ` +
+          `${profile.label} takes an API key only: Omega does not sign in to Claude plans.`
+        : `No credential provided for ${profile.label}. Pass --api-key <key>, --token <token>, ` +
+          `set ${profile.apiKeyEnvVar}, or use --oauth / --device with --client-id <id>.`;
       if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
       else writeErr(io, `${msg}\n`);
       return 1;
@@ -254,6 +338,23 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
         setActive: true,
         env
       });
+      // Mirror standard Connect vendors into connect.json so whoami, auth status, provider check,
+      // and omega chat immediately agree with `omega login --provider`.
+      const connectVendor = vendorForBackend(provider);
+      if (connectVendor !== undefined) {
+        try {
+          const connectStore = new OmegaConnectStore({ env });
+          await connectStore.setCredential({
+            vendor: connectVendor,
+            authMode: "apiKey",
+            secret: new RedactedSecret(rawSecret, `${connectVendor}-apiKey`),
+            source: "login",
+            ...(baseUrl !== undefined ? { meta: { baseUrl } } : {})
+          });
+        } catch {
+          // Keep auth.json save intact even if connect.json is locked or read-only.
+        }
+      }
       if (json) {
         writeOut(io, `${JSON.stringify({ ok: true, filePath: saved.filePath, provider: saved.summary }, null, 2)}\n`);
       } else {
@@ -275,6 +376,16 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
       else writeErr(io, `Connect failed: ${msg}\n`);
       return 1;
     }
+  }
+
+  // OAuth (PKCE or device code) is never offered for an API-key-only provider: refuse before any flow starts.
+  if (isApiKeyOnlyProvider(provider)) {
+    const msg =
+      `OAuth sign-in isn't available for ${provider}; use \`omega login --provider ${provider} --api-key <key>\` ` +
+      `or set ${profile.apiKeyEnvVar}. Omega does not sign in to Claude plans.`;
+    if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
+    else writeErr(io, `${msg}\n`);
+    return 2;
   }
 
   // 2. Standards-compliant OAuth 2.0 Device-Code flow (RFC 8628).
@@ -517,4 +628,9 @@ export async function multiProviderAuthCommand(args: readonly string[], io: Mult
 
   writeErr(io, `Unknown auth subcommand "${sub}".\n`);
   return 1;
+}
+
+/** Providers Omega connects with an API key only; `--oauth` / `--pkce` / `--device` are refused for them. */
+function isApiKeyOnlyProvider(raw: string | undefined): boolean {
+  return normalizeProviderId(raw) === "anthropic";
 }

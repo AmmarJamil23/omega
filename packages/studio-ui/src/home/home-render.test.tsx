@@ -133,17 +133,29 @@ describe("an empty project", () => {
     const html = renderToStaticMarkup(<EmptyProject project="support-desk" />);
     expect(text(html)).toContain("No agents found in support-desk.");
     expect(JSON.parse(MANIFEST_SNIPPET).entries[0]).toEqual({ id: "support", kind: "workflow", module: "./src/support.ts", export: "workflow" });
-    expect(text(html)).toContain("Studio opens Omega projects, and a LangGraph project whose root langgraph.json names Python ./file.py:graph graphs or JavaScript or TypeScript graphs. OpenAI Agents and CrewAI projects don't open here yet.");
+    expect(text(html)).toContain("Studio opens Omega projects, and a LangGraph project whose root langgraph.json names Python ./file.py:graph graphs or JavaScript or TypeScript graphs. OpenAI Agents and CrewAI bridges are not bundled with automatic Studio discovery yet.");
     expect(text(html)).not.toContain("LangGraph, OpenAI Agents and CrewAI projects don't open here yet.");
     expect(html).not.toMatch(/Start from a sample/);
     expect(html).not.toContain('data-testid="found-framework"');
   });
 
+  it("OME-1567: card and NOT_YET list agree on 'not bundled' scoping for CrewAI and OpenAI Agents, TypeScript LangGraph, and --debug-port", () => {
+    const html = renderToStaticMarkup(<EmptyProject project="crew-sample" />);
+    const shown = text(html);
+    expect(shown).toContain("OpenAI Agents and CrewAI bridges are not bundled with automatic Studio discovery yet.");
+    const crewEntry = NOT_YET.find(([what]) => what === "OpenAI Agents SDK and CrewAI projects");
+    expect(crewEntry).toBeDefined();
+    expect(crewEntry![1]).toContain("not bundled");
+    expect(shown).not.toContain("or TypeScript sources");
+    expect(shown).toContain("--debug-port (debugpy)");
+  });
+
   it("names a langgraph.json it found, in one line, and says which LangGraph configs still do not open", () => {
     const html = renderToStaticMarkup(<EmptyProject project="graphs" found={["langgraph.json"]} />);
     expect(html).toContain(`<p data-testid="found-framework">Found <code>langgraph.json</code>. LangGraph configs that use dotted module selectors, `
-      + `object-form Python graph locations, an env file path, Python dependencies, python_version or other settings Studio does not apply, `
-      + `or TypeScript sources don&#x27;t open here yet.</p>`);
+      + `object-form Python graph locations, a Python env file path, Python dependencies, python_version or other settings Studio does not apply `
+      + `don&#x27;t open here yet.</p>`);
+    expect(html).not.toContain("TypeScript sources don&#x27;t open here yet.");
     expect(html).not.toContain("LangGraph projects don&#x27;t open here yet.");
     expect(html.match(/data-testid="found-framework"/g)).toHaveLength(1);
     // The line is words only: no control that would imply Studio opens it (critique B2).
@@ -271,8 +283,11 @@ describe("start from a sample", () => {
     expect(html.indexOf('data-testid="start-slot"')).toBeLessThan(html.indexOf('id="start-add"'));
     expect(html).toMatch(/<details class="not-yet" data-testid="not-yet"><summary>What Studio can&#x27;t do yet<\/summary>/);
     expect(html.match(/<li>/g)).toHaveLength(NOT_YET.length);
-    expect(text(html)).toContain("Opening a LangGraph config with dotted module selectors, object-form Python graph locations, an env file path, Python dependencies,"
-      + " python_version or other settings Studio does not apply, or TypeScript sources · until each is proven on an unmodified project");
+    expect(text(html)).toContain("Opening a LangGraph config with dotted module selectors, object-form Python graph locations, a Python env file path, Python dependencies,"
+      + " python_version or other settings Studio does not apply · until each is proven on an unmodified project");
+    expect(text(html)).not.toContain("TypeScript sources ·");
+    expect(text(html)).toContain("Python LangGraph supports --debug-port (debugpy); Node uses --inspect");
+    expect(text(html)).not.toContain("Node's --inspect only");
     expect(text(html)).not.toContain("Opening a LangGraph project ·");
   });
 

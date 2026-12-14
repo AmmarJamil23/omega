@@ -93,7 +93,7 @@ The sandbox decides what the child can see. Unless you set `inheritEnv: true`, w
 
 <details><summary>Source</summary>
 
-The profile fields (`packages/core/src/subagents.ts:43-56`) and the default timeout (`packages/core/src/subagents.ts:410`); the task on stdin (`packages/core/src/subagents.ts:1024-1034`) and the status mapping (`packages/core/src/subagents.ts:1105-1109`); a string root gets the minimal set too (`packages/core/src/sandbox.ts:570-572`, `packages/core/src/sandbox.ts:860-863`), which `buildSandboxEnvironment` builds (`packages/core/src/sandbox.ts:6617-6653`); `describeConfinement` (`packages/core/src/sandbox.ts:539-542`, `packages/core/src/sandbox.ts:661-676`).
+The profile fields (`packages/core/src/subagents.ts:43-56`) and the default timeout (`packages/core/src/subagents.ts:410`); the task on stdin (`packages/core/src/subagents.ts:1024-1034`) and the status mapping (`packages/core/src/subagents.ts:1105-1109`); a string root gets the minimal set too (`packages/core/src/sandbox.ts:569-571`, `packages/core/src/sandbox.ts:861-864`), which `buildSandboxEnvironment` builds (`packages/core/src/sandbox.ts:6636-6672`); `describeConfinement` (`packages/core/src/sandbox.ts:538-541`, `packages/core/src/sandbox.ts:660-675`).
 
 </details>
 
@@ -227,7 +227,7 @@ export function recoverCrashedWorker({ dir = tempDir("omega-cookbook-52-mbx-"), 
 
 <details><summary>Source</summary>
 
-How a session's status is derived (`packages/core/src/delegated-work.ts:5443-5457`); the 5-minute default and the decision per session (`packages/core/src/worker-recovery-plan.ts:25-26`, `packages/core/src/worker-recovery-plan.ts:84-136`); in-flight deliveries (`packages/core/src/worker-recovery-plan.ts:193-213`); the re-delivered copy and the idempotent re-apply (`packages/core/src/worker-recovery-execution.ts:241`, `packages/core/src/worker-recovery-execution.ts:257-298`); the `--server` forms (`packages/cli/src/workers-recovery-command.ts:512-513`, `packages/cli/src/workers-recovery-command.ts:525-526`).
+How a session's status is derived (`packages/core/src/delegated-work.ts:5443-5457`); the 5-minute default and the decision per session (`packages/core/src/worker-recovery-plan.ts:25-26`, `packages/core/src/worker-recovery-plan.ts:84-136`); in-flight deliveries (`packages/core/src/worker-recovery-plan.ts:215-235`); the re-delivered copy and the idempotent re-apply (`packages/core/src/worker-recovery-execution.ts:241`, `packages/core/src/worker-recovery-execution.ts:257-298`); the `--server` forms (`packages/cli/src/workers-recovery-command.ts:512-513`, `packages/cli/src/workers-recovery-command.ts:525-526`).
 
 </details>
 
@@ -253,7 +253,7 @@ How a session's status is derived (`packages/core/src/delegated-work.ts:5443-545
 
 <details><summary>Source</summary>
 
-The copy's timestamp (`packages/core/src/worker-recovery-execution.ts:241`, `packages/core/src/worker-recovery-execution.ts:272-283`); no saved sessions (`packages/cli/src/workers-recovery-command.ts:319`); the full `recovery-plan` usage (`packages/cli/src/workers-recovery-command.ts:505-508`) and the mailbox usage lines (`packages/cli/src/family-inventories/agent-mailbox.ts:20-27`); the spawn tool's approval (`packages/core/src/subagents.ts:1314-1317`) and a call without a profile (`packages/core/src/subagents.ts:2518-2555`).
+The copy's timestamp (`packages/core/src/worker-recovery-execution.ts:241`, `packages/core/src/worker-recovery-execution.ts:281-292`); no saved sessions (`packages/cli/src/workers-recovery-command.ts:319`); the full `recovery-plan` usage (`packages/cli/src/workers-recovery-command.ts:505-508`) and the mailbox usage lines (`packages/cli/src/family-inventories/agent-mailbox.ts:20-27`); the spawn tool's approval (`packages/core/src/subagents.ts:1314-1317`) and a call without a profile (`packages/core/src/subagents.ts:2518-2555`).
 
 </details>
 

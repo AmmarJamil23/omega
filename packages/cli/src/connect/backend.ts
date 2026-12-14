@@ -18,7 +18,7 @@ import { request as httpsRequest } from "node:https";
 import { Readable } from "node:stream";
 import { RedactedSecret } from "./redacted-secret.js";
 import { readProviderKeyFile } from "./key-file.js";
-import { CONNECT_OAUTH_PROVIDERS } from "./providers.js";
+import { CONNECT_OAUTH_PROVIDERS, normalizeEnterpriseHost, resolveOAuthProviderConfig } from "./providers.js";
 import { refreshTokens } from "./oauth-flow.js";
 import {
   OmegaConnectStore,
@@ -31,17 +31,32 @@ import { synchronizeReusedCredential } from "./reuse-sync.js";
 import { retryDelayMs } from "../chat/retry-policy.js";
 import { catalogBackedRegistry } from "../providers/catalog-registry.js";
 import { withRouteIdentity } from "../providers/resolve-selection.js";
+import { OmegaProviderStore } from "../providers/provider-store.js";
+import { loadAuthKeyring } from "../auth/keyring.js";
 import {
   API_KEY_ENV,
   CONNECT_VENDORS,
   DEFAULT_MODELS,
   MODEL_ENV,
   VENDOR_PROFILES,
+  anthropicBaseUrlFromEnv,
+  normalizeAnthropicBaseUrl,
+  vendorApiKeyEnvNames,
+  vendorEnvApiKey,
   vendorForBackend,
   type VendorProfile
 } from "./vendor-metadata.js";
 
-export { VENDOR_PROFILES, CONNECT_VENDORS, vendorForBackend, type VendorProfile };
+export {
+  VENDOR_PROFILES,
+  CONNECT_VENDORS,
+  vendorForBackend,
+  vendorApiKeyEnvNames,
+  vendorEnvApiKey,
+  normalizeAnthropicBaseUrl,
+  anthropicBaseUrlFromEnv,
+  type VendorProfile
+};
 
 /**
  * The ChatGPT-account Codex backend only accepts the models real Codex exposes — its own default is
@@ -889,8 +904,8 @@ export async function resolveConnectBackend(
     };
   };
 
-  // A Claude subscription token an earlier Omega version stored is never sent (F-L04-03, decision
-  // D1): Anthropic does not permit third-party apps to route requests through Claude plan credentials.
+  // A Claude subscription token an earlier Omega version stored is never sent:
+  // Anthropic does not permit third-party apps to route requests through Claude plan credentials.
   // It is skipped here, so an API key from the tiers below still works, and named in the failure.
   const unusedClaudeToken = vendor === "anthropic" && stored?.authMode === "oauth";
 
@@ -906,7 +921,9 @@ export async function resolveConnectBackend(
   }
 
   // Tier 2: a bare API key in the environment (Mode C, no setup needed).
-  const envKey = env[API_KEY_ENV[vendor]]?.trim();
+  // Honors vendor env aliases too (e.g. ANTHROPIC_AUTH_TOKEN alongside ANTHROPIC_API_KEY).
+  const envKeyEntry = vendorEnvApiKey(vendor, env);
+  const envKey = envKeyEntry?.value;
   if (envKey) {
     const credential: ConnectCredential = {
       vendor,
@@ -934,6 +951,62 @@ export async function resolveConnectBackend(
   // the working runtime-set sources (the audited defect this order fixes).
   if (stored !== undefined && !unusedClaudeToken) {
     return credentialResolution(stored, "store");
+  }
+
+  // Tier 4b: an account stored via `omega providers add <vendor>` in providers.json (v2 provider store)
+  // or `omega login --provider <vendor>` in auth.json, so `--backend <vendor>` agrees with `--model vendor/id`.
+  try {
+    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim() ? new OmegaProviderStore({ env }) : new OmegaProviderStore({ env, ...(options.store !== undefined ? { dir: store.dir } : {}) });
+    const accounts = await providerStore.accountsFor(vendor);
+    for (const account of accounts) {
+      if (account.status === "revoked" || account.provenance === "connect-v1") continue;
+      const material = await providerStore.resolveSecret(account.id);
+      if (material?.kind === "api-key") {
+        const rawKey = material.secret.reveal().trim();
+        if (rawKey.length > 0) {
+          const credential: ConnectCredential = {
+            vendor,
+            authMode: "apiKey",
+            secret: new RedactedSecret(rawKey, `${vendor}-providers-v2`),
+            source: "manual"
+          };
+          return credentialResolution(credential, "store");
+        }
+      }
+      if (material?.kind === "oauth" && vendor !== "anthropic") {
+        const rawAccess = material.access.reveal().trim();
+        if (rawAccess.length > 0) {
+          const credential: ConnectCredential = {
+            vendor,
+            authMode: "oauth",
+            secret: new RedactedSecret(rawAccess, `${vendor}-providers-v2-oauth`),
+            source: "login",
+            ...(material.expiresAt !== undefined ? { expiresAt: material.expiresAt } : {})
+          };
+          return credentialResolution(credential, "store");
+        }
+      }
+    }
+  } catch {
+    // Best-effort fallback; continue to keyring / local / refusal.
+  }
+
+  try {
+    const keyring = loadAuthKeyring(env);
+    const entry = keyring.providers[vendor as keyof typeof keyring.providers];
+    const token = entry?.accessToken?.trim();
+    const authMode = entry?.authMethod?.includes("oauth") ? "oauth" : "apiKey";
+    if (token && token.length > 0 && !(vendor === "anthropic" && authMode === "oauth")) {
+      const credential: ConnectCredential = {
+        vendor,
+        authMode,
+        secret: new RedactedSecret(token, `${vendor}-auth-keyring`),
+        source: "login"
+      };
+      return credentialResolution(credential, "store");
+    }
+  } catch {
+    // Best-effort fallback.
   }
 
   // Tier 5 — LOCAL keyless server (Ollama / LM Studio): no key is required. Resolve with a placeholder token
@@ -1004,11 +1077,131 @@ function credentialPrincipal(
  * reach a model server that is not on localhost; every other vendor, and Ollama with the variable unset or
  * blank, keeps the profile's address.
  */
-function vendorBaseUrl(vendor: ConnectVendor, profile: VendorProfile, env: NodeJS.ProcessEnv): string {
+function vendorBaseUrl(
+  vendor: ConnectVendor,
+  profile: VendorProfile,
+  env: NodeJS.ProcessEnv,
+  credential?: ConnectCredential
+): string {
   // Read the same way for `--model ollama/<model>` (providers/resolve-selection.ts): connect/ollama-host.ts.
-  const configured = vendor === "ollama" ? ollamaHostBaseUrl(env) : undefined;
-  if (configured === undefined) return profile.baseUrl ?? "";
-  return configured;
+  if (vendor === "ollama") {
+    return ollamaHostBaseUrl(env) ?? profile.baseUrl ?? "";
+  }
+  if (vendor === "github-copilot") {
+    const enterpriseHost = credential?.meta?.enterpriseHost?.trim() || env["GH_HOST"]?.trim();
+    if (enterpriseHost) {
+      try {
+        const normalized = normalizeEnterpriseHost(enterpriseHost);
+        if (normalized !== undefined) {
+          return `https://copilot-api.${normalized.host}`;
+        }
+      } catch {
+        // Ignore malformed GH_HOST overrides and fall back to the default endpoint.
+      }
+    }
+  }
+  return profile.baseUrl ?? "";
+}
+
+/** Proactive refresh window (60 seconds before expiry). */
+const OAUTH_PROACTIVE_REFRESH_LEEWAY_MS = 60_000;
+
+/**
+ * Shared automatic OAuth token manager for Anthropic and OpenAI-compatible OAuth providers
+ * (`anthropic`, `github-copilot`, `xai`, `google`). Handles proactive expiry refresh and
+ * deduplicated 401 refresh-and-retry, persisting rotated tokens atomically (`0600`).
+ */
+function createOAuthTokenManager(
+  vendor: ConnectVendor,
+  credential: ConnectCredential,
+  options: ResolveConnectBackendOptions
+): {
+  readonly getToken: () => string;
+  readonly ensureFresh: (signal?: AbortSignal) => Promise<void>;
+  readonly refreshOnUnauthorized: (failedToken?: string, signal?: AbortSignal) => Promise<boolean>;
+} {
+  let accessToken = credential.secret.reveal();
+  let refreshToken = credential.refreshToken;
+  let expiresAt = credential.expiresAt;
+  const env = options.env ?? process.env;
+  const oauthCfg = resolveOAuthProviderConfig(vendor, {
+    env,
+    ...(credential.meta?.enterpriseHost !== undefined ? { enterpriseUrl: credential.meta.enterpriseHost } : {})
+  });
+  const fetchImpl = options.fetch ?? fetch;
+  const store = options.store ?? new OmegaConnectStore({ env });
+  let inFlight: Promise<boolean> | undefined;
+
+  const doRefresh = async (signal?: AbortSignal): Promise<boolean> => {
+    const currentAccess = accessToken;
+    const currentRefresh = refreshToken;
+    if (currentRefresh === undefined || oauthCfg === undefined) {
+      return false;
+    }
+    try {
+      const rotated = await refreshTokens({
+        provider: oauthCfg,
+        refreshToken: currentRefresh.reveal(),
+        fetch: fetchImpl,
+        now: () => Date.now(),
+        ...(signal !== undefined ? { signal } : {})
+      });
+      accessToken = rotated.accessToken.reveal();
+      refreshToken = rotated.refreshToken ?? currentRefresh;
+      expiresAt = rotated.expiresAt ?? expiresAt;
+      try {
+        await store.compareAndSetOAuthCredential(
+          vendor,
+          {
+            accessToken: new RedactedSecret(currentAccess, `${vendor}-oauth`),
+            refreshToken: currentRefresh
+          },
+          {
+            vendor,
+            authMode: "oauth",
+            secret: rotated.accessToken,
+            refreshToken,
+            ...(expiresAt !== undefined ? { expiresAt } : {}),
+            ...(credential.source !== undefined ? { source: credential.source } : {}),
+            ...(credential.meta !== undefined ? { meta: credential.meta } : {})
+          }
+        );
+      } catch {
+        // The refreshed in-memory token remains usable for this process.
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const runDeduplicated = async (signal?: AbortSignal): Promise<boolean> => {
+    if (inFlight === undefined) {
+      inFlight = doRefresh(signal).finally(() => {
+        inFlight = undefined;
+      });
+    }
+    return await inFlight;
+  };
+
+  return {
+    getToken: () => accessToken,
+    ensureFresh: async (signal?: AbortSignal) => {
+      if (
+        refreshToken !== undefined &&
+        expiresAt !== undefined &&
+        Date.now() >= expiresAt - OAUTH_PROACTIVE_REFRESH_LEEWAY_MS
+      ) {
+        await runDeduplicated(signal);
+      }
+    },
+    refreshOnUnauthorized: async (failedToken?: string, signal?: AbortSignal) => {
+      if (failedToken !== undefined && accessToken !== failedToken) {
+        return true;
+      }
+      return await runDeduplicated(signal);
+    }
+  };
 }
 
 function buildProvider(
@@ -1023,14 +1216,38 @@ function buildProvider(
   // Connect backend/model pairs retain their bare-model identities.
   const profile = VENDOR_PROFILES[vendor];
   if (profile.kind === "anthropic") {
-    // Only an API key reaches here: resolveConnectBackend skips a stored Claude subscription token,
-    // so this route never sends a bearer token or presents itself as Claude Code.
+    // Honor ANTHROPIC_BASE_URL (for proxies, LiteLLM, CLIProxy, local relays) so private proxy keys
+    // never leak upstream to public https://api.anthropic.com.
+    const customAnthropicBaseUrl = anthropicBaseUrlFromEnv(options.env ?? process.env);
+    if (credential.authMode === "oauth") {
+      const tokenManager = createOAuthTokenManager(vendor, credential, options);
+      const baseFetch = options.fetch ?? fetch;
+      const oauthFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+        await tokenManager.ensureFresh(init?.signal ?? undefined);
+        const headers = new Headers(init?.headers);
+        headers.set("authorization", `Bearer ${tokenManager.getToken()}`);
+        return await baseFetch(input, { ...(init ?? {}), headers });
+      }) as typeof fetch;
+      return new AnthropicMessagesProvider({
+        id: model === "claude-sonnet-5" ? `${vendor}:${model}` : model,
+        model,
+        authMode: "oauth",
+        token: () => tokenManager.getToken(),
+        onUnauthorized: async () => {
+          await tokenManager.refreshOnUnauthorized();
+        },
+        ...(customAnthropicBaseUrl !== undefined ? { baseUrl: customAnthropicBaseUrl } : {}),
+        ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+        fetch: oauthFetch
+      });
+    }
     const apiKey = credential.secret.reveal();
     return new AnthropicMessagesProvider({
       id: model === "claude-sonnet-5" ? `${vendor}:${model}` : model,
       model,
       authMode: "apiKey",
       token: () => apiKey,
+      ...(customAnthropicBaseUrl !== undefined ? { baseUrl: customAnthropicBaseUrl } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
     });
   }
@@ -1276,13 +1493,43 @@ function buildProvider(
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
     });
   }
-  // OpenAI-compatible vendors (Gemini/Groq/OpenRouter/xAI/DeepSeek/Mistral): the chat-completions
-  // provider against the vendor's base URL — the common backbone for all-model support. A `toolChoice: "none"`
-  // turn gets the vendor's own handling, as on the core `vendor:model` route (Gemini as text, Groq's recovery).
+  // OpenAI-compatible vendors (Gemini/Groq/OpenRouter/xAI/GitHub Copilot/DeepSeek/Mistral/...):
+  // the chat-completions provider against the vendor's base URL. OAuth credentials get proactive
+  // expiry refresh and deduplicated 401 refresh-and-retry, keeping raw tokens off enumerable options.
+  const compatBaseUrl = vendorBaseUrl(vendor, profile, options.env ?? process.env, credential);
+  if (credential.authMode === "oauth") {
+    const tokenManager = createOAuthTokenManager(vendor, credential, options);
+    const baseFetch = options.fetch ?? fetch;
+    const oauthFetch = (async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+      const signal = init?.signal ?? undefined;
+      await tokenManager.ensureFresh(signal);
+      const sendWithCurrent = async (token: string): Promise<Response> => {
+        const headers = new Headers(init?.headers);
+        headers.set("authorization", `Bearer ${token}`);
+        return await baseFetch(input, { ...(init ?? {}), headers });
+      };
+      const attempted = tokenManager.getToken();
+      let response = await sendWithCurrent(attempted);
+      if (response.status === 401 && await tokenManager.refreshOnUnauthorized(attempted, signal)) {
+        response = await sendWithCurrent(tokenManager.getToken());
+      }
+      return response;
+    }) as typeof fetch;
+    return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
+      id: model,
+      model,
+      baseUrl: compatBaseUrl,
+      apiKey: "omega-managed-oauth",
+      ...chatCompletionsTransportFlags(routeCapabilities),
+      ...vendorToolChoiceNoneOptions(vendor),
+      ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      fetch: oauthFetch
+    }));
+  }
   return withVendorToolChoiceNoneRecovery(vendor, new ChatCompletionsCompatibleProvider({
     id: model,
     model,
-    baseUrl: vendorBaseUrl(vendor, profile, options.env ?? process.env),
+    baseUrl: compatBaseUrl,
     apiKey: credential.secret.reveal(),
     ...chatCompletionsTransportFlags(routeCapabilities),
     ...vendorToolChoiceNoneOptions(vendor),

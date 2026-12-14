@@ -127,7 +127,7 @@ export async function mountDocs({ site, feedbackFile, registry = new ToolRegistr
 
 <details><summary>Source</summary>
 
-The allowlist, then the catalog (`packages/core/src/mcp-registry.ts:215-228`), checked before the client is created, with the namespace and the descriptor's `trusted` passed on (`packages/core/src/mcp-registry.ts:249-268`); untrusted tools imported as `high` risk (`packages/core/src/mcp.ts:3153-3155`, `packages/core/src/mcp.ts:3181-3189`).
+The allowlist, then the catalog (`packages/core/src/mcp-registry.ts:215-228`), checked before the client is created, with the namespace and the descriptor's `trusted` passed on (`packages/core/src/mcp-registry.ts:249-268`); untrusted tools imported as `high` risk (`packages/core/src/mcp.ts:3160-3162`, `packages/core/src/mcp.ts:3188-3196`).
 
 </details>
 
@@ -154,7 +154,7 @@ A denied call never reaches the server. It comes back to the model as a failed t
 
 <details><summary>Source</summary>
 
-Tool annotations determine automatic approval requirements: `approval.mode` takes precedence over the risk and destructive defaults (`packages/core/src/runtime.ts:10874-10890`). The runtime also consults `approvalRequired`, calls `approveTool` when approval is needed, and returns a denial if no handler is configured (`packages/core/src/runtime.ts:9995-10033`, `packages/core/src/runtime.ts:10101-10117`). The recipe's denied-feedback test is at `examples/cookbook/75-read-omega-docs-with-an-agent/index.test.mjs:64-74`.
+Tool annotations determine automatic approval requirements: `approval.mode` takes precedence over the risk and destructive defaults (`packages/core/src/runtime.ts:10896-10912`). The runtime also consults `approvalRequired`, calls `approveTool` when approval is needed, and returns a denial if no handler is configured (`packages/core/src/runtime.ts:10017-10055`, `packages/core/src/runtime.ts:10123-10139`). The recipe's denied-feedback test is at `examples/cookbook/75-read-omega-docs-with-an-agent/index.test.mjs:64-74`.
 
 </details>
 
@@ -179,7 +179,7 @@ export async function askTheDocs({ site, feedbackFile, model = createModel(), ap
           name: "Docs reader",
           instructions:
             "Answer from the docs_* tools only: call docs_search_docs once with just a short query (no filters), " +
-            "then docs_get_page once for the top hit, then stop calling tools and answer in one sentence citing its canonical URL.",
+            "then docs_get_page once for the top hit, then stop calling tools and answer in one sentence ending with its canonical URL copied exactly as the tool returned it, with no host added.",
           model: model.id,
           tools: [...mounted.toolNames]
         }
@@ -249,7 +249,7 @@ The assertions (`examples/cookbook/75-read-omega-docs-with-an-agent/index.test.m
 > - The docs are your checkout's. The server reads the site built from your working tree and stamps it with `HEAD`: changes you have not committed are in the build, but the stamp still names `HEAD`.
 > - A commit makes the site stale. After `git pull` or a new commit, every tool answers with the rebuild command until you run `node scripts/docs/mcp/server.mjs build`, or you start the server with `--auto-build`.
 > - `build` fails, and leaves the previous site in place, when any page in your working tree does not build, such as a page with a broken link. This recipe then exits 1 before it starts the agent.
-> - The canonical URL is a path from the site root, such as `/reference/env.html#...`, unless the site was built with an absolute `--base-url`. Open it in the site you built.
+> - The canonical URL is a path from the site root, such as `/reference/env.html#...`, unless the site was built with an absolute `--base-url`. It is not the published docs route; open it in the site you built. The agent is told to copy it exactly, and the recipe exits 1 when the answer does not cite, verbatim, a canonical the tools returned: a live model that puts an invented host in front of the path (`https://some.host/reference/env.html#...`) fails the run instead of printing a dead link.
 > - The approver sees tool names, not intent. Allowing `docs_get_page` allows any page of the built site; the server refuses paths outside it.
 > - The server is a child process. A program that mounts it and never calls `mounted.client.close()` leaves it running.
 

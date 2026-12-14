@@ -74,7 +74,7 @@ The agent usually makes two model calls and three at most. A live model words it
 
 <details><summary>Source</summary>
 
-The live model is capped at three calls at `examples/cookbook/33-team-memory-with-review/index.mjs:101`, and the fallback to the audit agent's candidate is at `examples/cookbook/33-team-memory-with-review/index.mjs:165-166`. The answer-turn retry is at `packages/core/src/runtime.ts:6275-6285`.
+The live model is capped at three calls at `examples/cookbook/33-team-memory-with-review/index.mjs:101`, and the fallback to the audit agent's candidate is at `examples/cookbook/33-team-memory-with-review/index.mjs:165-166`. The answer-turn retry is at `packages/core/src/runtime.ts:6297-6307`.
 
 </details>
 
@@ -270,7 +270,7 @@ export async function rulesAsOf(knowledge, at) {
 
 <details><summary>Source</summary>
 
-`buildMemoryContradictionQueue` is at `packages/memory/src/memory-contradiction-review.ts:125-134`, and the overlap threshold is at `packages/memory/src/guards/contradiction.ts:38`. The limits of token overlap are stated at `packages/memory/src/guards/contradiction.ts:22-27`. `resolveMemoryContradiction` is at `packages/memory/src/memory-contradiction-resolve.ts:97-98`, and `memoryRecordsAsOfResolutions` at `packages/memory/src/memory-contradiction-resolve.ts:266`.
+`buildMemoryContradictionQueue` is at `packages/memory/src/memory-contradiction-review.ts:125-134`, and the overlap threshold is at `packages/memory/src/guards/contradiction.ts:39`. The limits of token overlap are stated at `packages/memory/src/guards/contradiction.ts:22-27`. `resolveMemoryContradiction` is at `packages/memory/src/memory-contradiction-resolve.ts:97-98`, and `memoryRecordsAsOfResolutions` at `packages/memory/src/memory-contradiction-resolve.ts:266`.
 
 </details>
 
