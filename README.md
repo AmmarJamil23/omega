@@ -441,7 +441,7 @@ Every showcase and cookbook recipe below runs from a checkout with no API key an
 | [CI release gate](examples/cookbook/54-ci-release-gate/README.md) | Promotes an agent only when its contract, evals, and health check pass. |
 | [Slack and WhatsApp handlers](examples/cookbook/63-slack-and-whatsapp-handlers/README.md) | One on-call agent across both apps; invalid signatures and unknown senders are refused. |
 
-[Browse by use case](docs/public-docs/get-started/use-cases.md) · [<!-- n: tutorial-pages -->22<!-- /n --> tutorials](docs/public-docs/get-started/use-cases.md) · [All <!-- n: cookbook-recipes -->73<!-- /n --> recipes](examples/cookbook/README.md) · [All showcases](docs/public-docs/showcases/index.md) · [Omega Hub](docs/public-docs/showcases/community.md)
+[Browse by use case](docs/public-docs/get-started/use-cases.md) · [<!-- n: tutorial-pages -->22<!-- /n --> tutorials](docs/public-docs/get-started/use-cases.md) · [All <!-- n: cookbook-recipes -->78<!-- /n --> recipes](examples/cookbook/README.md) · [All showcases](docs/public-docs/showcases/index.md) · [Omega Hub](docs/public-docs/showcases/community.md)
 
 ## Why always Omega
 

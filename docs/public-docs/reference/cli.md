@@ -51,7 +51,7 @@ The 91 families `omega help --all` lists, in the order of the sections below.
 | [`omega experiment`](#omega-experiment) | `experiments` | Build and run agents | No | No |
 | [`omega first-run`](#omega-first-run) | `firstrun` | Build and run agents | No | No |
 | [`omega prototype`](#omega-prototype) | `prototypes` | Build and run agents | No | The whole command |
-| [`omega dev`](#omega-dev) |  | Studio, serving and deployment | No | No |
+| [`omega dev`](#omega-dev) | `studio` | Studio, serving and deployment | No | No |
 | [`omega serve`](#omega-serve) |  | Studio, serving and deployment | No | No |
 | [`omega deploy`](#omega-deploy) |  | Studio, serving and deployment | No | No |
 | [`omega web`](#omega-web) | `web-chat`, `gui` | Studio, serving and deployment | No | No |
@@ -560,6 +560,8 @@ Source: `omega help --all`.
 ## Studio, serving and deployment
 
 ### `omega dev`
+
+Aliases: `omega studio`.
 
 ```text
 omega dev [--project <dir|omega.studio.json> | --workflow <module>] [--port <n>] [--no-open] [--new-key] [--tunnel] [--host <loopback>] [--store <path>] [--legacy-store <path>] [--disable-routes <groups>] [--allow-origin <origin>]... [--embed-origin <origin>]... [--token-file <path> [--reclaim-export-lock <generation>]] [--reload <restart|defer|off>] [--inspect[=<port>]] [--debug-port <n> [--wait-for-client]] [--max-concurrent-runs <n>] [--queued-runs-on-restart <resume|cancel>] [--content-lane <local|off>] [--observe-operator-socket <absolute-path> --observe-operator-pid <pid> --observe-attempt-id <64-lowercase-hex> --observe-observer-sha256 <64-lowercase-hex> (non-TTY stdout only)]
