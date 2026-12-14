@@ -17,6 +17,7 @@ import { normalizeProviderId, removeProviderCredential } from "./auth/keyring.js
 import {
   CONNECT_OAUTH_PROVIDERS,
   CONNECT_OAUTH_VENDORS,
+  isPlaceholderOAuthClientId,
   normalizeEnterpriseHost,
   resolveOAuthProviderConfig
 } from "./connect/providers.js";
@@ -942,6 +943,17 @@ async function oauthLogin(
     }))
   ) {
     return 1;
+  }
+
+  // STEP 3: Refuse unregistered placeholder client IDs cleanly instead of sending invalid_client upstream.
+  if (isPlaceholderOAuthClientId(provider)) {
+    const envHint = provider.clientIdEnv !== undefined ? ` or set \`${provider.clientIdEnv}\`` : "";
+    writeErr(
+      io,
+      `OAuth sign-in for ${vendor} requires your own registered public OAuth client ID (no built-in public client is registered yet). ` +
+        `Pass \`--client-id <id>\`${envHint}, or use \`omega login ${vendor} --api-key\`.\n`
+    );
+    return 2;
   }
 
   if (provider.caveat) {

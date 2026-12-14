@@ -615,7 +615,7 @@ six versions, maxClusterSize 5, reviewerId: memory.write.admitted
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1192-1204`, `packages/core/src/runtime.ts:11076-11148`, `packages/memory/src/stores/memory.ts:13679-13781`. The three write sites: `packages/core/src/runtime.ts:3835-3856`, `packages/core/src/runtime.ts:7878-7910`, `packages/core/src/runtime.ts:9255-9273`.
+`packages/memory/src/types.ts:31-69`, `packages/core/src/types.ts:1192-1204`, `packages/core/src/runtime.ts:11107-11179`, `packages/memory/src/stores/memory.ts:14008-14110`. The three write sites: `packages/core/src/runtime.ts:3836-3857`, `packages/core/src/runtime.ts:7899-7931`, `packages/core/src/runtime.ts:9276-9294`.
 
 </details>
 
@@ -932,7 +932,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:12762-12773`.
+`packages/memory/src/memory-quarantine.ts:1-46`, `packages/memory/src/stores/memory.ts:13091-13102`.
 
 </details>
 
@@ -945,7 +945,7 @@ A quarantined record's importance should be at most `MEMORY_QUARANTINE_MAX_IMPOR
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/gate.ts:119-139`, `packages/core/src/harness-os/runtime/guarded-memory.ts:42-47`, `packages/core/src/runtime.ts:11170-11187`.
+`packages/memory/src/guards/gate.ts:119-139`, `packages/core/src/harness-os/runtime/guarded-memory.ts:42-47`, `packages/core/src/runtime.ts:11201-11218`.
 
 </details>
 
@@ -984,7 +984,7 @@ Neither is stored. `conversationFactScreenCounts(receipt.rawRecords)` returns th
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:1306-1362`, `packages/memory/src/stores/memory-store-write-gate.ts:423-510`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8512`, `packages/core/src/runtime.ts:8536`.
+`packages/memory/src/ingest/pipeline.ts:1306-1362`, `packages/memory/src/stores/memory-store-write-gate.ts:423-510`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8533`, `packages/core/src/runtime.ts:8557`.
 
 </details>
 

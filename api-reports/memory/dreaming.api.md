@@ -500,6 +500,7 @@ export interface DreamRollbackResult {
     readonly restoredAt: string;
     // (undocumented)
     readonly restoredRecordCount: number;
+    readonly skippedRecordIds?: readonly string[];
 }
 
 // @public
@@ -653,6 +654,7 @@ export interface DreamUndoSnapshot {
     readonly addedRecordIds: readonly string[];
     // (undocumented)
     readonly capturedAt: string;
+    readonly postDreamStateSha256?: string;
     readonly priorBundle?: MemorySnapshotBundle;
     readonly priorFileBytesBase64?: string;
     readonly priorFileSha256?: string;
@@ -661,12 +663,15 @@ export interface DreamUndoSnapshot {
     readonly purgedRecordIds: readonly string[];
     readonly storeFilePath?: string;
     readonly tombstonedRecordIds: readonly string[];
+    readonly updatedRecordAfterSha256?: Readonly<Record<string, string>>;
     readonly updatedRecordIds: readonly string[];
 }
 
 // @public
 export class FileDreamReceiptStore implements DreamReceiptStore {
-    constructor(filePath: string);
+    // (undocumented)
+    [SCRUB_RECEIPT_STORE_SYMBOL](erasedId: string): Promise<void>;
+    constructor(filePath: string, options?: FileDreamReceiptStoreOptions);
     // (undocumented)
     readonly filePath: string;
     // (undocumented)
@@ -675,6 +680,13 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     list(limit?: number): Promise<readonly DreamReceipt[]>;
     // (undocumented)
     save(receipt: DreamReceipt): Promise<void>;
+}
+
+// @public
+export interface FileDreamReceiptStoreOptions {
+    readonly keyFilePath?: string;
+    readonly keyMaterial?: Buffer | string;
+    readonly resolveKeyMaterial?: () => Promise<Buffer | undefined>;
 }
 
 // @public
@@ -823,6 +835,8 @@ interface GroundTruthVerifier {
 
 // @public
 export class InMemoryDreamReceiptStore implements DreamReceiptStore {
+    // (undocumented)
+    [SCRUB_RECEIPT_STORE_SYMBOL](erasedId: string): Promise<void>;
     // (undocumented)
     get(dreamId: string): Promise<DreamReceipt | undefined>;
     // (undocumented)
@@ -1886,6 +1900,9 @@ export function rollbackDreamCycle(store: MemoryStore, dreamId: string, options?
 export function runDreamCycle(store: MemoryStore, options?: DreamCycleOptions & {
     readonly receiptStore?: DreamReceiptStore;
 }): Promise<DreamReceipt>;
+
+// @public (undocumented)
+const SCRUB_RECEIPT_STORE_SYMBOL: unique symbol;
 
 // @public
 type TemporalCoverage = "asserted" | "observed" | "untimed";

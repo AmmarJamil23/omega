@@ -37,7 +37,7 @@ Send every Omega run to Langfuse as a trace by setting two environment variables
 
 <details><summary>Source</summary>
 
-A runtime with no `trace` builds its sink from the environment (`packages/core/src/runtime.ts:2373-2375`, `packages/core/src/default-trace-sink.ts:229-267`); the base URL gets `/v1/traces` (`packages/core/src/otel-egress.ts:386-389`); the header parser (`packages/core/src/otel-egress.ts:981-1000`); the content type each request carries (`packages/core/src/otel-egress.ts:785`); the attribute allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-44`). Langfuse states that its endpoint takes HTTP/JSON and HTTP/protobuf, and not gRPC, on the guide linked above.
+A runtime with no `trace` builds its sink from the environment (`packages/core/src/runtime.ts:2373-2375`, `packages/core/src/default-trace-sink.ts:229-267`); the base URL gets `/v1/traces` (`packages/core/src/otel-egress.ts:391-394`); the header parser (`packages/core/src/otel-egress.ts:1034-1053`); the content type each request carries (`packages/core/src/otel-egress.ts:817`); the attribute allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-44`). Langfuse states that its endpoint takes HTTP/JSON and HTTP/protobuf, and not gRPC, on the guide linked above.
 
 </details>
 
@@ -194,7 +194,7 @@ The other exporter variables, such as sampling, the queue and the timeout, are o
 
 <details><summary>Source</summary>
 
-`parseOtlpHeaders` and its percent-decoding (`packages/core/src/otel-egress.ts:981-1000`); the two endpoint variables and the order they are read in (`packages/core/src/otel-egress.ts:1072-1096`).
+`parseOtlpHeaders` and its percent-decoding (`packages/core/src/otel-egress.ts:1034-1053`); the two endpoint variables and the order they are read in (`packages/core/src/otel-egress.ts:1125-1149`).
 
 </details>
 

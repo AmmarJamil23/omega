@@ -425,6 +425,13 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
   const authorizeUrl = buildAuthorizeUrl(options.provider, redirectUri, pkce);
 
   try {
+    // Attach the loopback callback listener BEFORE calling openBrowser so fast redirects arriving
+    // while openBrowser is still resolving are never dropped or stalled.
+    const callbackPromise = options.autoCallback
+      ? undefined
+      : waitForCallback(server, options.timeoutMs ?? 300_000, callbackPath);
+    callbackPromise?.catch(() => undefined);
+
     // Always open the browser + print the paste-fallback URL first (the smooth path). The
     // `autoCallback` test seam then drives the callback directly instead of waiting on a real browser.
     log(`Opening your browser to authorize. If it doesn't open, paste this URL:\n  ${authorizeUrl}\n`);
@@ -432,7 +439,7 @@ export async function runOAuthLogin(options: RunOAuthLoginOptions): Promise<OAut
 
     const { code, state } = options.autoCallback
       ? options.autoCallback(authorizeUrl, redirectUri)
-      : await waitForCallback(server, options.timeoutMs ?? 300_000, callbackPath);
+      : await callbackPromise!;
     if (!code) {
       throw new OAuthError("authorization was not completed (no code).");
     }

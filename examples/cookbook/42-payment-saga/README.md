@@ -158,7 +158,7 @@ The journal here is `FileOmegaDurableTaskJournalStore`, a JSON file guarded by a
 
 <details><summary>Source</summary>
 
-The epoch runner: `packages/core/src/durable-task.ts:872-1078`. Replay of a succeeded activity: `packages/core/src/durable-task.ts:900-907`. The step key: `packages/core/src/durable-task.ts:2344-2355`. The file journal and its lock: `packages/core/src/durable-task-journal-store.ts:249-261`. The SQLite journal: `packages/core/src/sqlite.ts:1617-1622`.
+The epoch runner: `packages/core/src/durable-task.ts:857-1063`. Replay of a succeeded activity: `packages/core/src/durable-task.ts:885-892`. The step key: `packages/core/src/durable-task.ts:2193-2204`. The file journal and its lock: `packages/core/src/durable-task-journal-store.ts:155-167`. The SQLite journal: `packages/core/src/sqlite.ts:1888-1893`.
 
 </details>
 
@@ -221,7 +221,7 @@ Right after the crash, the default window of 300,000 ms has not passed, so the p
 
 <details><summary>Source</summary>
 
-The read-only planner: `packages/core/src/durable-task.ts:1370-1386`. The decision order: `packages/core/src/durable-task.ts:1398-1509`. The default window: `packages/core/src/durable-task.ts:56`. Decisions to actions: `packages/core/src/durable-task.ts:2491-2504`.
+The read-only planner: `packages/core/src/durable-task.ts:1355-1371`. The decision order: `packages/core/src/durable-task.ts:1383-1494`. The default window: `packages/core/src/durable-task.ts:51`. Decisions to actions: `packages/core/src/durable-task.ts:2340-2353`.
 
 </details>
 
@@ -277,7 +277,7 @@ After the review, the recipe re-drives the checkout with the same `taskId`, `epo
 
 <details><summary>Source</summary>
 
-Apply a plan: `packages/core/src/durable-task.ts:1571-1578`. The scheduler and its duplicate check: `packages/core/src/runs.ts:1623-1685`. Paused by default: `packages/core/src/runs.ts:2203-2205`. The action key: `packages/core/src/durable-task.ts:2385-2393`.
+Apply a plan: `packages/core/src/durable-task.ts:1556-1563`. The scheduler and its duplicate check: `packages/core/src/runs.ts:1623-1685`. Paused by default: `packages/core/src/runs.ts:2203-2205`. The action key: `packages/core/src/durable-task.ts:2234-2242`.
 
 </details>
 
@@ -310,7 +310,7 @@ Omega does not know how to refund a card. `rollbackRefs` is a reference you chos
 
 <details><summary>Source</summary>
 
-Compensation, newest first: `packages/core/src/durable-task.ts:2266-2312`.
+Compensation, newest first: `packages/core/src/durable-task.ts:2115-2161`.
 
 </details>
 
@@ -343,7 +343,7 @@ Compensation, newest first: `packages/core/src/durable-task.ts:2266-2312`.
 
 <details><summary>Source</summary>
 
-Identity and transition rules: `packages/core/src/durable-task-journal-store.ts:585-627`, `packages/core/src/durable-task-journal-store.ts:660-667`, `packages/core/src/durable-task-journal-store.ts:669-685`. A re-run surfaces the real conflict: `packages/core/src/durable-task.ts:1056-1065`. The default `planId`: `packages/core/src/durable-task.ts:1545-1562`. Stale is strictly greater: `packages/core/src/durable-task.ts:2694`. Journal timestamps per save: `packages/core/src/durable-task.ts:879-882`.
+Identity and transition rules: `packages/core/src/durable-task-journal-store.ts:327-369`, `packages/core/src/durable-task-journal-store.ts:402-409`, `packages/core/src/durable-task-journal-store.ts:411-427`. A re-run surfaces the real conflict: `packages/core/src/durable-task.ts:1041-1050`. The default `planId`: `packages/core/src/durable-task.ts:1530-1547`. Stale is strictly greater: `packages/core/src/durable-task.ts:2543`. Journal timestamps per save: `packages/core/src/durable-task.ts:864-867`.
 
 </details>
 

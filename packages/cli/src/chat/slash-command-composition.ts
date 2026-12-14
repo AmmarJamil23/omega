@@ -1050,7 +1050,18 @@ export function createChatSlashComposition(
     sandbox: input.mentionSandbox,
     undoStack: input.editUndoStack,
     redoStack: input.editRedoStack,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(rewindCheckpoints?.redoLastRestore !== undefined
+      ? {
+          redoRewindRestore: async () => {
+            const redone = await rewindCheckpoints.redoLastRestore!();
+            if (!redone.applied) return { restored: false };
+            const count = redone.diff?.entries.length ?? 0;
+            const summary = count === 1 ? redone.diff!.entries[0]!.path : `${count} file(s)`;
+            return { restored: true, summary };
+          }
+        }
+      : {})
   });
   const realtimeSlashCommand = createRealtimeSlashCommand<ChatSlashContext>({
     io: io,

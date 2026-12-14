@@ -703,7 +703,13 @@ export class LocalSandbox implements Sandbox {
       // Resolved now, at spawn, from the host's environment and the command's own.
       runtimeSockets: { environments: commandEnvironment === undefined ? [process.env] : [process.env, commandEnvironment], ...(process.getuid === undefined ? {} : { uid: process.getuid() }) },
       // The caller's groups, and whether newuidmap/newgidmap can make a namespace whose command drops them.
-      groupIsolation: probeLinuxGroupIsolation()
+      groupIsolation: probeLinuxGroupIsolation(),
+      // Keep the sandbox's own private temp directory accessible inside the private /tmp tmpfs mount.
+      privateTmpKeepPaths: [
+        this.tempDirectory.describe().path,
+        commandEnvironment?.TMPDIR,
+        ownFieldOf(ownField(this.policy, "env"), "TMPDIR")
+      ].filter((entry): entry is string => typeof entry === "string" && entry !== "")
     });
     const probe = probeLinuxMountConfinement();
     const lists = {
@@ -945,7 +951,7 @@ export class LocalSandbox implements Sandbox {
       : { command, args };
     const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
     const mount = this.linuxMount(env);
-    const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0) ? { plan: mount.plan, tools: mount.tools } : undefined;
+    const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0 || mount.plan.privateTmp !== undefined) ? { plan: mount.plan, tools: mount.tools } : undefined;
     if (mountPlan !== undefined && mountPlan.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
     if (this.network.mechanism === "linux-network-namespace" && namespace !== undefined) {
       // Nothing but the network namespace to add: exactly the plain namespace command (network `none`, or `egress` never gets here).

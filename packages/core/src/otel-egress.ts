@@ -57,7 +57,7 @@ import { startOtelGenAiMetrics } from "./otel-genai-metrics.js";
 
 export type { OtelEgressEncodeContext, OtelEgressEncodedRequest, OtelEgressEncodedTrace, OtelEgressRetryPolicy };
 // Keep the custom encoder/retry JSON contract; only default OTLP requests carry binary bodies.
-type OtelTransportRequest = OtelEgressEncodedRequest & { readonly protobufBody?: Uint8Array<ArrayBuffer> };
+type OtelTransportRequest = OtelEgressEncodedRequest & { readonly protobufBody?: Uint8Array<ArrayBuffer>; readonly eventCount?: number; readonly traceCount?: number };
 
 /** The wire envelope a standard OTLP/HTTP collector accepts at `/v1/traces`. */
 export interface OtlpTraceExportRequest {
@@ -91,7 +91,13 @@ export interface OtelEgressStats {
   readonly recorded: number;
   /** Spans the collector acknowledged. */
   readonly exported: number;
-  /** Drops by reason. Sums to every event that was recorded or refused but never exported. */
+  /** Recorded events whose spans were acknowledged by the collector (2xx). Same unit as `recorded` and `dropped` so `recorded === exportedEvents + sum(dropped)` after flush. */
+  readonly exportedEvents: number;
+  /** Whole traces acknowledged by the collector (2xx). */
+  readonly tracesExported: number;
+  /** Whole traces shed due to `queue_full` (tombstoned so zero orphan fragments are shipped). */
+  readonly tracesDropped: number;
+  /** Drops by reason (in events). Sums with `exportedEvents` to every recorded event after flush. */
   readonly dropped: Readonly<Record<OtelEgressDropReason, number>>;
   /** Failed HTTP post attempts, including ones a later retry recovered; a delivered trace can still add to it. */
   readonly failedPosts: number;
@@ -203,7 +209,7 @@ export interface OtelEgressOptions {
    * Hard ceiling on buffered events. Beyond it, the oldest buffered trace (by first-seen time) is
    * dropped whole, never single events, and every event it held counts as a `queue_full` drop.
    *
-   * @default 2048
+   * @default 100000
    */
   readonly maxQueue?: number;
   /**
@@ -324,7 +330,7 @@ export const DEFAULT_OTEL_EXCLUDED_KINDS: readonly string[] = [
 const DEFAULT_BATCH_SIZE = 128;
 const DEFAULT_REQUEST_TIMEOUT_MS = 10_000;
 const DEFAULT_FLUSH_INTERVAL_MS = 5_000;
-const DEFAULT_MAX_QUEUE = 2_048;
+const DEFAULT_MAX_QUEUE = 100_000;
 const DEFAULT_MAX_TRACE_AGE_MS = 300_000;
 
 // Environment-only policy: explicit sinks (including custom encoders) keep their options contract.
@@ -449,6 +455,9 @@ export class OtelEgressSink implements TraceSink {
    * emitted whole so its spans pair and carry real durations.
    */
   private readonly traces = new Map<string, TraceBuffer>();
+  /** Tombstones for traces evicted by `queue_full` so late events never export as orphan fragments. */
+  private readonly evictedTraces = new Set<string>();
+  private queueFullWarned = false;
   private queuedCount = 0;
   private timer: ReturnType<typeof setTimeout> | undefined;
   private beforeExitHandler: (() => void) | undefined;
@@ -462,6 +471,9 @@ export class OtelEgressSink implements TraceSink {
 
   private recorded = 0;
   private exported = 0;
+  private exportedEvents = 0;
+  private tracesExported = 0;
+  private tracesDropped = 0;
   private failedPosts = 0;
   private attributesDropped = 0;
   private readonly drops: Record<OtelEgressDropReason, number> = {
@@ -555,6 +567,10 @@ export class OtelEgressSink implements TraceSink {
         return;
       }
       this.recorded += 1;
+      if (this.evictedTraces.has(event.traceId)) {
+        this.drop([event], "queue_full");
+        return;
+      }
       if (OTEL_RUN_TERMINAL_KINDS.has(event.kind)) this.detailRuns.delete(event.runId);
       else if (this.releaseDetail && event.kind !== "eval.case.finished") this.detailRuns.add(event.runId);
 
@@ -645,15 +661,32 @@ export class OtelEgressSink implements TraceSink {
    * evicted whole — evicting individual events would leave a half-trace whose spans cannot pair,
    * which is a worse thing to ship than nothing.
    */
+  private rememberEvictedTrace(traceId: string): void {
+    const tombstoneLimit = Math.max(4_096, this.maxQueue);
+    if (this.evictedTraces.size >= tombstoneLimit) {
+      const oldestTombstone = this.evictedTraces.values().next().value;
+      if (oldestTombstone !== undefined) this.evictedTraces.delete(oldestTombstone);
+    }
+    this.evictedTraces.add(traceId);
+  }
+
   private enforceQueueBound(): void {
     while (this.queuedCount > this.maxQueue) {
       const oldest = this.oldestTraceId();
       if (oldest === undefined) break;
       const evicted = this.traces.get(oldest);
       this.traces.delete(oldest);
+      this.rememberEvictedTrace(oldest);
+      this.tracesDropped += 1;
       const lost = evicted?.events ?? [];
       this.queuedCount -= lost.length;
       this.drop(lost, "queue_full");
+      if (!this.queueFullWarned) {
+        this.queueFullWarned = true;
+        console.warn(
+          `[OtelEgressSink] Queue limit (${this.maxQueue} events) exceeded; evicted trace ${oldest} (${lost.length} events). Increase OMEGA_OTEL_MAX_QUEUE to buffer more concurrent runs.`
+        );
+      }
     }
   }
 
@@ -786,6 +819,7 @@ export class OtelEgressSink implements TraceSink {
     forgetContinuations(this);
     const buffered = [...this.traces.values()].flatMap((buffer) => buffer.events);
     this.traces.clear();
+    this.evictedTraces.clear();
     this.queuedCount = 0;
     this.drop(buffered, "closed");
     this.detailRuns.clear();
@@ -802,6 +836,9 @@ export class OtelEgressSink implements TraceSink {
     return {
       recorded: this.recorded,
       exported: this.exported,
+      exportedEvents: this.exportedEvents,
+      tracesExported: this.tracesExported,
+      tracesDropped: this.tracesDropped,
       dropped: { ...this.drops },
       failedPosts: this.failedPosts,
       queued: this.queuedCount,
@@ -889,12 +926,22 @@ export class OtelEgressSink implements TraceSink {
         ...(span.events ?? []).filter((event) => event.name !== "gen_ai.evaluation.result"), ...evaluations.get(span.spanId)!
       ] } : {})
     }));
+    const batchEventCount = batch.length;
+    const batchTraceCount = new Set(batch.map((e) => e.traceId)).size;
     const requests: OtelTransportRequest[] = [];
-    for (let start = 0; start < filtered.length; start += this.batchSize) {
+    const totalChunks = Math.max(1, Math.ceil(filtered.length / this.batchSize));
+    let remainingEvents = batchEventCount;
+    let remainingTraces = batchTraceCount;
+    for (let start = 0, chunkIdx = 0; start < filtered.length; start += this.batchSize, chunkIdx += 1) {
       const chunk = filtered.slice(start, start + this.batchSize);
+      const isLast = chunkIdx === totalChunks - 1;
+      const eventCount = isLast ? remainingEvents : Math.min(remainingEvents, Math.round((batchEventCount * chunk.length) / Math.max(1, filtered.length)));
+      const traceCount = isLast ? remainingTraces : Math.min(remainingTraces, Math.round((batchTraceCount * chunk.length) / Math.max(1, filtered.length)));
+      remainingEvents -= eventCount;
+      remainingTraces -= traceCount;
       requests.push(this.protobuf
-        ? { body: "", protobufBody: encodeOtlpProtobuf(this.envelope(chunk)), spanCount: chunk.length }
-        : { body: JSON.stringify(this.envelope(chunk)), spanCount: chunk.length });
+        ? { body: "", protobufBody: encodeOtlpProtobuf(this.envelope(chunk)), spanCount: chunk.length, eventCount, traceCount }
+        : { body: JSON.stringify(this.envelope(chunk)), spanCount: chunk.length, eventCount, traceCount });
     }
     return requests;
   }
@@ -915,8 +962,15 @@ export class OtelEgressSink implements TraceSink {
       sleep: this.sleep
     });
     this.failedPosts += outcome.failedAttempts;
-    if (outcome.delivered) this.exported += request.spanCount;
-    else this.drops.post_failed += request.spanCount;
+    const evCount = request.eventCount ?? request.spanCount;
+    const trCount = request.traceCount ?? 1;
+    if (outcome.delivered) {
+      this.exported += request.spanCount;
+      this.exportedEvents += evCount;
+      this.tracesExported += trCount;
+    } else {
+      this.drops.post_failed += evCount;
+    }
   }
 
   /**

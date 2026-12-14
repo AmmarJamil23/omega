@@ -126,7 +126,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/init` |  | scan the project + seed project memory of its structure | instant |
 | `/status` |  | session glance — id (for resume), model, turns, cost | instant |
 | `/activity` | `/loading`, `/working` | show loading states, active-turn queue behavior, and interrupt commands | instant |
-| `/queue` | `/queued`, `/turn-queue` | show active-turn queued commands and next-turn input (/stop or Esc returns queued items to the composer draft) | instant |
+| `/queue` | `/queued`, `/turn-queue` | show active-turn queued commands and next-turn input | instant |
 | `/actions` | `/shortcuts`, `/after-turn` | show after-turn copy, review, verify, and handoff shortcuts | instant |
 | `/usage` | `/stats` | token, cost, turn, context, and background-task usage | instant |
 | `/tokens` |  | token/cost usage alias with context and task counts | instant |
@@ -144,7 +144,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/model` | `/backend` | show or switch the model mid-session — `/model <name>` | instant |
 | `/models` |  | show model/provider and how to switch | instant |
 | `/cost` |  | session token + USD total | instant |
-| `/stop` | `/cancel` | stop the active turn or session cleanly; queued messages are returned to the composer draft and transcript stays preserved | instant |
+| `/stop` | `/cancel` | stop the session cleanly; transcript and memory stay preserved | instant |
 | `/exit` | `/quit`, `:q` | end the session (or Ctrl-D / EOF) | instant |
 
 ### Sessions
@@ -155,7 +155,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/history` | `/transcript`, `/search`, `/find` | search or inspect the current transcript — `/history [query]` · `--all <query>` searches every saved session | instant |
 | `/last` | `/last-reply`, `/response`, `/answer` | show the latest assistant response | instant |
 | `/new` | `/reset` | start a fresh chat (memory stays) | instant |
-| `/rewind` | `/checkpoint` | rewind recent conversation turns (default) or file checkpoints — /rewind [turns] [--conversation\|--files\|--both] [--dry-run] | instant |
+| `/rewind` | `/checkpoint` | rewind turns — bare `/rewind [turns]` rewinds conversation only; `--files` / `--both` preview and confirm agent-managed file restores (redoable via `/redo`) | instant |
 | `/retry` | `/again`, `/rerun`, `/regenerate` | rerun the latest user request as a new model turn | asks the AI |
 | `/clear` | `/cls` | clear the view; the conversation continues — `/clear context` starts a fresh one | instant |
 | `/handoff` | `/handover` | package this session for another person or later pickup | instant |
@@ -403,7 +403,7 @@ A server that does not answer, or has no models, saves nothing and exits 1 with 
 
 <details><summary>Source</summary>
 
-A pick in `/model` asks for a key when its row is not configured and its vendor takes one (`modelPickNeedsApiKey`, `packages/cli/src/chat/auth-actions.ts:62-68`); the App opens the key field for that vendor and, once the key is stored, switches to the model picked (`packages/cli/src/chat/tui/App.tsx:1967-1974`, `packages/cli/src/chat/tui/App.tsx:4167-4228`, `packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:95-141`). The vendors that take a key are every Connect vendor but the local servers (`packages/cli/src/chat/auth-actions.ts:29`, `packages/cli/src/connect/vendor-argument.ts:120`). The local-server probe, its timeout and its row text are `packages/cli/src/connect/local-server-probe.ts:89-113` and `packages/cli/src/connect/local-server-probe.ts:196-201`; the model it binds, `packages/cli/src/connect/local-server-probe.ts:216-249`. The chat asks the servers when `/model` or the chooser opens (`packages/cli/src/chat/tui/App.tsx:2678-2684`, `packages/cli/src/chat/tui/live-controller.ts:5152-5171`), and again on a pick (`packages/cli/src/chat/tui/live-controller.ts:5177-5185`, `packages/cli/src/chat/tui/live-controller.ts:5368-5373`). The row is `packages/cli/src/chat/tui/components/ModelPicker.tsx:80-102`. The setup chooser's closing line is `setupRecapModelLine`, `packages/cli/src/chat/onboarding-wizard.ts:209-229`, and the offline reply's variable notice `packages/cli/src/chat/backend-resolution.ts:68-76`. `omega setup`'s answer for a local server is `packages/cli/src/setup-command.ts:233-274`. The tests drive the real chat and `omega setup` in a terminal against a local Ollama stand-in: `packages/cli/src/chat/tui/model-binds.pty.test.ts`.
+A pick in `/model` asks for a key when its row is not configured and its vendor takes one (`modelPickNeedsApiKey`, `packages/cli/src/chat/auth-actions.ts:62-68`); the App opens the key field for that vendor and, once the key is stored, switches to the model picked (`packages/cli/src/chat/tui/App.tsx:1967-1974`, `packages/cli/src/chat/tui/App.tsx:4165-4226`, `packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:95-141`). The vendors that take a key are every Connect vendor but the local servers (`packages/cli/src/chat/auth-actions.ts:29`, `packages/cli/src/connect/vendor-argument.ts:120`). The local-server probe, its timeout and its row text are `packages/cli/src/connect/local-server-probe.ts:89-113` and `packages/cli/src/connect/local-server-probe.ts:196-201`; the model it binds, `packages/cli/src/connect/local-server-probe.ts:216-249`. The chat asks the servers when `/model` or the chooser opens (`packages/cli/src/chat/tui/App.tsx:2678-2684`, `packages/cli/src/chat/tui/live-controller.ts:5143-5162`), and again on a pick (`packages/cli/src/chat/tui/live-controller.ts:5168-5176`, `packages/cli/src/chat/tui/live-controller.ts:5359-5364`). The row is `packages/cli/src/chat/tui/components/ModelPicker.tsx:80-102`. The setup chooser's closing line is `setupRecapModelLine`, `packages/cli/src/chat/onboarding-wizard.ts:209-229`, and the offline reply's variable notice `packages/cli/src/chat/backend-resolution.ts:68-76`. `omega setup`'s answer for a local server is `packages/cli/src/setup-command.ts:233-274`. The tests drive the real chat and `omega setup` in a terminal against a local Ollama stand-in: `packages/cli/src/chat/tui/model-binds.pty.test.ts`.
 
 </details>
 What some of them take in the full-screen terminal:
@@ -432,34 +432,6 @@ The full-screen terminal also accepts these names and runs the Omega command bes
 <details><summary>Source</summary>
 
 The full-screen commands are `TUI_NATIVE_COMMANDS` (`packages/cli/src/chat/tui/slash.ts:114`) and the other names are `COMPETITOR_ALIASES` (`packages/cli/src/chat/tui/slash.ts:302`).
-
-</details>
-
-## Custom project slash commands
-
-Projects can define custom slash commands as JSON manifests under `.omega/slash-commands/*.json` (loaded only when the directory is trusted; see [Directory trust](sandbox-and-safety-trust.md#directory-trust)).
-
-Each manifest must declare a lowercase `[a-z0-9-]` `name` and a non-empty `prompt`. Optional fields `summary`, `usage`, and `argumentHint` appear in `/help` and Tab completion. Every custom command is registered under the `user:` prefix (`user:<name>`, invoked with a leading slash) so it can never shadow a built-in command.
-
-Create `.omega/slash-commands/release-check.json`:
-
-<!-- include: examples/docs/chat/custom-slash-command/release-check.json -->
-<!-- verified-by: examples/docs/chat/custom-slash-command/release-check.test.ts -->
-```json
-{
-  "name": "release-check",
-  "summary": "Check the working tree and summarize release readiness",
-  "usage": "/user:release-check [scope]",
-  "argumentHint": "[scope]",
-  "prompt": "Inspect the current workspace status and recent diffs, verify tests pass, and summarize release readiness."
-}
-```
-
-Start `omega chat` in the trusted project directory and invoke the custom `user:release-check` command (any trailing text is appended to the prompt). Passing `--json` previews the resolved prompt without queuing a model turn.
-
-<details><summary>Source</summary>
-
-Discovery and validation live in `discoverExtensionCommands` and `loadExtensionManifest` (`packages/cli/src/chat-slash-registry.ts`). Registration in trusted folders is wired through `registerChatSlashExtensions` (`packages/cli/src/chat/slash-command-runtime.ts`).
 
 </details>
 

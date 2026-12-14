@@ -12,7 +12,7 @@
       "packages/cli/src/chat-command/tui-routing.ts:39-78": [{ "text": "*/", "sha": "71a6e7a906c0" }],
       "packages/cli/src/chat-command/tui-routing.ts:8-25": [{ "text": "", "sha": "12c3d5b0b5ef" }],
       "packages/cli/src/chat/approval-gate.ts:62-99": [{ "text": "/**", "sha": "ec44bcc5a0d4" }],
-      "packages/cli/src/chat/approval-gate.ts:748-754": [{ "text": "if (isTaskTreeOrchestrationRequest(request)) {", "sha": "8b9c33a582d1" }],
+      "packages/cli/src/chat/approval-gate.ts:755-761": [{ "text": "if (isTaskTreeOrchestrationRequest(request)) {", "sha": "8b9c33a582d1" }],
       "packages/cli/src/chat/backend-resolution.ts:307-348": [{ "text": "// is not the vendor's model set, and gating on it refused models the vendor still serves", "sha": "e1fee80aabc8" }],
       "packages/cli/src/chat/backend-resolution.ts:458-479": [{ "text": "}", "sha": "772d7d1856b0" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
@@ -51,7 +51,7 @@
       "packages/cli/src/society/run-society.ts:463": [{ "text": "const result = await runSocietyTree(charter, candidates, { quorum: 1 }, { ...treeOptions, onNodeDiagnostic: diagnostics.observe });", "sha": "5535aa1e2da1" }],
       "packages/cli/src/society/tool-member-runner.ts:191-192": [{ "text": "export function memberSafeTools(tools: readonly ToolDefinition[]): ToolDefinition[] {", "sha": "a58892903e77" }],
       "packages/cli/src/society/tool-member-runner.ts:418-425": [{ "text": "export function createToolCapableSocietyMemberRunner(", "sha": "d698a7fada39" }],
-      "packages/core/src/sandbox-shell-confinement.ts:446-457": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "d0387c287d1a" }],
+      "packages/core/src/sandbox-shell-confinement.ts:447-458": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "e39d88e29594" }],
       "packages/core/src/society-runtime.ts:2934-2935": [{ "text": "// An executor owner revises after a peer review by default when a workerProvider can answer the review; `false` keeps its draft.", "sha": "afd41365f54d" }],
       "packages/core/src/society-runtime.ts:4363-4385": [{ "text": "// The member whose answer a debate kept: the artifact is its answer, so the criterion receipt names it.", "sha": "1bce74659bcb" }]
     }

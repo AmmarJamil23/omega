@@ -55,15 +55,15 @@ $ cat notes.md
 Deploy freeze starts Friday.
 
 $ omega memory put --content-file notes.md --importance 0.7 --workspace-id acme
-memory mem_1 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
+memory mem_1 stored (workspace) source=user gate=admitted at=<time>
 
 $ echo "Refunds need a ticket id." | omega memory put --content-file - --importance 0.7 \
     --workspace-id acme
-memory mem_2 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
+memory mem_2 stored (workspace) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Prefers metric units." --importance 0.6 --scope user \
     --user-id ada --kind preference --tag units --tags style,locale
-memory mem_3 stored (user/preference, owner=ada) source=user gate=admitted at=<time>
+memory mem_3 stored (user/preference) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Prefers tea." --importance 0.3 --scope user --owner-id ada \
     --kind habit
@@ -97,12 +97,12 @@ memory mem_3 stored (global) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Org-wide holiday on 1 May." --importance 0.5 --scope org \
     --org-id acme
-memory mem_4 stored (org, org=acme) source=user gate=admitted at=<time>
+memory mem_4 stored (org) source=user gate=admitted at=<time>
 
 $ omega memory put --content "Vendor Kestrel is on net-45 terms." --importance 0.5 \
     --workspace-id acme --metadata '{"ticket":"OPS-7"}' --provenance-source import \
     --provenance-note "CRM import"
-memory mem_5 stored (workspace, workspace=acme) source=import gate=admitted at=<time>
+memory mem_5 stored (workspace) source=import gate=admitted at=<time>
 
 $ omega memory put --content Unattributed. --importance 0.5 --workspace-id acme \
     --provenance-source script
@@ -125,7 +125,7 @@ mem_5 workspace Vendor Kestrel is on net-45 terms.
 
 <details><summary>Source</summary>
 
-`put` is `packages/cli/src/memory-command.ts:349-406`, and it refuses an `--importance` that is not a number from 0 to 1, `packages/cli/src/memory-command.ts:2027-2042`. The content flags are `contentFromArgs`, `packages/cli/src/memory-command.ts:2606-2619`.
+`put` is `packages/cli/src/memory-command.ts:319-376`, and it refuses an `--importance` that is not a number from 0 to 1, `packages/cli/src/memory-command.ts:1970-1985`. The content flags are `contentFromArgs`, `packages/cli/src/memory-command.ts:2549-2562`.
 
 </details>
 
@@ -133,9 +133,9 @@ mem_5 workspace Vendor Kestrel is on net-45 terms.
 
 `omega memory list` prints the records whose fields match every filter you pass. It applies no recall law, so it shows tenant-bound records that a query without their tenant cannot reach.
 
-A record that a later record of the same tenant corrects ends with `(replaced by <id>)`, the id of the newest record that replaces it, for example `mem_3a08 user Dana lives in Lisbon. (replaced by mem_7d21)`. The link is the newer record's `metadata.supersedes`, which the chat's `remember` writes when it is given `replaces`. Recall serves the newer record; `list` shows both, and `--json` prints the records as stored (`packages/cli/src/memory-command.ts:417`, `packages/cli/src/memory-command.ts:3727-3730`, `packages/memory/src/memory-supersession.ts:81-100`).
+A record that a later record of the same tenant corrects ends with `(replaced by <id>)`, the id of the newest record that replaces it, for example `mem_3a08 user Dana lives in Lisbon. (replaced by mem_7d21)`. The link is the newer record's `metadata.supersedes`, which the chat's `remember` writes when it is given `replaces`. Recall serves the newer record; `list` shows both, and `--json` prints the records as stored (`packages/cli/src/memory-command.ts:387`, `packages/cli/src/memory-command.ts:3670-3673`, `packages/memory/src/memory-supersession.ts:81-100`).
 
-With none of `--org-id`, `--workspace-id`, `--owner-id`, `--user-id`, `--agent-id` or `--session-id`, `list` shows every tenant's records. Its first line says so: `Listing records of ALL tenants (no --org-id, --workspace-id, --owner-id, --user-id, --agent-id or --session-id given).` With `--json` there is no such line. The result carries `"allTenants": true` instead, and `"allTenants": false` when a tenant flag narrows the list (`packages/cli/src/memory-command.ts:428-437`, `packages/cli/src/memory-list-tenants.ts:11-13`).
+With none of `--org-id`, `--workspace-id`, `--owner-id`, `--user-id`, `--agent-id` or `--session-id`, `list` shows every tenant's records. Its first line says so: `Listing records of ALL tenants (no --org-id, --workspace-id, --owner-id, --user-id, --agent-id or --session-id given).` With `--json` there is no such line. The result carries `"allTenants": true` instead, and `"allTenants": false` when a tenant flag narrows the list (`packages/cli/src/memory-command.ts:398-407`, `packages/cli/src/memory-list-tenants.ts:11-13`).
 
 A flag `list` does not read is refused with exit code 2. The message names the nearest flag `list` reads when one is within two edits (three for a typed flag longer than eight characters): `--workspace` gets "did you mean --workspace-id?". `--workspace-id=acme` is read as `--workspace-id acme`.
 
@@ -258,7 +258,7 @@ The quarantined record in this store was written with `--metadata '{"omegaQuaran
 
 <details><summary>Source</summary>
 
-`search` builds its query in `packages/cli/src/memory-command.ts:445-479`, and the same tenant ids feed the binding check at `packages/cli/src/memory-command.ts:582-590`. The quarantine check is `isQuarantinedMemoryRecord`, `packages/memory/src/memory-quarantine.ts:79-84`.
+`search` builds its query in `packages/cli/src/memory-command.ts:410-444`, and the same tenant ids feed the binding check at `packages/cli/src/memory-command.ts:525-533`. The quarantine check is `isQuarantinedMemoryRecord`, `packages/memory/src/memory-quarantine.ts:79-84`.
 
 </details>
 
@@ -506,7 +506,7 @@ memory conflict policy: review_required (critical); 1 pending gates, 0 failed ga
 
 <details><summary>Source</summary>
 
-The gates and their defaults are `MemoryConflictPolicyReviewOptions`, `packages/memory/src/stores/memory.ts:1639-1681`. The CLI rejects a negative budget and a cluster size below 1, `packages/cli/src/memory-command.ts:2143-2168`. The actions allowed per kind are `packages/memory/src/stores/memory.ts:13954-13956`.
+The gates and their defaults are `MemoryConflictPolicyReviewOptions`, `packages/memory/src/stores/memory.ts:1637-1679`. The CLI rejects a negative budget and a cluster size below 1, `packages/cli/src/memory-command.ts:2086-2111`. The actions allowed per kind are `packages/memory/src/stores/memory.ts:14283-14285`.
 
 </details>
 
@@ -722,7 +722,7 @@ Omitted memories due to budget: 3
 
 <details><summary>Source</summary>
 
-The projection filter is `matchesProjectionRecord`, `packages/memory/src/stores/memory.ts:13803-13817`. `export` snapshots before it writes the bundle, `packages/memory/src/stores/memory.ts:4664-4681`. `apply` restores only after the review passes, `packages/cli/src/memory-command.ts:1281-1306`, and `replay` builds a read-only agent from the flags, `packages/cli/src/memory-command.ts:2526-2548`.
+The projection filter is `matchesProjectionRecord`, `packages/memory/src/stores/memory.ts:14132-14146`. `export` snapshots before it writes the bundle, `packages/memory/src/stores/memory.ts:4993-5010`. `apply` restores only after the review passes, `packages/cli/src/memory-command.ts:1224-1249`, and `replay` builds a read-only agent from the flags, `packages/cli/src/memory-command.ts:2469-2491`.
 
 </details>
 
@@ -792,7 +792,7 @@ This store holds a working note, an episode at importance 0.9, and a procedure s
 
 <details><summary>Source</summary>
 
-The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:6664-6901`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:10768-10772`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory.ts:2019-2066`.
+The actions and their rules are `createMemoryConsolidationPlanFromBundle`, `packages/memory/src/stores/memory.ts:6993-7230`, and the keeper of a duplicate group is chosen at `packages/memory/src/stores/memory.ts:11097-11101`. The defaults are the TSDoc of `MemoryConsolidationOptions`, `packages/memory/src/stores/memory.ts:2017-2064`.
 
 </details>
 
@@ -822,7 +822,7 @@ A cycle inside its interval prints `skipped` and the time of the next run. A run
 
 <details><summary>Source</summary>
 
-The cycle flags are read in `packages/cli/src/memory-command.ts:1603-1664`. A scheduled receipt requires eval evidence by default, per the TSDoc of `MemoryConsolidationCycleOptions.receipt`, `packages/memory/src/stores/memory.ts:2851-2856`.
+The cycle flags are read in `packages/cli/src/memory-command.ts:1546-1607`. A scheduled receipt requires eval evidence by default, per the TSDoc of `MemoryConsolidationCycleOptions.receipt`, `packages/memory/src/stores/memory.ts:2849-2854`.
 
 </details>
 
@@ -888,7 +888,7 @@ memory consolidation apply: ready/dry_run; 0 open checks
 
 $ omega memory put --content "Retro moved to Thursday." --importance 0.4 \
     --workspace-id acme
-memory mem_2 stored (workspace, workspace=acme) source=user gate=admitted at=<time>
+memory mem_2 stored (workspace) source=user gate=admitted at=<time>
 
 $ omega memory consolidation receipt apply --receipt receipt.json --bundle before.json \
     --rehearsal rehearsal.json --mode apply
@@ -908,7 +908,7 @@ Once another record is written, the store differs from the snapshot the plan was
 
 <details><summary>Source</summary>
 
-The defaults are the TSDoc of `MemoryConsolidationReceiptOptions`, `MemoryConsolidationApplyRehearsalOptions` and `MemoryConsolidationApplyOptions`, `packages/memory/src/stores/memory.ts:2142-2439`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2279-2370`.
+The defaults are the TSDoc of `MemoryConsolidationReceiptOptions`, `MemoryConsolidationApplyRehearsalOptions` and `MemoryConsolidationApplyOptions`, `packages/memory/src/stores/memory.ts:2140-2437`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2222-2313`.
 
 </details>
 
@@ -1047,7 +1047,7 @@ memory consolidation rollback memconrollback_1: ready/dry_run
 
 <details><summary>Source</summary>
 
-The defaults are the TSDoc of `MemoryConsolidationUndoRehearsalOptions` and `MemoryConsolidationRollbackApplyOptions`, `packages/memory/src/stores/memory.ts:2484-2672`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2372-2457`, saves the proof receipt in `packages/cli/src/memory-command.ts:1968-2005`, and records the result unless `--no-record`, `packages/cli/src/memory-command.ts:1935-1940`.
+The defaults are the TSDoc of `MemoryConsolidationUndoRehearsalOptions` and `MemoryConsolidationRollbackApplyOptions`, `packages/memory/src/stores/memory.ts:2482-2670`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2315-2400`, saves the proof receipt in `packages/cli/src/memory-command.ts:1911-1948`, and records the result unless `--no-record`, `packages/cli/src/memory-command.ts:1878-1883`.
 
 </details>
 

@@ -47,7 +47,7 @@ Mem0 is a focused memory layer: 22 vector stores in Python with Qdrant by defaul
 
 <details><summary>Source</summary>
 
-Mem0: [vector stores](https://docs.mem0.ai/components/vectordbs/overview) and [graph memory](https://docs.mem0.ai/open-source/features/graph-memory), both checked 2026-09-27. Omega: every store ranks with one function (`packages/memory/src/stores/memory.ts:11651-11674`), which each backend calls through `searchAdmittedMemory` (`packages/memory/src/backends/memory-pgvector.ts:397`, `packages/memory/src/backends/memory-qdrant.ts:372`, `packages/memory/src/backends/memory-neo4j.ts:336`) and which admits a record through the scope and tenant gates before ranking it (`packages/memory/src/stores/memory.ts:12808-12810`, `packages/memory/src/stores/memory.ts:12757-12805`, `packages/memory/src/stores/memory.ts:13023-13070`); an unverified bundle is refused whole (`packages/memory/src/memory-portability-transfer.ts:118-135`), and recall probes are compared by content in rank order (`packages/memory/src/memory-portability-transfer.ts:272-292`); an erasure receipt is verified only when the record and its references are gone (`packages/memory/src/memory-deletion.ts:184-193`).
+Mem0: [vector stores](https://docs.mem0.ai/components/vectordbs/overview) and [graph memory](https://docs.mem0.ai/open-source/features/graph-memory), both checked 2026-09-27. Omega: every store ranks with one function (`packages/memory/src/stores/memory.ts:11980-12003`), which each backend calls through `searchAdmittedMemory` (`packages/memory/src/backends/memory-pgvector.ts:462`, `packages/memory/src/backends/memory-qdrant.ts:372`, `packages/memory/src/backends/memory-neo4j.ts:336`) and which admits a record through the scope and tenant gates before ranking it (`packages/memory/src/stores/memory.ts:13137-13139`, `packages/memory/src/stores/memory.ts:13086-13134`, `packages/memory/src/stores/memory.ts:13352-13399`); an unverified bundle is refused whole (`packages/memory/src/memory-portability-transfer.ts:118-135`), and recall probes are compared by content in rank order (`packages/memory/src/memory-portability-transfer.ts:272-292`); an erasure receipt is verified only when the record and its references are gone (`packages/memory/src/memory-deletion.ts:184-193`).
 
 </details>
 
@@ -165,7 +165,7 @@ Mem0 scopes every call by `user_id`. Here only `search` is scoped by the query: 
 
 <details><summary>Source</summary>
 
-`list` and `delete` check a tenant only when the call passes an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:279-288`).
+`list` and `delete` check a tenant only when the call passes an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:277-286`).
 
 </details>
 
@@ -195,7 +195,7 @@ A Mem0 memory carries up to three ids. An Omega record has one scope, and the sc
 
 <details><summary>Source</summary>
 
-Importance: `packages/memory/src/types.ts:262-263`. Keyword scoring unless an embedder is in effect: `packages/memory/src/stores/memory.ts:254-267`. A backend stores the record as JSON text, for example `packages/memory/src/backends/memory-qdrant.ts:333`; `packages/memory/package.json` declares no dependencies. The admission rule per scope: `packages/memory/src/stores/memory.ts:13023-13070`.
+Importance: `packages/memory/src/types.ts:262-263`. Keyword scoring unless an embedder is in effect: `packages/memory/src/stores/memory.ts:252-265`. A backend stores the record as JSON text, for example `packages/memory/src/backends/memory-qdrant.ts:333`; `packages/memory/package.json` declares no dependencies. The admission rule per scope: `packages/memory/src/stores/memory.ts:13352-13399`.
 
 </details>
 

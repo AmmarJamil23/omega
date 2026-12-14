@@ -8,16 +8,14 @@ import { defaultOpenBrowser } from "./auth-command.js";
 import { ownField } from "./own-fields.js";
 import {
   McpOAuthError,
-  discoverMcpOAuthProvider,
   loginMcpServer,
   logoutMcpServer,
   mcpLoginReceiptLine,
   mcpLogoutReceiptLine,
-  reserveLoopbackCallbackUri,
+  discoverMcpOAuthProvider,
   resolveMcpOAuthProvider,
   type McpLoginResult,
   type McpLogoutResult,
-  type McpOAuthProvider,
   type McpServerOAuthConfig
 } from "./chat/mcp-oauth.js";
 
@@ -423,10 +421,15 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       const oauth = collectOAuthConfig(rest);
       entry = { name, url: loginUrl, ...(oauth !== undefined ? { oauth } : {}) };
       upsert(file, entry);
-    } else if (entry && sub === "login" && loginUrl !== undefined) {
+    } else if (entry && sub === "login") {
       const oauth = collectOAuthConfig(rest);
-      if (oauth !== undefined) {
-        entry = { ...entry, url: loginUrl, oauth };
+      if (loginUrl !== undefined || oauth !== undefined) {
+        const mergedOAuth = oauth !== undefined ? { ...(entry.oauth ?? {}), ...oauth } : entry.oauth;
+        entry = {
+          ...entry,
+          ...(loginUrl !== undefined ? { url: loginUrl } : {}),
+          ...(mergedOAuth !== undefined ? { oauth: mergedOAuth } : {})
+        };
         upsert(file, entry);
       }
     }
@@ -439,51 +442,47 @@ export async function mcpCommand(args: readonly string[], io: McpCommandIo = {})
       out(json ? `${JSON.stringify({ protocol: "omega-mcp-logout/v1", ...result, receipt: result.receipt?.entryId ?? null })}\n` : `${mcpLogoutReceiptLine(result)}\n`);
       return 0;
     }
-    const pasteMode = rest.includes("--paste");
-    const resolved = resolveMcpOAuthProvider({ name: entry.name, ...(entry.url !== undefined ? { url: entry.url } : {}), ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) });
-    let provider: McpOAuthProvider;
-    const discoveredEntryUrl = ownField(entry, "url");
-    if (resolved.ok) {
-      provider = resolved.provider;
-    } else if (discoveredEntryUrl !== undefined) {
-      const discoveryRedirect = entry.oauth?.redirectUri ?? (pasteMode ? "urn:ietf:wg:oauth:2.0:oob" : await reserveLoopbackCallbackUri());
-      const discovered = await discoverMcpOAuthProvider(
-        { name: entry.name, url: discoveredEntryUrl, ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) },
-        { ...(io.oauthFetch !== undefined ? { fetch: io.oauthFetch } : {}), redirectUri: discoveryRedirect }
-      );
-      if (!discovered.ok) {
-        out(`${maskEchoedSpan(discovered.reason)}\n`);
-        return 2;
+    const loginEntry = { name: entry.name, ...(entry.url !== undefined ? { url: entry.url } : {}), ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) };
+    let resolved: { readonly ok: true; readonly provider: import("./chat/mcp-oauth.js").McpOAuthProvider } | { readonly ok: false; readonly reason: string } = resolveMcpOAuthProvider(loginEntry);
+    const entryUrl = ownField(entry, "url");
+    if (!resolved.ok && entryUrl !== undefined) {
+      const discovered = await discoverMcpOAuthProvider(loginEntry, {
+        ...(io.oauthFetch !== undefined ? { fetch: io.oauthFetch } : {})
+      });
+      if (discovered.ok) {
+        resolved = discovered;
+        const p = discovered.provider;
+        entry = {
+          ...entry,
+          oauth: {
+            authorizeUrl: p.authorizeUrl,
+            tokenUrl: p.tokenUrl,
+            clientId: p.clientId,
+            ...(p.scopes.length > 0 ? { scopes: [...p.scopes] } : {}),
+            ...(p.resource !== undefined ? { resource: p.resource } : {}),
+            ...(p.redirectUri !== undefined ? { redirectUri: p.redirectUri } : {})
+          }
+        };
+        upsert(file, entry);
+      } else {
+        resolved = { ok: false, reason: `${resolved.reason}\n${discovered.reason}` };
       }
-      provider = discovered.provider;
-      // Persist discovered non-secret OAuth endpoints + clientId so refreshes and future logins reuse them.
-      entry = {
-        ...entry,
-        oauth: {
-          ...entry.oauth,
-          authorizeUrl: provider.authorizeUrl,
-          tokenUrl: provider.tokenUrl,
-          clientId: provider.clientId,
-          ...(provider.scopes.length > 0 ? { scopes: [...provider.scopes] } : {}),
-          ...(provider.resource !== undefined ? { resource: provider.resource } : {})
-        }
-      };
-      upsert(file, entry);
-    } else {
+    }
+    if (!resolved.ok) {
       out(`${maskEchoedSpan(resolved.reason)}\n`);
       return 2;
     }
     try {
       const result: McpLoginResult = await loginMcpServer({
         server: entry.name,
-        provider,
+        provider: resolved.provider,
         env,
         paste: rest.includes("--paste"),
         openBrowser: io.openBrowser ?? defaultOpenBrowser,
         ...(io.oauthFetch !== undefined ? { fetch: io.oauthFetch } : {}),
         readPaste: io.readPaste ?? defaultReadPaste,
         ...(io.driveOAuthCallback !== undefined ? { driveCallback: io.driveOAuthCallback } : {}),
-        log: (line) => out(`${line}\n`)
+        log: json ? () => {} : (line) => out(`${line}\n`)
       });
       out(json ? `${JSON.stringify({ protocol: "omega-mcp-login/v1", server: result.server, scopes: result.scopes, receipt: result.receipt.entryId })}\n` : `${mcpLoginReceiptLine(result)}\n`);
       return 0;

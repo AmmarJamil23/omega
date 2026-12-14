@@ -141,7 +141,7 @@ Open-source Omega schedules no learning steps. Call each function or command fro
 
 <details><summary>Source</summary>
 
-Capture during a run and the default mode (`packages/core/src/runtime.ts:3824-3859`, `packages/core/src/runtime.ts:9072-9073`, `packages/core/src/learning.ts:1376-1490`, `packages/core/src/learning.ts:1575-1583`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1585-1619`, `packages/core/src/learning.ts:6376-6384`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3362-3429`, `packages/core/src/learning.ts:3431-3463`). Apply needs an approved review (`packages/core/src/learning.ts:4144-4146`).
+Capture during a run and the default mode (`packages/core/src/runtime.ts:3825-3860`, `packages/core/src/runtime.ts:9093-9094`, `packages/core/src/learning.ts:1376-1490`, `packages/core/src/learning.ts:1575-1583`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1585-1619`, `packages/core/src/learning.ts:6376-6384`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3362-3429`, `packages/core/src/learning.ts:3431-3463`). Apply needs an approved review (`packages/core/src/learning.ts:4144-4146`).
 
 </details>
 
@@ -611,7 +611,7 @@ generatedAt         2026-09-25T06:00:00.000Z
 
 <details><summary>Source</summary>
 
-The options (`packages/core/src/framework.ts:942-958`, `packages/core/src/learning.ts:225-283`). Resolving the traces and `maxEvents` (`packages/core/src/framework.ts:3079-3115`); the agent and its engine (`packages/core/src/framework.ts:2632-2686`). The events that become signals (`packages/core/src/learning.ts:5711-5932`) and their labels (`packages/core/src/learning.ts:1842-1900`). Trends, grouping and severity (`packages/core/src/learning.ts:1902-1979`, `packages/core/src/learning.ts:5934-5961`, `packages/core/src/learning.ts:6019-6031`). A trace id is read through the sink's `list` (`packages/core/src/framework.ts:3149-3161`).
+The options (`packages/core/src/framework.ts:944-960`, `packages/core/src/learning.ts:225-283`). Resolving the traces and `maxEvents` (`packages/core/src/framework.ts:3083-3119`); the agent and its engine (`packages/core/src/framework.ts:2636-2690`). The events that become signals (`packages/core/src/learning.ts:5711-5932`) and their labels (`packages/core/src/learning.ts:1842-1900`). Trends, grouping and severity (`packages/core/src/learning.ts:1902-1979`, `packages/core/src/learning.ts:5934-5961`, `packages/core/src/learning.ts:6019-6031`). A trace id is read through the sink's `list` (`packages/core/src/framework.ts:3153-3165`).
 
 </details>
 
@@ -2000,7 +2000,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/adaptation-promotion-gate.ts:67-103`, `packages/core/src/agent-self-modification.ts:570-578`, `packages/core/src/agent-self-modification.ts:668-679`, `packages/core/src/learning.ts:1540-1545`, `packages/core/src/framework.ts:3105-3107`, `packages/core/src/learning.ts:4144-4146`, `packages/core/src/rsi-pr-gate.ts:118-124`, `packages/core/src/local-rsi.ts:39`, `packages/core/src/evolutionary-branch-population.ts:121-123`, `packages/core/src/evolutionary-branch-population.ts:164`.
+`packages/core/src/adaptation-promotion-gate.ts:67-103`, `packages/core/src/agent-self-modification.ts:570-578`, `packages/core/src/agent-self-modification.ts:668-679`, `packages/core/src/learning.ts:1540-1545`, `packages/core/src/framework.ts:3109-3111`, `packages/core/src/learning.ts:4144-4146`, `packages/core/src/rsi-pr-gate.ts:118-124`, `packages/core/src/local-rsi.ts:39`, `packages/core/src/evolutionary-branch-population.ts:121-123`, `packages/core/src/evolutionary-branch-population.ts:164`.
 
 </details>
 

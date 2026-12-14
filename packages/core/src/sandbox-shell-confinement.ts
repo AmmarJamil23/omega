@@ -824,8 +824,7 @@ export function sandboxShellConfinementUnavailableError(
   confinement: SandboxShellConfinement
 ): Error {
   return new Error(
-    "Sandbox shell confinement is required but unavailable, so the command was refused: " +
-      `${confinement.inactiveReason ?? "no mechanism available."}`
+    `Sandbox shell confinement is required but unavailable, so the command was refused: ${confinement.inactiveReason ?? "no confinement mechanism is available."} Recovery: enable kernel confinement on this host or set OMEGA_SHELL_CONFINEMENT=auto to run with reduced interactive approvals.`
   );
 }
 

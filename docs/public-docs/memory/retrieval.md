@@ -115,7 +115,7 @@ Retrieval is configured in two places:
 
 <details><summary>Source</summary>
 
-The default cut is `DEFAULT_MEMORY_SEARCH_LIMIT` (`packages/memory/src/stores/memory.ts:694`), applied once at the end of the pipeline (`packages/memory/src/stores/memory.ts:12371-12373`).
+The default cut is `DEFAULT_MEMORY_SEARCH_LIMIT` (`packages/memory/src/stores/memory.ts:692`), applied once at the end of the pipeline (`packages/memory/src/stores/memory.ts:12700-12702`).
 
 </details>
 
@@ -216,7 +216,7 @@ Only the embedding leg tells `undefined` from `null`. Omitted asks the process, 
 
 <details><summary>Source</summary>
 
-`resolveStoreEmbedder` (`packages/memory/src/memory-embedding-default.ts:126-134`), `resolveStoreLexicalRecall` (`packages/memory/src/memory-lexical-default.ts:149-157`) and `resolveMemoryGraphRecall` (`packages/memory/src/stores/memory.ts:404-411`).
+`resolveStoreEmbedder` (`packages/memory/src/memory-embedding-default.ts:126-134`), `resolveStoreLexicalRecall` (`packages/memory/src/memory-lexical-default.ts:149-157`) and `resolveMemoryGraphRecall` (`packages/memory/src/stores/memory.ts:402-409`).
 
 </details>
 
@@ -309,7 +309,7 @@ law: focused (auto)
 
 <details><summary>Source</summary>
 
-The signature is `packages/memory/src/stores/memory.ts:11651-11658`. The four splices run in the order of the second table, after scoring and before the limit (`packages/memory/src/stores/memory.ts:12213-12338`).
+The signature is `packages/memory/src/stores/memory.ts:11980-11987`. The four splices run in the order of the second table, after scoring and before the limit (`packages/memory/src/stores/memory.ts:12542-12667`).
 
 </details>
 
@@ -327,7 +327,7 @@ A store's `search` runs these stages in order; after admission, a stage may reor
 
 <details><summary>Source</summary>
 
-`InMemoryMemoryStore.search` resolves the legs over the admitted set and calls `searchMemoryRecords` (`packages/memory/src/stores/memory.ts:3469-3514`), which runs the stages in this order (`packages/memory/src/stores/memory.ts:11761-12424`).
+`InMemoryMemoryStore.search` resolves the legs over the admitted set and calls `searchMemoryRecords` (`packages/memory/src/stores/memory.ts:3639-3684`), which runs the stages in this order (`packages/memory/src/stores/memory.ts:12090-12753`).
 
 </details>
 
@@ -359,7 +359,7 @@ The base score has no upper bound while a leg tops out at its weight, so the emb
 
 <details><summary>Source</summary>
 
-`DEFAULT_EMBEDDING_WEIGHT` (`packages/memory/src/embedding.ts:245`) and `memoryEmbeddingComponent` (`packages/memory/src/embedding.ts:286-297`); the legs are applied in sequence before the floor (`packages/memory/src/stores/memory.ts:11970-11994`).
+`DEFAULT_EMBEDDING_WEIGHT` (`packages/memory/src/embedding.ts:245`) and `memoryEmbeddingComponent` (`packages/memory/src/embedding.ts:286-297`); the legs are applied in sequence before the floor (`packages/memory/src/stores/memory.ts:12299-12323`).
 
 </details>
 
@@ -369,7 +369,7 @@ Recency counts the whole 24-hour periods between the record's `updatedAt` and th
 
 <details><summary>Source</summary>
 
-`memoryRecencyScore` and `MEMORY_RECENCY_QUANTUM_MS` (`packages/memory/src/stores/memory.ts:14913-14988`); the query's instant (`packages/memory/src/stores/memory-store-guards.ts:87-95`).
+`memoryRecencyScore` and `MEMORY_RECENCY_QUANTUM_MS` (`packages/memory/src/stores/memory.ts:15242-15317`); the query's instant (`packages/memory/src/stores/memory-store-guards.ts:87-95`).
 
 </details>
 
@@ -438,7 +438,7 @@ The base law scores a record that matched nothing 0, without its importance and 
 
 <details><summary>Source</summary>
 
-`combineWithEmbeddingScore`, `combineWithGraphScore` and `combineWithLexicalScore` each add `memoryRecordDecayScore` only when the running score is 0 (`packages/memory/src/stores/memory.ts:12534-12720`).
+`combineWithEmbeddingScore`, `combineWithGraphScore` and `combineWithLexicalScore` each add `memoryRecordDecayScore` only when the running score is 0 (`packages/memory/src/stores/memory.ts:12863-13049`).
 
 </details>
 
@@ -640,7 +640,7 @@ embedder threw: embedder offline
 
 <details><summary>Source</summary>
 
-The core store resolves the BM25 leg and the selector only (`packages/core/src/sqlite.ts:269-281`, `packages/core/src/sqlite-memory-legs.ts`). A backend store resolves its legs and ends in `searchAdmittedMemory`, which runs the gist leg and answer-time selection as the in-memory and file stores do (`packages/memory/src/backends/memory-sqlite-vector.ts:294-315`, `packages/memory/src/stores/memory.ts:15161-15203`, `packages/memory/src/stores/memory.ts:3494-3512`).
+The core store resolves the BM25 leg and the selector only (`packages/core/src/sqlite.ts:300-312`, `packages/core/src/sqlite-memory-legs.ts`). A backend store resolves its legs and ends in `searchAdmittedMemory`, which runs the gist leg and answer-time selection as the in-memory and file stores do (`packages/memory/src/backends/memory-sqlite-vector.ts:294-315`, `packages/memory/src/stores/memory.ts:15490-15532`, `packages/memory/src/stores/memory.ts:3664-3682`).
 
 </details>
 
@@ -661,10 +661,3 @@ The core store resolves the BM25 leg and the selector only (`packages/core/src/s
 - [Explaining recall](explain-recall.md): see why a record surfaced, or was withheld.
 - [Memory in agents](in-agents.md): how an agent's recall calls this pipeline.
 <!-- /cards -->
-
-## Long-horizon reconstructive recall (BAR-Mem)
-
-For sessions and persistent histories that grow far beyond one context window, Omega Memory offers opt-in **BAR-Mem** reconstructive retrieval (`reconstructive: true` under `observationalMemory` context assembly options in `@future-agi/omega-core`).
-
-- **How it works:** Omega maintains compressed episodic digests with deterministic hippocampal backpointers to source turns. When a query needs exact detail from earlier sessions, reconstructive assembly zooms back into the referenced source spans inside the configured token budget.
-- **Horizon basis (`10M+`-token horizon):** internal evaluation (not independently verified) over long-horizon synthetic and multi-session recall benchmarks with opt-in `reconstructive: true` enabled across `30` pluggable memory stores (zero external vector DB required). Leave `reconstructive` unset or `false` to preserve default deterministic context assembly.

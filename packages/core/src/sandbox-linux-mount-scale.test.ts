@@ -2,10 +2,14 @@ import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { createServer as createNetServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { spawnSync } from "node:child_process";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
-  planLinuxMountConfinement
+  linuxMountCommand,
+  planLinuxMountConfinement,
+  probeLinuxMountConfinement,
+  setLinuxProcNetUnixPathForTests
 } from "./sandbox-linux-mount-confinement.js";
 
 const LINUX = process.platform === "linux";
@@ -137,6 +141,84 @@ describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
       expect(plan.skipped.some((entry) => entry.path === locked)).toBe(true);
     } finally {
       await chmod(locked, 0o700).catch(() => {});
+    }
+  });
+
+  it("private /tmp tmpfs hides cross-netns /tmp sockets (including sockets invisible to host /proc/net/unix)", async () => {
+    const workspace = await scratch("omega-scale-xnetns-ws-");
+    const privateTemp = await scratch("omega-scale-xnetns-tmp-");
+    const hostSockDir = await scratch("omega-scale-xnetns-host-");
+    const hostSock = path.join(hostSockDir, "other-netns.sock");
+
+    const plan = planLinuxMountConfinement({
+      root: workspace,
+      socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
+      privateTmpKeepPaths: [privateTemp]
+    });
+    expect(plan.socketCensusComplete).toBe(true);
+    expect(plan.privateTmp?.mountPoint).toBe("/tmp");
+    expect(plan.privateTmp?.keepPaths).toContain(workspace);
+    expect(plan.privateTmp?.keepPaths).toContain(privateTemp);
+    expect(plan.privateTmp?.keepPaths).not.toContain(hostSockDir);
+
+    const probe = probeLinuxMountConfinement();
+    if (probe.ok) {
+      const { spawn } = await import("node:child_process");
+      const listener = spawn(
+        probe.unshare,
+        [
+          "--user", "--map-root-user", "--net", "--",
+          process.execPath,
+          "-e",
+          "const net = require('node:net'); const s = net.createServer((c) => c.end('HI')); s.listen(process.argv[1], () => console.log('READY'));",
+          hostSock
+        ],
+        { stdio: ["ignore", "pipe", "pipe"] }
+      );
+      try {
+        await new Promise<void>((resolve, reject) => {
+          const timer = setTimeout(() => reject(new Error("cross-netns socket listener timed out")), 5000);
+          listener.stdout?.on("data", (chunk: Buffer) => {
+            if (chunk.toString("utf8").includes("READY")) {
+              clearTimeout(timer);
+              resolve();
+            }
+          });
+          listener.once("exit", (code) => {
+            clearTimeout(timer);
+            reject(new Error(`listener exited early with ${code}`));
+          });
+        });
+
+        await writeFile(path.join(workspace, "ws.txt"), "ok-ws", "utf8");
+        const plan2 = planLinuxMountConfinement({
+          root: workspace,
+          socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
+          privateTmpKeepPaths: [privateTemp]
+        });
+        expect(plan2.sockets ?? []).not.toContain(hostSock);
+        const wrapped = linuxMountCommand(
+          undefined,
+          plan2,
+          probe,
+          "/bin/sh",
+          [
+            "-c",
+            "if [ -e \"$1\" ]; then echo VISIBLE; else echo HIDDEN; fi; cat \"$2/ws.txt\"; echo child > \"$3/out.txt\"",
+            "sh",
+            hostSock,
+            workspace,
+            privateTemp
+          ],
+          { unshare: probe.unshare }
+        );
+        const res = spawnSync(wrapped.command, [...wrapped.args], { encoding: "utf8", timeout: 10_000 });
+        expect(res.status, res.stderr).toBe(0);
+        expect(res.stdout).toContain("HIDDEN");
+        expect(res.stdout).toContain("ok-ws");
+      } finally {
+        listener.kill("SIGKILL");
+      }
     }
   });
 });

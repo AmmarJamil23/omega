@@ -199,7 +199,7 @@ Every other default in the memory surface, with its live value:
 | `EVAL_INGEST_IMPORTANCE` | `0.5` | `packages/memory/src/eval/ingest.ts` | importance the eval harness writes corpus items at |
 
 The ranking law's per-signal weights are **not** exported constants — they are
-inline `??` defaults inside `scoreHybridMemoryRecord` (`packages/memory/src/stores/memory.ts:14862`):
+inline `??` defaults inside `scoreHybridMemoryRecord` (`packages/memory/src/stores/memory.ts:15191`):
 
 | `MemoryRetrievalPolicy` field | Default | Multiplies |
 | --- | --- | --- |
@@ -211,7 +211,7 @@ inline `??` defaults inside `scoreHybridMemoryRecord` (`packages/memory/src/stor
 | `exactPhraseWeight` | `1.5` | a single flat bonus when the whole query phrase occurs |
 | `kindBoosts` | `{}` — every kind contributes `0` | per-`MemoryKind` additive boost |
 | `minScore` | `0` | floor; a record must score **strictly greater** to be returned |
-| `MemoryQuery.limit` | `8` | results returned (`packages/memory/src/stores/memory.ts:682`, `packages/memory/src/stores/memory.ts:3475`) |
+| `MemoryQuery.limit` | `8` | results returned (`packages/memory/src/stores/memory.ts:682`, `packages/memory/src/stores/memory.ts:3648`) |
 
 That `limit` default of **8** is the one people trip over: a `search` with no
 `limit` truncates at eight regardless of how many records matched.
@@ -261,14 +261,14 @@ line, because a line number drifts and a symbol does not:
 | # | surface | symbol | where |
 | ---: | --- | --- | --- |
 | 1 | the **embedded** text is `content + " " + tags.join(" ")` | `memoryRecordEmbeddingText` | `packages/memory/src/embedding.ts:277-279` |
-| 2 | the keyword and hybrid **haystacks** are `tokenize(content + tags)` | `scoreKeywordMemoryRecord` / `scoreHybridMemoryRecord` | `packages/memory/src/stores/memory.ts:14649-14681`, `packages/memory/src/stores/memory.ts:14714-14749` |
-| 3 | `tagOverlap`, a scored term with its own `tagWeight` (default **1.2**) | `tagOverlap` | `packages/memory/src/stores/memory.ts:14692-14693`, weighted `packages/memory/src/stores/memory.ts:14707-14715` |
-| 4 | every tag is admitted as an **entity**, so it also pays `entityWeight` (**2.4**) | `memoryRecordEntities` | `packages/memory/src/stores/memory.ts:14842-14849`, weighted `packages/memory/src/stores/memory.ts:14707-14715` |
-| 5 | the **exact-phrase** haystack includes every tag | `scoreExactMemoryRecord` | `packages/memory/src/stores/memory.ts:14628-14662` |
+| 2 | the keyword and hybrid **haystacks** are `tokenize(content + tags)` | `scoreKeywordMemoryRecord` / `scoreHybridMemoryRecord` | `packages/memory/src/stores/memory.ts:14982-15014`, `packages/memory/src/stores/memory.ts:15047-15082` |
+| 3 | `tagOverlap`, a scored term with its own `tagWeight` (default **1.2**) | `tagOverlap` | `packages/memory/src/stores/memory.ts:15025-15026`, weighted `packages/memory/src/stores/memory.ts:15040-15048` |
+| 4 | every tag is admitted as an **entity**, so it also pays `entityWeight` (**2.4**) | `memoryRecordEntities` | `packages/memory/src/stores/memory.ts:15175-15182`, weighted `packages/memory/src/stores/memory.ts:15040-15048` |
+| 5 | the **exact-phrase** haystack includes every tag | `scoreExactMemoryRecord` | `packages/memory/src/stores/memory.ts:14961-14995` |
 | 6 | the graph extractor admits authored tags as **`tag` entity nodes** | `extractMemoryGraph` | `packages/memory/src/graph/extract.ts:325-334` |
-| 7 | tag tokens count as matched-term mass at the **rank-resolution** tie-break | `resolutionOf` | `packages/memory/src/stores/memory.ts:12058-12070` → `packages/memory/src/rank/resolution.ts` |
-| 8 | tag tokens are in the per-record token sets **join completion** joins on | `admittedTokens` | `packages/memory/src/stores/memory.ts:11762-11769` |
-| 9 | tag tokens are in the text **coverage re-ranking** diversifies over — *only when a coverage strategy is selected* | `coverageRerank` | `packages/memory/src/stores/memory.ts:12102-12113` |
+| 7 | tag tokens count as matched-term mass at the **rank-resolution** tie-break | `resolutionOf` | `packages/memory/src/stores/memory.ts:12391-12403` → `packages/memory/src/rank/resolution.ts` |
+| 8 | tag tokens are in the per-record token sets **join completion** joins on | `admittedTokens` | `packages/memory/src/stores/memory.ts:12095-12102` |
+| 9 | tag tokens are in the text **coverage re-ranking** diversifies over — *only when a coverage strategy is selected* | `coverageRerank` | `packages/memory/src/stores/memory.ts:12435-12446` |
 
 Row 9 was found while auditing the other eight and is why this table names symbols:
 the count "eight" was published on 2026-07-29 and was already an undercount by one
@@ -297,8 +297,8 @@ Three consequences a caller should act on:
 - **Do not put bookkeeping in `tags`.** Ids, run keys, import batch numbers and
   correlation handles are not things anyone wants ranked. Put them in application-owned
   `metadata` keys. Exact/entity matching reads `metadata.entities` and
-  `metadata.entityRefs` (`packages/memory/src/stores/memory.ts:14628-14662`, `packages/memory/src/stores/memory.ts:14842-14849`);
-  reserved metadata can also change admission and supersession (`packages/memory/src/stores/memory.ts:12674-12676`, `packages/memory/src/stores/memory.ts:12689-12702`). **This project's own benchmark harness got this wrong** and measured its
+  `metadata.entityRefs` (`packages/memory/src/stores/memory.ts:14961-14995`, `packages/memory/src/stores/memory.ts:15175-15182`);
+  reserved metadata can also change admission and supersession (`packages/memory/src/stores/memory.ts:13007-13009`, `packages/memory/src/stores/memory.ts:13022-13035`). **This project's own benchmark harness got this wrong** and measured its
   own bookkeeping for the life of the program: see
   [§5.3 of the evaluation page](05-evaluation.md) and
   `docs/programs/memory-eval/DELEAK-2026-07-29.md`.
@@ -313,7 +313,7 @@ Three consequences a caller should act on:
   change: **4,608 sweeps, 38,400 results, 0 leaks**, canary world **36,864**
   (measured 2026-07-29, identical on `97a9e335` and `da993c53`).
 
-### `createMemoryRecord` — STABLE — `packages/memory/src/stores/memory.ts:11000-11008`
+### `createMemoryRecord` — STABLE — `packages/memory/src/stores/memory.ts:11333-11341`
 
 ```
 createMemoryRecord({ scope: "global", content: "c", tags: [], importance: 0.5 })
@@ -374,12 +374,12 @@ const store = new FileMemoryStore("./.omega/memory.json", {
 });
 ```
 
-### `InMemoryMemoryStore` — STABLE — `packages/memory/src/stores/memory.ts:3235-3822`
+### `InMemoryMemoryStore` — STABLE — `packages/memory/src/stores/memory.ts:3235-4076`
 
 `constructor(options?: MemoryStoreEmbeddingOptions)`. Implements
 `MemoryConnector`. Nothing survives the process.
 
-### `FileMemoryStore` — STABLE — `packages/memory/src/stores/memory.ts:3915-4991`, `packages/memory/src/stores/memory.ts:4791-4865`
+### `FileMemoryStore` — STABLE — `packages/memory/src/stores/memory.ts:4169-5324`, `packages/memory/src/stores/memory.ts:5124-5198`
 
 `constructor(filePath: string, options?: MemoryStoreEmbeddingOptions)`. One JSON
 document; ordinary mutations run inside a file lock and re-derive the document
@@ -392,12 +392,12 @@ It has one method `InMemoryMemoryStore` does not:
 **`isDurable(id): Promise<boolean>`** — reads the **file**, not the in-memory map,
 with no cache and no repair. A document that will not parse answers `false`
 rather than throwing. Use it through **`checkMemoryDurability`** (STABLE,
-`packages/memory/src/stores/memory.ts:11550-11556`), which prefers the disk check and *names the weaker one* when it
+`packages/memory/src/stores/memory.ts:11883-11889`), which prefers the disk check and *names the weaker one* when it
 has to fall back:
 
 ```ts
 checkMemoryDurability(store, id) // -> { durable: boolean, checkedAgainst: "disk" | "in-memory" }
-supportsDurableReadBack(store)   // packages/memory/src/stores/memory.ts:11545-11547 — the type guard
+supportsDurableReadBack(store)   // packages/memory/src/stores/memory.ts:11878-11880 — the type guard
 ```
 
 An `InMemoryMemoryStore` always reports `checkedAgainst: "in-memory"`, and an
@@ -412,7 +412,7 @@ The table includes concrete-store extras: `refreshRetrievalIndex`, `applyTempora
 | --- | --- | --- |
 | `describe()` | `MemoryConnectorDescriptor` | a backend kind and nine capability booleans (`packages/memory/src/stores/memory.ts:1132-1162`) |
 | `refreshRetrievalIndex()` | `Promise<number>` | (re)embeds every record; **a no-op returning 0 when no embedder is configured** |
-| `applyTemporalEnvelope(id, envelope, opts?)` | `Promise<MemoryRecord \| undefined>` | a narrow mutable write: touches `metadata.omegaTemporal` and `updatedAt`, nothing else; `undefined` for an unknown id. Consolidation has its own constrained write (`packages/memory/src/stores/memory.ts:4119-4156`) |
+| `applyTemporalEnvelope(id, envelope, opts?)` | `Promise<MemoryRecord \| undefined>` | a narrow mutable write: touches `metadata.omegaTemporal` and `updatedAt`, nothing else; `undefined` for an unknown id. Consolidation has its own constrained write (`packages/memory/src/stores/memory.ts:4452-4489`) |
 | `createBlock` / `updateBlock` / `listBlocks` / `attachBlock` / `detachBlock` | `Promise<MemoryBlock\|…>` | shared editable blocks |
 | `createLink` / `deleteLink` / `listLinks` | `Promise<MemoryLink\|…>` | typed edges between records |
 | `listOperations(filter?)` | `Promise<MemoryOperation[]>` | the audit log |
@@ -422,13 +422,13 @@ The table includes concrete-store extras: `refreshRetrievalIndex`, `applyTempora
 
 The built-in in-memory and file stores also have **`update(id, patch, opts?)`** (it is not part of the `MemoryConnector` interface). It patches a record's mutable attributes in place, keeping its id, creation time and
 tenant binding, under the same identity gate as `delete`. The operation log keeps a `record.update` entry with the
-before and after (`packages/memory/src/stores/memory.ts:3351-3375`). It is not a bi-temporal edit: to record that a
+before and after (`packages/memory/src/stores/memory.ts:3520-3548`). It is not a bi-temporal edit: to record that a
 fact changed over time, write a new record with a temporal envelope instead of patching the old one.
 
-**`isMemoryConnector(store)`** — STABLE — `packages/memory/src/stores/memory.ts:11477-11489` — structural guard
+**`isMemoryConnector(store)`** — STABLE — `packages/memory/src/stores/memory.ts:11810-11822` — structural guard
 checking for seven methods.
 
-**`MemorySnapshotBundleStore`** — STABLE — `packages/memory/src/stores/memory.ts:4993-5134` — a read-only
+**`MemorySnapshotBundleStore`** — STABLE — `packages/memory/src/stores/memory.ts:5326-5467` — a read-only
 `MemoryConnector` over an exported bundle. Every mutation throws
 `Memory snapshot bundle store is read-only: <method>`.
 
@@ -450,9 +450,9 @@ entry.
 Three `assert*` functions run **before** the in-memory map is touched, so a
 refusal is a refusal and not a half-applied write. All three throw plain `Error`.
 
-- **`assertPersistableMemoryRecord`** — STABLE — `packages/memory/src/stores/memory.ts:11006-11023`
-- **`assertPersistableMemoryBlock`** — STABLE — `packages/memory/src/stores/memory.ts:11309-11317`
-- **`assertPersistableMemoryLink`** — STABLE — `packages/memory/src/stores/memory.ts:11344-11352`
+- **`assertPersistableMemoryRecord`** — STABLE — `packages/memory/src/stores/memory.ts:11345-11362`
+- **`assertPersistableMemoryBlock`** — STABLE — `packages/memory/src/stores/memory.ts:11642-11650`
+- **`assertPersistableMemoryLink`** — STABLE — `packages/memory/src/stores/memory.ts:11677-11685`
 
 The record guard's ground truth is not a field checklist: it performs the exact
 operation the store performs — `JSON.stringify` then `JSON.parse` — and asks
@@ -524,7 +524,7 @@ position (`metadata.n is a bigint`), because an earlier version reported
 | --- | --- | --- | --- |
 | `mode` | `"keyword" \| "hybrid" \| "exact"` | **`"keyword"`** | `hybrid` enables entity matching and the additive legs; `exact` is a literal substring lookup that bypasses **every** leg and every one of the four booleans below |
 | `strategy` | `MemoryRetrievalStrategyRequest?` | **`"auto"`** | which of five ranking laws runs; `"off"` restores the pre-strategy law *and* result shape |
-| `includeDiagnostics` | `boolean?` | **`false`** | populates `signals` in keyword/exact mode; hybrid matches carry signals without this flag, and unmatched records admitted by a negative `minScore` can omit them (the keyword and exact scorers set `signals` only when the flag is on, `packages/memory/src/stores/memory.ts:14793` and `:14665`; the hybrid scorer builds them unconditionally, `:14720-14721`; a result carries whatever `signals` the scorer returned, `:12046-12058`) |
+| `includeDiagnostics` | `boolean?` | **`false`** | populates `signals` in keyword/exact mode; hybrid matches carry signals without this flag, and unmatched records admitted by a negative `minScore` can omit them (the keyword and exact scorers set `signals` only when the flag is on, `packages/memory/src/stores/memory.ts:15126` and `:14998`; the hybrid scorer builds them unconditionally, `:15053-15054`; a result carries whatever `signals` the scorer returned, `:12379-12391`) |
 | `termSpecificity` | `boolean?` | **`false`** in a direct store search; on in the runtime default recall, for an agent with no `memory.retrieval` policy (doc comment at `packages/memory/src/types.ts:533-544`) | pays the keyword leg per term's corpus specificity, `ln(1+N/df)/ln(1+N)`, instead of per term |
 | `rankResolution` | `boolean?` | **`true`** | breaks *exact* score ties by specificity instead of insertion order |
 | `keywordStem` | `boolean?` | **`true`** | stems the keyword leg on both sides with the BM25 leg's stemmer (`seat` finds `seats`); a whole-token match outranks a stem-only one; own data `false` restores whole words; `exact` ignores it |
@@ -584,14 +584,14 @@ is why `MEMORY_EXPLAIN_ARITHMETIC_EPSILON` exists.
 
 | Symbol | Stability | Declared at | Signature |
 | --- | --- | --- | --- |
-| `searchMemoryRecords` | STABLE | `packages/memory/src/stores/memory.ts:11594-11604` | `(records, query, embedding?, graph?, lexical?, gist?) => MemorySearchResult[]` — synchronous; the store does the async work and hands in resolved leg options |
-| `admittedMemoryRecords` | STABLE | `packages/memory/src/stores/memory.ts:11527-11533` | `(records, query) => MemoryRecord[]` — the admitted set, before ranking |
-| `resolveMemoryRetrievalPlan` | STABLE | `packages/memory/src/stores/memory.ts:11559-11583` | `(query) => MemoryRetrievalPlan \| undefined` — which law a query gets, without running it; `undefined` exactly when `strategy: "off"` |
-| `planMemoryRecallSearch` | STABLE | `packages/memory/src/stores/memory.ts:11496-11510` | `(text) => Pick<MemoryQuery, "text" \| "retrieval">` |
-| `memoryAdmissionVerdict` | STABLE | `packages/memory/src/stores/memory.ts:12670-12721` | `(record, query) => MemoryAdmissionVerdict` — **the** admission law |
+| `searchMemoryRecords` | STABLE | `packages/memory/src/stores/memory.ts:11927-11937` | `(records, query, embedding?, graph?, lexical?, gist?) => MemorySearchResult[]` — synchronous; the store does the async work and hands in resolved leg options |
+| `admittedMemoryRecords` | STABLE | `packages/memory/src/stores/memory.ts:11860-11866` | `(records, query) => MemoryRecord[]` — the admitted set, before ranking |
+| `resolveMemoryRetrievalPlan` | STABLE | `packages/memory/src/stores/memory.ts:11892-11916` | `(query) => MemoryRetrievalPlan \| undefined` — which law a query gets, without running it; `undefined` exactly when `strategy: "off"` |
+| `planMemoryRecallSearch` | STABLE | `packages/memory/src/stores/memory.ts:11829-11843` | `(text) => Pick<MemoryQuery, "text" \| "retrieval">` |
+| `memoryAdmissionVerdict` | STABLE | `packages/memory/src/stores/memory.ts:13003-13054` | `(record, query) => MemoryAdmissionVerdict` — **the** admission law |
 | `isMemoryRecord` | STABLE | `packages/memory/src/stores/memory.ts` | read-path predicate; the write guard's oracle |
 
-`matchesMemoryQuery` (`packages/memory/src/stores/memory.ts:12837`) is the boolean projection of the same law
+`matchesMemoryQuery` (`packages/memory/src/stores/memory.ts:13166`) is the boolean projection of the same law
 and is **not exported** — it is `function matchesMemoryQuery(…)`, module-private,
 reached only through `admittedMemoryRecords`. (The
 [README](README.md) names it as part of the design argument and cites it at
@@ -635,10 +635,10 @@ direction: a query naming **no** tenant gets nothing, not everything.
 
 `MemoryAdmissionVerdict` exposes `admitted: boolean`, optional `gate`, and optional
 `detail`; the admission function supplies the latter two on refusal. The eleven
-`MemoryAdmissionGate` gates (`packages/memory/src/stores/memory.ts:12754-12765`) are `scope_not_requested`, `expired`,
+`MemoryAdmissionGate` gates (`packages/memory/src/stores/memory.ts:13087-13098`) are `scope_not_requested`, `expired`,
 `temporal_out_of_view`, `kind_not_requested`, `tenant_identity`, `owner_mismatch`,
 `workspace_mismatch`, `agent_mismatch`, `session_mismatch`, `tag_mismatch` and
-`quarantined`. The implementation is `packages/memory/src/stores/memory.ts:12751-12802`;
+`quarantined`. The implementation is `packages/memory/src/stores/memory.ts:13084-13135`;
 `withheldByGate` counts the gates reported by an explanation.
 
 **`MemoryScopeIdentity`** / **`memoryRecordVisibleToScopeIdentity`** /

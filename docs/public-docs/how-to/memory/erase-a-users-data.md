@@ -56,7 +56,7 @@ export async function seedShop(store: FileMemoryStore) {
 
 <details><summary>Source</summary>
 
-The automatic write of a user message: `packages/core/src/runtime.ts:9290-9303`.
+The automatic write of a user message: `packages/core/src/runtime.ts:9311-9324`.
 
 </details>
 
@@ -88,7 +88,7 @@ export async function findUserData(
 
 <details><summary>Source</summary>
 
-Without an `identity`, `list()` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4331-4341`).
+Without an `identity`, `list()` filters by scope only in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4660-4670`).
 
 </details>
 
@@ -210,7 +210,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The file holds records, links and operations in one document (`packages/memory/src/stores/memory.ts:4896-4906`), and a scrub rewrites it (`packages/memory/src/stores/memory.ts:4415-4427`).
+The file holds records, links and operations in one document (`packages/memory/src/stores/memory.ts:5225-5235`), and a scrub rewrites it (`packages/memory/src/stores/memory.ts:4744-4756`).
 
 </details>
 <!-- /steps -->
@@ -235,7 +235,7 @@ Alice’s records and their link are gone. Neither file contains the phone numbe
 
 <details><summary>Source</summary>
 
-A delete without redaction keeps the record in its log entry (`packages/memory/src/stores/memory.ts:4401-4408`).
+A delete without redaction keeps the record in its log entry (`packages/memory/src/stores/memory.ts:4730-4737`).
 
 </details>
 
@@ -280,7 +280,7 @@ This procedure covers one store, not snapshots, exports, backups, derived record
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-deletion.ts:148-195`. `put` stores a copy made by `createMemoryRecord` (`packages/memory/src/stores/memory.ts:3332-3369`), which mints a new id (`packages/memory/src/stores/memory.ts:10975-10983`).
+`packages/memory/src/memory-deletion.ts:148-195`. `put` stores a copy made by `createMemoryRecord` (`packages/memory/src/stores/memory.ts:3499-3539`), which mints a new id (`packages/memory/src/stores/memory.ts:11304-11312`).
 
 </details>
 
@@ -303,7 +303,7 @@ A receipt with an `auditVerificationReason` names [what to run next](../../memor
 
 <details><summary>Source</summary>
 
-The CLI calls `verifiablyDeleteMemory` for `--verify` and `--erase` (`packages/cli/src/memory-command.ts:613-657`). What each option leaves behind, and how the receipt reports it: `packages/memory/src/memory-deletion.ts:28-45`, `packages/memory/src/memory-deletion.ts:148-195`.
+The CLI calls `verifiablyDeleteMemory` for `--verify` and `--erase` (`packages/cli/src/memory-command.ts:556-600`). What each option leaves behind, and how the receipt reports it: `packages/memory/src/memory-deletion.ts:28-45`, `packages/memory/src/memory-deletion.ts:148-195`.
 
 </details>
 

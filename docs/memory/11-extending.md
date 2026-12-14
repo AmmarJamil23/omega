@@ -315,7 +315,7 @@ embedding term is added, never substituted (`packages/memory/src/stores/memory.t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12449-12475`.
+`packages/memory/src/stores/memory.ts:12782-12808`.
 
 </details>
 
@@ -426,7 +426,7 @@ dashboards on it, that is the number you are looking at.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3532-3541`.
+`packages/memory/src/stores/memory.ts:3705-3714`.
 
 </details>
 
@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11642-11651
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11957-11966
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -940,7 +940,7 @@ A fifth leg means, at minimum:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11642-11651`, `packages/memory/src/stores/memory.ts:11889-11909`, `packages/memory/src/stores/memory.ts:12611`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3429`, `packages/memory/src/stores/memory.ts:4158`.
+`packages/memory/src/stores/memory.ts:11957-11966`, `packages/memory/src/stores/memory.ts:12222-12242`, `packages/memory/src/stores/memory.ts:12944`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3602`, `packages/memory/src/stores/memory.ts:4491`.
 
 </details>
 
@@ -953,7 +953,7 @@ when comparing a bundle store's recall with an embedding-enabled store.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4994`, `packages/memory/src/stores/memory.ts:5036-5040`.
+`packages/memory/src/stores/memory.ts:5327`, `packages/memory/src/stores/memory.ts:5369-5373`.
 
 </details>
 
@@ -966,7 +966,7 @@ A record with no signal from any leg is filtered out before you see it:
 
 ```text
 const minScore = retrieval.minScore ?? 0;                                  // `:11885`
-if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :11986
+if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :12319
 ```
 
 Set `minScore` **negative** and the filter admits score-`0` records — which gives
@@ -1014,7 +1014,7 @@ Three properties of this workaround, stated so you can judge it:
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11527`.
+  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11860`.
 
   </details>
 
@@ -1047,7 +1047,7 @@ need the entity term at 4.5", which is one field.
 ```text
 export interface MemoryStore {                                    // packages/memory/src/stores/memory.ts:258-284
   put(record, opts?): Promise<MemoryRecord>;                      // :272-275
-  search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :281
+  search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :278
   list(scope?: MemoryScope, options?): Promise<MemoryRecord[]>;   // :277
   delete(id: string, opts?): Promise<boolean>;                    // :282
 }
@@ -1073,7 +1073,7 @@ file".
 
 Two optional capabilities are detected structurally rather than declared:
 `SupportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts`), probed by
-`supportsMemoryOperationRedaction` (`:3078`) — verifiable deletion uses it when
+`supportsMemoryOperationRedaction` (`:3075`) — verifiable deletion uses it when
 present and **reports when it is not**.
 
 <details><summary>Source</summary>
@@ -1165,7 +1165,7 @@ current backend conformance.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3429`.
+`packages/memory/src/stores/memory.ts:3602`.
 
 </details>
 
@@ -1252,7 +1252,7 @@ law, and a reader who goes looking for it will not find it on the barrel.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12723`, `packages/memory/src/stores/memory.ts:11527`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
+`packages/memory/src/stores/memory.ts:13056`, `packages/memory/src/stores/memory.ts:11860`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
 
 </details>
 

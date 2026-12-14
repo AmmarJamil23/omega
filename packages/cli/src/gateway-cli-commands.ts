@@ -87,8 +87,13 @@ function resolveGatewayEnvToken(env: NodeJS.ProcessEnv): string | undefined {
  * (device code / API key / gateway URL) instead of the legacy BYOK vendor login (`omega login openai`).
  */
 export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.ProcessEnv = process.env): boolean {
-  if (hasFlag(args, "--device") || hasFlag(args, "--gateway-url")) {
+  if (hasFlag(args, "--gateway-url")) {
     return true;
+  }
+  // Vendor OAuth/subscription login flags (`omega login <vendor> --oauth --device`, `--browser`, etc.)
+  // must stay on the vendor login command instead of being hijacked by Future AGI Gateway device login.
+  if (hasFlag(args, "--oauth") || hasFlag(args, "--reuse") || hasFlag(args, "--accept-subscription-terms")) {
+    return false;
   }
   const firstPositional = args.find((arg) => !arg.startsWith("-"));
   if (firstPositional !== undefined) {
@@ -99,6 +104,9 @@ export function shouldRouteToGatewayLogin(args: readonly string[], env: NodeJS.P
     if (vendorForBackend(lower) !== undefined) {
       return false;
     }
+  }
+  if (hasFlag(args, "--device")) {
+    return true;
   }
   // `omega login --api-key <key>` with no BYOK vendor targets Future AGI Gateway.
   if (valueAfter(args, "--api-key") !== undefined) {

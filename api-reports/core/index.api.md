@@ -16589,7 +16589,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     get toolResultMedia(): readonly ["image"] | undefined;
 }
 
-// @public
+// @public (undocumented)
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider;
 
 // @public
@@ -52922,11 +52922,19 @@ export interface ModelStreamForwardSource {
 
 // @public
 export class ModelStreamInterruptedError extends Error {
-    constructor(providerId: string, api: string, expected: string, message?: string);
+    constructor(providerId: string, api: string, expected: string, message?: string, details?: {
+        readonly cause?: unknown;
+        readonly eventsReceived?: number;
+        readonly bytesReceived?: number;
+        readonly transportCut?: boolean;
+    });
     readonly api: string;
+    readonly bytesReceived?: number;
     readonly code: "MODEL_STREAM_INTERRUPTED";
+    readonly eventsReceived?: number;
     readonly expected: string;
     readonly providerId: string;
+    readonly transportCut?: boolean;
 }
 
 // @public
@@ -58782,6 +58790,7 @@ export interface OmegaCausalAttribution {
 export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCompatibleOptions, "id" | "baseUrl"> {
     readonly baseUrl?: string;
     readonly id?: string;
+    readonly retry?: boolean | ModelRetryOptions;
 }
 
 // @public (undocumented)
@@ -71372,9 +71381,12 @@ export interface OtelEgressStats {
     readonly attributesDropped: number;
     readonly dropped: Readonly<Record<OtelEgressDropReason, number>>;
     readonly exported: number;
+    readonly exportedEvents: number;
     readonly failedPosts: number;
     readonly queued: number;
     readonly recorded: number;
+    readonly tracesDropped: number;
+    readonly tracesExported: number;
 }
 
 // @public

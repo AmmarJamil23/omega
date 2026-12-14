@@ -1,5 +1,5 @@
 import { spawn } from "node:child_process";
-import { randomUUID } from "node:crypto";
+import { createHash, randomUUID } from "node:crypto";
 import {
   chmodSync,
   existsSync,
@@ -141,6 +141,8 @@ export interface RewindDiffSummary {
   readonly linesRemoved: number;
   readonly entries: readonly RewindFileDiffEntry[];
   readonly unifiedDiff: string;
+  /** Agent-managed paths whose on-disk content changed after the agent last wrote them (user edits). */
+  readonly userModifiedAfterAgentPaths?: readonly string[];
 }
 
 export interface RewindRestoreResult {
@@ -806,6 +808,7 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
   const turnSlots: TurnSlot[] = [];
   const sessionManagedPaths = new Set<string>();
   const explicitlyTrackedPaths = new Set<string>();
+  const agentWrittenDigests = new Map<string, string>();
   const initialBaselineUntracked = new Set<string>();
   let baselineInitialized = false;
   let nextTurnIndex = 0;
@@ -1144,6 +1147,17 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       combinedDiff = `${combinedDiff.slice(0, MAX_UNIFIED_DIFF_CHARS)}\n[... ${omitted} chars omitted ...]`;
     }
 
+    const userModifiedAfterAgentPaths: string[] = [];
+    for (const entry of entries) {
+      const recordedDigest = agentWrittenDigests.get(entry.path);
+      if (recordedDigest === undefined) continue;
+      try {
+        const currentDigest = createHash("sha256").update(readFileSync(path.join(canonicalRoot, entry.path))).digest("hex");
+        if (currentDigest !== recordedDigest) userModifiedAfterAgentPaths.push(entry.path);
+      } catch {
+        userModifiedAfterAgentPaths.push(entry.path);
+      }
+    }
     const diff: RewindDiffSummary = {
       protocol: REWIND_CHECKPOINT_PROTOCOL,
       checkpointId: snapshot.id,
@@ -1158,7 +1172,8 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       linesAdded: totalLinesAdded,
       linesRemoved: totalLinesRemoved,
       entries,
-      unifiedDiff: combinedDiff
+      unifiedDiff: combinedDiff,
+      ...(userModifiedAfterAgentPaths.length > 0 ? { userModifiedAfterAgentPaths } : {})
     };
     return { diff, targetContents };
   };
@@ -1334,6 +1349,12 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       if (rel !== undefined && !initialBaselineUntracked.has(rel)) {
         sessionManagedPaths.add(rel);
         explicitlyTrackedPaths.add(rel);
+        try {
+          const bytes = readFileSync(path.join(canonicalRoot, rel));
+          agentWrittenDigests.set(rel, createHash("sha256").update(bytes).digest("hex"));
+        } catch {
+          agentWrittenDigests.delete(rel);
+        }
       }
     },
     async previewRewind(turnsAgo: number): Promise<RewindRestoreResult> {

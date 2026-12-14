@@ -85,7 +85,7 @@ answer: Order A-1042 has shipped.
 events kept locally: 33
 spans exported: 6, failed posts: 0
 collector: 1 POST to /v1/traces
-resource: service.name=order-desk, service.version=1.0.1
+resource: service.name=order-desk, service.version=0.0.1
 spans:
   invoke_agent order-desk
   agent.contract.evaluated
@@ -146,7 +146,7 @@ Enable `captureMessageContent` (default `false`) to export redacted model messag
 
 <details><summary>Source</summary>
 
-Content capture and its bounds (`packages/core/src/otel-egress.ts:116-118`, `packages/core/src/otel-egress.ts:500-503`, `packages/core/src/otel-egress.ts:880-900`, `packages/core/src/otel-egress.ts:930-947`, `packages/core/src/otel-genai-content.ts:12-40`, `packages/core/src/otel-genai-content.ts:74-100`).
+Content capture and its bounds (`packages/core/src/otel-egress.ts:121-123`, `packages/core/src/otel-egress.ts:511-514`, `packages/core/src/otel-egress.ts:916-946`, `packages/core/src/otel-egress.ts:983-1000`, `packages/core/src/otel-genai-content.ts:12-40`, `packages/core/src/otel-genai-content.ts:74-100`).
 
 </details>
 
@@ -154,7 +154,7 @@ Set `protocol: "http/protobuf"` for an OTLP/HTTP protobuf collector; only that e
 
 <details><summary>Source</summary>
 
-Protocol selection, encoding and delivery failures (`packages/core/src/otel-egress.ts:124-128`, `packages/core/src/otel-egress.ts:482-486`, `packages/core/src/otel-egress.ts:854-920`, `packages/core/src/otel-egress-delivery.ts:96-126`).
+Protocol selection, encoding and delivery failures (`packages/core/src/otel-egress.ts:129-133`, `packages/core/src/otel-egress.ts:493-497`, `packages/core/src/otel-egress.ts:890-973`, `packages/core/src/otel-egress-delivery.ts:96-126`).
 
 </details>
 
@@ -168,7 +168,7 @@ Protocol selection, encoding and delivery failures (`packages/core/src/otel-egre
 
 <details><summary>Source</summary>
 
-Protocol-specific header handling and failed-attempt counters (`packages/core/src/otel-egress.ts:902-919`).
+Protocol-specific header handling and failed-attempt counters (`packages/core/src/otel-egress.ts:948-965`).
 
 </details>
 
@@ -412,7 +412,7 @@ An idle sweep returns held events to the buffer before another run event can arr
 
 <details><summary>Source</summary>
 
-`onDrop` and the `closed` drops (`packages/core/src/otel-egress.ts:566-575`, `packages/core/src/otel-egress.ts:675-686`). `OtelEgressOptions` and its defaults ([OtelEgressOptions](../../../packages/core/src/otel-egress.ts), `packages/core/src/otel-egress.ts:324-328`, `packages/core/src/otel-egress.ts:457-491`); the URL rule (`packages/core/src/otel-egress.ts:369-372`); per-trace sampling (`packages/core/src/otel-egress.ts:385-394`); exclusion, sampling, the queue cap and eviction in `record` ([OtelEgressSink.record](../../../packages/core/src/otel-egress.ts)); the idle and age sweep ([sweepStaleTraces](../../../packages/core/src/otel-egress.ts), with [idle, recovery and age-bound regressions](../../../packages/core/src/otel-egress.test.ts) and [pending-delivery regressions](../../../packages/core/src/otel-egress-delivery.test.ts)); the continuation of a trace sent before its run ends, and the bound on the starts it keeps (`packages/core/src/otel-egress-continuation.ts:66-83`, `packages/core/src/otel-egress-continuation.ts:94-155`, `packages/core/src/otel-egress-continuation.ts:158-173`); the header merge and the allowlist filter ([encodeOtlp](../../../packages/core/src/otel-egress.ts)); `close` (`packages/core/src/otel-egress.ts:675-686`).
+`onDrop` and the `closed` drops (`packages/core/src/otel-egress.ts:581-590`, `packages/core/src/otel-egress.ts:707-718`). `OtelEgressOptions` and its defaults ([OtelEgressOptions](../../../packages/core/src/otel-egress.ts), `packages/core/src/otel-egress.ts:329-333`, `packages/core/src/otel-egress.ts:465-502`); the URL rule (`packages/core/src/otel-egress.ts:374-377`); per-trace sampling (`packages/core/src/otel-egress.ts:390-399`); exclusion, sampling, the queue cap and eviction in `record` ([OtelEgressSink.record](../../../packages/core/src/otel-egress.ts)); the idle and age sweep ([sweepStaleTraces](../../../packages/core/src/otel-egress.ts), with [idle, recovery and age-bound regressions](../../../packages/core/src/otel-egress.test.ts) and [pending-delivery regressions](../../../packages/core/src/otel-egress-delivery.test.ts)); the continuation of a trace sent before its run ends, and the bound on the starts it keeps (`packages/core/src/otel-egress-continuation.ts:66-83`, `packages/core/src/otel-egress-continuation.ts:94-155`, `packages/core/src/otel-egress-continuation.ts:158-173`); the header merge and the allowlist filter ([encodeOtlp](../../../packages/core/src/otel-egress.ts)); `close` (`packages/core/src/otel-egress.ts:707-718`).
 
 </details>
 
@@ -439,7 +439,7 @@ A numeric value that does not parse, or is out of range, falls back to its defau
 
 <details><summary>Source</summary>
 
-`resolveOtelEgressFromEnv`, protocol precedence, content opt-in and numeric parsers (`packages/core/src/otel-egress.ts:981-1010`, `packages/core/src/otel-egress.ts:1072-1111`); sampler selection (`packages/core/src/otel-egress.ts:1012-1027`); `OMEGA_TRACE_FILE` (`packages/core/src/default-trace-sink.ts:229-267`).
+`resolveOtelEgressFromEnv`, protocol precedence, content opt-in and numeric parsers (`packages/core/src/otel-egress.ts:1034-1063`, `packages/core/src/otel-egress.ts:1125-1164`); sampler selection (`packages/core/src/otel-egress.ts:1065-1080`); `OMEGA_TRACE_FILE` (`packages/core/src/default-trace-sink.ts:229-267`).
 
 </details>
 
@@ -548,7 +548,7 @@ A trace event is `{ id, traceId, runId, kind, timestamp, data }`; [Events and ho
 
 <details><summary>Source</summary>
 
-`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2492`, `packages/core/src/types.ts:2675-2682`); the `model.requested` data (`packages/core/src/runtime.ts:5376-5400`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:7839-7854`, `packages/core/src/runtime.ts:8238-8247`); the hand-off message and its content (`packages/core/src/workflow.ts:3262-3286`).
+`TraceEvent` and `TraceEventKind` (`packages/core/src/types.ts:2492`, `packages/core/src/types.ts:2675-2682`); the `model.requested` data (`packages/core/src/runtime.ts:5380-5404`); the `tool.started` and `tool.finished` data (`packages/core/src/runtime.ts:7860-7875`, `packages/core/src/runtime.ts:8259-8268`); the hand-off message and its content (`packages/core/src/workflow.ts:3262-3286`).
 
 </details>
 
@@ -647,7 +647,7 @@ To keep a trace file instead, set `OMEGA_TRACE_FILE=<path>`, or pass a `FileTrac
 
 <details><summary>Source</summary>
 
-`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1468-1476`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:1966-1970`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
+`omega run` tees the default transports (`packages/cli/src/cli-main.ts:1467-1475`); `--trace-out` writes the command's events when it finishes, as in `omega workflow run` (`packages/cli/src/cli-main.ts:1965-1969`). [Cookbook 57](../../../examples/cookbook/57-otlp-trace-export/README.md)'s test runs this command against a local collector.
 
 </details>
 
@@ -663,7 +663,7 @@ To keep a trace file instead, set `OMEGA_TRACE_FILE=<path>`, or pass a `FileTrac
 
 <details><summary>Source</summary>
 
-The terminal kinds and per-trace delivery (`packages/core/src/otel-egress.ts:311-315`, [OtelEgressSink.record and the run-terminal regressions](../../../packages/core/src/otel-egress.test.ts)); `record` swallows every error (`packages/core/src/otel-egress.ts:543-546`); `flush` (`packages/core/src/otel-egress.ts:597-609`); the retry (`packages/core/src/otel-egress.ts:902-920`, `packages/core/src/otel-egress-delivery.ts:96-127`); the id mapping (`packages/core/src/otel-egress.ts:356-361`); `OtelEgressStats` (`packages/core/src/otel-egress.ts:89-105`).
+The terminal kinds and per-trace delivery (`packages/core/src/otel-egress.ts:316-320`, [OtelEgressSink.record and the run-terminal regressions](../../../packages/core/src/otel-egress.test.ts)); `record` swallows every error (`packages/core/src/otel-egress.ts:554-557`); `flush` (`packages/core/src/otel-egress.ts:612-624`); the retry (`packages/core/src/otel-egress.ts:948-973`, `packages/core/src/otel-egress-delivery.ts:96-127`); the id mapping (`packages/core/src/otel-egress.ts:361-366`); `OtelEgressStats` (`packages/core/src/otel-egress.ts:88-110`).
 
 </details>
 
@@ -755,7 +755,7 @@ pnpm --filter @omega/core test src/otel-genai-public-run-ttft-tokens.test.ts
 
 <details><summary>Source</summary>
 
-Request timing and refit (`packages/core/src/runtime.ts:5303-5319`, `packages/core/src/runtime.ts:5410-5430`, `packages/core/src/runtime.ts:5872-5876`), output detection (`packages/core/src/runtime.ts:9674-9703`, `packages/core/src/runtime.ts:9784-9795`) and measurement before callbacks (`packages/core/src/runtime.ts:9815-9844`). The terminal-kind gate (`packages/core/src/otel-genai-spans.ts:427-431`), per-call attributes (`packages/core/src/otel-genai-spans.ts:423-463`), count validation (`packages/core/src/otel-genai-spans.ts:636-647`), provider normalization (`packages/core/src/models.ts:8594-8623`, `packages/core/src/bedrock-converse-answer.ts:192-218`, `packages/core/src/vertex-gemini-stream.ts:795-827`), usage passed through to the exporter (`packages/core/src/runtime-model-response-telemetry.ts:119-147`), OTLP number encoding (`packages/core/src/otel-export.ts:191-194`, `packages/core/src/runtime-model-response-telemetry.ts:56-57`) and the default allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-66`). The keyless fixture asserts both the streamed values and their absence in the controls (`packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145`). Root span lookup attributes and wire trace IDs (`packages/core/src/otel-genai-spans.ts:184-185`, `packages/core/src/otel-egress.ts:939-944`).
+Request timing and refit (`packages/core/src/runtime.ts:5307-5323`, `packages/core/src/runtime.ts:5414-5434`, `packages/core/src/runtime.ts:5878-5882`), output detection (`packages/core/src/runtime.ts:9696-9725`, `packages/core/src/runtime.ts:9806-9817`) and measurement before callbacks (`packages/core/src/runtime.ts:9837-9867`). The terminal-kind gate (`packages/core/src/otel-genai-spans.ts:427-431`), per-call attributes (`packages/core/src/otel-genai-spans.ts:423-463`), count validation (`packages/core/src/otel-genai-spans.ts:636-647`), provider normalization (`packages/core/src/models.ts:8630-8659`, `packages/core/src/bedrock-converse-answer.ts:192-218`, `packages/core/src/vertex-gemini-stream.ts:795-827`), usage passed through to the exporter (`packages/core/src/runtime-model-response-telemetry.ts:119-147`), OTLP number encoding (`packages/core/src/otel-export.ts:191-194`, `packages/core/src/runtime-model-response-telemetry.ts:56-57`) and the default allowlist (`packages/core/src/otel-attribute-allowlist.ts:34-66`). The keyless fixture asserts both the streamed values and their absence in the controls (`packages/core/src/otel-genai-public-run-ttft-tokens.test.ts:104-145`). Root span lookup attributes and wire trace IDs (`packages/core/src/otel-genai-spans.ts:184-185`, `packages/core/src/otel-egress.ts:992-997`).
 
 </details>
 
@@ -799,7 +799,7 @@ The exporter sends a measured recall as a GenAI `retrieval` span that keeps coun
 
 <details><summary>Source</summary>
 
-The metadata and reserved content keys (`packages/core/src/otel-attribute-allowlist.ts:15-117`); opt-in and custom-encoder handling (`packages/core/src/otel-egress.ts:116-128`, `packages/core/src/otel-egress.ts:500-503`, `packages/core/src/otel-egress.ts:854-900`); both wire formats and the final attribute filter (`packages/core/src/otel-egress.ts:893-899`, `packages/core/src/otel-egress.ts:930-947`); content redaction, bounds, evaluation explanations and retained event details (`packages/core/src/otel-genai-content.ts:12-40`, `packages/core/src/otel-genai-content.ts:54-100`). The test beside the example checks that a measured recall's retrieval span does not hold the number, and that the unfiltered point span of a legacy recall (no `queryCount`) does, so the allowlist is what removes it there: sent through an allowlist without `session.id`, that legacy point span reaches the collector and no POST body holds the number.
+The metadata and reserved content keys (`packages/core/src/otel-attribute-allowlist.ts:15-117`); opt-in and custom-encoder handling (`packages/core/src/otel-egress.ts:121-133`, `packages/core/src/otel-egress.ts:511-514`, `packages/core/src/otel-egress.ts:890-946`); both wire formats and the final attribute filter (`packages/core/src/otel-egress.ts:892-898`, `packages/core/src/otel-egress.ts:983-1000`); content redaction, bounds, evaluation explanations and retained event details (`packages/core/src/otel-genai-content.ts:12-40`, `packages/core/src/otel-genai-content.ts:54-100`). The test beside the example checks that a measured recall's retrieval span does not hold the number, and that the unfiltered point span of a legacy recall (no `queryCount`) does, so the allowlist is what removes it there: sent through an allowlist without `session.id`, that legacy point span reaches the collector and no POST body holds the number.
 
 </details>
 
@@ -1024,7 +1024,7 @@ export async function main(collector = "http://localhost:4318") {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/observability/outage-no-key.ts -->
 ```text
 answer: 4.
-exported: 0, failed posts: 2, dropped: 4
+exported: 0, failed posts: 2, dropped: 16
 ```
 
 | What fails | The run | The trace |
