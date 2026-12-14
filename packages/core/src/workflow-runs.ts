@@ -487,10 +487,8 @@ export class InMemoryWorkflowRunStore implements WorkflowRunStore {
   }
 
   async save(input: WorkflowRunCreate): Promise<WorkflowRunRecord> {
-    assertSerializableWorkflowReducers(input.workflow);
-    const record = workflowRunRecord(input);
-    assertSerializableWorkflowReducers(record.workflow);
-    return this.putRecord(record);
+    // In process memory a code-defined callback reducer is kept as is; only stores that serialize records refuse it.
+    return this.putRecord(workflowRunRecord(input));
   }
 
   async appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord> {

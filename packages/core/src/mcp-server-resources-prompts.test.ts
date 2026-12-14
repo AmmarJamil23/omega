@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { createMcpToolServer, type McpServedPrompt, type McpServedResource } from "./mcp-server.js";
+import { corePackageVersion } from "./package-version-internal.js";
 import type { JsonObject, JsonValue } from "./types.js";
 
 const textResource: McpServedResource = {
@@ -69,7 +70,7 @@ describe("MCP server resources and prompts", () => {
       expect(await server.handle(request("initialize"))).toEqual(result({
         protocolVersion: "2025-11-25",
         capabilities,
-        serverInfo: { name: "omega", version: "0.0.1" }
+        serverInfo: { name: "omega", version: corePackageVersion() }
       }));
     }
   });
