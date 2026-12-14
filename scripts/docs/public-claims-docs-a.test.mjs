@@ -472,3 +472,9 @@ test("OME-2547: README headlines the TrajectDB median on its cohort and labels T
   );
   assert.ok(validateReadmeBenchmarkClaims(oss).some((e) => /open-source runtime/.test(e)));
 });
+
+test("README benchmark guard reads the Sealed internal evaluations section, not the nav link to it", () => {
+  const readme = readFileSync(join(root, "README.md"), "utf8");
+  assert.match(readme, /\[Sealed internal evaluations\]\(#frontier-benchmarks\)/);
+  assert.deepEqual(validateReadmeBenchmarkClaims(readme), []);
+});

@@ -39,7 +39,11 @@ export function validateReadmeBenchmarkClaims(markdown) {
     }
   }
 
-  const sealedStart = markdown.indexOf("Sealed internal evaluations");
+  // Anchor on the section heading: the README nav bar and later prose also
+  // link to "Sealed internal evaluations", and matching those first would
+  // validate an empty slice instead of the real table.
+  const sealedHeading = /^##\s+Sealed internal evaluations/mu.exec(markdown);
+  const sealedStart = sealedHeading ? sealedHeading.index : -1;
   if (sealedStart === -1) {
     errors.push("README.md must contain the Sealed internal evaluations section");
     return errors;
