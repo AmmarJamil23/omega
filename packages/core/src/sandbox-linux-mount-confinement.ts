@@ -452,6 +452,9 @@ function groupCanWrite(socket: string, caller: LinuxGroupIsolationProbe): boolea
  */
 const SOCKET_CENSUS_CACHE_TTL_MS = 5_000;
 const SOCKET_CENSUS_CACHE_MAX_ROOTS = 64;
+// Inode times move in coarse kernel ticks, so a change made in the same tick as a stamp leaves mtime and ctime as they were:
+// a directory changed this close to the moment it was stamped is never reused from the cache.
+const SOCKET_CENSUS_RACY_STAMP_MARGIN_NS = 100_000_000n;
 const PROC_NET_UNIX_HEADER = /^Num\s+RefCount\s+Protocol\s+Flags\s+Type\s+St\s+Inode\s+Path\s*$/u;
 const PROC_NET_UNIX_ROW = /^\s*[0-9a-fA-F]+:\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+\d+(?:\s+(.*))?$/u;
 
@@ -461,6 +464,7 @@ interface DirStatStamp {
   readonly ctimeNs: bigint;
   readonly nlink: bigint;
   readonly size: bigint;
+  readonly racy: boolean;
 }
 
 interface LinuxProcNetUnixSockets {
@@ -507,10 +511,12 @@ function clearSocketCensusCache(): void {
 
 function readDirStatWithIdentity(dir: string): { readonly identity: string; readonly stamp: DirStatStamp } | undefined {
   try {
+    const recentNs = BigInt(Date.now()) * 1_000_000n - SOCKET_CENSUS_RACY_STAMP_MARGIN_NS;
     const st = lstatSync(dir, { bigint: true });
+    const racy = st.mtimeNs > recentNs || st.ctimeNs > recentNs;
     return {
       identity: `${st.dev}:${st.ino}`,
-      stamp: { dir, mtimeNs: st.mtimeNs, ctimeNs: st.ctimeNs, nlink: st.nlink, size: st.size }
+      stamp: { dir, mtimeNs: st.mtimeNs, ctimeNs: st.ctimeNs, nlink: st.nlink, size: st.size, racy }
     };
   } catch {
     return undefined;
@@ -518,6 +524,7 @@ function readDirStatWithIdentity(dir: string): { readonly identity: string; read
 }
 
 function sameDirStatStamp(expected: DirStatStamp): boolean {
+  if (expected.racy) return false;
   const current = readDirStatWithIdentity(expected.dir);
   return current !== undefined
     && current.stamp.mtimeNs === expected.mtimeNs

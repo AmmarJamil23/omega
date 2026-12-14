@@ -1,4 +1,5 @@
 import { spawnSync } from "node:child_process";
+import { linkSync, mkdirSync, writeFileSync } from "node:fs";
 import { chmod, link, mkdir, mkdtemp, realpath, rm, symlink, writeFile } from "node:fs/promises";
 import { createServer as createNetServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
@@ -284,5 +285,27 @@ describe.runIf(LINUX)("linux mount socket census scale and caching", () => {
     expect(planOtherNs.socketCensusComplete).toBe(true);
     expect(planOtherNs.sockets ?? []).toContain(unseenSock);
     expect(planOtherNs.hidden).toContain(unseenSock);
+  });
+
+  it("re-walks a directory changed in the same timestamp tick as its cached stamp (a hard link made right after warming)", async () => {
+    const workspace = await scratch("omega-scale-ws-");
+    const sockDir = await scratch("omega-scale-racy-src-");
+    const sockPath = path.join(sockDir, "daemon.sock");
+    await listenSocket(sockPath);
+    const misses: number[] = [];
+    for (let attempt = 0; attempt < 20; attempt += 1) {
+      const rootDir = await scratch("omega-scale-racy-");
+      const sub = path.join(rootDir, "sub");
+      // Change sub, stamp it, and change it again within a few microseconds: inode times move in coarse kernel ticks, so the
+      // second change usually leaves mtime and ctime as the stamp saw them.
+      mkdirSync(sub);
+      writeFileSync(path.join(sub, "f.txt"), "x");
+      planLinuxMountConfinement({ root: workspace, socketCensusRoots: [rootDir] });
+      const alias = path.join(sub, "alias.sock");
+      linkSync(sockPath, alias);
+      const plan = planLinuxMountConfinement({ root: workspace, socketCensusRoots: [rootDir] });
+      if (!(plan.sockets ?? []).includes(alias) || !plan.hidden.includes(alias)) misses.push(attempt);
+    }
+    expect(misses).toEqual([]);
   });
 });
