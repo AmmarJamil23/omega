@@ -240,7 +240,7 @@ Building the sink or the exporter yourself is for code that cannot use the envir
 | `retry` | `OtelEgressRetryPolicy` | No | `{ maxAttempts: 3, backoffMs: 250, maxBackoffMs: 1000, retryOn: "transient" }` | Retry policy for a failed POST. |
 | `requestTimeoutMs` | `number` | No | `5000` | Deadline for each POST attempt, in milliseconds. |
 | `flushIntervalMs` | `number` | No | `5000` | How long a running trace may sit idle before the spans that have ended are sent, in milliseconds. A span still open (a slow model or tool call) waits for its end, so each span is sent once and whole. |
-| `maxQueue` | `number` | No | `2048` | Most events buffered across unsent traces; past it the oldest trace is dropped whole and counted. |
+| `maxQueue` | `number` | No | `100000` | Most events buffered across unsent traces; past it the oldest trace is dropped whole and counted. |
 | `flushOnExit` | `boolean` | No | `true` | Flush what is still buffered when the process is about to exit. |
 | `fetch` | `typeof globalThis.fetch` | No | — | `fetch` for the POSTs, injected for tests. When absent, the global `fetch`. |
 | `sleep` | `(ms: number) => Promise<void>` | No | — | Waits between retries, injected for tests. |

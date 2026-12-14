@@ -8,7 +8,7 @@
       "packages/cli/src/chat/auto-compaction.ts:39-65": [{ "text": "/** One-shot, re-arming 70/90 crossing tracker — the exact discipline of the ledger's 80/95 lines. */", "sha": "3e88cbdaae2c" }],
       "packages/cli/src/chat/auto-compaction.ts:76-128": [{ "text": "/** No file means no preference. An unreadable file may contain an opt-out. */", "sha": "3dc4ebd84722" }],
       "packages/cli/src/chat/auto-compaction.ts:8-16": [{ "text": "/** Crossing this fill percentage prints the `/compact --dry-run` forecast card once. */", "sha": "d2adec1e85d6" }],
-      "packages/cli/src/chat/compact-surface.ts:651-728": [{ "text": "export function buildCompactPrompt(", "sha": "db961ee96ac9" }],
+      "packages/cli/src/chat/compact-surface.ts:656-733": [{ "text": "export function buildCompactPrompt(", "sha": "db961ee96ac9" }],
       "packages/cli/src/chat/slash-command-composition.ts:1505-1511": [{ "text": "autoOptIn: {", "sha": "fa4caf23b974" }],
       "packages/cli/src/chat/slash-command-composition.ts:1512-1662": [{ "text": "compact: async (compactArgs, ctx) => {", "sha": "28f712dae217" }],
       "packages/cli/src/chat/tui/live-controller.ts:3837-3864": [{ "text": "} finally {", "sha": "7dad1a74ee58" }],

@@ -42,7 +42,7 @@
       "packages/cli/src/chat/tui/live-controller.ts:9298-9319": [{ "text": "// Phase N-FLEET forge — a member may have emitted a reusable tool AND ITS TESTS as TEXT (FORGED_TOOL: …).", "sha": "a7bc5a4ca0ee" }],
       "packages/cli/src/chat/unattended-trust-gate.ts:66-95": [{ "text": "/**", "sha": "3e783ec9c26f" }],
       "packages/cli/src/cli-main.ts:10428-10434": [{ "text": "--next-score-loop-out <path>", "sha": "ebf468cb30dd" }],
-      "packages/cli/src/cli-main.ts:6925-6966": [{ "text": "if (command === \"repair-snapshots\") {", "sha": "90af1d992206" }],
+      "packages/cli/src/cli-main.ts:6926-6967": [{ "text": "if (command === \"repair-snapshots\") {", "sha": "90af1d992206" }],
       "packages/cli/src/code-worker-chat-runtime.ts:465-468": [{ "text": "const forgeOn = codeWorkerForgeOn(organOn(\"forge-tools\"), input);", "sha": "444767280239" }],
       "packages/cli/src/code-worker-chat-runtime.ts:562-563": [{ "text": "approvalRequired: firstApprovalRequirement(codeWorkerReducedApprovalRequirement(input, toolForgeEngine), forgeApprovalRequired),", "sha": "68f9735aac95" }],
       "packages/cli/src/code-worker-claude-code-route.ts:75-201": [{ "text": "/**", "sha": "0741eb8bb25a" }],

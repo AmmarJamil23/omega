@@ -25,8 +25,8 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `id` | `string` | No | — | The provider id that agents name in `model`. |
-| `baseUrl` | `string` | No | — | The API base URL; requests go to `<baseUrl>/chat/completions`. Always set it: the default is a placeholder that does not answer. |
+| `id` | `string` | No | `"chat-completions"` | The provider id that agents name in `model`. |
+| `baseUrl` | `string` | No | `"https://models.example/v1"` | The API base URL; requests go to `<baseUrl>/chat/completions`. Always set it: the default is a placeholder that does not answer. |
 | `retry` | `boolean` \| [`ModelRetryOptions`](models-and-providers.md#createretryingmodelprovider) | No | — | Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). |
 | `reasoningEffort` | `string` | No | — | The reasoning effort for reasoning-capable models, sent as the `reasoning_effort` body field (for example `"low"`, `"medium"` or `"high"`). When absent, the field is not sent and the model uses its default. A request's own `reasoningEffort` wins. |
 | `token` | `() => string \| Promise<string>` | No | — | Returns the bearer token, called before every request; it takes precedence over `apiKey`. |
