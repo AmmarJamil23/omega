@@ -186,7 +186,7 @@ describe("FileOmegaDurableTaskJournalStore — append-only JSONL, legacy migrati
 
   it("serializes concurrent in-process save/get/list without double-advancing lastSize past EOF", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-race-"));
-    tempDirs.push(dir);
+    dirs.push(dir);
     const filePath = path.join(dir, "journal.json");
 
     const store = new FileOmegaDurableTaskJournalStore(filePath);
