@@ -15,6 +15,8 @@ type Subscriber = {
 export interface TaskStreamOptions {
   /** Optional change-feed subscription for this task; invoking onNotice wakes the producer immediately. */
   readonly subscribeChanges?: (onNotice: () => void) => () => void;
+  /** Whether the change feed is currently delivering; while it is not, the producer polls with backoff. Default: always. */
+  readonly changeFeedLive?: () => boolean;
   /** Initial polling interval when no change feed is attached (ms). Default 1000. */
   readonly initialPollMs?: number;
   /** Maximum backoff polling interval when idle (ms). Default 8000. */
@@ -66,7 +68,7 @@ export function createTaskStream(initial: StudioRunView, read: (signal: AbortSig
       while (!stopped.signal.aborted) {
         let wokeByNotice = noticePending;
         if (!wokeByNotice) {
-          const waitMs = hasChangeFeed ? changeFeedReconcileMs : pollMs;
+          const waitMs = hasChangeFeed && (options.changeFeedLive?.() ?? true) ? changeFeedReconcileMs : pollMs;
           sleepAbort = new AbortController();
           const waitSignal = AbortSignal.any([stopped.signal, sleepAbort.signal]);
           try {

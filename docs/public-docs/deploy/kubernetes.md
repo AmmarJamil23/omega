@@ -358,4 +358,4 @@ The values and their defaults: `examples/multinode/deploy/helm/omega-multinode-n
 
 ## Multi-replica A2A signing keys
 
-When running multiple replicas with the A2A endpoint enabled, mount a shared Ed25519 private key via a Kubernetes Secret (`OMEGA_A2A_SIGNING_KEY_PEM` or `OMEGA_A2A_SIGNING_KEY_FILE`) or `OMEGA_A2A_SIGNING_KEYRING` for zero-downtime key rotation, and mount a persistent volume for `OMEGA_A2A_PUSH_STORE_DIR` if push notification subscriptions must survive pod restarts.
+When running multiple replicas with the A2A endpoint enabled, mount a shared Ed25519 private key via a Kubernetes Secret (`OMEGA_A2A_SIGNING_KEY_PEM` or `OMEGA_A2A_SIGNING_KEY_FILE`) or `OMEGA_A2A_SIGNING_KEYRING` for zero-downtime key rotation, and mount a persistent volume for `OMEGA_A2A_PUSH_STORE_DIR` if push notification subscriptions must be kept across pod restarts (saved tasks are watched again when the next request for the same caller and entry arrives).

@@ -18,6 +18,7 @@ import { a2aErrorInfo, ERROR_INFO_TYPE, OMEGA_ERROR_DOMAIN, restRequest, restRes
 import { cardSigningKey, extendedCard, requestedExtensions, signCard, warnIfEphemeralCardSigningKey } from "./a2a-card.js";
 import { pushJwks } from "./a2a-push-signing.js";
 import { createTaskStream } from "./a2a-task-stream.js";
+import { createRunChangeFeed, type RunChangeFeed } from "./a2a-change-feed.js";
 
 /** A run as the task list reads it: the candidate scan names no tracing project. */
 type StudioRunListItem = Omit<StudioRunListEntry, "project">;
@@ -309,6 +310,8 @@ export const a2aMount: ServeMount = {
 
 // Unlike push configs, stream observations are shared across independently authorized readers of the same task.
 const taskStreams = new WeakMap<object, Map<string, ReturnType<typeof createTaskStream>>>();
+// One Studio change feed per front wakes its task streams; without it each stream polls with backoff.
+const runChangeFeeds = new WeakMap<object, RunChangeFeed>();
 const inputRequired = (run: StudioRunView) => Object.hasOwn(run, "status") && ["waiting", "paused"].includes(run.status);
 function taskStream(c: ServeMountContext, owner: Owner, initial: StudioRunView) {
   const socket = c.req.socket;
@@ -318,8 +321,17 @@ function taskStream(c: ServeMountContext, owner: Owner, initial: StudioRunView) 
   if (!streams) {
     streams = new Map(); taskStreams.set(lifetime, streams);
     const owned = streams;
-    server?.once("close", () => { for (const stream of owned.values()) stream.close(); owned.clear(); });
+    server?.once("close", () => { for (const stream of owned.values()) stream.close(); owned.clear(); runChangeFeeds.get(lifetime)?.close(); });
   }
+  let feed = runChangeFeeds.get(lifetime);
+  if (!feed) {
+    const { host, port, token } = c.upstream;
+    const client = new StudioClient({ baseUrl: `http://${host.includes(":") ? `[${host}]` : host}:${port}`, token,
+      fetch: (url, init) => fetch(url, { ...init, redirect: "error" }) });
+    feed = createRunChangeFeed((handlers) => client.openStream("/studio/v1/changes/stream", handlers, true));
+    runChangeFeeds.set(lifetime, feed);
+  }
+  const changeFeed = feed;
   const taskId = initial.id, key = JSON.stringify(owner.presetId === undefined ? [owner.entryId, taskId] : [owner.entryId, owner.presetId, taskId]);
   let stream = streams.get(key);
   if (!stream) {
@@ -334,7 +346,8 @@ function taskStream(c: ServeMountContext, owner: Owner, initial: StudioRunView) 
     }, (previous, next) => ({ v1: streamUpdates(previous, next, true), legacy: streamUpdates(previous, next, false),
       contextId: (Object.hasOwn(next, "threadId") ? next.threadId : undefined) ?? next.id,
       final: terminal(next), interrupted: inputRequired(next) }),
-    () => { if (streams!.get(key) === stream) streams!.delete(key); });
+    () => { if (streams!.get(key) === stream) streams!.delete(key); },
+    { subscribeChanges: (onNotice) => changeFeed.subscribe(taskId, onNotice), changeFeedLive: () => changeFeed.live() });
     streams.set(key, stream);
   }
   return stream;
@@ -644,6 +657,7 @@ function createPushScope(c: ServeMountContext, entryId: string, scopeKey: string
     closed.abort(); stream?.close(); stream = undefined;
     for (const row of watched.values()) row.active = false;
     watched.clear(); contexts.clear(); onEmpty();
+    try { store.flush?.(); } catch { /* A failed final checkpoint write never blocks shutdown. */ }
   };
   // Rebuild watchers for any tasks restored from a durable PushConfigStore across restarts.
   for (const persistedTaskId of store.allTaskIds?.() ?? []) {
@@ -753,6 +767,8 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
   const abort = new AbortController();
   let streamSignal: AbortSignal | undefined;
   let writeFrame: ((value: unknown, status?: number) => Promise<void>) | undefined;
+  // A consumer that never drained within the bound gets no further frame: it cannot read one, and writing only buffers.
+  let drainStalled = false;
   const disconnected = () => { if (!c.res.writableFinished) abort.abort(); };
   c.res.on("close", disconnected);
   try {
@@ -1373,7 +1389,10 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
         const frame = restPath === undefined ? `data: ${JSON.stringify(value)}\n\n`
           : hostError ? `data: ${JSON.stringify(hostError)}\n\n` : restStreamFrame(value);
         if (frame === undefined) throw new A2aFault(502, -32006, "Invalid agent response");
-        if (!c.res.write(frame)) await once(c.res, "drain", { signal: AbortSignal.any([writeSignal, AbortSignal.timeout(60_000)]) });
+        if (!c.res.write(frame)) {
+          try { await once(c.res, "drain", { signal: AbortSignal.any([writeSignal, AbortSignal.timeout(60_000)]) }); }
+          catch (error) { if (!writeSignal.aborted) drainStalled = true; throw error; }
+        }
       };
       writeFrame = (value, status = 200) => writeFrameWithSignal(value, status, activeStreamSignal);
       const emit = (result: unknown) => writeFrame!({ jsonrpc: "2.0", id, result });
@@ -1444,7 +1463,7 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
     if (!c.res.destroyed && !c.res.headersSent) {
       reply(jsonRpc ? jsonRpcStatus(fault) : fault.status, body);
     } else if (writeFrame && !c.res.destroyed) {
-      if (!streamSignal!.aborted) {
+      if (!streamSignal!.aborted && !drainStalled) {
         try { await writeFrame(body, fault.status); }
         catch { /* A disconnected or expired subscriber receives no further frame. */ }
       }

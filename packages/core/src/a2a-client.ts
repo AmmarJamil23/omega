@@ -1077,9 +1077,9 @@ export class A2AHttpClient {
       if (options.signal === undefined) {
         const entry = { url: cardUrl, promise };
         this.cardFetchInFlight = entry;
-        void promise.finally(() => {
-          if (this.cardFetchInFlight === entry) this.cardFetchInFlight = undefined;
-        });
+        // then(clear, clear) observes the rejection; a bare finally() would spawn an unhandled rejected promise.
+        const clear = () => { if (this.cardFetchInFlight === entry) this.cardFetchInFlight = undefined; };
+        void promise.then(clear, clear);
       }
       return promise;
     };
@@ -1664,9 +1664,8 @@ export class A2AHttpClient {
         if (options.signal === undefined) {
           const entry = { url: discoveryUrl, promise };
           this.v1CardFetchInFlight = entry;
-          void promise.finally(() => {
-            if (this.v1CardFetchInFlight === entry) this.v1CardFetchInFlight = undefined;
-          });
+          const clear = () => { if (this.v1CardFetchInFlight === entry) this.v1CardFetchInFlight = undefined; };
+          void promise.then(clear, clear);
         }
         const shared = await promise;
         card = shared.card;
@@ -2785,7 +2784,16 @@ async function a2aVerifyAgentCardSignatures(
   if (canCacheVerdict) {
     const signatureRefs = a2aAgentCardSignatureHeaderRefs(card);
     const kids = uniqueStrings(signatureRefs.map((ref) => ref.kid));
-    const providerKeys = (policy.trustProviders ?? []).map((p) => ownField(p, "url") ?? ownField(p, "id") ?? "inline");
+    // Every policy input that can change the verdict is part of the key: whole provider entries (inline jwks,
+    // headers, allowedKids, allowedAlgorithms), shared provider headers and the key cap. The key is a digest only.
+    const providerKeys = (policy.trustProviders ?? []).map((p) => ({
+      id: ownField(p, "id") ?? null,
+      url: ownField(p, "url") ?? null,
+      jwks: ownField(p, "jwks") ?? null,
+      headers: ownField(p, "headers") ?? null,
+      allowedKids: ownField(p, "allowedKids") ?? null,
+      allowedAlgorithms: ownField(p, "allowedAlgorithms") ?? null
+    }));
     verdictKey = createHash("sha256").update(canonicalJson({
       card,
       payload: payload ?? null,
@@ -2795,7 +2803,10 @@ async function a2aVerifyAgentCardSignatures(
       allowedAlgorithms: policy.allowedAlgorithms ?? null,
       providers: providerKeys,
       allowSignatureJku: policy.allowSignatureJku === true,
-      allowedSignatureJkuOrigins: policy.allowedSignatureJkuOrigins ?? null
+      allowedSignatureJkuOrigins: policy.allowedSignatureJkuOrigins ?? null,
+      trustProviderHeaders: policy.trustProviderHeaders ?? null,
+      maxTrustProviderKeys: policy.maxTrustProviderKeys ?? null,
+      now: policy.now ?? null
     })).digest("hex");
     const cachedVerdict = cache.verdicts.get(verdictKey);
     if (cachedVerdict !== undefined && now < cachedVerdict.expiresAt) {
@@ -4103,9 +4114,8 @@ async function resolveA2AAgentCardTrustProviderKeyStore(
           } else {
             outcomePromise = runFetch();
             cache.inFlight.set(cacheKey, outcomePromise);
-            void outcomePromise.finally(() => {
-              if (cache.inFlight.get(cacheKey) === outcomePromise) cache.inFlight.delete(cacheKey);
-            });
+            const clear = () => { if (cache.inFlight.get(cacheKey) === outcomePromise) cache.inFlight.delete(cacheKey); };
+            void outcomePromise.then(clear, clear);
           }
         } else {
           outcomePromise = runFetch();

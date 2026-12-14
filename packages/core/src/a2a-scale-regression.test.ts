@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   A2AClientError,
   A2AHttpClient,
+  createA2AAgentCardJwsSigningInput,
   InMemoryAskAgentHandleStore,
   RemoteA2aConversationLimitError,
   canonicalJson,
@@ -224,6 +225,49 @@ describe("A2AHttpClient trust-provider key-set caching and legacy stream validat
     const rotated = await client.fetchAgentCard();
     expect(rotated.signature?.ok).toBe(true);
     expect(jwksFetches).toBe(2);
+  });
+
+  it("keys the signature verdict cache on every policy input, including inline provider key sets", async () => {
+    const good = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const other = generateKeyPairSync("ec", { namedCurve: "P-256" });
+    const v1Card = { name: "Remote", supportedInterfaces: [{ protocolBinding: "JSONRPC", protocolVersion: "1.0", url: "/rpc" }] };
+    const input = createA2AAgentCardJwsSigningInput(v1Card, { alg: "ES256", kid: "k1" });
+    const signature = sign("sha256", Buffer.from(input, "ascii"), { key: good.privateKey, dsaEncoding: "ieee-p1363" }).toString("base64url");
+    const signedV1 = { ...v1Card, signatures: [{ protected: input.split(".")[0]!, signature }] };
+    let posts = 0;
+    const fetchImpl: typeof fetch = async (_input, init = {}) => {
+      if (init.method === "GET") return new Response(JSON.stringify(signedV1), { status: 200, headers: { "cache-control": "max-age=300" } });
+      posts += 1;
+      const body = JSON.parse(String(init.body)) as JsonObject;
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, result: { answer: "ready" } }), { status: 200 });
+    };
+    const client = new A2AHttpClient({ endpointUrl: "https://remote.example", fetch: fetchImpl });
+    const jwk = (pair: typeof good) => ({ ...pair.publicKey.export({ format: "jwk" }), kid: "k1", alg: "ES256", use: "sig" });
+    const policy = (pair: typeof good) => ({ signaturePolicy: {
+      mode: "enforce" as const, trustProviders: [{ id: "tp", jwks: { keys: [jwk(pair)] } as JsonObject }] } });
+    await expect(client.requestV1("GetTask", { id: "t" }, policy(good))).resolves.toEqual({ answer: "ready" });
+    // Same provider id, different inline key set: a cached "ok" for the first set must not pass the second.
+    await expect(client.requestV1("GetTask", { id: "t" }, policy(other))).rejects.toThrow(/signature/i);
+    expect(posts).toBe(1);
+  });
+
+  it("a failed shared card fetch rejects every waiter without an unhandled rejection", async () => {
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => { unhandled.push(reason); };
+    process.on("unhandledRejection", onUnhandled);
+    try {
+      const fetchImpl: typeof fetch = async () => new Response("not json", { status: 200 });
+      const legacy = new A2AHttpClient({ agentCardUrl: "https://peer.example/.well-known/agent-card.json", fetch: fetchImpl });
+      const results = await Promise.allSettled([legacy.fetchAgentCard(), legacy.fetchAgentCard()]);
+      expect(results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+      const v1 = new A2AHttpClient({ endpointUrl: "https://remote.example", fetch: fetchImpl });
+      const v1Results = await Promise.allSettled([v1.requestV1("GetTask", { id: "t" }), v1.requestV1("GetTask", { id: "t" })]);
+      expect(v1Results.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+      await new Promise<void>((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+    }
   });
 
   it("refuses non-terminal legacy streamMessage snapshots as a completed result", async () => {

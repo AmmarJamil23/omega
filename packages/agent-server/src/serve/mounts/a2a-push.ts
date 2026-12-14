@@ -32,6 +32,8 @@ export interface PushConfigStore {
   setTaskState?(taskId: string, state: { contextId?: string; checkpoint?: string | null }): void;
   getTaskState?(taskId: string): { contextId?: string; checkpoint?: string | null } | undefined;
   allTaskIds?(): string[];
+  /** Writes any pending task-state change now; called when the scope closes. */
+  flush?(): void;
 }
 type SavedConfig = { config: PushConfig; revision: number };
 export class MemoryPushConfigStore implements PushConfigStore {
@@ -66,6 +68,7 @@ export class MemoryPushConfigStore implements PushConfigStore {
   }
 }
 
+const FILE_PUSH_CHECKPOINT_WRITE_MS = 100;
 type PersistedTaskRecord = {
   configs: Array<{ config: PushConfig; revision: number }>;
   revision: number;
@@ -164,9 +167,30 @@ export class FilePushConfigStore implements PushConfigStore {
   setTaskState(taskId: string, state: { contextId?: string; checkpoint?: string | null }): void {
     const task = this.tasks.get(taskId);
     if (!task) return;
-    if (state.contextId !== undefined) task.contextId = state.contextId;
-    if (state.checkpoint !== undefined) task.checkpoint = state.checkpoint;
+    let checkpointChanged = false;
+    if (state.checkpoint !== undefined && task.checkpoint !== state.checkpoint) { task.checkpoint = state.checkpoint; checkpointChanged = true; }
+    // A context binding is written once per task and restore cannot deliver without it: write it now.
+    if (state.contextId !== undefined && task.contextId !== state.contextId) {
+      task.contextId = state.contextId;
+      this.flush(true);
+    } else if (checkpointChanged) this.scheduleSave();
+  }
+  /** Writes any pending checkpoint change now (scope close and tests); a no-op when nothing is pending. */
+  flush(force = false): void {
+    if (this.saveTimer === undefined && !force) return;
+    if (this.saveTimer !== undefined) { clearTimeout(this.saveTimer); this.saveTimer = undefined; }
     this.save();
+  }
+  private saveTimer: ReturnType<typeof setTimeout> | undefined;
+  // Every notify records its checkpoint: an unchanged one writes nothing, and changes within one window share a
+  // single whole-file write instead of one per frame. Config changes (set/delete) still write before they return.
+  private scheduleSave(): void {
+    if (this.saveTimer !== undefined) return;
+    this.saveTimer = setTimeout(() => {
+      this.saveTimer = undefined;
+      try { this.save(); } catch { /* The next write retries; delivery never fails on a checkpoint write. */ }
+    }, FILE_PUSH_CHECKPOINT_WRITE_MS);
+    this.saveTimer.unref?.();
   }
   getTaskState(taskId: string): { contextId?: string; checkpoint?: string | null } | undefined {
     const task = this.tasks.get(taskId);

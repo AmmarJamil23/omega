@@ -143,6 +143,32 @@ describe("A2A signing key configuration, multi-replica parity, rotation, and war
     expect(verifyPushRequest(newJwt, body, jwks, nowMs)).toEqual({ ok: true });
   });
 
+  it("publishes only public members of configured JWKs and never echoes key material in parse errors", () => {
+    const active = generateKeyPairSync("ed25519");
+    const pasted = generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" }) as Record<string, unknown>;
+    const previous = generateKeyPairSync("ed25519").privateKey.export({ format: "jwk" }) as Record<string, unknown>;
+    expect(typeof pasted.d).toBe("string");
+    const env: NodeJS.ProcessEnv = {
+      OMEGA_A2A_SIGNING_KEYRING: JSON.stringify({ activeKid: "active", keys: [
+        { kid: "active", privateKeyPem: active.privateKey.export({ type: "pkcs8", format: "pem" }).toString() },
+        { kid: "pasted", jwk: { ...pasted, p: "x", q: "y" } },
+        { kid: "rsa", jwk: { kty: "RSA", n: "abc", e: "AQAB", d: "secret" } }
+      ] }),
+      OMEGA_A2A_SIGNING_PREVIOUS_JWKS: JSON.stringify({ keys: [{ ...previous, kid: "previous" }] })
+    };
+    const jwks = cardSigningPublicJwks(env);
+    expect(jwks.map((key) => key.kid)).toEqual(["active", "pasted", "previous"]);
+    for (const key of jwks) expect(Object.keys(key).sort()).toEqual(["alg", "crv", "kid", "kty", "use", "x"]);
+    expect(JSON.stringify(jwks)).not.toContain(String(pasted.d));
+    expect(JSON.stringify(jwks)).not.toContain(String(previous.d));
+    const secretish = "MC4CAQAwBQYDK2VwBCIEI-not-json";
+    for (const name of ["OMEGA_A2A_SIGNING_KEYRING", "OMEGA_A2A_SIGNING_PREVIOUS_JWKS"]) {
+      let message = "";
+      try { cardSigningPublicJwks({ [name]: `{"keys": [${secretish}` }); } catch (error) { message = String((error as Error).message); }
+      expect(message).toBe(`${name} is not valid JSON`);
+    }
+  });
+
   it("emits OMEGA_A2A_EPHEMERAL_SIGNING_KEY warning when fallback key is used with push enabled", () => {
     const warnSpy = vi.spyOn(process, "emitWarning").mockImplementation(() => {});
     const warned = warnIfEphemeralCardSigningKey("push notifications enabled");
@@ -155,7 +181,7 @@ describe("A2A signing key configuration, multi-replica parity, rotation, and war
 });
 
 describe("A2A push config durability and terminal task pruning", () => {
-  it("persists configs, contextId, and checkpoints across FilePushConfigStore restarts", () => {
+  it("persists configs, contextId, and checkpoints across FilePushConfigStore restarts", async () => {
     const dir = mkdtempSync(join(tmpdir(), "omega-a2a-push-"));
     try {
       const file = join(dir, "scope.json");
@@ -163,12 +189,37 @@ describe("A2A push config durability and terminal task pruning", () => {
       const saved = store1.set("task-1", { id: "cfg-1", url: "https://receiver.example/hook", token: "tok-1" });
       store1.setTaskState("task-1", { contextId: "ctx-1", checkpoint: "cp-42" });
       expect(saved.id).toBe("cfg-1");
+      // A new context binding is written at once, with the checkpoint that came with it.
+      expect(new FilePushConfigStore(file).getTaskState("task-1")).toEqual({ contextId: "ctx-1", checkpoint: "cp-42" });
 
       // Simulate restart with a new store instance reading the same file.
       const store2 = new FilePushConfigStore(file);
       expect(store2.list("task-1")).toEqual([{ id: "cfg-1", taskId: "task-1", url: "https://receiver.example/hook", token: "tok-1" }]);
       expect(store2.getTaskState("task-1")).toEqual({ contextId: "ctx-1", checkpoint: "cp-42" });
       expect(store2.allTaskIds()).toEqual(["task-1"]);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("batches checkpoint updates from separate notifies into one write per window", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omega-a2a-push-"));
+    try {
+      const file = join(dir, "scope.json");
+      const store = new FilePushConfigStore(file);
+      store.set("task-1", { id: "cfg-1", url: "https://receiver.example/hook" });
+      const onDisk = () => new FilePushConfigStore(file).getTaskState("task-1");
+      // Each notify follows an awaited read, so the updates arrive on separate turns, as in production.
+      for (let i = 0; i < 20; i++) {
+        store.setTaskState("task-1", { checkpoint: `cp-${i}` });
+        await new Promise<void>((resolve) => setImmediate(resolve));
+      }
+      // No synchronous whole-file write per notify: the file still holds only the config.
+      expect(onDisk()).toEqual({});
+      await vi.waitFor(() => expect(onDisk()).toEqual({ checkpoint: "cp-19" }), { timeout: 1000, interval: 20 });
+      store.setTaskState("task-1", { checkpoint: "cp-20" });
+      store.flush();
+      expect(onDisk()).toEqual({ checkpoint: "cp-20" });
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }

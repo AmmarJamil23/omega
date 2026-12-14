@@ -85,6 +85,21 @@ function publicJwkFromKeyObject(key: KeyObject, kid?: string): Record<string, un
   return { ...pub.export({ format: "jwk" }), kid: kid || derivedKid(pub), alg: "EdDSA", use: "sig" };
 }
 
+/**
+ * Only Ed25519 public members ever reach the public JWKS. A pasted private JWK keeps its kid and x and loses d;
+ * an entry that is not an Ed25519 public key is dropped.
+ */
+function publicJwkMembers(entry: Record<string, unknown>, kid?: string): Record<string, unknown> | undefined {
+  if (entry.kty !== "OKP" || entry.crv !== "Ed25519" || typeof entry.x !== "string" || entry.x === "") return undefined;
+  const entryKid = kid ?? (typeof entry.kid === "string" && entry.kid ? entry.kid : undefined);
+  return { kty: "OKP", crv: "Ed25519", x: entry.x, ...(entryKid ? { kid: entryKid } : {}), alg: "EdDSA", use: "sig" };
+}
+
+/** Fixed message only: the env value is key material and must never be echoed in an error. */
+function parseKeyJson(raw: string, name: string): unknown {
+  try { return JSON.parse(raw); } catch { throw new TypeError(`${name} is not valid JSON`); }
+}
+
 function parseConfiguredRing(env: NodeJS.ProcessEnv): LoadedKeyRing {
   const keyringRaw = env.OMEGA_A2A_SIGNING_KEYRING?.trim();
   const pemRaw = env.OMEGA_A2A_SIGNING_KEY_PEM?.trim() || env.OMEGA_A2A_SIGNING_PRIVATE_KEY_PEM?.trim();
@@ -101,7 +116,7 @@ function parseConfiguredRing(env: NodeJS.ProcessEnv): LoadedKeyRing {
   const extraJwks: Record<string, unknown>[] = [];
 
   if (keyringRaw) {
-    const parsed: unknown = JSON.parse(keyringRaw);
+    const parsed: unknown = parseKeyJson(keyringRaw, "OMEGA_A2A_SIGNING_KEYRING");
     if (!object(parsed) || !Array.isArray(parsed.keys)) return fail();
     const activeKid = typeof parsed.activeKid === "string" && parsed.activeKid.trim() ? parsed.activeKid.trim() : undefined;
     const privateEntries: SigningKey[] = [];
@@ -119,7 +134,8 @@ function parseConfiguredRing(env: NodeJS.ProcessEnv): LoadedKeyRing {
         const pub = createPublicKey(normalizePem(item.publicKeyPem));
         extraJwks.push(publicJwkFromKeyObject(pub, itemKid));
       } else if (object(item.jwk)) {
-        extraJwks.push({ ...item.jwk, ...(itemKid ? { kid: itemKid } : {}), alg: "EdDSA", use: "sig" });
+        const jwk = publicJwkMembers(item.jwk, itemKid);
+        if (jwk) extraJwks.push(jwk);
       }
     }
     active = activeKid ? privateEntries.find((k) => k.kid === activeKid) : privateEntries[0];
@@ -136,10 +152,11 @@ function parseConfiguredRing(env: NodeJS.ProcessEnv): LoadedKeyRing {
   }
 
   if (prevJwksRaw) {
-    const parsed: unknown = JSON.parse(prevJwksRaw);
+    const parsed: unknown = parseKeyJson(prevJwksRaw, "OMEGA_A2A_SIGNING_PREVIOUS_JWKS");
     const list = Array.isArray(parsed) ? parsed : object(parsed) && Array.isArray(parsed.keys) ? parsed.keys : fail();
     for (const entry of list) {
-      if (object(entry)) extraJwks.push(entry);
+      const jwk = object(entry) ? publicJwkMembers(entry) : undefined;
+      if (jwk) extraJwks.push(jwk);
     }
   }
   if (prevPemsRaw) {
