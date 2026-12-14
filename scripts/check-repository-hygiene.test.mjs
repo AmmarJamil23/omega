@@ -931,10 +931,12 @@ test("checker passes a clean public tree and fails it on one personal path", (t)
   assert.equal(dirty.stderr.trim().split("\n").length, 2, dirty.stderr);
 });
 
-test("README.md internal #anchor links all resolve to real heading slugs", () => {
+test("README.md internal #anchor links all resolve to real heading slugs or explicit anchors", () => {
   const md = readFileSync(join(import.meta.dirname, "..", "README.md"), "utf8");
   const slugs = new Set();
   const counts = new Map();
+  // An explicit HTML anchor (`<a id="frontier-benchmarks"></a>`) is a link target too.
+  for (const m of md.matchAll(/<a\s+(?:[^>]*\s)?id="([^"]+)"/g)) slugs.add(m[1]);
   for (const line of md.split("\n")) {
     const m = /^#{1,6}\s+(.+)$/.exec(line);
     if (!m) continue;
