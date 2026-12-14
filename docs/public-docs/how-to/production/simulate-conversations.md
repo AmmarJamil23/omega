@@ -118,7 +118,7 @@ omega simulate --spec omega.agent.json --scenario omega.simulation.json \
 
 <details><summary>Source</summary>
 
-One session for the whole scenario, unless it sets `sessionId`: `packages/core/src/simulation.ts:120`. Each turn is a run with that turn's input only, and the persona goes into the run's metadata: `packages/core/src/simulation.ts:262-298`, which also merges the judges and decides the turn. The command and its exit code: `packages/cli/src/cli-main.ts:6010-6047`. The JSON fields: `packages/core/src/simulation.ts:440-470`.
+One session for the whole scenario, unless it sets `sessionId`: `packages/core/src/simulation.ts:120`. Each turn is a run with that turn's input only, and the persona goes into the run's metadata: `packages/core/src/simulation.ts:262-298`, which also merges the judges and decides the turn. The command and its exit code: `packages/cli/src/cli-main.ts:6011-6048`. The JSON fields: `packages/core/src/simulation.ts:440-470`.
 
 </details>
 

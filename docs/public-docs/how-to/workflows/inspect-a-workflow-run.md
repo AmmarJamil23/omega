@@ -189,7 +189,7 @@ A continuation replaces the record's run and appends to its lineage: `packages/c
 
 <details><summary>Source</summary>
 
-`packages/cli/src/workflow-run-store-command.ts:73-91`, `packages/cli/src/cli-main.ts:1970-1979`, `packages/cli/src/workflow-run-store-path.ts:43-49`.
+`packages/cli/src/workflow-run-store-command.ts:73-91`, `packages/cli/src/cli-main.ts:1971-1980`, `packages/cli/src/workflow-run-store-path.ts:43-49`.
 
 </details>
 

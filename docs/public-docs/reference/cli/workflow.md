@@ -47,7 +47,7 @@ With `--json`, the command prints one object with `provider`, `workflow`, `trace
 
 <details><summary>Source</summary>
 
-Inferring the approval id: `packages/cli/src/cli-main.ts:9277-9280`, and the refusals: `packages/cli/src/cli-main.ts:5052-5088`. The default reasons: `packages/cli/src/cli-main.ts:5098-5099`. The waiting line: `packages/cli/src/cli-main.ts:11216`. The claim, `--release-claim` and the resume: `packages/cli/src/cli-main.ts:5117-5169`. The result and exit code: `packages/cli/src/cli-main.ts:5170-5185`.
+Inferring the approval id: `packages/cli/src/cli-main.ts:9278-9281`, and the refusals: `packages/cli/src/cli-main.ts:5053-5089`. The default reasons: `packages/cli/src/cli-main.ts:5099-5100`. The waiting line: `packages/cli/src/cli-main.ts:11216`. The claim, `--release-claim` and the resume: `packages/cli/src/cli-main.ts:5118-5170`. The result and exit code: `packages/cli/src/cli-main.ts:5171-5186`.
 
 </details>
 
@@ -120,7 +120,7 @@ The sweep each store open runs: `packages/cli/src/run-stores.ts:18-31`. The mark
 
 <details><summary>Source</summary>
 
-`validate`: `packages/cli/src/cli-main.ts:2032-2046`.
+`validate`: `packages/cli/src/cli-main.ts:2033-2047`.
 
 </details>
 
