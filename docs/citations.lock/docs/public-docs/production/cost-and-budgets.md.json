@@ -62,7 +62,7 @@
       "packages/core/src/runtime.ts:3931-3944": [{ "text": "if (this.guardrailChecks.empty && !(agent.guardrails ?? []).some((g) => g.builtin !== undefined)) return { value };", "sha": "e8dc9b904b9c" }, { "text": "if (this.guardrailChecks.empty && !(agent.guardrails ?? []).some((g) => g.builtin !== undefined)) return { value };", "sha": "e8dc9b904b9c" }],
       "packages/core/src/runtime.ts:3987-4019": [{ "text": "// once). It is added only when that budget could refuse something the bound ledger admits, and", "sha": "948323f39620" }],
       "packages/core/src/runtime.ts:4026-4048": [{ "text": "const onRunCapBlocked = runSpendLedger?.subscribe(async (event) => {", "sha": "472ab153a5d2" }],
-      "packages/core/src/runtime.ts:5222-5457": [{ "text": "// CRITICAL: Never withhold tools when the prior thinking-only turn was truncated by output length", "sha": "e91b07ac8532" }],
+      "packages/core/src/runtime.ts:5222-5457": [{ "text": "// CRITICAL: Never withhold tools when the prior thinking-only turn was truncated by output length", "sha": "27dc22ddb9d3" }],
       "packages/core/src/runtime.ts:9419": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"pressure.observed\", {", "sha": "43bdeb3c2b93" }],
       "packages/core/src/spend-budget.ts:1005-1025": [{ "text": "/** The route's effective price, or undefined when a paid (or undeclared) provider has no valid entry. */", "sha": "9cb5ce2c8b3c" }],
       "packages/core/src/spend-budget.ts:1032-1040": [{ "text": "private async emit(event: OmegaSpendLedgerEvent): Promise<void> {", "sha": "71b4dc242a2c" }],

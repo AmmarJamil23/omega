@@ -343,7 +343,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:5800-5802`, `packages/cli/src/cli-main.ts:10028-10029`, `packages/cli/src/worker-exit-code.ts:63-72`.
+`packages/cli/src/cli-main.ts:5800-5802`, `packages/cli/src/cli-main.ts:10040-10041`, `packages/cli/src/worker-exit-code.ts:63-72`.
 
 </details>
 
@@ -359,7 +359,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 
 <details><summary>Source</summary>
 
-`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5829`, `packages/cli/src/cli-main.ts:8695` and `packages/cli/src/cli-main.ts:8712`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
+`packages/cli/src/worker-exit-code.ts:86-232`, printed by `packages/cli/src/cli-main.ts:5829`, `packages/cli/src/cli-main.ts:8707` and `packages/cli/src/cli-main.ts:8724`. Tested by `packages/cli/src/worker-stale-hint.test.ts` and `packages/cli/src/worker-idle-running-reason.test.ts`.
 
 </details>
 

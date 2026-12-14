@@ -3909,7 +3909,7 @@ export class OmegaRuntime {
           return putLearnedMemory(this.memory, record, { sink: inputTrace, traceId, runId }).catch(async (error: unknown) => { if (await traceMemoryScopeRefusal(inputTrace, traceId, runId, record.scope, error)) return undefined; throw error; }); // a multi-tenant store's MemoryScopeError: skipped, the item stays unpromoted
         }
       });
-      const toolResults: ToolResult[] = [];
+      const toolResults: ToolResult[] = []; const compactLongRunToolResults = this.contextManager === undefined && resolveDefaultUndeclaredWindowBytes() !== undefined; // opt-in only (OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS): RunOutput.toolResults stays whole by default
       // Receipts a transcript REWRITE drops. `toolResults` above is append-only and survives a
       // compaction; `messages` below does not, and the checkpoint is written from `messages`. Without
       // this ledger a run that compacted and was then killed resumes with its delegation's failure in
@@ -5349,7 +5349,7 @@ export class OmegaRuntime {
             turnMessages = [...fitted.messages]; if (fitted.stableMessage !== undefined) markStableMessage(turnMessages, fitted.stableMessage);
           }
           if (fitted.trim !== undefined) {
-            if (fitted.trim.dropped > 0 && this.contextManager === undefined) {
+            if (fitted.trim.dropped > 0 && defaultUndeclaredWindowBytes !== undefined) { // opt-in long-run bounding only: RunOutput.messages keeps every turn by default
               contextOverflowGuard.compactDroppedTranscript(messages, contextOverflowRunStart);
             }
             await inputTrace.record(fitted.trim.cause === undefined ? traceEvent(traceId, runId, "model.context_overflow.trimmed", { turn, trigger: "estimate", ...fitted.trim }) : limitCompactionTraceEvent(traceId, runId, turn, "estimate", fitted.trim));
@@ -8785,7 +8785,7 @@ export class OmegaRuntime {
               });
             }
             toolResults.push(outcome.toolResult);
-            compactOlderToolResults(toolResults);
+            if (compactLongRunToolResults) compactOlderToolResults(toolResults);
             const hookOutput = call === undefined
               ? undefined
               : await options.onToolResult?.(outcome.toolResult, { ...context, turn, call });

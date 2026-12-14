@@ -214,7 +214,7 @@ The report's `Provider:` line names the endpoint kind, the model and the id: `Pr
 
 <details><summary>Source</summary>
 
-The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7600-7613`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:108-111`, `packages/cli/src/chat/backend-resolution.ts:351-362`.
+The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7603-7616`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:108-111`, `packages/cli/src/chat/backend-resolution.ts:351-362`.
 
 </details>
 

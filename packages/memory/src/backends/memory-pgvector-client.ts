@@ -158,12 +158,13 @@ export function createPsqlBridge(options: PsqlBridgeOptions = {}): PgVectorQuery
   const timeout = ownField(options, "timeoutMs") ?? 30_000;
   const maxConnections = resolvePgVectorPoolSize(ownField(options, "maxConnections"));
   const connectionString = ownField(options, "connectionString");
-  const forcePsqlSubprocess = typeof process !== "undefined" && process.env["OMEGA_PGVECTOR_BRIDGE"] === "psql";
+  const useTcpPool = typeof process !== "undefined" && process.env["OMEGA_PGVECTOR_BRIDGE"] === "tcp";
 
-  // Prefer the built-in bounded TCP wire connection pool for standard TCP PostgreSQL URLs when the
-  // caller did not request a custom wrapper command. This avoids spawning one `psql` process and one
-  // Postgres backend connection per statement (preventing "too many clients already" under concurrency).
-  if (!forcePsqlSubprocess && explicitCommand === undefined && prefix.length === 0 && connectionString !== undefined) {
+  // Opt-in (`OMEGA_PGVECTOR_BRIDGE=tcp`): the built-in bounded TCP wire connection pool for standard TCP
+  // PostgreSQL URLs when the caller did not request a custom wrapper command. It keeps one pooled backend
+  // connection per slot instead of one `psql` process per statement, but it does not read libpq settings
+  // (`.pgpass`, `sslrootcert`, `PGSSLMODE`, service files), so the `psql` bridge stays the default.
+  if (useTcpPool && explicitCommand === undefined && prefix.length === 0 && connectionString !== undefined) {
     const parsedTcp = parsePostgresTcpUrl(connectionString);
     if (parsedTcp !== undefined) {
       const pool = new PgVectorTcpConnectionPool(parsedTcp, {
@@ -184,8 +185,8 @@ export function createPsqlBridge(options: PsqlBridgeOptions = {}): PgVectorQuery
     }
   }
 
-  // Fallback: semaphore-bounded `psql` subprocess (for custom wrappers such as `docker exec`, Unix
-  // sockets, ambient PG* env vars without a TCP URL, or explicit `OMEGA_PGVECTOR_BRIDGE=psql`).
+  // Default: semaphore-bounded `psql` subprocess (also used for custom wrappers such as `docker exec`,
+  // Unix sockets, and ambient PG* env vars without a TCP URL).
   // The connection string's password is lifted out of argv (which any local user can read, and which a
   // failed spawn copies into its error) and handed to psql as `PGPASSWORD`. That needs psql to BE the
   // spawned process: behind a `commandArgs` wrapper (`docker exec -i <ctr> psql`) our environment does

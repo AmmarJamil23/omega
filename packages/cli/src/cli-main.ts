@@ -5943,7 +5943,10 @@ async function worker(args: string[]): Promise<number> {
     args,
     runMcp
   });
-  if (missingContext !== undefined) {
+  if (missingContext !== undefined && missingContext.blockedRuns < queuedRuns.length) {
+    // Other queued runs can still run: name the undeclared ones and keep draining (one bad run must not block the queue).
+    process.stderr.write(`${missingContext.warning}\n${missingContext.hint}\n`);
+  } else if (missingContext !== undefined) {
     if (hasFlag(args, "--json")) {
       writeJson({
         store: runStorePath,
@@ -7955,9 +7958,10 @@ async function preflightWorkerQueuedCapabilities(input: {
   readonly runStorePath: string;
   readonly args: string[];
   readonly runMcp: typeof import("./run-mcp.js");
-}): Promise<{ readonly message: string; readonly hint: string; readonly missing: { readonly runId: string; readonly tools: readonly string[]; readonly skills: readonly string[] } } | undefined> {
+}): Promise<{ readonly message: string; readonly warning: string; readonly hint: string; readonly blockedRuns: number; readonly missing: { readonly runId: string; readonly tools: readonly string[]; readonly skills: readonly string[] } } | undefined> {
   if (input.queuedRuns.length === 0) return undefined;
   const workerNoMcp = hasFlag(input.args, "--no-mcp");
+  const blocked: { readonly run: import("@omega/core").DurableRunRecord; readonly tools: readonly string[]; readonly skills: readonly string[] }[] = [];
   for (const run of input.queuedRuns) {
     const registeredTools = new Set(input.capabilities.tools.list().map((t) => t.name));
     const registeredSkills = new Set((input.capabilities.skills?.list() ?? []).map((s) => s.name));
@@ -7978,20 +7982,28 @@ async function preflightWorkerQueuedCapabilities(input: {
         continue;
       }
     }
-    const inferredDir = inferProjectDirFromRunStorePath(input.runStorePath);
-    const suggestedCapPath = inferredDir !== undefined
-      ? path.relative(process.cwd(), path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)) || path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)
-      : PROJECT_CAPABILITIES_FILENAME;
-    const parts: string[] = [];
-    if (missingTools.length > 0) parts.push(`unregistered tool(s): ${missingTools.join(", ")}`);
-    if (missingSkills.length > 0) parts.push(`unregistered skill(s): ${missingSkills.join(", ")}`);
-    return {
-      message: `omega worker: left queued run ${run.id} untouched — missing project declarations (${parts.join("; ")}).`,
-      hint: `Pass --capabilities ${suggestedCapPath} (or run omega worker inside the project directory containing ${PROJECT_CAPABILITIES_FILENAME}).`,
-      missing: { runId: run.id, tools: missingTools, skills: missingSkills }
-    };
+    blocked.push({ run, tools: missingTools, skills: missingSkills });
   }
-  return undefined;
+  const first = blocked[0];
+  if (first === undefined) return undefined;
+  const inferredDir = inferProjectDirFromRunStorePath(input.runStorePath);
+  const suggestedCapPath = inferredDir !== undefined
+    ? path.relative(process.cwd(), path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)) || path.join(inferredDir, PROJECT_CAPABILITIES_FILENAME)
+    : PROJECT_CAPABILITIES_FILENAME;
+  const missingOf = (entry: (typeof blocked)[number]): string => {
+    const parts: string[] = [];
+    if (entry.tools.length > 0) parts.push(`unregistered tool(s): ${entry.tools.join(", ")}`);
+    if (entry.skills.length > 0) parts.push(`unregistered skill(s): ${entry.skills.join(", ")}`);
+    return parts.join("; ");
+  };
+  const describe = (entry: (typeof blocked)[number]): string => `${entry.run.id} (${missingOf(entry)})`;
+  return {
+    message: `omega worker: left queued run ${first.run.id} untouched — missing project declarations (${missingOf(first)}).`,
+    warning: `omega worker: queued run(s) missing project declarations will fail when claimed: ${blocked.map(describe).join(", ")}; draining the other queued runs.`,
+    hint: `Pass --capabilities ${suggestedCapPath} (or run omega worker inside the project directory containing ${PROJECT_CAPABILITIES_FILENAME}).`,
+    blockedRuns: blocked.length,
+    missing: { runId: first.run.id, tools: first.tools, skills: first.skills }
+  };
 }
 
 function summarizeTask(task: TerminalBenchTask): JsonObject {

@@ -1,10 +1,8 @@
 ---
 "@omega/agent-harness": minor
 "@omega/core": minor
-"@omega/memory": minor
-"@omega/cli": patch
 ---
 
-Changed: require an explicit sandbox choice (`sandboxKind: "container"` or `"local"`, `sandboxFor`, or `dedicatedTaskContainer: true`) in `createHarnessAgent`, `createHarness`, and `createWorkAgent`; add `PsqlBridgeOptions.maxConnections` and a built-in bounded PostgreSQL TCP connection pool for `PgVectorMemoryStore`; add `ModelRetryOptions.resendInternalServerErrorStatus` for bounded HTTP 500 gateway retries; honor `OPENAI_BASE_URL` on `openai:` routes and backoff with `Retry-After` on OTLP env defaults; align Future AGI content-capture docs with default-off; and harden CLI chat, hooks, MCP, doctor, deploy, worker, and TrajectDB reliability.
+Changed: no silent local host execution. `createHarnessAgent` takes `sandboxKind: "container"` or `"local"` (with `sandboxContainerImage` for the container image) and refuses to start without `sandboxKind`, `sandboxFor` or `dedicatedTaskContainer: true`; `defineHarness` and `defineWorkAgent` refuse a config without `sandbox`; `compileAgentDefinition` refuses a definition without `sandbox.kind`; and `toManagedAgentSpec` refuses a call without `sandboxKind`. This breaks callers that relied on the old local default; these entry points are evolving or experimental, so the bump is minor.
 
-Upgrade: callers of `createHarnessAgent`, `createHarness`, and `createWorkAgent` that previously omitted sandbox options must pass an explicit `sandboxKind: "container"` (with optional `sandboxContainerImage`), `sandboxKind: "local"`, `sandboxFor`, or `sandbox` choice; Future AGI Observe users who want prompts and tool payloads captured should set `OMEGA_FI_CAPTURE_CONTENT=true`.
+Upgrade: pass an explicit choice. `createHarnessAgent({ sandboxKind: "container" })` (or `"local"`, or `sandboxFor`); `defineHarness({ sandbox: "container" })` and `defineWorkAgent({ sandbox: "container" })` (or `"local"`, or a `SandboxProvider`); in an agent definition file add `sandbox:` with `kind: container` or `kind: local`; and `toManagedAgentSpec(def, { sandboxKind: "container" })`.

@@ -594,19 +594,20 @@ const MIN_WINDOW_TOKENS = 1_024;
  */
 const DEFAULT_MAX_REQUEST_BYTES = 5 * 1024 * 1024;
 /**
- * Default wire-size cap (96 KiB, ~24k tokens) applied when a provider declares no context window
- * and no custom context manager is attached, keeping long runs bounded in heap and prompt CPU.
- * Override with `OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS` (set to `0` or `off` to disable).
+ * Opt-in long-run bounding for providers that declare no context window, when no custom context
+ * manager is attached: OFF unless `OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS` is set to a positive token
+ * count, which becomes a wire byte cap of 4 bytes per token (and a 128-message cap). When on, the
+ * runtime also drops trimmed turns from the run transcript and compacts tool results older than the
+ * newest 64; when off, a run keeps every message and tool result.
  */
 const DEFAULT_UNDECLARED_MAX_MESSAGES = 128;
-const DEFAULT_UNDECLARED_WINDOW_BYTES = 512 * 1024;
 
 export function resolveDefaultUndeclaredWindowBytes(env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" && process.env ? process.env : {}): number | undefined {
   const raw = env["OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS"]?.trim();
-  if (raw === undefined || raw === "") return DEFAULT_UNDECLARED_WINDOW_BYTES;
+  if (raw === undefined || raw === "") return undefined;
   if (/^(?:0|off|false|none|unlimited|infinity)$/i.test(raw)) return undefined;
   const parsed = Number(raw);
-  if (!Number.isFinite(parsed) || parsed <= 0) return DEFAULT_UNDECLARED_WINDOW_BYTES;
+  if (!Number.isFinite(parsed) || parsed <= 0) return undefined;
   return Math.max(MIN_MAX_REQUEST_BYTES, Math.floor(parsed * 4));
 }
 

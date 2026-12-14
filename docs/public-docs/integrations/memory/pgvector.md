@@ -175,7 +175,7 @@ You bring the server and its tenancy; the store creates and owns its two tables,
 
 <details><summary>Source</summary>
 
-`indexVectors` embeds with `embedTextsBatched` and writes `VECTOR_WRITE_CHUNK` (200) vectors per statement at `packages/memory/src/backends/memory-pgvector.ts:181` and `packages/memory/src/backends/memory-pgvector.ts:423-484`. The bridge is `packages/memory/src/backends/memory-pgvector-client.ts:138-233`, dollar quoting `packages/memory/src/backends/memory-pgvector-client.ts:95-129`, and the error text `packages/memory/src/backends/memory-pgvector-client.ts:279-281`.
+`indexVectors` embeds with `embedTextsBatched` and writes `VECTOR_WRITE_CHUNK` (200) vectors per statement at `packages/memory/src/backends/memory-pgvector.ts:181` and `packages/memory/src/backends/memory-pgvector.ts:423-484`. The bridge is `packages/memory/src/backends/memory-pgvector-client.ts:138-234`, dollar quoting `packages/memory/src/backends/memory-pgvector-client.ts:95-129`, and the error text `packages/memory/src/backends/memory-pgvector-client.ts:280-282`.
 
 </details>
 
@@ -346,7 +346,7 @@ The `put` method screens content with the default write gate. A detected secret 
 - `command` is the binary to run, `psql` by default.
 - `timeoutMs` bounds each statement, 30,000 ms by default; a slower statement is killed and fails with `psql timed out after <n>ms`.
 - `commandArgs` go before psql's own arguments, to reach a `psql` that is not on your path, such as `docker exec -i <container> psql`. With a wrapper, the connection string is passed as given, password included, because the wrapper may not forward the environment: give the password to the wrapper itself instead.
-- `maxConnections` bounds simultaneous PostgreSQL connections (TCP pool) or concurrent `psql` subprocesses (fallback), defaulting to `OMEGA_PGVECTOR_MAX_CONNECTIONS` or `8`; excess calls queue in FIFO order rather than exhausting Postgres `max_connections`, and non-positive or invalid values fall back to `8`.
+- `maxConnections` bounds concurrent `psql` subprocesses (the default) or simultaneous PostgreSQL connections (the opt-in `OMEGA_PGVECTOR_BRIDGE=tcp` pool), defaulting to `OMEGA_PGVECTOR_MAX_CONNECTIONS` or `8`; excess calls queue in FIFO order rather than exhausting Postgres `max_connections`, and non-positive or invalid values fall back to `8`.
 
 <!-- include: examples/docs/integrations/memory/m06/options/pg-vector-store-options/psql.ts#L3-L17 -->
 ```ts
@@ -612,7 +612,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-pgvector.ts:123-178`, read by the constructor at `packages/memory/src/backends/memory-pgvector.ts:202-237`. The bridge options and defaults are `packages/memory/src/backends/memory-pgvector-client.ts:55-93` and `packages/memory/src/backends/memory-pgvector-client.ts:154-198`, and the transport contract `packages/memory/src/backends/memory-pgvector-client.ts:32-49`. `bindPayload` is `packages/memory/src/backends/memory-pgvector-client.ts:123-129`; the schema is one multi-statement text at `packages/memory/src/backends/memory-pgvector.ts:256-271`, and each read selects `out`, for example `packages/memory/src/backends/memory-pgvector.ts:350-357`. `indexVectors` is `packages/memory/src/backends/memory-pgvector.ts:423-484`.
+The options are `packages/memory/src/backends/memory-pgvector.ts:123-178`, read by the constructor at `packages/memory/src/backends/memory-pgvector.ts:202-237`. The bridge options and defaults are `packages/memory/src/backends/memory-pgvector-client.ts:55-93` and `packages/memory/src/backends/memory-pgvector-client.ts:154-199`, and the transport contract `packages/memory/src/backends/memory-pgvector-client.ts:32-49`. `bindPayload` is `packages/memory/src/backends/memory-pgvector-client.ts:123-129`; the schema is one multi-statement text at `packages/memory/src/backends/memory-pgvector.ts:256-271`, and each read selects `out`, for example `packages/memory/src/backends/memory-pgvector.ts:350-357`. `indexVectors` is `packages/memory/src/backends/memory-pgvector.ts:423-484`.
 
 </details>
 

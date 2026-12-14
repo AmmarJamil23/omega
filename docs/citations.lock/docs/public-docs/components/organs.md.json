@@ -55,7 +55,7 @@
       "packages/core/src/runtime.ts:4891-5106": [{ "text": "? [...allToolsWithHandoff, omegaSubgoalToolSchema()]", "sha": "2ddf334b97c2" }],
       "packages/core/src/runtime.ts:8520-8683": [{ "text": "if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;", "sha": "51af7141415b" }],
       "packages/core/src/runtime.ts:8716-8738": [{ "text": "}", "sha": "b23459ea808a" }],
-      "packages/core/src/runtime.ts:8770-8938": [{ "text": "guidanceTurnOutcomes.push({", "sha": "5f056526669b" }],
+      "packages/core/src/runtime.ts:8770-8938": [{ "text": "guidanceTurnOutcomes.push({", "sha": "9fdfd30a63e9" }],
       "packages/core/src/runtime.ts:8874-8884": [{ "text": "// can checkpoint it (turn-atomic resume) and commit this turn's evidence/narration. Absent ⇒", "sha": "bc04fa267e12" }],
       "packages/core/src/runtime.ts:8929-8936": [{ "text": "// arg-keyed signatures the other organs use for repeat-detection. The per-topic error", "sha": "fbe1797adb83" }],
       "packages/core/src/runtime.ts:8940-9080": [{ "text": "const embTopic = embToolNames.length > 0 ? embToolNames.join(\"|\") : \"conversation\";", "sha": "5de4e977b9d0" }],

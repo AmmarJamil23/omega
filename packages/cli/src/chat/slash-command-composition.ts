@@ -333,16 +333,12 @@ export function createChatSlashComposition(
 
   const liveRawBackend = (): string | undefined => input.getBackend?.() ?? valueAfter(input.cfgArgs, "--backend");
   const liveBackendId = (): string => chatProviderBackendId(liveRawBackend());
+  // The provider is the active provider's own id (a provider registered under its model's name keeps
+  // that name): the backend is reported in its own field, never substituted for the provider.
   const liveProviderLabel = (): string => {
     const explicit = input.getProviderName?.()?.trim();
     if (explicit !== undefined && explicit.length > 0) return explicit;
-    const activeId = input.getActiveProviderId();
-    const currentModel = input.getModel();
-    if (activeId === currentModel) {
-      const backend = liveRawBackend();
-      if (backend !== undefined && backend.trim().length > 0) return chatProviderBackendId(backend);
-    }
-    return activeId;
+    return input.getActiveProviderId();
   };
 
   const healthSlashCommands = createHealthSlashCommands<ChatSlashContext>({

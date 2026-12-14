@@ -108,7 +108,7 @@ export interface WorkAgentConfig {
   readonly name: string;
   /** Persistence root (memory + artifacts + process table + promotion ledger persist and rehydrate). */
   readonly rootDir?: string;
-  /** Explicit sandbox selection forwarded to `defineHarness`. Defaults to `"local"` when omitted by work-agent callers. */
+  /** Explicit sandbox selection forwarded to `defineHarness`. Required: `defineWorkAgent` refuses a config without one. */
   readonly sandbox?: HarnessConfig["sandbox"];
   /** Per-category autonomy overrides. Each must be >= the category's floor, else `floor_violation`. */
   readonly autonomy?: Partial<Record<WorkCategory, WorkAutonomyTier>>;

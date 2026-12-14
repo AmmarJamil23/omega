@@ -120,15 +120,15 @@ const store = await PgVectorMemoryStore.open({
 | `embedder` | `MemoryEmbedder` | the process default — none in a library process; under the `omega` CLI, none unless `OMEGA_SEMANTIC_RECALL=1` opts in, then the first provider whose keys are set (Vertex AI `text-embedding-004` first) | Custom embedder |
 | `embeddingWeight` | `number` | `120` | Weight of the embedding leg in ranking |
 
-**Transport:** Built-in bounded TCP connection pool for standard `postgres://` / `postgresql://`
-TCP URLs (zero native driver dependencies; defaults to `maxConnections: 8` per process or
-`OMEGA_PGVECTOR_MAX_CONNECTIONS`, queuing excess statements in FIFO order so hundreds or thousands
-of concurrent agents stay within PostgreSQL `max_connections`). When using a custom wrapper
-(`command` / `commandArgs` such as `docker exec`), a Unix socket, ambient `PG*` environment
-variables without a TCP URL, or `OMEGA_PGVECTOR_BRIDGE=psql`, the bridge falls back to a
+**Transport:** By default a semaphore-bounded `psql` subprocess per statement, so libpq settings
+(`.pgpass`, `sslrootcert`, `PGSSLMODE`, service files) apply. `OMEGA_PGVECTOR_BRIDGE=tcp` opts
+standard `postgres://` / `postgresql://` TCP URLs into a built-in bounded TCP connection pool
+(`maxConnections: 8` per process or `OMEGA_PGVECTOR_MAX_CONNECTIONS`, FIFO queuing; it does not
+read libpq settings). With a custom wrapper (`command` / `commandArgs` such as `docker exec`), a
+Unix socket, or ambient `PG*` environment variables without a TCP URL, the bridge always uses the
 semaphore-bounded `psql` subprocess capped at `maxConnections` concurrent processes (each
-subprocess still opens one connection for its statement, so prefer TCP URLs or supply a custom
-pooled `PgVectorQueryClient` via `client` for high concurrency). On the direct `psql` fallback,
+subprocess still opens one connection for its statement, so opt into the TCP pool or supply a custom
+pooled `PgVectorQueryClient` via `client` for high concurrency). On the direct `psql` path,
 the password in `connectionString` is lifted out and handed to `psql` as `PGPASSWORD`, never as an
 argument; behind a `commandArgs` wrapper, pass credentials inside the wrapper (`-e PGPASSWORD`,
 `.pgpass`).

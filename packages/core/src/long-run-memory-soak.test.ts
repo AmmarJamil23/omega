@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { defineTool, runAgent, type ModelProvider, type ModelRequest, type ModelResponse } from "./index.js";
 import { resolveEgressOnlyTraceSink } from "./default-trace-sink.js";
 import { resolveDefaultUndeclaredWindowBytes } from "./context-overflow-guard.js";
@@ -10,13 +10,19 @@ describe("long-run agent memory bounds", () => {
     expect("events" in sink).toBe(false);
   });
 
-  it("reads OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS and supports disabling with 0", () => {
-    expect(resolveDefaultUndeclaredWindowBytes({})).toBeGreaterThan(0);
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("reads OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: off unless set, and supports disabling with 0", () => {
+    expect(resolveDefaultUndeclaredWindowBytes({})).toBeUndefined();
+    expect(resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "" })).toBeUndefined();
+    expect(resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "nope" })).toBeUndefined();
     expect(resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "0" })).toBeUndefined();
     expect(resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "16000" })).toBe(16000 * 4);
   });
 
-  it("keeps message history and tool results bounded across 10 concurrent agents x 400 tool steps", async () => {
+  const runSoak = async (agents: number) => {
     const echoTool = defineTool({
       name: "step_probe",
       description: "Returns a deterministic payload for soak validation.",
@@ -31,7 +37,6 @@ describe("long-run agent memory bounds", () => {
       }
     });
 
-    const totalSteps = 400;
     const makeProvider = (agentIdx: number): ModelProvider => {
       let step = 0;
       return {
@@ -50,8 +55,8 @@ describe("long-run agent memory bounds", () => {
       };
     };
 
-    const outputs = await Promise.all(
-      Array.from({ length: 10 }, (_, idx) =>
+    return Promise.all(
+      Array.from({ length: agents }, (_, idx) =>
         runAgent(
           {
             id: `soak-agent-${idx}`,
@@ -69,6 +74,12 @@ describe("long-run agent memory bounds", () => {
         )
       )
     );
+  };
+  const totalSteps = 400;
+
+  it("keeps message history and tool results bounded across 10 concurrent agents x 400 tool steps when opted in", async () => {
+    vi.stubEnv("OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS", "131072");
+    const outputs = await runSoak(10);
 
     for (let idx = 0; idx < outputs.length; idx += 1) {
       const out = outputs[idx]!;
@@ -79,5 +90,15 @@ describe("long-run agent memory bounds", () => {
       expect(out.toolResults[0]?.metadata?.compacted).toBe(true);
       expect(out.toolResults[totalSteps - 1]?.metadata?.compacted).toBeUndefined();
     }
+  }, 30_000);
+
+  it("keeps every message and full tool result by default (no opt-in)", async () => {
+    vi.stubEnv("OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS", "");
+    const [out] = await runSoak(1);
+    expect(out!.content).toBe("completed-0");
+    expect(out!.messages.length).toBeGreaterThan(totalSteps * 2);
+    expect(out!.toolResults.length).toBe(totalSteps);
+    expect(out!.toolResults.some((result) => result.metadata?.compacted === true)).toBe(false);
+    expect(out!.toolResults[0]?.content).toEqual({ step: 1, payload: "x".repeat(2048) });
   }, 30_000);
 });

@@ -66,7 +66,7 @@ async function runPlan(provider: ModelProvider, taskText: string, tighten: "deny
   const scope = createMemoryScopeRef({ id: "wa-scope", scope: "agent", agentId: "wa" });
   // The spec comes from the work agent: the code category's own approval policy (tightened to deny when asked).
   // Only the sandbox is swapped for the local one, because this host has no container runtime guarantee.
-  const work = defineWorkAgent({ name: "wa-live", rootDir: mkdtempSync(path.join(tmpdir(), "omega-wa-spec-")), now: () => Date.parse("2026-10-08T00:00:00.000Z") });
+  const work = defineWorkAgent({ sandbox: "local", name: "wa-live", rootDir: mkdtempSync(path.join(tmpdir(), "omega-wa-spec-")), now: () => Date.parse("2026-10-08T00:00:00.000Z") });
   const workHandle = await work.start();
   const graduated = workHandle.graduateCategory("code", { accountId: "local", id: "wa", ...(tighten !== undefined ? { tighten } : {}) });
   await workHandle.stop();

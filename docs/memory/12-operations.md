@@ -1414,13 +1414,13 @@ lexical and graph terms only, with a top score of 5.5 against the healthy arm's 
 path. `memoryConnectorServesVectorSearch` answers whether a
 store is *configured* to serve; nothing answers whether the last query actually was served.
 
-**And watch the transport before you watch the database.** For TCP PostgreSQL URLs without a
-custom wrapper command, `createPsqlBridge` now uses a built-in bounded TCP wire connection pool
-(`maxConnections`, default `8` per process, overridable via `OMEGA_PGVECTOR_MAX_CONNECTIONS`) and
-queues excess statements in FIFO order instead of spawning one `psql` process and opening one new
-Postgres connection per statement. When falling back to a `psql` subprocess (e.g., `commandArgs`
-wrappers such as `docker exec … psql`, Unix-socket URLs, or `OMEGA_PGVECTOR_BRIDGE=psql`),
-concurrent subprocesses are still capped by the same `maxConnections` semaphore so high agent
+**And watch the transport before you watch the database.** By default `createPsqlBridge` runs one
+`psql` subprocess per statement (so libpq settings such as `.pgpass`, `sslrootcert` and `PG*` env
+apply). With `OMEGA_PGVECTOR_BRIDGE=tcp`, TCP PostgreSQL URLs without a custom wrapper command use
+an opt-in built-in bounded TCP wire connection pool instead (`maxConnections`, default `8` per
+process, overridable via `OMEGA_PGVECTOR_MAX_CONNECTIONS`; it does not read libpq settings). On the
+`psql` path (the default, `commandArgs` wrappers such as `docker exec … psql`, Unix-socket URLs),
+concurrent subprocesses are capped by the same `maxConnections` semaphore so high agent
 concurrency queues cleanly instead of hitting PostgreSQL `max_connections` ("too many clients
 already"). Note that a `psql` subprocess fallback still pays process-spawn overhead per statement
 (on a saturated host a `docker exec … psql` call can exceed the 30 s per-statement timeout); use a

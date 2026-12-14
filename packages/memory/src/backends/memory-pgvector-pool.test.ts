@@ -3,7 +3,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import net from "node:net";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPsqlBridge, isSessionPerQueryClient } from "./memory-pgvector-client.js";
 import { AsyncFifoSemaphore, parsePostgresTcpUrl, PgVectorTcpConnectionPool } from "./memory-pgvector-pool.js";
 import { PgVectorMemoryStore } from "./memory-pgvector.js";
@@ -237,10 +237,34 @@ async function startMockPgServer(options: {
   };
 }
 
+describe("PgVector TCP pool default: off unless OMEGA_PGVECTOR_BRIDGE=tcp", () => {
+  afterEach(() => {
+    vi.unstubAllEnvs();
+  });
+
+  it("keeps the psql subprocess bridge (libpq: .pgpass, sslrootcert, PG* env) for a TCP URL by default", () => {
+    vi.stubEnv("OMEGA_PGVECTOR_BRIDGE", "");
+    const client = createPsqlBridge({ connectionString: "postgresql://postgres:pw@127.0.0.1:5432/postgres" });
+    expect(isSessionPerQueryClient(client)).toBe(true);
+  });
+
+  it("uses the built-in TCP pool only when OMEGA_PGVECTOR_BRIDGE=tcp", () => {
+    vi.stubEnv("OMEGA_PGVECTOR_BRIDGE", "tcp");
+    const client = createPsqlBridge({ connectionString: "postgresql://postgres:pw@127.0.0.1:5432/postgres" });
+    expect(isSessionPerQueryClient(client)).toBe(false);
+    client.close?.();
+  });
+});
+
 describe("PgVector bounded TCP pool and subprocess semaphore", () => {
   const servers: MockPgServer[] = [];
 
+  beforeEach(() => {
+    vi.stubEnv("OMEGA_PGVECTOR_BRIDGE", "tcp");
+  });
+
   afterEach(async () => {
+    vi.unstubAllEnvs();
     while (servers.length > 0) {
       await servers.pop()!.close();
     }

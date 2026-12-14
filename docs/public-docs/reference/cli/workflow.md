@@ -47,7 +47,7 @@ With `--json`, the command prints one object with `provider`, `workflow`, `trace
 
 <details><summary>Source</summary>
 
-Inferring the approval id: `packages/cli/src/cli-main.ts:9447-9450`, and the refusals: `packages/cli/src/cli-main.ts:5073-5109`. The default reasons: `packages/cli/src/cli-main.ts:5119-5120`. The waiting line: `packages/cli/src/cli-main.ts:11386`. The claim, `--release-claim` and the resume: `packages/cli/src/cli-main.ts:5138-5190`. The result and exit code: `packages/cli/src/cli-main.ts:5191-5206`.
+Inferring the approval id: `packages/cli/src/cli-main.ts:9459-9462`, and the refusals: `packages/cli/src/cli-main.ts:5073-5109`. The default reasons: `packages/cli/src/cli-main.ts:5119-5120`. The waiting line: `packages/cli/src/cli-main.ts:11398`. The claim, `--release-claim` and the resume: `packages/cli/src/cli-main.ts:5138-5190`. The result and exit code: `packages/cli/src/cli-main.ts:5191-5206`.
 
 </details>
 

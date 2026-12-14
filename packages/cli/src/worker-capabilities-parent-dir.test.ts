@@ -156,4 +156,36 @@ describe("omega worker project capability resolution from parent directory", () 
     const missingRows = Array.isArray(stillQueued) ? stillQueued : (stillQueued.runs ?? []);
     expect(missingRows[0]?.status).toBe("queued");
   }, 60_000);
+
+  it("keeps draining the queue when the first queued run is missing declarations", () => {
+    const parentDir = makeTempDir("omega-worker-mixed-");
+    const home = makeTempDir("omega-worker-mixed-home-");
+    const env: NodeJS.ProcessEnv = { ...process.env, OMEGA_HOME: home };
+    const projectDir = seedProject(parentDir);
+    const plainDir = path.join(parentDir, "plain");
+    mkdirSync(plainDir, { recursive: true });
+    writeFileSync(
+      path.join(plainDir, "omega.agent.json"),
+      JSON.stringify({ id: "plain-agent", name: "Plain Agent", instructions: "Answer briefly.", model: "echo" }, null, 2)
+    );
+    const store = "support/.omega/mixed.json";
+
+    const queueBad = runCli(["run", "--spec", "support/omega.agent.json", "--input", "needs caps", "--durable", "--queued", "--run-store", store], parentDir, env);
+    expect(queueBad.status).toBe(0);
+    unlinkSync(path.join(projectDir, "omega.capabilities.json"));
+    const queueGood = runCli(["run", "--spec", "plain/omega.agent.json", "--input", "no tools needed", "--durable", "--queued", "--run-store", store], parentDir, env);
+    expect(queueGood.status).toBe(0);
+
+    const drain = runCli(["worker", "--run-store", store, "--provider", "echo", "--max-runs", "2"], parentDir, env);
+    expect(drain.stderr).toContain("draining the other queued runs");
+    expect(drain.stderr).toContain("search_docs");
+
+    const list = runCli(["runs", "list", "--run-store", store, "--json"], parentDir, env);
+    expect(list.status).toBe(0);
+    const parsed = JSON.parse(list.stdout) as { runs?: Array<{ status: string; agent?: { id?: string } }> } | Array<{ status: string; agent?: { id?: string } }>;
+    const rows = Array.isArray(parsed) ? parsed : (parsed.runs ?? []);
+    expect(rows).toHaveLength(2);
+    expect(rows.every((row) => row.status !== "queued")).toBe(true);
+    expect(rows.some((row) => row.status === "succeeded")).toBe(true);
+  }, 60_000);
 });
