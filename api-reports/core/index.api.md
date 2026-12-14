@@ -47987,7 +47987,7 @@ export function maskKnownSecretSpellings(text: string, spellings: readonly strin
 // @public
 export function maskKnownSecretSpellingsInJson(value: JsonValue, spellings: readonly string[]): JsonValue;
 
-// @public (undocumented)
+// @public
 export function maskModelRequestForProvider(request: ModelRequest): ModelRequest;
 
 // @public
