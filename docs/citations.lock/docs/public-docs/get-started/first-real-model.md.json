@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/get-started/first-real-model.md": {
       "packages/core/src/default-trace-sink.ts:271-309": [{ "text": "export function resolveDefaultTraceSinkDetail(", "sha": "581c124c645c" }],
-      "packages/core/src/framework.ts:2955-2959": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
+      "packages/core/src/framework.ts:2959-2963": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
       "packages/core/src/model-list-prices.ts:119-126": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "b4450ba497f4" }],
       "packages/core/src/model-spec-routes.ts:33-98": [{ "text": "/** `ollama:<model>`: Ollama's native `/api/chat` on `OLLAMA_HOST` (default `http://localhost:11434`); `OLLAMA_API_KEY` for ollama.com. */", "sha": "afb50183e68a" }],
       "packages/core/src/models.ts:1117-1119": [{ "text": "}", "sha": "996cc78a4b5b" }],

@@ -22,9 +22,9 @@
       "packages/core/src/mcp.ts:3298": [{ "text": "export async function importMcpTools(client: McpClient, options: ImportMcpToolsOptions = {}): Promise<ToolDefinition[]> {", "sha": "afa71ad7c56a" }],
       "packages/core/src/mcp.ts:4201": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "1b4cfa309078" }],
       "packages/core/src/mcp.ts:4533-4571": [{ "text": "/** Mask a failure before raw exposure, or throw its masked text for either runtime tool adapter. */", "sha": "0dc7f54550ab" }],
-      "packages/core/src/runtime.ts:10138-10154": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
-      "packages/core/src/runtime.ts:10897-10930": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
-      "packages/core/src/runtime.ts:6098-6157": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }]
+      "packages/core/src/runtime.ts:10146-10162": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:10908-10941": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
+      "packages/core/src/runtime.ts:6101-6160": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }]
     }
   }
 }

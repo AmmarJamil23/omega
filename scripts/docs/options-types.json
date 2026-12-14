@@ -496,7 +496,7 @@
   },
   "counts": {
     "types": 1713,
-    "fields": 13693
+    "fields": 13695
   },
   "types": [
     {
@@ -23729,6 +23729,7 @@
       "fields": [
         "id",
         "baseUrl",
+        "retry",
         {
           "name": "reasoningEffort",
           "from": "ChatCompletionsCompatibleOptions",
@@ -24866,6 +24867,11 @@
           "name": "timeoutMs",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "retry",
+          "from": "OmegaChatCompletionsModelOptions",
+          "in": "packages/core/src/framework.ts"
         },
         {
           "name": "limits",

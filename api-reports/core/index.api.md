@@ -16583,7 +16583,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     get toolResultMedia(): readonly ["image"] | undefined;
 }
 
-// @public (undocumented)
+// @public
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider;
 
 // @public

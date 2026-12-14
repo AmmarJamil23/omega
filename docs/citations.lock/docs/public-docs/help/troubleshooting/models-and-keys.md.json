@@ -23,7 +23,7 @@
       "packages/cli/src/model-resolver.ts:260-282": [{ "text": "// OMEGA_OFFLINE=1 keeps recall lexical: no text leaves the machine, whatever credentials are set.", "sha": "cbe95c0b7d29" }],
       "packages/cli/src/run-spec-file.ts:160-162": [{ "text": "", "sha": "c8b9952870d2" }],
       "packages/core/src/agent-contract.ts:1006-1012": [{ "text": "} catch {", "sha": "a35f77153c50" }],
-      "packages/core/src/framework.ts:2953-2959": [{ "text": "* ```", "sha": "9914e2282ce9" }],
+      "packages/core/src/framework.ts:2957-2963": [{ "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/models.ts:1185-1188": [{ "text": "? CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA", "sha": "ba7ceb73ec80" }],
       "packages/core/src/models.ts:2938": [{ "text": "const posted = await this.post(providerRequest, false, call, roundHeaders, mask, extraInput);", "sha": "7d56c2544c7e" }],
       "packages/core/src/models.ts:5023": [{ "text": "const serverTools = server.filter((entry) => !dropped.includes(entry)).map((entry) => String(ownField(entry, \"name\")));", "sha": "7a0ef6e0dc20" }],
