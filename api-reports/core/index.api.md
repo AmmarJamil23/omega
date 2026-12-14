@@ -55749,7 +55749,7 @@ export const OMEGA_PROOF_PACK_PROTOCOL: "omega-proof-pack/v1";
 export const OMEGA_PUBLISHED_CORE_PACKAGE = "@future-agi/omega-core";
 
 // @public
-export const OMEGA_PUBLISHED_DOCS_URL = "https://docs.futureagi.com/docs/omega/";
+export const OMEGA_PUBLISHED_DOCS_URL = "https://docs.futureagi.com/";
 
 // @public (undocumented)
 export const OMEGA_QUALITY_GATED_EVALUATOR_PROTOCOL: "omega-quality-gated-evaluator/v0";

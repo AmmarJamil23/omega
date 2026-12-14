@@ -71,8 +71,6 @@ npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memor
 
 # Python client (PyPI; on PEP 668 externally-managed Linux/macOS Python, run inside a venv: python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx; on Debian/Ubuntu first run sudo apt install python3-venv python3-pip)
 pip install omega-client
-# Debian/Ubuntu venv: sudo apt install python3-venv && python3 -m venv .venv && .venv/bin/pip install omega-client
-# Or with uv:         uv venv && uv pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
 docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*

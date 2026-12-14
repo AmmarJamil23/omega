@@ -10,4 +10,4 @@
 export const OMEGA_PUBLISHED_CORE_PACKAGE = "@future-agi/omega-core";
 
 /** Omega's public documentation. */
-export const OMEGA_PUBLISHED_DOCS_URL = "https://docs.futureagi.com/docs/omega/";
+export const OMEGA_PUBLISHED_DOCS_URL = "https://docs.futureagi.com/";

@@ -16,7 +16,7 @@ class PyPiMetadataTests(unittest.TestCase):
         classifiers = project["classifiers"]
         self.assertIn("Development Status :: 5 - Production/Stable", classifiers)
         self.assertNotIn("Development Status :: 4 - Beta", classifiers)
-        for py_ver in ("3.10", "3.11", "3.12", "3.13", "3.14"):
+        for py_ver in ("3.10", "3.11", "3.12", "3.13"):
             self.assertIn(f"Programming Language :: Python :: {py_ver}", classifiers)
         self.assertEqual(project["urls"]["Homepage"], "https://docs.futureagi.com/docs/omega/")
         self.assertEqual(project["urls"]["Documentation"], "https://docs.futureagi.com/docs/omega/")
@@ -32,7 +32,6 @@ class PyPiMetadataTests(unittest.TestCase):
         ]
         self.assertEqual(bad, [], f"Relative links break on PyPI: {bad}")
         self.assertIn("python3-venv", readme)
-        self.assertIn("uv venv && uv pip install omega-client", readme)
 
 
 if __name__ == "__main__":

@@ -149,7 +149,7 @@ request 1: POST https://openrouter.ai/api/v1/chat/completions
   accept: text/event-stream
   authorization: Bearer <OPENROUTER_API_KEY>
   content-type: application/json
-  http-referer: https://docs.futureagi.com/docs/omega/
+  http-referer: https://docs.futureagi.com/
   x-title: Omega
   body: model "qwen/qwen3-coder", tools [get_weather], stream true
         stream_options {"include_usage":true}
