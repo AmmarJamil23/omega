@@ -1087,7 +1087,7 @@ Against four recorded OpenAI replies, three tool calls and then the answer, each
 request 1: (nothing)
 request 2: [BUDGET] 2 turns remain in this run. STOP exploring and CONCLUDE NOW. ...
 request 3: [BUDGET] 1 turn remain in this run. STOP exploring and CONCLUDE NOW. ...
-request 4, tool_choice none: [FINAL RESPONSE REQUIRED] Tool execution is complete. Answer the user now from the evidence already in the conversation. Do not call tools, describe future work, or leave the response empty.
+request 4, tool_choice none: [FINAL RESPONSE REQUIRED] Tool execution has ended. Answer the user now from the evidence already in the conversation, and explicitly report any requested action whose tool did not run as not done. Do not call tools or leave the response empty.
 answer: All three are cities in Portugal.
 ```
 
@@ -1219,7 +1219,7 @@ The packing functions at a glance:
 
 <details><summary>Source</summary>
 
-The runtime assembles the pack from the policy's scopes, `topK` (when unset, 10 with no retrieval policy or one holding only assembly options, and 8 with any other) and `contextBudget` (`packages/core/src/contexts.ts:179-342`). `buildContextPack` and the rendering are in `packages/memory/src/stores/memory.ts:5925-6136`. `packContext` drops tombstoned and redacted candidates and packs whole items (`packages/memory/src/read/packer.ts:68-120`); `renderCitations` is in `packages/memory/src/read/citation.ts:82-84`.
+The runtime assembles the pack from the policy's scopes, `topK` (when unset, 10 with no retrieval policy or one holding only assembly options, and 8 with any other) and `contextBudget` (`packages/core/src/contexts.ts:179-342`). `buildContextPack` and the rendering are in `packages/memory/src/stores/memory.ts:5926-6137`. `packContext` drops tombstoned and redacted candidates and packs whole items (`packages/memory/src/read/packer.ts:68-120`); `renderCitations` is in `packages/memory/src/read/citation.ts:82-84`.
 
 </details>
 

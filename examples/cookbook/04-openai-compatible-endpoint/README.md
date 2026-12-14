@@ -202,11 +202,13 @@ The package passes every option but its own descriptor fields to the core provid
 
 ### 5. From the CLI: `omega eval` against the endpoint
 
-`omega eval` can run a suite on a Chat Completions endpoint instead of `echo`. The CLI registers the endpoint under `--provider-id`, default `omega-gateway`, so pass the model name your spec uses. Here the spec says `"model": "local-llm"`:
+`omega eval` can run a suite on a Chat Completions endpoint instead of `echo`. The CLI registers the endpoint under `--provider-id`, default `omega-gateway`, so pass the model name your spec uses. This recipe ships [`agent/omega.agent.json`](agent/omega.agent.json) (with `"model": "local-llm"` and the order table) and [`omega.eval.json`](omega.eval.json). From the repository root (or with `omega` installed on `PATH`):
 
 <!-- verified-by: examples/cookbook/04-openai-compatible-endpoint/index.test.mjs -->
 ```bash
-omega eval --spec omega.agent.json --suite omega.eval.json \
+node packages/cli/dist/index.js eval \
+  --spec examples/cookbook/04-openai-compatible-endpoint/agent/omega.agent.json \
+  --suite examples/cookbook/04-openai-compatible-endpoint/omega.eval.json \
   --provider chat-completions --base-url http://127.0.0.1:11434/v1 --model qwen2.5:7b-instruct --provider-id local-llm
 ```
 
@@ -214,7 +216,7 @@ The report's `Provider:` line names the endpoint kind, the model and the id: `Pr
 
 <details><summary>Source</summary>
 
-The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7547-7560`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:108-111`, `packages/cli/src/chat/backend-resolution.ts:351-362`.
+The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7548-7561`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:108-111`, `packages/cli/src/chat/backend-resolution.ts:351-362`.
 
 </details>
 

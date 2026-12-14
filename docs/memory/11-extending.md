@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11631-11640
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11632-11641
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -921,10 +921,10 @@ export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts
 and the legs are composed by hard-coded, sequential statements, with a context-key step after them when `retrieval.contextKeys` is on outside `exact` mode:
 
 ```text
-const semantic   = embedding === undefined || mode === "exact" ? scored    : combineWithEmbeddingScore(…);  // `:11865`
-const associated = graph     === undefined || mode === "exact" ? semantic  : combineWithGraphScore(…);      // `:11873`
-const lexicalCombined = lexical === undefined || mode === "exact" ? associated: combineWithLexicalScore(…); // `:11881`
-const combined   = contextSidecars === undefined ? lexicalCombined : combineWithContextKeyScore(…);  // `:11884`
+const semantic   = embedding === undefined || mode === "exact" ? scored    : combineWithEmbeddingScore(…);  // `:11858`
+const associated = graph     === undefined || mode === "exact" ? semantic  : combineWithGraphScore(…);      // `:11866`
+const lexicalCombined = lexical === undefined || mode === "exact" ? associated: combineWithLexicalScore(…); // `:11874`
+const combined   = contextSidecars === undefined ? lexicalCombined : combineWithContextKeyScore(…);  // `:11877`
 ```
 
 There is no leg registry, no array of scorers, no `legs: MemoryLeg[]` option.
@@ -965,8 +965,8 @@ whose job is to stop you discovering it on day three.
 A record with no signal from any leg is filtered out before you see it:
 
 ```text
-const minScore = retrieval.minScore ?? 0;                                  // `:11892`
-if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :11993
+const minScore = retrieval.minScore ?? 0;                                  // `:11885`
+if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :11986
 ```
 
 Set `minScore` **negative** and the filter admits score-`0` records — which gives

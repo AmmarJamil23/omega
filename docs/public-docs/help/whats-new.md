@@ -148,7 +148,7 @@ Source:
 - `sdks/python/omega_bridge/store_migrate.py:108-119`
 - `sdks/python/omega_bridge/store_migrate.py:150-151`
 - `sdks/python/omega_bridge/bootstrap.py:121-123`
-- `sdks/python/omega_bridge/bootstrap.py:266-269`
+- `sdks/python/omega_bridge/bootstrap.py:267-270`
 
 </details>
 
@@ -221,8 +221,8 @@ Source:
 
 - `packages/memory/src/stores/memory-read-log.ts:1-11`
 - `packages/memory/src/stores/memory-read-log.ts:80-93`
-- `packages/memory/src/stores/memory.ts:3298-3299`
-- `packages/memory/src/stores/memory.ts:3371-3381`
+- `packages/memory/src/stores/memory.ts:3299-3300`
+- `packages/memory/src/stores/memory.ts:3372-3382`
 
 </details>
 
@@ -270,7 +270,7 @@ Source:
 
 - `packages/cli/src/society-run-command.ts:1-24`
 - `packages/cli/src/society-run-command.ts:44-53`
-- `packages/cli/src/society-run-command.ts:227-335`
+- `packages/cli/src/society-run-command.ts:233-341`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1285`
+- `packages/cli/src/cli-main.ts:1286`
 
 </details>
 

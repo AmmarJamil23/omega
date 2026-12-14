@@ -79,7 +79,7 @@ It evaluates only `status-question`, with `maxTurns: 1` and a three-call cap. It
 
 <details><summary>Source</summary>
 
-The source dependencies and local tools (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:15-74`); live selection (`packages/core/src/testing/live-model.ts:42-57`) and call cap (`packages/core/src/testing/live-model.ts:185-190`); tracing opt-out (`packages/core/src/futureagi-tracing.ts:61-72`, `packages/core/src/default-trace-sink.ts:229-232`). Final-response turns refuse tools (`packages/core/src/runtime.ts:6098-6157`).
+The source dependencies and local tools (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:15-74`); live selection (`packages/core/src/testing/live-model.ts:42-57`) and call cap (`packages/core/src/testing/live-model.ts:185-190`); tracing opt-out (`packages/core/src/futureagi-tracing.ts:61-72`, `packages/core/src/default-trace-sink.ts:271-274`). Final-response turns refuse tools (`packages/core/src/runtime.ts:6098-6157`).
 
 </details>
 
@@ -237,7 +237,7 @@ The recipe's `regressionsFrom(result, file)` writes JSON when given a path. The 
 
 <details><summary>Source</summary>
 
-`createRegressionSuiteFromEvalResult` (`packages/core/src/regression.ts:164-213`); JSON writing and the demo's temporary file (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:125-132`, `examples/cookbook/55-regression-and-trajectory-evals/index.mjs:171-175`); cleanup on exit (`examples/cookbook/_shared/fixtures.mjs:30-44`).
+`createRegressionSuiteFromEvalResult` (`packages/core/src/regression.ts:164-213`); JSON writing and the demo's temporary file (`examples/cookbook/55-regression-and-trajectory-evals/index.mjs:125-132`, `examples/cookbook/55-regression-and-trajectory-evals/index.mjs:171-175`); cleanup on exit (`examples/cookbook/_shared/fixtures.mjs:35-49`).
 
 </details>
 

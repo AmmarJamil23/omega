@@ -49,7 +49,7 @@ deliberately: a reader needs to know the gate was wrong twice and in which direc
 
 <details><summary>Source</summary>
 
-The `org` fix and its note: `packages/memory/src/stores/memory.ts:12993-12998`. The `agent` clause and its note: `packages/memory/src/stores/memory.ts:13049-13057`.
+The `org` fix and its note: `packages/memory/src/stores/memory.ts:12994-12999`. The `agent` clause and its note: `packages/memory/src/stores/memory.ts:13049-13057`.
 
 </details>
 

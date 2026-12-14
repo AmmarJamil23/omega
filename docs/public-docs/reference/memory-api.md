@@ -39,7 +39,7 @@ buildContextPack(results: MemorySearchResult[], options?: ContextPackOptions): C
 
 <details><summary>Source</summary>
 
-Store signatures: `packages/memory/src/stores/memory.ts:268-294`. Record fields: `packages/memory/src/types.ts:238-273`. Record construction: `packages/memory/src/stores/memory.ts:10977-10986`. Write validator: `packages/memory/src/stores/memory.ts:11019-11036`, required-field diagnostics at `packages/memory/src/stores/memory.ts:11239-11266`, tenant bindings at `packages/memory/src/stores/memory.ts:11201-11228`, and the load predicate at `packages/memory/src/stores/memory.ts:13169-13191`. Context-pack signature: `packages/memory/src/stores/memory.ts:5929`. Core store re-export: `packages/core/src/index.ts:35`.
+Store signatures: `packages/memory/src/stores/memory.ts:268-294`. Record fields: `packages/memory/src/types.ts:238-273`. Record construction: `packages/memory/src/stores/memory.ts:10978-10987`. Write validator: `packages/memory/src/stores/memory.ts:11020-11037`, required-field diagnostics at `packages/memory/src/stores/memory.ts:11240-11267`, tenant bindings at `packages/memory/src/stores/memory.ts:11202-11229`, and the load predicate at `packages/memory/src/stores/memory.ts:13170-13192`. Context-pack signature: `packages/memory/src/stores/memory.ts:5930`. Core store re-export: `packages/core/src/index.ts:35`.
 
 </details>
 
