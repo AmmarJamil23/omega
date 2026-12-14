@@ -60,7 +60,15 @@ const MUST_REDACT: readonly [string, string][] = [
   ["opaque word under a credential key", "opaque-value"],
   ["argv secret", "omega-argv-api-secret"],
   ["escaped json secret", "omega-escaped-client-secret"],
-  ["this module's own marker, so a later rule can normalise it", "[redacted-key]"]
+  ["this module's own marker, so a later rule can normalise it", "[redacted-key]"],
+  // Password-shaped values that resemble code (a call, an index, an env name, a dotted word).
+  ["password-shaped call", "Summer(2026)!"],
+  ["password-shaped open call", "open(sesame please"],
+  ["password-shaped all-caps name", "PROD_DB_PASS_1"],
+  ["password-shaped dotted word", "hunter.two"],
+  ["password-shaped dotted mixed case", "corp.Winter2024"],
+  ["password-shaped index", "MyS3cret[x]"],
+  ["env lookup with a literal fallback", "os.getenv(\"OPENAI_API_KEY\", \"hunter2\")"]
 ];
 
 describe("isCredentialKeyName", () => {
@@ -82,7 +90,7 @@ describe("isCredentialKeyName", () => {
 });
 
 describe("looksLikeSecretValue — positive evidence, whatever the key is called", () => {
-  it.each(MUST_REDACT.filter(([label]) => !/opaque|argv|escaped|marker|sentence/u.test(label)))(
+  it.each(MUST_REDACT.filter(([label]) => !/opaque|argv|escaped|marker|sentence|password|fallback/u.test(label)))(
     "recognises %s",
     (_label, value) => {
       expect(looksLikeSecretValue(value)).toBe(true);
@@ -106,6 +114,9 @@ describe("isNotSecretValue — provably harmless shapes", () => {
     expect(isNotSecretValue("len(os.environ[")).toBe(true);
     expect(isNotSecretValue("process.env.OPENAI_API_KEY")).toBe(true);
     expect(isNotSecretValue("self.api_key")).toBe(true);
+    expect(isNotSecretValue("this.apiKey")).toBe(true);
+    expect(isNotSecretValue("os.getenv(\"OPENAI_API_KEY\")")).toBe(true);
+    expect(isNotSecretValue("os.environ.get('GITHUB_TOKEN')")).toBe(true);
     expect(isNotSecretValue("Boolean(process.env.OPENAI_API_KEY)")).toBe(true);
   });
 

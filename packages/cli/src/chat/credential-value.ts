@@ -74,12 +74,23 @@ const STRUCTURAL_RE = /^[[\]{}(),;:]+$/u;
 /** Captured RegExp.prototype.test binding so redaction checks are immune to prototype pollution. */
 const regexpTest = Function.prototype.call.bind(RegExp.prototype.test) as (re: RegExp, input: string) => boolean;
 
-/** An ALL-CAPS environment variable name (e.g. `OPENROUTER_API_KEY`, `OPENAI_API_KEY`). */
-const ENV_VAR_NAME_RE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)+$/u;
+/**
+ * The NAME of a credential environment variable written where its value would be
+ * (`OPENROUTER_API_KEY`). Only names ending in `_KEY`, `_TOKEN` or `_SECRET` qualify, so an
+ * all-caps password such as `PROD_DB_PASS_1` is still hidden.
+ */
+const CREDENTIAL_ENV_NAME_RE = /^[A-Z][A-Z0-9]*(?:_[A-Z0-9]+)*_(?:KEY|TOKEN|SECRET)$/u;
 
-/** A code expression rather than a literal secret: function call / indexing (`len(os.environ[...`, `os.getenv(...)`) or dotted property path (`process.env.OPENAI_API_KEY`, `self.api_key`). */
-const CODE_CALL_OR_INDEX_RE = /^(?:Boolean|Number|String|[a-z_$][A-Za-z0-9_$]*)(?:\.[A-Za-z_$][A-Za-z0-9_$]*)*[([](?:[A-Za-z_$][A-Za-z0-9_$.]*[([)]*|[)\]])*$/u;
-const CODE_DOTTED_REF_RE = /^(?!eyJ)(?:[a-z_$][a-zA-Z0-9_$]{0,20})(?:\.[A-Za-z_$][A-Za-z0-9_$]{0,28})+$/u;
+/**
+ * A code lookup of an environment variable rather than a literal secret: `process.env.X`,
+ * `process.env[...]`, `os.environ[...]`, `os.environ.get(...)`, `os.getenv(...)`, optionally inside
+ * one wrapping call (`len(os.environ[`). The tail may hold only identifier characters, quotes,
+ * brackets, parentheses and dots, so a literal fallback (`os.getenv("K", "hunter2")`) is hidden.
+ */
+const CODE_ENV_LOOKUP_RE = /^(?:[A-Za-z_][A-Za-z0-9_]*\()?(?:process\.env(?:\.[A-Za-z_$][A-Za-z0-9_$]*|\[)|os\.environ(?:\[|\.get\()|os\.getenv\()[A-Za-z0-9_"'[\]().]*$/u;
+
+/** An attribute of the current object (`self.api_key`, `this.apiKey`), not a literal secret. */
+const CODE_SELF_REF_RE = /^(?:self|this)(?:\.[A-Za-z_$][A-Za-z0-9_$]*)+$/u;
 
 /** Strip the quoting a scrubber's capture may have carried along with the value. */
 function bareValue(value: string): string {
@@ -129,9 +140,9 @@ export function isNotSecretValue(value: string): boolean {
   if (OCI_IMAGE_TAG_RE.test(v)) return true;
   if (TIMESTAMP_RE.test(v)) return true;
   if (looksLikeSecretValue(v)) return false;                 // positive secret shapes (JWT, vendor key, long opaque token) never qualify
-  if (regexpTest(ENV_VAR_NAME_RE, v)) return true;           // OPENROUTER_API_KEY, OPENAI_API_KEY
-  if (regexpTest(CODE_CALL_OR_INDEX_RE, v)) return true;     // len(os.environ[..., os.getenv(..., Boolean(...
-  if (regexpTest(CODE_DOTTED_REF_RE, v)) return true;        // process.env.OPENAI_API_KEY, self.api_key
+  if (regexpTest(CREDENTIAL_ENV_NAME_RE, v)) return true;    // OPENROUTER_API_KEY, GITHUB_TOKEN
+  if (regexpTest(CODE_ENV_LOOKUP_RE, v)) return true;        // process.env.OPENAI_API_KEY, len(os.environ[, os.getenv(
+  if (regexpTest(CODE_SELF_REF_RE, v)) return true;          // self.api_key, this.apiKey
   // An argument-free Omega CLI TEMPLATE is harmless: <=120 characters, exactly `omega`, one or
   // more lowercase ASCII subcommand words, then one or more long flags (letters/hyphens only).
   // Split on single ASCII spaces; no other whitespace, digits, quotes, `=`, placeholders or values.

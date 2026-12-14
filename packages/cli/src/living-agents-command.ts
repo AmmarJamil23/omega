@@ -103,7 +103,7 @@ const HELP = [
   "omega living-agents deploy   --agent <id> --tenant <t> --spec <text> [--signal accept-callback|tool-success|test-command|explicit-reward] [--tools a,b]",
   "omega living-agents record   --agent <id> --tenant <t> --input <text> --outcome success|failure|unknown [--score <0..1>]",
   "omega living-agents history  --agent <id> --tenant <t> [--json]",
-  "omega living-agents improve  --agent <id> --tenant <t> [--apply] [--json]",
+  "omega living-agents improve  --agent <id> --tenant <t> [--json]",
   "omega living-agents rollback --applied <file.json> [--out <file.json>] [--json]",
   "omega living-agents rollback --agent <id> --tenant <t> [--to <version>] [--json]",
   "omega living-agents list     [--tenant <t>] [--json]",
@@ -112,7 +112,7 @@ const HELP = [
   "with --score >= 1 counts as passed (anything below 1 counts as not passed). --outcome is informational",
   "and does not change the grade; a run recorded without --score is ungraded. --score must be within 0..1.",
   "",
-  `State persists under ${DEFAULT_DIR}/. Use \`omega living-agents improve\` to run an offline improvement proposal cycle from recorded graded experience, or \`omega evolve --dry-run\` for workspace memory reconciliation.`
+  `State persists under ${DEFAULT_DIR}/. Use \`omega living-agents improve\` to report an offline improvement proposal from recorded graded experience (it never promotes a version), or \`omega evolve --dry-run\` for workspace memory reconciliation.`
 ].join("\n");
 
 export async function livingAgentsCommand(
@@ -196,8 +196,12 @@ export async function livingAgentsCommand(
   if (sub === "improve") {
     const tenant = required(rest, "--tenant");
     const agentId = required(rest, "--agent");
-    const apply = rest.includes("--apply");
-    const { agent, store, priorVersions } = loadPersisted(dir, tenant, agentId);
+    if (rest.includes("--apply")) {
+      // Promoting a version needs an eval gate (the improvement tick with a caller-supplied
+      // model-eval); a CLI proposal is not evidence the new spec is better.
+      throw new Error("living-agents improve only reports a proposal; it takes no --apply. Promote a version through an eval-gated improvement tick.");
+    }
+    const { agent, store } = loadPersisted(dir, tenant, agentId);
     const entries = store.read(tenant, { agentId });
     const graded = entries.filter((entry) => typeof entry.executedScore === "number");
     const passed = graded.filter((entry) => (entry.executedScore ?? 0) >= 1);
@@ -227,41 +231,24 @@ export async function livingAgentsCommand(
     const guidance = failed.length > 0
       ? `Address ${failed.length} non-passing graded run(s) (pass rate ${(passed.length / graded.length).toFixed(3)}).`
       : `All ${graded.length} graded run(s) passed; no failure patterns to remediate.`;
-    const candidateSpec = failed.length > 0 ? `${agent.spec}\n- ${guidance}` : agent.spec;
-    const willPromote = apply && failed.length > 0;
-    if (willPromote) {
-      const updated: DeployedAgent = {
-        ...agent,
-        activeVersion: nextVersion,
-        spec: candidateSpec
-      };
-      const nextPrior = [
-        ...priorVersions,
-        { version: agent.activeVersion, spec: agent.spec, ...(agent.tools !== undefined ? { tools: agent.tools } : {}) }
-      ];
-      savePersisted(dir, updated, store, nextPrior);
-    }
     const payload = {
       agentId,
       tenant,
-      currentVersion: willPromote ? nextVersion : agent.activeVersion,
-      previousVersion: agent.activeVersion,
-      status: failed.length > 0 ? (willPromote ? "promoted" : "proposed") : "no_op",
+      currentVersion: agent.activeVersion,
+      status: failed.length > 0 ? "proposed" : "no_op",
       graded: graded.length,
       passed: passed.length,
       failed: failed.length,
       proposedVersion: failed.length > 0 ? nextVersion : null,
-      applied: willPromote,
+      applied: false,
       guidance
     };
     if (json) {
       out.write(JSON.stringify(payload, null, 2) + "\n");
     } else if (failed.length === 0) {
       out.write(`living-agents improve (${agentId}@${agent.activeVersion}): ${guidance}\n`);
-    } else if (willPromote) {
-      out.write(`promoted ${agentId} from ${agent.activeVersion} to ${nextVersion} (${guidance})\n`);
     } else {
-      out.write(`proposed ${agentId}@${nextVersion} (dry-run; pass --apply to promote): ${guidance}\n`);
+      out.write(`proposed ${agentId}@${nextVersion} (report only; nothing is promoted): ${guidance}\n`);
     }
     return 0;
   }

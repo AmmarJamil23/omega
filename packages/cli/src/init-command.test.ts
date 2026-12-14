@@ -141,6 +141,10 @@ describe("init CLI command", () => {
       expect(quickstart).toContain("new ToolRegistry()");
       expect(quickstart).toContain("scaffoldTools");
       expect(quickstart).toContain("for (const tool of scaffoldTools)");
+      // A declared guardrail must never be silenced by an always-pass check: that would switch off
+      // core's guardrail_unenforced refusal while the guardrail looks enforced.
+      expect(quickstart).not.toContain("guardrailChecks");
+      expect(quickstart).not.toMatch(/action:\s*"pass"/u);
       // RC walk R4: after `pnpm start` prints the reply, the next step is named on stderr, so stdout stays the reply only.
       expect(quickstart.endsWith(
         'console.log(output.content);\nconsole.error("Next: omega dev opens Studio, where you can run this agent and see each step.");\n'

@@ -11,7 +11,7 @@ import { test } from "node:test";
 import { planRelease } from "../../version-policy/release-plan.mjs";
 import { demoRepoFiles, fixtureRepo, writeFiles } from "../../version-policy/test-fixtures.mjs";
 import { buildSteps, REQUIRED, shippedLibraries } from "./build.mjs";
-import { commitCheckProblems, readmeVersionProblems, refusals } from "./guard.mjs";
+import { commitCheckProblems, fetchCommitCheckRuns, readmeVersionProblems, refusals } from "./guard.mjs";
 import { loadPublishPolicy, REPO_ROOT } from "./lib.mjs";
 import { buildPlan, publishOrder, tarManifest } from "./plan.mjs";
 import { environmentRefusals, missingPackages } from "./publish-npm.mjs";
@@ -356,6 +356,36 @@ test("the guard refuses releasing from a commit with failing or missing required
   const redProblems = commitCheckProblems(oneRed, policy);
   assert.ok(redProblems.some((p) => /commit CI is red.*docs-examples \(failure\)/.test(p)));
   assert.ok(redProblems.some((p) => /required CI checks have not succeeded.*docs-examples/.test(p)));
+});
+
+test("the guard refuses when the commit's CI cannot be read or has no check runs", () => {
+  const policy = { ...WITH_REPO, requiredChecks: { "ci.yml": ["verify"] } };
+  assert.match(commitCheckProblems(null, policy).join(), /could not be read: GH_TOKEN/);
+  assert.match(commitCheckProblems([], policy).join(), /no CI check runs were found/);
+  assert.match(refusals({ version: "1.2.3", registries: "npm", env: GOOD_ENV, policy, tagCommit: () => SHA, checkRuns: null }).join("\n"), /could not be read: GH_TOKEN/);
+});
+
+test("the guard's required checks come from .github/workflow-policy.json, the policy it loads", () => {
+  const required = Object.entries(POLICY.requiredChecks ?? {}).filter(([key]) => !key.startsWith("$")).flatMap(([, jobs]) => jobs);
+  assert.ok(required.includes("verify"), "loadPublishPolicy returns workflow-policy.json whole, requiredChecks included");
+  const green = required.map((name) => ({ name, status: "completed", conclusion: "success" }));
+  assert.deepEqual(commitCheckProblems(green, POLICY), []);
+  assert.match(commitCheckProblems(green.filter((run) => run.name !== "verify"), POLICY).join(), /required CI checks have not succeeded on this commit: verify/);
+});
+
+test("the guard reads every page of check runs, not only the first 100", async () => {
+  assert.equal(await fetchCommitCheckRuns({ GITHUB_REPOSITORY: "o/r", GITHUB_SHA: SHA }, async () => { throw new Error("must not fetch without a token"); }), null);
+  const all = Array.from({ length: 230 }, (_, index) => ({ name: `job-${index}`, status: "completed", conclusion: "success" }));
+  const pages = [];
+  const fetchImpl = async (url) => {
+    const page = Number(new URL(url).searchParams.get("page"));
+    pages.push(page);
+    return { ok: true, status: 200, json: async () => ({ total_count: all.length, check_runs: all.slice((page - 1) * 100, page * 100) }) };
+  };
+  const runs = await fetchCommitCheckRuns({ GH_TOKEN: "t", GITHUB_REPOSITORY: "o/r", GITHUB_SHA: SHA }, fetchImpl);
+  assert.equal(runs.length, 230);
+  assert.deepEqual(pages, [1, 2, 3]);
+  assert.deepEqual(commitCheckProblems(runs, { requiredChecks: { "ci.yml": ["job-229"] } }), []);
 });
 
 test("the guard refuses releasing when README.md still advertises an older version", () => {

@@ -552,7 +552,18 @@ export async function evolveCommand(
         }
         return 0;
       }
-      const parsed = JSON.parse(raw) as Record<string, unknown>;
+      let parsed: Record<string, unknown>;
+      try {
+        const value: unknown = JSON.parse(raw);
+        if (value === null || typeof value !== "object" || Array.isArray(value)) throw new Error("not a JSON object");
+        parsed = value as Record<string, unknown>;
+      } catch (error) {
+        (io.stderr ?? io.stdout).write(
+          `omega evolve status: the evolution state at ${resolvedState} is corrupt (${error instanceof Error ? error.message : String(error)}). ` +
+          "Move it aside or restore it from a backup; `omega evolve` writes a fresh one on its next cycle.\n"
+        );
+        return 1;
+      }
       const cycles = Object.hasOwn(parsed, "cycles") && Array.isArray(parsed.cycles) ? parsed.cycles : [];
       const latest = cycles.length > 0 ? cycles[cycles.length - 1] : null;
       if (asJson) {

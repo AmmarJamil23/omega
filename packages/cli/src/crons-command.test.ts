@@ -319,3 +319,44 @@ describe("omega crons: responses are checked and output is masked", () => {
     expect(f.seen).toEqual([]);
   });
 });
+
+describe("omega crons pause, resume and delete: the deploy cron verbs on a served deployment", () => {
+  it("pauses, resumes and deletes one cron with the --server and --token-file pair", async () => {
+    const paused = await fixture({ body: cron("cron-1", "support", "thread-a", { paused: true, nextRunAt: null }) });
+    const pause = await paused.run("pause", "cron-1", "--server", paused.url, "--token-file", paused.tokenFile);
+    expect(pause.code, pause.stderr).toBe(0);
+    expect(pause.stdout).toMatch(/^Paused cron cron-1 /u);
+    expect(paused.seen.map(({ method, url, authorization }) => [method, url, authorization]))
+      .toEqual([["PATCH", "/studio/v1/crons/cron-1", `Bearer ${profileToken}`]]);
+
+    const resumed = await fixture({ body: cron("cron-1", "support", "thread-a") });
+    const resume = await resumed.run("resume", "cron-1", `--server=${resumed.url}`, "--token-file", resumed.tokenFile);
+    expect(resume.code, resume.stderr).toBe(0);
+    expect(resume.stdout).toMatch(/^Resumed cron cron-1 .*next run 2026-11-19T09:00:00\.000Z/u);
+    expect(resumed.seen.map(({ method, url }) => [method, url])).toEqual([["PATCH", "/studio/v1/crons/cron-1"]]);
+
+    const deleted = await fixture({ body: { deleted: true } });
+    const remove = await deleted.run("delete", "cron-1", "--server", deleted.url, "--token-file", deleted.tokenFile, "--yes");
+    expect(remove.code, remove.stderr).toBe(0);
+    expect(remove.stdout).toMatch(/^Deleted cron cron-1 /u);
+    expect(deleted.seen.map(({ method, url }) => [method, url])).toEqual([["DELETE", "/studio/v1/crons/cron-1"]]);
+  }, 60_000); // the first call loads the whole deploy command
+
+  it("refuses a missing target, token file or --yes before any request, as usage errors", async () => {
+    const f = await fixture();
+    for (const args of [["pause", "cron-1"], ["pause", "--server", f.url, "--token-file", f.tokenFile], ["resume", "cron-1", "--server", f.url], ["delete", "cron-1", "--server", f.url, "--token-file", f.tokenFile]]) {
+      const result = await f.run(...args);
+      expect(result.code, args.join(" ")).toBe(2);
+      expect(result.stderr).toMatch(/^error: invalid_request: /u);
+    }
+    expect(f.seen).toEqual([]);
+  });
+
+  it("reports a server failure as a failure (exit 1), not as invalid_request usage", async () => {
+    const f = await fixture({ status: 500, body: { error: { code: "internal", message: "boom" } } });
+    const result = await f.run("pause", "cron-1", "--server", f.url, "--token-file", f.tokenFile);
+    expect(result.code, result.stderr).toBe(1);
+    expect(result.stderr).not.toMatch(/invalid_request/u);
+    expect(f.seen.map(({ method, url }) => [method, url])).toEqual([["PATCH", "/studio/v1/crons/cron-1"]]);
+  }, 60_000);
+});

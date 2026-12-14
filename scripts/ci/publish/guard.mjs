@@ -29,12 +29,16 @@ const REGISTRIES = { npm: { npm: true } };
 /**
  * Required CI check problems for the commit being released. When `checkRuns` is supplied (an array of
  * GitHub check-run objects `{ name, status, conclusion }`), every required check listed in
- * `policy.requiredChecks` (or any failing check-run on the commit) must have completed with
- * `conclusion === "success"`. Never allows releasing from a red commit.
+ * `policy.requiredChecks` (.github/workflow-policy.json, the same file as `publish`) must have
+ * completed with `conclusion === "success"`, and no check run may have failed. `null` (the checks
+ * could not be read: no token) and an empty list refuse too. Never allows releasing from a red or
+ * unverified commit. `undefined` skips the check (callers that do not decide on CI).
  */
 export function commitCheckProblems(checkRuns, policy) {
   if (checkRuns === undefined) return [];
+  if (checkRuns === null) return ["commit CI checks could not be read: GH_TOKEN (or GITHUB_TOKEN), GITHUB_REPOSITORY and GITHUB_SHA must all be set"];
   if (!Array.isArray(checkRuns)) return ["commit CI checks could not be read from GitHub"];
+  if (checkRuns.length === 0) return ["no CI check runs were found on this commit, so its CI cannot be shown green"];
   const reasons = [];
   const failing = checkRuns.filter((run) =>
     run && run.status === "completed" && run.conclusion !== "success" && run.conclusion !== "skipped" && run.conclusion !== "neutral"
@@ -129,9 +133,14 @@ function tagCommitIn(cwd) {
   };
 }
 
+/**
+ * Every check run GitHub records for `env.GITHUB_SHA` (latest per check), across all pages. `null`
+ * when there is no token or no repository/commit to ask about, which the guard refuses (the CI state
+ * is unknown).
+ */
 export async function fetchCommitCheckRuns(env, fetchImpl = fetch) {
   const token = env.GH_TOKEN || env.GITHUB_TOKEN;
-  if (!token || !env.GITHUB_REPOSITORY || !env.GITHUB_SHA) return undefined;
+  if (!token || !env.GITHUB_REPOSITORY || !env.GITHUB_SHA) return null;
   const apiBase = (env.GITHUB_API_URL || "https://api.github.com").replace(/\/+$/, "");
   const allRuns = [];
   for (let page = 1; page <= 20; page += 1) {

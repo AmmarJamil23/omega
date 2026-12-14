@@ -35,7 +35,7 @@ These cases use the spec and eval suite from [cookbook 03](../../../examples/coo
 | --- | --- | --- | --- |
 | `omega init -h` | 0 | `omega init [dir]` | Prints usage and writes nothing. `omega init <dir> --help` does the same. |
 | `omega init support-desk --model echo` | 0 | `(28 files,` | Scaffolds a 28-file project in `support-desk/`. |
-| `omega init remote-desk --sandbox remote --sandbox-provider nope` | 1 | `Invalid --sandbox-provider` | An unknown provider is refused before anything is written (`packages/cli/src/init-command.ts:965-967`). |
+| `omega init remote-desk --sandbox remote --sandbox-provider nope` | 1 | `Invalid --sandbox-provider` | An unknown provider is refused before anything is written (`packages/cli/src/init-command.ts:962-964`). |
 | `omega validate --spec agent/omega.agent.json` | 0 | `AgentSpec valid` | A schema verdict only. `omega contract` is the full readiness check. |
 | `omega validate --spec bad.agent.json` | 1 | `AgentSpec invalid` | The spec is missing required fields; each problem is listed with its JSON path. |
 | `omega validate --spec missing.agent.json` | 1 | `omega validate: cannot read the agent spec missing.agent.json: no such file` | A file that cannot be read is an error thrown out of the command, so exit 1, not 2. Bare `omega validate` reads `omega.agent.json` from the working directory and fails the same way when it is missing; `omega run` names the file and `--spec` the same way. |

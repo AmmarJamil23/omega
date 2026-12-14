@@ -94,6 +94,11 @@ export async function cronsCommand(args: readonly string[], io: StudioReadIo = {
   if (action === "pause" || action === "resume" || action === "delete") {
     const print = io.stdout ?? ((chunk: string) => void process.stdout.write(chunk));
     const printError = io.stderr ?? ((chunk: string) => void process.stderr.write(chunk));
+    const cronId = args[1];
+    if (cronId === undefined || cronId === "" || cronId.startsWith("-")) {
+      printError(`error: invalid_request: omega crons ${action} needs a <cron-id>: omega crons ${action} <cron-id> --server <url> --token-file <path>.\n`);
+      return 2;
+    }
     const hasTarget = hasFlagOrEquals(args, "--server") || hasFlagOrEquals(args, "--url") || hasFlagOrEquals(args, "--control-plane");
     if (!hasTarget) {
       printError(`error: invalid_request: omega crons ${action} needs --server <url> --token-file <path> (or use omega deploy cron ${action}).\n`);
@@ -107,18 +112,14 @@ export async function cronsCommand(args: readonly string[], io: StudioReadIo = {
       printError("error: invalid_request: omega crons delete removes the cron; add --yes to confirm.\n");
       return 2;
     }
-    const delegated = translateServerFlagToUrl(args);
-    try {
-      const { deployCronCommand } = await import("./deploy-cron.js");
-      return await deployCronCommand(delegated, {
-        print: (line: string) => print(`${line}\n`),
-        printError: (line: string) => printError(`${line}\n`),
-        env: process.env
-      });
-    } catch (error) {
-      printError(`error: invalid_request: ${error instanceof Error ? error.message : String(error)}\n`);
-      return 2;
-    }
+    // `omega crons <verb>` is `omega deploy cron <verb>`: run it through deploy's own error mapping,
+    // so a server or network failure exits 1 with its real message and only usage errors exit 2.
+    const { deployCommand } = await import("./deploy-command.js");
+    return deployCommand(["cron", ...translateServerFlagToUrl(args)], {
+      print: (line: string) => print(`${line}\n`),
+      printError: (line: string) => printError(`${line}\n`),
+      env: process.env
+    });
   }
   return studioReadCommand(command, args, io);
 }

@@ -562,12 +562,9 @@ const skills = new SkillRegistry();
 for (const skill of scaffoldSkills) {
   skills.register(skill);
 }
-// Enforce every guardrail declared in omega.agent.json so scaffold runs start with an active check.
-const guardrailChecks = (agent.guardrails ?? []).map((guardrail) => ({
-  id: guardrail.id,
-  check: () => ({ action: "pass" as const })
-}));
-const runtime = new OmegaRuntime({ providers, tools, skills, guardrailChecks });
+// No guardrail checks are attached here: a declared block guardrail runs through its builtin, and
+// one with neither a builtin nor a real check is refused (guardrail_unenforced) rather than faked.
+const runtime = new OmegaRuntime({ providers, tools, skills });
 
 const output = await runtime.run(agent, {
   input: "hello from ${agentSpec.id}",

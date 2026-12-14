@@ -2421,7 +2421,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/init-command.ts:673"
+        "packages/cli/src/init-command.ts:670"
       ],
       "named": [],
       "literals": []
@@ -4213,11 +4213,11 @@
       ],
       "reads": [
         "packages/cli/src/init-command.ts:218",
-        "packages/cli/src/init-command.ts:1448"
+        "packages/cli/src/init-command.ts:1445"
       ],
       "named": [],
       "literals": [
-        "packages/cli/src/init-command.ts:879"
+        "packages/cli/src/init-command.ts:876"
       ]
     },
     "OMEGA_INTERRUPTS_SERVER": {
@@ -4940,7 +4940,7 @@
         "packages/agent-harness/src/bench/host-requirements.ts:77",
         "packages/cli/src/connect/models-dev.ts:176",
         "packages/cli/src/forge-embedder-consent.ts:56",
-        "packages/cli/src/init-command.ts:1447",
+        "packages/cli/src/init-command.ts:1444",
         "packages/cli/src/memory-embedder-selection.ts:143",
         "packages/cli/src/model-resolver.ts:261",
         "packages/cli/src/update/auto-update.ts:58"
@@ -7897,7 +7897,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:306",
         "packages/agent-server/src/acp-server.ts:320",
-        "packages/cli/src/chat/credential-value.ts:134",
+        "packages/cli/src/chat/credential-value.ts:144",
         "packages/cli/src/cli-model-providers.ts:148",
         "packages/cli/src/memory-embedder-selection.ts:338",
         "packages/cli/src/model-resolver.ts:95",

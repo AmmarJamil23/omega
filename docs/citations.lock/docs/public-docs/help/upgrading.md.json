@@ -70,7 +70,7 @@
       "packages/cli/src/gateway/gateway-turn-policy.ts:23-36": [{ "text": "/** The stable session id for one platform and operator. */", "sha": "6dce642794c3" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:54-77": [{ "text": "/**", "sha": "4d020864befa" }],
       "packages/cli/src/gateway/gateway-turn-policy.ts:81-97": [{ "text": "/** The memory project of one sender when the bot admits more than one user: `<project>-<platform>-user-<id>`. */", "sha": "e336e66589d3" }],
-      "packages/cli/src/init-command.ts:962-974": [{ "text": "const INIT_REMOTE_PROVIDERS = [\"e2b\", \"daytona\"];", "sha": "182f73da55e7" }],
+      "packages/cli/src/init-command.ts:959-971": [{ "text": "const INIT_REMOTE_PROVIDERS = [\"e2b\", \"daytona\"];", "sha": "182f73da55e7" }],
       "packages/cli/src/learn-command.ts:74-77": [{ "text": "if (!existsSync(dataset)) {", "sha": "6029271dbf11" }],
       "packages/cli/src/learn-loop-command.ts:179-246": [{ "text": "function evaluationPlanFromFlags(flags: ParsedFlags): LearnLoopEvaluationPlan | { readonly error: string } {", "sha": "417f7495b7a8" }],
       "packages/cli/src/learn-loop-command.ts:74-77": [{ "text": "if (!existsSync(dataset)) {", "sha": "6029271dbf11" }],

@@ -537,3 +537,52 @@ describe("living-memory-hook unit controls", () => {
     expect(allEpisodes.some((ep) => ep.errors.some((e) => e.tool === "file_read" && e.message === "EACCES"))).toBe(true);
   });
 });
+
+describe("omega evolve status: read-only inspection of the persisted evolution state", () => {
+  async function status(args: readonly string[]): Promise<{ code: number; stdout: string; stderr: string }> {
+    const { evolveCommand } = await import("./memory-living-command.js");
+    let stdout = "", stderr = "";
+    const code = await evolveCommand(["status", ...args], {
+      stdout: { write: (chunk: string) => { stdout += chunk; } },
+      stderr: { write: (chunk: string) => { stderr += chunk; } }
+    });
+    return { code, stdout, stderr };
+  }
+
+  it("reports a missing state file as zero cycles, in text and JSON", async () => {
+    const dir = await makeTempDir("omega-evolve-status-");
+    const statePath = path.join(dir, "evolution-state.json");
+    const text = await status(["--state", statePath]);
+    expect(text.code).toBe(0);
+    expect(text.stdout).toContain("(not created yet)");
+    expect(text.stdout).toContain("Cycles:       0");
+    const json = await status(["--state", statePath, "--json"]);
+    expect(json.code).toBe(0);
+    expect(JSON.parse(json.stdout)).toEqual({ exists: false, statePath, cycleCount: 0, latestCycle: null });
+  });
+
+  it("reports the cycle count and the latest cycle of a recorded state", async () => {
+    const dir = await makeTempDir("omega-evolve-status-");
+    const statePath = path.join(dir, "evolution-state.json");
+    const latest = { cycleId: "cycle-2", createdAt: "2026-12-01T00:00:00.000Z" };
+    await writeFile(statePath, JSON.stringify({ cycles: [{ cycleId: "cycle-1", createdAt: "2026-11-30T00:00:00.000Z" }, latest] }));
+    const text = await status(["--state", statePath]);
+    expect(text.code).toBe(0);
+    expect(text.stdout).toContain("Cycles:       2");
+    expect(text.stdout).toContain("Latest cycle: cycle-2 (2026-12-01T00:00:00.000Z)");
+    expect(JSON.parse((await status(["--state", statePath, "--json"])).stdout)).toEqual({ exists: true, statePath, cycleCount: 2, latestCycle: latest });
+  });
+
+  it.each([["truncated JSON", "{\"cycles\": ["], ["a JSON array", "[]"], ["JSON null", "null"]])(
+    "refuses a corrupt state file (%s) with a clear message and exit 1",
+    async (_label, content) => {
+      const dir = await makeTempDir("omega-evolve-status-");
+      const statePath = path.join(dir, "evolution-state.json");
+      await writeFile(statePath, content);
+      const result = await status(["--state", statePath]);
+      expect(result.code).toBe(1);
+      expect(result.stdout).toBe("");
+      expect(result.stderr).toContain(`the evolution state at ${statePath} is corrupt`);
+    }
+  );
+});

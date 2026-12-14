@@ -1,6 +1,6 @@
-import { mkdtempSync } from "node:fs";
+import { mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
-import { join } from "node:path";
+import path, { join } from "node:path";
 import { describe, expect, it } from "vitest";
 import { livingAgentsCommand, type LivingAgentsCommandIo } from "./living-agents-command.js";
 
@@ -129,5 +129,26 @@ describe("living-agents-command — the moat's operator surface", () => {
     expect(payload.agentId).toBe("bot");
     expect(payload.tenant).toBe("t");
     expect(payload).toHaveProperty("proposedVersion");
+    expect(payload.status).toBe("proposed");
+    expect(payload.applied).toBe(false);
+  });
+
+  it("improve never promotes: --apply is refused and the active version and spec stay unchanged", async () => {
+    const { io, lines } = harness();
+    await livingAgentsCommand(["deploy", "--agent", "bot", "--tenant", "t", "--spec", "s"], io);
+    await livingAgentsCommand(["record", "--agent", "bot", "--tenant", "t", "--input", "q", "--outcome", "failure", "--score", "0"], io);
+    const stateFiles = () => readdirSync(io.stateDir!).map((name) => readFileSync(path.join(io.stateDir!, name), "utf8")).join("\n");
+    const before = stateFiles();
+    lines.length = 0;
+    expect(await livingAgentsCommand(["improve", "--agent", "bot", "--tenant", "t", "--json"], io)).toBe(0);
+    const proposal = JSON.parse(lines.join(""));
+    expect(proposal.status).toBe("proposed");
+    expect(proposal.proposedVersion).not.toBe(proposal.currentVersion);
+    await expect(livingAgentsCommand(["improve", "--agent", "bot", "--tenant", "t", "--apply"], io)).rejects.toThrow(/takes no --apply/);
+    lines.length = 0;
+    expect(await livingAgentsCommand(["improve", "--agent", "bot", "--tenant", "t"], io)).toBe(0);
+    expect(lines.join("")).toMatch(/report only; nothing is promoted/);
+    expect(stateFiles()).toBe(before);
+    expect(stateFiles()).not.toContain("non-passing graded run");
   });
 });

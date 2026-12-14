@@ -38,11 +38,14 @@ export function lintFileContent(relPath, content) {
   return issues;
 }
 
+/** `git ls-files` on the whole repository prints well over execFileSync's 1 MB default buffer. */
+const GIT_MAX_BUFFER = 64 * 1024 * 1024;
+
 function listTargetFiles(args) {
   const explicit = args.filter((arg) => !arg.startsWith("--"));
   if (explicit.length > 0) return explicit;
   if (args.includes("--all")) {
-    const out = execFileSync("git", ["ls-files"], { cwd: REPO_ROOT, encoding: "utf8" });
+    const out = execFileSync("git", ["ls-files"], { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: GIT_MAX_BUFFER });
     return out.split("\n").filter(Boolean);
   }
   const files = new Set(["package.json", ".editorconfig", "release/version-policy.json"]);
@@ -52,7 +55,7 @@ function listTargetFiles(args) {
     ["ls-files", "--others", "--exclude-standard"]
   ]) {
     try {
-      const out = execFileSync("git", gitArgs, { cwd: REPO_ROOT, encoding: "utf8" });
+      const out = execFileSync("git", gitArgs, { cwd: REPO_ROOT, encoding: "utf8", maxBuffer: GIT_MAX_BUFFER });
       for (const line of out.split("\n").filter(Boolean)) files.add(line);
     } catch {
       // Ignore outside git history

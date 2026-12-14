@@ -84,7 +84,7 @@ export const SUPPLEMENTAL_FAMILY_REFERENCES: readonly SupplementalFamilyReferenc
       "omega living-agents deploy --agent <id> --tenant <t> --spec <text> [--signal accept-callback|tool-success|test-command|explicit-reward] [--tools a,b]",
       "omega living-agents record --agent <id> --tenant <t> --input <text> --outcome success|failure|unknown [--score <0..1>]",
       "omega living-agents history --agent <id> --tenant <t> [--json]",
-      "omega living-agents improve --agent <id> --tenant <t> [--apply] [--json]",
+      "omega living-agents improve --agent <id> --tenant <t> [--json]",
       "omega living-agents rollback --agent <id> --tenant <t> [--to <version>] [--applied <file.json>] [--out <file.json>] [--json]"
     ]
   },

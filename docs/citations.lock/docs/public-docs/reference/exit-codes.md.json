@@ -33,7 +33,7 @@
       "packages/cli/src/doctor/doctor-command.ts:247": [{ "text": "const failed = results.some((r) => r.status === \"fail\");", "sha": "f4f9adf35409" }],
       "packages/cli/src/gateway/gateway-config.ts:42": [{ "text": "errors.push(unservedPlatformError(platform));", "sha": "ade937dfda4f" }],
       "packages/cli/src/index.ts:208": [{ "text": "cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\\n`);", "sha": "82262ee543f0" }, { "text": "cli.writeStderrUnmasked(`${error instanceof Error ? error.message : String(error)}\\n`);", "sha": "82262ee543f0" }],
-      "packages/cli/src/init-command.ts:965-967": [{ "text": "if (mode !== \"remote\") {", "sha": "074fcf73e2ce" }],
+      "packages/cli/src/init-command.ts:962-964": [{ "text": "if (mode !== \"remote\") {", "sha": "074fcf73e2ce" }],
       "packages/cli/src/learn-command.ts:35": [{ "text": "io.stdout.write(`Unknown learn subcommand: ${maskEchoedValue(command)}\\n`);", "sha": "5f1dcd801500" }],
       "packages/cli/src/learn-command.ts:75": [{ "text": "io.stdout.write(`error: cannot read dataset ${maskEchoedValue(dataset)}: file not found\\n`);", "sha": "703d25357be2" }],
       "packages/cli/src/memory-command.ts:168-171": [{ "text": "printMemoryHelp(io);", "sha": "51415fefdb8d" }],

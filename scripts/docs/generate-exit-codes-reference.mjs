@@ -93,7 +93,7 @@ export const SECTIONS = [
         args: ["init", "remote-desk", "--sandbox", "remote", "--sandbox-provider", "nope"],
         expect: 1,
         says: "Invalid --sandbox-provider",
-        note: "An unknown provider is refused before anything is written (`packages/cli/src/init-command.ts:965-967`)."
+        note: "An unknown provider is refused before anything is written (`packages/cli/src/init-command.ts:962-964`)."
       },
       { args: ["validate", "--spec", "agent/omega.agent.json"], expect: 0, says: "AgentSpec valid", note: "A schema verdict only. `omega contract` is the full readiness check." },
       { args: ["validate", "--spec", "bad.agent.json"], expect: 1, says: "AgentSpec invalid", note: "The spec is missing required fields; each problem is listed with its JSON path." },
