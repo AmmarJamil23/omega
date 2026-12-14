@@ -4,7 +4,7 @@ import {
   snapshotEgressHostEntries,
   type EgressHostSource
 } from "../status-formatters.js";
-import { hasHiddenApprovalText } from "../terminal-text-sanitizer.js";
+import { hasHiddenApprovalText } from "../terminal-text-sanitizer.js"; import { stripDebugReceiptLinesUnless, verifyTreeReceiptMessage } from "../debug-receipt-lines.js";
 import { withOutputTruncationNotice } from "../../output-truncation.js";
 import {
   compactGovernedProcessBaseline,
@@ -4390,7 +4390,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // capture io; each runs inside its own async scope, so its writes, its cancel signal (handed to it
   // by the composition's `getSignal`) and the model turn it asks for are its own, and a finished
   // command's scope is closed.
-  const commandScopes = createCommandScopes({ clean: cleanSlashOutput });
+  const commandScopes = createCommandScopes({ clean: (raw) => stripDebugReceiptLinesUnless(cleanSlashOutput(raw), { verbose: displayPreferences?.verbose === true, env: options.io.env ?? process.env }) }); // OME-2613
   // Unscoped callers get a throwaway buffer: nothing reads it, so nothing may accumulate in it.
   const currentCommandOutput = (): string[] => commandScopes.current()?.output ?? [];
   const writeCommandOutput = (value: string): void => { commandScopes.write(value); };
@@ -11363,7 +11363,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               h.onMessage({
                 id: `verify-tree-${turn}-${createIdentifierSuffix()}`,
                 role: "system",
-                text: verifyReceipt.summaryLine
+                ...verifyTreeReceiptMessage(verifyReceipt, options.io.env ?? process.env) // OME-2613: /verbose-only unless it failed
               });
             }
             // M10K-009 — record the actual active model (never the generic provider id "gateway") and
