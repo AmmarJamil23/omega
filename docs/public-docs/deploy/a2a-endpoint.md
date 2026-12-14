@@ -5,12 +5,12 @@ The agent server exposes an entry-specific agent card and a JSON-RPC endpoint fo
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/mounts/a2a.ts:819-821`
-- `packages/agent-server/src/serve/mounts/a2a.ts:976-977`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1138-1139`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1165-1169`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1237-1262`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1314-1315`
+- `packages/agent-server/src/serve/mounts/a2a.ts:900-902`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1057-1058`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1219-1220`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1246-1250`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1318-1343`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1410-1411`
 
 </details>
 
@@ -24,10 +24,10 @@ The requests below are **illustrative and source-checked**; [Try it on loopback]
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/mounts/a2a.ts:809-834`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1156-1157`
+- `packages/agent-server/src/serve/mounts/a2a.ts:890-915`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1237-1238`
 - `packages/agent-server/src/serve/revision-control.ts:9-16`
-- `packages/agent-server/src/serve/mounts/a2a.ts:303-308`, `packages/agent-server/src/serve/front-server.ts:462-486`
+- `packages/agent-server/src/serve/mounts/a2a.ts:304-309`, `packages/agent-server/src/serve/front-server.ts:462-486`
 - `docs/public-docs/deploy/connect-to-a-deployment.md:8-17`
 
 </details>
@@ -128,18 +128,18 @@ This checks the 0.3 card only; the 1.0 card is signed over its own form ([A2A 1.
 
 <details><summary>Source</summary>
 
-The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:304-308`); the routes (`packages/agent-server/src/serve/mounts/a2a.ts:712`); the card's capabilities, interfaces and bearer scheme (`packages/agent-server/src/serve/mounts/a2a.ts:815-829`); the method names (`packages/agent-server/src/serve/mounts/a2a.ts:966-977`); the `401` challenge (`packages/agent-server/src/serve/front-server.ts:482-486`); the filter refusal (`packages/agent-server/src/serve/mounts/a2a.ts:717`); the per-call authorization (`packages/agent-server/src/serve/mounts/a2a.ts:741-751`); the SSE response (`packages/agent-server/src/serve/mounts/a2a.ts:1314`).
+The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:305-309`); the routes (`packages/agent-server/src/serve/mounts/a2a.ts:793`); the card's capabilities, interfaces and bearer scheme (`packages/agent-server/src/serve/mounts/a2a.ts:896-910`); the method names (`packages/agent-server/src/serve/mounts/a2a.ts:1047-1058`); the `401` challenge (`packages/agent-server/src/serve/front-server.ts:482-486`); the filter refusal (`packages/agent-server/src/serve/mounts/a2a.ts:798`); the per-call authorization (`packages/agent-server/src/serve/mounts/a2a.ts:822-832`); the SSE response (`packages/agent-server/src/serve/mounts/a2a.ts:1410`).
 
 </details>
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/mounts/a2a.ts:304-308`
+- `packages/agent-server/src/serve/mounts/a2a.ts:305-309`
 - `packages/agent-server/src/serve/front-server.ts:482-486`
-- `packages/agent-server/src/serve/mounts/a2a.ts:712-751`
-- `packages/agent-server/src/serve/mounts/a2a.ts:815-829`
-- `packages/agent-server/src/serve/mounts/a2a.ts:966-977`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1314`
+- `packages/agent-server/src/serve/mounts/a2a.ts:793-832`
+- `packages/agent-server/src/serve/mounts/a2a.ts:896-910`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1047-1058`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1410`
 - `examples/docs/deploy/serve-agent/a2a.test.ts`
 
 </details>
@@ -177,17 +177,17 @@ Each card URL serves JSON-RPC 1.0 and 0.3, with HTTP+JSON under `/v1`. At startu
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/mounts/a2a.ts:712`
-- `packages/agent-server/src/serve/mounts/a2a.ts:809-834`
-- `packages/agent-server/src/serve/mounts/a2a.ts:837-841`
+- `packages/agent-server/src/serve/mounts/a2a.ts:793`
+- `packages/agent-server/src/serve/mounts/a2a.ts:890-915`
+- `packages/agent-server/src/serve/mounts/a2a.ts:918-922`
 - `packages/agent-server/src/serve/front-server.ts:232-245`
-- `packages/agent-server/src/serve/mounts/a2a.ts:812-814`
+- `packages/agent-server/src/serve/mounts/a2a.ts:893-895`
 - `packages/agent-server/src/serve/front-server.ts:298-302`
 - `packages/agent-server/src/serve/front-server.ts:215-220`
 - `packages/cli/src/serve-command.ts:328-341`
 - `packages/cli/src/serve-command.ts:437-451`
 - `packages/agent-server/src/serve/agent-server.ts:629-633`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1383-1396`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1407-1420`
 
 </details>
 
@@ -227,14 +227,14 @@ Save the actual **`result.id`**. It is the runtime's persisted run ID, not the J
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/mounts/a2a.ts:890-894`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1091-1115`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1138-1139`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1144-1153`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1156-1157`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1251-1266`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1180-1189`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1398-1424`
+- `packages/agent-server/src/serve/mounts/a2a.ts:971-975`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1172-1196`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1219-1220`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1225-1234`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1237-1238`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1332-1347`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1204-1213`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1422-1448`
 
 </details>
 
@@ -287,15 +287,15 @@ If the candidate query reports additional results beyond its returned set, retur
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/mounts/a2a.ts:1267-1278`
-- `packages/agent-server/src/serve/mounts/a2a.ts:44-45`
-- `packages/agent-server/src/serve/mounts/a2a.ts:804-808`
-- `packages/agent-server/src/serve/mounts/a2a.ts:170-174`
-- `packages/agent-server/src/serve/mounts/a2a.ts:202-216`
-- `packages/agent-server/src/serve/mounts/a2a.ts:374-421`
-- `packages/agent-server/src/serve/mounts/a2a.ts:996-1089`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1426-1435`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1218-1243`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1348-1359`
+- `packages/agent-server/src/serve/mounts/a2a.ts:45-46`
+- `packages/agent-server/src/serve/mounts/a2a.ts:885-889`
+- `packages/agent-server/src/serve/mounts/a2a.ts:171-175`
+- `packages/agent-server/src/serve/mounts/a2a.ts:203-217`
+- `packages/agent-server/src/serve/mounts/a2a.ts:387-434`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1077-1170`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1450-1459`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1242-1267`
 
 </details>
 
@@ -309,9 +309,9 @@ If the initial read finds a terminal task, the response is HTTP 200 with JSON-RP
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/mounts/a2a.ts:1278-1284`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1350-1351`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1510-1523`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1359-1365`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1453-1454`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1534-1547`
 
 </details>
 
@@ -331,7 +331,7 @@ New-task sends have no A2A deduplication; within one server lifetime, matching t
 
 <details><summary>Source</summary>
 
-- `packages/agent-server/src/serve/mounts/a2a.ts:741-776`
+- `packages/agent-server/src/serve/mounts/a2a.ts:822-857`
 - `packages/agent-server/src/serve/front-server.ts:402-406`
 - `packages/agent-server/src/serve/auth/actions.ts:67`
 - `packages/agent-server/src/serve/auth/actions.ts:95-98`
@@ -339,12 +339,12 @@ New-task sends have no A2A deduplication; within one server lifetime, matching t
 - `packages/agent-server/src/serve/auth/actions.ts:129`
 - `packages/agent-server/src/serve/auth/actions.ts:160`
 - `packages/agent-server/src/serve/auth/actions.ts:167`
-- `packages/agent-server/src/serve/mounts/a2a.ts:693-711`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1171-1178`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1251-1266`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1437-1457`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1459-1471`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1539-1557`
+- `packages/agent-server/src/serve/mounts/a2a.ts:772-792`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1252-1259`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1332-1347`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1461-1481`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1483-1495`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1563-1581`
 
 </details>
 
@@ -402,21 +402,21 @@ Multi-turn context: every send runs on a thread of this entry. Omit `message.con
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/front-server.ts:462-487`, `packages/agent-server/src/serve/front-server.ts:363-373`, `packages/agent-server/src/serve/front-server.ts:1456-1458`
-- `packages/agent-server/src/serve/mounts/a2a.ts:55-60`
+- `packages/agent-server/src/serve/mounts/a2a.ts:56-61`
 - `packages/agent-server/src/serve/auth/credential-refusal.ts:18-43`, `packages/studio-protocol/src/auth.ts:18`
-- `packages/agent-server/src/serve/mounts/a2a.ts:897-906`
-- `packages/agent-server/src/serve/mounts/a2a.ts:46-54`
-- `packages/agent-server/src/serve/mounts/a2a.ts:202-216`
-- `packages/agent-server/src/serve/mounts/a2a.ts:255-274`
-- `packages/agent-server/src/serve/mounts/a2a.ts:890-894`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1090-1106`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1239-1249`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1286-1288`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1355-1359`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1251-1301`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:2399-2451`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1319-1366`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1473-1508`
+- `packages/agent-server/src/serve/mounts/a2a.ts:978-987`
+- `packages/agent-server/src/serve/mounts/a2a.ts:47-55`
+- `packages/agent-server/src/serve/mounts/a2a.ts:203-217`
+- `packages/agent-server/src/serve/mounts/a2a.ts:256-275`
+- `packages/agent-server/src/serve/mounts/a2a.ts:971-975`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1171-1187`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1320-1330`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1367-1369`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1458-1462`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1275-1325`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:2423-2475`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1343-1390`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1497-1532`
 
 </details>
 
@@ -431,9 +431,9 @@ Omega negotiates and advertises extensions; it does not implement any extension'
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/front-server.ts:274-276`
-- `packages/agent-server/src/serve/mounts/a2a-card.ts:129-163`
-- `packages/agent-server/src/serve/mounts/a2a.ts:825`
-- `packages/agent-server/src/serve/mounts/a2a.ts:907-917`
+- `packages/agent-server/src/serve/mounts/a2a-card.ts:285-319`
+- `packages/agent-server/src/serve/mounts/a2a.ts:906`
+- `packages/agent-server/src/serve/mounts/a2a.ts:988-998`
 - `packages/agent-server/src/serve/mounts/a2a-extensions.test.ts:58-142`
 
 </details>
@@ -447,13 +447,13 @@ The source citations, including those into `packages/agent-server/src/serve/moun
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/mounts/a2a.test.ts:33-115`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1370-1381`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1877-1952`
-- `packages/agent-server/src/serve/mounts/a2a.ts:815-821`
-- `packages/agent-server/src/serve/mounts/a2a.ts:996-1089`
-- `packages/agent-server/src/serve/mounts/a2a.ts:897-906`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1394-1405`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1901-1976`
+- `packages/agent-server/src/serve/mounts/a2a.ts:896-902`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1077-1170`
+- `packages/agent-server/src/serve/mounts/a2a.ts:978-987`
 - `packages/agent-server/src/serve/mounts/README.md:1-31`
-- `packages/agent-server/src/serve/mounts/a2a-card.ts:98-103`
+- `packages/agent-server/src/serve/mounts/a2a-card.ts:254-259`
 - `packages/agent-server/README.md:383-387`
 - `packages/agent-server/README.md:397`
 - `packages/agent-server/README.md:415-419`
