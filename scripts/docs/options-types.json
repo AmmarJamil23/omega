@@ -495,8 +495,8 @@
     ]
   },
   "counts": {
-    "types": 1712,
-    "fields": 13680
+    "types": 1713,
+    "fields": 13693
   },
   "types": [
     {
@@ -6101,6 +6101,11 @@
           "in": "packages/core/src/agent-communication.ts"
         },
         {
+          "name": "conversationId",
+          "from": "AgentMessage",
+          "in": "packages/core/src/agent-communication.ts"
+        },
+        {
           "name": "priority",
           "from": "AgentMessage",
           "in": "packages/core/src/agent-communication.ts"
@@ -6127,11 +6132,6 @@
         },
         {
           "name": "traceRefs",
-          "from": "AgentMessage",
-          "in": "packages/core/src/agent-communication.ts"
-        },
-        {
-          "name": "conversationId",
           "from": "AgentMessage",
           "in": "packages/core/src/agent-communication.ts"
         },
@@ -10120,6 +10120,7 @@
         "deadlineMs",
         "signal",
         "circuitBreakerRounds",
+        "circuitBreakerFailureRatio",
         "now",
         "onProgress"
       ]
@@ -24615,6 +24616,19 @@
       ]
     },
     {
+      "id": "OmegaDurableTaskJournalPruneFilter",
+      "name": "OmegaDurableTaskJournalPruneFilter",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/durable-task-journal-store.ts",
+      "reachedFrom": "new FileOmegaDurableTaskJournalStore().prune(filter) (@omega/core API imported by a docs example)",
+      "fields": [
+        "taskId",
+        "epochId",
+        "olderThanIso",
+        "terminalOnly"
+      ]
+    },
+    {
       "id": "OmegaDurableTaskJournalRecordInput",
       "name": "OmegaDurableTaskJournalRecordInput",
       "module": "@omega/core",
@@ -25026,6 +25040,7 @@
         "journal",
         "onEvent",
         "metadata",
+        "maxCachedRuns",
         {
           "name": "name",
           "from": "OmegaWorkflowRuntimeAdapterConfig",
@@ -25213,6 +25228,11 @@
           "in": "packages/workflow-graph-provider/src/index.ts"
         },
         {
+          "name": "maxCachedRuns",
+          "from": "OmegaGraphWorkflowRuntimeProviderConfig",
+          "in": "packages/workflow-graph-provider/src/index.ts"
+        },
+        {
           "name": "name",
           "from": "OmegaWorkflowRuntimeAdapterConfig",
           "in": "packages/workflow-runtime-adapter/src/index.ts"
@@ -25372,6 +25392,11 @@
           "in": "packages/workflow-graph-provider/src/index.ts"
         },
         {
+          "name": "maxCachedRuns",
+          "from": "OmegaGraphWorkflowRuntimeProviderConfig",
+          "in": "packages/workflow-graph-provider/src/index.ts"
+        },
+        {
           "name": "name",
           "from": "OmegaWorkflowRuntimeAdapterConfig",
           "in": "packages/workflow-runtime-adapter/src/index.ts"
@@ -25526,6 +25551,11 @@
         },
         {
           "name": "metadata",
+          "from": "OmegaGraphWorkflowRuntimeProviderConfig",
+          "in": "packages/workflow-graph-provider/src/index.ts"
+        },
+        {
+          "name": "maxCachedRuns",
           "from": "OmegaGraphWorkflowRuntimeProviderConfig",
           "in": "packages/workflow-graph-provider/src/index.ts"
         },
@@ -41118,7 +41148,9 @@
       "reachedFrom": "createWorkflowCheckpointer(options) (@omega/core API imported by a docs example)",
       "fields": [
         "store",
-        "durability"
+        "durability",
+        "claimLeaseMs",
+        "maxCheckpoints"
       ]
     },
     {
@@ -41410,7 +41442,9 @@
       "fields": [
         "claimId",
         "source",
-        "expectedCheckpointId"
+        "expectedCheckpointId",
+        "leaseMs",
+        "now"
       ]
     },
     {

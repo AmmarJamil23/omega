@@ -8,7 +8,7 @@
       "packages/core/src/delegate-society-tool.ts:1382-1423": [{ "text": "if (decision.kind === \"solve\") {", "sha": "fbd51605849e" }],
       "packages/core/src/delegate-society-tool.ts:484-560": [{ "text": "export function createDelegateSocietyTool(", "sha": "3a52b8bc8ab3" }],
       "packages/core/src/delegate-society-tool.ts:537-542": [{ "text": "if (", "sha": "c6927b3f03d6" }],
-      "packages/core/src/elastic-society.ts:236-372": [{ "text": "export async function runElasticSociety(options: ElasticSocietyOptions): Promise<ElasticSocietyResult> {", "sha": "ba3547975268" }],
+      "packages/core/src/elastic-society.ts:241-495": [{ "text": "export async function runElasticSociety(options: ElasticSocietyOptions): Promise<ElasticSocietyResult> {", "sha": "4c99c6de32a1" }],
       "packages/core/src/fan-out-limits.ts:47-93": [{ "text": "/** Highest fan-out concurrency any surface accepts. `resolveFanOutConcurrency` throws above it. */", "sha": "3691493e4fad" }],
       "packages/core/src/harness-os/runtime/create-harness-os.ts:651-662": [{ "text": "const societyLedger = (societyId: string): readonly SocietyEvent[] =>", "sha": "d1cf2b6f706c" }],
       "packages/core/src/harness-os/runtime/society-file-paths.ts:20-59": [{ "text": "/**", "sha": "7b43b8f8a557" }],

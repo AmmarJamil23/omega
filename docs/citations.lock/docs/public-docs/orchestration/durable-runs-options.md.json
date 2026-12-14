@@ -4,10 +4,10 @@
   "docs": {
     "docs/public-docs/orchestration/durable-runs-options.md": {
       "packages/core/src/durable-task-epoch-tenancy.ts:145-207": [{ "text": "function entryTenancies(entry: OmegaDurableTaskJournalRecord): EntryTenancy[] | string {", "sha": "70296d97d852" }],
-      "packages/core/src/durable-task-journal-store.ts:155-218": [{ "text": "export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {", "sha": "2ca833b02528" }],
-      "packages/core/src/durable-task-journal-store.ts:220-298": [{ "text": "export function createOmegaDurableTaskJournalRecord(", "sha": "fc177bf42d0a" }],
-      "packages/core/src/durable-task-journal-store.ts:327-381": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "69d823b8ad55" }],
-      "packages/core/src/durable-task-journal-store.ts:43-122": [{ "text": "/** One step record to save in a journal. Saving the same idempotency key again updates that record. */", "sha": "252b7b518b82" }],
+      "packages/core/src/durable-task-journal-store.ts:239-482": [{ "text": "export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {", "sha": "585bcae492b5" }],
+      "packages/core/src/durable-task-journal-store.ts:43-124": [{ "text": "/** One step record to save in a journal. Saving the same idempotency key again updates that record. */", "sha": "213eac1ca077" }],
+      "packages/core/src/durable-task-journal-store.ts:484-562": [{ "text": "export function createOmegaDurableTaskJournalRecord(", "sha": "fc177bf42d0a" }],
+      "packages/core/src/durable-task-journal-store.ts:591-645": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "69d823b8ad55" }],
       "packages/core/src/durable-task.ts:1072-1126": [{ "text": "export async function replayOmegaDurableTaskEpoch(", "sha": "86e6d28b098d" }],
       "packages/core/src/durable-task.ts:1355-1599": [{ "text": "export async function planOmegaDurableTaskRecovery(", "sha": "b6ed1ded3422" }],
       "packages/core/src/durable-task.ts:159": [{ "text": "export interface OmegaDurableTaskMemoryRecordInput extends Omit<MemoryRecord, \"id\" | \"createdAt\" | \"updatedAt\"> {}", "sha": "f76f9852463d" }],
@@ -50,9 +50,9 @@
       "packages/core/src/runs.ts:405-436": [{ "text": "export interface DurableRunWorkerOptions {", "sha": "1ff7913d4823" }],
       "packages/core/src/runs.ts:441-463": [{ "text": "export interface DurableRunRecoveryActionResolverContext {", "sha": "a11fcff564cd" }],
       "packages/core/src/runs.ts:791-1321": [{ "text": "async submit(agent: AgentSpec, input: RunInput, options: DurableRunSubmitOptions = {}): Promise<DurableRunRecord> {", "sha": "5c3da314f028" }],
-      "packages/memory/src/stores/memory.ts:11398-11442": [{ "text": "});", "sha": "240959e9b0ea" }],
-      "packages/memory/src/stores/memory.ts:3788-3821": [{ "text": "snapshot,", "sha": "8cc79a66c2c8" }],
-      "packages/memory/src/stores/memory.ts:7033-7048": [{ "text": "action: \"restore_from_bundle\"", "sha": "da9e23061934" }],
+      "packages/memory/src/stores/memory.ts:11399-11443": [{ "text": "});", "sha": "240959e9b0ea" }],
+      "packages/memory/src/stores/memory.ts:3789-3822": [{ "text": "snapshot,", "sha": "8cc79a66c2c8" }],
+      "packages/memory/src/stores/memory.ts:7034-7049": [{ "text": "action: \"restore_from_bundle\"", "sha": "da9e23061934" }],
       "packages/memory/src/types.ts:238-273": [{ "text": "export interface MemoryRecord {", "sha": "5f4d124d304e" }]
     }
   }

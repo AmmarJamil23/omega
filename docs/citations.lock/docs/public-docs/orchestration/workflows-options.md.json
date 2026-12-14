@@ -48,7 +48,7 @@
       "packages/core/src/workflow-nested.ts:651-733": [{ "text": "export type WorkflowChildPersistence = \"per-invocation\" | \"per-thread\" | \"stateless\";", "sha": "06ae4c94cfdd" }],
       "packages/core/src/workflow-node-cache.ts:36-54": [{ "text": "/** Return a copy of an unexpired output; expired entries are removed on access. */", "sha": "b14f9b7a946c" }, { "text": "/** Return a copy of an unexpired output; expired entries are removed on access. */", "sha": "b14f9b7a946c" }],
       "packages/core/src/workflow-run-lineage.ts:94-177": [{ "text": "export interface WorkflowRunContinuationInput {", "sha": "2d76ba617f16" }],
-      "packages/core/src/workflow-runs.ts:646-674": [{ "text": "/**", "sha": "f5f8817a1556" }],
+      "packages/core/src/workflow-runs.ts:989-1017": [{ "text": "/**", "sha": "f5f8817a1556" }],
       "packages/core/src/workflow-scheduling.ts:197-215": [{ "text": "export function selectPath(root: JsonValue, rawPath: string): JsonValue | ContentPart[] | undefined {", "sha": "692b5943095c" }],
       "packages/core/src/workflow-scheduling.ts:217-223": [{ "text": "export function conditionFromConfig(config: JsonObject | undefined): AgentWorkflowCondition | undefined {", "sha": "0472b573f0d6" }],
       "packages/core/src/workflow-scheduling.ts:90-162": [{ "text": "export function edgeMatches(edge: AgentWorkflowEdge, output: JsonValue | ContentPart[] | null): boolean {", "sha": "5bdb31624b82" }],
