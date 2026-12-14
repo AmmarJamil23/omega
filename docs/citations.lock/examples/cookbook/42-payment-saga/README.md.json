@@ -3,10 +3,10 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "examples/cookbook/42-payment-saga/README.md": {
-      "packages/core/src/durable-task-journal-store.ts:249-261": [{ "text": "export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {", "sha": "4196a52c8ee2" }],
-      "packages/core/src/durable-task-journal-store.ts:585-627": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "1f58862916a0" }],
-      "packages/core/src/durable-task-journal-store.ts:660-667": [{ "text": "function isLegalJournalTransition(", "sha": "cc35eabd26d5" }],
-      "packages/core/src/durable-task-journal-store.ts:669-685": [{ "text": "function durableTaskJournalIdentityShape(input: {", "sha": "d0e706677446" }],
+      "packages/core/src/durable-task-journal-store.ts:258-275": [{ "text": "export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {", "sha": "782a289c682c" }],
+      "packages/core/src/durable-task-journal-store.ts:635-677": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "1f58862916a0" }],
+      "packages/core/src/durable-task-journal-store.ts:710-717": [{ "text": "function isLegalJournalTransition(", "sha": "cc35eabd26d5" }],
+      "packages/core/src/durable-task-journal-store.ts:719-735": [{ "text": "function durableTaskJournalIdentityShape(input: {", "sha": "d0e706677446" }],
       "packages/core/src/durable-task.ts:1056-1065": [{ "text": "} catch (journalError) {", "sha": "6248050d7dfe" }],
       "packages/core/src/durable-task.ts:1370-1386": [{ "text": "export async function planOmegaDurableTaskRecovery(", "sha": "137bef1fb3e3" }],
       "packages/core/src/durable-task.ts:1398-1509": [{ "text": "export function createOmegaDurableTaskRecoveryPlan(", "sha": "565d5474af6a" }],

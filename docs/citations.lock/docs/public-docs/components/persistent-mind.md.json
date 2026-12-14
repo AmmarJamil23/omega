@@ -27,7 +27,7 @@
       "packages/memory/src/memory-backend.ts:119-146": [{ "text": "export interface OmegaMemoryBackend {", "sha": "6c96d3c860ef" }],
       "packages/memory/src/stores/memory.ts:266-289": [{ "text": "/**", "sha": "9faab8d9fbc9" }],
       "packages/memory/src/stores/memory.ts:267-274": [{ "text": "* The four operations every memory store implements. Stores with blocks, links and an operation log", "sha": "6dc89b717bb6" }],
-      "packages/memory/src/stores/memory.ts:4828-4920": [{ "text": "}", "sha": "17a4e3f2139a" }]
+      "packages/memory/src/stores/memory.ts:4829-4921": [{ "text": "}", "sha": "17a4e3f2139a" }]
     }
   }
 }

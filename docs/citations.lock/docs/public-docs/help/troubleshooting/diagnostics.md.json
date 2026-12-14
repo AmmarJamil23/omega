@@ -15,7 +15,7 @@
       "packages/cli/src/connect/backend.ts:1423-1486": [{ "text": "// safe. It shares the same transport-retry state and does not reset the replay budget.", "sha": "ce4804383515" }],
       "packages/cli/src/connect/models-dev.ts:176": [{ "text": "const offline = env.OMEGA_OFFLINE === \"1\" || env.OMEGA_MODELS_DEV_REFRESH === \"0\";", "sha": "947bc87740ee" }],
       "packages/cli/src/connect/redacted-secret.ts:63-69": [{ "text": "* Build the redacted preview for a secret: the label plus the last 4 chars (or `…` alone when the value is shorter than", "sha": "eb7173f4b41b" }],
-      "packages/cli/src/connect/store.ts:48-83": [{ "text": "const CONNECT_VENDOR_IDS = [", "sha": "1433e39d70a3" }],
+      "packages/cli/src/connect/store.ts:49-84": [{ "text": "const CONNECT_VENDOR_IDS = [", "sha": "1433e39d70a3" }],
       "packages/cli/src/dev/dev-print.ts:96": [{ "text": "print(`Runs are kept in ${storePath} (this machine only)`);", "sha": "b5c94f9b4982" }],
       "packages/cli/src/dev/dev-start.ts:203-204": [{ "text": "const moduleStore = worker.moduleStore();", "sha": "8e979b3edd81" }],
       "packages/cli/src/doctor/checks.ts:139-154": [{ "text": "export function checkCredentials(", "sha": "e3019e2753c9" }, { "text": "export function checkCredentials(", "sha": "e3019e2753c9" }],

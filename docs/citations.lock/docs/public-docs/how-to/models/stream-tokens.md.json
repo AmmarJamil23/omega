@@ -12,8 +12,8 @@
       "packages/core/src/runtime.ts:5575-5578": [{ "text": "// `block` (default) throws OmegaSpendBudgetExceededError; `warn` only traces. Absent a policy", "sha": "b9be658b1206" }],
       "packages/core/src/runtime.ts:8238-8247": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
       "packages/core/src/runtime.ts:9318-9322": [{ "text": "regionKey: observed.selectedRegionKey,", "sha": "5e598c227421" }],
-      "packages/core/src/runtime.ts:9661-9663": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
-      "packages/core/src/runtime.ts:9828-9834": [{ "text": "} finally {", "sha": "6d19ad4007be" }],
+      "packages/core/src/runtime.ts:9676-9678": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
+      "packages/core/src/runtime.ts:9843-9849": [{ "text": "} finally {", "sha": "6d19ad4007be" }],
       "packages/core/src/streaming.ts:45-151": [{ "text": "/**", "sha": "a16106f771c8" }],
       "packages/core/src/vertex-gemini-stream.ts:320-323": [{ "text": "const { deltas, reasoning } = state.acceptChunk(chunk);", "sha": "4f1d973a2220" }]
     }

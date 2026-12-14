@@ -66,9 +66,9 @@
       "packages/core/src/parallel-tool-calls.ts:4-8": [{ "text": "export function rejectParallelToolCalls(request: ModelRequest, providerId: string): void {", "sha": "938caf4987fa" }],
       "packages/core/src/runtime-run-context.ts:8-20": [{ "text": "export function readRunContext(options: object): object | undefined {", "sha": "9f643dee3619" }],
       "packages/core/src/runtime-selected-tool-plan.ts:4-54": [{ "text": "/** The allocator's actual pre-turn state, shared by identity with an approval checkpoint. */", "sha": "bc6601c5c816" }],
-      "packages/core/src/runtime.ts:10315-10319": [{ "text": "}));", "sha": "a4f9a6a16e0f" }],
-      "packages/core/src/runtime.ts:11777-11786": [{ "text": "/**", "sha": "0c0c704377e5" }],
-      "packages/core/src/runtime.ts:11826-11833": [{ "text": "", "sha": "3e37deff1ca3" }],
+      "packages/core/src/runtime.ts:10330-10334": [{ "text": "}));", "sha": "a4f9a6a16e0f" }],
+      "packages/core/src/runtime.ts:11792-11801": [{ "text": "/**", "sha": "0c0c704377e5" }],
+      "packages/core/src/runtime.ts:11841-11848": [{ "text": "", "sha": "3e37deff1ca3" }],
       "packages/core/src/runtime.ts:1322-1345": [{ "text": "}", "sha": "d5b267579b06" }],
       "packages/core/src/runtime.ts:1361-1366": [{ "text": "/** Exact incomplete tool-bearing turn restored after an external approval suspension. */", "sha": "bab807c12db1" }],
       "packages/core/src/runtime.ts:1444-1449": [{ "text": "/**", "sha": "7635b8b87910" }],
@@ -90,7 +90,7 @@
       "packages/core/src/tools.ts:673-691": [{ "text": "*/", "sha": "653ee348ba81" }],
       "packages/core/src/tools.ts:837-866": [{ "text": "mediaEmissionOpen = false;", "sha": "3391e9ec22f7" }],
       "packages/core/src/types.ts:1468-1475": [{ "text": "export interface RunInput {", "sha": "ab3712f2fb07" }],
-      "packages/memory/src/stores/memory.ts:13023-13045": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "c5ae39ca127e" }]
+      "packages/memory/src/stores/memory.ts:13024-13046": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "c5ae39ca127e" }]
     }
   }
 }

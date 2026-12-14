@@ -24,16 +24,16 @@
       "packages/cli/src/strict-flag-tables.ts:38-57": [{ "text": "/** `omega memory list` (memory-command.ts `memoryList` and the store, scope, kind, tag and tenancy readers it calls). */", "sha": "a8cc6b45aae1" }],
       "packages/memory/src/memory-quarantine.ts:79-84": [{ "text": "export function isQuarantinedMemoryRecord(record: Pick<MemoryRecord, \"metadata\">): boolean {", "sha": "55cf22022e82" }],
       "packages/memory/src/memory-supersession.ts:81-100": [{ "text": "export function memorySupersessionMarks(records: readonly MemoryRecord[]): Map<string, MemorySupersessionMark> {", "sha": "e5f0858cd9ae" }],
-      "packages/memory/src/stores/memory.ts:10768-10772": [{ "text": "if (tags.has(\"procedure\") || tags.has(\"runbook\") || tags.has(\"habit\") || tags.has(\"checklist\")) {", "sha": "d35281fa2f3b" }],
-      "packages/memory/src/stores/memory.ts:13803-13817": [{ "text": "risk,", "sha": "17e4fb15d273" }],
-      "packages/memory/src/stores/memory.ts:13954-13956": [{ "text": "tags: [...block.tags],", "sha": "e7bce5e6d906" }],
-      "packages/memory/src/stores/memory.ts:1639-1681": [{ "text": "export interface MemoryConflictPolicyReviewOptions {", "sha": "29497f34e194" }],
-      "packages/memory/src/stores/memory.ts:2019-2066": [{ "text": "export interface MemoryConsolidationOptions {", "sha": "b4eab2066fe9" }],
-      "packages/memory/src/stores/memory.ts:2142-2439": [{ "text": "/**", "sha": "bd4eafca39eb" }],
-      "packages/memory/src/stores/memory.ts:2484-2672": [{ "text": "/**", "sha": "d179f6dff6f8" }],
-      "packages/memory/src/stores/memory.ts:2851-2856": [{ "text": "/**", "sha": "b3f0953f5759" }],
-      "packages/memory/src/stores/memory.ts:4664-4681": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "919e88cc45ae" }],
-      "packages/memory/src/stores/memory.ts:6664-6901": [{ "text": "}", "sha": "5fa27dfbbd4b" }]
+      "packages/memory/src/stores/memory.ts:10769-10773": [{ "text": "if (tags.has(\"procedure\") || tags.has(\"runbook\") || tags.has(\"habit\") || tags.has(\"checklist\")) {", "sha": "d35281fa2f3b" }],
+      "packages/memory/src/stores/memory.ts:13804-13818": [{ "text": "risk,", "sha": "17e4fb15d273" }],
+      "packages/memory/src/stores/memory.ts:13955-13957": [{ "text": "tags: [...block.tags],", "sha": "e7bce5e6d906" }],
+      "packages/memory/src/stores/memory.ts:1640-1682": [{ "text": "export interface MemoryConflictPolicyReviewOptions {", "sha": "29497f34e194" }],
+      "packages/memory/src/stores/memory.ts:2020-2067": [{ "text": "export interface MemoryConsolidationOptions {", "sha": "b4eab2066fe9" }],
+      "packages/memory/src/stores/memory.ts:2143-2440": [{ "text": "/**", "sha": "bd4eafca39eb" }],
+      "packages/memory/src/stores/memory.ts:2485-2673": [{ "text": "/**", "sha": "d179f6dff6f8" }],
+      "packages/memory/src/stores/memory.ts:2852-2857": [{ "text": "/**", "sha": "b3f0953f5759" }],
+      "packages/memory/src/stores/memory.ts:4665-4682": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "919e88cc45ae" }],
+      "packages/memory/src/stores/memory.ts:6665-6902": [{ "text": "}", "sha": "5fa27dfbbd4b" }]
     }
   }
 }

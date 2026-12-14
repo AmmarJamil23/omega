@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/how-to/workflows/make-side-effects-idempotent.md": {
       "packages/cli/src/durable-task-command.ts:30-41": [{ "text": "if (!command || command === \"help\" || command === \"--help\") {", "sha": "1de6c50e9ee7" }],
-      "packages/core/src/durable-task-journal-store.ts:166-291": [{ "text": "/**", "sha": "10dfc420d16b" }],
-      "packages/core/src/durable-task-journal-store.ts:660-667": [{ "text": "function isLegalJournalTransition(", "sha": "cc35eabd26d5" }],
+      "packages/core/src/durable-task-journal-store.ts:166-320": [{ "text": "/**", "sha": "643a210811bf" }],
+      "packages/core/src/durable-task-journal-store.ts:710-717": [{ "text": "function isLegalJournalTransition(", "sha": "cc35eabd26d5" }],
       "packages/core/src/durable-task.ts:1087-1141": [{ "text": "export async function replayOmegaDurableTaskEpoch(", "sha": "86e6d28b098d" }],
       "packages/core/src/durable-task.ts:1388-1417": [{ "text": "/**", "sha": "a6be4f0ec07f" }],
       "packages/core/src/durable-task.ts:2259-2341": [{ "text": "/**", "sha": "3e365f38a098" }],

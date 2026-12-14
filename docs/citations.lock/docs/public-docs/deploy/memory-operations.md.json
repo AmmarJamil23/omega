@@ -15,14 +15,14 @@
       "packages/memory/src/stores/memory-file-document.ts:56-87": [{ "text": "export function parseMemoryFileDocument<R, B, L, O>(", "sha": "d1b96154e131" }],
       "packages/memory/src/stores/memory-file-document.ts:92-100": [{ "text": "const entries = lists[list];", "sha": "03267744946e" }],
       "packages/memory/src/stores/memory-store-guards.ts:23-44": [{ "text": "export function assertMemoryQuery(query: MemoryQuery): void {", "sha": "3c6ab286e6ff" }],
-      "packages/memory/src/stores/memory.ts:11583-11589": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
-      "packages/memory/src/stores/memory.ts:12132": [{ "text": ").map((hit) => [hit.id, hit] as const)", "sha": "6f3268961bde" }],
-      "packages/memory/src/stores/memory.ts:2835": [{ "text": "/**", "sha": "8d64a30d9de1" }],
-      "packages/memory/src/stores/memory.ts:2948-2956": [{ "text": "*", "sha": "7df1d04d5cdf" }],
-      "packages/memory/src/stores/memory.ts:3409": [{ "text": "}", "sha": "d10b36aa74a5" }],
-      "packages/memory/src/stores/memory.ts:3566-3575": [{ "text": "*/", "sha": "6723b14a4bcd" }],
+      "packages/memory/src/stores/memory.ts:11584-11590": [{ "text": "if (explicitExact?.[2] !== undefined) {", "sha": "4f04ad154b71" }],
+      "packages/memory/src/stores/memory.ts:12133": [{ "text": ").map((hit) => [hit.id, hit] as const)", "sha": "6f3268961bde" }],
+      "packages/memory/src/stores/memory.ts:2836": [{ "text": "/**", "sha": "8d64a30d9de1" }],
+      "packages/memory/src/stores/memory.ts:2949-2957": [{ "text": "*", "sha": "7df1d04d5cdf" }],
+      "packages/memory/src/stores/memory.ts:3410": [{ "text": "}", "sha": "d10b36aa74a5" }],
+      "packages/memory/src/stores/memory.ts:3567-3576": [{ "text": "*/", "sha": "6723b14a4bcd" }],
       "packages/memory/src/stores/memory.ts:436-480": [{ "text": "*", "sha": "68097f4b3f54" }],
-      "packages/memory/src/stores/memory.ts:4696-4719": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "6f4b766edbbb" }],
+      "packages/memory/src/stores/memory.ts:4697-4720": [{ "text": "const records = (await this.listUnlogged(ownField(options, \"scope\"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));", "sha": "6f4b766edbbb" }],
       "packages/memory/src/stores/memory.ts:473-489": [{ "text": "// the first answer stands and a retry keeps the bounded one.", "sha": "328b523d3e70" }]
     }
   }

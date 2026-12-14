@@ -19,7 +19,7 @@
       "packages/cli/src/workflow-resume-claim.ts:165-214": [{ "text": "/**", "sha": "bf61618d24ea" }],
       "packages/core/src/durable-task.ts:1242-1258": [{ "text": "const lastRunAtMs = Date.parse(normalized.lastRunAt);", "sha": "4e1120f734ec" }],
       "packages/core/src/durable-task.ts:1356-1362": [{ "text": "export function omegaDurableTaskScheduleRunKey(plan: OmegaDurableTaskSchedulePlan): string {", "sha": "a8dfc25550e9" }],
-      "packages/core/src/mcp.ts:4072-4115": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "7e971f682b9e" }],
+      "packages/core/src/mcp.ts:4202-4245": [{ "text": "function mcpToolAnnotations(tool: McpTool, options: ImportMcpToolsOptions): ToolAnnotations {", "sha": "7e971f682b9e" }],
       "packages/core/src/permissions.ts:1090-1099": [{ "text": "switch (grant.duration) {", "sha": "851175b627c9" }],
       "packages/core/src/permissions.ts:1820-1827": [{ "text": "function grantCoversArguments(grant: PermissionGrantRecord, args: JsonObject): boolean {", "sha": "643f162e8130" }],
       "packages/core/src/permissions.ts:378-385": [{ "text": "", "sha": "f60c58d6e42a" }],
@@ -30,9 +30,9 @@
       "packages/core/src/runs.ts:1752-1762": [{ "text": "return submitted !== undefined;", "sha": "4618fcfec7e5" }],
       "packages/core/src/runs.ts:2174-2201": [{ "text": "durableTaskRecoveryAction: action.action,", "sha": "1d3c5241eb42" }],
       "packages/core/src/runs.ts:493-501": [{ "text": "/**", "sha": "19b17a9378df" }],
-      "packages/core/src/runtime.ts:10045-10053": [{ "text": "// Only newly received output counts, never lifecycle, usage or terminal summaries.", "sha": "f94fc0184aa5" }],
-      "packages/core/src/runtime.ts:10123-10139": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
-      "packages/core/src/runtime.ts:10896-10915": [{ "text": "for (const child of Object.values(value)) freezeHandoffPayload(child);", "sha": "66983a09b721" }],
+      "packages/core/src/runtime.ts:10060-10068": [{ "text": "// Only newly received output counts, never lifecycle, usage or terminal summaries.", "sha": "f94fc0184aa5" }],
+      "packages/core/src/runtime.ts:10138-10154": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
+      "packages/core/src/runtime.ts:10911-10930": [{ "text": "for (const child of Object.values(value)) freezeHandoffPayload(child);", "sha": "66983a09b721" }],
       "packages/core/src/runtime.ts:2399": [{ "text": "/**", "sha": "8d64a30d9de1" }],
       "packages/core/src/runtime.ts:2750": [{ "text": "...(requestedModel === undefined ? {} : { modelSelection: { requested: requestedModel, effective: agent.model, source: modelSelectionSource } }),", "sha": "2c519e9ab033" }],
       "packages/core/src/runtime.ts:3907-3909": [{ "text": ");", "sha": "29ae54ce5b01" }],
@@ -40,9 +40,9 @@
       "packages/core/src/runtime.ts:7140-7198": [{ "text": "ok: false,", "sha": "4cc9662a207c" }],
       "packages/core/src/runtime.ts:7568-7574": [{ "text": "source: \"required_result_media\" | \"prior_media_not_persisted\"", "sha": "0c04f185f064" }],
       "packages/core/src/runtime.ts:7650": [{ "text": "// Required media cannot be replayed from JSON. Safe reads re-execute without journaling", "sha": "e77a8286ed6d" }],
-      "packages/core/src/runtime.ts:9976": [{ "text": "", "sha": "e3b0c44298fc" }],
+      "packages/core/src/runtime.ts:9991": [{ "text": "", "sha": "e3b0c44298fc" }],
       "packages/core/src/workflow-run-lineage.ts:130-177": [{ "text": "export function continueWorkflowRunRecord(input: WorkflowRunContinuationInput): WorkflowRunCreate {", "sha": "467802946d0c" }],
-      "packages/core/src/workflow-runs.ts:888-904": [{ "text": "* last superstep and append a continuation. An explicit checkpoint id is still resolved for a", "sha": "4f3893e0192e" }],
+      "packages/core/src/workflow-runs.ts:892-908": [{ "text": "* last superstep and append a continuation. An explicit checkpoint id is still resolved for a", "sha": "4f3893e0192e" }],
       "packages/core/src/workflow.ts:3926-3975": [{ "text": "function executeWaitNode(", "sha": "07b51587bd68" }]
     }
   }
