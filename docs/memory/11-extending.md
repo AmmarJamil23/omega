@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11642-11651
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11625-11634
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -940,7 +940,7 @@ A fifth leg means, at minimum:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11642-11651`, `packages/memory/src/stores/memory.ts:11889-11909`, `packages/memory/src/stores/memory.ts:12611`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3429`, `packages/memory/src/stores/memory.ts:4158`.
+`packages/memory/src/stores/memory.ts:11624-11633`, `packages/memory/src/stores/memory.ts:11889-11909`, `packages/memory/src/stores/memory.ts:12611`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3429`, `packages/memory/src/stores/memory.ts:4158`.
 
 </details>
 
@@ -1047,7 +1047,7 @@ need the entity term at 4.5", which is one field.
 ```text
 export interface MemoryStore {                                    // packages/memory/src/stores/memory.ts:258-284
   put(record, opts?): Promise<MemoryRecord>;                      // :272-275
-  search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :281
+  search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :278
   list(scope?: MemoryScope, options?): Promise<MemoryRecord[]>;   // :277
   delete(id: string, opts?): Promise<boolean>;                    // :282
 }
@@ -1073,7 +1073,7 @@ file".
 
 Two optional capabilities are detected structurally rather than declared:
 `SupportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts`), probed by
-`supportsMemoryOperationRedaction` (`:3078`) — verifiable deletion uses it when
+`supportsMemoryOperationRedaction` (`:3075`) — verifiable deletion uses it when
 present and **reports when it is not**.
 
 <details><summary>Source</summary>
