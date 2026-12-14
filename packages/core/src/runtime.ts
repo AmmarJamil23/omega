@@ -5469,8 +5469,6 @@ export class OmegaRuntime {
         // Each physical call of the turn records what it sends, a context-overflow refit included.
         // One monotonic origin across provider attempts/backoff, before the logical request starts.
         const streamTiming = { startedAt: performance.now(), firstChunkMs: undefined as number | undefined, userVisibleTextEmitted: false };
-        let midStreamResendsUsed = 0;
-        const maxMidStreamResends = 6;
         // The provider defaults the last recorded request applied, read from what the provider builds for it; the response hook receives them.
         let turnAppliedDefaults: JsonObject | undefined;
         const hardBudgetHint = { hardBudget: this.spendBudget !== undefined && (this.spendBudget.mode ?? "block") === "block" };

@@ -365,4 +365,44 @@ describe("At-scale core hardening regressions", () => {
       else process.env.OMEGA_TEST_CACHE_API_KEY = prev;
     }
   });
+
+  it("LocalSandbox.dispose() reaps a setsid daemon spawned inside a script whose command line has no detach keywords", async () => {
+    if (process.platform !== "linux") return;
+    const { mkdtempSync, writeFileSync, readFileSync, rmSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const pathMod = await import("node:path");
+    const dir = mkdtempSync(pathMod.join(tmpdir(), "omega-reap-script-"));
+    try {
+      const pidFile = pathMod.join(dir, "daemon.pid");
+      const script = pathMod.join(dir, "worker.py");
+      writeFileSync(
+        script,
+        [
+          "import os, time",
+          "if os.fork() == 0:",
+          "    os.setsid()",
+          "    if os.fork() == 0:",
+          `        open(${JSON.stringify(pidFile)}, "w").write(str(os.getpid()))`,
+          "        time.sleep(30)",
+          "    os._exit(0)",
+          "time.sleep(0.15)",
+        ].join("\n") + "\n"
+      );
+      const sandbox = new LocalSandbox({ rootDir: dir, allowCommands: true });
+      const res = await sandbox.run({ command: "python3", args: [script] });
+      expect(res.exitCode).toBe(0);
+      const daemonPid = Number(readFileSync(pidFile, "utf8").trim());
+      expect(Number.isInteger(daemonPid) && daemonPid > 1).toBe(true);
+      await sandbox.dispose();
+      let alive = true;
+      try {
+        process.kill(daemonPid, 0);
+      } catch {
+        alive = false;
+      }
+      expect(alive).toBe(false);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
 });

@@ -640,7 +640,7 @@ function isSensitiveEnvNameCached(name: string): boolean {
   return result;
 }
 
-let cachedEnvSnapshot: { readonly fingerprint: string; readonly collection: { values: string[]; complete: boolean }; readonly snapshot: ProviderMaskSnapshot } | undefined;
+let cachedEnvSnapshot: { readonly fingerprint: string; readonly collection: { readonly values: readonly string[]; readonly complete: boolean }; readonly spellings: readonly string[] } | undefined;
 
 function computeEnvSecretFingerprint(): string | undefined {
   if (sources.size > 0) return undefined;
@@ -665,14 +665,23 @@ export function maskModelRequestForProvider(request: ModelRequest): ModelRequest
   const existing = providerMaskSnapshots.get(request); if (existing !== undefined) return remaskProviderRequest(request, existing);
   const fingerprint = computeEnvSecretFingerprint();
   if (fingerprint !== undefined && cachedEnvSnapshot !== undefined && cachedEnvSnapshot.fingerprint === fingerprint) {
-    return bindProviderRequest(maskRequestFromCollection(request, cachedEnvSnapshot.collection, cachedEnvSnapshot.snapshot.spellings), cachedEnvSnapshot.snapshot);
+    const freshSnapshot: ProviderMaskSnapshot = {
+      spellings: [...cachedEnvSnapshot.spellings],
+      complete: cachedEnvSnapshot.collection.complete,
+      values: new Set(cachedEnvSnapshot.collection.values)
+    };
+    return bindProviderRequest(
+      maskRequestFromCollection(request, { values: [...cachedEnvSnapshot.collection.values], complete: cachedEnvSnapshot.collection.complete }, cachedEnvSnapshot.spellings),
+      freshSnapshot
+    );
   }
   const collection = collectKnownSecretValues();
-  const snapshot: ProviderMaskSnapshot = { spellings: secretValueSpellings(collection.values), complete: collection.complete, values: new Set(collection.values) };
+  const spellings = secretValueSpellings(collection.values);
   if (fingerprint !== undefined && collection.complete) {
-    cachedEnvSnapshot = { fingerprint, collection, snapshot };
+    cachedEnvSnapshot = { fingerprint, collection: { values: [...collection.values], complete: collection.complete }, spellings: [...spellings] };
   }
-  return bindProviderRequest(maskRequestFromCollection(request, collection, snapshot.spellings), snapshot);
+  const snapshot: ProviderMaskSnapshot = { spellings: [...spellings], complete: collection.complete, values: new Set(collection.values) };
+  return bindProviderRequest(maskRequestFromCollection(request, collection, spellings), snapshot);
 }
 
 function bindProviderMessage(message: Message, snapshot: ProviderMaskSnapshot): Message {

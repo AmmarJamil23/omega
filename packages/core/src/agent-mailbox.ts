@@ -386,7 +386,8 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
   private sessions = new Map<string, AgentMailboxSession>();
   private deliveries = new Map<string, AgentMailboxDelivery>();
   private readonly journalPath: string;
-  private snapshotMtimeMs = -1;
+  private snapshotIdentity = "";
+  private journalIno = -1;
   private journalOffset = 0;
 
   constructor(private readonly filePath: string) {
@@ -543,7 +544,8 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     const view: this = Object.create(this) as this;
     view.sessions = new Map<string, AgentMailboxSession>();
     view.deliveries = new Map<string, AgentMailboxDelivery>();
-    view.snapshotMtimeMs = -1;
+    view.snapshotIdentity = "";
+    view.journalIno = -1;
     view.journalOffset = 0;
     await view.reload();
     return view;
@@ -572,18 +574,33 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
   }
 
   private async reload(): Promise<void> {
-    let currentSnapMtime = -1;
+    let currentSnapIdentity = "";
     try {
       const st = await stat(this.filePath);
-      currentSnapMtime = st.mtimeMs;
+      currentSnapIdentity = `${st.ino}:${st.mtimeMs}:${st.size}`;
     } catch (error) {
       if (!isMissingFileError(error)) throw error;
     }
 
-    if (currentSnapMtime !== this.snapshotMtimeMs) {
+    let journalSize = 0;
+    let currentJournalIno = -1;
+    let journalPresent = false;
+    try {
+      const jst = await stat(this.journalPath);
+      journalSize = jst.size;
+      currentJournalIno = jst.ino;
+      journalPresent = true;
+    } catch (error) {
+      if (!isMissingFileError(error)) throw error;
+    }
+
+    const journalReplaced = journalPresent && this.journalIno >= 0 && currentJournalIno !== this.journalIno;
+    const journalShrank = journalSize < this.journalOffset;
+
+    if (currentSnapIdentity !== this.snapshotIdentity || journalReplaced || journalShrank) {
       const nextSessions = new Map<string, AgentMailboxSession>();
       const nextDeliveries = new Map<string, AgentMailboxDelivery>();
-      if (currentSnapMtime >= 0) {
+      if (currentSnapIdentity.length > 0) {
         try {
           const raw = JSON.parse(await readFile(this.filePath, "utf8")) as unknown;
           const sessions = isJsonObject(raw) && Array.isArray(raw.sessions) ? raw.sessions as unknown[] : [];
@@ -610,23 +627,17 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
       }
       this.sessions = nextSessions;
       this.deliveries = nextDeliveries;
-      this.snapshotMtimeMs = currentSnapMtime;
+      this.snapshotIdentity = currentSnapIdentity;
+      this.journalIno = currentJournalIno;
       this.journalOffset = 0;
     }
 
-    let journalSize = 0;
-    try {
-      const st = await stat(this.journalPath);
-      journalSize = st.size;
-    } catch (error) {
-      if (!isMissingFileError(error)) throw error;
+    if (!journalPresent) {
+      this.journalIno = -1;
       this.journalOffset = 0;
       return;
     }
-
-    if (journalSize < this.journalOffset) {
-      this.journalOffset = 0;
-    }
+    this.journalIno = currentJournalIno;
     if (journalSize === this.journalOffset) return;
 
     const bytesToRead = journalSize - this.journalOffset;
@@ -651,16 +662,20 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
   private static readonly JOURNAL_COMPACT_BYTES = 64 * 1024;
 
   private async compactSnapshot(): Promise<void> {
-    const tmpPath = `${this.filePath}.tmp.${process.pid}.${Math.random().toString(16).slice(2)}`;
+    const snapTmp = `${this.filePath}.tmp.${createId("mbx")}`;
+    const journalTmp = `${this.journalPath}.tmp.${createId("mbx")}`;
     const payload = JSON.stringify({
-      sessions: [...this.sessions.values()].map(agentMailboxSessionToJson),
-      deliveries: [...this.deliveries.values()].map(agentMailboxDeliveryToJson)
+      version: 1,
+      sessions: sortedAgentMailboxSessions([...this.sessions.values()]).map(agentMailboxSessionToJson),
+      deliveries: sortedAgentMailboxDeliveries([...this.deliveries.values()]).map(agentMailboxDeliveryToJson)
     });
-    await writeFile(tmpPath, payload, "utf8");
-    await rename(tmpPath, this.filePath);
-    await writeFile(this.journalPath, "", "utf8");
-    const st = await stat(this.filePath);
-    this.snapshotMtimeMs = st.mtimeMs;
+    await writeFile(snapTmp, payload, "utf8");
+    await rename(snapTmp, this.filePath);
+    await writeFile(journalTmp, "", "utf8");
+    await rename(journalTmp, this.journalPath);
+    const [st, jst] = await Promise.all([stat(this.filePath), stat(this.journalPath)]);
+    this.snapshotIdentity = `${st.ino}:${st.mtimeMs}:${st.size}`;
+    this.journalIno = jst.ino;
     this.journalOffset = 0;
   }
 

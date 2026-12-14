@@ -28,10 +28,6 @@ const sandboxReapTokens = new WeakMap<object, string>();
 /** Sandboxes that ran a command which left surviving group members or could have detached a daemon. */
 const sandboxNeedsTokenScan = new WeakSet<object>();
 
-/** Patterns indicating a command may spawn a background or session-detached (double-fork/setsid) process. */
-const DETACHED_SPAWN_PATTERN =
-  /\b(?:setsid|nohup|disown|daemon|daemonize|detach|screen|tmux|start-stop-daemon|os\.fork|child_process|subprocess|Popen|spawn|fork)\b|&\s*(?:$|[;\n|)])/iu;
-
 /** Return (creating if absent) the unique reap token for `sandbox`. */
 export function getSandboxReapToken(sandbox: object): string {
   let token = sandboxReapTokens.get(sandbox);
@@ -258,10 +254,8 @@ async function groupMembersAsync(pgid: number, program: string): Promise<LeftPro
  * Notes a command `sandbox` spawned detached (its pid is its process group's id). Returns the function to call when the
  * command settles: it records the processes then left in the group, the only ones `dispose()` may kill.
  */
-export function trackLocalSandboxCommandGroup(sandbox: object, pgid: number, program: string, commandLine?: string): () => void {
-  if (commandLine !== undefined && DETACHED_SPAWN_PATTERN.test(commandLine)) {
-    sandboxNeedsTokenScan.add(sandbox);
-  }
+export function trackLocalSandboxCommandGroup(sandbox: object, pgid: number, program: string, _commandLine?: string): () => void {
+  sandboxNeedsTokenScan.add(sandbox);
   let done = false;
   return () => {
     if (done) return;
