@@ -43,7 +43,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     })
     .catch((error) => {
       const root = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-      console.error(root instanceof Error ? root.message : String(root));
+      console.error(root instanceof Error ? `${root.name}: ${root.message}` : String(root));
       process.exitCode = 1;
     });
 }

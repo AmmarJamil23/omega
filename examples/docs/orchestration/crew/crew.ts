@@ -38,7 +38,7 @@ if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) 
     .then((result) => console.log(JSON.stringify(result, null, 2)))
     .catch((error) => {
       const root = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-      console.error(root instanceof Error ? root.message : String(root));
+      console.error(root instanceof Error ? `${root.name}: ${root.message}` : String(root));
       process.exitCode = 1;
     });
 }
