@@ -42,34 +42,7 @@ omega provider catalog --json
 
 ## Unreleased
 
-### Added
-
-- Automatic backup-before-migrate upgrade path for `~/.omega` user data with atomic rollback safety and version alignment to the running CLI release.
-- Expanded CLI and TUI OAuth provider support, headless auth flows, and multi-provider login/auth reference docs.
-- Explicit `omega living-agents improve` CLI command, read-only `omega evolve status`, and `omega crons pause|resume|delete` for local schedules.
-- Repository formatting and hygiene check (`pnpm lint` / `pnpm format:check` + `.editorconfig`) and publish-guard verification of commit CI checks and README release versions.
-
-### Changed
-
-- Longer default model first-byte and stream idle timeouts (`180000` ms), optional `baseDir` scoping for agent-spec validation, model-judge evaluation support, and TLS/URL options for external memory backends.
-- Aligned README evaluation disclosures, Living Memory naming, and benchmark claims manifest verification (`release/benchmark-claims.json`).
-
-### Fixed
-
-- Hardened web/chat approval gates, sandbox confinement, GitHub updater verification, deploy ignore rules, `/forget` preview/undo, and `omega chat` non-verbose diagnostic suppression.
-- Enabled `omega hub list|search|show|add --from github:<owner>/<repo>@<ref>` without a source checkout and improved registry network error reporting.
-- Fixed `omega serve` Ready-block token messaging, `omega provider list` environment credential detection, `omega plugins` environment variable guidance, approval-card code false-positive redaction, and `Next:` JSON input synthesis for object-schema agents.
-- Fixed the self-improvement demo test runner (`pnpm test:demos`) so every suite executes without stopping on the first failure and all five demos pass keyless.
-
-## v1.0.1 (2026-12-11)
-
-Patch release shipping CLI, TUI, runtime, memory, Studio, and container hardening across `@future-agi/omega`, the 24 published libraries, `omega-client` (PyPI), Homebrew (`future-agi/tap/omega`), and GHCR images (`ghcr.io/future-agi/omega-*:1.0.1`).
-
-### Fixed
-
-- Hardened TUI/CLI onboarding, slash commands, approval prompts, stdin/vault/egress handling, TrajectDB trace sink wiring, DreamScheduler execution, and `omega serve` overload protection.
-- Fixed Studio deploy/runtime workflows, local Docker runtime packaging of `@future-agi/omega-core` dependencies, Python bridge checks in `install.sh`, and WhatsApp Graph API default version (`v25.0`).
-- Resolved Terminal-Bench / Harbor adapter issues, keyless cookbooks, docs snippet outputs, and CLI reference links.
+No unreleased changes yet.
 
 ## v1.0.0 (2026-12-09)
 
