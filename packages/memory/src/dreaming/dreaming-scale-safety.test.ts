@@ -405,7 +405,7 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
       await writeFile(receiptFile, JSON.stringify({ protocol: "omega-memory-dreaming/v1", receipts: [legacyReceipt] }), "utf8");
 
       const receiptStore = new FileDreamReceiptStore(receiptFile);
-      const scrubSymbol = Symbol.for("omega.dream.scrubReceiptStore");
+      const scrubSymbol = Symbol.for("omega.dream.scrubErasedRecord");
       await (receiptStore as unknown as Record<symbol, (id: string) => Promise<void>>)[scrubSymbol]!("rec_erased_legacy");
 
       // Sealed with OMEGA_MEMORY_FILE_KEY: no plaintext secret on disk AND no .undo.key beside receipts.
