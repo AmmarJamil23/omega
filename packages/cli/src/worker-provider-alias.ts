@@ -23,8 +23,12 @@ const MISSING_PROVIDER_RE = /No provider is registered for model '([^'\n]+)'/u;
 
 /**
  * One hint per model a drained run failed on for want of a provider: the flags that give it one. Printed under the run
- * list of `omega worker`'s text output; the JSON output is unchanged. `--provider-id` is offered only when the worker's
- * provider is not echo: the echo provider never reads `--provider-id`, so it would not help.
+ * list of `omega worker`'s text output; the JSON output is unchanged.
+ *
+ * A plain model id is served by `--provider <kind> --model <id>` (the alias above; a vendor kind also registers its own
+ * `vendor:id`). A `vendor:model` id is not: `--model` would hand the prefix to the vendor and the anthropic and
+ * chat-completions kinds never register under it, so it needs `--provider-id <id>`, which every kind but echo reads.
+ * Adding `--provider-id` to this worker is offered only when it is not echo, which never reads it.
  */
 export function workerMissingProviderHints(runs: ReadonlyArray<{ readonly error?: unknown }>, providerId: string): string[] {
   const models = new Set<string>();
@@ -36,7 +40,7 @@ export function workerMissingProviderHints(runs: ReadonlyArray<{ readonly error?
   return [...models].map((model) => {
     const shown = maskEchoedSpan(model);
     const word = /^[A-Za-z0-9._:/@-]+$/u.test(shown) ? shown : JSON.stringify(shown);
-    const start = `Hint: no provider serves model '${shown}'. Start omega worker with --provider <kind> --model ${word}`;
+    const start = `Hint: no provider serves model '${shown}'. Start omega worker with --provider <kind> ${model.includes(":") ? "--provider-id" : "--model"} ${word}`;
     return providerId === "echo" ? `${start}.` : `${start}, or add --provider-id ${word} to serve it with this worker's provider.`;
   });
 }

@@ -43,6 +43,16 @@ describe("workerMissingProviderHints", () => {
     ]);
   });
 
+  it("names --provider-id, not --model, for a vendor:model id", () => {
+    const error = "No provider is registered for model 'anthropic:claude-x'.";
+    expect(workerMissingProviderHints([{ error }], "echo")).toEqual([
+      "Hint: no provider serves model 'anthropic:claude-x'. Start omega worker with --provider <kind> --provider-id anthropic:claude-x."
+    ]);
+    expect(workerMissingProviderHints([{ error }], "omega-gateway")).toEqual([
+      "Hint: no provider serves model 'anthropic:claude-x'. Start omega worker with --provider <kind> --provider-id anthropic:claude-x, or add --provider-id anthropic:claude-x to serve it with this worker's provider."
+    ]);
+  });
+
   it("quotes a model id a shell would split, and prints nothing for other failures", () => {
     expect(workerMissingProviderHints([{ error: "No provider is registered for model 'my model'." }], "omega-gateway")[0]).toContain('--provider-id "my model"');
     expect(workerMissingProviderHints([{ error: "Unknown model provider: x" }], "omega-gateway")).toEqual([]);
