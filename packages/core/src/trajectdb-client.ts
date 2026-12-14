@@ -264,6 +264,8 @@ export class TrajectClient {
   private readonly backoffBaseMs: number;
   private readonly httpAgent: http.Agent | undefined;
   private readonly httpsAgent: https.Agent | undefined;
+  private closed = false;
+  private readonly activeRetryTimers = new Set<{ timer: ReturnType<typeof setTimeout>; cancel: () => void }>();
 
   constructor(opts: TrajectClientOptions = {}) {
     this.baseUrl = (opts.baseUrl ?? "http://127.0.0.1:4318").replace(/\/+$/, "");
@@ -290,8 +292,31 @@ export class TrajectClient {
   }
 
   close(): void {
+    this.closed = true;
+    for (const pending of this.activeRetryTimers) {
+      clearTimeout(pending.timer);
+      pending.cancel();
+    }
+    this.activeRetryTimers.clear();
     this.httpAgent?.destroy();
     this.httpsAgent?.destroy();
+  }
+
+  private sleepRetry(delayMs: number): Promise<void> {
+    if (this.closed) {
+      return Promise.reject(new Error("TrajectClient closed"));
+    }
+    return new Promise((resolve, reject) => {
+      const entry = {
+        timer: undefined as unknown as ReturnType<typeof setTimeout>,
+        cancel: () => reject(new Error("TrajectClient closed"))
+      };
+      entry.timer = setTimeout(() => {
+        this.activeRetryTimers.delete(entry);
+        resolve();
+      }, delayMs);
+      this.activeRetryTimers.add(entry);
+    });
   }
 
   private async requestRaw(
@@ -313,6 +338,9 @@ export class TrajectClient {
     const targetPath = `${basePath}${path}`;
 
     for (let attempt = 0; attempt <= this.maxRetries; attempt += 1) {
+      if (this.closed) {
+        throw new Error("TrajectClient closed");
+      }
       try {
         const res = await new Promise<{
           status: number;
@@ -343,19 +371,30 @@ export class TrajectClient {
             agent: this.url.protocol === "https:" ? this.httpsAgent : this.httpAgent
           };
           const transport = this.url.protocol === "https:" ? https : http;
+          let activeSocket: import("node:net").Socket | undefined;
           const req = transport.request(reqOpts, (resp) => {
             const chunks: Buffer[] = [];
             resp.on("data", (c: Buffer) => chunks.push(c));
-            resp.on("end", () =>
+            resp.on("end", () => {
+              // Unref only after the response completes so idle keep-alive sockets never pin process exit,
+              // while in-flight awaited requests (such as putScores in one-shot scripts) stay ref-ed.
+              activeSocket?.unref();
               resolve({
                 status: resp.statusCode ?? 500,
                 headers: resp.headers,
                 data: Buffer.concat(chunks)
-              })
-            );
+              });
+            });
+          });
+          req.on("socket", (socket) => {
+            activeSocket = socket;
+            socket.ref();
           });
           req.on("timeout", () => req.destroy(new Error("TrajectDB request timeout")));
-          req.on("error", reject);
+          req.on("error", (err) => {
+            activeSocket?.unref();
+            reject(err);
+          });
           if (payload !== undefined) req.write(payload);
           req.end();
         });
@@ -366,7 +405,7 @@ export class TrajectClient {
             Number.isFinite(retryAfter) && retryAfter > 0
               ? Math.min(retryAfter * 1000, 10_000)
               : Math.min(10_000, this.backoffBaseMs * 2 ** attempt) * (0.5 + Math.random() * 0.5);
-          await new Promise((r) => setTimeout(r, delayMs));
+          await this.sleepRetry(delayMs);
           continue;
         }
         if (res.status >= 400) {
@@ -374,11 +413,11 @@ export class TrajectClient {
         }
         return res;
       } catch (err) {
-        if (err instanceof TrajectHttpError || attempt >= this.maxRetries) {
+        if (this.closed || err instanceof TrajectHttpError || attempt >= this.maxRetries) {
           throw err;
         }
         const delayMs = Math.min(10_000, this.backoffBaseMs * 2 ** attempt) * (0.5 + Math.random() * 0.5);
-        await new Promise((r) => setTimeout(r, delayMs));
+        await this.sleepRetry(delayMs);
       }
     }
     throw new Error("TrajectDB request retries exhausted");

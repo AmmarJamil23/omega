@@ -13,7 +13,7 @@
       "packages/agent-server/src/serve/runtime-metrics-export.ts:31-84": [{ "text": "/** Optional, per-front-server cumulative OTLP/HTTP JSON delivery; never shares meters or logs values. */", "sha": "eb309df3601b" }],
       "packages/agent-server/src/serve/runtime-metrics.ts:59-60": [{ "text": "export function createRuntimeMetrics(options: RuntimeMetricsOptions = {}) {", "sha": "c06002e5b9fe" }],
       "packages/core/src/default-trace-sink.ts:228-260": [{ "text": "*/", "sha": "ac41ff3328b8" }],
-      "packages/core/src/default-trace-sink.ts:275-295": [{ "text": "export async function closeDefaultTraceEgress(): Promise<void> {", "sha": "4d5153e6f8ab" }],
+      "packages/core/src/default-trace-sink.ts:275-295": [{ "text": "export async function closeDefaultTraceEgress(): Promise<void> {", "sha": "28cbd3df8b63" }],
       "packages/core/src/default-trace-sink.ts:348-365": [{ "text": "", "sha": "50c2bdee2612" }],
       "packages/core/src/otel-attribute-allowlist.ts:34-117": [{ "text": "export const OTEL_SPAN_ATTRIBUTE_ALLOWLIST: ReadonlySet<string> = new Set([", "sha": "05dd24f4ec9f" }],
       "packages/core/src/otel-egress.ts:1071-1110": [{ "text": "export function resolveOtelEgressFromEnv(", "sha": "fc22dcb260f8" }],

@@ -3941,7 +3941,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`runElasticSociety` and its defaults (`packages/core/src/elastic-society.ts:236-372`). The `omega chat` elastic team's whole-task answer: `packages/cli/src/society/elastic-turn.ts:540-594`.
+`runElasticSociety` and its defaults (`packages/core/src/elastic-society.ts:236-372`). The `omega chat` elastic team's whole-task answer: `packages/cli/src/society/elastic-turn.ts:568-626`.
 
 </details>
 

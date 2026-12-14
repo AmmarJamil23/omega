@@ -118,8 +118,9 @@ export async function resolveSocietyModel(
     // only: unlike the chat's startup load, this never migrates the project config file.
     const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], loadChatConfig(workspace, env)));
     if (!chat.ok) return { ok: false, message: chat.message };
-    return chat.keylessFallback === true ? { ok: false, message: NO_MODEL }
-      : { ok: true, provider: chat.provider, ...(chat.model !== undefined ? { model: chat.model } : {}) };
+    if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL };
+    const { wrapCliModelRetry } = await import("./backend-provider.js");
+    return { ok: true, provider: wrapCliModelRetry(chat.provider, env), ...(chat.model !== undefined ? { model: chat.model } : {}) };
   }
   const colon = spec.indexOf(":");
   const vendor = (colon < 0 ? spec : spec.slice(0, colon)).trim();
@@ -153,6 +154,8 @@ export interface SocietyRunMember {
   readonly role: string;
   readonly nodeId: string;
   readonly status: string;
+  /** Short failure reason when status is "failed". */
+  readonly reason?: string;
 }
 
 /** Execution-verification summary for `--route tree` when a runnable code block is present. */
@@ -216,7 +219,11 @@ function reasonInText(text: string): string | undefined {
 function membersOf(tree: SocietyTree): SocietyRunMember[] {
   const members: SocietyRunMember[] = [];
   for (const node of tree.nodes.values()) {
-    for (const agent of node.agents) members.push({ id: agent.id, role: agent.label, nodeId: node.id, status: agent.status });
+    for (const agent of node.agents) {
+      const rawReason = agent.status === "failed" && agent.activity !== undefined ? agent.activity.replace(/^member failed:\s*/i, "").trim() : undefined;
+      const reason = rawReason !== undefined && rawReason.length > 0 ? cutForDisplay(rawReason.replace(/\s+/gu, " "), 160) : undefined;
+      members.push({ id: agent.id, role: agent.label, nodeId: node.id, status: agent.status, ...(reason !== undefined ? { reason } : {}) });
+    }
   }
   return members;
 }

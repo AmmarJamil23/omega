@@ -29,7 +29,7 @@
       "packages/cli/src/providers/resolve-selection.ts:491-524": [{ "text": "}", "sha": "3e36f624a342" }],
       "packages/cli/src/run-route-policy.ts:31-65": [{ "text": "", "sha": "1fedd16a1524" }],
       "packages/cli/src/society/elastic-turn.ts:375-380": [{ "text": "const bound = createElasticExecutionBound(input.signal, input.deadlineMs ?? 120_000);", "sha": "06f4d1222eca" }],
-      "packages/cli/src/society/elastic-turn.ts:504-509": [{ "text": "// Members admitted together (`maxConcurrent` > 1) can pass the session budget while they run, so it is", "sha": "366c6f44e3fa" }],
+      "packages/cli/src/society/elastic-turn.ts:528-533": [{ "text": "// Members admitted together (`maxConcurrent` > 1) can pass the session budget while they run, so it is", "sha": "366c6f44e3fa" }],
       "packages/cli/src/society/society-turn.ts:369-377": [{ "text": "// One ledger for every call of the turn: the provider path, the member runner and the session budget.", "sha": "4213b415e751" }],
       "packages/cli/src/society/society-turn.ts:440": [{ "text": ": (input.signal?.aborted === true || provider.ledger.blockReason() !== undefined ? [] : await bound.run((signal) => deriveTaskRoster(provider, input.text, signal))));", "sha": "778373d9c735" }],
       "packages/cli/src/society/society-turn.ts:481-488": [{ "text": "const partCount = run.text.split(\"\\n---\\n\").map((p) => p.trim()).filter((p) => p.length > 0).length;", "sha": "ea0b051dc303" }],
