@@ -412,7 +412,7 @@ export class SqliteMemoryStore implements MemoryConnector {
         if (query.identity !== undefined && allTenants !== true) {
           const orgId = ownField(query.identity, "orgId");
           if (this.tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
-            extraClauses.push("(org_id = ? OR scope = 'global')");
+            extraClauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
             extraParams.push(orgId);
           }
         }
@@ -435,7 +435,7 @@ export class SqliteMemoryStore implements MemoryConnector {
         const idObj = query.identity;
         const orgId = ownField(idObj, "orgId");
         if (this.tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
-          clauses.push("(org_id = ? OR scope = 'global')");
+          clauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
           params.push(orgId);
         }
         if (query.hasSessionDigest === true) {

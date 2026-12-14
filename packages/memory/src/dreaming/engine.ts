@@ -472,6 +472,10 @@ export class InMemoryDreamReceiptStore implements DreamReceiptStore {
   }
 }
 
+const MEMORY_FILE_ENCRYPTION_KEY_SYMBOL = Symbol.for("omega.memory.fileEncryptionKey");
+const dreamReceiptKeyResolverByStore = new WeakMap<FileDreamReceiptStore, () => Promise<Buffer | undefined>>();
+const dreamReceiptKeyResolverByPath = new Map<string, () => Promise<Buffer | undefined>>();
+
 interface FileDreamReceiptStoreKeyOptions {
   /** Explicit 32-byte data key (raw bytes, base64, or 64-char hex). Takes precedence over `keyFile` and `OMEGA_MEMORY_FILE_KEY`. */
   readonly key?: string | Uint8Array;
@@ -601,7 +605,15 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     }
   }
 
-  private resolveKey(): Promise<Buffer> {
+  private async resolveKey(): Promise<Buffer> {
+    const storeKeyResolver =
+      dreamReceiptKeyResolverByStore.get(this) ?? dreamReceiptKeyResolverByPath.get(this.filePath);
+    if (storeKeyResolver !== undefined) {
+      const storeKey = await storeKeyResolver();
+      if (storeKey !== undefined && storeKey.length === 32) {
+        return storeKey;
+      }
+    }
     return loadOrCreateDreamUndoKey(this.undoKeyPath, undefined, this.storeKeyPath);
   }
 
@@ -1112,6 +1124,12 @@ export class DreamingEngine {
       this.receiptStore = new FileDreamReceiptStore(path.join(this.stateDir, "memory-dreams.json"));
     } else {
       this.receiptStore = new InMemoryDreamReceiptStore();
+    }
+    const storeKeyFn = (this.store as unknown as Record<symbol, ((create?: boolean) => Promise<Buffer | undefined>) | undefined>)[MEMORY_FILE_ENCRYPTION_KEY_SYMBOL];
+    if (typeof storeKeyFn === "function" && this.receiptStore instanceof FileDreamReceiptStore) {
+      const resolver = () => storeKeyFn.call(this.store, true);
+      dreamReceiptKeyResolverByStore.set(this.receiptStore, resolver);
+      dreamReceiptKeyResolverByPath.set(this.receiptStore.filePath, resolver);
     }
     const scrubFn = (this.receiptStore as unknown as Record<symbol, ((id: string) => Promise<void>) | undefined>)[SCRUB_RECEIPT_STORE_SYMBOL];
     if (typeof scrubFn === "function") {

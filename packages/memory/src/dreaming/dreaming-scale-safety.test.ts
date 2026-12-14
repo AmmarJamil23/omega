@@ -429,4 +429,56 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
       await rm(dir, { recursive: true, force: true });
     }
   });
+
+  it("seals dream receipts with FileMemoryStore off-box keyFile without creating a sibling .undo.key", async () => {
+    const dir = await mkdtemp(path.join(os.tmpdir(), "omega-dream-offbox-"));
+    const keyDir = await mkdtemp(path.join(os.tmpdir(), "omega-dream-keydir-"));
+    const storePath = path.join(dir, "memory.json");
+    const offBoxKeyPath = path.join(keyDir, "offbox.key");
+    const prevEnvKey = process.env["OMEGA_MEMORY_FILE_KEY"];
+    delete process.env["OMEGA_MEMORY_FILE_KEY"];
+    try {
+      const store = new FileMemoryStore(storePath, { encryption: { keyFile: offBoxKeyPath } });
+      const rec = await store.put({
+        scope: "workspace",
+        workspaceId: "ws-offbox",
+        kind: "episodic",
+        content: "OFFBOX_KEY_CANARY_SECRET_7721",
+        tags: ["sec"],
+        importance: 0.8,
+        sessionId: "s1"
+      });
+      await store.put({
+        scope: "workspace",
+        workspaceId: "ws-offbox",
+        kind: "episodic",
+        content: "OFFBOX_KEY_CANARY_SECRET_7721 companion note",
+        tags: ["sec"],
+        importance: 0.8,
+        sessionId: "s2"
+      });
+      const engine = new DreamingEngine({ store });
+      const receipt = await engine.runDreamCycle();
+      expect(receipt.status).toBe("applied");
+
+      const { readFile, stat } = await import("node:fs/promises");
+      const receiptPath = `${storePath}.dreams.json`;
+      const raw = await readFile(receiptPath, "utf8");
+      expect(raw).not.toContain("OFFBOX_KEY_CANARY_SECRET_7721");
+      // Must use off-box keyFile and NEVER create a sibling .undo.key next to receipts.
+      await expect(stat(`${receiptPath}.undo.key`)).rejects.toThrow();
+      await expect(stat(offBoxKeyPath)).resolves.toBeDefined();
+
+      // Erasure scrub works seamlessly using the registered off-box key resolver.
+      await store.delete(rec.id, { redactContent: true, actor: { userId: "admin" } });
+      const loaded = await engine.receiptStore.get(receipt.dreamId);
+      expect(loaded).toBeDefined();
+    } finally {
+      if (prevEnvKey !== undefined) {
+        process.env["OMEGA_MEMORY_FILE_KEY"] = prevEnvKey;
+      }
+      await rm(dir, { recursive: true, force: true });
+      await rm(keyDir, { recursive: true, force: true });
+    }
+  });
 });
