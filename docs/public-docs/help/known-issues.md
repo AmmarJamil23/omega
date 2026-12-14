@@ -214,7 +214,7 @@ Set up Docker first on Linux for the orchestration script child. Bubblewrap need
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:18-27` states what `LocalSandbox` confines. The home directory's credential stores: `SANDBOX_DEFAULT_HOME_SECRET_PATHS` in `packages/core/src/sandbox-shell-confinement.ts`. Kernel confinement exists only on macOS (`packages/core/src/sandbox-shell-confinement.ts:446-458`), and its writable roots hold the scratch directories the sandbox passes (`packages/core/src/sandbox-shell-confinement.ts:471-475`, `packages/core/src/sandbox.ts:610-614`). The Linux mount namespace's plan (`packages/core/src/sandbox-linux-mount-confinement.ts:298-431`) and setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:749-815`).
+`packages/core/src/sandbox.ts:18-27` states what `LocalSandbox` confines. The home directory's credential stores: `SANDBOX_DEFAULT_HOME_SECRET_PATHS` in `packages/core/src/sandbox-shell-confinement.ts`. Kernel confinement exists only on macOS (`packages/core/src/sandbox-shell-confinement.ts:446-458`), and its writable roots hold the scratch directories the sandbox passes (`packages/core/src/sandbox-shell-confinement.ts:471-475`, `packages/core/src/sandbox.ts:610-614`). The Linux mount namespace's plan (`packages/core/src/sandbox-linux-mount-confinement.ts:298-431`) and setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1025-1091`).
 
 </details>
 
@@ -260,7 +260,7 @@ With `antiLeak` `forbiddenPaths` that include `.git`, as the chat sandbox policy
 
 <details><summary>Source</summary>
 
-The refusal before the command: `packages/core/src/shell-line-git-writes.ts:5-9`. Protected paths are fingerprinted before the command and compared after it (`packages/core/src/sandbox.ts:1784-1790`). The read-only bind, with its device/inode and mountinfo checks, is the setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:749-768`).
+The refusal before the command: `packages/core/src/shell-line-git-writes.ts:5-9`. Protected paths are fingerprinted before the command and compared after it (`packages/core/src/sandbox.ts:1784-1790`). The read-only bind, with its device/inode and mountinfo checks, is the setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1025-1044`).
 
 </details>
 
@@ -442,7 +442,7 @@ A record naming another organization is refused with `MemorySnapshotOrgRehomeErr
 
 <details><summary>Source</summary>
 
-An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:15729-15778`, called at `packages/memory/src/stores/memory.ts:7322`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15259`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15507`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:15641-15711`, with `packages/memory/src/stores/memory.ts:15579-15612`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:15791-15824`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3167-3176`).
+An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:15729-15778`, called at `packages/memory/src/stores/memory.ts:7322`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15259`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15507`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:15641-15711`, with `packages/memory/src/stores/memory.ts:15579-15612`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:15791-15824`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3016-3025`).
 
 </details>
 
@@ -578,7 +578,7 @@ The JSON-file workflow-run, durable-run, subagent-session and approval stores ar
 
 <details><summary>Source</summary>
 
-The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:779`, `packages/core/src/workflow-runs.ts:862`), durable runs (`packages/core/src/runs.ts:712`, `packages/core/src/runs.ts:736`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:493`, `packages/core/src/permissions.ts:515`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1437`, `packages/core/src/sqlite.ts:1725`, `packages/core/src/durable-task-journal-store.ts:258`, `packages/cli/src/chat/session-store-v2.ts:376`.
+The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:777`, `packages/core/src/workflow-runs.ts:860`), durable runs (`packages/core/src/runs.ts:712`, `packages/core/src/runs.ts:736`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:493`, `packages/core/src/permissions.ts:515`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1437`, `packages/core/src/sqlite.ts:1725`, `packages/core/src/durable-task-journal-store.ts:258`, `packages/cli/src/chat/session-store-v2.ts:376`.
 
 </details>
 
@@ -600,7 +600,7 @@ To continue a paused agent from its saved turn, call `resume(id)` without replac
 
 <details><summary>Source</summary>
 
-`pause` records the request for a running run (`packages/core/src/runs.ts:1409-1421`). The controller runs the runtime call under the claim's pause check (`packages/core/src/runs.ts:964-969`), and the epoch runner checks before each step it would run (`packages/core/src/durable-task.ts:909-913`). `claim` returns the claimed run without running it (`packages/core/src/runs.ts:1180-1182`).
+`pause` records the request for a running run (`packages/core/src/runs.ts:1409-1421`). The controller runs the runtime call under the claim's pause check (`packages/core/src/runs.ts:964-969`), and the epoch runner checks before each step it would run (`packages/core/src/durable-task.ts:894-898`). `claim` returns the claimed run without running it (`packages/core/src/runs.ts:1180-1182`).
 
 </details>
 
@@ -645,7 +645,7 @@ Give each tenant its own memory store (and rollback store) when it compensates `
 
 <details><summary>Source</summary>
 
-The compensator restores the snapshot taken before the write (`packages/core/src/durable-task.ts:2183-2200`). `examples/docs/help/known-issues/durable-runs.test.ts:231` compensates one tenant's epoch on a store two tenants share and shows the other tenant's record removed.
+The compensator restores the snapshot taken before the write (`packages/core/src/durable-task.ts:2057-2085`). `examples/docs/help/known-issues/durable-runs.test.ts:231` compensates one tenant's epoch on a store two tenants share and shows the other tenant's record removed.
 
 </details>
 
@@ -661,7 +661,7 @@ Give each tenant its own journal. An `epochId` that names the tenant keeps repla
 
 <details><summary>Source</summary>
 
-The step's check is `assertOmegaDurableTaskEntryOfTenancy` (`packages/core/src/durable-task-epoch-tenancy.ts:288-323`): with no stamp on either side and no record of the step's own, it returns the entry (`packages/core/src/durable-task-epoch-tenancy.ts:313`), and with one stamp it compares the stamp with the other side's records by organization and by the ids both name (`packages/core/src/durable-task-epoch-tenancy.ts:316-319`). A direct call journals the `metadata` it is given (`packages/core/src/durable-task.ts:1666-1671`). The filter of replay, plan and compensation is `omegaDurableTaskTenancyFilter` (`packages/core/src/durable-task-epoch-tenancy.ts:330-360`), called at `packages/core/src/durable-task.ts:1093`, `:1360` and `:2121`. `examples/docs/help/known-issues/durable-runs.test.ts:283`, `examples/docs/help/known-issues/durable-runs.test.ts:307` and `examples/docs/help/known-issues/durable-runs.test.ts:337` pin the three cases. A step looks its key up in the whole journal (`packages/core/src/durable-task.ts:894`), and `examples/docs/help/known-issues/durable-runs.test.ts:385` shows an explicit key replaying another epoch's entry.
+The step's check is `assertOmegaDurableTaskEntryOfTenancy` (`packages/core/src/durable-task-epoch-tenancy.ts:288-323`): with no stamp on either side and no record of the step's own, it returns the entry (`packages/core/src/durable-task-epoch-tenancy.ts:313`), and with one stamp it compares the stamp with the other side's records by organization and by the ids both name (`packages/core/src/durable-task-epoch-tenancy.ts:316-319`). A direct call journals the `metadata` it is given (`packages/core/src/durable-task.ts:1651-1656`). The filter of replay, plan and compensation is `omegaDurableTaskTenancyFilter` (`packages/core/src/durable-task-epoch-tenancy.ts:330-360`), called at `packages/core/src/durable-task.ts:1078`, `:1360` and `:2121`. `examples/docs/help/known-issues/durable-runs.test.ts:283`, `examples/docs/help/known-issues/durable-runs.test.ts:307` and `examples/docs/help/known-issues/durable-runs.test.ts:337` pin the three cases. A step looks its key up in the whole journal (`packages/core/src/durable-task.ts:879`), and `examples/docs/help/known-issues/durable-runs.test.ts:385` shows an explicit key replaying another epoch's entry.
 
 </details>
 
@@ -681,7 +681,7 @@ A `memory_write` step of `runOmegaDurableTaskEpoch` reads the store with `memory
 
 <details><summary>Source</summary>
 
-`memory.list()` is read before the apply (`packages/core/src/durable-task.ts:1696-1699`); the read after it (`packages/core/src/durable-task.ts:1974`) happens only on the consolidation path, and the direct write path does no `memory.list()` after the write. The refusal is `MemoryIdentityRequiredError` (`packages/memory/src/stores/memory-tenant-refusals.ts:53-70`).
+`memory.list()` is read before the apply (`packages/core/src/durable-task.ts:1681-1684`); the read after it (`packages/core/src/durable-task.ts:1925`) happens only on the consolidation path, and the direct write path does no `memory.list()` after the write. The refusal is `MemoryIdentityRequiredError` (`packages/memory/src/stores/memory-tenant-refusals.ts:53-70`).
 
 </details>
 

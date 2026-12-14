@@ -341,7 +341,7 @@ A throttled job stays in the queue and loses no attempt: it gets a later `notBef
 
 <details><summary>Source</summary>
 
-The schedule and its defaults: `packages/core/src/durable-task.ts:392-416`, `packages/core/src/durable-task.ts:2539-2570`, `packages/core/src/durable-task.ts:2594-2609`, `packages/core/src/durable-task.ts:2659-2675`. The queue's options and defaults: `packages/core/src/harness-os/process-queue/types.ts:219-268`, `packages/core/src/harness-os/process-queue/queue.ts:55-95`. Replay on open: `packages/core/src/harness-os/process-queue/queue.ts:140-170`, `packages/core/src/harness-os/runtime/persistence.ts:228-246`. Leases, pressure and the sweep: `packages/core/src/harness-os/process-queue/queue.ts:244-286`, `packages/core/src/harness-os/process-queue/queue.ts:323-371`. Priority, aging and fairness: `packages/core/src/harness-os/process-queue/scheduler.ts:1-24`, `packages/core/src/harness-os/process-queue/scheduler.ts:79-134`.
+The schedule and its defaults: `packages/core/src/durable-task.ts:377-401`, `packages/core/src/durable-task.ts:2388-2419`, `packages/core/src/durable-task.ts:2443-2458`, `packages/core/src/durable-task.ts:2508-2524`. The queue's options and defaults: `packages/core/src/harness-os/process-queue/types.ts:219-268`, `packages/core/src/harness-os/process-queue/queue.ts:55-95`. Replay on open: `packages/core/src/harness-os/process-queue/queue.ts:140-170`, `packages/core/src/harness-os/runtime/persistence.ts:228-246`. Leases, pressure and the sweep: `packages/core/src/harness-os/process-queue/queue.ts:244-286`, `packages/core/src/harness-os/process-queue/queue.ts:323-371`. Priority, aging and fairness: `packages/core/src/harness-os/process-queue/scheduler.ts:1-24`, `packages/core/src/harness-os/process-queue/scheduler.ts:79-134`.
 
 </details>
 
@@ -471,7 +471,7 @@ So every check within one period names the same epoch. `DurableRunDueTaskSchedul
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task.ts:1151-1258`, `packages/core/src/durable-task.ts:1356-1362`, `packages/core/src/runs.ts:1724-1769`.
+`packages/core/src/durable-task.ts:1136-1243`, `packages/core/src/durable-task.ts:1341-1347`, `packages/core/src/runs.ts:1724-1769`.
 
 </details>
 
@@ -601,7 +601,7 @@ The queue's operations and their laws: `packages/core/src/harness-os/process-que
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:1299-1321`, `packages/core/src/runs.ts:487-501`, `packages/core/src/runs.ts:1724-1769`, `packages/cli/src/durable-task-due-run-state.ts:15-49`, `packages/core/src/durable-task.ts:1151-1158`, `packages/core/src/durable-task.ts:1242-1258`, `packages/core/src/durable-task.ts:2539-2584`, `packages/core/src/harness-os/process-queue/queue.ts:140-170`, `packages/core/src/harness-os/process-queue/queue.ts:391-424`, `packages/core/src/harness-os/process-queue/queue.ts:566-598`.
+`packages/core/src/runs.ts:1299-1321`, `packages/core/src/runs.ts:487-501`, `packages/core/src/runs.ts:1724-1769`, `packages/cli/src/durable-task-due-run-state.ts:15-49`, `packages/core/src/durable-task.ts:1136-1143`, `packages/core/src/durable-task.ts:1227-1243`, `packages/core/src/durable-task.ts:2388-2433`, `packages/core/src/harness-os/process-queue/queue.ts:140-170`, `packages/core/src/harness-os/process-queue/queue.ts:391-424`, `packages/core/src/harness-os/process-queue/queue.ts:566-598`.
 
 </details>
 

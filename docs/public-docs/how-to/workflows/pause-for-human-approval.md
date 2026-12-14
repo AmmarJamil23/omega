@@ -125,7 +125,7 @@ export async function startRelease(input: Release, storePath = ".omega/workflow-
 
 <details><summary>Source</summary>
 
-A waiting run returns with `status: "waiting"` and a `waiting` checkpoint (`packages/core/src/workflow.ts:1732-1796`). The file store locks each save and re-reads the file on every read (`packages/core/src/workflow-runs.ts:608-868`).
+A waiting run returns with `status: "waiting"` and a `waiting` checkpoint (`packages/core/src/workflow.ts:1732-1796`). The file store locks each save and re-reads the file on every read (`packages/core/src/workflow-runs.ts:606-866`).
 
 </details>
 
@@ -145,7 +145,7 @@ node packages/cli/dist/index.js workflow approve <runId> --reject --reason "Need
 
 <details><summary>Source</summary>
 
-The queue: `packages/core/src/workflow-runs.ts:976-995`. `approve` loads the record, resumes from the approval's checkpoint with the decision in `metadata.workflowApprovals`, and saves it in place (`packages/cli/src/cli-main.ts:4882-5040`). Inferring the approval id: `packages/cli/src/cli-main.ts:9153-9156`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
+The queue: `packages/core/src/workflow-runs.ts:974-993`. `approve` loads the record, resumes from the approval's checkpoint with the decision in `metadata.workflowApprovals`, and saves it in place (`packages/cli/src/cli-main.ts:4882-5040`). Inferring the approval id: `packages/cli/src/cli-main.ts:9153-9156`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 

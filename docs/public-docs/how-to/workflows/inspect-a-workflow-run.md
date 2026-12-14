@@ -57,7 +57,7 @@ One line per step record, in order: its superstep, input and output. A step that
 
 <details><summary>Source</summary>
 
-The commands: `packages/cli/src/workflow-run-store-command.ts:28-123`, and what they print: `packages/cli/src/workflow-run-store-command.ts:125-266`. A marked run shows `expired`: `packages/core/src/workflow-expiry-sweep.ts:120-134`. The statuses `--status` accepts: `packages/cli/src/workflow-run-store-command.ts:307-316`. Runs are listed oldest first (`packages/core/src/workflow-runs.ts:517-521`). Store selection: `packages/cli/src/run-stores.ts:18-30`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`.
+The commands: `packages/cli/src/workflow-run-store-command.ts:28-123`, and what they print: `packages/cli/src/workflow-run-store-command.ts:125-266`. A marked run shows `expired`: `packages/core/src/workflow-expiry-sweep.ts:120-134`. The statuses `--status` accepts: `packages/cli/src/workflow-run-store-command.ts:307-316`. Runs are listed oldest first (`packages/core/src/workflow-runs.ts:515-519`). Store selection: `packages/cli/src/run-stores.ts:18-30`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`.
 
 </details>
 
@@ -97,7 +97,7 @@ export async function history(runId: string, storePath = ".omega/workflow-runs.j
 
 <details><summary>Source</summary>
 
-Continuing a record in place and reading its lineage: `packages/core/src/workflow-run-lineage.ts:20-203`. The evidence view: `packages/core/src/workflow-runs.ts:1056-1098`. The child runs and their agent-run count: `packages/core/src/workflow-nested.ts:311-321`, checked by `packages/core/src/workflow-child-run-evidence.test.ts:67-120`.
+Continuing a record in place and reading its lineage: `packages/core/src/workflow-run-lineage.ts:20-203`. The evidence view: `packages/core/src/workflow-runs.ts:1054-1096`. The child runs and their agent-run count: `packages/core/src/workflow-nested.ts:311-321`, checked by `packages/core/src/workflow-child-run-evidence.test.ts:67-120`.
 
 </details>
 

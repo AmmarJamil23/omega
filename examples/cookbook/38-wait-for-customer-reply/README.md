@@ -167,7 +167,7 @@ export async function startConversation({ dir, ticket = TICKET, model = createMo
 
 <details><summary>Source</summary>
 
-`FileWorkflowRunStore` is at `packages/core/src/workflow-runs.ts:613`, and its locking is described at `packages/core/src/workflow-runs.ts:609-611`.
+`FileWorkflowRunStore` is at `packages/core/src/workflow-runs.ts:611`, and its locking is described at `packages/core/src/workflow-runs.ts:607-609`.
 
 </details>
 
@@ -208,7 +208,7 @@ The status check gives the clearest refusal of a second delivery. Without it, `w
 
 <details><summary>Source</summary>
 
-`workflowRunCheckpoint` is at `packages/core/src/workflow-runs.ts:902-926`, with the refusal at `packages/core/src/workflow-runs.ts:904-906`. `resume` is at `packages/core/src/workflow.ts:1010`, and the lineage summary at `packages/core/src/workflow-run-lineage.ts:194`. The CLI's approve command runs the same steps at `packages/cli/src/cli-main.ts:4948-4984`.
+`workflowRunCheckpoint` is at `packages/core/src/workflow-runs.ts:900-924`, with the refusal at `packages/core/src/workflow-runs.ts:902-904`. `resume` is at `packages/core/src/workflow.ts:1010`, and the lineage summary at `packages/core/src/workflow-run-lineage.ts:194`. The CLI's approve command runs the same steps at `packages/cli/src/cli-main.ts:4948-4984`.
 
 </details>
 

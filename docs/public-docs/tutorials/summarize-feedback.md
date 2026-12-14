@@ -465,7 +465,7 @@ On the resume, each escalation continued at its approval step. The log shows one
 
 <details><summary>Source</summary>
 
-Items that wait leave the map step waiting, after every item has run: `packages/core/src/workflow-nested.ts:144-191`. A child sees only the answers under its own prefix: `packages/core/src/workflow-nested.ts:402-424`. A child's waits are lifted onto the parent step with the prefixed id: `packages/core/src/workflow-nested.ts:426-455`. The approval queue: `packages/core/src/workflow-runs.ts:976-995`.
+Items that wait leave the map step waiting, after every item has run: `packages/core/src/workflow-nested.ts:144-191`. A child sees only the answers under its own prefix: `packages/core/src/workflow-nested.ts:402-424`. A child's waits are lifted onto the parent step with the prefixed id: `packages/core/src/workflow-nested.ts:426-455`. The approval queue: `packages/core/src/workflow-runs.ts:974-993`.
 
 </details>
 

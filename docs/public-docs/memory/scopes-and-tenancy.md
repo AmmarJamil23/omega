@@ -673,7 +673,7 @@ no records or blocks: failed (refs)
 
 <details><summary>Source</summary>
 
-The input: `packages/memory/src/stores/memory.ts:3176-3206`. The review and its four checks: `packages/memory/src/stores/memory.ts:11402-11447`, `packages/memory/src/stores/memory.ts:14272-14359`, and the per-ref verdicts: `packages/memory/src/stores/memory.ts:14361-14476`. The durable task's `memory_write` step: `packages/core/src/durable-task.ts:226-240`, `packages/core/src/durable-task.ts:1730-1744`.
+The input: `packages/memory/src/stores/memory.ts:3176-3206`. The review and its four checks: `packages/memory/src/stores/memory.ts:11402-11447`, `packages/memory/src/stores/memory.ts:14272-14359`, and the per-ref verdicts: `packages/memory/src/stores/memory.ts:14361-14476`. The durable task's `memory_write` step: `packages/core/src/durable-task.ts:211-225`, `packages/core/src/durable-task.ts:1715-1729`.
 
 </details>
 

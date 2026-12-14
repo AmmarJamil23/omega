@@ -140,7 +140,7 @@ export async function fork(record: WorkflowRunRecord, stepId: string, change: Pa
 
 <details><summary>Source</summary>
 
-The evidence view of checkpoints and resolving one by id: `packages/core/src/workflow-runs.ts:1056-1098`, `packages/core/src/workflow-runs.ts:891-926`, `packages/core/src/workflow-runs.ts:1236-1248`. A resume takes its input from the call and its step outputs from the checkpoint: `packages/core/src/workflow.ts:1048-1050`, `packages/core/src/workflow.ts:4515-4525`. Templates read the current input: `packages/core/src/workflow.ts:4835-4840`, `packages/core/src/workflow.ts:4859-4867`.
+The evidence view of checkpoints and resolving one by id: `packages/core/src/workflow-runs.ts:1054-1096`, `packages/core/src/workflow-runs.ts:889-924`, `packages/core/src/workflow-runs.ts:1234-1246`. A resume takes its input from the call and its step outputs from the checkpoint: `packages/core/src/workflow.ts:1048-1050`, `packages/core/src/workflow.ts:4515-4525`. Templates read the current input: `packages/core/src/workflow.ts:4835-4840`, `packages/core/src/workflow.ts:4859-4867`.
 
 </details>
 
@@ -209,7 +209,7 @@ A resume restores step outputs from `state.nodes` and step records from `state.s
 
 <details><summary>Source</summary>
 
-`"latest"` on a succeeded run: `packages/core/src/workflow-runs.ts:903-906`. The queue drops a request whose checkpoint another record names: `packages/core/src/workflow-runs.ts:976-995`.
+`"latest"` on a succeeded run: `packages/core/src/workflow-runs.ts:901-904`. The queue drops a request whose checkpoint another record names: `packages/core/src/workflow-runs.ts:974-993`.
 
 </details>
 
