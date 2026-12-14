@@ -15,7 +15,7 @@
       "packages/bench/src/official-adapter.ts:162-415": [{ "text": "export function createTerminalBenchOfficialRunManifest(", "sha": "0cec69984ae2" }],
       "packages/bench/src/official-adapter.ts:17-20": [{ "text": "const legacyLeaderboardDatasetName = \"terminal-bench-core\";", "sha": "94606c746794" }],
       "packages/bench/src/official-adapter.ts:330-351": [{ "text": "const command = [executable, ...args] as const;", "sha": "90c80f5388c7" }],
-      "packages/bench/src/official-adapter.ts:682-709": [{ "text": "function officialRunKind(input: {", "sha": "f7cc5c2ddbdc" }],
+      "packages/bench/src/official-adapter.ts:686-713": [{ "text": "readonly taskFiltering: boolean;", "sha": "acebeca261e9" }],
       "packages/bench/src/official-campaign-plan.ts:147-263": [{ "text": "export function createTerminalBenchOfficialCampaignPlan(", "sha": "ae75355e51b0" }],
       "packages/bench/src/official-campaign-plan.ts:25": [{ "text": "export const TERMINAL_BENCH_OFFICIAL_CAMPAIGN_SCALE_STAGES = [1, 10, 100, 1_000, 10_000] as const;", "sha": "5f7c36870060" }],
       "packages/bench/src/official-campaign-stages.ts:26-61": [{ "text": "export function createTerminalBenchOfficialCampaignStagePlan(", "sha": "a39c22e3d137" }],

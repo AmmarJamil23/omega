@@ -17,7 +17,7 @@
       "packages/core/src/runtime.ts:7532-7577": [{ "text": "// The journal keys a step by the model's own call. When beforeTool edited the arguments,", "sha": "672c92deac46" }],
       "packages/core/src/runtime.ts:7648-7685": [{ "text": "}", "sha": "f3ffebdb0989" }],
       "packages/core/src/runtime.ts:7706-7750": [{ "text": "...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})", "sha": "eb681f0e552f" }],
-      "packages/core/src/runtime.ts:8148-8182": [{ "text": "await settleAbortedPreExecutionStart(error);", "sha": "21645f5505f1" }],
+      "packages/core/src/runtime.ts:8148-8182": [{ "text": "if (isStartedTransitionConflictError(error)) { throw new OmegaRunInProgressError(journalExecution.taskId, { stepId: journalExecution.identity.stepId, cause: error }); } await settleAbortedPreExecutionStart(error);", "sha": "c43e384ea60e" }],
       "packages/core/src/runtime.ts:8238-8247": [{ "text": "let result: ToolResult; defineRunTranscript(toolContext, toolTurnTranscript);", "sha": "1e1c1babbb61" }],
       "packages/core/src/tools.ts:634-654": [{ "text": "if (tool && this.options.validateInput) {", "sha": "e5e2dd808748" }],
       "packages/core/src/tools.ts:941-946": [{ "text": "const failed: ToolResult = {", "sha": "e864a5483ca5" }]
