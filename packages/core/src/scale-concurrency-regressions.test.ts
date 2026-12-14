@@ -1,5 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
+import { spawn } from "node:child_process";
+import { fileURLToPath } from "node:url";
 import { Worker } from "node:worker_threads";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
@@ -15,8 +17,10 @@ import {
   type AgentProcessKernelPostgresQueryClient,
   type ModelProvider,
   type ModelRequest,
+  type ThreadStore,
   type TraceEvent
 } from "./index.js";
+import { InMemoryThreadStore } from "./thread-memory.js";
 import { createAgentProcessKernelPostgresSnapshotStore } from "./harness-os/runtime/durable-process-kernel.js";
 import {
   closePostgresBridgePools,
@@ -25,6 +29,13 @@ import {
 } from "./harness-os/runtime/psql-bridge.js";
 
 const REQ = { agent: {}, messages: [], tools: [], modalities: ["text"] } as unknown as ModelRequest;
+
+// libpq settings that send psql-bridge to psql; cleared so a developer's environment cannot change which path runs.
+const LIBPQ_ENV_NAMES = ["PGHOST", "PGHOSTADDR", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD", "PGPASSFILE", "PGSERVICE",
+  "PGSERVICEFILE", "PGSYSCONFDIR", "PGSSLMODE", "PGREQUIRESSL", "PGSSLCERT", "PGSSLKEY", "PGSSLROOTCERT", "PGOPTIONS"];
+function clearLibpqEnv(): void {
+  for (const name of LIBPQ_ENV_NAMES) vi.stubEnv(name, "");
+}
 
 async function startMockTrajectBatchServer(latencyMs = 0): Promise<{
   readonly baseUrl: string;
@@ -121,6 +132,11 @@ async function startExternalMockPgServer(): Promise<{
             if (buf.length < 4) return;
             const len = buf.readInt32BE(0);
             if (buf.length < len) return;
+            if (len === 8 && buf.readInt32BE(4) === 80877103) {
+              buf = buf.subarray(8);
+              socket.write(Buffer.from("N"));
+              continue;
+            }
             buf = buf.subarray(len);
             handshakeDone = true;
             const authOk = Buffer.alloc(4);
@@ -446,6 +462,83 @@ describe("Scale and concurrency hardening regressions", () => {
     }
   });
 
+  it("resumeHandoff claims through a shared threadStore across processes, fails closed, and forgets failures", async () => {
+    const key = "test-handoff-signing-key-32bytes!";
+    const makeApp = (threadStore: ThreadStore | undefined, security: () => Promise<string>) => {
+      let triageTurn = 0;
+      const triageModel: ModelProvider = {
+        id: "mock:triage",
+        supports: ["text", "tools"],
+        async generate() {
+          triageTurn += 1;
+          return triageTurn === 1
+            ? { content: "", toolCalls: [{ id: "tc-h1", name: "omega_handoff", arguments: { agent: "security", reason: "lock" } }] }
+            : { content: "handed off" };
+        }
+      };
+      const securityModel: ModelProvider = { id: "mock:security", supports: ["text"], async generate() { return { content: await security() }; } };
+      const app = createOmega({ providers: [triageModel, securityModel], ...(threadStore !== undefined ? { threadStore } : {}) });
+      app.registerAgent({ id: "triage", name: "Triage", model: "mock:triage", instructions: "Route.", handoffs: ["security"], handoffPolicies: [{ toAgentId: "security", requireApproval: true }] });
+      app.registerAgent({ id: "security", name: "Security", model: "mock:security", instructions: "Lock." });
+      return app;
+    };
+    // A fresh source app per record: its triage model hands off on its first turn only.
+    const pendingOf = async () => {
+      const first = await makeApp(undefined, async () => "unused").run("triage", "Someone changed my password.", { maxHandoffs: 1, approveHandoff: async () => ({ defer: true }), handoffPendingKey: key });
+      const pending = first.metadata?.handoffPending as { id: string } | undefined;
+      expect(pending).toBeDefined();
+      return pending!;
+    };
+    const approve = { approved: true, reviewerId: "op" } as const;
+
+    // Another process holds the claim in the shared store: this one waits for its completed record and never runs the target.
+    const store = new InMemoryThreadStore();
+    let runs = 0;
+    const appA = makeApp(store, async () => `ran-${++runs}`);
+    const pendingA = await pendingOf();
+    const session = `__omega_handoff_resume__:${pendingA.id}`;
+    await store.append(session, [{ role: "system", content: JSON.stringify({ handoffId: pendingA.id, status: "claimed", token: "other-process" }) }]);
+    setTimeout(() => {
+      void store.append(session, [{ role: "system", content: JSON.stringify({ handoffId: pendingA.id, status: "completed", token: "other-process", result: { content: "from-other-process" } }) }]);
+    }, 300);
+    const waited = await appA.resumeHandoff(pendingA as never, approve, { handoffPendingKey: key });
+    expect(waited.content).toBe("from-other-process");
+    expect(runs).toBe(0);
+
+    // The other process failed and released its claim: this one claims and runs exactly once.
+    const pendingB = await pendingOf();
+    const sessionB = `__omega_handoff_resume__:${pendingB.id}`;
+    await store.append(sessionB, [
+      { role: "system", content: JSON.stringify({ handoffId: pendingB.id, status: "claimed", token: "crashed" }) },
+      { role: "system", content: JSON.stringify({ handoffId: pendingB.id, status: "released", token: "crashed" }) }
+    ]);
+    expect((await appA.resumeHandoff(pendingB as never, approve, { handoffPendingKey: key })).content).toBe("ran-1");
+    expect((await makeApp(store, async () => "second-process-ran").resumeHandoff(pendingB as never, approve, { handoffPendingKey: key })).content).toBe("ran-1");
+    expect(runs).toBe(1);
+
+    // A store that cannot be read refuses the resume (fail closed) without running the target.
+    let brokenRuns = 0;
+    const broken: ThreadStore = { async load() { throw new Error("store down"); }, async append() { throw new Error("store down"); } };
+    const brokenApp = makeApp(broken, async () => `broken-${++brokenRuns}`);
+    const pendingC = await pendingOf();
+    await expect(brokenApp.resumeHandoff(pendingC as never, approve, { handoffPendingKey: key })).rejects.toThrow("store down");
+    expect(brokenRuns).toBe(0);
+
+    // A failed resume is not cached: the next delivery in the same process runs again and succeeds.
+    let flakyRuns = 0;
+    const flakyApp = makeApp(undefined, async () => {
+      flakyRuns += 1;
+      if (flakyRuns === 1) throw new Error("transient model failure");
+      return "recovered";
+    });
+    const pendingD = await pendingOf();
+    const firstTry = await flakyApp.resumeHandoff(pendingD as never, approve, { handoffPendingKey: key }).then((out) => out, (error: unknown) => error);
+    const secondTry = await flakyApp.resumeHandoff(pendingD as never, approve, { handoffPendingKey: key }).then((out) => out, (error: unknown) => error);
+    expect(flakyRuns).toBeGreaterThanOrEqual(2);
+    expect((secondTry as { content?: unknown }).content).toBe("recovered");
+    expect(firstTry).not.toBe(secondTry);
+  });
+
   it("spreads default model-retry waves across backoff windows and jitters Retry-After", async () => {
     const retry3Delays: number[] = [];
     const retryAfterDelays: number[] = [];
@@ -484,7 +577,7 @@ describe("Scale and concurrency hardening regressions", () => {
     expect(Math.min(...retryAfterDelays)).toBeGreaterThanOrEqual(2_000);
     expect(Math.max(...retryAfterDelays)).toBeLessThanOrEqual(3_000);
     expect(new Set(retryAfterDelays).size).toBeGreaterThan(10);
-  });
+  }, 30_000);
 
   it("persists DurableProcessKernel Postgres mutations via O(1) incremental delta upserts", () => {
     const executedSql: string[] = [];
@@ -521,6 +614,7 @@ describe("Scale and concurrency hardening regressions", () => {
   });
 
   it("drives >300 ops/s over a persistent pooled worker connection in psql-bridge without spawning psql", async () => {
+    clearLibpqEnv();
     const pgServer = await startExternalMockPgServer();
     try {
       const conn = `postgresql://bench:secret@127.0.0.1:${pgServer.port}/bench`;
@@ -552,4 +646,68 @@ describe("Scale and concurrency hardening regressions", () => {
       await pgServer.close();
     }
   }, 15_000);
+
+  it("psql-bridge leaves libpq-only settings to psql and fails sslmode=require without SSL, as libpq does", async () => {
+    clearLibpqEnv();
+    vi.stubEnv("PATH", ""); // psql cannot start here, so every fallback to it shows as ENOENT
+    const pgServer = await startExternalMockPgServer();
+    try {
+      const base = `postgresql://bench:secret@127.0.0.1:${pgServer.port}`;
+      const run = (connectionString: string) => () => runPsqlStatement({ command: "psql", connectionString, statement: "SELECT 1" });
+      expect(run(`${base}/required?sslmode=require`)).toThrow(/SSL was required/);
+      expect(run(`${base}/verified?sslmode=verify-full`)).toThrow(/ENOENT/);
+      expect(run(`postgresql://bench@127.0.0.1:${pgServer.port}/pgpass`)).toThrow(/ENOENT/);
+      expect(run(`${base}/params?application_name=omega`)).toThrow(/ENOENT/);
+      vi.stubEnv("PGSSLMODE", "verify-full");
+      expect(run(`${base}/env-sslmode`)).toThrow(/ENOENT/);
+      // Only the sslmode=require connection reached the server over the built-in client.
+      expect((await pgServer.getStats()).connections).toBe(1);
+    } finally {
+      closePostgresBridgePools();
+      await pgServer.close();
+    }
+  }, 15_000);
+
+  it("an awaited TrajectClient call keeps a short-lived process alive; only background batches unref their socket", async () => {
+    let requests = 0;
+    const server = createServer((req, res) => {
+      requests += 1;
+      req.resume();
+      req.on("end", () => {
+        // The first (background) request answers at once, the awaited one after 800 ms.
+        setTimeout(() => res.writeHead(200, { "content-type": "application/json" }).end(JSON.stringify({ upserted: 1 })), requests === 1 ? 0 : 800);
+      });
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    const baseUrl = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
+    const script = [
+      'import { TrajectClient } from "./src/trajectdb-client.ts";',
+      "const client = new TrajectClient({ baseUrl: process.env.TRAJECT_URL, maxRetries: 0 });",
+      'const score = { trace_id: "t", span_id: "s", name: "n", value: 1 };',
+      'const batch = Object.defineProperty([score], Symbol.for("omega.trajectdb.backgroundBatch"), { value: true });',
+      "const hold = setInterval(() => {}, 1000);",
+      "await client.putScores(batch);",
+      "clearInterval(hold);",
+      "const reply = await client.putScores([score]);",
+      'console.log("REPLY " + JSON.stringify(reply));',
+      "client.close();"
+    ].join("\n");
+    try {
+      const child = spawn(process.execPath, ["--import", "tsx", "--input-type=module", "-e", script], {
+        cwd: fileURLToPath(new URL("..", import.meta.url)),
+        env: { ...process.env, TRAJECT_URL: baseUrl },
+        stdio: ["ignore", "pipe", "pipe"]
+      });
+      let stdout = "";
+      let stderr = "";
+      child.stdout.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });
+      child.stderr.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
+      const code = await new Promise<number | null>((resolve) => child.on("close", resolve));
+      expect({ code, stdout: stdout.trim(), stderr: stderr.trim() }).toEqual({ code: 0, stdout: 'REPLY {"upserted":1}', stderr: "" });
+      expect(requests).toBe(2);
+    } finally {
+      server.closeAllConnections();
+      await new Promise<void>((resolve) => server.close(() => resolve()));
+    }
+  }, 30_000);
 });

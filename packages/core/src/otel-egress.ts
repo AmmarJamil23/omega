@@ -202,7 +202,7 @@ export interface OtelEgressOptions {
    * Hard ceiling on buffered events. Beyond it, the oldest buffered trace (by first-seen time) is
    * dropped whole, never single events, and every event it held counts as a `queue_full` drop.
    *
-   * @default 2048
+   * @default 100000
    */
   readonly maxQueue?: number;
   /**
@@ -1069,7 +1069,7 @@ function resolveSampler(env: Readonly<Record<string, string | undefined>>): { sa
  * an unknown sampler does the same with one value-free warning. Parent-based forms follow the caller;
  * without a caller they use their named root sampler.
  * `OTEL_EXPORTER_OTLP_TRACES_TIMEOUT`, then `OTEL_EXPORTER_OTLP_TIMEOUT` (milliseconds per POST, default
- * 10000); `OMEGA_OTEL_MAX_QUEUE` (default 2048), `OMEGA_OTEL_BATCH_SIZE` (most spans per POST, default
+ * 10000); `OMEGA_OTEL_MAX_QUEUE` (default 100000), `OMEGA_OTEL_BATCH_SIZE` (most spans per POST, default
  * 128), `OMEGA_OTEL_FLUSH_MS` (default 5000) and `OMEGA_OTEL_MAX_TRACE_AGE_MS` (default 300000). A value that does not parse, or is out of range, falls
  * back to its default. `OTEL_INSTRUMENTATION_GENAI_CAPTURE_MESSAGE_CONTENT` enables content only for
  * the exact value `true` (case-sensitive, no whitespace trimming); unset and all other values are off.

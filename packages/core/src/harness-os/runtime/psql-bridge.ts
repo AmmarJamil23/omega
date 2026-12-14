@@ -2,8 +2,9 @@
 // process kernel, promotion ledger, society store, machine node registry).
 //
 // By default, statements execute over a warm persistent connection in a dedicated background worker
-// thread (using `pg.Pool` when `pg` is installed, or a built-in pure-Node PostgreSQL v3.0 TCP wire
-// client otherwise) instead of spawning a new `psql` child process per statement.
+// thread (a built-in pure-Node PostgreSQL v3.0 TCP wire client) instead of spawning a new `psql` child
+// process per statement. A connection that needs libpq behaviour the worker does not have (PG*
+// environment, pgpass or service files, certificate verification, sockets) still runs through psql.
 //
 // `psql` remains available as an explicit opt-in fallback (`OMEGA_POSTGRES_BRIDGE=psql`) or when a
 // custom `command` binary/wrapper is supplied. Nothing secret goes in argv or error messages:
@@ -40,11 +41,14 @@ interface PendingAsyncRequest {
   readonly resolve: (reply: WorkerReply) => void;
 }
 
-// Inline worker script: keeps a warm persistent Postgres connection (pg.Pool if available,
-// otherwise a pure-Node PostgreSQL v3.0 TCP wire client supporting Trust, Cleartext, MD5, and SCRAM-SHA-256).
+// Inline worker script: keeps a warm persistent Postgres connection over a pure-Node PostgreSQL v3.0 TCP wire
+// client (Trust, Cleartext, MD5 and SCRAM-SHA-256; TLS negotiated as libpq does for sslmode disable/allow/prefer/require).
+// Anything else libpq would read (PG* environment, ~/.pgpass or a service file for a URL without a password,
+// certificate verification, other URL parameters, sockets) is psql's: the worker reports "unsupported" and psql runs.
 const PG_WORKER_SCRIPT = `
 const { parentPort, workerData } = require("node:worker_threads");
 const net = require("node:net");
+const tls = require("node:tls");
 const crypto = require("node:crypto");
 
 const connectionString = workerData.connectionString;
@@ -54,7 +58,16 @@ function formatRows(rows) {
   return rows.map((row) => row.map((v) => (v === null || v === undefined ? "" : String(v))).join("|")).join("\\n") + "\\n";
 }
 
+// libpq environment that can change what psql connects to or how: when any is set, psql runs.
+const LIBPQ_ENV = [
+  "PGHOST", "PGHOSTADDR", "PGPORT", "PGDATABASE", "PGUSER", "PGPASSWORD", "PGPASSFILE", "PGSERVICE", "PGSERVICEFILE",
+  "PGSYSCONFDIR", "PGSSLMODE", "PGREQUIRESSL", "PGSSLNEGOTIATION", "PGSSLCERT", "PGSSLKEY", "PGSSLROOTCERT", "PGSSLCRL",
+  "PGSSLCRLDIR", "PGSSLSNI", "PGSSLMINPROTOCOLVERSION", "PGSSLMAXPROTOCOLVERSION", "PGGSSENCMODE", "PGCHANNELBINDING",
+  "PGOPTIONS", "PGTARGETSESSIONATTRS", "PGLOADBALANCEHOSTS", "PGCONNECT_TIMEOUT", "PGCLIENTENCODING", "PGREQUIREAUTH"
+];
+
 function parsePgUrl(connStr) {
+  if (LIBPQ_ENV.some((name) => typeof process.env[name] === "string" && process.env[name].length > 0)) return null;
   let u;
   try {
     u = new URL(connStr);
@@ -62,16 +75,50 @@ function parsePgUrl(connStr) {
     return null;
   }
   if (u.protocol !== "postgres:" && u.protocol !== "postgresql:") return null;
-  const sslmode = u.searchParams.get("sslmode");
-  if (sslmode && sslmode !== "disable" && sslmode !== "prefer" && sslmode !== "allow") return null;
-  if (u.searchParams.get("sslrootcert") || u.searchParams.get("sslcert") || u.searchParams.get("sslkey")) return null;
-  const host = u.hostname || "127.0.0.1";
-  if (host.startsWith("/")) return null;
+  for (const key of u.searchParams.keys()) if (key !== "sslmode") return null;
+  const sslmode = u.searchParams.get("sslmode") || "prefer";
+  if (sslmode !== "disable" && sslmode !== "allow" && sslmode !== "prefer" && sslmode !== "require") return null;
+  const host = u.hostname;
+  if (!host || host.startsWith("/") || host.startsWith("%2F") || host.includes(",")) return null;
+  // Without a password in the URL, libpq may still find one (~/.pgpass, a service file): psql's job.
+  if (!u.password) return null;
   const port = u.port ? Number(u.port) : 5432;
-  const user = decodeURIComponent(u.username || process.env.PGUSER || process.env.USER || "postgres");
-  const password = decodeURIComponent(u.password || "");
+  const user = decodeURIComponent(u.username || process.env.USER || "postgres");
+  const password = decodeURIComponent(u.password);
   const database = decodeURIComponent((u.pathname || "").replace(/^\\//, "")) || user;
-  return { host, port, user, password, database };
+  return { host: host.startsWith("[") && host.endsWith("]") ? host.slice(1, -1) : host, port, user, password, database, sslmode };
+}
+
+// SSLRequest: length 8, code 80877103. libpq sends it unless sslmode=disable; the server answers one byte, S or N.
+async function negotiateTls(socket, cfg) {
+  const request = Buffer.alloc(8);
+  request.writeInt32BE(8, 0);
+  request.writeInt32BE(80877103, 4);
+  socket.write(request);
+  const answer = await new Promise((resolve, reject) => {
+    const onClose = () => reject(new Error("Postgres connection closed during SSL negotiation"));
+    socket.once("data", (chunk) => {
+      socket.off("close", onClose);
+      resolve(chunk);
+    });
+    socket.once("error", reject);
+    socket.once("close", onClose);
+  });
+  if (answer.length !== 1 || (answer[0] !== 0x53 && answer[0] !== 0x4e)) {
+    throw new Error("Unexpected Postgres reply to SSLRequest");
+  }
+  if (answer[0] === 0x4e) {
+    if (cfg.sslmode === "require") throw new Error("server does not support SSL, but SSL was required");
+    return socket;
+  }
+  // allow, prefer and require encrypt without verifying the certificate, as libpq does; verify-* modes go to psql.
+  return await new Promise((resolve, reject) => {
+    const secure = tls.connect(
+      { socket, rejectUnauthorized: false, ...(net.isIP(cfg.host) === 0 ? { servername: cfg.host } : {}) },
+      () => resolve(secure)
+    );
+    secure.once("error", reject);
+  });
 }
 
 function hmacSha256(key, data) {
@@ -154,9 +201,18 @@ class PurePgClient {
   async connect() {
     this.buf = Buffer.alloc(0);
     this.ready = false;
-    this.socket = net.createConnection({ host: this.cfg.host, port: this.cfg.port });
-    this.socket.setNoDelay(true);
-    this.socket.setKeepAlive(true, 10_000);
+    const raw = net.createConnection({ host: this.cfg.host, port: this.cfg.port });
+    raw.setNoDelay(true);
+    raw.setKeepAlive(true, 10_000);
+    raw.on("error", () => undefined);
+    this.socket = raw;
+    await new Promise((resolve, reject) => {
+      raw.once("connect", resolve);
+      raw.once("error", reject);
+    });
+    if (this.cfg.sslmode !== "disable") {
+      this.socket = await negotiateTls(raw, this.cfg);
+    }
     this.socket.on("data", (chunk) => {
       this.buf = Buffer.concat([this.buf, chunk]);
       while (this.waiters.length > 0) {
@@ -175,11 +231,6 @@ class PurePgClient {
     };
     this.socket.on("error", failAll);
     this.socket.on("close", () => failAll(new Error("Postgres connection closed")));
-
-    await new Promise((resolve, reject) => {
-      this.socket.once("connect", resolve);
-      this.socket.once("error", reject);
-    });
 
     // StartupMessage (v3.0 = 196608)
     const pairs = [
@@ -312,23 +363,13 @@ class PurePgClient {
   }
 }
 
-let pgPool = null;
 let pureClient = null;
 let unsupportedReason = null;
 
 function initDriver() {
-  try {
-    const pg = require("pg");
-    if (pg && typeof pg.Pool === "function") {
-      pgPool = new pg.Pool({ connectionString, max: 4, idleTimeoutMillis: 30_000 });
-      return;
-    }
-  } catch {
-    // pg package not installed; fall through to pure-Node TCP wire client.
-  }
   const cfg = parsePgUrl(connectionString);
   if (!cfg) {
-    unsupportedReason = "non-TCP or custom SSL connection string without pg driver";
+    unsupportedReason = "connection needs libpq settings (PG* environment, pgpass/service, certificate verification or a socket)";
     return;
   }
   pureClient = new PurePgClient(cfg);
@@ -343,12 +384,6 @@ async function execSql(statement) {
     return { ok: false, unsupported: true, error: unsupportedReason };
   }
   try {
-    if (pgPool) {
-      const res = await pgPool.query({ text: statement, rowMode: "array" });
-      const last = Array.isArray(res) ? res[res.length - 1] : res;
-      const rows = last && Array.isArray(last.rows) ? last.rows : [];
-      return { ok: true, output: formatRows(rows) };
-    }
     const output = await pureClient.query(statement);
     return { ok: true, output };
   } catch (err) {
@@ -365,7 +400,6 @@ async function execSql(statement) {
 
 parentPort.on("message", (msg) => {
   if (msg.type === "close") {
-    if (pgPool) void pgPool.end().catch(() => undefined);
     if (pureClient) pureClient.close();
     process.exit(0);
   }
@@ -382,11 +416,7 @@ parentPort.on("message", (msg) => {
       parentPort.postMessage({ id, reply });
     }
   };
-  if (pgPool) {
-    void run();
-  } else {
-    queue = queue.then(run, run);
-  }
+  queue = queue.then(run, run);
 });
 `;
 

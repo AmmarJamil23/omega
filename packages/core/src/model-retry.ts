@@ -125,10 +125,10 @@ export interface ModelRetryOptions {
    */
   readonly maxDelayMs?: number;
   /**
-   * "full" multiplies the capped exponential delay by a fresh random sample before applying the
-   * vendor's Retry-After floor. "none" preserves deterministic backoff.
+   * "full" multiplies the capped exponential delay by a fresh random sample and lengthens a vendor
+   * Retry-After wait by up to half. "none" preserves deterministic backoff and waits exactly what Retry-After asks.
    *
-   * @default "none"
+   * @default "full"
    */
   readonly jitter?: "none" | "full";
   /** Random source for "full" jitter only; must return a finite value in [0, 1). Default: Math.random. */

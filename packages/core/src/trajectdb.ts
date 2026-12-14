@@ -958,7 +958,7 @@ export class TrajectDB {
       if (sendSpans) {
         const chunk = this.pendingSpans.splice(0, REMOTE_BATCH_SIZE);
         let chunkBytes = 0;
-        const payloads: TrajectSpanPayload[] = new Array(chunk.length);
+        const payloads: TrajectSpanPayload[] = markTrajectBackgroundBatch(new Array(chunk.length));
         for (let i = 0; i < chunk.length; i += 1) {
           chunkBytes += chunk[i]!.bytes;
           payloads[i] = chunk[i]!.payload;
@@ -994,7 +994,7 @@ export class TrajectDB {
       } else {
         const chunk = this.pendingScores.splice(0, REMOTE_BATCH_SIZE);
         let chunkBytes = 0;
-        const payloads: TrajectScorePayload[] = new Array(chunk.length);
+        const payloads: TrajectScorePayload[] = markTrajectBackgroundBatch(new Array(chunk.length));
         for (let i = 0; i < chunk.length; i += 1) {
           chunkBytes += chunk[i]!.bytes;
           payloads[i] = chunk[i]!.payload;
@@ -2281,4 +2281,11 @@ export function createTrajectDBTraceSink(
   options: TrajectDBTraceSinkOptions = {}
 ): TrajectDBTraceSink {
   return new TrajectDBTraceSink(db, options);
+}
+
+// The TrajectClient sockets and retry timers of these batches are unreffed (see `isTrajectBackgroundBatch` in
+// trajectdb-client.ts), so a short-lived process never waits on background export; awaited client calls stay reffed.
+function markTrajectBackgroundBatch<T>(batch: T[]): T[] {
+  Object.defineProperty(batch, Symbol.for("omega.trajectdb.backgroundBatch"), { value: true });
+  return batch;
 }
