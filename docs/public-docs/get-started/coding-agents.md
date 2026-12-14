@@ -3,7 +3,7 @@
 
 Point Claude Code, Codex, Cursor and other coding agents at the docs of the Omega checkout you have. What an agent reads is built from the same pages you read here, from the same commit.
 
-Omega's first public npm version is `1.0.0` ([Versioning](../help/versioning.md)). Give a coding agent these docs for the version you use rather than assuming its training data covers that version's APIs.
+Omega is generally available on npm: `@future-agi/omega` is the CLI, and `@future-agi/omega-core` and `@future-agi/omega-sdk` are the libraries an application imports. [Installation](installation.md) names the current release, and `npm view @future-agi/omega version` prints it. Give a coding agent these docs for the version you use rather than assuming its training data covers that version's APIs.
 
 ## What an agent can read
 
@@ -175,7 +175,8 @@ The Omega checkout for this project is `<omega-checkout>`. Use the first of thes
 
 <!-- prompt: Build the Omega quickstart with your coding agent -->
 ```text
-I have a clone of the Omega repository at /path/to/omega. Omega is pre-release: read its docs
+I have a clone of the Omega repository at /path/to/omega. Omega is generally available on npm as
+`@future-agi/omega` (the CLI), `@future-agi/omega-core` and `@future-agi/omega-sdk`. Read its docs
 before writing code, not your memory.
 
 1. In the checkout, run `pnpm install && pnpm build`, then build the docs:
@@ -191,6 +192,7 @@ before writing code, not your memory.
 <!-- cards -->
 - [Quickstart](quickstart.md): Your first agent, with no API key.
 - [Ways to run an agent](ways-to-run.md): The four supported ways, and when to use each.
+- [Install the VS Code and Cursor extension](editor-extension.md): Omega chat in the editor sidebar, from a release `.vsix`.
 - [From LangChain](migrate/from-langchain.md): Port an agent from another framework.
 - [75 · Read Omega's docs with an agent](../../../examples/cookbook/75-read-omega-docs-with-an-agent/README.md): An Omega agent that answers from these docs through the local docs server.
 <!-- /cards -->

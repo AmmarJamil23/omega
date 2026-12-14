@@ -46,6 +46,10 @@ output: Hi Ada, order 7001 is confirmed. We charged $249 (ch_7001) and your cour
 ```
 
 The warehouse, the bank and the courier are lines appended to `effects.jsonl` in a temporary directory, so every call can be counted. The directory is deleted when the recipe exits.
+
+Your terminal also prints two lines on stderr: the warning `[OMEGA_WORKFLOW_TOOL_JOURNAL_ABSENT] Warning: tool calls re-run on resume: no durable tool journal`, with a link to the docs, and the hint to run with `--trace-warnings`. It is expected.
+
+A workflow run with a tool step and no durable tool journal prints it once per process, and this recipe sets up none. Without one, the tool step that was running when the process died runs again on resume: here `book_courier`, which is why it sends an idempotency key ([Limits](#limits)). The stock check and the charge do not run again, because their checkpoints were saved. [Pause inside a tool step](../../../docs/public-docs/orchestration/workflows-execution.md#pause-inside-a-tool-step) explains the warning and how to set up a journal. `NODE_NO_WARNINGS=1` hides it.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.
@@ -64,7 +68,7 @@ The confirmation writer makes one model call, after the resume: the killed run n
 
 <details><summary>Source</summary>
 
-The live model is capped at one call at `examples/cookbook/39-crash-safe-workflow/index.mjs:92`. The temporary directory is removed on exit at `examples/cookbook/_shared/fixtures.mjs:34-44`.
+The live model is capped at one call at `examples/cookbook/39-crash-safe-workflow/index.mjs:92`. The temporary directory is removed on exit at `examples/cookbook/_shared/fixtures.mjs:39-49`.
 
 </details>
 
@@ -288,7 +292,7 @@ A `failed` checkpoint lists no next steps. Resuming from one re-runs the steps t
 
 <details><summary>Source</summary>
 
-The steps of a superstep run under one `Promise.all` (a bounded pool when `maxConcurrency` is set) at `packages/core/src/workflow.ts:1528-1530`. `config.timeoutMs` feeds a budget hint at `packages/core/src/workflow.ts:4957`, and `maxSupersteps` defaults to 64 at `packages/core/src/workflow.ts:904`. `omega workflow run` saves the record after `runner.run` returns at `packages/cli/src/cli-main.ts:1963-1980`.
+The steps of a superstep run under one `Promise.all` (a bounded pool when `maxConcurrency` is set) at `packages/core/src/workflow.ts:1528-1530`. `config.timeoutMs` feeds a budget hint at `packages/core/src/workflow.ts:4957`, and `maxSupersteps` defaults to 64 at `packages/core/src/workflow.ts:904`. `omega workflow run` saves the record after `runner.run` returns at `packages/cli/src/cli-main.ts:1964-1981`.
 
 </details>
 
