@@ -295,6 +295,8 @@ What the handler answers. The provider stores it under the job's id for the stat
 
 <!-- /fields -->
 
+`maxCachedRuns` caps how many runs the provider keeps in memory, 512 by default, evicting the least recently used first. An evicted run still resumes from `workflowStore`; without a store, its resume finds no run. Raise it when many runs wait at once without a store. A value that is not a whole number of at least 1 falls back to 512 without an error.
+
 The identity and declaration fields work as for the [local provider](#omegalocalworkflowruntimeproviderconfig), with the graph provider's own defaults: `id` is `omega-graph-workflow-provider`, `provider` is `workflow-graph-provider`, the tag is `graph-workflow-provider`, and the evidence and rollback refs end in `graph-workflow-provider-smoke` and `graph-workflow-provider`.
 
 ### The workflow and its agents: workflow and agents
@@ -1406,6 +1408,8 @@ The adapter example [above](#omegaworkflowruntimeadapterconfig) runs the kit wit
 
 <!-- /fields -->
 
+`maxCachedRuns` is passed to the provider: it caps the runs kept in memory, 512 by default, and an evicted run resumes only from a `workflowStore`. A value that is not a whole number of at least 1 falls back to 512 without an error.
+
 - Every [graph provider field](#omegagraphworkflowruntimeproviderconfig) configures the provider under test; the kit expects the workflow to wait, and resumes it.
 - **`input`** fills the first job, and **`resumeInput`** the resume; it defaults to `input`. **`conversationId`** defaults to `workflow-graph-provider-kit-<workflow id>`.
 - **`resumeApprovals`** lists the decisions to record, each with `approvalId`, `approved`, `approver` and an optional `reason`. The kit records them through the provider's `approve` once the run waits, which adds the `resume_prepared` gate.
@@ -1522,6 +1526,8 @@ graph: passed; resume succeeded
 
 <!-- /fields -->
 
+`maxCachedRuns` is passed to the provider: it caps the runs kept in memory, 512 by default, and an evicted run resumes only from a `workflowStore`. A value that is not a whole number of at least 1 falls back to 512 without an error.
+
 **`input`**, **`resumeInput`**, **`conversationId`**, **`resumeApprovals`** and **`resumeMetadata`** work as for the [graph kit](#omegagraphworkflowruntimeproviderkitoptions); `conversationId` defaults to `workflow-graph-provider-resume-<workflow id>`. The other fields configure the provider.
 
 - **`allowGraphChange`** and **`allowUnfingerprintedCheckpoint`** default to off and are forwarded to `startOmegaGraphWorkflowRuntimeProvider`. Because the smoke dispatches and resumes one fresh fingerprinted run under the same workflow, change them only when resuming a changed or legacy checkpoint from a supplied `workflowStore`. Non-boolean own values throw `TypeError` at provider startup.
@@ -1574,6 +1580,8 @@ graph: passed; resume succeeded
 | `maxRequestBytes` | `number` | No | — | The largest request body, in bytes; a larger one is refused with 413 and not kept. Default 8 MiB (8388608). |
 
 <!-- /fields -->
+
+`maxCachedRuns` is passed to the provider: it caps the runs kept in memory, 512 by default, and an evicted run resumes only from a `workflowStore`. A value that is not a whole number of at least 1 falls back to 512 without an error.
 
 - **`input`** defaults to `inspect graph runtime communication`, and **`conversationId`** to `graph-runtime-session-<workflow id>`; it names the runtime session.
 - **`expectedEvidence`** defaults to the package's smoke evidence ref, and **`passThreshold`** to 1.

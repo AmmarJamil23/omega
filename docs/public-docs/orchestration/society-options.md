@@ -3725,6 +3725,8 @@ The defaults (`packages/core/src/society-tree.ts:2016-2083`, `:2097-2098`) and t
 
 <!-- /fields -->
 
+`circuitBreakerFailureRatio` is the share of failed members, 0.5 by default, above which a round counts toward the circuit breaker, as a round where every member failed always does; `circuitBreakerRounds` such rounds in a row stop the society. Lower it to stop sooner on partial failure, or set 1 to count only rounds where every member failed. A value that is not a finite number in (0, 1] throws a `RangeError` before the first round.
+
 ### The four callbacks and onProgress
 
 - `decomposeParallel(feedback, round)` returns the units. Their number is the round's membership. An empty list becomes one whole-task unit, and a throw is reported and treated as empty. In `omega chat`, an elastic team's answer from that unit is not a plan: the turn has `planSubstituted`, the answer ends with a note saying so, and nothing is saved to the shared brain.
