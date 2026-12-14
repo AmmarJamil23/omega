@@ -183,4 +183,61 @@ describe("FileOmegaDurableTaskJournalStore — append-only JSONL, legacy migrati
     expect(largeMs).toBeLessThan(Math.max(smallMs * 2.5, smallMs + 100));
     expect(largeMs / 20).toBeLessThan(20); // < 20ms per tool call even at 20k records
   }, 30_000);
+
+  it("serializes concurrent in-process save/get/list without double-advancing lastSize past EOF", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-race-"));
+    tempDirs.push(dir);
+    const filePath = path.join(dir, "journal.json");
+
+    const store = new FileOmegaDurableTaskJournalStore(filePath);
+    await store.save({
+      taskId: "t-race",
+      epochId: "e1",
+      stepId: "seed",
+      idempotencyKey: "race-seed",
+      stepKind: "activity",
+      status: "succeeded",
+      result: "ok"
+    });
+
+    // Hammer concurrent saves interleaved with concurrent gets/lists on the same instance.
+    // Without an in-process mutex covering save() + appendUnlocked(), a concurrent get()
+    // can stat/read a newly appended line before appendUnlocked() increments lastSize,
+    // pushing lastSize past EOF and blinding the store to subsequent external appends.
+    const ops: Array<Promise<unknown>> = [];
+    for (let i = 0; i < 20; i += 1) {
+      ops.push(
+        store.save({
+          taskId: "t-race",
+          epochId: "e1",
+          stepId: `s-${i}`,
+          idempotencyKey: `race-${i}`,
+          stepKind: "activity",
+          status: "succeeded",
+          result: i
+        }),
+        store.get("race-seed"),
+        store.list({ taskId: "t-race" })
+      );
+    }
+    await Promise.all(ops);
+
+    // Now append a new record from an independent store instance (simulating another process).
+    const external = new FileOmegaDurableTaskJournalStore(filePath);
+    await external.save({
+      taskId: "t-race",
+      epochId: "e1",
+      stepId: "external-step",
+      idempotencyKey: "race-external",
+      stepKind: "activity",
+      status: "succeeded",
+      result: "from-external"
+    });
+
+    // The original store must observe the externally appended record immediately.
+    const seen = await store.get("race-external");
+    expect(seen?.result).toBe("from-external");
+    const all = await store.list({ taskId: "t-race" });
+    expect(all.length).toBe(22);
+  });
 });
