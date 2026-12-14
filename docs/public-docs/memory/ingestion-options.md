@@ -1415,7 +1415,7 @@ The [robots example above](#being-a-good-citizen-respectrobots-and-useragent) pr
 - `maxBytes`: a long page is cut after it has been read, so it bounds what is parsed, not what is downloaded.
 - `headers` are added to every request and can override the defaults.
 
-<!-- include: examples/docs/memory/ingestion/options/http-crawl-fetch/transport.ts#L5-L21 -->
+<!-- include: examples/docs/memory/ingestion/options/http-crawl-fetch/transport.ts#L5-L22 -->
 ```ts
 export async function main(site: string) {
   const fetchPage = httpCrawlFetch({
@@ -1434,6 +1434,7 @@ export async function main(site: string) {
     slow = (error as Error).name;
   }
   return { echoed: echoed.body, longLength: long.body.length, slow };
+}
 ```
 
 <!-- annotations -->
