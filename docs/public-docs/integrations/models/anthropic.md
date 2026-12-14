@@ -213,7 +213,7 @@ In code, `authMode: "oauth"` sends a bearer token, for a gateway; see [Credentia
 
 <details><summary>Source</summary>
 
-`omega login` and its forms: `packages/cli/src/auth-command.ts:300-411`, `packages/cli/src/auth-command.ts:459-484`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:50-98`, `packages/cli/src/auth-command.ts:414-447`, `packages/cli/src/auth-command.ts:575-606`. The API-key path: `packages/cli/src/auth-command.ts:643-693`. `omega auth status`: `packages/cli/src/auth-command.ts:488-510`, `packages/cli/src/auth-claude-routes.ts:101-118`. A stored Claude token is skipped: `packages/cli/src/connect/backend.ts:1423-1486`, `packages/cli/src/connect/backend.ts:1492-1497`. The store and its mode: `packages/cli/src/connect/store.ts:122-125`, `packages/cli/src/connect/store.ts:166-172`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5134-5141`, `packages/core/src/models.ts:5005-5017`, `packages/core/src/models.ts:3273-3278`.
+`omega login` and its forms: `packages/cli/src/auth-command.ts:302-415`, `packages/cli/src/auth-command.ts:463-488`. The Console sign-in and the Claude Code route: `packages/cli/src/auth-claude-routes.ts:50-98`, `packages/cli/src/auth-command.ts:418-451`, `packages/cli/src/auth-command.ts:579-610`. The API-key path: `packages/cli/src/auth-command.ts:663-713`. `omega auth status`: `packages/cli/src/auth-command.ts:492-514`, `packages/cli/src/auth-claude-routes.ts:101-118`. A stored Claude token is skipped: `packages/cli/src/connect/backend.ts:1423-1486`, `packages/cli/src/connect/backend.ts:1492-1497`. The store and its mode: `packages/cli/src/connect/store.ts:123-126`, `packages/cli/src/connect/store.ts:167-173`. No identity header and no added system text in either mode: `packages/core/src/models.ts:5134-5141`, `packages/core/src/models.ts:5005-5017`, `packages/core/src/models.ts:3273-3278`.
 
 </details>
 
@@ -348,7 +348,7 @@ On `https://api.anthropic.com` the prefix turns on the `web_search` and `web_fet
 
 <details><summary>Source</summary>
 
-The prefix route and where the key is read: `packages/core/src/models.ts:7027-7039`. The options: `packages/core/src/models.ts:3229-3496`. `oneKey` and the gateway provider: `packages/core/src/models.ts:9932-9978`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:902-918`.
+The prefix route and where the key is read: `packages/core/src/models.ts:7027-7039`. The options: `packages/core/src/models.ts:3229-3496`. `oneKey` and the gateway provider: `packages/core/src/models.ts:9933-9979`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:902-918`.
 
 </details>
 
