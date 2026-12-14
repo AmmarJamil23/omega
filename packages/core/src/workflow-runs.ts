@@ -1,5 +1,5 @@
 import { checkpointApprovalBindings, workflowApprovalAliasReused } from "./workflow-approval-bindings.js";
-import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdir, open, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
 import { decodeStoreText, encodeStoreText, readStoreText, recordStoreWrite } from "./store-encryption.js";
@@ -731,7 +731,8 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
       const rawLine = JSON.stringify(payload);
       const encodedLine = encodeStoreText(rawLine, { label: "workflow-runs", file: logPath });
       // Wrap encoded text as a single-line JSON string so multi-line encrypted envelopes stay one JSONL entry.
-      const line = `${JSON.stringify(encodedLine)}\n`;
+      // A crash mid-append can leave a torn last line; start on a fresh line so the torn bytes stay on their own line.
+      const line = `${(await fileEndsWithNewline(logPath)) ? "" : "\n"}${JSON.stringify(encodedLine)}\n`;
       await appendFile(logPath, line, { encoding: "utf8", mode: 0o600 });
       recordStoreWrite(encodedLine, { label: "workflow-runs", file: logPath });
       const existing = this.records.get(entry.runId);
@@ -1220,6 +1221,23 @@ function checkpointWaitingState(checkpoint: AgentWorkflowCheckpoint): JsonObject
 
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+async function fileEndsWithNewline(file: string): Promise<boolean> {
+  let handle: Awaited<ReturnType<typeof open>> | undefined;
+  try {
+    handle = await open(file, "r");
+    const { size } = await handle.stat();
+    if (size === 0) return true;
+    const last = Buffer.alloc(1);
+    await handle.read(last, 0, 1, size - 1);
+    return last[0] === 0x0a;
+  } catch (error) {
+    if (isMissingFileError(error)) return true;
+    throw error;
+  } finally {
+    await handle?.close();
+  }
 }
 
 function isMissingFileError(error: unknown): boolean {

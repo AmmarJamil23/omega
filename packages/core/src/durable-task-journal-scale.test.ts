@@ -1,4 +1,4 @@
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -239,5 +239,83 @@ describe("FileOmegaDurableTaskJournalStore — append-only JSONL, legacy migrati
     expect(seen?.result).toBe("from-external");
     const all = await store.list({ taskId: "t-race" });
     expect(all.length).toBe(22);
+  });
+
+  it("survives a torn last line after a crash: reads still work and later appends are kept", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-torn-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.jsonl");
+    const step = (n: number) => ({
+      taskId: "task-torn", epochId: "e1", stepId: `s${n}`, idempotencyKey: `k-torn-${n}`,
+      stepKind: "activity" as const, status: "succeeded" as const, result: { n }
+    });
+    await new FileOmegaDurableTaskJournalStore(file).save(step(1));
+    const watcher = new FileOmegaDurableTaskJournalStore(file);
+    expect((await watcher.get("k-torn-1"))?.result).toEqual({ n: 1 });
+    // The writing process dies in the middle of the next append.
+    const full = await readFile(file, "utf8");
+    await appendFile(file, full.slice(0, 30), "utf8");
+
+    const reopened = new FileOmegaDurableTaskJournalStore(file);
+    expect((await reopened.get("k-torn-1"))?.result).toEqual({ n: 1 });
+    expect(await watcher.get("k-torn-2")).toBeUndefined();
+    await reopened.save(step(2));
+    for (const store of [reopened, watcher, new FileOmegaDurableTaskJournalStore(file)]) {
+      expect((await store.get("k-torn-1"))?.result).toEqual({ n: 1 });
+      expect((await store.get("k-torn-2"))?.result).toEqual({ n: 2 });
+    }
+  });
+
+  it("reads a journal whose only line is torn (a crash during the first write)", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-torn-first-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.jsonl");
+    await writeFile(file, '{"protocol":"omega-durable-task-journal-rec', "utf8");
+    const store = new FileOmegaDurableTaskJournalStore(file);
+    expect(await store.list()).toEqual([]);
+    await store.save({ taskId: "t", epochId: "e1", stepId: "s1", idempotencyKey: "k-first", stepKind: "activity", status: "succeeded", result: { ok: true } });
+    expect((await new FileOmegaDurableTaskJournalStore(file).get("k-first"))?.result).toEqual({ ok: true });
+  });
+
+  it("does not skip records when two reads on one instance sync at the same time", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-concurrent-read-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.jsonl");
+    const writer = new FileOmegaDurableTaskJournalStore(file);
+    const reader = new FileOmegaDurableTaskJournalStore(file);
+    const step = (n: number) => ({
+      taskId: "task-cr", epochId: "e1", stepId: `s${n}`, idempotencyKey: `k-cr-${n}`,
+      stepKind: "activity" as const, status: "succeeded" as const, result: { n }
+    });
+    await writer.save(step(0));
+    expect(await reader.list()).toHaveLength(1);
+    for (let n = 1; n <= 20; n += 1) {
+      await writer.save(step(n));
+      await Promise.all([reader.get(`k-cr-${n}`), reader.list(), reader.get(`k-cr-${n}`)]);
+    }
+    await writer.save(step(21));
+    await Promise.all([reader.list(), reader.list()]);
+    const keys = (await reader.list()).map((record) => record.idempotencyKey).sort();
+    expect(keys).toHaveLength(22);
+    for (let n = 0; n <= 21; n += 1) expect((await reader.get(`k-cr-${n}`))?.result).toEqual({ n });
+  });
+
+  it("does not skip later records when reads run during a save on the same instance", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-save-read-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.jsonl");
+    const store = new FileOmegaDurableTaskJournalStore(file);
+    const other = new FileOmegaDurableTaskJournalStore(file);
+    const step = (n: number) => ({
+      taskId: "task-sr", epochId: "e1", stepId: `s${n}`, idempotencyKey: `k-sr-${n}`,
+      stepKind: "activity" as const, status: "succeeded" as const, result: { n }
+    });
+    for (let n = 0; n < 20; n += 1) {
+      await Promise.all([store.save(step(n)), store.get(`k-sr-${n}`), store.list(), store.get(`k-sr-${n}`)]);
+    }
+    // Another process appends; this instance must still see it.
+    await other.save(step(100));
+    expect((await store.get("k-sr-100"))?.result).toEqual({ n: 100 });
+    expect(await store.list()).toHaveLength(21);
   });
 });

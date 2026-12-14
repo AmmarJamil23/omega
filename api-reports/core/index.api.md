@@ -105374,7 +105374,7 @@ export class WorkflowRunClaimError extends Error {
 export function workflowRunClaimId(record: WorkflowRunRecord | undefined): string | undefined;
 
 // @public
-export function workflowRunClaimIsExpired(record: WorkflowRunRecord | undefined, atMs?: number, defaultLeaseMs?: number): boolean;
+export function workflowRunClaimIsExpired(record: WorkflowRunRecord | undefined, atMs?: number, _defaultLeaseMs?: number): boolean;
 
 // @public
 export interface WorkflowRunClaimOptions {
