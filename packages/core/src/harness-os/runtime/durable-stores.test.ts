@@ -283,6 +283,34 @@ function kernelContract(name: string, open: () => AgentProcessKernelSnapshotStor
   });
 }
 
+// ---------------------------------------------------------------- durable kernel staging
+describe("durable process kernel: a refused save publishes nothing", () => {
+  it("leaves the live record and its keyed spend index as they were, so the retry with the same key still counts", () => {
+    let refuse = false;
+    let saved: ReturnType<AgentProcessKernelSnapshotStore["loadSnapshot"]>;
+    const store: AgentProcessKernelSnapshotStore = {
+      loadSnapshot: () => saved,
+      saveSnapshot: (snapshot) => {
+        if (refuse) throw new Error("disk full");
+        saved = structuredClone(snapshot);
+      }
+    };
+    const kernel = loadProcessKernel({ snapshotStore: store });
+    kernel.spawn({ id: "p-spend", identity: { role: "worker" } });
+    kernel.start("p-spend");
+    const before = kernel.getProcess("p-spend");
+    refuse = true;
+    expect(() => kernel.recordSpend("p-spend", { sourceId: "call-1", costUsd: 1 })).toThrow(/disk full/u);
+    expect(kernel.getProcess("p-spend")).toBe(before);
+    refuse = false;
+    kernel.recordSpend("p-spend", { sourceId: "call-1", costUsd: 1 });
+    expect(kernel.getProcess("p-spend")!.spend.costUsd).toBe(1);
+    kernel.recordSpend("p-spend", { sourceId: "call-1", costUsd: 1 });
+    expect(kernel.getProcess("p-spend")!.spend.costUsd).toBe(1);
+    expect(saved?.processes[0]?.spend.costUsd).toBe(1);
+  });
+});
+
 // ---------------------------------------------------------------- rendered SQL (injected clients)
 describe("postgres stores: the SQL they render", () => {
   const recorder = () => {
@@ -336,8 +364,100 @@ describe("postgres stores: the SQL they render", () => {
     const placeholders = [...batch.sql.matchAll(/\$(\d+)/gu)].map((m) => Number(m[1]));
     expect(Math.max(...placeholders)).toBe(batch.params!.length);
     expect(new Set(placeholders).size).toBe(batch.params!.length);
-    expect(batch.params!.length).toBe(live.getLedger().length * 8 + 4);
-    expect(batch.params!.at(-1)).toBe(JSON.stringify(snapshot));
+    // 8 per event, 4 per members/assignments/commitments entry (a new handle writes them all), 3 per stale-tail
+    // delete (one per part on a new handle), 4 for the snapshot row.
+    const entries = snapshot.members.length + snapshot.assignments.length + snapshot.commitments.length;
+    expect(batch.params!.length).toBe(live.getLedger().length * 8 + entries * 4 + 3 * 3 + 4);
+    // The snapshot row keeps the counts and the last ledger event; the rest is the rows above.
+    const { members, assignments, commitments, ...header } = snapshot;
+    expect(JSON.parse(String(batch.params!.at(-1)))).toEqual({
+      ...header,
+      parts: { members: members.length, assignments: assignments.length, commitments: commitments.length },
+      ledger: [snapshot.ledger.at(-1)]
+    });
+  });
+
+  it("society: a later persist on the same handle writes only the entries that changed", () => {
+    const { calls, client } = recorder();
+    const store = createSocietyPostgresStore({ client });
+    const live = society("soc-diff");
+    drive(live, "x");
+    store.persist("soc-diff", live.getLedger(), live.snapshot());
+    const before = live.getLedger().length;
+    live.recordMessage({ sender: { id: "m0" }, summary: "only a message" });
+    store.persist("soc-diff", live.getLedger(before - 1), live.snapshot());
+    const second = calls.at(-1)!;
+    expect(second.sql.match(/INSERT INTO "public"\."omega_society_snapshots_parts"/gu) ?? []).toHaveLength(0);
+    expect(second.sql).not.toContain("DELETE FROM");
+    live.scaleUp(1, () => ({ process: { id: "late" } }));
+    store.persist("soc-diff", live.getLedger(before), live.snapshot());
+    expect(calls.at(-1)!.sql.match(/INSERT INTO "public"\."omega_society_snapshots_parts"/gu)).toHaveLength(1);
+  });
+
+  it("society: the first persist on a handle also writes the ledger events it was not given, once, without overwriting", () => {
+    const { calls, client } = recorder();
+    const store = createSocietyPostgresStore({ client });
+    const live = society("soc-backfill");
+    drive(live, "x");
+    const ledger = live.getLedger();
+    const last = ledger.at(-1)!;
+    store.persist("soc-backfill", [last], live.snapshot());
+    const first = calls.at(-1)!;
+    const eventInserts = (sql: string) => sql.match(/INSERT INTO "public"\."omega_society_events"/gu) ?? [];
+    expect(eventInserts(first.sql)).toHaveLength(ledger.length);
+    expect(first.sql.match(/ON CONFLICT DO NOTHING/gu)).toHaveLength(ledger.length - 1);
+    live.recordMessage({ sender: { id: "m0" }, summary: "later" });
+    store.persist("soc-backfill", live.getLedger(ledger.length - 1), live.snapshot());
+    const second = calls.at(-1)!;
+    expect(eventInserts(second.sql)).toHaveLength(1);
+    expect(second.sql).not.toContain("ON CONFLICT DO NOTHING");
+  });
+
+  it("society: loadSnapshot takes the ledger from the events table for a compact row, and a legacy whole-ledger row as stored", () => {
+    const live = society("soc-load");
+    drive(live, "x");
+    const full = live.snapshot();
+    const compact = { ...full, ledger: [full.ledger.at(-1)] };
+    const answering = (document: unknown) =>
+      createSocietyPostgresStore({ client: { query: (sql: string) => (/^\s*SELECT jsonb_build_object/u.test(sql) ? [{ payload_json: JSON.stringify(document) }] : []) } });
+    expect(answering({ snapshot: compact, ledger: full.ledger }).loadSnapshot("soc-load")).toEqual(full);
+    const { members, assignments, commitments, ...header } = compact;
+    const counts = { members: members.length, assignments: assignments.length, commitments: commitments.length };
+    expect(answering({ snapshot: { ...header, parts: counts }, ledger: full.ledger, parts: { members, assignments, commitments } }).loadSnapshot("soc-load")).toEqual(full);
+    expect(() =>
+      answering({ snapshot: { ...header, parts: counts }, ledger: full.ledger, parts: { members: members.slice(1), assignments, commitments } }).loadSnapshot("soc-load")
+    ).toThrow(/rows do not match the stored count/u);
+    expect(answering({ snapshot: full, ledger: null }).loadSnapshot("soc-load")).toEqual(full);
+    // A shorter events-table answer never replaces a longer stored ledger.
+    expect(answering({ snapshot: full, ledger: full.ledger.slice(0, 1) }).loadSnapshot("soc-load")).toEqual(full);
+    expect(() => answering({ snapshot: { nope: 1 }, ledger: null }).loadSnapshot("soc-load")).toThrow(/not a well-formed/u);
+  });
+
+  it("process kernel: a save writes a header with the process ids, and a load rebuilds it (or reads a legacy whole row)", () => {
+    const { calls, client } = recorder();
+    const store = createAgentProcessKernelPostgresSnapshotStore({ client });
+    const kernel = createAgentProcessKernel({ now: () => 1_800_000_000_000 });
+    kernel.spawn({ id: "p-b", identity: { role: "worker" } });
+    kernel.spawn({ id: "p-a", identity: { role: "worker" } });
+    const snapshot = kernel.snapshotKernel();
+    store.saveSnapshot(snapshot);
+    const save = calls.at(-1)!;
+    expect(JSON.parse(String(save.params![2]))).toEqual({
+      protocol: snapshot.protocol,
+      version: snapshot.version,
+      capturedAt: snapshot.capturedAt,
+      processIds: ["p-b", "p-a"]
+    });
+
+    const answering = (document: unknown) =>
+      createAgentProcessKernelPostgresSnapshotStore({
+        client: { query: (sql: string) => (/^\s*SELECT jsonb_build_object/u.test(sql) ? [{ payload_json: JSON.stringify(document) }] : []) }
+      });
+    const header = JSON.parse(String(save.params![2])) as Record<string, unknown>;
+    const records = Object.fromEntries(snapshot.processes.map((record) => [record.ref.id, record]));
+    expect(answering({ snapshot: header, records }).loadSnapshot()).toEqual(snapshot);
+    expect(answering({ snapshot, records: null }).loadSnapshot()).toEqual(snapshot);
+    expect(() => answering({ snapshot: header, records: { "p-b": records["p-b"] } }).loadSnapshot()).toThrow(/no row for it/u);
   });
 
   it("the ledger store appends one row per sealed entry with the typed columns duplicated from the payload", () => {

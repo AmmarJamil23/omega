@@ -699,7 +699,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_OAUTH_XAI_CLIENT_ID` | named only: `packages/cli/src/connect/providers.ts:142` | `@omega/cli` |
 | `OMEGA_OPENAI_API_MODE` | `packages/core/src/openai-responses-adapter.ts:45`; named at `packages/core/src/openai-responses-adapter.ts:35` | `@omega/core` |
 | `OMEGA_ORG_ID` | `packages/sandbox-hosted-provider/src/omega.ts:527`; named at `packages/cli/src/sandbox-command.ts:732` | `@omega/cli`, `@omega/sandbox-hosted-provider` |
-| `OMEGA_POSTGRES_BRIDGE` | named only: `packages/core/src/harness-os/runtime/psql-bridge.ts:557` | `@omega/core` |
+| `OMEGA_POSTGRES_BRIDGE` | named only: `packages/core/src/harness-os/runtime/psql-bridge.ts:616` | `@omega/core` |
 | `OMEGA_PROMPT_CACHE_KEY` | `packages/core/src/openai-responses-adapter.ts:185`; named at `packages/core/src/openai-responses-adapter.ts:36` | `@omega/core` |
 | `OMEGA_RELEASE_PUBLIC_KEY` | `packages/cli/src/update/bundle-update.ts:151` | `@omega/cli` |
 | `OMEGA_REPLAY_REASONING_RECENT_TURNS` | `packages/cli/src/chat/gateway-billed-cost.ts:452` | `@omega/cli` |
