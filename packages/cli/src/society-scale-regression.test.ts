@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { ChatCompletionsCompatibleProvider, type ModelProvider, type ModelRequest, type ModelResponse } from "@omega/core";
 import { runSocietyRunSubcommand } from "./society-run-command.js";
-import { createSocietyRunBudget, SocietyRunBudgetSpentError } from "./society/run-budget.js";
+import { createSocietyRunBudget } from "./society/run-budget.js";
 
 function makeIo(provider: ModelProvider, env: NodeJS.ProcessEnv = {}) {
   let out = "";
@@ -102,61 +102,4 @@ describe("At-scale CLI society hardening regressions", () => {
   });
 
 
-  it("bounds concurrent in-flight token reservations across 20 concurrent calls to at most one call overrun", async () => {
-    let starts = 0;
-    const budget = createSocietyRunBudget({ tokens: 5000 }, "openai:gpt-4o");
-    const wrapped = budget.wrap({
-      id: "openai:gpt-4o",
-      supports: ["text"],
-      async generate(req: ModelRequest): Promise<ModelResponse> {
-        starts += 1;
-        await new Promise<void>((resolve) => {
-          const timer = setTimeout(resolve, 40);
-          req.signal?.addEventListener("abort", () => { clearTimeout(timer); resolve(); }, { once: true });
-        });
-        return { content: "ok", usage: { inputTokens: 250, outputTokens: 500, totalTokens: 750 } };
-      }
-    });
-    const req: ModelRequest = {
-      agent: { id: "m", name: "m", instructions: "go", model: "gpt-4o", tools: [], modalities: ["text"] },
-      messages: [{ role: "user", content: "x".repeat(1000) }],
-      modalities: ["text"],
-      tools: []
-    };
-    const results = await Promise.allSettled(Array.from({ length: 20 }, () => wrapped.generate(req)));
-    const rejected = results.filter((r) => r.status === "rejected");
-    expect(rejected.length).toBeGreaterThanOrEqual(13);
-    expect((rejected[0] as PromiseRejectedResult).reason).toBeInstanceOf(SocietyRunBudgetSpentError);
-    expect(starts).toBeLessThanOrEqual(8);
-    expect(budget.stopped()?.flag).toBe("--token-budget");
-    expect(budget.stopped()!.used).toBeLessThanOrEqual(5000 + 750);
-  });
-
-  it("accounts aborted in-flight prompt tokens so repeated aborted calls cannot bypass budget", async () => {
-    let starts = 0;
-    const budget = createSocietyRunBudget({ tokens: 600 }, "openai:gpt-4o");
-    const wrapped = budget.wrap({
-      id: "openai:gpt-4o",
-      supports: ["text"],
-      async generate(): Promise<ModelResponse> {
-        starts += 1;
-        throw new Error("caller aborted");
-      }
-    });
-    const makeReq = (): ModelRequest => {
-      const ac = new AbortController();
-      return {
-        agent: { id: "m", name: "m", instructions: "go", model: "gpt-4o", tools: [], modalities: ["text"] },
-        messages: [{ role: "user", content: "w".repeat(1400) }],
-        modalities: ["text"],
-        tools: [],
-        signal: ac.signal
-      };
-    };
-    await expect(wrapped.generate(makeReq())).rejects.toThrow("caller aborted");
-    expect(budget.abortedUsage!().tokens).toBeGreaterThanOrEqual(300);
-    await expect(wrapped.generate(makeReq())).rejects.toThrow("caller aborted");
-    await expect(wrapped.generate(makeReq())).rejects.toBeInstanceOf(SocietyRunBudgetSpentError);
-    expect(starts).toBe(2);
-  });
 });

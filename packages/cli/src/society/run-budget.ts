@@ -1,4 +1,3 @@
-import { AsyncLocalStorage } from "node:async_hooks";
 /**
  * `omega society run --token-budget <n>` and `--cost-budget-usd <usd>`: one budget for the whole run, on every route.
  *
@@ -114,8 +113,6 @@ export interface SocietyRunBudget {
   stopped(): SocietyRunBudgetStop | undefined;
   /** The stop's text once the budget is spent, else undefined: the society tree's work-block reason. */
   blockReason(): string | undefined;
-  /** Prompt tokens and cost accounted from in-flight calls that aborted before settling. */
-  abortedUsage?(): { readonly tokens: number; readonly costUsd: number };
 }
 
 function textOf(content: string | ContentPart[] | undefined): string {
@@ -148,166 +145,18 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
   const controller = new AbortController();
   let tokens = 0;
   let costUsd = 0;
-  let abortedTokens = 0;
-  let abortedCostUsd = 0;
   let stop: SocietyRunBudgetStop | undefined;
 
-  interface Reservation {
-    readonly estTokens: number;
-    readonly estCostUsd: number;
-    readonly promptTokens: number;
-    readonly promptCostUsd: number;
-  }
-  const activeReservations = new Map<symbol, Reservation>();
-  let reservedTokens = 0;
-  let reservedCostUsd = 0;
-  const waiters = new Set<() => void>();
-
-  const wakeWaiters = (): void => {
-    for (const wake of waiters) wake();
-    waiters.clear();
-  };
-
-  const triggerStop = (nextStop: SocietyRunBudgetStop): void => {
-    if (stop !== undefined) return;
-    stop = nextStop;
-    controller.abort(new SocietyRunBudgetSpentError(nextStop));
-    wakeWaiters();
-  };
-
-  const checkStopCommitted = (): void => {
-    if (stop !== undefined) return;
-    const totalTokensCommitted = tokens + abortedTokens;
-    const totalCostCommitted = costUsd + abortedCostUsd;
-    if (limits.tokens !== undefined && tokens >= limits.tokens) {
-      triggerStop({ flag: "--token-budget", used: tokens, limit: limits.tokens });
-    } else if (limits.tokens !== undefined && totalTokensCommitted >= limits.tokens && abortedTokens > 0) {
-      triggerStop({ flag: "--token-budget", used: tokens, limit: limits.tokens });
-    } else if (limits.costUsd !== undefined && costUsd >= limits.costUsd) {
-      triggerStop({ flag: "--cost-budget-usd", used: costUsd, limit: limits.costUsd });
-    } else if (limits.costUsd !== undefined && totalCostCommitted >= limits.costUsd && abortedCostUsd > 0) {
-      triggerStop({ flag: "--cost-budget-usd", used: costUsd, limit: limits.costUsd });
-    }
-  };
-
-  const inFlightStorage = new AsyncLocalStorage<boolean>();
-
-  const releaseReservation = (id: symbol, settled: boolean, accountAborted = true): void => {
-    const res = activeReservations.get(id);
-    if (res === undefined) return;
-    activeReservations.delete(id);
-    reservedTokens = Math.max(0, reservedTokens - res.estTokens);
-    reservedCostUsd = Math.max(0, reservedCostUsd - res.estCostUsd);
-    if (!settled && accountAborted) {
-      abortedTokens += res.promptTokens;
-      abortedCostUsd += res.promptCostUsd;
-      checkStopCommitted();
-    }
-    wakeWaiters();
-  };
-
-  const estimateReservation = (provider: ModelProvider, request: ModelRequest): Reservation => {
-    if (societyRunModelReportsNoUsage(provider)) {
-      return { estTokens: 0, estCostUsd: 0, promptTokens: 0, promptCostUsd: 0 };
-    }
-    const promptTokens = estimateRequestTokens(request.messages ?? [], 0, request.tools ?? []).inputTokens;
-    const baseOutput = limits.tokens !== undefined
-      ? Math.min(512, Math.max(64, Math.floor(limits.tokens / 8)))
-      : 512;
-    const estOutput = request.maxOutputTokens !== undefined
-      ? Math.min(baseOutput, Math.max(0, request.maxOutputTokens))
-      : baseOutput;
-    const estTokens = promptTokens + estOutput;
-    if (provider.billing === "free") {
-      return { estTokens, estCostUsd: 0, promptTokens, promptCostUsd: 0 };
-    }
-    const estCostUsd = priceChatTurn({
-      providerId: provider.id,
-      usage: { inputTokens: promptTokens, outputTokens: estOutput },
-      model: modelId,
-      route: provider.route
-    })?.usd ?? 0;
-    const promptCostUsd = priceChatTurn({
-      providerId: provider.id,
-      usage: { inputTokens: promptTokens, outputTokens: 0 },
-      model: modelId,
-      route: provider.route
-    })?.usd ?? 0;
-    return { estTokens, estCostUsd, promptTokens, promptCostUsd };
-  };
-
-  const canAdmitNow = (): boolean => {
-    if (stop !== undefined || controller.signal.aborted) return false;
-    if (inFlightStorage.getStore() === true) return true;
-    const hasInFlight = activeReservations.size > 0;
-    const committedTokens = tokens + abortedTokens;
-    const committedCost = costUsd + abortedCostUsd;
-    if (limits.tokens !== undefined) {
-      if (hasInFlight ? committedTokens + reservedTokens >= limits.tokens : committedTokens >= limits.tokens) {
-        return false;
-      }
-    }
-    if (limits.costUsd !== undefined) {
-      if (hasInFlight ? committedCost + reservedCostUsd >= limits.costUsd : committedCost >= limits.costUsd) {
-        return false;
-      }
-    }
-    return true;
-  };
-
-  const acquireReservation = async (provider: ModelProvider, request: ModelRequest): Promise<symbol> => {
-    for (;;) {
-      refuseIfStopped();
-      if (request.signal?.aborted) {
-        throw request.signal.reason instanceof Error ? request.signal.reason : new Error("Model call aborted.");
-      }
-      if (canAdmitNow()) {
-        const res = estimateReservation(provider, request);
-        const token = Symbol("budgetReservation");
-        activeReservations.set(token, res);
-        reservedTokens += res.estTokens;
-        reservedCostUsd += res.estCostUsd;
-        return token;
-      }
-      if (activeReservations.size === 0) {
-        checkStopCommitted();
-        refuseIfStopped();
-      }
-      await new Promise<void>((resolve, reject) => {
-        const onBudgetStop = (): void => {
-          cleanup();
-          reject(controller.signal.reason);
-        };
-        const onCallerAbort = (): void => {
-          cleanup();
-          reject(request.signal?.reason instanceof Error ? request.signal.reason : new Error("Model call aborted."));
-        };
-        const onWake = (): void => {
-          cleanup();
-          resolve();
-        };
-        const cleanup = (): void => {
-          waiters.delete(onWake);
-          controller.signal.removeEventListener("abort", onBudgetStop);
-          request.signal?.removeEventListener("abort", onCallerAbort);
-        };
-        waiters.add(onWake);
-        controller.signal.addEventListener("abort", onBudgetStop, { once: true });
-        request.signal?.addEventListener("abort", onCallerAbort, { once: true });
-      });
-    }
-  };
-
-  const count = (provider: ModelProvider, request: ModelRequest, response: ModelResponse, reservationId?: symbol): void => {
-    if (reservationId !== undefined) releaseReservation(reservationId, true);
+  const count = (provider: ModelProvider, request: ModelRequest, response: ModelResponse): void => {
     const call = callTokens(provider, request, response);
     tokens += call.total;
     costUsd += response.usage?.costUsd
       ?? (provider.billing === "free" ? 0
         : priceChatTurn({ providerId: provider.id, usage: call.usage, model: modelId, route: provider.route })?.usd ?? 0);
     if (stop !== undefined) return;
-    if (limits.tokens !== undefined && tokens >= limits.tokens) triggerStop({ flag: "--token-budget", used: tokens, limit: limits.tokens });
-    else if (limits.costUsd !== undefined && costUsd >= limits.costUsd) triggerStop({ flag: "--cost-budget-usd", used: costUsd, limit: limits.costUsd });
+    if (limits.tokens !== undefined && tokens >= limits.tokens) stop = { flag: "--token-budget", used: tokens, limit: limits.tokens };
+    else if (limits.costUsd !== undefined && costUsd >= limits.costUsd) stop = { flag: "--cost-budget-usd", used: costUsd, limit: limits.costUsd };
+    if (stop !== undefined) controller.abort(new SocietyRunBudgetSpentError(stop));
   };
 
   const refuseIfStopped = (): void => {
@@ -317,62 +166,39 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
     request.signal === undefined ? controller.signal : AbortSignal.any([request.signal, controller.signal]);
 
   /** `work`, rejected with the stop as soon as the budget is spent; `onAnswer` runs only for an answer before it. */
-  const beforeStop = <T>(work: Promise<T>, onAnswer: (value: T) => void, onAbort?: () => void): Promise<T> =>
+  const beforeStop = <T>(work: Promise<T>, onAnswer: (value: T) => void): Promise<T> =>
     new Promise<T>((resolve, reject) => {
       const signal = controller.signal;
-      const onStop = (): void => {
-        onAbort?.();
-        reject(signal.reason);
-      };
+      const onStop = (): void => reject(signal.reason);
       if (signal.aborted) onStop();
       else signal.addEventListener("abort", onStop, { once: true });
       work.then(
         (value) => {
           signal.removeEventListener("abort", onStop);
-          if (signal.aborted) {
-            onAbort?.();
-            return;
-          }
+          if (signal.aborted) return;
           onAnswer(value);
           resolve(value);
         },
         (error: unknown) => {
           signal.removeEventListener("abort", onStop);
-          const stoppedBeforeError = signal.aborted;
-          onAbort?.();
-          reject(stoppedBeforeError ? signal.reason : error);
+          reject(signal.aborted ? signal.reason : error);
         }
       );
     });
 
   async function* budgetedStream(inner: ModelProvider, request: ModelRequest): AsyncIterable<ModelStreamEvent> {
     refuseIfStopped();
-    const reservationId = await acquireReservation(inner, request);
     const physical: ModelRequest = { ...request, signal: callSignal(request) };
-    let settled = false;
-    let streamAborted = false;
-    let iterator: AsyncIterator<ModelStreamEvent> | undefined;
+    const iterator = inner.stream!(physical)[Symbol.asyncIterator]();
+    let streamed = "";
     try {
-      iterator = inFlightStorage.run(true, () => inner.stream!(physical)[Symbol.asyncIterator]());
-      let streamed = "";
       for (;;) {
         // Counted as the step settles, as generate counts its answer: a stop another call makes before this generator
         // resumes cannot leave a finished call uncounted while its answer is still passed on.
-        const next = await beforeStop(
-          inFlightStorage.run(true, () => iterator!.next()),
-          (step) => {
-            if (step.done === true) {
-              settled = true;
-              count(inner, physical, { content: streamed }, reservationId);
-            } else if (step.value.kind === "model.stream.completed") {
-              settled = true;
-              count(inner, physical, step.value.response ?? { content: streamed }, reservationId);
-            }
-          },
-          () => {
-            streamAborted = true;
-          }
-        );
+        const next = await beforeStop(iterator.next(), (step) => {
+          if (step.done === true) count(inner, physical, { content: streamed });
+          else if (step.value.kind === "model.stream.completed") count(inner, physical, step.value.response ?? { content: streamed });
+        });
         if (next.done === true) return;
         const event = next.value;
         if (event.kind === "model.stream.completed") {
@@ -382,15 +208,8 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
         if (event.kind === "model.stream.delta") streamed += textOf(event.content);
         yield event;
       }
-    } catch (error) {
-      streamAborted = true;
-      throw error;
     } finally {
-      if (!settled) {
-        const abortedBySignalOrError = streamAborted || request.signal?.aborted === true || controller.signal.aborted;
-        releaseReservation(reservationId, false, abortedBySignalOrError);
-      }
-      if (iterator !== undefined) void Promise.resolve(iterator.return?.()).catch(() => undefined);
+      void Promise.resolve(iterator.return?.()).catch(() => undefined);
     }
   }
 
@@ -411,28 +230,13 @@ export function createSocietyRunBudget(limits: SocietyRunBudgetLimits, modelId: 
           : {}),
         async generate(request: ModelRequest): Promise<ModelResponse> {
           refuseIfStopped();
-          const reservationId = await acquireReservation(inner, request);
           const physical: ModelRequest = { ...request, signal: callSignal(request) };
-          let settled = false;
-          return await beforeStop(
-            inFlightStorage.run(true, () => inner.generate(physical)),
-            (response) => {
-              settled = true;
-              count(inner, physical, response, reservationId);
-            },
-            () => {
-              if (!settled) {
-                settled = true;
-                releaseReservation(reservationId, false);
-              }
-            }
-          );
+          return await beforeStop(inner.generate(physical), (response) => count(inner, physical, response));
         },
         ...(inner.stream !== undefined ? { stream: (request: ModelRequest) => budgetedStream(inner, request) } : {})
       });
     },
     stopped: () => stop,
-    blockReason: () => (stop !== undefined ? societyRunBudgetStopText(stop) : undefined),
-    abortedUsage: () => ({ tokens: abortedTokens, costUsd: abortedCostUsd })
+    blockReason: () => (stop !== undefined ? societyRunBudgetStopText(stop) : undefined)
   };
 }
