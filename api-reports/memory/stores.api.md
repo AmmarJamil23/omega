@@ -573,6 +573,8 @@ interface DreamRollbackStorePatch {
     // (undocumented)
     readonly deleteIds: readonly string[];
     // (undocumented)
+    readonly liftErasedIds?: readonly string[];
+    // (undocumented)
     readonly restorePurged: readonly MemoryRecord[];
     // (undocumented)
     readonly restoreUpdated: readonly {

@@ -4967,6 +4967,8 @@ interface DreamRollbackStorePatch {
     // (undocumented)
     readonly deleteIds: readonly string[];
     // (undocumented)
+    readonly liftErasedIds?: readonly string[];
+    // (undocumented)
     readonly restorePurged: readonly MemoryRecord[];
     // (undocumented)
     readonly restoreUpdated: readonly {
@@ -5127,6 +5129,7 @@ export interface DreamUndoSnapshot {
     readonly addedRecordIds: readonly string[];
     // (undocumented)
     readonly capturedAt: string;
+    readonly erasedByDreamRecordIds?: readonly string[];
     readonly postDreamStateSha256?: string;
     readonly priorBundle?: MemorySnapshotBundle;
     readonly priorFileBytesBase64?: string;
