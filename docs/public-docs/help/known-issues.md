@@ -214,7 +214,7 @@ Set up Docker first on Linux for the orchestration script child. Bubblewrap need
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:18-27` states what `LocalSandbox` confines. The home directory's credential stores: `SANDBOX_DEFAULT_HOME_SECRET_PATHS` in `packages/core/src/sandbox-shell-confinement.ts`. Kernel confinement exists only on macOS (`packages/core/src/sandbox-shell-confinement.ts:446-458`), and its writable roots hold the scratch directories the sandbox passes (`packages/core/src/sandbox-shell-confinement.ts:471-475`, `packages/core/src/sandbox.ts:610-614`). The Linux mount namespace's plan (`packages/core/src/sandbox-linux-mount-confinement.ts:298-431`) and setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:604-670`).
+`packages/core/src/sandbox.ts:18-27` states what `LocalSandbox` confines. The home directory's credential stores: `SANDBOX_DEFAULT_HOME_SECRET_PATHS` in `packages/core/src/sandbox-shell-confinement.ts`. Kernel confinement exists only on macOS (`packages/core/src/sandbox-shell-confinement.ts:446-458`), and its writable roots hold the scratch directories the sandbox passes (`packages/core/src/sandbox-shell-confinement.ts:471-475`, `packages/core/src/sandbox.ts:610-614`). The Linux mount namespace's plan (`packages/core/src/sandbox-linux-mount-confinement.ts:298-431`) and setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1025-1091`).
 
 </details>
 
@@ -260,7 +260,7 @@ With `antiLeak` `forbiddenPaths` that include `.git`, as the chat sandbox policy
 
 <details><summary>Source</summary>
 
-The refusal before the command: `packages/core/src/shell-line-git-writes.ts:5-9`. Protected paths are fingerprinted before the command and compared after it (`packages/core/src/sandbox.ts:1784-1790`). The read-only bind, with its device/inode and mountinfo checks, is the setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:604-623`).
+The refusal before the command: `packages/core/src/shell-line-git-writes.ts:5-9`. Protected paths are fingerprinted before the command and compared after it (`packages/core/src/sandbox.ts:1784-1790`). The read-only bind, with its device/inode and mountinfo checks, is the setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1025-1044`).
 
 </details>
 

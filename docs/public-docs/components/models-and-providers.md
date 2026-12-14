@@ -153,7 +153,7 @@ When an applied default can add a charge, `appliedDefaults` also carries `costs`
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/models.ts:6862-6863`, `packages/core/src/models.ts:703-790`; direct-route forwarding: `packages/core/src/models.ts:7078-7095`; gateway refusal: `packages/core/src/models.ts:9956-9961`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1117-1119`.
+The declaration: `packages/core/src/models.ts:6862-6863`, `packages/core/src/models.ts:703-790`; direct-route forwarding: `packages/core/src/models.ts:7078-7095`; gateway refusal: `packages/core/src/models.ts:9957-9962`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1117-1119`.
 
 </details>
 
@@ -161,7 +161,7 @@ The declaration: `packages/core/src/models.ts:6862-6863`, `packages/core/src/mod
 
 <details><summary>Source</summary>
 
-Option declaration: `packages/core/src/models.ts:9932-9946`; route selection and explicit catalogue ids: `packages/core/src/one-key-gateway.ts:518-579`; exact catalogue check: `packages/core/src/one-key-gateway.ts:913-917`.
+Option declaration: `packages/core/src/models.ts:9933-9947`; route selection and explicit catalogue ids: `packages/core/src/one-key-gateway.ts:518-579`; exact catalogue check: `packages/core/src/one-key-gateway.ts:913-917`.
 
 </details>
 
@@ -1208,7 +1208,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9811-9819`, `packages/core/src/runtime.ts:9671-9674`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4850`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-324`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4435`, `packages/core/src/framework.ts:4855-4857`.
+`packages/core/src/agent-contract.ts:1006-1012`, `packages/core/src/models.ts:9812-9820`, `packages/core/src/runtime.ts:9671-9674`, `packages/core/src/model-registry/models-dev-routes.ts:107-128`, `packages/core/src/models.ts:4850`, `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-324`, `packages/core/src/spend-budget.ts:1027-1030`, `packages/core/src/framework.ts:4435`, `packages/core/src/framework.ts:4855-4857`.
 
 </details>
 
@@ -1230,7 +1230,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The providers and their routes: `packages/core/src/models.ts:6802-6817`, `packages/core/src/models.ts:7013-7096`. The request bodies the providers build: `packages/core/src/models.ts:1510-1612`, `packages/core/src/models.ts:3002-3179`, `packages/core/src/models.ts:5086-5326`. The text the providers read from a reply: `packages/core/src/models.ts:1237-1241`, `packages/core/src/models.ts:8348-8374`, `packages/core/src/models.ts:6112-6124`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8555-8623`. What retry covers: `packages/core/src/model-retry.ts:362-389`. The request fields a provider receives: `packages/core/src/types.ts:363-460`. The Chat Completions options: `packages/core/src/models.ts:695-944`. The run options carry no tool choice: `packages/core/src/types.ts:1468-1521`, `packages/core/src/framework.ts:598-614`, `packages/core/src/framework.ts:638-673`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1438-1443`, `packages/core/src/runtime.ts:5230-5233`. The router collects each route's stream: `packages/core/src/framework.ts:4437-4543`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:167-173`.
+The providers and their routes: `packages/core/src/models.ts:6802-6817`, `packages/core/src/models.ts:7013-7096`. The request bodies the providers build: `packages/core/src/models.ts:1510-1612`, `packages/core/src/models.ts:3002-3179`, `packages/core/src/models.ts:5086-5326`. The text the providers read from a reply: `packages/core/src/models.ts:1237-1241`, `packages/core/src/models.ts:8349-8375`, `packages/core/src/models.ts:6112-6124`. Usage reads the input, output and total counts, and Anthropic's cache counts: `packages/core/src/models.ts:8556-8624`. What retry covers: `packages/core/src/model-retry.ts:362-389`. The request fields a provider receives: `packages/core/src/types.ts:363-460`. The Chat Completions options: `packages/core/src/models.ts:695-944`. The run options carry no tool choice: `packages/core/src/types.ts:1468-1521`, `packages/core/src/framework.ts:598-614`, `packages/core/src/framework.ts:638-673`. `initialToolChoice` sets the first request's tool choice only: `packages/core/src/runtime.ts:1438-1443`, `packages/core/src/runtime.ts:5230-5233`. The router collects each route's stream: `packages/core/src/framework.ts:4437-4543`. The native Gemini provider renames tools on the way out and reads the model's names as they come: `packages/core/src/vertex-gemini-stream.ts:714-724`, `packages/core/src/vertex-gemini-stream.ts:555-564`. The `--backend vertex` credential variables and precedence: `packages/core/src/vertex-credentials.ts:3-18`, used at `packages/cli/src/chat/vertex-backend.ts:69-81`. The account store, its mode and the key written in clear: `packages/cli/src/providers/provider-store.ts:34-37`, `packages/cli/src/providers/secret-serde.ts:21-25`, `packages/cli/src/connect/store.ts:167-173`.
 
 </details>
 

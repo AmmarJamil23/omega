@@ -233,7 +233,7 @@ service request 3: turns system, user; functions none
 
 <details><summary>Source</summary>
 
-The smoke request and its one-time phrase: `packages/core/src/models.ts:6426-6475`, `packages/core/src/models.ts:9570-9600`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6723-6749`. The live gate: `packages/core/src/models.ts:7274-7295`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
+The smoke request and its one-time phrase: `packages/core/src/models.ts:6426-6475`, `packages/core/src/models.ts:9571-9601`. The gates, the verdict and `ready`: `packages/core/src/models.ts:6723-6749`. The live gate: `packages/core/src/models.ts:7274-7295`. `redactionSecrets` join the kit's forbidden strings: `packages/model-provider-adapter/src/index.ts:197`.
 
 </details>
 
