@@ -172,6 +172,26 @@ describe("plan slash surface", () => {
     expect(h.out.text()).toContain("plan complete · 0 verified · 0 unverified · 2 failed · 0 skipped");
     expect(h.out.text()).not.toContain("✓");
   });
+
+  it("a command that runs but exits non-zero is a failed tool call, not evidence the step worked", async () => {
+    const h = createHarness({
+      // terminal_exec returns ok with the exit code; pytest exiting 1 must not verify the step
+      stepToolResults: (stepTurn) =>
+        stepTurn === 1
+          ? [{ id: "t1", name: "terminal_exec", ok: true, content: { exitCode: 1, timedOut: false, stdout: "1 failed", stderr: "" } }]
+          : [
+              { id: "t2", name: "file_write", ok: true, content: "wrote test_calc.py" },
+              { id: "t3", name: "terminal_exec", ok: true, content: { exitCode: 0, timedOut: true, stdout: "", stderr: "" } }
+            ]
+    });
+
+    await h.run("/plan --json add calc");
+
+    const execution = jsonLines(h.out.text())[1] as { planExecution: { steps: Array<{ status: string; toolCalls?: unknown }> } };
+    expect(execution.planExecution.steps.map((step) => step.status)).toEqual(["failed", "unverified"]);
+    expect(execution.planExecution.steps[0]?.toolCalls).toEqual({ ok: 0, failed: 1 });
+    expect(execution.planExecution.steps[1]?.toolCalls).toEqual({ ok: 1, failed: 1 });
+  });
 });
 
 function planText(): string {
