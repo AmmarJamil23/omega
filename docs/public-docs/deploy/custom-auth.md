@@ -17,7 +17,7 @@ Programmatic options and configuration exclusivity: `packages/agent-server/src/s
 
 <details><summary>Source</summary>
 
-Required options: `packages/agent-server/src/serve/agent-server.ts:76-94`; hook admission: `packages/agent-server/src/serve/front-server.ts:481-488`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:587-597`; `packages/agent-server/src/serve/auth/actions.ts:649-657`.
+Required options: `packages/agent-server/src/serve/agent-server.ts:76-94`; hook admission: `packages/agent-server/src/serve/front-server.ts:490-497`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:587-597`; `packages/agent-server/src/serve/auth/actions.ts:649-657`.
 
 </details>
 
@@ -39,7 +39,7 @@ Hook exceptions, rejected promises and malformed identities produce generic `401
 
 <details><summary>Source</summary>
 
-Hook contract: `packages/agent-server/src/serve/auth/actions.ts:276-291`; admission and identity validation: `packages/agent-server/src/serve/front-server.ts:481-488`; `packages/agent-server/src/serve/front-server.ts:1406-1444`. Body-preservation and rejection test source: `packages/agent-server/src/serve/custom-auth.test.ts:96-137`.
+Hook contract: `packages/agent-server/src/serve/auth/actions.ts:276-291`; admission and identity validation: `packages/agent-server/src/serve/front-server.ts:490-497`; `packages/agent-server/src/serve/front-server.ts:1415-1453`. Body-preservation and rejection test source: `packages/agent-server/src/serve/custom-auth.test.ts:96-137`.
 
 </details>
 
@@ -76,7 +76,7 @@ Exercise a protected operation with an accepted user, a rejected identity and an
 
 <details><summary>Source</summary>
 
-Run-start classification and drain check: `packages/agent-server/src/serve/front-server.ts:166-173`; `packages/agent-server/src/serve/front-server.ts:182-185`; `packages/agent-server/src/serve/front-server.ts:955-960`. Admission order: `packages/agent-server/src/serve/front-server.ts:438-489`; `packages/agent-server/src/serve/front-server.ts:530-531`. Origin, open-path and drain test source: `packages/agent-server/src/serve/custom-auth.test.ts:244-267`.
+Run-start classification and drain check: `packages/agent-server/src/serve/front-server.ts:170-177`; `packages/agent-server/src/serve/front-server.ts:186-189`; `packages/agent-server/src/serve/front-server.ts:964-969`. Admission order: `packages/agent-server/src/serve/front-server.ts:447-498`; `packages/agent-server/src/serve/front-server.ts:539-540`. Origin, open-path and drain test source: `packages/agent-server/src/serve/custom-auth.test.ts:244-267`.
 
 </details>
 

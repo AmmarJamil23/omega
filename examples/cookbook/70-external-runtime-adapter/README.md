@@ -325,7 +325,7 @@ The first dispatch comes back `waiting`. Its `metadata.responseMetadata` carries
 
 <details><summary>Source</summary>
 
-The provider (`packages/workflow-graph-provider/src/index.ts:223-238`); its server and routes (`packages/workflow-local-provider/src/index.ts:169-242`, `packages/workflow-local-provider/src/index.ts:399-460`); the token check (`packages/workflow-local-provider/src/request-boundary.ts:61-131`); the approval queue (`packages/core/src/workflow-runs.ts:969-984`).
+The provider (`packages/workflow-graph-provider/src/index.ts:223-238`); its server and routes (`packages/workflow-local-provider/src/index.ts:169-242`, `packages/workflow-local-provider/src/index.ts:399-460`); the token check (`packages/workflow-local-provider/src/request-boundary.ts:61-131`); the approval queue (`packages/core/src/workflow-runs.ts:973-988`).
 
 </details>
 

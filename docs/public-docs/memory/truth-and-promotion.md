@@ -1036,7 +1036,7 @@ acme, resolved too: 4 conflicts (3 contradictions, 1 supersessions), 1 missing e
 
 <details><summary>Source</summary>
 
-The input: `packages/memory/src/stores/memory.ts:1568-1594`. The review, its filter and its fingerprint: `packages/memory/src/stores/memory.ts:13516-13602`, `packages/memory/src/stores/memory.ts:13803-13817`. How conflicts that share a record or block form clusters: `packages/memory/src/stores/memory.ts:13958-14000`. What counts as resolved, and a missing endpoint: `packages/memory/src/stores/memory.ts:13871-13880`, `packages/memory/src/stores/memory.ts:13931-13936`. The CLI command: `packages/cli/src/memory-command.ts:875-888`.
+The input: `packages/memory/src/stores/memory.ts:1569-1595`. The review, its filter and its fingerprint: `packages/memory/src/stores/memory.ts:13517-13603`, `packages/memory/src/stores/memory.ts:13804-13818`. How conflicts that share a record or block form clusters: `packages/memory/src/stores/memory.ts:13959-14001`. What counts as resolved, and a missing endpoint: `packages/memory/src/stores/memory.ts:13872-13881`, `packages/memory/src/stores/memory.ts:13932-13937`. The CLI command: `packages/cli/src/memory-command.ts:875-888`.
 
 </details>
 
@@ -1158,7 +1158,7 @@ allowMissingEndpoints: review_required (critical) passed passed pending pending
 
 <details><summary>Source</summary>
 
-The options and their defaults: `packages/memory/src/stores/memory.ts:1635-1681`. The gates, the status and the risk: `packages/memory/src/stores/memory.ts:13683-13781`, `packages/memory/src/stores/memory.ts:14122-14143`. Cluster ids: `packages/memory/src/stores/memory.ts:14002-14031`. The CLI and the automatic-write gate call it: `packages/cli/src/memory-command.ts:890-909`, `packages/core/src/runtime.ts:11129-11145`.
+The options and their defaults: `packages/memory/src/stores/memory.ts:1636-1682`. The gates, the status and the risk: `packages/memory/src/stores/memory.ts:13684-13782`, `packages/memory/src/stores/memory.ts:14123-14144`. Cluster ids: `packages/memory/src/stores/memory.ts:14003-14032`. The CLI and the automatic-write gate call it: `packages/cli/src/memory-command.ts:890-909`, `packages/core/src/runtime.ts:11144-11160`.
 
 </details>
 
@@ -1600,7 +1600,7 @@ first entry dropped: non_contiguous_seq
 
 <details><summary>Source</summary>
 
-`packages/memory/src/memory-review-authority.ts:147-235`, `packages/memory/src/memory-promotion-queue.ts:459-470`, `packages/memory/src/stores/memory.ts:3702-3729`, `packages/memory/src/event-log/hash-chain.ts:39`, `packages/memory/src/memory-portability.ts:305`.
+`packages/memory/src/memory-review-authority.ts:147-235`, `packages/memory/src/memory-promotion-queue.ts:459-470`, `packages/memory/src/stores/memory.ts:3703-3730`, `packages/memory/src/event-log/hash-chain.ts:39`, `packages/memory/src/memory-portability.ts:305`.
 
 </details>
 

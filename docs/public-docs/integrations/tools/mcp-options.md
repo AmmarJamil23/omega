@@ -82,7 +82,7 @@ A stdio server's JSON-RPC error text is masked and capped before it reaches you 
 
 <details><summary>Source</summary>
 
-The stdio error paths are `packages/core/src/mcp.ts:1825-1851` and `packages/core/src/mcp.ts:1886-1890`; the granted values are collected at `packages/core/src/mcp.ts:5815-5820`, and the masking and the cap are `packages/core/src/mcp.ts:3131-3151`.
+The stdio error paths are `packages/core/src/mcp.ts:1825-1851` and `packages/core/src/mcp.ts:1886-1890`; the granted values are collected at `packages/core/src/mcp.ts:5957-5962`, and the masking and the cap are `packages/core/src/mcp.ts:3261-3281`.
 
 </details>
 
@@ -216,7 +216,7 @@ chatty server: Invalid MCP JSON-RPC message
 
 <details><summary>Source</summary>
 
-The options and their defaults are `packages/core/src/mcp.ts:40-113` and `packages/core/src/mcp.ts:1382-1388`. The environment is built from a minimal allowlist of host variables plus `env` (`packages/core/src/mcp.ts:1045-1057`) and passed to `spawn` with `cwd` (`packages/core/src/mcp.ts:1656-1662`); `stderr` receives the child's error stream (`packages/core/src/mcp.ts:1677-1679`), and an exit rejects pending requests (`packages/core/src/mcp.ts:1691-1696`, `packages/core/src/mcp.ts:1988-1994`, `packages/core/src/mcp.ts:2009`), as does a line on standard output that is not JSON (`packages/core/src/mcp.ts:1853-1859`). `initialize` sends the version and client info (`packages/core/src/mcp.ts:1619-1630`), and every request carries `_meta.protocolVersion` (`packages/core/src/mcp.ts:3905-3913`). The per-request timer is `packages/core/src/mcp.ts:1749-1772`, and `close()` is `packages/core/src/mcp.ts:1584-1605`.
+The options and their defaults are `packages/core/src/mcp.ts:40-113` and `packages/core/src/mcp.ts:1382-1388`. The environment is built from a minimal allowlist of host variables plus `env` (`packages/core/src/mcp.ts:1045-1057`) and passed to `spawn` with `cwd` (`packages/core/src/mcp.ts:1656-1662`); `stderr` receives the child's error stream (`packages/core/src/mcp.ts:1677-1679`), and an exit rejects pending requests (`packages/core/src/mcp.ts:1691-1696`, `packages/core/src/mcp.ts:1988-1994`, `packages/core/src/mcp.ts:2009`), as does a line on standard output that is not JSON (`packages/core/src/mcp.ts:1853-1859`). `initialize` sends the version and client info (`packages/core/src/mcp.ts:1619-1630`), and every request carries `_meta.protocolVersion` (`packages/core/src/mcp.ts:4035-4043`). The per-request timer is `packages/core/src/mcp.ts:1749-1772`, and `close()` is `packages/core/src/mcp.ts:1584-1605`.
 
 </details>
 
@@ -253,7 +253,7 @@ The options and their defaults are `packages/core/src/mcp.ts:40-113` and `packag
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/mcp.ts:2082-2083`; the constructor collects header values at `packages/core/src/mcp.ts:2289-2293`, and tool failures use them at `packages/core/src/mcp.ts:2354-2373` and `packages/core/src/mcp.ts:4394-4442`. JSON-RPC errors use the separate sanitizer at `packages/core/src/mcp.ts:2587-2590` and `packages/core/src/mcp.ts:3131-3151`.
+The declaration is `packages/core/src/mcp.ts:2082-2083`; the constructor collects header values at `packages/core/src/mcp.ts:2365-2369`, and tool failures use them at `packages/core/src/mcp.ts:2430-2449` and `packages/core/src/mcp.ts:4524-4572`. JSON-RPC errors use the separate sanitizer at `packages/core/src/mcp.ts:2703-2706` and `packages/core/src/mcp.ts:3261-3281`.
 
 </details>
 
@@ -261,7 +261,7 @@ The declaration is `packages/core/src/mcp.ts:2082-2083`; the constructor collect
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/mcp.ts:2086-2087`; validation and token capture are at `packages/core/src/mcp.ts:2249-2261`, header selection at `packages/core/src/mcp.ts:2296-2299`, and per-request injection and HTTP failure handling at `packages/core/src/mcp.ts:2732-2772`.
+The declaration is `packages/core/src/mcp.ts:2086-2087`; validation and token capture are at `packages/core/src/mcp.ts:2325-2337`, header selection at `packages/core/src/mcp.ts:2372-2375`, and per-request injection and HTTP failure handling at `packages/core/src/mcp.ts:2851-2902`.
 
 </details>
 
@@ -269,7 +269,7 @@ The declaration is `packages/core/src/mcp.ts:2086-2087`; validation and token ca
 
 <details><summary>Source</summary>
 
-The declaration is `packages/core/src/mcp.ts:2088-2089`; values are collected at `packages/core/src/mcp.ts:2308`, used for tool failures at `packages/core/src/mcp.ts:2353-2373` and `packages/core/src/mcp.ts:4404-4442`, and used for JSON-RPC errors at `packages/core/src/mcp.ts:2584-2591` and `packages/core/src/mcp.ts:3131-3151`.
+The declaration is `packages/core/src/mcp.ts:2088-2089`; values are collected at `packages/core/src/mcp.ts:2384`, used for tool failures at `packages/core/src/mcp.ts:2429-2449` and `packages/core/src/mcp.ts:4534-4572`, and used for JSON-RPC errors at `packages/core/src/mcp.ts:2700-2707` and `packages/core/src/mcp.ts:3261-3281`.
 
 </details>
 
@@ -438,7 +438,7 @@ omega mcp logout airtable
 
 <details><summary>Source</summary>
 
-The options are `packages/core/src/mcp.ts:2077-2146`. The constructor checks the limits and headers and sets `authorization` only when none is given (`packages/core/src/mcp.ts:2275-2299`); the ranges are `packages/core/src/mcp.ts:2148-2150` and `packages/core/src/mcp.ts:3106-3112`. Each request refuses redirects, keeps the session id, and reads JSON or an event stream (`packages/core/src/mcp.ts:2720-2836`). An error status fails it at `packages/core/src/mcp.ts:2761-2772`; the error code is `packages/core/src/mcp.ts:2151-2154`. The error sanitizer masks configured authentication values and recognized credential patterns (`packages/core/src/mcp.ts:3131-3151`). `close()` is `packages/core/src/mcp.ts:2495-2497`. `omega mcp login` and `logout` are `packages/cli/src/mcp-command.ts:398-462`, and the token file is written with mode `0600` at `packages/cli/src/chat/private-file-write.ts:216-218` and `packages/cli/src/chat/mcp-token-store.ts:147-150`.
+The options are `packages/core/src/mcp.ts:2077-2146`. The constructor checks the limits and headers and sets `authorization` only when none is given (`packages/core/src/mcp.ts:2351-2375`); the ranges are `packages/core/src/mcp.ts:2148-2150` and `packages/core/src/mcp.ts:3236-3242`. Each request refuses redirects, keeps the session id, and reads JSON or an event stream (`packages/core/src/mcp.ts:2839-2966`). An error status fails it at `packages/core/src/mcp.ts:2891-2902`; the error code is `packages/core/src/mcp.ts:2151-2230`. The error sanitizer masks configured authentication values and recognized credential patterns (`packages/core/src/mcp.ts:3261-3281`). `close()` is `packages/core/src/mcp.ts:2571-2613`. `omega mcp login` and `logout` are `packages/cli/src/mcp-command.ts:398-462`, and the token file is written with mode `0600` at `packages/cli/src/chat/private-file-write.ts:216-218` and `packages/cli/src/chat/mcp-token-store.ts:147-150`.
 
 </details>
 
@@ -502,8 +502,8 @@ For a long tool call, pass `onProgress`. Each `tools/call` request then carries 
 Set `trustedServer: true` only for a server whose code you control or have reviewed: a server can label any tool read-only.
 
 
-- **`deferLoading`** marks imported tools as deferred, `false` by default. A provider with tool search sends a deferred tool with `defer_loading`, and the model finds it by search instead of seeing it up front. Use it for a server with many tools. Pass `true` to defer all of them, a list of the server's own tool names (before `namePrefix`) to defer some, or a function that gets each tool and returns a boolean. Any other value throws a `TypeError`, and so does a function that returns a non-boolean (`packages/core/src/mcp.ts:3933-3948`). The import reads the option once, then flags each chosen tool (`packages/core/src/mcp.ts:3169-3173`, `packages/core/src/mcp.ts:4014`).
-- **`inputRounds`** replaces the plain `tools/call` for every imported tool, and it has no default. Pass the value from `createManagedMcpInputRounds` when a managed run must pause on an upstream `input_required` result and resume later. Without it, each call goes straight to `client.callTool`. With it, the tool may pause the run, and the call passes the client, the tool name, the arguments, the call id and the execution context to `inputRounds.call` (`packages/core/src/mcp.ts:4050-4058`, `packages/core/src/mcp.ts:4068-4069`). The value must have a `call` method that resolves with the result the model sees. If `call` throws, the tool call fails (`packages/core/src/mcp.ts:423-433`).
+- **`deferLoading`** marks imported tools as deferred, `false` by default. A provider with tool search sends a deferred tool with `defer_loading`, and the model finds it by search instead of seeing it up front. Use it for a server with many tools. Pass `true` to defer all of them, a list of the server's own tool names (before `namePrefix`) to defer some, or a function that gets each tool and returns a boolean. Any other value throws a `TypeError`, and so does a function that returns a non-boolean (`packages/core/src/mcp.ts:4063-4078`). The import reads the option once, then flags each chosen tool (`packages/core/src/mcp.ts:3299-3303`, `packages/core/src/mcp.ts:4144`).
+- **`inputRounds`** replaces the plain `tools/call` for every imported tool, and it has no default. Pass the value from `createManagedMcpInputRounds` when a managed run must pause on an upstream `input_required` result and resume later. Without it, each call goes straight to `client.callTool`. With it, the tool may pause the run, and the call passes the client, the tool name, the arguments, the call id and the execution context to `inputRounds.call` (`packages/core/src/mcp.ts:4180-4188`, `packages/core/src/mcp.ts:4198-4199`). The value must have a `call` method that resolves with the result the model sees. If `call` throws, the tool call fails (`packages/core/src/mcp.ts:423-433`).
 
 #### Tool availability after a server failure
 
@@ -579,7 +579,7 @@ Each imported tool also carries permissions for approval screens: an `invoke` pe
 
 <details><summary>Source</summary>
 
-The options are `packages/core/src/mcp.ts:389-422`. The annotations, risk and approval policy are set at `packages/core/src/mcp.ts:4072-4115`, from the hints read with their MCP defaults at `packages/core/src/mcp.ts:4831-4856`, and the permissions are inferred at `packages/core/src/mcp.ts:4323-4387`. Names are cleaned and made unique per call at `packages/core/src/mcp.ts:4669-4686`, a name Omega reserves for its own tools (`packages/core/src/built-in-tool-identity.ts:56-76`) is refused at `packages/core/src/mcp.ts:4876-4881`, and a tool with no schema gets an empty object schema at `packages/core/src/mcp.ts:4016`.
+The options are `packages/core/src/mcp.ts:389-422`. The annotations, risk and approval policy are set at `packages/core/src/mcp.ts:4202-4245`, from the hints read with their MCP defaults at `packages/core/src/mcp.ts:4961-4986`, and the permissions are inferred at `packages/core/src/mcp.ts:4453-4517`. Names are cleaned and made unique per call at `packages/core/src/mcp.ts:4799-4816`, a name Omega reserves for its own tools (`packages/core/src/built-in-tool-identity.ts:56-76`) is refused at `packages/core/src/mcp.ts:5006-5011`, and a tool with no schema gets an empty object schema at `packages/core/src/mcp.ts:4146`.
 
 </details>
 
@@ -609,7 +609,7 @@ To reach a server the catalog does not list, such as a vendor's own, one you run
 <!-- /fields -->
 
 
-**`inputRounds`** has no default. It runs each registered tool's `tools/call` in place of the plain call. Set it for a managed run that must pause on an upstream `input_required` result, and pass its `elicitation` to the client you inject as `client`. The call forwards the value only when you set it, and imports with it (`packages/core/src/mcp-registry.ts:260-268`). The call validates `deferLoading` and forwards it to the import, so the tools it registers can be deferred (`packages/core/src/mcp-registry.ts:260-268`). Once set, a tool may pause the run (`packages/core/src/mcp.ts:4050-4058`, `packages/core/src/mcp.ts:4068-4069`).
+**`inputRounds`** has no default. It runs each registered tool's `tools/call` in place of the plain call. Set it for a managed run that must pause on an upstream `input_required` result, and pass its `elicitation` to the client you inject as `client`. The call forwards the value only when you set it, and imports with it (`packages/core/src/mcp-registry.ts:260-268`). The call validates `deferLoading` and forwards it to the import, so the tools it registers can be deferred (`packages/core/src/mcp-registry.ts:260-268`). Once set, a tool may pause the run (`packages/core/src/mcp.ts:4180-4188`, `packages/core/src/mcp.ts:4198-4199`).
 
 #### `allowlist`, `env`, `cwd` and `requestTimeoutMs`
 
@@ -956,7 +956,7 @@ The options are `packages/core/src/mcp-registry.ts:128-174` and the entry shape 
 A plan is the same for `frontend` and `hybrid` except for the transport it names.
 
 
-`deferLoading` and `inputRounds` are in the options type because it extends the import options, but a plan does not read them. A plan lists names, risks, approval modes and bridge targets, and it neither defers a tool nor runs a call, so setting either option changes nothing in the plan (`packages/core/src/mcp.ts:3188-3230`). Pass them to `importMcpTools` instead ([`importMcpTools` options](#trust-importmcptools)). Their rules are in `packages/core/src/mcp.ts:3933-3949`, `packages/core/src/mcp.ts:4063-4070`.
+`deferLoading` and `inputRounds` are in the options type because it extends the import options, but a plan does not read them. A plan lists names, risks, approval modes and bridge targets, and it neither defers a tool nor runs a call, so setting either option changes nothing in the plan (`packages/core/src/mcp.ts:3318-3360`). Pass them to `importMcpTools` instead ([`importMcpTools` options](#trust-importmcptools)). Their rules are in `packages/core/src/mcp.ts:4063-4079`, `packages/core/src/mcp.ts:4193-4200`.
 
 <!-- include: examples/docs/integrations/tools/it1/mcp/bridge-plan.ts#L15-L39 -->
 ```ts
@@ -1013,7 +1013,7 @@ A plan registers nothing. To put a reviewed plan into service, take it through [
 
 <details><summary>Source</summary>
 
-The options are `packages/core/src/mcp.ts:437-444`. `planMcpToolBridge` and `createMcpToolBridgePlan` are `packages/core/src/mcp.ts:3176-3230`; the review reasons are `packages/core/src/mcp.ts:4117-4146` and the transport per target `packages/core/src/mcp.ts:4148-4164`.
+The options are `packages/core/src/mcp.ts:437-444`. `planMcpToolBridge` and `createMcpToolBridgePlan` are `packages/core/src/mcp.ts:3306-3360`; the review reasons are `packages/core/src/mcp.ts:4247-4276` and the transport per target `packages/core/src/mcp.ts:4278-4294`.
 
 </details>
 
@@ -1089,7 +1089,7 @@ The pending intake failed two gates. Once accepted with a reviewer, it passed ev
 
 <details><summary>Source</summary>
 
-The gates are checked at `packages/core/src/mcp.ts:3695-3798` and the receipt is made at `packages/core/src/mcp.ts:3804-3847`. The runtime tools are built at `packages/core/src/mcp.ts:3920-3931`, after the checks at `packages/core/src/mcp.ts:4201-4229`, and keep the plan's annotations (`packages/core/src/mcp.ts:4263-4284`). The client executor is `packages/core/src/mcp.ts:3905-3913`.
+The gates are checked at `packages/core/src/mcp.ts:3825-3928` and the receipt is made at `packages/core/src/mcp.ts:3934-3977`. The runtime tools are built at `packages/core/src/mcp.ts:4050-4061`, after the checks at `packages/core/src/mcp.ts:4331-4359`, and keep the plan's annotations (`packages/core/src/mcp.ts:4393-4414`). The client executor is `packages/core/src/mcp.ts:4035-4043`.
 
 </details>
 
@@ -1213,7 +1213,7 @@ from the file: v2 pending
 
 <details><summary>Source</summary>
 
-The inputs are `packages/core/src/mcp.ts:492-517`. The stores are `packages/core/src/mcp.ts:3242-3411`. A record is created at `packages/core/src/mcp.ts:3521-3563` and reviewed at `packages/core/src/mcp.ts:3565-3587`. The filter is `packages/core/src/mcp.ts:3637-3662`, newest first by `updatedAt` (`packages/core/src/mcp.ts:4742-4750`).
+The inputs are `packages/core/src/mcp.ts:492-517`. The stores are `packages/core/src/mcp.ts:3372-3541`. A record is created at `packages/core/src/mcp.ts:3651-3693` and reviewed at `packages/core/src/mcp.ts:3695-3717`. The filter is `packages/core/src/mcp.ts:3767-3792`, newest first by `updatedAt` (`packages/core/src/mcp.ts:4872-4880`).
 
 </details>
 
@@ -1374,7 +1374,7 @@ stored receipt found: true
 
 <details><summary>Source</summary>
 
-The evidence types are `packages/core/src/mcp.ts:583-602`, and the receipt options and filter `packages/core/src/mcp.ts:692-722`. The gates read the evidence at `packages/core/src/mcp.ts:3689-3798`, and trust providers are cleaned and turned into references at `packages/core/src/mcp.ts:4180-4199`. The expiry's calendar date and future timestamp are checked at `packages/core/src/mcp.ts:4812-4824`. The receipt merges its options at `packages/core/src/mcp.ts:3800-3847`. The receipt stores are `packages/core/src/mcp.ts:3413-3519`, and their filter `packages/core/src/mcp.ts:3872-3894`.
+The evidence types are `packages/core/src/mcp.ts:583-602`, and the receipt options and filter `packages/core/src/mcp.ts:692-722`. The gates read the evidence at `packages/core/src/mcp.ts:3819-3928`, and trust providers are cleaned and turned into references at `packages/core/src/mcp.ts:4310-4329`. The expiry's calendar date and future timestamp are checked at `packages/core/src/mcp.ts:4942-4954`. The receipt merges its options at `packages/core/src/mcp.ts:3930-3977`. The receipt stores are `packages/core/src/mcp.ts:3543-3649`, and their filter `packages/core/src/mcp.ts:4002-4024`.
 
 </details>
 
@@ -1468,7 +1468,7 @@ untrusted, trust review not required: blocked by trust_provider_reviewed
 
 <details><summary>Source</summary>
 
-The policy is `packages/core/src/mcp.ts:604-645`, with its defaults at `packages/core/src/mcp.ts:3680-3687`. The trust gate is required for an untrusted server at `packages/core/src/mcp.ts:3706`.
+The policy is `packages/core/src/mcp.ts:604-645`, with its defaults at `packages/core/src/mcp.ts:3810-3817`. The trust gate is required for an untrusted server at `packages/core/src/mcp.ts:3836`.
 
 </details>
 
@@ -1489,7 +1489,7 @@ The policy is `packages/core/src/mcp.ts:604-645`, with its defaults at `packages
 
 <details><summary>Source</summary>
 
-The option and the executor's request are `packages/core/src/mcp.ts:731-752`. The tools are filtered by target at `packages/core/src/mcp.ts:3927-3930`, and each call builds the executor's request at `packages/core/src/mcp.ts:4244-4256`.
+The option and the executor's request are `packages/core/src/mcp.ts:731-752`. The tools are filtered by target at `packages/core/src/mcp.ts:4057-4060`, and each call builds the executor's request at `packages/core/src/mcp.ts:4374-4386`.
 
 </details>
 

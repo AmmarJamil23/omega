@@ -39,7 +39,7 @@ Each example runs in CI with no model and no network, and its test checks the op
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:318-325`, `packages/memory/src/stores/memory.ts:3332-3359`, `packages/memory/src/stores/memory.ts:4045-4060`, `packages/memory/src/stores/memory.ts:10974-10982`, `packages/memory/src/temporal/source-time-envelope.ts:5-47`, `packages/memory/src/temporal/envelope.ts:187-192`, `packages/memory/src/temporal/types.ts:66`.
+`packages/memory/src/stores/memory.ts:318-325`, `packages/memory/src/stores/memory.ts:3333-3360`, `packages/memory/src/stores/memory.ts:4046-4061`, `packages/memory/src/stores/memory.ts:10975-10983`, `packages/memory/src/temporal/source-time-envelope.ts:5-47`, `packages/memory/src/temporal/envelope.ts:187-192`, `packages/memory/src/temporal/types.ts:66`.
 
 </details>
 
@@ -387,7 +387,7 @@ weight 8
 
 <details><summary>Source</summary>
 
-`requireDepth` (`packages/memory/src/graph/graph.ts:650-656`) and `memoryGraphComponent` (`packages/memory/src/memory-graph-recall.ts:258-270`); the `relational` law's settings replace the store's (`packages/memory/src/stores/memory.ts:3482-3486`).
+`requireDepth` (`packages/memory/src/graph/graph.ts:650-656`) and `memoryGraphComponent` (`packages/memory/src/memory-graph-recall.ts:258-270`); the `relational` law's settings replace the store's (`packages/memory/src/stores/memory.ts:3483-3487`).
 
 </details>
 
@@ -691,7 +691,7 @@ limit 1                        b=0.03238919
 
 <details><summary>Source</summary>
 
-The stem decision and the tokenizer (`packages/memory/src/stores/memory.ts:14635-14658`), the stem-only factor (`packages/memory/src/stores/memory.ts:14660-14664`) and the stemmer shared with the BM25 leg (`packages/memory/src/lexical/bm25.ts:207-211`).
+The stem decision and the tokenizer (`packages/memory/src/stores/memory.ts:14636-14659`), the stem-only factor (`packages/memory/src/stores/memory.ts:14661-14665`) and the stemmer shared with the BM25 leg (`packages/memory/src/lexical/bm25.ts:207-211`).
 
 </details>
 
@@ -883,7 +883,7 @@ The record that names Vega Cluster gains 4 × 1. The pipeline record, one hop aw
 
 <details><summary>Source</summary>
 
-`MemoryGraphSearchOptions` (`packages/memory/src/memory-graph-recall.ts:94-116`); `resolveMemoryGraphSearchOptions` and its `undefined` cases (`packages/memory/src/memory-graph-recall.ts:187-250`); `memoryGraphComponent` and `memoryGraphSignals` (`packages/memory/src/memory-graph-recall.ts:258-295`). The legs are added per admitted record, skipped in `exact` mode, before the floor test (`packages/memory/src/stores/memory.ts:11970-12001`).
+`MemoryGraphSearchOptions` (`packages/memory/src/memory-graph-recall.ts:94-116`); `resolveMemoryGraphSearchOptions` and its `undefined` cases (`packages/memory/src/memory-graph-recall.ts:187-250`); `memoryGraphComponent` and `memoryGraphSignals` (`packages/memory/src/memory-graph-recall.ts:258-295`). The legs are added per admitted record, skipped in `exact` mode, before the floor test (`packages/memory/src/stores/memory.ts:11971-12002`).
 
 </details>
 
@@ -1029,7 +1029,7 @@ The reply's gist has the best cosine, so it moves behind rank 1. Without its vec
 
 <details><summary>Source</summary>
 
-`MemoryGistSearchOptions`, `memoryGistTextOf` and `memoryGistScoreOf` (`packages/memory/src/memory-gist.ts:200-236`). `searchMemoryRecords` rescues when `gist` is passed, the mode is not `exact` and the `retrieval.gistBlend` arm is not active (`packages/memory/src/stores/memory.ts:12285-12302`).
+`MemoryGistSearchOptions`, `memoryGistTextOf` and `memoryGistScoreOf` (`packages/memory/src/memory-gist.ts:200-236`). `searchMemoryRecords` rescues when `gist` is passed, the mode is not `exact` and the `retrieval.gistBlend` arm is not active (`packages/memory/src/stores/memory.ts:12286-12303`).
 
 </details>
 
@@ -1099,7 +1099,7 @@ completions -1            owner engineer(+engineer for owner) oncall(+oncall for
 
 <details><summary>Source</summary>
 
-`MemoryJoinCompletionPolicy` and `joinCompleteRanking` (`packages/memory/src/memory-join-completion.ts:211-230`, `packages/memory/src/memory-join-completion.ts:281-418`); invalid budgets take the default (`packages/memory/src/memory-join-completion.ts:421-426`); the shared splice (`packages/memory/src/rank/splice.ts:53-86`). The store passes no budget, and its token weight is 0 above the share ceiling (`packages/memory/src/stores/memory.ts:12219-12233`).
+`MemoryJoinCompletionPolicy` and `joinCompleteRanking` (`packages/memory/src/memory-join-completion.ts:211-230`, `packages/memory/src/memory-join-completion.ts:281-418`); invalid budgets take the default (`packages/memory/src/memory-join-completion.ts:421-426`); the shared splice (`packages/memory/src/rank/splice.ts:53-86`). The store passes no budget, and its token weight is 0 above the share ceiling (`packages/memory/src/stores/memory.ts:12220-12234`).
 
 </details>
 
@@ -1156,7 +1156,7 @@ anchors 0                  ask-region ask-approver note reply-approver reply-reg
 
 <details><summary>Source</summary>
 
-`MemoryReplyPromotionPolicy` and `promoteReplyRanking` (`packages/memory/src/memory-reply-promotion.ts:298-370`); the speaker label and the question test (`packages/memory/src/memory-reply-promotion.ts:269-283`). The store passes no policy and pairs records within one `sessionId` (`packages/memory/src/stores/memory.ts:12316-12338`).
+`MemoryReplyPromotionPolicy` and `promoteReplyRanking` (`packages/memory/src/memory-reply-promotion.ts:298-370`); the speaker label and the question test (`packages/memory/src/memory-reply-promotion.ts:269-283`). The store passes no policy and pairs records within one `sessionId` (`packages/memory/src/stores/memory.ts:12317-12339`).
 
 </details>
 
@@ -1268,7 +1268,7 @@ anchors 2, period 1  etl pricing coffee parking maintenance(slot 5 via etl) disc
 
 <details><summary>Source</summary>
 
-`MemoryLexicalAssociationPolicy` and `associateRanking` (`packages/memory/src/memory-lexical-association.ts:94-289`); the period guard (`packages/memory/src/memory-lexical-association.ts:303-308`). The store's call (`packages/memory/src/stores/memory.ts:12248-12265`).
+`MemoryLexicalAssociationPolicy` and `associateRanking` (`packages/memory/src/memory-lexical-association.ts:94-289`); the period guard (`packages/memory/src/memory-lexical-association.ts:303-308`). The store's call (`packages/memory/src/stores/memory.ts:12249-12266`).
 
 </details>
 
@@ -1354,7 +1354,7 @@ termSpecificity: true
 
 <details><summary>Source</summary>
 
-`buildMemoryTermSpecificity` computes the weight over the admitted set only (`packages/memory/src/lexical/term-specificity.ts`), and the store builds it only when the policy asks and the mode is not `exact` (`packages/memory/src/stores/memory.ts:11890-11892`).
+`buildMemoryTermSpecificity` computes the weight over the admitted set only (`packages/memory/src/lexical/term-specificity.ts`), and the store builds it only when the policy asks and the mode is not `exact` (`packages/memory/src/stores/memory.ts:11891-11893`).
 
 </details>
 
@@ -1400,7 +1400,7 @@ In a small store even `the` is rare enough to link records, which the first asso
 
 <details><summary>Source</summary>
 
-`associateRanking` and its defaults (`packages/memory/src/memory-lexical-association.ts`); the store passes document frequencies over the whole admitted vocabulary and the shared ceiling (`packages/memory/src/stores/memory.ts:11855-11875`, `packages/memory/src/stores/memory.ts:11904-11907`, `packages/memory/src/stores/memory.ts:12248-12265`).
+`associateRanking` and its defaults (`packages/memory/src/memory-lexical-association.ts`); the store passes document frequencies over the whole admitted vocabulary and the shared ceiling (`packages/memory/src/stores/memory.ts:11856-11876`, `packages/memory/src/stores/memory.ts:11905-11908`, `packages/memory/src/stores/memory.ts:12249-12266`).
 
 </details>
 
@@ -1443,7 +1443,7 @@ The note about money back, which the keyword leg misses and the embedding leg ra
 
 <details><summary>Source</summary>
 
-The interleave runs after the coverage re-rank and before the splices (`packages/memory/src/stores/memory.ts:12201-12211`). The in-store re-measurement is recorded in `packages/memory/src/memory-reply-promotion.ts:18-19`.
+The interleave runs after the coverage re-rank and before the splices (`packages/memory/src/stores/memory.ts:12202-12212`). The in-store re-measurement is recorded in `packages/memory/src/memory-reply-promotion.ts:18-19`.
 
 </details>
 
@@ -1522,7 +1522,7 @@ position     0.032787  0.032258  0.031746
 
 <details><summary>Source</summary>
 
-The legs are collected inside the admission branch and fused with no per-leg weight (`packages/memory/src/stores/memory.ts:12039-12104`); `true` resolves to `"rrf"` (`packages/memory/src/stores/memory.ts:12499-12507`).
+The legs are collected inside the admission branch and fused with no per-leg weight (`packages/memory/src/stores/memory.ts:12040-12105`); `true` resolves to `"rrf"` (`packages/memory/src/stores/memory.ts:12500-12508`).
 
 </details>
 
@@ -1678,7 +1678,7 @@ Each of these is off unless it is set to an own data `true`.
 
 <details><summary>Source</summary>
 
-The option and its resolution: `packages/memory/src/stores/memory.ts:17680-17701`.
+The option and its resolution: `packages/memory/src/stores/memory.ts:17681-17702`.
 
 </details>
 
@@ -1831,7 +1831,7 @@ An agent with no `memory.retrieval` policy gets `aggregateExpansion` on, because
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:982-994`, `packages/memory/src/stores/memory.ts:12426-12432`, `packages/memory/src/stores/memory.ts:12433-12458`, `packages/memory/src/stores/memory.ts:12459-12490`, `packages/memory/src/stores/memory.ts:12371`, `packages/memory/src/stores/memory.ts:12774-12787`, `packages/memory/src/extract/conversation-facts.ts:203-236`, `packages/memory/src/temporal/envelope.ts:142-172`.
+`packages/memory/src/types.ts:982-994`, `packages/memory/src/stores/memory.ts:12427-12433`, `packages/memory/src/stores/memory.ts:12434-12459`, `packages/memory/src/stores/memory.ts:12460-12491`, `packages/memory/src/stores/memory.ts:12372`, `packages/memory/src/stores/memory.ts:12775-12788`, `packages/memory/src/extract/conversation-facts.ts:203-236`, `packages/memory/src/temporal/envelope.ts:142-172`.
 
 </details>
 
@@ -1839,7 +1839,7 @@ An agent with no `memory.retrieval` policy gets `aggregateExpansion` on, because
 
 <details><summary>Source</summary>
 
-The declaration is `packages/memory/src/types.ts:827-836`; sidecar validation is `packages/memory/src/stores/memory.ts:616-653`, opt-in selection is `packages/memory/src/stores/memory.ts:11804-11806`, and scoring before the cutoff is `packages/memory/src/stores/memory.ts:11993-11994` and `packages/memory/src/stores/memory.ts:12641-12671`. The in-memory return boundary checks live support at `packages/memory/src/stores/memory.ts:3541`.
+The declaration is `packages/memory/src/types.ts:827-836`; sidecar validation is `packages/memory/src/stores/memory.ts:616-653`, opt-in selection is `packages/memory/src/stores/memory.ts:11805-11807`, and scoring before the cutoff is `packages/memory/src/stores/memory.ts:11994-11995` and `packages/memory/src/stores/memory.ts:12642-12672`. The in-memory return boundary checks live support at `packages/memory/src/stores/memory.ts:3542`.
 
 </details>
 
@@ -1847,7 +1847,7 @@ The declaration is `packages/memory/src/types.ts:827-836`; sidecar validation is
 
 <details><summary>Source</summary>
 
-The declaration is `packages/memory/src/types.ts:971-972`; the store checks the option before selector dispatch at `packages/memory/src/stores/memory.ts:1053` and `packages/memory/src/stores/memory.ts:1102`. Prompt bounding is `packages/memory/src/memory-selection.ts:513-535`, and the window, limits and prefix fallbacks are `packages/memory/src/memory-selection-window.ts:1-44`.
+The declaration is `packages/memory/src/types.ts:971-972`; the store checks the option before selector dispatch at `packages/memory/src/stores/memory.ts:1054` and `packages/memory/src/stores/memory.ts:1103`. Prompt bounding is `packages/memory/src/memory-selection.ts:513-535`, and the window, limits and prefix fallbacks are `packages/memory/src/memory-selection-window.ts:1-44`.
 
 </details>
 
@@ -1865,7 +1865,7 @@ The declaration is `packages/memory/src/types.ts:971-972`; the store checks the 
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:973-981`, `packages/memory/src/stores/memory.ts:11681-11694`, `packages/memory/src/stores/memory.ts:14970-14988`.
+`packages/memory/src/types.ts:973-981`, `packages/memory/src/stores/memory.ts:11682-11695`, `packages/memory/src/stores/memory.ts:14971-14989`.
 
 </details>
 
@@ -1873,7 +1873,7 @@ The declaration is `packages/memory/src/types.ts:971-972`; the store checks the 
 
 <details><summary>Source</summary>
 
-Declaration: `packages/memory/src/types.ts:325-334`; answer-budget planning: `packages/memory/src/strategy/plan.ts:135-182`; variant defaults and date planning: `packages/memory/src/strategy/query-variants.ts:239-252`; selector dispatch: `packages/memory/src/stores/memory.ts:1074-1128`; preference default: `packages/memory/src/stores/memory.ts:847-848`.
+Declaration: `packages/memory/src/types.ts:325-334`; answer-budget planning: `packages/memory/src/strategy/plan.ts:135-182`; variant defaults and date planning: `packages/memory/src/strategy/query-variants.ts:239-252`; selector dispatch: `packages/memory/src/stores/memory.ts:1075-1129`; preference default: `packages/memory/src/stores/memory.ts:848-849`.
 
 </details>
 
@@ -1887,7 +1887,7 @@ For answer formatting, abstention and assembly overrides, see [`reasonOverMemori
 
 <details><summary>Source</summary>
 
-Declaration: `packages/memory/src/types.ts:477-513`; request validation, shape gates and pool bounds: `packages/memory/src/strategy/query-variants.ts:233-304`; candidate planning and union readers: `packages/memory/src/stores/memory.ts:11792-11793`, `packages/memory/src/stores/memory.ts:12304-12306`.
+Declaration: `packages/memory/src/types.ts:477-513`; request validation, shape gates and pool bounds: `packages/memory/src/strategy/query-variants.ts:233-304`; candidate planning and union readers: `packages/memory/src/stores/memory.ts:11793-11794`, `packages/memory/src/stores/memory.ts:12305-12307`.
 
 </details>
 
@@ -1895,7 +1895,7 @@ Declaration: `packages/memory/src/types.ts:477-513`; request validation, shape g
 
 <details><summary>Source</summary>
 
-Declaration: `packages/memory/src/types.ts:514-524`; labels and policy resolution: `packages/memory/src/stores/memory.ts:836-865`; stable family ordering and live return boundary: `packages/memory/src/stores/memory.ts:896-952`.
+Declaration: `packages/memory/src/types.ts:514-524`; labels and policy resolution: `packages/memory/src/stores/memory.ts:837-866`; stable family ordering and live return boundary: `packages/memory/src/stores/memory.ts:897-953`.
 
 </details>
 
@@ -1905,7 +1905,7 @@ A conversation fact joins a state family only when its source turn carries a tim
 
 <details><summary>Source</summary>
 
-Declaration: `packages/memory/src/types.ts:621-622`; enablement and radius reader: `packages/memory/src/stores/memory.ts:11807`, `packages/memory/src/stores/memory.ts:12409`; bounded source-neighbor nomination and atomic cuts: `packages/memory/src/memory-reply-promotion.ts:127-187`, `packages/memory/src/memory-reply-promotion.ts:219-226`.
+Declaration: `packages/memory/src/types.ts:621-622`; enablement and radius reader: `packages/memory/src/stores/memory.ts:11808`, `packages/memory/src/stores/memory.ts:12410`; bounded source-neighbor nomination and atomic cuts: `packages/memory/src/memory-reply-promotion.ts:127-187`, `packages/memory/src/memory-reply-promotion.ts:219-226`.
 
 </details>
 
@@ -1913,7 +1913,7 @@ Declaration: `packages/memory/src/types.ts:621-622`; enablement and radius reade
 
 <details><summary>Source</summary>
 
-Declaration (`packages/memory/src/types.ts:609-620`); enablement (`packages/memory/src/stores/memory.ts:11807-11808`); dispatch, window and nomination bypass (`packages/memory/src/stores/memory.ts:12329-12333`, `packages/memory/src/stores/memory.ts:12399-12409`); lexical checks and cases that preserve the order (`packages/memory/src/memory-reply-query-gate.ts:25-54`).
+Declaration (`packages/memory/src/types.ts:609-620`); enablement (`packages/memory/src/stores/memory.ts:11808-11809`); dispatch, window and nomination bypass (`packages/memory/src/stores/memory.ts:12330-12334`, `packages/memory/src/stores/memory.ts:12400-12410`); lexical checks and cases that preserve the order (`packages/memory/src/memory-reply-query-gate.ts:25-54`).
 
 </details>
 
@@ -1921,7 +1921,7 @@ Declaration (`packages/memory/src/types.ts:609-620`); enablement (`packages/memo
 
 <details><summary>Source</summary>
 
-Declaration (`packages/memory/src/types.ts:849-865`); eligibility and vector dispatch (`packages/memory/src/stores/memory.ts:12162-12184`); blend and vector validation (`packages/memory/src/memory-gist-blend.ts:30-81`); rescue bypass (`packages/memory/src/stores/memory.ts:12285`).
+Declaration (`packages/memory/src/types.ts:849-865`); eligibility and vector dispatch (`packages/memory/src/stores/memory.ts:12163-12185`); blend and vector validation (`packages/memory/src/memory-gist-blend.ts:30-81`); rescue bypass (`packages/memory/src/stores/memory.ts:12286`).
 
 </details>
 
@@ -1981,7 +1981,7 @@ exact
 
 <details><summary>Source</summary>
 
-The three scorers are `scoreExactMemoryRecord`, `scoreKeywordMemoryRecord` and `scoreHybridMemoryRecord` (`packages/memory/src/stores/memory.ts:14745-14897`); the mode defaults to `keyword` (`packages/memory/src/stores/memory.ts:11803`).
+The three scorers are `scoreExactMemoryRecord`, `scoreKeywordMemoryRecord` and `scoreHybridMemoryRecord` (`packages/memory/src/stores/memory.ts:14746-14898`); the mode defaults to `keyword` (`packages/memory/src/stores/memory.ts:11804`).
 
 </details>
 
@@ -2107,7 +2107,7 @@ Setting `entityWeight: 9` adds 4.5 points, 9 − 4.5 for its one entity. Setting
 
 <details><summary>Source</summary>
 
-The weighted sum and its defaults are in `scoreHybridMemoryRecord` (`packages/memory/src/stores/memory.ts:14831-14897`). Importance is `max(0, importance)`, or 0.5 when not finite (`packages/memory/src/stores/memory.ts:14909-14911`). The floor test is `packages/memory/src/stores/memory.ts:12021`. A law's weights are laid under the caller's defined fields, so a field you set wins (`packages/memory/src/strategy/plan.ts:52-66`, `packages/memory/src/strategy/plan.ts:88-122`).
+The weighted sum and its defaults are in `scoreHybridMemoryRecord` (`packages/memory/src/stores/memory.ts:14832-14898`). Importance is `max(0, importance)`, or 0.5 when not finite (`packages/memory/src/stores/memory.ts:14910-14912`). The floor test is `packages/memory/src/stores/memory.ts:12022`. A law's weights are laid under the caller's defined fields, so a field you set wins (`packages/memory/src/strategy/plan.ts:52-66`, `packages/memory/src/strategy/plan.ts:88-122`).
 
 </details>
 
@@ -2203,7 +2203,7 @@ joinCompletion: true
 
 <details><summary>Source</summary>
 
-Tie resolution is `resolveRankTies` with a specificity model built on the first tie (`packages/memory/src/stores/memory.ts:12141-12157`, `packages/memory/src/rank/resolution.ts:131`). Join completion is `joinCompleteRanking` (`packages/memory/src/memory-join-completion.ts`) with the word ceiling `max(3, 0.05 × admitted)` (`packages/memory/src/stores/memory.ts:11904-11907`); the placement is `spliceBehindAnchors` (`packages/memory/src/rank/splice.ts`).
+Tie resolution is `resolveRankTies` with a specificity model built on the first tie (`packages/memory/src/stores/memory.ts:12142-12158`, `packages/memory/src/rank/resolution.ts:131`). Join completion is `joinCompleteRanking` (`packages/memory/src/memory-join-completion.ts`) with the word ceiling `max(3, 0.05 × admitted)` (`packages/memory/src/stores/memory.ts:11905-11908`); the placement is `spliceBehindAnchors` (`packages/memory/src/rank/splice.ts`).
 
 </details>
 
@@ -2251,7 +2251,7 @@ replyPromotion: true
 
 <details><summary>Source</summary>
 
-`promoteReplyRanking` with its defaults of one anchor and no speaker-change requirement (`packages/memory/src/memory-reply-promotion.ts`); the store builds the successor map from write order within a `sessionId` (`packages/memory/src/stores/memory.ts:12319-12328`).
+`promoteReplyRanking` with its defaults of one anchor and no speaker-change requirement (`packages/memory/src/memory-reply-promotion.ts`); the store builds the successor map from write order within a `sessionId` (`packages/memory/src/stores/memory.ts:12320-12329`).
 
 </details>
 
@@ -2404,7 +2404,7 @@ answerTimeSelection: true
 
 <details><summary>Source</summary>
 
-`memorySearchDepth` (`packages/memory/src/stores/memory.ts:967-972`) and `applyAnswerTimeSelection` (`packages/memory/src/stores/memory.ts:1074-1128`) share eligibility and live-dispatch rules. `selectMemoryCandidates` and `parseMemorySelection` (`packages/memory/src/memory-selection.ts`) own bounded selection and fallback. `createAgentMemoryRecall` (`packages/core/src/agent-memory-recall.ts`) owns the agent-only default and deadline.
+`memorySearchDepth` (`packages/memory/src/stores/memory.ts:968-973`) and `applyAnswerTimeSelection` (`packages/memory/src/stores/memory.ts:1075-1129`) share eligibility and live-dispatch rules. `selectMemoryCandidates` and `parseMemorySelection` (`packages/memory/src/memory-selection.ts`) own bounded selection and fallback. `createAgentMemoryRecall` (`packages/core/src/agent-memory-recall.ts`) owns the agent-only default and deadline.
 
 </details>
 

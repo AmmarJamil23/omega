@@ -423,7 +423,7 @@ In its default `block` mode, a spend budget refuses a call to a paid model that 
 
 <details><summary>Source</summary>
 
-`OMEGA_KNOWN_MODEL_PRICES` and `knownModelPrice`: `packages/core/src/spend-budget.ts:109-138`. In `block` mode, every paid call is priced before it is sent, whatever the budget caps: `packages/core/src/spend-budget.ts:829-834`, `packages/core/src/spend-budget.ts:1023-1025`.
+`OMEGA_KNOWN_MODEL_PRICES` and `knownModelPrice`: `packages/core/src/spend-budget.ts:109-138`. In `block` mode, every paid call is priced before it is sent, whatever the budget caps: `packages/core/src/spend-budget.ts:817-822`, `packages/core/src/spend-budget.ts:1006-1008`.
 
 </details>
 
@@ -523,7 +523,7 @@ The list leaves out models whose price changes with the prompt's length (Gemini 
 
 <details><summary>Source</summary>
 
-`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-244`, `packages/core/src/model-list-prices.ts:248-267`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-208`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-163`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:81-92`, `packages/cli/src/os-serve-provider.ts:191-204`.
+`OMEGA_MODEL_LIST_PRICES`, with each row's page and date, and `modelListPrice`: `packages/core/src/model-list-prices.ts:105-244`, `packages/core/src/model-list-prices.ts:248-267`. The built-in prices derived from it: `packages/core/src/spend-budget.ts:107-127`. The saved copy of the pages and the test: `packages/core/src/model-list-prices.fixture.ts:1-21`, `packages/core/src/model-list-prices.test.ts:52-208`. How the chat prices a turn by its route's billing, and looks a provider up: `packages/cli/src/chat/turn-cost.ts:124-166`, `packages/cli/src/chat/turn-cost.ts:56-122`. The models.dev rates of the picker and of `omega os serve`: `packages/cli/src/chat/tui/model-catalog.ts:81-92`, `packages/cli/src/os-serve-provider.ts:191-204`.
 
 </details>
 

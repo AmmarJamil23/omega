@@ -35,7 +35,7 @@ A backend stores records, and optionally vectors; it does not rank. It calls `se
 
 <details><summary>Source</summary>
 
-`MemoryStore` is `packages/memory/src/stores/memory.ts:266-289`, and `searchMemoryRecords` is `packages/memory/src/stores/memory.ts:10089-10131`. `InMemoryMemoryStore.search` loads, admits, resolves the legs and calls it at `packages/memory/src/stores/memory.ts:2947-2991`. `searchAdmittedMemory` and `MemoryGistCache` are `packages/memory/src/stores/memory.ts:15103-15203`.
+`MemoryStore` is `packages/memory/src/stores/memory.ts:266-289`, and `searchMemoryRecords` is `packages/memory/src/stores/memory.ts:10090-10132`. `InMemoryMemoryStore.search` loads, admits, resolves the legs and calls it at `packages/memory/src/stores/memory.ts:2948-2992`. `searchAdmittedMemory` and `MemoryGistCache` are `packages/memory/src/stores/memory.ts:15104-15204`.
 
 </details>
 
@@ -50,7 +50,7 @@ Ingestion needs only `put`, `list` and `delete`. Two capabilities are detected b
 
 <details><summary>Source</summary>
 
-`MemoryConnector` is `packages/memory/src/stores/memory.ts:2587-2625` and `isMemoryConnector` is `packages/memory/src/stores/memory.ts:10000-10011`. The ingest store is `MemoryIngestStore` (`packages/memory/src/ingest/pipeline.ts:65-69`). Redaction support is `supportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts:2644-2665`), used by erasure at `packages/memory/src/memory-deletion.ts:169-177`.
+`MemoryConnector` is `packages/memory/src/stores/memory.ts:2588-2626` and `isMemoryConnector` is `packages/memory/src/stores/memory.ts:10001-10012`. The ingest store is `MemoryIngestStore` (`packages/memory/src/ingest/pipeline.ts:65-69`). Redaction support is `supportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts:2645-2666`), used by erasure at `packages/memory/src/memory-deletion.ts:169-177`.
 
 </details>
 
@@ -344,7 +344,7 @@ The private leg is `resolveMemoryEmbeddingSearchOptions` (`packages/memory/src/s
 
 <details><summary>Source</summary>
 
-The replace pass is `packages/memory/src/ingest/pipeline.ts:303-310`, with `sameTenancy` at `packages/memory/src/ingest/pipeline.ts:391-400`, and the saved id at `packages/memory/src/ingest/pipeline.ts:352`. The contract's `identity` option is `packages/memory/src/stores/memory.ts:279-288`, and the helpers are `packages/memory/src/stores/memory-tenant-gate.ts:43-395`, with their refusals at `packages/memory/src/stores/memory-tenant-refusals.ts:18-168`. Erasure re-reads the store at `packages/memory/src/memory-deletion.ts:185`. The graph leg's authority gate is `packages/memory/src/memory-graph-recall.ts:211-216`, and the scorer's own admission check is `packages/memory/src/stores/memory.ts:10276-10279`.
+The replace pass is `packages/memory/src/ingest/pipeline.ts:303-310`, with `sameTenancy` at `packages/memory/src/ingest/pipeline.ts:391-400`, and the saved id at `packages/memory/src/ingest/pipeline.ts:352`. The contract's `identity` option is `packages/memory/src/stores/memory.ts:279-288`, and the helpers are `packages/memory/src/stores/memory-tenant-gate.ts:43-395`, with their refusals at `packages/memory/src/stores/memory-tenant-refusals.ts:18-168`. Erasure re-reads the store at `packages/memory/src/memory-deletion.ts:185`. The graph leg's authority gate is `packages/memory/src/memory-graph-recall.ts:211-216`, and the scorer's own admission check is `packages/memory/src/stores/memory.ts:10277-10280`.
 
 </details>
 

@@ -86,7 +86,7 @@ The record has no `agentId`, so every agent that recalls `user` scope can read i
 
 <details><summary>Source</summary>
 
-`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:9385-9393`, `packages/memory/src/stores/memory.ts:9426-9442`, `packages/memory/src/stores/memory.ts:2855-2860`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:9608-9621`. The user-scope rule: `packages/memory/src/stores/memory.ts:11068-11069`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:11040-11053`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:241-253`.
+`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:9386-9394`, `packages/memory/src/stores/memory.ts:9427-9443`, `packages/memory/src/stores/memory.ts:2856-2861`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:9609-9622`. The user-scope rule: `packages/memory/src/stores/memory.ts:11069-11070`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:11041-11054`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:241-253`.
 
 </details>
 
@@ -123,7 +123,7 @@ export async function ask({ store, model, userId, sessionId, question, tools }) 
 
 <details><summary>Source</summary>
 
-The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:11390-11402`. The `personal` preset: `packages/core/src/framework.ts:7577-7579`.
+The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:11405-11417`. The `personal` preset: `packages/core/src/framework.ts:7577-7579`.
 
 </details>
 
@@ -155,7 +155,7 @@ The runtime appends the recalled records to the system message, one line each, s
 
 <details><summary>Source</summary>
 
-The system message and the rendered line: `packages/core/src/runtime.ts:10313-10319`, `packages/memory/src/stores/memory.ts:4793-4802`.
+The system message and the rendered line: `packages/core/src/runtime.ts:10328-10334`, `packages/memory/src/stores/memory.ts:4794-4803`.
 
 </details>
 

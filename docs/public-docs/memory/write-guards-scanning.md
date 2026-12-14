@@ -151,7 +151,7 @@ An AWS secret access key has no prefix, so `secret.aws-secret-access-key` pairs 
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/secret-scan.ts:82-358`.
+`packages/memory/src/guards/secret-scan.ts:247-523`.
 
 </details>
 
@@ -208,7 +208,7 @@ Ship it. Key [REDACTED:secret.aws-access-key-id], mail [REDACTED:pii.email], cal
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/secret-scan.ts:359-402`, `packages/memory/src/guards/poison-heuristics.ts:137-140`.
+`packages/memory/src/guards/secret-scan.ts:524-567`, `packages/memory/src/guards/poison-heuristics.ts:137-140`.
 
 </details>
 
@@ -226,6 +226,6 @@ A poison preview is the matched phrase, cut at 60 characters. The gate first rep
 
 <details><summary>Source</summary>
 
-`packages/memory/src/guards/types.ts:47-68`, `packages/memory/src/guards/secret-scan.ts:23-34`, `packages/memory/src/guards/secret-scan.ts:100-105`, `packages/memory/src/guards/poison-heuristics.ts:24-25`, `packages/memory/src/guards/poison-heuristics.ts:142-179`, `packages/memory/src/guards/gate.ts:276-280`. The stored form is `findingToJson` and `storesMatchDetail`, and the keyed subject key `keyedContradictions`, in `packages/memory/src/guards/gate.ts`; the merge of two screens is `sameFinding` in `packages/memory/src/stores/memory-write-masking.ts`.
+`packages/memory/src/guards/types.ts:47-68`, `packages/memory/src/guards/secret-scan.ts:23-34`, `packages/memory/src/guards/secret-scan.ts:265-270`, `packages/memory/src/guards/poison-heuristics.ts:24-25`, `packages/memory/src/guards/poison-heuristics.ts:142-179`, `packages/memory/src/guards/gate.ts:276-280`. The stored form is `findingToJson` and `storesMatchDetail`, and the keyed subject key `keyedContradictions`, in `packages/memory/src/guards/gate.ts`; the merge of two screens is `sameFinding` in `packages/memory/src/stores/memory-write-masking.ts`.
 
 </details>

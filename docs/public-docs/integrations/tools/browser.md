@@ -699,7 +699,7 @@ Attaching over `cdpEndpoint` adopts the first context, then installs the origin 
 
 <details><summary>Source</summary>
 
-Governed agent and run options (`packages/browser-tools-provider/src/governed-agent.ts:299-305`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`). Response chaining (`packages/core/src/runtime.ts:1769-1780`, `packages/core/src/models.ts:3042-3056`). Memory write condition and sweep (`packages/core/src/runtime.ts:9286-9288`, `packages/core/src/runtime.ts:8772`, `packages/core/src/runtime.ts:11983-12024`, `packages/memory/src/memory-maintenance.ts:70-85`).
+Governed agent and run options (`packages/browser-tools-provider/src/governed-agent.ts:299-305`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`). Response chaining (`packages/core/src/runtime.ts:1769-1780`, `packages/core/src/models.ts:3042-3056`). Memory write condition and sweep (`packages/core/src/runtime.ts:9286-9288`, `packages/core/src/runtime.ts:8772`, `packages/core/src/runtime.ts:11998-12039`, `packages/memory/src/memory-maintenance.ts:70-85`).
 
 </details>
 
@@ -724,7 +724,7 @@ Governed agent and run options (`packages/browser-tools-provider/src/governed-ag
 
 <details><summary>Source</summary>
 
-The inherited run option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:162-184`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); the governed agent's spec (`packages/browser-tools-provider/src/governed-agent.ts:299-305`); the authority declaration and assignment (`packages/core/src/runtime.ts:1652-1653`, `packages/core/src/runtime.ts:2366`); prompt assembly and evidence (`packages/core/src/runtime.ts:10308-10312`); opt-in, authority checks and lookup failure (`packages/core/src/runtime-procedural-instructions.ts:45-70`, `packages/core/src/runtime-procedural-instructions.ts:139-142`).
+The inherited run option and forwarding (`packages/browser-tools-provider/src/governed-agent.ts:162-184`, `packages/browser-tools-provider/src/governed-agent.ts:314-327`); the governed agent's spec (`packages/browser-tools-provider/src/governed-agent.ts:299-305`); the authority declaration and assignment (`packages/core/src/runtime.ts:1652-1653`, `packages/core/src/runtime.ts:2366`); prompt assembly and evidence (`packages/core/src/runtime.ts:10323-10327`); opt-in, authority checks and lookup failure (`packages/core/src/runtime-procedural-instructions.ts:45-70`, `packages/core/src/runtime-procedural-instructions.ts:139-142`).
 
 </details>
 

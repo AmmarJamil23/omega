@@ -130,7 +130,7 @@ The bridge obeys the specificity ceiling ([Limits](retrieval.md#limits)), so the
 
 <details><summary>Source</summary>
 
-Tags are admitted as entities (`packages/memory/src/graph/extract.ts:326-334`), appended to the embedded text (`packages/memory/src/embedding.ts:277-279`), and read by the scorers (`packages/memory/src/stores/memory.ts:14745-14897`, `packages/memory/src/stores/memory.ts:14840-14841`).
+Tags are admitted as entities (`packages/memory/src/graph/extract.ts:326-334`), appended to the embedded text (`packages/memory/src/embedding.ts:277-279`), and read by the scorers (`packages/memory/src/stores/memory.ts:14746-14898`, `packages/memory/src/stores/memory.ts:14841-14842`).
 
 </details>
 
@@ -213,6 +213,6 @@ A strategy only reorders the admitted records: a plan carries no scope, tenant, 
 
 <details><summary>Source</summary>
 
-The plan replaces only the policy the scorers read (`packages/memory/src/stores/memory.ts:11777-11780`); `memory-strategy-tenancy.test.ts` checks that every law admits the same records.
+The plan replaces only the policy the scorers read (`packages/memory/src/stores/memory.ts:11778-11781`); `memory-strategy-tenancy.test.ts` checks that every law admits the same records.
 
 </details>

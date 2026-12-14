@@ -104,7 +104,7 @@ export function whyCancelled(error: unknown): string {
 
 <details><summary>Source</summary>
 
-The signal on the run input and on the tool context (`packages/core/src/types.ts:1508-1512`, `packages/core/src/types.ts:1769-1777`); the runtime putting it on the tool context (`packages/core/src/runtime.ts:8188`); the run rejecting with the signal's reason when it is an `Error`, and otherwise with `Runtime run aborted.` (`packages/core/src/runtime.ts:11086-11094`).
+The signal on the run input and on the tool context (`packages/core/src/types.ts:1508-1512`, `packages/core/src/types.ts:1769-1777`); the runtime putting it on the tool context (`packages/core/src/runtime.ts:8188`); the run rejecting with the signal's reason when it is an `Error`, and otherwise with `Runtime run aborted.` (`packages/core/src/runtime.ts:11101-11109`).
 
 </details>
 
@@ -164,7 +164,7 @@ export async function inASession(signal: AbortSignal) {
 
 <details><summary>Source</summary>
 
-A session keeps its identity and metadata, not a signal (`packages/core/src/framework.ts:2712-2725`). The messages for a reason that is not an `Error` (`packages/core/src/runtime.ts:11086-11094`).
+A session keeps its identity and metadata, not a signal (`packages/core/src/framework.ts:2712-2725`). The messages for a reason that is not an `Error` (`packages/core/src/runtime.ts:11101-11109`).
 
 </details>
 

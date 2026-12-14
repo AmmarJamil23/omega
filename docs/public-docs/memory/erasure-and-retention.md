@@ -266,7 +266,7 @@ memory <id> erased · links cascaded=0 · audit redacted=1 · verified ✓
 
 <details><summary>Source</summary>
 
-Defaults and the order of the steps: `packages/memory/src/memory-deletion.ts:125-198`. How `auditContentResidual` is set: `packages/memory/src/memory-deletion.ts:169-178`. The fields copied onto the report: `packages/memory/src/memory-deletion.ts:200-217`. Which stores can redact their operation log: `packages/memory/src/stores/memory.ts:3050-3060`.
+Defaults and the order of the steps: `packages/memory/src/memory-deletion.ts:125-198`. How `auditContentResidual` is set: `packages/memory/src/memory-deletion.ts:169-178`. The fields copied onto the report: `packages/memory/src/memory-deletion.ts:200-217`. Which stores can redact their operation log: `packages/memory/src/stores/memory.ts:3051-3061`.
 
 </details>
 
@@ -650,7 +650,7 @@ after:  ["Alice prefers phone calls after 6pm."]
 
 <details><summary>Source</summary>
 
-Embedding vectors: `packages/memory/src/stores/memory.ts:3591-3597`, `packages/memory/src/stores/memory.ts:4951-4957`. BM25 postings: `packages/memory/src/memory-lexical-recall.ts:262-271`. The graph walk: `packages/memory/src/memory-graph-recall.ts:43-53`. The event log's packer and graph gate: `packages/memory/src/read/packer.ts:78-87`, `packages/memory/src/read/recall.ts:260-270`.
+Embedding vectors: `packages/memory/src/stores/memory.ts:3592-3598`, `packages/memory/src/stores/memory.ts:4952-4958`. BM25 postings: `packages/memory/src/memory-lexical-recall.ts:262-271`. The graph walk: `packages/memory/src/memory-graph-recall.ts:43-53`. The event log's packer and graph gate: `packages/memory/src/read/packer.ts:78-87`, `packages/memory/src/read/recall.ts:260-270`.
 
 </details>
 

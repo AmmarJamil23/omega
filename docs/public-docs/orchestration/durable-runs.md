@@ -684,7 +684,7 @@ A `memory_write` step comes with its own compensator, `createOmegaDurableTaskMem
 
 <details><summary>Source</summary>
 
-The epoch runner: `packages/core/src/durable-task.ts:862-1078`. Replay: `packages/core/src/durable-task.ts:1087-1141`. The key: `packages/core/src/durable-task.ts:2344-2355`. Planning: `packages/core/src/durable-task.ts:1370-1562`. Applying: `packages/core/src/durable-task.ts:1571-1614`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2203-2205`, `packages/core/src/durable-task.ts:2385-2393`. Compensation: `packages/core/src/durable-task.ts:2266-2342`. The journal's transitions: `packages/core/src/durable-task-journal-store.ts:585-667`.
+The epoch runner: `packages/core/src/durable-task.ts:862-1078`. Replay: `packages/core/src/durable-task.ts:1087-1141`. The key: `packages/core/src/durable-task.ts:2344-2355`. Planning: `packages/core/src/durable-task.ts:1370-1562`. Applying: `packages/core/src/durable-task.ts:1571-1614`, `packages/core/src/runs.ts:1623-1685`, `packages/core/src/runs.ts:2203-2205`, `packages/core/src/durable-task.ts:2385-2393`. Compensation: `packages/core/src/durable-task.ts:2266-2342`. The journal's transitions: `packages/core/src/durable-task-journal-store.ts:635-717`.
 
 </details>
 
@@ -711,7 +711,7 @@ A graph workflow `tool` node journals its calls the same way: see [Tool nodes in
 
 <details><summary>Source</summary>
 
-`packages/core/src/runs.ts:168-180`, `packages/core/src/runs.ts:930-1147`, `packages/core/src/runs.ts:1261-1321`, `packages/core/src/runs.ts:2243-2253`. The epoch's rejections: `packages/core/src/durable-task.ts:1043-1064`, `packages/core/src/durable-task-journal-store.ts:585-627`.
+`packages/core/src/runs.ts:168-180`, `packages/core/src/runs.ts:930-1147`, `packages/core/src/runs.ts:1261-1321`, `packages/core/src/runs.ts:2243-2253`. The epoch's rejections: `packages/core/src/durable-task.ts:1043-1064`, `packages/core/src/durable-task-journal-store.ts:635-677`.
 
 </details>
 

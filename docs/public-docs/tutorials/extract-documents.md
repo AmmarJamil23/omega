@@ -468,7 +468,7 @@ The same parts reach Anthropic as a base64 image block, and the Gemini API route
 
 <details><summary>Source</summary>
 
-How each route writes an image part: OpenAI's Responses API (`packages/core/src/models.ts:8199-8208`), Anthropic (`packages/core/src/models.ts:5686-5695`) and Chat Completions (`packages/core/src/models.ts:7637-7646`), each tested against its vendor's wire format in `examples/docs/how-to/models/hm1/send-images-and-files/image-input.test.ts`. A provider that cannot take a part's modality is refused before the model call (`packages/core/src/runtime.ts:9656-9659`).
+How each route writes an image part: OpenAI's Responses API (`packages/core/src/models.ts:8199-8208`), Anthropic (`packages/core/src/models.ts:5686-5695`) and Chat Completions (`packages/core/src/models.ts:7637-7646`), each tested against its vendor's wire format in `examples/docs/how-to/models/hm1/send-images-and-files/image-input.test.ts`. A provider that cannot take a part's modality is refused before the model call (`packages/core/src/runtime.ts:9671-9674`).
 
 </details>
 
@@ -574,7 +574,7 @@ The scoring is your own code. Omega's eval suites judge an answer's text, its to
 
 <details><summary>Source</summary>
 
-An eval runner takes only a runtime and an agent (`packages/core/src/evals.ts:282-291`), and scores each judge with a fixed switch over the judge kinds (`packages/core/src/evals.ts:1083-1191`).
+An eval runner takes only a runtime and an agent (`packages/core/src/evals.ts:282-291`), and scores each judge with a fixed switch over the judge kinds (`packages/core/src/evals.ts:1077-1185`).
 
 </details>
 

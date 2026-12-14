@@ -112,7 +112,7 @@ A query with a missing id is refused, not widened: a run with no `orgId` gets no
 
 <details><summary>Source</summary>
 
-The admission rule per scope: `packages/memory/src/stores/memory.ts:13023-13075`. The write-time check for a scope's id: `packages/memory/src/stores/memory.ts:11198-11224`.
+The admission rule per scope: `packages/memory/src/stores/memory.ts:13024-13076`. The write-time check for a scope's id: `packages/memory/src/stores/memory.ts:11199-11225`.
 
 </details>
 
@@ -198,7 +198,7 @@ Called without an identity, `store.list(scope?)` returns every tenant's records 
 
 <details><summary>Source</summary>
 
-`memoryAdmissionVerdict` and its gates: `packages/memory/src/stores/memory.ts:12755-12806`. `list` and `delete` with no identity: `packages/memory/src/stores/memory.ts:3577-3590`. `filterMemoryRecordsForScopeIdentity`: `packages/memory/src/stores/memory.ts:13001-13006`.
+`memoryAdmissionVerdict` and its gates: `packages/memory/src/stores/memory.ts:12756-12807`. `list` and `delete` with no identity: `packages/memory/src/stores/memory.ts:3578-3591`. `filterMemoryRecordsForScopeIdentity`: `packages/memory/src/stores/memory.ts:13002-13007`.
 
 </details>
 

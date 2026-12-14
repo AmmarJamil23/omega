@@ -446,7 +446,7 @@ Use `deferLoading` when the provider supports tool search and should load tool d
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agents/mcp.ts:63-69`, `packages/agent-harness/src/agents/mcp.ts:130-133`, `packages/core/src/mcp.ts:3933-3949`, `packages/core/src/models.ts:3020-3021`, `packages/core/src/models.ts:5104-5109`.
+`packages/agent-harness/src/agents/mcp.ts:63-69`, `packages/agent-harness/src/agents/mcp.ts:130-133`, `packages/core/src/mcp.ts:4063-4079`, `packages/core/src/models.ts:3020-3021`, `packages/core/src/models.ts:5104-5109`.
 
 </details>
 

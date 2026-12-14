@@ -602,7 +602,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`search` passes the admitted records to the embedding leg (`packages/memory/src/stores/memory.ts:3321-3331`). The leg returns early for `exact` mode, sends the two sides concurrently, and caches only non-degraded vectors (`packages/memory/src/stores/memory.ts:445-493`). The side index is a private map (`packages/memory/src/stores/memory.ts:3151`).
+`search` passes the admitted records to the embedding leg (`packages/memory/src/stores/memory.ts:3322-3332`). The leg returns early for `exact` mode, sends the two sides concurrently, and caches only non-degraded vectors (`packages/memory/src/stores/memory.ts:445-493`). The side index is a private map (`packages/memory/src/stores/memory.ts:3152`).
 
 </details>
 

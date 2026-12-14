@@ -158,7 +158,7 @@ The journal here is `FileOmegaDurableTaskJournalStore`, a JSON file guarded by a
 
 <details><summary>Source</summary>
 
-The epoch runner: `packages/core/src/durable-task.ts:872-1078`. Replay of a succeeded activity: `packages/core/src/durable-task.ts:900-907`. The step key: `packages/core/src/durable-task.ts:2344-2355`. The file journal and its lock: `packages/core/src/durable-task-journal-store.ts:249-261`. The SQLite journal: `packages/core/src/sqlite.ts:1617-1622`.
+The epoch runner: `packages/core/src/durable-task.ts:872-1078`. Replay of a succeeded activity: `packages/core/src/durable-task.ts:900-907`. The step key: `packages/core/src/durable-task.ts:2344-2355`. The file journal and its lock: `packages/core/src/durable-task-journal-store.ts:258-275`. The SQLite journal: `packages/core/src/sqlite.ts:1617-1622`.
 
 </details>
 
@@ -343,7 +343,7 @@ Compensation, newest first: `packages/core/src/durable-task.ts:2266-2312`.
 
 <details><summary>Source</summary>
 
-Identity and transition rules: `packages/core/src/durable-task-journal-store.ts:585-627`, `packages/core/src/durable-task-journal-store.ts:660-667`, `packages/core/src/durable-task-journal-store.ts:669-685`. A re-run surfaces the real conflict: `packages/core/src/durable-task.ts:1056-1065`. The default `planId`: `packages/core/src/durable-task.ts:1545-1562`. Stale is strictly greater: `packages/core/src/durable-task.ts:2694`. Journal timestamps per save: `packages/core/src/durable-task.ts:879-882`.
+Identity and transition rules: `packages/core/src/durable-task-journal-store.ts:635-677`, `packages/core/src/durable-task-journal-store.ts:710-717`, `packages/core/src/durable-task-journal-store.ts:719-735`. A re-run surfaces the real conflict: `packages/core/src/durable-task.ts:1056-1065`. The default `planId`: `packages/core/src/durable-task.ts:1545-1562`. Stale is strictly greater: `packages/core/src/durable-task.ts:2694`. Journal timestamps per save: `packages/core/src/durable-task.ts:879-882`.
 
 </details>
 

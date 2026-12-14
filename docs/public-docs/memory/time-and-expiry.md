@@ -1009,7 +1009,7 @@ A fact is in view at an instant (`validTime`, `transactionTime`) when each check
 
 <details><summary>Source</summary>
 
-`packages/memory/src/temporal/visibility.ts:1-16`, `packages/memory/src/temporal/visibility.ts:113-165`, `packages/memory/src/stores/memory.ts:12774-12787`.
+`packages/memory/src/temporal/visibility.ts:1-16`, `packages/memory/src/temporal/visibility.ts:113-165`, `packages/memory/src/stores/memory.ts:12775-12788`.
 
 </details>
 
@@ -1078,7 +1078,7 @@ The change to the 10th was recorded in December 2025. A June 2025 replay also as
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:1061-1070`, `packages/memory/src/types.ts:1146-1152`, `packages/memory/src/stores/memory.ts:12021-12032`, `packages/memory/src/stores/memory.ts:12914-12958`, `packages/memory/src/temporal/visibility.ts:195-240`.
+`packages/memory/src/types.ts:1061-1070`, `packages/memory/src/types.ts:1146-1152`, `packages/memory/src/stores/memory.ts:12022-12033`, `packages/memory/src/stores/memory.ts:12915-12959`, `packages/memory/src/temporal/visibility.ts:195-240`.
 
 </details>
 
@@ -1314,7 +1314,7 @@ still stored: 3, of which expired: 1
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12759-12761`, `packages/memory/src/stores/memory.ts:13077-13095`.
+`packages/memory/src/stores/memory.ts:12760-12762`, `packages/memory/src/stores/memory.ts:13078-13096`.
 
 </details>
 
@@ -1479,7 +1479,7 @@ search after it: threw MTEMP_INVALID_ENVELOPE
 
 <details><summary>Source</summary>
 
-`packages/memory/src/temporal/types.ts:71-105`, `packages/memory/src/stores/memory.ts:12830-12851`, `packages/memory/src/stores/memory.ts:3417-3428`, `packages/memory/src/temporal/decision.ts:121-177`, `packages/memory/src/memory-operational-lessons.ts:214-219`.
+`packages/memory/src/temporal/types.ts:71-105`, `packages/memory/src/stores/memory.ts:12831-12852`, `packages/memory/src/stores/memory.ts:3418-3429`, `packages/memory/src/temporal/decision.ts:121-177`, `packages/memory/src/memory-operational-lessons.ts:214-219`.
 
 </details>
 
@@ -1499,7 +1499,7 @@ search after it: threw MTEMP_INVALID_ENVELOPE
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12759-12761`, `packages/memory/src/stores/memory-store-guards.ts:82-95`, `packages/memory/src/memory-expired-purge.ts:23-27`, `packages/memory/src/memory-expired-purge.ts:183-198`, `packages/memory/src/temporal/usage-decay.ts:43-44`, `packages/memory/src/temporal/types.ts:175-205`.
+`packages/memory/src/stores/memory.ts:12760-12762`, `packages/memory/src/stores/memory-store-guards.ts:82-95`, `packages/memory/src/memory-expired-purge.ts:23-27`, `packages/memory/src/memory-expired-purge.ts:183-198`, `packages/memory/src/temporal/usage-decay.ts:43-44`, `packages/memory/src/temporal/types.ts:175-205`.
 
 </details>
 
