@@ -106,6 +106,9 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         const client = this.queries("initialize");
         await client.query(`CREATE TABLE IF NOT EXISTS ${this.table} (id text PRIMARY KEY, status text NOT NULL, created_at text NOT NULL, record jsonb NOT NULL)`);
         await client.query(`CREATE INDEX IF NOT EXISTS ${this.index} ON ${this.table} (status, created_at)`);
+        await client.query(`CREATE INDEX IF NOT EXISTS ${this.resumedCheckpointIndex} ON ${this.table} ((record->'metadata'->>'resumedFromCheckpointId')) WHERE record->'metadata'->>'resumedFromCheckpointId' IS NOT NULL`);
+        await client.query(`CREATE INDEX IF NOT EXISTS ${this.invocationIndex} ON ${this.table} ((record->'metadata'->>'adapterInvocationId')) WHERE record->'metadata'->>'adapterInvocationId' IS NOT NULL`);
+        await client.query(`CREATE INDEX IF NOT EXISTS ${this.conversationIndex} ON ${this.table} ((record->'metadata'->>'conversationId')) WHERE record->'metadata'->>'conversationId' IS NOT NULL`);
       })().catch((error: unknown) => { this.ready = undefined; throw error; });
     }
     return this.ready;
@@ -237,9 +240,14 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
     if (this.sidecarInUse()) {
       await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [record.id]);
     }
+    // Checkpoints are stored as deltas from the one before; reads decode them (normalizeWorkflowRunRecord).
+    const storedRecord: WorkflowRunRecord = {
+      ...record,
+      run: { ...record.run, checkpoints: compressWorkflowCheckpoints(record.run.checkpoints) }
+    };
     await client.query(
       `INSERT INTO ${this.table} (id, status, created_at, record) VALUES ($1, $2, $3, $4::jsonb) ON CONFLICT (id) DO UPDATE SET status = EXCLUDED.status, created_at = EXCLUDED.created_at, record = EXCLUDED.record`,
-      [record.id, record.status, record.createdAt, JSON.stringify(record)]
+      [record.id, record.status, record.createdAt, JSON.stringify(storedRecord)]
     );
     return record;
   }
@@ -422,6 +430,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         .map((id) => ({ id }));
     });
   }
+
   /**
    * The runs whose `metadata.threadId` is threadId, newest first by `createdAt` (code-unit order); among runs created in the
    * same millisecond, the one saved first later comes first. At most limit (1 to 100, default 100).

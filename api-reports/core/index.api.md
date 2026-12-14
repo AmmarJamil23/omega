@@ -10060,9 +10060,6 @@ export interface ApplyAgentSpecModificationInput {
 export function applyCapabilityPackInstall(record: CapabilityPackInstallRecord, options?: CapabilityPackApplyOptions): Promise<CapabilityPackApplyResult>;
 
 // @public (undocumented)
-export function applyCheckpointAppendToRecord(existing: WorkflowRunRecord | undefined, entry: WorkflowRunCheckpointAppend): WorkflowRunRecord;
-
-// @public (undocumented)
 export function applyContextRepairPolicyRollback(current: ContextRepairPolicyRecord, rollbackPolicy: ContextRepairPolicyRecord, rehearsal: ContextRepairPolicyRollbackRehearsal, options?: ContextRepairPolicyRollbackApplicationOptions): ContextRepairPolicyRollbackApplication;
 
 // @public (undocumented)
@@ -31379,6 +31376,7 @@ export interface ElasticScalingPlan {
 
 // @public
 export interface ElasticSocietyOptions {
+    readonly circuitBreakerFailureRatio?: number;
     readonly circuitBreakerRounds?: number;
     readonly collaborate: (results: readonly MemberResult[], feedback: string | undefined, round: number) => Promise<void>;
     readonly deadlineMs?: number;
@@ -31395,6 +31393,7 @@ export interface ElasticSocietyOptions {
         round: number;
         attempt: number;
         attempts: number;
+        signal?: AbortSignal;
     }) => Promise<string>;
     readonly verify: () => Promise<ElasticVerdict>;
 }
@@ -34982,9 +34981,9 @@ export class FileOmegaDelegatedWorkerAdapterStore implements OmegaDelegatedWorke
     save(input: OmegaDelegatedWorkerAdapterRecordCreateInput | OmegaDelegatedWorkerAdapterRecord): Promise<OmegaDelegatedWorkerAdapterRecord>;
 }
 
-// @public (undocumented)
+// @public
 export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {
-    constructor(filePath: string, options?: FileOmegaDurableTaskJournalStoreOptions);
+    constructor(filePath: string);
     // (undocumented)
     get(idempotencyKey: string): Promise<OmegaDurableTaskJournalRecord | undefined>;
     // (undocumented)
@@ -34993,13 +34992,6 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     prune(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number>;
     // (undocumented)
     save(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): Promise<OmegaDurableTaskJournalRecord>;
-}
-
-// @public
-export interface FileOmegaDurableTaskJournalStoreOptions {
-    readonly autoCompactDeadLines?: number;
-    readonly maxTerminalRecords?: number;
-    readonly minTerminalRecordAgeMs?: number;
 }
 
 // @public
@@ -73768,8 +73760,6 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         createTable?: boolean;
         workflowRunOwnershipGuard?: (client: PostgresQueryable, id: string, expectedOwner: unknown) => Promise<void>;
     });
-    // (undocumented)
-    appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
     deleteByThread(threadId: string): Promise<WorkflowThreadDeletion>;
     // (undocumented)
     findByMetadata(key: WorkflowRunMetadataIndexKey, value: string, options?: {
@@ -80051,6 +80041,7 @@ export interface RemoteA2aAgentOptions {
     // (undocumented)
     readonly clientOptions?: A2AHttpClientOptions;
     readonly description?: string;
+    readonly followTimeoutMs?: number;
     // (undocumented)
     readonly id: AgentId;
     // (undocumented)
@@ -90200,7 +90191,6 @@ export interface SocietyDispatchPlane {
 // @public
 export interface SocietyDispatchPlaneInput {
     readonly budgetPressure?: boolean;
-    readonly durable?: boolean;
     readonly kernel?: AgentProcessKernel;
     readonly leaseVisibilityMs?: number;
     readonly members?: readonly SocietyDispatchPlaneMemberInput[];
@@ -93682,8 +93672,6 @@ export interface SqliteWorkflowNodeCacheOptions extends WorkflowNodeCacheByteSto
 // @public
 export class SqliteWorkflowRunStore implements WorkflowRunStore {
     // (undocumented)
-    appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
-    // (undocumented)
     close(): void;
     readonly databasePath: string | undefined;
     // (undocumented)
@@ -93990,9 +93978,6 @@ export interface StartServiceInput {
     readonly ports: readonly ServicePortSpec[];
     readonly readinessTimeoutMs?: number;
 }
-
-// @public
-export function startWorkflowRunClaimHeartbeat(store: WorkflowRunStore, id: string, claimId: string, leaseMs?: number): () => void;
 
 // @public (undocumented)
 type StateEvent = Extract<WorkflowStreamEvent, {
@@ -105401,7 +105386,7 @@ export class WorkflowRunClaimError extends Error {
 export function workflowRunClaimId(record: WorkflowRunRecord | undefined): string | undefined;
 
 // @public
-export function workflowRunClaimIsExpired(record: WorkflowRunRecord | undefined, atMs?: number, defaultLeaseMs?: number): boolean;
+export function workflowRunClaimIsExpired(record: WorkflowRunRecord | undefined, atMs?: number, _defaultLeaseMs?: number): boolean;
 
 // @public
 export interface WorkflowRunClaimOptions {

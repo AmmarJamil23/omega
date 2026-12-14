@@ -1,4 +1,4 @@
-import { mkdtemp, rm, stat, writeFile } from "node:fs/promises";
+import { appendFile, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -164,5 +164,40 @@ describe("workflow thread checkpointer — incremental delta checkpointing, rete
       checkpoint: record.run.checkpoints.at(-1)!, isFirst: true
     });
     expect((await new FileWorkflowRunStore(storeFile).get("torn-next"))?.status).toBe("succeeded");
+  });
+  it("reads back an encrypted checkpoint log after a crash before the final save, skipping a torn last append", async () => {
+    // Store encryption is on in tests (vitest.setup.ts sets OMEGA_STORE_KEY), as it is by default.
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-cp-crash-"));
+    dirs.push(dir);
+    const storeFile = path.join(dir, "runs.json");
+    const mem = new InMemoryWorkflowRunStore();
+    const cp = createWorkflowCheckpointer({ store: mem, maxCheckpoints: Infinity });
+    const app = createOmega({ providers: [new EchoModelProvider()], tools: makeTools() });
+    const run = await app.runWorkflow(buildLinearWorkflow(3), "go", { threadId: "t-crash", checkpointer: cp });
+    const rec = (await mem.get(run.id))!;
+    expect(rec.run.checkpoints.length).toBeGreaterThan(2);
+
+    const writer = new FileWorkflowRunStore(storeFile);
+    const append = (checkpoint: (typeof rec.run.checkpoints)[number], isFirst: boolean) => writer.appendCheckpoint({
+      workflow: rec.workflow, input: rec.input, runId: rec.id, workflowId: rec.workflowId, traceId: rec.traceId,
+      status: "failed", startedAt: rec.startedAt, endedAt: checkpoint.createdAt, supersteps: checkpoint.superstep + 1,
+      createdAt: rec.createdAt, checkpoint, isFirst
+    });
+    const [first, ...rest] = rec.run.checkpoints;
+    await append(first!, true);
+    for (const checkpoint of rest.slice(0, -1)) await append(checkpoint, false);
+    const logPath = `${storeFile}.checkpoints.jsonl`;
+    const log = await readFile(logPath, "utf8");
+    expect(log).not.toContain('"op"');
+    // The process dies in the middle of one more append.
+    await appendFile(logPath, log.slice(0, 40), "utf8");
+
+    const reader = new FileWorkflowRunStore(storeFile);
+    const loaded = await reader.get(rec.id);
+    expect(loaded?.run.checkpoints).toEqual(rec.run.checkpoints.slice(0, -1));
+
+    // An append made after the torn bytes is still read.
+    await append(rec.run.checkpoints.at(-1)!, false);
+    expect((await new FileWorkflowRunStore(storeFile).get(rec.id))?.run.checkpoints).toEqual(rec.run.checkpoints);
   });
 });

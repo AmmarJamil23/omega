@@ -319,6 +319,7 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     }));
   }
 
+
   async get(idempotencyKey: string): Promise<OmegaDurableTaskJournalRecord | undefined> {
     return this.exclusive(async () => {
       await this.syncUnlocked();

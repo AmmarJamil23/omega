@@ -44,7 +44,7 @@ export interface WorkflowRunClaimOptions {
   readonly expectedCheckpointId?: string;
   /**
    * Claim lease duration in milliseconds. After this window without renewal, another caller or
-   * expiry sweep may atomically reclaim the waiting run. Default: {@link DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS} (5 minutes).
+   * expiry sweep may atomically reclaim the waiting run. Default: no lease; the claim holds until saved or released.
    */
   readonly leaseMs?: number;
   /** Clock override in epoch milliseconds for lease calculation. Default: `Date.now`. */
@@ -67,29 +67,21 @@ export function workflowRunClaimId(record: WorkflowRunRecord | undefined): strin
 
 /**
  * Returns true when a stored run carries a claim whose lease has expired at `atMs`.
- * Legacy claims written before `leaseExpiresAt` existed expire `defaultLeaseMs` after `claimedAt`.
+ * A claim with no `leaseExpiresAt` (made without `leaseMs`, or written before leases existed) never expires.
  */
 export function workflowRunClaimIsExpired(
   record: WorkflowRunRecord | undefined,
   atMs: number = Date.now(),
-  defaultLeaseMs: number = DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS
+  _defaultLeaseMs: number = DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS
 ): boolean {
   const marker = record?.metadata === undefined ? undefined : ownField(record.metadata, WORKFLOW_RUN_CLAIM_METADATA_KEY);
   if (!isJsonObject(marker) || typeof ownField(marker, "claimId") !== "string") return false;
   const leaseExpiresAt = ownField(marker, "leaseExpiresAt");
-  if (leaseExpiresAt === null) {
-    // Callers that omit leaseMs opt out of automatic expiry so slow live operations cannot be taken over.
-    return false;
-  }
   if (typeof leaseExpiresAt === "string") {
     const parsed = Date.parse(leaseExpiresAt);
     if (Number.isFinite(parsed)) return parsed <= atMs;
   }
-  const claimedAt = ownField(marker, "claimedAt");
-  if (typeof claimedAt === "string") {
-    const parsed = Date.parse(claimedAt);
-    if (Number.isFinite(parsed)) return parsed + defaultLeaseMs <= atMs;
-  }
+  // Legacy claimedAt-only claims and claims created without an explicit leaseMs do not silently expire.
   return false;
 }
 
@@ -169,12 +161,14 @@ export async function claimWaitingWorkflowRun(
 ): Promise<WorkflowRunClaim> {
   const claimId = options.claimId ?? createId("workflow_claim");
   const nowMs = (options.now ?? Date.now)();
-  const hasLease = options.leaseMs !== undefined || options.source === "workflow-checkpointer";
-  const leaseMs = resolveClaimLeaseMs(options.leaseMs);
+  const explicitLeaseMs =
+    typeof options.leaseMs === "number" && Number.isFinite(options.leaseMs) && options.leaseMs > 0
+      ? Math.floor(options.leaseMs)
+      : undefined;
   const marker: JsonObject = {
     claimId,
     claimedAt: new Date(nowMs).toISOString(),
-    leaseExpiresAt: hasLease ? new Date(nowMs + leaseMs).toISOString() : null,
+    ...(explicitLeaseMs !== undefined ? { leaseExpiresAt: new Date(nowMs + explicitLeaseMs).toISOString() } : {}),
     ownerPid: process.pid,
     ownerHost: hostname(),
     ...(options.source !== undefined ? { source: options.source } : {})
@@ -187,7 +181,7 @@ export async function claimWaitingWorkflowRun(
       ? "not_found"
       : current.status !== "waiting"
         ? "not_waiting"
-        : workflowRunHasActiveClaim(current, nowMs, leaseMs)
+        : workflowRunHasActiveClaim(current, nowMs)
           ? "already_claimed"
           : options.expectedCheckpointId !== undefined && current.run.checkpoints.at(-1)?.id !== options.expectedCheckpointId
             ? "checkpoint_changed"
@@ -200,7 +194,7 @@ export async function claimWaitingWorkflowRun(
         ? "is not waiting"
         : result.refusal === "checkpoint_changed"
           ? "has advanced to another checkpoint; reload it before resuming"
-          : "is already being resumed by another caller (wait for its lease to expire, or release it with --release-claim / forceReleaseWorkflowRunClaim)";
+          : "is already being resumed by another caller";
     throw new WorkflowRunClaimError(id, result.refusal, `Workflow run ${id} ${reason}.`);
   }
   return { claimId, record: result.record };

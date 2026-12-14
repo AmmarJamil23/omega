@@ -730,7 +730,8 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
           };
       const rawLine = JSON.stringify(payload);
       const encodedLine = encodeStoreText(rawLine, { label: "workflow-runs", file: logPath });
-      const singleLine = encodedLine === rawLine ? rawLine : JSON.stringify({ __omegaEncryptedLine: encodedLine });
+      // One JSON string per line, so a multi-line encrypted envelope stays one JSONL entry.
+      const singleLine = JSON.stringify(encodedLine);
       // A writer that stopped mid-append leaves a torn last line; cut it off (this store's lock is held) so this line stays whole.
       await truncateTornCheckpointLogTail(logPath);
       const line = `${singleLine}\n`;
@@ -795,14 +796,20 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
       for (const rawLine of logContent.split("\n")) {
         const trimmed = rawLine.trim();
         if (trimmed.length === 0) continue;
-        let parsed: unknown = JSON.parse(trimmed);
-        if (isJsonObject(parsed) && typeof ownField(parsed, "__omegaEncryptedLine") === "string") {
-          const decodedText = decodeStoreText(ownField(parsed, "__omegaEncryptedLine") as string, {
-            label: "workflow-runs",
-            file: logPath
-          });
-          parsed = JSON.parse(decodedText);
+        let entry: unknown;
+        try {
+          entry = JSON.parse(trimmed);
+        } catch {
+          // Torn bytes an earlier writer left on their own line before it started the next append.
+          continue;
         }
+        // A line is a JSON string holding the (possibly encrypted) entry; a plain object is read as is.
+        const wrapped = typeof entry === "string"
+          ? entry
+          : isJsonObject(entry) && typeof ownField(entry, "__omegaEncryptedLine") === "string"
+            ? ownField(entry, "__omegaEncryptedLine") as string
+            : undefined;
+        const parsed: unknown = wrapped === undefined ? entry : JSON.parse(decodeStoreText(wrapped, { label: "workflow-runs", file: logPath }));
         if (!isJsonObject(parsed)) {
           throw new Error(`Corrupt workflow checkpoint log entry in ${logPath}: expected JSON object.`);
         }
@@ -1252,6 +1259,7 @@ function checkpointWaitingState(checkpoint: AgentWorkflowCheckpoint): JsonObject
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
+
 
 function isMissingFileError(error: unknown): boolean {
   return error instanceof Error && "code" in error && (error as NodeJS.ErrnoException).code === "ENOENT";
