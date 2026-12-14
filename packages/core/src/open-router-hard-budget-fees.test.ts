@@ -53,7 +53,7 @@ function direct(fetch: typeof globalThis.fetch, model: string, openRouter?: unkn
 function run(provider: models.ModelProvider, mode: "block" | "warn") {
   return runAgent({ name: "Budgeted", instructions: "Reply briefly.", model: provider.id }, "Hello", {
     providers: [provider], autoTracing: false,
-    spendBudget: { mode, maxRunTokens: 100_000, maxRunUsd: 1, priceTable: { [provider.id]: { inputPerMillionUsd: 1, outputPerMillionUsd: 1 } } }
+    spendBudget: { mode, maxRunTokens: 100_000, priceTable: { [provider.id]: { inputPerMillionUsd: 1, outputPerMillionUsd: 1 } } }
   });
 }
 
