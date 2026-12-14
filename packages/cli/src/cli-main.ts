@@ -203,7 +203,9 @@ import {
 } from "./delegated-work-artifact-store.js";
 import { evalRegistryFromPath, recordEvalRunFromArgs, recordedEvalRunLines, withEvalRegistry, type RecordedEvalRun } from "./eval-registry-store.js";
 import {
+  collectDueWaitingRunExpiries,
   durableRunStoreFromPath,
+  workflowApprovalRecordsForRun,
   workflowRunStoreFromPath,
   withDurableRunStore,
   withWorkflowRunStore
@@ -492,8 +494,6 @@ import {
   workflowApprovalRequest,
   workflowRunApprovalRequests,
   workflowRunCheckpoint,
-  workflowRunExpiresAt,
-  workflowRunsPastExpiry,
   expireDueWorkflowRuns,
   continueWorkflowRunRecord,
   summarizeWorkflowRunLineage,
@@ -5143,7 +5143,7 @@ async function workflowApprove(args: string[]): Promise<number> {
     return 2;
   }
   const store = await workflowRunStoreFromPath(runStorePath);
-  const records = await store.list();
+  const records = await workflowApprovalRecordsForRun(store, id);
   const approvalId = valueAfter(args, "--approval") ?? inferApprovalId(records, id);
   if (!approvalId) {
     throw new Error(`Approval id required for ${workflowApprovalDisplayText(String(id))}. Use omega workflow approvals --run-store ${workflowApprovalDisplayText(String(runStorePath))}`);
@@ -5416,15 +5416,14 @@ async function workflowExpire(args: string[]): Promise<number> {
   const runStorePath = workflowRunStorePath(args);
   const store = await workflowRunStoreFromPath(runStorePath);
   const at = new Date();
-  const waiting = await store.list("waiting");
-  const due = new Map(workflowRunsPastExpiry(waiting, at).map((record) => [record.id, record]));
+  const dueExpiresAt = await collectDueWaitingRunExpiries(store, at);
   const text = (value: unknown) => workflowApprovalDisplayText(String(value));
   const lines: string[] = [];
   let resumed: readonly { readonly id: string; readonly status: string }[] = [];
   let skipped: readonly { readonly id: string; readonly reason: string }[] = [];
   if (hasFlag(args, "--dry-run")) {
-    lines.push(...[...due.values()].map((record) => `- ${text(record.id)} expired at ${text(workflowRunExpiresAt(record))}: due`));
-  } else if (due.size > 0) {
+    lines.push(...[...dueExpiresAt.entries()].map(([id, expiresAt]) => `- ${text(id)} expired at ${text(expiresAt)}: due`));
+  } else if (dueExpiresAt.size > 0) {
     const { runtime } = await workflowResumeRuntime(args, capabilities);
     const agents = await loadWorkflowAgents(args);
     ({ resumed, skipped } = await expireDueWorkflowRuns(store, async (record, checkpoint) => {
@@ -5437,7 +5436,7 @@ async function workflowExpire(args: string[]): Promise<number> {
       });
     }, { at }));
     lines.push(
-      ...resumed.map((item) => `- ${text(item.id)} expired at ${text(due.has(item.id) ? workflowRunExpiresAt(due.get(item.id)!) : "")}: resumed, ${text(item.status)}`),
+      ...resumed.map((item) => `- ${text(item.id)} expired at ${text(dueExpiresAt.get(item.id) ?? "")}: resumed, ${text(item.status)}`),
       ...skipped.map((item) => `- ${text(item.id)} skipped: ${text(item.reason)}`)
     );
   }
@@ -5445,12 +5444,12 @@ async function workflowExpire(args: string[]): Promise<number> {
     writeWorkflowDisplayJson({
       path: workflowApprovalJsonField(runStorePath),
       dryRun: hasFlag(args, "--dry-run"),
-      due: [...due.keys()].map((id) => workflowApprovalJsonField(id)),
+      due: [...dueExpiresAt.keys()].map((id) => workflowApprovalJsonField(id)),
       resumed: resumed.map((item) => ({ id: workflowApprovalJsonField(item.id), status: item.status })),
       skipped: skipped.map((item) => ({ id: workflowApprovalJsonField(item.id), reason: workflowApprovalJsonField(item.reason) }))
     });
   } else {
-    lines.push(hasFlag(args, "--dry-run") ? `Due runs: ${due.size}` : `Expired runs: ${resumed.length} resumed, ${skipped.length} skipped`);
+    lines.push(hasFlag(args, "--dry-run") ? `Due runs: ${dueExpiresAt.size}` : `Expired runs: ${resumed.length} resumed, ${skipped.length} skipped`);
     writeWorkflowOutput(workflowOutputWriter("stdout"), { lines });
   }
   return skipped.length > 0 || resumed.some((item) => item.status === "failed" || item.status === "refused") ? 1 : 0;
