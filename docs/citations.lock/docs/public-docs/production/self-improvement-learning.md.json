@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/production/self-improvement-learning.md": {
       "packages/cli/src/chat-command.ts:1038": [{ "text": "const realtimeTools = [createRealtimeStatusTool({", "sha": "4c4f20d7f4b4" }],
-      "packages/cli/src/chat/approval-gate.ts:1389-1390": [{ "text": "const title = request.annotations?.title;", "sha": "3899ef2b634e" }],
+      "packages/cli/src/chat/approval-gate.ts:1424-1425": [{ "text": "const title = request.annotations?.title;", "sha": "3899ef2b634e" }],
       "packages/cli/src/chat/approval-gate.ts:326-337": [{ "text": "if (unknownRun !== undefined) {", "sha": "e538e0813f6a" }],
       "packages/cli/src/chat/approval-gate.ts:412-422": [{ "text": "? `Orchestration script approved by the operator: sha256 ${card.scriptSha256}.`", "sha": "5708132d9fc7" }],
       "packages/cli/src/chat/capability-surface.ts:387": [{ "text": "toolSearchEnabled: input.tools.some((tool) => tool.name === \"tool_search\"),", "sha": "a289273b8638" }],

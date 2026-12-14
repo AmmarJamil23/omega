@@ -606,6 +606,7 @@ function makeChatApproveToolBase(
   const foregroundOrchestration = { approved: false };
   // Per-session allowlist of public hosts the operator approved for clean `web_fetch` / `web_fetch_many` calls.
   const sessionAllowedFetchHosts = new Set<string>();
+  const sessionWrittenFiles = new Set<string>();
   return async function approveTool(request: ToolApprovalRequest, context?: OrchestrationApprovalContext): Promise<ToolApprovalDecision> {
     const lane = currentLaneApprovalScope();
     const surfaceIo = lane?.io ?? foregroundIo;
@@ -727,17 +728,23 @@ function makeChatApproveToolBase(
       const decision = mode === "auto-edit"
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
-      if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
-        onEditApplied(pathArg, before, stringField(request.arguments, "content") ?? "");
+      if (decision.approved && pathArg.length > 0) {
+        sessionWrittenFiles.add(pathArg.replace(/^\.\//, ""));
+        if (onEditApplied !== undefined) onEditApplied(pathArg, before, stringField(request.arguments, "content") ?? "");
       }
       return decision;
     }
     // F4 — `edit_file` is a file edit like `file_write`: auto-edit mode runs it (the posture promises
     // "file edits auto-approved; delete & shell still ask"), otherwise the card shows the diff.
     if (ownFileTool && builtIn === "edit_file") {
-      return mode === "auto-edit"
+      const editDecision = mode === "auto-edit"
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
-        : approveFileEdit(request, io, isTty, sandbox);
+        : await approveFileEdit(request, io, isTty, sandbox);
+      const editPathArg = stringField(request.arguments, "path") ?? "";
+      if (editDecision.approved && editPathArg.length > 0) {
+        sessionWrittenFiles.add(editPathArg.replace(/^\.\//, ""));
+      }
+      return editDecision;
     }
     // OME-74 — `run_orchestration_script` asks with a card that shows every byte of the script (escaped), pins its
     // sha256 and offers once or deny only. The tool carries no built-in identity, so this keys on its name and its
@@ -778,12 +785,13 @@ function makeChatApproveToolBase(
       // argument to a binary the sandbox execs directly — it redirects nothing, and prompting for it
       // would be a false alarm.
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, addApprovedCommandPrefix,
-        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true });
+        lane === undefined ? durableApprovalRules : undefined, trustAllowsAutoApprovals, { escalateFileWrites: true, sessionWrittenFiles });
     }
     if (SHELL_LIKE_TOOL_NAMES.has(builtIn)) {
       return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
         honorRememberedApprovals: false,
-        ...SHELL_LINE_ESCALATIONS
+        ...SHELL_LINE_ESCALATIONS,
+        sessionWrittenFiles
       });
     }
     return builtIn === ""
@@ -944,6 +952,7 @@ interface TerminalCommandApprovalOptions extends TerminalCommandEscalationOption
    *  historical behavior); false withholds BOTH — required for any tool that isn't the structured,
    *  no-shell-evaluation `terminal_exec`. */
   readonly honorRememberedApprovals?: boolean;
+  readonly sessionWrittenFiles?: ReadonlySet<string>;
 }
 
 /** Which of the safety net's optional escalations apply — see {@link terminalCommandEscalation}. */
@@ -975,9 +984,35 @@ export interface TerminalCommandEscalationOptions {
 const WORKSPACE_SCRIPT_OR_INTERPRETER_RE =
   /(?:^|[;&|]\s*|\benv\s+(?:-[A-Za-z]+\s+|[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*)(?:(?:\/[\w./-]+\/)?(?:python(?:\d(?:\.\d+)?)?|node|deno|bun|tsx|ts-node|ruby|perl|php|lua|bash|sh|zsh|dash|fish|ksh|csh|pwsh|powershell|Rscript|awk|gawk|make|just)(?:\s|$)|\.\/\S+)/;
 
+const PREEXISTING_PROJECT_TEST_COMMAND_RE =
+  /^(?:\/[\w./-]+\/)?(?:node|tsx|deno|bun)\s+(?:--test\s+)?(?:[\w./-]+\/)?(?:test\.(?:[cm]?[jt]s)|[\w.-]+\.(?:test|spec)\.(?:[cm]?[jt]s))$/;
+
+function commandReferencesSessionWrittenFile(command: string, sessionWrittenFiles: ReadonlySet<string> | undefined): boolean {
+  if (sessionWrittenFiles === undefined || sessionWrittenFiles.size === 0) return false;
+  const tokens = command.split(/\s+/).map((tok) => tok.replace(/^["''']|["''']$/g, "").replace(/^\.\//, ""));
+  for (const tok of tokens) {
+    if (tok.length === 0) continue;
+    if (sessionWrittenFiles.has(tok) || sessionWrittenFiles.has(path.basename(tok))) return true;
+  }
+  return false;
+}
+
 /** True when a command invokes an interpreter, script runner, or workspace executable whose code cannot be inspected by the command-line text guard. */
-export function looksWorkspaceScriptOrInterpreterExecution(command: string): boolean {
-  return WORKSPACE_SCRIPT_OR_INTERPRETER_RE.test(command);
+export function looksWorkspaceScriptOrInterpreterExecution(
+  command: string,
+  sessionWrittenFiles?: ReadonlySet<string>
+): boolean {
+  if (!regExpTest(WORKSPACE_SCRIPT_OR_INTERPRETER_RE, command)) return false;
+  const trimmed = command.trim();
+  // Pre-existing project test runners (e.g. "node test.mjs" where test.mjs was NOT written in this session)
+  // are allowed to auto-run under Landlock write confinement; any non-test script or session-written file escalates.
+  if (
+    regExpTest(PREEXISTING_PROJECT_TEST_COMMAND_RE, trimmed)
+    && !commandReferencesSessionWrittenFile(trimmed, sessionWrittenFiles)
+  ) {
+    return false;
+  }
+  return true;
 }
 
 /**
@@ -1081,7 +1116,7 @@ async function approveTerminalCommand(
   const escalation = baseAssessment.level === "low"
     ? confinedDelete?.factor
       ?? terminalCommandEscalation(command, { ...options, ...(stdin !== undefined ? { stdin } : {}), ...(cwd !== undefined ? { cwd } : {}) })
-      ?? (!mountConfined && looksWorkspaceScriptOrInterpreterExecution(stripQuotedDataHeredocBodies(command)) ? "unconfined_script_execution" : undefined)
+      ?? (!mountConfined && looksWorkspaceScriptOrInterpreterExecution(stripQuotedDataHeredocBodies(command), options.sessionWrittenFiles) ? "unconfined_script_execution" : undefined)
       ?? (outsidePath !== undefined ? "outside_workspace_path" : undefined)
       ?? unresolved?.factor
     : undefined;

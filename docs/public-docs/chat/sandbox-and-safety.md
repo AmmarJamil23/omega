@@ -146,7 +146,7 @@ The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`,
 
 <details><summary>Source</summary>
 
-Headless decisions: `packages/cli/src/chat/approval-gate.ts:63-95` and `:437-467`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1049-1057`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:18-23` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-182`.
+Headless decisions: `packages/cli/src/chat/approval-gate.ts:63-95` and `:437-467`. Policy refusals before a prompt: `packages/cli/src/chat/approval-gate.ts:1084-1092`. Fail-closed stores: `packages/cli/src/chat/approval-rules.ts:18-23` and `packages/cli/src/chat/directory-trust.ts:20-30`. The unattended auto-deny: `packages/cli/src/chat/tui/components/ApprovalOverlay.tsx:129-182`.
 
 </details>
 
@@ -171,7 +171,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:63-95` and `:437-467
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:269-286`. Lines that match no pattern, `git push` without `--force` among them: `packages/cli/src/chat/approval-gate.ts:1460-1477`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:40-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:447-458` and `packages/cli/src/chat/sandbox-policy.ts:269-286`. Lines that match no pattern, `git push` without `--force` among them: `packages/cli/src/chat/approval-gate.ts:1495-1512`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:40-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 

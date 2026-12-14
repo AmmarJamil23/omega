@@ -1024,7 +1024,7 @@ export async function main(collector = "http://localhost:4318") {
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/production/observability/outage-no-key.ts -->
 ```text
 answer: 4.
-exported: 0, failed posts: 2, dropped: 4
+exported: 0, failed posts: 2, dropped: 16
 ```
 
 | What fails | The run | The trace |
