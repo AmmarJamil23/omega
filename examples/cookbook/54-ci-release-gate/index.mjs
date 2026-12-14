@@ -54,25 +54,10 @@ export async function startHealthServer({ status = 200 } = {}) {
   };
 }
 
-export const GATE_USAGE = "usage: node examples/cookbook/54-ci-release-gate/index.mjs gate <project-dir> --health-url <url>";
-
-export function validateProjectDir(dir, suite = "omega.eval.json") {
-  if (!dir || !existsSync(dir) || !statSync(dir).isDirectory()) {
-    return `project folder not found: ${dir} (it needs omega.agent.json and ${suite})`;
-  }
-  const missing = ["omega.agent.json", suite].filter((file) => !existsSync(join(dir, file)));
-  if (missing.length > 0) {
-    return `project folder ${dir} is missing ${missing.join(" and ")} (it needs omega.agent.json and ${suite})`;
-  }
-  return undefined;
-}
-
 // 3. The gate. Each step is one CLI command plus the check CI needs from it. `release create` exits 1
 //    for a blocked record but 0 for a review_required one, so that step checks the record's status too.
 //    Evidence files land in .omega/gate/ so the release record can cite them.
 export async function runReleaseGate({ dir, healthUrl, suite = "omega.eval.json", promotedBy = "ci" }) {
-  const problem = validateProjectDir(dir, suite);
-  if (problem) throw new Error(problem);
   const evidence = (name) => join(".omega", "gate", name);
   mkdirSync(join(dir, ".omega", "gate"), { recursive: true });
   const steps = [
@@ -124,6 +109,23 @@ export function copyAgent() {
   return dir;
 }
 
+// The files `gate` reads from a project directory. Returns the one-line reason the directory cannot be
+// gated, or undefined when it can, so the command line stops with a usage error, not a Node stack trace.
+const PROJECT_FILES = ["omega.agent.json", "omega.eval.json"];
+export function projectProblem(dir) {
+  const needs = `it needs ${PROJECT_FILES.join(" and ")}`;
+  let isDir = false;
+  try {
+    isDir = statSync(dir).isDirectory();
+  } catch {
+    // Missing, or not readable: both are "not found" to the gate.
+  }
+  if (!isDir) return `project folder not found: ${dir} (${needs})`;
+  const missing = PROJECT_FILES.filter((file) => !existsSync(join(dir, file)));
+  if (missing.length > 0) return `project folder ${dir} has no ${missing.join(" or ")} (${needs})`;
+  return undefined;
+}
+
 function detail(step, run) {
   const json = run.json;
   if (step === "eval" && json) return evalDetail(json);
@@ -168,14 +170,15 @@ if (isMain(import.meta.url)) {
     // One gate run in a real project directory, for a CI step. Exits 1 unless it promoted.
     const flag = process.argv.indexOf("--health-url");
     const healthUrl = flag > 0 ? process.argv[flag + 1] : undefined;
+    const usage = "usage: node index.mjs gate <project-dir> --health-url <url>";
     if (!projectDir || !healthUrl) {
-      console.error(GATE_USAGE);
+      console.error(usage);
       process.exit(2);
     }
-    const problem = validateProjectDir(projectDir);
+    const problem = projectProblem(projectDir);
     if (problem) {
       console.error(problem);
-      console.error(GATE_USAGE);
+      console.error(usage);
       process.exit(2);
     }
     const gate = await runReleaseGate({ dir: projectDir, healthUrl });
