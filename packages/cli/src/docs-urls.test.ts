@@ -9,6 +9,7 @@ import { MODEL_KEY_REFUSED_DOCS, MODEL_NETWORK_ERROR_DOCS } from "./model-networ
 import { LOCAL_SUMMARY_DOCS_URL } from "./deploy-command.js";
 import { DEPLOY_REFERENCE_PAGE } from "./deploy-walk-output.js";
 import { STUDIO_GUIDE_URL } from "./dev/dev-human-print.js";
+import { MEMORY_ERASE_USER_DATA_DOCS } from "./memory-erase-command.js";
 
 const REPO_ROOT = fileURLToPath(new URL("../../..", import.meta.url));
 const PUBLIC_DOCS_ROOT = path.join(REPO_ROOT, "docs", "public-docs");
@@ -47,7 +48,8 @@ describe("OME-1576: published Omega CLI docs URLs", () => {
       MODEL_KEY_REFUSED_DOCS,
       LOCAL_SUMMARY_DOCS_URL,
       DEPLOY_REFERENCE_PAGE,
-      STUDIO_GUIDE_URL
+      STUDIO_GUIDE_URL,
+      MEMORY_ERASE_USER_DATA_DOCS
     ];
     for (const url of exportedUrls) {
       expect(url.startsWith(`${OMEGA_DOCS_BASE_URL}/`), url).toBe(true);
@@ -74,5 +76,21 @@ describe("OME-1576: published Omega CLI docs URLs", () => {
       }
     }
     expect(legacyHtmlLinks).toEqual([]);
+  });
+
+  it("leaves zero bare repo-relative (docs: how-to/*.md) paths in CLI or core non-test sources", () => {
+    const bareDocPaths: string[] = [];
+    for (const pkg of ["cli", "core"]) {
+      for (const file of walkTsFiles(path.join(REPO_ROOT, "packages", pkg, "src"))) {
+        const content = readFileSync(file, "utf8");
+        const matches = content.match(/\(docs:\s*(?:docs\/public-docs\/|how-to\/)[^\s)"'`]*\.md\)/g);
+        if (matches !== null) {
+          for (const match of matches) {
+            bareDocPaths.push(`${path.relative(REPO_ROOT, file)}: ${match}`);
+          }
+        }
+      }
+    }
+    expect(bareDocPaths).toEqual([]);
   });
 });
