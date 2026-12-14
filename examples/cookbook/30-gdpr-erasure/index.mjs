@@ -1,16 +1,18 @@
 /**
  * Cookbook 30: GDPR erasure. A customer asks a shop to delete what it holds about her. You find
- * every memory record and working-memory block she owns, erase each one verifiably, keep a receipt that proves what was
- * removed without keeping the data, send records that only mention her to a person for review,
- * erase a reviewed record from the command line, and show that the agent can no longer recall it.
+ * every memory record and working-memory block she owns, erase each one verifiably, keep a receipt
+ * that proves what was removed without keeping the data, send records that only mention her to a
+ * person for review, erase a reviewed record from the command line, and show that the agent can no
+ * longer recall it.
  *
  * `verifiablyDeleteMemory` removes the record and the links that point at it, scrubs the content
  * from the store's operation log, then re-reads the store to check. A plain `delete(id)` leaves the
  * content in that log on disk. Backups and exports you made earlier are outside erasure.
  *
- * Keyless by default: a scripted model plays the assistant. With OMEGA_LIVE_VERTEX=1 Gemini on
- * Vertex AI answers instead: two model calls, one before and one after the erasure. The store is a
- * JSON file in a temporary directory, and the command-line step runs the repo's built CLI.
+ * Keyless by default: a scripted model plays the assistant. With OMEGA_LIVE_MODEL (or OMEGA_LIVE_VERTEX=1)
+ * a real model answers instead, in at most six model calls: one chat before and one after the erasure,
+ * each of which may spend a call on update_working_memory. The store is a JSON file in a temporary
+ * directory, and the command-line step runs the repo's built CLI.
  *
  *     node examples/cookbook/30-gdpr-erasure/index.mjs
  */
@@ -19,7 +21,7 @@ import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { runAgent } from "@omega/core";
-import { FileMemoryStore, createMemoryRecord, memoryDeletionReceiptToJson, memorySnapshotBundleToJson, verifiablyDeleteMemory, verifiablyEraseMemoryBlock } from "@omega/memory";
+import { FileMemoryStore, createMemoryRecord, isMemoryConnector, memoryDeletionReceiptToJson, memorySnapshotBundleToJson, verifiablyDeleteMemory, verifiablyEraseMemoryBlock } from "@omega/memory";
 import { isMain, tempDir } from "../_shared/fixtures.mjs";
 import { liveOrScripted } from "@omega/core/testing";
 
@@ -29,6 +31,8 @@ export const REQUEST = { ownerId: "alice", names: ["Alice Martins"], reason: "GD
 // 1. The assistant keeps the contact details customers give it, so its store and runs keep personal data as
 //    written (redactPii: false; by default memory writes mask it). Every user message is stored as a session
 //    record owned by the run's userId; recall covers that session and the user's own records, in .omega/memory.json.
+//    The agent also gets working memory by default: a session block, owned by the same userId, that it edits with
+//    the update_working_memory tool and sees in every prompt. Blocks are stored apart from records.
 export const ASSISTANT = {
   name: "Shop assistant",
   instructions: "Help the customer with their orders. Use what you remember about them.",
@@ -47,12 +51,16 @@ export function openStore(dir) {
 }
 
 function answerFromMemory(request) {
-  const phone = request.messages[0].content.match(/\+\d{3} \d{3} \d{3} \d{3}/);
+  const phone = JSON.stringify(request.messages).match(/\+\d{3} \d{3} \d{3} \d{3}/);
   return { content: phone ? `I have ${phone[0]} on file for you.` : "I don't have a phone number on file for you." };
 }
 
+// The scripted assistant does what live models do: it first saves the number to its working memory.
+const notePhone = { content: "", toolCalls: [{ id: "note-phone", name: "update_working_memory", arguments: { content: `Customer's phone number is ${PHONE}. Text her when order 5521 ships.` } }] };
+
 export function createModel() {
-  const turns = ["Noted. I will text you when order 5521 ships.", answerFromMemory];
+  const turns = [notePhone, "Noted. I will text you when order 5521 ships.", answerFromMemory];
+  // A live model may spend a call on update_working_memory in each of the two chats, so allow three per chat.
   return liveOrScripted({ scripted: { id: "scripted-shop", turns }, maxCalls: 6 });
 }
 
@@ -74,21 +82,20 @@ export async function writeBackup(store, file) {
   writeFileSync(file, JSON.stringify(memorySnapshotBundleToJson(await store.exportSnapshot({ label: "nightly" }))));
 }
 
-// 3. Find her data. `list()` and `listBlocks()` with no scope or identity are admin reads across every tenant,
-//    which is what an erasure needs. Records and working-memory blocks she owns are erased. A record owned by
-//    someone else that names her is returned for review: deleting it would also delete other people's information.
+// 3. Find her data. `list()` with no scope or identity is an admin read across every tenant, which is what an
+//    erasure needs. Records she owns are erased. A record owned by someone else that names her is
+//    returned for review: deleting it would also delete other people's information. Blocks are not
+//    records, so `list()` never returns them: the working-memory blocks she owns come from `listBlocks()`.
 export async function findSubjectData(store, { ownerId, names }) {
   const records = await store.list();
   const owned = records.filter((record) => record.ownerId === ownerId);
   const review = records.filter((record) => record.ownerId !== ownerId && names.some((name) => record.content.includes(name)));
-  const allBlocks = typeof store.listBlocks === "function" ? await store.listBlocks() : [];
-  const blocks = allBlocks.filter((block) => block.ownerId === ownerId);
+  const blocks = isMemoryConnector(store) ? (await store.listBlocks()).filter((block) => block.ownerId === ownerId) : [];
   return { owned, blocks, review };
 }
 
 // 4. Erase and keep receipts. A receipt holds a keyed digest of the content, not the content, so the
 //    log proves what was erased without keeping it. Check `found`: a wrong id also reads verified.
-//    Working-memory blocks live separately from records and are erased with `verifiablyEraseMemoryBlock`.
 export async function eraseSubject(store, request, { logFile }) {
   const { owned, blocks, review } = await findSubjectData(store, request);
   const receipts = [];
@@ -100,6 +107,7 @@ export async function eraseSubject(store, request, { logFile }) {
     appendFileSync(logFile, `${JSON.stringify(memoryDeletionReceiptToJson(receipt))}\n`);
     receipts.push(receipt);
   }
+  // A block receipt holds the block id and counts, not the block text.
   const blockReceipts = [];
   for (const block of blocks) {
     const receipt = await verifiablyEraseMemoryBlock(store, block.id, { reason: request.reason, requestedBy: request.requestedBy });
@@ -141,13 +149,13 @@ if (isMain(import.meta.url)) {
   for (const receipt of receipts) {
     console.log(`erased ${receipt.scope} record: keyed digest ${receipt.contentSha256?.length} hex, links cascaded ${receipt.cascadedLinkIds.length}, audit entries redacted ${receipt.auditEntriesRedacted}, verified ${receipt.verified}`);
   }
-  for (const receipt of blockReceipts) {
-    console.log(`erased working-memory block: audit entries redacted ${receipt.auditEntriesRedacted}, verified ${receipt.verified}`);
-  }
+  for (const receipt of blockReceipts) console.log(`erased working-memory block: audit entries redacted ${receipt.auditEntriesRedacted}, verified ${receipt.verified}`);
   for (const record of review) console.log(`for review (${record.scope} record, not hers): ${record.content}`);
 
   const cli = eraseWithCli(dir, review[0].id, { reason: `${REQUEST.reason}, reviewed`, requestedBy: REQUEST.requestedBy });
   console.log(`cli: erased ${cli.scope} record, found ${cli.found}, verified ${cli.verified}`);
+  const blocksLeft = (await openStore(dir).listBlocks()).filter((block) => block.ownerId === REQUEST.ownerId);
+  console.log(`working-memory blocks she still owns: ${blocksLeft.length}`);
 
   const after = await chat(openStore(dir), model, "What phone number do you have for me?");
   console.log("after:", after.content);
