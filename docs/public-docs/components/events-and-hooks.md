@@ -163,7 +163,7 @@ When a [`beforeTool` middleware](middleware-and-wrappers.md#run-middleware) edit
 
 <details><summary>Source</summary>
 
-The existing handler types (`packages/core/src/runtime.ts:1062-1316`) and hook options (`packages/core/src/runtime.ts:1338-1380`), plus the merged `onSelectedToolPlan` declaration (`packages/core/src/runtime.ts:10915-10927`). The selected-plan argument and routed frame (`packages/core/src/runtime-selected-tool-plan.ts:4-76`), allocation checkpoint (`packages/core/src/runtime-tool-journal-checkpoint.ts:173-191`), and hook call sites (`packages/core/src/runtime.ts:5950-5951`, `packages/core/src/runtime.ts:6021-6024`, `packages/core/src/runtime.ts:5950-6024`). `onToolExecutionStarted` fires at the physical execution boundary (`packages/core/src/runtime.ts:7207-7219`). The app forwards the hooks (`packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:5083-5090`), including admitted handoff targets (`packages/core/src/framework.ts:1889-1896`, `packages/core/src/framework.ts:2011-2016`); the session and `runAgent` delegate to `app.run` (`packages/core/src/framework.ts:2716-2731`, `packages/core/src/framework.ts:2913-2938`).
+The existing handler types (`packages/core/src/runtime.ts:1062-1316`) and hook options (`packages/core/src/runtime.ts:1338-1380`), plus the merged `onSelectedToolPlan` declaration (`packages/core/src/runtime.ts:10930-10942`). The selected-plan argument and routed frame (`packages/core/src/runtime-selected-tool-plan.ts:4-76`), allocation checkpoint (`packages/core/src/runtime-tool-journal-checkpoint.ts:173-191`), and hook call sites (`packages/core/src/runtime.ts:5950-5951`, `packages/core/src/runtime.ts:6021-6024`, `packages/core/src/runtime.ts:5950-6024`). `onToolExecutionStarted` fires at the physical execution boundary (`packages/core/src/runtime.ts:7207-7219`). The app forwards the hooks (`packages/core/src/framework.ts:599-634`, `packages/core/src/framework.ts:5083-5090`), including admitted handoff targets (`packages/core/src/framework.ts:1889-1896`, `packages/core/src/framework.ts:2011-2016`); the session and `runAgent` delegate to `app.run` (`packages/core/src/framework.ts:2716-2731`, `packages/core/src/framework.ts:2913-2938`).
 
 </details>
 
@@ -323,7 +323,7 @@ Without `trace`, the runtime keeps events in memory. With `OMEGA_TRACE_EXPORT_MO
 
 <details><summary>Source</summary>
 
-The sinks (`packages/core/src/tracing.ts:46-133`, `packages/core/src/file-trace-sink.ts:45-57`, `packages/core/src/otel-egress.ts:401`); the runtime's default (`packages/core/src/runtime.ts:2251-2254`) and what it reads from the environment (`packages/core/src/default-trace-sink.ts:271-312`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:374-383`).
+The sinks (`packages/core/src/tracing.ts:46-133`, `packages/core/src/file-trace-sink.ts:45-57`, `packages/core/src/otel-egress.ts:402`); the runtime's default (`packages/core/src/runtime.ts:2251-2254`) and what it reads from the environment (`packages/core/src/default-trace-sink.ts:271-312`); `teeWithDefaultTraceEgress` (`packages/core/src/default-trace-sink.ts:374-383`).
 
 </details>
 
@@ -469,7 +469,7 @@ Provider-stream traces summarize text length and argument names before the hold.
 
 <details><summary>Source</summary>
 
-Without an output-stage check or active final-answer verifier, `onModelStreamEvent` receives live events. A verifier holds provider events by default, but an own run option `streamReadOnlyVerificationTurns: true` permits provisional verifier streaming while all executed completion-tool evidence is non-mutating and no output-stage check is active. Consumers must handle provisional flags and retractions; this example uses the live path (`packages/core/src/runtime.ts:8986-8995`, `packages/core/src/runtime.ts:5006-5014`, `packages/core/src/runtime.ts:10777-10784`, `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`).
+Without an output-stage check or active final-answer verifier, `onModelStreamEvent` receives live events. A verifier holds provider events by default, but an own run option `streamReadOnlyVerificationTurns: true` permits provisional verifier streaming while all executed completion-tool evidence is non-mutating and no output-stage check is active. Consumers must handle provisional flags and retractions; this example uses the live path (`packages/core/src/runtime.ts:8986-8995`, `packages/core/src/runtime.ts:5006-5014`, `packages/core/src/runtime.ts:10792-10799`, `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`).
 
 </details>
 
