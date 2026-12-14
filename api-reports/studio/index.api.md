@@ -3780,6 +3780,7 @@ export interface StudioServerOptions {
     readonly disabledRouteGroups?: readonly StudioRouteGroup[];
     readonly embedOrigins?: readonly string[];
     readonly fixture?: StudioWorkflowFixture;
+    readonly headersTimeoutMs?: number;
     readonly heartbeatMs?: number;
     // (undocumented)
     readonly host?: string;
@@ -3801,6 +3802,7 @@ export interface StudioServerOptions {
     readonly projectMemory?: MemoryStore;
     readonly queuedRunsOnRestart?: "resume" | "cancel";
     readonly replicaLeaseMs?: number;
+    readonly requestTimeoutMs?: number;
     readonly retentionIntervalMs?: number;
     readonly revisionDigest?: string;
     readonly runEventsDisabledReason?: "invalid_revision";

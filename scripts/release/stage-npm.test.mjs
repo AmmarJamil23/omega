@@ -239,7 +239,18 @@ test("stageCli preserves workspace keywords and stageLibrary adds default fallba
     await write(path.join(repo, "LICENSE"), "Apache-2.0\n");
     const bundle = path.join(repo, "packages", "cli", "dist-bundle");
     await write(path.join(repo, "packages", "cli", "package.json"), JSON.stringify({ name: "@omega/cli", version: "1.0.1", license: "Apache-2.0", keywords: ["omega", "future-agi", "cli"] }));
-    await write(path.join(bundle, "package.json"), JSON.stringify({ name: "@omega/cli", version: "1.0.1", type: "module", description: "Omega CLI.", bin: { omega: "./omega-launch.cjs" }, files: ["omega-launch.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES"], engines: { node: ">=22.18.0" } }));
+    await write(path.join(bundle, "package.json"), JSON.stringify({ name: "@omega/cli", version: "1.0.1", type: "module", description: "Omega CLI.", bin: { omega: "./omega-launch.cjs" }, files: ["omega-launch.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"], engines: { node: ">=22.18.0" } }));
+    for (const rel of [
+      "node_runtime/runtime.mjs",
+      "node_runtime/registry.mjs",
+      "node_runtime/adapters/langgraph-js.js",
+      "node_runtime/adapters/vercel-ai.js",
+      "node_runtime/adapters/mastra.js",
+      "python-bridge/omega_bridge/bootstrap.py",
+      "python-bridge/omega_bridge/adapters/langgraph.py"
+    ]) {
+      await write(path.join(bundle, rel), "// bridge fixture\n");
+    }
     await write(path.join(bundle, "omega-launch.cjs"), "#!/usr/bin/env node\n// launcher\n");
     await write(path.join(bundle, "THIRD-PARTY-NOTICES"), "Fixture legal artifact. ".repeat(10));
     await write(path.join(repo, "packages/cli/README.md"), "# CLI\n\nCLI docs.\n");

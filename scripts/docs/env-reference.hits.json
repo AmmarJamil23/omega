@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4950,
-    "variables": 589,
+    "filesScanned": 4975,
+    "variables": 598,
     "documented": 517,
-    "undocumented": 72,
-    "namedOnly": 268,
+    "undocumented": 81,
+    "namedOnly": 277,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
-    "literalOnlyNotShown": 125,
-    "readSites": 591,
-    "namedSites": 770
+    "literalOnlyNotShown": 133,
+    "readSites": 592,
+    "namedSites": 781
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -72,11 +72,42 @@
     "OMEGA_BACKUP_PY": [
       "packages/core/src/protected-authored-check.ts:146"
     ],
-    "OMEGA_BRIDGE_CHILD_GID": [
-      "packages/studio/src/worker/layout-h.ts:27"
+    "OMEGA_BRIDGE_DATA": [
+      "packages/studio-adapter-bridge/src/protocol.ts:345",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
-    "OMEGA_BRIDGE_CHILD_UID": [
-      "packages/studio/src/worker/layout-h.ts:27"
+    "OMEGA_BRIDGE_DEBUG_PORT": [
+      "packages/studio-adapter-bridge/src/protocol.ts:347",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
+    ],
+    "OMEGA_BRIDGE_DEBUG_WAIT": [
+      "packages/studio-adapter-bridge/src/protocol.ts:348",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
+    ],
+    "OMEGA_BRIDGE_PORT": [
+      "packages/studio-adapter-bridge/src/protocol.ts:343",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
+    ],
+    "OMEGA_BRIDGE_PROTOCOL": [
+      "packages/studio-adapter-bridge/src/protocol.ts:351",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
+    ],
+    "OMEGA_BRIDGE_SERDE_RESTRICTED": [
+      "packages/studio-adapter-bridge/src/protocol.ts:350",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
+    ],
+    "OMEGA_BRIDGE_SERDE_SINGLE_TENANT": [
+      "packages/studio-adapter-bridge/src/postgres-host.ts:32"
+    ],
+    "OMEGA_BRIDGE_TEST_POSTGRES": [
+      "packages/studio-adapter-bridge/src/host-reserved-env.ts:15"
+    ],
+    "OMEGA_BRIDGE_TEST_ROLLBACK_FAULT": [
+      "packages/studio-adapter-bridge/src/host-reserved-env.ts:13"
+    ],
+    "OMEGA_BRIDGE_TOKEN": [
+      "packages/studio-adapter-bridge/src/protocol.ts:344",
+      "packages/studio-adapter-bridge/src/runtimes.ts:9"
     ],
     "OMEGA_CHAT_START_RELEASE": [
       "packages/studio/src/chat/send.ts:78"
@@ -139,7 +170,7 @@
       "packages/cli/src/hub/registry/registry-test-server.ts:245"
     ],
     "OMEGA_HUB_MOVED": [
-      "packages/cli/src/hub/registry/client.ts:162"
+      "packages/cli/src/hub/registry/client.ts:164"
     ],
     "OMEGA_HUB_NOT_FOUND": [
       "packages/cli/src/hub/registry/registry-test-server.ts:220",
@@ -151,16 +182,16 @@
       "packages/cli/src/hub/registry/blocklist.ts:173"
     ],
     "OMEGA_HUB_TOO_LARGE": [
-      "packages/cli/src/hub/registry/client.ts:94"
+      "packages/cli/src/hub/registry/client.ts:95"
     ],
     "OMEGA_HUB_UNAUTHENTICATED": [
-      "packages/cli/src/hub/registry/client.ts:155",
+      "packages/cli/src/hub/registry/client.ts:157",
       "packages/cli/src/hub/registry/registry-test-server.ts:200",
       "packages/cli/src/hub/registry/registry-test-server.ts:241",
       "packages/cli/src/hub/registry/registry-test-server.ts:257"
     ],
     "OMEGA_HUB_UNREACHABLE": [
-      "packages/cli/src/hub/registry/client.ts:127"
+      "packages/cli/src/hub/registry/client.ts:129"
     ],
     "OMEGA_JUDGE_NO_OUTPUT": [
       "packages/memory/src/eval/judge.ts:50"
@@ -180,7 +211,7 @@
       "packages/studio/src/worker/spawn.ts:34"
     ],
     "OMEGA_MCP_CALL_DENIED": [
-      "packages/core/src/runtime.ts:11258"
+      "packages/core/src/runtime.ts:11259"
     ],
     "OMEGA_MCP_HOST_PROCESS": [
       "packages/agent-harness/src/agents/mcp.ts:77"
@@ -215,7 +246,7 @@
       "packages/core/src/handoff-route-budget.ts:183",
       "packages/core/src/runtime-middleware.ts:283",
       "packages/core/src/runtime-middleware.ts:316",
-      "packages/core/src/runtime.ts:4636"
+      "packages/core/src/runtime.ts:4637"
     ],
     "OMEGA_MODEL_FETCH_TEST_STAND_IN": [
       "packages/core/src/model-http-fetch.ts:50"
@@ -484,7 +515,7 @@
       "packages/agent-harness/src/agent/create-harness-agent.ts:988",
       "packages/core/src/runtime-middleware.ts:283",
       "packages/core/src/runtime-middleware.ts:314",
-      "packages/core/src/runtime.ts:4575"
+      "packages/core/src/runtime.ts:4576"
     ],
     "OMEGA_UNDERSTANDING_NO_OUTPUT": [
       "packages/core/src/understand-first.ts:330"
@@ -503,7 +534,7 @@
       "packages/core/src/workflow-tool-node-journal.ts:60"
     ],
     "OMEGA_WRAP_MODEL_CALL_IN_FLIGHT": [
-      "packages/core/src/runtime.ts:5938"
+      "packages/core/src/runtime.ts:5939"
     ],
     "PPLX_API_KEY": [
       "packages/core/src/model-registry/models-dev-routes.ts:35"
@@ -526,8 +557,8 @@
       "packages": [
         "@omega/cli",
         "@omega/core",
-        "@omega/studio-protocol",
-        "packages/studio"
+        "@omega/studio",
+        "@omega/studio-protocol"
       ],
       "reads": [
         "packages/cli/src/auth/cli-commands.ts:320",
@@ -622,14 +653,16 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/agent-server",
+        "@omega/bridge-runtime-node",
         "@omega/cli",
         "@omega/code-worker-adapter",
         "@omega/core",
-        "@omega/studio-ui",
-        "packages/agent-server"
+        "@omega/studio-ui"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:349",
+        "packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:14",
         "packages/cli/src/cli-main.ts:7732",
         "packages/cli/src/code-worker-provider-setup.ts:183",
         "packages/cli/src/model-resolver.ts:101",
@@ -638,6 +671,7 @@
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:66",
+        "packages/bridge-runtime-node/src/adapters/claude-agent-sdk.ts:80",
         "packages/cli/src/auth/oauth.ts:74",
         "packages/cli/src/cli-main.ts:7729",
         "packages/cli/src/code-worker-provider-setup.ts:179",
@@ -1653,7 +1687,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/studio/src/keys/routes.ts:119"
@@ -1680,10 +1714,10 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/core",
-        "@omega/studio-ui",
-        "packages/agent-server"
+        "@omega/studio-ui"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:352",
@@ -1721,9 +1755,9 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/agent-server",
         "@omega/cli",
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:352",
@@ -1771,7 +1805,7 @@
         "packages/core/src/vertex-credentials.ts:6"
       ],
       "literals": [
-        "packages/cli/src/hub/hub-runner.ts:90"
+        "packages/cli/src/hub/hub-runner.ts:94"
       ]
     },
     "GOOGLE_CLOUD_LOCATION": {
@@ -1806,7 +1840,7 @@
         "@omega/bench",
         "@omega/cli",
         "@omega/core",
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/bench/src/cognee-h2h-score.ts:245",
@@ -1858,9 +1892,9 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/agent-server",
         "@omega/cli",
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:356"
@@ -1930,6 +1964,7 @@
         "packages/cli/src/model-network-error.ts:26",
         "packages/core/src/model-http-fetch.ts:197",
         "packages/core/src/sandbox-network-confinement.ts:310",
+        "packages/studio-adapter-bridge/src/postgres-host.ts:56",
         "packages/studio-protocol/src/manifest.ts:282",
         "packages/studio/src/boundary/protected-project-loader.ts:60"
       ]
@@ -1957,6 +1992,7 @@
         "packages/cli/src/model-network-error.ts:26",
         "packages/core/src/model-http-fetch.ts:197",
         "packages/core/src/sandbox-network-confinement.ts:310",
+        "packages/studio-adapter-bridge/src/postgres-host.ts:56",
         "packages/studio-protocol/src/manifest.ts:282",
         "packages/studio/src/boundary/protected-project-loader.ts:60"
       ]
@@ -2251,6 +2287,7 @@
         "packages/agent-server/src/serve/auth/python-auth.ts:60",
         "packages/bench/src/official-campaign-harbor.ts:91",
         "packages/core/src/sandbox-network-confinement.ts:318",
+        "packages/studio-adapter-bridge/src/postgres-host.ts:56",
         "packages/studio-protocol/src/manifest.ts:282",
         "packages/studio/src/boundary/protected-project-loader.ts:60"
       ]
@@ -2294,7 +2331,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/front-server.ts:279"
@@ -2319,7 +2356,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:1280"
@@ -2331,7 +2368,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:302"
@@ -2495,10 +2532,10 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/sdk",
-        "packages/agent-server",
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:358",
@@ -2539,7 +2576,7 @@
       "documented": true,
       "packages": [
         "@omega/cli",
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/cli/src/workflow-approver-identity.ts:61",
@@ -2578,7 +2615,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/auth/project-auth.ts:33",
@@ -2719,6 +2756,120 @@
         "packages/core/src/web-search-providers.ts:537"
       ],
       "literals": []
+    },
+    "OMEGA_BRIDGE_CHILD_GID": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:26"
+      ],
+      "literals": [
+        "packages/studio/src/worker/layout-h.ts:27"
+      ]
+    },
+    "OMEGA_BRIDGE_CHILD_UID": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:25"
+      ],
+      "literals": [
+        "packages/studio/src/worker/layout-h.ts:27"
+      ]
+    },
+    "OMEGA_BRIDGE_DEPLOY_DECLARED_ENV": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/process.ts:961"
+      ],
+      "literals": []
+    },
+    "OMEGA_BRIDGE_ENV_PASSTHROUGH": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/process.ts:952"
+      ],
+      "literals": []
+    },
+    "OMEGA_BRIDGE_PLATFORM_PROVISIONED": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:23"
+      ],
+      "literals": []
+    },
+    "OMEGA_BRIDGE_POSTGRES_ADMIN_URI_PATH": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:13"
+      ],
+      "literals": []
+    },
+    "OMEGA_BRIDGE_POSTGRES_KEY_PATH": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:14"
+      ],
+      "literals": []
+    },
+    "OMEGA_BRIDGE_POSTGRES_PYTHON": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:18"
+      ],
+      "literals": []
+    },
+    "OMEGA_BRIDGE_POSTGRES_URI_PATH": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/studio-adapter-bridge"
+      ],
+      "reads": [],
+      "named": [
+        "packages/studio-adapter-bridge/src/postgres-host.ts:21"
+      ],
+      "literals": [
+        "packages/studio-adapter-bridge/src/runtimes.ts:9"
+      ]
     },
     "OMEGA_BROWSER_HEADFUL": {
       "group": "Chat and the terminal CLI",
@@ -3150,7 +3301,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/computer-use-provider"
+        "@omega/computer-use-provider"
       ],
       "reads": [
         "packages/computer-use-provider/src/typed-text.ts:59"
@@ -3380,7 +3531,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [],
       "named": [
@@ -3392,8 +3543,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:103",
@@ -3426,9 +3577,10 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/core",
-        "packages/agent-server",
-        "packages/studio"
+        "@omega/studio",
+        "@omega/studio-adapter-bridge"
       ],
       "reads": [
         "packages/agent-server/src/serve/health.ts:70",
@@ -3436,7 +3588,8 @@
         "packages/studio/src/boundary/protected-project-loader.ts:161"
       ],
       "named": [
-        "packages/agent-server/src/deploy/protocol.ts:113"
+        "packages/agent-server/src/deploy/protocol.ts:113",
+        "packages/studio-adapter-bridge/src/thread-state.ts:29"
       ],
       "literals": [
         "packages/core/src/trace-context/deployment-identity.ts:23"
@@ -3446,7 +3599,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [],
       "named": [
@@ -3459,8 +3612,8 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "@omega/cli",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/cli"
       ],
       "reads": [],
       "named": [
@@ -3473,8 +3626,8 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/health.ts:71",
@@ -3494,7 +3647,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/revision-staging.ts:25"
@@ -3508,7 +3661,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/studio/src/store/revision-work.ts:25"
@@ -3534,7 +3687,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/dispatch-credential.ts:68"
@@ -3546,7 +3699,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/dispatch-credential.ts:63"
@@ -3561,8 +3714,8 @@
       "group": "Sandbox and skills",
       "documented": true,
       "packages": [
-        "@omega/cli",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/cli"
       ],
       "reads": [
         "packages/agent-server/src/deploy/docker-runner.ts:41",
@@ -3985,8 +4138,8 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "@omega/cli",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/cli"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:358",
@@ -4011,11 +4164,11 @@
         "packages/cli/src/chat/provider-catalog.ts:189",
         "packages/cli/src/chat/provider-catalog.ts:190",
         "packages/cli/src/gateway-cli-commands.ts:75",
-        "packages/cli/src/gateway-cli-commands.ts:110",
-        "packages/cli/src/gateway-cli-commands.ts:467",
-        "packages/cli/src/gateway-cli-commands.ts:468",
-        "packages/cli/src/gateway-cli-commands.ts:549",
-        "packages/cli/src/gateway-cli-commands.ts:550"
+        "packages/cli/src/gateway-cli-commands.ts:119",
+        "packages/cli/src/gateway-cli-commands.ts:476",
+        "packages/cli/src/gateway-cli-commands.ts:477",
+        "packages/cli/src/gateway-cli-commands.ts:558",
+        "packages/cli/src/gateway-cli-commands.ts:559"
       ],
       "named": [
         "packages/cli/src/startup-fast-path.ts:452"
@@ -4104,15 +4257,15 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/core",
-        "@omega/gateway",
-        "packages/agent-server"
+        "@omega/gateway"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:253",
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
-        "packages/agent-server/src/deploy/local-revision-mac.ts:222",
+        "packages/agent-server/src/deploy/local-revision-mac.ts:232",
         "packages/cli/src/chat-command.ts:1225",
         "packages/cli/src/chat/approval-gate.ts:1545",
         "packages/cli/src/chat/sandbox-policy.ts:54",
@@ -4259,7 +4412,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [],
       "named": [
@@ -4267,7 +4420,8 @@
       ],
       "literals": [
         "packages/agent-server/src/deploy/protocol.ts:124",
-        "packages/agent-server/src/serve/layout-h.ts:135"
+        "packages/agent-server/src/serve/layout-h.ts:135",
+        "packages/studio-adapter-bridge/src/host-reserved-env.ts:11"
       ]
     },
     "OMEGA_LIVE_API_KEY": {
@@ -4400,15 +4554,15 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/deploy/local-revision-mac.ts:174",
-        "packages/agent-server/src/deploy/local-revision-mac.ts:222"
+        "packages/agent-server/src/deploy/local-revision-mac.ts:184",
+        "packages/agent-server/src/deploy/local-revision-mac.ts:232"
       ],
       "named": [],
       "literals": [
-        "packages/agent-server/src/deploy/local-revision-mac.ts:177"
+        "packages/agent-server/src/deploy/local-revision-mac.ts:187"
       ]
     },
     "OMEGA_MAINTAINER": {
@@ -4443,7 +4597,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/front-server.ts:273"
@@ -4546,12 +4700,12 @@
       "group": "Model endpoints",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/core",
         "@omega/model-chat-provider",
         "@omega/model-response-provider",
-        "packages/agent-server",
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:302",
@@ -4591,12 +4745,12 @@
       "group": "Model endpoints",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/bench",
         "@omega/cli",
         "@omega/core",
         "@omega/model-chat-provider",
-        "@omega/model-response-provider",
-        "packages/agent-server"
+        "@omega/model-response-provider"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:306",
@@ -4630,11 +4784,11 @@
       "group": "Model endpoints",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/core",
         "@omega/model-chat-provider",
-        "@omega/model-response-provider",
-        "packages/agent-server"
+        "@omega/model-response-provider"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:305",
@@ -5226,7 +5380,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [],
       "named": [
@@ -5380,7 +5534,7 @@
         "packages/cli/src/auth-command.ts:586",
         "packages/cli/src/chat/custom-providers/path.ts:5",
         "packages/cli/src/connect/backend.ts:959",
-        "packages/cli/src/gateway-cli-commands.ts:379",
+        "packages/cli/src/gateway-cli-commands.ts:388",
         "packages/cli/src/providers/provider-store.ts:69",
         "packages/cli/src/setup-command.ts:388"
       ],
@@ -5558,7 +5712,7 @@
       "group": "Internal names (not settings)",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [],
       "named": [
@@ -5652,7 +5806,7 @@
       "group": "Sandbox and skills",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/deploy/local-runtime.ts:81"
@@ -5666,7 +5820,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:84"
@@ -5680,7 +5834,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:80"
@@ -5694,7 +5848,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:81"
@@ -5708,7 +5862,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:76"
@@ -5723,7 +5877,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:78"
@@ -5740,7 +5894,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:77"
@@ -5755,7 +5909,7 @@
       "group": "Integrations",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/run-events/config.ts:75"
@@ -5772,8 +5926,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/dev-routes.ts:55",
@@ -5791,7 +5945,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [],
       "named": [
@@ -5832,7 +5986,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/studio/src/keys/routes.ts:111"
@@ -5982,7 +6136,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/agent-server.ts:221"
@@ -5994,7 +6148,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [],
       "named": [
@@ -6006,7 +6160,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/deploy/local-docker.ts:2420"
@@ -6020,7 +6174,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [],
       "named": [
@@ -6032,13 +6186,13 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "@omega/cli",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/cli"
       ],
       "reads": [],
       "named": [
         "packages/agent-server/src/serve/front-server.ts:241",
-        "packages/cli/src/serve-command.ts:424"
+        "packages/cli/src/serve-command.ts:470"
       ],
       "literals": []
     },
@@ -6046,7 +6200,7 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/studio/src/shares/mode.ts:11"
@@ -6058,8 +6212,8 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "@omega/cli",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/cli"
       ],
       "reads": [
         "packages/agent-server/src/serve/token.ts:81",
@@ -6294,7 +6448,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/agent-server"
+        "@omega/agent-server"
       ],
       "reads": [
         "packages/agent-server/src/serve/memory-store-config.ts:12"
@@ -6354,7 +6508,7 @@
       "group": "Internal names (not settings)",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [],
       "named": [
@@ -6366,7 +6520,7 @@
       "group": "Internal names (not settings)",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [],
       "named": [
@@ -6392,7 +6546,7 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/studio/src/dev/seed-runs.ts:56"
@@ -6406,9 +6560,9 @@
       "group": "Stores and paths",
       "documented": true,
       "packages": [
+        "@omega/agent-server",
         "@omega/cli",
-        "packages/agent-server",
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [
         "packages/cli/src/serve-command.ts:122",
@@ -6438,7 +6592,7 @@
       "group": "Internal names (not settings)",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [],
       "named": [
@@ -6450,7 +6604,7 @@
       "group": "Internal names (not settings)",
       "documented": true,
       "packages": [
-        "packages/studio"
+        "@omega/studio"
       ],
       "reads": [],
       "named": [
@@ -7286,7 +7440,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:655",
+        "packages/cli/src/chat/trajectdb-bridge.ts:709",
         "packages/core/src/trajectdb-client.ts:650"
       ],
       "named": [
@@ -7301,7 +7455,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:656"
+        "packages/cli/src/chat/trajectdb-bridge.ts:710"
       ],
       "named": [],
       "literals": []
@@ -7338,7 +7492,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:663"
+        "packages/cli/src/chat/trajectdb-bridge.ts:717"
       ],
       "named": [],
       "literals": []
@@ -7351,7 +7505,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:651",
+        "packages/cli/src/chat/trajectdb-bridge.ts:705",
         "packages/core/src/trajectdb-client.ts:642"
       ],
       "named": [
@@ -7747,7 +7901,7 @@
         "packages/core/src/vertex-credentials.ts:4"
       ],
       "literals": [
-        "packages/cli/src/hub/hub-runner.ts:90",
+        "packages/cli/src/hub/hub-runner.ts:94",
         "packages/core/src/testing/live-matrix-vendors.ts:135",
         "packages/core/src/testing/live-matrix-vendors.ts:156"
       ]
@@ -7945,10 +8099,10 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/core",
-        "@omega/studio-ui",
-        "packages/agent-server"
+        "@omega/studio-ui"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:306",
@@ -7984,8 +8138,8 @@
       "group": "Model endpoints",
       "documented": true,
       "packages": [
-        "@omega/cli",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/cli"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:319",
@@ -8004,10 +8158,10 @@
       "documented": true,
       "packages": [
         "@omega/agent-harness",
+        "@omega/agent-server",
         "@omega/cli",
         "@omega/core",
-        "@omega/studio-ui",
-        "packages/agent-server"
+        "@omega/studio-ui"
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:354",
@@ -8048,8 +8202,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:36",
@@ -8069,8 +8223,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:45",
@@ -8085,8 +8239,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:35",
@@ -8101,8 +8255,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:45",
@@ -8117,8 +8271,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:39",
@@ -8135,8 +8289,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:46",
@@ -8168,8 +8322,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:46",
@@ -8244,8 +8398,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:33",
@@ -8259,8 +8413,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:47",
@@ -8274,8 +8428,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:34",
@@ -8302,8 +8456,8 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
-        "@omega/core",
-        "packages/agent-server"
+        "@omega/agent-server",
+        "@omega/core"
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:48",
@@ -8869,7 +9023,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:655",
+        "packages/cli/src/chat/trajectdb-bridge.ts:709",
         "packages/core/src/trajectdb-client.ts:650"
       ],
       "named": [
