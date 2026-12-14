@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4950,
+    "filesScanned": 4953,
     "variables": 589,
     "documented": 519,
     "undocumented": 70,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 125,
-    "readSites": 591,
+    "readSites": 592,
     "namedSites": 770
   },
   "describedButNotFound": [
@@ -139,7 +139,7 @@
       "packages/cli/src/hub/registry/registry-test-server.ts:245"
     ],
     "OMEGA_HUB_MOVED": [
-      "packages/cli/src/hub/registry/client.ts:162"
+      "packages/cli/src/hub/registry/client.ts:164"
     ],
     "OMEGA_HUB_NOT_FOUND": [
       "packages/cli/src/hub/registry/registry-test-server.ts:220",
@@ -151,16 +151,16 @@
       "packages/cli/src/hub/registry/blocklist.ts:173"
     ],
     "OMEGA_HUB_TOO_LARGE": [
-      "packages/cli/src/hub/registry/client.ts:94"
+      "packages/cli/src/hub/registry/client.ts:95"
     ],
     "OMEGA_HUB_UNAUTHENTICATED": [
-      "packages/cli/src/hub/registry/client.ts:155",
+      "packages/cli/src/hub/registry/client.ts:157",
       "packages/cli/src/hub/registry/registry-test-server.ts:200",
       "packages/cli/src/hub/registry/registry-test-server.ts:241",
       "packages/cli/src/hub/registry/registry-test-server.ts:257"
     ],
     "OMEGA_HUB_UNREACHABLE": [
-      "packages/cli/src/hub/registry/client.ts:127"
+      "packages/cli/src/hub/registry/client.ts:129"
     ],
     "OMEGA_JUDGE_NO_OUTPUT": [
       "packages/memory/src/eval/judge.ts:50"
@@ -180,7 +180,7 @@
       "packages/studio/src/worker/spawn.ts:34"
     ],
     "OMEGA_MCP_CALL_DENIED": [
-      "packages/core/src/runtime.ts:11258"
+      "packages/core/src/runtime.ts:11259"
     ],
     "OMEGA_MCP_HOST_PROCESS": [
       "packages/agent-harness/src/agents/mcp.ts:77"
@@ -215,7 +215,7 @@
       "packages/core/src/handoff-route-budget.ts:183",
       "packages/core/src/runtime-middleware.ts:283",
       "packages/core/src/runtime-middleware.ts:316",
-      "packages/core/src/runtime.ts:4636"
+      "packages/core/src/runtime.ts:4637"
     ],
     "OMEGA_MODEL_FETCH_TEST_STAND_IN": [
       "packages/core/src/model-http-fetch.ts:50"
@@ -484,7 +484,7 @@
       "packages/agent-harness/src/agent/create-harness-agent.ts:988",
       "packages/core/src/runtime-middleware.ts:283",
       "packages/core/src/runtime-middleware.ts:314",
-      "packages/core/src/runtime.ts:4575"
+      "packages/core/src/runtime.ts:4576"
     ],
     "OMEGA_UNDERSTANDING_NO_OUTPUT": [
       "packages/core/src/understand-first.ts:330"
@@ -503,7 +503,7 @@
       "packages/core/src/workflow-tool-node-journal.ts:60"
     ],
     "OMEGA_WRAP_MODEL_CALL_IN_FLIGHT": [
-      "packages/core/src/runtime.ts:5938"
+      "packages/core/src/runtime.ts:5939"
     ],
     "PPLX_API_KEY": [
       "packages/core/src/model-registry/models-dev-routes.ts:35"
@@ -1771,7 +1771,7 @@
         "packages/core/src/vertex-credentials.ts:6"
       ],
       "literals": [
-        "packages/cli/src/hub/hub-runner.ts:90"
+        "packages/cli/src/hub/hub-runner.ts:94"
       ]
     },
     "GOOGLE_CLOUD_LOCATION": {
@@ -4011,11 +4011,11 @@
         "packages/cli/src/chat/provider-catalog.ts:189",
         "packages/cli/src/chat/provider-catalog.ts:190",
         "packages/cli/src/gateway-cli-commands.ts:75",
-        "packages/cli/src/gateway-cli-commands.ts:110",
-        "packages/cli/src/gateway-cli-commands.ts:467",
-        "packages/cli/src/gateway-cli-commands.ts:468",
-        "packages/cli/src/gateway-cli-commands.ts:549",
-        "packages/cli/src/gateway-cli-commands.ts:550"
+        "packages/cli/src/gateway-cli-commands.ts:119",
+        "packages/cli/src/gateway-cli-commands.ts:476",
+        "packages/cli/src/gateway-cli-commands.ts:477",
+        "packages/cli/src/gateway-cli-commands.ts:558",
+        "packages/cli/src/gateway-cli-commands.ts:559"
       ],
       "named": [
         "packages/cli/src/startup-fast-path.ts:452"
@@ -4112,7 +4112,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:253",
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
-        "packages/agent-server/src/deploy/local-revision-mac.ts:222",
+        "packages/agent-server/src/deploy/local-revision-mac.ts:232",
         "packages/cli/src/chat-command.ts:1225",
         "packages/cli/src/chat/approval-gate.ts:1545",
         "packages/cli/src/chat/sandbox-policy.ts:54",
@@ -4403,12 +4403,12 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/deploy/local-revision-mac.ts:174",
-        "packages/agent-server/src/deploy/local-revision-mac.ts:222"
+        "packages/agent-server/src/deploy/local-revision-mac.ts:184",
+        "packages/agent-server/src/deploy/local-revision-mac.ts:232"
       ],
       "named": [],
       "literals": [
-        "packages/agent-server/src/deploy/local-revision-mac.ts:177"
+        "packages/agent-server/src/deploy/local-revision-mac.ts:187"
       ]
     },
     "OMEGA_MAINTAINER": {
@@ -5381,7 +5381,7 @@
         "packages/cli/src/auth-command.ts:586",
         "packages/cli/src/chat/custom-providers/path.ts:5",
         "packages/cli/src/connect/backend.ts:959",
-        "packages/cli/src/gateway-cli-commands.ts:379",
+        "packages/cli/src/gateway-cli-commands.ts:388",
         "packages/cli/src/providers/provider-store.ts:69",
         "packages/cli/src/setup-command.ts:388"
       ],
@@ -6039,7 +6039,7 @@
       "reads": [],
       "named": [
         "packages/agent-server/src/serve/front-server.ts:241",
-        "packages/cli/src/serve-command.ts:424"
+        "packages/cli/src/serve-command.ts:470"
       ],
       "literals": []
     },
@@ -6141,7 +6141,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:267"
+        "packages/cli/src/society-run-command.ts:268"
       ],
       "named": [],
       "literals": []
@@ -6154,7 +6154,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:486",
+        "packages/cli/src/society-run-command.ts:487",
         "packages/core/src/fan-out-limits.ts:92"
       ],
       "named": [
@@ -6183,7 +6183,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:426"
+        "packages/cli/src/society-run-command.ts:427"
       ],
       "named": [],
       "literals": []
@@ -6209,11 +6209,11 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:425",
+        "packages/cli/src/society-run-command.ts:426",
         "packages/cli/src/society/execution-verifier-opt-in.ts:18"
       ],
       "named": [
-        "packages/cli/src/society-run-command.ts:505",
+        "packages/cli/src/society-run-command.ts:506",
         "packages/cli/src/society/execution-verifier-opt-in.ts:12"
       ],
       "literals": []
@@ -7287,7 +7287,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:655",
+        "packages/cli/src/chat/trajectdb-bridge.ts:709",
         "packages/core/src/trajectdb-client.ts:664"
       ],
       "named": [
@@ -7302,7 +7302,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:656"
+        "packages/cli/src/chat/trajectdb-bridge.ts:710"
       ],
       "named": [],
       "literals": []
@@ -7339,7 +7339,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:663"
+        "packages/cli/src/chat/trajectdb-bridge.ts:717"
       ],
       "named": [],
       "literals": []
@@ -7352,7 +7352,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:651",
+        "packages/cli/src/chat/trajectdb-bridge.ts:705",
         "packages/core/src/trajectdb-client.ts:656"
       ],
       "named": [
@@ -7748,7 +7748,7 @@
         "packages/core/src/vertex-credentials.ts:4"
       ],
       "literals": [
-        "packages/cli/src/hub/hub-runner.ts:90",
+        "packages/cli/src/hub/hub-runner.ts:94",
         "packages/core/src/testing/live-matrix-vendors.ts:135",
         "packages/core/src/testing/live-matrix-vendors.ts:156"
       ]
@@ -8870,7 +8870,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:655",
+        "packages/cli/src/chat/trajectdb-bridge.ts:709",
         "packages/core/src/trajectdb-client.ts:664"
       ],
       "named": [
