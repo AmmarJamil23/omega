@@ -15,7 +15,8 @@ export interface TelemetryCommandIo {
 }
 
 const REASON_COPY: Readonly<Record<TelemetryDisableReason, string>> = Object.freeze({
-  enabled: "enabled (opt-out by default; anonymous usage & scrubbed crashes only)",
+  enabled: "enabled because you opted in (anonymous usage & scrubbed crashes only)",
+  not_opted_in: "off by default; opt in with `omega telemetry on`",
   env_omega_telemetry: "disabled via OMEGA_TELEMETRY environment variable",
   env_do_not_track: "disabled via DO_NOT_TRACK environment variable",
   env_offline: "disabled via OMEGA_OFFLINE environment variable",
@@ -40,14 +41,16 @@ export async function telemetryCommand(
         "Usage: omega telemetry [status|on|off] [--json]",
         "",
         "Inspect or toggle anonymous CLI/TUI usage analytics and crash reporting.",
-        "Never collects prompts, file contents, paths, command arguments, or API keys.",
+        "Telemetry is off unless you opt in. It never collects prompts, file contents, paths,",
+        "command arguments, or API keys.",
         "",
         "Subcommands:",
         "  status   Show current telemetry status, install ID, and active controls (default)",
-        "  on       Enable anonymous usage and crash telemetry",
+        "  on       Opt in to anonymous usage and crash telemetry",
         "  off      Disable telemetry and clear any queued offline events",
         "",
         "Environment overrides:",
+        "  OMEGA_TELEMETRY=1      Opt in for this command or shell (any off control still wins)",
         "  OMEGA_TELEMETRY=0      Disable telemetry for this command or shell",
         "  DO_NOT_TRACK=1         Standard Do Not Track opt-out",
         "  OMEGA_POSTHOG_HOST     Override PostHog ingestion host (self-hosting)",
@@ -128,7 +131,9 @@ export async function telemetryCommand(
           `  Install ID: ${resolved.installId ?? "not assigned"}`,
           `  Queued:     ${queuedCount} event(s)`,
           `  State file: ${resolved.statePath}`,
-          "  Controls:   `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config",
+          resolved.enabled
+            ? "  Controls:   `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config"
+            : "  Controls:   opt in with `omega telemetry on` (or `OMEGA_TELEMETRY=1` for one shell); off is the default",
           ""
         ].join("\n")
       );

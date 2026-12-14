@@ -124,7 +124,7 @@ See [Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-
 
 The hard `--spend-*` flags are refused at launch with a pointer to `omega code-worker`, where they block calls before they are made.
 
-The CLI collects anonymous product analytics and scrubbed crash reports by default (opt-out) with a first-run notice, disabled automatically in CI and test environments (so the CI transcript above shows `telemetry=false`). Disable any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config; see [Telemetry and crash reporting](telemetry.md) for the exact allow-listed events, scrubbing rules, and self-hosting options. The CLI also makes two automatic network checks, each with an opt-out:
+The CLI sends no telemetry, analytics or crash reports unless you opt in with `omega telemetry on` (or `OMEGA_TELEMETRY=1` for one shell); a first-run notice says so, and the transcript above shows `telemetry=false`. If you opt in, it sends anonymous product analytics and scrubbed crash reports, never in CI or test environments; turn it off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config; see [Telemetry and crash reporting](telemetry.md) for the exact allow-listed events, scrubbing rules, and self-hosting options. The CLI also makes two automatic network checks, each with an opt-out:
 
 - an update check, at most once a day: `OMEGA_NO_UPDATE_CHECK=1` turns it off;
 - a model catalog refresh in the full-screen interface, when its cache is over an hour old: `OMEGA_OFFLINE=1` turns it off.

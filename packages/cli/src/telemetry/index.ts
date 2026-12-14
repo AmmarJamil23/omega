@@ -2,6 +2,7 @@ export {
   DEFAULT_POSTHOG_API_KEY,
   DEFAULT_POSTHOG_HOST,
   FIRST_RUN_TELEMETRY_NOTICE,
+  FIRST_RUN_TELEMETRY_OPT_IN_NOTICE,
   bumpTelemetryConfigEpoch,
   ensureTelemetryInstallId,
   getTelemetryConfigEpoch,
