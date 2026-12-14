@@ -116,7 +116,7 @@ The agent has three tools: `read_file` is `readOnly`, `save_note` has the policy
 
 <details><summary>Source</summary>
 
-The runtime uses the tool-policy reason before the host reason and refuses an approval-required call when no handler is configured (`packages/core/src/runtime.ts:10004-10185`). On a handler error it checks cancellation, invokes and awaits `onToolApprovalPending` if provided, then rethrows the original error if that processing completes (`packages/core/src/runtime.ts:7490-7576`). `approvalRiskThreshold` defaults to `"high"` (`packages/core/src/runtime.ts:2399`). The scheduler treats approval-flagged calls as serial and may evaluate `approvalRequired` separately from the gate (`packages/core/src/runtime.ts:8343-8360`, `packages/core/src/runtime.ts:8357`).
+The runtime uses the tool-policy reason before the host reason and refuses an approval-required call when no handler is configured (`packages/core/src/runtime.ts:10004-10185`). On a handler error it checks cancellation, invokes and awaits `onToolApprovalPending` if provided, then rethrows the original error if that processing completes (`packages/core/src/runtime.ts:7494-7580`). `approvalRiskThreshold` defaults to `"high"` (`packages/core/src/runtime.ts:2399`). The scheduler treats approval-flagged calls as serial and may evaluate `approvalRequired` separately from the gate (`packages/core/src/runtime.ts:8347-8364`, `packages/core/src/runtime.ts:8361`).
 
 </details>
 
@@ -242,7 +242,7 @@ What the handler returns:
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2155-2161`, `packages/core/src/approval-arguments.ts:55-97`, `packages/core/src/runtime.ts:7580-7617`.
+`packages/core/src/types.ts:2155-2161`, `packages/core/src/approval-arguments.ts:55-97`, `packages/core/src/runtime.ts:7584-7621`.
 
 </details>
 

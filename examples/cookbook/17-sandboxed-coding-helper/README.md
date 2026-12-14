@@ -66,7 +66,7 @@ The live run gives the model up to five tool turns (`maxTurns: 5`), in which it 
 
 <details><summary>Source</summary>
 
-Seatbelt is the only mechanism, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:448`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5646-5659`).
+Seatbelt is the only mechanism, and elsewhere the report says `none` (`packages/core/src/sandbox-shell-confinement.ts:448`). Three calls cover a tool turn, the answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:5649-5662`).
 
 </details>
 

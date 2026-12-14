@@ -332,7 +332,7 @@ The test checks that `temperature: 0.2` and `max_tokens: 512` are in the request
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4296-4306`. The request body: `packages/core/src/models.ts:1556-1611`. Temperature comes from the spec, and the output cap only from a spend budget: `packages/core/src/runtime.ts:5241-5279`. The idle limit and the wall clock: `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-320`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`.
+`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4296-4306`. The request body: `packages/core/src/models.ts:1556-1611`. Temperature comes from the spec, and the output cap only from a spend budget: `packages/core/src/runtime.ts:5244-5282`. The idle limit and the wall clock: `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-320`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`.
 
 </details>
 
