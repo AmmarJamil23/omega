@@ -96,7 +96,7 @@ describe.skipIf(!process.env.OMEGA_TEST_PGLITE)("PostgresWorkflowRunStore append
       });
       const graph = defineWorkflow({
         id: "ask-then-slow", name: "Ask then slow", outputNodeId: "final",
-        steps: [inputStep(), waitStep("reply", { reason: "Waiting for a reply." }), toolStep("work", slow), outputStep("final", { inputFrom: "nodes.reply.value" })]
+        steps: [inputStep(), waitStep("reply", { reason: "Waiting for a reply." }), toolStep("work", slow, { arguments: {} }), outputStep("final", { inputFrom: "nodes.reply.value" })]
       });
       const app = createOmega({ tools: [slow] });
       const store = new PostgresWorkflowRunStore({ client });
@@ -106,7 +106,7 @@ describe.skipIf(!process.env.OMEGA_TEST_PGLITE)("PostgresWorkflowRunStore append
       const before = (await store.get(waiting.id))!.run.checkpoints.length;
 
       const resumed = app.runWorkflow(graph, "yes", { threadId: "T", checkpointer });
-      await inSlow;
+      await Promise.race([inSlow, resumed.then((run) => { throw new Error(`resume ended before the slow step: ${run.status}`); })]);
       // Another process's store: the record must show the resume's progress, not the claimed waiting record.
       const other = new PostgresWorkflowRunStore({ client });
       const mid = await other.get(waiting.id);

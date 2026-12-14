@@ -731,8 +731,9 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
       const rawLine = JSON.stringify(payload);
       const encodedLine = encodeStoreText(rawLine, { label: "workflow-runs", file: logPath });
       const singleLine = encodedLine === rawLine ? rawLine : JSON.stringify({ __omegaEncryptedLine: encodedLine });
-      // A writer that stopped mid-append leaves a torn last line; start on a new line so this one stays whole.
-      const line = `${(await checkpointLogEndsTorn(logPath)) ? "\n" : ""}${singleLine}\n`;
+      // A writer that stopped mid-append leaves a torn last line; cut it off (this store's lock is held) so this line stays whole.
+      await truncateTornCheckpointLogTail(logPath);
+      const line = `${singleLine}\n`;
       await appendFile(logPath, line, { encoding: "utf8", mode: 0o600 });
       recordStoreWrite(line, { label: "workflow-runs", file: logPath });
       const existing = this.records.get(entry.runId);
@@ -1140,18 +1141,29 @@ function persistedWorkflowInput(input: AgentWorkflowRunInput): AgentWorkflowRunI
   return persisted;
 }
 
-/** True when the checkpoint log exists, is not empty, and does not end with a newline. */
-async function checkpointLogEndsTorn(logPath: string): Promise<boolean> {
+/** Cuts a torn last line (one without its newline) off the checkpoint log, which carries no checkpoint. */
+async function truncateTornCheckpointLogTail(logPath: string): Promise<void> {
   let handle: Awaited<ReturnType<typeof open>> | undefined;
   try {
-    handle = await open(logPath, "r");
+    handle = await open(logPath, "r+");
     const { size } = await handle.stat();
-    if (size === 0) return false;
-    const last = Buffer.alloc(1);
-    await handle.read(last, 0, 1, size - 1);
-    return last[0] !== 0x0a;
+    if (size === 0) return;
+    const chunk = Buffer.alloc(65_536);
+    let end = size;
+    let keep = 0;
+    let first = true;
+    while (end > 0) {
+      const start = Math.max(0, end - chunk.length);
+      const { bytesRead } = await handle.read(chunk, 0, end - start, start);
+      const newline = chunk.subarray(0, bytesRead).lastIndexOf(0x0a);
+      if (first && newline === bytesRead - 1) return; // ends with a newline: nothing torn
+      first = false;
+      if (newline >= 0) { keep = start + newline + 1; break; }
+      end = start;
+    }
+    await handle.truncate(keep);
   } catch (error) {
-    if (isMissingFileError(error)) return false;
+    if (isMissingFileError(error)) return;
     throw error;
   } finally {
     await handle?.close();

@@ -145,7 +145,7 @@ describe("workflow thread checkpointer — incremental delta checkpointing, rete
     const loaded = await fileStore.get(rec.id);
     expect(loaded?.run.checkpoints).toEqual(rec.run.checkpoints);
   });
-  it("a torn last checkpoint-log line is skipped on read and the next append starts on a new line", async () => {
+  it("a torn last checkpoint-log line is skipped on read and cut off before the next append", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-cp-torn-"));
     dirs.push(dir);
     const storeFile = path.join(dir, "runs.json");

@@ -270,7 +270,9 @@ describe("Core scale QA-gap regressions", () => {
     const jPath = path.join(dir, "journal.json");
     const store = new FileOmegaDurableTaskJournalStore(jPath, {
       maxTerminalRecords: 40,
-      autoCompactDeadLines: 20
+      autoCompactDeadLines: 20,
+      // Records count as old enough to prune at once here; by default only records older than 24 hours are pruned.
+      minTerminalRecordAgeMs: 0
     });
     for (let i = 0; i < 120; i += 1) {
       await store.save({
