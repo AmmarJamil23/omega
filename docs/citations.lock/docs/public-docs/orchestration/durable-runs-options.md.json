@@ -5,8 +5,8 @@
     "docs/public-docs/orchestration/durable-runs-options.md": {
       "packages/core/src/durable-task-epoch-tenancy.ts:145-207": [{ "text": "function entryTenancies(entry: OmegaDurableTaskJournalRecord): EntryTenancy[] | string {", "sha": "70296d97d852" }],
       "packages/core/src/durable-task-journal-store.ts:155-218": [{ "text": "export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {", "sha": "2ca833b02528" }],
-      "packages/core/src/durable-task-journal-store.ts:220-298": [{ "text": "export function createOmegaDurableTaskJournalRecord(", "sha": "fc177bf42d0a" }],
-      "packages/core/src/durable-task-journal-store.ts:327-381": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "69d823b8ad55" }],
+      "packages/core/src/durable-task-journal-store.ts:220-341": [{ "text": "export function createOmegaDurableTaskJournalRecord(", "sha": "fc177bf42d0a" }],
+      "packages/core/src/durable-task-journal-store.ts:370-424": [{ "text": "export function mergeOmegaDurableTaskJournalRecord(", "sha": "69d823b8ad55" }],
       "packages/core/src/durable-task-journal-store.ts:43-122": [{ "text": "/** One step record to save in a journal. Saving the same idempotency key again updates that record. */", "sha": "252b7b518b82" }],
       "packages/core/src/durable-task.ts:1072-1126": [{ "text": "export async function replayOmegaDurableTaskEpoch(", "sha": "86e6d28b098d" }],
       "packages/core/src/durable-task.ts:1355-1599": [{ "text": "export async function planOmegaDurableTaskRecovery(", "sha": "b6ed1ded3422" }],

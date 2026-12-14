@@ -6,7 +6,7 @@
       "packages/core/src/framework.ts:2314-2323": [{ "text": "}", "sha": "77670597515f" }],
       "packages/core/src/framework.ts:8956-8984": [{ "text": "", "sha": "841951a53364" }],
       "packages/core/src/framework.ts:8995-9011": [{ "text": "* Where the run's checkpoints are saved as it runs, from `createWorkflowCheckpointer({ store })`. Without a", "sha": "9a3c42149763" }],
-      "packages/core/src/sqlite.ts:1804-1816": [{ "text": "async listByThread(threadId: string, options?: { readonly limit?: number }): Promise<WorkflowRunRecord[]> {", "sha": "6e5ddcccaf8b" }],
+      "packages/core/src/sqlite.ts:1918-1930": [{ "text": "async listByThread(threadId: string, options?: { readonly limit?: number }): Promise<WorkflowRunRecord[]> {", "sha": "330aa3ca7779" }],
       "packages/core/src/workflow-thread-checkpointer.ts:131-143": [{ "text": "export function createWorkflowCheckpointer(options: WorkflowCheckpointerOptions): WorkflowCheckpointer {", "sha": "283ea78a3397" }],
       "packages/core/src/workflow-thread-checkpointer.ts:248-273": [{ "text": "async function runWorkflowOnThreadUnmarked(", "sha": "c6170d6aa966" }],
       "packages/core/src/workflow-thread-checkpointer.ts:299-349": [{ "text": "async function execute(", "sha": "8227c42ae727" }],
