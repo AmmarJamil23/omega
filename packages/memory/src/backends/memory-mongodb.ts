@@ -148,6 +148,7 @@ export class MongoDbMemoryStore implements MemoryStore, MemoryVectorSource {
       const store = new MongoDbMemoryStore(client, options);
       await store.ensureIndexes();
       await store.learnSequence();
+      await store.backfillTenantBuckets();
       return store;
     } catch (error) {
       // `open` never returned the store, so nothing else can close the connection it made. A client
@@ -156,6 +157,23 @@ export class MongoDbMemoryStore implements MemoryStore, MemoryVectorSource {
         await client.close?.().catch(() => undefined);
       }
       throw error;
+    }
+  }
+
+  private async backfillTenantBuckets(): Promise<void> {
+    if (this.seqById.size === 0) return;
+    const docs = await this.findAll(this.recordsCollection(), { bucket: { $exists: false } });
+    for (const doc of docs) {
+      if (typeof doc.record !== "string" || typeof doc._id !== "string") continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(doc.record); } catch { continue; }
+      const record = parsed as Partial<MemoryRecord>;
+      if (typeof record.id !== "string" || typeof ownField(record, "scope") !== "string") continue;
+      const bucket = recordTenantBucket(record as MemoryRecord);
+      await this.client.command(this.database, {
+        update: this.recordsCollection(),
+        updates: [{ q: { _id: doc._id }, u: { $set: { bucket } }, upsert: false }]
+      });
     }
   }
 

@@ -168,6 +168,7 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
       await client.execute(`CREATE TABLE IF NOT EXISTS ${ks}.omega_spaces (prefix text, space text, PRIMARY KEY (prefix, space))`);
       await client.execute(`CREATE TABLE IF NOT EXISTS ${ks}.omega_bucket_records (prefix text, bucket text, id text, record text, PRIMARY KEY ((prefix, bucket), id))`);
       await store.learnSequence();
+      await store.backfillTenantBuckets();
       return store;
     } catch (error) {
       // `open` never returned the store, so nothing else can close the connection it made. A client
@@ -176,6 +177,18 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
         await client.close?.().catch(() => undefined);
       }
       throw error;
+    }
+  }
+
+  private async backfillTenantBuckets(): Promise<void> {
+    if (this.seqById.size === 0) return;
+    const records = await this.loadAll();
+    for (const record of records) {
+      const bucket = recordTenantBucket(record);
+      await this.client.execute(
+        `INSERT INTO ${this.table("omega_bucket_records")} (prefix, bucket, id, record) VALUES (?, ?, ?, ?)`,
+        [this.prefix, bucket, record.id, JSON.stringify(record)]
+      );
     }
   }
 

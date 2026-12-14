@@ -151,7 +151,28 @@ export class MemgraphMemoryStore implements MemoryStore, MemoryVectorSource {
     await client.run("CREATE INDEX ON :OmegaVector(space)");
     await client.run("CREATE INDEX ON :OmegaRecord(bucket)");
     await store.learnSequence();
+    await store.backfillTenantBuckets();
     return store;
+  }
+
+  private async backfillTenantBuckets(): Promise<void> {
+    if (this.seqById.size === 0) return;
+    const result = await this.client.run(
+      "MATCH (r:OmegaRecord {prefix:$prefix}) WHERE r.bucket IS NULL RETURN r.rid AS rid, r.rec AS rec",
+      { prefix: this.prefix }
+    );
+    for (const [rid, raw] of result.values) {
+      if (typeof rid !== "string" || typeof raw !== "string") continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(raw); } catch { continue; }
+      const record = parsed as Partial<MemoryRecord>;
+      if (typeof record.id !== "string" || typeof ownField(record, "scope") !== "string") continue;
+      const bucket = recordTenantBucket(record as MemoryRecord);
+      await this.client.run(
+        "MATCH (r:OmegaRecord {prefix:$prefix, rid:$rid}) SET r.bucket = $bucket",
+        { prefix: this.prefix, rid, bucket }
+      );
+    }
   }
 
   private space(): string {

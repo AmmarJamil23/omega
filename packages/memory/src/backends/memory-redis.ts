@@ -132,6 +132,7 @@ export class RedisMemoryStore implements MemoryStore, MemoryVectorSource {
     try {
       const store = new RedisMemoryStore(client, options);
       await store.learnSequence();
+      await store.backfillTenantBuckets();
       return store;
     } catch (error) {
       // `open` never returned the store, so nothing else can close the connection it made. A client
@@ -173,6 +174,18 @@ export class RedisMemoryStore implements MemoryStore, MemoryVectorSource {
         this.seqById.set(id, seq);
         this.nextSeq = Math.max(this.nextSeq, seq + 1);
       }
+    }
+  }
+
+  private async backfillTenantBuckets(): Promise<void> {
+    if (this.seqById.size === 0) return;
+    const records = await this.loadAll();
+    for (const record of records) {
+      const existing = await this.client.send("HGET", this.bucketsKey(), record.id);
+      if (typeof existing === "string" && existing.length > 0) continue;
+      const bucket = recordTenantBucket(record);
+      await this.client.send("SADD", this.bucketIndexKey(bucket), record.id);
+      await this.client.send("HSET", this.bucketsKey(), record.id, bucket);
     }
   }
 

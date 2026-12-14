@@ -220,6 +220,7 @@ export class FalkorDbMemoryStore implements MemoryStore, MemoryVectorSource {
         }
       }
       await store.learnSequence();
+      await store.backfillTenantBuckets();
       return store;
     } catch (error) {
       // `open` never returned the store, so nothing else can close the connection it made. A client
@@ -228,6 +229,20 @@ export class FalkorDbMemoryStore implements MemoryStore, MemoryVectorSource {
         await client.close?.().catch(() => undefined);
       }
       throw error;
+    }
+  }
+
+  private async backfillTenantBuckets(): Promise<void> {
+    if (this.seqById.size === 0) return;
+    const rows = await this.query("MATCH (r:Record) WHERE r.bucket IS NULL RETURN r.rid, r.rec");
+    for (const [rid, encoded] of rows) {
+      if (typeof rid !== "string" || typeof encoded !== "string") continue;
+      let parsed: unknown;
+      try { parsed = JSON.parse(falkorDecode(encoded)); } catch { continue; }
+      const record = parsed as Partial<MemoryRecord>;
+      if (typeof record.id !== "string" || typeof ownField(record, "scope") !== "string") continue;
+      const bucket = recordTenantBucket(record as MemoryRecord);
+      await this.query("MATCH (r:Record {rid:$rid}) SET r.bucket = $bucket", { rid, bucket });
     }
   }
 
