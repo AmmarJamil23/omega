@@ -2898,8 +2898,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/tool-surface.ts:165",
-        "packages/cli/src/chat/tool-surface.ts:193"
+        "packages/cli/src/chat/tool-surface.ts:169",
+        "packages/cli/src/chat/tool-surface.ts:197"
       ],
       "named": [
         "packages/cli/src/chat/tool-surface.ts:18"
@@ -4808,7 +4808,7 @@
       ],
       "reads": [
         "packages/cli/src/cli-main.ts:1588",
-        "packages/cli/src/living-memory-hook.ts:34"
+        "packages/cli/src/living-memory-hook.ts:50"
       ],
       "named": [],
       "literals": []
