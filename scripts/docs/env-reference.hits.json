@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4941,
+    "filesScanned": 4946,
     "variables": 586,
     "documented": 517,
     "undocumented": 69,
@@ -6151,7 +6151,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:396"
+        "packages/cli/src/society-run-command.ts:401"
       ],
       "named": [],
       "literals": []
@@ -6177,11 +6177,11 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/society-run-command.ts:395",
+        "packages/cli/src/society-run-command.ts:400",
         "packages/cli/src/society/execution-verifier-opt-in.ts:18"
       ],
       "named": [
-        "packages/cli/src/society-run-command.ts:469",
+        "packages/cli/src/society-run-command.ts:474",
         "packages/cli/src/society/execution-verifier-opt-in.ts:12"
       ],
       "literals": []
