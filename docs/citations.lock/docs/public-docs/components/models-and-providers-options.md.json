@@ -25,7 +25,7 @@
       "packages/core/src/model-registry/capabilities.ts:228-246": [{ "text": "export interface LimitValue {", "sha": "4941faa9060c" }],
       "packages/core/src/model-request-truncation.ts:1-96": [{ "text": "import { AsyncLocalStorage } from \"node:async_hooks\";", "sha": "caef8721944b" }, { "text": "import { AsyncLocalStorage } from \"node:async_hooks\";", "sha": "caef8721944b" }],
       "packages/core/src/model-retry.ts:330-347": [{ "text": "/**", "sha": "e9d413cfc50e" }],
-      "packages/core/src/model-retry.ts:443": [{ "text": "[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => createRetryingModelProvider(map(inner), options),", "sha": "0496e6582c24" }],
+      "packages/core/src/model-retry.ts:451": [{ "text": "[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]: (map) => createRetryingModelProvider(map(inner), options),", "sha": "0496e6582c24" }],
       "packages/core/src/model-token-count.ts:40-48": [{ "text": "/**", "sha": "fe76627eca8b" }],
       "packages/core/src/models.ts:10074-10085": [{ "text": "...(hostedChatRouteReadsImages(route.vendor, route.model) ? { toolResultImageBridge: \"user-message\" as const } : {}),", "sha": "d2482e5f665e" }],
       "packages/core/src/models.ts:1112-1126": [{ "text": "// (`openai/gpt-5.5:nitro`) reads its base model's limits; any other host keeps the id as is.", "sha": "2d1d26f3d421" }, { "text": "// (`openai/gpt-5.5:nitro`) reads its base model's limits; any other host keeps the id as is.", "sha": "2d1d26f3d421" }],

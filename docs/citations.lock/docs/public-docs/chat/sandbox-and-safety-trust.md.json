@@ -37,7 +37,7 @@
       "packages/cli/src/chat/reduced-run-stop.ts:39-60": [{ "text": "export class ReducedDirectoryRunStopped extends Error {", "sha": "ceb74e30494e" }],
       "packages/cli/src/chat/sandbox-policy.ts:168": [{ "text": "env: { ...(containerFullAccess ? {} : { GIT_OPTIONAL_LOCKS: \"0\" }), ...omegaToolCallEnv(\"omega chat\") }, // OMEGA_TOOL_CALL: `omega permissions trust-directory` refuses under it", "sha": "450e44877410" }],
       "packages/cli/src/chat/tool-call-ancestry.ts:94-148": [{ "text": "export function classifyAncestor(command: string): \"omega\" | \"sandbox\" | undefined {", "sha": "96d6fe8756df" }],
-      "packages/cli/src/chat/tui/App.tsx:1332-1333": [{ "text": "controller.dispatchSlash(command);", "sha": "babb881b0c59" }],
+      "packages/cli/src/chat/tui/App.tsx:1332-1333": [{ "text": "// Preferred: the controller's LIVE persistent session (stateful commands mutate the real session,", "sha": "64a566769400" }],
       "packages/cli/src/chat/tui/components/TrustPrompt.tsx:190-217": [{ "text": "* Pure key → action mapping (exported so the keystroke contract is testable without Ink stdin).", "sha": "bfbc2e2bfe87" }],
       "packages/cli/src/chat/unattended-trust-gate.ts:186-222": [{ "text": "/**", "sha": "90a9771e7d44" }],
       "packages/cli/src/chat/workspace-subagents.ts:49": [{ "text": "if (names.length === 0 || !directoryTrustAllowsRelaxations({ workspaceRoot, env: io.env ?? process.env })) return [];", "sha": "900f6541553e" }],

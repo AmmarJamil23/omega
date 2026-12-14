@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4946,
-    "variables": 589,
+    "filesScanned": 4959,
+    "variables": 593,
     "documented": 517,
-    "undocumented": 72,
-    "namedOnly": 268,
+    "undocumented": 76,
+    "namedOnly": 267,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
-    "literalOnlyNotShown": 124,
-    "readSites": 586,
-    "namedSites": 770
+    "literalOnlyNotShown": 125,
+    "readSites": 601,
+    "namedSites": 791
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -532,7 +532,7 @@
       "reads": [
         "packages/cli/src/auth/cli-commands.ts:353",
         "packages/cli/src/chat/model-surface.ts:295",
-        "packages/cli/src/gateway-cli-commands.ts:81",
+        "packages/cli/src/gateway-cli-commands.ts:83",
         "packages/core/src/one-key-gateway.ts:611",
         "packages/core/src/one-key-gateway.ts:656",
         "packages/studio/src/keys/one-key.ts:377",
@@ -4000,7 +4000,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:358",
         "packages/cli/src/chat/model-surface.ts:296",
-        "packages/cli/src/gateway-cli-commands.ts:81"
+        "packages/cli/src/gateway-cli-commands.ts:83"
       ],
       "named": [
         "packages/cli/src/auth/oauth.ts:50"
@@ -4014,17 +4014,17 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:547",
-        "packages/cli/src/auth-command.ts:548",
+        "packages/cli/src/auth-command.ts:551",
+        "packages/cli/src/auth-command.ts:552",
         "packages/cli/src/chat/backend-resolution.ts:198",
         "packages/cli/src/chat/provider-catalog.ts:189",
         "packages/cli/src/chat/provider-catalog.ts:190",
-        "packages/cli/src/gateway-cli-commands.ts:73",
-        "packages/cli/src/gateway-cli-commands.ts:108",
-        "packages/cli/src/gateway-cli-commands.ts:441",
-        "packages/cli/src/gateway-cli-commands.ts:442",
-        "packages/cli/src/gateway-cli-commands.ts:523",
-        "packages/cli/src/gateway-cli-commands.ts:524"
+        "packages/cli/src/gateway-cli-commands.ts:75",
+        "packages/cli/src/gateway-cli-commands.ts:110",
+        "packages/cli/src/gateway-cli-commands.ts:467",
+        "packages/cli/src/gateway-cli-commands.ts:468",
+        "packages/cli/src/gateway-cli-commands.ts:549",
+        "packages/cli/src/gateway-cli-commands.ts:550"
       ],
       "named": [
         "packages/cli/src/startup-fast-path.ts:452"
@@ -4860,7 +4860,7 @@
       ],
       "reads": [
         "packages/cli/src/update/auto-update.ts:55",
-        "packages/cli/src/update/update-command.ts:747"
+        "packages/cli/src/update/update-command.ts:837"
       ],
       "named": [],
       "literals": []
@@ -5123,7 +5123,7 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:667",
+        "packages/cli/src/auth-command.ts:687",
         "packages/cli/src/auth/cli-commands.ts:283",
         "packages/cli/src/chat/managed-launch-policy.ts:109",
         "packages/sandbox-hosted-provider/src/omega.ts:527"
@@ -5431,8 +5431,12 @@
         "@omega/cli"
       ],
       "reads": [
+        "packages/cli/src/auth-command.ts:601",
         "packages/cli/src/chat/custom-providers/path.ts:5",
-        "packages/cli/src/providers/provider-store.ts:69"
+        "packages/cli/src/connect/backend.ts:959",
+        "packages/cli/src/gateway-cli-commands.ts:379",
+        "packages/cli/src/providers/provider-store.ts:69",
+        "packages/cli/src/setup-command.ts:406"
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:187",
@@ -7435,8 +7439,8 @@
         "packages/core/src/trajectdb-client.ts:642"
       ],
       "named": [
-        "packages/cli/src/chat-command.ts:1233",
-        "packages/cli/src/chat-command.ts:1249",
+        "packages/cli/src/chat-command.ts:1354",
+        "packages/cli/src/chat-command.ts:1370",
         "packages/core/src/default-trace-sink.ts:122"
       ],
       "literals": []
