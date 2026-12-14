@@ -14,8 +14,8 @@
       "packages/cli/src/update/update-command.ts:674": [{ "text": "const loaded = method.kind === \"npm-registry\" ? loadReleaseProofPack() : undefined;", "sha": "a4c34ecc7bb2" }],
       "packages/core/src/framework.ts:3846": [{ "text": "const stepDefinitions = options.steps.map(normalizeWorkflowStep).map((step) => defaults === undefined ? step : { ...step, node: withStepDefaults(step.node, defaults) });", "sha": "e94fb5f15395" }],
       "packages/core/src/framework.ts:5688-5690": [{ "text": "}", "sha": "4a72f0b6ce4e" }],
-      "packages/core/src/workflow-runs.ts:413": [{ "text": "export class FileWorkflowRunStore implements WorkflowRunStore {", "sha": "41c9f9e3e012" }],
-      "packages/core/src/workflow-runs.ts:629": [{ "text": "export function workflowApprovalQueue(records: readonly WorkflowRunRecord[]): readonly WorkflowApprovalRequest[] {", "sha": "d823a1954178" }],
+      "packages/core/src/workflow-runs.ts:413": [{ "text": "const latestCp = kept.at(-1);", "sha": "343e5c887a8c" }],
+      "packages/core/src/workflow-runs.ts:629": [{ "text": "return record;", "sha": "327733644690" }],
       "packages/core/src/workflow.ts:3761-3770": [{ "text": "function finalWorkflowOutput(workflow: AgentWorkflow, state: WorkflowExecutionState): JsonValue | ContentPart[] {", "sha": "9c82e661993d" }],
       "packages/core/src/workflow.ts:3977-4040": [{ "text": "function executeApprovalNode(", "sha": "79a7326fbe7b" }],
       "packages/core/src/workflow.ts:3990-4011": [{ "text": "const required = booleanConfig(node, \"required\") ?? true;", "sha": "62a5cc3f5460" }]

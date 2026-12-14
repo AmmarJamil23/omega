@@ -24,16 +24,16 @@
       "packages/cli/src/strict-flag-tables.ts:38-57": [{ "text": "/** `omega memory list` (memory-command.ts `memoryList` and the store, scope, kind, tag and tenancy readers it calls). */", "sha": "a8cc6b45aae1" }],
       "packages/memory/src/memory-quarantine.ts:79-84": [{ "text": "export function isQuarantinedMemoryRecord(record: Pick<MemoryRecord, \"metadata\">): boolean {", "sha": "55cf22022e82" }],
       "packages/memory/src/memory-supersession.ts:81-100": [{ "text": "export function memorySupersessionMarks(records: readonly MemoryRecord[]): Map<string, MemorySupersessionMark> {", "sha": "e5f0858cd9ae" }],
-      "packages/memory/src/stores/memory.ts:10764-10768": [{ "text": "if (tags.has(\"procedure\") || tags.has(\"runbook\") || tags.has(\"habit\") || tags.has(\"checklist\")) {", "sha": "d35281fa2f3b" }],
-      "packages/memory/src/stores/memory.ts:13799-13813": [{ "text": "risk,", "sha": "17e4fb15d273" }],
-      "packages/memory/src/stores/memory.ts:13950-13952": [{ "text": "tags: [...block.tags],", "sha": "e7bce5e6d906" }],
-      "packages/memory/src/stores/memory.ts:1637-1679": [{ "text": "export interface MemoryConflictPolicyReviewOptions {", "sha": "29497f34e194" }],
-      "packages/memory/src/stores/memory.ts:2017-2064": [{ "text": "export interface MemoryConsolidationOptions {", "sha": "b4eab2066fe9" }],
-      "packages/memory/src/stores/memory.ts:2140-2437": [{ "text": "/**", "sha": "bd4eafca39eb" }],
-      "packages/memory/src/stores/memory.ts:2482-2670": [{ "text": "/**", "sha": "d179f6dff6f8" }],
-      "packages/memory/src/stores/memory.ts:2849-2854": [{ "text": "/**", "sha": "b3f0953f5759" }],
-      "packages/memory/src/stores/memory.ts:4660-4677": [{ "text": "async project(options: MemoryProjectionOptions = {}): Promise<MemoryProjection> {", "sha": "919e88cc45ae" }],
-      "packages/memory/src/stores/memory.ts:6660-6897": [{ "text": "}", "sha": "5fa27dfbbd4b" }]
+      "packages/memory/src/stores/memory.ts:10764-10768": [{ "text": "}", "sha": "327b59c3d58a" }],
+      "packages/memory/src/stores/memory.ts:13799-13813": [{ "text": "status,", "sha": "1d78c2a6e0d9" }],
+      "packages/memory/src/stores/memory.ts:13950-13952": [{ "text": "agentIds: [...block.agentIds],", "sha": "28703491189f" }],
+      "packages/memory/src/stores/memory.ts:1637-1679": [{ "text": "*/", "sha": "d0103267c996" }],
+      "packages/memory/src/stores/memory.ts:2017-2064": [{ "text": "*/", "sha": "35dbcc60b2d8" }],
+      "packages/memory/src/stores/memory.ts:2140-2437": [{ "text": "", "sha": "eeb3dc04fbde" }],
+      "packages/memory/src/stores/memory.ts:2482-2670": [{ "text": "", "sha": "e8f7f1e12921" }],
+      "packages/memory/src/stores/memory.ts:2849-2854": [{ "text": "readonly plan?: MemoryConsolidationOptions;", "sha": "77864630411a" }],
+      "packages/memory/src/stores/memory.ts:4660-4677": [{ "text": "", "sha": "cb0b52d5f322" }],
+      "packages/memory/src/stores/memory.ts:6660-6897": [{ "text": "};", "sha": "f8363e29cae2" }]
     }
   }
 }

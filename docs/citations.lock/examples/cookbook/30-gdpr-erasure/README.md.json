@@ -5,7 +5,7 @@
     "examples/cookbook/30-gdpr-erasure/README.md": {
       "packages/cli/src/memory-command.ts:2116-2122": [{ "text": "async function memoryConsolidationRollbackGet(args: string[], io: MemoryCommandIo): Promise<void> {", "sha": "f216716aa386" }],
       "packages/cli/src/memory-command.ts:684-729": [{ "text": "...(reachability !== undefined ? [reachability.message] : results.length === 0 ? memorySearchEmptyLine(args) : []) // OME-1160: an empty result says so", "sha": "0a1cba7c5637" }],
-      "packages/core/src/runtime.ts:10295-10299": [{ "text": "...(ownField(run, \"orgId\") ? { orgId: ownField(run, \"orgId\")! } : {})", "sha": "aa80966e52b3" }],
+      "packages/core/src/runtime.ts:10295-10299": [{ "text": "await syntheticStream({ kind: \"model.stream.truncated\", metadata: { ...syntheticMetadata, limitBytes: syntheticCut.limitBytes, turn } });", "sha": "12ac71beb9b7" }],
       "packages/core/src/runtime.ts:9255-9283": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "e877aef0a867" }],
       "packages/core/src/runtime.ts:9290-9303": [{ "text": "}", "sha": "93013242c919" }],
       "packages/memory/src/internal/tenant-erasure-check.ts:18": [{ "text": "const unverifiable: Check = async () => ({ referencesGone: false, auditContentResidual: true }), notOwned: Check = async () => ({ referencesGone: false, auditContentResidual: true, notOwned: true });", "sha": "dcc546bb2b01" }],
@@ -25,15 +25,15 @@
       "packages/memory/src/mgmt/export.ts:6-8": [{ "text": "*", "sha": "a642495b4c02" }],
       "packages/memory/src/stores/memory-audit-digests.ts:85-101": [{ "text": "export function memoryErasedDigester(dataKey: Buffer | undefined): MemoryErasedDigester {", "sha": "8beb683799ec" }],
       "packages/memory/src/stores/memory-audit-erasure-copy.ts:1096-1101": [{ "text": "export function erasureCouldOwn(erased: ErasureIdentity, other: ErasureIdentity): boolean {", "sha": "344769a72a42" }],
-      "packages/memory/src/stores/memory.ts:13051-13061": [{ "text": "// The organization is a boundary above every tenant-bound scope: two organizations can reuse a workspace,", "sha": "321651fadb85" }],
-      "packages/memory/src/stores/memory.ts:17136-17138": [{ "text": "const held = new Set<string>();", "sha": "260975464aa3" }],
+      "packages/memory/src/stores/memory.ts:13051-13061": [{ "text": "function matchesScopedIdentity(record: MemoryRecord, query: MemoryQuery, administratorAcrossTenants = false): boolean {", "sha": "3cbecc38ac34" }],
+      "packages/memory/src/stores/memory.ts:17136-17138": [{ "text": "if (index < 0 || ids.size === 0 || !operations[index]!.kind.startsWith(\"snapshot.\")) return;", "sha": "9e2d6a6a08a8" }],
       "packages/memory/src/stores/memory.ts:227-236": [{ "text": "", "sha": "512a79222038" }],
       "packages/memory/src/stores/memory.ts:276-285": [{ "text": "): Promise<MemoryRecord>;", "sha": "606f8e24163d" }],
-      "packages/memory/src/stores/memory.ts:3080-3090": [{ "text": "/**", "sha": "6fd69a96272b" }],
-      "packages/memory/src/stores/memory.ts:3096-3100": [{ "text": "if (!((includeLinks || op.memoryId === memoryId) && mayWrite(op) && memoryOperationHasErasureContent(op, memoryId, tombstoneAuditEntryIds) && (op.memoryId !== undefined || !op.kind.startsWith(\"snapshot.\") || snapshotWritable(op)))) {", "sha": "b86dc9dd3a65" }],
-      "packages/memory/src/stores/memory.ts:4411-4423": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "f29d9ebe4068" }],
-      "packages/memory/src/stores/memory.ts:4414-4420": [{ "text": "}", "sha": "ba03adab099b" }],
-      "packages/memory/src/stores/memory.ts:6132-6138": [{ "text": "return lines;", "sha": "a929ac981306" }]
+      "packages/memory/src/stores/memory.ts:3080-3090": [{ "text": "", "sha": "ab9e0508123a" }],
+      "packages/memory/src/stores/memory.ts:3096-3100": [{ "text": "const op = operations[i]!;", "sha": "ba056cc6b73e" }],
+      "packages/memory/src/stores/memory.ts:4411-4423": [{ "text": "...(lockTimeoutMs === undefined ? {} : { lockTimeoutMs }) });", "sha": "d45a5fc36c10" }],
+      "packages/memory/src/stores/memory.ts:4414-4420": [{ "text": "return false;", "sha": "92049aa6cf24" }],
+      "packages/memory/src/stores/memory.ts:6132-6138": [{ "text": "if (grouping.others.length > 0) lines.push(MEMORY_SESSION_OTHERS_HEADER, ...order(grouping.others).map((entry) => row(entry)));", "sha": "d6b6ba1ba9e1" }]
     }
   }
 }

@@ -12,7 +12,7 @@
       "packages/cli/src/chat-command/tui-routing.ts:39-79": [{ "text": "*/", "sha": "73e8d0ed921f" }],
       "packages/cli/src/chat-command/tui-routing.ts:8-25": [{ "text": "", "sha": "12c3d5b0b5ef" }],
       "packages/cli/src/chat/approval-gate.ts:64-101": [{ "text": "/**", "sha": "ec44bcc5a0d4" }],
-      "packages/cli/src/chat/approval-gate.ts:793-799": [{ "text": "if (isTaskTreeOrchestrationRequest(request)) {", "sha": "8b9c33a582d1" }],
+      "packages/cli/src/chat/approval-gate.ts:793-799": [{ "text": "session: lane?.orchestration ?? foregroundOrchestration", "sha": "63bfdff8cb00" }],
       "packages/cli/src/chat/backend-resolution.ts:307-348": [{ "text": "// is not the vendor's model set, and gating on it refused models the vendor still serves", "sha": "e1fee80aabc8" }],
       "packages/cli/src/chat/backend-resolution.ts:458-479": [{ "text": "}", "sha": "772d7d1856b0" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],

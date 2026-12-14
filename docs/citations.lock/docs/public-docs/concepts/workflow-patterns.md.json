@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:1921-1939": [{ "text": "// are built correctly; the prior transcript is carried via RunInput.history, and the caller's", "sha": "52d8f74cdecb" }],
       "packages/core/src/framework.ts:1966-1986": [{ "text": "};", "sha": "5804c147d532" }],
       "packages/core/src/framework.ts:3745-3820": [{ "text": "runIds: uniqueStrings(result.turnResults.map((item) => item.runId)),", "sha": "2f1128a7daf4" }],
-      "packages/core/src/runtime.ts:10346-10387": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "abb421e0e25c" }],
+      "packages/core/src/runtime.ts:10346-10387": [{ "text": "/** The run's context object: a flagged result taints it (run-injection-taint.ts). */", "sha": "bc0293fee251" }],
       "packages/core/src/runtime.ts:3270-3273": [{ "text": "}", "sha": "6f2d9475e562" }],
       "packages/core/src/runtime.ts:3378-3394": [{ "text": "toolCalls: executedCompletionToolEvidence.map((item) => adversarialVerifyToolCallRecord(", "sha": "bc5d48329492" }],
       "packages/core/src/runtime.ts:4799-4808": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],

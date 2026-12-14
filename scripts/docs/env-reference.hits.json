@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4958,
+    "filesScanned": 4959,
     "variables": 590,
     "documented": 517,
     "undocumented": 73,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 125,
-    "readSites": 596,
+    "readSites": 597,
     "namedSites": 787
   },
   "describedButNotFound": [
@@ -222,7 +222,7 @@
     ],
     "OMEGA_MODEL_IMAGE_OUTPUT_REFUSED": [
       "packages/agent-server/src/serve/mounts/channel-send.ts:128",
-      "packages/core/src/models.ts:8760"
+      "packages/core/src/models.ts:8761"
     ],
     "OMEGA_MODEL_PROXY_VARIABLES_IGNORED": [
       "packages/core/src/model-http-fetch.ts:59"
@@ -276,7 +276,7 @@
       "packages/core/src/protected-authored-check.ts:184"
     ],
     "OMEGA_SANDBOX_CONFINE_SHELL_UNRECOGNISED": [
-      "packages/core/src/sandbox-linux-mount-confinement.ts:1069"
+      "packages/core/src/sandbox-linux-mount-confinement.ts:1491"
     ],
     "OMEGA_SANDBOX_LINUX_GROUPS_EXPOSED": [
       "packages/core/src/sandbox-linux-mount-confinement.ts:193"
@@ -631,7 +631,7 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:349",
-        "packages/cli/src/cli-main.ts:7731",
+        "packages/cli/src/cli-main.ts:7741",
         "packages/cli/src/code-worker-provider-setup.ts:183",
         "packages/cli/src/model-resolver.ts:101",
         "packages/core/src/builder.ts:304",
@@ -641,7 +641,7 @@
         "packages/agent-harness/src/agent/provider.ts:66",
         "packages/cli/src/auth/oauth.ts:74",
         "packages/cli/src/chat/managed-settings.ts:751",
-        "packages/cli/src/cli-main.ts:7728",
+        "packages/cli/src/cli-main.ts:7738",
         "packages/cli/src/code-worker-provider-setup.ts:179",
         "packages/cli/src/connect/vendor-metadata.ts:29",
         "packages/code-worker-adapter/src/claude-code-worker.ts:37",
@@ -659,7 +659,7 @@
         "packages/core/src/model-registry/builtin-providers.ts:514",
         "packages/core/src/models.ts:7123",
         "packages/core/src/models.ts:7124",
-        "packages/core/src/models.ts:10084",
+        "packages/core/src/models.ts:10085",
         "packages/core/src/testing/live-matrix-vendors.ts:137",
         "packages/studio/src/keys/providers.ts:50"
       ]
@@ -4130,7 +4130,7 @@
         "packages/cli/src/connect/stored-secret-values.ts:62",
         "packages/cli/src/connect/stored-secret-values.ts:138",
         "packages/cli/src/gateway-auth-store.ts:53",
-        "packages/cli/src/telemetry/config.ts:112",
+        "packages/cli/src/telemetry/config.ts:124",
         "packages/core/src/mcp-config.ts:66",
         "packages/core/src/sandbox-linux-mount-confinement.ts:336",
         "packages/core/src/store-encryption.ts:107",
@@ -4596,8 +4596,8 @@
         "packages/agent-server/src/acp-server.ts:302",
         "packages/cli/src/chat/backend-resolution.ts:258",
         "packages/cli/src/chat/gateway-billed-cost.ts:421",
-        "packages/cli/src/cli-main.ts:7700",
-        "packages/cli/src/cli-main.ts:7726",
+        "packages/cli/src/cli-main.ts:7710",
+        "packages/cli/src/cli-main.ts:7736",
         "packages/cli/src/cli-model-providers.ts:124",
         "packages/cli/src/cli-model-providers.ts:133",
         "packages/cli/src/model-command.ts:980",
@@ -4648,9 +4648,9 @@
         "packages/cli/src/bench-schedule-command.ts:544",
         "packages/cli/src/benchmark-readiness-next-commands.ts:4",
         "packages/cli/src/chat/provider-catalog.ts:48",
-        "packages/cli/src/cli-main.ts:6112",
-        "packages/cli/src/cli-main.ts:7701",
-        "packages/cli/src/cli-main.ts:11501",
+        "packages/cli/src/cli-main.ts:6122",
+        "packages/cli/src/cli-main.ts:7711",
+        "packages/cli/src/cli-main.ts:11514",
         "packages/cli/src/model-command.ts:401",
         "packages/cli/src/model-command.ts:981",
         "packages/cli/src/model-command.ts:1008",
@@ -4677,8 +4677,8 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:305",
-        "packages/cli/src/cli-main.ts:7699",
-        "packages/cli/src/cli-main.ts:7732",
+        "packages/cli/src/cli-main.ts:7709",
+        "packages/cli/src/cli-main.ts:7742",
         "packages/cli/src/model-command.ts:979",
         "packages/cli/src/model-command.ts:1006",
         "packages/cli/src/web-command.ts:189",
@@ -4760,7 +4760,7 @@
         "packages/agent-harness/src/agent/provider.ts:291",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
         "packages/cli/src/chat/gateway-billed-cost.ts:509",
-        "packages/cli/src/cli-main.ts:11632",
+        "packages/cli/src/cli-main.ts:11645",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:184",
         "packages/core/src/model-transient-retry.ts:239",
@@ -4846,7 +4846,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/cli-main.ts:1587",
+        "packages/cli/src/cli-main.ts:1597",
         "packages/cli/src/living-memory-hook.ts:34"
       ],
       "named": [],
@@ -4993,7 +4993,7 @@
         "packages/cli/src/init-command.ts:1442",
         "packages/cli/src/memory-embedder-selection.ts:143",
         "packages/cli/src/model-resolver.ts:261",
-        "packages/cli/src/telemetry/config.ts:212",
+        "packages/cli/src/telemetry/config.ts:231",
         "packages/cli/src/update/auto-update.ts:58"
       ],
       "named": [],
@@ -5314,13 +5314,13 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/telemetry/config.ts:194"
+        "packages/cli/src/telemetry/config.ts:213"
       ],
       "named": [
         "packages/core/src/oss-telemetry/config.ts:14"
       ],
       "literals": [
-        "packages/cli/src/telemetry/telemetry-command.ts:120"
+        "packages/cli/src/telemetry/telemetry-command.ts:123"
       ]
     },
     "OMEGA_POSTHOG_KEY": {
@@ -5331,13 +5331,13 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/telemetry/config.ts:195"
+        "packages/cli/src/telemetry/config.ts:214"
       ],
       "named": [
         "packages/core/src/oss-telemetry/config.ts:12"
       ],
       "literals": [
-        "packages/cli/src/telemetry/telemetry-command.ts:120"
+        "packages/cli/src/telemetry/telemetry-command.ts:123"
       ]
     },
     "OMEGA_PRICES_SERVER": {
@@ -5535,7 +5535,7 @@
       ],
       "reads": [
         "packages/cli/src/chat-command.ts:876",
-        "packages/cli/src/cli-main.ts:1574"
+        "packages/cli/src/cli-main.ts:1584"
       ],
       "named": [],
       "literals": []
@@ -5902,7 +5902,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/sandbox-linux-mount-confinement.ts:673"
+        "packages/core/src/sandbox-linux-mount-confinement.ts:1094"
       ],
       "literals": []
     },
@@ -7106,7 +7106,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/telemetry/config.ts:206"
+        "packages/cli/src/telemetry/config.ts:225",
+        "packages/cli/src/telemetry/config.ts:250"
       ],
       "named": [
         "packages/core/src/oss-telemetry/config.ts:8"

@@ -5,8 +5,8 @@
     "docs/public-docs/chat/sandbox-and-safety.md": {
       "packages/cli/src/chat-command.ts:1511-1515": [{ "text": "", "sha": "103c3563999c" }],
       "packages/cli/src/chat-command.ts:481-493": [{ "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "8231dddb0c5f" }],
-      "packages/cli/src/chat/approval-gate.ts:1056-1064": [{ "text": "// The sandbox's own verdict comes first: a refusal is final (the sandbox would refuse it at run time", "sha": "8abe20bf09ce" }],
-      "packages/cli/src/chat/approval-gate.ts:1464-1481": [{ "text": "/**", "sha": "c2046f279895" }],
+      "packages/cli/src/chat/approval-gate.ts:1056-1064": [{ "text": "options: TerminalCommandApprovalOptions = {}", "sha": "f8d9b578b755" }],
+      "packages/cli/src/chat/approval-gate.ts:1464-1481": [{ "text": "}", "sha": "f7e65ffe41ca" }],
       "packages/cli/src/chat/approval-gate.ts:65-97": [{ "text": "* X5 file_write diff-review (02-ux-spec §5.1). Interactive: render a diff card (current vs proposed)", "sha": "8f61befd89c6" }],
       "packages/cli/src/chat/approval-rules.ts:18-23": [{ "text": "*", "sha": "b7e27b7fe685" }],
       "packages/cli/src/chat/background-merge-review.ts:13-34": [{ "text": "export function backgroundTaskMergeReview(task: ChatBackgroundTask): ChatBackgroundTaskMergeReview | undefined {", "sha": "8e7cee5683a6" }],
