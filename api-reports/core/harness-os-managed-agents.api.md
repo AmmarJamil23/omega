@@ -6213,6 +6213,16 @@ interface OmegaDurableTaskJournalFilter {
     readonly taskId?: string;
 }
 
+// @public
+interface OmegaDurableTaskJournalPruneFilter {
+    // (undocumented)
+    readonly epochId?: string;
+    readonly olderThanIso?: string;
+    // (undocumented)
+    readonly taskId?: string;
+    readonly terminalOnly?: boolean;
+}
+
 // @public (undocumented)
 interface OmegaDurableTaskJournalRecord extends OmegaDurableTaskJournalRecordInput {
     // (undocumented)
@@ -6259,6 +6269,7 @@ type OmegaDurableTaskJournalStatus = "started" | "succeeded" | "failed" | "compe
 interface OmegaDurableTaskJournalStore {
     get(idempotencyKey: string): Promise<OmegaDurableTaskJournalRecord | undefined>;
     list(filter?: OmegaDurableTaskJournalFilter): Promise<OmegaDurableTaskJournalRecord[]>;
+    prune?(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number>;
     save(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): Promise<OmegaDurableTaskJournalRecord>;
 }
 
