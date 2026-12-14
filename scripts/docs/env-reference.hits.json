@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4944,
+    "filesScanned": 4946,
     "variables": 588,
     "documented": 519,
     "undocumented": 69,
@@ -11,7 +11,7 @@
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 124,
     "readSites": 587,
-    "namedSites": 766
+    "namedSites": 769
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -539,8 +539,8 @@
         "packages/cli/src/chat/backend-resolution.ts:396",
         "packages/cli/src/mcp-command.ts:236",
         "packages/cli/src/startup-fast-path.ts:42",
-        "packages/cli/src/startup-fast-path.ts:402",
-        "packages/cli/src/startup-fast-path.ts:418",
+        "packages/cli/src/startup-fast-path.ts:450",
+        "packages/cli/src/startup-fast-path.ts:466",
         "packages/core/src/one-key-gateway.ts:58",
         "packages/studio-protocol/src/manifest.ts:277",
         "packages/studio/src/keys/one-key.ts:34"
@@ -1907,6 +1907,7 @@
       "documented": true,
       "packages": [
         "@omega/browser-tools-provider",
+        "@omega/core",
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
@@ -1914,6 +1915,7 @@
       ],
       "named": [
         "packages/browser-tools-provider/src/egress-proxy-upstream.ts:198",
+        "packages/core/src/env-proxy-fetch.ts:94",
         "packages/sandbox-hosted-provider/src/shell.ts:35"
       ],
       "literals": [
@@ -1932,6 +1934,7 @@
       "documented": true,
       "packages": [
         "@omega/browser-tools-provider",
+        "@omega/core",
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
@@ -1939,6 +1942,7 @@
       ],
       "named": [
         "packages/browser-tools-provider/src/egress-proxy-upstream.ts:197",
+        "packages/core/src/env-proxy-fetch.ts:95",
         "packages/sandbox-hosted-provider/src/shell.ts:34"
       ],
       "literals": [
@@ -2227,12 +2231,14 @@
       "documented": true,
       "packages": [
         "@omega/browser-tools-provider",
+        "@omega/core",
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
         "packages/browser-tools-provider/src/egress-proxy-upstream.ts:61"
       ],
       "named": [
+        "packages/core/src/env-proxy-fetch.ts:46",
         "packages/sandbox-hosted-provider/src/shell.ts:37"
       ],
       "literals": [
@@ -2286,7 +2292,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/serve/front-server.ts:275"
+        "packages/agent-server/src/serve/front-server.ts:279"
       ],
       "named": [],
       "literals": []
@@ -3440,7 +3446,7 @@
       "reads": [],
       "named": [
         "packages/agent-server/src/deploy/protocol.ts:113",
-        "packages/agent-server/src/serve/front-server.ts:236"
+        "packages/agent-server/src/serve/front-server.ts:240"
       ],
       "literals": []
     },
@@ -4007,7 +4013,7 @@
         "packages/cli/src/gateway-cli-commands.ts:524"
       ],
       "named": [
-        "packages/cli/src/startup-fast-path.ts:404"
+        "packages/cli/src/startup-fast-path.ts:452"
       ],
       "literals": []
     },
@@ -4106,9 +4112,9 @@
         "packages/cli/src/chat/approval-gate.ts:1545",
         "packages/cli/src/chat/sandbox-policy.ts:54",
         "packages/cli/src/chat/skill-files.ts:161",
-        "packages/cli/src/connect/store.ts:167",
+        "packages/cli/src/connect/store.ts:168",
         "packages/cli/src/connect/stored-secret-values.ts:62",
-        "packages/cli/src/connect/stored-secret-values.ts:121",
+        "packages/cli/src/connect/stored-secret-values.ts:138",
         "packages/cli/src/gateway-auth-store.ts:53",
         "packages/core/src/mcp-config.ts:66",
         "packages/core/src/sandbox-linux-mount-confinement.ts:336",
@@ -4435,7 +4441,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/serve/front-server.ts:269"
+        "packages/agent-server/src/serve/front-server.ts:273"
       ],
       "named": [],
       "literals": []
@@ -5308,11 +5314,11 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/connect/store.ts:194",
+        "packages/cli/src/connect/store.ts:195",
         "packages/core/src/mcp-config.ts:68"
       ],
       "named": [
-        "packages/cli/src/connect/store.ts:147",
+        "packages/cli/src/connect/store.ts:148",
         "packages/cli/src/profiles-command.ts:135",
         "packages/cli/src/startup-fast-path.ts:242"
       ],
@@ -5360,7 +5366,7 @@
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:187",
-        "packages/cli/src/startup-fast-path.ts:276"
+        "packages/cli/src/startup-fast-path.ts:324"
       ],
       "literals": []
     },
@@ -6009,7 +6015,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/agent-server/src/serve/front-server.ts:237",
+        "packages/agent-server/src/serve/front-server.ts:241",
         "packages/cli/src/serve-command.ts:424"
       ],
       "literals": []

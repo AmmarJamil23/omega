@@ -16,7 +16,7 @@
 import { existsSync } from "node:fs";
 import { cp, mkdir, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { installSteps, mapSpecifier, npmNameMap, npmScope, publishedNpmName, shortName, stagingRegistry } from "./coordinates.mjs";
+import { homepageUrl, installSteps, mapSpecifier, npmNameMap, npmScope, publishedNpmName, shortName, stagingRegistry } from "./coordinates.mjs";
 import { HELD_NAME_WARNING, isBrowserAsset, lintStagedText } from "./held-text-lint.mjs";
 import { isSourceFile, moduleSpecifiers, rewriteGuidance, rewriteMentions, rewriteProse, rewriteText } from "./rewrite-specifiers.mjs";
 import { checkLoadSites, loadSitesReport, shippedFileKind } from "./load-sites.mjs";
@@ -96,7 +96,7 @@ export function linkFields(dist, workspaceDir, repoRoot) {
   const directory = path.relative(repoRoot, workspaceDir).split(path.sep).join("/");
   const links = dist.links;
   return {
-    homepage: links.docs,
+    homepage: homepageUrl(dist),
     ...(links.issues ? { bugs: links.issues } : {}),
     ...(links.repository ? { repository: { type: "git", url: `git+${links.repository}.git`, directory } } : {})
   };
