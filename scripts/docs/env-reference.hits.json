@@ -10,8 +10,8 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 125,
-    "readSites": 597,
-    "namedSites": 787
+    "readSites": 601,
+    "namedSites": 791
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
