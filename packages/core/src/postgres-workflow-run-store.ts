@@ -266,13 +266,17 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
     return this.checkpointsTableExists;
   }
   private checkpointsTableExists: boolean | undefined;
+  private checkpointsTableSeen = false;
   /**
-   * Deletes a run's checkpoint rows before a thread delete or prune rewrites or removes its stored record. An instance
-   * that has not used the checkpoint table itself (another process, a CLI) still clears them when the stored record
-   * carries the marker, so deleting a thread never leaves another process's checkpoint payloads behind.
+   * Whether a thread delete or prune must clear checkpoint rows: true once this instance used the checkpoint table, else
+   * when the table exists. Another process may have appended rows for these runs (and a later whole-record save from a
+   * store that never appended drops the marker but not the rows), so the instance flag alone is not enough.
    */
-  private async clearCheckpointRows(client: PostgresQueryable, id: string, rawRecord: unknown): Promise<void> {
-    if (this.sidecarInUse() || deltaMarked(rawRecord)) await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [id]);
+  private async checkpointRowsMayExist(client: PostgresQueryable): Promise<boolean> {
+    if (this.sidecarInUse() || this.checkpointsTableSeen) return true;
+    const { rows } = await client.query("SELECT to_regclass($1) IS NOT NULL AS present", [this.checkpointsTable]);
+    this.checkpointsTableSeen = rows[0]?.present === true;
+    return this.checkpointsTableSeen;
   }
   /** True once this instance has created or found the checkpoint sidecar table, so whole-record writes clear its rows. */
   private sidecarInUse(): boolean {
@@ -464,11 +468,12 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
       await this.lockThread(client, checked);
       const { rows } = await client.query(`DELETE FROM ${this.table} WHERE ${THREAD_MATCH} RETURNING record`, [checked]);
       const records: WorkflowRunRecord[] = [];
+      const clearRows = rows.length > 0 && await this.checkpointRowsMayExist(client);
       for (const row of rows) {
         const rec = await this.hydrateRecord(client, row.record);
         if (rec !== undefined) {
           records.push(rec);
-          await this.clearCheckpointRows(client, rec.id, row.record);
+          if (clearRows) await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [rec.id]);
         }
       }
       return { runs: rows.length, checkpoints: records.reduce((sum, record) => sum + record.run.checkpoints.length, 0) };
@@ -488,7 +493,9 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         if (record === undefined) continue;
         const pruned = prunedWorkflowRunRecord(record, keep);
         if (pruned === undefined) continue;
-        await this.clearCheckpointRows(client, record.id, row.record);
+        if (await this.checkpointRowsMayExist(client)) {
+          await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [record.id]);
+        }
         await client.query(`UPDATE ${this.table} SET record = $2::jsonb WHERE id = $1`, [record.id, JSON.stringify(pruned)]);
         removed += record.run.checkpoints.length - pruned.run.checkpoints.length;
       }

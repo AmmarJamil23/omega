@@ -162,12 +162,14 @@ describe.skipIf(!process.env.OMEGA_TEST_PGLITE)("PostgresWorkflowRunStore append
       expect(pruned).toHaveLength(finished.run.checkpoints.length - removed);
       expect(pruned.at(-1)?.id).toBe(finished.run.checkpoints.at(-1)!.id);
 
-      // A whole-record save from that store drops the marker, so reads ignore the old rows; the next append clears them.
+      // A whole-record save from that store drops the marker, so reads ignore the old rows; a thread delete still clears them.
       const r3 = (await other.get("r3"))!;
       await other.save({ workflow: r3.workflow, input: r3.input, run: { ...r3.run, status: "succeeded" }, ...(r3.metadata !== undefined ? { metadata: r3.metadata } : {}), createdAt: r3.createdAt });
       const saved = (await other.get("r3"))!;
       expect(saved.status).toBe("succeeded");
       expect(saved.run.checkpoints.map((checkpoint) => checkpoint.id)).toEqual(finished.run.checkpoints.map((checkpoint) => checkpoint.id));
+      expect(await new PostgresWorkflowRunStore({ client, table: "shared_runs" }).deleteByThread("T3")).toMatchObject({ runs: 1 });
+      expect(await rowsOf("r3")).toBe(0);
     });
   }, 60_000);
 
