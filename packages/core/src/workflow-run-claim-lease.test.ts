@@ -58,7 +58,7 @@ describe("workflow run claim lease expiry, heartbeat renewal, expiry sweep, and 
     expect(resumed.output).toMatchObject({ resumed: true, value: "my-answer" });
   });
 
-  it("expires legacy pre-upgrade claims that lack leaseExpiresAt based on claimedAt + defaultLeaseMs", async () => {
+  it("preserves legacy pre-upgrade claims that lack leaseExpiresAt without silently expiring them", async () => {
     const store = new InMemoryWorkflowRunStore();
     const checkpointer = createWorkflowCheckpointer({ store });
     const app = createOmega({ providers: [new EchoModelProvider()] });
@@ -80,14 +80,15 @@ describe("workflow run claim lease expiry, heartbeat renewal, expiry sweep, and 
       }
     });
     expect(workflowRunClaimIsExpired(saved, t0 + 10_000, 60_000)).toBe(false);
-    expect(workflowRunClaimIsExpired(saved, t0 + 70_000, 60_000)).toBe(true);
-    expect(workflowRunHasActiveClaim(saved, t0 + 70_000, 60_000)).toBe(false);
-    const taken = await claimWaitingWorkflowRun(store, saved.id, {
-      source: "workflow-checkpointer",
-      leaseMs: 60_000,
-      now: () => t0 + 70_000
-    });
-    expect(taken.claimId).not.toBe("legacy-claim-1");
+    expect(workflowRunClaimIsExpired(saved, t0 + 70_000, 60_000)).toBe(false);
+    expect(workflowRunHasActiveClaim(saved, t0 + 70_000, 60_000)).toBe(true);
+    await expect(
+      claimWaitingWorkflowRun(store, saved.id, {
+        source: "workflow-checkpointer",
+        leaseMs: 60_000,
+        now: () => t0 + 70_000
+      })
+    ).rejects.toMatchObject({ reason: "already_claimed" });
   });
 
   it("prevents takeover while a slow live resumer renews its claim lease", async () => {
