@@ -1,10 +1,19 @@
-import { randomBytes, randomUUID } from "node:crypto";
-import { mkdirSync, rmSync, writeFileSync } from "node:fs";
+import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { lstatSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
 import path from "node:path";
 import type { OmegaDiffProvider } from "./diffProvider.js";
 import type { VsCodeApi } from "./vscode-types.js";
+
+const MAX_IDE_BRIDGE_BODY_BYTES = 4 * 1024 * 1024;
+const LOOPBACK_HOST_RE = /^(?:127\.0\.0\.1|localhost|\[::1\])(?::\d+)?$/iu;
+
+class PayloadTooLargeError extends Error {
+  constructor() {
+    super("payload_too_large");
+  }
+}
 
 export interface IdeBridgeServerHandle {
   readonly port: number;
@@ -13,11 +22,52 @@ export interface IdeBridgeServerHandle {
   dispose(): void;
 }
 
-function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
+function isTokenEqual(actual: string | undefined, expected: string): boolean {
+  if (typeof actual !== "string") return false;
+  const a = Buffer.from(actual, "utf8");
+  const b = Buffer.from(expected, "utf8");
+  if (a.length !== b.length) return false;
+  return timingSafeEqual(a, b);
+}
+
+function isWithinWorkspaceRoot(workspaceRoot: string, filePath: string): boolean {
+  if (!filePath || filePath.includes("\0")) return false;
+  const resolvedRoot = path.resolve(workspaceRoot);
+  const resolvedTarget = path.resolve(resolvedRoot, filePath);
+  const rel = path.relative(resolvedRoot, resolvedTarget);
+  return rel !== "" && !rel.startsWith("..") && !path.isAbsolute(rel);
+}
+
+function assertNotSymlinkIfExists(targetPath: string): void {
+  try {
+    if (lstatSync(targetPath).isSymbolicLink()) {
+      throw new Error(`refusing to access symlink: ${targetPath}`);
+    }
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") return;
+    throw error;
+  }
+}
+
+function readJsonBody(req: IncomingMessage, maxBytes = MAX_IDE_BRIDGE_BODY_BYTES): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
-    req.on("data", (chunk: Buffer) => chunks.push(chunk));
+    let totalBytes = 0;
+    let settled = false;
+    req.on("data", (chunk: Buffer) => {
+      if (settled) return;
+      totalBytes += chunk.byteLength;
+      if (totalBytes > maxBytes) {
+        settled = true;
+        req.pause();
+        reject(new PayloadTooLargeError());
+        return;
+      }
+      chunks.push(chunk);
+    });
     req.on("end", () => {
+      if (settled) return;
+      settled = true;
       try {
         const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
         resolve(parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {});
@@ -25,7 +75,11 @@ function readJsonBody(req: IncomingMessage): Promise<Record<string, unknown>> {
         reject(error);
       }
     });
-    req.on("error", reject);
+    req.on("error", (error) => {
+      if (settled) return;
+      settled = true;
+      reject(error);
+    });
   });
 }
 
@@ -46,9 +100,15 @@ export async function startIdeBridgeServer(options: {
   readonly editor?: string;
 }): Promise<IdeBridgeServerHandle> {
   const token = randomBytes(32).toString("base64url");
+  const expectedAuth = `Bearer ${token}`;
   const editorName = options.editor ?? "vscode";
   const server: Server = createServer(async (req, res) => {
-    if (req.headers.authorization !== `Bearer ${token}`) {
+    const hostHeader = req.headers.host;
+    if (hostHeader !== undefined && !LOOPBACK_HOST_RE.test(hostHeader)) {
+      sendJson(res, 403, { error: "forbidden_host" });
+      return;
+    }
+    if (!isTokenEqual(req.headers.authorization, expectedAuth)) {
       sendJson(res, 401, { error: "unauthorized" });
       return;
     }
@@ -84,15 +144,23 @@ export async function startIdeBridgeServer(options: {
           sendJson(res, 400, { ok: false, error: "filePath is required" });
           return;
         }
+        if (!isWithinWorkspaceRoot(options.workspaceRoot, filePath)) {
+          sendJson(res, 400, { ok: false, error: "filePath must stay within workspaceRoot" });
+          return;
+        }
         await options.diffProvider.previewDiff({
           id: `ide-${randomUUID()}`,
-          filePath,
+          filePath: path.resolve(options.workspaceRoot, filePath),
           originalContent,
           proposedContent,
           title
         });
         sendJson(res, 200, { ok: true, status: "opened", filePath });
-      } catch {
+      } catch (error) {
+        if (error instanceof PayloadTooLargeError) {
+          sendJson(res, 413, { ok: false, error: "payload too large" });
+          return;
+        }
         sendJson(res, 500, { ok: false, error: "failed to open diff preview" });
       }
       return;
@@ -109,8 +177,11 @@ export async function startIdeBridgeServer(options: {
     });
   });
 
-  const descriptorPath = path.join(options.workspaceRoot, ".omega", "ide-bridge.json");
-  mkdirSync(path.dirname(descriptorPath), { recursive: true });
+  const omegaDir = path.join(options.workspaceRoot, ".omega");
+  const descriptorPath = path.join(omegaDir, "ide-bridge.json");
+  assertNotSymlinkIfExists(omegaDir);
+  mkdirSync(omegaDir, { recursive: true });
+  assertNotSymlinkIfExists(descriptorPath);
   writeFileSync(
     descriptorPath,
     `${JSON.stringify({
@@ -131,7 +202,11 @@ export async function startIdeBridgeServer(options: {
     descriptorPath,
     dispose() {
       server.close();
-      try { rmSync(descriptorPath, { force: true }); } catch { /* ignore */ }
+      try {
+        assertNotSymlinkIfExists(omegaDir);
+        assertNotSymlinkIfExists(descriptorPath);
+        rmSync(descriptorPath, { force: true });
+      } catch { /* ignore */ }
     }
   };
 }

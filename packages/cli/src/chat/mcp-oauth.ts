@@ -571,14 +571,51 @@ export type McpOAuthDiscoveryResult =
 
 const DEFAULT_CLIENT_METADATA_URL = "https://omega.futureagi.com/oauth/client-metadata.json";
 
-function isAllowedOAuthEndpoint(raw: unknown): raw is string {
+const MAX_OAUTH_DISCOVERY_BYTES = 256 * 1024;
+
+function normalizeHost(hostname: string): string {
+  return hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
+}
+
+function isLoopbackHost(hostname: string): boolean {
+  const h = normalizeHost(hostname);
+  return h === "localhost" || h === "::1" || h === "0:0:0:0:0:0:0:1" || /^127\.(?:\d{1,3}\.){2}\d{1,3}$/.test(h);
+}
+
+function isPrivateOrReservedHost(hostname: string): boolean {
+  const h = normalizeHost(hostname);
+  if (!h || isLoopbackHost(h)) return true;
+  if (h.endsWith(".local") || h.endsWith(".internal") || h.endsWith(".localhost")) return true;
+  const ipv4 = /^(\d{1,3})\.(\d{1,3})\.(\d{1,3})\.(\d{1,3})$/.exec(h);
+  if (ipv4) {
+    const a = Number(ipv4[1]);
+    const b = Number(ipv4[2]);
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
+    if (a === 169 && b === 254) return true;
+    if (a === 172 && b >= 16 && b <= 31) return true;
+    if (a === 192 && b === 168) return true;
+    if (a === 100 && b >= 64 && b <= 127) return true;
+    return false;
+  }
+  if (h.includes(":")) {
+    if (h === "::" || h.startsWith("fc") || h.startsWith("fd") || /^fe[89ab][0-9a-f]:/.test(h) || h.startsWith("ff")) return true;
+    if (h.startsWith("64:ff9b:") || h.startsWith("2002:") || h.startsWith("::ffff:")) return true;
+  }
+  return false;
+}
+
+function isAllowedOAuthEndpoint(raw: unknown, allowLoopback = false): raw is string {
   if (typeof raw !== "string" || raw.trim() === "") return false;
   try {
     const parsed = new URL(raw);
-    if (parsed.protocol === "https:") return true;
+    if (parsed.username || parsed.password) return false;
+    const host = parsed.hostname;
     if (parsed.protocol === "http:") {
-      const host = parsed.hostname.toLowerCase();
-      return host === "127.0.0.1" || host === "localhost" || host === "::1" || host === "[::1]";
+      return allowLoopback && isLoopbackHost(host);
+    }
+    if (parsed.protocol === "https:") {
+      if (isLoopbackHost(host)) return allowLoopback;
+      return !isPrivateOrReservedHost(host);
     }
     return false;
   } catch {
@@ -586,11 +623,40 @@ function isAllowedOAuthEndpoint(raw: unknown): raw is string {
   }
 }
 
-function parseResourceMetadataFromHeader(header: string | null): string | undefined {
+function parseResourceMetadataFromHeader(header: string | null, allowLoopback = false): string | undefined {
   if (!header) return undefined;
   const match = /resource_metadata\s*=\s*"([^"]+)"/i.exec(header) ?? /resource_metadata\s*=\s*([^\s,]+)/i.exec(header);
   const candidate = match?.[1]?.trim();
-  return candidate && isAllowedOAuthEndpoint(candidate) ? candidate : undefined;
+  return candidate && isAllowedOAuthEndpoint(candidate, allowLoopback) ? candidate : undefined;
+}
+
+async function readBoundedText(res: Response, maxBytes: number): Promise<string | undefined> {
+  const cl = res.headers?.get?.("content-length");
+  if (cl !== null && cl !== undefined && Number(cl) > maxBytes) return undefined;
+  if (res.body && typeof res.body.getReader === "function") {
+    const reader = res.body.getReader();
+    const chunks: Uint8Array[] = [];
+    let total = 0;
+    try {
+      while (true) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        if (value) {
+          total += value.byteLength;
+          if (total > maxBytes) {
+            await reader.cancel().catch(() => undefined);
+            return undefined;
+          }
+          chunks.push(value);
+        }
+      }
+    } finally {
+      reader.releaseLock();
+    }
+    return Buffer.concat(chunks.map((c) => Buffer.from(c.buffer, c.byteOffset, c.byteLength))).toString("utf8");
+  }
+  const text = await res.text();
+  return Buffer.byteLength(text, "utf8") <= maxBytes ? text : undefined;
 }
 
 async function fetchJsonRecord(
@@ -602,9 +668,10 @@ async function fetchJsonRecord(
   const controller = new AbortController();
   const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
-    const res = await fetchImpl(url, { ...init, signal: controller.signal });
+    const res = await fetchImpl(url, { ...init, redirect: "error", signal: controller.signal });
     if (!res.ok) return undefined;
-    const text = await res.text();
+    const text = await readBoundedText(res, MAX_OAUTH_DISCOVERY_BYTES);
+    if (text === undefined) return undefined;
     const parsed: unknown = JSON.parse(text);
     return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
       ? (parsed as Record<string, unknown>)
@@ -635,7 +702,7 @@ export async function discoverMcpOAuthProvider(
 ): Promise<McpOAuthDiscoveryResult> {
   const manual = entry.oauth;
   const baseUrl = ownField(entry, "url");
-  if (!isAllowedOAuthEndpoint(baseUrl)) {
+  if (!isAllowedOAuthEndpoint(baseUrl, true)) {
     return {
       ok: false,
       reason: `server "${entry.name}" needs a valid https:// MCP URL (or manual --oauth-* flags) for OAuth discovery.`
@@ -644,6 +711,7 @@ export async function discoverMcpOAuthProvider(
   const fetchImpl = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? 15_000;
   const serverUrl = new URL(baseUrl);
+  const allowLoopbackDiscovery = isLoopbackHost(serverUrl.hostname);
 
   // 1. Probe MCP endpoint for 401 WWW-Authenticate resource_metadata hint.
   let headerMetaUrl: string | undefined;
@@ -654,10 +722,11 @@ export async function discoverMcpOAuthProvider(
       const probeRes = await fetchImpl(baseUrl, {
         method: "GET",
         headers: { accept: "application/json, text/event-stream" },
+        redirect: "error",
         signal: probeController.signal
       });
       if (probeRes.status === 401) {
-        headerMetaUrl = parseResourceMetadataFromHeader(probeRes.headers.get("www-authenticate"));
+        headerMetaUrl = parseResourceMetadataFromHeader(probeRes.headers.get("www-authenticate"), allowLoopbackDiscovery);
       }
     } finally {
       clearTimeout(probeTimer);
@@ -688,7 +757,7 @@ export async function discoverMcpOAuthProvider(
   let authServerPath = "";
   const rawAuthServers = prmDoc !== undefined ? ownField(prmDoc, "authorization_servers") : undefined;
   if (Array.isArray(rawAuthServers)) {
-    const firstValid = rawAuthServers.find((candidate): candidate is string => isAllowedOAuthEndpoint(candidate));
+    const firstValid = rawAuthServers.find((candidate): candidate is string => isAllowedOAuthEndpoint(candidate, allowLoopbackDiscovery));
     if (firstValid !== undefined) {
       const parsedAs = new URL(firstValid);
       authServerOrigin = parsedAs.origin;
@@ -709,7 +778,7 @@ export async function discoverMcpOAuthProvider(
   let asmDoc: Record<string, unknown> | undefined;
   for (const candidate of asmCandidates) {
     const doc = await fetchJsonRecord(fetchImpl, candidate, { method: "GET", headers: { accept: "application/json" } }, timeoutMs);
-    if (doc !== undefined && isAllowedOAuthEndpoint(ownField(doc, "authorization_endpoint")) && isAllowedOAuthEndpoint(ownField(doc, "token_endpoint"))) {
+    if (doc !== undefined && isAllowedOAuthEndpoint(ownField(doc, "authorization_endpoint"), allowLoopbackDiscovery) && isAllowedOAuthEndpoint(ownField(doc, "token_endpoint"), allowLoopbackDiscovery)) {
       asmDoc = doc;
       break;
     }
@@ -717,8 +786,8 @@ export async function discoverMcpOAuthProvider(
 
   const discoveredAuthUrl = asmDoc !== undefined ? ownField(asmDoc, "authorization_endpoint") : undefined;
   const discoveredTokenUrl = asmDoc !== undefined ? ownField(asmDoc, "token_endpoint") : undefined;
-  const authorizeUrl = manual?.authorizeUrl ?? (isAllowedOAuthEndpoint(discoveredAuthUrl) ? discoveredAuthUrl : undefined);
-  const tokenUrl = manual?.tokenUrl ?? (isAllowedOAuthEndpoint(discoveredTokenUrl) ? discoveredTokenUrl : undefined);
+  const authorizeUrl = manual?.authorizeUrl ?? (isAllowedOAuthEndpoint(discoveredAuthUrl, allowLoopbackDiscovery) ? discoveredAuthUrl : undefined);
+  const tokenUrl = manual?.tokenUrl ?? (isAllowedOAuthEndpoint(discoveredTokenUrl, allowLoopbackDiscovery) ? discoveredTokenUrl : undefined);
 
   if (authorizeUrl === undefined || tokenUrl === undefined) {
     return {
@@ -739,7 +808,7 @@ export async function discoverMcpOAuthProvider(
   }
 
   const discoveredResource = prmDoc !== undefined ? ownField(prmDoc, "resource") : undefined;
-  const resource = manual?.resource ?? (isAllowedOAuthEndpoint(discoveredResource) ? discoveredResource : baseUrl);
+  const resource = manual?.resource ?? (isAllowedOAuthEndpoint(discoveredResource, allowLoopbackDiscovery) ? discoveredResource : baseUrl);
   const redirectUri = manual?.redirectUri ?? options.redirectUri;
 
   // 4. Client ID: manual override > RFC 7591 Dynamic Client Registration > Client ID Metadata Document.
@@ -749,7 +818,7 @@ export async function discoverMcpOAuthProvider(
   if (clientId === undefined) {
     const regEndpoint = asmDoc !== undefined ? ownField(asmDoc, "registration_endpoint") : undefined;
     const supportsMetadataDoc = asmDoc !== undefined && ownField(asmDoc, "client_id_metadata_document_supported") === true;
-    if (isAllowedOAuthEndpoint(regEndpoint)) {
+    if (isAllowedOAuthEndpoint(regEndpoint, allowLoopbackDiscovery)) {
       const regRedirect = redirectUri ?? "http://127.0.0.1/callback";
       const regDoc = await fetchJsonRecord(
         fetchImpl,

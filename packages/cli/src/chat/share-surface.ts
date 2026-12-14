@@ -1,5 +1,5 @@
 import { randomBytes } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, lstatSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import type { Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
@@ -31,8 +31,13 @@ export interface ShareSlashCommandInput {
 }
 
 const SECRET_PATTERNS: readonly RegExp[] = [
+  /-----BEGIN [A-Z0-9 ]*PRIVATE KEY-----[\s\S]*?-----END [A-Z0-9 ]*PRIVATE KEY-----/g,
   /\bsk-[A-Za-z0-9_-]{12,}\b/g,
-  /\bghp_[A-Za-z0-9]{20,}\b/g,
+  /\b(?:AKIA|ASIA|AIDA|AROA)[0-9A-Z]{16}\b/g,
+  /\b(?:github_pat_[A-Za-z0-9_]{20,}|gh[pousr]_[A-Za-z0-9]{20,})\b/g,
+  /\bxox[baprs]-[A-Za-z0-9-]{10,}\b/g,
+  /\bya29\.[0-9A-Za-z_-]{20,}\b/g,
+  /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
   /\bAIza[0-9A-Za-z_-]{20,}\b/g,
   /\bBearer\s+[A-Za-z0-9._-]{12,}\b/gi,
   /\b(?:api[_-]?key|secret|token|password)\s*[:=]\s*["']?[A-Za-z0-9._-]{8,}["']?/gi
@@ -160,13 +165,31 @@ export function createSessionShare(input: {
   return record;
 }
 
+const SAFE_SHARE_ID_RE = /^shr_[0-9a-f]+$/u;
+
+function safeRemoveShareFile(baseDir: string, filePath: string): void {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(filePath);
+  const rel = path.relative(resolvedBase, resolvedTarget);
+  if (!rel || rel.startsWith("..") || path.isAbsolute(rel)) return;
+  try {
+    if (lstatSync(resolvedBase).isSymbolicLink()) return;
+    if (lstatSync(resolvedTarget).isSymbolicLink()) return;
+  } catch {
+    return;
+  }
+  rmSync(resolvedTarget, { force: true });
+}
+
 export function revokeSessionShare(workspaceRoot: string, shareId: string, now: () => Date = () => new Date()): SessionShareRecord | undefined {
+  if (!SAFE_SHARE_ID_RE.test(shareId)) return undefined;
   const rows = readShareIndex(workspaceRoot);
   const idx = rows.findIndex((r) => ownField(r as unknown as Record<string, unknown>, "id") === shareId);
   if (idx === -1) return undefined;
   const target = rows[idx]!;
-  rmSync(path.join(workspaceRoot, target.jsonFile), { force: true });
-  rmSync(path.join(workspaceRoot, target.htmlFile), { force: true });
+  const dir = sharesDir(workspaceRoot);
+  safeRemoveShareFile(dir, path.join(dir, `${shareId}.json`));
+  safeRemoveShareFile(dir, path.join(dir, `${shareId}.html`));
   const updated: SessionShareRecord = { ...target, revoked: true, revokedAt: now().toISOString() };
   rows[idx] = updated;
   writeShareIndex(workspaceRoot, rows);
