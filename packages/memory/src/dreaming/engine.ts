@@ -1111,9 +1111,9 @@ export class DreamingEngine {
           if (processedConflictPairs.has(pairKey)) continue;
           processedConflictPairs.add(pairKey);
 
-          const meta = detectedPairMeta.get(pairKey);
-          const resolvedKeepId = meta?.winnerId ?? proposal.keepId;
-          const resolvedFlagId = meta?.loserId ?? proposal.flagId;
+          const pairInfo = detectedPairMeta.get(pairKey);
+          const resolvedKeepId = pairInfo?.winnerId ?? proposal.keepId;
+          const resolvedFlagId = pairInfo?.loserId ?? proposal.flagId;
           const winner = workingRecords.get(resolvedKeepId);
           const loser = workingRecords.get(resolvedFlagId);
           if (winner === undefined || loser === undefined) continue;
@@ -1132,8 +1132,8 @@ export class DreamingEngine {
             break;
           }
 
-          const subject = meta?.subject ?? "contradiction";
-          const reason = meta?.reason ?? proposal.conflictDescription;
+          const subject = pairInfo?.subject ?? "contradiction";
+          const reason = pairInfo?.reason ?? proposal.conflictDescription;
 
           const relWinner = combinedSignals.get(winner.id)?.reliabilityScore ?? winner.importance;
           const relLoser = combinedSignals.get(loser.id)?.reliabilityScore ?? loser.importance;
@@ -1142,7 +1142,7 @@ export class DreamingEngine {
             (winner.importance >= highStakesImportance || isPinned(winner) || memoryRecordExplicitlyHumanAuthored(winner)) &&
             (loser.importance >= highStakesImportance || isPinned(loser) || memoryRecordExplicitlyHumanAuthored(loser));
           const ambiguous =
-            meta?.explicitSupersession !== true &&
+            pairInfo?.explicitSupersession !== true &&
             bothHighStakes &&
             Math.abs(relWinner - relLoser) < autoResolveReliabilityMargin &&
             (Number.isNaN(timeGapMs) || timeGapMs <= ambiguousRecencyWindowMs);

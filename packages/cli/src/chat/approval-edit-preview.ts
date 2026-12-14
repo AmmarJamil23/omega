@@ -158,21 +158,10 @@ export function writeApprovalPreview(
     return "@@ no change — the content is identical to the file @@";
   }
   const diff = compactUnifiedDiff(unifiedDiff(path, current, proposed), maxLines);
-  // Past the diff budget (≈1000×1000 lines) unifiedDiff returns "": fall back to literal -/+ lines when full review is requested.
-  if (diff.length > 0) {
-    return diff;
-  }
-  if (!Number.isFinite(maxLines)) {
-    const oldLines = current.length === 0 ? [] : current.replace(/\n$/u, "").split("\n");
-    const newLines = proposed.length === 0 ? [] : proposed.replace(/\n$/u, "").split("\n");
-    const header = `@@ rewrite · ${oldLines.length} → ${newLines.length} lines @@`;
-    return [
-      header,
-      ...oldLines.map((line) => `-${displayLine(line)}`),
-      ...newLines.map((line) => `+${displayLine(line)}`)
-    ].join("\n");
-  }
-  return `@@ rewrites the file · ${current.split("\n").length} → ${proposed.split("\n").length} lines (too large to diff here) @@`;
+  // Past the diff budget (≈1000×1000 lines) unifiedDiff returns "": say so rather than dump the file.
+  return diff.length > 0
+    ? diff
+    : `@@ rewrites the file · ${current.split("\n").length} → ${proposed.split("\n").length} lines (too large to diff here) @@`;
 }
 
 // K1 producers use an identity whose raw snapshot contains { path, current,
