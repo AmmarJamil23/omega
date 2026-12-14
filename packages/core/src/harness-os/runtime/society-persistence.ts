@@ -261,8 +261,6 @@ function createFileSocietyPersistenceStore(ledgerPath: string, snapshotPath: str
       const lastEvent = snapshot.ledger.length > 0 ? snapshot.ledger[snapshot.ledger.length - 1] : undefined;
       const compactSnapshot: SocietySchedulerSnapshot = {
         ...snapshot,
-        assignments: snapshot.assignments.filter((a) => !isTerminalAssignmentStatus(a.status)),
-        commitments: snapshot.commitments.filter((c) => c.status === "open"),
         ledger: lastEvent !== undefined ? [lastEvent] : [],
       };
       const bySeq = new Map<number, SocietyEvent>();

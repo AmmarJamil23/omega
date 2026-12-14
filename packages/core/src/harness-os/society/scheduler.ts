@@ -1170,10 +1170,10 @@ export function createSocietyScheduler(input: SocietySchedulerInput): SocietySch
         societyId,
         generatedAt: now(),
         members: [...members.values()].map(memberSnapshot),
-        assignments: [...allOpenAssignments]
+        assignments: [...assignments.values()]
           .sort((a, b) => a.orderSeq - b.orderSeq)
           .map(assignmentSnapshot),
-        commitments: [...openCommitments].map(commitmentSnapshot),
+        commitments: [...commitments.values()].map(commitmentSnapshot),
         ledger: ledger.length > 64 ? ledger.slice(-64) : [...ledger],
       };
     },
