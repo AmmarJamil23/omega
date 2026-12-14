@@ -560,7 +560,7 @@ Before the first answer call the runtime makes one recall search, and after the 
 
 <details><summary>Source</summary>
 
-The recall search and the pack: `packages/core/src/contexts.ts:179-341`. The system prompt: `packages/core/src/runtime.ts:9468-9474`. The `memory.recalled` event: `packages/core/src/runtime.ts:9418-9457`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5870-5924`, `packages/memory/src/stores/memory.ts:6139-6197`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8569-8572`.
+The recall search and the pack: `packages/core/src/contexts.ts:275-490`. The system prompt: `packages/core/src/runtime.ts:9468-9474`. The `memory.recalled` event: `packages/core/src/runtime.ts:9418-9457`, whose summary carries the query and no record content: `packages/memory/src/stores/memory.ts:5870-5924`, `packages/memory/src/stores/memory.ts:6139-6197`. `memoriesWritten` and `memoriesRecalled` on the result: `packages/core/src/runtime.ts:8569-8572`.
 
 </details>
 
