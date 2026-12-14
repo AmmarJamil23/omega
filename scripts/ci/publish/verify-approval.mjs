@@ -5,26 +5,34 @@
 //
 //   GH_TOKEN=<the job token> node scripts/ci/publish/verify-approval.mjs --environment npm-publish
 //
-// - On push to refs/heads/<releaseBranch> in the canonical repository: verifies canonical repo,
-//   GITHUB_REF === refs/heads/<releaseBranch>, and that the environment has a custom deployment
-//   branch policy allowing only tag:<tagPattern> and/or branch:<releaseBranch> (hands-free release).
-// - On workflow_dispatch: also verifies required_reviewers naming a policy approver, can_admins_bypass
-//   false, and an approved review of this run for this environment by a policy approver.
+// One environment model serves both triggers (the push to the release branch and the owner's tag
+// dispatch), so the owner may configure each environment either way and both paths keep working:
+//   - always: admins cannot bypass it, and its custom deployment policies are only tag:<tagPattern>
+//     and/or branch:<releaseBranch>;
+//   - with a required_reviewers rule (approval click): the rule names a policy approver, and this run
+//     has an `approved` review of the environment by an approver and no rejection, on push and dispatch;
+//   - without one (hands-free): a push to refs/heads/<releaseBranch> of the canonical repository
+//     passes; a dispatch passes only when GitHub names a policy approver as the run's triggering actor
+//     (GET /repos/{repo}/actions/runs/{run_id}), so the owner's own dispatch is the approval.
 // Any HTTP failure, missing token or unexpected shape refuses. Exit 0 approved; 1 refused; 2 usage.
 import { resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { loadPublishPolicy, parseFlags } from "./lib.mjs";
 
-/** Every reason the environment's protection falls short of the policy. Pure. */
-export function environmentProblems(environment, branchPolicies, { approvers, tagPattern, releaseBranch, requireReviewers = true } = {}) {
+/** The environment's required_reviewers rule, or null when it has none (a hands-free environment). Pure. */
+export function reviewersRule(environment) {
+  return (environment?.protection_rules ?? []).find((rule) => rule?.type === "required_reviewers") ?? null;
+}
+
+/** Every reason the environment's protection falls short of the policy. Pure. `requireReviewers` refuses a hands-free environment. */
+export function environmentProblems(environment, branchPolicies, { approvers, tagPattern, releaseBranch, requireReviewers = false } = {}) {
   const problems = [];
-  if (requireReviewers) {
-    const reviewersRule = (environment?.protection_rules ?? []).find((rule) => rule?.type === "required_reviewers");
-    const users = (reviewersRule?.reviewers ?? []).filter((item) => item?.type === "User").map((item) => item.reviewer?.login);
-    if (!reviewersRule) problems.push("it has no required reviewers, so a job in it starts without anyone's approval");
-    else if (!users.some((login) => approvers.includes(login))) problems.push(`none of its required reviewers (${users.join(", ") || "no user"}) is a policy approver (${approvers.join(", ")})`);
-    if (environment?.can_admins_bypass !== false) problems.push("repository admins can bypass its protection (can_admins_bypass is not false)");
-  }
+  const rule = reviewersRule(environment);
+  if (rule) {
+    const users = (rule.reviewers ?? []).filter((item) => item?.type === "User").map((item) => item.reviewer?.login);
+    if (!users.some((login) => approvers.includes(login))) problems.push(`none of its required reviewers (${users.join(", ") || "no user"}) is a policy approver (${approvers.join(", ")})`);
+  } else if (requireReviewers) problems.push("it has no required reviewers, so a job in it starts without anyone's approval");
+  if (environment?.can_admins_bypass !== false) problems.push("repository admins can bypass its protection (can_admins_bypass is not false)");
   const deploy = environment?.deployment_branch_policy;
   if (!deploy || deploy.custom_branch_policies !== true || deploy.protected_branches !== false) {
     problems.push("its deployment policy is not 'selected tags only' (deployment_branch_policy must be custom, not protected branches)");
@@ -74,9 +82,9 @@ export async function verifyApproval({ environmentName, env, policy, fetchImpl =
   if (!Object.values(policy.publish.environments).some((item) => item.name === environmentName)) {
     return { ok: false, problems: [`${environmentName} is not a publish environment in the policy`] };
   }
-  const isHandsFreeMainPush = env.GITHUB_EVENT_NAME === "push";
+  const isPush = env.GITHUB_EVENT_NAME === "push";
   const { approvers, tagPattern, releaseBranch, repository } = policy.publish;
-  if (isHandsFreeMainPush) {
+  if (isPush) {
     const pushProblems = [];
     if (!repository || repo !== repository) pushProblems.push(`repository ${repo} is not canonical ${repository ?? "(unset)"}`);
     if (!releaseBranch || env.GITHUB_REF !== `refs/heads/${releaseBranch}`) {
@@ -90,23 +98,19 @@ export async function verifyApproval({ environmentName, env, policy, fetchImpl =
     return response.json();
   };
   const name = encodeURIComponent(environmentName);
+  const run = encodeURIComponent(runId);
   try {
     const environment = await get(`/repos/${repo}/environments/${name}`);
     const branchPolicies = await get(`/repos/${repo}/environments/${name}/deployment-branch-policies`);
-    if (isHandsFreeMainPush) {
-      const problems = environmentProblems(environment, branchPolicies, {
-        approvers,
-        tagPattern,
-        releaseBranch,
-        requireReviewers: false,
-      }).map((text) => `environment ${environmentName}: ${text}`);
-      return { ok: problems.length === 0, problems };
+    const problems = environmentProblems(environment, branchPolicies, { approvers, tagPattern, releaseBranch }).map((text) => `environment ${environmentName}: ${text}`);
+    if (reviewersRule(environment)) {
+      // The approval-click model, on either trigger: GitHub held the job for a reviewer; prove an approver approved it.
+      problems.push(...approvalProblems(await get(`/repos/${repo}/actions/runs/${run}/approvals`), environmentName, approvers));
+    } else if (!isPush) {
+      // Hands-free environment, hand dispatch: the dispatch itself is the approval, so only an approver may start it.
+      const actor = (await get(`/repos/${repo}/actions/runs/${run}`))?.triggering_actor?.login;
+      if (!actor || !approvers.includes(actor)) problems.push(`environment ${environmentName} has no required reviewers, and this dispatch was started by ${actor ?? "nobody GitHub names"}, who is not a policy approver (${approvers.join(", ")})`);
     }
-    const approvals = await get(`/repos/${repo}/actions/runs/${encodeURIComponent(runId)}/approvals`);
-    const problems = [
-      ...environmentProblems(environment, branchPolicies, { approvers, tagPattern, releaseBranch }).map((text) => `environment ${environmentName}: ${text}`),
-      ...approvalProblems(approvals, environmentName, approvers),
-    ];
     return { ok: problems.length === 0, problems };
   } catch (error) {
     return { ok: false, problems: [`could not read the approval from GitHub: ${error.message}`] };
