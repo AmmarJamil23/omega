@@ -174,7 +174,7 @@ describe("envProxyFetch (HTTP_PROXY / HTTPS_PROXY / NO_PROXY)", () => {
     fs.rmSync(tmpDir, { recursive: true, force: true });
 
     const upstream = https.createServer({ key, cert }, (req, res) => {
-      res.writeHead(200, { "content-type": "application/json" });
+      res.writeHead(200, { "content-type": "application/json", connection: "close" });
       res.end(JSON.stringify({ path: req.url, auth: req.headers.authorization ?? "" }));
     });
     servers.push(upstream as unknown as http.Server);
@@ -182,6 +182,7 @@ describe("envProxyFetch (HTTP_PROXY / HTTPS_PROXY / NO_PROXY)", () => {
     const upstreamPort = (upstream.address() as AddressInfo).port;
 
     let seenAuthority = "";
+    const tunnelSockets: import("node:stream").Duplex[] = [];
     const proxyUrl = await startProxyServer(
       (_req, res) => {
         res.writeHead(405);
@@ -189,7 +190,9 @@ describe("envProxyFetch (HTTP_PROXY / HTTPS_PROXY / NO_PROXY)", () => {
       },
       (req, clientSocket) => {
         seenAuthority = req.url ?? "";
+        tunnelSockets.push(clientSocket);
         const serverSocket = net.connect(upstreamPort, "127.0.0.1", () => {
+          tunnelSockets.push(serverSocket);
           clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
           serverSocket.pipe(clientSocket);
           clientSocket.pipe(serverSocket);
@@ -214,6 +217,7 @@ describe("envProxyFetch (HTTP_PROXY / HTTPS_PROXY / NO_PROXY)", () => {
       });
     } finally {
       https.globalAgent.options.ca = prevCa;
+      for (const s of tunnelSockets) s.destroy();
     }
   });
 });
