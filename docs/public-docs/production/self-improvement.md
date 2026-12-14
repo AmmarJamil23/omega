@@ -1674,7 +1674,7 @@ A dataset path that does not exist exits 2.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1213-1221`.
+`packages/cli/src/learn-command.ts:67-128`, `packages/core/src/weak-task-training-cohort.ts:196-270`, `packages/core/src/weak-task-training-cohort.ts:356-384`, `packages/cli/src/cli-main.ts:1203-1211`.
 
 </details>
 
@@ -1724,7 +1724,7 @@ For benchmark-scale runs, evidence is imported and gated in separate steps:
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:6939-6976`, `packages/cli/src/cli-main.ts:6613-6648`, `packages/cli/src/cli-main.ts:9893-9898`, `packages/cli/src/cli-main.ts:10374-10376`.
+`packages/cli/src/cli-main.ts:6950-6987`, `packages/cli/src/cli-main.ts:6624-6659`, `packages/cli/src/cli-main.ts:9904-9909`, `packages/cli/src/cli-main.ts:10384-10386`.
 
 </details>
 
@@ -1805,7 +1805,7 @@ Pure JavaScript runs in-process unless given `sandbox` and `pureBodiesInSandbox:
 
 <details><summary>Source</summary>
 
-`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:56`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
+`packages/core/src/forge-tool.ts:40-43`, `packages/core/src/forge-tool.ts:96-159`, `packages/core/src/runtime-tool-forge.ts:935-962`, `packages/core/src/tool-forge-loop.ts:154-161`, `packages/cli/src/chat/help-text.ts:57`, `packages/core/src/agent-toolkit.ts:117-175`, `packages/core/src/agent-toolkit-forge.ts:82-143`.
 
 </details>
 

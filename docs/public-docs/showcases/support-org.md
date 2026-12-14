@@ -67,7 +67,7 @@ Tuesday: a new org over the same stores
     billing> Your refund of 120 on order A-1043 is paid.
   ada> Where is my parcel for order A-1044? And did my A-1043 refund go through?
     route: triage -> shipping
-    recalled: 3 handbook rules, 3 case notes
+    recalled: 3 handbook rules, 2 case notes
     tools: track_parcel ok, save_case_note ok
     shipping> Your parcel for order A-1044 is lost in transit, so we send it again for free. Billing's notes say your refund of 120 on order A-1043 is paid.
 refunds paid: A-1042 42, A-1043 120
@@ -334,7 +334,7 @@ Shipping is built the same way, with `track_parcel` and `save_case_note`. The re
 
 <details><summary>Source</summary>
 
-The recall search and its query (`packages/core/src/contexts.ts:241-253`). A routed hop runs with `Continue this task. Handoff context: <reason>`, followed by a blank line and `Original request: <the user's input>`, and the conversation so far, and fails closed on a route that requires approval (`packages/core/src/framework.ts:1988-2006`, `packages/core/src/framework.ts:5031-5059`).
+The recall search and its query (`packages/core/src/contexts.ts:337-349`). A routed hop runs with `Continue this task. Handoff context: <reason>`, followed by a blank line and `Original request: <the user's input>`, and the conversation so far, and fails closed on a route that requires approval (`packages/core/src/framework.ts:1988-2006`, `packages/core/src/framework.ts:5031-5059`).
 
 </details>
 

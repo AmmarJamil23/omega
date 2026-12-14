@@ -3,12 +3,12 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/production/self-improvement.md": {
-      "packages/cli/src/chat/help-text.ts:56": [{ "text": "...helpOption(\"--forge-tools\", \"Write/test tools for trusted tasks; saved for next time. Calls ask, reduced too (full access approves); subprocesses lack host env but use files/network.\"),", "sha": "9234b84d098a" }],
-      "packages/cli/src/cli-main.ts:10374-10376": [{ "text": "Optional native code-worker attempt timeout in milliseconds.", "sha": "5037b902b3d3" }],
-      "packages/cli/src/cli-main.ts:1213-1221": [{ "text": "process.exitCode = await gatewayLoginCommand(args.slice(1), {", "sha": "2540bd9bbb63" }],
-      "packages/cli/src/cli-main.ts:6613-6648": [{ "text": "return parseEvalSuite(JSON.parse(await readFile(filePath, \"utf8\")));", "sha": "b6f8f4d60c0b" }],
-      "packages/cli/src/cli-main.ts:6939-6976": [{ "text": "if (command === \"repair-snapshot-get\") {", "sha": "6f3c371da790" }],
-      "packages/cli/src/cli-main.ts:9893-9898": [{ "text": "omega portable replay --spec portable-replay.json [--out .omega/portable-replay.json] [--require-proof-receipt-equality] [--allow-single-family] [--check] [--json]", "sha": "3c437bbcf42d" }],
+      "packages/cli/src/chat/help-text.ts:57": [{ "text": "...helpOption(\"--forge-tools\", \"Write/test tools for trusted tasks; saved for next time. Calls ask, reduced too (full access approves); subprocesses lack host env but use files/network.\"),", "sha": "9234b84d098a" }],
+      "packages/cli/src/cli-main.ts:10384-10386": [{ "text": "Optional code-worker sidecar artifact path for the native bridge.", "sha": "1998cff007d1" }],
+      "packages/cli/src/cli-main.ts:1203-1211": [{ "text": "process.exitCode = await gatewayLoginCommand(args.slice(1), {", "sha": "2540bd9bbb63" }],
+      "packages/cli/src/cli-main.ts:6624-6659": [{ "text": "return parseEvalSuite(JSON.parse(await readFile(filePath, \"utf8\")));", "sha": "b6f8f4d60c0b" }],
+      "packages/cli/src/cli-main.ts:6950-6987": [{ "text": "if (command === \"repair-snapshot-get\") {", "sha": "6f3c371da790" }],
+      "packages/cli/src/cli-main.ts:9904-9909": [{ "text": "omega portable replay --spec portable-replay.json [--out .omega/portable-replay.json] [--require-proof-receipt-equality] [--allow-single-family] [--check] [--json]", "sha": "3c437bbcf42d" }],
       "packages/cli/src/learn-command.ts:151-193": [{ "text": "async function readResultsFile(filePath: string, io: LearnCommandIo): Promise<Record<string, OmegaHoldoutResult> | undefined> {", "sha": "c8b0322a7133" }],
       "packages/cli/src/learn-command.ts:242-266": [{ "text": "/**", "sha": "249e7dad61f0" }],
       "packages/cli/src/learn-command.ts:42-65": [{ "text": "if (command === \"gate\") {", "sha": "ff2ed4c8b5bd" }],

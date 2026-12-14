@@ -422,7 +422,7 @@ The helper a tree grows fills one specialist role, named for the work its parent
 
 <details><summary>Source</summary>
 
-`admitSpecialist` (`packages/core/src/specialist-admission.ts:198-263`); the check without proof (`packages/core/src/specialist-admission.ts:184-189`); `retireSpecialist` (`packages/core/src/specialist-admission.ts:288-312`); a rollback is a `reject` decision that names the one it reverses (`packages/core/src/harness-os/promotion/engine.ts:205-224`).
+`admitSpecialist` (`packages/core/src/specialist-admission.ts:198-263`); the check without proof (`packages/core/src/specialist-admission.ts:184-189`); `retireSpecialist` (`packages/core/src/specialist-admission.ts:288-312`); a rollback is a `reject` decision that names the one it reverses (`packages/core/src/harness-os/promotion/engine.ts:218-237`).
 
 </details>
 

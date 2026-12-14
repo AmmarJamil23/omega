@@ -398,7 +398,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6670,
+      "valueCount": 6672,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -5653,6 +5653,8 @@
         "optionalDependencyInstallCommand",
         "optionalDependencyNamespace",
         "or",
+        "orderedPromptSchema",
+        "orderedPromptTools",
         "outputStep",
         "outputTruncationLimitFromEnv",
         "overlappingResources",

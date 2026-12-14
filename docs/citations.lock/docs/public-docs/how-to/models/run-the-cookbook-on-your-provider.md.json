@@ -7,7 +7,7 @@
       "examples/cookbook/09-budget-capped-agent/index.mjs:43-50": [{ "text": "// 2. The price. A hard budget prices every call of a paid provider, looked up by the provider's id.", "sha": "ae49118524e7" }],
       "examples/cookbook/run-all.mjs:113-123": [{ "text": "const childEnv = { ...process.env, NODE_NO_WARNINGS: \"1\" };", "sha": "bb5fb810c568" }],
       "examples/cookbook/run-all.mjs:54-58": [{ "text": "const liveModel = live ? process.env.OMEGA_LIVE_MODEL?.trim() || undefined : undefined;", "sha": "7ad543949d5b" }],
-      "packages/core/src/contexts.ts:248": [{ "text": "...(ownField(request.input, \"userId\") !== undefined ? { ownerId: ownField(request.input, \"userId\")! } : {}), // the run's ids, never Object.prototype's (P-POLL PP-48)", "sha": "3e02123c1304" }],
+      "packages/core/src/contexts.ts:344": [{ "text": "...(ownField(request.input, \"userId\") !== undefined ? { ownerId: ownField(request.input, \"userId\")! } : {}), // the run's ids, never Object.prototype's (P-POLL PP-48)", "sha": "3e02123c1304" }],
       "packages/core/src/framework.ts:1921-1926": [{ "text": "// are built correctly; the prior transcript is carried via RunInput.history, and the caller's", "sha": "d8e098359a3b" }],
       "packages/core/src/model-route-description.ts:86-125": [{ "text": "export function describeModelRoute(modelSpec: string, options: DescribeModelRouteOptions = {}): ModelRouteDescription {", "sha": "1e34a69f029b" }],
       "packages/core/src/models.ts:6809": [{ "text": "];", "sha": "358ba3f22237" }],

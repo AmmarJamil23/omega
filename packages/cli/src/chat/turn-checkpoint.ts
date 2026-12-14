@@ -43,6 +43,8 @@ export interface CompletedTurnCheckpointInput {
    * project would recall it, and an erase by owner would leave it behind.
    */
   readonly userId?: string;
+  /** When true, question-only turns stay in the session transcript and are not written as workspace facts. */
+  readonly skipQuestionOnlyWorkspaceMemory?: boolean;
 }
 
 export interface CompletedTurnCheckpointResult {
@@ -54,6 +56,43 @@ export interface CompletedTurnCheckpointResult {
    * turn's own write when cleanup retires it: the notice reports what was written and masked, not what remains.
    */
   readonly record?: MemoryRecord;
+}
+
+
+const ANSWER_FORMAT_DIRECTIVE_RE = /^(?:answer|reply|respond|output|return|give|keep|be|write|provide)\b[^.!?]*(?:only|short|brief|concise|sentence|code|number|word|json|verbatim|directly)\b/i;
+const INTERROGATIVE_START_RE = /^(?:what|who|where|when|why|how|which|whose|whom|is|are|was|were|do|does|did|can|could|would|will|should|have|has|had|tell\s+me|show\s+me|list|find|lookup|look\s+up|recall|check|verify|confirm|ask\s*:)\b/i;
+const EXPLICIT_MEMORY_STATEMENT_RE = /^(?:please\s+)?(?:remember|note\s+that|keep\s+in\s+mind|store\s+this|save\s+this|for\s+future\s+sessions|fyi)\b/i;
+const EXPLICIT_MEMORY_CORRECTION_RE = /^(?:correction(?:\s+for\s+your\s+memory)?\s*:|update(?:\s+for\s+your\s+memory)?\s*:|actually[,:\s]|scratch\s+that\b|i\s+moved\b|my\s+[^.!?]+?\s+(?:was\s+moved|has\s+moved|changed\s+to|has\s+changed\s+to|is\s+now|was\s+updated\s+to)\b)/i;
+
+/** Returns true when the user prompt explicitly corrects or updates a previously stored fact. */
+export function isExplicitMemoryCorrection(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return false;
+  return EXPLICIT_MEMORY_CORRECTION_RE.test(trimmed);
+}
+
+/**
+ * Returns true when the user prompt only asks a question (plus optional answer-formatting directives)
+ * without asserting a new fact to store in shared project memory.
+ */
+export function isQuestionOnlyUserInput(text: string): boolean {
+  const trimmed = text.trim();
+  if (trimmed.length === 0) return true;
+  if (EXPLICIT_MEMORY_STATEMENT_RE.test(trimmed) || EXPLICIT_MEMORY_CORRECTION_RE.test(trimmed)) {
+    return false;
+  }
+  const sentences = trimmed
+    .split(/(?<=[.!?])\s+|\r?\n+/u)
+    .map((part) => part.trim())
+    .filter((part) => part.length > 0);
+  if (sentences.length === 0) return true;
+  const substantive = sentences.filter((sentence) => !ANSWER_FORMAT_DIRECTIVE_RE.test(sentence));
+  if (substantive.length === 0) return true;
+  return substantive.every((sentence) => {
+    if (sentence.endsWith("?")) return true;
+    if (/^ask\s*:/i.test(sentence)) return true;
+    return INTERROGATIVE_START_RE.test(sentence) && !/\b(?:is\s+now|changed\s+to|remember\s+that|note\s+that)\b/i.test(sentence);
+  });
 }
 
 export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpointInput): Promise<void> {
@@ -76,11 +115,16 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
   );
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
 
-  if (input.correction !== undefined || input.userId !== undefined) {
+  if (
+    input.correction !== undefined ||
+    input.userId !== undefined ||
+    (input.skipQuestionOnlyWorkspaceMemory === true && isQuestionOnlyUserInput(input.userInputForMemory))
+  ) {
     return { memoryRecorded: false, memorySkipped: true };
   }
 
   try {
+    const explicitCorrection = isExplicitMemoryCorrection(input.userInputForMemory);
     const entry: Parameters<MemoryStore["put"]>[0] = {
       // Project memory is intentionally session-independent: later sessions in the same workspace
       // should recall the fact, while other workspaces remain isolated by workspaceId matching.
@@ -90,18 +134,21 @@ export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInpu
       // Keep the existing text/known-value pass, then sweep JSON-spelled private-key bodies from the
       // original input. Decode only the serializer's outer string so ordinary prose/JSON stays unchanged.
       content: JSON.parse(stringifyRedacted(input.userInputForMemory, await knownSecretValues())) as string,
-      tags: ["conversation", "project"],
-      importance: 0.4,
+      tags: explicitCorrection ? ["user-fact", "conversation", "project", "correction"] : ["conversation", "project"],
+      importance: explicitCorrection ? 0.92 : 0.4,
       metadata: {
         runId: input.runId,
         sessionId: input.sessionId,
         projectId: input.projectId,
-        [CHECKPOINT_SOURCE_METADATA_KEY]: CHECKPOINT_SOURCE_METADATA_VALUE
+        [CHECKPOINT_SOURCE_METADATA_KEY]: CHECKPOINT_SOURCE_METADATA_VALUE,
+        ...(explicitCorrection ? { correction: true, updatedAt: new Date().toISOString() } : {})
       }
     };
     assertHeldSecretAdmission();
     const record = await input.memory.put(entry);
-    await deleteOlderCheckpointCopies(input.memory, record);
+    if (!explicitCorrection) {
+      await deleteOlderCheckpointCopies(input.memory, record);
+    }
     return { memoryRecorded: true, memorySkipped: false, record };
   } catch {
     return { memoryRecorded: false, memorySkipped: false };

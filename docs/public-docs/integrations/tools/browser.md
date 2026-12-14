@@ -148,7 +148,7 @@ A `browser_open` result describes the page in text: title, text, controls and an
 <!-- model-view -->
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/integrations/tools/it2/browser/governed-agent-model-view.ts -->
 ```text
-tools offered: browser_open, browser_click, browser_type, browser_snapshot
+tools offered: browser_click, browser_open, browser_snapshot, browser_type
 browser_open result (selected fields):
   title: Order status
   textPreview: "Order status\n\nOrder 1042 shipped on 2026-09-20.\n\nAll orders Track package"

@@ -11,7 +11,7 @@ Local-first headless Omega Studio workflow graph and run server.
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `packages/studio/dist/index.js` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 126 |
+| `packages/studio/dist/index.js` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 129 |
 | `packages/studio/dist/testing.js` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 11 |
 
 ## `packages/studio/dist/index.js` value exports
@@ -109,6 +109,8 @@ Local-first headless Omega Studio workflow graph and run server.
 | `readLangGraphDotenv` | function | Reads the project-relative dotenv file a Python langgraph.json names. | `packages/studio/src/project/langgraph-dotenv.ts` |
 | `readRevisionDrain` | function | The drain predicate of one runtime, read in ONE transaction of the shared file (a snapshot; it takes no write lock). | `packages/studio/src/store/revision-drain.ts` |
 | `readRevisionEvidence` | function | Reads a deployment's managed-revision ownership evidence from the SQLite store. | `packages/studio/src/store/revision-ownership.ts` |
+| `readStudioVerdict` | function | Read a stored promotion verdict by id, or undefined when absent or malformed. | `packages/studio/src/runs/verdicts.ts` |
+| `recordStudioVerdict` | function | Persist a promotion verdict in the Studio store so `GET /studio/v1/verdicts/{verdictId}` can serve it. | `packages/studio/src/runs/verdicts.ts` |
 | `refuseHeldPath` | function | Refuse a file inside a package under the held scope (the scope named by `HELD_SCOPE`), however it was named. | `packages/studio/src/module-scope.ts` |
 | `releaseRevisionBarrier` | function | Releases the barrier of exactly this switch; false when it is not the held one. | `packages/studio/src/store/revision-tickets.ts` |
 | `resolveProjectDependency` | function | The entry file of `name`, when the project whose package.json is `manifestFile` declares it: resolved from that project, as the project's own code would (Node's algorithm from the project's directory, so a hoisted install above it counts, as it does for the project). undefined when it is not declared or not installed; a file under the held scope is refused. | `packages/studio/src/module-scope.ts` |
@@ -120,6 +122,7 @@ Local-first headless Omega Studio workflow graph and run server.
 | `runInCheckoutSync` | function | Run `checkoutCommand` in the checkout and wait for it (throws on a non-zero exit, as execFileSync does). | `packages/studio/src/module-scope.ts` |
 | `runKeptPackageSync` | function | Run `keptPackageCommand` and wait for it: its stdout (throws on a non-zero exit, as execFileSync does). | `packages/studio/src/module-scope.ts` |
 | `runRegistryRollbackNpm` | function | The one npm command `omega update rollback` runs for a registry install: `npm i -g --prefix <prefix> <name>@<version>`, as an argument list with no shell. | `packages/studio/src/module-scope.ts` |
+| `sanitizeStudioVerdict` | function | Sanitize a promotion verdict to the strict read-only wire fields (no secrets or extra metadata). | `packages/studio/src/runs/verdicts.ts` |
 | `settleAdmissionTicket` | function | Settles a ticket once Studio answered its request: accepted is consumed, refused is a confirmed cancellation. | `packages/studio/src/store/revision-tickets.ts` |
 | `shownName` | function | `text` when it may be shown (isShownName), else "<what> (N chars)": the default says "an unknown key (N chars)". | `packages/studio/src/project/parse-error.ts` |
 | `skippedConfigLine` | function | The one line every surface prints for a skipped config: `omega serve`, `omega dev` and `omega deploy` use this wording. | `packages/studio/src/project/langgraph-refusal.ts` |

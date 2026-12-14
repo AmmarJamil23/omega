@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/document-qa.md": {
-      "packages/core/src/contexts.ts:179-184": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "17c5cc12f6df" }],
-      "packages/core/src/contexts.ts:213-253": [{ "text": "const searchLimit = () => {", "sha": "e3297f3e799b" }],
+      "packages/core/src/contexts.ts:275-280": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "17c5cc12f6df" }],
+      "packages/core/src/contexts.ts:309-349": [{ "text": "const searchLimit = () => {", "sha": "e3297f3e799b" }],
       "packages/core/src/runtime.ts:10250-10252": [{ "text": "let generated: Promise<ModelResponse>; admitModelDispatch?.();", "sha": "e057dda0d64a" }],
       "packages/core/src/runtime.ts:9288-9290": [{ "text": "}));", "sha": "1d045e9e7b3f" }],
       "packages/core/src/runtime.ts:9324": [{ "text": "curiosityNextTurnHint = observed.hint;", "sha": "04e3b2ff8244" }],
