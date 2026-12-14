@@ -51,7 +51,7 @@ test("the staged CLI carries the release identity and one Node requirement in it
     await write(path.join(repo, "LICENSE"), "Apache-2.0\n");
     const bundle = path.join(repo, "packages", "cli", "dist-bundle");
     await write(path.join(repo, "packages", "cli", "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", license: "Apache-2.0" }));
-    await write(path.join(bundle, "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", type: "module", description: "CLI.", bin: { omega: "./omega-launch.cjs" }, files: ["omega-launch.cjs", "held-name-guard.cjs", "omega.mjs", "README.md", "node_runtime", "python-bridge", "THIRD-PARTY-NOTICES"], engines: { node: ">=22" } }));
+    await write(path.join(bundle, "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", type: "module", description: "CLI.", bin: { omega: "./omega-launch.cjs" }, files: ["omega-launch.cjs", "held-name-guard.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"], engines: { node: ">=22" } }));
     for (const rel of [
       "node_runtime/runtime.mjs",
       "node_runtime/registry.mjs",

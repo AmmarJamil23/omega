@@ -72,7 +72,7 @@ async function fixture(root) {
   await write(root, "packages/core/src/published-names.ts", names);
   await write(root, "packages/core/dist/published-names.js", names);
   const bundle = "packages/cli/dist-bundle";
-  await write(root, `${bundle}/package.json`, { name: dist.ship.cli, version, type: "module", bin: { omega: "./omega.mjs" }, files: ["omega.mjs", "chunks", "node_runtime", "python-bridge", "THIRD-PARTY-NOTICES"] });
+  await write(root, `${bundle}/package.json`, { name: dist.ship.cli, version, type: "module", bin: { omega: "./omega.mjs" }, files: ["omega.mjs", "chunks", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"] });
   for (const rel of [
     "node_runtime/runtime.mjs",
     "node_runtime/registry.mjs",
