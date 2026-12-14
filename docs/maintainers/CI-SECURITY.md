@@ -226,8 +226,7 @@ Then:
    the release dry-run (`scripts/version-policy/release-plan.mjs`, with `--version <version>`) plans
    at that commit keep no relative link. They keep every relative link while `publish.repository` is
    unset, and one that leaves the repository once it is set.
-   `guard` then checks the commit's required CI with `scripts/ci/publish/verify-green-checks.mjs`
-   (see "Green CI before a new major" below).
+   It then runs `verify-green-checks.mjs` (see below).
 2. `reserve-tag` creates the tag on a push release, and on a dispatch only confirms the tag the guard
    verified; every publish job needs it.
 3. `build` packs the release with no token and no write scope, using the release packaging
@@ -256,16 +255,15 @@ red, and so is a required workflow with no run on the commit. Every release path
 `verify-green-checks.mjs` with the release version, and the version decides what it does:
 
 - **A release that opens a new major line** (`N.0.0`, or a pre-release of it) publishes only from a
-  green commit. Any other state refuses, and so does any error reading the runs from GitHub. Omega
-  stays on 1.x: `MAX_MAJOR` in `scripts/ci/publish/guard.mjs` refuses a 2.0.0 first, so this rule
-  applies once the owner raises `MAX_MAJOR` for a new major. `guard` does not wait for CI, and Omega
-  OSS CI on main takes hours, so a push release of a new major is refused while its CI is still
-  running. Release a new major by a dispatch of `publish.yml` on its tag once CI on the tagged commit
-  has finished green.
+  green commit. Any other state refuses, and so does any error reading the runs from GitHub.
+- Omega stays on 1.x: `MAX_MAJOR` in `scripts/ci/publish/guard.mjs` refuses a 2.0.0 first. So the
+  rule above applies once the owner raises `MAX_MAJOR` for a new major. `guard` does not wait for CI,
+  and Omega OSS CI on main takes hours. Release a new major by a dispatch of `publish.yml` on its tag,
+  once CI on the tagged commit has finished green.
 - **Every other release** (a 1.x minor or patch, and each release on merge to main) is report-only.
-  The script reads the commit's runs once, prints each required workflow that is not green as a
-  warning on the run, and passes, even when the read fails. The release on merge starts while that
-  commit's CI is still running, and main's CI is often red or cancelled by the next merge, so a hard
+  The script reads the commit's runs once and prints each required workflow that is not green as a
+  warning on the run. It passes, even when the read fails. The release on merge starts while that
+  commit's CI is still running, and main's CI is often red or cancelled by the next merge. A hard
   gate there would stop every 1.x release.
 
 Where it runs:
