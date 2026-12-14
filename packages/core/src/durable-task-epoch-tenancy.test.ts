@@ -382,3 +382,28 @@ describe("the durable undo restores a sha256-v2 rollback bundle for its step's o
     expect([await statuses(on), await on.memory.list()]).toEqual(before);
   });
 });
+
+describe("the record-scoped durable undo stays inside its step's organization", () => {
+  it("a journaled record id that now names another organization's record is refused: the compensation throws, and nothing changes", async () => {
+    const on = shared();
+    const globex = await on.memory.put({ scope: "org", orgId: "globex", content: "globex closes on the 3rd", tags: [], importance: 0.5 });
+    await digest(on, { orgId: "acme" }, { tenancy: { orgId: "acme" }, mailFails: true });
+    const remember = (await on.journal.list(DIGEST)).find((entry) => entry.stepId === "remember")!;
+    expect(remember.status).toBe("succeeded");
+    const pointedAtGlobex = { ...remember, rollbackRefs: { ...remember.rollbackRefs, memoryRecordIds: [globex.id] } };
+    const before = await on.memory.list();
+    const error = await compensator(on)(pointedAtGlobex).catch((caught: unknown) => caught);
+    expect(error).toBeInstanceOf(MemorySnapshotOrgRehomeError);
+    expect(error).toMatchObject({ reason: "not-allowed", restoringOrgId: "acme" });
+    expect(await on.memory.list()).toEqual(before);
+  });
+
+  it("a same-org record-scoped undo removes only the step's own record", async () => {
+    const on = shared();
+    await on.memory.put({ scope: "org", orgId: "acme", content: "acme closes on the 25th", tags: [], importance: 0.5 });
+    await digest(on, { orgId: "acme" }, { tenancy: { orgId: "acme" }, mailFails: true });
+    expect(await orgs(on)).toEqual(["acme", "acme"]);
+    expect((await compensateOmegaDurableTaskEpoch({ ...DIGEST, journal: on.journal, at: AT, compensate: compensator(on) })).compensated).toBe(1);
+    expect((await on.memory.list()).map((record) => [record.orgId, record.content])).toEqual([["acme", "acme closes on the 25th"]]);
+  });
+});

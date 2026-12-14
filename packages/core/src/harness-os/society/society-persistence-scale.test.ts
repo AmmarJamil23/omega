@@ -50,8 +50,12 @@ describe("durable society snapshot scaling", () => {
     const open = society.assign({ id: "w-open", kind: "task", description: "still open" });
     society.acceptAssignment(open.workItem.id);
 
+    const liveCommitments = society.listCommitments().map((c) => [c.receipt.id, c.status]);
+    expect(liveCommitments.length).toBeGreaterThanOrEqual(400);
+
     const recovered = loadDurableSociety({ societyId: "scale-soc", ledgerPath, snapshotPath });
     expect(recovered.listMembers().length).toBe(100);
+    expect(recovered.listCommitments().map((c) => [c.receipt.id, c.status])).toEqual(liveCommitments);
     const openAssignments = recovered.listAssignments({ status: "accepted" });
     expect(openAssignments.map((a) => a.workItem.id)).toEqual(["w-open"]);
     expect(recovered.listAssignments({ status: "completed" }).length).toBe(400);

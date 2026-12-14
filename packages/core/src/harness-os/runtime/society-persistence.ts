@@ -13,7 +13,6 @@ import {
   type SocietySchedulerSnapshot,
 } from "../../harness-os-society-scheduler.js";
 import { withJsonlLogLock } from "./jsonl-log-lock.js";
-import { isTerminalAssignmentStatus } from "../society/assignments.js";
 import { getSocietySchedulerFastPersistenceHooks } from "../society/live-snapshot-internal.js";
 import { appendJsonlSync, readJsonSync, readJsonlSync, writeJsonAtomicSync } from "./persistence.js";
 

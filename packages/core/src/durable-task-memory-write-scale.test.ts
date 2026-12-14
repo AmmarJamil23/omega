@@ -6,7 +6,11 @@ import {
   applyOmegaDurableTaskMemoryWriteStep,
   compensateOmegaDurableTaskEpoch,
   createContextLease,
-  createOmegaDurableTaskMemoryWriteCompensator
+  createOmegaDurableTaskMemoryWriteCompensator,
+  type MemoryConnector,
+  type MemoryRecord,
+  type MemorySnapshotBundle,
+  type OmegaDurableTaskMemoryRecordInput
 } from "./index.js";
 
 describe("durable memory_write scoped rollback and scaling", () => {
@@ -189,4 +193,94 @@ describe("durable memory_write scoped rollback and scaling", () => {
     const ops = await memory.listOperations({ limit: 10_000 });
     expect(ops.length).toBeLessThanOrEqual(2050);
   }, 60_000);
+
+  /** One durable write whose record names `seed`'s id, then its undo; returns the store's records as [id, content]. */
+  async function writeOverSeedThenUndo(memory: MemoryConnector, seed: MemoryRecord) {
+    const journal = new InMemoryOmegaDurableTaskJournalStore();
+    const rollbackStore = new InMemoryOmegaDurableTaskMemoryRollbackBundleStore();
+    const lease = createContextLease({
+      id: "lease-over",
+      issuer: { id: "lead", kind: "agent", name: "lead" },
+      holder: { id: "agent-a", agentId: "agent-a", kind: "agent", name: "agent-a" },
+      purpose: "overwrite a fact",
+      scope: "workspace",
+      refs: [{ kind: "memory", id: seed.id }],
+      permissions: ["read", "write_back"],
+      createdAt: "2026-12-13T09:00:00.000Z",
+      expiresAt: "2027-01-01T00:00:00.000Z"
+    });
+    const receipt = await applyOmegaDurableTaskMemoryWriteStep({
+      taskId: "task-over",
+      epochId: "epoch-over",
+      stepId: "overwrite",
+      journal,
+      memory,
+      rollbackStore,
+      lease,
+      actorAgentId: "agent-a",
+      at: "2026-12-13T10:00:00.000Z",
+      record: {
+        id: seed.id,
+        scope: "workspace",
+        kind: "semantic",
+        workspaceId: "ws-over",
+        content: "the overwritten fact",
+        tags: ["seed"],
+        importance: 0.8
+      } as unknown as OmegaDurableTaskMemoryRecordInput
+    });
+    expect(receipt.status).toBe("succeeded");
+    const written = receipt.memoryRecord!;
+    const comp = await compensateOmegaDurableTaskEpoch({
+      taskId: "task-over",
+      epochId: "epoch-over",
+      journal,
+      compensate: createOmegaDurableTaskMemoryWriteCompensator({ memory, rollbackStore, actorAgentId: "agent-a" })
+    });
+    expect(comp.compensated).toBe(1);
+    return { written, after: (await memory.list()).map((record) => [record.id, record.content]) };
+  }
+
+  const seedFact = { scope: "workspace", kind: "semantic", workspaceId: "ws-over", content: "the original fact", tags: ["seed"], importance: 0.8 } as const;
+
+  it("a store that gives the write a new id: the undo deletes only that record and does not copy the existing one", async () => {
+    const memory = new InMemoryMemoryStore({ embedder: null, selector: null });
+    const seed = await memory.put({ ...seedFact, tags: [...seedFact.tags] });
+    const { written, after } = await writeOverSeedThenUndo(memory, seed);
+    expect(written.id).not.toBe(seed.id);
+    expect(after).toEqual([[seed.id, "the original fact"]]);
+  });
+
+  it("a store that writes over the existing id: the undo puts the replaced record back instead of deleting it", async () => {
+    const inner = new InMemoryMemoryStore({ embedder: null, selector: null });
+    // A connector whose put keeps a caller's id, replacing the record that holds it.
+    const memory = new Proxy(inner, {
+      get(target, prop) {
+        if (prop === "put") {
+          return async (record: MemoryRecord, opts?: { readonly actor?: unknown }) => {
+            const id = (record as { readonly id?: unknown }).id;
+            if (typeof id === "string" && (await target.get(id)) !== undefined) {
+              return await target.update(id, { content: record.content, tags: [...record.tags], importance: record.importance }, opts as never);
+            }
+            return await target.put(record, opts as never);
+          };
+        }
+        const value: unknown = Reflect.get(target, prop, target);
+        return typeof value === "function" ? (value as (...args: unknown[]) => unknown).bind(target) : value;
+      }
+    }) as MemoryConnector;
+    const seed = await inner.put({ ...seedFact, tags: [...seedFact.tags] });
+    const { written, after } = await writeOverSeedThenUndo(memory, seed);
+    expect(written.id).toBe(seed.id);
+    expect(after).toEqual([[seed.id, "the original fact"]]);
+  });
+
+  it("keeps every step's rollback bundle, so an old step can still be compensated", async () => {
+    const rollbackStore = new InMemoryOmegaDurableTaskMemoryRollbackBundleStore();
+    for (let i = 0; i < 5000; i += 1) {
+      await rollbackStore.save({ id: `memb_step_${i}` } as unknown as MemorySnapshotBundle);
+    }
+    expect(await rollbackStore.get("memb_step_0")).toBeDefined();
+    expect(await rollbackStore.get("memb_step_4999")).toBeDefined();
+  });
 });

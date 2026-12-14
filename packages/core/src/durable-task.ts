@@ -146,21 +146,13 @@ export interface OmegaDurableTaskMemoryRollbackBundleStore {
   get(bundleId: string): Promise<MemorySnapshotBundle | undefined>;
 }
 
-const DEFAULT_MAX_ROLLBACK_BUNDLES = 4096;
-
+// Every step's bundle is kept: a step can be compensated any time later, and dropping its bundle would make
+// that undo fail. Record-scoped bundles hold at most the one record the step replaced, so they stay small.
 export class InMemoryOmegaDurableTaskMemoryRollbackBundleStore implements OmegaDurableTaskMemoryRollbackBundleStore {
   private readonly bundles = new Map<string, MemorySnapshotBundle>();
 
   async save(bundle: MemorySnapshotBundle): Promise<MemorySnapshotBundle> {
-    if (this.bundles.has(bundle.id)) {
-      this.bundles.delete(bundle.id);
-    }
     this.bundles.set(bundle.id, bundle);
-    while (this.bundles.size > DEFAULT_MAX_ROLLBACK_BUNDLES) {
-      const oldestKey = this.bundles.keys().next().value;
-      if (oldestKey === undefined) break;
-      this.bundles.delete(oldestKey);
-    }
     return bundle;
   }
 
@@ -2169,8 +2161,12 @@ export function createOmegaDurableTaskMemoryWriteCompensator(
           );
         }
       }
+      // A prior record is put back only when the step's write replaced it in place (same id). A store that
+      // gave the write a new id left the prior record untouched, and putting it again would copy it.
       for (const prior of rollbackBundle.records) {
-        await input.memory.put(prior, { actor: compActor });
+        if (targetIds.includes(prior.id)) {
+          await input.memory.put(prior, { actor: compActor });
+        }
       }
       for (const recordId of targetIds) {
         if (!priorById.has(recordId)) {
