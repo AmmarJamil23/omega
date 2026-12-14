@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import http from "node:http";
-import type { AddressInfo } from "node:net";
+import type { AddressInfo, Socket } from "node:net";
 import path from "node:path";
 import { promisify } from "node:util";
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -172,5 +172,43 @@ describe("TrajectDB high-concurrency retention & remote egress", () => {
     });
     expect(stdout).toContain("PUT_SCORES_DONE");
     expect(server.scores.length).toBe(1);
+  });
+
+  it("lets a finished Node process exit while a background export batch waits on a silent TrajectDB", async () => {
+    // Accepts the connection and never answers: the batch stays in flight when the run ends.
+    const sockets = new Set<Socket>();
+    let connections = 0;
+    const silent = http.createServer(() => {});
+    silent.on("connection", (socket) => {
+      connections += 1;
+      sockets.add(socket);
+      socket.on("close", () => sockets.delete(socket));
+    });
+    await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+    const silentUrl = `http://127.0.0.1:${(silent.address() as AddressInfo).port}`;
+    const distTrajectDB = path.resolve("dist/trajectdb.js");
+    const distClient = path.resolve("dist/trajectdb-client.js");
+    const script = `
+      import { createTrajectDB, createTrajectDBTraceSink } from ${JSON.stringify(`file://${distTrajectDB}`)};
+      import { TrajectClient } from ${JSON.stringify(`file://${distClient}`)};
+      const client = new TrajectClient({ baseUrl: ${JSON.stringify(silentUrl)}, timeoutMs: 15000, maxRetries: 2 });
+      const sink = createTrajectDBTraceSink(createTrajectDB({ remoteClient: client }), { surface: "cli" });
+      await sink.record({ id: "ev-start", traceId: "trace-bg", runId: "run-bg", timestamp: new Date().toISOString(), kind: "run.started", data: { agentId: "a", input: "x" } });
+      // Longer than the 50 ms flush timer, so a batch is in flight when the run ends.
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      console.log("RUN_DONE");
+    `;
+    try {
+      const started = Date.now();
+      const { stdout } = await execFileAsync(process.execPath, ["--input-type=module", "-e", script], {
+        timeout: 10_000
+      });
+      expect(stdout).toContain("RUN_DONE");
+      expect(connections).toBeGreaterThan(0);
+      expect(Date.now() - started).toBeLessThan(5_000);
+    } finally {
+      for (const socket of sockets) socket.destroy();
+      await new Promise<void>((resolve) => silent.close(() => resolve()));
+    }
   });
 });

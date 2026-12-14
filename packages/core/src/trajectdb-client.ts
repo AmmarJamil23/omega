@@ -302,7 +302,7 @@ export class TrajectClient {
     this.httpsAgent?.destroy();
   }
 
-  private sleepRetry(delayMs: number): Promise<void> {
+  private sleepRetry(delayMs: number, background: boolean): Promise<void> {
     if (this.closed) {
       return Promise.reject(new Error("TrajectClient closed"));
     }
@@ -315,6 +315,7 @@ export class TrajectClient {
         this.activeRetryTimers.delete(entry);
         resolve();
       }, delayMs);
+      if (background) entry.timer.unref();
       this.activeRetryTimers.add(entry);
     });
   }
@@ -322,7 +323,8 @@ export class TrajectClient {
   private async requestRaw(
     method: string,
     path: string,
-    body?: Buffer | string | object
+    body?: Buffer | string | object,
+    background = false
   ): Promise<{ readonly status: number; readonly headers: http.IncomingHttpHeaders; readonly data: Buffer }> {
     const payload =
       body === undefined
@@ -386,9 +388,12 @@ export class TrajectClient {
               });
             });
           });
+          // Only the TrajectDB background exporter's batches let the process exit under them (the
+          // beforeExit deadline flush bounds them); an awaited call keeps its socket ref-ed until it settles.
           req.on("socket", (socket) => {
             activeSocket = socket;
-            socket.ref();
+            if (background) socket.unref();
+            else socket.ref();
           });
           req.on("timeout", () => req.destroy(new Error("TrajectDB request timeout")));
           req.on("error", (err) => {
@@ -405,7 +410,7 @@ export class TrajectClient {
             Number.isFinite(retryAfter) && retryAfter > 0
               ? Math.min(retryAfter * 1000, 10_000)
               : Math.min(10_000, this.backoffBaseMs * 2 ** attempt) * (0.5 + Math.random() * 0.5);
-          await this.sleepRetry(delayMs);
+          await this.sleepRetry(delayMs, background);
           continue;
         }
         if (res.status >= 400) {
@@ -417,7 +422,7 @@ export class TrajectClient {
           throw err;
         }
         const delayMs = Math.min(10_000, this.backoffBaseMs * 2 ** attempt) * (0.5 + Math.random() * 0.5);
-        await this.sleepRetry(delayMs);
+        await this.sleepRetry(delayMs, background);
       }
     }
     throw new Error("TrajectDB request retries exhausted");
@@ -458,7 +463,7 @@ export class TrajectClient {
   }
 
   async ingestSpans(spans: readonly TrajectSpanPayload[]): Promise<Record<string, unknown>> {
-    const r = await this.requestRaw("POST", "/api/v1/spans/batch", { spans });
+    const r = await this.requestRaw("POST", "/api/v1/spans/batch", { spans }, isTrajectBackgroundBatch(spans));
     return this.parseJson<Record<string, unknown>>(r.data);
   }
 
@@ -600,7 +605,7 @@ export class TrajectClient {
   /** Write mutable eval / BAR-Mem v4 / causal-lift score overlays (`POST /api/v1/scores`). */
   async putScores(scores: TrajectScorePayload | readonly TrajectScorePayload[]): Promise<{ readonly upserted: number }> {
     const payload = Array.isArray(scores) ? { scores } : scores;
-    const r = await this.requestRaw("POST", "/api/v1/scores", payload);
+    const r = await this.requestRaw("POST", "/api/v1/scores", payload, isTrajectBackgroundBatch(scores));
     return this.parseJson<{ readonly upserted: number }>(r.data);
   }
 
@@ -634,6 +639,14 @@ export class TrajectClient {
     });
     return this.parseJson<Record<string, unknown>>(r.data);
   }
+}
+
+// Marker the TrajectDB background exporter sets (non-enumerable, so JSON never sees it) on the batch arrays it
+// hands to `ingestSpans` / `putScores`: only those requests unref their socket and retry timer.
+const TRAJECT_BACKGROUND_BATCH = Symbol.for("omega.trajectdb.backgroundBatch");
+
+function isTrajectBackgroundBatch(value: unknown): boolean {
+  return Array.isArray(value) && Object.hasOwn(value, TRAJECT_BACKGROUND_BATCH);
 }
 
 /** Resolve `OMEGA_TRAJECTDB_URL` / `TRAJECTDB_URL` from environment if configured. */

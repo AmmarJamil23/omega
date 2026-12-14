@@ -7263,7 +7263,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:655",
-        "packages/core/src/trajectdb-client.ts:649"
+        "packages/core/src/trajectdb-client.ts:662"
       ],
       "named": [
         "packages/core/src/default-trace-sink.ts:90"
@@ -7328,7 +7328,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:651",
-        "packages/core/src/trajectdb-client.ts:641"
+        "packages/core/src/trajectdb-client.ts:654"
       ],
       "named": [
         "packages/cli/src/chat-command.ts:1233",
@@ -8846,7 +8846,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:655",
-        "packages/core/src/trajectdb-client.ts:649"
+        "packages/core/src/trajectdb-client.ts:662"
       ],
       "named": [
         "packages/core/src/default-trace-sink.ts:91"
