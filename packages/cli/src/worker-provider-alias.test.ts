@@ -32,14 +32,20 @@ describe("workerProviders", () => {
 describe("workerMissingProviderHints", () => {
   it("names each model a run failed on for want of a provider, once", () => {
     const error = "Agent contract blocked: $.model: No provider is registered for model 'gpt-x'. Register a provider matching the agent's model id.";
-    expect(workerMissingProviderHints([{ error }, { error }, { error: "boom" }, {}])).toEqual([
+    expect(workerMissingProviderHints([{ error }, { error }, { error: "boom" }, {}], "omega-gateway")).toEqual([
       "Hint: no provider serves model 'gpt-x'. Start omega worker with --provider <kind> --model gpt-x, or add --provider-id gpt-x to serve it with this worker's provider."
     ]);
   });
 
+  it("offers no --provider-id to an echo worker, which never reads it", () => {
+    expect(workerMissingProviderHints([{ error: "No provider is registered for model 'gpt-x'." }], "echo")).toEqual([
+      "Hint: no provider serves model 'gpt-x'. Start omega worker with --provider <kind> --model gpt-x."
+    ]);
+  });
+
   it("quotes a model id a shell would split, and prints nothing for other failures", () => {
-    expect(workerMissingProviderHints([{ error: "No provider is registered for model 'my model'." }])[0]).toContain('--provider-id "my model"');
-    expect(workerMissingProviderHints([{ error: "Unknown model provider: x" }])).toEqual([]);
+    expect(workerMissingProviderHints([{ error: "No provider is registered for model 'my model'." }], "omega-gateway")[0]).toContain('--provider-id "my model"');
+    expect(workerMissingProviderHints([{ error: "Unknown model provider: x" }], "omega-gateway")).toEqual([]);
   });
 });
 
@@ -88,6 +94,14 @@ describe("omega worker --provider chat-completions --model <id>", { timeout: 30_
     expect(code, stdout).toBe(WORKER_EXIT_RUN_FAILED);
     expect(stdout).toContain("Hint: no provider serves model 'other-model'. Start omega worker with --provider <kind> --model other-model, or add --provider-id other-model to serve it with this worker's provider.");
     expect(model.calls()).toBe(0);
+  });
+
+  it("a bare (echo) worker's hint names --provider and --model only", async () => {
+    const store = await queue("other-model");
+    const { code, stdout } = await runCli(["worker", "--run-store", store, "--poll-ms", "50"]);
+    expect(code, stdout).toBe(WORKER_EXIT_RUN_FAILED);
+    expect(stdout).toContain("Hint: no provider serves model 'other-model'. Start omega worker with --provider <kind> --model other-model.\n");
+    expect(stdout).not.toContain("--provider-id other-model");
   });
 });
 

@@ -23,9 +23,10 @@ const MISSING_PROVIDER_RE = /No provider is registered for model '([^'\n]+)'/u;
 
 /**
  * One hint per model a drained run failed on for want of a provider: the flags that give it one. Printed under the run
- * list of `omega worker`'s text output; the JSON output is unchanged.
+ * list of `omega worker`'s text output; the JSON output is unchanged. `--provider-id` is offered only when the worker's
+ * provider is not echo: the echo provider never reads `--provider-id`, so it would not help.
  */
-export function workerMissingProviderHints(runs: ReadonlyArray<{ readonly error?: unknown }>): string[] {
+export function workerMissingProviderHints(runs: ReadonlyArray<{ readonly error?: unknown }>, providerId: string): string[] {
   const models = new Set<string>();
   for (const run of runs) {
     const error = Object.hasOwn(run, "error") && typeof run.error === "string" ? run.error : "";
@@ -35,7 +36,8 @@ export function workerMissingProviderHints(runs: ReadonlyArray<{ readonly error?
   return [...models].map((model) => {
     const shown = maskEchoedSpan(model);
     const word = /^[A-Za-z0-9._:/@-]+$/u.test(shown) ? shown : JSON.stringify(shown);
-    return `Hint: no provider serves model '${shown}'. Start omega worker with --provider <kind> --model ${word}, or add --provider-id ${word} to serve it with this worker's provider.`;
+    const start = `Hint: no provider serves model '${shown}'. Start omega worker with --provider <kind> --model ${word}`;
+    return providerId === "echo" ? `${start}.` : `${start}, or add --provider-id ${word} to serve it with this worker's provider.`;
   });
 }
 
