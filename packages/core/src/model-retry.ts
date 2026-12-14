@@ -602,7 +602,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
                 stream_cut_resends_in_run: cutRun.resends, providerId: inner.id
               } };
             }
-            throw markModelTransportFinal(error, attempt > 0);
+            throw markModelTransportFinal(error, true);
           }
           replacingReasoning = output === "reasoning" && !postOutputCutGrant;
           const cutCause = granted === "cut" ? socketClosureCause(error) ?? "headers-then-close" : undefined;
@@ -1052,7 +1052,7 @@ function gatewayErrorGrantApplies(error: unknown, attempt: GatewayErrorAttempt |
 function* takeGatewayErrorResend(call: GatewayErrorCall, grant: GatewayErrorGrant, error: unknown, providerId: string,
   reportsBudget: boolean, connectRefused: boolean | "reset" = false): Generator<ModelStreamEvent, GatewayErrorTicket, unknown> {
   const status = connectRefused ? undefined : gatewayResendStatus(error);
-  if ((status === undefined && !connectRefused) || call.resends >= grant.callCap) throw markModelTransportFinal(error);
+  if ((status === undefined && !connectRefused) || call.resends >= grant.callCap) throw markModelTransportFinal(error, call.resends > 0);
   const run = call.run;
   if (run !== undefined && run.resends >= grant.runBudget) {
     if (reportsBudget && !run.budgetReported) {
@@ -1062,7 +1062,7 @@ function* takeGatewayErrorResend(call: GatewayErrorCall, grant: GatewayErrorGran
         gateway_error_resends_in_run: run.resends, providerId
       } };
     }
-    throw markModelTransportFinal(error);
+    throw markModelTransportFinal(error, true);
   }
   call.resends += 1;
   if (run !== undefined) run.resends += 1;
@@ -1218,7 +1218,7 @@ function connectionResendOf(backoff: ConnectionBackoff | undefined, call: Connec
   if (backoff === undefined) return undefined;
   const connectionClass: ModelConnectionClass | undefined = granted === "cut" ? "cut" : refused ? "refused" : reset ? "reset" : undefined;
   if (connectionClass === undefined) return undefined;
-  if (call.resends >= backoff.maxResends) throw markModelTransportFinal(error);
+  if (call.resends >= backoff.maxResends) throw markModelTransportFinal(error, call.resends > 0);
   return { connectionClass, n: call.resends, floorMs: backoff.floorMs };
 }
 

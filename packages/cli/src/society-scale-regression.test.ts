@@ -102,58 +102,6 @@ describe("At-scale CLI society hardening regressions", () => {
   });
 
 
-
-  it("Ctrl-C (SIGINT) preserves finished member work and exits 130", async () => {
-    let resolveFirstFinished!: () => void;
-    const firstFinishedPromise = new Promise<void>((r) => { resolveFirstFinished = r; });
-    let rejectSecond!: (err: Error) => void;
-    const provider: ModelProvider = {
-      id: "openai:standin",
-      supports: ["text"],
-      async generate(req: ModelRequest): Promise<ModelResponse> {
-        const prompt = req.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join("\n");
-        if (prompt.includes("independent sub-tasks") || prompt.includes("JSON array")) {
-          return {
-            content: JSON.stringify([
-              { id: "u0", subtask: "UNIT_FAST" },
-              { id: "u1", subtask: "UNIT_WAIT_SIGINT" }
-            ]),
-            usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 }
-          };
-        }
-        if (prompt.includes("UNIT_FAST")) {
-          resolveFirstFinished();
-          return { content: "FINISHED_MEMBER_WORK_OK", usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 } };
-        }
-        await new Promise<void>((_res, rej) => {
-          rejectSecond = rej;
-          req.signal?.addEventListener("abort", () => rej(new Error("aborted by SIGINT")), { once: true });
-        });
-        return { content: "unused" };
-      }
-    };
-    const { io, out } = makeIo(provider, {});
-    const runPromise = runSocietyRunSubcommand(
-      ["--route", "elastic", "--max-agents", "2", "--goal", "interruptible work", "--json"],
-      io
-    );
-    await firstFinishedPromise;
-    await new Promise((r) => setTimeout(r, 30));
-    process.emit("SIGINT", "SIGINT");
-    // In case inner runner rejects slowly on abort
-    setTimeout(() => rejectSecond?.(new Error("aborted by SIGINT")), 50);
-    const code = await runPromise;
-    expect(code).toBe(130);
-    const report = JSON.parse(out()) as {
-      result: string;
-      deliverable: boolean;
-      members: Array<{ status: string }>;
-    };
-    expect(report.deliverable).toBe(false);
-    expect(report.result).toContain("FINISHED_MEMBER_WORK_OK");
-    expect(report.members.some((m) => m.status === "ok")).toBe(true);
-  });
-
   it("bounds concurrent in-flight token reservations across 20 concurrent calls to at most one call overrun", async () => {
     let starts = 0;
     const budget = createSocietyRunBudget({ tokens: 5000 }, "openai:gpt-4o");

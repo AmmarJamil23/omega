@@ -561,42 +561,42 @@ describe("Scale and concurrency hardening regressions", () => {
   it("spreads default model-retry waves across backoff windows and jitters Retry-After", async () => {
     const retry3Delays: number[] = [];
     const retryAfterDelays: number[] = [];
-    let currentDelays: number[] = [];
-    // Reuse one provider instance with a fresh Error per call (markModelTransportFinal mutates thrown errors).
-    const p = createRetryingModelProvider(
-      { id: "mock", supports: ["text"], async generate() { throw Object.assign(new Error("rate limited"), { status: 429, replaySafe: true }); } },
-      { sleep: async (ms) => { currentDelays.push(ms); } }
-    );
-    for (let i = 0; i < 200; i += 1) {
-      currentDelays = [];
-      await expect(p.generate(REQ)).rejects.toThrow("rate limited");
-      expect(currentDelays).toHaveLength(3);
-      retry3Delays.push(currentDelays[2]!);
+
+    for (let i = 0; i < 1_000; i += 1) {
+      const delays: number[] = [];
+      const err = Object.assign(new Error("rate limited"), { status: 429, replaySafe: true });
+      const p = createRetryingModelProvider(
+        { id: "mock", supports: ["text"], async generate() { throw err; } },
+        { sleep: async (ms) => { delays.push(ms); } }
+      );
+      await expect(p.generate(REQ)).rejects.toBe(err);
+      expect(delays).toHaveLength(3);
+      retry3Delays.push(delays[2]!);
     }
 
-    // 3rd retry cap = 2,000ms across 10 x 200ms buckets: full jitter keeps max bucket well below 20% (vs 100% deterministic lockstep).
+    // 3rd retry cap = 2,000ms: no 50ms bucket holds > 5% (50) of the 1,000-agent wave.
     const buckets = new Map<number, number>();
     for (const d of retry3Delays) {
-      const b = Math.floor(d / 200);
+      const b = Math.floor(d / 50);
       buckets.set(b, (buckets.get(b) ?? 0) + 1);
     }
     const maxBucket = Math.max(...buckets.values());
-    expect(maxBucket).toBeLessThanOrEqual(45);
-    expect(buckets.size).toBeGreaterThanOrEqual(8);
+    expect(maxBucket).toBeLessThanOrEqual(50);
 
-    const pRa = createRetryingModelProvider(
-      { id: "mock", supports: ["text"], async generate() { throw Object.assign(new Error("rate limited"), { status: 429, replaySafe: true, retryAfterMs: 2_000 }); } },
-      { maxRetries: 1, sleep: async (ms) => { currentDelays.push(ms); } }
-    );
-    for (let i = 0; i < 30; i += 1) {
-      currentDelays = [];
-      await expect(pRa.generate(REQ)).rejects.toThrow("rate limited");
-      retryAfterDelays.push(currentDelays[0]!);
+    for (let i = 0; i < 50; i += 1) {
+      const delays: number[] = [];
+      const err = Object.assign(new Error("rate limited"), { status: 429, replaySafe: true, retryAfterMs: 2_000 });
+      const p = createRetryingModelProvider(
+        { id: "mock", supports: ["text"], async generate() { throw err; } },
+        { maxRetries: 1, sleep: async (ms) => { delays.push(ms); } }
+      );
+      await expect(p.generate(REQ)).rejects.toBe(err);
+      retryAfterDelays.push(delays[0]!);
     }
     expect(Math.min(...retryAfterDelays)).toBeGreaterThanOrEqual(2_000);
     expect(Math.max(...retryAfterDelays)).toBeLessThanOrEqual(3_000);
     expect(new Set(retryAfterDelays).size).toBeGreaterThan(10);
-  });
+  }, 30_000);
 
   it("persists DurableProcessKernel Postgres mutations via O(1) incremental delta upserts", () => {
     const executedSql: string[] = [];

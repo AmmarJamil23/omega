@@ -29,8 +29,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { DockerSandbox, LocalSandbox, OMEGA_FAN_OUT_MAX_CONCURRENCY, resolveSocietyFanOutConcurrency, type ModelProvider, type Sandbox } from "@omega/core";
 import { parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
-import { EMPTY_SOCIETY_TREE, type SocietyEvent, type SocietyTree } from "./society/contract.js";
-import { foldSocietyEvent } from "./society/fold-tree.js";
+import type { SocietyEvent, SocietyTree } from "./society/contract.js";
 import type { ExecutionVerdict, RunnableLang } from "./society/execution-verifier.js";
 import { societyWorkingNotesFinalAnswer } from "./society/final-answer.js";
 import {
@@ -295,13 +294,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   const provider = budget?.wrap(capped) ?? capped;
 
   let rootRollup: string | undefined;
-  let liveTree: SocietyTree = EMPTY_SOCIETY_TREE;
-  const finishedSummaries: string[] = [];
   const onEvent = (event: SocietyEvent): void => {
-    liveTree = foldSocietyEvent(liveTree, event);
-    if (event.kind === "agent.end" && event.ok && event.summary !== undefined && event.summary.trim().length > 0) {
-      finishedSummaries.push(event.summary.trim());
-    }
     if (event.kind === "rollup") rootRollup = event.summary; // the root's rollup is the last one
     if (json) return;
     if (event.kind === "agent.start") err.write(`  [society] ${event.label} started${event.task !== undefined ? `: ${cutForDisplay(maskForDisplay(event.task).replace(/\s+/gu, " "), 100)}` : ""}\n`);
@@ -319,14 +312,6 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
   let ran: RouteOutcome;
   try {
     ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
-  } catch (caught) {
-    if (!interrupted) throw caught;
-    const partialText = finishedSummaries.length > 0
-      ? `${finishedSummaries.join("\n\n")}\n\n_Partial result: interrupted by SIGINT._`
-      : "I stopped before producing an answer: interrupted by SIGINT.";
-    const partialTree = foldSocietyEvent(liveTree, { kind: "final", text: partialText });
-    const usageTotals = (provider as { totals?: () => { inputTokens: number; outputTokens: number } }).totals?.() ?? { inputTokens: 0, outputTokens: 0 };
-    ran = { text: partialText, tree: partialTree, usage: usageTotals, deliverable: false, stopReason: "interrupted by SIGINT" };
   } finally {
     process.off("SIGINT", onSigint);
   }
