@@ -240,12 +240,8 @@ describe("runOAuthLogin (loopback flow, offline)", () => {
   });
 
   it("catches a loopback callback arriving synchronously during openBrowser before openBrowser resolves", async () => {
-    const provider: ConnectOAuthProviderConfig = {
-      ...CONNECT_OAUTH_PROVIDERS.anthropic!,
-      tokenUrl: "https://mock.example/token",
-    };
     const tokens = await runOAuthLogin({
-      provider,
+      provider: TEST_PROVIDER,
       openBrowser: async (authUrl) => {
         const parsed = new URL(authUrl);
         const redir = new URL(parsed.searchParams.get("redirect_uri")!);

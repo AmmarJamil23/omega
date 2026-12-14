@@ -307,7 +307,7 @@ export class OmegaConnectStore {
       const parsed = JSON.parse(raw) as { credentials?: Record<string, unknown> };
       const entry = parsed.credentials?.anthropic as Record<string, unknown> | undefined;
       if (entry === undefined || entry === null || typeof entry !== "object" ||
-        entry.authMode !== "oauth" || entry.secret !== expected.reveal()) {
+        !isUnusedClaudeToken("anthropic", entry.authMode) || entry.secret !== expected.reveal()) {
         return false;
       }
       delete parsed.credentials!.anthropic;
@@ -521,9 +521,8 @@ export function isTosAcknowledgedForVendor(config: ConnectConfig, vendor: Connec
  * Claude plan credentials, so Omega quarantines it: it is never sent to any API, never counts
  * as ready, and can be cleared cleanly via `omega auth logout --claude-token`.
  */
-export function isUnusedClaudeToken(_vendor: string, _authMode: unknown): boolean {
-  // Claude Pro / Max OAuth tokens are first-class supported credentials; never quarantine them.
-  return false;
+export function isUnusedClaudeToken(vendor: string, authMode: unknown): boolean {
+  return vendor === "anthropic" && authMode === "oauth";
 }
 
 /** Whether the store holds a credential Omega can use: any stored one but an unused Claude token. */

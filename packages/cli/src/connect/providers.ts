@@ -82,33 +82,12 @@ export interface ConnectOAuthProviderConfig {
  * OAuth / subscription provider configs. Only vendors present in this table accept `--oauth`;
  * any other vendor is refused BEFORE the terms gate with a vendor-specific message pointing to
  * `omega login <vendor> --api-key`.
+ *
+ * There is NO Anthropic entry: Anthropic does not permit third-party apps to route requests
+ * through Claude plan OAuth tokens. Use an Anthropic API key (`omega login anthropic --api-key`)
+ * or run your unmodified local Claude Code binary (`omega code-worker chat --provider claude-code`).
  */
 export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuthProviderConfig>> = {
-  anthropic: {
-    vendor: "anthropic",
-    label: "Claude Pro / Max (Anthropic)",
-    clientId: "9d1c250a-e61b-44d9-88ed-5944d1962f5e",
-    clientIdEnv: "OMEGA_OAUTH_ANTHROPIC_CLIENT_ID",
-    authorizeUrl: "https://claude.ai/oauth/authorize",
-    tokenUrl: "https://console.anthropic.com/v1/oauth/token",
-    headlessRedirectUri: "https://console.anthropic.com/oauth/code/callback",
-    scopes: ["org:create_api_key", "user:profile", "user:inference"],
-    headlessMode: "code-paste",
-    defaultFlow: "browser",
-    tokenContentType: "json",
-    resultAuthMode: "oauth",
-    planLabel: "Claude Pro / Max (OAuth PKCE)",
-    termsNotice:
-      "Sign in with Claude uses your Claude Pro or Max subscription through Anthropic's OAuth PKCE flow " +
-      "with automatic token refresh stored in ~/.omega/connect.json (mode 0600). Usage is governed by " +
-      "Anthropic's Claude consumer subscription terms and plan rate limits. Use `omega login anthropic --api-key` " +
-      "for metered Anthropic Console API billing.",
-    confidence: "high",
-    bestEffort: true,
-    caveat:
-      "Claude Pro / Max OAuth uses your Claude subscription plan limits; prefer an Anthropic API key " +
-      "(`omega login anthropic --api-key`) for metered API billing."
-  },
   openai: {
     vendor: "openai",
     label: "ChatGPT (OpenAI)",
@@ -233,7 +212,6 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
 
 /** Ordered list of Connect vendors that support OAuth / subscription sign-in. */
 export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
-  "anthropic",
   "openai",
   "github-copilot",
   "xai",

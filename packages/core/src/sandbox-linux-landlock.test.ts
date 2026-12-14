@@ -80,7 +80,7 @@ describe("Linux Landlock shell write and network confinement", () => {
     }
   });
 
-  it.skipIf(!landlock.ok || landlock.abi < 4)("enforces network 'none' and network 'egress' allowlist on Linux (even under restricted userns)", async () => {
+  it.skipIf(!landlock.ok || landlock.abi < 4)("never claims network 'none' through Landlock (TCP only): a network namespace enforces it or every command is refused", async () => {
     const ws = await makeTempDir("omega-ll-net-");
     const server = createServer((_req, res) => {
       res.writeHead(200, { "content-type": "text/plain" });
@@ -97,11 +97,16 @@ describe("Linux Landlock shell write and network confinement", () => {
     });
     try {
       const noneReport = noneSandbox.describeConfinement();
-      expect(noneReport.network?.enforcement).toBe("enforced");
+      expect(noneReport.network?.mechanism).not.toBe("linux-landlock");
+      if (noneReport.network?.enforcement === "enforced") {
+        expect(noneReport.network.mechanism).toBe("linux-network-namespace");
+      } else {
+        expect(noneReport.network?.enforcement).toBe("refused");
+      }
       const blocked = await noneSandbox.run({
         command: "python3",
         args: ["-c", `import socket; s=socket.socket(); s.settimeout(2); s.connect(('127.0.0.1', ${port})); print('REACHED')`]
-      });
+      }).catch(() => ({ exitCode: -1, stdout: "" }));
       expect(blocked.exitCode).not.toBe(0);
       expect(blocked.stdout).not.toContain("REACHED");
     } finally {

@@ -43,7 +43,6 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants as fsConstants } from "node:fs";
 import { MACOS_SEATBELT_EXECUTABLE } from "./sandbox-shell-confinement.js";
-import { probeLinuxLandlock } from "./sandbox-linux-landlock.js";
 import { parseSandboxEgressAllowlist } from "./sandbox-egress-allowlist.js";
 import { ownField } from "./own-fields.js";
 import { LINUX_COMMAND_ENV_NAME, LINUX_COMMAND_ENV_RESTORE_SCRIPT } from "./sandbox-linux-mount-confinement.js";
@@ -54,7 +53,7 @@ import { measureUserNamespaceRestriction, sandboxNetworkFix, type SandboxUserNam
 export type SandboxNetworkPolicy = "full" | "none" | "egress";
 
 /** What enforces the network policy: macOS seatbelt, a Linux network namespace, or nothing. */
-export type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "linux-landlock" | "none";
+export type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "none";
 
 /**
  * - `unrestricted`: `full`; nothing is enforced.
@@ -236,12 +235,8 @@ export function resolveSandboxNetworkConfinement(input: SandboxNetworkConfinemen
     if (requested === "egress") {
       const egress = (input.probeEgressNamespace ?? egressProbeOverride ?? probeSandboxEgressNamespace)();
       if (!egress.ok) {
-        if (input.probeEgressNamespace === undefined && egressProbeOverride === undefined) {
-          const landlock = probeLinuxLandlock();
-          if (landlock.ok && landlock.abi >= 4) {
-            return { requested, mechanism: "linux-landlock", enforcement: "enforced", ...withAllowlist };
-          }
-        }
+        // No Landlock fallback: Landlock's network rules cover only TCP bind and connect, so UDP and
+        // abstract Unix sockets would stay open while the plan claimed enforcement. Refuse instead.
         return {
           requested, mechanism: "none", enforcement: "refused", ...withAllowlist, reason: egress.reason,
           ...(egress.restriction !== undefined ? { restriction: egress.restriction } : {}),
@@ -262,12 +257,7 @@ export function resolveSandboxNetworkConfinement(input: SandboxNetworkConfinemen
     }
     const probe = (input.probeNamespace ?? probeSandboxNetworkNamespace)();
     if (!probe.ok) {
-      if (input.probeNamespace === undefined) {
-        const landlock = probeLinuxLandlock();
-        if (landlock.ok && landlock.abi >= 4) {
-          return { requested, mechanism: "linux-landlock", enforcement: "enforced" };
-        }
-      }
+      // No Landlock fallback here either (TCP only); see the egress branch above.
       return {
         requested, mechanism: "none", enforcement: "refused", reason: probe.reason,
         ...(probe.restriction !== undefined ? { restriction: probe.restriction } : {}),
@@ -349,9 +339,7 @@ export function describeSandboxNetwork(plan: SandboxNetworkConfinement, proxyUrl
         : plan.requested === "none"
           ? `network: none, enforced by ${plan.mechanism} (${plan.mechanism === "linux-network-namespace"
             ? "every network connection refused, loopback included; a Unix socket on the filesystem stays reachable"
-            : plan.mechanism === "linux-landlock"
-              ? "every TCP connection refused in kernel via Landlock; a Unix socket on the filesystem stays reachable"
-              : "every connection refused, loopback and Unix sockets included"})`
+            : "every connection refused, loopback and Unix sockets included"})`
           : plan.egressBridge !== undefined
             ? `network: egress to ${allowlist} only, through a proxy on 127.0.0.1 inside the command's own network namespace, enforced by ${plan.mechanism}`
             : `network: egress to ${allowlist} only, through a proxy on 127.0.0.1, enforced by ${plan.mechanism}`;

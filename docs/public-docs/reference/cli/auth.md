@@ -39,7 +39,6 @@ Stores a vendor API key:
 
 Runs OAuth 2.0 PKCE S256 (browser loopback) or headless device-code / manual code-paste for any vendor in `CONNECT_OAUTH_PROVIDERS`:
 
-- `anthropic` — Sign in with Claude Pro / Max (browser PKCE on `claude.ai/oauth/authorize` + headless code-paste fallback, automatic token refresh; for metered Console billing use `omega login anthropic --api-key`, or reuse a local Claude Code CLI with `--reuse`)
 - `openai` — Sign in with ChatGPT (browser PKCE on `http://localhost:1455/auth/callback` + RFC 8628 device-code flow)
 - `github-copilot` — GitHub Copilot Device OAuth (`github.com/login/device`, plus GitHub Enterprise via `--enterprise-url` or `GH_HOST`) + browser PKCE option
 - `xai` — xAI SuperGrok / X Premium device-code OAuth with automatic token refresh (+ browser PKCE option; requires your registered `--client-id` or `OMEGA_OAUTH_XAI_CLIENT_ID`)

@@ -10,8 +10,8 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 124,
-    "readSites": 589,
-    "namedSites": 760
+    "readSites": 587,
+    "namedSites": 759
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -628,7 +628,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:349",
         "packages/cli/src/cli-main.ts:7731",
-        "packages/cli/src/code-worker-provider-setup.ts:262",
+        "packages/cli/src/code-worker-provider-setup.ts:183",
         "packages/cli/src/model-resolver.ts:101",
         "packages/core/src/builder.ts:304",
         "packages/core/src/models.ts:7145"
@@ -637,7 +637,7 @@
         "packages/agent-harness/src/agent/provider.ts:66",
         "packages/cli/src/auth/oauth.ts:74",
         "packages/cli/src/cli-main.ts:7728",
-        "packages/cli/src/code-worker-provider-setup.ts:258",
+        "packages/cli/src/code-worker-provider-setup.ts:179",
         "packages/cli/src/connect/vendor-metadata.ts:29",
         "packages/code-worker-adapter/src/claude-code-worker.ts:37",
         "packages/core/src/model-route-description.ts:106",
@@ -1922,7 +1922,7 @@
         "packages/bench/src/official-campaign-harbor.ts:90",
         "packages/cli/src/model-network-error.ts:26",
         "packages/core/src/model-http-fetch.ts:197",
-        "packages/core/src/sandbox-network-confinement.ts:323",
+        "packages/core/src/sandbox-network-confinement.ts:313",
         "packages/studio-protocol/src/manifest.ts:282",
         "packages/studio/src/boundary/protected-project-loader.ts:60"
       ]
@@ -1947,7 +1947,7 @@
         "packages/bench/src/official-campaign-harbor.ts:89",
         "packages/cli/src/model-network-error.ts:26",
         "packages/core/src/model-http-fetch.ts:197",
-        "packages/core/src/sandbox-network-confinement.ts:323",
+        "packages/core/src/sandbox-network-confinement.ts:313",
         "packages/studio-protocol/src/manifest.ts:282",
         "packages/studio/src/boundary/protected-project-loader.ts:60"
       ]
@@ -2239,7 +2239,7 @@
         "packages/agent-server/src/deploy/environment-name.ts:22",
         "packages/agent-server/src/serve/auth/python-auth.ts:60",
         "packages/bench/src/official-campaign-harbor.ts:91",
-        "packages/core/src/sandbox-network-confinement.ts:331",
+        "packages/core/src/sandbox-network-confinement.ts:321",
         "packages/studio-protocol/src/manifest.ts:282",
         "packages/studio/src/boundary/protected-project-loader.ts:60"
       ]
@@ -3018,8 +3018,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:171",
-        "packages/cli/src/code-worker-provider-setup.ts:287"
+        "packages/cli/src/code-worker-provider-setup.ts:184",
+        "packages/cli/src/code-worker-provider-setup.ts:212"
       ],
       "named": [],
       "literals": []
@@ -3081,7 +3081,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:291"
+        "packages/cli/src/code-worker-provider-setup.ts:216"
       ],
       "named": [],
       "literals": []
@@ -3093,7 +3093,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:292"
+        "packages/cli/src/code-worker-provider-setup.ts:217"
       ],
       "named": [],
       "literals": []
@@ -3105,8 +3105,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:191",
-        "packages/cli/src/code-worker-provider-setup.ts:290"
+        "packages/cli/src/code-worker-provider-setup.ts:215"
       ],
       "named": [],
       "literals": []
@@ -3131,8 +3130,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:188",
-        "packages/cli/src/code-worker-provider-setup.ts:307"
+        "packages/cli/src/code-worker-provider-setup.ts:232"
       ],
       "named": [],
       "literals": []
@@ -4839,8 +4837,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/auth/oauth.ts:73",
-        "packages/cli/src/connect/providers.ts:91"
+        "packages/cli/src/auth/oauth.ts:73"
       ],
       "literals": []
     },
@@ -4877,7 +4874,7 @@
       "reads": [],
       "named": [
         "packages/cli/src/auth/oauth.ts:103",
-        "packages/cli/src/connect/providers.ts:141"
+        "packages/cli/src/connect/providers.ts:120"
       ],
       "literals": []
     },
@@ -4890,7 +4887,7 @@
       "reads": [],
       "named": [
         "packages/cli/src/auth/oauth.ts:88",
-        "packages/cli/src/connect/providers.ts:189"
+        "packages/cli/src/connect/providers.ts:168"
       ],
       "literals": []
     },
@@ -4903,7 +4900,7 @@
       "reads": [],
       "named": [
         "packages/cli/src/auth/oauth.ts:61",
-        "packages/cli/src/connect/providers.ts:116"
+        "packages/cli/src/connect/providers.ts:95"
       ],
       "literals": []
     },
@@ -4916,7 +4913,7 @@
       "reads": [],
       "named": [
         "packages/cli/src/auth/oauth.ts:117",
-        "packages/cli/src/connect/providers.ts:215"
+        "packages/cli/src/connect/providers.ts:194"
       ],
       "literals": []
     },
@@ -4928,7 +4925,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/connect/providers.ts:165"
+        "packages/cli/src/connect/providers.ts:144"
       ],
       "literals": []
     },
@@ -6485,7 +6482,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:279"
+        "packages/cli/src/code-worker-provider-setup.ts:204"
       ],
       "named": [],
       "literals": []
@@ -6782,7 +6779,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:291"
+        "packages/cli/src/code-worker-provider-setup.ts:216"
       ],
       "named": [
         "packages/cli/src/bench-official-campaign-command.ts:30"
@@ -6799,7 +6796,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:292"
+        "packages/cli/src/code-worker-provider-setup.ts:217"
       ],
       "named": [
         "packages/cli/src/bench-official-campaign-command.ts:31"
@@ -6816,7 +6813,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:290"
+        "packages/cli/src/code-worker-provider-setup.ts:215"
       ],
       "named": [
         "packages/cli/src/bench-official-campaign-command.ts:29"
@@ -6953,7 +6950,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/code-worker-provider-setup.ts:307"
+        "packages/cli/src/code-worker-provider-setup.ts:232"
       ],
       "named": [],
       "literals": []
@@ -7873,7 +7870,7 @@
         "packages/agent-harness/src/agent/provider.ts:65",
         "packages/agent-server/src/deploy/project-check.ts:177",
         "packages/cli/src/auth/oauth.ts:62",
-        "packages/cli/src/code-worker-provider-setup.ts:288",
+        "packages/cli/src/code-worker-provider-setup.ts:213",
         "packages/cli/src/connect/vendor-metadata.ts:38",
         "packages/core/src/models.ts:6925",
         "packages/studio-ui/src/story/echo-model.ts:16"
@@ -7901,7 +7898,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:319",
         "packages/cli/src/cli-model-providers.ts:146",
-        "packages/cli/src/code-worker-provider-setup.ts:287",
+        "packages/cli/src/code-worker-provider-setup.ts:212",
         "packages/cli/src/connect/backend.ts:917",
         "packages/cli/src/memory-embedder-selection.ts:339",
         "packages/cli/src/providers/resolve-selection.ts:348",

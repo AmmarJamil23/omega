@@ -907,7 +907,7 @@ export async function resolveConnectBackend(
   // A Claude subscription token an earlier Omega version stored is never sent:
   // Anthropic does not permit third-party apps to route requests through Claude plan credentials.
   // It is skipped here, so an API key from the tiers below still works, and named in the failure.
-  const unusedClaudeToken = false;
+  const unusedClaudeToken = vendor === "anthropic" && stored?.authMode === "oauth";
 
   // Tier 1: stored OAUTH (see the precedence note on the docstring above).
   // When an explicit OPENAI_BASE_URL + OPENAI_API_KEY override is active, honor it instead of
@@ -973,7 +973,7 @@ export async function resolveConnectBackend(
           return credentialResolution(credential, "store");
         }
       }
-      if (material?.kind === "oauth") {
+      if (material?.kind === "oauth" && vendor !== "anthropic") {
         const rawAccess = material.access.reveal().trim();
         if (rawAccess.length > 0) {
           const credential: ConnectCredential = {
@@ -996,7 +996,7 @@ export async function resolveConnectBackend(
     const entry = keyring.providers[vendor as keyof typeof keyring.providers];
     const token = entry?.accessToken?.trim();
     const authMode = entry?.authMethod?.includes("oauth") ? "oauth" : "apiKey";
-    if (token && token.length > 0) {
+    if (token && token.length > 0 && !(vendor === "anthropic" && authMode === "oauth")) {
       const credential: ConnectCredential = {
         vendor,
         authMode,

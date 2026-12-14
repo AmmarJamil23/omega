@@ -85164,7 +85164,7 @@ export interface SandboxNetworkFixParts {
 export function sandboxNetworkFixParts(input: SandboxNetworkFixInput): SandboxNetworkFixParts;
 
 // @public
-export type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "linux-landlock" | "none";
+export type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "none";
 
 // @public
 export type SandboxNetworkNamespaceProbe = {

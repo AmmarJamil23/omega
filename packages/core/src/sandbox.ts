@@ -938,16 +938,10 @@ export class LocalSandbox implements Sandbox {
     if (networkRules.length > 0) {
       return { command: MACOS_SEATBELT_EXECUTABLE, args: ["-p", seatbeltNetworkOnlyProfile(this.network, proxyPort), command, ...args] };
     }
+    // Landlock confines shell writes only; network policy is enforced by a namespace or refused.
     const landlockWrite = shell.active && shell.mechanism === "linux-landlock";
-    const landlockNet = this.network.mechanism === "linux-landlock" && this.network.enforcement === "enforced";
-    const targetCmd = (landlockWrite || landlockNet)
-      ? buildLinuxLandlockCommand({
-          ...(landlockWrite ? { writableRoots: shell.writableRoots } : {}),
-          networkMode: landlockNet ? (this.network.requested === "egress" ? "egress" : "none") : "full",
-          ...(landlockNet && proxyPort !== undefined ? { egressProxyPort: proxyPort } : {}),
-          command,
-          args
-        })
+    const targetCmd = landlockWrite
+      ? buildLinuxLandlockCommand({ writableRoots: shell.writableRoots, networkMode: "full", command, args })
       : { command, args };
     const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
     const mount = this.linuxMount(env);
@@ -967,7 +961,7 @@ export class LocalSandbox implements Sandbox {
       if (mountPlan.plan.groupIsolation === "refused-groups") throw new Error(mountPlan.plan.groupRefusal ?? LINUX_MOUNT_GROUP_REFUSAL);
       return { ...this.linuxWrapped(undefined, mountPlan, undefined, targetCmd.command, targetCmd.args, env), ...groupExposureWatch(mountPlan?.plan) };
     }
-    if (landlockWrite || landlockNet) {
+    if (landlockWrite) {
       return targetCmd;
     }
     return applySandboxShellConfinement(shell, command, args);
