@@ -134,7 +134,7 @@ With `FI_API_KEY` and `FI_SECRET_KEY` set, each chat turn's trace also goes to [
 
 <details><summary>Source</summary>
 
-The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:476-488`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:16-46`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:134-144`).
+The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:476-488`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:16-53`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:141-151`).
 
 </details>
 
@@ -172,7 +172,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:63-95` and `:437-467
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:446-457` and `packages/cli/src/chat/sandbox-policy.ts:269-286`. Lines that match no pattern, `git push` without `--force` among them: `packages/cli/src/chat/approval-gate.ts:1419-1436`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:40-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:446-457` and `packages/cli/src/chat/sandbox-policy.ts:269-286`. Lines that match no pattern, `git push` without `--force` among them: `packages/cli/src/chat/approval-gate.ts:888-893`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:40-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 
