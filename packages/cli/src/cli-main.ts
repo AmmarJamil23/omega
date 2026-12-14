@@ -1786,10 +1786,42 @@ function promoteRegisteredRecommendedCapabilities(
   };
 }
 
+const SPEC_MODEL_ENV_KEYS: Readonly<Record<string, readonly string[]>> = {
+  openai: ["OPENAI_API_KEY"],
+  anthropic: ["ANTHROPIC_API_KEY"],
+  google: ["GOOGLE_API_KEY", "GEMINI_API_KEY"],
+  gemini: ["GEMINI_API_KEY", "GOOGLE_API_KEY"],
+  openrouter: ["OPENROUTER_API_KEY"],
+  groq: ["GROQ_API_KEY"],
+  xai: ["XAI_API_KEY"],
+  mistral: ["MISTRAL_API_KEY"],
+  cohere: ["COHERE_API_KEY"],
+  together: ["TOGETHER_API_KEY"],
+  deepseek: ["DEEPSEEK_API_KEY"],
+  perplexity: ["PERPLEXITY_API_KEY"],
+  fireworks: ["FIREWORKS_API_KEY"],
+  bedrock: ["AWS_ACCESS_KEY_ID", "AWS_PROFILE", "AWS_BEARER_TOKEN_BEDROCK"],
+  vertex: ["GOOGLE_CLOUD_PROJECT", "VERTEX_PROJECT", "GOOGLE_APPLICATION_CREDENTIALS"]
+};
+
+function hasSpecModelCredentials(
+  model: string,
+  env: Readonly<Record<string, string | undefined>>
+): boolean {
+  const vendor = model.slice(0, model.indexOf(":")).trim().toLowerCase();
+  const keys = SPEC_MODEL_ENV_KEYS[vendor];
+  if (keys === undefined) return false;
+  return keys.some((key) => {
+    const val = env[key];
+    return typeof val === "string" && val.trim().length > 0;
+  });
+}
+
 function tryCreateProviderFromSpecModel(
   model: string,
   env: Readonly<Record<string, string | undefined>>
 ): ReturnType<typeof createProviderFromModel> | undefined {
+  if (!hasSpecModelCredentials(model, env)) return undefined;
   try {
     return createProviderFromModel(model, { env });
   } catch {
