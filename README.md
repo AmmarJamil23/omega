@@ -12,12 +12,12 @@
 
 [![License: Apache-2.0](https://img.shields.io/badge/license-Apache--2.0-34D399?style=flat-square&labelColor=0c0f19)](LICENSE)
 [![Node runtime](https://img.shields.io/badge/node-%3E%3D22.18-4F7BFF?style=flat-square&labelColor=0c0f19&logo=nodedotjs&logoColor=8FB0FF)](docs/public-docs/get-started/installation.md)
-[![TypeScript & Python](https://img.shields.io/badge/SDKs-TypeScript%20%26%20Python-4F7BFF?style=flat-square&labelColor=0c0f19&logo=typescript&logoColor=8FB0FF)](sdks/python/omega_client/README.md)
+[![TypeScript framework, Python client](https://img.shields.io/badge/TypeScript%20framework-Python%20client-4F7BFF?style=flat-square&labelColor=0c0f19&logo=typescript&logoColor=8FB0FF)](#python)
 [![Docker Ready](https://img.shields.io/badge/docker-compose%20ready-34D399?style=flat-square&labelColor=0c0f19&logo=docker&logoColor=34D399)](docs/public-docs/deploy/docker.md)
 
 <br>
 
-[Docs](docs/public-docs/index.md) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Benchmarks](#verified-frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
+[Docs](https://docs.futureagi.com/docs/omega/) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Benchmarks](#verified-frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
 
 </div>
 
@@ -25,12 +25,14 @@
 
 Legacy agent frameworks were built for single-turn chatbots: you prompt, they answer, and the process dies. They wait to be poked, lose state on a crash, forget across sessions, and break down the moment real work spans hours, days, or a team of specialists.
 
-**Omega is the next-generation open-source TypeScript and Python framework for long-running, proactive, ever-running agent teams built to achieve goals and self-improve.** Give an agent — or an entire autonomous organization — a goal, connect your tools and memory, and let them plan, act proactively on schedules and live events, persist across crashes, collaborate as a team, self-improve on verified outcomes, and drive real outcomes continuously.
+**Omega is the next-generation open-source TypeScript framework for long-running, proactive, ever-running agent teams built to achieve goals and self-improve.** Give an agent — or an entire autonomous organization — a goal, connect your tools and memory, and let them plan, act proactively on schedules and live events, persist across crashes, collaborate as a team, self-improve on verified outcomes, and drive real outcomes continuously.
+
+<a id="python"></a>**Python:** agents, tools and teams are defined in TypeScript (Node.js 22.18+). From Python, call a served Omega agent with the zero-dependency [`omega-client`](docs/public-docs/deploy/connect-from-python.md) (`pip install omega-client`, against `omega serve`), or run an existing Python framework agent, such as a LangGraph graph, through the [framework adapters](docs/public-docs/deploy/frameworks/index.md).
 
 - **Goal-driven autonomy** — hand over an objective, budget, and guardrails; Omega decomposes the mission into parallel tracks, delegates to specialists, adapts around obstacles, and keeps pushing until the goal is achieved.
 - **Proactive & ever-running** — engineered for always-on agents that wake on webhooks, Slack/WhatsApp events, schedules, and sleep-time memory dreaming, surviving crashes across hours, days, and weeks via durable workflows and tenant leases.
 - **True multi-agent teams** — scale from a single powerhouse agent to coordinated societies with specialist roles, peer collaboration, structured debate, elastic crews, shared spend budgets, and live steering.
-- **Complete, unified stack** — native **Omega Memory** (`30` pluggable stores, `10M+`-token horizon with opt-in BAR-Mem `reconstructive: true`, zero vector DB), `400` OSS connectors + virtual MCP router (`-82.04%` prompt tokens), isolated Docker/browser/desktop execution, `33` model providers, `44` TypeScript packages (`33` workspace packages) + Python SDK, auto-updating TUI (`omega chat`), and visual Studio.
+- **Complete, unified stack** — native **Omega Memory** (`30` pluggable stores, `10M+`-token horizon with opt-in BAR-Mem `reconstructive: true`, zero vector DB), `400` OSS connectors + virtual MCP router (`-82.04%` prompt tokens), isolated Docker/browser/desktop execution, `33` model providers, `44` TypeScript packages (`33` workspace packages) + Python client, auto-updating TUI (`omega chat`), and visual Studio.
 
 <div align="center">
 
@@ -66,7 +68,7 @@ brew install future-agi/tap/omega
 # TypeScript runtime, SDK, and Memory libraries (npm)
 npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
 
-# Python client (PyPI; on PEP 668 externally-managed Linux/macOS Python, run inside a venv: python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx)
+# Python client (PyPI; on PEP 668 externally-managed Linux/macOS Python, run inside a venv: python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx; on Debian/Ubuntu first run sudo apt install python3-venv python3-pip)
 pip install omega-client
 
 # Prebuilt multi-arch container images (GHCR)
@@ -82,7 +84,7 @@ Connect any of <!-- n: connect-vendors -->33<!-- /n --> model providers (or Vert
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
-omega setup          # guided provider & model setup
+omega setup          # guided provider setup (names the default model; change it with /model)
 omega chat           # launch the interactive TUI chat
 ```
 
@@ -131,7 +133,7 @@ Requires Node.js release 22.18 or later (CI tests Node <!-- n: node-tested -->22
 ```bash
 git clone https://github.com/future-agi/omega.git
 cd omega
-pnpm install && pnpm build
+# install.sh installs dependencies and builds the CLI itself; run no pnpm build before it
 ./install.sh   # links standalone omega into ~/.local/bin/omega (ensure ~/.local/bin is on PATH)
 ```
 
@@ -485,6 +487,8 @@ claude mcp add --transport stdio --scope user omega-docs -- node "$PWD/scripts/d
 
 ## Documentation & Community
 
+- **Docs site**: [docs.futureagi.com/docs/omega](https://docs.futureagi.com/docs/omega/) · in-tree sources: [docs/public-docs](docs/public-docs/index.md)
+- **Community**: [Discord](https://discord.com/invite/n2tCUKBkAw) for questions and discussion · [Future AGI blog](https://futureagi.com/blog/) · [GitHub Issues](https://github.com/future-agi/omega/issues/new/choose) for bugs
 - **Start here**: [Docs home](docs/public-docs/index.md) · [Learning path](docs/public-docs/get-started/learning-path.md) · [Multi-agent patterns](docs/public-docs/concepts/multi-agent-patterns.md) · [Concepts](docs/public-docs/concepts/index.md) · [Self-hosting](docs/public-docs/deploy/self-hosting.md) · [CLI reference](docs/public-docs/reference/cli.md)
 - **Step-by-step tutorials (<!-- n: tutorial-pages -->22<!-- /n -->)**:
   - *Multi-agent*: [supervisor team](docs/public-docs/tutorials/supervisor-team.md) · [plan and execute](docs/public-docs/tutorials/plan-and-execute.md) · [support desk](docs/public-docs/tutorials/support-desk.md) · [research assistant](docs/public-docs/tutorials/research-assistant.md) · [coding agent](docs/public-docs/tutorials/coding-agent.md) · [terminal agent](docs/public-docs/tutorials/terminal-agent.md)

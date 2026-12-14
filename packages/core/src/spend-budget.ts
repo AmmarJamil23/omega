@@ -179,9 +179,7 @@ export interface OmegaSpend {
   readonly inputTokens: number;
   readonly outputTokens: number;
   readonly totalTokens: number;
-  readonly usd: number;
-  /** Count of paid model calls settled without a price-table entry (distinct from $0 free models). */
-  readonly unpricedCalls?: number;
+  readonly usd: number; readonly unpricedCalls?: number;
 }
 
 export interface OmegaSpendEstimate {
@@ -425,7 +423,7 @@ export interface OmegaSpendBudgetCallPlan {
   readonly estimate: OmegaSpendEstimate;
   /** Provider-side output ceiling. Present for every hard token/USD plan that needs an output bound. */
   readonly maxOutputTokens?: number;
-  readonly decision: OmegaSpendBudgetDecision;
+  readonly decision: OmegaSpendBudgetDecision; readonly unpriced?: boolean;
 }
 
 /**
@@ -542,8 +540,6 @@ export interface OmegaSpendBudgetSettlement {
   /** Usage charged to the budget; estimated fields fill any provider reporting gaps. */
   readonly chargedUsage: SettledTokenUsage;
   readonly usedEstimate: boolean;
-  /** True when the model has no entry in the active price table so USD could not be computed. */
-  readonly unpriced?: boolean;
   readonly decision: OmegaSpendBudgetDecision;
 }
 
@@ -560,25 +556,21 @@ export function settleSpendBudgetCall(input: {
   readonly usage: ModelUsage | undefined;
   readonly modelId: string;
   /** Provider-side output limit sent for this call; actual usage above it is a hard violation. */
-  readonly maxOutputTokens?: number;
+  readonly maxOutputTokens?: number; readonly billing?: "free" | "paid";
 }): OmegaSpendBudgetSettlement {
   const price = resolveModelPrice(input.modelId, input.policy.priceTable);
   const normalized = normalizeUsageForSettlement(input.usage, input.estimate, price);
-  const callUsd = normalized.usd;
-  const unpriced = callUsd === undefined;
-  const unpricedCalls = (input.spent.unpricedCalls ?? 0) + (unpriced ? 1 : 0);
+  const callUsd = normalized.usd; const isUnpriced = callUsd === undefined && input.billing !== "free"; const unpricedCalls = (input.spent.unpricedCalls ?? 0) + (isUnpriced ? 1 : 0);
   const spend: OmegaSpend = {
     inputTokens: input.spent.inputTokens + normalized.usage.inputTokens,
     outputTokens: input.spent.outputTokens + normalized.usage.outputTokens,
     totalTokens: input.spent.totalTokens + normalized.usage.totalTokens,
-    usd: input.spent.usd + (callUsd ?? 0),
-    ...(unpricedCalls > 0 ? { unpricedCalls } : {})
+    usd: input.spent.usd + (callUsd ?? 0), ...(unpricedCalls > 0 ? { unpricedCalls } : {})
   };
   return {
-    spend,
+    spend, ...(isUnpriced ? { unpriced: true } : {}),
     chargedUsage: normalized.usage,
     usedEstimate: normalized.usedEstimate,
-    ...(unpriced ? { unpriced: true } : {}),
     decision: evaluateSettledSpendBudget(
       input.policy,
       spend,
@@ -694,9 +686,7 @@ export interface OmegaSpendReservation {
   readonly maxOutputTokens: number;
   readonly reservedSpend: OmegaSpend;
   /** Effective route price captured at reservation time (zero only for a declared free provider). */
-  readonly modelPrice: OmegaModelPrice;
-  /** True when the call was admitted under a token-only policy without a price-table entry. */
-  readonly unpriced?: boolean;
+  readonly modelPrice: OmegaModelPrice; readonly unpriced?: boolean;
 }
 
 export interface OmegaSpendAttemptSettlement {
@@ -707,9 +697,7 @@ export interface OmegaSpendAttemptSettlement {
   /** Delta from the already-reserved maximum to the final charge; normally zero or negative. */
   readonly reservationAdjustment: OmegaSpend;
   readonly conservative: boolean;
-  readonly spend: OmegaSpend;
-  /** True when this attempt was a paid call with no price-table entry (not a $0 free model). */
-  readonly unpriced?: boolean;
+  readonly spend: OmegaSpend; readonly unpriced?: boolean;
 }
 
 export type OmegaSpendLedgerEvent =
@@ -913,11 +901,9 @@ export class OmegaSpendBudgetLedger {
         inputTokens,
         outputTokens: maxOutputTokens,
         totalTokens: inputTokens + maxOutputTokens,
-        usd: reservedUsd,
-        ...(priced ? {} : { unpricedCalls: 1 })
+        usd: reservedUsd, ...(priced ? {} : { unpricedCalls: 1 })
       },
-      modelPrice: price,
-      ...(priced ? {} : { unpriced: true })
+      modelPrice: price, ...(priced ? {} : { unpriced: true })
     };
 
     // Install before awaiting durable I/O: sibling society calls immediately see this maximum as used.
@@ -963,14 +949,12 @@ export class OmegaSpendBudgetLedger {
             };
       // Partial reports retain both proven cache components and conservative tariffs for the
       // unclassified remainder. Failed attempts keep their reservation; not-dispatched stays zero.
-      const isUnpriced = reservation.unpriced === true;
-      const chargedUsd = isUnpriced ? 0 : normalized.usd!; // Unpriced token-only calls never report as priced $0.
+      const isUnpriced = reservation.unpriced === true; const chargedUsd = isUnpriced ? 0 : normalized.usd!;
       const chargedSpend: OmegaSpend = {
         inputTokens: normalized.usage.inputTokens,
         outputTokens: normalized.usage.outputTokens,
         totalTokens: normalized.usage.totalTokens,
-        usd: chargedUsd,
-        ...(isUnpriced && outcome !== "not_dispatched" ? { unpricedCalls: 1 } : {})
+        usd: chargedUsd, ...(isUnpriced && outcome !== "not_dispatched" ? { unpricedCalls: 1 } : {})
       };
       const nextSpend = addSpend(this.committed, chargedSpend);
       const adjustment = subtractSpend(chargedSpend, reservation.reservedSpend);
@@ -981,8 +965,7 @@ export class OmegaSpendBudgetLedger {
         chargedSpend,
         reservationAdjustment: adjustment,
         conservative: outcome === "failed" || normalized.usedEstimate,
-        spend: nextSpend,
-        ...(isUnpriced ? { unpriced: true } : {})
+        spend: nextSpend, ...(isUnpriced ? { unpriced: true } : {})
       };
 
       await this.options.onSettle?.(settlement);
@@ -1549,13 +1532,11 @@ function validateInitialSpend(spend: OmegaSpend): OmegaSpend {
 }
 
 function addSpend(left: OmegaSpend, right: OmegaSpend): OmegaSpend {
-  const unpricedCalls = (left.unpricedCalls ?? 0) + (right.unpricedCalls ?? 0);
   return {
     inputTokens: left.inputTokens + right.inputTokens,
     outputTokens: left.outputTokens + right.outputTokens,
     totalTokens: left.totalTokens + right.totalTokens,
-    usd: left.usd + right.usd,
-    ...(unpricedCalls > 0 ? { unpricedCalls } : {})
+    usd: left.usd + right.usd, ...((left.unpricedCalls ?? 0) + (right.unpricedCalls ?? 0) > 0 ? { unpricedCalls: (left.unpricedCalls ?? 0) + (right.unpricedCalls ?? 0) } : {})
   };
 }
 

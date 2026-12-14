@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { evaluateJudgeAsync, summarizeEvalSuiteResult } from "./evals.js";
-import { OmegaSpendBudgetLedger, settleSpendBudgetCall } from "./spend-budget.js";
+import { OmegaSpendBudgetLedger, ZERO_SPEND, settleSpendBudgetCall } from "./spend-budget.js";
 import type { ModelProvider, RunOutput } from "./types.js";
 
 function unpricedPaidProvider(id: string): ModelProvider {
@@ -22,7 +22,7 @@ function unpricedPaidProvider(id: string): ModelProvider {
 }
 
 describe("token-only spend budget tracks unpriced paid calls separately from free $0 models", () => {
-  it("marks unpriced paid reservations and settlements as unpriced with unpricedCalls count", async () => {
+  it("marks unpriced paid reservations and settlements as unpriced with unpricedCalls count on hard ledger", async () => {
     const ledger = new OmegaSpendBudgetLedger({
       policy: { mode: "block", maxRunTokens: 10_000 }
     });
@@ -44,6 +44,32 @@ describe("token-only spend budget tracks unpriced paid calls separately from fre
     expect(settlement.unpriced).toBe(true);
     expect(settlement.chargedSpend.unpricedCalls).toBe(1);
     expect(settlement.spend.unpricedCalls).toBe(1);
+  });
+
+  it("marks unpriced paid calls in warn-mode settleSpendBudgetCall without misreporting free models as unpriced", () => {
+    const paidSettlement = settleSpendBudgetCall({
+      policy: { mode: "warn", maxRunTokens: 10_000 },
+      spent: ZERO_SPEND,
+      estimate: { inputTokens: 100, reservedOutputTokens: 50, totalTokens: 150 },
+      usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 },
+      modelId: "custom-paid:mystery-model-99",
+      billing: "paid"
+    });
+    expect(paidSettlement.unpriced).toBe(true);
+    expect(paidSettlement.spend.unpricedCalls).toBe(1);
+    expect(paidSettlement.decision.status).toBe("ok");
+
+    const freeSettlement = settleSpendBudgetCall({
+      policy: { mode: "warn", maxRunTokens: 10_000 },
+      spent: ZERO_SPEND,
+      estimate: { inputTokens: 100, reservedOutputTokens: 50, totalTokens: 150 },
+      usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 },
+      modelId: "local:echo",
+      billing: "free"
+    });
+    expect(freeSettlement.unpriced).toBeUndefined();
+    expect(freeSettlement.spend.unpricedCalls).toBeUndefined();
+    expect(freeSettlement.spend.usd).toBe(0);
   });
 });
 
@@ -111,19 +137,5 @@ describe("model.judge pricing uses returned model in provider namespace and flag
     expect(summary.judgeUsage?.unpricedCalls).toBe(1);
     expect(summary.judgeUsage?.partialPricing).toBe(true);
     expect(summary.judgeUsage?.estimatedCostUsd).toBeCloseTo(0.0045, 5);
-  });
-});
-
-describe("warn-mode spend settlement marks unpriced calls", () => {
-  it("increments unpricedCalls and sets unpriced=true instead of reporting bare $0", () => {
-    const settled = settleSpendBudgetCall({
-      policy: { mode: "warn", maxRunTokens: 10000 },
-      spent: { inputTokens: 0, outputTokens: 0, totalTokens: 0, usd: 0 },
-      estimate: { inputTokens: 100, outputTokens: 50, totalTokens: 150 },
-      usage: { inputTokens: 100, outputTokens: 50, totalTokens: 150 },
-      modelId: "vendor:custom-unpriced-model-v99"
-    });
-    expect(settled.unpriced).toBe(true);
-    expect(settled.spend.unpricedCalls).toBe(1);
   });
 });
