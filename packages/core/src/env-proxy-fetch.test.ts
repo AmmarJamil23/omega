@@ -14,6 +14,7 @@ describe("envProxyFetch (HTTP_PROXY / HTTPS_PROXY / NO_PROXY)", () => {
 
   afterEach(async () => {
     for (const server of servers.splice(0)) {
+      server.closeAllConnections?.();
       await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
