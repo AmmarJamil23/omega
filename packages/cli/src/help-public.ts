@@ -54,7 +54,7 @@ const every = (family: string): PublicHelpFamily => ({ family });
 export const PUBLIC_HELP_GROUPS: readonly PublicHelpGroup[] = [
   {
     title: "Getting started",
-    families: [every("setup"), every("login"), every("logout"), every("whoami"), every("credits"), every("subscribe"), every("theme"), every("migrate"), every("profiles"), every("auth"), every("provider"), every("chat"), every("doctor"), every("update"), every("completions"), every("account")]
+    families: [every("setup"), every("login"), every("logout"), every("whoami"), every("credits"), every("subscribe"), every("theme"), every("migrate"), every("profiles"), every("auth"), every("provider"), every("chat"), every("sessions"), every("doctor"), every("update"), every("completions"), every("account")]
   },
   {
     title: "Build and run agents",
