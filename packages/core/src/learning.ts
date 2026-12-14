@@ -8,6 +8,7 @@ import type { EvalRegistry } from "./eval-registry.js";
 import type { CommunicationTraceReview, CommunicationTraceReviewAction, CommunicationTraceReviewActionKind } from "./communication-trace-summary.js";
 import { createId, nowIso } from "./id.js";
 import { learningItemStoredContent, screenLearningItemWrite, type MemoryStoreWriteGateOption } from "@omega/memory";
+import { stripErrorDerivedTrendGroupKey } from "./learning-trend-key.js";
 import type { RegressionPackRecord, RegressionPackRecordCreateInput, RegressionPackStore } from "./regression-packs.js";
 import type {
   AgentReleaseSharedMemoryLeaseRemediationAction,
@@ -68,42 +69,6 @@ export function learningStoreWriteGate(options: LearningStoreOptions | undefined
   if (options === undefined || options === null || typeof options !== "object") return undefined;
   const held = Object.getOwnPropertyDescriptor(options, "writeGate");
   return held !== undefined && Object.hasOwn(held, "value") ? (held.value as MemoryStoreWriteGateOption | undefined) : undefined;
-}
-
-const SAFE_TREND_GROUP_KEY_PREFIXES = new Set(["contract", "contract-policy", "eval", "simulation"]);
-
-/**
- * Whether a stored `metadata.trendGroupKey` carries an error- or reason-derived slug produced by earlier
- * versions of `traceLearningTrendKey` (which could retain fragments of credentials from raw error text).
- */
-export function isErrorDerivedTrendGroupKey(key: string): boolean {
-  const parts = key.split(":");
-  if (parts.length < 2) return false;
-  const prefix = parts[0] ?? "";
-  if (SAFE_TREND_GROUP_KEY_PREFIXES.has(prefix)) return false;
-  if (prefix === "tool") {
-    const trailing = parts.slice(2).join(":");
-    return parts.length >= 3 && trailing.length > 0 && trailing !== "unknown";
-  }
-  if (prefix === "workflow" || prefix === "approval" || prefix === "subagent") {
-    const trailing = parts.slice(3).join(":");
-    return parts.length >= 4 && trailing.length > 0 && trailing !== "unknown";
-  }
-  const trailing = parts.slice(1).join(":");
-  return trailing.length > 0 && trailing !== "unknown";
-}
-
-/**
- * Reversible read-time drop of error-derived `metadata.trendGroupKey` slugs from stored learning items so
- * no stored learning item surfaces an error-derived slug without mutating persisted data.
- */
-export function stripErrorDerivedTrendGroupKey(item: LearningItem): LearningItem {
-  const metadata = item.metadata;
-  if (metadata === undefined || !Object.hasOwn(metadata, "trendGroupKey")) return item;
-  const key = metadata.trendGroupKey;
-  if (typeof key !== "string" || !isErrorDerivedTrendGroupKey(key)) return item;
-  const { trendGroupKey: _dropped, ...rest } = metadata;
-  return { ...item, metadata: rest };
 }
 
 export class InMemoryLearningStore implements LearningStore {

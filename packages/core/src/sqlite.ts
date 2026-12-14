@@ -102,7 +102,8 @@ import {
 } from "./eval-registry.js";
 import { createId } from "./id.js";
 import { runWithColdInitRetry } from "./sqlite-brain-memory.js";
-import { createLearningItem, isLearningItem, learningStoreWriteGate, stripErrorDerivedTrendGroupKey, type LearningStore, type LearningStoreOptions } from "./learning.js";
+import { createLearningItem, isLearningItem, learningStoreWriteGate, type LearningStore, type LearningStoreOptions } from "./learning.js";
+import { stripErrorDerivedTrendGroupKey } from "./learning-trend-key.js";
 import {
   filterModelRoutePolicyDriftWorkerRuns,
   isModelRoutePolicyDriftWorkerRunRecord,

@@ -233,7 +233,6 @@ interface LearningItemWrite {
   readonly content: string;
   readonly agentId: string;
   readonly scope: MemoryRecord["scope"];
-  readonly tags?: readonly string[];
   readonly metadata?: JsonObject;
 }
 
@@ -303,10 +302,11 @@ export function screenLearningItemWrite<T extends LearningItemWrite>(option: Mem
   if (screened.findings.length > 0) guardUpdates.push(screened.guardMetadata);
   const nextContent = screened.findings.length === 0 ? content : (screened.content.text ?? content);
 
-  let nextTags = item.tags;
-  if (Array.isArray(item.tags)) {
+  const rawTags = (item as { readonly tags?: unknown }).tags;
+  let nextTags: readonly string[] | undefined;
+  if (Array.isArray(rawTags)) {
     const screenedTags: string[] = [];
-    for (const tag of item.tags) {
+    for (const tag of rawTags) {
       if (typeof tag !== "string" || tag.length === 0) continue;
       const screenedTag = gate.screen({ scope, content: { text: tag } });
       if (screenedTag.blocked) continue;
