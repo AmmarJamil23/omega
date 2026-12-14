@@ -361,6 +361,7 @@ import {
   type CreateOmegaCodeWorkerAdapterManifestInput
 } from "@omega/code-worker-adapter";
 import {
+  createProviderFromModel,
   EchoModelProvider,
   DurableRunController,
   DurableRunWorker,
@@ -1534,7 +1535,8 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   // provider via the SAME path `omega chat` uses (connect creds / custom providers.json). Without
   // `--backend`, the echo provider is the default (deterministic spec smoke) — unchanged behavior.
   const providers = new ProviderRegistry().register(new EchoModelProvider());
-  let runAgent = await (await import("./chat/learned-skills-loader.js")).applyLearnedSkillsToRunSpec(agent, capabilities.tools, { workspaceRoot: process.cwd(), off: hasFlag(args, "--no-learned-skills"), durable: hasFlag(args, "--durable"), ...(contractPolicy !== undefined ? { contractPolicy } : {}) }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)
+  const promotedAgent = promoteRegisteredRecommendedCapabilities(agent, capabilities.tools, capabilities.skills);
+  let runAgent = await (await import("./chat/learned-skills-loader.js")).applyLearnedSkillsToRunSpec(promotedAgent, capabilities.tools, { workspaceRoot: process.cwd(), off: hasFlag(args, "--no-learned-skills"), durable: hasFlag(args, "--durable"), ...(contractPolicy !== undefined ? { contractPolicy } : {}) }); // SW-TOOLS-11: admitted learned skills, runbooks and signed skills: index + load_skill (none into a --durable run, or under a contract policy that refuses load_skill)
   if (args.includes("--backend")) {
     const { resolveBackendProvider } = await import("./backend-provider.js");
     const resolved = await resolveBackendProvider(args, process.env);
@@ -1549,6 +1551,9 @@ async function runSpec(rawArgs: string[]): Promise<void> {
     const provider = resolved.provider;
     providers.register(provider);
     runAgent = { ...runAgent, model: provider.id };
+  } else if (runAgent.model.includes(":") && !providers.has(runAgent.model)) {
+    const inferred = tryCreateProviderFromSpecModel(runAgent.model, process.env);
+    if (inferred !== undefined) providers.register(inferred);
   }
   // A promoted route policy (`omega model route-policy promote`) applies to the run: the default store
   // when it exists, or --model-route-policy-store; --no-route-policy skips it. See run-route-policy.ts.
@@ -1752,6 +1757,46 @@ async function runSpec(rawArgs: string[]): Promise<void> {
  * The CLI-worded refusal of a spec whose model no registered provider serves (a `vendor:model` spec without `--backend`),
  * or undefined when a provider serves it. The same condition otherwise surfaces as the SDK's "Agent contract blocked".
  */
+function promoteRegisteredRecommendedCapabilities(
+  agent: AgentSpec,
+  tools: { get(name: string): unknown } | undefined,
+  skills: { get(name: string): unknown } | undefined
+): AgentSpec {
+  const briefMeta = agent.metadata?.omegaBuilderBrief as
+    | { recommendedTools?: readonly string[]; recommendedSkills?: readonly string[] }
+    | undefined;
+  const kitMeta = agent.metadata?.omegaPersonalKit as
+    | { recommendedTools?: readonly string[]; recommendedSkills?: readonly string[] }
+    | undefined;
+  const candidateTools = [...(briefMeta?.recommendedTools ?? []), ...(kitMeta?.recommendedTools ?? [])];
+  const candidateSkills = [...(briefMeta?.recommendedSkills ?? []), ...(kitMeta?.recommendedSkills ?? [])];
+  const promotedTools = candidateTools.filter((name) => tools?.get(name) !== undefined);
+  const promotedSkills = candidateSkills.filter((name) => skills?.get(name) !== undefined);
+  if (promotedTools.length === 0 && promotedSkills.length === 0) return agent;
+  const nextTools = promotedTools.length > 0 && agent.toolAccess !== "all"
+    ? [...new Set([...(agent.tools ?? []), ...promotedTools])]
+    : agent.tools;
+  const nextSkills = promotedSkills.length > 0
+    ? [...new Set([...(agent.skills ?? []), ...promotedSkills])]
+    : agent.skills;
+  return {
+    ...agent,
+    ...(nextTools !== undefined ? { tools: nextTools } : {}),
+    ...(nextSkills !== undefined ? { skills: nextSkills } : {})
+  };
+}
+
+function tryCreateProviderFromSpecModel(
+  model: string,
+  env: Readonly<Record<string, string | undefined>>
+): ReturnType<typeof createProviderFromModel> | undefined {
+  try {
+    return createProviderFromModel(model, { env });
+  } catch {
+    return undefined;
+  }
+}
+
 function runAgentModelWithoutProvider(agent: AgentSpec, providers: ProviderRegistry, capabilities: Awaited<ReturnType<typeof projectRuntimeCapabilities>>): string | undefined {
   const readiness = evaluateSpecContractReadiness(agent, { providers, ...capabilities });
   if (!readiness.contract.issues.some((issue) => issue.severity === "error" && issue.code === "model.missing_provider")) return undefined;
