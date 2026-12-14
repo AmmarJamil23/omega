@@ -284,8 +284,9 @@ jobs:
           AUTO_TAG: ${{ needs.guard.outputs.auto_tag }}
         run: |
           set -euo pipefail
-          # The README is the PyPI long description: a relative link there resolves nowhere.
-          node scripts/ci/publish/pypi-readme-links.mjs sdks/python/omega_client/README.md
+          # The README is the PyPI long description: a relative link there resolves nowhere, and
+          # --http fetches every absolute link so a broken one fails the release before upload.
+          node scripts/ci/publish/pypi-readme-links.mjs --http sdks/python/omega_client/README.md
           python -m pip install --no-cache-dir build==1.2.2.post1 twine==6.1.0
           PY_SRC="sdks/python/omega_client"
           if [ "$AUTO_TAG" = "true" ]; then
