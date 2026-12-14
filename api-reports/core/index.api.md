@@ -67429,6 +67429,8 @@ export interface OmegaSpend {
     // (undocumented)
     readonly totalTokens: number;
     // (undocumented)
+    readonly unpricedCalls?: number;
+    // (undocumented)
     readonly usd: number;
 }
 
@@ -67447,6 +67449,8 @@ export interface OmegaSpendAttemptSettlement {
     readonly reservationAdjustment: OmegaSpend;
     // (undocumented)
     readonly spend: OmegaSpend;
+    // (undocumented)
+    readonly unpriced?: boolean;
 }
 
 // @public (undocumented)
@@ -67455,6 +67459,8 @@ export interface OmegaSpendBudgetCallPlan {
     readonly decision: OmegaSpendBudgetDecision;
     readonly estimate: OmegaSpendEstimate;
     readonly maxOutputTokens?: number;
+    // (undocumented)
+    readonly unpriced?: boolean;
 }
 
 // @public (undocumented)
@@ -67573,6 +67579,8 @@ export interface OmegaSpendReservation {
     readonly providerId: string;
     // (undocumented)
     readonly reservedSpend: OmegaSpend;
+    // (undocumented)
+    readonly unpriced?: boolean;
 }
 
 // @public
@@ -87580,6 +87588,7 @@ export function settleSpendBudgetCall(input: {
     readonly usage: ModelUsage | undefined;
     readonly modelId: string;
     readonly maxOutputTokens?: number;
+    readonly billing?: "free" | "paid";
 }): OmegaSpendBudgetSettlement;
 
 // @public
