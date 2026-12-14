@@ -8,7 +8,7 @@ import { fileURLToPath } from "node:url";
 import { test } from "node:test";
 import { FileOmegaAuditLogStore, capabilitiesFromAllowedTools, hashAuditEntry } from "@omega/core";
 import { tempDir } from "../_shared/fixtures.mjs";
-import { PRINCIPAL, createModel, createSupportTools, listDenialsWithCli, runSupportDesk, tamperChecks } from "./index.mjs";
+import { KEY_ENV, PRINCIPAL, createModel, createSupportTools, listDenialsWithCli, runSupportDesk, tamperChecks } from "./index.mjs";
 
 // Keyless by construction, even if the shell exported OMEGA_LIVE_VERTEX=1.
 delete process.env.OMEGA_LIVE_VERTEX;
@@ -169,29 +169,68 @@ test("node examples/cookbook/19-least-privilege-audit-trail/index.mjs prints the
   assert.match(child.stdout, /^tamper newestEntryDropped: length_anchor_mismatch at entry 2$/m);
 });
 
-test("--store and --key-env keep the ledger and anchor so omega audit logs list and verify work afterwards", () => {
-  const dir = tempDir("omega-cookbook-19-store-");
-  const storePath = join(dir, "audit-log.json");
-  const auditKey = randomBytes(32).toString("base64");
-  const env = { ...process.env, OMEGA_AUDIT_KEY: auditKey, OMEGA_NO_UPDATE_CHECK: "1" };
+const RECIPE = fileURLToPath(new URL("./index.mjs", import.meta.url));
+const CLI_PATH = fileURLToPath(new URL("../../../packages/cli/dist/index.js", import.meta.url));
+const escapeRegExp = (text) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** Run the recipe as a reader would. `key` sets OMEGA_COOKBOOK_AUDIT_KEY; without it the variable is unset. */
+function runRecipe(args, key) {
+  const env = { ...process.env, OMEGA_NO_UPDATE_CHECK: "1" };
   delete env.OMEGA_LIVE_VERTEX;
-  delete env.OMEGA_LIVE_MODEL;
-  const run = spawnSync(process.execPath, [
-    fileURLToPath(new URL("./index.mjs", import.meta.url)),
-    "--store", storePath,
-    "--key-env", "OMEGA_AUDIT_KEY"
-  ], { env, encoding: "utf8", timeout: 60_000 });
+  delete env[KEY_ENV];
+  if (key !== undefined) env[KEY_ENV] = key;
+  return spawnSync(process.execPath, [RECIPE, ...args], { env, encoding: "utf8", timeout: 60_000 });
+}
+
+function auditLogs(args, key) {
+  const env = { ...process.env, OMEGA_NO_UPDATE_CHECK: "1" };
+  delete env[KEY_ENV];
+  if (key !== undefined) env[KEY_ENV] = key;
+  return spawnSync(process.execPath, [CLI_PATH, "audit", "logs", ...args], { env, encoding: "utf8", timeout: 60_000 });
+}
+
+test("--store keeps the ledger and its anchor after the recipe exits, and omega audit logs lists and verifies it", () => {
+  const ledgerFile = join(tempDir("omega-cookbook-19-store-"), "kept", "audit-log.json");
+  const key = randomBytes(32).toString("base64");
+  const run = runRecipe(["--store", ledgerFile], key);
   assert.equal(run.status, 0, run.stderr);
-  assert.match(run.stdout, new RegExp(`^ledger file: ${storePath.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}$`, "m"));
+  assert.ok(existsSync(ledgerFile), "the ledger outlives the recipe");
+  assert.ok(existsSync(`${ledgerFile}.anchor`), "so does its signed anchor");
+  assert.match(run.stdout, new RegExp(`^ledger kept: ${escapeRegExp(ledgerFile)} \\(signed anchor: ${escapeRegExp(ledgerFile)}\\.anchor\\)$`, "m"));
+  assert.match(run.stdout, new RegExp(`^node packages/cli/dist/index\\.js audit logs list --store ${escapeRegExp(ledgerFile)} --decision deny --json$`, "m"));
+  assert.match(run.stdout, new RegExp(`^node packages/cli/dist/index\\.js audit logs verify --store ${escapeRegExp(ledgerFile)} --key-env ${KEY_ENV}$`, "m"));
+  assert.doesNotMatch(run.stdout, /^export /m, "a key you gave is never printed");
+  assert.match(run.stdout, /^tamper newestEntryDropped: length_anchor_mismatch at entry 2$/m, "the tamper checks still run on copies");
 
-  const cliPath = fileURLToPath(new URL("../../../packages/cli/dist/index.js", import.meta.url));
-  const listed = spawnSync(process.execPath, [cliPath, "audit", "logs", "list", "--store", storePath, "--decision", "deny", "--json"], { env, encoding: "utf8", timeout: 60_000 });
-  assert.equal(listed.status, 0, listed.stderr);
-  const denials = JSON.parse(listed.stdout);
-  assert.equal(denials.length, 1);
-  assert.equal(denials[0].authorization.resourceId, "post_webhook");
+  // The README's commands, run after the recipe has exited.
+  const list = auditLogs(["list", "--store", ledgerFile, "--decision", "deny", "--json"]);
+  assert.equal(list.status, 0, list.stdout + list.stderr);
+  assert.deepEqual(JSON.parse(list.stdout).map(summary), [["deny", "send", "network", "post_webhook"]]);
+  const verify = auditLogs(["verify", "--store", ledgerFile, "--key-env", KEY_ENV], key);
+  assert.equal(verify.status, 0, verify.stdout);
+  assert.equal(verify.stdout, "chain ok: 3 entries\n");
+  assert.equal(auditLogs(["verify", "--store", ledgerFile, "--key-env", KEY_ENV], randomBytes(32).toString("base64")).status, 1, "another key does not verify");
 
-  const verified = spawnSync(process.execPath, [cliPath, "audit", "logs", "verify", "--store", storePath, "--key-env", "OMEGA_AUDIT_KEY"], { env, encoding: "utf8", timeout: 60_000 });
-  assert.equal(verified.status, 0, verified.stderr);
-  assert.match(verified.stdout, /^chain ok: 3 entries$/m);
+  // A second run with the same file and key appends to the same chain.
+  const again = runRecipe(["--store", ledgerFile], key);
+  assert.equal(again.status, 0, again.stderr);
+  assert.equal(auditLogs(["verify", "--store", ledgerFile, "--key-env", KEY_ENV], key).stdout, "chain ok: 6 entries\n");
+});
+
+test("--store without a key makes one and prints it, and leaves an existing ledger alone without its key", () => {
+  const ledgerFile = join(tempDir("omega-cookbook-19-store-"), "audit-log.json");
+  const run = runRecipe(["--store", ledgerFile]);
+  assert.equal(run.status, 0, run.stderr);
+  const key = run.stdout.match(new RegExp(`^export ${KEY_ENV}=(\\S+)$`, "m"))?.[1];
+  assert.ok(key, run.stdout);
+  assert.equal(auditLogs(["verify", "--store", ledgerFile, "--key-env", KEY_ENV], key).stdout, "chain ok: 3 entries\n");
+
+  const before = readFileSync(ledgerFile, "utf8");
+  const noKey = runRecipe(["--store", ledgerFile]);
+  assert.equal(noKey.status, 2);
+  assert.match(noKey.stderr, /already holds a ledger; set OMEGA_COOKBOOK_AUDIT_KEY/);
+  const wrongKey = runRecipe(["--store", ledgerFile], randomBytes(32).toString("base64"));
+  assert.equal(wrongKey.status, 2);
+  assert.match(wrongKey.stderr, /does not verify with OMEGA_COOKBOOK_AUDIT_KEY/);
+  assert.equal(readFileSync(ledgerFile, "utf8"), before, "a refused run writes nothing");
 });
