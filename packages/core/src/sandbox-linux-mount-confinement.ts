@@ -452,10 +452,6 @@ function groupCanWrite(socket: string, caller: LinuxGroupIsolationProbe): boolea
  */
 const SOCKET_CENSUS_CACHE_TTL_MS = 5_000;
 const SOCKET_CENSUS_CACHE_MAX_ROOTS = 64;
-const SOCKET_CENSUS_MAX_VERIFIED_TOP_CHILDREN = 64;
-const SOCKET_CENSUS_MAX_VERIFIED_PRIVATE_TEMP_DIRS = 64;
-const SOCKET_CENSUS_MAX_VERIFIED_NESTED_PER_CHILD = 4;
-const SANDBOX_PRIVATE_TEMP_PREFIX = "omega-tmp-";
 const PROC_NET_UNIX_HEADER = /^Num\s+RefCount\s+Protocol\s+Flags\s+Type\s+St\s+Inode\s+Path\s*$/u;
 const PROC_NET_UNIX_ROW = /^\s*[0-9a-fA-F]+:\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+\d+(?:\s+(.*))?$/u;
 
@@ -475,14 +471,13 @@ interface LinuxProcNetUnixSockets {
 
 interface CachedChildSubtree {
   readonly childDir: string;
-  readonly isPrivateTemp: boolean;
   readonly childStamp: DirStatStamp;
+  readonly nestedDirStamps: readonly DirStatStamp[];
+  readonly nonSocketSymlinks: readonly string[];
   readonly found: readonly string[];
   readonly skipped: readonly { readonly path: string; readonly reason: string }[];
   readonly entryCount: number;
   readonly complete: boolean;
-  readonly verifiedNestedDirs: readonly DirStatStamp[];
-  readonly hasUnverifiedNestedDirs: boolean;
   readonly scannedAt: number;
 }
 
@@ -490,14 +485,12 @@ interface CachedSocketCensusRoot {
   readonly rootStamp: DirStatStamp;
   readonly rootIdentity: string;
   readonly rootSockets: readonly string[];
+  readonly rootNonSocketSymlinks: readonly string[];
   readonly rootSkipped: readonly { readonly path: string; readonly reason: string }[];
   readonly rootEntryCount: number;
   readonly children: Map<string, CachedChildSubtree>;
-  readonly verifiedTopChildKeys: readonly string[];
-  readonly hasUnverifiedChildren: boolean;
   readonly complete: boolean;
   readonly scannedAt: number;
-  readonly procRelativeKey: string;
   readonly procPathsAtScan: ReadonlySet<string>;
   dirty: boolean;
   watcher?: ReturnType<typeof watch> | undefined;
@@ -567,7 +560,6 @@ function walkChildSubtree(
   childDir: string,
   workspace: string,
   rootIdentity: string,
-  isPrivateTemp: boolean,
   budgetLimit: number,
   now: number
 ): CachedChildSubtree | undefined {
@@ -579,8 +571,8 @@ function walkChildSubtree(
   const skipped: { path: string; reason: string }[] = [];
   const walked = new Set<string>([rootIdentity]);
   const pending: string[] = [childDir];
-  const socketNestedDirs: DirStatStamp[] = [];
-  const otherNestedDirs: DirStatStamp[] = [];
+  const nestedDirStamps: DirStatStamp[] = [];
+  const nonSocketSymlinks: string[] = [];
   let entryCount = 0;
   let budget = budgetLimit;
 
@@ -590,28 +582,28 @@ function walkChildSubtree(
     const info = directory === childDir ? rootInfo : readDirStatWithIdentity(directory);
     if (info === undefined || walked.has(info.identity)) continue;
     walked.add(info.identity);
+    if (directory !== childDir) {
+      nestedDirStamps.push(info.stamp);
+    }
     let entries: Dirent[];
     try {
       entries = readdirSync(directory, { withFileTypes: true });
     } catch {
       skipped.push({ path: directory, reason: "the directory cannot be listed by this user, so a socket in it is not found by the census" });
-      if (directory !== childDir) otherNestedDirs.push(info.stamp);
       continue;
     }
-    let dirHasSocket = false;
     for (const entry of entries) {
       if (budget-- <= 0) {
         skipped.push({ path: directory, reason: `the socket census stopped after ${LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES} entries, so a socket beyond them is not hidden` });
         return {
           childDir,
-          isPrivateTemp,
           childStamp: rootInfo.stamp,
+          nestedDirStamps,
+          nonSocketSymlinks,
           found,
           skipped,
           entryCount,
           complete: false,
-          verifiedNestedDirs: [],
-          hasUnverifiedNestedDirs: true,
           scannedAt: now
         };
       }
@@ -621,109 +613,43 @@ function walkChildSubtree(
         if (!contains(workspace, child)) pending.push(child);
       } else if (entry.isSocket()) {
         found.push(child);
-        dirHasSocket = true;
-      } else if (entry.isSymbolicLink() && resolvesToSocket(child)) {
-        found.push(child);
-        dirHasSocket = true;
+      } else if (entry.isSymbolicLink()) {
+        if (resolvesToSocket(child)) {
+          found.push(child);
+        } else {
+          nonSocketSymlinks.push(child);
+        }
       }
     }
-    if (directory !== childDir) {
-      if (dirHasSocket) socketNestedDirs.push(info.stamp);
-      else otherNestedDirs.push(info.stamp);
-    }
-  }
-
-  const verifiedNestedDirs: DirStatStamp[] = [];
-  let hasUnverifiedNestedDirs = false;
-  const nestedCap = SOCKET_CENSUS_MAX_VERIFIED_NESTED_PER_CHILD;
-  if (socketNestedDirs.length <= nestedCap) {
-    verifiedNestedDirs.push(...socketNestedDirs);
-  } else {
-    verifiedNestedDirs.push(...socketNestedDirs.slice(0, nestedCap));
-    hasUnverifiedNestedDirs = true;
-  }
-  const remaining = nestedCap - verifiedNestedDirs.length;
-  if (otherNestedDirs.length <= remaining) {
-    verifiedNestedDirs.push(...otherNestedDirs);
-  } else {
-    if (remaining > 0) {
-      otherNestedDirs.sort((a, b) => (b.mtimeNs > a.mtimeNs ? 1 : b.mtimeNs < a.mtimeNs ? -1 : 0));
-      verifiedNestedDirs.push(...otherNestedDirs.slice(0, remaining));
-    }
-    hasUnverifiedNestedDirs = true;
   }
 
   return {
     childDir,
-    isPrivateTemp,
     childStamp: rootInfo.stamp,
+    nestedDirStamps,
+    nonSocketSymlinks,
     found,
     skipped,
     entryCount,
     complete: true,
-    verifiedNestedDirs,
-    hasUnverifiedNestedDirs,
     scannedAt: now
   };
 }
 
-function selectVerifiedTopChildren(children: Map<string, CachedChildSubtree>): {
-  readonly verifiedTopChildKeys: string[];
-  readonly hasUnverifiedChildren: boolean;
-} {
-  const socketChildren: CachedChildSubtree[] = [];
-  const otherChildren: CachedChildSubtree[] = [];
-  const privateTempChildren: CachedChildSubtree[] = [];
-  for (const child of children.values()) {
-    if (child.found.length > 0) socketChildren.push(child);
-    else if (child.isPrivateTemp) privateTempChildren.push(child);
-    else otherChildren.push(child);
+function childSubtreeFresh(child: CachedChildSubtree, now: number): boolean {
+  if (!child.complete || (now - child.scannedAt) >= SOCKET_CENSUS_CACHE_TTL_MS) {
+    return false;
   }
-  const selected: CachedChildSubtree[] = [];
-  let hasUnverifiedChildren = false;
-  if (socketChildren.length <= SOCKET_CENSUS_MAX_VERIFIED_TOP_CHILDREN) {
-    selected.push(...socketChildren);
-  } else {
-    selected.push(...socketChildren.slice(0, SOCKET_CENSUS_MAX_VERIFIED_TOP_CHILDREN));
-    hasUnverifiedChildren = true;
+  if (!sameDirStatStamp(child.childStamp)) {
+    return false;
   }
-  const remaining = SOCKET_CENSUS_MAX_VERIFIED_TOP_CHILDREN - selected.length;
-  if (otherChildren.length <= remaining) {
-    selected.push(...otherChildren);
-  } else {
-    if (remaining > 0) {
-      otherChildren.sort((a, b) => (b.childStamp.mtimeNs > a.childStamp.mtimeNs ? 1 : b.childStamp.mtimeNs < a.childStamp.mtimeNs ? -1 : 0));
-      selected.push(...otherChildren.slice(0, remaining));
-    }
-    hasUnverifiedChildren = true;
+  for (const nested of child.nestedDirStamps) {
+    if (!sameDirStatStamp(nested)) return false;
   }
-  if (privateTempChildren.length > 0) {
-    const budgetForTemp = SOCKET_CENSUS_MAX_VERIFIED_TOP_CHILDREN - selected.length;
-    if (privateTempChildren.length <= SOCKET_CENSUS_MAX_VERIFIED_PRIVATE_TEMP_DIRS && privateTempChildren.length <= budgetForTemp) {
-      selected.push(...privateTempChildren);
-    } else {
-      hasUnverifiedChildren = true;
-    }
+  for (const link of child.nonSocketSymlinks) {
+    if (resolvesToSocket(link)) return false;
   }
-  for (const child of selected) {
-    if (child.hasUnverifiedNestedDirs) hasUnverifiedChildren = true;
-  }
-  return {
-    verifiedTopChildKeys: selected.map((c) => c.childDir),
-    hasUnverifiedChildren
-  };
-}
-
-function childSubtreeFresh(
-  child: CachedChildSubtree,
-  now: number,
-  trustUnverifiedNested: boolean
-): boolean {
-  return child.complete
-    && (now - child.scannedAt) < SOCKET_CENSUS_CACHE_TTL_MS
-    && (!child.hasUnverifiedNestedDirs || trustUnverifiedNested)
-    && sameDirStatStamp(child.childStamp)
-    && child.verifiedNestedDirs.every(sameDirStatStamp);
+  return true;
 }
 
 function flattenCachedRoot(record: CachedSocketCensusRoot): {
@@ -758,7 +684,7 @@ function storeSocketCensusRoot(cacheKey: string, realRoot: string, record: Cache
     watcher.on("error", () => { record.dirty = true; });
     record.watcher = watcher;
   } catch {
-    // Non-fatal: TTL + stat stamps still bound freshness.
+    // Non-fatal: stat stamps + TTL still enforce freshness.
   }
   if (socketCensusCache.size >= SOCKET_CENSUS_CACHE_MAX_ROOTS) {
     const oldestKey = socketCensusCache.keys().next().value;
@@ -775,8 +701,6 @@ function scanRootIncremental(
   realRoot: string,
   workspace: string,
   previous: CachedSocketCensusRoot | undefined,
-  procOk: boolean,
-  procRelativeKey: string,
   rootProcPaths: ReadonlySet<string>,
   forceFull: boolean,
   now: number
@@ -791,91 +715,85 @@ function scanRootIncremental(
       rootStamp: rootInfo.stamp,
       rootIdentity: rootInfo.identity,
       rootSockets: [],
+      rootNonSocketSymlinks: [],
       rootSkipped: [{ path: realRoot, reason: "the directory cannot be listed by this user, so a socket in it is not found by the census" }],
       rootEntryCount: 0,
       children: new Map(),
-      verifiedTopChildKeys: [],
-      hasUnverifiedChildren: false,
       complete: true,
       scannedAt: now,
-      procRelativeKey,
       procPathsAtScan: rootProcPaths,
       dirty: false
     };
   }
 
-  const rootSockets: string[] = [];
-  const rootSkipped: { path: string; reason: string }[] = [];
-  const children = new Map<string, CachedChildSubtree>();
   let budget = LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES;
+  const rootSockets: string[] = [];
+  const rootNonSocketSymlinks: string[] = [];
+  const rootSkipped: { path: string; reason: string }[] = [];
+  const childDirs: string[] = [];
   let rootEntryCount = 0;
-  let complete = true;
-  const trustUnverifiedNested = !forceFull && procOk && previous !== undefined && previous.procRelativeKey === procRelativeKey;
-  const previousVerifiedTopSet = previous !== undefined ? new Set<string>(previous.verifiedTopChildKeys) : undefined;
 
   for (const entry of entries) {
     if (budget-- <= 0) {
       rootSkipped.push({ path: realRoot, reason: `the socket census stopped after ${LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES} entries, so a socket beyond them is not hidden` });
-      complete = false;
-      break;
+      return {
+        rootStamp: rootInfo.stamp,
+        rootIdentity: rootInfo.identity,
+        rootSockets,
+        rootNonSocketSymlinks,
+        rootSkipped,
+        rootEntryCount,
+        children: new Map(),
+        complete: false,
+        scannedAt: now,
+        procPathsAtScan: rootProcPaths,
+        dirty: false
+      };
     }
     rootEntryCount += 1;
-    const child = path.join(realRoot, entry.name);
+    const childPath = path.join(realRoot, entry.name);
     if (entry.isDirectory()) {
-      if (contains(workspace, child)) continue;
-      const prevChild = forceFull ? undefined : previous?.children.get(child);
-      const canReuseUnverifiedChild = prevChild !== undefined
-        && trustUnverifiedNested
-        && prevChild.complete
-        && (now - prevChild.scannedAt) < SOCKET_CENSUS_CACHE_TTL_MS
-        && previousVerifiedTopSet !== undefined
-        && !previousVerifiedTopSet.has(child);
-      if (canReuseUnverifiedChild || (prevChild !== undefined && childSubtreeFresh(prevChild, now, trustUnverifiedNested))) {
-        if (prevChild.entryCount > budget) {
-          rootSkipped.push({ path: child, reason: `the socket census stopped after ${LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES} entries, so a socket beyond them is not hidden` });
-          complete = false;
-          break;
-        }
-        budget -= prevChild.entryCount;
-        children.set(child, prevChild);
-      } else {
-        const walked = walkChildSubtree(
-          child,
-          workspace,
-          rootInfo.identity,
-          entry.name.startsWith(SANDBOX_PRIVATE_TEMP_PREFIX),
-          budget,
-          now
-        );
-        if (walked !== undefined) {
-          budget -= walked.entryCount;
-          children.set(child, walked);
-          if (!walked.complete) {
-            complete = false;
-            break;
-          }
-        }
-      }
+      if (!contains(workspace, childPath)) childDirs.push(childPath);
     } else if (entry.isSocket()) {
-      rootSockets.push(child);
-    } else if (entry.isSymbolicLink() && resolvesToSocket(child)) {
-      rootSockets.push(child);
+      rootSockets.push(childPath);
+    } else if (entry.isSymbolicLink()) {
+      if (resolvesToSocket(childPath)) {
+        rootSockets.push(childPath);
+      } else {
+        rootNonSocketSymlinks.push(childPath);
+      }
     }
   }
 
-  const { verifiedTopChildKeys, hasUnverifiedChildren } = selectVerifiedTopChildren(children);
+  const children = new Map<string, CachedChildSubtree>();
+  let complete = true;
+  for (const childDir of childDirs) {
+    const prevChild = !forceFull ? previous?.children.get(childDir) : undefined;
+    if (prevChild !== undefined && prevChild.entryCount <= budget && childSubtreeFresh(prevChild, now)) {
+      budget -= prevChild.entryCount;
+      children.set(childDir, prevChild);
+      continue;
+    }
+    const scanned = walkChildSubtree(childDir, workspace, rootInfo.identity, budget, now);
+    if (scanned === undefined) continue;
+    budget -= scanned.entryCount;
+    children.set(childDir, scanned);
+    if (!scanned.complete) {
+      complete = false;
+      break;
+    }
+  }
+
   return {
     rootStamp: rootInfo.stamp,
     rootIdentity: rootInfo.identity,
     rootSockets,
+    rootNonSocketSymlinks,
     rootSkipped,
     rootEntryCount,
     children,
-    verifiedTopChildKeys,
-    hasUnverifiedChildren,
     complete,
     scannedAt: now,
-    procRelativeKey,
     procPathsAtScan: rootProcPaths,
     dirty: false
   };
@@ -884,18 +802,20 @@ function scanRootIncremental(
 function cachedDirectorySocketCensus(
   realRoot: string,
   workspace: string,
-  procOk: boolean,
-  procRelativeKey: string,
-  rootProcPaths: ReadonlySet<string>
-): {
-  readonly found: readonly string[];
-  readonly skipped: readonly { readonly path: string; readonly reason: string }[];
-  readonly complete: boolean;
-} {
-  const cacheKey = socketCensusCacheKey(realRoot, workspace);
+  proc: LinuxProcNetUnixSockets
+): { readonly found: string[]; readonly skipped: { path: string; reason: string }[]; readonly complete: boolean } {
   const now = Date.now();
+  const cacheKey = socketCensusCacheKey(realRoot, workspace);
   const existing = socketCensusCache.get(cacheKey);
-  const procHealthyAndStable = procOk && existing !== undefined && existing.procRelativeKey === procRelativeKey;
+  const rootPrefix = realRoot.endsWith("/") ? realRoot : `${realRoot}/`;
+  const rootProcPaths = new Set<string>();
+  if (proc.ok) {
+    for (const sock of proc.paths) {
+      if ((sock === realRoot || sock.startsWith(rootPrefix)) && !contains(workspace, sock)) {
+        rootProcPaths.add(sock);
+      }
+    }
+  }
 
   if (
     existing !== undefined
@@ -903,117 +823,72 @@ function cachedDirectorySocketCensus(
     && !existing.dirty
     && (now - existing.scannedAt) < SOCKET_CENSUS_CACHE_TTL_MS
     && sameDirStatStamp(existing.rootStamp)
+    && !existing.rootNonSocketSymlinks.some(resolvesToSocket)
   ) {
-    // Check if /proc/net/unix reports a newly active socket under this root that was not seen at scan time.
-    let sawNewProcSocket = false;
-    if (procOk) {
-      const knownFound = new Set<string>(existing.rootSockets);
-      for (const child of existing.children.values()) {
-        for (const sock of child.found) knownFound.add(sock);
-      }
-      for (const realSock of rootProcPaths) {
-        if (!knownFound.has(realSock) && !existing.procPathsAtScan.has(realSock)) {
-          sawNewProcSocket = true;
-          break;
-        }
+    let allChildrenFresh = true;
+    for (const child of existing.children.values()) {
+      if (!childSubtreeFresh(child, now)) {
+        allChildrenFresh = false;
+        break;
       }
     }
-
-    if (!sawNewProcSocket) {
-      const keysToVerify: Iterable<string> = (!existing.hasUnverifiedChildren || procHealthyAndStable)
-        ? existing.verifiedTopChildKeys
-        : existing.children.keys();
-      const staleChildKeys: string[] = [];
-      for (const key of keysToVerify) {
-        const child = existing.children.get(key);
-        if (child === undefined) continue;
-        if (!childSubtreeFresh(child, now, procHealthyAndStable)) {
-          staleChildKeys.push(key);
-        }
-      }
-
-      if (staleChildKeys.length === 0) {
-        return flattenCachedRoot(existing);
-      }
-
-      // Incrementally re-walk only the changed child subtrees without re-walking unchanged siblings.
-      let totalEntries = existing.rootEntryCount;
-      for (const [key, child] of existing.children) {
-        if (!staleChildKeys.includes(key)) totalEntries += child.entryCount;
-      }
-      let budget = LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES - totalEntries;
-      let complete = true;
-      for (const key of staleChildKeys) {
-        const prev = existing.children.get(key);
-        if (prev === undefined) continue;
-        const walked = walkChildSubtree(key, workspace, existing.rootIdentity, prev.isPrivateTemp, Math.max(0, budget), now);
-        if (walked === undefined) {
-          existing.children.delete(key);
-        } else {
-          budget -= walked.entryCount;
-          existing.children.set(key, walked);
-          if (!walked.complete) {
-            complete = false;
+    if (allChildrenFresh) {
+      // Additive defense-in-depth: if /proc/net/unix reports a NEW socket under this root
+      // that was not present at scan time, force an immediate rescan.
+      const flattened = flattenCachedRoot(existing);
+      if (proc.ok) {
+        let newProcSocket = false;
+        for (const sock of rootProcPaths) {
+          if (!existing.procPathsAtScan.has(sock)) {
+            newProcSocket = true;
             break;
           }
         }
-      }
-      if (complete) {
-        const { verifiedTopChildKeys, hasUnverifiedChildren } = selectVerifiedTopChildren(existing.children);
-        const updated: CachedSocketCensusRoot = {
-          ...existing,
-          verifiedTopChildKeys,
-          hasUnverifiedChildren,
-          complete: true,
-          procRelativeKey,
-          procPathsAtScan: rootProcPaths,
-          dirty: false,
-          watcher: undefined
-        };
-        storeSocketCensusRoot(cacheKey, realRoot, updated);
-        return flattenCachedRoot(updated);
+        if (!newProcSocket) {
+          return flattened;
+        }
+      } else {
+        return flattened;
       }
     }
   }
 
-  const forceFull = existing === undefined || !existing.complete || (now - existing.scannedAt) >= SOCKET_CENSUS_CACHE_TTL_MS;
-  const scanned = scanRootIncremental(realRoot, workspace, existing, procOk, procRelativeKey, rootProcPaths, forceFull, now);
-  if (scanned === undefined) return { found: [], skipped: [], complete: true };
+  const forceFull = existing === undefined || (now - existing.scannedAt) >= SOCKET_CENSUS_CACHE_TTL_MS;
+  const scanned = scanRootIncremental(realRoot, workspace, existing, rootProcPaths, forceFull, now);
+  if (scanned === undefined) {
+    return { found: [], skipped: [], complete: true };
+  }
   storeSocketCensusRoot(cacheKey, realRoot, scanned);
   return flattenCachedRoot(scanned);
 }
 
-function socketCensus(roots: readonly string[], workspace: string, skipped: { path: string; reason: string }[]): { found: string[]; complete: boolean } {
+/**
+ * Find every Unix domain socket reachable under `roots` (skipping the workspace, which is kept writable).
+ * Uses an incremental per-child directory-stat-verified filesystem census cache so every directory at every depth
+ * is verified on each plan (catching hard links, symlinks, stale sockets, relative-bound sockets, and cross-netns
+ * sockets with zero bypass window) while avoiding redundant recursive `readdirSync` walks of unchanged subtrees.
+ * Stops at `LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES` entries per root and reports `complete: false` so a sandbox
+ * fails closed rather than missing a socket beyond the limit.
+ */
+function socketCensus(
+  roots: readonly string[],
+  workspace: string,
+  skipped: { path: string; reason: string }[]
+): { readonly found: readonly string[]; readonly complete: boolean } {
   const found = new Set<string>();
   const seenRoots = new Set<string>();
-  const procSockets = process.platform === "linux" ? readLinuxFilesystemUnixSockets() : { ok: false, paths: [], relativePaths: [] };
-  const procRelativeKey = procSockets.ok ? procSockets.relativePaths.slice().sort().join("\0") : "";
+  const proc = readLinuxFilesystemUnixSockets();
   let complete = true;
 
-  for (const entry of roots) {
-    const real = realpathOrUndefined(entry);
-    if (real === undefined || seenRoots.has(real) || contains(workspace, real)) continue;
+  for (const root of roots) {
+    let real: string;
+    try { real = realpathSync(root); } catch { continue; }
+    if (seenRoots.has(real) || contains(workspace, real)) continue;
     seenRoots.add(real);
-
-    const rootProcPaths = new Set<string>();
-    if (procSockets.ok) {
-      for (const sockPath of procSockets.paths) {
-        const realSock = realpathOrUndefined(sockPath);
-        if (realSock !== undefined && contains(real, realSock) && !contains(workspace, realSock) && isSocket(realSock)) {
-          rootProcPaths.add(realSock);
-        }
-      }
-    }
-
-    const rootResult = cachedDirectorySocketCensus(real, workspace, procSockets.ok, procRelativeKey, rootProcPaths);
-    if (!rootResult.complete) complete = false;
-    for (const item of rootResult.skipped) skipped.push({ ...item });
-    for (const sock of rootResult.found) {
-      if (!contains(workspace, sock)) found.add(sock);
-    }
-    for (const realSock of rootProcPaths) {
-      found.add(realSock);
-    }
+    const result = cachedDirectorySocketCensus(real, workspace, proc);
+    for (const sock of result.found) found.add(sock);
+    for (const item of result.skipped) skipped.push(item);
+    if (!result.complete) complete = false;
   }
   return { found: [...found], complete };
 }
