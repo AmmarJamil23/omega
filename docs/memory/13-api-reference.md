@@ -450,7 +450,7 @@ entry.
 Three `assert*` functions run **before** the in-memory map is touched, so a
 refusal is a refusal and not a half-applied write. All three throw plain `Error`.
 
-- **`assertPersistableMemoryRecord`** — STABLE — `packages/memory/src/stores/memory.ts:11405-11422`
+- **`assertPersistableMemoryRecord`** — STABLE — `packages/memory/src/stores/memory.ts:11406-11423`
 - **`assertPersistableMemoryBlock`** — STABLE — `packages/memory/src/stores/memory.ts:11673-11681`
 - **`assertPersistableMemoryLink`** — STABLE — `packages/memory/src/stores/memory.ts:11708-11716`
 
