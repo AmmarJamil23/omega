@@ -306,8 +306,7 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(input.refused !== undefined && input.refused.length > 0 ? { refused: input.refused } : {}),
       ...(memoriesMasked !== undefined && memoriesMasked.length > 0 ? { memoriesMasked } : {}),
       ...(input.fusion !== undefined ? { fusion: input.fusion } : {}),
-      ...(input.trajectDbWarning !== undefined ? { trajectDbWarning: input.trajectDbWarning } : {})
-      ...(input.fusion !== undefined ? { fusion: input.fusion } : {}),
+      ...(input.trajectDbWarning !== undefined ? { trajectDbWarning: input.trajectDbWarning } : {}),
       ...(input.memoryWarning !== undefined ? { memoryWarning: input.memoryWarning } : {})
     };
     writeOut(input.io, `${JSON.stringify(record)}\n`);
