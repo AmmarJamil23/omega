@@ -124,5 +124,25 @@ export function validateReadmeBenchmarkClaims(markdown) {
     }
   }
 
+  // TrajectDB is closed-source private beta: it must not be presented as part of
+  // the open-source runtime, and its headline must be the typical-workload
+  // median, never the needle-query Cold P95 tail (OME-2547).
+  for (let i = 0; i < lines.length; i += 1) {
+    const line = lines[i];
+    if (!/TrajectDB/.test(line)) continue;
+    if ([...line.matchAll(/\*\*([^*]+)\*\*/g)].some((m) => /138\.6/.test(m[1]))) {
+      errors.push(`README.md:${i + 1} headlines the TrajectDB 138.6x needle-query tail; headline the median instead`);
+    }
+    if (/\d×/.test(line) && !/median/i.test(line)) {
+      errors.push(`README.md:${i + 1} gives a TrajectDB speedup without its median figure`);
+    }
+    if (/\d×/.test(line) && !/v1\.4\.0/.test(line)) {
+      errors.push(`README.md:${i + 1} gives a TrajectDB speedup without naming its v1.4.0 parity cohort`);
+    }
+    if (/open-source Omega runtime[^.]*TrajectDB/i.test(line)) {
+      errors.push(`README.md:${i + 1} presents closed-source TrajectDB as part of the open-source runtime`);
+    }
+  }
+
   return errors;
 }
