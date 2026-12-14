@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4933,
-    "variables": 583,
-    "documented": 514,
+    "filesScanned": 4948,
+    "variables": 586,
+    "documented": 517,
     "undocumented": 69,
-    "namedOnly": 262,
+    "namedOnly": 265,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 129,
     "readSites": 587,
-    "namedSites": 759
+    "namedSites": 763
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -81,7 +81,7 @@
     "OMEGA_CHAT_BUDGET_EXCEEDED": [
       "packages/cli/src/chat-command.ts:1946",
       "packages/cli/src/chat/hard-budget.ts:23",
-      "packages/cli/src/chat/hard-budget.ts:48"
+      "packages/cli/src/chat/hard-budget.ts:49"
     ],
     "OMEGA_CHAT_BUDGET_UNPRICED_ROUTE": [
       "packages/cli/src/chat-command.ts:706"
@@ -103,7 +103,7 @@
       "packages/cli/src/output-mask-stream.ts:2139"
     ],
     "OMEGA_CONTEXT_WINDOW_EXCEEDED": [
-      "packages/core/src/runtime.ts:967"
+      "packages/core/src/runtime.ts:965"
     ],
     "OMEGA_CREDENTIAL_CUSTODY_REFUSED": [
       "packages/core/src/credential-custody-contracts.ts:166",
@@ -132,7 +132,7 @@
     ],
     "OMEGA_FINAL_RESPONSE_REQUIRED": [
       "packages/core/src/agent-memory-recall-base.fixture.ts:540",
-      "packages/core/src/runtime.ts:930"
+      "packages/core/src/runtime.ts:928"
     ],
     "OMEGA_FIXED_SOCIETY_CLASSIC_NEEDLE": [
       "packages/cli/src/chat/organism-acceptance-fixtures/provider.ts:252"
@@ -191,7 +191,7 @@
       "packages/studio/src/worker/spawn.ts:34"
     ],
     "OMEGA_MCP_CALL_DENIED": [
-      "packages/core/src/runtime.ts:11312"
+      "packages/core/src/runtime.ts:11232"
     ],
     "OMEGA_MCP_HOST_PROCESS": [
       "packages/agent-harness/src/agents/mcp.ts:77"
@@ -226,7 +226,7 @@
       "packages/core/src/handoff-route-budget.ts:183",
       "packages/core/src/runtime-middleware.ts:283",
       "packages/core/src/runtime-middleware.ts:316",
-      "packages/core/src/runtime.ts:4691"
+      "packages/core/src/runtime.ts:4634"
     ],
     "OMEGA_MODEL_FETCH_TEST_STAND_IN": [
       "packages/core/src/model-http-fetch.ts:50"
@@ -259,7 +259,7 @@
       "packages/cli/src/chat-command.ts:2761"
     ],
     "OMEGA_PAUSE_TURN_LIMIT": [
-      "packages/core/src/runtime.ts:997"
+      "packages/core/src/runtime.ts:995"
     ],
     "OMEGA_PROCESS_CLAIM_BUSY": [
       "packages/core/src/process-claim.ts:48"
@@ -498,7 +498,7 @@
       "packages/agent-harness/src/agent/create-harness-agent.ts:988",
       "packages/core/src/runtime-middleware.ts:283",
       "packages/core/src/runtime-middleware.ts:314",
-      "packages/core/src/runtime.ts:4630"
+      "packages/core/src/runtime.ts:4573"
     ],
     "OMEGA_UNDERSTANDING_NO_OUTPUT": [
       "packages/core/src/understand-first.ts:330"
@@ -517,7 +517,7 @@
       "packages/core/src/workflow-tool-node-journal.ts:60"
     ],
     "OMEGA_WRAP_MODEL_CALL_IN_FLIGHT": [
-      "packages/core/src/runtime.ts:5992"
+      "packages/core/src/runtime.ts:5935"
     ],
     "PPLX_API_KEY": [
       "packages/core/src/model-registry/models-dev-routes.ts:35"
@@ -554,7 +554,7 @@
       ],
       "named": [
         "packages/cli/src/chat/backend-resolution.ts:396",
-        "packages/cli/src/mcp-command.ts:235",
+        "packages/cli/src/mcp-command.ts:236",
         "packages/cli/src/startup-fast-path.ts:42",
         "packages/cli/src/startup-fast-path.ts:402",
         "packages/cli/src/startup-fast-path.ts:418",
@@ -4136,6 +4136,7 @@
         "packages/cli/src/chat/config-surface.ts:182",
         "packages/cli/src/deploy-profile-connection.ts:181",
         "packages/cli/src/startup-fast-path.ts:240",
+        "packages/core/src/oss-telemetry/config.ts:79",
         "packages/core/src/sandbox-linux-mount-confinement.ts:335",
         "packages/core/src/sandbox-shell-confinement.ts:173",
         "packages/core/src/sandbox-shell-confinement.ts:215",
@@ -5265,6 +5266,30 @@
       "reads": [],
       "named": [
         "packages/cli/src/deploy-platform.ts:83"
+      ],
+      "literals": []
+    },
+    "OMEGA_POSTHOG_HOST": {
+      "group": "Tracing",
+      "documented": true,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/core/src/oss-telemetry/config.ts:14"
+      ],
+      "literals": []
+    },
+    "OMEGA_POSTHOG_KEY": {
+      "group": "Tracing",
+      "documented": true,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/core/src/oss-telemetry/config.ts:12"
       ],
       "literals": []
     },
@@ -6993,6 +7018,18 @@
       "reads": [],
       "named": [
         "packages/cli/src/team-command.ts:59"
+      ],
+      "literals": []
+    },
+    "OMEGA_TELEMETRY": {
+      "group": "Tracing",
+      "documented": true,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/core/src/oss-telemetry/config.ts:8"
       ],
       "literals": []
     },
