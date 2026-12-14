@@ -1635,14 +1635,6 @@ export function createOmegaDurableTaskMemoryWriteStep(
   };
 }
 
-/**
- * Perform one governed, journaled memory write outside an epoch runner: replay it when the journal
- * already has it succeeded; otherwise review the lease, snapshot the store for rollback, write the
- * record (directly or through consolidation) and journal the outcome.
- *
- * @param input the write spec and its journal identity.
- * @returns the memory-write receipt; a failed lease review or apply returns `status: "failed"`.
- */
 async function readDurableMemoryRecordById(
   memory: MemoryConnector,
   recordId: string
@@ -1655,6 +1647,14 @@ async function readDurableMemoryRecordById(
   return records.find((record) => record.id === recordId);
 }
 
+/**
+ * Perform one governed, journaled memory write outside an epoch runner: replay it when the journal
+ * already has it succeeded; otherwise review the lease, snapshot the store for rollback, write the
+ * record (directly or through consolidation) and journal the outcome.
+ *
+ * @param input the write spec and its journal identity.
+ * @returns the memory-write receipt; a failed lease review or apply returns `status: "failed"`.
+ */
 export async function applyOmegaDurableTaskMemoryWriteStep(
   input: ApplyOmegaDurableTaskMemoryWriteStepInput
 ): Promise<OmegaDurableTaskMemoryWriteReceipt> {
