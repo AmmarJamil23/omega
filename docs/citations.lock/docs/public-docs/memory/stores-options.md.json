@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/memory/stores-options.md": {
       "packages/core/src/contexts.ts:689-717": [{ "text": "", "sha": "dc07b5be857d" }],
-      "packages/core/src/sqlite.ts:3462-3496": [{ "text": "function matchesMemoryBlockFilter(block: MemoryBlock, filter: MemoryBlockFilter): boolean {", "sha": "d2542b658f02" }],
+      "packages/core/src/sqlite.ts:3470-3504": [{ "text": "function matchesMemoryBlockFilter(block: MemoryBlock, filter: MemoryBlockFilter): boolean {", "sha": "d2542b658f02" }],
       "packages/core/src/sqlite.ts:480-487": [{ "text": "async listOperations(filter: MemoryOperationFilter = {}): Promise<MemoryOperation[]> {", "sha": "a115529c4f9e" }],
       "packages/memory/src/stores/memory.ts:1283-1439": [{ "text": "/**", "sha": "ffcdba2b9583" }],
       "packages/memory/src/stores/memory.ts:13310-13318": [{ "text": "value === \"custom\"", "sha": "e68206aed7d2" }],

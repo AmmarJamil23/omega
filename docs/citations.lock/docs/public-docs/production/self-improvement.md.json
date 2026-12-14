@@ -8,7 +8,7 @@
       "packages/cli/src/cli-main.ts:1204-1212": [{ "text": "process.exitCode = await gatewayLoginCommand(args.slice(1), {", "sha": "2540bd9bbb63" }],
       "packages/cli/src/cli-main.ts:6626-6661": [{ "text": "return parseEvalSuite(JSON.parse(await readFile(filePath, \"utf8\")));", "sha": "b6f8f4d60c0b" }],
       "packages/cli/src/cli-main.ts:6952-6989": [{ "text": "if (command === \"repair-snapshot-get\") {", "sha": "6f3c371da790" }],
-      "packages/cli/src/cli-main.ts:9905-9910": [{ "text": "omega portable replay --spec portable-replay.json [--out .omega/portable-replay.json] [--require-proof-receipt-equality] [--allow-single-family] [--check] [--json]", "sha": "de80fdaec254" }],
+      "packages/cli/src/cli-main.ts:9905-9910": [{ "text": "omega portable replay --spec portable-replay.json [--out .omega/portable-replay.json] [--require-proof-receipt-equality] [--allow-single-family] [--check] [--json]", "sha": "961adc4ec9c6" }],
       "packages/cli/src/learn-command.ts:151-193": [{ "text": "async function readResultsFile(filePath: string, io: LearnCommandIo): Promise<Record<string, OmegaHoldoutResult> | undefined> {", "sha": "c8b0322a7133" }],
       "packages/cli/src/learn-command.ts:242-266": [{ "text": "/**", "sha": "249e7dad61f0" }],
       "packages/cli/src/learn-command.ts:42-65": [{ "text": "if (command === \"gate\") {", "sha": "ff2ed4c8b5bd" }],

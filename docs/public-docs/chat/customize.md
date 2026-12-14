@@ -407,7 +407,7 @@ Parse failures become warnings at `packages/cli/src/chat/config.ts:159-192`; a c
 >
 ## Custom project slash commands
 
-To add repository-scoped slash commands that team members can run in a trusted workspace, place `*.json` manifests under `.omega/slash-commands/`. Each manifest registers as `/user:<name>` and injects its `prompt` into a normal governed turn. See [Custom project slash commands](slash-commands.md#custom-project-slash-commands) for the full manifest schema and a working example.
+To add repository-scoped slash commands that team members can run in a trusted workspace, place `*.json` manifests under `.omega/slash-commands/`. Each manifest registers under the `user:` namespace (`user:<name>`) and injects its `prompt` into a normal governed turn. See [Custom project slash commands](slash-commands.md#custom-project-slash-commands) for the full manifest schema and a working example.
 
 ## Related
 

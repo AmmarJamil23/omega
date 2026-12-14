@@ -109,14 +109,14 @@ describe("spans in a deployment", () => {
     expect(spans.map((span) => span.name)).toEqual(["invoke_agent support", "chat acme:desk-1", "execute_tool lookup_order", "execute_tool refund", "execute_tool note"]);
     for (const span of spans) expect(attrs(span.attributes)).toMatchObject(IDENTITY);
     expect(attrs(entry.resource.attributes)).toMatchObject({ "service.version": "r1", session_name: "thread-7" });
-    expect(entry.scopeSpans[0]!.scope.version).toBe("0.0.1");
+    expect(entry.scopeSpans[0]!.scope.version).toBe("1.0.1");
   });
 
   it("carry none of it outside a deployment", () => {
     const request = toFutureAgiTraceRequest(threadRun());
     const keys = request.resourceSpans[0]!.scopeSpans[0]!.spans.flatMap((span) => span.attributes.map((entry) => entry.key));
     expect(keys.filter((key) => DEPLOYMENT_KEYS.test(key))).toEqual([]);
-    expect(attrs(request.resourceSpans[0]!.resource.attributes)["service.version"]).toBe("0.0.1");
+    expect(attrs(request.resourceSpans[0]!.resource.attributes)["service.version"]).toBe("1.0.1");
   });
 
   it("stamp a tool's readOnly and destructive annotations, and nothing on a tool without them", () => {

@@ -1415,14 +1415,15 @@ The [robots example above](#being-a-good-citizen-respectrobots-and-useragent) pr
 - `maxBytes`: a long page is cut after it has been read, so it bounds what is parsed, not what is downloaded.
 - `headers` are added to every request and can override the defaults.
 
-<!-- include: examples/docs/memory/ingestion/options/http-crawl-fetch/transport.ts#L5-L21 -->
+<!-- include: examples/docs/memory/ingestion/options/http-crawl-fetch/transport.ts#L5-L22 -->
 ```ts
-export async function main(site: string) {
+export async function main(site: string, allowPrivateNetwork = false) {
   const fetchPage = httpCrawlFetch({
     userAgent: "acme-indexer/1.0", // (1)
     headers: { authorization: "Bearer <token>" }, // (2)
     maxBytes: 40, // (3)
-    timeoutMs: 100 // (4)
+    timeoutMs: 100, // (4)
+    allowPrivateNetwork
   });
   const echoed = await fetchPage(`${site}echo`);
   const long = await fetchPage(`${site}long`);

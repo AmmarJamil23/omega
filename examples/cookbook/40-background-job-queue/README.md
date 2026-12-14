@@ -125,7 +125,7 @@ The store is chosen by its path. A path ending in `.sqlite`, `.sqlite3` or `.db`
 
 <details><summary>Source</summary>
 
-`omega run --durable` submits or starts the run at `packages/cli/src/cli-main.ts:1484-1498`, and `submit` writes the `queued` record at `packages/core/src/runs.ts:791-797`. The store is picked at `packages/cli/src/run-stores.ts:12-16`, by the extension test at `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The first-open retry is at `packages/core/src/sqlite.ts:2404-2416`.
+`omega run --durable` submits or starts the run at `packages/cli/src/cli-main.ts:1484-1498`, and `submit` writes the `queued` record at `packages/core/src/runs.ts:791-797`. The store is picked at `packages/cli/src/run-stores.ts:12-16`, by the extension test at `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The first-open retry is at `packages/core/src/sqlite.ts:2412-2424`.
 
 </details>
 

@@ -21,10 +21,10 @@ describe("Hosted command family marking in omega help --all", () => {
   it("clearly marks hosted Future AGI service command families and notes fleet studio local mode", () => {
     const help = fullHelpText();
     expect(help).toContain("[hosted Future AGI service]");
-    expect(help).toContain("omega realtime [hosted Future AGI service]");
-    expect(help).toContain("omega subscribe [hosted Future AGI service]");
-    expect(help).toContain("omega credits [hosted Future AGI service]");
-    expect(help).toContain("omega hub [hosted Future AGI service]");
+    expect(help).toMatch(/omega realtime [^\n]*\[hosted Future AGI service\]/);
+    expect(help).toMatch(/omega subscribe [^\n]*\[hosted Future AGI service\]/);
+    expect(help).toMatch(/omega credits [^\n]*\[hosted Future AGI service\]/);
+    expect(help).toMatch(/omega hub [^\n]*\[hosted Future AGI service\]/);
     expect(help).toContain("fleet studio mode works locally against omega serve");
   });
 });

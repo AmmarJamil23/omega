@@ -1551,17 +1551,13 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
       const refused = await authorize("GET", `/studio/v1/runs/${encodeURIComponent(run.id)}/stream`);
       if (refused !== undefined) throw new A2aFault(refused, -32000, "Operation not permitted");
       signal.throwIfAborted();
-      // Stream lifetime is bound only to client disconnect plus an optional documented OMEGA_A2A_MAX_STREAM_MS cap.
+      // Stream lifetime defaults to 60s (configurable via OMEGA_A2A_MAX_STREAM_MS; 0 disables the deadline).
       const rawMaxStreamMs = process.env.OMEGA_A2A_MAX_STREAM_MS;
       const parsedMaxStreamMs = rawMaxStreamMs !== undefined && rawMaxStreamMs.trim() !== "" ? Number(rawMaxStreamMs) : undefined;
-      const maxStreamMs = parsedMaxStreamMs !== undefined && Number.isFinite(parsedMaxStreamMs) && parsedMaxStreamMs > 0 ? parsedMaxStreamMs : undefined;
-      const maxStreamController = maxStreamMs !== undefined ? new AbortController() : undefined;
-      let maxStreamTimedOut = false;
-      const maxStreamTimer = maxStreamController !== undefined
-        ? setTimeout(() => { maxStreamTimedOut = true; maxStreamController.abort(); }, maxStreamMs!)
-        : undefined;
-      maxStreamTimer?.unref?.();
-      const activeStreamSignal = maxStreamController !== undefined ? AbortSignal.any([abort.signal, maxStreamController.signal]) : abort.signal;
+      const maxStreamMs = parsedMaxStreamMs !== undefined && Number.isFinite(parsedMaxStreamMs) && parsedMaxStreamMs >= 0 ? parsedMaxStreamMs : 60_000;
+      const maxStreamTimer = undefined as ReturnType<typeof setTimeout> | undefined;
+      const streamDeadline = maxStreamMs > 0 ? AbortSignal.timeout(maxStreamMs) : undefined;
+      const activeStreamSignal = streamDeadline !== undefined ? AbortSignal.any([abort.signal, streamDeadline]) : abort.signal;
       streamSignal = activeStreamSignal;
       const writeFrameWithSignal = async (value: unknown, status: number, writeSignal: AbortSignal) => {
         writeSignal.throwIfAborted();
@@ -1595,7 +1591,7 @@ async function handleA2a(c: ServeMountContext): Promise<void> {
             if (batch.final || (restPath !== undefined && batch.interrupted)) break;
           }
         }
-        if (maxStreamTimedOut && !abort.signal.aborted && !c.res.destroyed) {
+        if (parsedMaxStreamMs !== undefined && streamDeadline?.aborted === true && !abort.signal.aborted && !c.res.destroyed) {
           const timeoutBody = { jsonrpc: "2.0", id, error: { code: -32000, message: "Stream maximum duration reached; resubscribe to continue" } };
           await writeFrameWithSignal(timeoutBody, 200, abort.signal);
         }

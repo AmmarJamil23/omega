@@ -25,6 +25,10 @@ omega chat [--backend <backend>] [--model <model>] [--session <id>] [--context-s
 
 See [Exit codes](../exit-codes.md) for the complete CLI exit-code contract.
 
+## Privacy and local probes
+
+When TrajectDB autodetect is enabled, `omega chat` probes loopback `http://127.0.0.1:8090` once to detect a local TrajectDB instance. Set `OMEGA_TRAJECTDB_AUTODETECT=0` or `OMEGA_OFFLINE=1` to disable local TrajectDB probing.
+
 ## Related
 
 - [CLI command reference](index.md): browse all `omega` command families.

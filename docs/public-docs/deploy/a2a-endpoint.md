@@ -10,7 +10,7 @@ The agent server exposes an entry-specific agent card and a JSON-RPC endpoint fo
 - `packages/agent-server/src/serve/mounts/a2a.ts:1399-1400`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1426-1430`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1498-1523`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1587-1588`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1583-1584`
 
 </details>
 
@@ -128,7 +128,7 @@ This checks the 0.3 card only; the 1.0 card is signed over its own form ([A2A 1.
 
 <details><summary>Source</summary>
 
-The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:305-309`); the routes (`packages/agent-server/src/serve/mounts/a2a.ts:973`); the card's capabilities, interfaces and bearer scheme (`packages/agent-server/src/serve/mounts/a2a.ts:1076-1090`); the method names (`packages/agent-server/src/serve/mounts/a2a.ts:1227-1238`); the `401` challenge (`packages/agent-server/src/serve/front-server.ts:484-488`); the filter refusal (`packages/agent-server/src/serve/mounts/a2a.ts:978`); the per-call authorization (`packages/agent-server/src/serve/mounts/a2a.ts:1002-1012`); the SSE response (`packages/agent-server/src/serve/mounts/a2a.ts:1587`).
+The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:305-309`); the routes (`packages/agent-server/src/serve/mounts/a2a.ts:973`); the card's capabilities, interfaces and bearer scheme (`packages/agent-server/src/serve/mounts/a2a.ts:1076-1090`); the method names (`packages/agent-server/src/serve/mounts/a2a.ts:1227-1238`); the `401` challenge (`packages/agent-server/src/serve/front-server.ts:484-488`); the filter refusal (`packages/agent-server/src/serve/mounts/a2a.ts:978`); the per-call authorization (`packages/agent-server/src/serve/mounts/a2a.ts:1002-1012`); the SSE response (`packages/agent-server/src/serve/mounts/a2a.ts:1583`).
 
 </details>
 
@@ -139,7 +139,7 @@ The mount and its public path (`packages/agent-server/src/serve/mounts/a2a.ts:30
 - `packages/agent-server/src/serve/mounts/a2a.ts:973-1012`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1076-1090`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1227-1238`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1587`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1583`
 - `examples/docs/deploy/serve-agent/a2a.test.ts`
 
 </details>
@@ -310,7 +310,7 @@ If the initial read finds a terminal task, the response is HTTP 200 with JSON-RP
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/mounts/a2a.ts:1539-1545`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1630-1631`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1626-1627`
 - `packages/agent-server/src/serve/mounts/a2a.test.ts:1510-1523`
 
 </details>
@@ -412,7 +412,7 @@ Multi-turn context: every send runs on a thread of this entry. Omit `message.con
 - `packages/agent-server/src/serve/mounts/a2a.ts:1351-1367`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1500-1510`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1547-1549`
-- `packages/agent-server/src/serve/mounts/a2a.ts:1635-1639`
+- `packages/agent-server/src/serve/mounts/a2a.ts:1631-1635`
 - `packages/agent-server/src/serve/mounts/a2a.test.ts:1251-1301`
 - `packages/agent-server/src/serve/mounts/a2a.test.ts:2399-2451`
 - `packages/agent-server/src/serve/mounts/a2a.test.ts:1319-1366`

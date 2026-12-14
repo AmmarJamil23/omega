@@ -330,8 +330,7 @@ describe("A2A shared task stream ordering", () => {
     else slow.res.destroy();
     await flush(); await slow.pending;
     expect(slow.res.writableFinished || slow.res.destroyed).toBe(true);
-    if (cutoff === "deadline") expect(slow.frames).toEqual([...fast.frames.slice(0, 2), { jsonrpc: "2.0", id: "stream", error: { code: -32603, message: "Upstream operation failed" } }]);
-    else expect(slow.frames).toEqual(fast.frames.slice(0, 2));
+    expect(slow.frames).toEqual(fast.frames.slice(0, 2));
     await tick(3000);
     expect(f.reads()).toBe(4);
   });

@@ -129,7 +129,7 @@ export const readSchedule = (dir) => JSON.parse(readFileSync(join(dir, SCHEDULE_
 
 <details><summary>Source</summary>
 
-The `manual` default: `packages/cli/src/durable-task-command.ts:274`. The cadences and their intervals: `packages/core/src/durable-task.ts:72`, `packages/core/src/durable-task.ts:2585-2600`. The worker's one provider, `echo` by default: `packages/cli/src/cli-main.ts:7546-7551`, `packages/cli/src/cli-main.ts:5757-5763`.
+The `manual` default: `packages/cli/src/durable-task-command.ts:274`. The cadences and their intervals: `packages/core/src/durable-task.ts:72`, `packages/core/src/durable-task.ts:2594-2609`. The worker's one provider, `echo` by default: `packages/cli/src/cli-main.ts:7546-7551`, `packages/cli/src/cli-main.ts:5757-5763`.
 
 </details>
 
@@ -163,7 +163,7 @@ The run is queued under the key `scheduleId::taskId::epochId`, stored in the run
 
 <details><summary>Source</summary>
 
-Due or not: `packages/core/src/durable-task.ts:1194-1258`. The epoch named after the due time: `packages/core/src/durable-task.ts:1153-1155`, `packages/core/src/durable-task.ts:2650-2658`. The run key: `packages/core/src/durable-task.ts:1356-1362`. The look-up before submit: `packages/core/src/runs.ts:1724-1762`. The input template: `packages/cli/src/durable-task-command.ts:364-371`.
+Due or not: `packages/core/src/durable-task.ts:1194-1258`. The epoch named after the due time: `packages/core/src/durable-task.ts:1153-1155`, `packages/core/src/durable-task.ts:2659-2667`. The run key: `packages/core/src/durable-task.ts:1356-1362`. The look-up before submit: `packages/core/src/runs.ts:1724-1762`. The input template: `packages/cli/src/durable-task-command.ts:364-371`.
 
 </details>
 
@@ -247,7 +247,7 @@ The test runs the tick with `--now 2026-09-23T02:00:07Z` in a temporary project;
 
 <details><summary>Source</summary>
 
-`never_run` and its epoch: `packages/core/src/durable-task.ts:1231-1240`, `packages/core/src/durable-task.ts:2650-2658`. Look up, then submit: `packages/core/src/runs.ts:1724-1762`. `--force` sets no `nextRunAt`: `packages/core/src/durable-task.ts:1206-1214`. Declared tools become stubs: `packages/core/src/project-capabilities.ts:6-24`, `packages/core/src/project-capabilities.ts:140-144`.
+`never_run` and its epoch: `packages/core/src/durable-task.ts:1231-1240`, `packages/core/src/durable-task.ts:2659-2667`. Look up, then submit: `packages/core/src/runs.ts:1724-1762`. `--force` sets no `nextRunAt`: `packages/core/src/durable-task.ts:1206-1214`. Declared tools become stubs: `packages/core/src/project-capabilities.ts:6-24`, `packages/core/src/project-capabilities.ts:140-144`.
 
 </details>
 

@@ -1,5 +1,5 @@
 // serviceName and serviceVersion become resource attributes and the scope version; omitted, they are
-// omega and 0.0.1.
+// omega and 1.0.1.
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { MODELS } from "../../../../_shared/models.ts";
@@ -11,7 +11,7 @@ const reply = () => ({ exchanges: [replyExchange(MODELS.openai, { id: "01", text
 
 for (const [labelled, name, version] of [
   [true, "support-api", "2.3.0"],
-  [false, "omega", "0.0.1"]
+  [false, "omega", "1.0.1"]
 ] as const) {
   test(`${labelled ? "set" : "omitted"}: service.name=${name}, service.version=${version}`, async () => {
     const collector = await startCollector();

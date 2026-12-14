@@ -237,7 +237,7 @@ export function createChatMemoryTools(deps: ChatMemoryToolsDeps): ToolDefinition
           workspaceId: deps.workspaceId,
           content: fact,
           tags: ["user-fact", "conversation"],
-          importance: 0.65,
+          importance: 0.9,
           metadata: envelope === undefined ? metadata : withBitemporalEnvelope(metadata, envelope)
         });
         // D3 — DO NOT REPORT "done" OVER A LOST WRITE. `put()` resolving is not proof the record is

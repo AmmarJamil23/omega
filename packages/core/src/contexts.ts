@@ -6774,7 +6774,7 @@ function shouldSkipOpenBookNoSupportContract(
   subject: string,
   gateFor: (entries: ContextPack["entries"]) => EvidenceGate | undefined
 ): boolean {
-  if (configured !== undefined || pack.entries.length === 0) return false;
+  if (configured !== undefined || pack.entries.length === 0 || request.agent.id !== "omega-chat") return false;
   const tags = ownDataValue(request.agent.memory, "tags");
   const isConversationChat = Array.isArray(tags) && tags.includes("conversation");
   if (!isConversationChat) return false;

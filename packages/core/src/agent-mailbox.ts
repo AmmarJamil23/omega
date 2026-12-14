@@ -696,6 +696,23 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
   private async appendJournalRecords(records: readonly AgentMailboxJournalRecord[]): Promise<void> {
     if (records.length === 0) return;
     await mkdir(path.dirname(this.filePath), { recursive: true });
+    if (this.snapshotMtimeMs < 0) {
+      try {
+        const st = await stat(this.filePath);
+        this.snapshotMtimeMs = st.mtimeMs;
+        this.snapshotSize = st.size;
+      } catch (err) {
+        if ((err as NodeJS.ErrnoException).code === "ENOENT") {
+          const emptyPayload = `${JSON.stringify({ version: 1, sessions: [], deliveries: [] }, null, 2)}\n`;
+          await writeFile(this.filePath, emptyPayload, { encoding: "utf8", flag: "wx" }).catch(() => undefined);
+          try {
+            const st = await stat(this.filePath);
+            this.snapshotMtimeMs = st.mtimeMs;
+            this.snapshotSize = st.size;
+          } catch { /* ignore */ }
+        }
+      }
+    }
     const chunk = records.map((record) => JSON.stringify(record)).join("\n") + "\n";
     await appendFile(this.journalPath, chunk, "utf8");
     this.journalOffset += Buffer.byteLength(chunk, "utf8");

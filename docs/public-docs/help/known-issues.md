@@ -442,7 +442,7 @@ A record naming another organization is refused with `MemorySnapshotOrgRehomeErr
 
 <details><summary>Source</summary>
 
-An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:15728-15777`, called at `packages/memory/src/stores/memory.ts:7321`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15258`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15506`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:15640-15710`, with `packages/memory/src/stores/memory.ts:15578-15611`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:15790-15823`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3158-3167`).
+An apply stamps a receipt's added record that names no `orgId` with `identity.orgId`, or blocks with `receipt_records_name_org` when the store's records name an organization or its own `tenancy` is not `"single-org"` (`packages/memory/src/stores/memory.ts:15728-15777`, called at `packages/memory/src/stores/memory.ts:7321`). A receipt's added record carries its `orgId` in this version's JSON (`packages/memory/src/stores/memory.ts:15258`), and so does a bundle's (`packages/memory/src/stores/memory.ts:15506`). A restore refuses to move a record the store holds to another organization, or to place one in an organization that a bundle whose fingerprint does not cover `orgId` names, other than the caller's (`packages/memory/src/stores/memory.ts:15640-15710`, with `packages/memory/src/stores/memory.ts:15578-15611`); an apply or rollback checks the same first (`packages/memory/src/stores/memory.ts:15790-15823`). The durable undo passes its record's organization (`packages/core/src/durable-task.ts:3167-3176`).
 
 </details>
 
@@ -484,7 +484,7 @@ The command is the `memory:live-conformance` script in `package.json:29`, which 
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore.search` builds the bounded statement (`packages/core/src/sqlite.ts:269-281`, `packages/core/src/sqlite.ts:3130-3149`) over the filters built by `packages/core/src/sqlite.ts:3156-3230`, and the text index is `packages/core/src/sqlite.ts:2537-2558`. The other three stores pick their pool with `MemoryRecallPoolIndex.pool` (`packages/memory/src/stores/recall-pool.ts:101-129`); `SqliteVectorMemoryStore.search` still loads every record before it (`packages/memory/src/backends/memory-sqlite-vector.ts:292-298`, `packages/memory/src/backends/memory-sqlite-vector.ts:317-337`).
+`SqliteMemoryStore.search` builds the bounded statement (`packages/core/src/sqlite.ts:269-281`, `packages/core/src/sqlite.ts:3138-3157`) over the filters built by `packages/core/src/sqlite.ts:3164-3238`, and the text index is `packages/core/src/sqlite.ts:2545-2566`. The other three stores pick their pool with `MemoryRecallPoolIndex.pool` (`packages/memory/src/stores/recall-pool.ts:101-129`); `SqliteVectorMemoryStore.search` still loads every record before it (`packages/memory/src/backends/memory-sqlite-vector.ts:292-298`, `packages/memory/src/backends/memory-sqlite-vector.ts:317-337`).
 
 </details>
 
@@ -639,13 +639,13 @@ After a restart, `main` is not run again, and no boot-time recovery runs for you
 
 ### A memory_write step's undo restores the whole memory store
 
-`createOmegaDurableTaskMemoryWriteCompensator` undoes a `memory_write` step by restoring the memory store as it was before that step. So on a memory store that tenants share, one tenant's compensation of its own epoch removes another tenant's record written after that step, and the other tenant's journal entry still reads as succeeded.
+For legacy whole-store rollback bundles, `createOmegaDurableTaskMemoryWriteCompensator` undoes a `memory_write` step by restoring the memory store as it was before that step. New `memory_write` steps use record-scoped rollback so compensating one tenant's epoch removes only its own records and preserves other tenants' later records.
 
 Give each tenant its own memory store (and rollback store) when it compensates `memory_write` steps. Naming `tenancy` on the epoch and on its compensation keeps the journal entries of the tenants apart, not their memory: see [Durable run options](../orchestration/durable-runs-options.md#runomegadurabletaskepochinput) and [Undo: rollbackStore](../orchestration/durable-runs-options.md#undo-rollbackstore).
 
 <details><summary>Source</summary>
 
-The compensator restores the snapshot taken before the write (`packages/core/src/durable-task.ts:2174-2191`). `examples/docs/help/known-issues/durable-runs.test.ts:231` compensates one tenant's epoch on a store two tenants share and shows the other tenant's record removed.
+The compensator restores the snapshot taken before the write (`packages/core/src/durable-task.ts:2183-2200`). `examples/docs/help/known-issues/durable-runs.test.ts:231` compensates one tenant's epoch on a store two tenants share and shows the other tenant's record removed.
 
 </details>
 
@@ -681,7 +681,7 @@ A `memory_write` step of `runOmegaDurableTaskEpoch` reads the store with `memory
 
 <details><summary>Source</summary>
 
-`memory.list()` is read before the apply (`packages/core/src/durable-task.ts:1696-1699`); the read after it (`packages/core/src/durable-task.ts:1965`) happens only on the consolidation path, and the direct write path does no `memory.list()` after the write. The refusal is `MemoryIdentityRequiredError` (`packages/memory/src/stores/memory-tenant-refusals.ts:53-70`).
+`memory.list()` is read before the apply (`packages/core/src/durable-task.ts:1696-1699`); the read after it (`packages/core/src/durable-task.ts:1974`) happens only on the consolidation path, and the direct write path does no `memory.list()` after the write. The refusal is `MemoryIdentityRequiredError` (`packages/memory/src/stores/memory-tenant-refusals.ts:53-70`).
 
 </details>
 

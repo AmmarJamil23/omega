@@ -1947,12 +1947,21 @@ async function applyOmegaDurableTaskMemoryWriteThroughConsolidation(
     metadata: recordMetadata
   }, {
     now: input.at,
-    recordId: omegaDurableTaskMemoryRecordId({
-      taskId: input.taskId,
-      epochId: input.epochId,
-      stepId: input.stepId,
-      idempotencyKey: omegaDurableTaskMemoryRecordIdKey(input)
-    }, input.record, sourceBundle),
+    recordId: await (async () => {
+      const stepIdentity = {
+        taskId: input.taskId,
+        epochId: input.epochId,
+        stepId: input.stepId,
+        idempotencyKey: omegaDurableTaskMemoryRecordIdKey(input)
+      };
+      const stepOnlyId = `mem_durable_${stableFingerprint(stepIdentity).slice(0, 24)}`;
+      const memWithGet = input.memory as typeof input.memory & { readonly get?: (id: string) => Promise<MemoryRecord | undefined> };
+      const existingLegacy = typeof memWithGet.get === "function"
+        ? await memWithGet.get(stepOnlyId)
+        : (await input.memory.list(input.record.scope)).find((candidate) => candidate.id === stepOnlyId);
+      const bundleWithLegacy = existingLegacy !== undefined ? { ...sourceBundle, records: [existingLegacy] } : sourceBundle;
+      return omegaDurableTaskMemoryRecordId(stepIdentity, input.record, bundleWithLegacy);
+    })(),
     ...(reviewerId !== undefined ? { reviewerId } : {}),
     reason: `durable-memory-write:${input.taskId}:${input.epochId}:${input.stepId}`,
     metadata: durableMetadata
