@@ -659,7 +659,7 @@ To keep a trace file instead, set `OMEGA_TRACE_FILE=<path>`, or pass a `FileTrac
 - **One retry.** A POST that fails, or answers non-2xx, is retried once; then its spans are dropped and counted as `post_failed`. [`retry` and `requestTimeoutMs`](#retry-requesttimeoutms-encodetrace-and-sleep) change this.
 - **`flush()`** posts everything buffered, one POST per trace, and resolves when every POST under way has settled. It does not reject.
 - **Ids.** Omega's `trace_…` and `span_…` ids become the 32- and 16-hex-character ids OTLP requires, through SHA-256, so parent links survive.
-- **Counters.** `stats()` returns `recorded`, `exported`, `failedPosts`, `queued`, `attributesDropped` and `dropped`, which splits every drop into `queue_full`, `post_failed`, `sampled_out`, `kind_excluded` and `closed` (events still buffered at `close()`, and every event recorded after it). `failedPosts` counts attempts, so one lost trace adds 2.
+- **Counters.** `stats()` returns `recorded`, `exported`, `failedPosts`, `queued`, `attributesDropped` and `dropped`, which splits every drop into `queue_full`, `post_failed`, `sampled_out`, `kind_excluded` and `closed` (events still buffered at `close()`, and every event recorded after it). `failedPosts` counts attempts, so one lost trace adds 2. Read loss from `exportedEvents` and `droppedEvents`, counted in events.
 
 <details><summary>Source</summary>
 
@@ -830,7 +830,7 @@ This affects `EvalRunner`'s `trace.includes`, `trace.excludes`, `trace.max_turns
 
 <details><summary>Source</summary>
 
-The judges that read the trace and the reason (`packages/core/src/eval-judge-checks.ts:10-38`); `AgentOptimizer` runs `EvalRunner` (`packages/core/src/optimization.ts:193`); the workflow judges that read the trace (`packages/core/src/workflow-evals.ts:5686-5752`).
+The judges that read the trace and the reason (`packages/core/src/eval-judge-checks.ts:10-38`); `AgentOptimizer` runs `EvalRunner` (`packages/core/src/optimization.ts:193`); the workflow judges that read the trace (`packages/core/src/workflow-evals.ts:5707-5773`).
 
 </details>
 
