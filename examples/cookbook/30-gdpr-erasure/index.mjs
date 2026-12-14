@@ -8,7 +8,7 @@
  * from the store's operation log, then re-reads the store to check. A plain `delete(id)` leaves the
  * content in that log on disk. Backups and exports you made earlier are outside erasure.
  *
- * Keyless by default: a scripted model plays the assistant. With OMEGA_LIVE_VERTEX=1 Gemini on
+ * Keyless by default: a scripted model plays the assistant. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 Gemini on
  * Vertex AI answers instead: two model calls, one before and one after the erasure. The store is a
  * JSON file in a temporary directory, and the command-line step runs the repo's built CLI.
  *
@@ -32,7 +32,7 @@ export const REQUEST = { ownerId: "alice", names: ["Alice Martins"], reason: "GD
 export const ASSISTANT = {
   name: "Shop assistant",
   instructions: "Help the customer with their orders. Use what you remember about them.",
-  memory: { enabled: true, scopes: ["session", "user"], writeUserMessages: true, topK: 5 }
+  memory: { enabled: true, scopes: ["session", "user"], workingMemory: false, writeUserMessages: true, topK: 5 }
 };
 
 /** Everything the store holds for `dir` (records, operation log, links) as one string, read THROUGH the store: the file is sealed at rest. */

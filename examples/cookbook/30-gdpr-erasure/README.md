@@ -92,7 +92,7 @@ import { liveOrScripted } from "@omega/core/testing";
 export const ASSISTANT = {
   name: "Shop assistant",
   instructions: "Help the customer with their orders. Use what you remember about them.",
-  memory: { enabled: true, scopes: ["session", "user"], writeUserMessages: true, topK: 5 }
+  memory: { enabled: true, scopes: ["session", "user"], workingMemory: false, writeUserMessages: true, topK: 5 }
 };
 
 /** Everything the store holds for `dir` (records, operation log, links) as one string, read THROUGH the store: the file is sealed at rest. */
@@ -123,7 +123,7 @@ export async function chat(store, model, input, { userId = "alice", sessionId = 
 
 After each run, the runtime stores the user's message as a `session`-scoped record whose `ownerId` is the run's `userId`. Recall reads that session plus the user's own `user`-scoped records. By default a memory write masks personal data, both in the runtime and in the store's `put`. This shop keeps its customers' contact details, so the store and the run pass `redactPii: false`. A detected secret pattern is still refused.
 
-The check after the erasure asks again in the same session, `chat-1`. In a new session the message record would not be recalled anyway, so the check would prove nothing. The test's control case asks in the same session without erasing, and the model is shown the phone number.
+`workingMemory: false` turns off the per-session working-memory block and its `update_working_memory` tool, so customer details stay only in the erasable memory records and live runs stay within two model calls. The check after the erasure asks again in the same session, `chat-1`. In a new session the message record would not be recalled anyway, so the check would prove nothing. The test's control case asks in the same session without erasing, and the model is shown the phone number.
 
 <details><summary>Source</summary>
 

@@ -6,7 +6,7 @@
  * depends on the research subtask, so the reviewer runs second and is handed the researcher's
  * artifact. The result is one merged artifact, the plan the society actually ran, and who ran what.
  *
- * Keyless by default: a fixed plan and a scripted worker model. With OMEGA_LIVE_VERTEX=1 the two
+ * Keyless by default: a fixed plan and a scripted worker model. With OMEGA_LIVE_MODEL=<vendor>:<model> or OMEGA_LIVE_VERTEX=1 the two
  * members run on Gemini through Vertex AI: two model calls. The plan stays fixed in both modes.
  *
  *     node examples/cookbook/47-research-review-society/index.mjs
@@ -86,24 +86,34 @@ export function createWorker({ turns = [memberTurn, memberTurn] } = {}) {
 //    300 s wall clock instead of 20 s.
 export const GOAL = "Research how SQLite handles concurrent writers and review the findings";
 
-export async function runResearchReview({ worker = createWorker(), plan = PLAN, maxPeerRounds = 0, onMemberEvent } = {}) {
+export async function runResearchReview({ worker = createWorker(), plan = PLAN, maxPeerRounds = 0, askMember = false, onMemberEvent } = {}) {
   return runSociety(GOAL, CANDIDATES, { societyId: "sqlite-research" }, {
     roles: ROLES,
     decompositionProvider: createMockDecompositionProvider(plan),
     workerProvider: worker,
+    askMember,
     maxPeerRounds,
     termination: { maxWallClockMs: isLive() ? 300_000 : 20_000 },
     ...(onMemberEvent !== undefined ? { onMemberEvent } : {})
   });
 }
 
-if (isMain(import.meta.url)) {
+export async function runMain(options = {}) {
   const events = [];
-  const result = await runResearchReview({ onMemberEvent: (event) => events.push(event) });
+  const result = await runResearchReview({ ...options, onMemberEvent: (event) => events.push(event) });
   for (const event of events) console.log(`${event.kind} ${event.subtaskId} -> ${event.memberId}`);
   for (const step of result.subtaskExecution) {
-    console.log(`subtask ${step.subtaskId}: ${step.assignee} ${step.state} (attempts ${step.attempts})`);
+    const reason = step.failReason ? ` — ${step.failReason}` : "";
+    console.log(`subtask ${step.subtaskId}: ${step.assignee} ${step.state} (attempts ${step.attempts})${reason}`);
   }
   console.log(`status: ${result.status}`);
   console.log(`merged artifact:\n${result.mergedArtifact}`);
+  if (result.status !== "completed") {
+    process.exitCode = 1;
+  }
+  return result;
+}
+
+if (isMain(import.meta.url)) {
+  await runMain();
 }
