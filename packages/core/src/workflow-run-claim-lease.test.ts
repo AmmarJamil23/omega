@@ -88,7 +88,7 @@ describe("workflow run claim lease expiry, heartbeat renewal, expiry sweep, and 
         leaseMs: 60_000,
         now: () => t0 + 70_000
       })
-    ).rejects.toMatchObject({ reason: "already_claimed" });
+    ).rejects.toMatchObject({ refusal: "already_claimed" });
   });
 
   it("prevents takeover while a slow live resumer renews its claim lease", async () => {
