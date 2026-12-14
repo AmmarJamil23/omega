@@ -13,7 +13,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "nod
 import os from "node:os";
 import path from "node:path";
 import { after, describe, test } from "node:test";
-import { documentedDefault, fillRegions, findRegions, runGenerator, unionMembers } from "./generate-options-tables.mjs";
+import { documentedDefault, fillRegions, findRegions, importedNames, runGenerator, unionMembers } from "./generate-options-tables.mjs";
 import { gate, runOptionsCoverage } from "./gates/options-coverage.mjs";
 
 describe("retry jitter documentation", () => {
@@ -237,6 +237,22 @@ function widgetRepo(extra = {}) {
     ...extra
   });
 }
+
+describe("imported names", () => {
+  test("a module's imports count under its workspace name and its published name, subpaths included", () => {
+    const code = [
+      'import { defineCrew, agent as makeAgent } from "@future-agi/omega-core";',
+      'import { createOmega } from "@omega/core";',
+      'import { type RunInput } from "@future-agi/omega-core/workflow-runs";',
+      'import { recall } from "@future-agi/omega-memory";',
+      'import { main } from "@future-agi/omega";'
+    ].join("\n");
+    assert.deepEqual([...importedNames(code, "@omega/core")].sort(), ["RunInput", "agent", "createOmega", "defineCrew"]);
+    assert.deepEqual([...importedNames(code, "@omega/memory")], ["recall"]);
+    assert.deepEqual([...importedNames(code, "@omega/cli")], ["main"]);
+    assert.deepEqual([...importedNames(code, "@omega/core-extra")], []);
+  });
+});
 
 describe("regions", () => {
   test("markers in a fence are text; nested, unclosed and stray markers are problems", () => {

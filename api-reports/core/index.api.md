@@ -16870,7 +16870,7 @@ export interface ClaimBinding {
 // @public (undocumented)
 type Claims = Partial<Readonly<Record<ModelCapabilityKey, ModelCapability>>>;
 
-// @public (undocumented)
+// @public
 export function claimWaitingWorkflowRun(store: WorkflowRunStore, id: string, options?: WorkflowRunClaimOptions): Promise<WorkflowRunClaim>;
 
 // @public
@@ -41670,7 +41670,7 @@ export class InMemoryWorkflowNodeCache implements WorkflowNodeCache {
     set(key: string, value: JsonValue, ttlMs?: number, scope?: WorkflowNodeCacheScope): Promise<void>;
 }
 
-// @public (undocumented)
+// @public
 export class InMemoryWorkflowRunStore implements WorkflowRunStore {
     // (undocumented)
     appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
