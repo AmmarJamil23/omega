@@ -182,13 +182,26 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
 
   private async backfillTenantBuckets(): Promise<void> {
     if (this.seqById.size === 0) return;
-    const records = await this.loadAll();
-    for (const record of records) {
+    const byBucket = new Map<string, MemoryRecord[]>();
+    for (const record of await this.loadAll()) {
       const bucket = recordTenantBucket(record);
-      await this.client.execute(
-        `INSERT INTO ${this.table("omega_bucket_records")} (prefix, bucket, id, record) VALUES (?, ?, ?, ?)`,
-        [this.prefix, bucket, record.id, JSON.stringify(record)]
-      );
+      // Learned here too, so a scope change after a restart still removes the row from its old bucket.
+      this.bucketById.set(record.id, bucket);
+      byBucket.set(bucket, [...(byBucket.get(bucket) ?? []), record]);
+    }
+    for (const [bucket, records] of byBucket) {
+      const present = await this.client.execute(`SELECT id FROM ${this.table("omega_bucket_records")} WHERE prefix = ? AND bucket = ?`, [
+        this.prefix,
+        bucket
+      ]);
+      const indexed = new Set((present.kind === "rows" ? present.rows : []).map(([id]) => id));
+      for (const record of records) {
+        if (indexed.has(record.id)) continue;
+        await this.client.execute(
+          `INSERT INTO ${this.table("omega_bucket_records")} (prefix, bucket, id, record) VALUES (?, ?, ?, ?)`,
+          [this.prefix, bucket, record.id, JSON.stringify(record)]
+        );
+      }
     }
   }
 

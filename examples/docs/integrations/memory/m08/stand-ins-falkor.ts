@@ -63,6 +63,13 @@ function runQuery(graph: FalkorGraph, text: string): RedisReply {
       return done;
     case "MATCH (r:Record) RETURN r.rid, r.seq":
       return rows(["r.rid", "r.seq"], graph.records.map((r) => [r.rid, r.seq]));
+    case "MATCH (r:Record) WHERE r.bucket IS NULL RETURN r.rid, r.rec":
+      return rows(["r.rid", "r.rec"], graph.records.filter((r) => r.bucket === undefined).map((r) => [r.rid, r.rec]));
+    case "MATCH (r:Record {rid:$rid}) SET r.bucket = $bucket": {
+      const node = graph.records.find((r) => r.rid === p.rid);
+      if (node) node.bucket = String(p.bucket);
+      return done;
+    }
     case "MERGE (r:Record {rid:$rid}) SET r.rec=$rec, r.seq=$seq, r.bucket=$bucket":
     case "MERGE (r:Record {rid:$rid}) SET r.rec=$rec, r.seq=$seq": {
       const node = graph.records.find((r) => r.rid === p.rid);

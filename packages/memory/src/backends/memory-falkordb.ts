@@ -242,7 +242,8 @@ export class FalkorDbMemoryStore implements MemoryStore, MemoryVectorSource {
       const record = parsed as Partial<MemoryRecord>;
       if (typeof record.id !== "string" || typeof ownField(record, "scope") !== "string") continue;
       const bucket = recordTenantBucket(record as MemoryRecord);
-      await this.query("MATCH (r:Record {rid:$rid}) SET r.bucket = $bucket", { rid, bucket });
+      // `r.rid` comes back as stored, i.e. already encoded; `query` encodes every parameter again.
+      await this.query("MATCH (r:Record {rid:$rid}) SET r.bucket = $bucket", { rid: falkorDecode(rid), bucket });
     }
   }
 

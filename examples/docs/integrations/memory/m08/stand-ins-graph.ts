@@ -65,6 +65,15 @@ export function createCypherGraphStandIn(): CypherGraphStandIn {
         const own = records.filter((r) => r.prefix === p.prefix);
         return rows(["rid", "seq"], own.map((r) => [r.rid, r.seq]));
       }
+      if (statement === "MATCH (r:OmegaRecord {prefix:$prefix}) WHERE r.bucket IS NULL RETURN r.rid AS rid, r.rec AS rec") {
+        const own = records.filter((r) => r.prefix === p.prefix && r.bucket === undefined);
+        return rows(["rid", "rec"], own.map((r) => [r.rid, r.rec]));
+      }
+      if (statement === "MATCH (r:OmegaRecord {prefix:$prefix, rid:$rid}) SET r.bucket = $bucket") {
+        const node = findRecord(str(p.prefix, "prefix"), str(p.rid, "rid"));
+        if (node) node.bucket = str(p.bucket, "bucket");
+        return rows([], []);
+      }
       if (statement === "MERGE (r:OmegaRecord {prefix:$prefix, rid:$rid}) SET r.rec=$rec, r.seq=$seq" || statement === "MERGE (r:OmegaRecord {prefix:$prefix, rid:$rid}) SET r.rec=$rec, r.seq=$seq, r.bucket=$bucket") {
         const prefix = str(p.prefix, "prefix");
         const rid = str(p.rid, "rid");
