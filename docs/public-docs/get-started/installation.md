@@ -46,7 +46,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 | Python 3.10 or later with `venv` and `pip` (only for the Python client and the LangGraph Python starter) | Stock Debian and Ubuntu Python has neither: `python3 -m venv` fails with `ensurepip is not available` and `pip` is not found. Install them with `sudo apt install python3-venv python3-pip`. The LangGraph Python starter is tested on Python 3.12 |
 | [uv](https://docs.astral.sh/uv/) (optional, for the LangGraph Python starter) | The starter's first step is `uv venv --python 3.12 && uv pip install -r requirements.txt`. Without uv, run `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` instead |
 
-Get pnpm with `corepack enable`: Node 22 ships corepack, which selects the pinned version. With a system Node, a non-root user gets `EACCES` from it and from `npm install -g`; a Node in your home folder avoids that. Node 25 and later omit corepack, so install pnpm with npm into a prefix you own:
+Get pnpm with `corepack enable`: Node 22 ships corepack, which selects the pinned version. With a system Node, a non-root user gets `EACCES` from it and `npm install -g`; a home-folder Node avoids that. Node 25 and later omit corepack, so install pnpm with npm into a prefix you own:
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
@@ -60,7 +60,7 @@ Packages are Apache-2.0 licensed. The `@omega/` names in this repository are wor
 
 ### If Node is older than 22.18
 
-On Node 22.11.0, `pnpm install` warns `Unsupported engine` and `pnpm build` fails with `does not provide an export named 'stripTypeScriptTypes'`. Install Node 22 in your home folder, no root needed (Linux x64; other systems: [nodejs.org](https://nodejs.org/en/download)):
+On Node 22.11.0, `pnpm install` warns `Unsupported engine` and `pnpm build` fails with `does not provide an export named 'stripTypeScriptTypes'`. Install Node 22 in your home folder without root (Linux x64; other systems: [nodejs.org](https://nodejs.org/en/download)):
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
@@ -89,7 +89,7 @@ pnpm build
 
 The **`Ignored build scripts: esbuild`** notice needs no `pnpm approve-builds`: esbuild works without its install script. For an unexpected `WARN Failed to create bin at … ENOENT`, check the named path.
 
-`pnpm build` builds all workspace packages in dependency order; isolated builds are unsupported. Packages not linked at the root, such as `@omega/agent-server`, resolve through `packages/<name>/dist/index.js`.
+`pnpm build` builds every package in dependency order; isolated builds are unsupported. Packages not linked at the root, such as `@omega/agent-server`, resolve through `packages/<name>/dist/index.js`.
 
 ### Check your setup
 
@@ -117,7 +117,7 @@ omega doctor — checking your setup
   ▲ 1 warning: AI connection. Next: omega login
 ```
 
-Running `omega doctor --fix` can write `.omega/chat.config.json`, backing up an existing file. `omega first-run status` reports an `omega init` project's [launch checklist](project-structure-reference.md#the-launch-checklist).
+`omega doctor --fix` can write `.omega/chat.config.json`, backing up an existing file. `omega first-run status` reports an `omega init` project's [launch checklist](project-structure-reference.md#the-launch-checklist).
 <!-- /steps -->
 
 ## Check that it works
@@ -161,7 +161,7 @@ npm install -g /tmp/packs/omega-cli-1.0.0.tgz
 
 ### One-command install
 
-`install.sh` installs dependencies, builds and installs a standalone CLI under `~/.local/share/omega`, linking `omega` into `~/.local/bin`, without `sudo`. Override these locations with absolute paths in `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`. After `git clone` and `cd omega`, run it alone; [Clone and build](#clone-and-build) first builds twice.
+`install.sh` installs dependencies, builds and installs a standalone CLI under `~/.local/share/omega`, linking `omega` into `~/.local/bin`, without `sudo`. Override them with absolute paths in `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`. After `git clone` and `cd omega`, run it alone; [Clone and build](#clone-and-build) first builds twice.
 
 ```text title="Not run by CI: no CI job runs install.sh"
 ./install.sh                      # install
@@ -227,7 +227,7 @@ State writes, paid-cloud triggers and automatic contacts. The [environment varia
 | `omega-update-rollback.json` in a source checkout's git directory | `omega update` in that checkout | The commit it updated from, for `omega update rollback`. `omega update` also pulls and rebuilds the checkout |
 | The system temporary directory | `omega chat`, `omega update`, the sandbox and other commands | Scratch files: a sandbox's private temp directory, coder lanes' git worktrees in `omega-chat-worktrees/`, images pasted on macOS, update downloads, and the forge's and the verifier's working directories |
 
-One `omega chat --backend echo` turn writes only `.omega/chat-memory.json*`, `.omega/chat-sessions.v2/` and `.omega/.gitignore`, excluding that state from git. Set `OMEGA_HOME` to move `~/.omega`; `OMEGA_PROFILE` keeps named profile files in its subdirectories.
+One `omega chat --backend echo` turn writes only `.omega/chat-memory.json*`, `.omega/chat-sessions.v2/` and `.omega/.gitignore`, excluding that state from git. `OMEGA_HOME` moves `~/.omega`; `OMEGA_PROFILE` keeps named profiles in its subdirectories.
 
 <details><summary>Source</summary>
 
