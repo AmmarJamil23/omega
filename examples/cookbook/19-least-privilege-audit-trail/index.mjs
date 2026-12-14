@@ -10,15 +10,15 @@
  * chain, lists the denials with `omega audit logs`, and tampers with copies of the ledger to show
  * what verification catches and what it does not.
  *
- * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_VERTEX=1 it runs on Gemini
- * through Vertex AI, capped at three model calls.
+ * Keyless by default (a scripted model plays the LLM). With OMEGA_LIVE_MODEL=<vendor>:<model> or
+ * OMEGA_LIVE_VERTEX=1 it runs on your provider, capped at six model calls.
  *
  *     node examples/cookbook/19-least-privilege-audit-trail/index.mjs
  */
 import { spawnSync } from "node:child_process";
 import { randomBytes } from "node:crypto";
 import { copyFileSync, existsSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import {
   FileOmegaAuditLogStore,
@@ -95,7 +95,7 @@ export const SCRIPTED_TURNS = [
 ];
 
 export function createModel() {
-  return liveOrScripted({ scripted: { id: "scripted-support", turns: SCRIPTED_TURNS }, maxCalls: 3 });
+  return liveOrScripted({ scripted: { id: "scripted-support", turns: SCRIPTED_TURNS }, maxCalls: 6 });
 }
 
 // 4. The syscall table and the ledger. Every declared requirement of every call is authorized
@@ -201,9 +201,42 @@ export async function tamperChecks(ledgerFile, key) {
   };
 }
 
+// 7. Keeping the ledger. `--store <file>` writes the ledger (and its signed `<file>.anchor`) where you say and
+//    leaves it there, so `omega audit logs` can read it after the recipe exits. Verifying it later needs the
+//    HMAC key it was written with: the recipe reads that key from OMEGA_COOKBOOK_AUDIT_KEY (base64, as
+//    `omega audit logs --key-env` reads it), or makes one and prints it.
+export const KEY_ENV = "OMEGA_COOKBOOK_AUDIT_KEY";
+
+/** The ledger file and key for this run: `--store <file>` keeps the ledger, else a temporary one with a random key. */
+export async function ledgerFromArgs(argv = process.argv, env = process.env) {
+  const at = argv.indexOf("--store");
+  if (at === -1) return { key: randomBytes(32) }; // keep it out of the agent's reach; verification needs the same key
+  const ledgerFile = resolve(argv[at + 1] ?? "audit-log.json");
+  const given = env[KEY_ENV]?.trim();
+  const key = given ? Buffer.from(given, "base64") : randomBytes(32);
+  if (existsSync(ledgerFile)) {
+    // Appending under another key would break the chain. Check the key first and touch nothing if it is wrong.
+    if (!given) return { ledgerFile, error: `${ledgerFile} already holds a ledger; set ${KEY_ENV} to the base64 key it was written with, or pass a new file` };
+    const check = await new FileOmegaAuditLogStore(ledgerFile, key).verifyChain();
+    if (!check.ok) return { ledgerFile, error: `${ledgerFile} does not verify with ${KEY_ENV} (${check.firstBreak.reason}); use the key it was written with, or pass a new file` };
+  }
+  return { ledgerFile, key, madeKey: !given };
+}
+
+const shellWord = (text) => (/^[\w./:@-]+$/.test(text) ? text : `'${text.replaceAll("'", "'\\''")}'`);
+
 if (isMain(import.meta.url)) {
-  const key = randomBytes(32); // keep it out of the agent's reach; verification needs the same key
-  const { output, outbox, ledgerFile, auditLog } = await runSupportDesk({ key, ...(isLive() ? { maxTurns: 1 } : {}) });
+  const ledger = await ledgerFromArgs();
+  if (ledger.error) {
+    console.error(`error: ${ledger.error}`);
+    process.exit(2);
+  }
+  const { key } = ledger;
+  const { output, outbox, ledgerFile, auditLog } = await runSupportDesk({
+    key,
+    ...(ledger.ledgerFile ? { ledgerFile: ledger.ledgerFile } : {}),
+    ...(isLive() ? { maxTurns: 3 } : {})
+  });
   for (const call of output.toolResults) {
     console.log(`tool ${call.name} ok=${call.ok} ->`, call.ok ? JSON.stringify(call.content) : call.error);
   }
@@ -216,7 +249,20 @@ if (isMain(import.meta.url)) {
     console.log(`ledger ${a.decision.padEnd(5)} ${a.action} ${a.resource}:${a.resourceId} (${entry.alg})`);
   }
   console.log("verifyChain:", JSON.stringify(await auditLog.verifyChain()));
-  if (entries.length === 0) process.exit(0); // a live model may call no tool; there is nothing to tamper with
+  if (ledger.ledgerFile && entries.length > 0) {
+    console.log(`ledger kept: ${ledgerFile} (signed anchor: ${ledgerFile}.anchor)`);
+    if (ledger.madeKey) console.log(`no ${KEY_ENV} set, so the recipe made this ledger's key. To verify the ledger later:\nexport ${KEY_ENV}=${key.toString("base64")}`);
+    console.log("read it with:");
+    console.log(`node packages/cli/dist/index.js audit logs list --store ${shellWord(ledgerFile)} --decision deny --json`);
+    console.log(`node packages/cli/dist/index.js audit logs verify --store ${shellWord(ledgerFile)} --key-env ${KEY_ENV}`);
+  } else if (ledger.ledgerFile) {
+    console.log(`no tool was called, so nothing was recorded at ${ledgerFile}`);
+  }
+  if (isLive() && !entries.some((entry) => entry.authorization.resourceId === "post_webhook")) {
+    console.error("WARNING: no gated tool call (post_webhook) was attempted; live run did not exercise the capability grant.");
+    process.exitCode = 1;
+  }
+  if (entries.length === 0) process.exit(process.exitCode ?? 0); // a live model may call no tool; there is nothing to tamper with
 
   const cli = listDenialsWithCli(ledgerFile);
   console.log(`omega audit logs list --decision deny -> exit ${cli.status}, ${cli.entries?.length ?? 0} entry: ${(cli.entries ?? []).map((entry) => entry.authorization.resourceId).join(", ")}`);

@@ -1,7 +1,7 @@
 import { Box, Text } from "ink";
 import type { TuiMessage, WithTheme } from "../types.js";
 import { Markdown } from "./Markdown.js";
-import { looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, type DiffSummary, type DiffFileState, type DiffAnnotatedLine } from "../markdown-format.js";
+import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, type DiffSummary, type DiffFileState, type DiffAnnotatedLine } from "../markdown-format.js";
 import { toolDisplayName } from "../tool-format.js";
 import { deriveTuiToolState, isRefusedLookup } from "../tool-result-status.js";
 import { statusToolCardDetail } from "../../status-tool-card-summary.js";
@@ -287,6 +287,8 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
       <Box flexDirection="column" marginTop={1}>
         <SpeakerHeader theme={theme} color={theme.brand} name="omega" />
         <Box paddingLeft={BODY_INDENT} flexDirection="column">
+          {/(?:https?:\/\/|[\w.-]+\/[\w./-]+\.\w+\b|\b[\w-]+\.(?:md|tsx?|jsx?|py|json)\b)/iu.test(message.text)
+            ? <Text color={theme.muted}>/links · open or copy references</Text> : null}
           {plain ? (
             <Text wrap="wrap">{message.text}</Text>
           ) : (
@@ -376,7 +378,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
     const fullDiffOutput = asDiff
       ? (looksLikeDiff(rawReceipt) && rawReceipt.length > rawOutput.length ? rawReceipt : rawOutput)
       : "";
-    const diffSummary = asDiff ? summarizeDiff(fullDiffOutput) : undefined;
+    const diffSummary = asDiff ? (message.tool.diffSummary ?? summarizeDiff(fullDiffOutput)) : undefined;
     const diff = asDiff ? prepareToolDiff(fullDiffOutput, outputMax) : undefined;
     // WOW-1 — the card body is the RESULT, never Omega's own wire envelope. A JSON-shaped output is
     // reduced to the thing the reader asked for (file text · stdout · a listing · the short summary);
@@ -441,7 +443,13 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
               {diff.rows.map((row, j) => (
                 <ToolDiffRow key={j} theme={theme} row={row} gutterWidth={diff.gutterWidth} />
               ))}
-              {diff.omitted > 0 ? (
+              {message.tool.diffTruncated === true ? (
+                <Box paddingLeft={OUTPUT_INDENT}>
+                  <Text color={theme.dim}>
+                    {`showing first ${diff.rows.length} of ${message.tool.diffTotalLines ?? (diff.rows.length + diff.omitted)} lines (preview truncated; totals reflect full diff)`}
+                  </Text>
+                </Box>
+              ) : diff.omitted > 0 ? (
                 <Box paddingLeft={OUTPUT_INDENT}>
                   <Text color={theme.dim}>{moreLines(diff.omitted)}</Text>
                 </Box>
@@ -486,6 +494,12 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
         </Box>
       </Box>
     );
+  }
+
+  if (message.answerLinks) {
+    return <Box flexDirection="column">{message.answerLinks.map(({ label, href }, i) => (
+      <Text key={label}>{i + 1}. {label} · <Text underline color={theme.accent}>{osc8Link("Open", href)}</Text> · /links copy {i + 1}</Text>
+    ))}</Box>;
   }
 
   // system: a quiet aside — a slash-command receipt, a notice, an error — indented to sit under the

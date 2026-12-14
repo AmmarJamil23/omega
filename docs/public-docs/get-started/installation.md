@@ -17,13 +17,14 @@ brew install future-agi/tap/omega
 # TypeScript runtime, SDK, and Memory packages (npm)
 npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
 
-# Python client (PyPI)
+# Python client (PyPI; on PEP 668 externally-managed Python, such as Debian/Ubuntu or Homebrew, run inside a venv:
+# python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx)
 pip install omega-client
 
 # Prebuilt container images (GHCR)
 docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*
 
-# Standalone GitHub Releases installer (SHA-256 verified; exits non-zero on download failure)
+# Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
 ```
 
@@ -37,10 +38,13 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 
 | You need | Why |
 | --- | --- |
-| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | The SQLite-backed stores use `node:sqlite`, which Node ships without a flag from 22.13. CI tests on this major. The packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check with `node -v`; below 22.18, [install a newer Node in your home folder](#if-node-is-older-than-2218) |
+| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |
+| On Linux, unprivileged user namespaces and util-linux `unshare` | Chat's shell tool runs in a Linux mount namespace that hides the credential stores in your home folder, and a local sandbox with `network: "none"` uses a network namespace; both need unprivileged user namespaces. Ubuntu 23.10 and later restrict them (`kernel.apparmor_restrict_unprivileged_userns=1`). Without them the shell tool runs without filesystem isolation, so your home folder's credential stores stay readable, and a project's local sandbox with `network: "none"` refuses its shell commands. `sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0` allows them for the whole machine, which lowers a kernel protection. Docker access for your user (the `docker` group) runs a docker sandbox with `network: "none"` and code scripts in containers instead, but chat's own shell still runs on the host. Bubblewrap (`bwrap`), which runs code scripts, also needs user namespaces. `omega doctor` warns when this host cannot confine them, and [`omega doctor sandbox`](../reference/cli/doctor.md#this-hosts-sandbox) lists every fix |
+| Python 3.10 or later with `venv` and `pip` (only for the Python client and the LangGraph Python starter) | Stock Debian and Ubuntu Python has neither: `python3 -m venv` fails with `ensurepip is not available` and `pip` is not found. Install them with `sudo apt install python3-venv python3-pip`. The LangGraph Python starter is tested on Python 3.12 |
+| [uv](https://docs.astral.sh/uv/) (optional, for the LangGraph Python starter) | The starter's first step is `uv venv --python 3.12 && uv pip install -r requirements.txt`. Without uv, run `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` instead |
 
 Get pnpm with `corepack enable`: Node 22 ships corepack, which selects the pinned version. With a system Node, a non-root user gets `EACCES` from it and from `npm install -g`; a Node in your home folder avoids that. Node 25 and later omit corepack, so install pnpm with npm into a prefix you own:
 
@@ -54,9 +58,9 @@ pnpm -v
 
 Packages are Apache-2.0 licensed. The `@omega/` names in this repository are workspace names, not the names on npm.
 
-### If Node is older than 22.18
+### If Node is missing or old
 
-On Node 22.11.0, `pnpm install` warns `Unsupported engine` and `pnpm build` fails with `does not provide an export named 'stripTypeScriptTypes'`. Install Node 22 in your home folder, no root needed (Linux x64; other systems: [nodejs.org](https://nodejs.org/en/download)):
+On Node 22.11.0, `pnpm install` warns `Unsupported engine` and `pnpm build` fails (`stripTypeScriptTypes`). Install Node 22.18+ in your home folder without root (Linux x64; others: [nodejs.org](https://nodejs.org/en/download)):
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
@@ -99,7 +103,7 @@ omega --version
 omega doctor
 ```
 
-`omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model; keyless examples need none:
+`omega doctor` checks Node, model credentials, MCP servers and project configuration without writing. New setups warn once about no connected model; keyless examples need none. Some Linux hosts also warn about the [shell sandbox](#before-you-start):
 
 ```text title="Excerpt of the output, about 18 lines in full (your Node version and paths differ)"
 omega doctor — checking your setup
@@ -157,7 +161,7 @@ npm install -g /tmp/packs/omega-cli-1.0.0.tgz
 
 ### One-command install
 
-The `install.sh` script builds and installs a standalone CLI under `~/.local/share/omega`, linking `omega` into `~/.local/bin`, without `sudo`. Override these locations with absolute paths in `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`.
+`install.sh` installs dependencies, builds and installs a standalone CLI under `~/.local/share/omega`, linking `omega` into `~/.local/bin`, without `sudo`. Override these locations with absolute paths in `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`. After `git clone` and `cd omega`, run it alone; [Clone and build](#clone-and-build) first builds twice.
 
 ```text title="Not run by CI: no CI job runs install.sh"
 ./install.sh                      # install
@@ -227,7 +231,7 @@ One `omega chat --backend echo` turn writes only `.omega/chat-memory.json*`, `.o
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:122-125`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:166-171`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:114-125`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:123-126`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:167-172`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:114-125`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
 
 </details>
 

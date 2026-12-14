@@ -56,6 +56,8 @@ OMEGA_LEASE_TTL_MS=3000 OMEGA_LEASE_RENEW_MS=1000 OMEGA_STATE_DIR=/tmp/omega-nod
 node examples/multinode/node.mjs
 ```
 
+The node may first print two lines on stderr: `ExperimentalWarning: SQLite is an experimental feature and might change at any time`, and the hint to run with `--trace-warnings`. Node prints them whenever a program loads `node:sqlite`, on releases where that module is still experimental. They are harmless, and `NODE_NO_WARNINGS=1` in front of the command hides them. The recipe's own run above does not show them: it captures its nodes' stderr and prints only what it reports.
+
 ## How it works
 
 ### 1. One control plane, unique node ids
@@ -262,7 +264,7 @@ Only the write is refused. The model call is not stopped, and any side effect th
 
 <details><summary>Source</summary>
 
-Core's default Postgres client (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:323-348`) and the `psql` call it shares, with the password in `PGPASSWORD` and the SQL in `--command` (`packages/core/src/harness-os/runtime/psql-bridge.ts:36-52`); the reference client (`examples/multinode/pg-client.mjs:27-34`); the router's status (`examples/multinode/router.mjs:33`); `routedFetch` (`packages/core/src/harness-os/tenant-lease/routed-fetch.ts:50`).
+Core's default Postgres client (`packages/core/src/harness-os/tenant-lease/postgres-store.ts:323-348`) and the `psql` call it shares, with the password in `PGPASSWORD` and the SQL in `--command` (`packages/core/src/harness-os/runtime/psql-bridge.ts:532-548`); the reference client (`examples/multinode/pg-client.mjs:27-34`); the router's status (`examples/multinode/router.mjs:33`); `routedFetch` (`packages/core/src/harness-os/tenant-lease/routed-fetch.ts:50`).
 
 </details>
 

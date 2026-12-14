@@ -28,6 +28,7 @@
       "packages/cli/src/chat/tui/App.tsx:1967-1974": [{ "text": "if (choice.kind === \"later\") {", "sha": "605b682c26ff" }],
       "packages/cli/src/chat/tui/App.tsx:2678-2684": [{ "text": "};", "sha": "02d8a60428f7" }],
       "packages/cli/src/chat/tui/App.tsx:4167-4228": [{ "text": "/>", "sha": "8b5e686f625c" }],
+      "packages/cli/src/chat/tui/App.tsx:4239-4300": [{ "text": "/>", "sha": "6d2ca160a2d3" }],
       "packages/cli/src/chat/tui/command-search.ts:35-59": [{ "text": "function commandSearchTier(q: string, command: TuiSlashCommandInfo): number | undefined {", "sha": "5cc413e7a566" }],
       "packages/cli/src/chat/tui/components/ApiKeyOverlay.tsx:95-141": [{ "text": "export function ApiKeyOverlay({ theme, onSubmit, onCancel, vendor, switchTo }: ApiKeyOverlayProps) {", "sha": "ed33c6ff1fe1" }],
       "packages/cli/src/chat/tui/components/CommandPalette.tsx:40-52": [{ "text": "export function commandPaletteLayout(", "sha": "adf040479bf8" }],
@@ -52,7 +53,8 @@
       "packages/cli/src/connect/local-server-probe.ts:216-249": [{ "text": "export function chooseLocalServerModel(", "sha": "00f0b325fb4d" }],
       "packages/cli/src/connect/local-server-probe.ts:89-113": [{ "text": "export async function probeLocalServer(vendor: LocalServerVendor, options: ProbeLocalServerOptions = {}): Promise<LocalServerProbeResult> {", "sha": "dafaeec3381e" }],
       "packages/cli/src/connect/vendor-argument.ts:120": [{ "text": "export const API_KEY_VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true);", "sha": "21330b8599dd" }],
-      "packages/cli/src/setup-command.ts:233-274": [{ "text": "async function saveLocalServerChoice(", "sha": "b34f5b14c557" }]
+      "packages/cli/src/setup-command.ts:230-271": [{ "text": "async function saveLocalServerChoice(", "sha": "b34f5b14c557" }],
+      "packages/cli/src/setup-command.ts:236-288": [{ "text": "async function saveLocalServerChoice(", "sha": "cd28c25a1339" }]
     }
   }
 }
