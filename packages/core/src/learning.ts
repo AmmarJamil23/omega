@@ -70,6 +70,42 @@ export function learningStoreWriteGate(options: LearningStoreOptions | undefined
   return held !== undefined && Object.hasOwn(held, "value") ? (held.value as MemoryStoreWriteGateOption | undefined) : undefined;
 }
 
+const SAFE_TREND_GROUP_KEY_PREFIXES = new Set(["contract", "contract-policy", "eval", "simulation"]);
+
+/**
+ * Whether a stored `metadata.trendGroupKey` carries an error- or reason-derived slug produced by earlier
+ * versions of `traceLearningTrendKey` (which could retain fragments of credentials from raw error text).
+ */
+export function isErrorDerivedTrendGroupKey(key: string): boolean {
+  const parts = key.split(":");
+  if (parts.length < 2) return false;
+  const prefix = parts[0] ?? "";
+  if (SAFE_TREND_GROUP_KEY_PREFIXES.has(prefix)) return false;
+  if (prefix === "tool") {
+    const trailing = parts.slice(2).join(":");
+    return parts.length >= 3 && trailing.length > 0 && trailing !== "unknown";
+  }
+  if (prefix === "workflow" || prefix === "approval" || prefix === "subagent") {
+    const trailing = parts.slice(3).join(":");
+    return parts.length >= 4 && trailing.length > 0 && trailing !== "unknown";
+  }
+  const trailing = parts.slice(1).join(":");
+  return trailing.length > 0 && trailing !== "unknown";
+}
+
+/**
+ * Reversible read-time drop of error-derived `metadata.trendGroupKey` slugs from stored learning items so
+ * no stored learning item surfaces an error-derived slug without mutating persisted data.
+ */
+export function stripErrorDerivedTrendGroupKey(item: LearningItem): LearningItem {
+  const metadata = item.metadata;
+  if (metadata === undefined || !Object.hasOwn(metadata, "trendGroupKey")) return item;
+  const key = metadata.trendGroupKey;
+  if (typeof key !== "string" || !isErrorDerivedTrendGroupKey(key)) return item;
+  const { trendGroupKey: _dropped, ...rest } = metadata;
+  return { ...item, metadata: rest };
+}
+
 export class InMemoryLearningStore implements LearningStore {
   private readonly items = new Map<string, LearningItem>();
   private readonly writeGate: MemoryStoreWriteGateOption | undefined;
@@ -91,7 +127,9 @@ export class InMemoryLearningStore implements LearningStore {
   }
 
   async list(agentId?: string): Promise<LearningItem[]> {
-    return Array.from(this.items.values()).filter((item) => !agentId || item.agentId === agentId);
+    return Array.from(this.items.values())
+      .filter((item) => !agentId || item.agentId === agentId)
+      .map(stripErrorDerivedTrendGroupKey);
   }
 
   async delete(id: string): Promise<boolean> {
@@ -130,7 +168,9 @@ export class FileLearningStore implements LearningStore {
 
   async list(agentId?: string): Promise<LearningItem[]> {
     const { items } = await this.read();
-    return Array.from(items.values()).filter((item) => !agentId || item.agentId === agentId);
+    return Array.from(items.values())
+      .filter((item) => !agentId || item.agentId === agentId)
+      .map(stripErrorDerivedTrendGroupKey);
   }
 
   storedContent(item: { readonly agentId: string; readonly scope: LearningItem["scope"]; readonly content: string }): string | undefined {
