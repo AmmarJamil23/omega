@@ -68,6 +68,7 @@ Opening a file also retries the first creation of the tables a few times when se
 | `schema` | `string` | No | `public` | Schema for both tables. Defaults to `public`. |
 | `tablePrefix` | `string` | No | `omega_tenant_lease` | Table name prefix. Defaults to `omega_tenant_lease`. |
 | `psqlCommand` | `string` | No | — | `psql` binary path/name for the default bridge. |
+| `statementTimeoutMs` | `number` | No | `10000` | Statement timeout (ms) for Postgres queries. Defaults to 10_000. |
 
 <!-- /fields -->
 
@@ -124,6 +125,7 @@ export async function main(psqlCommand: string) {
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
 | `query` | `(sql, params) => …` | Yes | — | — |
+| `queryAsync` | `(sql, params) => …` | No | — | — |
 | `close` | `() => void` | No | — | — |
 
 <!-- /fields -->

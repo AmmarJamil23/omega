@@ -1968,6 +1968,11 @@ interface ModelRetryOptions {
     readonly connectionBackoff?: ModelConnectionBackoffOptions;
 }
 
+// @public (undocumented)
+interface ModelRetryOptions {
+    readonly resendStreamCutAfterOutput?: boolean;
+}
+
 // @public
 interface ModelRouteIdentity {
     readonly accountId?: string;

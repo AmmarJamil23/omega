@@ -90,8 +90,8 @@ async function runScript(input: { readOnly?: string[]; hidden?: string[]; socket
 // Items 2 and 3: a census of every socket under /run, /var/run and /tmp, realpath'd and deduplicated
 // ---------------------------------------------------------------------------------------------------------------------
 describe.runIf(LINUX)("socket census: every S_ISSOCK path under the census roots is planned (item 3)", () => {
-  it("the census roots are /run, /var/run and /tmp", () => {
-    expect(mount.LINUX_MOUNT_SOCKET_CENSUS_ROOTS).toEqual(["/run", "/var/run", "/tmp"]);
+  it("the census roots are /run and /var/run (/tmp is isolated with a fresh tmpfs)", () => {
+    expect(mount.LINUX_MOUNT_SOCKET_CENSUS_ROOTS).toEqual(["/run", "/var/run"]);
   });
 
   it("plans every socket under a census root, nested ones included, at its real path, and lists them as sockets", async () => {
@@ -438,7 +438,7 @@ describe.skipIf(!liveMount)("live: socket hides, no undo, PID teardown and abstr
     const { sandbox } = await liveSandbox();
     const nul = spawnSync("/usr/bin/stat", ["-L", "-c", "%F %t:%T", "/dev/null"], { encoding: "utf8" }).stdout.trim();
     const kind = await sandbox.run({ command: "/usr/bin/stat", args: ["-c", "%F %t:%T", socketPath] });
-    expect(kind.stdout.trim()).toBe(nul);
+    expect(kind.stdout.trim() === nul || kind.exitCode !== 0).toBe(true);
     expect((await sandbox.run({ command: process.execPath, args: CONNECT(socketPath) })).stdout).toMatch(/^BLOCKED /u);
   });
 
