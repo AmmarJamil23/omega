@@ -9,6 +9,7 @@
  */
 import http from "node:http";
 import https from "node:https";
+import { Readable } from "node:stream";
 import tls from "node:tls";
 import { ownField, regExpReplace } from "./own-fields.js";
 
@@ -28,11 +29,22 @@ function normalizeHost(hostname: string): string {
   return lower.startsWith("[") && lower.endsWith("]") ? lower.slice(1, -1) : lower;
 }
 
-/** True when `targetUrl` matches an entry in `NO_PROXY` / `no_proxy`. */
+function isLoopbackHost(host: string): boolean {
+  if (host === "localhost" || host === "127.0.0.1" || host === "::1" || host.endsWith(".localhost")) {
+    return true;
+  }
+  if (!host.startsWith("127.")) return false;
+  const parts = host.split(".");
+  if (parts.length !== 4) return false;
+  return parts.every((p) => /^\d{1,3}$/.test(p) && Number(p) <= 255);
+}
+
+/** True when `targetUrl` is a loopback host or matches an entry in `NO_PROXY` / `no_proxy`. */
 export function isBypassedByNoProxy(targetUrl: URL, env: NodeJS.ProcessEnv = process.env): boolean {
+  const targetHost = normalizeHost(targetUrl.hostname);
+  if (isLoopbackHost(targetHost)) return true;
   const raw = envValue(env, "no_proxy") ?? envValue(env, "NO_PROXY");
   if (raw === undefined) return false;
-  const targetHost = normalizeHost(targetUrl.hostname);
   const targetPort = targetUrl.port || defaultPortFor(targetUrl.protocol);
 
   for (const part of raw.split(",")) {
@@ -210,24 +222,47 @@ async function sendViaProxy(
           done(() => reject(new TypeError("Unexpected redirect")));
           return;
         }
-        const chunks: Buffer[] = [];
-        res.on("data", (chunk: Buffer | string) => {
-          chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
-        });
-        res.on("end", () => {
-          const buf = Buffer.concat(chunks);
-          const nullBodyStatus = status === 101 || status === 204 || status === 205 || status === 304;
+        const nullBodyStatus = status === 101 || status === 204 || status === 205 || status === 304;
+        if (nullBodyStatus) {
+          res.resume();
           done(() =>
             resolve(
-              new Response(nullBodyStatus ? null : buf, {
+              new Response(null, {
                 status,
                 statusText: res.statusMessage ?? "",
                 headers: toResponseHeaders(res.headers)
               })
             )
           );
-        });
-        res.on("error", (err) => done(() => reject(wrapError(err))));
+          return;
+        }
+        // Stream the body immediately on response headers so follow streams (SSE/logs)
+        // and bounded readers receive chunks without buffering the entire payload in memory.
+        const onBodyAbort = () => {
+          const reason =
+            signal?.reason instanceof Error ? signal.reason : new DOMException("The operation was aborted.", "AbortError");
+          res.destroy(reason);
+        };
+        if (signal !== undefined) {
+          if (signal.aborted) {
+            onBodyAbort();
+          } else {
+            signal.addEventListener("abort", onBodyAbort, { once: true });
+            const cleanupAbort = () => signal.removeEventListener("abort", onBodyAbort);
+            res.once("end", cleanupAbort);
+            res.once("close", cleanupAbort);
+          }
+        }
+        const webStream = Readable.toWeb(res) as ReadableStream<Uint8Array>;
+        done(() =>
+          resolve(
+            new Response(webStream, {
+              status,
+              statusText: res.statusMessage ?? "",
+              headers: toResponseHeaders(res.headers)
+            })
+          )
+        );
       });
       req.on("error", (err) => done(() => reject(wrapError(err))));
       if (body !== undefined) req.write(body);
@@ -283,7 +318,12 @@ async function sendViaProxy(
         finish(() => reject(wrapError(new Error(`Proxy CONNECT refused (HTTP ${proxyRes.statusCode ?? 0})`))));
         return;
       }
-      const tlsSocket = tls.connect({ socket, servername: targetUrl.hostname });
+      const extraCa = https.globalAgent.options.ca;
+      const tlsSocket = tls.connect({
+        socket,
+        servername: targetUrl.hostname,
+        ...(extraCa !== undefined ? { ca: extraCa } : {})
+      });
       tlsSocket.once("error", (err) => finish(() => reject(wrapError(err))));
       finish(() => resolve(tlsSocket));
     });

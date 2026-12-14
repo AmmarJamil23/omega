@@ -1,5 +1,11 @@
+import { execFileSync } from "node:child_process";
+import fs from "node:fs";
 import http from "node:http";
+import https from "node:https";
+import net from "node:net";
 import type { AddressInfo } from "node:net";
+import os from "node:os";
+import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { envProxyFetch, isBypassedByNoProxy, resolveEnvProxyUrl } from "./env-proxy-fetch.js";
 
@@ -100,5 +106,111 @@ describe("envProxyFetch (HTTP_PROXY / HTTPS_PROXY / NO_PROXY)", () => {
     expect(rendered).toContain("502");
     expect(rendered).not.toContain(bearer);
     expect(rendered).not.toContain("SuperSecretProxyPass123");
+  it("bypasses loopback hosts by default even when HTTP_PROXY is set and NO_PROXY is unset", () => {
+    const env = { HTTP_PROXY: "http://proxy.internal:8080", HTTPS_PROXY: "http://proxy.internal:8443" };
+    expect(isBypassedByNoProxy(new URL("http://localhost:4395/runs"), env)).toBe(true);
+    expect(isBypassedByNoProxy(new URL("http://127.0.0.1:4395/runs"), env)).toBe(true);
+    expect(isBypassedByNoProxy(new URL("http://[::1]:4395/runs"), env)).toBe(true);
+    expect(resolveEnvProxyUrl("http://127.0.0.1:4395/runs", env)).toBeUndefined();
+    expect(resolveEnvProxyUrl("http://localhost:4395/runs", env)).toBeUndefined();
+  });
+
+  it("resolves response headers immediately without waiting for the proxied body to end", async () => {
+    let finishBody!: () => void;
+    const proxyUrl = await startProxyServer((_req, res) => {
+      res.writeHead(200, { "content-type": "text/event-stream" });
+      res.write("data: first\n\n");
+      finishBody = () => {
+        res.write("data: second\n\n");
+        res.end();
+      };
+    });
+
+    const res = await envProxyFetch(
+      "http://stream-target.invalid/events",
+      { method: "GET" },
+      { env: { HTTP_PROXY: proxyUrl } }
+    );
+    expect(res.status).toBe(200);
+    const reader = res.body!.getReader();
+    const first = await reader.read();
+    expect(Buffer.from(first.value ?? []).toString("utf8")).toContain("data: first");
+    finishBody();
+    const restChunks: string[] = [];
+    for (;;) {
+      const next = await reader.read();
+      if (next.done) break;
+      restChunks.push(Buffer.from(next.value).toString("utf8"));
+    }
+    expect(restChunks.join("")).toContain("data: second");
+  });
+
+  it("tunnels HTTPS requests through HTTP CONNECT with TLS verification inside the tunnel", async () => {
+    const tmpDir = fs.mkdtempSync(path.join(os.tmpdir(), "omega-proxy-tls-"));
+    const keyPath = path.join(tmpDir, "key.pem");
+    const certPath = path.join(tmpDir, "cert.pem");
+    execFileSync("openssl", [
+      "req",
+      "-x509",
+      "-newkey",
+      "rsa:2048",
+      "-nodes",
+      "-keyout",
+      keyPath,
+      "-out",
+      certPath,
+      "-days",
+      "1",
+      "-subj",
+      "/CN=tunnel.internal",
+      "-addext",
+      "subjectAltName=DNS:tunnel.internal"
+    ]);
+    const key = fs.readFileSync(keyPath, "utf8");
+    const cert = fs.readFileSync(certPath, "utf8");
+    fs.rmSync(tmpDir, { recursive: true, force: true });
+
+    const upstream = https.createServer({ key, cert }, (req, res) => {
+      res.writeHead(200, { "content-type": "application/json" });
+      res.end(JSON.stringify({ path: req.url, auth: req.headers.authorization ?? "" }));
+    });
+    servers.push(upstream as unknown as http.Server);
+    await new Promise<void>((resolve) => upstream.listen(0, "127.0.0.1", () => resolve()));
+    const upstreamPort = (upstream.address() as AddressInfo).port;
+
+    let seenAuthority = "";
+    const proxyUrl = await startProxyServer(
+      (_req, res) => {
+        res.writeHead(405);
+        res.end();
+      },
+      (req, clientSocket) => {
+        seenAuthority = req.url ?? "";
+        const serverSocket = net.connect(upstreamPort, "127.0.0.1", () => {
+          clientSocket.write("HTTP/1.1 200 Connection Established\r\n\r\n");
+          serverSocket.pipe(clientSocket);
+          clientSocket.pipe(serverSocket);
+        });
+        serverSocket.on("error", () => clientSocket.destroy());
+      }
+    );
+
+    const prevCa = https.globalAgent.options.ca;
+    https.globalAgent.options.ca = cert;
+    try {
+      const res = await envProxyFetch(
+        `https://tunnel.internal:${upstreamPort}/v1/deployments?follow=1`,
+        { method: "GET", headers: { authorization: "Bearer tunnel-ok-token" } },
+        { env: { HTTPS_PROXY: proxyUrl } }
+      );
+      expect(seenAuthority).toBe(`tunnel.internal:${upstreamPort}`);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({
+        path: "/v1/deployments?follow=1",
+        auth: "Bearer tunnel-ok-token"
+      });
+    } finally {
+      https.globalAgent.options.ca = prevCa;
+    }
   });
 });

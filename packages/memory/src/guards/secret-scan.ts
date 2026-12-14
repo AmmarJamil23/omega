@@ -55,31 +55,81 @@ export function luhnValid(digits: string): boolean {
 }
 
 /** Zero-width and invisible Unicode characters that can split a secret without changing its visual rendering. */
-const INVISIBLE_SECRET_CHARS =
-  /[\u00AD\u034F\u061C\u115F\u1160\u17B4\u17B5\u180B-\u180E\u200B-\u200F\u202A-\u202E\u2060-\u206F\u3164\uFE00-\uFE0F\uFEFF\uFFA0]/u;
+function isInvisibleSecretCharCode(code: number): boolean {
+  return (
+    code === 0x00ad ||
+    code === 0x034f ||
+    code === 0x061c ||
+    code === 0x115f ||
+    code === 0x1160 ||
+    code === 0x17b4 ||
+    code === 0x17b5 ||
+    (code >= 0x180b && code <= 0x180e) ||
+    (code >= 0x200b && code <= 0x200f) ||
+    (code >= 0x202a && code <= 0x202e) ||
+    (code >= 0x2060 && code <= 0x206f) ||
+    code === 0x3164 ||
+    (code >= 0xfe00 && code <= 0xfe0f) ||
+    code === 0xfeff ||
+    code === 0xffa0
+  );
+}
+
+let lastStripInput: string | undefined;
+let lastStripResult: { readonly clean: string; readonly origin?: readonly number[] } | undefined;
 
 /**
  * Strip invisible/zero-width Unicode characters while preserving a UTF-16 offset map back into `text`.
- * Fast-paths to the original string with zero allocations when no invisible character is present.
+ * Fast-paths to the original string with zero allocations when no invisible character is present,
+ * and caches the most recent scan input so multi-detector passes strip at most once per scan.
  */
 function stripInvisibleForSecretScan(text: string): { readonly clean: string; readonly origin?: readonly number[] } {
-  if (!regExpTest(INVISIBLE_SECRET_CHARS, text)) {
-    return { clean: text };
+  if (text === lastStripInput && lastStripResult !== undefined) {
+    return lastStripResult;
   }
-  let clean = "";
-  const origin: number[] = [];
-  let offset = 0;
-  for (const ch of text) {
-    if (!regExpTest(INVISIBLE_SECRET_CHARS, ch)) {
-      for (let unit = 0; unit < ch.length; unit += 1) {
-        origin.push(offset + unit);
-      }
-      clean += ch;
+  let firstInvisible = -1;
+  for (let i = 0; i < text.length; i += 1) {
+    if (isInvisibleSecretCharCode(text.charCodeAt(i))) {
+      firstInvisible = i;
+      break;
     }
-    offset += ch.length;
   }
-  origin.push(offset);
-  return { clean, origin };
+  if (firstInvisible === -1) {
+    const result = { clean: text };
+    lastStripInput = text;
+    lastStripResult = result;
+    return result;
+  }
+  const chunks: string[] = [];
+  const origin: number[] = [];
+  if (firstInvisible > 0) {
+    chunks.push(text.slice(0, firstInvisible));
+    for (let i = 0; i < firstInvisible; i += 1) {
+      origin.push(i);
+    }
+  }
+  let runStart = -1;
+  for (let i = firstInvisible; i < text.length; i += 1) {
+    if (isInvisibleSecretCharCode(text.charCodeAt(i))) {
+      if (runStart !== -1) {
+        chunks.push(text.slice(runStart, i));
+        runStart = -1;
+      }
+    } else {
+      if (runStart === -1) {
+        runStart = i;
+      }
+      origin.push(i);
+    }
+  }
+  if (runStart !== -1) {
+    chunks.push(text.slice(runStart));
+  }
+  origin.push(text.length);
+  const result = { clean: chunks.join(""), origin };
+  lastStripInput = text;
+  lastStripResult = result;
+  return result;
 }
 
 function mapSpanToOrigin(start: number, end: number, origin: readonly number[] | undefined): GuardSpan {
@@ -96,29 +146,33 @@ function mapSpanToOrigin(start: number, end: number, origin: readonly number[] |
  * into `text`, so secrets split across lines (such as multi-line JWTs) are still detected in linear time.
  */
 function collapseLineBreaksForSecretScan(text: string): { readonly collapsed: string; readonly origin: readonly number[] } {
-  let collapsed = "";
+  const chars: string[] = [];
   const origin: number[] = [];
   let i = 0;
   while (i < text.length) {
-    const ch = text[i]!;
-    if (ch === "\r" || ch === "\n") {
-      // Backtrack any horizontal spaces/tabs immediately preceding the line break.
-      while (collapsed.length > 0 && (collapsed[collapsed.length - 1] === " " || collapsed[collapsed.length - 1] === "\t")) {
-        collapsed = collapsed.slice(0, -1);
+    const code = text.charCodeAt(i);
+    if (code === 13 || code === 10) {
+      // Backtrack any horizontal spaces/tabs immediately preceding the line break in O(1) per char.
+      while (chars.length > 0) {
+        const prev = chars[chars.length - 1];
+        if (prev !== " " && prev !== "\t") break;
+        chars.pop();
         origin.pop();
       }
       // Skip the line break run and any leading indentation on the continuation line.
-      while (i < text.length && (text[i] === "\r" || text[i] === "\n" || text[i] === " " || text[i] === "\t")) {
+      while (i < text.length) {
+        const next = text.charCodeAt(i);
+        if (next !== 13 && next !== 10 && next !== 32 && next !== 9) break;
         i += 1;
       }
       continue;
     }
-    collapsed += ch;
+    chars.push(text[i]!);
     origin.push(i);
     i += 1;
   }
   origin.push(text.length);
-  return { collapsed, origin };
+  return { collapsed: chars.join(""), origin };
 }
 
 /** Build a detector from a regex whose every match is a finding. */
