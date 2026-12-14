@@ -198,6 +198,9 @@
       "@future-agi/omega-core/online-evals": [
         "../../packages/core/dist/online-evals.d.ts"
       ],
+      "@future-agi/omega-core/oss-telemetry": [
+        "../../packages/core/dist/oss-telemetry.d.ts"
+      ],
       "@future-agi/omega-core/permissions": [
         "../../packages/core/dist/permissions.d.ts"
       ],

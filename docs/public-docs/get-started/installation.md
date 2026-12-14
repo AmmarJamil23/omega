@@ -38,7 +38,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 
 | You need | Why |
 | --- | --- |
-| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | The SQLite-backed stores use `node:sqlite`, which Node ships without a flag from 22.13. CI tests on this major. The packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check with `node -v`; with no Node or below 22.18, [install Node 22.18+ in your home folder](#if-node-is-missing-or-older-than-2218) |
+| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | The SQLite-backed stores use `node:sqlite`, which Node ships without a flag from 22.13. CI tests on this major. The packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check with `node -v`; if missing or below 22.18, [install Node 22.18+ in your home folder](#if-node-is-missing-or-old) |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |
@@ -57,9 +57,9 @@ pnpm -v
 
 Packages are Apache-2.0 licensed. The `@omega/` names in this repository are workspace names, not the names on npm.
 
-### If Node is missing or older than 22.18
+### If Node is missing or old
 
-Without Node 22.18+, the GitHub Releases installer stops and installs nothing. On Node 22.11.0, `pnpm install` warns `Unsupported engine` and `pnpm build` fails with `does not provide an export named 'stripTypeScriptTypes'`. Install Node 22.18+ in your home folder, no root needed (Linux x64; other systems: [nodejs.org](https://nodejs.org/en/download)):
+On Node 22.11.0, `pnpm install` warns `Unsupported engine` and `pnpm build` fails with `does not provide an export named 'stripTypeScriptTypes'`. Install Node 22.18+ in your home folder, no root needed (Linux x64; other systems: [nodejs.org](https://nodejs.org/en/download)):
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
