@@ -455,6 +455,10 @@ const SOCKET_CENSUS_CACHE_MAX_ROOTS = 64;
 // Inode times move in coarse kernel ticks, so a change made in the same tick as a stamp leaves mtime and ctime as they were:
 // a directory changed this close to the moment it was stamped is never reused from the cache.
 const SOCKET_CENSUS_RACY_STAMP_MARGIN_NS = 100_000_000n;
+// A filesystem that keeps whole-second times (ext4 with 128-byte inodes; FAT keeps two-second ones) cuts a change to the
+// second it falls in, so a time with no sub-second part takes a margin wider than that tick.
+const SOCKET_CENSUS_RACY_COARSE_STAMP_MARGIN_NS = 2_000_000_000n;
+const NS_PER_SECOND = 1_000_000_000n;
 const PROC_NET_UNIX_HEADER = /^Num\s+RefCount\s+Protocol\s+Flags\s+Type\s+St\s+Inode\s+Path\s*$/u;
 const PROC_NET_UNIX_ROW = /^\s*[0-9a-fA-F]+:\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+[0-9a-fA-F]+\s+\d+(?:\s+(.*))?$/u;
 
@@ -511,8 +515,10 @@ function clearSocketCensusCache(): void {
 
 function readDirStatWithIdentity(dir: string): { readonly identity: string; readonly stamp: DirStatStamp } | undefined {
   try {
-    const recentNs = BigInt(Date.now()) * 1_000_000n - SOCKET_CENSUS_RACY_STAMP_MARGIN_NS;
+    const nowNs = BigInt(Date.now()) * 1_000_000n;
     const st = lstatSync(dir, { bigint: true });
+    const wholeSecond = st.mtimeNs % NS_PER_SECOND === 0n || st.ctimeNs % NS_PER_SECOND === 0n;
+    const recentNs = nowNs - (wholeSecond ? SOCKET_CENSUS_RACY_COARSE_STAMP_MARGIN_NS : SOCKET_CENSUS_RACY_STAMP_MARGIN_NS);
     const racy = st.mtimeNs > recentNs || st.ctimeNs > recentNs;
     return {
       identity: `${st.dev}:${st.ino}`,
