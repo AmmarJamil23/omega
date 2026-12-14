@@ -4,7 +4,7 @@
 
 The package scan finds names that start with `OMEGA_`, `OTEL_`, `GOOGLE_`, `TELEGRAM_` or `ROS_`, or end in `_API_KEY`, plus the `AICORE_*`, `AWS_*`, `AZURE_*`, `DAYTONA_*`, `E2B_*`, `FI_*`, `HTTPS_*`, `HTTP_*`, `NO_*`, `OPENAI_*`, `WATSONX_*` names described here. It covers `packages/*/src/**/*.ts` except tests (`*.test.ts`), the terminal UI (`packages/cli/src/chat/tui/`), unpublished internal packages and the generated models.dev catalog snapshot (`packages/core/src/model-registry/models-dev-providers.ts`). See [models.dev providers](../integrations/models/models-dev.md) for each catalog provider's key and URL variables. The scan also covers the `OMEGA_HARBOR_*` route switches in `integrations/harbor/omega-entry.mjs`.
 
-The scan found 590 variables: 514 with a description here and 76 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
+The scan found 590 variables: 517 with a description here and 73 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
 
 **Read at** cites the lines that read the variable, at most 3, one per file first. A read is `process.env.X`, `env.X`, `env["X"]`, a destructured `process.env`, `hostVariable("X")` (which reads a host variable only when the environment holds it), or `env[ALIAS]` or `hostVariable(ALIAS)` where `ALIAS` is a constant set to `"X"` in the same file. Some variables are only ever **named**: a lookup table holds the name as a string (for example `apiKeyEnv: "OPENAI_API_KEY"`) and generic code reads `env[entry.apiKeyEnv]`. For those, the column says "named only" and cites where the name appears.
 
@@ -216,6 +216,9 @@ See [Automatic trace export policy](../production/observability.md#automatic-tra
 | `OMEGA_DEPLOY_ID` | The control plane's deployment id (such as `dep-…`), set at container start; every span sent to Future AGI carries it as `omega.deployment.id`. Unset outside a deployment, and then no span has it. | `packages/core/src/trace-context/deployment-identity.ts:65`; named at `packages/core/src/openai-responses-state.ts:33` | `@omega/core` |
 | `OMEGA_DEPLOY_ENV` | The environment the revision serves (such as `production` or `preview`), set at container start; every span sent to Future AGI carries it as `omega.deployment.environment`. | `packages/agent-server/src/serve/run-events/config.ts:103`, `packages/core/src/trace-context/deployment-identity.ts:69`; named at `packages/agent-server/src/deploy/local-record.ts:262` (+2 more) | `@omega/core`, `packages/agent-server` |
 | `OMEGA_RUN_SOURCE` | Where this process's runs come from (`api`, `studio`, `console`, `check`); every span sent to Future AGI carries it as `omega.run.source`, so check runs can be left out of every number. | `packages/agent-server/src/serve/dev-routes.ts:55`, `packages/agent-server/src/serve/run-events/config.ts:98`, `packages/core/src/trace-context/deployment-identity.ts:70` | `@omega/core`, `packages/agent-server` |
+| `OMEGA_TELEMETRY` | Set to `0`, `false`, `off`, or `no` to disable anonymous Open-Source product analytics and scrubbed crash reporting across Studio, Agent Server, SDKs, and editor integrations. Overrides `~/.omega/telemetry.json` and takes effect with zero outbound telemetry requests. | `packages/cli/src/telemetry/config.ts:205`; named at `packages/core/src/oss-telemetry/config.ts:8` | `@omega/cli`, `@omega/core` |
+| `OMEGA_POSTHOG_KEY` | Optional PostHog project ingest key for Open-Source product analytics and scrubbed `$exception` crash reporting. When unset, telemetry stays a silent no-op and sends zero HTTP requests. | `packages/cli/src/telemetry/config.ts:194`; named at `packages/core/src/oss-telemetry/config.ts:12` | `@omega/cli`, `@omega/core` |
+| `OMEGA_POSTHOG_HOST` | Optional PostHog ingest base URL overriding `https://us.i.posthog.com` for Open-Source telemetry (accepts HTTPS URLs, or HTTP for loopback endpoints in tests). | `packages/cli/src/telemetry/config.ts:193`; named at `packages/core/src/oss-telemetry/config.ts:14` | `@omega/cli`, `@omega/core` |
 
 ## Sandbox and skills
 
@@ -645,7 +648,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 
 ## Undocumented
 
-76 variables the scan found without a description.
+73 variables the scan found without a description.
 
 | Variable | Read at | Package |
 | --- | --- | --- |
@@ -698,8 +701,6 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_OAUTH_XAI_CLIENT_ID` | named only: `packages/cli/src/connect/providers.ts:142` | `@omega/cli` |
 | `OMEGA_OPENAI_API_MODE` | `packages/core/src/openai-responses-adapter.ts:45`; named at `packages/core/src/openai-responses-adapter.ts:35` | `@omega/core` |
 | `OMEGA_ORG_ID` | `packages/cli/src/auth-command.ts:667`, `packages/cli/src/auth/cli-commands.ts:283`, `packages/cli/src/chat/managed-launch-policy.ts:109` (+1 more) | `@omega/cli`, `@omega/sandbox-hosted-provider` |
-| `OMEGA_POSTHOG_HOST` | `packages/cli/src/telemetry/config.ts:193` | `@omega/cli` |
-| `OMEGA_POSTHOG_KEY` | `packages/cli/src/telemetry/config.ts:194` | `@omega/cli` |
 | `OMEGA_PROMPT_CACHE_KEY` | `packages/core/src/openai-responses-adapter.ts:185`; named at `packages/core/src/openai-responses-adapter.ts:36` | `@omega/core` |
 | `OMEGA_RELEASE_PUBLIC_KEY` | `packages/cli/src/update/bundle-update.ts:151` | `@omega/cli` |
 | `OMEGA_REPLAY_REASONING_RECENT_TURNS` | `packages/cli/src/chat/gateway-billed-cost.ts:452` | `@omega/cli` |
@@ -713,7 +714,6 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SERVE_RUN_SHARE` | `packages/studio/src/shares/mode.ts:11` | `packages/studio` |
 | `OMEGA_SOCIETY_DOCKER_IMAGE` | `packages/cli/src/society-run-command.ts:261` | `@omega/cli` |
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:396` | `@omega/cli` |
-| `OMEGA_TELEMETRY` | `packages/cli/src/telemetry/config.ts:205` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:655`, `packages/core/src/trajectdb-client.ts:610`; named at `packages/core/src/default-trace-sink.ts:90` | `@omega/cli`, `@omega/core` |
 | `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:656` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:663` | `@omega/cli` |

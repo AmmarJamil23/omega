@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4943,
+    "filesScanned": 4955,
     "variables": 590,
-    "documented": 514,
-    "undocumented": 76,
+    "documented": 517,
+    "undocumented": 73,
     "namedOnly": 264,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 124,
     "readSites": 596,
-    "namedSites": 780
+    "namedSites": 784
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -4131,6 +4131,7 @@
         "packages/cli/src/chat/permission-profiles.ts:73",
         "packages/cli/src/deploy-profile-connection.ts:181",
         "packages/cli/src/startup-fast-path.ts:240",
+        "packages/core/src/oss-telemetry/config.ts:79",
         "packages/core/src/sandbox-linux-mount-confinement.ts:335",
         "packages/core/src/sandbox-shell-confinement.ts:174",
         "packages/core/src/sandbox-shell-confinement.ts:216",
@@ -5295,29 +5296,35 @@
       "literals": []
     },
     "OMEGA_POSTHOG_HOST": {
-      "group": "Undocumented",
-      "documented": false,
+      "group": "Tracing",
+      "documented": true,
       "packages": [
-        "@omega/cli"
+        "@omega/cli",
+        "@omega/core"
       ],
       "reads": [
         "packages/cli/src/telemetry/config.ts:193"
       ],
-      "named": [],
+      "named": [
+        "packages/core/src/oss-telemetry/config.ts:14"
+      ],
       "literals": [
         "packages/cli/src/telemetry/telemetry-command.ts:120"
       ]
     },
     "OMEGA_POSTHOG_KEY": {
-      "group": "Undocumented",
-      "documented": false,
+      "group": "Tracing",
+      "documented": true,
       "packages": [
-        "@omega/cli"
+        "@omega/cli",
+        "@omega/core"
       ],
       "reads": [
         "packages/cli/src/telemetry/config.ts:194"
       ],
-      "named": [],
+      "named": [
+        "packages/core/src/oss-telemetry/config.ts:12"
+      ],
       "literals": [
         "packages/cli/src/telemetry/telemetry-command.ts:120"
       ]
@@ -7079,15 +7086,18 @@
       "literals": []
     },
     "OMEGA_TELEMETRY": {
-      "group": "Undocumented",
-      "documented": false,
+      "group": "Tracing",
+      "documented": true,
       "packages": [
-        "@omega/cli"
+        "@omega/cli",
+        "@omega/core"
       ],
       "reads": [
         "packages/cli/src/telemetry/config.ts:205"
       ],
-      "named": [],
+      "named": [
+        "packages/core/src/oss-telemetry/config.ts:8"
+      ],
       "literals": []
     },
     "OMEGA_TELNYX_MODEL": {
