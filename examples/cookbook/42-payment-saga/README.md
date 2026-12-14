@@ -343,7 +343,7 @@ Compensation, newest first: `packages/core/src/durable-task.ts:2266-2312`.
 
 <details><summary>Source</summary>
 
-Identity and transition rules: `packages/core/src/durable-task-journal-store.ts:635-677`, `packages/core/src/durable-task-journal-store.ts:710-717`, `packages/core/src/durable-task-journal-store.ts:719-735`. A re-run surfaces the real conflict: `packages/core/src/durable-task.ts:1056-1065`. The default `planId`: `packages/core/src/durable-task.ts:1545-1562`. Stale is strictly greater: `packages/core/src/durable-task.ts:2694`. Journal timestamps per save: `packages/core/src/durable-task.ts:879-882`.
+Identity and transition rules: `packages/core/src/durable-task-journal-store.ts:636-678`, `packages/core/src/durable-task-journal-store.ts:711-718`, `packages/core/src/durable-task-journal-store.ts:720-736`. A re-run surfaces the real conflict: `packages/core/src/durable-task.ts:1056-1065`. The default `planId`: `packages/core/src/durable-task.ts:1545-1562`. Stale is strictly greater: `packages/core/src/durable-task.ts:2694`. Journal timestamps per save: `packages/core/src/durable-task.ts:879-882`.
 
 </details>
 

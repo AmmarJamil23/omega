@@ -427,7 +427,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task-journal-store.ts:650-676`.
+`packages/core/src/durable-task-journal-store.ts:651-677`.
 
 </details>
 
@@ -477,7 +477,7 @@ export async function main(bankUp: () => boolean) {
 
 <details><summary>Source</summary>
 
-The key covers the epoch (`packages/core/src/durable-task.ts:2344-2355`), and the refusal (`packages/core/src/durable-task-journal-store.ts:650-676`).
+The key covers the epoch (`packages/core/src/durable-task.ts:2344-2355`), and the refusal (`packages/core/src/durable-task-journal-store.ts:651-677`).
 
 </details>
 

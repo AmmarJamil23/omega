@@ -27,7 +27,7 @@ omega workflow expire [--dry-run] [--run-store <file>] [--json]
 
 <details><summary>Source</summary>
 
-Dispatch: `packages/cli/src/workflow-run-store-command.ts:28-42`. `list`: `packages/cli/src/workflow-run-store-command.ts:44-53`, and the accepted statuses `packages/cli/src/workflow-run-store-command.ts:307-316`. `approvals`: `packages/cli/src/workflow-run-store-command.ts:55-71`. `get`: `packages/cli/src/workflow-run-store-command.ts:73-93`. `approve`: `packages/cli/src/cli-main.ts:5033-5187`; `expire`: `packages/cli/src/cli-main.ts:5336-5397`. `resume`: `packages/cli/src/cli-main.ts:5208-5330`, and its refusal of a succeeded run: `packages/core/src/workflow-runs.ts:897-899`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
+Dispatch: `packages/cli/src/workflow-run-store-command.ts:28-42`. `list`: `packages/cli/src/workflow-run-store-command.ts:44-53`, and the accepted statuses `packages/cli/src/workflow-run-store-command.ts:307-316`. `approvals`: `packages/cli/src/workflow-run-store-command.ts:55-71`. `get`: `packages/cli/src/workflow-run-store-command.ts:73-93`. `approve`: `packages/cli/src/cli-main.ts:5033-5187`; `expire`: `packages/cli/src/cli-main.ts:5336-5397`. `resume`: `packages/cli/src/cli-main.ts:5208-5330`, and its refusal of a succeeded run: `packages/core/src/workflow-runs.ts:904-906`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 
@@ -110,7 +110,7 @@ exit 1
 
 <details><summary>Source</summary>
 
-The sweep each store open runs: `packages/cli/src/run-stores.ts:18-31`. The mark, and the display status that reads it: `packages/core/src/workflow-expiry-sweep.ts:46-134`. The deadline of a waiting run: `packages/core/src/workflow-runs.ts:990-1012`.
+The sweep each store open runs: `packages/cli/src/run-stores.ts:18-31`. The mark, and the display status that reads it: `packages/core/src/workflow-expiry-sweep.ts:46-134`. The deadline of a waiting run: `packages/core/src/workflow-runs.ts:997-1019`.
 
 </details>
 

@@ -545,7 +545,7 @@ The test also delivers Ana's reply a second time: it is refused, and afterwards 
 
 <details><summary>Source</summary>
 
-The wait step and its key: `packages/core/src/workflow.ts:3926-3975`. `"latest"` picks the newest checkpoint that has steps left to run: `packages/core/src/workflow-runs.ts:892-908`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:130-177`. The tests, including one that hands the draft to step 3's `reply` and finds the send waiting: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The wait step and its key: `packages/core/src/workflow.ts:3926-3975`. `"latest"` picks the newest checkpoint that has steps left to run: `packages/core/src/workflow-runs.ts:899-915`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:130-177`. The tests, including one that hands the draft to step 3's `reply` and finds the send waiting: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 

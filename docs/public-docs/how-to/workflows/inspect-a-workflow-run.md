@@ -97,7 +97,7 @@ export async function history(runId: string, storePath = ".omega/workflow-runs.j
 
 <details><summary>Source</summary>
 
-Continuing a record in place and reading its lineage: `packages/core/src/workflow-run-lineage.ts:20-203`. The evidence view: `packages/core/src/workflow-runs.ts:1049-1091`. The child runs and their agent-run count: `packages/core/src/workflow-nested.ts:311-321`, checked by `packages/core/src/workflow-child-run-evidence.test.ts:67-120`.
+Continuing a record in place and reading its lineage: `packages/core/src/workflow-run-lineage.ts:20-203`. The evidence view: `packages/core/src/workflow-runs.ts:1056-1098`. The child runs and their agent-run count: `packages/core/src/workflow-nested.ts:311-321`, checked by `packages/core/src/workflow-child-run-evidence.test.ts:67-120`.
 
 </details>
 

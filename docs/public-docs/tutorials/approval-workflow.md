@@ -295,7 +295,7 @@ The CLI can make the same decision from a terminal, with `omega workflow approve
 
 <details><summary>Source</summary>
 
-The store's lock and merge: `packages/core/src/workflow-runs.ts:608-631`. `"latest"` and the refusal of a finished run: `packages/core/src/workflow-runs.ts:883-913`. The queue, oldest first: `packages/core/src/workflow-runs.ts:969-988`. Resume starts from the checkpoint's next steps: `packages/core/src/workflow.ts:997-1013`. `continueWorkflowRunRecord` keeps the stored id: `packages/core/src/workflow-run-lineage.ts:130-177`.
+The store's lock and merge: `packages/core/src/workflow-runs.ts:608-631`. `"latest"` and the refusal of a finished run: `packages/core/src/workflow-runs.ts:890-920`. The queue, oldest first: `packages/core/src/workflow-runs.ts:976-995`. Resume starts from the checkpoint's next steps: `packages/core/src/workflow.ts:997-1013`. `continueWorkflowRunRecord` keeps the stored id: `packages/core/src/workflow-run-lineage.ts:130-177`.
 
 </details>
 

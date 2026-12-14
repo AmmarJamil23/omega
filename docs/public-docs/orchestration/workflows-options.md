@@ -578,7 +578,7 @@ An answer that arrives after the deadline still wins: a step expires only when a
 
 <details><summary>Source</summary>
 
-`waitStep` and `approvalStep`: `packages/core/src/framework.ts:4238-4259`. The wait and approval steps at run time, the key lookup and the decision forms: `packages/core/src/workflow.ts:3926-4191`. The deadline and the default answer: `packages/core/src/workflow-expiry.ts:16-69`, used by the steps at `packages/core/src/workflow.ts:3926-4040`. The expiry options: `packages/core/src/framework.ts:7870-7895`. The sweep helpers: `packages/core/src/workflow-runs.ts:990-1018`.
+`waitStep` and `approvalStep`: `packages/core/src/framework.ts:4238-4259`. The wait and approval steps at run time, the key lookup and the decision forms: `packages/core/src/workflow.ts:3926-4191`. The deadline and the default answer: `packages/core/src/workflow-expiry.ts:16-69`, used by the steps at `packages/core/src/workflow.ts:3926-4040`. The expiry options: `packages/core/src/framework.ts:7870-7895`. The sweep helpers: `packages/core/src/workflow-runs.ts:997-1025`.
 
 </details>
 
