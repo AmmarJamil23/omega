@@ -59,7 +59,7 @@
       "packages/memory/src/stores/memory.ts:3499-3539": [{ "text": "async put(", "sha": "1857cd740b9f" }],
       "packages/memory/src/stores/memory.ts:3588-3609": [{ "text": "async applyTemporalEnvelope(", "sha": "83231dcdba8d" }],
       "packages/memory/src/stores/memory.ts:3736-3745": [{ "text": "*/", "sha": "6723b14a4bcd" }],
-      "packages/memory/src/stores/memory.ts:3747-3855": [{ "text": "if (this.embedder === undefined) {", "sha": "0cd593e8c6c6" }],
+      "packages/memory/src/stores/memory.ts:3747-3855": [{ "text": "if (this.embedder === undefined) {", "sha": "0761afd29ff5" }],
       "packages/memory/src/stores/memory.ts:3836-3855": [{ "text": "const listed = await this.listUnlogged(scope, options);", "sha": "aa1dd5c83296" }],
       "packages/memory/src/stores/memory.ts:3857-3859": [{ "text": "...memoryDeleteAuditEntry(call),", "sha": "686b9048d33b" }],
       "packages/memory/src/stores/memory.ts:3861-3885": [{ "text": ": { before: memoryRecordToJson(existing) })", "sha": "ba9f839c0568" }],

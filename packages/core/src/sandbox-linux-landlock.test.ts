@@ -7,6 +7,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { LocalSandbox } from "./sandbox.js";
 import { resolveSandboxShellConfinement, sandboxShellConfinementUnavailableError } from "./sandbox-shell-confinement.js";
 import { probeLinuxLandlock } from "./sandbox-linux-landlock.js";
+import { LINUX_MOUNT_GROUP_REFUSAL } from "./sandbox-linux-mount-confinement.js";
 
 const tempDirs: string[] = [];
 
@@ -54,6 +55,11 @@ describe("Linux Landlock shell write and network confinement", () => {
       expect(report.shell.mechanism).toBe("linux-landlock");
       expect(report.shell.writeConfinement).toBe("enforced");
       expect(report.summary).toContain("confined by linux-landlock");
+      // A host where a group of this user can reach a host socket and newuidmap/newgidmap are not usable: "required" refuses every command (fail closed).
+      if ((report.shell as unknown as { mountNamespace?: { groupIsolation?: string } }).mountNamespace?.groupIsolation === "refused-groups") {
+        await expect(sandbox.run({ command: "sh", args: ["-c", "true"] })).rejects.toThrow(LINUX_MOUNT_GROUP_REFUSAL);
+        return;
+      }
 
       const insideRes = await sandbox.run({
         command: "sh",

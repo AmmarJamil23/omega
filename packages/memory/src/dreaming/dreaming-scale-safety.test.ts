@@ -10,6 +10,7 @@ import {
   FileDreamReceiptStore
 } from "./engine.js";
 import type { DreamReceipt, DreamReceiptStore } from "./types.js";
+import type { MemoryRecord } from "../index.js";
 
 const tempDirs: string[] = [];
 
@@ -188,6 +189,7 @@ describe("selective, lock-safe dream rollback (preserves post-dream writes and e
     });
     expect(receipt.metrics.expiredPurged).toBe(1);
     expect(receipt.lessons.length + receipt.abstractions.length).toBeGreaterThanOrEqual(1);
+    expect(receipt.undo?.erasedByDreamRecordIds).toEqual([dreamPurged.record.id]); // the expired purge's own erased-list entry, the one a rollback may lift
 
     // 1. Write 500 new records AFTER the dream.
     const postDreamIds: string[] = [];
@@ -544,4 +546,61 @@ describe("dreaming receipt encryption key derivation and legacy plaintext migrat
       await rm(dir, { recursive: true, force: true });
     }
   });
+});
+
+describe("dream rollback lifts only the erased-list entries the dream's own purge wrote", () => {
+  type RollbackPatch = {
+    readonly deleteIds: readonly string[];
+    readonly restoreUpdated: readonly never[];
+    readonly restorePurged: readonly MemoryRecord[];
+    readonly liftErasedIds?: readonly string[];
+  };
+  const applyDreamRollback = (store: InMemoryMemoryStore | FileMemoryStore, patch: RollbackPatch) =>
+    ((store as unknown as Record<symbol, (patch: RollbackPatch) => Promise<{ readonly skippedRecordIds: readonly string[] }>>)[Symbol.for("omega.memory.applyDreamRollback")]!).call(store, patch);
+  const stores: readonly [string, () => Promise<InMemoryMemoryStore | FileMemoryStore>][] = [
+    ["InMemoryMemoryStore", async () => new InMemoryMemoryStore()],
+    ["FileMemoryStore", async () => new FileMemoryStore(path.join(await makeTempDir(), "memory.json"))]
+  ];
+  /** Whether the store lists `id` as erased; the in-memory store keeps its list private, so it is not asked. */
+  const listed = async (store: InMemoryMemoryStore | FileMemoryStore, id: string): Promise<boolean | undefined> =>
+    store instanceof FileMemoryStore ? (await store.erasedIds()).includes(id) : undefined;
+  const expectListed = async (store: InMemoryMemoryStore | FileMemoryStore, id: string, want: boolean): Promise<void> => {
+    const got = await listed(store, id);
+    if (got !== undefined) expect(got).toBe(want);
+  };
+
+  for (const [name, open] of stores) {
+    it(`${name}: a record the dream pruned and the user erased after the dream is skipped and stays erased`, async () => {
+      const store = await open();
+      const record = await store.put({ scope: "workspace", workspaceId: "ws", content: "ERASED_AFTER_DREAM_CANARY", tags: [], importance: 0.5 });
+      expect(await store.delete(record.id)).toBe(true); // the dream's duplicate prune: a plain delete
+      await store.delete(record.id, { redactContent: true }); // the user's erase after the dream lists the absent id
+      await expectListed(store, record.id, true);
+
+      const result = await applyDreamRollback(store, { deleteIds: [], restoreUpdated: [], restorePurged: [record], liftErasedIds: [] });
+
+      expect(result.skippedRecordIds).toEqual([record.id]);
+      expect((await store.list(undefined, { allTenants: true })).some((entry) => entry.id === record.id)).toBe(false);
+      await expectListed(store, record.id, true);
+    });
+
+    it(`${name}: an undo without the lift list lifts nothing; a lifted expired purge and an unerased prune come back`, async () => {
+      const store = await open();
+      const legacy = await store.put({ scope: "workspace", workspaceId: "ws", content: "legacy undo", tags: [], importance: 0.5 });
+      await store.delete(legacy.id, { redactContent: true });
+      expect((await applyDreamRollback(store, { deleteIds: [], restoreUpdated: [], restorePurged: [legacy] })).skippedRecordIds).toEqual([legacy.id]);
+      await expectListed(store, legacy.id, true);
+
+      const expired = await store.put({ scope: "workspace", workspaceId: "ws", content: "expired lesson", tags: [], importance: 0.5 });
+      await store.delete(expired.id, { redactContent: true });
+      const pruned = await store.put({ scope: "workspace", workspaceId: "ws", content: "duplicate", tags: [], importance: 0.5 });
+      await store.delete(pruned.id);
+      const result = await applyDreamRollback(store, { deleteIds: [], restoreUpdated: [], restorePurged: [expired, pruned], liftErasedIds: [expired.id] });
+
+      expect(result.skippedRecordIds).toEqual([]);
+      const live = new Set((await store.list(undefined, { allTenants: true })).map((entry) => entry.id));
+      expect(live.has(expired.id) && live.has(pruned.id)).toBe(true);
+      await expectListed(store, expired.id, false);
+    });
+  }
 });

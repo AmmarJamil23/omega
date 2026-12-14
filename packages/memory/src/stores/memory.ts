@@ -3251,7 +3251,7 @@ const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.applyDreamRo
 interface DreamRollbackStorePatch {
   readonly deleteIds: readonly string[];
   readonly restoreUpdated: readonly { readonly id: string; readonly before: MemoryRecord; readonly afterSha256?: string }[];
-  readonly restorePurged: readonly MemoryRecord[];
+  readonly restorePurged: readonly MemoryRecord[]; readonly liftErasedIds?: readonly string[]; // the purged ids whose erased-list entry the dream's own purge wrote; any other listed id was erased after the dream and is skipped
   readonly actor?: { readonly agentId?: string; readonly userId?: string };
 }
 
@@ -3776,13 +3776,13 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       this.lexicalRecall?.index.remove(item.id);
     }
     if (patch.restorePurged.length > 0) {
-      forgetMemoryHeldErasedIds(this, this.erasedPlaces, patch.restorePurged.map((r) => r.id));
+      const lift = new Set(patch.liftErasedIds ?? []), held = memoryHeldErased.get(this); // only an erased-list entry the dream's own purge wrote is lifted
       for (const rec of patch.restorePurged) {
-        if (this.records.has(rec.id)) {
+        if (this.records.has(rec.id) || (held?.has(rec.id) === true && !lift.has(rec.id))) {
           skipped.push(rec.id);
           continue;
         }
-        this.records.set(rec.id, structuredClone(rec));
+        forgetMemoryHeldErasedIds(this, this.erasedPlaces, [rec.id]); this.records.set(rec.id, structuredClone(rec));
         this.embeddingIndex.delete(rec.id);
         this.gistEmbeddingIndex.delete(rec.id);
       }
@@ -4366,8 +4366,8 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         }
         this.records.set(item.id, structuredClone(item.before));
       }
-      for (const rec of patch.restorePurged) {
-        if (this.records.has(rec.id)) {
+      const lift = new Set(patch.liftErasedIds ?? []); for (const rec of patch.restorePurged) { // only an erased-list entry the dream's own purge wrote is lifted
+        if (this.records.has(rec.id) || (this.erased.has(rec.id) && !lift.has(rec.id))) {
           skipped.push(rec.id);
           continue;
         }

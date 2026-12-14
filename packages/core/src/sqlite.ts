@@ -314,7 +314,7 @@ export class SqliteMemoryStore implements MemoryConnector {
   async [Symbol.for("omega.memory.applyDreamRollback")](patch: {
     readonly deleteIds: readonly string[];
     readonly restoreUpdated: readonly { readonly id: string; readonly before: MemoryRecord; readonly afterSha256?: string }[];
-    readonly restorePurged: readonly MemoryRecord[];
+    readonly restorePurged: readonly MemoryRecord[]; readonly liftErasedIds?: readonly string[]; // the purged ids whose erased-list entry the dream's own purge wrote
   }): Promise<{ readonly skippedRecordIds: readonly string[] }> {
   const stableStringify = (value: unknown): string => {
     if (value === null) return "null";
@@ -347,12 +347,12 @@ export class SqliteMemoryStore implements MemoryConnector {
         this.db.prepare("DELETE FROM omega_memory WHERE id = ?").run(item.id);
         this.insertMemoryRecord(item.before);
       }
-      for (const rec of patch.restorePurged) {
-        if (this.memoryRecord(rec.id) !== undefined) {
+      const lift = new Set(patch.liftErasedIds ?? []); for (const rec of patch.restorePurged) { // only an erased-list entry the dream's own purge wrote is lifted; an id erased after the dream stays erased
+        const erased = this.db.prepare("SELECT 1 FROM omega_memory_erased_ids WHERE id = ? LIMIT 1").get(rec.id) !== undefined; if (this.memoryRecord(rec.id) !== undefined || (erased && !lift.has(rec.id))) {
           skipped.push(rec.id);
           continue;
         }
-        this.db.prepare("DELETE FROM omega_memory_erased_ids WHERE id = ?").run(rec.id);
+        if (erased) this.db.prepare("DELETE FROM omega_memory_erased_ids WHERE id = ?").run(rec.id);
         this.insertMemoryRecord(rec);
       }
     });

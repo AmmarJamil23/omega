@@ -276,6 +276,8 @@ export interface DreamUndoSnapshot {
   readonly tombstonedRecordIds: readonly string[];
   /** Ids hard-deleted/purged in Phase 4. */
   readonly purgedRecordIds: readonly string[];
+  /** The purged ids whose erased-list entry the dream's own purge wrote (expired records); a rollback lifts only these entries, so a record erased after the dream stays erased. Absent on undo written before it existed: none is lifted. */
+  readonly erasedByDreamRecordIds?: readonly string[];
   /** Canonical SHA-256 of each updated record immediately after the dream wrote it (for selective undo). */
   readonly updatedRecordAfterSha256?: Readonly<Record<string, string>>;
   /** Canonical SHA-256 of the store immediately after the dream completed. */

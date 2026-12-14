@@ -331,6 +331,7 @@ function scrubUndoSnapshotForErasedId(undo: DreamUndoSnapshot, erasedId: string)
   const updatedRecordIds = (undo.updatedRecordIds ?? []).filter((id) => id !== erasedId);
   const tombstonedRecordIds = (undo.tombstonedRecordIds ?? []).filter((id) => id !== erasedId);
   const purgedRecordIds = (undo.purgedRecordIds ?? []).filter((id) => id !== erasedId);
+  const erasedByDreamRecordIds = undo.erasedByDreamRecordIds?.filter((id) => id !== erasedId);
   const addedRecordIds = (undo.addedRecordIds ?? []).filter((id) => id !== erasedId);
   let updatedRecordAfterSha256 = undo.updatedRecordAfterSha256;
   if (updatedRecordAfterSha256 !== undefined && Object.hasOwn(updatedRecordAfterSha256, erasedId)) {
@@ -348,6 +349,7 @@ function scrubUndoSnapshotForErasedId(undo: DreamUndoSnapshot, erasedId: string)
     updatedRecordIds,
     tombstonedRecordIds,
     purgedRecordIds,
+    ...(erasedByDreamRecordIds !== undefined ? { erasedByDreamRecordIds } : {}),
     ...(updatedRecordAfterSha256 !== undefined ? { updatedRecordAfterSha256 } : {})
   };
 }
@@ -1291,6 +1293,7 @@ export class DreamingEngine {
       const updatedRecordIds = new Set<string>();
       const tombstonedRecordIds: string[] = [];
       const purgedRecordIds: string[] = [];
+      const erasedByDreamRecordIds: string[] = []; // the purged ids this dream's own purge put on the store's erased list (purgeExpired erases with redactContent)
       const diff: DreamDiffEntry[] = [];
       const phases: DreamPhaseSummary[] = [];
 
@@ -2301,6 +2304,7 @@ export class DreamingEngine {
           if (missingSet.has(cand.id) || failedSet.has(cand.id)) continue;
           const rec = workingRecords.get(cand.id);
           purgedRecordIds.push(cand.id);
+          erasedByDreamRecordIds.push(cand.id);
           if (rec !== undefined) {
             prunedTokens += recordTokenEstimate(rec);
             workingRecords.delete(cand.id);
@@ -2489,6 +2493,7 @@ export class DreamingEngine {
           updatedRecordIds: [...updatedRecordIds],
           tombstonedRecordIds,
           purgedRecordIds,
+          erasedByDreamRecordIds,
           updatedRecordAfterSha256
         };
         if (Buffer.byteLength(JSON.stringify(candidateUndo), "utf8") <= MAX_DREAM_UNDO_BYTES) {
@@ -2672,6 +2677,10 @@ export class DreamingEngine {
       restoreUpdated.push({ id, before, ...(afterSha !== undefined ? { afterSha256: afterSha } : {}) });
     }
     const restorePurged: MemoryRecord[] = [];
+    // Only an erased-list entry the dream's own purge wrote may be lifted; any other listed id was erased after the dream and stays erased.
+    // An undo written before this field existed lifts none (fail closed).
+    const erasedByDream = new Set(undo.erasedByDreamRecordIds ?? []);
+    const liftErasedIds: string[] = [];
     for (const id of undo.purgedRecordIds) {
       const before = priorById.get(id);
       if (before === undefined) {
@@ -2679,6 +2688,7 @@ export class DreamingEngine {
         continue;
       }
       restorePurged.push(before);
+      if (erasedByDream.has(id)) liftErasedIds.push(id);
     }
 
     const applyLocked = (this.store as unknown as Record<symbol, unknown>)[MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL];
@@ -2687,11 +2697,13 @@ export class DreamingEngine {
         readonly deleteIds: readonly string[];
         readonly restoreUpdated: typeof restoreUpdated;
         readonly restorePurged: readonly MemoryRecord[];
+        readonly liftErasedIds: readonly string[];
         readonly actor: { readonly agentId: string };
       }) => Promise<{ readonly skippedRecordIds: readonly string[] }>).call(this.store, {
         deleteIds: undo.addedRecordIds,
         restoreUpdated,
         restorePurged,
+        liftErasedIds,
         actor
       });
       for (const id of res.skippedRecordIds) skipped.push(id);

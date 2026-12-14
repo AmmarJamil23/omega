@@ -820,7 +820,7 @@ export const LINUX_MOUNT_SETUP_SCRIPT = [
   '    fi',
   '  done',
   '  exec 9<&-',
-  '  if [ -n "$orig_pwd" ] && [ -d "$orig_pwd" ]; then cd -- "$orig_pwd" 2>/dev/null || true; fi',
+  '  if [ -n "$orig_pwd" ] && [ -d "$orig_pwd" ]; then cd -- "$orig_pwd" 2>/dev/null || true; fi; unset OLDPWD', // `cd` exports OLDPWD (the host directory); the wrapper's environment is a fixed allowlist, so it goes again
   'fi',
   'npar=$1; nro=$2; nhide=$3; nsp=$4; nsock=$5; shift 5',
   'if [ -z "$ptmp" ] && { [ "$npar" -gt 0 ] || [ "$nro" -gt 0 ] || [ "$nhide" -gt 0 ] || [ "$nsock" -gt 0 ]; }; then "$mnt" --make-rprivate / || fail "cannot make mounts private"; fi',
