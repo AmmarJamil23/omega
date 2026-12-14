@@ -89,9 +89,9 @@ describe("local deployment secret store", () => {
     expect(statSync(omegaHome).mode & 0o777).toBe(0o700);
 
     chmodSync(omegaHome, 0o775);
-    writeLocalDeploySecrets(scope(), { API_KEY: "fixture-umask-0002" });
+    writeLocalDeploySecrets(scope(), { SAMPLE_VALUE: "ok" });
     expect(statSync(omegaHome).mode & 0o777).toBe(0o700);
-    expect(readLocalDeploySecrets(scope())).toEqual({ API_KEY: "fixture-umask-0002" });
+    expect(readLocalDeploySecrets(scope())).toEqual({ SAMPLE_VALUE: "ok" });
 
     chmodSync(omegaHome, 0o777);
     expect(() => checkLocalDeploySecrets(scope())).toThrow(/writable by other users.*chmod 700/);
