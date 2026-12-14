@@ -7,6 +7,7 @@
  *   OMEGA_TEST_POSTGRES_URL=postgresql://omega:omega@127.0.0.1:5432/omega_test node bench/postgres-work-queue.mjs
  */
 import { execFileSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { createWorkQueue } from "@omega/core";
 import { createWorkQueuePostgresEventStore } from "../packages/core/dist/harness-os-process-queue.js";
@@ -19,7 +20,7 @@ if (CONNECTION.length === 0) {
   process.exit(2);
 }
 
-const SCHEMA = `omega_wq_bench_${process.pid}_${Date.now().toString(36)}`;
+const SCHEMA = `omega_wq_bench_${process.pid}_${randomUUID().replace(/-/g, "").slice(0, 12)}`;
 const ITEM_PAIRS = Number(process.env.OMEGA_PG_BENCH_ITEMS || 150); // 150 * 3 = 450 queue ops (enqueue+lease+complete)
 const RENEW_OPS = Number(process.env.OMEGA_PG_BENCH_RENEWS || 150);
 
