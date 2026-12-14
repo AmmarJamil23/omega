@@ -2,7 +2,7 @@ import { checkpointApprovalBindings, workflowApprovalAliasReused } from "./workf
 import { appendFile, mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
-import { encodeStoreText, readStoreText, recordStoreWrite } from "./store-encryption.js";
+import { decodeStoreText, encodeStoreText, readStoreText, recordStoreWrite } from "./store-encryption.js";
 import { nowIso } from "./id.js";
 import { workflowRunBreakpointPause } from "./workflow-breakpoints.js";
 import { checkedWorkflowThreadId, newestWorkflowThreadRuns, workflowRunThreadId } from "./workflow-thread-index.js"; import { ownField } from "./own-fields.js";
@@ -730,9 +730,10 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
           };
       const rawLine = JSON.stringify(payload);
       const encodedLine = encodeStoreText(rawLine, { label: "workflow-runs", file: logPath });
-      const line = `${encodedLine}\n`;
+      // Wrap encoded text as a single-line JSON string so multi-line encrypted envelopes stay one JSONL entry.
+      const line = `${JSON.stringify(encodedLine)}\n`;
       await appendFile(logPath, line, { encoding: "utf8", mode: 0o600 });
-      recordStoreWrite(line, { label: "workflow-runs", file: logPath });
+      recordStoreWrite(encodedLine, { label: "workflow-runs", file: logPath });
       const existing = this.records.get(entry.runId);
       const next = applyCheckpointAppendToRecord(existing, { ...entry, createdAt });
       this.records.set(next.id, next);
@@ -792,7 +793,13 @@ export class FileWorkflowRunStore implements WorkflowRunStore {
         if (trimmed.length === 0) continue;
         let parsed: unknown;
         try {
-          parsed = JSON.parse(trimmed);
+          const entry = JSON.parse(trimmed) as unknown;
+          if (typeof entry === "string") {
+            const decoded = decodeStoreText(entry, { label: "workflow-runs", file: logPath });
+            parsed = JSON.parse(decoded);
+          } else {
+            parsed = entry;
+          }
         } catch {
           continue;
         }

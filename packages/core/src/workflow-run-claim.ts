@@ -72,7 +72,7 @@ export function workflowRunClaimId(record: WorkflowRunRecord | undefined): strin
 export function workflowRunClaimIsExpired(
   record: WorkflowRunRecord | undefined,
   atMs: number = Date.now(),
-  defaultLeaseMs: number = DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS
+  _defaultLeaseMs: number = DEFAULT_WORKFLOW_RUN_CLAIM_LEASE_MS
 ): boolean {
   const marker = record?.metadata === undefined ? undefined : ownField(record.metadata, WORKFLOW_RUN_CLAIM_METADATA_KEY);
   if (!isJsonObject(marker) || typeof ownField(marker, "claimId") !== "string") return false;
@@ -81,11 +81,7 @@ export function workflowRunClaimIsExpired(
     const parsed = Date.parse(leaseExpiresAt);
     if (Number.isFinite(parsed)) return parsed <= atMs;
   }
-  const claimedAt = ownField(marker, "claimedAt");
-  if (typeof claimedAt === "string") {
-    const parsed = Date.parse(claimedAt);
-    if (Number.isFinite(parsed)) return parsed + defaultLeaseMs <= atMs;
-  }
+  // Legacy claimedAt-only claims and claims created without an explicit leaseMs do not silently expire.
   return false;
 }
 
@@ -165,11 +161,14 @@ export async function claimWaitingWorkflowRun(
 ): Promise<WorkflowRunClaim> {
   const claimId = options.claimId ?? createId("workflow_claim");
   const nowMs = (options.now ?? Date.now)();
-  const leaseMs = resolveClaimLeaseMs(options.leaseMs);
+  const explicitLeaseMs =
+    typeof options.leaseMs === "number" && Number.isFinite(options.leaseMs) && options.leaseMs > 0
+      ? Math.floor(options.leaseMs)
+      : undefined;
   const marker: JsonObject = {
     claimId,
     claimedAt: new Date(nowMs).toISOString(),
-    leaseExpiresAt: new Date(nowMs + leaseMs).toISOString(),
+    ...(explicitLeaseMs !== undefined ? { leaseExpiresAt: new Date(nowMs + explicitLeaseMs).toISOString() } : {}),
     ownerPid: process.pid,
     ownerHost: hostname(),
     ...(options.source !== undefined ? { source: options.source } : {})
@@ -182,7 +181,7 @@ export async function claimWaitingWorkflowRun(
       ? "not_found"
       : current.status !== "waiting"
         ? "not_waiting"
-        : workflowRunHasActiveClaim(current, nowMs, leaseMs)
+        : workflowRunHasActiveClaim(current, nowMs)
           ? "already_claimed"
           : options.expectedCheckpointId !== undefined && current.run.checkpoints.at(-1)?.id !== options.expectedCheckpointId
             ? "checkpoint_changed"

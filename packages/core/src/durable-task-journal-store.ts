@@ -243,18 +243,31 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
   private dirEnsured = false;
   private lastIno: number | undefined;
   private lastSize = 0;
+  private hasTornTail = false;
+  private syncInFlight: Promise<void> | undefined;
 
   /** @param filePath the journal file; its directory is created on the first save. */
   constructor(private readonly filePath: string) {}
 
+  private syncSerialized(): Promise<void> {
+    if (this.syncInFlight !== undefined) {
+      return this.syncInFlight.then(() => this.syncSerialized());
+    }
+    const run = this.syncUnlocked().finally(() => {
+      if (this.syncInFlight === run) this.syncInFlight = undefined;
+    });
+    this.syncInFlight = run;
+    return run;
+  }
+
   async save(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): Promise<OmegaDurableTaskJournalRecord> {
     return withFileStoreLock(this.filePath, "durable task journal store", async () => {
-      await this.syncUnlocked();
+      await this.syncSerialized();
       const record = normalizeOmegaDurableTaskJournalRecord(input);
       const current = this.records.get(record.idempotencyKey);
       const next = mergeOmegaDurableTaskJournalRecord(current, record);
       this.records.set(next.idempotencyKey, next);
-      if (this.legacyFormat) {
+      if (this.legacyFormat || this.hasTornTail) {
         await this.compactUnlocked();
       } else {
         await this.appendUnlocked(next);
@@ -264,20 +277,20 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
   }
 
   async get(idempotencyKey: string): Promise<OmegaDurableTaskJournalRecord | undefined> {
-    await this.syncUnlocked();
+    await this.syncSerialized();
     return this.records.get(idempotencyKey);
   }
 
   async list(filter?: OmegaDurableTaskJournalFilter): Promise<OmegaDurableTaskJournalRecord[]> {
-    await this.syncUnlocked();
+    await this.syncSerialized();
     return filterOmegaDurableTaskJournalRecords(Array.from(this.records.values()), filter);
   }
 
   async prune(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number> {
     return withFileStoreLock(this.filePath, "durable task journal store", async () => {
-      await this.syncUnlocked();
+      await this.syncSerialized();
       const removed = pruneJournalRecordMap(this.records, filter);
-      if (removed > 0 || this.legacyFormat) {
+      if (removed > 0 || this.legacyFormat || this.hasTornTail) {
         await this.compactUnlocked();
       }
       return removed;
@@ -290,14 +303,21 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     this.dirEnsured = true;
   }
 
-  private applyLine(line: string): void {
+  private applyLine(line: string, allowMalformedTail = false): boolean {
     const trimmed = line.trim();
-    if (trimmed.length === 0) return;
-    const parsed = JSON.parse(trimmed) as unknown;
+    if (trimmed.length === 0) return true;
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(trimmed) as unknown;
+    } catch (error) {
+      if (allowMalformedTail) return false;
+      throw error;
+    }
     const record = parseFastJournalRecord(parsed);
-    if (record === undefined) return;
+    if (record === undefined) return !allowMalformedTail;
     const current = this.records.get(record.idempotencyKey);
     this.records.set(record.idempotencyKey, current === undefined ? record : mergeOmegaDurableTaskJournalRecord(current, record));
+    return true;
   }
 
   private async syncUnlocked(): Promise<void> {
@@ -330,10 +350,17 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
         const lastNl = slice.lastIndexOf(0x0a);
         if (lastNl >= 0) {
           const text = slice.subarray(0, lastNl + 1).toString("utf8");
-          for (const line of text.split("\n")) {
-            this.applyLine(line);
+          const lines = text.split("\n");
+          for (let i = 0; i < lines.length; i += 1) {
+            const ok = this.applyLine(lines[i]!, true);
+            if (!ok) this.hasTornTail = true;
           }
           this.lastSize += lastNl + 1;
+          if (lastNl + 1 < bytesRead) {
+            this.hasTornTail = true;
+          }
+        } else if (bytesRead > 0) {
+          this.hasTornTail = true;
         }
       } finally {
         await fh.close();
@@ -374,10 +401,14 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     }
 
     if (isJsonl) {
-      for (const line of content.split("\n")) {
-        this.applyLine(line);
+      let torn = !content.endsWith("\n");
+      const lines = content.split("\n");
+      for (let i = 0; i < lines.length; i += 1) {
+        const ok = this.applyLine(lines[i]!, true);
+        if (!ok) torn = true;
       }
       this.legacyFormat = false;
+      this.hasTornTail = torn;
     } else {
       const raw = JSON.parse(content) as unknown;
       const source = Array.isArray(raw)
@@ -426,6 +457,7 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     this.lastIno = st.ino;
     this.lastSize = st.size;
     this.legacyFormat = false;
+    this.hasTornTail = false;
     this.loaded = true;
   }
 }

@@ -36,7 +36,7 @@ class FakeQuery implements PostgresQueryable {
       throw this.failure;
     }
     if (text.startsWith(`CREATE TABLE IF NOT EXISTS ${this.tableName} (`)) return { rows: [] };
-    if (text.startsWith('CREATE INDEX IF NOT EXISTS "') && text.endsWith(` ON ${this.tableName} (status, created_at)`)) return { rows: [] };
+    if (text.startsWith('CREATE INDEX IF NOT EXISTS "') && text.includes(` ON ${this.tableName} `)) return { rows: [] };
     if (text === "BEGIN") {
       if (this.snapshot !== undefined) throw new Error("overlapping transactions");
       this.snapshot = new Map(this.rows);
