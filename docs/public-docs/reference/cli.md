@@ -1039,6 +1039,9 @@ Source: `omega help --all`.
 omega crons list [--json] [--server <url> --token-file <path>]
 omega crons search [--entry <id>] [--thread <id>|--no-thread] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
 omega crons count [--entry <id>] [--thread <id>|--no-thread] [--json] [--server <url> --token-file <path>]
+omega crons pause <cron-id> --server <url> --token-file <path> [--json]
+omega crons resume <cron-id> --server <url> --token-file <path> [--json]
+omega crons delete <cron-id> --server <url> --token-file <path> --yes [--json]
 ```
 
 Source: `omega help --all`.
@@ -1710,6 +1713,7 @@ Source: `omega help --all`.
 
 ```text
 omega evolve [--dry-run] [--apply] [status] [--json]
+omega evolve status [--state <evolution-state.json>] [--json]
 ```
 
 Source: `omega help --all`.

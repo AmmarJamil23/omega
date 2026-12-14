@@ -9768,6 +9768,9 @@ First-run chat path:
   omega crons list [--json] [--server <url> --token-file <path>]
   omega crons search [--entry <id>] [--thread <id>|--no-thread] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega crons count [--entry <id>] [--thread <id>|--no-thread] [--json] [--server <url> --token-file <path>]
+  omega crons pause <cron-id> --server <url> --token-file <path> [--json]
+  omega crons resume <cron-id> --server <url> --token-file <path> [--json]
+  omega crons delete <cron-id> --server <url> --token-file <path> --yes [--json]
   omega assistants list [--entry <id>] [--json] [--server <url> --token-file <path>]
   omega assistants search [--entry <id>] [--name <text>] [--metadata <json>] [--sort-by id|entry|name|created|updated] [--sort-order asc|desc] [--limit <n>] [--offset <n>] [--json] [--server <url> --token-file <path>]
   omega assistants count [--entry <id>] [--name <text>] [--metadata <json>] [--json] [--server <url> --token-file <path>]
@@ -9994,6 +9997,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega theme [list|set <name>|reset] [--json]
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [status] [--json]
+  omega evolve status [--state <evolution-state.json>] [--json]
   omega setup
   omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]
 ${renderFamilyReference(MEMORY_COMMANDS)}
