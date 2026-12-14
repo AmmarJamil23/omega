@@ -687,8 +687,8 @@ case ":${PATH}:" in
 esac
 _resolved_omega="$(command -v omega 2>/dev/null || true)"
 if [ -n "${_resolved_omega}" ] && [ "${_resolved_omega}" != "${TARGET_DIR}/omega" ]; then
-  printf '\033[33m! Warning: another omega earlier on PATH ('%s') shadows the newly installed %s/omega.\033[0m\n' "${_resolved_omega}" "${TARGET_DIR}"
-  printf '  Put %s first on PATH (or run 'npm uninstall -g @future-agi/omega' if the shadowing binary came from npm).\n' "${TARGET_DIR}"
+  printf '\033[33m! Warning: another omega earlier on PATH (%s) shadows the newly installed %s/omega.\033[0m\n' "${_resolved_omega}" "${TARGET_DIR}"
+  printf '  Put %s first on PATH (or run %s if the shadowing binary came from npm).\n' "${TARGET_DIR}" "'npm uninstall -g @future-agi/omega'"
 fi
 
 echo

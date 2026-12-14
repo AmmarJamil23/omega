@@ -42,7 +42,8 @@ describe("CLI help flags, learn -h, and /image attachment guidance", () => {
   });
 });
 
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { memoryCommand } from "./memory-command.js";
@@ -96,5 +97,30 @@ describe("CLI polish regressions (memory -h/did-you-mean, experiment flat varian
     expect(script).toContain("command -v omega");
     expect(script).toContain("npm uninstall -g @future-agi/omega");
     expect(script).toContain("OMEGA_BIN_DIR");
+  });
+
+  it("install.sh PATH-shadow warning prints the npm uninstall command intact", () => {
+    const script = readFileSync(new URL("../../../install.sh", import.meta.url), "utf8");
+    const start = script.indexOf('_resolved_omega="$(command -v omega');
+    const end = script.indexOf("\nfi\n", start);
+    expect(start).toBeGreaterThan(-1);
+    expect(end).toBeGreaterThan(start);
+    const snippet = script.slice(start, end + 3);
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-install-shadow-"));
+    try {
+      const shadowDir = path.join(dir, "shadow");
+      const targetDir = path.join(dir, "target");
+      mkdirSync(shadowDir);
+      mkdirSync(targetDir);
+      writeFileSync(path.join(shadowDir, "omega"), "#!/bin/sh\n", { mode: 0o755 });
+      const out = execFileSync("/bin/sh", ["-c", snippet], {
+        env: { PATH: `${shadowDir}:/usr/bin:/bin`, TARGET_DIR: targetDir },
+        encoding: "utf8"
+      });
+      expect(out).toContain(`another omega earlier on PATH (${shadowDir}/omega) shadows the newly installed ${targetDir}/omega.`);
+      expect(out).toContain(`  Put ${targetDir} first on PATH (or run 'npm uninstall -g @future-agi/omega' if the shadowing binary came from npm).\n`);
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

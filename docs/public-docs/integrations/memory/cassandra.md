@@ -36,7 +36,7 @@ Keep agent memory in Apache Cassandra with `CassandraMemoryStore`: records and v
 
 <details><summary>Source</summary>
 
-The runner is `scripts/memory-live/run-sql-stores.sh:273-292`. The conformance suite is `packages/memory/src/backends/memory-cassandra.docker.test.ts:75-179`, the login test `packages/memory/src/backends/memory-cassandra.docker.test.ts:196-212`, and the page's example against the server `examples/docs/integrations/memory/m06/cassandra.docker.test.ts:38-54`. The page's setup and run commands are run by `page_server` and `page_run`, `scripts/memory-live/run-sql-stores.sh:144-199`. The protocol range and the authentication path are stated at `packages/memory/src/backends/memory-cassandra-client.ts:35-50`.
+The runner is `scripts/memory-live/run-sql-stores.sh:273-292`. The conformance suite is `packages/memory/src/backends/memory-cassandra.docker.test.ts:75-179`, the login test `packages/memory/src/backends/memory-cassandra.docker.test.ts:196-212`, and the page's example against the server `examples/docs/integrations/memory/m06/cassandra.docker.test.ts:38-54`. The page's setup and run commands are run by `page_server` and `page_run`, `scripts/memory-live/run-sql-stores.sh:144-199`. The protocol range and the authentication path are stated at `packages/memory/src/backends/memory-cassandra-client.ts:32-47`.
 
 </details>
 
@@ -115,7 +115,7 @@ Every column is `text`. `search` reads the whole prefix partition in one stateme
 
 <details><summary>Source</summary>
 
-The schema is `packages/memory/src/backends/memory-cassandra.ts:48-76` and `packages/memory/src/backends/memory-cassandra.ts:154-177`. `delete` is `packages/memory/src/backends/memory-cassandra.ts:245-271`, `loadAll` `packages/memory/src/backends/memory-cassandra.ts:295-320`, and the vector read `packages/memory/src/backends/memory-cassandra.ts:369-413`. The client's consistency and limits are `packages/memory/src/backends/memory-cassandra-client.ts:42-50`.
+The schema is `packages/memory/src/backends/memory-cassandra.ts:48-76` and `packages/memory/src/backends/memory-cassandra.ts:154-177`. `delete` is `packages/memory/src/backends/memory-cassandra.ts:245-271`, `loadAll` `packages/memory/src/backends/memory-cassandra.ts:295-320`, and the vector read `packages/memory/src/backends/memory-cassandra.ts:369-413`. The client's consistency and limits are `packages/memory/src/backends/memory-cassandra-client.ts:39-47`.
 
 </details>
 
@@ -510,7 +510,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-cassandra.ts:78-102`; the keyspace rule and the constructor are `packages/memory/src/backends/memory-cassandra.ts:107` and `packages/memory/src/backends/memory-cassandra.ts:126-152`. The result shape is `CqlResult` (`packages/memory/src/backends/memory-cassandra-frames.ts:262-264`), which the store reads by position and treats as empty unless it holds rows (`packages/memory/src/backends/memory-cassandra.ts:295-298`). The client options and the authentication exchange are `packages/memory/src/backends/memory-cassandra-client.ts:59-223` and `packages/memory/src/backends/memory-cassandra-client.ts:294-339`. `indexVectors` is `packages/memory/src/backends/memory-cassandra.ts:324-363`.
+The options are `packages/memory/src/backends/memory-cassandra.ts:78-102`; the keyspace rule and the constructor are `packages/memory/src/backends/memory-cassandra.ts:107` and `packages/memory/src/backends/memory-cassandra.ts:126-152`. The result shape is `CqlResult` (`packages/memory/src/backends/memory-cassandra-frames.ts:262-264`), which the store reads by position and treats as empty unless it holds rows (`packages/memory/src/backends/memory-cassandra.ts:295-298`). The client options and the authentication exchange are `packages/memory/src/backends/memory-cassandra-client.ts:56-133` and `packages/memory/src/backends/memory-cassandra-client.ts:204-249`. `indexVectors` is `packages/memory/src/backends/memory-cassandra.ts:324-363`.
 
 </details>
 
@@ -520,7 +520,7 @@ The options are `packages/memory/src/backends/memory-cassandra.ts:78-102`; the k
 > **Limits.**
 > - `search` reads the whole prefix partition on each call, without paging. A result the server pages fails the search instead of returning part of it.
 > - Retrieval is exact only; there is no ANN mode.
-> - The built-in client runs at consistency `ONE` with built-in certificate-verifying TLS (`cassandras://`, `cqls://`, `tls: true`, mTLS `ca`/`cert`/`key`, and DataStax Astra `secureConnectBundle`). It does not reconnect automatically on a dropped socket; pass your own `client` for custom consistency levels or pooling.
+> - The built-in client runs at consistency `ONE` with built-in certificate-verifying TLS (`cassandras://`, `cqls://`, `tls: true`, and mTLS `ca`/`cert`/`key`). It does not reconnect automatically on a dropped socket; pass your own `client` for custom consistency levels or pooling.
 > - A keyspace the store creates has a replication factor of 1.
 > - One writer per prefix: positions are assigned by the writing process, so two writers can give two records the same position and change how ties are ordered.
 > - `vectorSource` is accepted and ignored.
