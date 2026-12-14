@@ -179,7 +179,7 @@ written      window seats
 
 <details><summary>Source</summary>
 
-The two context types (`packages/core/src/types.ts:1441-1526`); the automatic session writes copy the run's organization (`packages/core/src/runtime.ts:9293-9306`, `packages/core/src/runtime.ts:9327-9342`); `remember` and `learn` in the runtime (`packages/core/src/runtime.ts:7881-7920`); `learn` returns `undefined` when learning is off (`packages/core/src/learning.ts:1376-1391`).
+The two context types (`packages/core/src/types.ts:1441-1526`); the automatic session writes copy the run's organization (`packages/core/src/runtime.ts:9293-9306`, `packages/core/src/runtime.ts:9327-9342`); `remember` and `learn` in the runtime (`packages/core/src/runtime.ts:7881-7920`); `learn` returns `undefined` when learning is off (`packages/core/src/learning.ts:1381-1396`).
 
 </details>
 

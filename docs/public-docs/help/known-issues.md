@@ -318,7 +318,7 @@ See [Write guards](../memory/write-guards.md).
 
 <details><summary>Source</summary>
 
-`put` screens with the store's `writeGate` (`packages/memory/src/stores/memory.ts:10972-10980`, `packages/memory/src/stores/memory-store-write-gate.ts:108-129`). `putExact`, restores and imports refuse a detected secret without masking (`packages/memory/src/stores/memory-store-write-gate.ts:180-213`, `packages/memory/src/stores/memory-administrator-records.ts:161`, `packages/memory/src/stores/memory.ts:3737`); consolidation writes are screened before they reach the store (`packages/memory/src/stores/memory.ts:16262-16263`). Learning items are screened on `capture` and `update` (`packages/memory/src/stores/memory-store-write-gate.ts:247-256`, `packages/core/src/learning.ts:81-91`). The governed runtime wraps its event log in the write gate (`packages/core/src/harness-os/runtime/guarded-memory.ts:21-52`).
+`put` screens with the store's `writeGate` (`packages/memory/src/stores/memory.ts:10972-10980`, `packages/memory/src/stores/memory-store-write-gate.ts:108-129`). `putExact`, restores and imports refuse a detected secret without masking (`packages/memory/src/stores/memory-store-write-gate.ts:180-213`, `packages/memory/src/stores/memory-administrator-records.ts:161`, `packages/memory/src/stores/memory.ts:3737`); consolidation writes are screened before they reach the store (`packages/memory/src/stores/memory.ts:16262-16263`). Learning items are screened on `capture` and `update` (`packages/memory/src/stores/memory-store-write-gate.ts:293-334`, `packages/core/src/learning.ts:82-92`). The governed runtime wraps its event log in the write gate (`packages/core/src/harness-os/runtime/guarded-memory.ts:21-52`).
 
 </details>
 

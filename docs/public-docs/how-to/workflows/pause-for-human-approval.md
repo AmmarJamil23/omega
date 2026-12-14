@@ -145,7 +145,7 @@ node packages/cli/dist/index.js workflow approve <runId> --reject --reason "Need
 
 <details><summary>Source</summary>
 
-The queue: `packages/core/src/workflow-runs.ts:968-987`. `approve` loads the record, resumes from the approval's checkpoint with the decision in `metadata.workflowApprovals`, and saves it in place (`packages/cli/src/cli-main.ts:4881-5039`). Inferring the approval id: `packages/cli/src/cli-main.ts:9130-9133`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
+The queue: `packages/core/src/workflow-runs.ts:968-987`. `approve` loads the record, resumes from the approval's checkpoint with the decision in `metadata.workflowApprovals`, and saves it in place (`packages/cli/src/cli-main.ts:4882-5040`). Inferring the approval id: `packages/cli/src/cli-main.ts:9131-9134`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 

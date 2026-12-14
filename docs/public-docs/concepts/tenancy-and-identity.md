@@ -135,7 +135,7 @@ The fields on a run: `packages/core/src/types.ts:1468-1521`. The recall query: `
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1487-1505`, `packages/gateway/src/runner.ts:84-85`, `packages/core/src/runtime.ts:9291-9342`, `packages/memory/src/stores/memory.ts:277-281`, `packages/memory/src/stores/memory.ts:12997-13003`, `packages/core/src/learning.ts:1540-1547`, `packages/core/src/learning.ts:7234-7235`.
+`packages/core/src/types.ts:1487-1505`, `packages/gateway/src/runner.ts:84-85`, `packages/core/src/runtime.ts:9291-9342`, `packages/memory/src/stores/memory.ts:277-281`, `packages/memory/src/stores/memory.ts:12997-13003`, `packages/core/src/learning.ts:1545-1552`, `packages/core/src/learning.ts:7239-7240`.
 
 </details>
 

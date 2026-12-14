@@ -475,7 +475,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-memgraph.doc
 
 <details><summary>Source</summary>
 
-Every record load matches `OmegaRecord` nodes by the store's prefix at `packages/memory/src/backends/memory-memgraph.ts:261-263`, and reads the record from their `rec` property. The client's TLS support and single-connection lifecycle are in `packages/memory/src/backends/memory-memgraph-client.ts`.
+Every record load matches `OmegaRecord` nodes by the store's prefix, within the tenant buckets the query can see, at `packages/memory/src/backends/memory-memgraph.ts:286-293` and `packages/memory/src/backends/memory-memgraph.ts:310-312`, and reads the record from their `rec` property. The client's TLS support and single-connection lifecycle are in `packages/memory/src/backends/memory-memgraph-client.ts`.
 
 </details>
 
