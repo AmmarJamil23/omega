@@ -1366,7 +1366,9 @@ describe("a redeploy whose live managed container was removed by hand (docker rm
     expect(record().managed?.containerId).toBe(container(2)!.id);
     expect(revisionRuns()[0]).toEqual(expect.arrayContaining(["--revision-mode", "bootstrap"]));
   });
+});
 
+describe("a bridge project behind a front", () => {
   it("BRIDGE-BEHIND-FRONT a bridge project served behind a front is refused before anything stops, builds or starts", async () => {
     await twoRevisions();
     expect(record().front).toBeDefined();

@@ -64,6 +64,10 @@ const CREDENTIAL_HEADER_BYTES = 8192;
 export interface FrontServerOptions extends RuntimeMetricsOptions {
   readonly host: string;
   readonly port: number;
+  /** Maximum time in ms to receive request headers (default 15 s). */
+  readonly headersTimeoutMs?: number;
+  /** Maximum time in ms to receive the full request headers and body (default 20 s). */
+  readonly requestTimeoutMs?: number;
   /** Trusted HTTPS origin for advertised A2A URLs; falls back to OMEGA_SERVE_PUBLIC_ORIGIN, OMEGA_DEPLOY_PUBLIC_ORIGIN, then the bound loopback address; never request headers. */
   readonly publicOrigin?: string | undefined;
   /** A2A extensions this agent supports; falls back to the OMEGA_A2A_EXTENSIONS JSON array. Required ones must be declared by every request. */
@@ -140,7 +144,7 @@ export interface FrontServerOptions extends RuntimeMetricsOptions {
   /** Optional live count of active/queued runs held by Studio/worker so async runs are also bounded. */
   readonly activeRuns?: (() => number) | undefined;
   /** Optional activity callback invoked when a run start or memory operation is admitted (resets idle-time dreaming). */
-  readonly onActivity?: (() => void) | undefined;
+  readonly onActivity?: (() => void) | undefined; readonly onUnhandledError?: ((error: unknown) => void) | undefined;
 }
 
 /** The longest a run start is held while a revision that lost admission waits to be stopped (the default stop window). */
@@ -276,7 +280,12 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
   catch (error) { mcpContinuation.close(); throw error; }
   // Instance-local: caller-id creates share a key across principals until Studio finishes.
   const threadCreates = new Map<string, Set<() => void>>();
-  const server: Server = createServer(threadStreamServerOptions(() => options, (): Server => server), (req, res) => { // takes only the v3 thread stream's WebSocket upgrade
+  const requestTimeout = options.requestTimeoutMs ?? 20_000;
+  const headersTimeout = Math.min(options.headersTimeoutMs ?? 15_000, requestTimeout);
+  const connectionsCheckingInterval = Math.min(1_000, Math.max(50, Math.floor(requestTimeout / 2)));
+  const server: Server = createServer(
+    { ...threadStreamServerOptions(() => options, (): Server => server), headersTimeout, requestTimeout, connectionsCheckingInterval },
+    (req, res) => { // takes only the v3 thread stream's WebSocket upgrade
     runtimeMetrics.observe(req, res);
     // Synchronous `/health` fast-path: keep liveness/readiness probes off the async handle() pipeline
     // so health checks answer promptly even during heavy run-start bursts.
@@ -296,7 +305,7 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
         // Fall through to full handler on unexpected error.
       }
     }
-    void handle(req, res, options, tokenAccepted, platformAccepted, runtimeMetrics, mcpContinuation, threadCreates, overloadGate).catch((error: unknown) => {
+    void handle(req, res, options, tokenAccepted, platformAccepted, runtimeMetrics, mcpContinuation, threadCreates, overloadGate).catch((error: unknown) => { if (Object.hasOwn(options, "onUnhandledError")) { try { options.onUnhandledError?.(error); } catch { /* ignore */ } }
       // A LangGraph route's failure is the fixed {detail}: never a policy's or handler's exception text.
       if (!res.headersSent && !res.destroyed) {
         if (LANGGRAPH_RESPONSES.has(res)) sendJson(res, 500, langgraphDetail(500));
@@ -305,8 +314,8 @@ export async function startFrontServer(options: FrontServerOptions): Promise<Fro
       else res.destroy();
     });
   });
+  // headersTimeout and requestTimeout are the createServer options above (slow-body cut-off); never overridden here.
   server.keepAliveTimeout = 5_000;
-  server.headersTimeout = 10_000;
   server.once("close", () => mcpContinuation.close()); const sockets = serveThreadStreamSockets(server, options.origins, () => options);
   server.once("error", () => mcpContinuation.close());
   await new Promise<void>((resolve, reject) => {
@@ -1236,7 +1245,7 @@ async function authRefusal(
 
 const KNOWN_METHODS = ["get", "post", "put", "patch", "delete", "head"] as const;
 const APPROVAL_REFUSALS = new Set(["getApproval", "decideApproval"]), INTERRUPT_REFUSALS = new Set(["getInterrupt", "resolveInterrupt", ...APPROVAL_REFUSALS]);
-const RUN_CONTROL_REFUSALS = new Set(["cancelRun", "pauseRun", "resumeRun"]);
+const RUN_CONTROL_REFUSALS = new Set(["cancelRun", "pauseRun", "resumeRun", "steerRun"]);
 const BATCH_RESOLVE_BYTES = 1024 * 1024;
 const BATCH_RESOLVE_MAX = 100;
 

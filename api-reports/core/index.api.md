@@ -32186,6 +32186,12 @@ type Env_2 = Readonly<Record<string, string | undefined>>;
 type Env_3 = Readonly<Record<string, string | undefined>>;
 
 // @public
+export function envProxyFetch(input: Parameters<typeof fetch>[0], init?: RequestInit, options?: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly baseFetch?: typeof fetch;
+}): Promise<Response>;
+
+// @public
 export interface EpisodeChunk {
     // (undocumented)
     readonly chunk: string;
@@ -42075,6 +42081,9 @@ export function isBulkObservationKind(kind: TraceEventKind): boolean;
 
 // @public
 export function isBusyStoreError(error: unknown): boolean;
+
+// @public
+export function isBypassedByNoProxy(targetUrl: URL, env?: NodeJS.ProcessEnv): boolean;
 
 // @public
 export function isCarriedKarma(value: unknown): value is CarriedKarma;
@@ -67419,6 +67428,8 @@ export interface OmegaSpend {
     // (undocumented)
     readonly totalTokens: number;
     // (undocumented)
+    readonly unpricedCalls?: number;
+    // (undocumented)
     readonly usd: number;
 }
 
@@ -67437,6 +67448,8 @@ export interface OmegaSpendAttemptSettlement {
     readonly reservationAdjustment: OmegaSpend;
     // (undocumented)
     readonly spend: OmegaSpend;
+    // (undocumented)
+    readonly unpriced?: boolean;
 }
 
 // @public (undocumented)
@@ -67445,6 +67458,8 @@ export interface OmegaSpendBudgetCallPlan {
     readonly decision: OmegaSpendBudgetDecision;
     readonly estimate: OmegaSpendEstimate;
     readonly maxOutputTokens?: number;
+    // (undocumented)
+    readonly unpriced?: boolean;
 }
 
 // @public (undocumented)
@@ -67563,6 +67578,8 @@ export interface OmegaSpendReservation {
     readonly providerId: string;
     // (undocumented)
     readonly reservedSpend: OmegaSpend;
+    // (undocumented)
+    readonly unpriced?: boolean;
 }
 
 // @public
@@ -80881,6 +80898,9 @@ export interface ResolvedWorkspaceArtifactHarvestOptions {
 }
 
 // @public
+export function resolveEnvProxyUrl(target: string | URL, env?: NodeJS.ProcessEnv): URL | undefined;
+
+// @public
 export function resolveFanOutConcurrency(value: string | number | undefined, source: string): number;
 
 // @public (undocumented)
@@ -87556,6 +87576,7 @@ export function settleSpendBudgetCall(input: {
     readonly usage: ModelUsage | undefined;
     readonly modelId: string;
     readonly maxOutputTokens?: number;
+    readonly billing?: "free" | "paid";
 }): OmegaSpendBudgetSettlement;
 
 // @public
