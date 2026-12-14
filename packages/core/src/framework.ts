@@ -9171,9 +9171,9 @@ const resumedHandoffClaims = new Map<string, Promise<RunOutput>>();
 
 type HandoffResumeStatus = "claimed" | "completed" | "released";
 
-/** The winning result in a claim session, else the token of the claim that holds the id now. */
-function handoffResumeState(id: string, messages: readonly Message[]): { readonly result?: RunOutput; readonly holder?: string } {
-  let holder: string | undefined;
+/** The winning result in a claim session, else the token of the claim that holds the id now, and whether `token` has claimed. */
+function handoffResumeState(id: string, messages: readonly Message[], token?: string): { readonly result?: RunOutput; readonly holder?: string; readonly claimed?: boolean } {
+  let holder: string | undefined, claimed = false;
   for (const message of messages) {
     const content: unknown = ownField(message, "content");
     if (typeof content !== "string") continue;
@@ -9184,14 +9184,15 @@ function handoffResumeState(id: string, messages: readonly Message[]): { readonl
       continue;
     }
     if (record === null || typeof record !== "object" || ownField(record, "handoffId") !== id) continue;
-    const status = ownField(record, "status") as HandoffResumeStatus | undefined, token: unknown = ownField(record, "token");
+    const status = ownField(record, "status") as HandoffResumeStatus | undefined, recordToken: unknown = ownField(record, "token");
     const result = ownField(record, "result") as RunOutput | undefined;
     if (status === "completed" && result !== undefined) return { result };
-    if (typeof token !== "string") continue;
-    if (status === "claimed" && holder === undefined) holder = token;
-    else if (status === "released" && token === holder) holder = undefined;
+    if (typeof recordToken !== "string") continue;
+    if (status === "claimed" && recordToken === token) claimed = true;
+    if (status === "claimed" && holder === undefined) holder = recordToken;
+    else if (status === "released" && recordToken === holder) holder = undefined;
   }
-  return holder === undefined ? {} : { holder };
+  return { ...(holder !== undefined ? { holder } : {}), claimed };
 }
 
 async function resumeHandoffAcrossStore(store: ThreadStore, id: string, execute: () => Promise<RunOutput>): Promise<RunOutput> {
@@ -9204,11 +9205,12 @@ async function resumeHandoffAcrossStore(store: ThreadStore, id: string, execute:
   const deadline = Date.now() + HANDOFF_RESUME_WAIT_MS;
   let justClaimed = false;
   for (;;) {
-    const state = handoffResumeState(id, await store.load(sessionId));
+    const state = handoffResumeState(id, await store.load(sessionId), token);
     if (state.result !== undefined) return state.result;
     if (state.holder === token) break;
     if (state.holder === undefined) {
-      if (justClaimed) throw new Error(`resumeHandoff: the threadStore did not keep the claim for handoff ${id}; nothing was run.`);
+      // A claim that landed before the holder's release is spent: claim again. One that is missing was not kept.
+      if (justClaimed && state.claimed !== true) throw new Error(`resumeHandoff: the threadStore did not keep the claim for handoff ${id}; nothing was run.`);
       await store.append(sessionId, [record("claimed")]);
       justClaimed = true;
       continue;

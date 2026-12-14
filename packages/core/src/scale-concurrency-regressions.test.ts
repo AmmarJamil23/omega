@@ -516,6 +516,25 @@ describe("Scale and concurrency hardening regressions", () => {
     expect((await makeApp(store, async () => "second-process-ran").resumeHandoff(pendingB as never, approve, { handoffPendingKey: key })).content).toBe("ran-1");
     expect(runs).toBe(1);
 
+    // Another resumer claims just before this one and releases just after: this claim is spent, so it claims again and runs.
+    const releasing = new InMemoryThreadStore();
+    let raced = false;
+    const racing: ThreadStore = {
+      load: (sessionId, options) => releasing.load(sessionId, options),
+      async append(sessionId, messages) {
+        const claim = JSON.parse(String(messages[0]?.content)) as { handoffId: string; status: string };
+        const other = (status: string) => ({ role: "system" as const, content: JSON.stringify({ handoffId: claim.handoffId, status, token: "other" }) });
+        if (raced || claim.status !== "claimed") return releasing.append(sessionId, messages);
+        raced = true;
+        await releasing.append(sessionId, [other("claimed"), ...messages, other("released")]);
+      }
+    };
+    let racingRuns = 0;
+    const pendingR = await pendingOf();
+    expect((await makeApp(racing, async () => `racing-${++racingRuns}`).resumeHandoff(pendingR as never, approve, { handoffPendingKey: key })).content).toBe("racing-1");
+    expect(racingRuns).toBe(1);
+    expect(raced).toBe(true);
+
     // A store that cannot be read refuses the resume (fail closed) without running the target.
     let brokenRuns = 0;
     const broken: ThreadStore = { async load() { throw new Error("store down"); }, async append() { throw new Error("store down"); } };
