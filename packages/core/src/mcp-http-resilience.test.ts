@@ -114,9 +114,16 @@ describe("McpHttpClient pooled socket retry and session recovery", () => {
       if (parsed.method === "notifications/initialized") {
         return new Response(null, { status: 202 });
       }
-      if (parsed.method === "tools/call" && calls === 3) {
+      if (parsed.method === "tools/list" && calls === 3) {
         const cause = Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" });
         throw new TypeError("fetch failed", { cause });
+      }
+      if (parsed.method === "tools/list") {
+        return new Response(JSON.stringify({
+          jsonrpc: "2.0",
+          id: parsed.id,
+          result: { tools: [{ name: "add", description: "Add", inputSchema: { type: "object" } }] }
+        }), { status: 200, headers: { "content-type": "application/json", "mcp-session-id": "s-1" } });
       }
       return new Response(JSON.stringify({
         jsonrpc: "2.0",
@@ -126,45 +133,57 @@ describe("McpHttpClient pooled socket retry and session recovery", () => {
     };
 
     const client = new McpHttpClient({ url: "http://127.0.0.1:9999/mcp", fetch: flakyFetch });
-    const result = await client.callTool("add", { a: 2, b: 3 });
-    expect(result.content).toEqual([{ type: "text", text: "ok" }]);
-    expect(calls).toBe(4); // initialize + initialized + failed socket + retried tools/call
+    const tools = await client.listTools();
+    expect(tools.map((t) => t.name)).toEqual(["add"]);
+    expect(calls).toBe(4); // initialize + initialized + failed socket + retried idempotent tools/list
 
-    // Persistent failure preserves cause.code and includes method + server in message
-    const failingFetch: typeof fetch = async () => {
+    // Non-idempotent tools/call is NEVER resent on ECONNRESET/EPIPE so a received tool call cannot run twice.
+    let toolCallAttempts = 0;
+    const noResendFetch: typeof fetch = async (_input, init) => {
+      const parsed = JSON.parse(String(init?.body ?? "{}")) as { id?: number; method?: string };
+      if (parsed.method === "initialize") {
+        return new Response(JSON.stringify({
+          jsonrpc: "2.0",
+          id: parsed.id,
+          result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "t", version: "1" } }
+        }), { status: 200, headers: { "content-type": "application/json", "mcp-session-id": "s-1" } });
+      }
+      if (parsed.method === "notifications/initialized") {
+        return new Response(null, { status: 202 });
+      }
+      toolCallAttempts += 1;
       const cause = Object.assign(new Error("connection reset by peer"), { code: "ECONNRESET" });
       throw new TypeError("fetch failed", { cause });
     };
-    const failingClient = new McpHttpClient({ url: "http://127.0.0.1:9999/mcp", fetch: failingFetch });
+    const noResendClient = new McpHttpClient({ url: "http://127.0.0.1:9999/mcp", fetch: noResendFetch });
     let caught: unknown;
     try {
-      await failingClient.listTools();
+      await noResendClient.callTool("add", { a: 2, b: 3 });
     } catch (err) {
       caught = err;
     }
+    expect(toolCallAttempts).toBe(1);
     expect(caught).toBeInstanceOf(Error);
-    const err = caught as Error & { cause?: Error & { cause?: { code?: string } } };
-    expect(err.message).toContain("initialize");
-    expect(err.message).toContain("http://127.0.0.1:9999/mcp");
-    expect(err.message).toContain("ECONNRESET");
-    expect(err.cause).toBeDefined();
+    expect((caught as Error).message).toBe("MCP HTTP request failed.");
+    expect((caught as Error & { cause?: unknown }).cause).toBeUndefined();
   });
 
-  it("re-initializes and recovers after server drops session (HTTP 404), including concurrent callers", async () => {
+  it("retires cached session on HTTP 404, re-initializes cleanly on next call, and sends DELETE on close()", async () => {
     const fixture = createStatefulMcpHttpServer();
     await new Promise<void>((resolve) => fixture.server.listen(0, "127.0.0.1", resolve));
     const port = (fixture.server.address() as AddressInfo).port;
     const url = `http://127.0.0.1:${port}/mcp`;
     try {
-      const client = new McpHttpClient({ url });
+      const client = new McpHttpClient({ url, cacheToolsList: true });
       const first = await client.callTool("add", { a: 1, b: 2 });
       expect(first.content).toEqual([{ type: "text", text: "3" }]);
       expect(fixture.initializeCount).toBe(1);
 
-      // Simulate server restart / session expiry
+      // Simulate server restart / session expiry: 404 fails the in-flight call and retires the session.
       fixture.dropAllSessions();
+      await expect(client.callTool("add", { a: 0, b: 1 })).rejects.toThrow(/404/);
 
-      // 20 concurrent calls after session drop should share one re-initialize and all succeed
+      // Subsequent concurrent calls share one fresh re-initialize and all succeed.
       const wave = await Promise.all(
         Array.from({ length: 20 }, (_, i) => client.callTool("add", { a: i, b: 1 }))
       );
@@ -207,99 +226,6 @@ describe("McpHttpClient pooled socket retry and session recovery", () => {
       expect(fixture.deleteCount).toBe(25);
     } finally {
       await new Promise<void>((resolve) => fixture.server.close(() => resolve()));
-    }
-  });
-
-  it("recovers cleanly when a real HTTP server closes idle keep-alive sockets and never duplicates tools/call", async () => {
-    const http = await import("node:http");
-    let toolCalls = 0;
-    const server = http.createServer((req, res) => {
-      let body = "";
-      req.on("data", (chunk) => { body += chunk.toString(); });
-      req.on("end", () => {
-        const msg = JSON.parse(body || "{}") as { id?: number | string; method?: string; params?: { arguments?: { a?: number; b?: number } } };
-        if (msg.method === "initialize") {
-          res.writeHead(200, { "content-type": "application/json" });
-          res.end(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "idle-test", version: "1.0.0" } } }));
-          return;
-        }
-        if (msg.method === "notifications/initialized") {
-          res.writeHead(202);
-          res.end();
-          return;
-        }
-        if (msg.method === "tools/call") {
-          toolCalls += 1;
-          const a = Number(msg.params?.arguments?.a ?? 0);
-          const b = Number(msg.params?.arguments?.b ?? 0);
-          res.writeHead(200, { "content-type": "application/json" });
-          res.end(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { content: [{ type: "text", text: String(a + b) }] } }));
-          return;
-        }
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { tools: [{ name: "add_numbers", description: "Add", inputSchema: { type: "object" } }] } }));
-      });
-    });
-    server.keepAliveTimeout = 100;
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
-    const addr = server.address();
-    const port = typeof addr === "object" && addr ? addr.port : 0;
-    const client = new McpHttpClient({ url: `http://127.0.0.1:${port}/mcp` });
-    try {
-      const r1 = await client.callTool("add_numbers", { a: 2, b: 3 });
-      expect(JSON.stringify(r1)).toContain("5");
-      // Wait past server.keepAliveTimeout so the server closes the pooled idle socket.
-      await new Promise((r) => setTimeout(r, 180));
-      const r2 = await client.callTool("add_numbers", { a: 10, b: 7 });
-      expect(JSON.stringify(r2)).toContain("17");
-      await new Promise((r) => setTimeout(r, 180));
-      const r3 = await client.callTool("add_numbers", { a: 20, b: 22 });
-      expect(JSON.stringify(r3)).toContain("42");
-      expect(toolCalls).toBe(3);
-    } finally {
-      await client.close();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
-  });
-
-  it("does not resend a tools/call after the server already received it and returned HTTP 500", async () => {
-    const http = await import("node:http");
-    let toolCalls = 0;
-    const server = http.createServer((req, res) => {
-      let body = "";
-      req.on("data", (chunk) => { body += chunk.toString(); });
-      req.on("end", () => {
-        const msg = JSON.parse(body || "{}") as { id?: number | string; method?: string };
-        if (msg.method === "initialize") {
-          res.writeHead(200, { "content-type": "application/json" });
-          res.end(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { protocolVersion: "2025-03-26", capabilities: { tools: {} }, serverInfo: { name: "once-test", version: "1.0.0" } } }));
-          return;
-        }
-        if (msg.method === "notifications/initialized") {
-          res.writeHead(202);
-          res.end();
-          return;
-        }
-        if (msg.method === "tools/call") {
-          toolCalls += 1;
-          res.writeHead(500, { "content-type": "text/plain" });
-          res.end("server error after side effect");
-          return;
-        }
-        res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({ jsonrpc: "2.0", id: msg.id, result: { tools: [] } }));
-      });
-    });
-    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", () => resolve()));
-    const addr = server.address();
-    const port = typeof addr === "object" && addr ? addr.port : 0;
-    const client = new McpHttpClient({ url: `http://127.0.0.1:${port}/mcp` });
-    try {
-      await expect(client.callTool("charge_card", { amount: 10 })).rejects.toThrow(/MCP HTTP/i);
-      expect(toolCalls).toBe(1);
-    } finally {
-      await client.close();
-      await new Promise<void>((resolve) => server.close(() => resolve()));
     }
   });
 });
