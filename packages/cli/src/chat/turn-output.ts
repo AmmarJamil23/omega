@@ -288,10 +288,12 @@ function formatFailureState(failure: ChatTurnFailureRecovery["failure"]): string
 export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInput): void {
   const memoriesMasked = turnMemoriesMasked(input);
   // The runtime's automatic conversation writes report a failure only as a `memory.write.failed` trace event
-  // (packages/core/src/runtime.ts); the turn says so instead of dropping it silently (OME-2446).
-  const failedMemoryWrites = (input.traceEvents ?? []).filter((event) => event.kind === "memory.write.failed");
+  // (packages/core/src/runtime.ts); the turn says so instead of dropping it silently (OME-2446). Only a record write
+  // names a `scope`. The maintenance sweep and session digests (`operation`) are housekeeping: their failure does not
+  // mean this turn was not saved, so they never print a "not saved" line.
   const eventDatum = (event: ToolSecretTraceEvent, key: string): unknown =>
     event.data !== null && typeof event.data === "object" ? Object.getOwnPropertyDescriptor(event.data, key)?.value : undefined;
+  const failedMemoryWrites = (input.traceEvents ?? []).filter((event) => event.kind === "memory.write.failed" && typeof eventDatum(event, "scope") === "string");
   const failedWriteReason = (events: readonly ToolSecretTraceEvent[]): string =>
     events.some((event) => /lock|lease|busy/i.test(String(eventDatum(event, "error") ?? ""))) ? "the project is busy" : "write failed";
   const failedSessionWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") === "session");

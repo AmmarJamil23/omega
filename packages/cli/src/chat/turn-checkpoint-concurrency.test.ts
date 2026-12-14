@@ -226,5 +226,31 @@ describe("checkpointCompletedTurn concurrency and busy-project resilience", () =
       io: { stdout: { write: (chunk: string) => { traceJsonOut += chunk; } } } as any
     });
     expect(JSON.parse(traceJsonOut).sessionWarning).toMatch(/not saved to session memory/i);
+
+    // A failed maintenance sweep or session digest is housekeeping, not this turn's write: no "not saved" line.
+    const housekeeping = [
+      { id: "e-2", traceId: "t-1", runId: "r-busy", timestamp: new Date().toISOString(), kind: "memory.write.failed", data: { operation: "maintenance", error: "Timed out waiting for the memory dispatch lease" } },
+      { id: "e-3", traceId: "t-1", runId: "r-busy", timestamp: new Date().toISOString(), kind: "memory.write.failed", data: { operation: "session-digest", error: "write failed" } }
+    ];
+    let housekeepingJsonOut = "";
+    renderSuccessfulTurnOutput({
+      ...baseRender,
+      sessionWarning: undefined,
+      traceEvents: housekeeping,
+      json: true,
+      io: { stdout: { write: (chunk: string) => { housekeepingJsonOut += chunk; } } } as any
+    });
+    const housekeepingRecord = JSON.parse(housekeepingJsonOut);
+    expect(housekeepingRecord.memoryWarning).toBeUndefined();
+    expect(housekeepingRecord.sessionWarning).toBeUndefined();
+    let housekeepingTextOut = "";
+    renderSuccessfulTurnOutput({
+      ...baseRender,
+      sessionWarning: undefined,
+      traceEvents: housekeeping,
+      json: false,
+      io: { stdout: { write: (chunk: string) => { housekeepingTextOut += chunk; } } } as any
+    });
+    expect(housekeepingTextOut).not.toContain("not saved to");
   });
 });
