@@ -680,21 +680,7 @@ function makeChatApproveToolBase(
         return { approved: true, reason: "full-access mode: action auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER };
       }
     }
-    if (forcedAskByPolicy) {
-      const policyLabel = managedToolDecision.decision === "ask"
-        ? `Managed settings require approval: ${managedToolDecision.reason}`
-        : `Permission profile "${activeProfile!.name}" requires approval for ${request.toolName}`;
-      const confirmOutcome = await requestChatConfirmationOutcome(io, isTty, {
-        command: toolTargetLine ? `${request.toolName}: ${toolTargetLine}` : request.toolName,
-        risk: "high",
-        factor: policyLabel,
-        tool: request.toolName,
-        grants: []
-      });
-      return confirmOutcome.approved
-        ? { approved: true, reason: `Approved after policy confirmation (${policyLabel}).` }
-        : { approved: false, reason: `Declined policy confirmation (${policyLabel}).` };
-    }
+
     // GATE-CMP-003 — browser autonomy is a SCOPED waiver of the per-call prompt, NOT a posture that
     // outranks the floors. It used to return `{approved:true}` for every `browser*` tool here, ahead of
     // the non-shell risk floor, ahead of the directory-trust check, and ahead of the confirm — so all
@@ -706,7 +692,7 @@ function makeChatApproveToolBase(
     // so the screen and the runtime state one rule. A non-waived request falls through to
     // `approveNonShellTool`, which rates a browser tool `high` (openWorld + destructive) and prompts —
     // and fail-closes when there is no one to ask.
-    if (mode !== "plan" && toolNameLooksBrowser(builtIn)) {
+    if (!forcedAskByPolicy && mode !== "plan" && toolNameLooksBrowser(builtIn)) {
       const autoApproveReason = browserAutonomyAutoApproveReason({
         autonomy: browserAutonomy?.() ?? DEFAULT_CHAT_BROWSER_AUTONOMY,
         annotations: request.annotations,
@@ -779,7 +765,7 @@ function makeChatApproveToolBase(
       }
       // auto-edit mode auto-approves the write (the sandbox anti-leak still governs WHERE it can write); the
       // /undo delta is still captured via onEditApplied. Otherwise the normal diff-review/confirm path runs.
-      const decision = mode === "auto-edit"
+      const decision = mode === "auto-edit" && !forcedAskByPolicy
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
       if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
@@ -827,6 +813,39 @@ function makeChatApproveToolBase(
     // structured call this branch trusts: it falls through to the shell-like branch below, where a
     // session prefix earned by `npm test` can never approve the chained line. Same predicate the tool
     // uses to decide, so the gate grades exactly what will run.
+    if (forcedAskByPolicy) {
+      if (builtIn === "terminal_exec" || SHELL_LIKE_TOOL_NAMES.has(builtIn)) {
+        const cmdArgs = typeof request.arguments === "object" && request.arguments !== null ? request.arguments as Record<string, unknown> : {};
+        const rawCmd = typeof cmdArgs["command"] === "string" ? cmdArgs["command"] : "";
+        const rawArgv = Array.isArray(cmdArgs["args"]) ? cmdArgs["args"].filter((a): a is string => typeof a === "string") : [];
+        const shellLine = builtIn !== "terminal_exec" || terminalExecArgumentsNeedShell(request.arguments);
+        const inspection = await sandbox.inspectCommand?.(
+          shellLine ? { command: "bash", args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
+        );
+        if (inspection?.refusal !== undefined) {
+          return { approved: false, reason: inspection.refusal, reviewerId: CHAT_CONFIRM_REVIEWER };
+        }
+        if (await runsConfinedDelete(sandbox, request)) {
+          return approveTerminalCommand(request, io, isTty, approvedCommandPrefixes, sandbox, undefined, undefined, trustAllowsAutoApprovals, {
+            honorRememberedApprovals: false,
+            ...SHELL_LINE_ESCALATIONS
+          });
+        }
+      }
+      const policyLabel = managedToolDecision.decision === "ask"
+        ? `Managed settings require approval: ${managedToolDecision.reason}`
+        : `Permission profile "${activeProfile!.name}" requires approval for ${request.toolName}`;
+      const confirmOutcome = await requestChatConfirmationOutcome(io, isTty, {
+        command: toolTargetLine ? `${request.toolName}: ${toolTargetLine}` : request.toolName,
+        risk: "high",
+        factor: policyLabel,
+        tool: request.toolName,
+        grants: []
+      });
+      return confirmOutcome.approved
+        ? { approved: true, reason: `Approved after policy confirmation (${policyLabel}).` }
+        : { approved: false, reason: `Declined policy confirmation (${policyLabel}).` };
+    }
     if (builtIn === "terminal_exec" && !terminalExecArgumentsNeedShell(request.arguments)) {
       // `escalateFileWrites` without `escalateCommandSubstitution` = the WRITER COMMANDS only
       // (`tee`, `cp`, `sed -i`, `dd of=`, …), which write through argv. A bare `>` here is a literal
