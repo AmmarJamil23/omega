@@ -776,7 +776,7 @@ function makeChatApproveToolBase(
     // F4 — `edit_file` is a file edit like `file_write`: auto-edit mode runs it (the posture promises
     // "file edits auto-approved; delete & shell still ask"), otherwise the card shows the diff.
     if (ownFileTool && builtIn === "edit_file") {
-      return mode === "auto-edit"
+      return mode === "auto-edit" && !forcedAskByPolicy
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
         : approveFileEdit(request, io, isTty, sandbox);
     }
@@ -788,7 +788,7 @@ function makeChatApproveToolBase(
     }
     if (isTaskTreeOrchestrationRequest(request)) {
       return approveTaskTreeOrchestration(request, io, isTty, sandbox, {
-        requested: lane === undefined && orchestrationRequested?.() === true,
+        requested: !forcedAskByPolicy && lane === undefined && orchestrationRequested?.() === true,
         trusted: trustAllowsAutoApprovals?.() === true,
         session: lane?.orchestration ?? foregroundOrchestration
       });

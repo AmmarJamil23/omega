@@ -875,16 +875,6 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  if (command === "telemetry") {
-    const { telemetryCommand } = await import("./telemetry/index.js");
-    process.exitCode = await telemetryCommand(args.slice(1), {
-      stdout: process.stdout,
-      stderr: process.stderr,
-      env: process.env
-    });
-    return;
-  }
-
   // Profiles owns help for the entire family, including nested connection operations.
   if (command === "profiles") {
     process.exitCode = await profilesCommand(args.slice(1));
@@ -6114,8 +6104,8 @@ async function evalSpec(args: string[]): Promise<number> {
     throw new Error("Usage: omega eval --spec omega.agent.json --suite omega.eval.json");
   }
 
-  const agent = parseAgentSpec(JSON.parse(await readFile(specPath, "utf8")));
-  const suite = parseEvalSuite(JSON.parse(await readFile(suitePath, "utf8")));
+  const agent = parseAgentSpec(JSON.parse(await readEvalInputFile(specPath, "spec")));
+  const suite = parseEvalSuite(JSON.parse(await readEvalInputFile(suitePath, "suite")));
   const provider = createProvider(args); const keyToMask = evalKeyToMask(args); // the key it sends, for masking only (fi-sec r9 P3 a)
   let modelCallFix: EvalModelCallFixContext | undefined; // for the Fix line after a 401 or 403 (UX walk E5/E6)
   if (valueAfter(args, "--provider") === "chat-completions") { // said before the first case: without a key every case ends in the same refusal
@@ -8523,7 +8513,7 @@ function printEvalResult(input: {
     input.regression?.skipped ? `Regression suite skipped: ${input.regression.reason}` : undefined,
     ...recordedEvalRunLines(input.recorded),
     "",
-    ...evalCaseLines(input.result),
+    ...evalCaseLines(input.result, input.keyToMask),
     ...evalErrorSummaryLines(input.result, input.keyToMask),
     ...(fix !== undefined ? [`Fix: ${fix}`] : [])
   ].filter((line): line is string => line !== undefined);
@@ -9984,7 +9974,6 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega theme [list|set <name>|reset] [--json]
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [status] [--json]
-  omega telemetry [status|on|off] [--json]
   omega setup
   omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]
 ${renderFamilyReference(MEMORY_COMMANDS)}
@@ -10564,7 +10553,6 @@ async function runMainUnmasked(args: string[]): Promise<void> {
   const help = command === "profiles" ? profilesHelpRequested(args.slice(1))
     : command === "help" || command === "--help" || command === "-h" || requestsHelp(own);
   if (!help) {
-    return await withCliTelemetry(args, async () => {
     try {
       return await main(args);
     } catch (error) { if (command === "workflow" || command === "init") { process.exitCode = await workflowFailureExitCode(error); return; }
@@ -10607,7 +10595,6 @@ async function runMainUnmasked(args: string[]): Promise<void> {
       const hint = /^Unknown command: /u.test(message) ? unknownCommandHint(message.slice("Unknown command: ".length)) : "";
       throw maskedCliError(hint === "" ? error : new Error(`${message}. ${hint}`));
     }
-    });
   }
   const { wrapHelpText } = await import("./help-public.js");
   const { familyHelpFilter, referenceHelpFilter, subcommandHelpFilter } = await import("./help-family-filter.js");
@@ -11528,9 +11515,15 @@ function withEvalKeyMasked(text: string, keyToMask: string | undefined): string 
 import { maskKnownSecretSpellings, secretValueSpellings } from "@omega/core";
 
 /** Walk 2 E5/E6: the case lines of `omega eval`'s text output: one line when every case errored the same way, else r9's line per case. */
-function evalCaseLines(result: EvalSuiteResult): string[] {
+function evalCaseLines(result: EvalSuiteResult, keyToMask?: string): string[] {
   const collapsed = evalAllErroredCasesLine(result);
-  return collapsed !== undefined ? [collapsed] : result.caseResults.map(evalCaseLine);
+  if (collapsed !== undefined) return [collapsed];
+  return result.caseResults.flatMap((caseResult) => {
+    const lines = [evalCaseLine(caseResult)];
+    const outputLine = evalFailedCaseOutputLine(caseResult, keyToMask);
+    if (outputLine !== undefined) lines.push(outputLine);
+    return lines;
+  });
 }
 
 /**
@@ -11704,102 +11697,23 @@ export async function embeddedMain(args?: string[]): Promise<void> {
   }
 }
 
-let telemetryProcessCrashHooksInstalled = false;
-
-function telemetrySurfaceForCommand(safeSubcommand: string): "worker" | "agent-server" | "cli" {
-  if (safeSubcommand === "worker" || safeSubcommand === "workers" || safeSubcommand === "code-worker") return "worker";
-  if (safeSubcommand === "serve" || safeSubcommand === "dev" || safeSubcommand === "studio") return "agent-server";
-  return "cli";
-}
-
-function installTelemetryCrashHooks(
-  telemetryMod: typeof import("./telemetry/index.js"),
-  subcommand: string | undefined
-): void {
-  if (telemetryProcessCrashHooksInstalled) return;
-  telemetryProcessCrashHooksInstalled = true;
-  const safeSubcommand = telemetryMod.sanitizeCliSubcommand(subcommand);
-  const surface = telemetrySurfaceForCommand(safeSubcommand);
-  // Node 22 fires uncaughtExceptionMonitor for both uncaught exceptions and unhandled rejections
-  // (default --unhandled-rejections=throw) without altering Node's default non-zero crash exit.
-  process.on("uncaughtExceptionMonitor", (error, origin) => {
-    try {
-      const client = telemetryMod.getTelemetryClient({ env: process.env, version: cliVersion() });
-      client.captureCrash("cli_crash", error, {
-        subcommand: safeSubcommand,
-        surface,
-        signal: origin === "unhandledRejection" ? "unhandledRejection" : "uncaughtException"
-      });
-      void client.flush({ timeoutMs: telemetryMod.DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
-    } catch {
-      // Never interfere with Node crash reporting.
-    }
-  });
-}
-
-async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promise<void> {
-  const startedAt = Date.now();
-  const command = args[0];
-  const isJsonCli = args.includes("--json");
-  const telemetryMod = await import("./telemetry/index.js");
-  const telemetry = telemetryMod.getTelemetryClient({
-    env: process.env,
-    version: cliVersion(),
-    isTty: process.stdout.isTTY === true
-  });
-  if (
-    process.stderr.isTTY === true &&
-    !isJsonCli &&
-    command !== "--version" &&
-    command !== "-v" &&
-    command !== "version" &&
-    command !== "telemetry"
-  ) {
-    const notice = telemetryMod.maybeConsumeFirstRunTelemetryNotice(process.env);
-    if (notice !== undefined) {
-      process.stderr.write(`${notice}\n`);
-    }
-  }
-  if (telemetry.isEnabled()) {
-    installTelemetryCrashHooks(telemetryMod, command);
-  }
-  const safeSubcommand = telemetryMod.sanitizeCliSubcommand(command);
-  const surface = telemetrySurfaceForCommand(safeSubcommand);
-  let threw = false;
+async function readEvalInputFile(filePath: string, kind: "spec" | "suite"): Promise<string> {
   try {
-    await fn();
+    return await readFile(filePath, "utf8");
   } catch (error) {
-    threw = true;
-    if (telemetry.isEnabled()) {
-      telemetry.captureCrash("cli_crash", error, {
-        subcommand: safeSubcommand,
-        surface,
-        signal: "unhandledError"
-      });
+    if ((error as NodeJS.ErrnoException)?.code === "ENOENT") {
+      throw new Error(`${kind} file not found: ${filePath}`);
     }
     throw error;
-  } finally {
-    if (command !== undefined && command !== "telemetry" && telemetry.isEnabled()) {
-      const durationMs = Date.now() - startedAt;
-      const exitCode = typeof process.exitCode === "number" ? process.exitCode : (threw ? 1 : 0);
-      telemetry.capture("cli_invoked", {
-        subcommand: safeSubcommand,
-        exit_code: exitCode,
-        duration_ms: durationMs,
-        duration_bucket: telemetryMod.bucketDurationMs(durationMs),
-        is_json: isJsonCli
-      });
-      if (safeSubcommand === "memory" && args[1] && !args[1].startsWith("-")) {
-        const allowedMemoryVerbs = new Set(["put", "recall", "search", "list", "get", "forget", "erase", "delete", "dream", "export", "import", "stats", "inspect"]);
-        const verb = allowedMemoryVerbs.has(args[1].toLowerCase()) ? args[1].toLowerCase() : "other";
-        telemetry.capture("cli_memory_action", { verb, success: exitCode === 0, exit_code: exitCode });
-      } else if (safeSubcommand === "deploy") {
-        const allowedDeployActions = new Set(["deploy", "status", "logs", "restart", "stop", "destroy", "list", "inspect", "rollback"]);
-        const rawAction = args[1] && !args[1].startsWith("-") ? args[1].toLowerCase() : "deploy";
-        const action = allowedDeployActions.has(rawAction) ? rawAction : "other";
-        telemetry.capture("cli_deploy_action", { action, success: exitCode === 0, exit_code: exitCode });
-      }
-      await telemetry.flush({ timeoutMs: telemetryMod.DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
-    }
   }
+}
+
+function evalFailedCaseOutputLine(caseResult: EvalCaseOutcome, keyToMask?: string): string | undefined {
+  if (caseResult.passed || evalCaseErrored(caseResult)) return undefined;
+  const raw = typeof caseResult.output?.content === "string" ? caseResult.output.content : "";
+  const normalized = raw.replace(/\s+/g, " ").trim();
+  if (normalized.length === 0) return undefined;
+  const masked = redactWithKnownValues(withEvalKeyMasked(normalized, keyToMask));
+  const truncated = cutForDisplay(masked, 240);
+  return `  output: ${truncated}`;
 }
