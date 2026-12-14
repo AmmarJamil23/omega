@@ -495,8 +495,8 @@
     ]
   },
   "counts": {
-    "types": 1708,
-    "fields": 13675
+    "types": 1720,
+    "fields": 13748
   },
   "types": [
     {
@@ -3349,6 +3349,27 @@
       ]
     },
     {
+      "id": "BeginTrajectoryInput",
+      "name": "BeginTrajectoryInput",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/trajectdb.ts",
+      "reachedFrom": "createTrajectDB().beginTrajectory(input) (@omega/core API imported by a docs example)",
+      "fields": [
+        "trajectoryId",
+        "runId",
+        "agentId",
+        "orgId",
+        "tenantId",
+        "surface",
+        "promptPrefix",
+        "createdAt",
+        "parentTrajectoryId",
+        "forkedFromStep",
+        "interventionLabel",
+        "metadata"
+      ]
+    },
+    {
       "id": "BenchAdapter",
       "name": "BenchAdapter",
       "module": "@omega/agent-harness",
@@ -4132,6 +4153,24 @@
       ]
     },
     {
+      "id": "CausalCreditOptions",
+      "name": "CausalCreditOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/causal-credit.ts",
+      "reachedFrom": "CausalMemoryCreditEngine(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "quarantineEpsilon",
+        "confidenceDelta",
+        "minPropensity",
+        "minTreatedObservations",
+        "minControlObservations",
+        "minNegativePointEstimate",
+        "rewardMin",
+        "rewardMax",
+        "now"
+      ]
+    },
+    {
       "id": "CdpTakeoverStartOptions",
       "name": "CdpTakeoverStartOptions",
       "module": "@omega/browser-tools-provider",
@@ -4812,6 +4851,24 @@
       "fields": [
         "k",
         "newId"
+      ]
+    },
+    {
+      "id": "CompileTrajectEvalOptions",
+      "name": "CompileTrajectEvalOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/trajectdb.ts",
+      "reachedFrom": "createTrajectDB().compileEvalCase(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "pivotStepIndex",
+        "rootCauseSummary",
+        "expectedFixSummary",
+        "forbiddenErrorSubstrings",
+        "requiredStateKeys",
+        "expectedActionName",
+        "minReward",
+        "requirePcaeReceiptForIrreversible",
+        "customSensitiveStrings"
       ]
     },
     {
@@ -6101,11 +6158,6 @@
           "in": "packages/core/src/agent-communication.ts"
         },
         {
-          "name": "conversationId",
-          "from": "AgentMessage",
-          "in": "packages/core/src/agent-communication.ts"
-        },
-        {
           "name": "priority",
           "from": "AgentMessage",
           "in": "packages/core/src/agent-communication.ts"
@@ -6132,6 +6184,11 @@
         },
         {
           "name": "traceRefs",
+          "from": "AgentMessage",
+          "in": "packages/core/src/agent-communication.ts"
+        },
+        {
+          "name": "conversationId",
           "from": "AgentMessage",
           "in": "packages/core/src/agent-communication.ts"
         },
@@ -7971,6 +8028,105 @@
       ]
     },
     {
+      "id": "CrewDefinition",
+      "name": "CrewDefinition",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "defineCrew(definition) (@omega/core API imported by a docs example)",
+      "fields": [
+        "app",
+        "tasks"
+      ]
+    },
+    {
+      "id": "CrewResult",
+      "name": "CrewResult",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "defineCrew().kickoff() (@omega/core API imported by a docs example) result (documented by a fields region)",
+      "fields": [
+        "output",
+        "tasks"
+      ]
+    },
+    {
+      "id": "CrewRunOptions",
+      "name": "CrewRunOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "defineCrew().kickoff(runOptions) (@omega/core API imported by a docs example)",
+      "fields": [
+        {
+          "name": "orgId",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "workspaceId",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "sessionId",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "metadata",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "userId",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "signal",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        {
+          "name": "traceParent",
+          "from": "RunInput",
+          "in": "packages/core/src/types.ts"
+        },
+        "executionId"
+      ]
+    },
+    {
+      "id": "CrewTask",
+      "name": "CrewTask",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "CrewDefinition.tasks (documented by a fields region)",
+      "fields": [
+        "id",
+        "agent",
+        "description",
+        "expectedOutput",
+        "context",
+        "outputSchema",
+        "maxRetries",
+        "guardrail",
+        "guardrailMaxRetries",
+        "asyncExecution"
+      ]
+    },
+    {
+      "id": "CrewTaskResult",
+      "name": "CrewTaskResult",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/crew-tasks.ts",
+      "reachedFrom": "CrewResult.tasks (documented by a fields region)",
+      "fields": [
+        "id",
+        "agentId",
+        "output",
+        "attempts"
+      ]
+    },
+    {
       "id": "CuriosityObserveInput",
       "name": "CuriosityObserveInput",
       "module": "@omega/core",
@@ -9712,7 +9868,7 @@
       "name": "DreamCycleOptions",
       "module": "@omega/memory",
       "declaredIn": "packages/memory/src/dreaming/types.ts",
-      "reachedFrom": "DreamSchedulerOptions.runOptions",
+      "reachedFrom": "new DreamingEngine().runDreamCycle(options) (@omega/memory API used on a docs page)",
       "fields": [
         "dryRun",
         "maxCostUsd",
@@ -9778,6 +9934,19 @@
         "reloadConfigOnTick",
         "onDreamCompleted",
         "onError"
+      ]
+    },
+    {
+      "id": "DreamingEngineOptions",
+      "name": "DreamingEngineOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/dreaming/engine.ts",
+      "reachedFrom": "DreamingEngine(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "store",
+        "receiptStore",
+        "storeFilePath",
+        "stateDir"
       ]
     },
     {
@@ -10021,7 +10190,6 @@
         "deadlineMs",
         "signal",
         "circuitBreakerRounds",
-        "circuitBreakerFailureRatio",
         "now",
         "onProgress"
       ]
@@ -14030,8 +14198,7 @@
         "client",
         "schema",
         "table",
-        "psqlCommand",
-        "statementTimeoutMs"
+        "psqlCommand"
       ]
     },
     {
@@ -20104,11 +20271,6 @@
           "name": "connectionBackoff",
           "from": "ModelRetryOptions",
           "in": "packages/core/src/model-retry.ts"
-        },
-        {
-          "name": "resendStreamCutAfterOutput",
-          "from": "ModelRetryOptions",
-          "in": "packages/core/src/model-retry.ts"
         }
       ]
     },
@@ -23636,7 +23798,6 @@
       "fields": [
         "id",
         "baseUrl",
-        "retry",
         {
           "name": "reasoningEffort",
           "from": "ChatCompletionsCompatibleOptions",
@@ -24524,19 +24685,6 @@
       ]
     },
     {
-      "id": "OmegaDurableTaskJournalPruneFilter",
-      "name": "OmegaDurableTaskJournalPruneFilter",
-      "module": "@omega/core",
-      "declaredIn": "packages/core/src/durable-task-journal-store.ts",
-      "reachedFrom": "new FileOmegaDurableTaskJournalStore().prune(filter) (@omega/core API imported by a docs example)",
-      "fields": [
-        "taskId",
-        "epochId",
-        "olderThanIso",
-        "terminalOnly"
-      ]
-    },
-    {
       "id": "OmegaDurableTaskJournalRecordInput",
       "name": "OmegaDurableTaskJournalRecordInput",
       "module": "@omega/core",
@@ -24776,11 +24924,6 @@
           "in": "packages/core/src/models.ts"
         },
         {
-          "name": "retry",
-          "from": "OmegaChatCompletionsModelOptions",
-          "in": "packages/core/src/framework.ts"
-        },
-        {
           "name": "limits",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24953,7 +25096,6 @@
         "journal",
         "onEvent",
         "metadata",
-        "maxCachedRuns",
         {
           "name": "name",
           "from": "OmegaWorkflowRuntimeAdapterConfig",
@@ -25141,11 +25283,6 @@
           "in": "packages/workflow-graph-provider/src/index.ts"
         },
         {
-          "name": "maxCachedRuns",
-          "from": "OmegaGraphWorkflowRuntimeProviderConfig",
-          "in": "packages/workflow-graph-provider/src/index.ts"
-        },
-        {
           "name": "name",
           "from": "OmegaWorkflowRuntimeAdapterConfig",
           "in": "packages/workflow-runtime-adapter/src/index.ts"
@@ -25305,11 +25442,6 @@
           "in": "packages/workflow-graph-provider/src/index.ts"
         },
         {
-          "name": "maxCachedRuns",
-          "from": "OmegaGraphWorkflowRuntimeProviderConfig",
-          "in": "packages/workflow-graph-provider/src/index.ts"
-        },
-        {
           "name": "name",
           "from": "OmegaWorkflowRuntimeAdapterConfig",
           "in": "packages/workflow-runtime-adapter/src/index.ts"
@@ -25464,11 +25596,6 @@
         },
         {
           "name": "metadata",
-          "from": "OmegaGraphWorkflowRuntimeProviderConfig",
-          "in": "packages/workflow-graph-provider/src/index.ts"
-        },
-        {
-          "name": "maxCachedRuns",
           "from": "OmegaGraphWorkflowRuntimeProviderConfig",
           "in": "packages/workflow-graph-provider/src/index.ts"
         },
@@ -30437,14 +30564,14 @@
           "in": "packages/core/src/workflow.ts"
         },
         {
-          "name": "agents",
-          "from": "OmegaWorkflowRunOptions",
-          "in": "packages/core/src/framework.ts"
-        },
-        {
           "name": "traceParent",
           "from": "AgentWorkflowRunInput",
           "in": "packages/core/src/workflow.ts"
+        },
+        {
+          "name": "agents",
+          "from": "OmegaWorkflowRunOptions",
+          "in": "packages/core/src/framework.ts"
         },
         {
           "name": "drain",
@@ -34265,6 +34392,25 @@
       ]
     },
     {
+      "id": "ResolveMultiHopFactsOptions",
+      "name": "ResolveMultiHopFactsOptions",
+      "module": "@omega/memory",
+      "declaredIn": "packages/memory/src/memory-multihop-resolve.ts",
+      "reachedFrom": "resolveMultiHopFacts(options) (@omega/memory API used on a docs page)",
+      "fields": [
+        "store",
+        "query",
+        "initialResults",
+        "extractor",
+        "maxHops",
+        "candidateLimit",
+        "timeoutMs",
+        "signal",
+        "fallbackMode",
+        "verifyBridge"
+      ]
+    },
+    {
       "id": "ResolveProviderOptions",
       "name": "ResolveProviderOptions",
       "module": "@omega/agent-harness",
@@ -35712,8 +35858,7 @@
         "maxDelayMs",
         "jitter",
         "random",
-        "sleep",
-        "resendStreamCutAfterOutput"
+        "sleep"
       ]
     },
     {
@@ -39018,7 +39163,6 @@
       "reachedFrom": "TenantLeasePostgresStoreOptions.client (documented by a fields region)",
       "fields": [
         "query",
-        "queryAsync",
         "close"
       ]
     },
@@ -39033,8 +39177,7 @@
         "client",
         "schema",
         "tablePrefix",
-        "psqlCommand",
-        "statementTimeoutMs"
+        "psqlCommand"
       ]
     },
     {
@@ -39736,6 +39879,57 @@
         "metadata",
         "captureInput",
         "captureOutput"
+      ]
+    },
+    {
+      "id": "TrajectDBOptions",
+      "name": "TrajectDBOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/trajectdb.ts",
+      "reachedFrom": "createTrajectDB(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "maxTrajectories",
+        "maxStepsPerTrajectory",
+        "persistPath",
+        "remoteClient",
+        "remoteUrl",
+        "remoteApiKey",
+        "now"
+      ]
+    },
+    {
+      "id": "TrajectListFilter",
+      "name": "TrajectListFilter",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/trajectdb.ts",
+      "reachedFrom": "createTrajectDB().listTrajectories(filter) (@omega/core API imported by a docs example)",
+      "fields": [
+        "tenantId",
+        "orgId",
+        "agentId",
+        "surface",
+        "status",
+        "limit"
+      ]
+    },
+    {
+      "id": "TrajectStepCheckpointInput",
+      "name": "TrajectStepCheckpointInput",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/trajectdb.ts",
+      "reachedFrom": "createTrajectDB().recordStep(input) (@omega/core API imported by a docs example)",
+      "fields": [
+        "stepIndex",
+        "timestamp",
+        "action",
+        "cowStateSnapshot",
+        "domOrScreenMaterial",
+        "domOrScreenHash",
+        "memoryIdsRead",
+        "pcaeReceiptId",
+        "pcaeCertificate",
+        "vcrCalls",
+        "outcome"
       ]
     },
     {
@@ -41032,8 +41226,7 @@
         "client",
         "schema",
         "table",
-        "psqlCommand",
-        "statementTimeoutMs"
+        "psqlCommand"
       ]
     },
     {
@@ -41065,9 +41258,7 @@
       "reachedFrom": "createWorkflowCheckpointer(options) (@omega/core API imported by a docs example)",
       "fields": [
         "store",
-        "durability",
-        "claimLeaseMs",
-        "maxCheckpoints"
+        "durability"
       ]
     },
     {
@@ -41359,9 +41550,7 @@
       "fields": [
         "claimId",
         "source",
-        "expectedCheckpointId",
-        "leaseMs",
-        "now"
+        "expectedCheckpointId"
       ]
     },
     {

@@ -498,7 +498,7 @@ Give cron the check, and run `recover` once when the host starts. `flock -n` ski
 
 <details><summary>Source</summary>
 
-When a schedule is due, and its epoch named after the due time: `packages/core/src/durable-task.ts:1179-1243`, `packages/core/src/durable-task.ts:1136-1140`, `packages/core/src/durable-task.ts:2508-2516`. The key `<scheduleId>::<taskId>::<epochId>`: `packages/core/src/durable-task.ts:1341-1347`. Each due plan goes to the port, and a `false` answer counts as already queued: `packages/core/src/durable-task.ts:1293-1305`.
+When a schedule is due, and its epoch named after the due time: `packages/core/src/durable-task.ts:1184-1248`, `packages/core/src/durable-task.ts:1141-1145`, `packages/core/src/durable-task.ts:2608-2616`. The key `<scheduleId>::<taskId>::<epochId>`: `packages/core/src/durable-task.ts:1346-1352`. Each due plan goes to the port, and a `false` answer counts as already queued: `packages/core/src/durable-task.ts:1298-1310`.
 
 </details>
 
