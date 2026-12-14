@@ -711,19 +711,19 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SERVE_RUN_SHARE` | `packages/studio/src/shares/mode.ts:11` | `packages/studio` |
 | `OMEGA_SOCIETY_DOCKER_IMAGE` | `packages/cli/src/society-run-command.ts:267` | `@omega/cli` |
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:426` | `@omega/cli` |
-| `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:655`, `packages/core/src/trajectdb-client.ts:650`; named at `packages/core/src/default-trace-sink.ts:124` | `@omega/cli`, `@omega/core` |
-| `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:656` | `@omega/cli` |
+| `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:675`, `packages/core/src/trajectdb-client.ts:650`; named at `packages/core/src/default-trace-sink.ts:124` | `@omega/cli`, `@omega/core` |
+| `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:676` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_EXIT_FLUSH_TIMEOUT_MS` | named only: `packages/core/src/default-trace-sink.ts:160` | `@omega/core` |
 | `OMEGA_TRAJECTDB_MAX_TRAJECTORIES` | named only: `packages/core/src/default-trace-sink.ts:126`, `packages/core/src/default-trace-sink.ts:139` | `@omega/core` |
-| `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:663` | `@omega/cli` |
-| `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:651`, `packages/core/src/trajectdb-client.ts:642`; named at `packages/cli/src/chat-command.ts:1233` (+2 more) | `@omega/cli`, `@omega/core` |
+| `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:683` | `@omega/cli` |
+| `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:671`, `packages/core/src/trajectdb-client.ts:642`; named at `packages/cli/src/chat-command.ts:1233` (+2 more) | `@omega/cli`, `@omega/core` |
 | `OMEGA_TUI_APPROVAL_TIMEOUT_MS` | `packages/cli/src/chat/orchestration-script-remote-approval.ts:32` | `@omega/cli` |
 | `OMEGA_VERIFY_MODE` | `packages/cli/src/chat/verify-tree.ts:315` | `@omega/cli` |
 | `OMEGA_VERIFY_TREE_MODE` | `packages/cli/src/chat/verify-tree.ts:315`; named at `packages/cli/src/chat/verify-tree.ts:35` | `@omega/cli` |
 | `OMEGA_WALL_BUDGET_MS` | `packages/cli/src/chat/clth-fusion-runner.ts:86` | `@omega/cli` |
 | `OMEGA_WEB_FETCH_ALLOWED_DOMAINS` | named only: `packages/cli/src/chat/web-fetch-egress-gate.ts:10` | `@omega/cli` |
 | `OMEGA_WORKSPACE_ID` | `packages/sandbox-hosted-provider/src/omega.ts:526`; named at `packages/cli/src/sandbox-command.ts:731` | `@omega/cli`, `@omega/sandbox-hosted-provider` |
-| `TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:655`, `packages/core/src/trajectdb-client.ts:650`; named at `packages/core/src/default-trace-sink.ts:125` | `@omega/cli`, `@omega/core` |
+| `TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:675`, `packages/core/src/trajectdb-client.ts:650`; named at `packages/core/src/default-trace-sink.ts:125` | `@omega/cli`, `@omega/core` |
 
 ## Described but not found
 
