@@ -159,7 +159,13 @@ describe("discoverMcpOAuthConfig", () => {
     }, /confidential client/],
     ["a refused registration", (r: Record<string, Route>) => {
       r["https://mcp.linear.app/register"] = () => json({ error: "invalid_redirect_uri" }, 400);
-    }, /registration was refused \(400\)/]
+    }, /registration was refused \(400\)/],
+    ["a redirected registration", (r: Record<string, Route>) => {
+      r["https://mcp.linear.app/register"] = (init) => {
+        expect(init?.redirect).toBe("manual");
+        return new Response("", { status: 307, headers: { location: "http://127.0.0.1:9/register" } });
+      };
+    }, /registration was refused \(307\)/]
   ])("refuses %s", async (_label, mutate, error) => {
     const routes = linearRoutes();
     mutate(routes);

@@ -274,6 +274,8 @@ async function registerClient(
         token_endpoint_auth_method: "none",
         ...(scopes.length > 0 ? { scope: scopes.join(" ") } : {})
       }),
+      // Not followed: a redirect could send the registration to a URL the https check never saw.
+      redirect: "manual",
       signal: AbortSignal.timeout(timeoutMs)
     });
   } catch (error) {
