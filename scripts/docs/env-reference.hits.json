@@ -3,15 +3,15 @@
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
     "filesScanned": 4956,
-    "variables": 590,
+    "variables": 593,
     "documented": 517,
-    "undocumented": 73,
-    "namedOnly": 265,
+    "undocumented": 76,
+    "namedOnly": 268,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 125,
-    "readSites": 592,
-    "namedSites": 766
+    "readSites": 596,
+    "namedSites": 770
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -532,7 +532,7 @@
       "reads": [
         "packages/cli/src/auth/cli-commands.ts:320",
         "packages/cli/src/chat/model-surface.ts:311",
-        "packages/cli/src/gateway-cli-commands.ts:81",
+        "packages/cli/src/gateway-cli-commands.ts:83",
         "packages/core/src/one-key-gateway.ts:611",
         "packages/core/src/one-key-gateway.ts:656",
         "packages/studio/src/keys/one-key.ts:377",
@@ -3993,7 +3993,7 @@
       "reads": [
         "packages/agent-server/src/acp-server.ts:386",
         "packages/cli/src/chat/model-surface.ts:312",
-        "packages/cli/src/gateway-cli-commands.ts:81"
+        "packages/cli/src/gateway-cli-commands.ts:83"
       ],
       "named": [
         "packages/cli/src/auth/oauth.ts:50"
@@ -4007,17 +4007,17 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:532",
-        "packages/cli/src/auth-command.ts:533",
+        "packages/cli/src/auth-command.ts:536",
+        "packages/cli/src/auth-command.ts:537",
         "packages/cli/src/chat/backend-resolution.ts:198",
         "packages/cli/src/chat/provider-catalog.ts:189",
         "packages/cli/src/chat/provider-catalog.ts:190",
-        "packages/cli/src/gateway-cli-commands.ts:73",
-        "packages/cli/src/gateway-cli-commands.ts:108",
-        "packages/cli/src/gateway-cli-commands.ts:441",
-        "packages/cli/src/gateway-cli-commands.ts:442",
-        "packages/cli/src/gateway-cli-commands.ts:523",
-        "packages/cli/src/gateway-cli-commands.ts:524"
+        "packages/cli/src/gateway-cli-commands.ts:75",
+        "packages/cli/src/gateway-cli-commands.ts:110",
+        "packages/cli/src/gateway-cli-commands.ts:467",
+        "packages/cli/src/gateway-cli-commands.ts:468",
+        "packages/cli/src/gateway-cli-commands.ts:549",
+        "packages/cli/src/gateway-cli-commands.ts:550"
       ],
       "named": [
         "packages/cli/src/startup-fast-path.ts:452"
@@ -4859,7 +4859,7 @@
       ],
       "reads": [
         "packages/cli/src/update/auto-update.ts:55",
-        "packages/cli/src/update/update-command.ts:747"
+        "packages/cli/src/update/update-command.ts:837"
       ],
       "named": [],
       "literals": []
@@ -5160,8 +5160,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/default-trace-sink.ts:166",
-        "packages/core/src/otel-egress.ts:1096"
+        "packages/core/src/default-trace-sink.ts:208",
+        "packages/core/src/otel-egress.ts:1120"
       ],
       "named": [],
       "literals": []
@@ -5173,8 +5173,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/default-trace-sink.ts:167",
-        "packages/core/src/otel-egress.ts:1101"
+        "packages/core/src/default-trace-sink.ts:209",
+        "packages/core/src/otel-egress.ts:1125"
       ],
       "named": [],
       "literals": []
@@ -5186,8 +5186,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/default-trace-sink.ts:165",
-        "packages/core/src/otel-egress.ts:1095"
+        "packages/core/src/default-trace-sink.ts:207",
+        "packages/core/src/otel-egress.ts:1119"
       ],
       "named": [],
       "literals": []
@@ -5199,8 +5199,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/default-trace-sink.ts:168",
-        "packages/core/src/otel-egress.ts:1102"
+        "packages/core/src/default-trace-sink.ts:210",
+        "packages/core/src/otel-egress.ts:1126"
       ],
       "named": [],
       "literals": []
@@ -5298,6 +5298,18 @@
       "reads": [],
       "named": [
         "packages/cli/src/deploy-platform.ts:83"
+      ],
+      "literals": []
+    },
+    "OMEGA_POSTGRES_BRIDGE": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/core/src/harness-os/runtime/psql-bridge.ts:557"
       ],
       "literals": []
     },
@@ -5404,8 +5416,12 @@
         "@omega/cli"
       ],
       "reads": [
+        "packages/cli/src/auth-command.ts:586",
         "packages/cli/src/chat/custom-providers/path.ts:5",
-        "packages/cli/src/providers/provider-store.ts:69"
+        "packages/cli/src/connect/backend.ts:959",
+        "packages/cli/src/gateway-cli-commands.ts:379",
+        "packages/cli/src/providers/provider-store.ts:69",
+        "packages/cli/src/setup-command.ts:388"
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:187",
@@ -7279,13 +7295,13 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/default-trace-sink.ts:352",
+        "packages/core/src/default-trace-sink.ts:394",
         "packages/core/src/futureagi-tracing.ts:422"
       ],
       "literals": [
-        "packages/core/src/default-trace-sink.ts:354",
-        "packages/core/src/default-trace-sink.ts:361",
-        "packages/core/src/default-trace-sink.ts:362",
+        "packages/core/src/default-trace-sink.ts:396",
+        "packages/core/src/default-trace-sink.ts:403",
+        "packages/core/src/default-trace-sink.ts:404",
         "packages/core/src/futureagi-tracing.ts:424",
         "packages/core/src/futureagi-tracing.ts:431",
         "packages/core/src/futureagi-tracing.ts:432"
@@ -7299,14 +7315,14 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/default-trace-sink.ts:239"
+        "packages/core/src/default-trace-sink.ts:281"
       ],
       "named": [
         "packages/cli/src/trace-command.ts:726"
       ],
       "literals": [
-        "packages/core/src/default-trace-sink.ts:355",
-        "packages/core/src/default-trace-sink.ts:361",
+        "packages/core/src/default-trace-sink.ts:397",
+        "packages/core/src/default-trace-sink.ts:403",
         "packages/core/src/futureagi-tracing.ts:425",
         "packages/core/src/futureagi-tracing.ts:431"
       ]
@@ -7320,10 +7336,10 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:655",
-        "packages/core/src/trajectdb-client.ts:610"
+        "packages/core/src/trajectdb-client.ts:650"
       ],
       "named": [
-        "packages/core/src/default-trace-sink.ts:90"
+        "packages/core/src/default-trace-sink.ts:124"
       ],
       "literals": []
     },
@@ -7337,6 +7353,31 @@
         "packages/cli/src/chat/trajectdb-bridge.ts:656"
       ],
       "named": [],
+      "literals": []
+    },
+    "OMEGA_TRAJECTDB_EXIT_FLUSH_TIMEOUT_MS": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/core/src/default-trace-sink.ts:160"
+      ],
+      "literals": []
+    },
+    "OMEGA_TRAJECTDB_MAX_TRAJECTORIES": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/core/src/default-trace-sink.ts:126",
+        "packages/core/src/default-trace-sink.ts:139"
+      ],
       "literals": []
     },
     "OMEGA_TRAJECTDB_RECALL": {
@@ -7360,12 +7401,12 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:651",
-        "packages/core/src/trajectdb-client.ts:602"
+        "packages/core/src/trajectdb-client.ts:642"
       ],
       "named": [
         "packages/cli/src/chat-command.ts:1255",
         "packages/cli/src/chat-command.ts:1271",
-        "packages/core/src/default-trace-sink.ts:88"
+        "packages/core/src/default-trace-sink.ts:122"
       ],
       "literals": []
     },
@@ -8061,14 +8102,14 @@
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:36",
-        "packages/core/src/default-trace-sink.ts:161",
-        "packages/core/src/otel-egress.ts:1077",
+        "packages/core/src/default-trace-sink.ts:203",
+        "packages/core/src/otel-egress.ts:1101",
         "packages/core/src/otel-genai-metrics.ts:42"
       ],
       "named": [],
       "literals": [
-        "packages/core/src/default-trace-sink.ts:355",
-        "packages/core/src/default-trace-sink.ts:361",
+        "packages/core/src/default-trace-sink.ts:397",
+        "packages/core/src/default-trace-sink.ts:403",
         "packages/core/src/futureagi-tracing.ts:425",
         "packages/core/src/futureagi-tracing.ts:431"
       ]
@@ -8082,9 +8123,9 @@
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:45",
-        "packages/core/src/default-trace-sink.ts:179",
-        "packages/core/src/otel-egress.ts:1078",
-        "packages/core/src/otel-egress.ts:1092"
+        "packages/core/src/default-trace-sink.ts:221",
+        "packages/core/src/otel-egress.ts:1102",
+        "packages/core/src/otel-egress.ts:1116"
       ],
       "named": [],
       "literals": []
@@ -8098,8 +8139,8 @@
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:35",
-        "packages/core/src/default-trace-sink.ts:183",
-        "packages/core/src/otel-egress.ts:1088",
+        "packages/core/src/default-trace-sink.ts:225",
+        "packages/core/src/otel-egress.ts:1112",
         "packages/core/src/otel-genai-metrics.ts:43"
       ],
       "named": [],
@@ -8114,9 +8155,9 @@
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:45",
-        "packages/core/src/default-trace-sink.ts:184",
-        "packages/core/src/default-trace-sink.ts:185",
-        "packages/core/src/otel-egress.ts:1078"
+        "packages/core/src/default-trace-sink.ts:226",
+        "packages/core/src/default-trace-sink.ts:227",
+        "packages/core/src/otel-egress.ts:1102"
       ],
       "named": [],
       "literals": []
@@ -8130,8 +8171,8 @@
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:39",
-        "packages/core/src/default-trace-sink.ts:188",
-        "packages/core/src/default-trace-sink.ts:189",
+        "packages/core/src/default-trace-sink.ts:230",
+        "packages/core/src/default-trace-sink.ts:231",
         "packages/core/src/otel-genai-metrics.ts:45"
       ],
       "named": [],
@@ -8148,8 +8189,8 @@
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:46",
-        "packages/core/src/default-trace-sink.ts:186",
-        "packages/core/src/default-trace-sink.ts:187",
+        "packages/core/src/default-trace-sink.ts:228",
+        "packages/core/src/default-trace-sink.ts:229",
         "packages/core/src/otel-genai-metrics.ts:50"
       ],
       "named": [],
@@ -8162,14 +8203,14 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/default-trace-sink.ts:176"
+        "packages/core/src/default-trace-sink.ts:218"
       ],
       "named": [
         "packages/core/src/otel-genai-metrics.ts:45"
       ],
       "literals": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:40",
-        "packages/core/src/otel-egress.ts:1082"
+        "packages/core/src/otel-egress.ts:1106"
       ]
     },
     "OTEL_EXPORTER_OTLP_TIMEOUT": {
@@ -8181,8 +8222,8 @@
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:46",
-        "packages/core/src/default-trace-sink.ts:163",
-        "packages/core/src/otel-egress.ts:1098",
+        "packages/core/src/default-trace-sink.ts:205",
+        "packages/core/src/otel-egress.ts:1122",
         "packages/core/src/otel-genai-metrics.ts:50"
       ],
       "named": [],
@@ -8195,13 +8236,13 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/default-trace-sink.ts:160",
-        "packages/core/src/otel-egress.ts:1075"
+        "packages/core/src/default-trace-sink.ts:202",
+        "packages/core/src/otel-egress.ts:1099"
       ],
       "named": [],
       "literals": [
-        "packages/core/src/default-trace-sink.ts:355",
-        "packages/core/src/default-trace-sink.ts:361",
+        "packages/core/src/default-trace-sink.ts:397",
+        "packages/core/src/default-trace-sink.ts:403",
         "packages/core/src/futureagi-tracing.ts:425",
         "packages/core/src/futureagi-tracing.ts:431"
       ]
@@ -8213,13 +8254,13 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/default-trace-sink.ts:174",
-        "packages/core/src/default-trace-sink.ts:175",
-        "packages/core/src/otel-egress.ts:1081"
+        "packages/core/src/default-trace-sink.ts:216",
+        "packages/core/src/default-trace-sink.ts:217",
+        "packages/core/src/otel-egress.ts:1105"
       ],
       "named": [],
       "literals": [
-        "packages/core/src/otel-egress.ts:1082"
+        "packages/core/src/otel-egress.ts:1106"
       ]
     },
     "OTEL_EXPORTER_OTLP_TRACES_TIMEOUT": {
@@ -8229,8 +8270,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/default-trace-sink.ts:162",
-        "packages/core/src/otel-egress.ts:1098"
+        "packages/core/src/default-trace-sink.ts:204",
+        "packages/core/src/otel-egress.ts:1122"
       ],
       "named": [],
       "literals": []
@@ -8242,8 +8283,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/default-trace-sink.ts:171",
-        "packages/core/src/otel-egress.ts:1094"
+        "packages/core/src/default-trace-sink.ts:213",
+        "packages/core/src/otel-egress.ts:1118"
       ],
       "named": [],
       "literals": []
@@ -8257,7 +8298,7 @@
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:33",
-        "packages/core/src/default-trace-sink.ts:180",
+        "packages/core/src/default-trace-sink.ts:222",
         "packages/core/src/otel-genai-metrics.ts:41"
       ],
       "named": [],
@@ -8272,7 +8313,7 @@
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:47",
-        "packages/core/src/default-trace-sink.ts:190",
+        "packages/core/src/default-trace-sink.ts:232",
         "packages/core/src/otel-genai-metrics.ts:267"
       ],
       "named": [],
@@ -8287,7 +8328,7 @@
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:34",
-        "packages/core/src/default-trace-sink.ts:182",
+        "packages/core/src/default-trace-sink.ts:224",
         "packages/core/src/otel-genai-metrics.ts:41"
       ],
       "named": [],
@@ -8301,7 +8342,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/default-trace-sink.ts:181",
+        "packages/core/src/default-trace-sink.ts:223",
         "packages/core/src/otel-genai-metrics.ts:52"
       ],
       "literals": []
@@ -8315,8 +8356,8 @@
       ],
       "reads": [
         "packages/agent-server/src/serve/runtime-metrics-export.ts:48",
-        "packages/core/src/default-trace-sink.ts:164",
-        "packages/core/src/otel-egress.ts:1093",
+        "packages/core/src/default-trace-sink.ts:206",
+        "packages/core/src/otel-egress.ts:1117",
         "packages/core/src/otel-genai-metrics.ts:51"
       ],
       "named": [],
@@ -8329,8 +8370,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/default-trace-sink.ts:172",
-        "packages/core/src/otel-egress.ts:1013"
+        "packages/core/src/default-trace-sink.ts:214",
+        "packages/core/src/otel-egress.ts:1037"
       ],
       "named": [],
       "literals": []
@@ -8342,8 +8383,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/core/src/default-trace-sink.ts:169",
-        "packages/core/src/otel-egress.ts:1012"
+        "packages/core/src/default-trace-sink.ts:211",
+        "packages/core/src/otel-egress.ts:1036"
       ],
       "named": [],
       "literals": []
@@ -8878,10 +8919,10 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:655",
-        "packages/core/src/trajectdb-client.ts:610"
+        "packages/core/src/trajectdb-client.ts:650"
       ],
       "named": [
-        "packages/core/src/default-trace-sink.ts:91"
+        "packages/core/src/default-trace-sink.ts:125"
       ],
       "literals": []
     },
