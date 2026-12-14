@@ -216,7 +216,7 @@
       "packages/core/src/runtime.ts:2409": [{ "text": "this.providers = options.providers ?? new ProviderRegistry().register(new EchoModelProvider());", "sha": "61155a36fe96" }],
       "packages/core/src/runtime.ts:2730-2732": [{ "text": "// Registry ids are opaque, not ModelRefs; no conversation-level selection exists here yet.", "sha": "96a925a4b5af" }],
       "packages/core/src/runtime.ts:7918": [{ "text": "await journalResponse.store.save({ ...claim, status: \"succeeded\", result: content });", "sha": "b9aa0c03d00a" }],
-      "packages/core/src/sandbox-network-confinement.ts:210-293": [{ "text": "export function resolveSandboxNetworkConfinement(input: SandboxNetworkConfinementInput): SandboxNetworkConfinement {", "sha": "bb685fa6c4df" }],
+      "packages/core/src/sandbox-network-confinement.ts:209-282": [{ "text": "export function resolveSandboxNetworkConfinement(input: SandboxNetworkConfinementInput): SandboxNetworkConfinement {", "sha": "cb7a4fc71620" }],
       "packages/core/src/sandbox-output-capture.ts:41-45": [{ "text": "export function effectiveSandboxMaxOutputBytes(commandValue: number | undefined, policyValue: number | undefined): number {", "sha": "950f11e6fcd2" }],
       "packages/core/src/sandbox-shell-confinement.test.ts:87-97": [{ "text": "it(\"refuses to claim confinement on a platform with no mechanism\", () => {", "sha": "70b5276a6a7a" }],
       "packages/core/src/sandbox-temp-directory.ts:244": [{ "text": "const mode: unknown = options.mode ?? \"private\";", "sha": "e3c41a320128" }],

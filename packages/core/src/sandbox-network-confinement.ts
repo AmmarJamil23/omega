@@ -43,7 +43,6 @@
 import { spawnSync } from "node:child_process";
 import { accessSync, constants as fsConstants } from "node:fs";
 import { MACOS_SEATBELT_EXECUTABLE } from "./sandbox-shell-confinement.js";
-import { probeLinuxLandlock } from "./sandbox-linux-landlock.js";
 import { parseSandboxEgressAllowlist } from "./sandbox-egress-allowlist.js";
 import { ownField } from "./own-fields.js";
 import { LINUX_COMMAND_ENV_NAME, LINUX_COMMAND_ENV_RESTORE_SCRIPT } from "./sandbox-linux-mount-confinement.js";
@@ -236,12 +235,7 @@ export function resolveSandboxNetworkConfinement(input: SandboxNetworkConfinemen
     if (requested === "egress") {
       const egress = (input.probeEgressNamespace ?? egressProbeOverride ?? probeSandboxEgressNamespace)();
       if (!egress.ok) {
-        if (input.probeEgressNamespace === undefined && egressProbeOverride === undefined) {
-          const landlock = probeLinuxLandlock();
-          if (landlock.ok && landlock.abi >= 4) {
-            return { requested, mechanism: "linux-landlock", enforcement: "enforced", ...withAllowlist };
-          }
-        }
+        // No Landlock fallback: its network rules are TCP-port-only (the proxy port on any host, UDP open), so they cannot hold `egress`.
         return {
           requested, mechanism: "none", enforcement: "refused", ...withAllowlist, reason: egress.reason,
           ...(egress.restriction !== undefined ? { restriction: egress.restriction } : {}),
@@ -262,12 +256,7 @@ export function resolveSandboxNetworkConfinement(input: SandboxNetworkConfinemen
     }
     const probe = (input.probeNamespace ?? probeSandboxNetworkNamespace)();
     if (!probe.ok) {
-      if (input.probeNamespace === undefined) {
-        const landlock = probeLinuxLandlock();
-        if (landlock.ok && landlock.abi >= 4) {
-          return { requested, mechanism: "linux-landlock", enforcement: "enforced" };
-        }
-      }
+      // No Landlock fallback: Landlock filters TCP only, so UDP would leave and `none` would not hold.
       return {
         requested, mechanism: "none", enforcement: "refused", reason: probe.reason,
         ...(probe.restriction !== undefined ? { restriction: probe.restriction } : {}),

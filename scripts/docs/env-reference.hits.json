@@ -1927,7 +1927,7 @@
         "packages/bench/src/official-campaign-harbor.ts:90",
         "packages/cli/src/model-network-error.ts:26",
         "packages/core/src/model-http-fetch.ts:197",
-        "packages/core/src/sandbox-network-confinement.ts:323",
+        "packages/core/src/sandbox-network-confinement.ts:312",
         "packages/studio-protocol/src/manifest.ts:282",
         "packages/studio/src/boundary/protected-project-loader.ts:60"
       ]
@@ -1952,7 +1952,7 @@
         "packages/bench/src/official-campaign-harbor.ts:89",
         "packages/cli/src/model-network-error.ts:26",
         "packages/core/src/model-http-fetch.ts:197",
-        "packages/core/src/sandbox-network-confinement.ts:323",
+        "packages/core/src/sandbox-network-confinement.ts:312",
         "packages/studio-protocol/src/manifest.ts:282",
         "packages/studio/src/boundary/protected-project-loader.ts:60"
       ]
@@ -2244,7 +2244,7 @@
         "packages/agent-server/src/deploy/environment-name.ts:22",
         "packages/agent-server/src/serve/auth/python-auth.ts:60",
         "packages/bench/src/official-campaign-harbor.ts:91",
-        "packages/core/src/sandbox-network-confinement.ts:331",
+        "packages/core/src/sandbox-network-confinement.ts:320",
         "packages/studio-protocol/src/manifest.ts:282",
         "packages/studio/src/boundary/protected-project-loader.ts:60"
       ]

@@ -311,7 +311,7 @@ On macOS the old code's `mktemp` fails and it returns an empty string. Off macOS
 
 <details><summary>Source</summary>
 
-The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:611-615`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:210-293`); the read-only restore (`packages/core/src/sandbox.ts:6798-6843`); the output cap (`packages/core/src/sandbox-output-capture.ts:41-45`).
+The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:611-615`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:209-282`); the read-only restore (`packages/core/src/sandbox.ts:6798-6843`); the output cap (`packages/core/src/sandbox-output-capture.ts:41-45`).
 
 </details>
 

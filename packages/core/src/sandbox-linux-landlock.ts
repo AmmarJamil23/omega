@@ -8,14 +8,22 @@
  * - Filesystem write confinement (ABI >= 1): denies all filesystem writes/deletes/renames/creates
  *   outside the explicit `writableRoots` (workspace + extraWritablePaths + sandbox private temp dir)
  *   and safe character device nodes (`/dev/null`, `/dev/zero`, `/dev/full`, `/dev/tty`, `/dev/pts`).
- * - TCP network confinement (ABI >= 4):
- *   - `none`: denies all outbound/inbound TCP (`LANDLOCK_ACCESS_NET_CONNECT_TCP | BIND_TCP`).
- *   - `egress`: denies all TCP except `CONNECT_TCP` to the local Omega egress allowlist proxy port.
+ * - TCP rules (ABI >= 4), applied only when a caller asks for them: `none` denies TCP connect/bind,
+ *   `egress` allows only `CONNECT_TCP` to the proxy port. Landlock filters TCP by port alone (any
+ *   host, and UDP stays open), so a sandbox network policy never relies on it: without a network
+ *   namespace, network `none` / `egress` are refused (see sandbox-network-confinement.ts).
+ *
+ * Python always runs isolated (`-I -S`): no script directory, working directory, user site or
+ * `PYTHON*` variable on the import path, so a `json.py`, `struct.py` or `ctypes.py` planted in the
+ * workspace (the command's working directory) cannot run before `landlock_restrict_self`.
  */
 import { spawnSync } from "node:child_process";
 import { accessSync, constants as fsConstants } from "node:fs";
 
 const PYTHON3_CANDIDATES = ["/usr/bin/python3", "/bin/python3", "/usr/local/bin/python3"] as const;
+
+/** Isolated mode (`-I`: no cwd/script dir, user site or PYTHON* variables) and no `site` import (`-S`). */
+export const LINUX_LANDLOCK_PYTHON_FLAGS = ["-I", "-S"] as const;
 
 export type LinuxLandlockProbe =
   | { readonly ok: true; readonly abi: number; readonly pythonPath: string }
@@ -140,9 +148,11 @@ export function probeLinuxLandlock(hasExecutable?: (candidate: string) => boolea
   if (process.platform !== "linux") {
     return { ok: false, reason: `Linux Landlock is unavailable on platform "${process.platform}"` };
   }
-  const run = spawnSync(pythonPath, ["-c", PROBE_SCRIPT], {
+  // Isolated and from `/`: a ctypes.py in the directory omega runs from must not load in the CLI's context.
+  const run = spawnSync(pythonPath, [...LINUX_LANDLOCK_PYTHON_FLAGS, "-c", PROBE_SCRIPT], {
     encoding: "utf8",
     timeout: 5_000,
+    cwd: "/",
     env: { PATH: "/usr/bin:/bin" }
   });
   const parsed = run.status === 0 ? Number.parseInt((run.stdout ?? "").trim(), 10) : NaN;
@@ -185,6 +195,6 @@ export function buildLinuxLandlockCommand(
   const proxyPort = input.egressProxyPort !== undefined ? String(input.egressProxyPort) : "0";
   return {
     command: pythonPath,
-    args: ["-c", LINUX_LANDLOCK_EXEC_SCRIPT, rootsJson, netMode, proxyPort, input.command, ...input.args]
+    args: [...LINUX_LANDLOCK_PYTHON_FLAGS, "-c", LINUX_LANDLOCK_EXEC_SCRIPT, rootsJson, netMode, proxyPort, input.command, ...input.args]
   };
 }
