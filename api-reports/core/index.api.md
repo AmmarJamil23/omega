@@ -10060,6 +10060,9 @@ export interface ApplyAgentSpecModificationInput {
 export function applyCapabilityPackInstall(record: CapabilityPackInstallRecord, options?: CapabilityPackApplyOptions): Promise<CapabilityPackApplyResult>;
 
 // @public (undocumented)
+export function applyCheckpointAppendToRecord(existing: WorkflowRunRecord | undefined, entry: WorkflowRunCheckpointAppend): WorkflowRunRecord;
+
+// @public (undocumented)
 export function applyContextRepairPolicyRollback(current: ContextRepairPolicyRecord, rollbackPolicy: ContextRepairPolicyRecord, rehearsal: ContextRepairPolicyRollbackRehearsal, options?: ContextRepairPolicyRollbackApplicationOptions): ContextRepairPolicyRollbackApplication;
 
 // @public (undocumented)
@@ -34981,9 +34984,9 @@ export class FileOmegaDelegatedWorkerAdapterStore implements OmegaDelegatedWorke
     save(input: OmegaDelegatedWorkerAdapterRecordCreateInput | OmegaDelegatedWorkerAdapterRecord): Promise<OmegaDelegatedWorkerAdapterRecord>;
 }
 
-// @public
+// @public (undocumented)
 export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {
-    constructor(filePath: string);
+    constructor(filePath: string, options?: FileOmegaDurableTaskJournalStoreOptions);
     // (undocumented)
     get(idempotencyKey: string): Promise<OmegaDurableTaskJournalRecord | undefined>;
     // (undocumented)
@@ -34992,6 +34995,13 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     prune(filter?: OmegaDurableTaskJournalPruneFilter): Promise<number>;
     // (undocumented)
     save(input: OmegaDurableTaskJournalRecordInput | OmegaDurableTaskJournalRecord): Promise<OmegaDurableTaskJournalRecord>;
+}
+
+// @public
+export interface FileOmegaDurableTaskJournalStoreOptions {
+    readonly autoCompactDeadLines?: number;
+    readonly maxTerminalRecords?: number;
+    readonly minTerminalRecordAgeMs?: number;
 }
 
 // @public
@@ -73760,6 +73770,8 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         createTable?: boolean;
         workflowRunOwnershipGuard?: (client: PostgresQueryable, id: string, expectedOwner: unknown) => Promise<void>;
     });
+    // (undocumented)
+    appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
     deleteByThread(threadId: string): Promise<WorkflowThreadDeletion>;
     // (undocumented)
     findByMetadata(key: WorkflowRunMetadataIndexKey, value: string, options?: {
@@ -90191,6 +90203,7 @@ export interface SocietyDispatchPlane {
 // @public
 export interface SocietyDispatchPlaneInput {
     readonly budgetPressure?: boolean;
+    readonly durable?: boolean;
     readonly kernel?: AgentProcessKernel;
     readonly leaseVisibilityMs?: number;
     readonly members?: readonly SocietyDispatchPlaneMemberInput[];
@@ -93672,6 +93685,8 @@ export interface SqliteWorkflowNodeCacheOptions extends WorkflowNodeCacheByteSto
 // @public
 export class SqliteWorkflowRunStore implements WorkflowRunStore {
     // (undocumented)
+    appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
+    // (undocumented)
     close(): void;
     readonly databasePath: string | undefined;
     // (undocumented)
@@ -93978,6 +93993,9 @@ export interface StartServiceInput {
     readonly ports: readonly ServicePortSpec[];
     readonly readinessTimeoutMs?: number;
 }
+
+// @public
+export function startWorkflowRunClaimHeartbeat(store: WorkflowRunStore, id: string, claimId: string, leaseMs?: number): () => void;
 
 // @public (undocumented)
 type StateEvent = Extract<WorkflowStreamEvent, {
