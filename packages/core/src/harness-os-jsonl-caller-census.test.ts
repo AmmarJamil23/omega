@@ -27,7 +27,7 @@ const REVIEWED_ALLOWLIST: readonly { site: string; reason: string }[] = [
   { site: "workflow-child-checkpoints.ts:279", reason: "The file child store appends one journal line per call inside the store's own file lock, so no other writer of that file runs at the same time. A stop in the middle of an append can tear only the last line: the next append starts on a new line when the file does not end in one, a read skips a line that does not parse, and the next whole write folds the journal in and removes it." },
   { site: "durable-task-journal-store.ts:478", reason: "FileOmegaDurableTaskJournalStore appends newline-delimited JSONL records inside its per-file lock; readers skip an incomplete trailing line, the next save rewrites a torn file whole, and periodic compaction atomically rewrites the file via temp+rename." },
   { site: "agent-mailbox.ts:717", reason: "FileAgentMailboxStore appends compact JSONL delta records inside its per-file lock; lock-free readers bound reads at the last newline and compaction atomically rewrites the base snapshot and truncates the journal." },
-  { site: "workflow-runs.ts:738", reason: "FileWorkflowRunStore appends delta checkpoint lines inside its per-file lock; readers tolerate torn trailing lines and full saves atomically rewrite the base record." }
+  { site: "workflow-runs.ts:736", reason: "FileWorkflowRunStore appends delta checkpoint lines inside its per-file lock; readers tolerate torn trailing lines and full saves atomically rewrite the base record." }
 ];
 
 function productionSources(directory: string): Map<string, string> {

@@ -279,7 +279,7 @@
       "packages/core/src/protected-authored-check.ts:184"
     ],
     "OMEGA_SANDBOX_CONFINE_SHELL_UNRECOGNISED": [
-      "packages/core/src/sandbox-linux-mount-confinement.ts:1215"
+      "packages/core/src/sandbox-linux-mount-confinement.ts:1491"
     ],
     "OMEGA_SANDBOX_LINUX_GROUPS_EXPOSED": [
       "packages/core/src/sandbox-linux-mount-confinement.ts:193"
@@ -5974,7 +5974,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/sandbox-linux-mount-confinement.ts:818"
+        "packages/core/src/sandbox-linux-mount-confinement.ts:1094"
       ],
       "literals": []
     },
