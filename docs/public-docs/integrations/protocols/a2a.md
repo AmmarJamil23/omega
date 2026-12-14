@@ -188,7 +188,7 @@ The test, `examples/docs/integrations/ix2/a2a/as-a-tool.test.ts`, answers the mo
 
 <details><summary>Source</summary>
 
-Input parts and the 32-part cap (`packages/core/src/remote-a2a-agent.ts:309-346`); answer parts, media kinds and the joined string (`packages/core/src/remote-a2a-agent.ts:388-435`); the accepted output modes (`packages/core/src/remote-a2a-agent.ts:234`). The tests are in `packages/core/src/remote-a2a-agent.test.ts`.
+Input parts and the 32-part cap (`packages/core/src/remote-a2a-agent.ts:333-370`); answer parts, media kinds and the joined string (`packages/core/src/remote-a2a-agent.ts:412-459`); the accepted output modes (`packages/core/src/remote-a2a-agent.ts:241`). The tests are in `packages/core/src/remote-a2a-agent.test.ts`.
 
 </details>
 
