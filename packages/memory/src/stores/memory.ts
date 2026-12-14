@@ -3283,11 +3283,11 @@ async function notifyMemoryErasureListeners(store: object, id: string, filePath?
     }
   }
   if (filePath !== undefined) {
-    const globalHost = globalThis as unknown as Record<symbol, Set<(storePath: string, erasedId: string) => void | Promise<void>> | undefined>;
+    const globalHost = globalThis as unknown as Record<symbol, Set<(storePath: string, erasedId: string, memoryStore?: object) => void | Promise<void>> | undefined>;
     const scrubbers = globalHost[MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL];
     if (scrubbers !== undefined && scrubbers.size > 0) {
       for (const scrub of scrubbers) {
-        try { await scrub(filePath, id); } catch { /* ignore */ }
+        try { await scrub(filePath, id, store); } catch { /* ignore */ }
       }
     }
   }
@@ -3308,9 +3308,64 @@ interface BoundedIndexState {
   epoch: object | undefined;
   bySession: Map<string, MemoryRecord[]>;
   digests: MemoryRecord[];
+  /** Records by the one id their scope binds to (`user` -> ownerId, ...), plus every `global` record: the identity prefilter. */
+  byBinding: Map<string, MemoryRecord[]>;
+  /** Insertion position, so a union of buckets keeps the store's list order. */
+  order: Map<MemoryRecord, number>;
+  nextOrder: number;
+}
+
+const MEMORY_SCOPE_BINDING_FIELDS = [
+  ["user", "ownerId"],
+  ["workspace", "workspaceId"],
+  ["org", "orgId"],
+  ["agent", "agentId"],
+  ["session", "sessionId"]
+] as const;
+
+function recordBindingKeyForBoundedIndex(record: MemoryRecord): string | undefined {
+  if (record.scope === "global") return "global";
+  for (const [scope, field] of MEMORY_SCOPE_BINDING_FIELDS) {
+    if (record.scope !== scope) continue;
+    const id = ownField(record, field);
+    return typeof id === "string" ? `${scope}\u0000${id}` : undefined;
+  }
+  return undefined;
+}
+
+/**
+ * The binding keys an identity can see: `global`, then each scope whose binding id the identity names. A superset of what
+ * `memoryCallerList` admits for that identity (the visibility law needs the scope's binding id to match), so a caller still
+ * applies the exact law to the candidates. `undefined` when the identity names no binding id, or one that is not a string:
+ * the caller then reads every record, as before.
+ */
+function memoryIdentityBindingKeys(identity: unknown): string[] | undefined {
+  if (identity === null || typeof identity !== "object") return undefined;
+  const keys = ["global"];
+  for (const [scope, field] of MEMORY_SCOPE_BINDING_FIELDS) {
+    const id: unknown = ownField(identity as Record<string, unknown>, field);
+    if (id === undefined) continue;
+    if (typeof id !== "string") return undefined;
+    keys.push(`${scope}\u0000${id}`);
+  }
+  return keys.length > 1 ? keys : undefined;
 }
 
 const boundedIndexByStore = new WeakMap<object, BoundedIndexState>();
+
+/** A bounded read's session id and record ids, through the one boundary before the store is read (scope and identity: memoryCallerList). */
+function checkBoundedQueryIds(query: MemoryBoundedQueryInternal): void {
+  const sessionId = ownField(query, "sessionId");
+  if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
+  if (Array.isArray(query.ids)) for (const id of query.ids) memoryCallId(id, "findLive", "record id");
+}
+
+/** A dream rollback's record ids, through the one boundary before the store is read or written. */
+function checkDreamRollbackIds(patch: DreamRollbackStorePatch): void {
+  for (const id of patch.deleteIds) memoryCallId(id, "applyDreamRollback", "record id");
+  for (const item of patch.restoreUpdated) memoryCallId(item.id, "applyDreamRollback", "record id");
+  for (const record of patch.restorePurged) memoryCallId(record.id, "applyDreamRollback", "record id");
+}
 
 function notifyMemoryWriteListeners(store: object, record: MemoryRecord): void {
   const listeners = (store as Record<symbol, Set<(rec: MemoryRecord) => void> | undefined>)[MEMORY_WRITE_LISTENERS_SYMBOL];
@@ -3336,25 +3391,14 @@ function recordHasSessionDigestForBoundedIndex(record: MemoryRecord): boolean {
 function ensureStoreBoundedIndex(store: object, records: Map<string, MemoryRecord>, epoch: object): BoundedIndexState {
   let state = boundedIndexByStore.get(store);
   if (state !== undefined && state.epoch === epoch) return state;
-  const bySession = new Map<string, MemoryRecord[]>();
-  const digests: MemoryRecord[] = [];
-  for (const record of records.values()) {
-    const sid = recordSessionKeyForBoundedIndex(record);
-    if (sid !== undefined) {
-      let bucket = bySession.get(sid);
-      if (bucket === undefined) { bucket = []; bySession.set(sid, bucket); }
-      bucket.push(record);
-    }
-    if (recordHasSessionDigestForBoundedIndex(record)) digests.push(record);
-  }
-  state = { epoch, bySession, digests };
+  state = { epoch, bySession: new Map(), digests: [], byBinding: new Map(), order: new Map(), nextOrder: 0 };
+  for (const record of records.values()) indexRecordForBoundedQueries(state, record);
   boundedIndexByStore.set(store, state);
   return state;
 }
 
-function addRecordToStoreBoundedIndex(store: object, record: MemoryRecord, prevEpoch: object, nextEpoch: object): void {
-  const state = boundedIndexByStore.get(store);
-  if (state === undefined || state.epoch !== prevEpoch) return;
+function indexRecordForBoundedQueries(state: BoundedIndexState, record: MemoryRecord): void {
+  state.order.set(record, state.nextOrder++);
   const sid = recordSessionKeyForBoundedIndex(record);
   if (sid !== undefined) {
     let bucket = state.bySession.get(sid);
@@ -3362,6 +3406,28 @@ function addRecordToStoreBoundedIndex(store: object, record: MemoryRecord, prevE
     bucket.push(record);
   }
   if (recordHasSessionDigestForBoundedIndex(record)) state.digests.push(record);
+  const binding = recordBindingKeyForBoundedIndex(record);
+  if (binding !== undefined) {
+    let bucket = state.byBinding.get(binding);
+    if (bucket === undefined) { bucket = []; state.byBinding.set(binding, bucket); }
+    bucket.push(record);
+  }
+}
+
+/** The records bound to one of `keys`, in the store's insertion order. */
+function boundedIndexRecordsForBindings(state: BoundedIndexState, keys: readonly string[]): MemoryRecord[] {
+  const out: MemoryRecord[] = [];
+  for (const key of keys) {
+    const bucket = state.byBinding.get(key);
+    if (bucket !== undefined) out.push(...bucket);
+  }
+  return out.sort((left, right) => (state.order.get(left) ?? 0) - (state.order.get(right) ?? 0));
+}
+
+function addRecordToStoreBoundedIndex(store: object, record: MemoryRecord, prevEpoch: object, nextEpoch: object): void {
+  const state = boundedIndexByStore.get(store);
+  if (state === undefined || state.epoch !== prevEpoch) return;
+  indexRecordForBoundedQueries(state, record);
   state.epoch = nextEpoch;
 }
 
@@ -3478,10 +3544,11 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     }
     saved = withSourceTimeEnvelope(saved, this.options); if (ownDataTrue(this.options, "ingestSeq")) saved = withIngestSeq(saved, ++this.nextIngestSeq);
     const prevEpoch = this.mutationEpoch;
+    const replaced = this.records.has(saved.id);
     this.records.set(saved.id, saved);
     const nextEpoch = {};
     this.mutationEpoch = nextEpoch;
-    addRecordToStoreBoundedIndex(this, saved, prevEpoch, nextEpoch);
+    if (replaced) boundedIndexByStore.delete(this); else addRecordToStoreBoundedIndex(this, saved, prevEpoch, nextEpoch); // a replaced id would leave its old copy in the buckets
     this.embeddingIndex.delete(saved.id);
     this.recordOperation("record.put", {
       ...ownActorOption(opts), // the options' own actor: an inherited one never names the writer
@@ -3709,6 +3776,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
   }
 
   async [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{ readonly skippedRecordIds: readonly string[] }> {
+    checkDreamRollbackIds(patch);
     const skipped: string[] = [];
     for (const id of patch.deleteIds) {
       if (this.records.delete(id)) {
@@ -3747,9 +3815,11 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
   }
 
   async [MEMORY_FIND_LIVE_SYMBOL](query: MemoryBoundedQueryInternal): Promise<MemoryRecord[]> {
+    checkBoundedQueryIds(query);
     const scope = ownField(query, "scope");
     const sessionId = ownField(query, "sessionId");
     const allTenants = ownField(query, "allTenants");
+    const bindings = allTenants === true ? undefined : memoryIdentityBindingKeys(ownField(query, "identity"));
     const load = (): MemoryRecord[] => {
       let candidates: MemoryRecord[];
       if (query.ids !== undefined) {
@@ -3767,6 +3837,10 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
       } else if (query.hasSessionDigest === true) {
         const state = ensureStoreBoundedIndex(this, this.records, this.mutationEpoch);
         candidates = scope === undefined ? [...state.digests] : state.digests.filter((r) => r.scope === scope);
+      } else if (bindings !== undefined) {
+        // An identity with no scope or session: only the records its scope bindings name (plus global), never the whole map.
+        const state = ensureStoreBoundedIndex(this, this.records, this.mutationEpoch);
+        candidates = boundedIndexRecordsForBindings(state, bindings).filter((r) => scope === undefined || r.scope === scope);
       } else {
         candidates = Array.from(this.records.values()).filter((r) => scope === undefined || r.scope === scope);
       }
@@ -4297,6 +4371,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   }
 
   async [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{ readonly skippedRecordIds: readonly string[] }> {
+    checkDreamRollbackIds(patch);
     const skipped: string[] = [];
     await this.load();
     await this.flush(() => {
@@ -4328,11 +4403,13 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
   }
 
   async [MEMORY_FIND_LIVE_SYMBOL](query: MemoryBoundedQueryInternal): Promise<MemoryRecord[]> {
-    await this.load();
+    checkBoundedQueryIds(query);
     const scope = ownField(query, "scope");
     const sessionId = ownField(query, "sessionId");
     const allTenants = ownField(query, "allTenants");
-    const load = (): MemoryRecord[] => {
+    const bindings = allTenants === true ? undefined : memoryIdentityBindingKeys(ownField(query, "identity"));
+    const load = async (): Promise<MemoryRecord[]> => {
+      await this.load(); // after memoryCallerList checked the scope and identity
       let candidates: MemoryRecord[];
       if (query.ids !== undefined) {
         candidates = [];
@@ -4351,6 +4428,13 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         candidates = [];
         for (const r of this.records.values()) {
           if ((scope === undefined || r.scope === scope) && recordHasSessionDigestForBoundedIndex(r)) candidates.push(r);
+        }
+      } else if (bindings !== undefined) {
+        const wanted = new Set(bindings);
+        candidates = [];
+        for (const r of this.records.values()) {
+          const key = recordBindingKeyForBoundedIndex(r);
+          if ((scope === undefined || r.scope === scope) && key !== undefined && wanted.has(key)) candidates.push(r);
         }
       } else {
         candidates = Array.from(this.records.values()).filter((r) => scope === undefined || r.scope === scope);

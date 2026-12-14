@@ -11490,9 +11490,14 @@ async function applyMemoryWriteGate(
     ...(ownField(candidate, "agentId") !== undefined ? { agentId: ownField(candidate, "agentId")! } : {}),
     ...(ownField(candidate, "sessionId") !== undefined ? { sessionId: ownField(candidate, "sessionId")! } : {})
   };
+  // A candidate naming no owner, workspace, org, agent or session id sees only `global` records, so only those are read;
+  // otherwise the store narrows by the candidate's scope bindings (findLive), never reading every record.
+  const namesNoBinding = (["ownerId", "orgId", "workspaceId", "agentId", "sessionId"] as const).every((field) => ownField(candidateIdentity, field) === undefined);
   const scopedRows = multiTenant && (typeof orgId !== "string" || orgId === "")
     ? (await findLiveMemoryRecordsIfSupported(store, { scope: "global", allTenants: true })) ?? await store.list("global", { allTenants: true })
-    : (await findLiveMemoryRecordsIfSupported(store, { identity: candidateIdentity })) ?? await store.list(undefined, { identity: candidateIdentity });
+    : namesNoBinding
+      ? (await findLiveMemoryRecordsIfSupported(store, { scope: "global", identity: candidateIdentity })) ?? await store.list("global", { identity: candidateIdentity })
+      : (await findLiveMemoryRecordsIfSupported(store, { identity: candidateIdentity })) ?? await store.list(undefined, { identity: candidateIdentity });
   const existing = filterMemoryRecordsForScopeIdentity(scopedRows, candidateIdentity).filter(
     (record) => !multiTenant || record.scope === "global" || (typeof orgId === "string" && orgId !== "" && ownField(record, "orgId") === orgId)
   );

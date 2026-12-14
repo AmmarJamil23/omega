@@ -217,6 +217,21 @@ function metadataProbes(take: (s: AnyStore, metadata: Record<string, unknown>, s
 const BAD_AGENT = (bad: (s: string) => unknown) => ({ agentId: bad("a1") });
 const BAD_USER = (bad: (s: string) => unknown) => ({ userId: bad("platform-admin") });
 
+/** The bounded read (`Symbol.for("omega.memory.findLive")`): its scope, identity, session id and record ids. */
+const findLiveOf = (s: AnyStore) => (s as unknown as Record<symbol, (query: unknown) => Promise<unknown>>)[Symbol.for("omega.memory.findLive")]!;
+const FIND_LIVE_PROBES: readonly Probe[] = [
+  ["query.scope", (s, bad) => findLiveOf(s).call(s, { scope: bad("user"), identity: ADA })],
+  ["query.identity.ownerId", (s, bad) => findLiveOf(s).call(s, { identity: { ...ADA, ownerId: bad("ada") } })],
+  ["query.sessionId", (s, bad) => findLiveOf(s).call(s, { sessionId: bad("s1"), identity: ADA })],
+  ["query.ids[0]", (s, bad, seeded) => findLiveOf(s).call(s, { ids: [bad(seeded.recordId)], identity: ADA })]
+];
+/** The dreaming engine's selective rollback (`Symbol.for("omega.memory.applyDreamRollback")`): each record id it deletes or restores. */
+const dreamRollbackOf = (s: AnyStore) => (s as unknown as Record<symbol, (patch: unknown) => Promise<unknown>>)[Symbol.for("omega.memory.applyDreamRollback")]!;
+const DREAM_ROLLBACK_PROBES: readonly Probe[] = [
+  ["patch.deleteIds[0]", (s, bad, seeded) => dreamRollbackOf(s).call(s, { deleteIds: [bad(seeded.recordId)], restoreUpdated: [], restorePurged: [] })],
+  ["patch.restoreUpdated[0].id", (s, bad, seeded) => dreamRollbackOf(s).call(s, { deleteIds: [], restoreUpdated: [{ id: bad(seeded.recordId), before: {} }], restorePurged: [] })],
+  ["patch.restorePurged[0].id", (s, bad, seeded) => dreamRollbackOf(s).call(s, { deleteIds: [], restoreUpdated: [], restorePurged: [{ id: bad(seeded.recordId) }] })]
+];
 const PROBES: Readonly<Record<string, readonly Probe[]>> = {
   put: [
     ["record.orgId", (s, bad) => s["put"]!(note({ orgId: bad("acme") }))],
@@ -238,6 +253,9 @@ const PROBES: Readonly<Record<string, readonly Probe[]>> = {
     ["scope", (s, bad) => s["list"]!(bad("user"), { identity: ADA })],
     ["identity.ownerId", (s, bad) => s["list"]!(undefined, { identity: { ...ADA, ownerId: bad("ada") } })]
   ],
+  "[MEMORY_FIND_LIVE_SYMBOL]": FIND_LIVE_PROBES,
+  '[Symbol.for("omega.memory.findLive")]': FIND_LIVE_PROBES,
+  "[MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL]": DREAM_ROLLBACK_PROBES,
   get: [
     ["id", (s, bad, seeded) => s["get"]!(bad(seeded.recordId), { identity: ADA })],
     ["identity.ownerId", (s, bad, seeded) => s["get"]!(seeded.recordId, { identity: { ...ADA, ownerId: bad("ada") } })],

@@ -697,9 +697,10 @@ const CATALOGUE_CACHE_MAX_ENTRIES = 16;
 const CATALOGUE_NEGATIVE_TTL_MIN_MS = 1_000;
 const CATALOGUE_NEGATIVE_TTL_DEFAULT_MS = 1_500;
 const CATALOGUE_NEGATIVE_TTL_MAX_MS = 2_000;
-// Keep cold-miss catalogue reads at 1 GET /models to preserve ONE_KEY_CATALOGUE_UNAVAILABLE's no-retry contract;
-// single-flight coalescing, stale-while-revalidate, and bounded negative caching protect the gateway under load.
-const CATALOGUE_MAX_RETRIES = 0;
+// A throttled (429) or timed-out (408) catalogue read is retried up to twice with jittered backoff (OME-2490: a herd's
+// throttled /models must not fail the model call). A 5xx or transport failure stays one GET /models (the FIX4d retention
+// contract); single-flight coalescing, stale-while-revalidate and the bounded negative cache protect the gateway under load.
+const CATALOGUE_MAX_RETRIES = 2;
 const CATALOGUE_RETRY_BASE_MS = 20;
 
 // The cache key holds the base URL and an HMAC of the key under a salt drawn once per process: never the key, and
@@ -733,10 +734,9 @@ function raceCatalogueAbort<T>(promise: Promise<T>, signal: AbortSignal | undefi
   });
 }
 
-function isRetryableCatalogueFailure(error: unknown, retryAfterMs: number | undefined): boolean {
+function isRetryableCatalogueFailure(error: unknown): boolean {
   if (!(error instanceof OneKeyGatewayError) || error.code !== "ONE_KEY_CATALOGUE_UNAVAILABLE") return false;
-  if (error.status === undefined) return true; // transport failure
-  return error.status === 408 || error.status === 429 || (error.status >= 500 && error.status <= 599) || retryAfterMs !== undefined;
+  return error.status === 408 || error.status === 429; // a 5xx, a transport failure or any other status: no second read
 }
 
 function evictOldestIfOverCap<V>(map: Map<string, V>): void {
@@ -789,7 +789,7 @@ async function readCatalogueWithRetryAndMeta(
     const outcome = await readCatalogueOnce(base, baseUrl, key);
     if (outcome.ok) return outcome.ids;
     onRetryAfter(outcome.retryAfterMs);
-    if (attempt >= CATALOGUE_MAX_RETRIES || !isRetryableCatalogueFailure(outcome.error, outcome.retryAfterMs)) {
+    if (attempt >= CATALOGUE_MAX_RETRIES || !isRetryableCatalogueFailure(outcome.error)) {
       throw outcome.error;
     }
     const baseDelay = outcome.retryAfterMs !== undefined

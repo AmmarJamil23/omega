@@ -270,6 +270,42 @@ describe("encrypted, erasure-aware, bounded dream receipts", () => {
     }
   });
 
+  it("seals receipts with the store's own data key from an off-box keyFile: no key file beside the receipts, history readable, erasure scrubbed", async () => {
+    const dir = await makeTempDir();
+    const keyDir = await makeTempDir();
+    const storeFile = path.join(dir, "memory.json");
+    const keyFile = path.join(keyDir, "memory.key");
+    const store = new FileMemoryStore(storeFile, { encryption: { keyFile } });
+    const canary = "OFF-BOX-KEY-DREAM-CANARY-5521";
+    const rec = await store.put({
+      scope: "workspace",
+      workspaceId: "ws-offbox",
+      kind: "procedural",
+      content: `Keep ${canary} sealed`,
+      tags: ["ops-canary"],
+      importance: 0.2,
+      metadata: { [MEMORY_RETENTION_CLASS_METADATA_KEY]: "operational" }
+    });
+    const engine = new DreamingEngine({ store, storeFilePath: storeFile });
+    const dreamIso = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000).toISOString();
+    await engine.runDreamCycle({ now: () => dreamIso, decayConfig: { maxUnusedDays: 14 } });
+
+    // The only key on disk is the off-box one: nothing beside the store or the receipts holds a key.
+    const files = await walkFiles(dir);
+    expect(files.filter((file) => file.endsWith(".key"))).toEqual([]);
+    expect(files.some((file) => file.endsWith(".dreams.json"))).toBe(true);
+    expect((await engine.history()).length).toBeGreaterThan(0);
+    for (const file of files) expect((await readFile(file, "utf8")).includes(canary), `plaintext canary in ${file}`).toBe(false);
+
+    // A fresh store over the same file (the process-wide erasure scrubber) still opens the receipts with the store key.
+    const reopened = new FileMemoryStore(storeFile, { encryption: { keyFile } });
+    await reopened.delete(rec.id, { redactContent: true });
+    const history = await new DreamingEngine({ store: reopened, storeFilePath: storeFile }).history({ includeUndo: true });
+    expect(history.length).toBeGreaterThan(0);
+    expect(JSON.stringify(history).includes(canary)).toBe(false);
+    expect((await walkFiles(dir)).filter((file) => file.endsWith(".key"))).toEqual([]);
+  });
+
   it("bounds receipt storage across 20 dreams on a 5k-record store and keeps history() under 50ms", async () => {
     const dir = await makeTempDir();
     const receiptFile = path.join(dir, "memory.dreams.json");

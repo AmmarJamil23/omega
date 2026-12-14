@@ -278,6 +278,27 @@ const MEMORY_ERASURE_LISTENERS_SYMBOL = Symbol.for("omega.memory.erasureListener
 const MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL = Symbol.for("omega.memory.fileErasureScrubbers");
 const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.applyDreamRollback");
 const SCRUB_RECEIPT_STORE_SYMBOL = Symbol.for("omega.dream.scrubErasedRecord");
+/** Set on a FileDreamReceiptStore beside a sealed file store: answers the store's own data key (its `exportEncryptionKey`). */
+const DREAM_STORE_KEY_SOURCE_SYMBOL = Symbol.for("omega.dream.storeKeySource");
+
+/** Point `receipts` at `store`'s own data key, when the store has one to export (a sealed FileMemoryStore). */
+function useStoreDataKey(receipts: object, store: unknown): void {
+  const exportKey = store !== null && typeof store === "object" ? (store as { exportEncryptionKey?: unknown }).exportEncryptionKey : undefined;
+  if (typeof exportKey !== "function") return;
+  const source = async (): Promise<string | undefined> => {
+    try {
+      const key: unknown = await (exportKey as () => Promise<unknown>).call(store);
+      return typeof key === "string" ? key : undefined;
+    } catch {
+      return undefined; // a clear-text store has no key yet
+    }
+  };
+  try {
+    Object.defineProperty(receipts, DREAM_STORE_KEY_SOURCE_SYMBOL, { value: source, enumerable: false, configurable: true });
+  } catch {
+    // a frozen receipt store keeps its own key rule
+  }
+}
 
 function canonicalRecordSha256(record: MemoryRecord): string {
   const stableStringify = (value: unknown): string => {
@@ -605,6 +626,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     }
   }
 
+  /** The key new receipts and undo files are sealed with: the store's own data key when it has one, else the key rule below. */
   private async resolveKey(): Promise<Buffer> {
     const storeKeyResolver =
       dreamReceiptKeyResolverByStore.get(this) ?? dreamReceiptKeyResolverByPath.get(this.filePath);
@@ -614,7 +636,25 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
         return storeKey;
       }
     }
+    // A store handed over by the process-wide erasure scrubber (a store opened in another process than the engine).
+    const source = (this as unknown as Record<symbol, (() => Promise<string | undefined>) | undefined>)[DREAM_STORE_KEY_SOURCE_SYMBOL];
+    if (typeof source === "function") {
+      const raw = await source();
+      const decoded = raw === undefined ? undefined : decodeDreamKeyMaterial(raw);
+      if (decoded !== undefined) return decoded;
+    }
     return loadOrCreateDreamUndoKey(this.undoKeyPath, undefined, this.storeKeyPath);
+  }
+
+  /** Every key a file here may be sealed with: the current one first, then a key file an earlier release or a clear-text store used. */
+  private async readKeys(): Promise<Buffer[]> {
+    const keys = [await this.resolveKey()];
+    for (const keyPath of [this.storeKeyPath, this.undoKeyPath]) {
+      if (keyPath === undefined) continue;
+      const older = await readExistingDreamKeyFile(keyPath).catch(() => undefined);
+      if (older !== undefined && !keys.some((key) => key.equals(older))) keys.push(older);
+    }
+    return keys;
   }
 
   private undoFilePath(dreamId: string): string {
@@ -626,12 +666,19 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       const raw = await readFile(this.filePath, "utf8");
       const parsed = JSON.parse(raw) as { readonly receipts?: unknown; readonly v?: number; readonly alg?: string; readonly iv?: string; readonly tag?: string; readonly ct?: string };
       if (parsed.v === 1 && parsed.alg === "aes-256-gcm" && typeof parsed.iv === "string" && typeof parsed.tag === "string" && typeof parsed.ct === "string") {
-        const key = await this.resolveKey();
-        const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(parsed.iv, "base64"), { authTagLength: 16 });
-        decipher.setAuthTag(Buffer.from(parsed.tag, "base64"));
-        const plain = Buffer.concat([decipher.update(Buffer.from(parsed.ct, "base64")), decipher.final()]).toString("utf8");
-        const inner = JSON.parse(plain) as { readonly receipts?: unknown };
-        return Array.isArray(inner.receipts) ? (inner.receipts as DreamReceipt[]) : [];
+        let lastError: unknown;
+        for (const key of await this.readKeys()) {
+          try {
+            const decipher = createDecipheriv("aes-256-gcm", key, Buffer.from(parsed.iv, "base64"), { authTagLength: 16 });
+            decipher.setAuthTag(Buffer.from(parsed.tag, "base64"));
+            const plain = Buffer.concat([decipher.update(Buffer.from(parsed.ct, "base64")), decipher.final()]).toString("utf8");
+            const inner = JSON.parse(plain) as { readonly receipts?: unknown };
+            return Array.isArray(inner.receipts) ? (inner.receipts as DreamReceipt[]) : [];
+          } catch (error) {
+            lastError = error; // sealed under an earlier key: try the next one; the next write reseals with the current key
+          }
+        }
+        throw lastError;
       }
       if (!Array.isArray(parsed.receipts)) return [];
       return parsed.receipts as DreamReceipt[];
@@ -669,8 +716,11 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
   private async readUndoPayload(dreamId: string): Promise<DreamUndoSnapshot | undefined> {
     try {
       const sealed = await readFile(this.undoFilePath(dreamId), "utf8");
-      const key = await this.resolveKey();
-      return unsealDreamUndoJson(sealed, key);
+      for (const key of await this.readKeys()) {
+        const undo = unsealDreamUndoJson(sealed, key);
+        if (undo !== undefined) return undo;
+      }
+      return undefined;
     } catch {
       return undefined;
     }
@@ -775,12 +825,17 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     }
     if (files.length === 0) return;
     const key = await this.resolveKey();
+    const keys = await this.readKeys();
     for (const file of files) {
       if (!file.endsWith(".undo.enc")) continue;
       const fullPath = path.join(this.undoDir, file);
       try {
         const sealed = await readFile(fullPath, "utf8");
-        const undo = unsealDreamUndoJson(sealed, key);
+        let undo: DreamUndoSnapshot | undefined;
+        for (const candidate of keys) {
+          undo = unsealDreamUndoJson(sealed, candidate);
+          if (undo !== undefined) break;
+        }
         if (undo === undefined) continue;
         const scrubbed = scrubUndoSnapshotForErasedId(undo, erasedId);
         const tmp = `${fullPath}.${process.pid}.${randomUUID()}.tmp`;
@@ -796,13 +851,13 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
 // Register a process-wide file-store erasure scrubber so even a fresh FileMemoryStore calling delete(..., { redactContent: true })
 // scrubs sibling <store>.dreams.json and <store>.dreams.json.undo/ files automatically.
 {
-  const globalHost = globalThis as unknown as Record<symbol, Set<(storePath: string, erasedId: string) => void | Promise<void>> | undefined>;
+  const globalHost = globalThis as unknown as Record<symbol, Set<(storePath: string, erasedId: string, memoryStore?: unknown) => void | Promise<void>> | undefined>;
   let scrubbers = globalHost[MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL];
   if (scrubbers === undefined) {
     scrubbers = new Set();
     globalHost[MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL] = scrubbers;
   }
-  scrubbers.add(async (storePath: string, erasedId: string) => {
+  scrubbers.add(async (storePath: string, erasedId: string, memoryStore?: unknown) => {
     const receiptPath = `${path.resolve(storePath)}.dreams.json`;
     try {
       await stat(receiptPath);
@@ -810,6 +865,7 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
       return;
     }
     const store = new FileDreamReceiptStore(receiptPath);
+    useStoreDataKey(store, memoryStore);
     await store[SCRUB_RECEIPT_STORE_SYMBOL](erasedId);
   });
 }

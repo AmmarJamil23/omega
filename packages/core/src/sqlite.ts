@@ -235,6 +235,33 @@ interface SqliteModule {
   readonly DatabaseSync: new (databasePath: string, options?: { timeout?: number; defensive?: boolean }) => SqliteDatabase;
 }
 
+const SQLITE_SCOPE_BINDING_COLUMNS = [
+  ["user", "ownerId", "owner_id"],
+  ["workspace", "workspaceId", "workspace_id"],
+  ["org", "orgId", "org_id"],
+  ["agent", "agentId", "agent_id"],
+  ["session", "sessionId", "session_id"]
+] as const;
+
+/**
+ * The rows an identity's scope bindings can name: `global`, then each scope whose binding id the identity holds. A superset
+ * of what `memoryCallerList` admits (the visibility law needs the scope's binding id to match), so the exact law still runs
+ * on the result. `undefined` when the identity names no binding id, or one that is not a string: the caller reads as before.
+ */
+function sqliteIdentityBindingClause(identity: unknown): { readonly sql: string; readonly params: readonly string[] } | undefined {
+  if (identity === null || typeof identity !== "object") return undefined;
+  const selects = ["SELECT rowid FROM omega_memory WHERE scope = 'global'"];
+  const params: string[] = [];
+  for (const [scope, field, column] of SQLITE_SCOPE_BINDING_COLUMNS) {
+    const id: unknown = ownField(identity, field);
+    if (id === undefined) continue;
+    if (typeof id !== "string") return undefined;
+    selects.push(`SELECT rowid FROM omega_memory WHERE ${column} = ? AND scope = '${scope}'`);
+    params.push(id);
+  }
+  return params.length === 0 ? undefined : { sql: `rowid IN (${selects.join(" UNION ALL ")})`, params };
+}
+
 const sqliteWriteBurstState = new WeakMap<object, { tail: Promise<void>; sliceStart: number }>();
 
 async function runSqliteWriteCooperatively<T>(store: object, fn: () => T): Promise<T> {
@@ -316,6 +343,9 @@ export class SqliteMemoryStore implements MemoryConnector {
     readonly restoreUpdated: readonly { readonly id: string; readonly before: MemoryRecord; readonly afterSha256?: string }[];
     readonly restorePurged: readonly MemoryRecord[];
   }): Promise<{ readonly skippedRecordIds: readonly string[] }> {
+  for (const id of patch.deleteIds) memoryCallId(id, "applyDreamRollback", "record id"); // the one boundary, before any statement
+  for (const item of patch.restoreUpdated) memoryCallId(item.id, "applyDreamRollback", "record id");
+  for (const rec of patch.restorePurged) memoryCallId(rec.id, "applyDreamRollback", "record id");
   const stableStringify = (value: unknown): string => {
     if (value === null) return "null";
     if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return JSON.stringify(value);
@@ -372,6 +402,9 @@ export class SqliteMemoryStore implements MemoryConnector {
     const scope = ownField(query, "scope");
     const sessionId = ownField(query, "sessionId");
     const allTenants = ownField(query, "allTenants");
+    // The session id and record ids through the one boundary before any statement (scope and identity: memoryCallerList).
+    if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
+    if (Array.isArray(query.ids)) for (const id of query.ids) memoryCallId(id, "findLive", "record id");
     const load = (): MemoryRecord[] => {
       if (query.ids !== undefined) {
         if (query.ids.length === 0) return [];
@@ -412,6 +445,7 @@ export class SqliteMemoryStore implements MemoryConnector {
         if (query.identity !== undefined && allTenants !== true) {
           const orgId = ownField(query.identity, "orgId");
           if (this.tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
+            // org-less records stay candidates: memoryCallerList applies the exact org-less visibility law.
             extraClauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
             extraParams.push(orgId);
           }
@@ -437,6 +471,12 @@ export class SqliteMemoryStore implements MemoryConnector {
         if (this.tenancy === "multi-tenant" && typeof orgId === "string" && orgId.length > 0) {
           clauses.push("(org_id = ? OR org_id IS NULL OR scope = 'global')");
           params.push(orgId);
+        }
+        const binding = sqliteIdentityBindingClause(idObj);
+        if (binding !== undefined) {
+          // Only the rows the identity's scope bindings name (plus global), each read through its own index, never every row.
+          clauses.push(binding.sql);
+          params.push(...binding.params);
         }
         if (query.hasSessionDigest === true) {
           const ownerId = ownField(idObj, "ownerId");
