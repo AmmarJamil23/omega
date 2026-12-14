@@ -187,7 +187,7 @@ Each card URL serves JSON-RPC 1.0 and 0.3, with HTTP+JSON under `/v1`. At startu
 - `packages/cli/src/serve-command.ts:328-341`
 - `packages/cli/src/serve-command.ts:437-451`
 - `packages/agent-server/src/serve/agent-server.ts:629-633`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1407-1420`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1409-1422`
 
 </details>
 
@@ -233,8 +233,8 @@ Save the actual **`result.id`**. It is the runtime's persisted run ID, not the J
 - `packages/agent-server/src/serve/mounts/a2a.ts:1225-1234`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1237-1238`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1332-1347`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1204-1213`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1422-1448`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1206-1215`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1424-1450`
 
 </details>
 
@@ -294,8 +294,8 @@ If the candidate query reports additional results beyond its returned set, retur
 - `packages/agent-server/src/serve/mounts/a2a.ts:203-217`
 - `packages/agent-server/src/serve/mounts/a2a.ts:387-434`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1077-1170`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1450-1459`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1242-1267`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1452-1461`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1244-1269`
 
 </details>
 
@@ -311,7 +311,7 @@ If the initial read finds a terminal task, the response is HTTP 200 with JSON-RP
 
 - `packages/agent-server/src/serve/mounts/a2a.ts:1359-1365`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1453-1454`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1534-1547`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1536-1549`
 
 </details>
 
@@ -342,9 +342,9 @@ New-task sends have no A2A deduplication; within one server lifetime, matching t
 - `packages/agent-server/src/serve/mounts/a2a.ts:772-792`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1252-1259`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1332-1347`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1461-1481`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1483-1495`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1563-1581`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1463-1483`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1485-1497`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1565-1583`
 
 </details>
 
@@ -413,10 +413,10 @@ Multi-turn context: every send runs on a thread of this entry. Omit `message.con
 - `packages/agent-server/src/serve/mounts/a2a.ts:1320-1330`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1367-1369`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1458-1462`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1275-1325`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:2423-2475`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1343-1390`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1497-1532`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1277-1327`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:2425-2477`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1345-1392`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1499-1534`
 
 </details>
 
@@ -447,8 +447,8 @@ The source citations, including those into `packages/agent-server/src/serve/moun
 <details><summary>Source</summary>
 
 - `packages/agent-server/src/serve/mounts/a2a.test.ts:33-115`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1394-1405`
-- `packages/agent-server/src/serve/mounts/a2a.test.ts:1901-1976`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1396-1407`
+- `packages/agent-server/src/serve/mounts/a2a.test.ts:1903-1978`
 - `packages/agent-server/src/serve/mounts/a2a.ts:896-902`
 - `packages/agent-server/src/serve/mounts/a2a.ts:1077-1170`
 - `packages/agent-server/src/serve/mounts/a2a.ts:978-987`
