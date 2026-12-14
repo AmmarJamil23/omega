@@ -1,7 +1,7 @@
 # Cookbook
 <!-- page: type=landing status=ready -->
 
-Each recipe is a small, complete example in its own folder: a page, a runnable `index.mjs` and a test that asserts what it does. All <!-- n: cookbook-recipes -->74<!-- /n --> recipes run with no API key, and most can also run live on a supported vendor, Vertex AI or a local server.
+Each recipe is a complete example in its own folder: a page, a runnable `index.mjs` and a test that asserts what it does. All <!-- n: cookbook-recipes -->74<!-- /n --> recipes run with no API key, and most can run live on a supported vendor, Vertex AI or a local server.
 
 <!-- cards cols=3 -->
 - [01 · Your first agent](01-first-agent/README.md): one agent, one tool, one run.
@@ -138,6 +138,13 @@ Each recipe is a small, complete example in its own folder: a page, a runnable `
 | [72 · Local web GUI](72-local-web-gui/README.md) | `omega web --backend gateway` on a model endpoint you control, driven with a JSON turn and a streamed (SSE) turn | [Run the local web GUI](../../docs/public-docs/deploy/web-gui.md) · [OpenAI-compatible endpoints](../../docs/public-docs/integrations/models/openai-compatible.md) |
 | [73 · Multi-node tenant lease](73-multinode-tenant-lease/README.md) | Two nodes sharing tenants through one SQLite lease file, a router, and a `SIGKILL` failover drill | [Run several nodes with tenant leases](../../docs/public-docs/deploy/multinode.md) · [Lease plane options](../../docs/public-docs/deploy/multinode-options.md) |
 | [75 · Read Omega's docs with an agent](75-read-omega-docs-with-an-agent/README.md) | An agent that answers from the docs built from your checkout, through the local docs MCP server, with only its read-only tools approved | [MCP servers](../../docs/public-docs/integrations/tools/mcp.md) · [Approvals and human in the loop](../../docs/public-docs/components/approvals-and-hitl.md) |
+
+### Retired recipes
+
+| Retired recipe (number not reused) | Where its content went; the old page redirects here |
+| --- | --- |
+| 71 · Python-authored agent | [How do I use the Future AGI platform SDK?](../../docs/public-docs/help/faq.md#how-do-i-use-the-future-agi-platform-sdk) |
+| 74 · Offline client contract | [Managed offering](../../docs/public-docs/deploy/managed-offering.md) |
 
 ## Run the recipes
 
