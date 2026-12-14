@@ -4742,7 +4742,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     const writeOptions = Object.freeze({ ...(signal === undefined ? {} : { signal }),
       ...(lockTimeoutMs === undefined ? {} : { lockTimeoutMs }) });
     await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken
-    if (!this.records.has(id) && (!redactContent || this.erased.has(id))) { // an unscoped erase of an id with no live record (deleted earlier) goes on to the lock and tombstones it, so a backup that holds it cannot restore it
+    if (!this.records.has(id) && (!redactContent || this.erased.has(id))) { if (redactContent) await notifyMemoryErasureListeners(this, id, this.filePath); /* an erase of an id already listed still tells the listeners: a dream receipt drops the id from its undo */ // an unscoped erase of an id with no live record (deleted earlier) goes on to the lock and tombstones it, so a backup that holds it cannot restore it
       return false;
     }
     // The removal is decided INSIDE the write lock, after another writer's changes are merged in: two instances deleting

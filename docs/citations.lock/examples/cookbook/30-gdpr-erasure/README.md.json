@@ -31,7 +31,7 @@
       "packages/memory/src/stores/memory.ts:276-285": [{ "text": "): Promise<MemoryRecord>;", "sha": "606f8e24163d" }],
       "packages/memory/src/stores/memory.ts:3080-3090": [{ "text": "/**", "sha": "6fd69a96272b" }],
       "packages/memory/src/stores/memory.ts:3096-3100": [{ "text": "if (!((includeLinks || op.memoryId === memoryId) && mayWrite(op) && memoryOperationHasErasureContent(op, memoryId, tombstoneAuditEntryIds) && (op.memoryId !== undefined || !op.kind.startsWith(\"snapshot.\") || snapshotWritable(op)))) {", "sha": "b86dc9dd3a65" }],
-      "packages/memory/src/stores/memory.ts:4744-4756": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "f29d9ebe4068" }],
+      "packages/memory/src/stores/memory.ts:4744-4756": [{ "text": "await this.load(); if (!memoryDeleteCallMayDelete(call, this.records.get(id))) return false; // an identity-scoped call stops here alike for an absent id and another tenant's, with no lock taken", "sha": "f13e3dc89ea9" }],
       "packages/memory/src/stores/memory.ts:4747-4753": [{ "text": "}", "sha": "ba03adab099b" }],
       "packages/memory/src/stores/memory.ts:6465-6471": [{ "text": "return lines;", "sha": "a929ac981306" }]
     }

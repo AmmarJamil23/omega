@@ -571,7 +571,7 @@ export class SqliteMemoryStore implements MemoryConnector {
       });
       return "deleted";
     });
-    if (outcome === "absent") return redact ? this.tombstoneAbsentId(id, call, opts) : false; // an erase of an id with no live record still lists the id
+    if (outcome === "absent") { if (!redact) return false; const listed = this.tombstoneAbsentId(id, call, opts); if (memoryDeleteCallMayDelete(call, undefined)) for (const listener of (this as unknown as Record<symbol, Set<(erasedId: string) => void | Promise<void>> | undefined>)[Symbol.for("omega.memory.erasureListeners")] ?? []) { try { await listener(id); } catch { /* ignore */ } } return listed; } // an erase of an id with no live record still lists the id, and tells the erasure listeners (a dream receipt drops the id from its undo), as the in-memory store does
     if (outcome === "refused") return false;
     this.truncateWal();
     if (redact) {

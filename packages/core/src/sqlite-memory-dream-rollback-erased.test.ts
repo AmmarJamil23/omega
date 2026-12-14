@@ -2,7 +2,7 @@ import { mkdtemp, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { describe, expect, it } from "vitest";
-import type { MemoryRecord } from "@omega/memory";
+import { DreamingEngine, recordOperationalLesson, type MemoryRecord } from "@omega/memory";
 import { SqliteMemoryStore } from "./index.js";
 
 // A dream rollback restores the records the dream purged. It may lift only the erased-list entries the dream's own purge wrote
@@ -79,6 +79,49 @@ describe("SqliteMemoryStore dream rollback and the erased list", () => {
 
       expect(result.skippedRecordIds).toEqual([]);
       expect((await store.list(undefined, { allTenants: true })).map((entry) => entry.id)).toContain(record.id);
+    });
+  });
+
+  it("through the dreaming engine: a record the dream's expired purge erased and the user erases again after the dream stays erased on rollback", async () => {
+    await withStore(async (store) => {
+      const baseMs = Date.now();
+      await store.put({ scope: "workspace", workspaceId: "ws-exp", content: "kept note", tags: [], importance: 0.6 });
+      const expired = await recordOperationalLesson(
+        store,
+        { agentId: "agent-exp", workspaceId: "ws-exp", content: "AVOID: EXPIRED_THEN_ERASED_CANARY", tags: ["expired"], importance: 0.5 },
+        { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 }
+      );
+      const engine = new DreamingEngine({ store });
+      const receipt = await engine.runDreamCycle({ now: () => new Date(baseMs + 60 * 24 * 60 * 60 * 1000).toISOString(), decayConfig: { maxUnusedDays: 14 } });
+      expect(receipt.undo?.erasedByDreamRecordIds).toEqual([expired.record.id]);
+
+      await store.delete(expired.record.id, { redactContent: true }); // the user's erase after the dream (the id is already absent and listed)
+      await engine.rollbackDreamCycle(receipt.dreamId, { now: () => new Date(baseMs + 60 * 24 * 60 * 60 * 1000 + 60_000).toISOString() });
+
+      const after = await store.list(undefined, { allTenants: true });
+      expect(after.some((entry) => entry.id === expired.record.id)).toBe(false);
+      expect(after.some((entry) => entry.content.includes("EXPIRED_THEN_ERASED_CANARY"))).toBe(false);
+      expect((await store.erasedIds()).includes(expired.record.id)).toBe(true);
+    });
+  });
+
+  it("through the dreaming engine: without a later erase, the rollback brings the expired record back", async () => {
+    await withStore(async (store) => {
+      const baseMs = Date.now();
+      await store.put({ scope: "workspace", workspaceId: "ws-exp", content: "kept note", tags: [], importance: 0.6 });
+      const expired = await recordOperationalLesson(
+        store,
+        { agentId: "agent-exp", workspaceId: "ws-exp", content: "AVOID: expired lesson", tags: ["expired"], importance: 0.5 },
+        { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 }
+      );
+      const engine = new DreamingEngine({ store });
+      const receipt = await engine.runDreamCycle({ now: () => new Date(baseMs + 60 * 24 * 60 * 60 * 1000).toISOString(), decayConfig: { maxUnusedDays: 14 } });
+      expect(receipt.metrics.expiredPurged).toBe(1);
+
+      await engine.rollbackDreamCycle(receipt.dreamId, { now: () => new Date(baseMs + 60 * 24 * 60 * 60 * 1000 + 60_000).toISOString() });
+
+      expect((await store.list(undefined, { allTenants: true })).some((entry) => entry.id === expired.record.id)).toBe(true);
+      expect((await store.erasedIds()).includes(expired.record.id)).toBe(false);
     });
   });
 });
