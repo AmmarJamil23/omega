@@ -204,7 +204,7 @@ Gates 7–10 differ from gate 6: they compare values named on both sides. Gate 6
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12670-12721`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12833-12835`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11608-11614`.
+`packages/memory/src/stores/memory.ts:12674-12725`. `matchesMemoryQuery`: `packages/memory/src/stores/memory.ts:12837-12839`. `admittedMemoryRecords`: `packages/memory/src/stores/memory.ts:11612-11618`.
 
 </details>
 
@@ -255,7 +255,7 @@ semantically similar records would not be an exact lookup.
 Sub-scores:
 
 ```
-importance = max(0, record.importance)          packages/memory/src/stores/memory.ts:14905-14907  (0.5 if non-finite)
+importance = max(0, record.importance)          packages/memory/src/stores/memory.ts:14909-14911  (0.5 if non-finite)
 recency    = max(0.1, 1 - ageDays / 30)         ```````````packages/memory/src/stores/memory.ts:14997-15015```````````
 ```
 

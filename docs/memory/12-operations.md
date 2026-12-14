@@ -1143,7 +1143,7 @@ embedding cache is the `.vectors.jsonl` sidecar ("What to actually copy", above)
 
 <details><summary>Source</summary>
 
-- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3260-3262`.
+- In-memory store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3262-3264`.
 - File store `embeddingIndex`: `packages/memory/src/stores/memory.ts:3976-3978`.
 - Snapshot inputs omit the embedding index: in-memory store, `packages/memory/src/stores/memory.ts:3740-3755`; file store, `packages/memory/src/stores/memory.ts:4608-4625`.
 - Persisted file fields omit the embedding index: `packages/memory/src/stores/memory.ts:4840-4850`.

@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11625-11634
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11629-11638
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -966,7 +966,7 @@ A record with no signal from any leg is filtered out before you see it:
 
 ```text
 const minScore = retrieval.minScore ?? 0;                                  // `:11885`
-if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :11986
+if (combined.score > minScore || (minScore === 0 && combined.score > 0)) { // :11990
 ```
 
 Set `minScore` **negative** and the filter admits score-`0` records — which gives
@@ -1047,7 +1047,7 @@ need the entity term at 4.5", which is one field.
 ```text
 export interface MemoryStore {                                    // packages/memory/src/stores/memory.ts:258-284
   put(record, opts?): Promise<MemoryRecord>;                      // :272-275
-  search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :278
+  search(query: MemoryQuery, selection?): Promise<MemorySearchResult[]>; // :280
   list(scope?: MemoryScope, options?): Promise<MemoryRecord[]>;   // :277
   delete(id: string, opts?): Promise<boolean>;                    // :282
 }
@@ -1073,7 +1073,7 @@ file".
 
 Two optional capabilities are detected structurally rather than declared:
 `SupportsMemoryOperationRedaction` (`packages/memory/src/stores/memory.ts`), probed by
-`supportsMemoryOperationRedaction` (`:3075`) — verifiable deletion uses it when
+`supportsMemoryOperationRedaction` (`:3077`) — verifiable deletion uses it when
 present and **reports when it is not**.
 
 <details><summary>Source</summary>
