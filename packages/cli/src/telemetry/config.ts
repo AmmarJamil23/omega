@@ -189,7 +189,8 @@ export function resolveTelemetryConfig(
 ): ResolvedTelemetryConfig {
   const statePath = telemetryStatePath(env);
   const existing = readTelemetryState(env);
-  const managed = loadManagedSettings(env).settings.telemetry;
+  const managedLoaded = loadManagedSettings(env);
+  const managed = managedLoaded.settings.telemetry;
   const host = (env["OMEGA_POSTHOG_HOST"]?.trim() || managed?.posthogHost || DEFAULT_POSTHOG_HOST).replace(/\/+$/u, "");
   const apiKey = env["OMEGA_POSTHOG_KEY"]?.trim() || DEFAULT_POSTHOG_API_KEY;
   const noticeShown = existing?.noticeShown === true;
@@ -217,7 +218,7 @@ export function resolveTelemetryConfig(
   if (options.allowInTest !== true && isTestEnvironment(env)) {
     return { ...base, enabled: false, reason: "test" };
   }
-  if (managed?.enabled === false) {
+  if (managedLoaded.failClosed || managed?.enabled === false) {
     return { ...base, enabled: false, reason: "managed_policy" };
   }
   if (existing?.enabled === false) {

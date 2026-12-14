@@ -152,7 +152,7 @@ describe("Managed settings layer and named permission profiles", () => {
       }
     });
     const settings = loadManagedSettings(env).settings;
-    expect(evaluateManagedToolPolicy(settings.tools, "terminal_exec", "curl https://evil.example").decision).toBe("deny");
+    expect(evaluateManagedToolPolicy(settings.tools, "terminal_exec", "curl https://blocked.example").decision).toBe("deny");
     expect(evaluateManagedToolPolicy(settings.tools, "file_read", "README.md").decision).toBe("ask");
     expect(checkManagedModePolicy(settings, "full-access").allowed).toBe(false);
     expect(checkManagedModePolicy(settings, "auto-edit").allowed).toBe(false);
@@ -182,7 +182,7 @@ describe("Managed settings layer and named permission profiles", () => {
       id: "req-curl",
       callId: "call-curl",
       toolName: "terminal_exec",
-      arguments: { command: "curl https://evil.example" },
+      arguments: { command: "curl https://blocked.example" },
       reason: "test"
     };
     const curlDecision = await approve(deniedCurl);

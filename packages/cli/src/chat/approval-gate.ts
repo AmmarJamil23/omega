@@ -652,20 +652,13 @@ function makeChatApproveToolBase(
       return { approved: false, reason: `Blocked by permission profile "${activeProfile!.name}"` };
     }
     const forcedAskByPolicy = managedToolDecision.decision === "ask" || profileToolEffect === "ask";
-    if (forcedAskByPolicy) {
-      const policyLabel = managedToolDecision.decision === "ask"
-        ? `Managed settings require approval: ${managedToolDecision.reason}`
-        : `Permission profile "${activeProfile!.name}" requires approval for ${request.toolName}`;
-      const confirmOutcome = await requestChatConfirmationOutcome(io, isTty, {
-        command: toolTargetLine ? `${request.toolName}: ${toolTargetLine}` : request.toolName,
-        risk: "high",
-        factor: policyLabel,
-        tool: request.toolName,
-        grants: []
-      });
-      return confirmOutcome.approved
-        ? { approved: true, reason: `Approved after policy confirmation (${policyLabel}).` }
-        : { approved: false, reason: `Declined policy confirmation (${policyLabel}).` };
+    if (mode === "plan" && planModeRefuses(request)) {
+      return {
+        approved: false,
+        reason: PLAN_MODE_REFUSAL_REASON,
+        reviewerId: CHAT_CONFIRM_REVIEWER,
+        metadata: { posture: "plan" }
+      };
     }
     if (mode === "full-access") {
       // `rm` under kernel confinement is ASKED EVERY TIME — here too (it was refused in every mode; "ask" must not run it unasked).
@@ -683,7 +676,24 @@ function makeChatApproveToolBase(
           onEgressHostRecorded?.(host, "contacted");
         }
       }
-      return { approved: true, reason: "full-access mode: action auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER };
+      if (!forcedAskByPolicy) {
+        return { approved: true, reason: "full-access mode: action auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER };
+      }
+    }
+    if (forcedAskByPolicy) {
+      const policyLabel = managedToolDecision.decision === "ask"
+        ? `Managed settings require approval: ${managedToolDecision.reason}`
+        : `Permission profile "${activeProfile!.name}" requires approval for ${request.toolName}`;
+      const confirmOutcome = await requestChatConfirmationOutcome(io, isTty, {
+        command: toolTargetLine ? `${request.toolName}: ${toolTargetLine}` : request.toolName,
+        risk: "high",
+        factor: policyLabel,
+        tool: request.toolName,
+        grants: []
+      });
+      return confirmOutcome.approved
+        ? { approved: true, reason: `Approved after policy confirmation (${policyLabel}).` }
+        : { approved: false, reason: `Declined policy confirmation (${policyLabel}).` };
     }
     // GATE-CMP-003 — browser autonomy is a SCOPED waiver of the per-call prompt, NOT a posture that
     // outranks the floors. It used to return `{approved:true}` for every `browser*` tool here, ahead of

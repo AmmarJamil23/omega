@@ -170,7 +170,7 @@ export function chatSandboxPolicy(root: string, options: ChatSandboxPolicyOption
     // Asked instead of refused ONLY while shell confinement is active; LocalSandbox checks that itself.
     confinedDeletePrograms: containerFullAccess ? [] : [...CHAT_CONFINED_DELETE_PROGRAMS],
     antiLeak,
-    confineShell: containerFullAccess ? "off" : resolveEffectiveChatShellConfinement(options),
+    confineShell: (() => { const eff = resolveEffectiveChatShellConfinement(options); return eff === "required" ? "required" : containerFullAccess ? "off" : eff; })(),
     ...(options.extraWritablePaths !== undefined ? { extraWritablePaths: options.extraWritablePaths } : {}), ...resolveEffectiveChatNetworkFields(options),
     kernelReadableProtectedPaths: options.kernelReadableProtectedPaths ?? resolveChatKernelReadablePaths(options.env)
   };
@@ -380,7 +380,7 @@ export function resolveChatSandboxEgressAllowlist(
   requested?: readonly string[]
 ): readonly string[] | undefined {
   const managed = loadManagedSettings(env as NodeJS.ProcessEnv).settings.sandbox?.egressAllowlist;
-  if (managed !== undefined && managed.length > 0) return managed;
+  if (managed !== undefined) return managed;
   if (requested !== undefined && requested.length > 0) return requested;
   const raw = env[CHAT_SANDBOX_EGRESS_ALLOWLIST_ENV_VAR]?.trim();
   if (!raw) return undefined;

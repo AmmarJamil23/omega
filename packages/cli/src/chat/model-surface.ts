@@ -162,7 +162,9 @@ export function createModelSlashCommands<Ctx>(
           return;
         }
         const managed = loadManagedSettings(input.io.env ?? process.env);
-        const managedModelCheck = checkManagedModelPolicy(managed.settings, parsed.target);
+        const managedModelCheck = managed.failClosed
+          ? { allowed: false, reason: "Model switching is blocked because managed settings failed closed." }
+          : checkManagedModelPolicy(managed.settings, parsed.target);
         if (!managedModelCheck.allowed) {
           writeOut(input.io, formatModelReceipt(buildModelReceipt(input, "failed", {
             requestedModel: parsed.target,

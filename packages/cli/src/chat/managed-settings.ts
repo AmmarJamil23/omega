@@ -132,6 +132,8 @@ const FAIL_CLOSED_MANAGED_SETTINGS: ManagedSettings = Object.freeze({
     disableAutoEditMode: true,
     allowedModes: ["plan"] as readonly ChatPermissionMode[]
   },
+  models: { denylist: ["*"] },
+  telemetry: { enabled: false },
   sandbox: {
     confineShell: "required" as const,
     network: "none" as const
@@ -448,7 +450,9 @@ function unionStrings(a?: readonly string[], b?: readonly string[]): readonly st
 function intersectStrings(a?: readonly string[], b?: readonly string[]): readonly string[] | undefined {
   if (a === undefined) return b;
   if (b === undefined) return a;
-  return a.filter((item) => b.some((other) => matchesPolicyPattern(other, item) || matchesPolicyPattern(item, other)));
+  const fromA = a.filter((item) => b.some((other) => matchesPolicyPattern(other, item)));
+  const fromB = b.filter((item) => a.some((other) => matchesPolicyPattern(other, item)));
+  return [...new Set([...fromA, ...fromB])];
 }
 
 function stricterNetwork(a?: SandboxNetworkPolicy, b?: SandboxNetworkPolicy): SandboxNetworkPolicy | undefined {
@@ -598,6 +602,9 @@ function loadManagedSettingsFile(
   try {
     const st = statSync(filePath);
     if (!st.isFile()) return { kind: "absent" };
+    if (options.requireRootOwnedOnPosix && options.platform === "win32") {
+      return { kind: "ignored_unprivileged" };
+    }
     if (options.requireRootOwnedOnPosix && options.platform !== "win32") {
       // Only trust an environment-supplied managed settings overlay if root owns it and non-root cannot modify it.
       let linkUidOk = true;
@@ -857,7 +864,7 @@ export function filterMcpServersByManagedPolicy(
       continue;
     }
     const transport = mcpServerTransport(server);
-    if (mcp.allowedTransports !== undefined && mcp.allowedTransports.length > 0 && !mcp.allowedTransports.includes(transport)) {
+    if (mcp.allowedTransports !== undefined && !mcp.allowedTransports.includes(transport)) {
       blocked.push({ name: server.name, reason: `transport "${transport}" is not in managed mcp.allowedTransports` });
       continue;
     }
@@ -911,7 +918,7 @@ export function checkManagedLoginPolicy(
       };
     }
   }
-  if (auth.allowedLoginMethods !== undefined && auth.allowedLoginMethods.length > 0) {
+  if (auth.allowedLoginMethods !== undefined) {
     if (attempt.method === undefined) {
       return {
         allowed: false,
@@ -927,7 +934,6 @@ export function checkManagedLoginPolicy(
   }
   if (
     auth.allowedProviders !== undefined &&
-    auth.allowedProviders.length > 0 &&
     attempt.provider !== undefined &&
     !auth.allowedProviders.some((p) => matchesPolicyPattern(p, attempt.provider!))
   ) {
@@ -950,7 +956,7 @@ export function checkManagedLoginPolicy(
       };
     }
   }
-  if (auth.allowedOrgIds !== undefined && auth.allowedOrgIds.length > 0) {
+  if (auth.allowedOrgIds !== undefined) {
     if (attemptOrgId === undefined) {
       return {
         allowed: false,
@@ -984,7 +990,7 @@ export function checkManagedModelPolicy(
       reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`
     };
   }
-  if (models.allowlist !== undefined && models.allowlist.length > 0) {
+  if (models.allowlist !== undefined) {
     const matched = models.allowlist.some((pat) => candidates.some((c) => matchesPolicyPattern(pat, c)));
     if (!matched) {
       return {
@@ -1015,7 +1021,7 @@ export function checkManagedModePolicy(
       reason: 'Permission mode "auto-edit" (auto) is disabled by managed policy.'
     };
   }
-  if (modes.allowedModes !== undefined && modes.allowedModes.length > 0 && !modes.allowedModes.includes(targetMode)) {
+  if (modes.allowedModes !== undefined && !modes.allowedModes.includes(targetMode)) {
     return {
       allowed: false,
       reason: `Permission mode "${targetMode}" is not permitted by managed policy (allowed: ${modes.allowedModes.join(", ")}).`
