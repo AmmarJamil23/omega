@@ -772,6 +772,8 @@ function startCatalogueRefresh(cacheKey: string, base: typeof fetch, baseUrl: st
       if (catalogueInFlight.get(cacheKey) === promise) catalogueInFlight.delete(cacheKey);
     }
   })();
+  // Suppress unhandled rejection if all callers abort before the shared refresh rejects.
+  promise.catch(() => {});
   catalogueInFlight.set(cacheKey, promise);
   return promise;
 }
