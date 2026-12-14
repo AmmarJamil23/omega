@@ -157,11 +157,11 @@ export function deriveClosedLoopOutcome(
   toolResults: readonly ClosedLoopToolResult[] | undefined,
   traceEvents?: readonly TraceEvent[]
 ): ActionEpisodeOutcome {
-  const extracted = extractStepsAndErrors(traceEvents, toolResults);
-  // Policy refusals are neither successes nor failures of the turn's own actions.
-  const steps = extracted.steps.filter((_, index) => !extracted.refused.has(index));
-  const errors = extracted.errors.filter((error) => error.stepIndex === undefined || !extracted.refused.has(error.stepIndex));
-  if (extracted.steps.length > 0 && steps.length === 0) return "aborted";
+  const { steps, errors, refused } = extractStepsAndErrors(traceEvents, toolResults);
+  // A turn whose every tool call the run's own policy refused did not act at all: that is not a
+  // failure of its actions. A turn that acted and also had a call refused keeps the refusal in its
+  // outcome, so a refused key action never inflates the turn to SUCCESS.
+  if (steps.length > 0 && refused.size === steps.length) return "aborted";
   if (steps.length > 0) {
     const failedCount = steps.filter((step) => step.status === "error").length;
     if (failedCount === 0) return errors.length > 0 ? "partial" : "success";

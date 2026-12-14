@@ -47,21 +47,30 @@ describe("policy refusals never turn a chat turn into a FAILURE episode (OME-246
     }
   });
 
-  it("does not count a refused call against a turn whose own actions succeeded", async () => {
+  it("records a turn that acted and also had a call refused as PARTIAL, never FAILURE or SUCCESS", async () => {
     const store = new InMemoryMemoryStore();
     const traceEvents = [
       finished("e1", { name: "remember", ok: true }),
       finished("e2", { name: "file_write", ok: false, preActionDenied: true }),
     ] as never;
     const outcome = deriveClosedLoopOutcome(undefined, traceEvents);
-    expect(outcome).toBe("success");
+    expect(outcome).toBe("partial");
     const rec = await recordClosedLoopActionEpisode({
       memory: store, tenant, enabled: true, task, agentId: "omega-chat", outcome, traceEvents, reconcileOnRecovery: false,
     });
     expect(rec.recorded).toBe(true);
     const episodes = await listActionEpisodes(store, tenant, { limit: 10 });
     expect(episodes).toHaveLength(1);
-    expect(episodes[0]!.outcome).toBe("success");
+    expect(episodes[0]!.outcome).toBe("partial");
+  });
+
+  it("keeps a turn whose key edit the user rejected PARTIAL, as before (no SUCCESS inflation)", () => {
+    const traceEvents = [
+      finished("e1", { name: "file_read", ok: true }),
+      finished("e2", { name: "shell", ok: true }),
+      finished("e3", { name: "edit_file", ok: false, approval: { required: true, approved: false } }),
+    ] as never;
+    expect(deriveClosedLoopOutcome(undefined, traceEvents)).toBe("partial");
   });
 
   it("still records genuine tool failures as FAILURE (OME-2006 unchanged)", () => {
