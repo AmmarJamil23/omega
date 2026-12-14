@@ -643,7 +643,7 @@ Null cells are omitted. The source URI is `sqlite://erp/erp.supplier_contracts`,
 <!-- include: examples/docs/memory/ingestion/crawl.ts#L11-L28 -->
 ```ts
 export async function main(seed: string) {
-  const options = { seeds: [seed], fetch: httpCrawlFetch(), delayMs: 0 }; // (1)
+  const options = { seeds: [seed], fetch: httpCrawlFetch({ allowPrivateNetwork: true }), delayMs: 0 }; // (1)
   const preview = await crawlSite(options); // (2)
   const path = (url: string) => (url.startsWith(seed) ? `/${url.slice(seed.length)}` : url);
   console.log(`kept: ${preview.log.kept.map(path).join(", ")}`);

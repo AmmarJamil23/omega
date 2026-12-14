@@ -439,7 +439,18 @@ export function crawlPuller(options: MemoryCrawlOptions): MemoryCrawlPuller {
  */
 function isPrivateOrLoopbackIp(ip: string): boolean {
   const lower = ip.toLowerCase();
-  if (lower === "::1" || lower === "::" || lower.startsWith("fe80:") || lower.startsWith("fc") || lower.startsWith("fd")) return true;
+  if (
+    lower === "::1" ||
+    lower === "::" ||
+    /^fe[89ab][0-9a-f]:/.test(lower) ||
+    lower.startsWith("fc") ||
+    lower.startsWith("fd") ||
+    lower.startsWith("ff") ||
+    lower.startsWith("64:ff9b:") ||
+    lower.startsWith("2002:")
+  ) {
+    return true;
+  }
   if (lower.startsWith("::ffff:")) {
     const rest = lower.slice(7);
     if (rest.includes(".")) return isPrivateOrLoopbackIp(rest);
@@ -453,10 +464,13 @@ function isPrivateOrLoopbackIp(ip: string): boolean {
     }
     return true;
   }
+  if (lower.startsWith("::") && lower.slice(2).includes(".")) {
+    return true;
+  }
   const parts = lower.split(".").map(Number);
   if (parts.length === 4 && parts.every((n) => Number.isInteger(n) && n >= 0 && n <= 255)) {
     const [a, b] = parts as [number, number, number, number];
-    if (a === 0 || a === 10 || a === 127) return true;
+    if (a === 0 || a === 10 || a === 127 || a >= 224) return true;
     if (a === 169 && b === 254) return true;
     if (a === 172 && b >= 16 && b <= 31) return true;
     if (a === 192 && b === 168) return true;
@@ -465,12 +479,26 @@ function isPrivateOrLoopbackIp(ip: string): boolean {
   return false;
 }
 
+const SENSITIVE_REDIRECT_HEADERS = new Set(["authorization", "proxy-authorization", "cookie"]);
+
+function stripSensitiveRedirectHeaders(
+  headers: Readonly<Record<string, string>>
+): Record<string, string> {
+  const out: Record<string, string> = {};
+  for (const [k, v] of Object.entries(headers)) {
+    if (!SENSITIVE_REDIRECT_HEADERS.has(k.toLowerCase())) {
+      out[k] = v;
+    }
+  }
+  return out;
+}
+
 async function assertPublicCrawlUrl(rawUrl: string): Promise<URL> {
   const parsed = new URL(rawUrl);
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error(`crawl refused: unsupported protocol ${parsed.protocol}`);
   }
-  const host = parsed.hostname.replace(/^\[|\]$/g, "").toLowerCase();
+  const host = parsed.hostname.replace(/^\[|\]$/g, "").replace(/\.+$/, "").toLowerCase();
   if (host === "localhost" || host.endsWith(".localhost") || host.endsWith(".local") || host.endsWith(".internal")) {
     throw new Error(`crawl refused: private or local host ${host} is not allowed`);
   }
@@ -518,20 +546,30 @@ export function httpCrawlFetch(
     const timer = setTimeout(() => controller.abort(), timeoutMs);
     try {
       let currentUrl = url;
+      let crossedOrigin = false;
+      const initialOrigin = new URL(url).origin;
       for (let hops = 0; hops <= maxRedirects; hops++) {
         if (!allowPrivateNetwork) await assertPublicCrawlUrl(currentUrl);
+        const extraHeaders = init.headers === undefined
+          ? {}
+          : crossedOrigin
+            ? stripSensitiveRedirectHeaders(init.headers)
+            : init.headers;
         const response = await fetchFn(currentUrl, {
           redirect: "manual",
           signal: controller.signal,
-          headers: { "user-agent": userAgent, accept: "text/html,application/xhtml+xml", ...(init.headers ?? {}) }
+          headers: { "user-agent": userAgent, accept: "text/html,application/xhtml+xml", ...extraHeaders }
         });
         if (response.status >= 300 && response.status < 400) {
           const location = response.headers.get("location");
+          void response.body?.cancel().catch(() => undefined);
           if (!location) {
             return { url: currentUrl, status: response.status, body: "" };
           }
           if (hops === maxRedirects) throw new Error(`crawl refused: exceeded ${maxRedirects} redirects`);
-          currentUrl = new URL(location, currentUrl).toString();
+          const nextUrl = new URL(location, currentUrl);
+          if (nextUrl.origin !== initialOrigin) crossedOrigin = true;
+          currentUrl = nextUrl.toString();
           continue;
         }
         const body = await readBodyUpTo(response, maxBytes);
