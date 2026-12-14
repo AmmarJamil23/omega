@@ -126,6 +126,51 @@ describe.skipIf(!process.env.OMEGA_TEST_PGLITE)("PostgresWorkflowRunStore append
     });
   }, 60_000);
 
+  it("a store that never appended still clears another store's checkpoint rows on thread delete and prune", async () => {
+    await withDatabase(async (client) => {
+      const app = createOmega({ tools: [emit] });
+      const source = new PostgresWorkflowRunStore({ client, table: "source_runs" });
+      const done = await app.runWorkflow(linear(4), "go", { threadId: "src", maxSupersteps: 20, checkpointer: createWorkflowCheckpointer({ store: source }) });
+      const finished = (await source.get(done.id))!;
+      expect(finished.run.checkpoints.length).toBeGreaterThan(2);
+      // Process A appends every checkpoint of three runs and stops before its final save, so each record stays marked.
+      const writer = new PostgresWorkflowRunStore({ client, table: "shared_runs" });
+      for (const [runId, threadId] of [["r1", "T1"], ["r2", "T2"], ["r3", "T3"]] as const) {
+        let isFirst = true;
+        for (const checkpoint of finished.run.checkpoints) {
+          await writer.appendCheckpoint({
+            workflow: finished.workflow, input: finished.input, runId, workflowId: finished.workflowId, traceId: finished.traceId,
+            status: "failed", startedAt: finished.startedAt, endedAt: finished.endedAt, supersteps: checkpoint.superstep + 1,
+            metadata: { threadId }, checkpoint, maxCheckpoints: 10, isFirst
+          });
+          isFirst = false;
+        }
+      }
+      const rowsOf = async (runId: string) => Number((await client.query(`SELECT count(*)::int AS n FROM "public"."shared_runs_checkpoints" WHERE run_id = $1`, [runId])).rows[0]?.n);
+      expect(await rowsOf("r1")).toBe(finished.run.checkpoints.length);
+      // Process B never appended on this table.
+      const other = new PostgresWorkflowRunStore({ client, table: "shared_runs" });
+      expect((await other.get("r2"))?.run.checkpoints.length).toBe(finished.run.checkpoints.length);
+
+      expect(await other.deleteByThread("T1")).toEqual({ runs: 1, checkpoints: finished.run.checkpoints.length });
+      expect(await rowsOf("r1")).toBe(0);
+
+      const removed = await other.pruneThread("T2", { keep: 1 });
+      expect(removed).toBeGreaterThan(0);
+      expect(await rowsOf("r2")).toBe(0);
+      const pruned = (await other.get("r2"))!.run.checkpoints;
+      expect(pruned).toHaveLength(finished.run.checkpoints.length - removed);
+      expect(pruned.at(-1)?.id).toBe(finished.run.checkpoints.at(-1)!.id);
+
+      // A whole-record save from that store drops the marker, so reads ignore the old rows; the next append clears them.
+      const r3 = (await other.get("r3"))!;
+      await other.save({ workflow: r3.workflow, input: r3.input, run: { ...r3.run, status: "succeeded" }, ...(r3.metadata !== undefined ? { metadata: r3.metadata } : {}), createdAt: r3.createdAt });
+      const saved = (await other.get("r3"))!;
+      expect(saved.status).toBe("succeeded");
+      expect(saved.run.checkpoints.map((checkpoint) => checkpoint.id)).toEqual(finished.run.checkpoints.map((checkpoint) => checkpoint.id));
+    });
+  }, 60_000);
+
   it("with createTable false and no checkpoint table, checkpoints fall back to whole-record saves", async () => {
     await withDatabase(async (client) => {
       const app = createOmega({ tools: [emit] });

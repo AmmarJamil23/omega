@@ -210,9 +210,8 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
   }
   private async hydrateRecord(client: PostgresQueryable, rawRecord: unknown): Promise<WorkflowRunRecord | undefined> {
     if (!isWorkflowRunRecord(rawRecord)) return undefined;
-    const hasDeltaMarker = typeof rawRecord === "object" && rawRecord !== null && Object.hasOwn(rawRecord, "__omegaDeltaCheckpoints") && (rawRecord as unknown as Record<string, unknown>).__omegaDeltaCheckpoints === true;
     const record = normalizeWorkflowRunRecord(rawRecord);
-    if (!hasDeltaMarker) return record;
+    if (!deltaMarked(rawRecord)) return record;
     const { rows } = await client.query(
       `SELECT payload FROM ${this.checkpointsTable} WHERE run_id = $1 ORDER BY seq ASC`,
       [record.id]
@@ -267,6 +266,14 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
     return this.checkpointsTableExists;
   }
   private checkpointsTableExists: boolean | undefined;
+  /**
+   * Deletes a run's checkpoint rows before a thread delete or prune rewrites or removes its stored record. An instance
+   * that has not used the checkpoint table itself (another process, a CLI) still clears them when the stored record
+   * carries the marker, so deleting a thread never leaves another process's checkpoint payloads behind.
+   */
+  private async clearCheckpointRows(client: PostgresQueryable, id: string, rawRecord: unknown): Promise<void> {
+    if (this.sidecarInUse() || deltaMarked(rawRecord)) await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [id]);
+  }
   /** True once this instance has created or found the checkpoint sidecar table, so whole-record writes clear its rows. */
   private sidecarInUse(): boolean {
     return this.checkpointsReady !== undefined || this.checkpointsTableExists === true;
@@ -461,9 +468,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         const rec = await this.hydrateRecord(client, row.record);
         if (rec !== undefined) {
           records.push(rec);
-          if (this.sidecarInUse()) {
-            await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [rec.id]);
-          }
+          await this.clearCheckpointRows(client, rec.id, row.record);
         }
       }
       return { runs: rows.length, checkpoints: records.reduce((sum, record) => sum + record.run.checkpoints.length, 0) };
@@ -483,9 +488,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         if (record === undefined) continue;
         const pruned = prunedWorkflowRunRecord(record, keep);
         if (pruned === undefined) continue;
-        if (this.sidecarInUse()) {
-          await client.query(`DELETE FROM ${this.checkpointsTable} WHERE run_id = $1`, [record.id]);
-        }
+        await this.clearCheckpointRows(client, record.id, row.record);
         await client.query(`UPDATE ${this.table} SET record = $2::jsonb WHERE id = $1`, [record.id, JSON.stringify(pruned)]);
         removed += record.run.checkpoints.length - pruned.run.checkpoints.length;
       }
@@ -527,4 +530,10 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
       await guard(client, id, expectedOwner);
     });
   }
+}
+
+/** True when a stored record's checkpoints continue in the checkpoint table (appendCheckpoint wrote it). */
+function deltaMarked(rawRecord: unknown): boolean {
+  return typeof rawRecord === "object" && rawRecord !== null && Object.hasOwn(rawRecord, "__omegaDeltaCheckpoints")
+    && (rawRecord as Record<string, unknown>).__omegaDeltaCheckpoints === true;
 }
