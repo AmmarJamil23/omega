@@ -603,7 +603,7 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       "npm run build -- -x",
       "pnpm run dlx-report",
       "yarn add dlx-helper",
-      // Local binaries are not remote package runners: a saved "always" rule still covers them.
+      // pnpm exec is not an opaque shape here: the classifier itself rates it high (remote_code_execution), so it asks anyway.
       "pnpm exec vitest run",
       "pnpm --filter web exec tsc --noEmit"
     ]) {
