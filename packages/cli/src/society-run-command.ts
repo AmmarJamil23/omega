@@ -353,7 +353,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
         verification: outcome.verification
       }
       : {}),
-    usage: { inputTokens: outcome.usage.inputTokens + (budget?.abortedUsage().inputTokens ?? 0), outputTokens: outcome.usage.outputTokens + (budget?.abortedUsage().outputTokens ?? 0) },
+    usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
     terminatedBy: stoppedBy ?? null, ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));

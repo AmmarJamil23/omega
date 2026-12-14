@@ -1351,71 +1351,34 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
 
     const state = new ChatCompletionStreamState(request);
     let sawDone = false;
-    let eventsReceived = 0;
-    let bytesReceived = 0;
-    try {
-      for await (const data of readServerSentEventData(response.body, signal)) {
-        eventsReceived += 1;
-        bytesReceived += data.length;
-        if (data === "[DONE]") {
-          sawDone = true;
-          break;
-        }
+    for await (const data of readServerSentEventData(response.body, signal)) {
+      if (data === "[DONE]") {
+        sawDone = true;
+        break;
+      }
 
-        const chunk = parseSseJson(data, gatewayEvidence, maskDiagnostic);
-        // A vendor may fail mid-stream with an `error` payload (Groq: `event: error`; OpenRouter: an `error` beside
-        // `choices` whose `finish_reason` is "error"). It is an error, not an answer, whatever `choices` holds: throw
-        // it with the status the payload names (`status_code` or `code`), so a refusal is sent again.
-        if (isObject(chunk) && isObject(chunk.error)) {
-          throw withOneKeyGatewayEvidence(this.openRouterFailure(streamErrorChunk(this.id, chunk, (text) => maskDiagnostic(text, gatewayEvidence)), chunk), gatewayEvidence);
+      const chunk = parseSseJson(data, gatewayEvidence, maskDiagnostic);
+      // A vendor may fail mid-stream with an `error` payload (Groq: `event: error`; OpenRouter: an `error` beside
+      // `choices` whose `finish_reason` is "error"). It is an error, not an answer, whatever `choices` holds: throw
+      // it with the status the payload names (`status_code` or `code`), so a refusal is sent again.
+      if (isObject(chunk) && isObject(chunk.error)) {
+        throw withOneKeyGatewayEvidence(this.openRouterFailure(streamErrorChunk(this.id, chunk, (text) => maskDiagnostic(text, gatewayEvidence)), chunk), gatewayEvidence);
+      }
+      // A chunk that shows a search the agent denied fails the stream before the chunk or its text reaches the caller.
+      assertNoDeniedProviderSearch(request?.agent, this.id, chunk);
+      yield {
+        kind: "model.stream.raw",
+        raw: maskChatCompletionRawDiagnostic(chunk, gatewayEvidence),
+        metadata: {
+          providerId: this.id,
+          api: "chat.completions"
         }
-        // A chunk that shows a search the agent denied fails the stream before the chunk or its text reaches the caller.
-        assertNoDeniedProviderSearch(request?.agent, this.id, chunk);
-        yield {
-          kind: "model.stream.raw",
-          raw: maskChatCompletionRawDiagnostic(chunk, gatewayEvidence),
-          metadata: {
-            providerId: this.id,
-            api: "chat.completions"
-          }
-        };
+      };
 
-        const events = state.accept(chunk);
-        for (const event of events) {
-          yield withRestoredToolCallDeltaName(event, toolNameReverse);
-        }
+      const events = state.accept(chunk);
+      for (const event of events) {
+        yield withRestoredToolCallDeltaName(event, toolNameReverse);
       }
-    } catch (error) {
-      if (
-        signal?.aborted === true
-        || error instanceof ModelStreamInterruptedError
-        || error instanceof ModelProviderHttpError
-        || (error instanceof Error && (error.name === "AbortError" || error.name === "ProviderSearchDeniedError"))
-      ) {
-        throw error;
-      }
-      const errCode = typeof error === "object" && error !== null && Object.hasOwn(error, "code") ? String((error as { code?: unknown }).code) : "";
-      const cause = typeof error === "object" && error !== null && Object.hasOwn(error, "cause") ? (error as { cause?: unknown }).cause : undefined;
-      const causeCode = typeof cause === "object" && cause !== null && Object.hasOwn(cause, "code") ? String((cause as { code?: unknown }).code) : "";
-      const msg = error instanceof Error ? error.message : String(error);
-      const causeMsg = cause instanceof Error ? cause.message : "";
-      const combined = `${errCode} ${causeCode} ${msg} ${causeMsg}`;
-      const isTransportCut =
-        (error instanceof TypeError && /\bterminated\b|\bfetch failed\b|\bnetwork\b/i.test(msg))
-        || /UND_ERR_SOCKET|ECONNRESET|ECONNABORTED|EPIPE|ERR_STREAM_PREMATURE_CLOSE|ERR_HTTP2_|socket hang up|premature close|other side closed/i.test(combined);
-      if (isTransportCut) {
-        throw withOneKeyGatewayEvidence(
-          new ModelStreamInterruptedError(
-            this.id,
-            "chat.completions",
-            "a finish_reason or [DONE]",
-            `Model provider ${this.id} stream interrupted after ${eventsReceived} events (${bytesReceived} bytes) on chat.completions: ${msg}`,
-            { cause: error, eventsReceived, bytesReceived, transportCut: true }
-          ),
-          gatewayEvidence
-        );
-      }
-      throw error;
     }
     // A complete answer ends with a finish reason or `[DONE]`; end of file with neither is a cut stream.
     if (!sawDone && !state.finished) {

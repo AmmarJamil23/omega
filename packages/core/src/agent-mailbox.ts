@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto"; import { ownField } from "./own-fields.js";
-import { appendFile, mkdir, open, readFile, stat } from "node:fs/promises";
+import { appendFile, mkdir, open, readFile, rename, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { withFileStoreLock } from "./file-store-lock.js";
 import { createId } from "./id.js";
@@ -648,12 +648,31 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
     }
   }
 
+  private static readonly JOURNAL_COMPACT_BYTES = 64 * 1024;
+
+  private async compactSnapshot(): Promise<void> {
+    const tmpPath = `${this.filePath}.tmp.${process.pid}.${Math.random().toString(16).slice(2)}`;
+    const payload = JSON.stringify({
+      sessions: [...this.sessions.values()].map(agentMailboxSessionToJson),
+      deliveries: [...this.deliveries.values()].map(agentMailboxDeliveryToJson)
+    });
+    await writeFile(tmpPath, payload, "utf8");
+    await rename(tmpPath, this.filePath);
+    await writeFile(this.journalPath, "", "utf8");
+    const st = await stat(this.filePath);
+    this.snapshotMtimeMs = st.mtimeMs;
+    this.journalOffset = 0;
+  }
+
   private async appendJournalRecords(records: readonly AgentMailboxJournalRecord[]): Promise<void> {
     if (records.length === 0) return;
     await mkdir(path.dirname(this.filePath), { recursive: true });
     const chunk = records.map((record) => JSON.stringify(record)).join("\n") + "\n";
     await appendFile(this.journalPath, chunk, "utf8");
     this.journalOffset += Buffer.byteLength(chunk, "utf8");
+    if (this.journalOffset >= FileAgentMailboxStore.JOURNAL_COMPACT_BYTES) {
+      await this.compactSnapshot();
+    }
   }
 
   private requireSession(id: string): AgentMailboxSession {

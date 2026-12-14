@@ -313,7 +313,7 @@ export async function retryTransientModelCall<T>(
   options: {
     readonly policy: ResolvedRuntimeModelRetryPolicy;
     readonly signal?: AbortSignal | undefined;
-    readonly canRetryError?: (error: unknown) => boolean;
+    readonly canRetryError?: () => boolean;
     readonly onRetry?: (info: { readonly attempt: number; readonly errorClass: TransientModelErrorClass; readonly delayMs: number }) => Promise<void> | void;
   }
 ): Promise<T> {
@@ -330,7 +330,7 @@ export async function retryTransientModelCall<T>(
       const dispatched = modelRequestDispatchState(error);
       if (dispatched === true || dispatched === "unknown") throw error;
       if (isModelTransportRetriesExhausted(error)) throw error;
-      if (canRetryError !== undefined && !canRetryError(error)) throw error;
+      if (canRetryError !== undefined && !canRetryError()) throw error;
       const errorClass = transientModelErrorClass(error);
       if (errorClass === undefined) throw error;
       const cap = modelRetryDelayMs(retries, policy.baseDelayMs, policy.maxDelayMs);

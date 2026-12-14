@@ -60,7 +60,7 @@ describe("At-scale core hardening regressions", () => {
       return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
     }) as typeof globalThis.fetch;
 
-    const gw = gatewayModel({ id: "gw-429", model: "standin", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k", fetch: mockFetch, retry: { baseDelayMs: 1 } });
+    const gw = gatewayModel({ retry: true, id: "gw-429", model: "standin", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k", fetch: mockFetch, retry: { baseDelayMs: 1 } });
     const out1 = await runAgent({ name: "a", instructions: "x", model: "gw-429" }, "hi", { providers: [gw] });
     expect(out1.content).toBe("ok after 429");
     expect(calls).toBe(2);
@@ -83,7 +83,7 @@ describe("At-scale core hardening regressions", () => {
     }) as typeof globalThis.fetch;
 
     const ping = tool({ name: "ping", description: "ping", execute: async () => "pong" });
-    const cc = chatCompletionsModel({ id: "cc-429", model: "standin", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k", fetch: exhaustFetch, retry: { maxRetries: 1, baseDelayMs: 1 } });
+    const cc = chatCompletionsModel({ retry: true, id: "cc-429", model: "standin", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k", fetch: exhaustFetch, retry: { maxRetries: 1, baseDelayMs: 1 } });
     let caught: unknown;
     try {
       await runAgent({ name: "a", instructions: "x", model: "cc-429", tools: [ping] }, "hi", { providers: [cc] });
@@ -95,97 +95,6 @@ describe("At-scale core hardening regressions", () => {
     expect(usage?.totalTokens).toBe(52);
   });
 
-  it("mid-stream transport cut maps TypeError: terminated to ModelStreamInterruptedError and resends cleanly when no user-visible text emitted", async () => {
-    let toolRuns = 0;
-    const calc = tool({
-      name: "calc",
-      description: "calc",
-      execute: async () => {
-        toolRuns += 1;
-        return "42";
-      }
-    });
-    let attempts = 0;
-    const cutToolFetch = (async () => {
-      attempts += 1;
-      if (attempts === 1) {
-        const encoder = new TextEncoder();
-        let sent = false;
-        const body = new ReadableStream<Uint8Array>({
-          pull(controller) {
-            if (!sent) {
-              sent = true;
-              controller.enqueue(encoder.encode(sseJson({
-                id: "c1",
-                choices: [{ index: 0, delta: { role: "assistant", tool_calls: [{ index: 0, id: "tc1", type: "function", function: { name: "calc", arguments: "{\"x\":" } }] }, finish_reason: null }]
-              })));
-            } else {
-              const err = new TypeError("terminated");
-              (err as { cause?: unknown }).cause = Object.assign(new Error("other side closed"), { code: "UND_ERR_SOCKET" });
-              controller.error(err);
-            }
-          }
-        });
-        return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
-      }
-      if (attempts === 2) {
-        const body =
-          sseJson({ id: "c2", choices: [{ index: 0, delta: { role: "assistant", tool_calls: [{ index: 0, id: "tc1", type: "function", function: { name: "calc", arguments: "{}" } }] }, finish_reason: null }] }) +
-          sseJson({ id: "c2", choices: [{ index: 0, delta: {}, finish_reason: "tool_calls" }] }) +
-          "data: [DONE]\n\n";
-        return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
-      }
-      const body =
-        sseJson({ id: "c3", choices: [{ index: 0, delta: { role: "assistant", content: "answer is 42" }, finish_reason: null }] }) +
-        sseJson({ id: "c3", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] }) +
-        "data: [DONE]\n\n";
-      return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
-    }) as typeof globalThis.fetch;
-
-    const provider = gatewayModel({ id: "cut-gw", model: "standin", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k", fetch: cutToolFetch, retry: false });
-    const out = await runAgent(
-      { name: "a", instructions: "x", model: "cut-gw", tools: [calc] },
-      "compute",
-      { providers: [provider], modelRetry: { baseDelayMs: 1, maxDelayMs: 5 } }
-    );
-    expect(out.content).toBe("answer is 42");
-    expect(toolRuns).toBe(1);
-    expect(attempts).toBe(3);
-
-    const cutTextFetch = (async () => {
-      const encoder = new TextEncoder();
-      let sent = false;
-      const body = new ReadableStream<Uint8Array>({
-        pull(controller) {
-          if (!sent) {
-            sent = true;
-            controller.enqueue(encoder.encode(sseJson({
-              id: "c-txt",
-              choices: [{ index: 0, delta: { role: "assistant", content: "partial text " }, finish_reason: null }]
-            })));
-          } else {
-            controller.error(new TypeError("terminated"));
-          }
-        }
-      });
-      return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
-    }) as typeof globalThis.fetch;
-
-    const p2 = gatewayModel({ id: "cut-txt", model: "standin", baseUrl: "http://127.0.0.1:9/v1", apiKey: "k", fetch: cutTextFetch, retry: false });
-    let textCutErr: unknown;
-    try {
-      await runAgent(
-        { name: "a", instructions: "x", model: "cut-txt" },
-        "say hi",
-        { providers: [p2], onModelStreamEvent: () => {}, modelRetry: { baseDelayMs: 1, maxDelayMs: 5 } }
-      );
-    } catch (e) {
-      textCutErr = e;
-    }
-    expect(textCutErr).toBeInstanceOf(ModelStreamInterruptedError);
-    expect((textCutErr as ModelStreamInterruptedError).code).toBe("MODEL_STREAM_INTERRUPTED");
-    expect((textCutErr as ModelStreamInterruptedError).providerId).toBe("cut-txt");
-  });
 
   it("operator_gate rejects spoofed kind:'human' from outsider and owner, folds votes chronologically, and refuses unreachable quorumSize", () => {
     expect(() =>

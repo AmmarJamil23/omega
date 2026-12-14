@@ -4142,7 +4142,7 @@ export class OmegaRuntime {
             selectorCalls += 1; foldReportedUsage(response.usage, selectorUsage);
             if (policy === undefined || plan === undefined) return;
             const settlement = settleSpendBudgetCall({
-              policy, spent: spend, estimate: plan.estimate, usage: response.usage, modelId: runProvider.id,
+              policy, spent: spend, estimate: plan.estimate, usage: response.usage, modelId: runProvider.id, ...(runProvider.billing !== undefined ? { billing: runProvider.billing } : {}),
               ...(request.maxOutputTokens === undefined ? {} : { maxOutputTokens: request.maxOutputTokens })
             });
             // Replace the advisory hold before trace awaits. A timed-out/failed call retains its hold.
@@ -5909,21 +5909,7 @@ export class OmegaRuntime {
                     ? resolveRuntimeModelRetryOptions(ownField(options, "modelRetry") as boolean | RuntimeModelRetryOptions)
                     : this.modelRetry,
                   signal: runSignal,
-                  canRetryError: (error) => {
-                    if (streamTiming.firstChunkMs === undefined) return true;
-                    if (
-                      transientModelErrorClass(error) === "stream_interrupted"
-                      && typeof error === "object" && error !== null && ownField(error, "transportCut") === true
-                      && !streamTiming.userVisibleTextEmitted
-                      && !isOneKeyReplayForbidden(error)
-                      && oneKeyGatewayEvidenceOf(error)?.dispatched !== true
-                      && midStreamResendsUsed < maxMidStreamResends
-                    ) {
-                      midStreamResendsUsed += 1;
-                      return true;
-                    }
-                    return false;
-                  },
+                  canRetryError: () => streamTiming.firstChunkMs === undefined,
                   onRetry: async ({ attempt, errorClass, delayMs }) => {
                     await inputTrace.record(traceEvent(traceId, runId, "model.call.retried", {
                       turn,
@@ -6094,7 +6080,7 @@ export class OmegaRuntime {
             spent: spend,
             estimate: spendPlan.estimate,
             usage: response.usage,
-            modelId: provider.id,
+            modelId: provider.id, ...(provider.billing !== undefined ? { billing: provider.billing } : {}),
             ...(spendPlan.maxOutputTokens !== undefined ? { maxOutputTokens: spendPlan.maxOutputTokens } : {})
           });
           spend = settlement.spend;
