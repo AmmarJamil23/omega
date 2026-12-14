@@ -352,7 +352,9 @@ jobs:
       actions: read
       packages: write
       id-token: write
-    timeout-minutes: 45
+    # Five multi-arch (QEMU arm64) image builds: v1.0.0 took 41 minutes and v1.0.1 hit a 45-minute limit
+    # on the fifth image, which left the version half-pushed (the existing-tag check then refuses a rerun).
+    timeout-minutes: 120
     steps:
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
