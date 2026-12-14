@@ -471,7 +471,7 @@ classify_artifact() {
   else
     _link_target=""
     if [ -L "${COMMAND_LINK}" ]; then
-      _link_target="$(readlink -f -- "${COMMAND_LINK}" 2>/dev/null || readlink "${COMMAND_LINK}" 2>/dev/null || true)"
+      _link_target="$(readlink "${COMMAND_LINK}" 2>/dev/null || true)"
     fi
     case "${_link_target}" in
       *node_modules/@future-agi/omega*|*npm*)
@@ -685,14 +685,10 @@ case ":${PATH}:" in
   *":${TARGET_DIR}:"*) ;;
   *) printf '\033[33m! %s is not on your PATH. Add it:\033[0m\n    export PATH="%s:$PATH"\n' "${TARGET_DIR}" "${TARGET_DIR}" ;;
 esac
-# Report which omega the next command runs: an earlier PATH entry (often an npm
-# install) silently shadows the one just installed.
-hash -r 2>/dev/null || true
 _resolved_omega="$(command -v omega 2>/dev/null || true)"
 if [ -n "${_resolved_omega}" ] && [ "${_resolved_omega}" != "${TARGET_DIR}/omega" ]; then
   printf '\033[33m! Warning: another omega earlier on PATH (%s) shadows the newly installed %s/omega.\033[0m\n' "${_resolved_omega}" "${TARGET_DIR}"
   printf '  Put %s first on PATH (or run %s if the shadowing binary came from npm).\n' "${TARGET_DIR}" "'npm uninstall -g @future-agi/omega'"
-  printf '  Until then, run this install as: %s/omega\n' "${TARGET_DIR}"
 fi
 
 echo
