@@ -179,7 +179,7 @@ written      window seats
 
 <details><summary>Source</summary>
 
-The two context types (`packages/core/src/types.ts:1441-1526`); the automatic session writes copy the run's organization (`packages/core/src/runtime.ts:9290-9303`, `packages/core/src/runtime.ts:9324-9339`); `remember` and `learn` in the runtime (`packages/core/src/runtime.ts:7878-7917`); `learn` returns `undefined` when learning is off (`packages/core/src/learning.ts:1376-1391`).
+The two context types (`packages/core/src/types.ts:1441-1526`); the automatic session writes copy the run's organization (`packages/core/src/runtime.ts:9292-9305`, `packages/core/src/runtime.ts:9326-9341`); `remember` and `learn` in the runtime (`packages/core/src/runtime.ts:7880-7919`); `learn` returns `undefined` when learning is off (`packages/core/src/learning.ts:1376-1391`).
 
 </details>
 
@@ -284,7 +284,7 @@ The runtime cannot stop a tool body it does not own. A tool that ignores `contex
 
 <details><summary>Source</summary>
 
-The signal on the run input and on the tool context (`packages/core/src/types.ts:1508-1512`, `packages/core/src/types.ts:1769-1777`). A turn's tool calls are awaited before the run checks the signal again (`packages/core/src/runtime.ts:8370-8407`). The run rejects with the signal's reason when it is an `Error`, and otherwise with a plain `Error`: `Runtime run aborted.`, or a message naming the model request or stream in flight (`packages/core/src/runtime.ts:10716-10724`, `packages/core/src/runtime.ts:10793-10824`, `packages/core/src/runtime.ts:9892`, `packages/core/src/streaming.ts:380-388`).
+The signal on the run input and on the tool context (`packages/core/src/types.ts:1508-1512`, `packages/core/src/types.ts:1769-1777`). A turn's tool calls are awaited before the run checks the signal again (`packages/core/src/runtime.ts:8372-8409`). The run rejects with the signal's reason when it is an `Error`, and otherwise with a plain `Error`: `Runtime run aborted.`, or a message naming the model request or stream in flight (`packages/core/src/runtime.ts:10716-10724`, `packages/core/src/runtime.ts:10793-10824`, `packages/core/src/runtime.ts:9892`, `packages/core/src/streaming.ts:380-388`).
 
 </details>
 
@@ -338,7 +338,7 @@ The other limits:
 
 <details><summary>Source</summary>
 
-The default and the final-response turn (`packages/core/src/runtime.ts:2380`, `packages/core/src/runtime.ts:4515-4524`); the error and its message (`packages/core/src/runtime.ts:906-941`); the `maxToolCalls` value check (`packages/core/src/runtime.ts:2763-2766`), and the calls past the cap, refused without running before the final request (`packages/core/src/runtime.ts:6670-6716`, `packages/core/src/runtime.ts:6782-6830`).
+The default and the final-response turn (`packages/core/src/runtime.ts:2380`, `packages/core/src/runtime.ts:4517-4526`); the error and its message (`packages/core/src/runtime.ts:906-941`); the `maxToolCalls` value check (`packages/core/src/runtime.ts:2763-2766`), and the calls past the cap, refused without running before the final request (`packages/core/src/runtime.ts:6672-6718`, `packages/core/src/runtime.ts:6784-6832`).
 
 </details>
 

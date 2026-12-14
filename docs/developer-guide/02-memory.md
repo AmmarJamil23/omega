@@ -114,10 +114,10 @@ A run with a memory policy does two things with the store
 
 <details><summary>Source</summary>
 
-- `packages/core/src/runtime.ts:9290-9303`
+- `packages/core/src/runtime.ts:9292-9305`
 - `packages/core/src/contexts.ts:241-253`
-- `packages/core/src/runtime.ts:9324-9339`
-- `packages/core/src/runtime.ts:9265`
+- `packages/core/src/runtime.ts:9326-9341`
+- `packages/core/src/runtime.ts:9267`
 
 </details>
 
@@ -165,8 +165,8 @@ gets a fresh `session_…` id, so every such run starts with empty session memor
 <details><summary>Source</summary>
 
 Recall's query (`packages/core/src/contexts.ts:241-253`); the two automatic writes
-(`packages/core/src/runtime.ts:9290-9303`, `packages/core/src/runtime.ts:9324-9339`) and the
-`enabled` gate on them (`packages/core/src/runtime.ts:9265`); the session match on recall
+(`packages/core/src/runtime.ts:9292-9305`, `packages/core/src/runtime.ts:9326-9341`) and the
+`enabled` gate on them (`packages/core/src/runtime.ts:9267`); the session match on recall
 (`packages/memory/src/stores/memory.ts:13051-13061`); the fresh session id
 (`packages/core/src/runtime.ts:2751`).
 
@@ -198,7 +198,7 @@ Recall's query (`packages/core/src/contexts.ts:241-253`); the two automatic writ
 <details><summary>Source</summary>
 
 `enabled` gates recall (`packages/core/src/contexts.ts:182`) and the automatic writes
-(`packages/core/src/runtime.ts:9265`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12784`);
+(`packages/core/src/runtime.ts:9267`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12784`);
 `namespace` on shared blocks (`packages/core/src/contexts.ts:702`) and the block binding rules
 (`packages/core/src/contexts.ts:704-711`); the `topK` default (`packages/core/src/contexts.ts:204`).
 

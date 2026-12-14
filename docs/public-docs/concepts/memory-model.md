@@ -40,7 +40,7 @@ This page is about long-term memory. Short-term memory, the conversation in prog
 
 <details><summary>Source</summary>
 
-`history` goes between the system message and the new input (`packages/core/src/runtime.ts:10315-10319`). A session stores identity defaults and metadata (`packages/core/src/framework.ts:2713-2725`); each call applies those defaults, then per-call overrides, and merges metadata (`packages/core/src/framework.ts:2798-2816`, `packages/core/src/framework.ts:7658-7661`). Automatic input writes use the run's session id and declared owner, organization and workspace (`packages/core/src/runtime.ts:9289-9303`). Recall supplies the current session id (`packages/core/src/contexts.ts:241-253`), and session admission requires that id and equal owners, including when both owners are absent (`packages/memory/src/stores/memory.ts:13051-13061`), as well as the applicable organization check (`packages/memory/src/stores/memory.ts:13023-13025`, `packages/memory/src/stores/memory.ts:15887-15895`). The test beside the example runs two sessions and checks which one recalls the earlier turn (`examples/docs/concepts/a/memory-model.test.ts:75-99`).
+`history` goes between the system message and the new input (`packages/core/src/runtime.ts:10315-10319`). A session stores identity defaults and metadata (`packages/core/src/framework.ts:2713-2725`); each call applies those defaults, then per-call overrides, and merges metadata (`packages/core/src/framework.ts:2798-2816`, `packages/core/src/framework.ts:7658-7661`). Automatic input writes use the run's session id and declared owner, organization and workspace (`packages/core/src/runtime.ts:9291-9305`). Recall supplies the current session id (`packages/core/src/contexts.ts:241-253`), and session admission requires that id and equal owners, including when both owners are absent (`packages/memory/src/stores/memory.ts:13051-13061`), as well as the applicable organization check (`packages/memory/src/stores/memory.ts:13023-13025`, `packages/memory/src/stores/memory.ts:15887-15895`). The test beside the example runs two sessions and checks which one recalls the earlier turn (`examples/docs/concepts/a/memory-model.test.ts:75-99`).
 
 </details>
 
@@ -146,7 +146,7 @@ When the agent sets `memoryConflictPolicy`, each of these writes is first checke
 
 <details><summary>Source</summary>
 
-The automatic writes: `packages/core/src/runtime.ts:9288-9339`, through the conflict gate at `packages/core/src/runtime.ts:11170-11197`. The presets: `packages/core/src/framework.ts:7573-7584`.
+The automatic writes: `packages/core/src/runtime.ts:9290-9341`, through the conflict gate at `packages/core/src/runtime.ts:11170-11197`. The presets: `packages/core/src/framework.ts:7573-7584`.
 
 </details>
 

@@ -141,7 +141,7 @@ Open-source Omega schedules no learning steps. Call each function or command fro
 
 <details><summary>Source</summary>
 
-Capture during a run and the default mode (`packages/core/src/runtime.ts:3824-3859`, `packages/core/src/runtime.ts:9072-9073`, `packages/core/src/learning.ts:1376-1490`, `packages/core/src/learning.ts:1575-1583`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1585-1619`, `packages/core/src/learning.ts:6376-6384`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3362-3429`, `packages/core/src/learning.ts:3431-3463`). Apply needs an approved review (`packages/core/src/learning.ts:4144-4146`).
+Capture during a run and the default mode (`packages/core/src/runtime.ts:3824-3859`, `packages/core/src/runtime.ts:9074-9075`, `packages/core/src/learning.ts:1376-1490`, `packages/core/src/learning.ts:1575-1583`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1585-1619`, `packages/core/src/learning.ts:6376-6384`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3362-3429`, `packages/core/src/learning.ts:3431-3463`). Apply needs an approved review (`packages/core/src/learning.ts:4144-4146`).
 
 </details>
 

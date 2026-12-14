@@ -209,7 +209,7 @@ Drivers share `searchAdmittedMemory` ranking, but different candidate sets can p
 
 <details><summary>Source</summary>
 
-A driver's search: `packages/memory/src/backends/memory-sqlite-vector.ts:292-315`, `packages/memory/src/backends/memory-qdrant.ts:362-380`, `packages/memory/src/backends/memory-pgvector.ts:381-405`. The in-process store's search: `packages/memory/src/stores/memory.ts:3460-3540`; the ranking every driver shares: `packages/memory/src/stores/memory.ts:13074-13100`. The kit's reference is a fresh `InMemoryMemoryStore`: `packages/memory/src/memory-store-conformance.ts:14-48`. `indexVectors`: `packages/memory/src/backends/memory-sqlite-vector.ts:343-382`.
+A driver's search: `packages/memory/src/backends/memory-sqlite-vector.ts:292-315`, `packages/memory/src/backends/memory-qdrant.ts:362-380`, `packages/memory/src/backends/memory-pgvector.ts:450-474`. The in-process store's search: `packages/memory/src/stores/memory.ts:3460-3540`; the ranking every driver shares: `packages/memory/src/stores/memory.ts:13074-13100`. The kit's reference is a fresh `InMemoryMemoryStore`: `packages/memory/src/memory-store-conformance.ts:14-48`. `indexVectors`: `packages/memory/src/backends/memory-sqlite-vector.ts:343-382`.
 
 </details>
 
