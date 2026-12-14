@@ -213,6 +213,7 @@ node scripts/ci/security/gate.mjs --findings /tmp/gitleaks.json
    the release dry-run (`scripts/version-policy/release-plan.mjs`, with `--version <version>`) plans
    at that commit keep no relative link. They keep every relative link while `publish.repository` is
    unset, and one that leaves the repository once it is set.
+   `guard` then runs `scripts/ci/publish/verify-green-checks.mjs` (see the rule below).
 3. `build` packs the release with no token and no write scope, using the release packaging
    (`scripts/release/build-release.mjs`, `release/distribution.json`), and writes the npm publish plan.
    The plan refuses any Python artifact, any npm name that does not derive from the configured
@@ -226,6 +227,25 @@ node scripts/ci/security/gate.mjs --findings /tmp/gitleaks.json
    or API error refuses. It holds `id-token: write`, `actions: read` and `contents: read` only.
 5. npm publishes with trusted publishing and provenance (the pinned npm CLI 11.21.2 in
    `scripts/ci/publish`). The workflow uses npm trusted publishing rather than a stored registry token.
+
+### Release only from a green commit
+
+A release is cut only from a commit whose required CI is green: the newest run of each of
+**Omega OSS CI**, **Version policy** and **Repository hygiene** on that commit must have completed with
+`success` (`REQUIRED_WORKFLOWS` in `scripts/ci/publish/verify-green-checks.mjs`). A failed, cancelled
+or skipped run refuses, and so does a required workflow with no run on the commit.
+
+- `publish.yml`: `guard` refuses at once if the commit is not green yet. Every public publish job
+  (npm, PyPI, GHCR, the GitHub Release with the CLI tarball and Homebrew formula, VS Code) needs
+  `guard`. Do not dispatch it until CI on the tagged commit has finished: v1.0.1 was dispatched one
+  second after its push, and PyPI and the GitHub Release published while CI was still going red.
+- `docker-publish.yml` (images on a `v*` tag push) and `release-npm.yml` (the npm release dry run)
+  wait up to 120 minutes for the commit's required CI, then refuse unless it is green. Re-run the job
+  once CI is green.
+- Nobody publishes by hand (`npm publish` from a laptop, `docker push`, `twine upload`). A manual
+  publish skips this gate. npm `@future-agi/omega` 1.0.1 was published at 03:59:45Z on 2026-12-11
+  by no workflow run, while that commit's CI was red. If an emergency forces a manual publish, check
+  the commit's required runs first and record them in the release notes.
 
 ### Owner steps before the first publish
 

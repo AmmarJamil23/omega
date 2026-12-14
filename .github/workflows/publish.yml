@@ -70,6 +70,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read # verify-green-checks reads the release commit's workflow runs
     timeout-minutes: 5
     outputs:
       npm: ${{ steps.guard.outputs.npm }}
@@ -92,6 +93,13 @@ jobs:
           REGISTRIES: ${{ inputs.registries }}
           REPOSITORY_PRIVATE: ${{ github.event.repository.private }}
         run: node scripts/ci/publish/guard.mjs --version "$VERSION" --registries "$REGISTRIES"
+
+      # Every public publish job needs guard, so none runs from a commit whose required CI is not green.
+      - name: Refuse a release commit whose required CI is not green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: node scripts/ci/publish/verify-green-checks.mjs --sha "$SOURCE_SHA"
 
   build:
     name: build the release and its publish plan (no token, no write scope)

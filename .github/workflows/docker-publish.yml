@@ -129,7 +129,7 @@ jobs:
       contents: read
       actions: read
       packages: write
-    timeout-minutes: 120
+    timeout-minutes: 240 # up to 120 waiting for the commit's required CI, then the build and push
     steps:
       - name: Check out the tag
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -146,6 +146,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: node scripts/ci/publish/verify-approval.mjs --environment ghcr-publish
+
+      # The tag is pushed with its commit, so CI is usually still running: wait for it, refuse if red.
+      - name: Refuse a release commit whose required CI is not green
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+        run: node scripts/ci/publish/verify-green-checks.mjs --sha "$SOURCE_SHA" --wait-minutes 120
 
       # QEMU for the arm64 build's RUN steps: tonistiigi/binfmt qemu-v9.2.2, pinned by digest
       # (the same image scripts/release/runtime-image.mjs pins).
