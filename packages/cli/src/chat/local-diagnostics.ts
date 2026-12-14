@@ -420,7 +420,7 @@ function writeLedger(
   }
 ): void {
   const file = localDiagnosticsPath(workspaceRoot);
-  mkdirSync(path.dirname(file), { recursive: true });
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   writeFileAtomic(
     file,
     `${JSON.stringify(

@@ -1286,7 +1286,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   // container's current active receipt before starting a candidate so env set / scale / cutover do not fail
   // with "Revision ownership lost".
   if (managed !== undefined && record !== undefined && previousManaged !== undefined && record.current != null &&
-      controlField(record, "pendingCutover") === undefined && controlField(record, "pendingBootstrap") === undefined) {
+      pending === undefined && controlField(record, "pendingCutover") === undefined && controlField(record, "pendingBootstrap") === undefined) {
     const liveCred = readControlCredential(project.root, name, record.current);
     if (liveCred !== undefined) {
       const refreshed = await readActiveStateForRefresh(
@@ -1345,7 +1345,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
   // only here, where no managed revision is live to admit concurrently; the booting runtime still commits only at an exact match.
   if (managed !== undefined && previousManaged === undefined && record !== undefined) {
     const kept = controlField(controlField(record, "admission"), "generation");
-    const volumeAt = await probeVolumeAdmission(docker, recordedImageOf(record), names.volume, name);
+    const volumeAt = runStoreKind === "postgres" ? undefined : await probeVolumeAdmission(docker, recordedImageOf(record), names.volume, name);
     const floor = bootstrapAdmissionFloor(managed.expectedAdmissionGeneration, typeof kept === "number" ? kept : undefined, volumeAt?.generation);
     if (floor > managed.expectedAdmissionGeneration) {
       log(`The run store is at admission generation ${floor}; the deployment record had ${managed.expectedAdmissionGeneration}. Starting from ${floor}`);

@@ -116,11 +116,14 @@ export function replayedReasoningChars(message: Message): number {
     const meta = isJsonObject(call.providerMetadata) ? call.providerMetadata[CHAT_COMPLETIONS_REPLAY_METADATA_KEY] : undefined;
     if (!isJsonObject(meta)) continue;
     let maxChars = 0;
-    if (typeof meta.reasoningContent === "string") maxChars = Math.max(maxChars, meta.reasoningContent.length);
-    if (typeof meta.reasoning === "string") maxChars = Math.max(maxChars, meta.reasoning.length);
-    if (Array.isArray(meta.reasoningDetails) && meta.reasoningDetails.length > 0) {
+    const reasoningContent = meta.reasoningContent;
+    if (typeof reasoningContent === "string") maxChars = Math.max(maxChars, reasoningContent.length);
+    const reasoning = meta.reasoning;
+    if (typeof reasoning === "string") maxChars = Math.max(maxChars, reasoning.length);
+    const reasoningDetails = meta.reasoningDetails;
+    if (Array.isArray(reasoningDetails) && reasoningDetails.length > 0) {
       let detailChars = 0;
-      for (const entry of meta.reasoningDetails) detailChars += reasoningDetailChars(entry);
+      for (let i = 0; i < reasoningDetails.length; i += 1) detailChars += reasoningDetailChars(reasoningDetails[i]!);
       maxChars = Math.max(maxChars, detailChars);
     }
     if (maxChars > 0) return maxChars;

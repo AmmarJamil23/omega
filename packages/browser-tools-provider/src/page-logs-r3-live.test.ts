@@ -6,7 +6,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { REGRESSION_CHROMIUM as CHROMIUM } from "../test/browser-regression-live-fixture.js";
 import { runsOnBrowserEngine, type BrowserEngineName } from "../test/browser-engines.js";
-import { createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type OmegaBrowserToolsProviderOptions, type OmegaPlaywrightBrowserToolsProvider } from "./index.js";
+import { createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type OmegaBrowserToolsProviderOptions, type OmegaPlaywrightBrowserToolsProvider , chromiumExecutableAvailable } from "./index.js";
 
 /**
  * Round 3 of the page logs in real browsers: the console text of an Error, a refused hop and fragment, a path that
@@ -112,7 +112,7 @@ type Row = Record<string, unknown>;
 const rows = (result: Record<string, unknown>, key: "messages" | "requests"): Row[] => result[key] as Row[];
 const wait = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));
 
-describe("console text and screening (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("console text and screening (real Chromium)", () => {
   it("console.error(new Error(\"made-up\")) is listed as an error whose text names the message", async () => {
     const browser = rig();
     try {
@@ -152,7 +152,7 @@ describe("console text and screening (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("a response that is still arriving (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("a response that is still arriving (real Chromium)", () => {
   it("lists a request whose body is still arriving with its path and status and no size, and a failedOnly read does not pass it", async () => {
     const browser = rig();
     try {
@@ -171,7 +171,7 @@ describe("a response that is still arriving (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("take-over window (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("take-over window (real Chromium)", () => {
   it("a response that finishes while agent input is locked leaves no status or size on its record", async () => {
     const browser = rig();
     try {
@@ -208,7 +208,7 @@ describe("take-over window (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("session rebind and the result url (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("session rebind and the result url (real Chromium)", () => {
   it("a rebind fences the logs, and an event delivered during the fence is not shown to the next session", async () => {
     const browser = rig();
     try {
@@ -235,7 +235,7 @@ describe("session rebind and the result url (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("a refused request shows no path (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("a refused request shows no path (real Chromium)", () => {
   it("a refused URL that carries a #fragment is listed refused with its origin only", async () => {
     const browser = rig({ denyRequestUrl: (url) => url.includes("/blocked/") });
     try {

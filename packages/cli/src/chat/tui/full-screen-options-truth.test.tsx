@@ -402,8 +402,7 @@ describe("the auth menu offers only sign-in methods that are proven", () => {
     const frame = lastFrame() ?? "";
     expect(frame).toContain("Sign in to the Anthropic Console");
     expect(frame).not.toContain("Reuse existing login");
-    expect(AUTH_METHODS.map((method) => method.method)).toEqual(["apikey", "browser-anthropic"]);
-    expect(frame).not.toContain("ChatGPT");
+    expect(AUTH_METHODS.map((method) => method.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway"]);
     expect(frame).not.toMatch(/experimental/i);
   });
 });

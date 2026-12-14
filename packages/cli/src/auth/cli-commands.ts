@@ -5,6 +5,7 @@ import { gatewayLoginCommand } from "../gateway-cli-commands.js";
 import { OmegaConnectStore } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { vendorForBackend } from "../connect/vendor-metadata.js";
+import { UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage } from "../connect/vendor-argument.js";
 import {
   ALL_AUTH_PROVIDERS,
   listProviderSummaries,
@@ -268,10 +269,10 @@ export async function multiProviderLoginCommand(args: readonly string[], io: Mul
 
   const provider = normalizeProviderId(rawProvider);
   if (!provider) {
-    const msg = `Unsupported provider "${rawProvider}". Supported providers: ${ALL_AUTH_PROVIDERS.join(", ")}.`;
-    if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg })}\n`);
-    else writeErr(io, `${msg}\n`);
-    return 1;
+    const msg = unknownVendorMessage(rawProvider, "login", "--provider");
+    if (json) writeOut(io, `${JSON.stringify({ ok: false, error: msg.trim() })}\n`);
+    else writeErr(io, msg);
+    return UNKNOWN_VENDOR_EXIT_CODE;
   }
 
   const profile = MULTI_PROVIDER_PROFILES[provider];

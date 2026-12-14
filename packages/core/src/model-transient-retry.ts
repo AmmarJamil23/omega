@@ -12,7 +12,7 @@
 
 import { MODEL_STREAM_INTERRUPTED_ERROR_CODE, ModelStreamInterruptedError } from "./model-stream-integrity.js";
 import { modelRequestDispatchState } from "./model-provider-http-error.js";
-import { isModelTransportRetriesExhausted, modelRetryDelayMs, modelRetryEnabled } from "./model-retry.js";
+import { isModelTransportFinal, isModelTransportRetriesExhausted, modelRetryDelayMs, modelRetryEnabled } from "./model-retry.js";
 import { isOneKeyReplayForbidden } from "./one-key-gateway-evidence.js";
 import { errorForbidsModelResend } from "./openai-responses-mcp.js";
 import { ownField } from "./own-fields.js";
@@ -303,6 +303,15 @@ function isSignalAborted(signal: AbortSignal | undefined): boolean {
   return signal?.aborted === true;
 }
 
+function isReplaySafeFalseOrUnreadable(error: unknown): boolean {
+  if (typeof error !== "object" || error === null) return false;
+  try {
+    return ownField(error, "replaySafe") === false;
+  } catch {
+    return true;
+  }
+}
+
 /**
  * Runs one model call with bounded retry of transient provider/transport failures.
  * Never retries when disabled, aborted, One-Key replay-forbidden, already retried by an inner
@@ -326,10 +335,10 @@ export async function retryTransientModelCall<T>(
       if (!policy.enabled || retries >= policy.maxRetries) throw error;
       if (isSignalAborted(signal)) throw error;
       if (isOneKeyReplayForbidden(error)) throw error;
-      if (errorForbidsModelResend(error) || (typeof error === "object" && error !== null && ownField(error, "replaySafe") === false)) throw error;
+      if (errorForbidsModelResend(error) || isReplaySafeFalseOrUnreadable(error)) throw error;
       const dispatched = modelRequestDispatchState(error);
       if (dispatched === true || dispatched === "unknown") throw error;
-      if (isModelTransportRetriesExhausted(error)) throw error;
+      if (isModelTransportFinal(error) || isModelTransportRetriesExhausted(error)) throw error;
       if (canRetryError !== undefined && !canRetryError()) throw error;
       const errorClass = transientModelErrorClass(error);
       if (errorClass === undefined) throw error;

@@ -54,7 +54,7 @@ const HEALTHY: ReadonlyArray<readonly [string, SandboxNetworkNoneHostInput]> = [
   ["Ubuntu where Docker answers (omega init writes a docker sandbox)", UBUNTU_DOCKER]
 ];
 
-const SEE_DOCS = " See docs/public-docs/get-started/project-structure.md#the-launch-checklist.";
+const SEE_DOCS = " See https://docs.futureagi.com/docs/omega/get-started/project-structure#the-launch-checklist.";
 const ECHO_COMPLETE = "echo model uses the local provider and does not require an external model secret";
 const HOLDS_SUMMARY = 'network "none": a local sandbox enforces it on this host (linux-network-namespace)';
 

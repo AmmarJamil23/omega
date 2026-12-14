@@ -161,6 +161,7 @@ export interface OpenAIAdaptiveProviderOptions {
  */
 export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   readonly id: string;
+  readonly billingSource = "caller" as const;
   readonly requestModel: string;
   readonly apiMode: OpenAIApiMode;
   readonly stickyPromptCacheKey: string;

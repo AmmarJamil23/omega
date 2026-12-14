@@ -255,7 +255,7 @@ export async function authCommand(args: readonly string[], io: AuthCommandIo): P
   }
 }
 
-const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id"]);
+const LOGIN_VALUE_FLAGS = new Set(["--key", "--enterprise-url", "--client-id", "--provider", "--vendor"]);
 const LOGIN_BOOL_FLAGS = new Set([
   "--api-key",
   "--reuse",

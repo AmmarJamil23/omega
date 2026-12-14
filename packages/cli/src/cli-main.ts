@@ -862,7 +862,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     const allowedHelpTokens = new Set(["--all", "all", "full", "--full", "--internal", "society"]);
     const unknownHelpFlag = restHelp.find((a) => !allowedHelpTokens.has(a));
     if (unknownHelpFlag !== undefined) {
-      process.stderr.write(`Unknown option for ${command}: ${unknownHelpFlag}. Use --all, --full, or --internal.\n`);
+      process.stderr.write(`Unknown option for ${command}. Use --all, --full, or --internal.\n`);
       process.exitCode = 2;
       return;
     }
@@ -902,13 +902,13 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   // Automatic, backup-before-migrate, idempotent `~/.omega/` user-data upgrade on first real
   // CLI/TUI invocation. Never runs on help/version/schema/completion or `memory key` inspection.
   const skipAutoMigration =
-    requestsHelp(args.slice(1)) ||
+    !command || !/^[a-z][a-z0-9-]*$/.test(command) || requestsHelp(args) || command === "help" || command === "--version" || command === "-v" || command === "version" || command === "first-run" ||
     command === "schema" ||
     command === "completion" ||
     command === "completions" ||
     command === "doctor" ||
     command === "mcp" ||
-    (command === "memory" && (args[1] === "key" || args[1] === "keys"));
+    (command === "memory" && (args[1] === "key" || args[1] === "keys" || args[1] === "quarantine"));
   if (!skipAutoMigration) {
     const { ensureOmegaUserDataMigrated } = await import("./user-data-migration.js");
     await ensureOmegaUserDataMigrated({
@@ -1526,7 +1526,7 @@ async function runSpec(rawArgs: string[]): Promise<void> {
   const capabilities = await projectRuntimeCapabilities(args);
   const specPath = valueAfter(args, "--spec") ?? "omega.agent.json";
   const givenInput = typed.prompt ?? typed.input, input = givenInput ?? "hello"; // no input: said on stderr once the run starts
-  const agent = await runFile.prepareRunSpecSandbox(parseAgentSpec(await runFile.readRunSpecJson(specPath)), specPath);
+  const agent = await runFile.prepareRunSpecSandbox(parseAgentSpec(await runFile.readRunSpecJson(specPath), { baseDir: path.dirname(path.resolve(specPath)) }), specPath);
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const contextStorePath = valueAfter(args, "--context-store"); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return; // promoted context repair policies

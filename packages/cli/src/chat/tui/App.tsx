@@ -1408,7 +1408,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               clearTimeout(ctrlCExitHintTimerRef.current);
               ctrlCExitHintTimerRef.current = undefined;
               setCtrlCExitHint(false);
-              disarmCtrlCExitRef.current();
             }
           }
         }
@@ -1740,7 +1739,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const stopping = state.status.busy;
     if (!offersDeny(request) && !stopping) {
       // Nothing to deny and no turn to stop: refuse on the card (the submission's visible "not
-      // supported" copy re-opens it) rather than dismissing a request that would then wait forever.
+      // supported" copy re-opens it) and disarm Ctrl-C exit so repeated refusal never exits the session.
+      disarmCtrlCExitRef.current();
       approvalSubmission.decide(request, "deny", "interrupted");
       return;
     }

@@ -793,7 +793,7 @@ export class LocalSandbox implements Sandbox {
         timeoutMs,
         maxOutputBytes, onSpawn: (pid: number) => notifySandboxSpawn(command, { pid }),
         // A wrapped Linux command starts without the variables that run code before a program starts (see `linuxWrapped`).
-        env: { ...(confined.env ?? env), [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this) },
+        env: Object.assign(Object.create(null), (Object.hasOwn(confined, "env") ? confined.env : undefined) ?? env, { [SANDBOX_REAP_TOKEN_ENV]: getSandboxReapToken(this) }),
         // A Linux network namespace holds nothing past the command; the bridge's channel is this command's alone.
         ...(this.network.mechanism === "linux-network-namespace" ? { reapGroup: true } : {}), onSpawned: (pid: number) => trackLocalSandboxCommandGroup(this, pid, command.command),
         ...(this.network.egressBridge !== undefined && this.egressProxy !== undefined ? { channel: (stream: Duplex) => this.egressProxy?.serveChannel(stream) } : {}),
@@ -6543,7 +6543,7 @@ function assertEveryProgramAllowlisted(input: AllowlistGuardInput, dockerCliExec
   if (hazard !== undefined) throw refuse(hazard);
   for (const values of [callEnv, policyEnv]) {
     for (const [name, value] of Object.entries(values ?? {})) {
-      const valueHazard = value === undefined ? undefined : (allowlistValueHazard(value) ?? allowlistEnvironmentHazard(name, value));
+      const valueHazard = value === undefined ? undefined : (((argv[0] !== undefined && SHELL_PROGRAMS.has(path.basename(argv[0]))) || programs.some((p) => p.words[0] !== undefined && SHELL_PROGRAMS.has(path.basename(p.words[0]))) || asked.some((p) => SHELL_PROGRAMS.has(path.basename(p))) ? allowlistValueHazard(value) : undefined) ?? allowlistEnvironmentHazard(name, value));
       if (valueHazard !== undefined) throw refuse(`${name}: ${valueHazard}`);
     }
   }

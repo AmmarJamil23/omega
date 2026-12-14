@@ -98,7 +98,7 @@ export function checkDirectory(directory: string, file: string, refused = (reaso
   try { stat = lstatSync(directory); } catch { throw refused("its directory cannot be read"); }
   if (stat.isSymbolicLink() || !stat.isDirectory()) throw refused("its directory is not a directory");
   if (!ownedByMe(stat.uid)) throw refused("its directory is not owned by this user");
-  if ((stat.mode & 0o022) !== 0) throw refused("its directory is writable by other users");
+  if ((stat.mode & 0o022) !== 0) throw refused(`its directory is writable by other users; run chmod 700 ${directory}`);
   if ((stat.mode & 0o077) === 0 || privateMode === "allow-readable") return;
   if (privateMode === "require") throw refused(`other users can access its directory; run chmod 700 ${directory}`);
   let fd: number | undefined;

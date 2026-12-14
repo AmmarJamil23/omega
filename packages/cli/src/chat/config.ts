@@ -4,7 +4,7 @@ import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError } from "@om
 import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { chatProviderBackendId } from "./provider-catalog.js";
 import { connectHomeDir } from "../connect/store.js";
-import { applyConfigMigrations } from "./config-migrations.js";
+import { CONFIG_VERSION_KEY, CURRENT_CONFIG_VERSION, applyConfigMigrations } from "./config-migrations.js";
 import { appendConfigHistory, recordConfigWrite } from "./config-forensics.js";
 import { ensureOmegaDirGitignoreFor } from "./omega-dir-gitignore.js";
 import { getProfile, profileHome, resolveActiveProfileName, type ProfileBudget } from "./profiles.js";
@@ -404,7 +404,7 @@ export function persistDefaultUserChatBackend(
     if (!sameBackend || !hasModel) {
       target.model = defaultModel;
     }
-    writeChatConfigFileAtomically(file, raw);
+    if (!Object.hasOwn(target, CONFIG_VERSION_KEY)) target[CONFIG_VERSION_KEY] = CURRENT_CONFIG_VERSION; writeChatConfigFileAtomically(file, raw);
     return true;
   } catch {
     return false;

@@ -192,7 +192,7 @@ export function fileFirstTouchHintStore(filePath = firstTouchHintsFilePath()): F
           return true; // already durably recorded
         }
         fired.add(id);
-        mkdirSync(path.dirname(filePath), { recursive: true });
+        mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
         writeFileSync(filePath, `${JSON.stringify({ fired: [...fired] }, null, 2)}\n`, { mode: 0o600 });
         return true;
       } catch {

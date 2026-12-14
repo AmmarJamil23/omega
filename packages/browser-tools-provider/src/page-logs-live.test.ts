@@ -5,7 +5,7 @@ import type { ToolDefinition, ToolExecutionContext } from "@omega/core";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 
 import { REGRESSION_CHROMIUM as CHROMIUM } from "../test/browser-regression-live-fixture.js";
-import { createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type BrowserConsequentialRequest, type OmegaBrowserToolsProviderOptions } from "./index.js";
+import { createBrowserToolsForProvider, createOmegaPlaywrightBrowserToolsProvider, type BrowserConsequentialRequest, type OmegaBrowserToolsProviderOptions , chromiumExecutableAvailable } from "./index.js";
 
 /**
  * The browser console and network tools in real Chromium, against fixture pages served from two loopback origins.
@@ -116,7 +116,7 @@ const rows = (result: Record<string, unknown>, key: "messages" | "requests"): Ro
 type Flags = readonly { class: string; detector: string; preview: string }[];
 const flagsOf = (result: Record<string, unknown>) => result["contentFlags"] as Flags | undefined;
 
-describe("browser_console_messages (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("browser_console_messages (real Chromium)", () => {
   it("browser_console_messages returns log, warn and error of the current tab in order with type and text", async () => {
     const browser = rig();
     try {
@@ -224,7 +224,7 @@ describe("browser_console_messages (real Chromium)", () => {
   }, 60_000);
 });
 
-describe("browser_network_requests (real Chromium)", () => {
+describe.runIf(chromiumExecutableAvailable())("browser_network_requests (real Chromium)", () => {
   it("browser_network_requests lists a fetch of /api/items?key=made-up-3#frag with method, origin-and-path url, resource type, status and bytes; the result JSON has no made-up-3, no ? and no #", async () => {
     const browser = rig();
     try {

@@ -404,10 +404,10 @@ async function main() {
     throw new Error('bundle contains the source checkout path and is not portable');
   }
 
-  // Playwright stays external and opt-in. Declare it as an OPTIONAL PEER, not
-  // an optionalDependency: npm does not auto-install optional peers, so the
-  // normal CLI install still does not fetch Playwright or browser binaries.
-  // Its version matches the browser-tools runtime and the opt-in instructions.
+  // Playwright stays external and lazy-loaded (not bundled, because playwright-core
+  // resolves its driver and browser registry from disk). Declare it as an optionalDependency
+  // so `npm install -g` installs the lightweight JS package (no browser binaries are downloaded
+  // during npm install) while offline/tarball installs without a registry still succeed cleanly.
   const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? '1.60.0';
   const playwrightReferenced = importedExternally('playwright');
 
@@ -618,8 +618,7 @@ import('./omega.mjs').catch((error) => {
       'apply-bundle-swap.sh',
     ],
     engines: { node: `>=${MIN_NODE_VERSION}.0` },
-    peerDependencies: { playwright: browserToolsPlaywright },
-    peerDependenciesMeta: { playwright: { optional: true } },
+    optionalDependencies: { playwright: browserToolsPlaywright },
   };
 
   if (JSON.stringify(thinPkg).includes('workspace:')) {
@@ -669,10 +668,16 @@ omega doctor                    # diagnose the environment
 Subscription reuse asks for an explicit acknowledgement first and needs a TTY; it
 reads the other CLI's credential store read-only and never writes to it.
 
-## Enabling browser tools (opt-in)
+## Enabling browser tools
 
-Browser automation is powered by Playwright and is **not** installed by default
-(it would download hundreds of MB of browser binaries). To enable it:
+Browser automation is powered by Playwright (declared as an optional dependency; installing
+the package does not download browser binaries). To download Chromium for browser tools:
+
+\`\`\`
+npx playwright install chromium
+\`\`\`
+
+If you installed the standalone tarball without npm optional dependencies, install Playwright too:
 
 \`\`\`
 npm i -g playwright@${browserToolsPlaywright}
@@ -708,7 +713,7 @@ after the CLI and its workspace dependencies are built.
       `  modules inlined: ${totalInputs.size}\n` +
       `  runtime deps: none (normal CLI and TUI bundled)\n` +
       `  lazy Ink TUI chunks: ${tuiChunks.map((file) => path.relative(outDir, file)).join(', ')}\n` +
-      `  browser tools (playwright): ${playwrightReferenced ? 'opt-in optional peer (see README)' : 'not referenced'}\n` +
+      `  browser tools (playwright): ${playwrightReferenced ? 'optionalDependency (lazy chunk; run `npx playwright install chromium`)' : 'not referenced'}\n` +
       `  eager externals in entry: ${eagerInEntry.length ? eagerInEntry.join(', ') : 'none'}\n` +
       `  neutralized bin self-exec guards: ${strippedBinSelfExec.length}${strippedBinSelfExec.length ? ' (' + strippedBinSelfExec.map((p) => path.basename(path.dirname(path.dirname(p))) + '/cli.js').join(', ') + ')' : ''}\n` +
       `  thin package.json + README written to ${outDir}\n`,

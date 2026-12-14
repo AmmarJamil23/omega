@@ -1,4 +1,4 @@
-import type { Message, RunOutput } from "@omega/core";
+import type { Message, RunOutput, ToolResult } from "@omega/core";
 import {
   ChatPlanParseError,
   chatPlanPrompt,
@@ -9,7 +9,8 @@ import {
   type ChatPlanExecutorIo,
   type ChatPlanStep,
   type ChatPlanStepConfirm,
-  type ChatPlanStepDecision
+  type ChatPlanStepDecision,
+  type ChatPlanStepOutcome
 } from "../chat-plan.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
@@ -120,22 +121,23 @@ export async function runPlanCommand(
     writeOut(input.io, renderChatPlanCard(plan));
   }
 
-  const runPlanStep = async (step: ChatPlanStep): Promise<string> => {
+  const runPlanStep = async (step: ChatPlanStep): Promise<ChatPlanStepOutcome> => {
     const stepInput = [
       "Execute ONLY this step of the plan, then stop:",
       `Step ${step.id}: ${step.title}`,
       `Intent: ${step.intent}`,
       ...(step.preview !== undefined ? [`Suggested action: ${step.preview}`] : []),
-      "Do exactly this step and report what you did in one line. Do not start later steps."
+      "Use your tools to perform and verify this step, then report only what you actually observed in one line. Do not claim files were written or commands/tests passed unless a tool call actually succeeded. Do not start later steps."
     ].join("\n");
     const stepRun = await input.runModel(stepInput, input.getHistory());
     const text = contentToText(stepRun.content).trim();
+    const outcome = evaluatePlanStepOutcome(stepRun, text);
     const history = input.getHistory();
     history.push(
       { role: "user", content: `[plan step ${step.id}] ${step.title}` },
-      { role: "assistant", content: text }
+      { role: "assistant", content: text.length > 0 ? text : outcome.detail }
     );
-    return text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : "done";
+    return outcome;
   };
 
   const signal = input.getSignal?.();
@@ -243,4 +245,100 @@ function workflowAwarePlanPrompt(goal: string, workflow: ChatWorkflowCockpitSumm
 
 function planWorkflowLine(workflow: ChatWorkflowCockpitSummary): string {
   return `  workflow: ${formatWorkflowCockpitSummary(workflow)}\n`;
+}
+
+function inspectToolResultFailure(result: ToolResult): string | undefined {
+  if (!result.ok) {
+    const reason = typeof result.error === "string" && result.error.trim().length > 0
+      ? result.error.trim()
+      : "failed";
+    return `${result.name}: ${reason}`;
+  }
+  const content = result.content;
+  if (content !== null && typeof content === "object" && !Array.isArray(content)) {
+    const record = content as Record<string, unknown>;
+    if (Object.hasOwn(record, "timedOut") && record["timedOut"] === true) {
+      return `${result.name}: timed out`;
+    }
+    if (Object.hasOwn(record, "exitCode") && typeof record["exitCode"] === "number" && record["exitCode"] !== 0) {
+      return `${result.name}: exited with code ${record["exitCode"]}`;
+    }
+    if (Object.hasOwn(record, "ok") && record["ok"] === false) {
+      const errorText = Object.hasOwn(record, "error") && typeof record["error"] === "string" && record["error"].trim().length > 0
+        ? record["error"].trim()
+        : "failed";
+      return `${result.name}: ${errorText}`;
+    }
+    if (Object.hasOwn(record, "error") && typeof record["error"] === "string" && record["error"].trim().length > 0) {
+      return `${result.name}: ${record["error"].trim()}`;
+    }
+  }
+  return undefined;
+}
+
+function evaluatePlanStepOutcome(stepRun: RunOutput, text: string): ChatPlanStepOutcome {
+  const firstLine = text.length > 0 ? text.split("\n")[0]!.trim().slice(0, 200) : "";
+  const toolResults = Array.isArray(stepRun.toolResults) ? stepRun.toolResults : [];
+  let failedToolCalls = 0;
+  const unresolvedFailures = new Map<string, string>();
+  for (const result of toolResults) {
+    const failure = inspectToolResultFailure(result);
+    if (failure !== undefined) {
+      failedToolCalls += 1;
+      unresolvedFailures.set(result.name, failure);
+    } else {
+      unresolvedFailures.delete(result.name);
+    }
+  }
+  if (Object.hasOwn(stepRun, "decline") && stepRun.decline !== undefined) {
+    return {
+      status: "failed",
+      detail: firstLine.length > 0 ? firstLine : "step declined",
+      toolCalls: toolResults.length,
+      failedToolCalls
+    };
+  }
+  if (unresolvedFailures.size > 0) {
+    const reasons = [...unresolvedFailures.values()].join("; ");
+    const combined = firstLine.length > 0 ? `${reasons} — ${firstLine}` : reasons;
+    return {
+      status: "failed",
+      detail: combined.slice(0, 200),
+      toolCalls: toolResults.length,
+      failedToolCalls
+    };
+  }
+  if (toolResults.length === 0) {
+    if (firstLine.length === 0) {
+      return {
+        status: "failed",
+        detail: "no tools ran and model returned no output",
+        toolCalls: 0,
+        failedToolCalls: 0
+      };
+    }
+    return {
+      status: "unverified",
+      detail: `no tools ran — ${firstLine}`,
+      toolCalls: 0,
+      failedToolCalls: 0
+    };
+  }
+  if (Object.hasOwn(stepRun, "stopReason") && stepRun.stopReason !== undefined) {
+    const detail = firstLine.length > 0
+      ? `stopped early (${stepRun.stopReason}) — ${firstLine}`
+      : `stopped early (${stepRun.stopReason})`;
+    return {
+      status: "unverified",
+      detail,
+      toolCalls: toolResults.length,
+      failedToolCalls
+    };
+  }
+  return {
+    status: "ran",
+    detail: firstLine.length > 0 ? firstLine : `${toolResults.length} tool call${toolResults.length === 1 ? "" : "s"} succeeded`,
+    toolCalls: toolResults.length,
+    failedToolCalls
+  };
 }

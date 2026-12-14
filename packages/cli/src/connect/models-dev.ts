@@ -252,7 +252,7 @@ async function readDiskCache(cachePath: string): Promise<DiskCache | undefined> 
 
 async function writeDiskCache(cachePath: string, dir: string, cache: DiskCache): Promise<void> {
   try {
-    await mkdir(dir, { recursive: true });
+    await mkdir(dir, { recursive: true, mode: 0o700 });
     await writeFile(cachePath, JSON.stringify(cache), "utf8");
   } catch {
     // cache write is best-effort; the in-memory refresh already applies for this process

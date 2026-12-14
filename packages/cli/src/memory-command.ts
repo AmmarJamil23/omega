@@ -169,7 +169,7 @@ export async function memoryCommand(args: string[], io: MemoryCommandIo = { stdo
     return 0;
   }
 
-  if (command !== "key" && command !== "keys" && !commandArgs.includes("--help") && !commandArgs.includes("-h")) {
+  if (command !== "key" && command !== "keys" && command !== "quarantine" && !commandArgs.includes("--help") && !commandArgs.includes("-h")) {
     const targetStore = storePathFromArgs(commandArgs);
     if (needsPlaintextMemoryMigration(targetStore, process.env)) {
       await ensureMemoryStoreMigrated(targetStore, {
@@ -343,6 +343,13 @@ ${renderCommandHelp(MEMORY_PUT_USAGE)}
   ${MEMORY_DREAM_STATUS_USAGE}
   ${MEMORY_DREAM_HISTORY_USAGE}
   ${MEMORY_DREAM_ROLLBACK_USAGE}
+  omega memory brief [--store .omega/memory.json] [--out OMEGA-MEMORY.md] [--max-tokens <n>] [--json]
+  omega memory doctor [--store .omega/memory.json] [--fix] [--json]
+  omega memory evolve [--store .omega/memory.json] [--dry-run] [--apply] [--json]
+  omega memory ingest <file> [--store .omega/memory.json] [--org-id org] [--workspace-id ws] [--json]
+  omega memory mcp [--store .omega/memory.json] [--http [--port <n>]]
+  omega memory multimodal <inspect|ingest|recall|erase> [options] [--json]
+  omega memory proxy [--port <n>] [--upstream <url>] [--store .omega/memory.json]
 
 The default store is .omega/memory.json. Use repeated --tag, --agent-id, --scope, and --kind flags or comma-separated --tags, --agent-ids, --scopes, and --kinds values.
 `);

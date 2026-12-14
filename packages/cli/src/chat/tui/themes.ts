@@ -428,7 +428,7 @@ export function savePersistedThemeToConfig(
   const normalized = themeName.trim().toLowerCase();
   try {
     const dir = path.dirname(cfgPath);
-    mkdirSync(dir, { recursive: true });
+    mkdirSync(dir, { recursive: true, mode: 0o700 });
     const existing = readConfigRecord(cfgPath);
     const next = {
       ...existing,

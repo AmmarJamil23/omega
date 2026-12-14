@@ -352,7 +352,7 @@ function writeApprovalRules(
   quarantined: readonly ApprovalRulesQuarantine[]
 ): void {
   const file = approvalRulesPath(workspaceRoot);
-  mkdirSync(path.dirname(file), { recursive: true });
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   writeFileAtomic(file, `${JSON.stringify({
     protocol: APPROVAL_RULES_PROTOCOL,
     ...(quarantined.length > 0 ? { quarantined } : {}),

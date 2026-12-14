@@ -2954,4 +2954,13 @@ function sameBrowserCleanupOwnership(left: BrowserContainerOwnership, right: Bro
 
 // Imported last (imports are hoisted) so every cited line above is unchanged.
 import type { SandboxPooledClaimOptions } from "../managed-sandbox/adopt.js";
-import { claimPooledContainerWorkspace, hasContainerSandboxPool, listClaimedPooledContainerWorkspaces, listPooledContainerWorkspaces, type PooledClaimProviderAccess } from "./pooled-workspace-claim.js";
+import { claimPooledContainerWorkspace, hasContainerSandboxPool, listClaimedPooledContainerWorkspaces, listPooledContainerWorkspaces, registerContainerSandboxPool, type ContainerSandboxPoolConfig, type PooledClaimProviderAccess } from "./pooled-workspace-claim.js";
+
+export function createPooledContainerSandboxProvider(
+  config: ContainerSandboxProviderConfig,
+  pool: ContainerSandboxPoolConfig
+): ContainerSandboxProvider {
+  const provider = new ContainerSandboxProvider(config);
+  registerContainerSandboxPool(provider, pool);
+  return provider;
+}

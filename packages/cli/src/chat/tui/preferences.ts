@@ -149,7 +149,7 @@ export function fileTuiPreferencesStore(filePath = tuiPreferencesFilePath()): Tu
         // session's mount and now is kept — only the keys being saved are overwritten.
         const sanitized = sanitizeTuiPreferences(prefs);
         const next = { ...readRaw(), ...sanitized };
-        mkdirSync(path.dirname(filePath), { recursive: true });
+        mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
         writeFileSync(filePath, `${JSON.stringify(next, null, 2)}\n`, { mode: 0o600 });
         if (sanitized.theme !== undefined) {
           savePersistedThemeToConfig(sanitized.theme, omegaDirEnv);

@@ -313,8 +313,9 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
     ...linkFields(dist, workspaceDir, repoRoot),
     publishConfig: { registry: stagingRegistry(dist, { publicRegistry }) },
     omegaRelease: releaseIdentityField(dist),
-    peerDependencies: thin.peerDependencies,
-    peerDependenciesMeta: thin.peerDependenciesMeta
+    ...(thin.optionalDependencies ? { optionalDependencies: thin.optionalDependencies } : {}),
+    ...(thin.peerDependencies ? { peerDependencies: thin.peerDependencies } : {}),
+    ...(thin.peerDependenciesMeta ? { peerDependenciesMeta: thin.peerDependenciesMeta } : {})
   };
   await writeFile(path.join(stageDir, "package.json"), `${JSON.stringify(staged, null, 2)}\n`);
   await writeFile(path.join(stageDir, "README.md"), await packageReadme(dist, { workspaceDir, publicRegistry, installText: stagedReadme(dist, { published, description: staged.description, kind: "cli", homepage: staged.homepage, publicRegistry }) }));

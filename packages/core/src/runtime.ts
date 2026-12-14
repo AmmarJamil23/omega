@@ -2578,21 +2578,21 @@ export class OmegaRuntime {
     runModelSettings(ownField(options, "modelSettings")); readRunContext(options);
     const remote = remoteAgentRunner(agent);
     return withSandboxCommandApprovalGate(undefined, () => withRuntimeAgentMiddleware(this.callControls.middleware, (agentMiddleware) => remote === undefined // a run opens no gate of an outer run's tool call
-      ? withInvocationTools(this.tools, () => this.blockEditors(agent, input), () =>
-          this.runInvocation(agent, input, options, agentMiddleware, checkedSessionId, checkedCurrentDate))
+      ? (() => { const checkedRunScope = runScopeChecked(input); return withInvocationTools(this.tools, () => this.blockEditors(agent, checkedRunScope), () =>
+          this.runInvocation(agent, input, options, agentMiddleware, checkedSessionId, checkedCurrentDate, checkedRunScope)); })()
       : this.runRemote(remote, agent, input, options, agentMiddleware)));
   }
 
-  private blockEditors(agent: AgentSpec, input: RunInput): ToolDefinition[] {
+  private blockEditors(agent: AgentSpec, runScope: RunScope): ToolDefinition[] {
     const policy = ownField(agent, "memory");
     const store = this.memory;
     if (!blockMemoryEnabled(policy) || !isMemoryConnector(store)
       || typeof store.updateBlock !== "function" || store instanceof MemorySnapshotBundleStore) return [];
-    const working = effectiveWorkingMemory(policy), orgId = ownField(input, "orgId"); // an editor the tenancy check refuses is not offered
+    const working = effectiveWorkingMemory(policy), orgId = ownField(runScope, "orgId"); // an editor the tenancy check refuses is not offered
     const editors = [
       // Shared-block editors are an explicit opt-in; `sharedBlockIds` alone grants read access only.
       ...(sharedBlockEditorsEnabled(policy) && blockField<string[]>(policy, "sharedBlockIds")?.length && blockEditsAdmitted(store, orgId, true) ? memoryBlockTools({ store }) : []),
-      ...(working && (working.scope === "session" || ownField(input, "userId")) && blockEditsAdmitted(store, orgId, false) ? [workingMemoryUpdateTool({ store, policy: working })] : [])
+      ...(working && (working.scope === "session" || ownField(runScope, "userId")) && blockEditsAdmitted(store, orgId, false) ? [workingMemoryUpdateTool({ store, policy: working })] : [])
     ];
     const allowed = ownField(agent, "tools"), denied = deniedToolNameSet(agent);
     return editors.filter((tool) => this.tools.get(tool.name) === undefined && !denied.has(tool.name)
@@ -2673,7 +2673,7 @@ export class OmegaRuntime {
 
   private async runInvocation(
     agent: AgentSpec, input: RunInput, options: OmegaRuntimeRunOptions, agentMiddleware: RuntimeCallControls["middleware"],
-    checkedSessionId: ReturnType<typeof runtimeSessionId>, checkedCurrentDate?: string
+    checkedSessionId: ReturnType<typeof runtimeSessionId>, checkedCurrentDate?: string, checkedRunScope?: RunScope
   ): Promise<RunOutput> {
     // A provider may share a response object across concurrent runs with different route schemas.
     const capturedResponseHandoffs: ResponseHandoffCaptures = new WeakMap();
@@ -2802,7 +2802,7 @@ export class OmegaRuntime {
       }
     };
     return runWithActiveEmbeddingRecorder({ record: (event) => activeInputTrace.record(event) }, traceId, runId, async (): Promise<RunOutput> => {
-    const runScope = runScopeChecked(input), explicitSessionId = checkedSessionId, sessionId = explicitSessionId ?? createId("session"); // checked once at the public/internal entry boundary; an id only Object.prototype holds is no id (P-POLL PP-48)
+    const runScope = checkedRunScope ?? runScopeChecked(input), explicitSessionId = checkedSessionId, sessionId = explicitSessionId ?? createId("session"); // checked once at the public/internal entry boundary; an id only Object.prototype holds is no id (P-POLL PP-48)
     const workflowStore = this.workflowStore === undefined ? undefined : bindWorkflowStore(this.workflowStore, runScope);
     const runArtifacts = this.artifactService?.bind({
       appName: this.artifactAppName ?? ownField(agent, "id")!, sessionId,
@@ -5635,7 +5635,7 @@ export class OmegaRuntime {
           contractVerifyCycles < (contractVerifier.maxRepairCycles ?? 2) &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          (verifyGate === undefined || !verifyGateNeeded) &&
+          verifyGate === undefined &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
           (!thinkingOnlyReaskThisTurn || thinkingOnlyReaskWasTruncatedThisTurn) &&
@@ -6460,7 +6460,7 @@ export class OmegaRuntime {
             // Only when a turn, a model call and spend are all left for it: otherwise the run does what it did
             // before the re-ask existed (the finalization retry below), and no worse. The re-ask adds no turn.
             const responseTruncated = modelResponseOutputTruncation(response) !== undefined;
-            if (!finalizationOnly && (isThinkingOnlyResponse(response) || responseTruncated) && thinkingOnlyReasks < THINKING_ONLY_ATTEMPTS - 1
+            if (!finalizationOnly && (isThinkingOnlyResponse(response) || (continueOnOutputTruncation && responseTruncated)) && thinkingOnlyReasks < THINKING_ONLY_ATTEMPTS - 1
               // A first re-ask needs a turn after it; a second also needs the finalization turn that follows a run of
               // thinking-only replies, so a run of them ends inside its turn cap (tool-contract replay R5).
               && (this.unboundedTurns || turn + 1 + (thinkingOnlyReasks > 0 ? 1 : 0) < this.maxTurns)
@@ -6532,9 +6532,9 @@ export class OmegaRuntime {
           }
           // Output-limit truncation continuation: when the provider stops at max_tokens/length with no
           // tool calls on a tool-enabled turn, the response was cut off mid-thought/mid-answer rather
-          // than intentionally concluding. Recover gracefully with all tools preserved.
+          // than intentionally concluding. Recover gracefully with all tools preserved (opt-in only).
           if (
-            !fromTool &&
+            continueOnOutputTruncation && !fromTool &&
             !finalizationOnly &&
             tools.length > 0 &&
             modelResponseOutputTruncation(response) !== undefined &&
@@ -9656,7 +9656,7 @@ export class OmegaRuntime {
       // `enabled` gates the automatic writes as well as recall: a policy that says memory is off
       // stores nothing, whatever its write flags say.
       const automaticMemoryWrites = agent.memory?.enabled === true;
-      const automaticWriteScope = automaticMemoryWrites ? automaticConversationWriteScope(agent.memory, runScope) : "session"; const automaticSessionBound = automaticWriteScope === "session" || !automaticWriteNamesUser(ownField(runScope, "userId")); const automaticTurnRole = (role: "user" | "assistant"): { readonly turnRole?: "user" | "assistant" } => ownField(ownField(agent.memory, "retrieval") ?? {}, "echoDemotion") === false ? {} : { turnRole: role }; // OME-987: a record at a scope other than `session` that names its owner keeps the run's session in `metadata.sessionId`, not on the record, so the owner's later conversations recall it; a run that names no user, or names the empty string, writes as at BASE (round 2: it carries `metadata.omegaAutomaticWrite: true`, and the admission law admits it only to a query naming the same owner; round 3: "" names no user); OME-143: echo demotion reads it (own data echoDemotion: false writes none)
+      const automaticWriteScope = automaticMemoryWrites ? automaticConversationWriteScope(agent.memory, runScope) : "session"; const automaticSessionBound = automaticWriteScope === "session" || !automaticWriteNamesUser(ownField(runScope, "userId")); const automaticTurnRole = (role: "user" | "assistant"): { readonly turnRole?: "user" | "assistant" } => { const d = agent.memory !== null && typeof agent.memory === "object" ? Object.getOwnPropertyDescriptor(agent.memory, "retrieval") : undefined; const r = d !== undefined && Object.hasOwn(d, "value") && d.value !== null && typeof d.value === "object" ? d.value as object : undefined; return r !== undefined && ownField(r, "echoDemotion") === false ? {} : { turnRole: role }; }; // A record at a scope other than `session` that names its owner keeps the run's session in `metadata.sessionId`, not on the record, so the owner's later conversations recall it; a run that names no user, or names the empty string, writes session-bound; echo demotion reads `turnRole` (own data echoDemotion: false writes none).
       if (automaticMemoryWrites && agent.memory?.writeUserMessages) {
         await gatedPut({
           scope: automaticWriteScope,

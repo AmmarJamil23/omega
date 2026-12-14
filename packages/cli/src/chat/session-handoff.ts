@@ -257,7 +257,7 @@ function readQuarantineNotices(value: unknown, workspaceRoot: string): SessionHa
 function writeStore(file: string, records: readonly SessionHandoffRecord[], quarantined: readonly SessionHandoffQuarantine[]): void {
   // Records are built with conditional spreads (no undefined-valued keys), so JSON.stringify already
   // omits absent optional fields — no hand-written serializer needed.
-  mkdirSync(path.dirname(file), { recursive: true });
+  mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   writeFileAtomic(file, `${JSON.stringify({
     protocol: SESSION_HANDOFF_PROTOCOL,
     ...(quarantined.length > 0 ? { quarantined } : {}),

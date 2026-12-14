@@ -3,7 +3,7 @@ import { chmodSync, existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSyn
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { clearLocalDeploySecrets, localDeploySecretsPath, readLocalDeploySecrets, writeLocalDeploySecrets } from "./local-deploy-secrets.js";
+import { checkLocalDeploySecrets, clearLocalDeploySecrets, localDeploySecretsPath, LocalDeploySecretsRefused, readLocalDeploySecrets, writeLocalDeploySecrets } from "./local-deploy-secrets.js";
 
 let base: string, projectRoot: string, home: string;
 const scope = () => ({ projectRoot, prefix: "private", name: "demo" });
@@ -79,5 +79,20 @@ describe("local deployment secret store", () => {
     const alias = path.join(base, "aliased-home");
     symlinkSync(projectRoot, alias, "dir");
     expect(() => writeLocalDeploySecrets({ ...scope(), env: { OMEGA_HOME: path.join(alias, "..private") } }, { API_KEY: "fixture-private-a" })).toThrow(/inside the project/);
+  });
+
+  it.skipIf(process.platform === "win32")("refuses a group-writable Omega home by naming the directory and chmod 700 fix instead of a missing secrets file", () => {
+    const omegaHome = path.join(home, ".omega");
+    mkdirSync(omegaHome, { recursive: true });
+    chmodSync(omegaHome, 0o775);
+    let caught: unknown;
+    try { checkLocalDeploySecrets(scope()); } catch (err) { caught = err; }
+    expect(caught).toBeInstanceOf(LocalDeploySecretsRefused);
+    const msg = (caught as Error).message;
+    expect(msg).toContain(omegaHome);
+    expect(msg).not.toContain(".json");
+    expect(msg).toContain(`chmod 700 '${omegaHome}'`);
+    chmodSync(omegaHome, 0o700);
+    expect(() => checkLocalDeploySecrets(scope())).not.toThrow();
   });
 });

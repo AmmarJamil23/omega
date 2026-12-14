@@ -7380,7 +7380,7 @@
       "field": "arguments",
       "site": "(call as { readonly arguments?: JsonValue }).arguments",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/cli/src/chat/tooling-status/receipts.ts",
@@ -10566,7 +10566,7 @@
       "field": "network",
       "site": "spec.sandbox?.network",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on network; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on network; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/cli/src/init-command.ts",
@@ -10575,7 +10575,7 @@
       "field": "network",
       "site": "spec.sandbox.network",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on network; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on network; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/cli/src/init-command.ts",
@@ -11970,7 +11970,7 @@
       "field": "permissions",
       "site": "json[\"permissions\"]",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on permissions; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on permissions; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/cli/src/migrate/detect.ts",
@@ -11979,7 +11979,7 @@
       "field": "permissions",
       "site": "json[\"permissions\"]",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on permissions; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on permissions; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/cli/src/migrate/detect.ts",
@@ -11988,7 +11988,7 @@
       "field": "permissions",
       "site": "json[\"permissions\"]",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on permissions; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on permissions; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/cli/src/migrate/detect.ts",
@@ -11997,7 +11997,7 @@
       "field": "permissions",
       "site": "json[\"permissions\"]",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on permissions; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on permissions; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/cli/src/migrate/detect.ts",
@@ -12006,7 +12006,7 @@
       "field": "permissions",
       "site": "json[\"permissions\"]",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on permissions; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on permissions; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/cli/src/migrate/plan.ts",
@@ -30510,7 +30510,7 @@
       "field": "surface",
       "site": "input.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/core/src/trajectdb.ts",
@@ -30573,7 +30573,7 @@
       "field": "surface",
       "site": "filter.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/core/src/trajectdb.ts",
@@ -30582,7 +30582,7 @@
       "field": "surface",
       "site": "filter.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/core/src/trajectdb.ts",
@@ -30672,7 +30672,7 @@
       "field": "surface",
       "site": "this.defaults.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/core/src/trajectdb.ts",
@@ -36792,7 +36792,7 @@
       "field": "arguments",
       "site": "params[\"arguments\"]",
       "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on arguments; open"
+      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/memory/src/mcp/memory-mcp-server.ts",
@@ -36801,7 +36801,7 @@
       "field": "arguments",
       "site": "params[\"arguments\"]",
       "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on arguments; open"
+      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/memory/src/mcp/memory-mcp-server.ts",
@@ -36810,7 +36810,7 @@
       "field": "arguments",
       "site": "params[\"arguments\"]",
       "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on arguments; open"
+      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/memory/src/mcp/memory-mcp-server.ts",
@@ -36819,7 +36819,7 @@
       "field": "arguments",
       "site": "params[\"arguments\"]",
       "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on arguments; open"
+      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/memory/src/mcp/memory-mcp-server.ts",
@@ -37710,7 +37710,7 @@
       "field": "surface",
       "site": "m[\"surface\"]",
       "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on surface; open"
+      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/memory/src/traject-memory-bridge.ts",
@@ -37719,7 +37719,7 @@
       "field": "surface",
       "site": "m[\"surface\"]",
       "inventory": null,
-      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on surface; open"
+      "reason": "tenancy gate file (v1.0.0 site recorded at launch CI baseline sync, not yet reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/model-chat-provider/src/index.ts",
@@ -38970,7 +38970,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -38979,7 +38979,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -38988,7 +38988,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -38997,7 +38997,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39006,7 +39006,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39015,7 +39015,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39033,7 +39033,7 @@
       "field": "surface",
       "site": "query.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39042,7 +39042,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39051,7 +39051,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39060,7 +39060,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39069,7 +39069,7 @@
       "field": "surface",
       "site": "query.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39123,7 +39123,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39132,7 +39132,7 @@
       "field": "arguments",
       "site": "options.arguments",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39141,7 +39141,7 @@
       "field": "arguments",
       "site": "options.arguments",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39150,7 +39150,7 @@
       "field": "arguments",
       "site": "options.arguments",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39159,7 +39159,7 @@
       "field": "arguments",
       "site": "options.arguments",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39168,7 +39168,7 @@
       "field": "arguments",
       "site": "options.arguments",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39177,7 +39177,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39186,7 +39186,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39204,7 +39204,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39213,7 +39213,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39222,7 +39222,7 @@
       "field": "surface",
       "site": "options.surface",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on surface; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39294,7 +39294,7 @@
       "field": "arguments",
       "site": "item.arguments",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39303,7 +39303,7 @@
       "field": "arguments",
       "site": "item.arguments",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-read on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/sdk/src/fleet.ts",
@@ -39384,7 +39384,7 @@
       "field": "arguments",
       "site": "(subject as Record<string, unknown>)[key]",
       "inventory": null,
-      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-index on arguments; open"
+      "reason": "outside the gate files (v1.0.0 site recorded at launch CI baseline sync, not reviewed site by site): proto-index on arguments; open \u2014 owner PPOLL-GRANTS-d, after Tuesday"
     },
     {
       "file": "packages/studio-protocol/src/approvals.ts",

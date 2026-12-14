@@ -1027,7 +1027,7 @@ async function approveTerminalCommand(
   });
   const assessment = {
     level: maxOmegaRisk(baseAssessment.level, hardenedAssessment.level),
-    factors: [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors])]
+    factors: maxOmegaRisk(baseAssessment.level, hardenedAssessment.level) === hardenedAssessment.level && hardenedAssessment.level !== baseAssessment.level ? [...new Set([...hardenedAssessment.factors.filter((f) => !baseAssessment.factors.includes(f)), ...baseAssessment.factors])] : [...new Set([...baseAssessment.factors, ...hardenedAssessment.factors])]
   };
   // Pre-release hardening (B1): only LOW-risk commands auto-run. `moderate` is, by the classifier's
   // own definition, the risky tier (network fetch, package installs, git-destructive-local) — and the
@@ -1627,10 +1627,12 @@ function extractShellPathCandidates(commandLine: string): string[] {
 
   let commandPosition = true;
   let afterRedirect = false;
+  let currentCommand: string | undefined;
   for (const raw of rawTokens) {
     if (raw === ";" || raw === "|" || raw === "||" || raw === "&&" || raw === "&") {
       commandPosition = true;
       afterRedirect = false;
+      currentCommand = undefined;
       continue;
     }
     if (raw === "<" || raw === ">" || raw === ">>" || raw === "<<" || raw === ">&" || raw === "<&") {
@@ -1654,7 +1656,12 @@ function extractShellPathCandidates(commandLine: string): string[] {
         if (val.length > 0) candidates.push(val);
         continue;
       }
+      const baseCmd = raw.includes("/") ? raw.slice(raw.lastIndexOf("/") + 1) : raw;
+      currentCommand = baseCmd.toLowerCase();
       commandPosition = false;
+      continue;
+    }
+    if (currentCommand === "echo" || currentCommand === "printf") {
       continue;
     }
     candidates.push(raw);

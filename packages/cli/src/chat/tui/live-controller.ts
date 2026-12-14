@@ -5,6 +5,8 @@ import {
   type EgressHostSource
 } from "../status-formatters.js";
 import { hasHiddenApprovalText } from "../terminal-text-sanitizer.js";
+import { firstEnvKeyVendor } from "../backend-resolution.js";
+import { vendorEnvApiKey } from "../../connect/backend.js";
 import { withOutputTruncationNotice } from "../../output-truncation.js";
 import {
   compactGovernedProcessBaseline,
@@ -8427,10 +8429,16 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // Do not turn the user's first task into an "Echo: <task>" transcript entry when setup was
       // skipped (implicit keyless fallback; explicit `--backend echo` keeps keylessFallback=false).
       if (keylessFallback === true) {
+        const controllerEnv = options.io.env ?? process.env;
+        const envVendor = firstEnvKeyVendor(controllerEnv);
+        const envKeyVar = envVendor !== undefined ? vendorEnvApiKey(envVendor, controllerEnv)?.envVar : undefined;
+        const heldText = envVendor !== undefined && envKeyVar !== undefined
+          ? `Found ${envKeyVar} in the environment (not in use) — held your task without sending it to Echo. Type /model ${envVendor} to use it, or /login to connect another provider.`
+          : "No model connected yet — held your task without sending it to Echo. Connect a provider with /login or /getstarted, or switch to a local model with /model.";
         h.onMessage({
           id: `sys-keyless-${createIdentifierSuffix()}`,
           role: "system",
-          text: "No model connected yet — held your task without sending it to Echo. Connect a provider with /login or /getstarted, or switch to a local model with /model."
+          text: heldText
         });
         h.onStatus({ busy: false, statusLabel: "no model — /login" });
         return;

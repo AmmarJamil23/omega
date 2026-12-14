@@ -12,7 +12,7 @@ import { studioCapabilities } from "./capabilities.js";
 import type { StudioRoute, StudioServerState } from "./route.js";
 
 /** The `packages/studio` package version (a test keeps it equal to package.json). */
-export const STUDIO_SERVER_VERSION = "1.0.0";
+export const STUDIO_SERVER_VERSION = "1.0.1";
 
 export function studioInfo(state: StudioServerState, caller?: StudioCaller | null): StudioInfo {
   const memory = state.devStore.location === ":memory:";

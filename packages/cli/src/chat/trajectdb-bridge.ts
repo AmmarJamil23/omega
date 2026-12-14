@@ -17,6 +17,8 @@ import { createHash, randomUUID } from "node:crypto";
 import { appendFileSync, existsSync, mkdirSync, readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import {
+  createMemoryScopeRef,
+  createMemoryWriteGate,
   deriveTrajectTraceId,
   TrajectClient,
   type TrajectHybridSearchHit
@@ -192,8 +194,20 @@ function normalizeHttpUrl(raw: string | undefined): string | undefined {
   }
 }
 
+const TRAJECTORY_WRITE_GATE = createMemoryWriteGate({
+  blockOn: { secrets: false },
+  redactSecrets: true,
+  redactPii: true
+});
+const TRAJECTORY_SANITIZE_SCOPE = createMemoryScopeRef({ scope: "session", id: "trajectory-sanitize" });
+
 function sanitizeText(text: string, maxLen: number): string {
-  const redacted = redactSensitiveText(text).split("\r\n").join("\n").trim();
+  const secretRedacted = redactSensitiveText(text);
+  const screened = TRAJECTORY_WRITE_GATE.screen({
+    scope: TRAJECTORY_SANITIZE_SCOPE,
+    content: { text: secretRedacted }
+  });
+  const redacted = (screened.content.text ?? secretRedacted).split("\r\n").join("\n").trim();
   return redacted.length > maxLen ? `${redacted.slice(0, maxLen - 1)}…` : redacted;
 }
 

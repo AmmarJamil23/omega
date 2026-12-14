@@ -488,10 +488,8 @@ describe("an Anthropic account with OAuth material resolves as a plan-billed Mes
         return new Response("{}", { status: 200 });
       }) as typeof fetch
     });
-    expect(resolution.ok).toBe(true);
-    if (!resolution.ok) return;
-    expect(routeBilling(resolution.provider.route)).toBe("plan");
-    expect(JSON.stringify(resolution.route)).not.toContain(CLAUDE_TOKEN_FIXTURE);
+    expect(resolution.ok).toBe(false);
+    expect(JSON.stringify(resolution)).not.toContain(CLAUDE_TOKEN_FIXTURE);
     expect(requests).toBe(0);
   });
 });

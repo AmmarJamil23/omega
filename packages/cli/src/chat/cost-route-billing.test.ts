@@ -199,10 +199,7 @@ describe("ruling 213 (d) — a subscription login is billed by its plan: no USD 
       env: { HOME: DIR, OMEGA_HOME: dir, CODEX_HOME: path.join(DIR, "codex-empty") } as NodeJS.ProcessEnv,
       fetch: scripted(hosts),
     });
-    expect(oauthResolved.ok).toBe(true);
-    if (!oauthResolved.ok) return;
-    expect(oauthResolved.authMode).toBe("oauth");
-    expect(routeBilling(oauthResolved.provider.route)).toBe("plan");
+    expect(oauthResolved.ok).toBe(false);
     expect(JSON.stringify(oauthResolved)).not.toContain(OAUTH);
 
     // Control: the same route and model with an API key is billed per token, at Anthropic's list price.

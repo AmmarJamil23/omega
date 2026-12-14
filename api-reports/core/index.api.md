@@ -25138,7 +25138,7 @@ export function createPipedriveTools(options: PipedriveToolsOptions): ToolDefini
 // @public
 export function createPolicyCompletenessVerifier(options: PolicyCompletenessVerifierOptions): AdversarialVerifier;
 
-// @public
+// @public (undocumented)
 export function createPooledContainerSandboxProvider(config: ContainerSandboxProviderConfig, pool: ContainerSandboxPoolConfig): ContainerSandboxProvider;
 
 // @public
@@ -70407,6 +70407,8 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     readonly apiMode: OpenAIApiMode;
     // (undocumented)
     readonly billing: "paid";
+    // (undocumented)
+    readonly billingSource: "caller";
     get didFallbackToChat(): boolean;
     // (undocumented)
     generate(request: ModelRequest): Promise<ModelResponse>;

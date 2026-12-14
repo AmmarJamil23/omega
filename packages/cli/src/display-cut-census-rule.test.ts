@@ -251,7 +251,6 @@ export const ROWS: readonly Row[] = [
 ["core","agent-version-promotion.ts","candidateLabel: `agent-version-candidate:${candidate.spec.fingerprint.slice(0, 16)}`","not-display",1,"The cut at packages/core/src/agent-version-promotion.ts:410 is of a proposal sha256 hex fingerprint (packages/core/src/agent-self-modification.ts:380, createHash at :679)."],
 ["core","app-proof-drift-worker.ts","id: `appproof_drift_worker_run_${fingerprint.slice(0, 16)}`,","not-display",1,"packages/core/src/app-proof-drift-worker.ts:431 slices a sha256 hex fingerprint (stableFingerprint at packages/core/src/app-proof-drift-worker.ts:516) into a run id."],
 ["core","audit-log-store.ts","const entryId = `audit-${String(index).padStart(12, \"0\")}-${authorization.fingerprint.slice(0, 12)}`;","not-display",1,"packages/core/src/audit-log-store.ts:189 cuts the authorization fingerprint, a sha256 hex hash produced at packages/core/src/operation-authorization.ts:124, into a generated entry id."],
-["core","baseline-bash-tools.ts","paths = filterPathsByGlob(result.stdout.split(\"\\n\").filter((line) => line.length > 0), name, findTarget, search).slice(0, cap);","not-display",1,"packages/core/src/baseline-bash-tools.ts:446 slices an ARRAY of path lines to cap whole items, no text is cut."],
 ["core","baseline-bash-tools.ts","const items = rows.slice(0, 20).map(({ line, message, origin }) => {","not-display",1,"packages/core/src/baseline-bash-tools.ts:563 slices the diagnostics ARRAY rows to 20 whole items, no text is cut."],
 ["core","bayesian-population-improvement.ts","return `bayes-${this.nextVersionIndex}-${hashSource(source).slice(0, 12)}`;","not-display",1,"packages/core/src/bayesian-population-improvement.ts:169 cuts a sha256 hex digest from hashSource (packages/core/src/recursive-source-improvement.ts:100) to build a generated version id."],
 ["core","bayesian-population-improvement.ts","const initialVersionId = `baseline-${input.consciousness.generation}-${hashSource(initialSource).slice(0, 12)}`;","not-display",1,"packages/core/src/bayesian-population-improvement.ts:314 cuts a sha256 hex digest from hashSource (packages/core/src/recursive-source-improvement.ts:100) to build a generated baseline version id."],
@@ -1038,7 +1037,27 @@ export const ROWS: readonly Row[] = [
 ["core","trajectdb.ts","const evalCaseId = `eval_${sha256Hex(`${trj.trajectoryId}:${trj.pcaeChainHeadHash}:${pivotIdx}`).slice(0, 16)}`;","not-display",1,"trajectdb.ts:1538 OME-979 census sync (bounded/non-display slice)"],
 ["core","vertex-gemini-stream.ts","return base.slice(0, 64 - suffix.length) + suffix;","not-display",1,"vertex-gemini-stream.ts:885 OME-979 census sync (bounded/non-display slice)"],
 ["core","workflow.ts","const alias = approvalId.slice(prefix.length, approvalId.length - tail.length);","not-display",1,"workflow.ts:3038 OME-979 census sync (bounded/non-display slice)"],
-["core","workflow.ts","const targetPath = canonicalJson(path.slice(1));","not-display",1,"workflow.ts:3039 OME-979 census sync (bounded/non-display slice)"]
+["core","workflow.ts","const targetPath = canonicalJson(path.slice(1));","not-display",1,"workflow.ts:3039 census sync (bounded/non-display slice)"],
+["cli","deploy-command.ts","else if (tok.startsWith(\"--allow-secret-file=\")) { allowed.push(tok.slice(\"--allow-secret-file=\".length)); }","not-display",1,"deploy-command.ts:1682 CLI flag prefix strip"],
+["cli","docs-urls.ts","const hash = hashIndex >= 0 ? trimmed.slice(hashIndex) : \"\";","not-display",1,"docs-urls.ts:14 URL fragment split"],
+["cli","sandbox-command.ts","if (remaining > 0) chunks.push(value.subarray(0, remaining));","not-display",1,"sandbox-command.ts:159 response byte cap"],
+["cli","society/run-society.ts","const memberId = from.segment.slice(\"member:\".length);","not-display",1,"society/run-society.ts:671 member segment prefix strip"],
+["cli","web-command.ts","url.pathname = `/api/${url.pathname.slice(cookiePath.length)}`;","not-display",1,"web-command.ts:1795 API path prefix strip"],
+["core","baseline-bash-tools.ts","? [...rgArgs.slice(0, rgSepIndex), \"--glob\", \"![.]git\", \"--glob\", \"![.]git/**\", ...rgArgs.slice(rgSepIndex)]","not-display",1,"baseline-bash-tools.ts:423 rg argv array splice"],
+["core","baseline-bash-tools.ts",").slice(0, cap);","not-display",1,"baseline-bash-tools.ts:463 file list result cap"],
+["core","baseline-bash-tools.ts","const relative = normalized.startsWith(`${prefix}/`) ? normalized.slice(prefix.length + 1) : normalized;","not-display",1,"baseline-bash-tools.ts:471 workspace relative path prefix strip"],
+["core","evals.ts","return { score: 0, reason: `model.judge returned non-JSON verdict: ${cleaned.slice(0, 120)}`, parsed: false };","not-display",1,"evals.ts:654 model judge diagnostic snippet bound"],
+["core","evals.ts","parsedJson = JSON.parse(cleaned.slice(start, end + 1));","not-display",1,"evals.ts:658 JSON object slice"],
+["core","evals.ts","return { score: 0, reason: `model.judge returned unparseable JSON verdict: ${cleaned.slice(0, 120)}`, parsed: false };","not-display",1,"evals.ts:660 model judge diagnostic snippet bound"],
+["core","evals.ts","rawVerdict: rawVerdict.slice(0, 500),","not-display",1,"evals.ts:813 structured verdict metadata bound"],
+["core","sandbox-command-risk.ts","const base = slashIdx >= 0 ? trimmed.slice(slashIdx + 1) : trimmed;","not-display",1,"sandbox-command-risk.ts:148 executable basename slice"],
+["core","sandbox-command-risk.ts","return { program: base, args: words.slice(i + 1) };","not-display",1,"sandbox-command-risk.ts:167 command argv slice"],
+["core","sandbox-command-risk.ts","const flagName = eqIdx >= 0 ? tok.slice(0, eqIdx) : tok;","not-display",1,"sandbox-command-risk.ts:184 flag name slice"],
+["core","sandbox-command-risk.ts","const val = arg.slice(2);","not-display",1,"sandbox-command-risk.ts:291 short flag value slice"],
+["core","sandbox-command-risk.ts","const rest = args.slice(i + 1);","not-display",1,"sandbox-command-risk.ts:303 git subcommand argv slice"],
+["core","sandbox-command-risk.ts","} else if (program === \"go\" && args[0] === \"run\" && REMOTE_GO_RUN_RE.test(args.slice(1).join(\" \"))) {","not-display",1,"sandbox-command-risk.ts:354 go run argv slice"],
+["core","sandbox-command-risk.ts","approvalId: `worker-command-approval-${fingerprint.slice(0, 16)}`","not-display",1,"sandbox-command-risk.ts:593 sha256 fingerprint prefix"],
+["core","shell-line-programs.ts","if (stdin !== undefined && stdin.trim().length > 0 && isCodeReadingInterpreterName(name) && interpreterReadsCodeFromStdin(words.slice(i + 1))) {","not-display",1,"shell-line-programs.ts:135 interpreter argv slice"]
 ];
 
 /**

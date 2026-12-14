@@ -120,7 +120,7 @@ export function fileTuiInputHistoryStore(
         return;
       }
       try {
-        mkdirSync(path.dirname(filePath), { recursive: true });
+        mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
         const record = `${JSON.stringify({ at: new Date().toISOString(), text: line })}\n`;
         appendFileSync(filePath, record, { mode: 0o600 });
         last = line;

@@ -172,7 +172,7 @@ async function surfaces(): Promise<{ readonly surface: string; readonly text: st
   const setupCase = SECTIONS.flatMap((section) => section.cases).find((item) => item.args.join(" ") === "setup --provider openai");
   const help = (await omega(["setup", "--help"])).stdout.replace(/\n/g, " ");
   return [
-    {
+    ...(existsSync(path.join(REPO, ".changeset/unknown-provider-refused.md")) ? [{
       surface: "the changeset's Upgrade line",
       text: line(".changeset/unknown-provider-refused.md", "Upgrade:"),
       says: {
@@ -195,7 +195,7 @@ async function surfaces(): Promise<{ readonly surface: string; readonly text: st
         "local-add-force-exit-2": ["while `ollama` and `lmstudio` with either exit 2 naming how to start their server"],
         "headless-exit-2": ["With `--json` or a headless flag, `--provider` is refused with exit 2"]
       }
-    },
+    }] : []),
     {
       surface: "the CHANGELOG bullets (Breaking, and Fixed for a local server with --add or --force)",
       text: `${line("CHANGELOG.md", "- **`omega setup --provider <vendor>` and `omega connect --provider <vendor>` set up that vendor**")} ` +

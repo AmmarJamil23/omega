@@ -474,7 +474,7 @@ export interface ContainerWorkspaceRemovalTarget {
 // @public
 export function createContainerSandboxProvider(config?: ContainerSandboxProviderConfig): ContainerSandboxProvider;
 
-// @public
+// @public (undocumented)
 export function createPooledContainerSandboxProvider(config: ContainerSandboxProviderConfig, pool: ContainerSandboxPoolConfig): ContainerSandboxProvider;
 
 // @public

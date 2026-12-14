@@ -156,7 +156,7 @@ export function appendConfigHistory(
     };
     const entry: ConfigHistoryEntry = { ...unhashed, hash: entryHash(unhashed) };
     const file = configHistoryPath(workspaceRoot);
-    mkdirSync(path.dirname(file), { recursive: true });
+    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
     const tmp = `${file}.tmp-${process.pid}-${Date.now()}`;
     writeFileSync(
       tmp,
