@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4947,
+    "filesScanned": 4948,
     "variables": 588,
     "documented": 519,
     "undocumented": 69,
@@ -222,7 +222,7 @@
     ],
     "OMEGA_MODEL_IMAGE_OUTPUT_REFUSED": [
       "packages/agent-server/src/serve/mounts/channel-send.ts:128",
-      "packages/core/src/models.ts:8760"
+      "packages/core/src/models.ts:8761"
     ],
     "OMEGA_MODEL_PROXY_VARIABLES_IGNORED": [
       "packages/core/src/model-http-fetch.ts:59"
@@ -276,7 +276,7 @@
       "packages/core/src/protected-authored-check.ts:184"
     ],
     "OMEGA_SANDBOX_CONFINE_SHELL_UNRECOGNISED": [
-      "packages/core/src/sandbox-linux-mount-confinement.ts:1069"
+      "packages/core/src/sandbox-linux-mount-confinement.ts:1491"
     ],
     "OMEGA_SANDBOX_LINUX_GROUPS_EXPOSED": [
       "packages/core/src/sandbox-linux-mount-confinement.ts:193"
@@ -657,7 +657,7 @@
         "packages/core/src/model-registry/builtin-providers.ts:514",
         "packages/core/src/models.ts:7123",
         "packages/core/src/models.ts:7124",
-        "packages/core/src/models.ts:10084",
+        "packages/core/src/models.ts:10085",
         "packages/core/src/testing/live-matrix-vendors.ts:137",
         "packages/studio/src/keys/providers.ts:50"
       ]
@@ -5849,7 +5849,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/sandbox-linux-mount-confinement.ts:673"
+        "packages/core/src/sandbox-linux-mount-confinement.ts:1094"
       ],
       "literals": []
     },
