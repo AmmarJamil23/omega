@@ -700,7 +700,8 @@ describe("TrajectDB --user legacy recovery notice without userId and /privacy ne
     const status = bridge.getStatus();
     expect(status.totalTrajectories).toBe(0);
     expect(status.legacyRecoveryNotice).toContain(legacyFile);
-    expect(status.legacyRecoveryNotice).toContain("qa-one");
+    expect(status.legacyRecoveryNotice).toContain("1 older trajectory has no user");
+    expect(status.legacyRecoveryNotice).toContain("without --user");
     expect(await bridge.inspect("traj_other_user")).toBeUndefined();
   });
 

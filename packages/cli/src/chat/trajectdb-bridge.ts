@@ -121,6 +121,12 @@ export interface TrajectDbBridgeStatus {
   readonly workspaceTrajectories: number;
   readonly lastRecordedId?: string;
   readonly lastProbeError?: string;
+  /**
+   * Set when a per-user store (`--user`) hides trajectories that an older
+   * release wrote to the shared profile store without an owner. They cannot be
+   * shown under a user without exposing shared history, so the CLI says where
+   * they are and how to see them instead.
+   */
   readonly legacyRecoveryNotice?: string;
   /** Chat-turn records that could not be sent to the TrajectDB server in this process (kept only in the local JSONL store). */
   readonly droppedRemoteRecords: number;
@@ -631,6 +637,33 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
       // Best-effort legacy migration; never block bridge creation.
     }
   }
+  // Under `--user`, rows written by v1.0.1 to the shared store have no owner, so the migration
+  // above cannot attribute them to this user. Tell the user where they are instead of hiding
+  // them silently. Never migrated or shown here: that would expose shared history to one user.
+  let legacyNoticeStatKey: string | undefined;
+  let legacyNotice: string | undefined;
+  const computeLegacyRecoveryNotice = (): string | undefined => {
+    if (scopedUserId === undefined || path.resolve(storePath) === path.resolve(legacyDefaultStorePath)) {
+      return undefined;
+    }
+    try {
+      const st = statSync(legacyDefaultStorePath);
+      const key = `${st.size}:${st.mtimeMs}`;
+      if (key === legacyNoticeStatKey) return legacyNotice;
+      const unowned = readLocalTrajectories(legacyDefaultStorePath)
+        .filter((rec) => ownField(rec, "userId") === undefined).length;
+      legacyNoticeStatKey = key;
+      legacyNotice = unowned > 0
+        ? `${unowned} older ${unowned === 1 ? "trajectory has" : "trajectories have"} no user and ${unowned === 1 ? "is" : "are"} hidden under --user. `
+          + `${unowned === 1 ? "It is" : "They are"} still in ${legacyDefaultStorePath}; run omega without --user to see ${unowned === 1 ? "it" : "them"}.`
+        : undefined;
+      return legacyNotice;
+    } catch {
+      legacyNoticeStatKey = undefined;
+      legacyNotice = undefined;
+      return undefined;
+    }
+  };
   let cachedStatKey: string | undefined;
   let cachedLocalRecords: ChatTrajectoryRecord[] = [];
   let cachedTotalCount = 0;
@@ -751,24 +784,7 @@ export function createTrajectDbBridge(options: CreateTrajectDbBridgeOptions): Tr
     storePath,
     getStatus(): TrajectDbBridgeStatus {
       const all = loadScopedLocalTrajectories();
-      let legacyRecoveryNotice: string | undefined;
-      if (
-        scopedUserId !== undefined &&
-        path.resolve(storePath) !== path.resolve(legacyDefaultStorePath) &&
-        existsSync(legacyDefaultStorePath)
-      ) {
-        try {
-          const resolvedWs = path.resolve(options.workspaceRoot);
-          const unownedCount = readLocalTrajectories(legacyDefaultStorePath).filter(
-            (rec) => ownField(rec, "userId") === undefined && path.resolve(rec.workspace) === resolvedWs
-          ).length;
-          if (unownedCount > 0) {
-            legacyRecoveryNotice = `Found ${unownedCount} unowned legacy trajectory record(s) for this workspace in ${legacyDefaultStorePath}. Because ownership cannot be inferred for --user ${scopedUserId}, they were not auto-imported; run without --user or set trajectdb.storePath to inspect or recover them.`;
-          }
-        } catch {
-          // Best-effort notice only.
-        }
-      }
+      const legacyRecoveryNotice = computeLegacyRecoveryNotice();
       return {
         protocol: TRAJECTDB_BRIDGE_PROTOCOL,
         mode: connected && activeUrl !== undefined ? "connected" : "local-fallback",
@@ -965,6 +981,7 @@ function formatStatusHuman(status: TrajectDbBridgeStatus): string {
     `  trajectories     : ${status.totalTrajectories} total (${status.workspaceTrajectories} in this workspace)`,
     `  pre-turn recall  : ${status.recallEnabled ? "on" : "off"}  (toggle: /trajectdb recall on|off)`,
     ...(status.lastRecordedId !== undefined ? [`  latest trace     : ${status.lastRecordedId}  (inspect: /trajectdb inspect ${status.lastRecordedId})`] : []),
+    ...(status.legacyRecoveryNotice !== undefined ? [`  older history    : ${status.legacyRecoveryNotice}`] : []),
     ...(status.droppedRemoteRecords > 0
       ? [`  dropped records  : ${status.droppedRemoteRecords} chat turn(s) not sent to the server (kept in the local store)${lastRemoteError !== undefined ? `; last: ${lastRemoteError}` : ""}`]
       : []),
@@ -1083,6 +1100,10 @@ export function createTrajectDbSlashCommand<Ctx>(
           })}\n`);
         } else {
           writeOut(input.io, formatRecentHuman(records));
+          const legacyRecoveryNotice = records.length === 0 ? input.bridge.getStatus().legacyRecoveryNotice : undefined;
+          if (legacyRecoveryNotice !== undefined) {
+            writeOut(input.io, `  ${legacyRecoveryNotice}\n\n`);
+          }
         }
         return;
       }
@@ -1140,6 +1161,7 @@ export function createTrajectDbSlashCommand<Ctx>(
         }
         const record = input.bridge.inspect(id);
         if (record === undefined) {
+          const legacyRecoveryNotice = input.bridge.getStatus().legacyRecoveryNotice;
           if (inlineJson) {
             writeOut(input.io, `${JSON.stringify({
               trajectdb: {
@@ -1147,11 +1169,16 @@ export function createTrajectDbSlashCommand<Ctx>(
                 action: "inspect",
                 ok: false,
                 id,
-                error: `Trajectory "${id}" not found.`
+                error: `Trajectory "${id}" not found.`,
+                ...(legacyRecoveryNotice !== undefined ? { legacyRecoveryNotice } : {})
               }
             })}\n`);
           } else {
-            writeOut(input.io, `Trajectory "${id}" not found. Use /trajectdb recent to list ids.\n`);
+            writeOut(
+              input.io,
+              `Trajectory "${id}" not found. Use /trajectdb recent to list ids.\n`
+                + (legacyRecoveryNotice !== undefined ? `${legacyRecoveryNotice}\n` : "")
+            );
           }
           return;
         }
