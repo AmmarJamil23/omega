@@ -39394,6 +39394,9 @@ export function hashAuditEntry(entryWithoutHash: Omit<OmegaAuditLogEntry, "hash"
 export function hashSource(source: string): string;
 
 // @public
+export function hasPipedCodeReadingInterpreter(command: string): boolean;
+
+// @public
 export function hasRetainProposal(outcome: ExperimentOutcome): outcome is ExperimentResult & {
     retainProposal: ExperimentRetainProposal;
 };
