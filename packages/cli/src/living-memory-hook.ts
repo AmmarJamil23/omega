@@ -106,6 +106,8 @@ export interface ClosedLoopToolResult {
   readonly ok: boolean;
   readonly error?: string;
   readonly durationMs?: number;
+  /** The settled result's metadata, when present: marks a call the run's own policy refused. */
+  readonly metadata?: Readonly<Record<string, unknown>>;
 }
 
 export interface RecordClosedLoopEpisodeOptions {
@@ -133,12 +135,33 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
 }
 
+/**
+ * True when the run's own policy refused the call before it ran (pre-action authorization, syscall
+ * policy, a withdrawn tool, a guardrail block, a rejected approval or a REDUCED-trust denial). Such a
+ * refusal is the policy working, not the action failing, so it never makes a turn a FAILURE episode
+ * (OME-2461: a headless correction turn whose blocked file write was saved as FAILURE made the next
+ * session read the user's correction as failed and answer the old value).
+ */
+function isPolicyRefusal(fields: Readonly<Record<string, unknown>> | undefined, error: string | undefined): boolean {
+  if (fields !== undefined) {
+    if (fields["preActionDenied"] === true || fields["syscallDenied"] === true || fields["toolWithdrawn"] === true) return true;
+    if (typeof fields["guardrailDenied"] === "string") return true;
+    const approval = asRecord(fields["approval"]);
+    if (approval !== undefined && approval["approved"] === false) return true;
+  }
+  return error !== undefined && /^Denied: this directory is running REDUCED\b/u.test(error);
+}
+
 /** Derive honest episode outcome from settled tool results / trace events. */
 export function deriveClosedLoopOutcome(
   toolResults: readonly ClosedLoopToolResult[] | undefined,
   traceEvents?: readonly TraceEvent[]
 ): ActionEpisodeOutcome {
-  const { steps, errors } = extractStepsAndErrors(traceEvents, toolResults);
+  const extracted = extractStepsAndErrors(traceEvents, toolResults);
+  // Policy refusals are neither successes nor failures of the turn's own actions.
+  const steps = extracted.steps.filter((_, index) => !extracted.refused.has(index));
+  const errors = extracted.errors.filter((error) => error.stepIndex === undefined || !extracted.refused.has(error.stepIndex));
+  if (extracted.steps.length > 0 && steps.length === 0) return "aborted";
   if (steps.length > 0) {
     const failedCount = steps.filter((step) => step.status === "error").length;
     if (failedCount === 0) return errors.length > 0 ? "partial" : "success";
@@ -155,9 +178,12 @@ function extractStepsAndErrors(
 ): {
   readonly steps: ActionToolStep[];
   readonly errors: ActionErrorEvent[];
+  /** Indexes of steps the run's own policy refused (see `isPolicyRefusal`). */
+  readonly refused: ReadonlySet<number>;
 } {
   const steps: ActionToolStep[] = [];
   const errors: ActionErrorEvent[] = [];
+  const refused = new Set<number>();
 
   if (traceEvents) {
     for (const ev of traceEvents) {
@@ -191,6 +217,7 @@ function extractStepsAndErrors(
               ? rec["durationMs"]
               : undefined;
         const stepIndex = steps.length;
+        if (!ok && isPolicyRefusal({ ...rec, ...(data ?? {}) }, errMsg)) refused.add(stepIndex);
         steps.push({
           stepIndex,
           tool: toolName,
@@ -222,6 +249,7 @@ function extractStepsAndErrors(
     for (const result of toolResults) {
       const ok = result.ok !== false && result.error === undefined;
       const stepIndex = steps.length;
+      if (!ok && isPolicyRefusal(result.metadata, result.error)) refused.add(stepIndex);
       steps.push({
         stepIndex,
         tool: result.name,
@@ -240,7 +268,7 @@ function extractStepsAndErrors(
     }
   }
 
-  return { steps, errors };
+  return { steps, errors, refused };
 }
 
 /**
@@ -255,7 +283,12 @@ export async function recordClosedLoopActionEpisode(
   }
 
   try {
-    const { steps, errors } = extractStepsAndErrors(options.traceEvents, options.toolResults);
+    const { steps, errors, refused } = extractStepsAndErrors(options.traceEvents, options.toolResults);
+    // A turn whose every tool call the policy refused taught nothing about acting; saving it as an
+    // episode (of any outcome) would only let it outrank what the user said in that turn (OME-2461).
+    if (steps.length > 0 && refused.size === steps.length) {
+      return { recorded: false, distilledPlaybooks: 0 };
+    }
     const actions: ActionToolStep[] =
       steps.length > 0
         ? steps
