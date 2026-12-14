@@ -509,6 +509,9 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       expect((JSON.parse(readFileSync(sharedFile, "utf8")) as Record<string, unknown>)["telemetry"]).toBe(false);
       await writeFile(sharedFile, JSON.stringify({ telemetry: true }), "utf8");
       expect(resolveTelemetryConfig(sharedEnv, { allowInTest: true }).reason).toBe("not_opted_in");
+      // Opted in from the CLI, then turned off from another surface: the off wins.
+      await writeFile(sharedFile, JSON.stringify({ enabled: true, telemetry: false, installId: "00000000-0000-4000-8000-000000000000" }), "utf8");
+      expect(resolveTelemetryConfig(sharedEnv, { allowInTest: true }).reason).toBe("user_opt_out");
       expect(server.requests).toHaveLength(0);
     } finally {
       setManagedSettingsSystemPathForTests(undefined);

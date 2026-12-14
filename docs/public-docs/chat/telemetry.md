@@ -3,6 +3,8 @@
 
 The Omega CLI and TUI can send anonymous product usage analytics and scrubbed crash reports to help find broken releases, diagnose terminal crashes, and guide product quality. Telemetry is **off by default (opt-in)**: nothing is sent, and no install ID is created, until you run `omega telemetry on` or set `OMEGA_TELEMETRY=1`.
 
+This page covers the CLI and TUI. Studio, the agent server and the SDKs read the same `~/.omega/telemetry.json` switch and are described in [Telemetry reference](../reference/telemetry.md); `omega telemetry off` turns that shared switch off too, and an off set from Studio also turns the CLI off.
+
 <!-- glance -->
 - **Default:** off; opt in with `omega telemetry on` (persistent) or `OMEGA_TELEMETRY=1` (one shell)
 - **Commands:** `omega telemetry status`, `omega telemetry on`, `omega telemetry off`
