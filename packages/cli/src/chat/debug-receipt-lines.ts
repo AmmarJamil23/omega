@@ -6,6 +6,13 @@
  * (`verify[fast] WARN · 3/4 checks · missing-verification-signal`). A new user cannot act on either, and
  * "WARN" reads like a failed answer. Both are shown only when the operator asks for them with `/verbose`
  * or `OMEGA_DEBUG=1`; `--json` output and `/route last --json` keep every receipt field unchanged.
+ *
+ * Only text the receipt emitters produced is ever dropped. The verify-tree one-liner is gated where it is
+ * written (`verifyTreeReceiptLineForChat`, `verifyTreeReceiptMessage`), so the output filter never matches it.
+ * The cockpit text is recorded by its one formatter (`formatWorkflowCockpitSummary` calls
+ * `noteDebugReceiptText`), and the filter drops a line only when the whole line is a recorded text behind
+ * its indent and an optional fixed label (`workflow:`, `cockpit`, `- `, …). A line that merely looks like a receipt (a
+ * model-proposed command on an approval card, a plan preview, answer text) is never dropped.
  */
 
 import type { ChatCommandIo, ChatOutputStream } from "./types.js";
@@ -17,18 +24,39 @@ const ANSI_SGR = /\x1b\[[0-9;]*m/gu;
  * OME-1135 screens print on purpose (`| details=… | change=/route`) is not matched.
  */
 const COCKPIT_LINE = /\|\s*inspect=\/route last --json\s*\|\s*control=\S/u;
-/** The verify-tree one-liner produced by `formatVerifyTreeOneLine`. */
-const VERIFY_TREE_LINE = /^\s*verify\[[\w-]+\]\s+(?:PASS|WARN|FAIL|SKIP)\b/u;
+/**
+ * The fixed labels the receipt surfaces print before the cockpit text (`workflow:`, `Workflow:`, `workflow   :`,
+ * `Prior workflow:`, `cockpit`, `Cockpit:`, `- `). A closed list: a free word in front (`reboot workflow: …`) is not a label.
+ */
+const RECEIPT_LABEL = /^(?:-|(?:prior\s+)?workflow\s*:?|cockpit\s*:?)\s*/iu;
+/** Cockpit texts the formatter produced, most recent last; bounded so a long session cannot grow it. */
+const emittedReceiptTexts = new Set<string>();
+const EMITTED_RECEIPT_TEXT_LIMIT = 256;
 
-/** True for one rendered line that is an internal routing or verification receipt. */
+/** Record a cockpit text its formatter produced, so the filter may drop it; returns the text unchanged. */
+export function noteDebugReceiptText(text: string): string {
+  const key = text.trim();
+  emittedReceiptTexts.delete(key);
+  emittedReceiptTexts.add(key);
+  if (emittedReceiptTexts.size > EMITTED_RECEIPT_TEXT_LIMIT) {
+    const oldest = emittedReceiptTexts.values().next().value;
+    if (oldest !== undefined) emittedReceiptTexts.delete(oldest);
+  }
+  return text;
+}
+
+/** True for one rendered line that is, whole, a cockpit receipt line the formatter produced. */
 export function isDebugReceiptLine(line: string): boolean {
-  const plain = line.replace(ANSI_SGR, "");
-  return COCKPIT_LINE.test(plain) || VERIFY_TREE_LINE.test(plain);
+  const plain = line.replace(ANSI_SGR, "").trim();
+  if (!COCKPIT_LINE.test(plain)) return false;
+  if (emittedReceiptTexts.has(plain)) return true;
+  const label = RECEIPT_LABEL.exec(plain);
+  return label !== null && label[0].length > 0 && emittedReceiptTexts.has(plain.slice(label[0].length));
 }
 
 /** Remove internal receipt lines from rendered chat text; text with none is returned unchanged. */
 export function stripDebugReceiptLines(text: string): string {
-  if (!text.includes("|") && !text.includes("verify[")) return text;
+  if (!text.includes("inspect=")) return text;
   const lines = text.split("\n");
   const kept = lines.filter((line) => !isDebugReceiptLine(line));
   return kept.length === lines.length ? text : kept.join("\n");
@@ -50,7 +78,8 @@ export function debugReceiptLinesEnabled(input: {
 
 /**
  * Wrap a chat io so every write drops internal receipt lines while `showDebug()` is false. Each write is
- * filtered on its own: receipts are written whole, and streamed answer text never carries these shapes.
+ * filtered on its own: receipts are written whole. Approval and consent prompts never write through this io;
+ * they use the session's unfiltered `promptIo`.
  */
 export function withDebugReceiptFilter<Io extends ChatCommandIo>(io: Io, showDebug: () => boolean): Io {
   const stdout: ChatOutputStream = io.stdout ?? process.stdout;
