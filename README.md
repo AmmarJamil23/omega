@@ -17,13 +17,13 @@
 
 <br>
 
-[Docs](https://docs.futureagi.com/docs/omega/) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Benchmarks](#verified-frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
+[Docs](https://docs.futureagi.com/docs/omega/) · [Install TUI](#install--launch-tui-chat-auto-updating) · [Quickstart](#60-second-quickstart) · [Code Examples](#build-in-typescript-multi-agent-teams--ever-running-agents) · [Sealed internal evaluations](#frontier-benchmarks) · [Comparisons](#how-omega-compares-memory--agent-harnesses) · [Architecture](#architecture) · [Why Always Omega](#why-always-omega) · [Cookbook](examples/cookbook/README.md)
 
 </div>
 
 ---
 
-Legacy agent frameworks were built for single-turn chatbots: you prompt, they answer, and the process dies. They wait to be poked, lose state on a crash, forget across sessions, and break down the moment real work spans hours, days, or a team of specialists.
+Many agent frameworks are built around a single request and response: you prompt, the agent answers, and the process ends. Work that spans hours or days, survives a crash, remembers across sessions, or involves a team of specialists needs more than that. Omega is built for that kind of work; [Why Omega](docs/public-docs/get-started/why-omega.md) compares it with other frameworks, including where they lead.
 
 **Omega is the next-generation open-source TypeScript framework for long-running, proactive, ever-running agent teams built to achieve goals and self-improve.** Give an agent — or an entire autonomous organization — a goal, connect your tools and memory, and let them plan, act proactively on schedules and live events, persist across crashes, collaborate as a team, self-improve on verified outcomes, and drive real outcomes continuously.
 
@@ -63,6 +63,7 @@ npm i -g @future-agi/omega
 npx @future-agi/omega --version
 
 # Or via Homebrew (macOS / Linux)
+# Linux: Homebrew builds this formula from source (no bottle yet), so first run: sudo apt-get install -y build-essential
 brew install future-agi/tap/omega
 
 # TypeScript runtime, SDK, and Memory libraries (npm)
@@ -74,7 +75,8 @@ pip install omega-client
 # Prebuilt multi-arch container images (GHCR)
 docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*
 
-# Or standalone GitHub Releases installer (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega; exits non-zero on download failure)
+# Or GitHub Releases installer (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega; requires Node.js >=22.18.0 and exits non-zero if missing)
+# Don't have Node 22.18+? Use Homebrew above (bundles Node 22) or install Node 22 first: nvm install 22  (https://nodejs.org)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
 ```
 
@@ -101,19 +103,27 @@ omega update rollback         # revert to the previous version in 1 command (aft
 
 Set `OMEGA_NO_AUTO_UPDATE=1` (or `OMEGA_AUTO_UPDATE=0`) to keep background checks read-only, or `OMEGA_NO_UPDATE_CHECK=1` to disable all update checks.
 
+| Channel | Install | Verify | Upgrade | Rollback | Uninstall |
+| --- | --- | --- | --- | --- | --- |
+| **GitHub Releases installer** | `curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh \| sh -s -- --github` | `omega --version && omega update --check` | `omega update --yes` | `omega update rollback --yes` | `rm -rf ~/.local/share/omega ~/.local/bin/omega` |
+| **Homebrew** | `brew install future-agi/tap/omega` | `omega --version && omega update --check` | `brew upgrade future-agi/tap/omega` | `brew reinstall future-agi/tap/omega` | `brew uninstall future-agi/tap/omega` |
+| **npm** | `npm i -g @future-agi/omega` | `omega --version && omega update --check` | `npm i -g @future-agi/omega@latest` | `omega update rollback --yes` (or `npm i -g @future-agi/omega@<version>`) | `npm uninstall -g @future-agi/omega` |
+| **Source checkout** | `git clone https://github.com/future-agi/omega.git && cd omega && ./install.sh` | `omega --version && omega update --check` | `omega update` (or `git pull && ./install.sh`) | `omega update rollback` | `rm -f ~/.local/bin/omega` |
+
 ### Option B: Docker stack (`docker compose up`)
 
-Run the agent HTTP server and local Omega Studio with only Docker installed, either using the prebuilt GA `v1.0.1` images on GHCR (`ghcr.io/future-agi/omega-*`) or by building from source. CI builds and smoke-tests all six images on every pull request:
+Run the agent HTTP server and local Omega Studio with only [Docker Engine and Compose](https://docs.docker.com/get-docker/) installed, either using the prebuilt GA `v1.0.1` images on GHCR (`ghcr.io/future-agi/omega-*`, which start in seconds) or by building from source (expect ~5–9 min for a first cold `docker compose up --build`). CI builds and smoke-tests all six images on every pull request:
 
 <!-- verified-by: .github/workflows/docker-publish.yml -->
 ```bash
 git clone https://github.com/future-agi/omega.git && cd omega
 cp .env.example .env                                   # add your vendor key
 docker compose up --build -d --wait                    # wait until server :4100 & Studio :4110 are healthy
-docker compose exec omega-studio cat /data/serve-token # Studio bearer token (created on startup)
+docker compose exec omega-studio cat /data/serve-token # Studio bearer token for :4110 (created on startup)
+docker compose exec omega-server cat /data/serve-token # Server bearer token for API calls on :4100 (distinct from Studio token)
 ```
 
-Open `http://localhost:4110` and paste the token. `GET /health` needs no token; every other call sends `Authorization: Bearer <token>`. Both services bind to `127.0.0.1`, run as the unprivileged `node` user (`uid 1000`), and serve the bundled support-desk sample until you mount your own project at `/app/project` (if your host UID is not `1000`, pass `--user "$(id -u):$(id -g)"` when bind-mounting host paths into `omega-cli`).
+Open `http://localhost:4110` and paste the Studio token; use the separate `omega-server` token for API calls to `http://localhost:4100` (the two tokens differ). `GET /health` needs no token; every other call sends `Authorization: Bearer <token>`. Both services bind to `127.0.0.1`, run as the unprivileged `node` user (`uid 1000`), and serve the bundled support-desk sample until you mount your own project at `/app/project` (if your host UID is not `1000`, pass `--user "$(id -u):$(id -g)"` when bind-mounting host paths into `omega-cli`).
 
 | Service | Image & Dockerfile | Start command |
 | --- | --- | --- |
@@ -128,7 +138,7 @@ Open `http://localhost:4110` and paste the token. `GET /health` needs no token; 
 
 ### Option C: Build from source, CLI, and Python SDK
 
-Requires Node.js release 22.18 or later (CI tests Node <!-- n: node-tested -->22<!-- /n -->), pnpm <!-- n: pnpm-version -->10.12.1<!-- /n -->, and Git ([Installation](docs/public-docs/get-started/installation.md)).
+Requires Node.js release 22.18 or later (CI tests Node <!-- n: node-tested -->22<!-- /n -->), pnpm <!-- n: pnpm-version -->10.12.1<!-- /n -->, and Git ([Installation](docs/public-docs/get-started/installation.md); expect ~4–5 min for a first cold `pnpm build`).
 
 ```bash
 git clone https://github.com/future-agi/omega.git
@@ -158,9 +168,9 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 
 ## Build in TypeScript: Multi-Agent Teams & Ever-Running Agents
 
-> **Published npm packages vs. in-repo workspace examples:** In standalone projects, install and import from the published `@future-agi` packages (`npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory`, e.g. `import { agent, createOmega, defineCrew } from "@future-agi/omega-core"`). The verbatim snippets below are included from `examples/docs/` using local workspace names (`@omega/*`). Their `@omega/core` imports resolve in a built checkout with no loader, so keep the `@omega/*` names for live runs in a checkout. Never install `@omega/*` from npm (that scope belongs to third parties).
+> **Published npm packages vs. in-repo workspace examples:** In standalone projects, install and import from the published `@future-agi` packages (`npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory`, e.g. `import { agent, createOmega, defineCrew } from "@future-agi/omega-core"`). The TypeScript snippets below import the published `@future-agi/omega-core` package directly so they can be pasted into any new project (`npm install @future-agi/omega-core`). Never install `@omega/*` from npm (that scope belongs to third parties).
 >
-> **Model API key:** Running these live TypeScript examples directly defaults to `openai:gpt-4o-mini` and requires `OPENAI_API_KEY`. Set `OMEGA_MODEL=<vendor>:<model>` (for example `OMEGA_MODEL=openrouter:qwen/qwen3-coder` with `OPENROUTER_API_KEY`) to run against any of the <!-- n: connect-vendors -->33<!-- /n --> supported providers. From the checkout root, run a snippet live with `node --import tsx` and no preload, for example `OMEGA_MODEL=openrouter:qwen/qwen3-coder OPENROUTER_API_KEY=<your key> node --import tsx examples/docs/orchestration/crew/crew.ts`.
+> **Model API key:** Running these live TypeScript examples directly defaults to `openai:gpt-4o-mini` and requires `OPENAI_API_KEY`. Set `OMEGA_MODEL=<vendor>:<model>` (for example `OMEGA_MODEL=openrouter:qwen/qwen3-coder` with `OPENROUTER_API_KEY`) to run against any of the <!-- n: connect-vendors -->33<!-- /n --> supported providers. From the checkout root, run a snippet live with `node --import tsx` and the resolver-only `./examples/docs/_shared/workspace-preload.mjs`, which maps the published `@future-agi/omega*` names to the built workspace packages and leaves the network alone, for example `OMEGA_MODEL=openrouter:qwen/qwen3-coder OPENROUTER_API_KEY=<your key> node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs examples/docs/orchestration/crew/crew.ts`.
 >
 > **The docs preload is offline only:** the keyless incident-team proof above and every docs test load `./examples/docs/_shared/preload.ts`. It resolves both `@future-agi/omega*` and `@omega/*`, but it also replaces `fetch` with the docs network guard, which Omega treats as a test stand-in for model calls. With the preload, real providers are never called: Omega prints `OMEGA_MODEL_FETCH_TEST_STAND_IN` and a live run fails with `NetworkBlockedError`. Use it for keyless offline checks, not for live runs.
 
@@ -170,7 +180,7 @@ Define specialist agents once, connect their tasks through `context`, and kick o
 
 <!-- include: examples/docs/orchestration/crew/crew.ts#L3-L33 -->
 ```ts
-import { agent, createOmega, createProviderFromModel, defineCrew } from "@omega/core";
+import { agent, createOmega, createProviderFromModel, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
   const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
@@ -219,7 +229,7 @@ import {
   FileDurableRunStore,
   createOmega,
   createProviderFromModel
-} from "@omega/core";
+} from "@future-agi/omega-core";
 
 export async function main(storePath = ".omega/runs.json") {
   const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
@@ -253,7 +263,7 @@ export async function main(storePath = ".omega/runs.json") {
 2. `FileDurableRunStore` checkpoints every step to disk (swap in Postgres/SQLite + multi-node tenant leases for clustered fleets).
 3. `DurableRunWorker` drains queued goals continuously and recovers automatically if a worker restarts mid-run.
 
-Explore more runnable examples: [multi-agent handoffs](examples/docs/concepts/b/multi-agent-patterns.ts) · [self-improving agents](examples/docs/concepts/b/self-improvement.ts) · [hierarchical incident team](examples/docs/readme/incident-team.ts) · [durable crash recovery](docs/public-docs/concepts/durability.md).
+Explore more runnable examples: [multi-agent handoffs](examples/docs/concepts/b/multi-agent-patterns.ts) · [self-improving agents](examples/docs/concepts/b/self-improvement.ts) (SDK-only: the `omega living-agents` CLI records runs and reports history, and the improvement tick runs from code, see [living agents](docs/public-docs/production/living-agents.md)) · [hierarchical incident team](examples/docs/readme/incident-team.ts) · [durable crash recovery](docs/public-docs/concepts/durability.md).
 
 ## Scale from one agent to an ever-running autonomous organization
 
@@ -282,7 +292,7 @@ node examples/omega-agents/coding-task/index.mjs       # reviewer fix, test-gate
 
 [Omega Agents guide →](docs/public-docs/components/omega-agents.md) · [Workspace examples →](examples/omega-agents/README.md)
 
-<a id="verified-frontier-benchmarks"></a>
+<a id="frontier-benchmarks"></a>
 ## Sealed internal evaluations (December 2026)
 
 Our headline December 2026 evaluations measure the open-source Omega runtime, harnesses, and native Rust **TrajectDB `v1.12.0`** on a **sealed pure single-model `claude-opus-5-5` suite** alongside additional internal memory, policy, tool-use, coding, and paired harness evaluations. Every figure below reports a **sealed internal Future AGI evaluation** (not an independently audited third-party leaderboard ranking); raw per-task JSONL artifacts are not committed to this repository and are available on request.
@@ -310,26 +320,26 @@ Our headline December 2026 evaluations measure the open-source Omega runtime, ha
 Every evaluation below is a **sealed internal December 2026 Future AGI run** (not an independently audited third-party leaderboard ranking; raw per-task JSONL artifacts are not committed to this repository and are available on request):
 
 - **Memory suites (opt-in BAR-Mem `reconstructive: true`; default `reconstructive: false` in `packages/core/src/contexts.ts`; not in the OSS `pnpm bench` catalog):**
-  - **LongMemEval-S** (`500/500`, dual judges): **97.00%** (`485/500`); `0` ingest LLM calls configuration scores `96.40%` J1 / `96.80%` J2 with `-77.55%` prompt tokens and `100%` abstention (`30/30`).
-  - **BEAM 10M** (`200/200`, `115.68M` tokens): **71.50% Partial / 69.66% Strict** (`0` ingest LLM calls, `659.2x` compression, `99.86%` verbatim quote grounding; `+5.10 pp` over published Mastra OM `66.4%`).
-  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (`+41.00 pp` over C-BM25 on multi-hop).
-  - **LoCoMo10** (`1,986` Qs, Cat 1–5): **98.64% J1 / 96.17% J2** (Cat 5 abstention `94.62%`).
+  - **LongMemEval-S** (`500/500`, dual judges): **97.00%** (`485/500`); `0` ingest LLM calls configuration scores `96.40%` J1 / `96.80%` J2 with `-77.55%` prompt tokens and `100%` abstention (`30/30`; internal evaluation, not independently verified).
+  - **BEAM 10M** (`200/200`, `115.68M` tokens): **71.50% Partial / 69.66% Strict** (`0` ingest LLM calls, `659.2x` compression, `99.86%` verbatim quote grounding; `+5.10 pp` over published Mastra OM `66.4%`; internal evaluation, not independently verified).
+  - **MAB @262K** (`200/200`): **96% Single-Hop / 62% Multi-Hop** (`+41.00 pp` over C-BM25 on multi-hop; internal evaluation, not independently verified).
+  - **LoCoMo10** (`1,986` Qs, Cat 1–5): **98.64% J1 / 96.17% J2** (Cat 5 abstention `94.62%`; internal evaluation, not independently verified).
 - **Policy, tool-use, coding & multi-agent internal evaluations:**
-  - **tau2-bench v1.0.1** (`2,224` eps, 3 domains; OSS `pnpm bench tau2-bench` covers `tau2-telecom` only as `OURS`): **90.79% `pass^1` / 83.68% `pass^4`** on uniform `claude-opus-5-5` with GPT-5.6 Sol (low) UserSim (paired `+1.72 pp` `pass^1` / `+3.75 pp` `pass^4` vs OFF; Airline `87.50%`, Retail `86.18%`, Telecom `98.68%`; external `taubench.com` uses GPT-5.2 UserSim).
-  - **tau3 Banking Knowledge** (`776` eps, query-blind under GPT-5.6 Sol low UserSim): **74.23% `pass^1` / 55.67% `pass^4`** (`+23.71 pp` vs OFF, `p = 6.53e-16`, `-56.9%` KB calls).
-  - **BFCL v4 Multi-Turn** (`800/800`, 4 splits, matched `claude-opus-5-5`): **81.50%** (`652/800`; `+13.12 pp` over baseline, `p = 9.10e-21`, `-78.5%` irrelevance errors).
-  - **AutomationBench Public-600** (`600/600`): **63.00%** (`378/600` on Claude Fable 5.2; Workflow-OS v9.1-Fast on `claude-opus-5-5` scores `60.50%` at `2.87x` speedup `92.9 s` vs `267.5 s`).
-  - **Terminal-Bench 2.0** (`89/89`, Harbor `0.24.0`, two-vendor Cross-Family Fusion — GPT-6.2 Astra + Claude Fable 5.2 skeptic): **85.39%** (`76/89`, 95% CI `[76.60%, 91.26%]`, `0` retries, `92.76%` KV hit, `$0.80/task`; secondary diagnostic `87.36%` `76/87` excl. 2 EOL bitrot containers; overlaps published `84.7%` within 95% CI and compares two-vendor fusion against single-harness peers).
-  - **SWE-bench Multilingual** (`300/300`, 9 langs, 41 repos, Dec-2026 GPT-6.2 Astra): **79.33%** (`238/300`, Wilson 95% LB `74.39%`; matched paired-60 control vs `mini-SWE-agent 2.4.6` is `86.67%` vs `83.33%`, `+3.33 pp`, `2W/0L`, `p = 0.50`, non-significant).
-  - **Aider Polyglot-225** (`225/225`, 6 langs, zero hidden-test visibility, `claude-opus-5-5`): **94.67%** (`213/225`, C++ `100%`, Python `97.06%`, Rust `96.67%`, isolated data-only grader firewall `8/8` tamper attempts blocked; matched bare seed `94.22%` `212/225`, `+1` task lift).
-  - **GAIA Validation** (`165/165`, 3-lead cross-family ensemble — GPT-6 Astra, Grok 4.6, Claude Opus 5 + Claude Opus 5 verifier; OSS `pnpm bench gaia-validation` is local port `UNKNOWN`): **96.97%** (`160/165`, L1 `98.11%`, L2 `97.67%`, L3 `92.31%`, `$1.22/task`, `+3.03 pp` over strongest solo lead Grok 4.6 `93.94%`, Wilson 95% CI `[93.10%, 98.70%]`; internal evaluation, not an independently audited leaderboard entry).
+  - **tau2-bench v1.0.1** (`2,224` eps, 3 domains; OSS `pnpm bench tau2-bench` covers `tau2-telecom` only as `OURS`): **90.79% `pass^1` / 83.68% `pass^4`** on uniform `claude-opus-5-5` with GPT-5.6 Sol (low) UserSim (paired `+1.72 pp` `pass^1` / `+3.75 pp` `pass^4` vs OFF; Airline `87.50%`, Retail `86.18%`, Telecom `98.68%`; external `taubench.com` uses GPT-5.2 UserSim; internal evaluation, not independently verified).
+  - **tau3 Banking Knowledge** (`776` eps, query-blind under GPT-5.6 Sol low UserSim): **74.23% `pass^1` / 55.67% `pass^4`** (`+23.71 pp` vs OFF, `p = 6.53e-16`, `-56.9%` KB calls; internal evaluation, not independently verified).
+  - **BFCL v4 Multi-Turn** (`800/800`, 4 splits, matched `claude-opus-5-5`): **81.50%** (`652/800`; `+13.12 pp` over baseline, `p = 9.10e-21`, `-78.5%` irrelevance errors; internal evaluation, not independently verified).
+  - **AutomationBench Public-600** (`600/600`): **63.00%** (`378/600` on Claude Fable 5.2; Workflow-OS v9.1-Fast on `claude-opus-5-5` scores `60.50%` at `2.87x` speedup `92.9 s` vs `267.5 s`; internal evaluation, not independently verified).
+  - **Terminal-Bench 2.0** (`89/89`, Harbor `0.24.0`, two-vendor Cross-Family Fusion — GPT-6.2 Astra + Claude Fable 5.2 skeptic): **85.39%** (`76/89`, 95% CI `[76.60%, 91.26%]`, `0` retries, `92.76%` KV hit, `$0.80/task`; secondary diagnostic `87.36%` `76/87` excl. 2 EOL bitrot containers; overlaps published `84.7%` within 95% CI and compares two-vendor fusion against single-harness peers; internal evaluation, not independently verified).
+  - **SWE-bench Multilingual** (`300/300`, 9 langs, 41 repos, Dec-2026 GPT-6.2 Astra): **79.33%** (`238/300`, Wilson 95% LB `74.39%`; matched paired-60 control vs `mini-SWE-agent 2.4.6` is `86.67%` vs `83.33%`, `+3.33 pp`, `2W/0L`, `p = 0.50`, non-significant; internal evaluation, not independently verified).
+  - **Aider Polyglot-225** (`225/225`, 6 langs, zero hidden-test visibility, `claude-opus-5-5`): **94.67%** (`213/225`, C++ `100%`, Python `97.06%`, Rust `96.67%`, isolated data-only grader firewall `8/8` tamper attempts blocked; matched bare seed `94.22%` `212/225`, `+1` task lift; internal evaluation, not independently verified).
+  - **GAIA Validation** (`165/165`, 3-lead cross-family ensemble — GPT-6 Astra, Grok 4.6, Claude Opus 5 + Claude Opus 5 verifier; OSS `pnpm bench gaia-validation` is local port `UNKNOWN`): **96.97%** (`160/165`, L1 `98.11%`, L2 `97.67%`, L3 `92.31%`, `$1.22/task`, `+3.03 pp` over strongest solo lead Grok 4.6 `93.94%`, Wilson 95% CI `[93.10%, 98.70%]`; internal evaluation, not independently verified).
 - **Multimodal & paired/subset evaluations (explicitly labeled as subset/cohort/internal suites):**
-  - **ViDoRe V1 / V2 / V1+V2 / V3** (`22` splits, `n=7,442`, `$0` cloud GPU): **92.74% / 78.15% / 88.57% / 67.97%** (`Mode B` two-stage local retrieve-then-rerank, `8.38 GB` RAM; Mode A serverless default `81.14%` v1 hard / `76.02%` v2).
-  - **Mem-Gallery** (`20/20`, `n=1,711`): **88.27%** Judge / `90.48%` R@5 (`+9.79 pp` vs Naive Caption).
-  - **Hardened Computer Use (WebVoyager `n=150` subset of `643`)**: **54.00%** (`81/150`) strict overall and **74.77%** (`80/107`) on non-CAPTCHA executable tasks (`+18.69 pp` paired over raw Playwright, `p = 3.59e-5`, zero CAPTCHA bypass), plus **30/30 (100%)** adversarial dual-origin traps blocked with `0/10` benign false positives (OSS `pnpm bench webvoyager` uses local grader class `OURS` in `bench/README.md`).
-  - **Video-MME (`n=900` stratified 1/3 cohort of `2,700`)**: **91.22%** (`821/900`) w/o subtitles (`+17.44 pp` vs subtitle-only).
-  - **ConvoMem (`n=600` subset)**: **89.33%** (`536/600`; Long `86.67%` vs FC128k `44.33%`; abstention at >150 convs `76%` vs `92%` sparse RAG).
-  - **Living Action Memory (internal `40×5` recurring workflow suite)**: Pass@1 `65.0%` → **81.5%** (`92.74%` steady-state across non-shifted episodes).
+  - **ViDoRe V1 / V2 / V1+V2 / V3** (`22` splits, `n=7,442`, `$0` cloud GPU): **92.74% / 78.15% / 88.57% / 67.97%** (`Mode B` two-stage local retrieve-then-rerank, `8.38 GB` RAM; Mode A serverless default `81.14%` v1 hard / `76.02%` v2; internal evaluation, not independently verified).
+  - **Mem-Gallery** (`20/20`, `n=1,711`): **88.27%** Judge / `90.48%` R@5 (`+9.79 pp` vs Naive Caption; internal evaluation, not independently verified).
+  - **Hardened Computer Use (WebVoyager `n=150` subset of `643`)**: **54.00%** (`81/150`) strict overall and **74.77%** (`80/107`) on non-CAPTCHA executable tasks (`+18.69 pp` paired over raw Playwright, `p = 3.59e-5`, zero CAPTCHA bypass), plus **30/30 (100%)** adversarial dual-origin traps blocked with `0/10` benign false positives (OSS `pnpm bench webvoyager` uses local grader class `OURS` in `bench/README.md`; internal evaluation, not independently verified).
+  - **Video-MME (`n=900` stratified 1/3 cohort of `2,700`)**: **91.22%** (`821/900`) w/o subtitles (`+17.44 pp` vs subtitle-only; internal evaluation, not independently verified).
+  - **ConvoMem (`n=600` subset)**: **89.33%** (`536/600`; Long `86.67%` vs FC128k `44.33%`; abstention at >150 convs `76%` vs `92%` sparse RAG; internal evaluation, not independently verified).
+  - **Living Action Memory (internal `40×5` recurring workflow suite)**: Pass@1 `65.0%` → **81.5%** (`92.74%` steady-state across non-shifted episodes; internal evaluation, not independently verified).
 - **Runtime & CLI Performance**: `33.2 ms` CLI cold start (fast-path commands such as `--version` and `--help`), `34.9 ms` TUI first-frame dispatch (`1,527 ms` full PTY Ink TUI boot across `40/40` PTY slash commands and `7` TrueColor themes), `191.8 KB gz` Studio UI initial chunk (`898.0 KB gz` Vite bundle total), and `0/10,000` unauthorized irreversible tool calls under the cryptographic pre-commit gate.
 
 </details>
@@ -362,7 +372,7 @@ Strict apples-to-apples internal comparison: every harness below ran the **exact
 | **OpenCode (`1.19.6`)** | `75.28%` (`67/89`) | `66.67%` (`20/30`) | `18.75%` (`3/16`, `2` time limits) | `421 s` | Fast, low-cost single-agent loop (`$0.21/solved`, TB 2.0 tie `p = 1.0`); Omega leads **`2.33×`** (`4–0` paired) on TB 4.1 `k16` + adds teams, workflows & memory |
 
 - **Matched-model speed vs Stock Codex (`k16` same model & containers):** With Omega's sticky KV-cache prefixing (`94.30%` KV cache hit rate), Omega runs **`2.19×` faster than Stock Codex** (`973.5 s` vs `2,133.0 s`).
-- <sub>Protocol notes: TB 2.0 (`89/89`, `445` trials, Dec 3 uncached prior to sticky-KV caching; Omega `$0.71/solved`, Claude Code `$0.52`, DeepAgents `$0.41`, Pi `$0.23`, OpenCode `$0.21`) and TB 4.1 `k16` (`80` trials, Dec 2 internal hard panel) ran identical `deepseek/deepseek-v4.1-flash-1017` across all five harnesses. Sealed pure single-model `claude-opus-5-5` Terminal-Bench 4.1 (`72.73%`, `48/66`) and additional internal evaluations are reported separately in [Sealed internal evaluations (December 2026)](#verified-frontier-benchmarks) above.</sub>
+- <sub>Protocol notes: TB 2.0 (`89/89`, `445` trials, Dec 3 uncached prior to sticky-KV caching; Omega `$0.71/solved`, Claude Code `$0.52`, DeepAgents `$0.41`, Pi `$0.23`, OpenCode `$0.21`) and TB 4.1 `k16` (`80` trials, Dec 2 internal hard panel) ran identical `deepseek/deepseek-v4.1-flash-1017` across all five harnesses. Sealed pure single-model `claude-opus-5-5` Terminal-Bench 4.1 (`72.73%`, `48/66`) and additional internal evaluations are reported separately in [Sealed internal evaluations (December 2026)](#frontier-benchmarks) above.</sub>
 
 ## Architecture
 
@@ -388,7 +398,7 @@ Everything runs in your own Node.js process, against your vendor keys and your d
 | **Omega Memory & <!-- n: memory-backends -->30<!-- /n --> memory stores** | Long-horizon memory (opt-in BAR-Mem `reconstructive: true`, default `false`; `0` ingest LLM calls, zero vector DB) or <!-- n: memory-backends -->30<!-- /n --> stores behind one interface (Postgres/pgvector, SQLite, Redis, Qdrant, Neo4j) with 7 embedders. | [Memory stores →](docs/public-docs/integrations/memory/index.md) · [Embeddings →](docs/public-docs/memory/embeddings.md) |
 | **MCP client/server, virtual router & Tool Forge** | `400` OSS connectors (`171` native REST + `227` remote MCP + `2` local/curated; `2,235` typed tools; Future AGI Cloud/EE catalogs `2,405` connectors separately), virtual MCP router (`-82.04%` prompt bloat), expose agents over stdio/HTTP, and opt into sandboxed Tool Forge synthesis. | [MCP server →](docs/public-docs/integrations/tools/mcp-server.md) · [Tool forge →](docs/public-docs/components/tool-forge.md) |
 | **Approvals, guardrails & isolated sandboxes** | Fail-closed approval policies with risk thresholds, secret/PII/regex guardrails, cryptographic pre-commit gates, run middleware, and isolated Docker, browser, and desktop sandboxes. | [Approvals →](docs/public-docs/components/approvals-and-hitl.md) · [Guardrails →](docs/public-docs/production/security-guardrails.md#guardrails) · [Middleware →](docs/public-docs/components/middleware-and-wrappers.md#run-middleware) |
-| **Auto-updating CLI/TUI, Studio UI & Python SDK** | <!-- n: cli-families -->91<!-- /n --> CLI command families (`omega chat`, `omega dev`, `omega serve`), `33.2 ms` startup, local visual graph Studio, and zero-dependency Python client. | [CLI reference →](docs/public-docs/reference/cli.md) · [Python SDK →](sdks/python/omega_client/README.md) |
+| **Auto-updating CLI/TUI, Studio UI & Python SDK** | <!-- n: cli-families -->91<!-- /n --> CLI command families (`omega chat`, `omega dev`, `omega serve`), `33.2 ms` fast-path CLI startup (`--version`/`--help`), local visual graph Studio, and zero-dependency Python client. | [CLI reference →](docs/public-docs/reference/cli.md) · [Python SDK →](sdks/python/omega_client/README.md) |
 
 ## Model providers
 
@@ -413,7 +423,7 @@ Also routes `vertex:<model>` ([Vertex AI](docs/public-docs/integrations/models/v
 
 The prefix routes, endpoints, key variables and the missing-key refusal (`packages/core/src/models.ts:6855-6865`, `packages/core/src/models.ts:7061-7149`); an `azure:` call without a key sends no credential header (`packages/core/src/azure-openai-endpoint.ts:136-142`); `runAgent` builds the provider from the model string when you pass no providers (`packages/core/src/framework.ts:2956-2981`).
 
-Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11226-11259`); the default threshold is high (`packages/core/src/runtime.ts:2445`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
+Tool approval follows the explicit policy, risk threshold and destructive annotation (`packages/core/src/runtime.ts:11241-11274`); the default threshold is high (`packages/core/src/runtime.ts:2445`). The keyless cases run in `examples/docs/readme/approval-policy.test.ts`.
 
 </details>
 
@@ -432,19 +442,19 @@ Every showcase and cookbook recipe below runs from a checkout with no API key an
 | [CI release gate](examples/cookbook/54-ci-release-gate/README.md) | Promotes an agent only when its contract, evals, and health check pass. |
 | [Slack and WhatsApp handlers](examples/cookbook/63-slack-and-whatsapp-handlers/README.md) | One on-call agent across both apps; invalid signatures and unknown senders are refused. |
 
-[Browse by use case](docs/public-docs/get-started/use-cases.md) · [<!-- n: tutorial-pages -->22<!-- /n --> tutorials](docs/public-docs/get-started/use-cases.md) · [All <!-- n: cookbook-recipes -->73<!-- /n --> recipes](examples/cookbook/README.md) · [All showcases](docs/public-docs/showcases/index.md) · [Omega Hub](docs/public-docs/showcases/community.md)
+[Browse by use case](docs/public-docs/get-started/use-cases.md) · [<!-- n: tutorial-pages -->22<!-- /n --> tutorials](docs/public-docs/get-started/use-cases.md) · [All <!-- n: cookbook-recipes -->78<!-- /n --> recipes](examples/cookbook/README.md) · [All showcases](docs/public-docs/showcases/index.md) · [Omega Hub](docs/public-docs/showcases/community.md)
 
 ## Why always Omega
 
 Stop stitching together an orchestration wrapper, a separate memory SaaS, a workflow engine, an MCP proxy, and a bespoke coding CLI. **Omega is built to be the one next-generation framework you reach for on every AI agent project** — from a single always-on assistant to an entire autonomous organization running 24/7 ([architecture comparison](docs/public-docs/get-started/why-omega.md#how-omega-compares)):
 
-| What you're building | Why Omega is the ultimate framework |
+| What you're building | What Omega provides |
 | --- | --- |
 | **Ever-running, proactive autonomous agents** | Durable crash-resumable workflows, webhooks, Slack/WhatsApp handlers, sleep-time memory dreaming, and multi-node tenant leases — engineered to run for weeks, not seconds. |
 | **Multi-agent teams & autonomous organizations** | Dynamic role-based societies, specialist delegation, peer debate, elastic parallel crews, hierarchical goal trees, and shared USD spend budgets in one runtime. |
 | **Deterministic workflows, graphs & pipelines** | Stateful branching workflows, retries, wait deadlines, structured output contracts, and pause/resume HITL approvals — without boxing you into rigid static-only graphs. |
 | **Long-horizon 10M-token memory & trajectory DB** | **Omega Memory** (opt-in BAR-Mem `reconstructive: true`, default `false`: sealed internal `97.00%` LongMemEval-S, `71.50%` BEAM 10M, `0` ingest LLM calls, zero vector DB), <!-- n: memory-backends -->30<!-- /n --> pluggable memory stores, and native Rust **TrajectDB `v1.12.0`** (`138.6×` needle cold P95 vs ClickHouse). |
-| **Interactive TUI & autonomous coding agents** | Auto-updating `omega` CLI & TrueColor TUI (`33.2 ms` startup, `34.9 ms` TUI first-frame), `33` model providers, and sealed internal pure single-model `claude-opus-5-5` evaluations (`72.73%` `48/66` Terminal-Bench 4.1, `95.43%` `167/175` LiveCodeBench v6, `92.00%` `92/100` Codeforces GM-100, `0.9619` Design2Code-HARD, `94.44%` `34/36` SWE-bench Pro V2, `0.7699` MCP-Bench). |
+| **Interactive TUI & autonomous coding agents** | Auto-updating `omega` CLI & TrueColor TUI (`33.2 ms` fast-path CLI startup, `34.9 ms` TUI first-frame), `33` model providers, and sealed internal pure single-model `claude-opus-5-5` evaluations (`72.73%` `48/66` Terminal-Bench 4.1, `95.43%` `167/175` LiveCodeBench v6, `92.00%` `92/100` Codeforces GM-100, `0.9619` Design2Code-HARD, `94.44%` `34/36` SWE-bench Pro V2, `0.7699` MCP-Bench). |
 | **Enterprise MCP, browser & computer-use automation** | Native MCP client/server, `400` OSS connectors (`2,405` Cloud/EE catalogued connectors separately), virtual MCP router (`-82.04%` prompt tokens), OpenAPI tools, Tool Forge, and hardened Docker, browser, and desktop sandboxes. |
 | **TypeScript, Python & visual Studio** | Zero-lock-in Apache-2.0 monorepo (`44` TypeScript packages — `33` workspace packages under `packages/*` — plus zero-dependency Python client `sdks/python/omega_client`), authenticated `omega serve` HTTP server, `6` Docker images, and local `omega dev` Studio. |
 
@@ -452,7 +462,7 @@ Stop stitching together an orchestration wrapper, a separate memory SaaS, a work
 <summary>Technical architecture & runtime notes</summary>
 
 - **Runtime & SDKs**: Core runtime is TypeScript on Node.js (`>=22.18.0`); Python applications connect via the zero-dependency `sdks/python/omega_client` against `omega serve` (`docker compose up`). `omega dev` serves local visual Studio on loopback; hosted multi-tenant Console lives on the Future AGI platform.
-- **Approvals & guardrails**: Approval handlers approve, edit arguments, or refuse when a tool's approval policy and risk threshold require it (`strictGuardrails` blocks unenforced guardrail declarations by default; see [known behaviors](docs/public-docs/help/known-issues.md#guardrails-without-a-check-are-not-enforced)).
+- **Approvals & guardrails**: Approval handlers approve, edit arguments, or refuse when a tool's approval policy and risk threshold require it (a declared guardrail with no check is reported `unenforced` and the run goes on with a warning; only one of severity `block` refuses to start, unless `strictGuardrails: false`; see [known behaviors](docs/public-docs/help/known-issues.md#guardrails-without-a-check-are-not-enforced)).
 - **Memory store matrix**: 21 of <!-- n: memory-backends -->30<!-- /n --> memory stores run conformance tests against real servers/engines/emulators and 9 hosted SaaS stores run against API test harnesses ([store matrix](docs/public-docs/integrations/memory/index.md#compare-the-stores)).
 - **Tool Forge**: Opt-in by default; bind forged tools to an isolated sandbox container for production execution.
 

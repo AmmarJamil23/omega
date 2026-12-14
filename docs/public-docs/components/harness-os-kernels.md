@@ -341,7 +341,7 @@ A 5xx, 408, 409, 429, a timeout or a network error is an outage: it trips the br
 
 <details><summary>Source</summary>
 
-The breaker and its three states: `packages/core/src/harness-os/device/failover.ts:15-26`, `packages/core/src/harness-os/device/failover.ts:154-256`. What is an outage: `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:625-627`, `packages/core/src/harness-os/device/failover.ts:168-171`. Streams: `packages/core/src/harness-os/device/failover.ts:391-465`. Health on the device: `packages/core/src/harness-os/device/failover.ts:127-137`; ties in `deviceSearch` go to the healthier device: `packages/core/src/harness-os/device/registry.ts:204-219`.
+The breaker and its three states: `packages/core/src/harness-os/device/failover.ts:15-26`, `packages/core/src/harness-os/device/failover.ts:154-256`. What is an outage: `packages/core/src/model-retry.ts:310-328`, `packages/core/src/model-retry.ts:633-635`, `packages/core/src/harness-os/device/failover.ts:168-171`. Streams: `packages/core/src/harness-os/device/failover.ts:391-465`. Health on the device: `packages/core/src/harness-os/device/failover.ts:127-137`; ties in `deviceSearch` go to the healthier device: `packages/core/src/harness-os/device/registry.ts:204-219`.
 
 </details>
 
@@ -622,7 +622,7 @@ ledger: 15 events: spawn, admit, spawn, admit, spawn, admit, assign, assign, ass
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/society/scheduler.ts:1-13`, `packages/core/src/harness-os/society/scheduler.ts:406-433`, `packages/core/src/harness-os/society/scheduler.ts:683-710`, `packages/core/src/harness-os/society/assignments.ts:42-49`, `packages/core/src/harness-os/society/types.ts:150-230`.
+`packages/core/src/harness-os/society/scheduler.ts:1-13`, `packages/core/src/harness-os/society/scheduler.ts:407-434`, `packages/core/src/harness-os/society/scheduler.ts:684-711`, `packages/core/src/harness-os/society/assignments.ts:42-49`, `packages/core/src/harness-os/society/types.ts:150-230`.
 
 </details>
 
@@ -777,7 +777,7 @@ The process table, the machine plane, the society scheduler, managed sandboxes a
 
 <details><summary>Source</summary>
 
-`packages/core/src/harness-os/process/errors.ts:10-22`, `packages/core/src/harness-os/process/kernel.ts:305-336`, `packages/core/src/harness-os/device/failover.ts:278-331`, `packages/core/src/harness-os/machine/types.ts:269-294`, `packages/core/src/harness-os/machine/reconciler.ts:134-154`, `packages/core/src/harness-os/society/scheduler.ts:425-435`, `packages/core/src/harness-os/managed-sandbox/types.ts:554-580`, `packages/core/src/harness-os/runtime/promotion-rollback.ts:33-37`.
+`packages/core/src/harness-os/process/errors.ts:10-22`, `packages/core/src/harness-os/process/kernel.ts:305-336`, `packages/core/src/harness-os/device/failover.ts:278-331`, `packages/core/src/harness-os/machine/types.ts:269-294`, `packages/core/src/harness-os/machine/reconciler.ts:134-154`, `packages/core/src/harness-os/society/scheduler.ts:426-436`, `packages/core/src/harness-os/managed-sandbox/types.ts:554-580`, `packages/core/src/harness-os/runtime/promotion-rollback.ts:33-37`.
 
 </details>
 

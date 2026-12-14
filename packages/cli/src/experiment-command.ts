@@ -90,6 +90,12 @@ const renderHelp = () => [
   ...EXPERIMENT_REMOTE_USAGE, EXPERIMENT_START_USAGE,
   studioConnectionHelp("experiment"),
   "",
+  "  Target service: `omega experiment run` executes locally (no network or credentials).",
+  "  Remote forms (`list`, `get`, `compare`, `inspect`, `start`) target an Omega server",
+  "  (`--server` / `OMEGA_SERVER_URL` with `--token-file` / `OMEGA_SERVER_TOKEN`),",
+  "  never Future AGI platform dataset experiments (use `fagi experiments` with",
+  "  `FI_API_KEY` + `FI_SECRET_KEY` for Future AGI platform experiments).",
+  "",
   "  Loads variant approaches from a JSON array file, evaluates each with a",
   "  deterministic score-field evaluator (no model, no spend), and prints the",
   "  per-variant scores, the winner, and the governed RETAIN proposal.",
@@ -201,6 +207,20 @@ export async function experimentCommand(
     return 2;
   }
 
+  for (let i = 0; i < variants.length; i += 1) {
+    const entry = variants[i];
+    if (entry === null || typeof entry !== "object" || Array.isArray(entry)) {
+      err.write(`experiment run: variant at index ${i} must be a JSON object with a 'descriptor' object\n`);
+      return 2;
+    }
+    const rec = entry as Record<string, unknown>;
+    const desc = Object.hasOwn(rec, "descriptor") ? rec["descriptor"] : undefined;
+    if (desc === null || typeof desc !== "object" || Array.isArray(desc)) {
+      const label = Object.hasOwn(rec, "id") && typeof rec["id"] === "string" ? `'${rec["id"]}'` : `at index ${i}`;
+      err.write(`experiment run: variant ${label} is missing a required 'descriptor' object (expected { id, descriptor: { ... } })\n`);
+      return 2;
+    }
+  }
   const typedVariants = variants as ExperimentVariant[];
 
   // --- Load optional baseline ---
@@ -219,6 +239,16 @@ export async function experimentCommand(
       parsedBaseline = JSON.parse(baselineRaw);
     } catch {
       err.write(`experiment run: baseline file '${maskEchoedSpan(baselinePath)}' is not valid JSON\n`);
+      return 2;
+    }
+    if (parsedBaseline === null || typeof parsedBaseline !== "object" || Array.isArray(parsedBaseline)) {
+      err.write(`experiment run: baseline file '${maskEchoedSpan(baselinePath)}' must contain a JSON object with a 'descriptor' object\n`);
+      return 2;
+    }
+    const baseRec = parsedBaseline as Record<string, unknown>;
+    const baseDesc = Object.hasOwn(baseRec, "descriptor") ? baseRec["descriptor"] : undefined;
+    if (baseDesc === null || typeof baseDesc !== "object" || Array.isArray(baseDesc)) {
+      err.write(`experiment run: baseline is missing a required 'descriptor' object (expected { id, descriptor: { ... } })\n`);
       return 2;
     }
     baseline = parsedBaseline as ExperimentVariant;
