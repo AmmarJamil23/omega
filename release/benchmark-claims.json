@@ -37,7 +37,7 @@
       "headline": "94.71%",
       "counts": "197/208",
       "model": "gpt-6.3-astra",
-      "cohort": "208/208 clean paired V2 cohort (197/208 = 94.71% ON vs 190/208 = 91.35% OFF, +3.37 pp, 12W/5L, p = 0.1435 NS, 0/208 NOP; 115 cohort 111/115 = 96.52%; prior claude-opus-5-5 Stratified-36: 34/36 = 94.44%)",
+      "cohort": "partial run: 208 of 642 preregistered V2 tasks graded, 21 infra-disconnect tasks excluded (197/208 = 94.71% ON vs 190/208 = 91.35% OFF, +3.37 pp, 12W/5L, p = 0.1435 NS, 0/208 NOP; 115 cohort 111/115 = 96.52%; prior claude-opus-5-5 Stratified-36: 34/36 = 94.44%)",
       "scope": "oss-runtime"
     },
     {
