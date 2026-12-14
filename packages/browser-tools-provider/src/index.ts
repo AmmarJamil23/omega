@@ -60,7 +60,7 @@ async function loadPlaywright(): Promise<PlaywrightModule> {
     if (code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") {
       throw new Error(
         "Playwright is required for browser tools, but the optional 'playwright' package is not installed. " +
-          "Install it with `npm install playwright` (and `npx playwright install chromium`) to enable browser automation.",
+          "Reinstall the CLI with its optional dependencies, or install it with `npm i -g playwright@1.60.0`, then run `npx -y playwright@1.60.0 install chromium`. `omega doctor` shows what is missing.",
         { cause: error }
       );
     }

@@ -27,7 +27,7 @@ describe("collectDoctorChecks reads the config shape the chat loader prefers (fi
     rmSync(home, { recursive: true, force: true });
   });
 
-  const env = (): NodeJS.ProcessEnv => ({ OMEGA_HOME: home, PATH: "" } as NodeJS.ProcessEnv);
+  const env = (): NodeJS.ProcessEnv => ({ OMEGA_HOME: home, PATH: "", OMEGA_DOCTOR_BROWSER_PROBE: "off" } as NodeJS.ProcessEnv);
   const writeConfig = (doc: unknown): void => {
     writeFileSync(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify(doc, null, 2), "utf8");
   };
@@ -78,7 +78,7 @@ describe("collectDoctorChecks counts API-key env vars as a connection (same fall
     const home = mkdtempSync(path.join(tmpdir(), "omega-doctor-envkey-"));
     const workspace = mkdtempSync(path.join(tmpdir(), "omega-doctor-envkey-ws-"));
     try {
-      const bare = collectDoctorChecks({ OMEGA_HOME: home, PATH: "" } as NodeJS.ProcessEnv, workspace).results.find((r) => r.id === "credentials");
+      const bare = collectDoctorChecks({ OMEGA_HOME: home, PATH: "", OMEGA_DOCTOR_BROWSER_PROBE: "off" } as NodeJS.ProcessEnv, workspace).results.find((r) => r.id === "credentials");
       expect(bare?.measured).toBe("none connected");
       const withKey = collectDoctorChecks({ OMEGA_HOME: home, PATH: "", OPENAI_API_KEY: "sk-test" } as NodeJS.ProcessEnv, workspace).results.find((r) => r.id === "credentials");
       expect(withKey?.status).toBe("ok");

@@ -5,6 +5,7 @@
  * construction. `--json` emits an `omega-doctor-report/v1` document for support bundles.
  */
 import { existsSync, readFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { CONNECT_VENDORS, vendorEnvApiKey } from "../connect/vendor-metadata.js";
 import { connectStorePath } from "../connect/store.js";
@@ -18,6 +19,7 @@ import {
   checkProjectMemoryStore,
   checkProjectSkillPacks,
   runDoctorChecks,
+  type DoctorBrowserProbe,
   type DoctorCheckResult,
   type DoctorChatConfig,
   type DoctorChatConfigSources,
@@ -62,6 +64,45 @@ function rawMcpServers(parsed: Record<string, unknown> | undefined): readonly Do
     return undefined;
   }
   return servers.map((entry) => (entry !== null && typeof entry === "object" ? (entry as DoctorMcpEntry) : {}));
+}
+
+const SYSTEM_BROWSERS: Readonly<Record<string, readonly string[]>> = {
+  linux: ["/usr/bin/google-chrome", "/usr/bin/google-chrome-stable", "/usr/bin/chromium", "/usr/bin/chromium-browser", "/usr/bin/microsoft-edge", "/usr/bin/microsoft-edge-stable"],
+  darwin: [
+    "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+    "/Applications/Chromium.app/Contents/MacOS/Chromium",
+    "/Applications/Microsoft Edge.app/Contents/MacOS/Microsoft Edge"
+  ]
+};
+
+/** What the browser tools would find: the playwright package they import (resolved from the CLI, as they resolve it) and a Chromium. */
+export function probeBrowserTools(
+  resolve: (id: string) => unknown = createRequire(import.meta.url),
+  exists: (file: string) => boolean = existsSync,
+  platform: string = process.platform
+): DoctorBrowserProbe {
+  const systemBrowser = (SYSTEM_BROWSERS[platform] ?? []).find((file) => exists(file));
+  let playwright: { chromium?: { executablePath?: () => string } } | undefined;
+  let playwrightVersion: string | undefined;
+  try {
+    playwright = resolve("playwright") as typeof playwright;
+    const pkg = resolve("playwright/package.json") as { version?: unknown };
+    playwrightVersion = typeof pkg.version === "string" ? pkg.version : "unknown version";
+  } catch {
+    return systemBrowser !== undefined ? { systemBrowser } : {};
+  }
+  let chromiumExecutable: string | undefined;
+  try {
+    const file = playwright?.chromium?.executablePath?.();
+    if (typeof file === "string" && file.length > 0 && exists(file)) chromiumExecutable = file;
+  } catch {
+    chromiumExecutable = undefined;
+  }
+  return {
+    playwrightVersion,
+    ...(chromiumExecutable !== undefined ? { chromiumExecutable } : {}),
+    ...(systemBrowser !== undefined ? { systemBrowser } : {})
+  };
 }
 
 /** Is `command` resolvable — an existing path, or a bare name found on PATH? */
@@ -131,7 +172,9 @@ export function collectDoctorChecks(env: NodeJS.ProcessEnv, workspaceRoot: strin
       projectDeclared: rawMcpServers(chatConfigFile.parsed)?.length ?? 0
     },
     commandOnPath: (command) => commandOnPath(command, env),
-    now: Date.now()
+    now: Date.now(),
+    // OMEGA_DOCTOR_BROWSER_PROBE=off reports the row as not checked (deterministic doctor output in tests).
+    ...(env.OMEGA_DOCTOR_BROWSER_PROBE === "off" ? {} : { browser: probeBrowserTools() })
   }).map((result): DoctorCheckResult => {
     if (result.id !== "chat-backend" && result.id !== "backend-vendor") {
       return result;
