@@ -2085,6 +2085,10 @@ async function applyOmegaDurableTaskMemoryWriteThroughConsolidation(
   });
 }
 
+function ownOrgId(value: { readonly orgId?: string } | undefined): string | undefined {
+  return value !== undefined && Object.hasOwn(value, "orgId") ? value.orgId : undefined;
+}
+
 /**
  * Build a compensator for `compensateOmegaDurableTaskEpoch` that undoes `memory_write` steps by
  * restoring the snapshot taken before each write.
@@ -2127,7 +2131,7 @@ export function createOmegaDurableTaskMemoryWriteCompensator(
     };
     const isUnsealedLegacyOrgV2 =
       rollbackBundle.fingerprintVersion === "sha256-v2" &&
-      rollbackBundle.records.some((r) => r.orgId !== undefined);
+      rollbackBundle.records.some((r) => ownOrgId(r) !== undefined);
     const isScopedRollback =
       !isUnsealedLegacyOrgV2 &&
       isJsonObject(rollbackBundle.metadata) &&
@@ -2136,14 +2140,15 @@ export function createOmegaDurableTaskMemoryWriteCompensator(
       rollbackBundle.records.length <= 1;
     if (isScopedRollback) {
       const compOrg = omegaDurableTaskCompensationOrg(record);
-      const expectedOrgId = compOrg.orgId;
+      const expectedOrgId = ownOrgId(compOrg);
       const targetIds = record.rollbackRefs.memoryRecordIds ?? [];
       const priorById = new Map(rollbackBundle.records.map((r) => [r.id, r]));
       // Enforce org-scoping BEFORE any mutation so cross-org records are never deleted or overwritten.
       for (const prior of rollbackBundle.records) {
-        if (expectedOrgId !== undefined && prior.orgId !== undefined && prior.orgId !== expectedOrgId) {
+        const priorOrgId = ownOrgId(prior);
+        if (expectedOrgId !== undefined && priorOrgId !== undefined && priorOrgId !== expectedOrgId) {
           throw new MemorySnapshotOrgRehomeError(
-            [{ fromOrgId: prior.orgId ?? null, toOrgId: expectedOrgId, count: 1, recordIds: [prior.id] }],
+            [{ fromOrgId: priorOrgId, toOrgId: expectedOrgId, count: 1, recordIds: [prior.id] }],
             "not-allowed",
             [],
             expectedOrgId
@@ -2152,9 +2157,10 @@ export function createOmegaDurableTaskMemoryWriteCompensator(
       }
       for (const recordId of targetIds) {
         const current = await readDurableMemoryRecordById(input.memory, recordId);
-        if (expectedOrgId !== undefined && current?.orgId !== undefined && current.orgId !== expectedOrgId) {
+        const currentOrgId = ownOrgId(current);
+        if (expectedOrgId !== undefined && currentOrgId !== undefined && currentOrgId !== expectedOrgId) {
           throw new MemorySnapshotOrgRehomeError(
-            [{ fromOrgId: current.orgId ?? null, toOrgId: expectedOrgId, count: 1, recordIds: [recordId] }],
+            [{ fromOrgId: currentOrgId, toOrgId: expectedOrgId, count: 1, recordIds: [recordId] }],
             "not-allowed",
             [],
             expectedOrgId
