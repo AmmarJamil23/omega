@@ -1798,10 +1798,8 @@ export async function applyOmegaDurableTaskMemoryWriteStep(
     });
   }
 
-  const requestedRecordId =
-    typeof (input.record as { readonly id?: unknown }).id === "string"
-      ? (input.record as { readonly id: string }).id
-      : undefined;
+  const rawRecordId = (input.record as unknown as { readonly id?: unknown }).id;
+  const requestedRecordId = typeof rawRecordId === "string" ? rawRecordId : undefined;
   const priorRecord =
     requestedRecordId !== undefined ? await readDurableMemoryRecordById(input.memory, requestedRecordId) : undefined;
   const priorRecords = priorRecord !== undefined ? [priorRecord] : [];
