@@ -174,7 +174,7 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 >
 > **The docs preload is offline only:** the keyless incident-team proof above and every docs test load `./examples/docs/_shared/preload.ts`. It resolves both `@future-agi/omega*` and `@omega/*`, but it also replaces `fetch` with the docs network guard, which Omega treats as a test stand-in for model calls. With the preload, real providers are never called: Omega prints `OMEGA_MODEL_FETCH_TEST_STAND_IN` and a live run fails with `NetworkBlockedError`. Use it for keyless offline checks, not for live runs.
 
-Run either example in a fresh standalone project (replace `@omega/core` with `@future-agi/omega-core`):
+Run either example in a fresh standalone project:
 
 <!-- verified-by: scripts/check-readme-ts-examples.test.mjs -->
 ```bash
@@ -540,7 +540,6 @@ claude mcp add --transport stdio --scope user omega-docs -- node "$PWD/scripts/d
   - *Tools & production*: [approval workflow](docs/public-docs/tutorials/approval-workflow.md) · [inbox assistant](docs/public-docs/tutorials/inbox-assistant.md) · [agent skills](docs/public-docs/tutorials/agent-skills.md) · [browse the web](docs/public-docs/tutorials/browse-the-web.md) · [computer use](docs/public-docs/tutorials/computer-use.md) · [web chat app](docs/public-docs/tutorials/web-chat-app.md) · [voice agent](docs/public-docs/tutorials/voice-agent.md) · [guard a support agent](docs/public-docs/tutorials/guard-a-support-agent.md) · [ship to production](docs/public-docs/tutorials/ship-to-production.md) · [share your agent](docs/public-docs/tutorials/share-your-agent.md)
 - **Production & tenancy**: `omega serve` requires a bearer token on every protected route ([server contract](packages/agent-server/README.md)); [tenancy & identity](docs/public-docs/concepts/tenancy-and-identity.md) and [tenant leases](docs/public-docs/deploy/multinode.md) isolate multi-node writes.
 - **Releases & changelog**: Workspace packages follow synchronized semantic versioning ([Changelog](CHANGELOG.md) · [Versioning policy](docs/public-docs/help/versioning.md)).
-- **Community & resources**: [Discord](https://discord.gg/n2tCUKBkAw) · [GitHub Discussions](https://github.com/orgs/future-agi/discussions) · [Website](https://futureagi.com) · [Blog](https://futureagi.com/blog/)
 - **Contributing & security**: Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md), and run `pnpm verify` before opening a pull request. File bugs in [GitHub Issues](https://github.com/future-agi/omega/issues/new/choose); report vulnerabilities privately per [SECURITY.md](SECURITY.md).
 
 ## License & Telemetry
