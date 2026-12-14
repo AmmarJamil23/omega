@@ -166,13 +166,13 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/delete` |  | clear this session transcript — requires `/delete confirm` | instant |
 | `/resume` | `/continue` | load another session transcript into this chat — `/resume <n\|session-id>` · `omega chat --continue` reopens the last | instant |
 | `/title` | `/rename` | set or show the session title — `/title <title\|clear>` | instant |
-| `/share` |  | create, list, or revoke a redacted read-only session share link — `/share [list\|revoke <id>]` | instant |
+| `/share` |  | save, list, or revoke a redacted read-only session snapshot (local files; nothing is uploaded) — `/share [list\|revoke <id>]` | instant |
 
 ### Context and Files
 
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
-| `/cd` |  | change the active session working directory and re-check directory trust — `/cd <dir>` | instant |
+| `/cd` |  | check another working directory's trust; a chat's folder is fixed, so it says how to start omega chat there — `/cd <dir>` | instant |
 | `/context` |  | `what's in the chat context now, and how to adjust it` | instant |
 | `/copy-context` |  | copy the current chat context to paste elsewhere | instant |
 | `/add` |  | share a file or folder with the chat — `/add <path...>` | instant |

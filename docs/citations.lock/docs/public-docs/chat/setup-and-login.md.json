@@ -47,7 +47,7 @@
       "packages/cli/src/chat/provider-catalog.ts:31-63": [{ "text": "const LOCAL_PROVIDER_CATALOG: readonly ChatProviderCatalogEntry[] = [", "sha": "94d775896da8" }],
       "packages/cli/src/chat/provider-ref.ts:52-58": [{ "text": "// Context sizing must see the selected deployment, not just its public model id.", "sha": "ac255b437080" }],
       "packages/cli/src/chat/session-model-label.ts:23-39": [{ "text": "export function chatRequestedModel(typed: string | undefined, model: string): ChatRequestedModel | undefined {", "sha": "8340d33c2fe3" }],
-      "packages/cli/src/chat/slash-command-composition.ts:418-427": [{ "text": "rsiEnabled: input.rsiEnabled,", "sha": "63eab84449fb" }],
+      "packages/cli/src/chat/slash-command-composition.ts:417-426": [{ "text": "rsiEnabled: input.rsiEnabled,", "sha": "63eab84449fb" }],
       "packages/cli/src/chat/startup-runtime.ts:301-312": [{ "text": "function unknownModelParts(detail: string, fallback: { readonly model: string; readonly backend: string }): {", "sha": "507bd1b988c8" }],
       "packages/cli/src/chat/startup-runtime.ts:353-357": [{ "text": "if (isUnknownModelResolutionMessage(detail)) {", "sha": "4ab6c6a40cf0" }],
       "packages/cli/src/chat/startup-runtime.ts:498-505": [{ "text": "const provider = backend.provider;", "sha": "086edec84ce2" }],

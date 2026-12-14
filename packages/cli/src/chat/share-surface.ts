@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { existsSync, mkdirSync, readFileSync, lstatSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { pathToFileURL } from "node:url";
 import type { Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { ownField, regExpReplace } from "../own-fields.js";
@@ -9,7 +10,13 @@ import { writeOut } from "./utils.js";
 
 export interface SessionShareRecord {
   readonly id: string;
+  /**
+   * Where the snapshot can be opened: the local page's file:// URL, or, with OMEGA_SHARE_BASE_URL set, `<base>/<id>`.
+   * Nothing is uploaded: a base URL only names where the operator publishes `.omega/shares` themselves.
+   */
   readonly url: string;
+  /** True when `url` is built from OMEGA_SHARE_BASE_URL (the operator hosts the files), false for a local file:// page. */
+  readonly hosted: boolean;
   readonly readOnly: true;
   readonly createdAt: string;
   readonly revokedAt?: string;
@@ -125,16 +132,19 @@ export function createSessionShare(input: {
     return { role: m.role, content: res.text };
   });
 
-  let baseUrl = (input.env?.OMEGA_SHARE_BASE_URL ?? "omega://share").trim();
+  let baseUrl = (input.env?.OMEGA_SHARE_BASE_URL ?? "").trim();
   while (baseUrl.endsWith("/")) baseUrl = baseUrl.slice(0, -1);
-  const url = `${baseUrl}/${id}`;
   const jsonFile = path.join(".omega", "shares", `${id}.json`);
   const htmlFile = path.join(".omega", "shares", `${id}.html`);
+  // No share server exists: without an operator-hosted base URL the honest link is the local page itself.
+  const hosted = baseUrl.length > 0;
+  const url = hosted ? `${baseUrl}/${id}` : pathToFileURL(path.join(input.workspaceRoot, htmlFile)).href;
 
   writeFileSync(path.join(input.workspaceRoot, jsonFile), `${JSON.stringify({
     protocol: "omega-session-share/v1",
     id,
     url,
+    hosted,
     readOnly: true,
     sessionId: ownField(input, "sessionId") ?? null,
     createdAt,
@@ -151,6 +161,7 @@ export function createSessionShare(input: {
   const record: SessionShareRecord = {
     id,
     url,
+    hosted,
     readOnly: true,
     createdAt,
     revoked: false,
@@ -200,7 +211,7 @@ export function revokeSessionShare(workspaceRoot: string, shareId: string, now: 
 export function createShareSlashCommand<Ctx>(input: ShareSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/share",
-    summary: "create, list, or revoke a redacted read-only session share link — /share [create|list|revoke <id>] (use /feedback for feedback)",
+    summary: "save, list, or revoke a redacted read-only session snapshot (local files; nothing is uploaded) — /share [create|list|revoke <id>] (use /feedback for feedback)",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/share",
@@ -215,7 +226,7 @@ export function createShareSlashCommand<Ctx>(input: ShareSlashCommandInput): Cha
         writeOut(input.io, json
           ? `${JSON.stringify({ share: { ok: true, action: "list", shares: rows } })}\n`
           : rows.length === 0
-            ? "\n  No session shares created yet. Run /share to create a redacted read-only link.\n"
+            ? "\n  No session shares created yet. Run /share to save a redacted read-only snapshot.\n"
             : `\n  Session shares (${rows.length}):\n${rows.map((r) => `    ${r.id}  [${r.revoked ? "revoked" : "active"}]  ${r.url}`).join("\n")}\n`);
         return;
       }
@@ -246,7 +257,9 @@ export function createShareSlashCommand<Ctx>(input: ShareSlashCommandInput): Cha
       });
       writeOut(input.io, json
         ? `${JSON.stringify({ share: { ok: true, action: "created", record } })}\n`
-        : `\n  Read-only session share created (redacted ${record.redactedFields} secret(s)):\n    link: ${record.url}\n    page: ${record.htmlFile}\n    revoke: /share revoke ${record.id}\n`);
+        : record.hosted
+          ? `\n  Read-only session snapshot saved locally (redacted ${record.redactedFields} secret(s); nothing was uploaded):\n    page: ${record.htmlFile}\n    url: ${record.url} (works once you publish ${record.htmlFile} at OMEGA_SHARE_BASE_URL)\n    revoke: /share revoke ${record.id}\n`
+          : `\n  Read-only session snapshot saved locally (redacted ${record.redactedFields} secret(s); nothing was uploaded):\n    page: ${record.url}\n    revoke: /share revoke ${record.id}\n`);
     }
   };
 }

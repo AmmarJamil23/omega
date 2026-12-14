@@ -162,7 +162,7 @@ These SDK calls are the same in an SDK app you run on your own server. The repla
 
 <details><summary>Source</summary>
 
-Earlier names from replay or a checkpoint: `packages/core/src/runtime.ts:2789-2813`. Route-specific carry, recording and checkpointing: `packages/core/src/tool-wire-aliases.ts:98-132`, `packages/core/src/tool-wire-aliases.ts:134-157`. Allocation and suffixes: `packages/core/src/tool-wire-aliases.ts:176-200`. Regression assertions: JSON replay `packages/core/src/tool-wire-aliases.test.ts:349-370`, full-history handoff `packages/core/src/tool-wire-aliases.test.ts:420-439`, approval `packages/core/src/tool-wire-aliases.test.ts:387-402`.
+Earlier names from replay or a checkpoint: `packages/core/src/runtime.ts:2789-2813`. Route-specific carry, recording and checkpointing: `packages/core/src/tool-wire-aliases.ts:97-131`, `packages/core/src/tool-wire-aliases.ts:133-156`. Allocation and suffixes: `packages/core/src/tool-wire-aliases.ts:175-201`. Regression assertions: JSON replay `packages/core/src/tool-wire-aliases.test.ts:351-372`, full-history handoff `packages/core/src/tool-wire-aliases.test.ts:422-441`, approval `packages/core/src/tool-wire-aliases.test.ts:389-404`.
 
 </details>
 
@@ -174,7 +174,7 @@ Earlier names from replay or a checkpoint: `packages/core/src/runtime.ts:2789-28
 
 <details><summary>Source</summary>
 
-Provider notice rendering: `packages/core/src/tool-wire-aliases.ts:203-226`. Refusal trace: see the source under [`isAvailable`](#isavailable).
+Provider notice rendering: `packages/core/src/tool-wire-aliases.ts:204-227`. Refusal trace: see the source under [`isAvailable`](#isavailable).
 
 </details>
 

@@ -1,4 +1,4 @@
-import { randomBytes, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomBytes, timingSafeEqual } from "node:crypto";
 import { lstatSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import type { AddressInfo } from "node:net";
@@ -121,7 +121,7 @@ export async function startIdeBridgeServer(options: {
       const editor = options.vscode.window.activeTextEditor;
       const activeFile = editor?.document?.uri?.fsPath ?? null;
       const sel = editor?.selection;
-      const selection = editor && sel && !sel.isEmpty
+      const selection = editor && sel && !sel.isEmpty && sel.start !== undefined && sel.end !== undefined
         ? { text: editor.document.getText(sel), startLine: sel.start.line + 1, endLine: sel.end.line + 1 }
         : null;
       sendJson(res, 200, {
@@ -148,14 +148,18 @@ export async function startIdeBridgeServer(options: {
           sendJson(res, 400, { ok: false, error: "filePath must stay within workspaceRoot" });
           return;
         }
-        await options.diffProvider.previewDiff({
-          id: `ide-${randomUUID()}`,
+        const diff = options.diffProvider.registerDiff({
           filePath: path.resolve(options.workspaceRoot, filePath),
-          originalContent,
-          proposedContent,
+          oldText: originalContent,
+          newText: proposedContent,
           title
         });
-        sendJson(res, 200, { ok: true, status: "opened", filePath });
+        const opened = await options.diffProvider.previewDiff(diff.id);
+        if (!opened) {
+          sendJson(res, 500, { ok: false, error: "failed to open diff preview" });
+          return;
+        }
+        sendJson(res, 200, { ok: true, status: "opened", filePath, diffId: diff.id });
       } catch (error) {
         if (error instanceof PayloadTooLargeError) {
           sendJson(res, 413, { ok: false, error: "payload too large" });
@@ -179,22 +183,28 @@ export async function startIdeBridgeServer(options: {
 
   const omegaDir = path.join(options.workspaceRoot, ".omega");
   const descriptorPath = path.join(omegaDir, "ide-bridge.json");
-  assertNotSymlinkIfExists(omegaDir);
-  mkdirSync(omegaDir, { recursive: true });
-  assertNotSymlinkIfExists(descriptorPath);
-  writeFileSync(
-    descriptorPath,
-    `${JSON.stringify({
-      protocol: "omega-ide-bridge/v1",
-      editor: editorName,
-      port,
-      token,
-      workspaceRoot: options.workspaceRoot,
-      pid: process.pid,
-      updatedAt: new Date().toISOString()
-    }, null, 2)}\n`,
-    { mode: 0o600 }
-  );
+  try {
+    assertNotSymlinkIfExists(omegaDir);
+    mkdirSync(omegaDir, { recursive: true });
+    assertNotSymlinkIfExists(descriptorPath);
+    writeFileSync(
+      descriptorPath,
+      `${JSON.stringify({
+        protocol: "omega-ide-bridge/v1",
+        editor: editorName,
+        port,
+        token,
+        workspaceRoot: options.workspaceRoot,
+        pid: process.pid,
+        updatedAt: new Date().toISOString()
+      }, null, 2)}\n`,
+      { mode: 0o600 }
+    );
+  } catch (error) {
+    // Without a descriptor no terminal can reach this server, so do not leave it listening.
+    server.close();
+    throw error;
+  }
 
   return {
     port,

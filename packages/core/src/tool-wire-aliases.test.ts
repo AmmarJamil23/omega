@@ -232,7 +232,7 @@ function withdrawalFixture(c: Case, definitions: readonly ToolDefinition[], call
 describe.each(cases.slice(0, 3))("$label withdrawal alias boundaries", (c) => {
   it.each([
     { order: "read first", readFirst: true, readWire: "notes_read" },
-    { order: "delete first", readFirst: false, readWire: "notes_read" }
+    { order: "delete first", readFirst: false, readWire: "notes_read_2" }
   ])("rejects a stale read without executing a colliding delete ($order)", async ({ readFirst, readWire }) => {
     const notes = new Map([["sample", "keep this note"]]);
     const executeRead = vi.fn(() => notes.get("sample")!);
@@ -244,7 +244,8 @@ describe.each(cases.slice(0, 3))("$label withdrawal alias boundaries", (c) => {
     ]);
 
     const out = await runtime.run(agent, { input: "go" });
-    expect(aliases(0)).toEqual(["notes_read", "notes_read_2"]);
+    // Wire order is sorted by tool name ("notes.read" first); aliases still follow declaration order.
+    expect(aliases(0)).toEqual(readFirst ? ["notes_read", "notes_read_2"] : ["notes_read_2", "notes_read"]);
     expect(out.toolResults.find(({ id }) => id === "read")).toMatchObject({ name: read.name, ok: true });
     expect.soft(executeRead).toHaveBeenCalledTimes(1);
     expect.soft(executeDelete).not.toHaveBeenCalled();
@@ -253,7 +254,7 @@ describe.each(cases.slice(0, 3))("$label withdrawal alias boundaries", (c) => {
       name: read.name, ok: false, error: "tool withdrawn", content: { error: "tool withdrawn", tool: read.name, reason: "unavailable" },
       metadata: { toolWithdrawn: true }
     });
-    expect.soft(aliases(1)).toEqual(["notes_read_2"]);
+    expect.soft(aliases(1)).toEqual([readFirst ? "notes_read_2" : "notes_read"]);
   });
 
   it("reserves the base alias when three colliding tools shrink to two", async () => {
@@ -264,14 +265,15 @@ describe.each(cases.slice(0, 3))("$label withdrawal alias boundaries", (c) => {
     const second = fixture("x_y", executeSecond);
     const third = fixture("x/y", executeThird);
     const { runtime, aliases } = withdrawalFixture(c, [base, second, third], [
-      { id: "base", name: "x_y" }, { id: "survivor", name: "x_y_2" }, { id: "stale", name: "x_y" }, undefined
+      { id: "base", name: "x_y" }, { id: "survivor", name: "x_y_3" }, { id: "stale", name: "x_y" }, undefined
     ]);
 
     const out = await runtime.run(agent, { input: "go" });
-    expect(aliases(0)).toEqual(["x_y", "x_y_2", "x_y_3"]);
+    // Sorted wire order is x.y, x/y, x_y; the aliases keep declaration order (x.y, x_y, x/y).
+    expect(aliases(0)).toEqual(["x_y", "x_y_3", "x_y_2"]);
     expect(out.toolResults.find(({ id }) => id === "base")).toMatchObject({ name: base.name, ok: true });
-    expect.soft(aliases(1)).toEqual(["x_y_2", "x_y_3"]);
-    expect.soft(aliases(2)).toEqual(["x_y_2", "x_y_3"]);
+    expect.soft(aliases(1)).toEqual(["x_y_3", "x_y_2"]);
+    expect.soft(aliases(2)).toEqual(["x_y_3", "x_y_2"]);
     expect.soft(out.toolResults.find(({ id }) => id === "survivor")).toMatchObject({ name: third.name, ok: true, content: "third" });
     expect.soft(out.toolResults.find(({ id }) => id === "stale")).toMatchObject({
       name: base.name, ok: false, error: "tool withdrawn", metadata: { toolWithdrawn: true }
@@ -282,8 +284,8 @@ describe.each(cases.slice(0, 3))("$label withdrawal alias boundaries", (c) => {
   });
 
   it("renders exact withdrawal and restore notices for the suffixed wire name", async () => {
-    const sibling = fixture(dotted, () => "sibling");
-    const read = fixture(literal, () => "read", ({ turn }) => turn !== 1);
+    const sibling = fixture(literal, () => "sibling");
+    const read = fixture(dotted, () => "read", ({ turn }) => turn !== 1);
     const { runtime, bodies, aliases } = withdrawalFixture(c, [sibling, read], [
       { id: "read", name: suffixed }, { id: "sibling", name: literal }, undefined
     ]);
@@ -296,13 +298,13 @@ describe.each(cases.slice(0, 3))("$label withdrawal alias boundaries", (c) => {
     };
 
     await runtime.run(agent, { input: "go" });
-    expect(aliases(0)).toEqual([literal, suffixed]);
+    expect(aliases(0)).toEqual([suffixed, literal]);
     expect(notices(0)).toEqual([]);
     expect.soft(notices(1)).toEqual([
       `Tool ${suffixed} is no longer available (unavailable); it has been removed from your tools. Do not call it.`
     ]);
     expect.soft(notices(2).filter((line) => line.endsWith(" is available again."))).toEqual([`Tool ${suffixed} is available again.`]);
-    expect(aliases(2)).toEqual([literal, suffixed]);
+    expect(aliases(2)).toEqual([suffixed, literal]);
   });
 });
 

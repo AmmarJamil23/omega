@@ -6092,7 +6092,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/share-surface.ts:123"
+        "packages/cli/src/chat/share-surface.ts:135"
       ],
       "named": [],
       "literals": []

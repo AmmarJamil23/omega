@@ -76,7 +76,6 @@ import { createContextSlashCommands } from "./context-surface.js";
 import { createOperatorControlSlashCommands } from "./operator-controls-surface.js";
 import { createTerminalPreferenceSlashCommands } from "./terminal-preferences-surface.js";
 import { createSafetyControlSlashCommands } from "./safety-controls-surface.js";
-import { writeFileSync } from "node:fs";
 import { createFeedbackSlashCommand } from "./feedback-surface.js";
 import { createShareSlashCommand } from "./share-surface.js";
 import { createBtwSlashCommand, createStashSlashCommand } from "./btw-surface.js";
@@ -780,7 +779,6 @@ export function createChatSlashComposition(
     getModel: input.getModel,
     getProviderId: input.getActiveProviderId
   });
-  let activeWorkspaceRoot = input.workspaceRoot;
   const shareSlashCommand = createShareSlashCommand<ChatSlashContext>({
     io: io,
     json: input.json,
@@ -814,8 +812,8 @@ export function createChatSlashComposition(
   const cdSlashCommand = createCdSlashCommand<ChatSlashContext>({
     io: io,
     json: input.json,
-    getCwd: () => activeWorkspaceRoot,
-    setCwd: (nextDir) => { activeWorkspaceRoot = nextDir; },
+    // No setCwd: the agent, tools and sandbox are bound to input.workspaceRoot for the whole chat.
+    getCwd: () => input.workspaceRoot,
     recheckTrust: (nextDir) => {
       const trusted = directoryTrustAllowsRelaxations({ workspaceRoot: nextDir, env: io.env ?? process.env });
       return trusted
@@ -1282,16 +1280,7 @@ export function createChatSlashComposition(
   });
   const builtins: ChatBuiltinSlashCommandRegistrationInput<ChatSlashContext> = {
     projectInit: {
-      sandbox: {
-        listFiles: (target) => input.mentionSandbox.listFiles(target),
-        readFile: (target) => input.mentionSandbox.readFile(target),
-        writeFile: async (target, content) => {
-          if (target !== "AGENTS.md") {
-            throw new Error("Project init only writes AGENTS.md.");
-          }
-          writeFileSync(path.join(activeWorkspaceRoot, "AGENTS.md"), content, "utf8");
-        }
-      },
+      sandbox: input.mentionSandbox,
       // Both surfaces already pass the session workspace and env here. Reuse their instruction-load
       // decision at command time, including trust changes made after the slash registry was built.
       getTrustAllowsFileInstructions: () => directoryTrustAllowsRelaxations({

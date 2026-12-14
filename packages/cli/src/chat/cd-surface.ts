@@ -14,7 +14,11 @@ export interface CdSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly getCwd: () => string;
-  readonly setCwd: (nextDir: string) => void;
+  /**
+   * Moves the session to `nextDir`. Omit it when the agent, its tools and sandbox stay bound to the folder the
+   * chat started in: `/cd` then changes nothing and says how to start a chat in the target folder instead.
+   */
+  readonly setCwd?: (nextDir: string) => void;
   readonly recheckTrust: (nextDir: string) => Promise<CdTrustCheckResult> | CdTrustCheckResult;
   readonly getHistoryCount?: () => number;
 }
@@ -26,7 +30,9 @@ export interface CdSlashCommandInput {
 export function createCdSlashCommand<Ctx>(input: CdSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/cd",
-    summary: "change active working directory, re-run directory trust, and preserve history — /cd <dir>",
+    summary: input.setCwd === undefined
+      ? "check another working directory; a chat's folder is fixed, so /cd says how to start omega chat there — /cd <dir>"
+      : "change active working directory, re-run directory trust, and preserve history — /cd <dir>",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/cd",
@@ -54,6 +60,14 @@ export function createCdSlashCommand<Ctx>(input: CdSlashCommandInput): ChatSlash
         return;
       }
       const previous = input.getCwd();
+      if (input.setCwd === undefined) {
+        const trust = await input.recheckTrust(resolved);
+        const hint = `a chat's folder is fixed: start omega chat --workspace ${resolved}`;
+        writeOut(input.io, json
+          ? `${JSON.stringify({ cd: { ok: false, changed: false, error: "session_folder_fixed", cwd: previous, target: resolved, trustState: trust.trustState, hint } })}\n`
+          : `\n  Directory not changed: this chat's agent, tools and sandbox stay in ${previous}.\n  To work in ${resolved}, ${hint}.\n`);
+        return;
+      }
       input.setCwd(resolved);
       const trust = await input.recheckTrust(resolved);
       const historyTurns = input.getHistoryCount?.();

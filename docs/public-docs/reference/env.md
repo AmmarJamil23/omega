@@ -711,7 +711,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_SERVE_MAX_CONCURRENT_RUNS` | named only: `packages/agent-server/src/serve/overload-gate.ts:13` | `packages/agent-server` |
 | `OMEGA_SERVE_OVERLOAD_RETRY_AFTER_SECONDS` | named only: `packages/agent-server/src/serve/overload-gate.ts:16` | `packages/agent-server` |
 | `OMEGA_SERVE_RUN_SHARE` | `packages/studio/src/shares/mode.ts:11` | `packages/studio` |
-| `OMEGA_SHARE_BASE_URL` | `packages/cli/src/chat/share-surface.ts:123` | `@omega/cli` |
+| `OMEGA_SHARE_BASE_URL` | `packages/cli/src/chat/share-surface.ts:135` | `@omega/cli` |
 | `OMEGA_SOCIETY_DOCKER_IMAGE` | `packages/cli/src/society-run-command.ts:261` | `@omega/cli` |
 | `OMEGA_SOCIETY_SANDBOX` | `packages/cli/src/society-run-command.ts:396` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:655`, `packages/core/src/trajectdb-client.ts:610`; named at `packages/core/src/default-trace-sink.ts:90` | `@omega/cli`, `@omega/core` |

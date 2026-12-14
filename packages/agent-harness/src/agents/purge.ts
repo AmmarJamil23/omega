@@ -166,6 +166,53 @@ function scrubRecalledText(value: unknown, snippets: readonly string[]): { reado
   return { value, count: 0 };
 }
 
+/**
+ * Tombstone recalled copies only where conversation text lives: each history message's content (a string or
+ * the `text` of its text parts) and the string values of assistant tool-call arguments. Roles, ids, tool names,
+ * config, fingerprints and every other structural field stay byte-identical, so a short note (e.g. "user")
+ * can never rewrite a field the session schema relies on and leave the session unresumable.
+ */
+function scrubSessionHistory(state: Record<string, unknown>, snippets: readonly string[]): { readonly value: Record<string, unknown>; readonly count: number } {
+  const history = Object.hasOwn(state, "history") ? state["history"] : undefined;
+  if (!Array.isArray(history)) return { value: state, count: 0 };
+  let total = 0;
+  const scrubContent = (content: unknown): unknown => {
+    if (typeof content === "string") {
+      const res = scrubRecalledText(content, snippets);
+      total += res.count;
+      return res.value;
+    }
+    if (!Array.isArray(content)) return content;
+    return content.map((part: unknown) => {
+      if (part === null || typeof part !== "object" || Array.isArray(part) || !Object.hasOwn(part, "text")) return part;
+      const text = (part as Record<string, unknown>)["text"];
+      if (typeof text !== "string") return part;
+      const res = scrubRecalledText(text, snippets);
+      total += res.count;
+      return res.count > 0 ? { ...(part as Record<string, unknown>), text: res.value } : part;
+    });
+  };
+  const nextHistory = history.map((message: unknown) => {
+    if (message === null || typeof message !== "object" || Array.isArray(message)) return message;
+    const record = message as Record<string, unknown>;
+    const out: Record<string, unknown> = { ...record };
+    if (Object.hasOwn(record, "content")) out["content"] = scrubContent(record["content"]);
+    const toolCalls = Object.hasOwn(record, "toolCalls") ? record["toolCalls"] : undefined;
+    if (Array.isArray(toolCalls)) {
+      out["toolCalls"] = toolCalls.map((call: unknown) => {
+        if (call === null || typeof call !== "object" || Array.isArray(call)) return call;
+        const args = Object.hasOwn(call, "arguments") ? (call as Record<string, unknown>)["arguments"] : undefined;
+        if (args === undefined) return call;
+        const res = scrubRecalledText(args, snippets);
+        total += res.count;
+        return res.count > 0 ? { ...(call as Record<string, unknown>), arguments: res.value } : call;
+      });
+    }
+    return out;
+  });
+  return total > 0 ? { value: { ...state, history: nextHistory }, count: total } : { value: state, count: 0 };
+}
+
 async function scrubSessionRecords(
   root: string,
   snippets: readonly string[]
@@ -209,7 +256,7 @@ async function scrubSessionRecords(
       const raw = await readFile(statePath, "utf8").catch((err: unknown) => code(err) === "ENOENT" ? undefined : Promise.reject(err));
       if (raw === undefined) continue;
       const parsed = JSON.parse(raw) as Record<string, unknown>;
-      const scrubbed = scrubRecalledText(parsed, snippets);
+      const scrubbed = scrubSessionHistory(parsed, snippets);
       if (scrubbed.count > 0) {
         const tmpPath = `${statePath}.purge.${process.pid}.tmp`;
         await writeFile(tmpPath, `${JSON.stringify(scrubbed.value, null, 2)}

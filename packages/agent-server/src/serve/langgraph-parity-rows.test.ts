@@ -11,7 +11,7 @@ import type { ServeMountContext } from "./mounts/types.js";
 import type { ServeResourceContext } from "./auth/actions.js";
 
 describe("LangGraph parity rows F3, F5, and F6", () => {
-  it("F3: memory-store forwards parsed namespace and key in resourceContext to authorizeAction", async () => {
+  it("F3: memory-store authorizes once, before the body is read, so the call carries no body-derived resourceContext", async () => {
     const root = mkdtempSync(path.join(tmpdir(), "store-auth-ctx-"));
     const devStore = await StudioDevStore.open({ location: path.join(root, "studio.sqlite") });
     try {
@@ -39,10 +39,9 @@ describe("LangGraph parity rows F3, F5, and F6", () => {
       } as unknown as ServeMountContext;
       await mount.handle(ctx);
       expect(status).toBe(200);
-      expect(seen).toEqual([{
-        action: "update",
-        resourceContext: { kind: "store", namespace: ["org", "u1"], key: "prefs" }
-      }]);
+      // Coarse store authorization must answer before any body arrives (store-policy S2), so the namespace and key
+      // in the body cannot reach authorizeAction; namespace scoping is the storePolicy payload phase.
+      expect(seen).toEqual([{ action: "update", resourceContext: undefined }]);
       expect(payload).toMatchObject({ namespace: ["org", "u1"], key: "prefs" });
     } finally {
       devStore.close();

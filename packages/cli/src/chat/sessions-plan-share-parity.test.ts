@@ -2,6 +2,7 @@ import { execFileSync } from "node:child_process";
 import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 import type { Message, RunOutput } from "@omega/core";
 import { afterEach, describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
@@ -114,6 +115,31 @@ describe("Sessions, planning, worktree, /cd, and /share parity", () => {
     });
   });
 
+  it("/cd without a session mover changes nothing and says how to start a chat in the target folder", async () => {
+    const root = mkdtempSync(path.join(tmpdir(), "omega-cd-fixed-"));
+    dirs.push(root);
+    const sub = path.join(root, "subproject");
+    mkdirSync(sub);
+    const checked: string[] = [];
+    const out = capture();
+    const reg = new ChatSlashRegistry<undefined>();
+    reg.register(createCdSlashCommand({
+      io: out.io,
+      json: true,
+      getCwd: () => root,
+      recheckTrust: (dir) => {
+        checked.push(dir);
+        return { trustState: "trusted" };
+      }
+    }));
+
+    await reg.dispatch("/cd subproject", undefined);
+    expect(checked).toEqual([sub]);
+    expect(JSON.parse(out.text().trim())).toMatchObject({
+      cd: { ok: false, changed: false, error: "session_folder_fixed", cwd: root, target: sub, trustState: "trusted", hint: `a chat's folder is fixed: start omega chat --workspace ${sub}` }
+    });
+  });
+
   it("/plan persists editable .omega/plans/<id>.md, saves full plan in transcript, supports --effort, and edits in $EDITOR before resuming", async () => {
     const ws = mkdtempSync(path.join(tmpdir(), "omega-plan-"));
     dirs.push(ws);
@@ -205,5 +231,27 @@ describe("Sessions, planning, worktree, /cd, and /share parity", () => {
     await reg.dispatch(`/share revoke ${created.share.record.id} --json`, undefined);
     expect(existsSync(path.join(ws, created.share.record.jsonFile))).toBe(false);
     expect(existsSync(path.join(ws, created.share.record.htmlFile))).toBe(false);
+  });
+
+  it("/share never prints a link nothing serves: the default link is the local page, a base URL is labelled operator-hosted", async () => {
+    const ws = mkdtempSync(path.join(tmpdir(), "omega-share-link-"));
+    dirs.push(ws);
+    const history: Message[] = [{ role: "user", content: "hello" }];
+    const local = capture();
+    const localReg = new ChatSlashRegistry<undefined>();
+    localReg.register(createShareSlashCommand({ io: local.io, json: false, workspaceRoot: ws, getHistory: () => history, env: {} }));
+    await localReg.dispatch("/share", undefined);
+    expect(local.text()).not.toContain("omega://share");
+    expect(local.text()).toContain("nothing was uploaded");
+    const pageUrl = /page: (file:\/\/\S+)/.exec(local.text())?.[1];
+    expect(pageUrl).toBeDefined();
+    expect(existsSync(fileURLToPath(pageUrl!))).toBe(true);
+
+    const hosted = capture();
+    const hostedReg = new ChatSlashRegistry<undefined>();
+    hostedReg.register(createShareSlashCommand({ io: hosted.io, json: true, workspaceRoot: ws, getHistory: () => history, env: { OMEGA_SHARE_BASE_URL: "https://shares.example.test/" } }));
+    await hostedReg.dispatch("/share", undefined);
+    const record = (JSON.parse(hosted.text().trim()) as { share: { record: { id: string; url: string; hosted: boolean } } }).share.record;
+    expect(record).toMatchObject({ hosted: true, url: `https://shares.example.test/${record.id}` });
   });
 });

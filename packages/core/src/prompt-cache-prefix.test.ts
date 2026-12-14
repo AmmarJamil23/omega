@@ -69,7 +69,9 @@ describe("stable provider prompt prefixes", () => {
     }
   });
 
-  it("pins canonical collision suffixes on Chat, Responses, and Anthropic regardless of tool registration order", async () => {
+  // Colliding names keep declaration-order aliases (the first-declared tool owns the base wire name), so which tool a
+  // returned call resolves to never depends on the prompt-cache sort; only the wire order is canonical.
+  it("keeps declaration-order collision suffixes under the sorted wire order on Chat, Responses, and Anthropic", async () => {
     const firstOrder = [makeTool("records/lookup", { type: "object" }), makeTool("records.lookup", { type: "object" })];
     const secondOrder = [makeTool("records.lookup", { type: "object" }), makeTool("records/lookup", { type: "object" })];
 
@@ -94,7 +96,11 @@ describe("stable provider prompt prefixes", () => {
 
       await provider.generate(makeRequest(firstOrder));
       await provider.generate(makeRequest(secondOrder));
-      expect(captured[0]).toBe(captured[1]);
+      const wireNames = (body: string) => ((JSON.parse(body) as { tools?: { name?: string; function?: { name?: string } }[] }).tools ?? [])
+        .map((tool) => tool.name ?? tool.function?.name);
+      // Sorted by real name ("records.lookup" before "records/lookup"); the suffix follows declaration order.
+      expect(wireNames(captured[0]!)).toEqual(["records_lookup_2", "records_lookup"]);
+      expect(wireNames(captured[1]!)).toEqual(["records_lookup", "records_lookup_2"]);
     }
   });
 });

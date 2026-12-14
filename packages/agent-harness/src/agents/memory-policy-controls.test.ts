@@ -222,4 +222,38 @@ describe("Omega Agents memory policy controls", () => {
     expect(kept.keptSessionCopies).toBe(true);
     expect(kept.disclosure).toMatch(/--keep-session-copies/);
   });
+
+  it("purge --memory scrubs only conversation text, so a one-word note never rewrites roles, ids or config", async () => {
+    const root = await makeWorkspace();
+    const gate = createOmegaAgentMemoryGate([{ scope: "short-scope", sessionId: "s1", rights: ["read", "write"] }]);
+    const resolved = resolveMemoryOptions({ scope: "short-scope", gate, auto: true })!;
+    const store = await MemoryScopeStore.open(root, resolved, "s1");
+    await store.rememberNote("user", ["short"], "s1", undefined, () => false, false);
+
+    const handle = await createOmegaAgent({ model: "echo", workspaceRoot: root });
+    await handle.run({ task: "the user likes tabs", sessionId: "s-short" });
+    await handle.close();
+    const statePath = path.join(sessionPaths(root, "s-short").dir, "state.json");
+    const before = JSON.parse(await readFile(statePath, "utf8")) as { history: { role: string }[]; config: unknown; sessionId: string };
+
+    const res = await purgeOmegaAgentMemory(root, "short-scope");
+    expect(res.removed).toBe(true);
+    expect(res.scrubbedSessions).toContain("s-short");
+    const after = JSON.parse(await readFile(statePath, "utf8")) as { history: { role: string; content: unknown }[]; config: unknown; sessionId: string };
+    expect(after.history.map((m) => m.role)).toEqual(before.history.map((m) => m.role));
+    expect(after.config).toEqual(before.config);
+    expect(after.sessionId).toBe(before.sessionId);
+    expect(JSON.stringify(after.history[0]!.content)).toContain("[PURGED MEMORY RECORD]");
+    expect(JSON.stringify(after.history[0]!.content)).not.toContain("user");
+
+    const snap = await readOmegaAgentSession(root, "s-short");
+    expect(snap?.sessionId).toBe("s-short");
+    const resumed = await createOmegaAgent({ model: "echo", workspaceRoot: root });
+    try {
+      const again = await resumed.run({ task: "continue", sessionId: "s-short" });
+      expect(again.status).toBe("completed");
+    } finally {
+      await resumed.close();
+    }
+  });
 });
