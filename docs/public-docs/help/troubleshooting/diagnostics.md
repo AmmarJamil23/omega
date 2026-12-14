@@ -185,7 +185,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/auth-command.ts:488-510`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1423-1486`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7057-7058`).
+The listing is `packages/cli/src/auth-command.ts:492-514`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1423-1486`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7057-7058`).
 
 </details>
 
@@ -458,7 +458,7 @@ Use the existing refusal rather than adding FI credentials: these errors concern
 
 [Web console setup and options](../../deploy/web-gui.md#options); backend resolution: `packages/cli/src/web-command.ts:162-197`; CLI validation and loopback refusal: `packages/cli/src/web-command.ts:1551-1608`; request origin checks: `packages/cli/src/web-command.ts:331-366`.
 
-Connect's vendor list: `packages/cli/src/connect/store.ts:48-83`; login vendor validation: `packages/cli/src/auth-command.ts:317-363`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
+Connect's vendor list: `packages/cli/src/connect/store.ts:49-84`; login vendor validation: `packages/cli/src/auth-command.ts:319-365`; native-only fallback and named configuration refusals: `packages/cli/src/backend-provider.ts:45-59`, `packages/cli/src/run-spec-file.ts:154-175`.
 
 </details>
 
