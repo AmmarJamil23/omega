@@ -468,7 +468,7 @@ Removed MCP server 'notes' (user scope).
 
 <details><summary>Source</summary>
 
-`omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:23-34`, `packages/cli/src/mcp-command.ts:546-554`). The `add` flags are read at `packages/cli/src/mcp-command.ts:139-208`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:84-108`, `packages/cli/src/mcp-command.ts:319-324`).
+`omega mcp` reads and writes the config files `omega chat` loads, and project-scope servers do not start on their own (`packages/cli/src/mcp-command.ts:24-35`, `packages/cli/src/mcp-command.ts:548-556`). The `add` flags are read at `packages/cli/src/mcp-command.ts:140-209`, and `list` and `get` leave secret values out (`packages/cli/src/mcp-command.ts:85-109`, `packages/cli/src/mcp-command.ts:320-325`).
 
 </details>
 
@@ -528,14 +528,3 @@ The loader and the connection (`packages/core/src/mcp-config.ts:61-252`); `omega
 - [Connect an MCP server](../../how-to/tools/connect-an-mcp-server.md): the task, step by step.
 - [Cookbook 16 · MCP notes agent](../../../../examples/cookbook/16-mcp-notes-agent/README.md): the notes server behind approvals, end to end.
 <!-- /cards -->
-
-
-## OAuth discovery
-
-<!-- verified-by: packages/cli/src/chat/mcp-oauth-discovery.test.ts -->
-```bash
-omega mcp add linear --url https://mcp.linear.app/mcp
-omega mcp login linear
-```
-
-URL-only servers use RFC 9728/8414/7591 PKCE discovery (`--oauth-*` overrides).
