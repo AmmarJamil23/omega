@@ -249,11 +249,7 @@ export function expectationProblems(view: ModelRequestView, body: Readonly<Recor
     if (!view.messages.some((m) => m.role === "user" && m.text.includes(needle))) problems.push(`no user message contains ${show(needle)}`);
   }
   for (const needle of expect.toolResultIncludes ?? []) {
-    if (!view.toolResults.some((r) => r.output.includes(needle))) {
-      const failedResult = view.toolResults.find((r) => /"ok"\s*:\s*false|Executable doesn't exist|browserType\.launch|Error:/i.test(r.output));
-      const detail = failedResult ? ` (tool output: ${show(failedResult.output)})` : "";
-      problems.push(`no tool result contains ${show(needle)}${detail}`);
-    }
+    if (!view.toolResults.some((r) => r.output.includes(needle))) problems.push(`no tool result contains ${show(needle)}`);
   }
   for (const [key, value] of Object.entries(expect.body ?? {})) {
     if (show(body[key]) !== show(value)) problems.push(`body.${key} was ${show(body[key])}, expected ${show(value)}`);

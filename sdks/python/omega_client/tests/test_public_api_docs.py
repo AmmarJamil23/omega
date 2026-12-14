@@ -52,7 +52,8 @@ class TestPublicApiAndDocs(unittest.TestCase):
     def test_readme_quickstart_selects_entry_by_id_and_prints_status(self) -> None:
         readme = (SDK_ROOT / "README.md").read_text(encoding="utf-8")
         self.assertNotIn('entries()["entries"][0]', readme)
-        self.assertIn('"entryId": "support"', readme)
+        self.assertIn('"entryId": entry_id', readme)
+        self.assertIn('"support"', readme)
         self.assertIn('run["status"]', readme)
         self.assertIn("interrupts.resolve", readme)
 

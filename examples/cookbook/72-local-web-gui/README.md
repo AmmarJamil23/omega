@@ -29,9 +29,9 @@ Run it from your checkout, after `pnpm install && pnpm build` at the repository 
 node examples/cookbook/72-local-web-gui/index.mjs
 ```
 
-Both servers listen on random ports (`PORT`), and the `browser_*` tools appear only when Chromium is installed (23 extra tools on top of the 17 core tools):
+Both servers listen on random ports, shown here as `PORT`. The browser tool count, `B`, and the tool notes, `NOTES`, depend on the machine:
 
-<!-- output-of: node examples/cookbook/72-local-web-gui/index.mjs | sed -E 's/127\.0\.0\.1:[0-9]+/127.0.0.1:PORT/g; s/17 core \+ [0-9]+ browser \([0-9]+ total\)/17 core + <0 or 23> browser/g; s/\/api\/tools: [0-9]+ tools \(17 core \+ [0-9]+ browser\)/\/api\/tools: 17 core + <0 or 23> browser/g; s/^tool notes: .*/tool notes: <browser note when Chromium is absent, else none>/g' -->
+<!-- output-of: node examples/cookbook/72-local-web-gui/index.mjs | sed -E 's/127\.0\.0\.1:[0-9]+/127.0.0.1:PORT/g; s/ \+ [0-9]+ browser_\*/ + B browser_*/g; s/^(\/api\/tools notes:) .*/\1 NOTES/' -->
 ```text
 omega web --backend gateway at http://127.0.0.1:PORT; model endpoint http://127.0.0.1:PORT/v1
 no session: GET /api/traces 401 unauthorized; wrong token 401
@@ -39,15 +39,15 @@ sign in: GET /?token=... 303 to /, cookie HttpOnly, SameSite=Strict; the same to
 GET /: 200 text/html; charset=utf-8
 turn 1, POST /api/chat: "Noted: "Hi! What can you help me with?". Ask me anything about this workspace." (1214 tokens)
 turn 2, POST /api/chat/stream: 1 delta frame(s), then done: "This session has 2 messages from you. The first was "Hi! What can you help me with?"."
-model calls: 2, stream=true,true; tools offered: 17 core + <0 or 23> browser
-/api/tools: 17 core + <0 or 23> browser; /api/posture: sandbox denies rm,sudo,shutdown,reboot,mkfs,dd; approvals: fail-closed
-tool notes: <browser note when Chromium is absent, else none>
+model calls: 2, stream=true,true; tools offered: 17 + B browser_*
+/api/tools: 17 + B browser_* tools; /api/posture: sandbox denies rm,sudo,shutdown,reboot,mkfs,dd; approvals: fail-closed
+/api/tools notes: NOTES
 /api/traces: 2 runs, newest first: "What was my first message?", "Hi! What can you help me with?"
 cross-site POST: 403 forbidden; DNS-rebinding GET /api/traces: 403, GET /: 403; Host localhost: 200
 model calls during the refused requests: 0; runs recorded: 2
 stopped with SIGINT: exit 0
 ```
-On a machine without a browser, `omega web` offers 17 core tools and reports why the 23 `browser_*` tools were omitted in `/api/tools` `notes` (printed on the `tool notes:` line). With Playwright Chromium or a supported system Chrome, Chromium or Edge installed, all 40 tools (17 core + 23 browser) are offered. Install Chromium with `npx playwright install chromium`, or pass `--tools core` to leave browser tools out on purpose.
+The model is offered 17 tools, plus the `browser_*` tools when `omega web` finds a Playwright Chromium or a supported system Chrome, Chromium or Edge. The recipe gives it a throwaway `HOME`, so only a system browser such as `/usr/bin/google-chrome` counts here. With one, `B` is 23 and the notes line says `none`. Without one, `B` is 0 and the notes line gives the reason from `/api/tools`: ``browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx playwright install chromium`)``. For an `omega web` you start yourself, `npx playwright install chromium` installs one; `--tools core` leaves the browser tools out.
 
 A scripted model answers behind the endpoint, and its token counts are scripted. To open the page in a browser instead, start the server yourself. With no `--backend` it uses the built-in offline echo model, which repeats your message:
 
@@ -57,9 +57,9 @@ mkdir -p /tmp/omega-web-demo
 node packages/cli/dist/index.js web --port 8919 --workspace /tmp/omega-web-demo
 ```
 
-`omega web` prints `Omega Chat web GUI running at http://127.0.0.1:8919/?token=<token>` (when stdout is a TTY; pass `--token-file <path>` in non-interactive logs). Open that address: the first request to it is answered with a session cookie and sent on to `/` without the token, and every `/api/` request needs the cookie. The token works once, and a new start has a new one. Stop it with Ctrl-C. The test runs the same command with `--port 0` and a temporary workspace.
+`omega web` prints `Omega Chat web GUI running at http://127.0.0.1:8919/?token=<token>`. Open that address: the first request to it is answered with a session cookie and sent on to `/` without the token, and every `/api/` request needs the cookie. The token works once, and a new start has a new one. Stop it with Ctrl-C. The test runs the same command with `--port 0` and a temporary workspace.
 
-In a new or untrusted directory such as `/tmp/omega-web-demo`, `omega web` logs `this directory is running REDUCED (directory trust)` on stderr and refuses shell, write, and network tools until you trust the directory. Run `omega permissions trust-directory trusted` inside `/tmp/omega-web-demo` to lift reduced mode.
+A directory with no trust decision runs reduced, and `omega web` says so on stderr: `omega web: this directory is running REDUCED (directory trust), so commands and network tools ask before they run, and nobody here can answer, so they are refused.` Reads inside the workspace, such as `file_list`, still run; shell commands and web fetches are refused. To lift it, run `omega permissions trust-directory trusted` in `/tmp/omega-web-demo` at a terminal and answer `y`. From the repository root that is `(cd /tmp/omega-web-demo && node "$OLDPWD/packages/cli/dist/index.js" permissions trust-directory trusted)`. Then restart `omega web`. [Directory trust](../../../docs/public-docs/chat/sandbox-and-safety-trust.md#directory-trust) has the details.
 <!-- tab: Your provider -->
 > [!CAUTION]
 > This calls the model you name and bills that vendor's account.

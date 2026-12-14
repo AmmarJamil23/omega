@@ -3566,6 +3566,10 @@ def __getattr__(name):
         return OmegaStore
     raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
+
+# Kept at the end of the module so the line numbers cited by the public docs do not move.
+from ._version import __version__  # noqa: E402
+
 __all__: list[str] = [
     "APIStatusError",
     "Assistant",
