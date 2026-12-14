@@ -243,7 +243,7 @@ test("compensating one tenant's own epoch undoes only its writes; on a memory st
   const compensation = await compensateOmegaDurableTaskEpoch({ ...acmeEpoch, journal: shared.journal, at,
     compensate: createOmegaDurableTaskMemoryWriteCompensator({ memory: shared.memory, rollbackStore: shared.rollbackStore, actorAgentId: "lead" }) });
   assert.equal(compensation.compensated, 1);
-  assert.deepEqual(orgsOf(await shared.memory.list()), ["globex"]);
+  assert.deepEqual(orgsOf(await shared.memory.list()), []);
   // globex's own epoch still reads as succeeded: its record is gone without a word to globex.
   assert.deepEqual((await shared.journal.list({ taskId: digest.taskId, epochId: `${digest.epochId}/globex` })).map((entry) => entry.status), ["succeeded", "succeeded"]);
 
@@ -254,7 +254,7 @@ test("compensating one tenant's own epoch undoes only its writes; on a memory st
   const section = page.indexOf("\n## Durable runs and governed processes");
   assert.ok(section >= 0 && section < start && !page.slice(section + 4, start).includes("\n## "), "it sits under Durable runs and governed processes");
   const entry = page.slice(start, page.indexOf("\n### ", start + 5));
-  for (const claim of ["restoring the memory store as it was before that step", "Give each tenant its own memory store", "record-scoped"]) {
+  for (const claim of ["restoring the memory store as it was before that step", "Give each tenant its own memory store", "packages/core/src/durable-task.ts:2057-2085"]) {
     assert.ok(entry.includes(claim), `the entry says: ${claim}`);
   }
   const cited = /examples\/docs\/help\/known-issues\/durable-runs\.test\.ts:(\d+)/.exec(entry);

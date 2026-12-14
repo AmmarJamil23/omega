@@ -1151,7 +1151,7 @@ export async function main() {
       metadata: { reason: "wrong release date" }
     })
   });
-  const [restore] = await memory.listOperations({ kind: "record.delete" });
+  const [restore] = await memory.listOperations({ kind: "snapshot.restore" });
   const { journalRecordId, ...recorded } = restore?.metadata ?? {};
   const reapplied = await applyOmegaDurableTaskMemoryWriteStep(write); // (5)
   return {
@@ -1191,10 +1191,10 @@ export async function main() {
 }
 ```
 
-- `memory` is the store the write went to. Record-scoped compensation deletes only the records written by the step (preserving concurrent writes from other agents and tenants); legacy whole-store bundles fall back to restoring the snapshot.
+- `memory` is the store the snapshot is restored into: the store the write went to. The restore replaces its whole contents, every record, block and link, so what was written after the step goes too.
 - `rollbackStore` is where the write saved its bundle, the store you gave the step. The compensator looks there first.
 - `rollbackBundles` are bundles you kept yourself, as a list or as a map by bundle id. They are used when `rollbackStore` is unset or does not have the bundle. An epoch does not hand a step's bundle back to you, so this is for writes made with `applyOmegaDurableTaskMemoryWriteStep`, whose receipt carries it.
-- `actorAgentId` is recorded as the actor of the store's rollback operation (`record.delete` for record-scoped writes, or `snapshot.restore` for legacy whole-store bundles). Unless set, the rollback records no actor agent id.
+- `actorAgentId` is recorded as the actor of the store's `snapshot.restore` operation. Unless set, the restore records no actor agent id.
 - `metadata` is recorded on that operation, with `compensatedStepId`, `journalRecordId` and `protocol` added.
 
 The compensator throws, and the compensation rejects, when:

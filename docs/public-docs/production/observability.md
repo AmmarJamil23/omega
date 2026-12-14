@@ -85,7 +85,7 @@ answer: Order A-1042 has shipped.
 events kept locally: 33
 spans exported: 6, failed posts: 0
 collector: 1 POST to /v1/traces
-resource: service.name=order-desk, service.version=0.0.1
+resource: service.name=order-desk, service.version=1.0.1
 spans:
   invoke_agent order-desk
   agent.contract.evaluated
