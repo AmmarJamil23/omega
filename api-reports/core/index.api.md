@@ -16572,7 +16572,9 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
     readonly billingSource: "managed" | "caller";
     generate(unmaskedRequest: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget: {
-        estimateInputTokens: (request: ModelRequest) => number;
+        estimateInputTokens: (request: ModelRequest, estimateOptions?: {
+            readonly requiresUsdPricing?: boolean;
+        }) => number;
     };
     readonly honorsMaxOutputTokens = true;
     get id(): string;
@@ -51451,7 +51453,9 @@ export interface ModelProviderDispatchMetadata {
 // @public
 export interface ModelProviderHardBudgetCapability {
     // (undocumented)
-    estimateInputTokens(request: ModelRequest): number;
+    estimateInputTokens(request: ModelRequest, options?: {
+        readonly requiresUsdPricing?: boolean;
+    }): number;
 }
 
 // @public
@@ -94288,7 +94292,9 @@ export class StructuredResponsesProvider implements ModelProvider {
     declaresMcpTool(name: string): boolean;
     generate(unmaskedRequest: ModelRequest): Promise<ModelResponse>;
     readonly hardBudget: {
-        estimateInputTokens: (request: ModelRequest) => number;
+        estimateInputTokens: (request: ModelRequest, estimateOptions?: {
+            readonly requiresUsdPricing?: boolean;
+        }) => number;
     };
     readonly honorsMaxOutputTokens: boolean;
     get id(): string;
