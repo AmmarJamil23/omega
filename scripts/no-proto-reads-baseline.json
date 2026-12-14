@@ -20848,15 +20848,6 @@
     },
     {
       "file": "packages/core/src/harness-os/runtime/psql-bridge.ts",
-      "fn": "runPsqlStatement",
-      "category": "proto-destructure",
-      "field": "password",
-      "site": "password",
-      "inventory": null,
-      "reason": "tenancy gate file: an inherited password can add or replace a credential or an auth switch (the PP-29 / PP-30 class); open"
-    },
-    {
-      "file": "packages/core/src/harness-os/runtime/psql-bridge.ts",
       "fn": "psqlFailureSummary",
       "category": "proto-read",
       "field": "status",

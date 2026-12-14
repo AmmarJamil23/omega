@@ -1806,7 +1806,7 @@ interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOp
     readonly webSearchOptions?: true | ChatCompletionsWebSearchOptions;
 }
 
-// @public
+// @public (undocumented)
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider;
 
 // @public
@@ -4461,6 +4461,15 @@ interface ModelCitation {
 }
 
 // @public
+interface ModelConnectionBackoffOptions {
+    readonly floorMs?: number;
+    readonly maxResends?: number;
+}
+
+// @public
+type ModelConnectionClass = "refused" | "reset" | "cut";
+
+// @public
 interface ModelContextWindow {
     readonly model?: string;
     readonly source: ModelContextWindowSource;
@@ -4477,6 +4486,9 @@ interface ModelDecline {
     readonly kind: "classifier_refusal" | "content_blocked";
     readonly providerReason: string;
 }
+
+// @public
+type ModelGatewayErrorStatus = 502 | 503 | 504;
 
 // @public
 interface ModelLimits {
@@ -4644,6 +4656,59 @@ interface ModelResponseFormat {
     readonly schema: JsonObject;
     // (undocumented)
     readonly type: "json_schema";
+}
+
+// @public
+interface ModelRetryInfo {
+    readonly attempt: number;
+    readonly cutCause?: ModelStreamCutCause;
+    readonly delayMs: number;
+    readonly error: unknown;
+    readonly request: ModelRequest;
+    readonly resentAfterCut?: true;
+}
+
+// @public
+interface ModelRetryInfo {
+    readonly resentAfterConnectRefused?: true;
+    readonly resentAfterStatus?: ModelGatewayErrorStatus;
+}
+
+// @public
+interface ModelRetryInfo {
+    readonly connectionClass?: ModelConnectionClass;
+}
+
+// @public (undocumented)
+interface ModelRetryOptions {
+    readonly baseDelayMs?: number;
+    readonly isAdditionalReplaySafe?: (err: unknown) => boolean;
+    readonly isTransient?: (err: unknown) => boolean;
+    readonly jitter?: "none" | "full";
+    readonly maxDelayMs?: number;
+    readonly maxRetries?: number;
+    readonly maxRetryAfterMs?: number;
+    readonly onRetry?: (info: ModelRetryInfo) => void;
+    readonly onRetryResume?: (info: {
+        attempt: number;
+        request: ModelRequest;
+    }) => void;
+    readonly random?: () => number;
+    readonly resendStreamCutBeforeOutput?: boolean;
+    readonly resendStreamCutRunBudget?: number;
+    readonly sleep?: (ms: number) => Promise<void>;
+    readonly totalRetryBudgetMs?: number;
+}
+
+// @public
+interface ModelRetryOptions {
+    readonly resendGatewayErrorRunBudget?: number;
+    readonly resendGatewayErrorStatus?: boolean;
+}
+
+// @public
+interface ModelRetryOptions {
+    readonly connectionBackoff?: ModelConnectionBackoffOptions;
 }
 
 // @public
@@ -4856,6 +4921,9 @@ interface ModelRouteProviderOptimizationStats {
 
 // @public
 export function modelRouter(options: OmegaModelRouterOptions): ModelProvider;
+
+// @public
+type ModelStreamCutCause = "headers-then-close" | "socket-reset" | "broken-pipe" | "socket-closed";
 
 // @public
 interface ModelStreamEvent {
@@ -5474,6 +5542,7 @@ export interface OmegaBriefBundleOptions extends Omit<DefineFrameworkBundleOptio
 export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCompatibleOptions, "id" | "baseUrl"> {
     readonly baseUrl?: string;
     readonly id?: string;
+    readonly retry?: boolean | ModelRetryOptions;
 }
 
 // @public (undocumented)
@@ -10000,6 +10069,38 @@ interface WorkflowRunCandidate extends WorkflowRunKey {
 }
 
 // @public
+interface WorkflowRunCheckpointAppend {
+    // (undocumented)
+    readonly checkpoint: AgentWorkflowCheckpoint;
+    // (undocumented)
+    readonly createdAt?: string;
+    // (undocumented)
+    readonly endedAt: string;
+    // (undocumented)
+    readonly input: AgentWorkflowRunInput;
+    readonly isFirst?: boolean;
+    readonly maxCheckpoints?: number;
+    // (undocumented)
+    readonly metadata?: JsonObject;
+    // (undocumented)
+    readonly runId: string;
+    // (undocumented)
+    readonly startedAt: string;
+    // (undocumented)
+    readonly state?: JsonObject;
+    // (undocumented)
+    readonly status: AgentWorkflowRunStatus;
+    // (undocumented)
+    readonly supersteps: number;
+    // (undocumented)
+    readonly traceId: string;
+    // (undocumented)
+    readonly workflow: AgentWorkflow;
+    // (undocumented)
+    readonly workflowId: string;
+}
+
+// @public
 interface WorkflowRunCreate {
     readonly createdAt?: string;
     readonly input: AgentWorkflowRunInput;
@@ -10007,6 +10108,14 @@ interface WorkflowRunCreate {
     readonly run: AgentWorkflowRunOutput;
     readonly streamEvents?: readonly JsonObject[];
     readonly workflow: AgentWorkflow;
+}
+
+// @public
+interface WorkflowRunExpiryCandidate {
+    // (undocumented)
+    readonly expiresAt?: string;
+    // (undocumented)
+    readonly id: string;
 }
 
 // @public
@@ -10029,6 +10138,9 @@ interface WorkflowRunListQuery {
 }
 
 // @public
+type WorkflowRunMetadataIndexKey = "resumedFromCheckpointId" | "adapterInvocationId" | "conversationId";
+
+// @public
 interface WorkflowRunRecord {
     readonly createdAt: string;
     readonly endedAt: string;
@@ -10047,13 +10159,21 @@ interface WorkflowRunRecord {
 
 // @public
 interface WorkflowRunStore {
+    appendCheckpoint?(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord>;
     deleteByThread?(threadId: string): Promise<WorkflowThreadDeletion>;
+    findByMetadata?(key: WorkflowRunMetadataIndexKey, value: string, options?: {
+        readonly limit?: number;
+    }): Promise<WorkflowRunRecord[]>;
     get(id: string): Promise<WorkflowRunRecord | undefined>;
     list(status?: AgentWorkflowRunStatus): Promise<WorkflowRunRecord[]>;
     listByThread?(threadId: string, options?: {
         readonly limit?: number;
     }): Promise<WorkflowRunRecord[]>;
     listOrdered?(query: WorkflowRunListQuery): Promise<WorkflowRunCandidate[]>;
+    listWaitingExpiryCandidates?(options?: {
+        readonly limit?: number;
+        readonly offset?: number;
+    }): Promise<readonly WorkflowRunExpiryCandidate[]>;
     pruneThread?(threadId: string, options: WorkflowThreadPruneQuery): Promise<number>;
     save(record: WorkflowRunCreate): Promise<WorkflowRunRecord>;
     saveIf?(id: string, build: (current: WorkflowRunRecord | undefined) => WorkflowRunCreate | undefined): Promise<WorkflowRunRecord | undefined>;
