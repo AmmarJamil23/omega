@@ -32188,6 +32188,12 @@ type Env_2 = Readonly<Record<string, string | undefined>>;
 type Env_3 = Readonly<Record<string, string | undefined>>;
 
 // @public
+export function envProxyFetch(input: Parameters<typeof fetch>[0], init?: RequestInit, options?: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly baseFetch?: typeof fetch;
+}): Promise<Response>;
+
+// @public
 export interface EpisodeChunk {
     // (undocumented)
     readonly chunk: string;
@@ -42074,6 +42080,9 @@ export function isBulkObservationKind(kind: TraceEventKind): boolean;
 
 // @public
 export function isBusyStoreError(error: unknown): boolean;
+
+// @public
+export function isBypassedByNoProxy(targetUrl: URL, env?: NodeJS.ProcessEnv): boolean;
 
 // @public
 export function isCarriedKarma(value: unknown): value is CarriedKarma;
@@ -80888,6 +80897,9 @@ export interface ResolvedWorkspaceArtifactHarvestOptions {
     // (undocumented)
     readonly skipHidden: boolean;
 }
+
+// @public
+export function resolveEnvProxyUrl(target: string | URL, env?: NodeJS.ProcessEnv): URL | undefined;
 
 // @public
 export function resolveFanOutConcurrency(value: string | number | undefined, source: string): number;
