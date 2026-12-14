@@ -734,7 +734,7 @@ Every mode's chunks have the same shapes as `streamWorkflow`'s, with the entrypo
 
 <details><summary>Source</summary>
 
-The event kinds and the awaited handler: `packages/core/src/workflow.ts:499-513`, `packages/core/src/workflow.ts:3183-3192`. The CLI's `--stream`: `packages/cli/src/cli-main.ts:1948-1962`. Model events summarize content and responses rather than copying the generated text: `packages/core/src/workflow.ts:2610-2643`, `packages/core/src/streaming.ts:394-445`, `packages/core/src/streaming.ts:475-510`.
+The event kinds and the awaited handler: `packages/core/src/workflow.ts:499-513`, `packages/core/src/workflow.ts:3183-3192`. The CLI's `--stream`: `packages/cli/src/cli-main.ts:2027-2041`. Model events summarize content and responses rather than copying the generated text: `packages/core/src/workflow.ts:2610-2643`, `packages/core/src/streaming.ts:394-445`, `packages/core/src/streaming.ts:475-510`.
 
 </details>
 
@@ -803,7 +803,7 @@ records in the store: 1; still waiting: 0
 
 <details><summary>Source</summary>
 
-The stores and the helpers: `packages/core/src/workflow-runs.ts:338-803`, `packages/core/src/sqlite.ts:1721-1751`. Continuing a record in place: `packages/core/src/workflow-run-lineage.ts:115-162`.
+The stores and the helpers: `packages/core/src/workflow-runs.ts:449-1150`, `packages/core/src/sqlite.ts:1723-1753`. Continuing a record in place: `packages/core/src/workflow-run-lineage.ts:115-162`.
 
 </details>
 
@@ -904,6 +904,6 @@ The [CLI reference](../reference/cli.md#omega-workflow) lists every flag.
 
 <details><summary>Source</summary>
 
-The commands: `packages/cli/src/cli-main.ts:1842-1888`, `packages/cli/src/cli-main.ts:1926-1999`, `packages/cli/src/workflow-run-store-command.ts:24-104`. Answering a wait step: `packages/cli/src/workflow-resume-claim.ts:145-178`, `packages/cli/src/cli-main.ts:5061-5064`, `packages/cli/src/cli-main.ts:5088-5095`. Input parsing: `packages/cli/src/cli-main.ts:9092-9098`. The one provider and the tools: `packages/cli/src/cli-main.ts:7493-7561`, `packages/cli/src/cli-main.ts:5008-5016`, `packages/core/src/project-capabilities.ts:7-23`. Store selection: `packages/cli/src/run-stores.ts:18-21`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The server message: `packages/cli/src/omega-server-unreachable.ts:24-26`.
+The commands: `packages/cli/src/cli-main.ts:1921-1967`, `packages/cli/src/cli-main.ts:2005-2078`, `packages/cli/src/workflow-run-store-command.ts:24-104`. Answering a wait step: `packages/cli/src/workflow-resume-claim.ts:145-178`, `packages/cli/src/cli-main.ts:5140-5143`, `packages/cli/src/cli-main.ts:5167-5174`. Input parsing: `packages/cli/src/cli-main.ts:9171-9177`. The one provider and the tools: `packages/cli/src/cli-main.ts:7572-7640`, `packages/cli/src/cli-main.ts:5087-5095`, `packages/core/src/project-capabilities.ts:7-23`. Store selection: `packages/cli/src/run-stores.ts:18-21`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`. The server message: `packages/cli/src/omega-server-unreachable.ts:24-26`.
 
 </details>
