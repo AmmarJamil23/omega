@@ -1,7 +1,7 @@
 import type { Message } from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
-import { opensTranscriptTurn, transcriptRowTurns } from "./transcript-turns.js";
 import type { ChatCommandIo } from "./types.js";
+import { opensTranscriptTurn, transcriptRowTurns } from "./transcript-turns.js";
 import { oneLine, truncateText, writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -167,6 +167,11 @@ interface RetryTarget {
   readonly prompt: string;
 }
 
+/**
+ * The latest request the user typed. Controller rows stored as `role: "user"` (completion
+ * and progress gates, other steering notes, `/compact` summaries) are not requests, so they are never
+ * replayed; the turn number is the one `/history` shows for that row.
+ */
 function latestUserTurn(history: readonly Message[]): RetryTarget | undefined {
   const rowTurns = transcriptRowTurns(history);
   for (let index = history.length - 1; index >= 0; index -= 1) {
@@ -178,8 +183,7 @@ function latestUserTurn(history: readonly Message[]): RetryTarget | undefined {
     if (prompt.trim().length === 0) {
       continue;
     }
-    const rowTurn = rowTurns[index]?.turn ?? 1;
-    return { historyIndex: index + 1, turn: rowTurn, prompt };
+    return { historyIndex: index + 1, turn: rowTurns[index]?.turn ?? 1, prompt };
   }
   return undefined;
 }
