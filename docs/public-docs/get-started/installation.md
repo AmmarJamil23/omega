@@ -24,7 +24,7 @@ pip install omega-client
 # Prebuilt container images (GHCR)
 docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*
 
-# Standalone GitHub Releases installer (SHA-256 verified; exits non-zero on download failure)
+# Standalone GitHub Releases installer (SHA-256 verified; needs Node.js >=22.18.0 and exits non-zero without it or on download failure)
 sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
 ```
 
@@ -38,7 +38,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 
 | You need | Why |
 | --- | --- |
-| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | The SQLite-backed stores use `node:sqlite`, which Node ships without a flag from 22.13. CI tests on this major. The packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check with `node -v`; below 22.18, [install a newer Node in your home folder](#if-node-is-older-than-2218) |
+| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |
@@ -56,11 +56,11 @@ export PATH="$HOME/.npm-global/bin:$PATH"
 pnpm -v
 ```
 
-Packages are Apache-2.0 licensed. The `@omega/` names in this repository are workspace names, not the names on npm.
+Packages are Apache-2.0 licensed; `@omega/` names are workspace-only, not npm package names.
 
-### If Node is older than 22.18
+### If Node is missing or old
 
-On Node 22.11.0, `pnpm install` warns `Unsupported engine` and `pnpm build` fails with `does not provide an export named 'stripTypeScriptTypes'`. Install Node 22 in your home folder, no root needed (Linux x64; other systems: [nodejs.org](https://nodejs.org/en/download)):
+On Node 22.11.0, `pnpm install` warns `Unsupported engine` and `pnpm build` fails (`stripTypeScriptTypes`). Install Node 22.18+ in your home folder without root (Linux x64; others: [nodejs.org](https://nodejs.org/en/download)):
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
@@ -232,7 +232,7 @@ One `omega chat --backend echo` turn writes only `.omega/chat-memory.json*`, `.o
 
 <details><summary>Source</summary>
 
-Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:122-125`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:166-171`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:114-125`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
+Credentials are written with mode `0600` in a `0700` directory (`packages/cli/src/connect/store.ts:123-126`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:167-172`). The directory-trust files live under that home (`packages/cli/src/chat/directory-trust.ts:114-125`). The `omega doctor --fix` command backs up the project chat config before writing if it exists; otherwise it creates a project override without a `.bak` copy (`packages/cli/src/doctor/fixes.ts:37-51`).
 
 </details>
 
@@ -271,7 +271,7 @@ Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:664-699`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:176`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:754-789`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:176`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
 
 </details>
 
