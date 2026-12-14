@@ -7286,7 +7286,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:655",
+        "packages/cli/src/chat/trajectdb-bridge.ts:675",
         "packages/core/src/trajectdb-client.ts:650"
       ],
       "named": [
@@ -7301,7 +7301,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:656"
+        "packages/cli/src/chat/trajectdb-bridge.ts:676"
       ],
       "named": [],
       "literals": []
@@ -7338,7 +7338,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:663"
+        "packages/cli/src/chat/trajectdb-bridge.ts:683"
       ],
       "named": [],
       "literals": []
@@ -7351,7 +7351,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:651",
+        "packages/cli/src/chat/trajectdb-bridge.ts:671",
         "packages/core/src/trajectdb-client.ts:642"
       ],
       "named": [
@@ -8869,7 +8869,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:655",
+        "packages/cli/src/chat/trajectdb-bridge.ts:675",
         "packages/core/src/trajectdb-client.ts:650"
       ],
       "named": [
