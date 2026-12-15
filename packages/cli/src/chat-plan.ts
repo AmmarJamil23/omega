@@ -507,14 +507,16 @@ function judgeStepRun(step: ChatPlanStep, run: ChatPlanStepRun | ChatPlanStepRun
   if (typeof run === "string") {
     return { id: step.id, title: step.title, status: "unverified", detail: run };
   }
-  if ("status" in run) {
-    return { id: step.id, title: step.title, status: run.status === "denied" ? "denied" : "unverified", detail: run.detail };
+  if (Object.hasOwn(run, "status")) {
+    const summary = run as Exclude<ChatPlanStepRunOutput, string>;
+    return { id: step.id, title: step.title, status: summary.status === "denied" ? "denied" : "unverified", detail: summary.detail };
   }
-  const ok = Math.max(0, run.toolCallsOk);
-  const failed = Math.max(0, run.toolCallsFailed);
+  const evidence = run as ChatPlanStepRun;
+  const ok = Math.max(0, evidence.toolCallsOk);
+  const failed = Math.max(0, evidence.toolCallsFailed);
   const status: ChatPlanStepStatus =
     ok > 0 && failed === 0 ? "verified" : ok === 0 && failed > 0 ? "failed" : "unverified";
-  return { id: step.id, title: step.title, status, detail: run.detail, toolCalls: { ok, failed } };
+  return { id: step.id, title: step.title, status, detail: evidence.detail, toolCalls: { ok, failed } };
 }
 
 /** The evidence suffix on a step line, so an unverified claim is visibly just a claim. */
