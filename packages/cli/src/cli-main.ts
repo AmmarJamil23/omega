@@ -878,7 +878,7 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
     return;
   }
 
-  // Profiles owns help for the entire family, including nested connection operations.
+  await writeHostedHelpBanner(command, args); // a hosted family's help pages say so first (OME-2603). Profiles owns help for its whole family, nested connection operations included.
   if (command === "profiles") {
     process.exitCode = await profilesCommand(args.slice(1));
     return;
@@ -10070,7 +10070,7 @@ ${RUNS_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega bench sia-inspect <taskDir> [--task-id id] [--shared-dir path] [--out inspection.json] [--json]
   omega bench sia-import <runDir> [--task-inspection inspection.json] [--manifest manifest.json] [--primary-metric accuracy] [--out evidence.json] [--json]
   omega bench sia-gate evidence.json [--primary-metric accuracy] [--min-primary-metric n] [--require-improvement] [--out eval-result.json] [--json]
-  omega bench tau-plan --agent-llm model --user-llm model [--domain retail --domain airline --domain telecom] [--num-trials 4] [--save-to-prefix omega-tau] [--out manifest.json] [--json]
+  omega bench tau-plan --agent-llm model --user-llm model [--domain retail --domain airline --domain telecom] [--num-trials 4] [--agent omega [--tau2-checkout path]] [--save-to-prefix omega-tau] [--out manifest.json] [--json]
   omega bench tau-import <resultsDir|results.json|submission.json...> [--manifest manifest.json] [--dataset-version version] [--out evidence.json] [--json]
   omega bench tau-gate evidence.json [--min-pass-at-k 4:0.5] [--require-core-domains] [--require-dataset-pinned] [--out eval-result.json] [--json]
   omega bench submission-package --evidence evidence.json --manifest manifest.json --agent-url https://example.com/omega-terminal-agent --agent-name "Omega Terminal Agent" --agent-org "Future AGI" --model-name futureagi/omega-terminal [--out submission-package.json] [--materialize --destination-root ./leaderboard-submission --materialization-out materialization.json] [--json]
@@ -10267,7 +10267,7 @@ Commands:
   sia-inspect             Inspect a SIA task directory public/private boundary.
   sia-import              Import SIA run generations into Omega evidence.
   sia-gate                Convert SIA evidence into an EvalSuiteResult gate.
-  tau-plan                Print a tau-bench repeated-trial command plan.
+  tau-plan                Print a tau-bench repeated-trial command plan (tau2's baseline agent; --agent omega runs Omega).
   tau-import              Import tau-bench results/submission metrics into Omega evidence.
   tau-gate                Convert tau-bench evidence into an EvalSuiteResult gate.
   submission-package      Build a redacted benchmark proof package plan for review/submission.
@@ -11774,4 +11774,18 @@ function evalFailedCaseOutputLine(caseResult: EvalCaseOutcome, keyToMask?: strin
   const masked = redactWithKnownValues(withEvalKeyMasked(normalized, keyToMask));
   const truncated = cutForDisplay(masked, 240);
   return `  output: ${truncated}`;
+}
+
+/**
+ * `omega <family> ... --help` for a family that needs a Future AGI account or a hosted service (hosted-help.ts): its
+ * "(hosted)" lines come first, on every help page of it (OME-2603). A `--json` request is left alone. Defined last so
+ * the line numbers above, which the docs cite, are unchanged.
+ */
+async function writeHostedHelpBanner(command: string, args: readonly string[]): Promise<void> {
+  const own = args.includes("--") ? args.slice(1, args.indexOf("--")) : args.slice(1);
+  if (!requestsHelp(own) || own.includes("--json")) return;
+  const { hostedHelpBanner } = await import("./hosted-help.js");
+  const { canonicalHelpNames } = await import("./help-family-filter.js");
+  const banner = hostedHelpBanner(canonicalHelpNames(command).family);
+  if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }

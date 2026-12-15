@@ -307,6 +307,11 @@ export async function recordClosedLoopActionEpisode(
   }
 
   try {
+    const isMemoryAbstentionRefusal = options.summary !== undefined
+      && /^(?:no information available|not in memory)\.?$/iu.test(options.summary.trim());
+    const effectiveOutcome: ActionEpisodeOutcome = isMemoryAbstentionRefusal && options.outcome === "success"
+      ? "failure"
+      : options.outcome;
     const { steps, errors, refused } = extractStepsAndErrors(options.traceEvents, options.toolResults);
     // A turn whose every tool call the policy refused taught nothing about acting; saving it as an
     // episode (of any outcome) would only let it outrank what the user said in that turn (OME-2461).
@@ -327,7 +332,7 @@ export async function recordClosedLoopActionEpisode(
         : [
             {
               tool: "agent.respond",
-              status: options.outcome === "success" ? "ok" : "error",
+              status: effectiveOutcome === "success" ? "ok" : "error",
               ...(options.summary !== undefined ? { outputSummary: options.summary.slice(0, 160) } : {}),
               ...(options.durationMs !== undefined ? { durationMs: options.durationMs } : {})
             }
@@ -335,14 +340,14 @@ export async function recordClosedLoopActionEpisode(
     const saved = await recordActionEpisode(options.memory, options.tenant, {
       goal: options.task.slice(0, 400),
       ...(options.sessionId !== undefined ? { sessionId: options.sessionId } : {}),
-      outcome: options.outcome,
+      outcome: effectiveOutcome,
       actions,
       errors,
       ...(options.summary !== undefined ? { resolution: options.summary.slice(0, 600) } : {})
     });
 
     let distilledPlaybooks = 0;
-    const hadRecovery = options.outcome === "success" && !(questionOnly && memoryLookupOnly) && (errors.length > 0 || steps.length >= 2);
+    const hadRecovery = effectiveOutcome === "success" && !(questionOnly && memoryLookupOnly) && (errors.length > 0 || steps.length >= 2);
     if (options.reconcileOnRecovery !== false && hadRecovery) {
       const recon = await runLivingReconciliation(options.memory, options.tenant, { dryRun: false });
       distilledPlaybooks = recon.distilledPlaybooks.length;
