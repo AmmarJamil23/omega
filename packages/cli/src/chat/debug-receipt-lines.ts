@@ -51,7 +51,9 @@ export function isDebugReceiptLine(line: string): boolean {
   if (!COCKPIT_LINE.test(plain)) return false;
   if (emittedReceiptTexts.has(plain)) return true;
   const label = RECEIPT_LABEL.exec(plain);
-  return label !== null && label[0].length > 0 && emittedReceiptTexts.has(plain.slice(label[0].length));
+  return (
+    label !== null && label[0].length > 0 && emittedReceiptTexts.has(plain.slice(label[0].length))
+  );
 }
 
 /** Remove internal receipt lines from rendered chat text; text with none is returned unchanged. */
@@ -63,7 +65,9 @@ export function stripDebugReceiptLines(text: string): string {
 }
 
 /** `OMEGA_DEBUG` turns the receipt lines on for the whole session. */
-export function omegaDebugEnabled(env: NodeJS.ProcessEnv | Readonly<Record<string, string | undefined>> | undefined): boolean {
+export function omegaDebugEnabled(
+  env: NodeJS.ProcessEnv | Readonly<Record<string, string | undefined>> | undefined,
+): boolean {
   const value = env?.["OMEGA_DEBUG"]?.trim().toLowerCase();
   return value === "1" || value === "true" || value === "yes" || value === "on";
 }
@@ -81,13 +85,20 @@ export function debugReceiptLinesEnabled(input: {
  * filtered on its own: receipts are written whole. Approval and consent prompts never write through this io;
  * they use the session's unfiltered `promptIo`.
  */
-export function withDebugReceiptFilter<Io extends ChatCommandIo>(io: Io, showDebug: () => boolean): Io {
+export function withDebugReceiptFilter<Io extends ChatCommandIo>(
+  io: Io,
+  showDebug: () => boolean,
+): Io {
   const stdout: ChatOutputStream = io.stdout ?? process.stdout;
   // Terminal shape is read live, so a resize still reaches every surface that sizes its output. An absent
   // field stays undefined, which every reader already treats as "ask process.stdout".
   const filtered = {
-    get isTTY() { return stdout.isTTY; },
-    get columns() { return stdout.columns; },
+    get isTTY() {
+      return stdout.isTTY;
+    },
+    get columns() {
+      return stdout.columns;
+    },
     write: ((value: string | Uint8Array, ...rest: unknown[]) => {
       if (typeof value !== "string" || showDebug()) {
         return (stdout.write as (...args: unknown[]) => boolean)(value, ...rest);
@@ -118,7 +129,12 @@ export function formatVerificationFailureSentence(receipt: {
 
 /** Line mode: the verify-tree one-liner under /verbose or OMEGA_DEBUG; otherwise only a failure, as one sentence. */
 export function verifyTreeReceiptLineForChat(
-  receipt: { readonly verdict: string; readonly checksTotal: number; readonly checksPassed: number; readonly summaryLine: string },
+  receipt: {
+    readonly verdict: string;
+    readonly checksTotal: number;
+    readonly checksPassed: number;
+    readonly summaryLine: string;
+  },
   showDebug: boolean,
 ): string | undefined {
   return showDebug ? receipt.summaryLine : formatVerificationFailureSentence(receipt);
@@ -139,10 +155,17 @@ export function stripDebugReceiptLinesUnless(
  * the one-liner, shown only under /verbose (or always with OMEGA_DEBUG).
  */
 export function verifyTreeReceiptMessage(
-  receipt: { readonly verdict: string; readonly checksTotal: number; readonly checksPassed: number; readonly summaryLine: string },
+  receipt: {
+    readonly verdict: string;
+    readonly checksTotal: number;
+    readonly checksPassed: number;
+    readonly summaryLine: string;
+  },
   env: Parameters<typeof omegaDebugEnabled>[0],
 ): { readonly text: string; readonly verboseOnly?: true } {
   if (omegaDebugEnabled(env)) return { text: receipt.summaryLine };
   const failure = formatVerificationFailureSentence(receipt);
-  return failure !== undefined ? { text: failure } : { text: receipt.summaryLine, verboseOnly: true };
+  return failure !== undefined
+    ? { text: failure }
+    : { text: receipt.summaryLine, verboseOnly: true };
 }
