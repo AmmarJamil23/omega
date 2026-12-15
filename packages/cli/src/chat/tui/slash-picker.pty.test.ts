@@ -207,4 +207,64 @@ describe("slash picker in a real terminal (real PTY, scripted offline model)", (
     expect(new Set(rows).size, `composer rows per keystroke: ${rows.join(",")}`).toBe(1);
     expect(new Set(tops).size, `card tops per keystroke: ${tops.join(",")}`).toBe(1);
   }, 300_000);
+
+  it("a bare / opens on Essentials, and → and ← switch the group tabs without running anything", async () => {
+    const settle: Step = ["quiet", 0.8, 10];
+    const capture = drive(80, 24, [
+      ["send", "/"],
+      ["wait", "[Essentials", 40],
+      settle,
+      ["mark"],
+      ["send", "\x1b[C"],
+      ["wait", "[Basics", 20],
+      settle,
+      ["mark"],
+      ["send", "\x1b[C"],
+      ["wait", "[Files", 20],
+      settle,
+      ["mark"],
+      // ← twice: back through Basics to Essentials.
+      ["send", "\x1b[D"],
+      ["wait", "[Basics", 20],
+      settle,
+      ["send", "\x1b[D"],
+      ["wait", "[Essentials", 20],
+      settle,
+      ["mark"],
+      // → then Enter: the first Basics row is filled in, not run.
+      ["send", "\x1b[C"],
+      ["wait", "[Basics", 20],
+      settle,
+      ["send", "\r"],
+      settle,
+      ["mark"],
+    ]);
+    const final = await screenAt(capture, 80, 24);
+    expect(capture.failedWait, final.viewport.join("\n")).toBeNull();
+    expect(capture.ok).toBe(true);
+    const screens = await Promise.all(capture.marks.map((mark) => screenAt(capture, 80, 24, mark)));
+    const promptRow = (viewport: readonly string[]): number =>
+      viewport
+        .map((line, index) => (/^│ › /u.test(line) ? index : -1))
+        .filter((index) => index >= 0)
+        .pop() ?? -1;
+    const [essentials, basics, files, back, filled] = screens.map((screen) => screen.viewport);
+    expect(essentials!.join("\n")).toMatch(/\[Essentials \d+\]/u);
+    expect(essentials!.join("\n")).toContain("←/→ tabs");
+    expect(basics!.join("\n")).toMatch(/\[Basics \d+\]/u);
+    expect(files!.join("\n")).toMatch(/\[Files \d+\]/u);
+    expect(back!.join("\n")).toMatch(/\[Essentials \d+\]/u);
+    // A tab switch lands on the group's first row without choosing it: the hint line says ⏎ fills it.
+    const picked = /▸ (\/[a-z][a-z-]*)/u.exec(basics!.join("\n"))?.[1];
+    expect(picked, basics!.join("\n")).toBeDefined();
+    expect(basics!.join("\n")).toMatch(new RegExp(`⏎ (fill|add arguments to) ${picked}`, "u"));
+    // The tabs never move the composer.
+    const rows = [essentials, basics, files, back].map((viewport) => promptRow(viewport!));
+    expect(rows[0], essentials!.join("\n")).toBeGreaterThan(0);
+    expect(new Set(rows).size, `composer rows per tab: ${rows.join(",")}`).toBe(1);
+    // Enter filled the row into the composer and ran nothing.
+    const line = filled![promptRow(filled!)] ?? "";
+    expect(line, filled!.join("\n")).toContain(`› ${picked}`);
+    expect(final.history.join("\n")).not.toMatch(/Unknown command|isn't a command/u);
+  }, 300_000);
 });

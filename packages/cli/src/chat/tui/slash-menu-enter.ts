@@ -45,7 +45,7 @@ export interface SlashMenuEnterInput {
   readonly picked: SlashMenuCandidate;
   /** True when this came from Enter; false for Tab and 1-9 quick-pick, which complete. */
   readonly fromEnter: boolean;
-  /** True once the user has moved the highlight (↑/↓ or a category tab) for the current query. */
+  /** True once the user has moved the highlight with ↑/↓ for the current query (a group tab does not count). */
   readonly navigated: boolean;
   /**
    * F15 — every command name and alias the composer knows (lowercase), INCLUDING the alias stubs the
@@ -63,12 +63,12 @@ export interface SlashMenuEnterInput {
 
 /**
  * Instant commands Enter never runs from a PARTIAL query: they end the session, throw away or rewrite work,
- * memory or the session, stop a running turn, or run a shell command. `/e` must not quit, `/t` must not run
- * the tests. Typed in full, or reached with the arrows, they run like any other command; from a partial
- * query Enter fills the name and waits. (Commands that ask the AI or start a workflow: by `turnEffect`.)
+ * memory or the session, stop or restart a turn, or run a shell command. `/e` must not quit, `/t` must not
+ * run the tests, `/co` must not re-run a cancelled turn (`/continue`). Typed in full, or reached with the
+ * arrows, they run; from a partial query Enter fills the name. (AI and workflow commands: by `turnEffect`.)
  */
 export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
-  "/exit", "/quit", "/q", "/logout", "/stop", "/cancel", "/cancel-task",
+  "/exit", "/quit", "/q", "/logout", "/stop", "/cancel", "/cancel-task", "/continue",
   "/clear", "/cls", "/new", "/reset", "/delete", "/forget", "/archive",
   "/rewind", "/checkpoint", "/undo", "/redo", "/rollback", "/test", "/lint", "/dream", "/init", "/fork",
 ]);

@@ -1383,9 +1383,9 @@ export function Composer({
         if (nextCategory !== undefined) {
           setSlashCategory(nextCategory);
           setMenuSel(0);
-          // Switching tabs is an explicit menu gesture, like ↑/↓: a following Enter takes the
-          // highlighted row rather than the typed text (OMEGA-QA-041).
-          setMenuNavigated(true);
+          // A tab switch lands on the group's first row without choosing it: Enter fills a browse row
+          // there (never the typed text, OMEGA-QA-041) and runs one only after ↑/↓ chose it.
+          setMenuNavigated(false);
           return;
         }
       }

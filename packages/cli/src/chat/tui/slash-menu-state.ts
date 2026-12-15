@@ -1,5 +1,6 @@
 import {
   filterSlashEntries,
+  slashMenuBrowseRows,
   slashMenuCategoryIds,
   slashMenuEntryTabId,
   slashMenuNoMatchSuggestions,
@@ -37,7 +38,7 @@ export interface SlashMenuInputs {
 }
 
 export interface SlashMenus {
-  /** Every command matching the first token (all groups). */
+  /** Every command matching the first token (all groups); on a bare "/", also the rows its group tabs browse. */
   readonly rawMenuMatches: SlashMenuEntryList;
   readonly slashCategories: readonly string[];
   readonly defaultSlashCategory: string | undefined;
@@ -58,13 +59,25 @@ export interface SlashMenus {
 
 export function computeSlashMenus(input: SlashMenuInputs): SlashMenus {
   const { value, commandEntries } = input;
-  const rawMenuMatches = input.menuDismissed
+  const listed = input.menuDismissed
     ? []
     : filterSlashEntries(
         value,
         commandEntries,
         input.recency !== undefined ? { recency: input.recency } : {},
       );
+  // Over the real catalog a bare "/" lists the curated core tier, Essentials. The group tabs after
+  // it browse the rest of the menu one group at a time: ←/→ reach them before anything is typed.
+  const browseRows =
+    value === "/" && listed.some((entry) => entry.coreTier === true)
+      ? slashMenuBrowseRows(commandEntries)
+      : [];
+  const rawMenuMatches: SlashMenuEntryList =
+    browseRows.length > 0 ? [...listed, ...browseRows] : listed;
+  const essentials =
+    browseRows.length > 0 && listed[0] !== undefined
+      ? slashMenuEntryTabId(listed[0], listed)
+      : undefined;
   const slashCategories = slashMenuCategoryIds(rawMenuMatches);
   const defaultSlashCategory =
     value === "/" && rawMenuMatches[0] !== undefined && slashCategories.length > 1
@@ -75,11 +88,13 @@ export function computeSlashMenus(input: SlashMenuInputs): SlashMenus {
       ? input.slashCategory
       : defaultSlashCategory;
   const menuMatches =
-    activeSlashCategory !== undefined
-      ? rawMenuMatches.filter(
-          (entry) => slashMenuEntryTabId(entry, rawMenuMatches) === activeSlashCategory,
-        )
-      : rawMenuMatches;
+    activeSlashCategory === undefined
+      ? rawMenuMatches
+      : activeSlashCategory === essentials
+        ? listed // the curated list itself, which still counts the commands it holds back
+        : rawMenuMatches.filter(
+            (entry) => slashMenuEntryTabId(entry, rawMenuMatches) === activeSlashCategory,
+          );
   const slashNoMatchToken =
     !input.menuDismissed &&
     commandEntries.length > 0 &&

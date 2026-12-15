@@ -414,7 +414,7 @@ export interface SlashMenuProps extends WithTheme {
    * what its content needs, as before.
    */
   readonly lockedRows?: number;
-  /** Whether ←/→ switch the group tabs here (the footer names the keys only then). Default true. */
+  /** Whether ←/→ switch the group tabs here; only then are the tab strip and its keys drawn. Default true. */
   readonly groupKeys?: boolean;
   /** What Enter does on the highlighted row, as the composer's hint line says it (`run`, `fill`). Default `run`. */
   readonly enterVerb?: string;
@@ -531,8 +531,8 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
   const narrow = innerWidth < 50;
   const selectedEntry = entries[Math.max(0, Math.min(selected, entries.length - 1))];
   const allTabEntries = tabEntries ?? entries;
-  const categoryTabs = slashMenuCategoryTabs(allTabEntries, selectedEntry, activeCategory);
-  const tabWindow = slashMenuVisibleTabs(categoryTabs, columns);
+  const categoryTabs = groupKeys ? slashMenuCategoryTabs(allTabEntries, selectedEntry, activeCategory) : [];
+  const tabWindow = slashMenuVisibleTabs(slashMenuStripFits(maxRows ?? slashMenuRowBudget(stdout?.rows), lockedRows, contextEntry !== undefined) ? categoryTabs : [], columns);
   const hiddenCount = slashMenuHiddenCount(entries);
   // The ordinal is a CONTROL, not decoration: `slashMenuAction` maps 1-9 onto these rows, but only
   // while the WHOLE list is visible — once it scrolls, an absolute digit would pick an off-screen
@@ -581,7 +581,7 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
   // The verb has to match the surface. The `@`-file list rendered "Enter run · /help all": nothing
   // runs (Enter inserts a path) and `/help all` browses SLASH COMMANDS, which is not what the list
   // in front of the user contains.
-  const footerCandidates = footerCandidatesFor(surface, categoryTabs.length > 0 && groupKeys, quickPickEnabled)
+  const footerCandidates = footerCandidatesFor(surface, categoryTabs.length > 0, quickPickEnabled)
     .map((candidate) => (enterVerb === "run" ? candidate : candidate.replace("Enter run", `Enter ${enterVerb}`)));
   const footer = footerCandidates.find((candidate) => candidate.length <= innerWidth)
     ?? footerCandidates[footerCandidates.length - 1]!;
@@ -805,8 +805,8 @@ export function slashMenuEntryCategory(entry: SlashMenuEntry): string {
 }
 
 /**
- * The ONE tab id for an entry — the shared 7-group taxonomy (+ "More"). The curated core view collapses
- * to a single "core" tab so the bare-"/" list renders whole, without a tab strip.
+ * The ONE tab id for an entry — the shared 7-group taxonomy (+ "More"). The curated core rows share one
+ * tab, Essentials, which a bare "/" opens on; the group tabs after it browse {@link slashMenuBrowseRows}.
  */
 export function slashMenuEntryTabId(entry: SlashMenuEntry, entries: readonly SlashMenuEntry[]): string {
   void entries;
@@ -943,4 +943,28 @@ export type SlashMenuDetailRow = SlashCommandPreviewRow;
 
 export function slashMenuDetailRows(entry: SlashMenuEntry): readonly SlashMenuDetailRow[] {
   return buildSlashCommandPreview(entry).rows;
+}
+
+/**
+ * What the group tabs of a bare "/" list after Essentials: every command the menu offers, alias stubs and
+ * advanced tooling left out as everywhere else in the menu, each under its own group, ranked like the
+ * rest of the menu. Every row is a browse row, so Enter fills it until the arrows choose it.
+ */
+export function slashMenuBrowseRows(entries: readonly SlashMenuEntry[]): readonly SlashMenuEntry[] {
+  return entries
+    .map((entry, index) => ({ entry, index }))
+    .filter(({ entry }) => entry.isAlias !== true && entry.coreTier !== true && slashDiscoveryVisibility(entry) !== "advanced")
+    .sort((a, b) => slashDiscoveryRank(a.entry) - slashDiscoveryRank(b.entry) || a.index - b.index)
+    .map(({ entry }) => ({ ...entry, matchKind: "browse" as const, matchPositions: [] }));
+}
+
+/**
+ * Whether the tab strip has room. On a very short terminal it is the first line to go: a row scrolled into
+ * the middle of the list needs its `↑ N more` and `↓ N more` lines, and without the room for all three the
+ * rows drew over each other. ←/→ still switch the groups when the strip is not drawn.
+ */
+export function slashMenuStripFits(terminalBudget: number, lockedRows: number | undefined, contextLine: boolean): boolean {
+  const budget = lockedRows !== undefined ? Math.min(terminalBudget, lockedRows) : terminalBudget;
+  // Border 2 and footer 1 (and the context line), the strip, then one row with a line above and below it.
+  return budget - 3 - (contextLine ? 1 : 0) - 1 >= 3;
 }

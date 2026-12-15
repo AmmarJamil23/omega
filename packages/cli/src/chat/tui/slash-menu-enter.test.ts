@@ -93,6 +93,15 @@ describe("slash menu Enter (OMEGA-QA-041)", () => {
     expect(describeSlashMenuEnter({ typed: "/t", picked: { name: "/test" }, navigated: false })).toBe("⏎ fill /test");
   });
 
+  it("from a partial query, Enter only fills /continue, which re-runs a turn the user cancelled", () => {
+    // Recent use can rank /continue first for `/co`; Enter there must not restart cancelled work.
+    expect(SLASH_ENTER_GUARDED.has("/continue")).toBe(true);
+    expect(resolveSlashMenuEnter({ typed: "/co", picked: { name: "/continue", matchKind: "prefix" }, fromEnter: true, navigated: false }))
+      .toEqual({ kind: "complete", name: "/continue" });
+    expect(resolveSlashMenuEnter({ typed: "/continue", picked: { name: "/continue" }, fromEnter: true, navigated: false }))
+      .toEqual({ kind: "run", text: "/continue" });
+  });
+
   it("fills a command that needs an argument first, even after the arrows chose it", () => {
     for (const navigated of [false, true]) {
       expect(resolveSlashMenuEnter({ typed: "/back", picked: { name: "/background" }, fromEnter: true, navigated, wantsArgument: true }))
