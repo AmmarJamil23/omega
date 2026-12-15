@@ -260,7 +260,7 @@ test("every slash command these pages name in inline code is a command the chat 
   ]);
   for (const file of CHAT_PAGES) {
     const page = readFileSync(join(REPO, "docs/public-docs/chat", file), "utf8").replace(/```[\s\S]*?```/g, "");
-    const named = [...page.matchAll(/`(\/[a-z][a-z0-9_-]*)/g)].map((match) => match[1]!);
+    const named = [...page.matchAll(/`(\/[a-z][a-z0-9_-]*)(?!:)/g)].map((match) => match[1]!);
     // `/tmp` and `/var/tmp` (background-tasks.md) are folders the confined shell may write, not commands.
     const unknown = [...new Set(named)].filter((name) => !known.has(name) && !name.startsWith("/path") && name !== "/tmp" && name !== "/var");
     assert.deepEqual(unknown, [], `${file} names commands the chat does not have`);
