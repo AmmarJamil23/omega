@@ -4018,6 +4018,7 @@ type PidAdvisoryKind = "autonomous_execution" | "truncation_break" | "stall_reco
 class PidBudgetController {
     constructor(options?: PidBudgetControllerOptions);
     consumeFinalVerificationPrompt(_turn: number): string | undefined;
+    hasSufficientDeadlineForFinalVerification(nowMs?: number): boolean;
     hasUnverifiedMutations(): boolean;
     isHeadlessAutonomousMode(): boolean;
     markFinalVerificationCompleted(): void;
