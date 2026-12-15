@@ -354,7 +354,7 @@ Exit 1: No run was available to drain (--fail-on-idle).
 | `--fail-on-idle` | off | exit 1 when nothing was drained |
 | `--json` | off | print the result as JSON |
 
-Without `--watch`, a worker stops after `--max-runs` runs or at its first empty poll. The exit code is 0 when every drained run succeeded or nothing was queued, 1 when nothing was queued and `--fail-on-idle` was given, and 2 when a drained run failed.
+Without `--watch`, a worker stops after `--max-runs` runs or at its first empty poll. The exit code is 0 when every drained run succeeded or nothing was queued, 1 when nothing was queued with `--fail-on-idle`, and 2 when a drained run failed.
 
 The CLI worker builds one model provider, and a queued run whose `model` it cannot serve fails. Its tools are the CLI's built-ins, plus stubs for tools a project declares in `omega.capabilities.json`. `--provider vertex` reads its key, project and location as [`omega worker`](../reference/cli/worker.md#providers) lists. To drain runs with your own tools, run `DurableRunWorker` in your own process. `--server <url>` claims runs from an Omega server over HTTP instead, which is part of the managed Future AGI product, not included in the open-source packages.
 
