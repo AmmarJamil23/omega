@@ -70,7 +70,7 @@ Stopped: max-runs
 Trace events: 5
 
 - durable_run_<id>: failed (Agent contract blocked:
-$.model: No provider is registered for model 'local-model'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.)
+$.model: No provider is registered for model 'local-model'. Pass --provider-id local-model on omega worker, or queue the run with --backend <vendor> --model local-model.)
 
 Exit 2: 1 drained run failed: durable_run_<id>
 (exit status 2)
