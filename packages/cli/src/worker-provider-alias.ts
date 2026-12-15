@@ -13,7 +13,13 @@ import { maskEchoedSpan } from "./environment-variable-name.js";
 export function workerProviders(args: readonly string[], provider: ModelProvider): ModelProvider[] {
   const model = flagValue(args, "--model");
   const kind = flagValue(args, "--provider") ?? "echo";
-  if (kind === "echo" || model === undefined || model.trim() === "" || model === provider.id || flagValue(args, "--provider-id") !== undefined) {
+  if (
+    kind === "echo" ||
+    model === undefined ||
+    model.trim() === "" ||
+    model === provider.id ||
+    flagValue(args, "--provider-id") !== undefined
+  ) {
     return [provider];
   }
   return [provider, withProviderId(provider, model).provider];
@@ -30,7 +36,10 @@ const MISSING_PROVIDER_RE = /No provider is registered for model '([^'\n]+)'/u;
  * chat-completions kinds never register under it, so it needs `--provider-id <id>`, which every kind but echo reads.
  * Adding `--provider-id` to this worker is offered only when it is not echo, which never reads it.
  */
-export function workerMissingProviderHints(runs: ReadonlyArray<{ readonly error?: unknown }>, providerId: string): string[] {
+export function workerMissingProviderHints(
+  runs: ReadonlyArray<{ readonly error?: unknown }>,
+  providerId: string,
+): string[] {
   const models = new Set<string>();
   for (const run of runs) {
     const error = Object.hasOwn(run, "error") && typeof run.error === "string" ? run.error : "";
@@ -41,7 +50,9 @@ export function workerMissingProviderHints(runs: ReadonlyArray<{ readonly error?
     const shown = maskEchoedSpan(model);
     const word = /^[A-Za-z0-9._:/@-]+$/u.test(shown) ? shown : JSON.stringify(shown);
     const start = `Hint: no provider serves model '${shown}'. Start omega worker with --provider <kind> ${model.includes(":") ? "--provider-id" : "--model"} ${word}`;
-    return providerId === "echo" ? `${start}.` : `${start}, or add --provider-id ${word} to serve it with this worker's provider.`;
+    return providerId === "echo"
+      ? `${start}.`
+      : `${start}, or add --provider-id ${word} to serve it with this worker's provider.`;
   });
 }
 
