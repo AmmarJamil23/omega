@@ -29107,6 +29107,9 @@ export function describeDesktopControlHost(input?: DesktopControlHostInput): Des
 export function describeKernelRules(rules: SandboxKernelRules, root: string): string;
 
 // @public
+export function describeMcpError(error: unknown): string;
+
+// @public
 export function describeModelRoute(modelSpec: string, options?: DescribeModelRouteOptions): ModelRouteDescription;
 
 // @public
@@ -85260,7 +85263,7 @@ export interface SandboxNetworkFixParts {
 export function sandboxNetworkFixParts(input: SandboxNetworkFixInput): SandboxNetworkFixParts;
 
 // @public
-export type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "none";
+export type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "linux-landlock" | "none";
 
 // @public
 export type SandboxNetworkNamespaceProbe = {
@@ -85527,7 +85530,7 @@ export interface SandboxShellConfinementInput {
 }
 
 // @public
-export type SandboxShellConfinementMechanism = "macos-seatbelt" | "none";
+export type SandboxShellConfinementMechanism = "macos-seatbelt" | "linux-landlock" | "none";
 
 // @public
 export type SandboxShellConfinementMode = "off" | "auto" | "required";
