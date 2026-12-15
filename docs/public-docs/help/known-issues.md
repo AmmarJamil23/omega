@@ -420,7 +420,7 @@ The apply does not test the declaration. A connector of your own that sets `rest
 
 <details><summary>Source</summary>
 
-The apply and rollback refuse a connector without the own-data flag unless `allowUnfencedRestore` is `true`, before the per-store queue and any read (`packages/memory/src/stores/memory.ts:15441-15460`, called from `packages/memory/src/stores/memory.ts:7292` and `packages/memory/src/stores/memory.ts:7622`; `MemorySnapshotRestoreUnfencedError` is `packages/memory/src/stores/memory-store-guards.ts:169-180`). The in-memory and file stores declare it (`packages/memory/src/stores/memory.ts:3249`, `packages/memory/src/stores/memory.ts:3957`) and check through `assertMemorySnapshotRestoreAllowed` (`packages/memory/src/stores/memory.ts:3802`, `packages/memory/src/stores/memory.ts:4747`); core's SQLite store declares it and checks inside `BEGIN IMMEDIATE` (`packages/core/src/sqlite.ts:238-239`, `packages/core/src/sqlite.ts:531-532`). The check is `assertMemorySnapshotRestoreExpectedState` (`packages/memory/src/stores/memory.ts:15363-15372`).
+The apply and rollback refuse a connector without the own-data flag unless `allowUnfencedRestore` is `true`, before the per-store queue and any read (`packages/memory/src/stores/memory.ts:15441-15460`, called from `packages/memory/src/stores/memory.ts:7292` and `packages/memory/src/stores/memory.ts:7622`; `MemorySnapshotRestoreUnfencedError` is `packages/memory/src/stores/memory-store-guards.ts:169-180`). The in-memory and file stores declare it (`packages/memory/src/stores/memory.ts:3249`, `packages/memory/src/stores/memory.ts:3957`) and check through `assertMemorySnapshotRestoreAllowed` (`packages/memory/src/stores/memory.ts:3802`, `packages/memory/src/stores/memory.ts:4747`); core's SQLite store declares it and checks inside `BEGIN IMMEDIATE` (`packages/core/src/sqlite.ts:240-241`, `packages/core/src/sqlite.ts:533-534`). The check is `assertMemorySnapshotRestoreExpectedState` (`packages/memory/src/stores/memory.ts:15363-15372`).
 
 </details>
 
@@ -484,7 +484,7 @@ The command is the `memory:live-conformance` script in `package.json:34`, which 
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore.search` builds the bounded statement (`packages/core/src/sqlite.ts:267-279`, `packages/core/src/sqlite.ts:3044-3063`) over the filters built by `packages/core/src/sqlite.ts:3070-3144`, and the text index is `packages/core/src/sqlite.ts:2461-2482`. The other three stores pick their pool with `MemoryRecallPoolIndex.pool` (`packages/memory/src/stores/recall-pool.ts:101-129`); `SqliteVectorMemoryStore.search` still loads every record before it (`packages/memory/src/backends/memory-sqlite-vector.ts:292-298`, `packages/memory/src/backends/memory-sqlite-vector.ts:317-337`).
+`SqliteMemoryStore.search` builds the bounded statement (`packages/core/src/sqlite.ts:269-281`, `packages/core/src/sqlite.ts:3135-3154`) over the filters built by `packages/core/src/sqlite.ts:3161-3235`, and the text index is `packages/core/src/sqlite.ts:2545-2566`. The other three stores pick their pool with `MemoryRecallPoolIndex.pool` (`packages/memory/src/stores/recall-pool.ts:101-129`); `SqliteVectorMemoryStore.search` still loads every record before it (`packages/memory/src/backends/memory-sqlite-vector.ts:292-298`, `packages/memory/src/backends/memory-sqlite-vector.ts:317-337`).
 
 </details>
 
@@ -578,7 +578,7 @@ The JSON-file workflow-run, durable-run, subagent-session and approval stores ar
 
 <details><summary>Source</summary>
 
-The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:777`, `packages/core/src/workflow-runs.ts:854`), durable runs (`packages/core/src/runs.ts:712`, `packages/core/src/runs.ts:736`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:493`, `packages/core/src/permissions.ts:515`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1435`, `packages/core/src/sqlite.ts:1723`, `packages/core/src/durable-task-journal-store.ts:239`, `packages/cli/src/chat/session-store-v2.ts:376`.
+The file stores encrypt every write and read a plain store as it is, unless the store was saved encrypted: workflow runs (`packages/core/src/workflow-runs.ts:777`, `packages/core/src/workflow-runs.ts:854`), durable runs (`packages/core/src/runs.ts:712`, `packages/core/src/runs.ts:736`), subagent sessions (`packages/core/src/subagents.ts:664`, `packages/core/src/subagents.ts:689`) and permission requests (`packages/core/src/permissions.ts:493`, `packages/core/src/permissions.ts:515`), through `packages/core/src/store-encryption.ts:122-208`. Still unencrypted: `packages/core/src/sqlite.ts:1437`, `packages/core/src/sqlite.ts:1725`, `packages/core/src/durable-task-journal-store.ts:260`, `packages/cli/src/chat/session-store-v2.ts:376`.
 
 </details>
 
