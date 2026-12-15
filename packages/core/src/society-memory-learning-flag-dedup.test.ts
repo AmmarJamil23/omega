@@ -39,11 +39,7 @@ describe("society memory learning flag deduplication", () => {
 
     const top3 = dedupeSocietyLearningHits(rankedHits, 3);
     expect(top3).toHaveLength(3);
-    expect(top3.map((hit) => hit.id)).toEqual([
-      "flag-3",
-      "artifact-monday",
-      "artifact-tuesday",
-    ]);
+    expect(top3.map((hit) => hit.id)).toEqual(["flag-3", "artifact-monday", "artifact-tuesday"]);
   });
 
   it("keeps distinct learning flags while collapsing identical tool-need flags", () => {
