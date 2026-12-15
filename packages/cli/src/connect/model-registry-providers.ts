@@ -124,14 +124,13 @@ export function overlayProviderHeaders(
   env: NodeJS.ProcessEnv = process.env,
 ): Record<string, string> | undefined {
   if (def.headers === undefined) return undefined;
-  const out: Record<string, string> = {};
-  for (const name of Object.keys(def.headers)) {
-    const value = def.headers[name];
-    const resolved =
-      typeof value === "string" ? value : value !== undefined ? env[value.env] : undefined;
-    if (typeof resolved === "string" && resolved !== "") out[name] = resolved;
+  // A Map, not an object keyed by names from the file: a header name can never reach a prototype.
+  const out = new Map<string, string>();
+  for (const [name, value] of Object.entries(def.headers)) {
+    const resolved = typeof value === "string" ? value : env[value.env];
+    if (typeof resolved === "string" && resolved !== "") out.set(name, resolved);
   }
-  return Object.keys(out).length > 0 ? out : undefined;
+  return out.size > 0 ? Object.fromEntries(out) : undefined;
 }
 
 /** An overlay model's route settings for its provider: token limits (source `user`) and the default effort. */
