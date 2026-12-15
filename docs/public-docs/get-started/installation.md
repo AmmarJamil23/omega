@@ -39,7 +39,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 
 | You need | Why |
 | --- | --- |
-| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
+| Node.js <!-- n: node-tested -->22<!-- /n -->, release 22.18 or later | SQLite stores use `node:sqlite` (unflagged from 22.13), and Omega loads TypeScript through type stripping (on by default from 22.18). CI tests this major; packages declare <!-- n: node-declared -->>=22.18.0<!-- /n -->. Check `node -v`; if missing or old, [install Node 22.18+ locally](#if-node-is-missing-or-old) |
 | pnpm <!-- n: pnpm-version -->10.12.1<!-- /n --> | The version pinned in the root `package.json` |
 | Git | To clone the repository |
 | Network access | Cloning the repository and downloading its dependencies need the network |
@@ -290,7 +290,7 @@ Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:664-699`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:176`. No telemetry: `packages/cli/src/chat/privacy-surface.ts:131`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:664-699`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:176`. No telemetry: `packages/cli/src/chat/privacy-surface.ts:138`.
 
 </details>
 
