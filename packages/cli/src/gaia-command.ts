@@ -11,6 +11,8 @@ import {
   type SolveOutcome,
   type HeldOutSource,
 } from "@omega/core";
+import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name.js";
+import { GAIA_DATASET_ID, GAIA_DATASET_PAGE, GAIA_DATASET_SPLIT, GAIA_TOKEN_ENV, GaiaDatasetAccessError, fetchGaiaValidationTasks } from "./gaia-dataset.js";
 import { DEFAULT_GEMINI_FLASH_MODEL, DEFAULT_GPT_MODEL, DEFAULT_OPUS_MODEL, resolveModelTiers, type ModelTier } from "./model-resolver.js";
 
 /**
@@ -311,7 +313,3 @@ export async function gaiaCommand(argv: string[], options: { readonly fetchFn?: 
   }
   return 0;
 }
-
-// Imported last (imports are hoisted) so the line numbers above are unchanged.
-import { maskCaughtErrorText, maskEchoedSpan } from "./environment-variable-name.js";
-import { GAIA_DATASET_ID, GAIA_DATASET_PAGE, GAIA_DATASET_SPLIT, GAIA_TOKEN_ENV, GaiaDatasetAccessError, fetchGaiaValidationTasks } from "./gaia-dataset.js";
