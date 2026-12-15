@@ -615,7 +615,7 @@ export function findChatConfigSchemaIssues(parsed: Record<string, unknown>, pref
 // ── browser tools readiness (OME-2602); last in the file so the line numbers the docs cite above stay put ─────
 
 /** The Playwright version the browser tools are built against (packages/browser-tools-provider). */
-export const BROWSER_PLAYWRIGHT_VERSION = "1.60.0";
+export const BROWSER_PLAYWRIGHT_VERSION = "1.65.1";
 
 /** The command that installs the Chromium build the bundled Playwright launches, for any install channel. */
 export const BROWSER_INSTALL_COMMAND = `npx -y playwright@${BROWSER_PLAYWRIGHT_VERSION} install chromium`;

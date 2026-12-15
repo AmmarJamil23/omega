@@ -29104,6 +29104,9 @@ export function describeDesktopControlHost(input?: DesktopControlHostInput): Des
 export function describeKernelRules(rules: SandboxKernelRules, root: string): string;
 
 // @public
+export function describeMcpError(error: unknown): string;
+
+// @public
 export function describeModelRoute(modelSpec: string, options?: DescribeModelRouteOptions): ModelRouteDescription;
 
 // @public
@@ -71369,7 +71372,9 @@ export class OtelEgressSink implements TraceSink {
 export interface OtelEgressStats {
     readonly attributesDropped: number;
     readonly dropped: Readonly<Record<OtelEgressDropReason, number>>;
+    readonly droppedEvents: Readonly<Record<OtelEgressDropReason, number>>;
     readonly exported: number;
+    readonly exportedEvents: number;
     readonly failedPosts: number;
     readonly queued: number;
     readonly recorded: number;

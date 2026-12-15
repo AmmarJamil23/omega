@@ -16,14 +16,14 @@ describe("browserToolsReadiness: what omega doctor reports for the browser tools
     const fake = { chromium: { executablePath: () => "/cache/ms-playwright/chromium-1259/chrome" } };
     const resolve = (id: string): unknown => {
       if (id === "playwright") return fake;
-      if (id === "playwright/package.json") return { version: "1.60.0" };
+      if (id === "playwright/package.json") return { version: "1.65.1" };
       throw new Error(`unexpected ${id}`);
     };
     expect(browserToolsReadiness({ resolve, exists: (file) => file.startsWith("/cache/"), platform: "linux" })).toEqual({
-      playwrightVersion: "1.60.0",
+      playwrightVersion: "1.65.1",
       chromiumExecutable: "/cache/ms-playwright/chromium-1259/chrome"
     });
-    expect(browserToolsReadiness({ resolve, exists: () => false, platform: "linux" })).toEqual({ playwrightVersion: "1.60.0" });
+    expect(browserToolsReadiness({ resolve, exists: () => false, platform: "linux" })).toEqual({ playwrightVersion: "1.65.1" });
   });
 
   it("without the package, still names a system browser the tools accept", () => {
@@ -40,8 +40,8 @@ describe("browserToolsReadiness: what omega doctor reports for the browser tools
   it("never throws when playwright's executablePath does", () => {
     const resolve = (id: string): unknown => id === "playwright"
       ? { chromium: { executablePath: () => { throw new Error("no registry"); } } }
-      : { version: "1.60.0" };
-    expect(browserToolsReadiness({ resolve, exists: () => true, platform: "linux" })).toMatchObject({ playwrightVersion: "1.60.0" });
+      : { version: "1.65.1" };
+    expect(browserToolsReadiness({ resolve, exists: () => true, platform: "linux" })).toMatchObject({ playwrightVersion: "1.65.1" });
     expect(browserToolsReadiness({ resolve, exists: () => true, platform: "linux" }).chromiumExecutable).toBeUndefined();
   });
 });

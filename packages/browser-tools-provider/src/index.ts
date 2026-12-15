@@ -60,7 +60,7 @@ async function loadPlaywright(): Promise<PlaywrightModule> {
     if (code === "ERR_MODULE_NOT_FOUND" || code === "MODULE_NOT_FOUND") {
       throw new Error(
         "Playwright is required for browser tools, but the optional 'playwright' package is not installed. " +
-          "Reinstall the CLI with its optional dependencies, or install it with `npm i -g playwright@1.60.0`, then run `npx -y playwright@1.60.0 install chromium`. `omega doctor` shows what is missing.",
+          "Reinstall the CLI with its optional dependencies, or install it with `npm i -g playwright@1.65.1`, then run `npx -y playwright@1.65.1 install chromium`. `omega doctor` shows what is missing.",
         { cause: error }
       );
     }
@@ -2131,12 +2131,12 @@ export class OmegaPlaywrightBrowserToolsProvider {
     const http = this.contextOptions.httpCredentials;
     const request = challenge.request; // the event's own request url (P-POLL B2): an inherited one never picks the credentials
     const url = request !== undefined && request !== null && Object.hasOwn(request, "url") && typeof request.url === "string" ? request.url : "";
-    const httpApplies = http !== undefined && challenge.authChallenge?.source !== "Proxy" &&
-      (http.origin === undefined || browserTargetOrigin(url)?.toLowerCase() === http.origin.toLowerCase());
+    const httpEntries = http === undefined ? [] : Array.isArray(http) ? http : [http]; // as Playwright: first origin match wins, no origin matches any
+    const httpMatch = challenge.authChallenge?.source === "Proxy" ? undefined : httpEntries.find((entry) => entry.origin === undefined || browserTargetOrigin(url)?.toLowerCase() === entry.origin.toLowerCase());
     const authChallengeResponse = fromEgress
       ? { response: "ProvideCredentials" as const, username: credentials.username, password: credentials.password }
-      : httpApplies
-        ? { response: "ProvideCredentials" as const, username: http!.username, password: http!.password }
+      : httpMatch !== undefined
+        ? { response: "ProvideCredentials" as const, username: httpMatch.username, password: httpMatch.password }
         : { response: "Default" as const };
     // Diagnostics can be enabled after attachment. Recheck immediately before sending any credential material;
     // cancel without secrets on refusal, and keep the detached event handler free of unhandled rejections.

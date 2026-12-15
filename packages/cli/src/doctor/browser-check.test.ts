@@ -6,13 +6,13 @@ import { BROWSER_INSTALL_COMMAND, BROWSER_PLAYWRIGHT_VERSION, checkBrowser } fro
 import { collectDoctorChecks, doctorBrowserProbe, runDoctorCommand } from "./doctor-command.js";
 
 // The doctor asks the browser tools themselves (browserToolsReadiness); here they answer with a fixed machine.
-const READY = { playwrightVersion: "1.60.0", chromiumExecutable: "/cache/ms-playwright/chromium-1259/chrome" };
+const READY = { playwrightVersion: "1.65.1", chromiumExecutable: "/cache/ms-playwright/chromium-1259/chrome" };
 const readiness = vi.hoisted(() => ({ calls: [] as unknown[] }));
 vi.mock("@omega/browser-tools-provider", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@omega/browser-tools-provider")>()),
   browserToolsReadiness: (options: unknown) => {
     readiness.calls.push(options);
-    return { playwrightVersion: "1.60.0", chromiumExecutable: "/cache/ms-playwright/chromium-1259/chrome" };
+    return { playwrightVersion: "1.65.1", chromiumExecutable: "/cache/ms-playwright/chromium-1259/chrome" };
   }
 }));
 
@@ -32,13 +32,13 @@ describe("browser tools readiness (OME-2602)", () => {
   });
 
   it("reports ready with playwright and its Chromium", () => {
-    const row = checkBrowser({ playwrightVersion: "1.60.0", chromiumExecutable: "/home/u/.cache/ms-playwright/chromium-1/chrome" });
+    const row = checkBrowser({ playwrightVersion: "1.65.1", chromiumExecutable: "/home/u/.cache/ms-playwright/chromium-1/chrome" });
     expect(row).toMatchObject({ id: "browser", group: "core", status: "ok" });
     expect(row.measured).toMatch(/^ready: .*ms-playwright/);
   });
 
   it("names the pinned install command when Chromium is missing", () => {
-    const row = checkBrowser({ playwrightVersion: "1.60.0" });
+    const row = checkBrowser({ playwrightVersion: "1.65.1" });
     expect(row.measured).toMatch(/^not ready: /);
     expect(row.measured).toContain(BROWSER_INSTALL_COMMAND);
   });
@@ -50,11 +50,11 @@ describe("browser tools readiness (OME-2602)", () => {
   });
 
   it("accepts a system browser when Playwright's Chromium is absent", () => {
-    expect(checkBrowser({ playwrightVersion: "1.60.0", systemBrowser: "/usr/bin/chromium" }).measured).toMatch(/^ready: .*\/usr\/bin\/chromium/);
+    expect(checkBrowser({ playwrightVersion: "1.65.1", systemBrowser: "/usr/bin/chromium" }).measured).toMatch(/^ready: .*\/usr\/bin\/chromium/);
   });
 
   it("is optional: never a warning, so the doctor's footer and exit code do not change", () => {
-    for (const probe of [undefined, {}, { playwrightVersion: "1.60.0" }]) expect(checkBrowser(probe).status).toBe("ok");
+    for (const probe of [undefined, {}, { playwrightVersion: "1.65.1" }]) expect(checkBrowser(probe).status).toBe("ok");
   });
 
   it("asks the browser tools what they would use, unless OMEGA_DOCTOR_BROWSER_PROBE=off", async () => {
@@ -74,7 +74,7 @@ describe("browser tools readiness (OME-2602)", () => {
       const code = await runDoctorCommand(["--json"], { env: { OMEGA_HOME: home, HOME: home, PATH: "" } as NodeJS.ProcessEnv, workspace, stdout: { write(value: string) { out += value; return true; } } });
       expect(code).toBe(0);
       const report = JSON.parse(out) as { checks: Array<{ id: string; status: string; measured: string }> };
-      expect(report.checks.find((check) => check.id === "browser")).toMatchObject({ status: "ok", measured: `ready: playwright 1.60.0 · ${READY.chromiumExecutable}` });
+      expect(report.checks.find((check) => check.id === "browser")).toMatchObject({ status: "ok", measured: `ready: playwright 1.65.1 · ${READY.chromiumExecutable}` });
       const bare = collectDoctorChecks({ OMEGA_HOME: home, HOME: home, PATH: "" } as NodeJS.ProcessEnv, workspace).results.find((r) => r.id === "browser");
       expect(bare?.measured).toBe("not checked");
     } finally {

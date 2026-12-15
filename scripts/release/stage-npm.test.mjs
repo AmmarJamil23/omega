@@ -51,7 +51,7 @@ test("the staged CLI carries the release identity and one Node requirement in it
     await write(path.join(repo, "LICENSE"), "Apache-2.0\n");
     const bundle = path.join(repo, "packages", "cli", "dist-bundle");
     await write(path.join(repo, "packages", "cli", "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", license: "Apache-2.0" }));
-    await write(path.join(bundle, "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", type: "module", description: "CLI.", bin: { omega: "./omega-launch.cjs" }, files: ["omega-launch.cjs", "held-name-guard.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"], engines: { node: ">=22" }, optionalDependencies: { playwright: "1.60.0" } }));
+    await write(path.join(bundle, "package.json"), JSON.stringify({ name: "@omega/cli", version: "0.0.1", type: "module", description: "CLI.", bin: { omega: "./omega-launch.cjs" }, files: ["omega-launch.cjs", "held-name-guard.cjs", "omega.mjs", "README.md", "THIRD-PARTY-NOTICES", "node_runtime", "python-bridge"], engines: { node: ">=22" }, optionalDependencies: { playwright: "1.65.1" } }));
     for (const rel of [
       "node_runtime/runtime.mjs",
       "node_runtime/registry.mjs",
@@ -89,7 +89,7 @@ test("the staged CLI carries the release identity and one Node requirement in it
     assert.equal(readme.split(HELD_NAME_WARNING).length, 2, "the README carries the one warning about held names");
     assert.deepEqual(await lintStagedText(result.stageDir, { workspace: "@omega/cli", owed: [] }), []);
     // Playwright reaches the published manifest as an optional dependency, so npm installs it next to the CLI (OME-2602).
-    assert.deepEqual(manifest.optionalDependencies, { playwright: "1.60.0" });
+    assert.deepEqual(manifest.optionalDependencies, { playwright: "1.65.1" });
     assert.equal(manifest.peerDependencies, undefined);
     // Any other optional dependency is refused: the CLI inlines everything else.
     const thinPath = path.join(bundle, "package.json");
