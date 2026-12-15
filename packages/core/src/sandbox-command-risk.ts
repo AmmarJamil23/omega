@@ -28,7 +28,7 @@
  *   to `high` so they require explicit approval.
  */
 import { createHash } from "node:crypto";
-import { ownField } from "./own-fields.js";
+import { ownField, regExpTest } from "./own-fields.js";
 import { readOnlyBinaryWriteTargets } from "./shell-file-writes.js";
 import { SHELL_PROGRAMS } from "./shell-line-wrappers.js";
 import {
@@ -500,7 +500,7 @@ const DANGEROUS_NON_GIT_ENV_VARIABLES = /^(?:PS[0-4]|BASH_ENV|ENV|ZDOTDIR|IFS|CD
 const SHELL_DECLARATION_BUILTINS = new Set(["export", "declare", "typeset", "local", "readonly"]);
 
 function isDangerousEnvVariable(name: string): boolean {
-  if (/^GIT_/i.test(name)) return !SAFE_GIT_ENV_VARIABLES.test(name);
+  if (/^GIT_/i.test(name)) return !regExpTest(SAFE_GIT_ENV_VARIABLES, name);
   return DANGEROUS_NON_GIT_ENV_VARIABLES.test(name);
 }
 
@@ -580,7 +580,7 @@ const DANGEROUS_GIT_CONFIG_KEY_RE = /^(?:alias\.|core\.(?:pager|editor|fsmonitor
 function isDangerousGitConfigSetting(raw: string): boolean {
   const eq = raw.indexOf("=");
   const key = (eq >= 0 ? raw.slice(0, eq) : raw).trim().toLowerCase();
-  return DANGEROUS_GIT_CONFIG_KEY_RE.test(key);
+  return regExpTest(DANGEROUS_GIT_CONFIG_KEY_RE, key);
 }
 
 /** Detect dangerous git global/subcommand exec hooks, templates, config writes, and external diff flags. */
