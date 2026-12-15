@@ -153,7 +153,7 @@ Each recipe is a complete example in its own folder: a page, a runnable `index.m
 
 ## Run the recipes
 
-Build the checkout first with `pnpm install && pnpm build` ([Installation](../../docs/public-docs/get-started/installation.md)), then run every command from the repository root.
+Build first with `pnpm install && pnpm build` ([Installation](../../docs/public-docs/get-started/installation.md)), then run commands from the repo root.
 
 <!-- verified-by: examples/cookbook/run-all.mjs -->
 ```bash
