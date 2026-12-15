@@ -7,6 +7,11 @@
 //
 // Runs only when OMEGA_TEST_POSTGRES_URL names a server. The default client must be the one under test,
 // so OMEGA_POSTGRES_BRIDGE must not be set to psql. Each run uses its own schema and drops it.
+//
+// Every write waits for its commit to reach the server's data directory, so the server's disk sets much
+// of the rate. On a 16 vCPU host the process kernel clears 300 a second with the data directory in memory
+// (tmpfs) and stays under it on a persistent disk; run it on its own, since other work on the host lowers
+// every figure.
 
 import { execFileSync } from "node:child_process";
 
@@ -81,7 +86,7 @@ function meetsBar(result: Measure): void {
   expect(result.maxOpMs).toBeLessThanOrEqual(MAX_OP_MS);
 }
 
-describe.skipIf(CONNECTION.length === 0)("Postgres stores on the default client: throughput and event-loop hold", () => {
+describe.skipIf(CONNECTION.length === 0)("Postgres stores on the default client: throughput and event-loop hold", { timeout: 120_000 }, () => {
   afterAll(() => {
     psql(`DROP SCHEMA IF EXISTS "${SCHEMA}" CASCADE`);
   });

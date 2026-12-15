@@ -589,16 +589,18 @@ CI runs the store through `psql` against a PostgreSQL 16 server (`packages/core/
 
 #### Throughput on PostgreSQL
 
-Every call to these stores is synchronous: the caller's thread waits for the database, so the time a call takes is the time it holds the Node.js event loop. On the default client a call holds the loop only for the round trip to the server. Measured with `packages/core/src/harness-os-postgres-store-throughput.postgres.integration.test.ts` on 14 December 2026: one process, PostgreSQL 16.16 in Docker on the same host (16 vCPU, Node.js 22.18), 100 items and 400 operations per store, one at a time.
+Every call to these stores is synchronous: the caller's thread waits for the database, so the time a call takes is the time it holds the Node.js event loop. On the default client a call holds the loop only for the round trip to the server. Measured with `packages/core/src/harness-os-postgres-store-throughput.postgres.integration.test.ts` on 15 December 2026: one process, PostgreSQL 16 in Docker on the same host (16 vCPU, Node.js 22.18), 100 items and 400 operations per store, one at a time.
 
-| Store | Operations | Operations per second | p95 per operation | Longest operation |
+Each write also waits for its commit to reach the server's data directory, so the disk under PostgreSQL sets much of the rate. The table gives each figure twice: with the data directory in memory (tmpfs), then on the host's persistent disk.
+
+| Store | Operations | Operations per second (memory / disk) | p95 per operation (memory / disk) | Longest operation (memory / disk) |
 | --- | --- | --- | --- | --- |
-| Work queue | enqueue, then lease, renew and complete each item | 790-810 | 1.5 ms | 3.4-3.7 ms |
-| Tenant leases | acquire, renew, fenced write and release each tenant | 930-1,050 | 1.1-1.3 ms | 1.4-2.9 ms |
-| Society store | spawn, admit, assign and accept for each of 100 members | 560-575 | 2.2 ms | 4.3-5.0 ms |
-| Process kernel | spawn, start, heartbeat and stop each of 100 processes | 360-380 | 3.5-3.7 ms | 4.8-5.2 ms |
+| Work queue | enqueue, then lease, renew and complete each item | 1,280-1,340 / 420-435 | 0.9-1.0 ms / 2.6-2.7 ms | 3.1-3.2 ms / 2.9-5.0 ms |
+| Tenant leases | acquire, renew, fenced write and release each tenant | 1,870-1,890 / 475-520 | 0.7 ms / 2.1-2.5 ms | 1.9-2.1 ms / 3.7-4.1 ms |
+| Society store | spawn, admit, assign and accept for each of 100 members | 795-800 / 350-355 | 1.6-1.7 ms / 3.3-3.6 ms | 3.9-4.1 ms / 6.0-6.4 ms |
+| Process kernel | spawn, start, heartbeat and stop each of 100 processes | 425-435 / 265-270 | 3.4-3.5 ms / 4.8-5.0 ms | 8.4-9.2 ms / 6.2-6.6 ms |
 
-The society and kernel figures fall as they hold more members or processes: each change still reads the whole snapshot in the process (the database now receives only the entries that changed). With `OMEGA_POSTGRES_BRIDGE=psql` every statement starts a `psql` process and holds the loop until it exits: expect tens of operations per second, not hundreds. Run the test with `OMEGA_TEST_POSTGRES_URL` set, on its own: other work on the host lowers the figures.
+On the persistent disk the process kernel stays under 300 operations a second. The society and kernel figures fall as they hold more members or processes: each change still reads the whole snapshot in the process (the database now receives only the entries that changed). With `OMEGA_POSTGRES_BRIDGE=psql` every statement starts a `psql` process and holds the loop until it exits: expect tens of operations per second, not hundreds. Run the test with `OMEGA_TEST_POSTGRES_URL` set, on its own: other work on the host lowers the figures.
 
 <details><summary>Source</summary>
 
