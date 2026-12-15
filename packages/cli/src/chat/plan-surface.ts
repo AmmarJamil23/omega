@@ -165,7 +165,7 @@ async function executeReviewedPlan(
   planJson: boolean,
   workflow: ChatWorkflowCockpitSummary | undefined
 ): Promise<void> {
-  const runPlanStep = async (step: ChatPlanStep): Promise<string> => {
+  const runPlanStep = async (step: ChatPlanStep) => {
     const stepInput = [
       "Execute ONLY this step of the plan, then stop:",
       `Step ${step.id}: ${step.title}`,
@@ -180,7 +180,22 @@ async function executeReviewedPlan(
       { role: "user", content: `[plan step ${step.id}] ${step.title}` },
       { role: "assistant", content: text }
     );
-    return text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : "done";
+    const toolResults = Array.isArray((stepRun as { readonly toolResults?: readonly unknown[] }).toolResults)
+      ? ((stepRun as { readonly toolResults?: readonly unknown[] }).toolResults ?? [])
+      : [];
+    const toolDenied = toolResults.some((entry) => {
+      if (entry === null || typeof entry !== "object") return false;
+      const rec = entry as Record<string, unknown>;
+      if (rec["approval"] === "rejected") return true;
+      const meta = rec["metadata"] as Record<string, unknown> | undefined;
+      if (meta?.["declineCause"] === "denied") return true;
+      const err = typeof rec["error"] === "string" ? rec["error"] : "";
+      const content = typeof rec["content"] === "string" ? rec["content"] : "";
+      const combined = `${err}\n${content}`;
+      return /\bDeclined:\s|operator chose deny|not confirmed|did not confirm/iu.test(combined);
+    });
+    const detail = text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : (toolDenied ? "denied by operator" : "done");
+    return toolDenied ? { status: "denied" as const, detail } : detail;
   };
 
   const signal = input.getSignal?.();

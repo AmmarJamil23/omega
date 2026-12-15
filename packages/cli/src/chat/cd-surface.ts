@@ -42,8 +42,8 @@ export interface CdSlashCommandInput {
   readonly getSessionId: () => string;
   readonly getHistory: () => readonly Message[];
   readonly getAgentSpec: () => AgentSpec;
-  /** Save the current transcript before leaving. */
-  readonly persistCurrent: () => Promise<void>;
+  /** Save the current transcript before leaving (best effort: the history is carried from memory either way). */
+  readonly persistCurrent: () => Promise<unknown>;
   readonly env?: NodeJS.ProcessEnv;
   readonly getSignal?: () => AbortSignal | undefined;
 }
