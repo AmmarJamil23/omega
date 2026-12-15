@@ -127,7 +127,7 @@ export function gaiaModelTiers(options: GaiaModelTiersOptions): ModelTier[] {
 }
 
 /** `omega gaia --help`: the usage line, then what the tasks file holds, which models it tries and what each needs. */
-const GAIA_HELP = [
+const gaiaHelp = () => [
   GAIA_USAGE.trimEnd(),
   "",
   "Runs a held-out question set and grades each answer by normalized exact match against its gold answer.",
@@ -212,7 +212,7 @@ export async function gaiaCommand(argv: string[], options: { readonly fetchFn?: 
   const sub = argv[0];
   // `--help` is a request for the usage, not a bad subcommand: it prints to stdout and exits 0.
   if (sub === undefined || sub === "help" || argv.includes("--help") || argv.includes("-h")) {
-    process.stdout.write(GAIA_HELP);
+    process.stdout.write(gaiaHelp());
     return 0;
   }
   if (sub === "fetch") {
