@@ -175,7 +175,7 @@ You bring the server and its tenancy; the store creates and owns its two tables,
 
 <details><summary>Source</summary>
 
-`indexVectors` embeds with `embedTextsBatched` and writes `VECTOR_WRITE_CHUNK` (200) vectors per statement at `packages/memory/src/backends/memory-pgvector.ts:181` and `packages/memory/src/backends/memory-pgvector.ts:423-484`. The bridge is `packages/memory/src/backends/memory-pgvector-client.ts:130-189`, dollar quoting `packages/memory/src/backends/memory-pgvector-client.ts:94-128`, and the error text `packages/memory/src/backends/memory-pgvector-client.ts:235-237`.
+`indexVectors` embeds with `embedTextsBatched` and writes `VECTOR_WRITE_CHUNK` (200) vectors per statement at `packages/memory/src/backends/memory-pgvector.ts:181` and `packages/memory/src/backends/memory-pgvector.ts:492-553`. The bridge is `packages/memory/src/backends/memory-pgvector-client.ts:130-189`, dollar quoting `packages/memory/src/backends/memory-pgvector-client.ts:94-128`, and the error text `packages/memory/src/backends/memory-pgvector-client.ts:235-237`.
 
 </details>
 
@@ -612,7 +612,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-pgvector.ts:123-178`, read by the constructor at `packages/memory/src/backends/memory-pgvector.ts:202-237`. The bridge options and defaults are `packages/memory/src/backends/memory-pgvector-client.ts:54-92` and `packages/memory/src/backends/memory-pgvector-client.ts:146-159`, and the transport contract `packages/memory/src/backends/memory-pgvector-client.ts:31-48`. `bindPayload` is `packages/memory/src/backends/memory-pgvector-client.ts:122-128`; the schema is one multi-statement text at `packages/memory/src/backends/memory-pgvector.ts:256-271`, and each read selects `out`, for example `packages/memory/src/backends/memory-pgvector.ts:350-357`. `indexVectors` is `packages/memory/src/backends/memory-pgvector.ts:423-484`.
+The options are `packages/memory/src/backends/memory-pgvector.ts:123-178`, read by the constructor at `packages/memory/src/backends/memory-pgvector.ts:202-237`. The bridge options and defaults are `packages/memory/src/backends/memory-pgvector-client.ts:54-92` and `packages/memory/src/backends/memory-pgvector-client.ts:146-159`, and the transport contract `packages/memory/src/backends/memory-pgvector-client.ts:31-48`. `bindPayload` is `packages/memory/src/backends/memory-pgvector-client.ts:122-128`; the schema is one multi-statement text at `packages/memory/src/backends/memory-pgvector.ts:256-271`, and each read selects `out`, for example `packages/memory/src/backends/memory-pgvector.ts:419-426`. `indexVectors` is `packages/memory/src/backends/memory-pgvector.ts:492-553`.
 
 </details>
 
