@@ -25,6 +25,7 @@ import {
   maybeConsumeFirstRunTelemetryNotice,
   resetTelemetryClientForTests,
   resolveTelemetryConfig,
+  runTelemetryFlushChild,
   sanitizeCliSubcommand,
   sanitizeTelemetryProperties,
   saveTelemetryQueue,
@@ -753,7 +754,14 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       };
       // Seed singleton client with allowInTest=true so chatCommand uses it against the real loopback HTTP server
       resetTelemetryClientForTests();
-      getTelemetryClient({ env, workspaceRoot: dir, allowInTest: true, version: "1.0.1" });
+      getTelemetryClient({
+        env,
+        workspaceRoot: dir,
+        allowInTest: true,
+        version: "1.0.1",
+        // The exit hands the events to the flusher; run it here instead of as a detached process.
+        spawnDetachedFlush: async () => (await runTelemetryFlushChild({ env, allowInTest: true })) > 0,
+      });
 
       const echoProvider: ModelProvider = {
         id: "echo-telemetry",
@@ -835,10 +843,9 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       expect(JSON.stringify(crashItem)).not.toContain(fakeSecret);
       expect(JSON.stringify(crashItem)).not.toContain(dir);
 
-      // Next run flushes the queued crash to the real loopback PostHog server
-      const flusher = createTelemetryClient({ env, allowInTest: true, version: "1.0.1" });
-      expect(await flusher.flush({ timeoutMs: 2_000 })).toBe(true);
-      flusher.dispose();
+      // The next detached flusher delivers the queued crash to the real loopback PostHog server
+      expect(await runTelemetryFlushChild({ env, allowInTest: true })).toBeGreaterThanOrEqual(1);
+      expect(loadTelemetryQueue(env)).toHaveLength(0);
       const delivered = server.requests.flatMap((r) => r.body.batch ?? []);
       expect(delivered.some((e) => e.event === "cli_crash")).toBe(true);
     } finally {
