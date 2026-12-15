@@ -5471,6 +5471,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const resolved = await resolveTuiProviderRebind({
       vendor,
       model: local?.model ?? modelId ?? opt.defaultModel,
+      workspaceRoot: options.workspaceRoot,
       env: options.io.env ?? process.env,
       ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
     });
@@ -12635,6 +12636,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const resolved = await resolveTuiProviderRebind({
           vendor,
           model: local?.model ?? opt.defaultModel,
+          workspaceRoot: options.workspaceRoot,
           env: options.io.env ?? process.env,
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
         });
