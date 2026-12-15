@@ -24,11 +24,17 @@ export interface LayoutNodeLike {
  * The element's top-left corner in Ink's output, or undefined when it has no layout yet (before the
  * first frame, or after it was unmounted).
  */
-export function absoluteLayoutOrigin(node: LayoutNodeLike | null | undefined): CursorOrigin | undefined {
+export function absoluteLayoutOrigin(
+  node: LayoutNodeLike | null | undefined,
+): CursorOrigin | undefined {
   if (node === null || node === undefined || node.yogaNode === undefined) return undefined;
   let x = 0;
   let y = 0;
-  for (let current: LayoutNodeLike | null | undefined = node; current !== null && current !== undefined; current = current.parentNode) {
+  for (
+    let current: LayoutNodeLike | null | undefined = node;
+    current !== null && current !== undefined;
+    current = current.parentNode
+  ) {
     const yoga = current.yogaNode;
     if (yoga === undefined) continue;
     const left = yoga.getComputedLeft();
@@ -41,6 +47,9 @@ export function absoluteLayoutOrigin(node: LayoutNodeLike | null | undefined): C
 }
 
 /** Whether two cursor positions differ (undefined counts as a position). */
-export function cursorOriginChanged(a: CursorOrigin | undefined, b: CursorOrigin | undefined): boolean {
+export function cursorOriginChanged(
+  a: CursorOrigin | undefined,
+  b: CursorOrigin | undefined,
+): boolean {
   return a?.x !== b?.x || a?.y !== b?.y;
 }

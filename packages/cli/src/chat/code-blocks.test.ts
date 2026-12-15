@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { codeBlockFirstLine, codeBlockLabel, extractCodeBlocks, selectCodeBlock } from "./code-blocks.js";
+import {
+  codeBlockFirstLine,
+  codeBlockLabel,
+  extractCodeBlocks,
+  selectCodeBlock,
+} from "./code-blocks.js";
 
 describe("extractCodeBlocks", () => {
   it("returns only the code of each fenced block, numbered in order, with its language", () => {
@@ -15,28 +20,32 @@ describe("extractCodeBlocks", () => {
       "~~~sh",
       "pnpm test",
       "~~~",
-      "Done."
+      "Done.",
     ].join("\n");
     expect(extractCodeBlocks(reply)).toEqual([
       { n: 1, lang: "ts", code: "const a = 1;\nconst b = 2;", lines: 2 },
-      { n: 2, lang: "sh", code: "pnpm test", lines: 1 }
+      { n: 2, lang: "sh", code: "pnpm test", lines: 1 },
     ]);
   });
 
   it("keeps a shorter or different fence inside a longer one as code", () => {
     const reply = ["````md", "```js", "x()", "```", "~~~", "````"].join("\n");
     expect(extractCodeBlocks(reply)).toEqual([
-      { n: 1, lang: "md", code: "```js\nx()\n```\n~~~", lines: 4 }
+      { n: 1, lang: "md", code: "```js\nx()\n```\n~~~", lines: 4 },
     ]);
   });
 
   it("strips the opening fence's indentation from content lines, and reads CRLF replies", () => {
     const reply = "  ```py\r\n  def f():\r\n      return 1\r\n  ```\r\n";
-    expect(extractCodeBlocks(reply)).toEqual([{ n: 1, lang: "py", code: "def f():\n    return 1", lines: 2 }]);
+    expect(extractCodeBlocks(reply)).toEqual([
+      { n: 1, lang: "py", code: "def f():\n    return 1", lines: 2 },
+    ]);
   });
 
   it("runs an unclosed block to the end of the reply, and reads a block without a language", () => {
-    expect(extractCodeBlocks("text\n```\nlast line")).toEqual([{ n: 1, code: "last line", lines: 1 }]);
+    expect(extractCodeBlocks("text\n```\nlast line")).toEqual([
+      { n: 1, code: "last line", lines: 1 },
+    ]);
   });
 
   it("does not treat inline code or a backtick info string as a fence", () => {
@@ -49,7 +58,11 @@ describe("selectCodeBlock", () => {
   const two = "```ts\none()\n```\n\n```py\ntwo()\n```";
 
   it("copies the only block when no number is given", () => {
-    expect(selectCodeBlock("```\nonly\n```")).toMatchObject({ kind: "copy", block: { n: 1, code: "only" }, total: 1 });
+    expect(selectCodeBlock("```\nonly\n```")).toMatchObject({
+      kind: "copy",
+      block: { n: 1, code: "only" },
+      total: 1,
+    });
   });
 
   it("asks the user to choose when there are several blocks and no number", () => {
@@ -57,7 +70,11 @@ describe("selectCodeBlock", () => {
   });
 
   it("copies block n, and reports a number past the last block", () => {
-    expect(selectCodeBlock(two, 2)).toMatchObject({ kind: "copy", block: { n: 2, code: "two()" }, total: 2 });
+    expect(selectCodeBlock(two, 2)).toMatchObject({
+      kind: "copy",
+      block: { n: 2, code: "two()" },
+      total: 2,
+    });
     expect(selectCodeBlock(two, 3)).toEqual({ kind: "out-of-range", ordinal: 3, total: 2 });
   });
 

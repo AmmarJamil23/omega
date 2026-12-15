@@ -1,6 +1,10 @@
 import { useCursor, type DOMElement } from "ink";
 import { useLayoutEffect, useState, type RefObject } from "react";
-import { absoluteLayoutOrigin, cursorOriginChanged, type CursorOrigin } from "../hardware-cursor.js";
+import {
+  absoluteLayoutOrigin,
+  cursorOriginChanged,
+  type CursorOrigin,
+} from "../hardware-cursor.js";
 
 export interface HardwareCursorProps {
   /** The rendered row that holds the caret. */

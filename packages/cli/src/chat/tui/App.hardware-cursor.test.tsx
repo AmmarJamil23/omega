@@ -37,7 +37,11 @@ const HIDE_CURSOR = "\u001b[?25l";
 class TerminalStdout extends EventEmitter {
   readonly isTTY = true;
   written = "";
-  constructor(readonly columns: number, readonly rows: number, private readonly terminal: Terminal) {
+  constructor(
+    readonly columns: number,
+    readonly rows: number,
+    private readonly terminal: Terminal,
+  ) {
     super();
   }
   write = (chunk: string): boolean => {
@@ -69,15 +73,27 @@ class KeyStdin extends EventEmitter {
 }
 
 const STATUS: TuiStatus = {
-  model: "sim-model", branch: "main", sandbox: true, turn: 0, inputTokens: 0, outputTokens: 0,
-  costUsd: 0, costPriced: false, bgTasks: 0, busy: false, statusLabel: "ready"
+  model: "sim-model",
+  branch: "main",
+  sandbox: true,
+  turn: 0,
+  inputTokens: 0,
+  outputTokens: 0,
+  costUsd: 0,
+  costPriced: false,
+  bgTasks: 0,
+  busy: false,
+  statusLabel: "ready",
 };
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
 function viewportRows(terminal: Terminal): string[] {
   const buffer = terminal.buffer.active;
-  return Array.from({ length: terminal.rows }, (_, i) => buffer.getLine(buffer.baseY + i)?.translateToString(true) ?? "");
+  return Array.from(
+    { length: terminal.rows },
+    (_, i) => buffer.getLine(buffer.baseY + i)?.translateToString(true) ?? "",
+  );
 }
 
 const cleanups: (() => void)[] = [];
@@ -86,12 +102,21 @@ afterEach(() => {
 });
 
 async function mount(columns: number, rows: number) {
-  const terminal = new Terminal({ cols: columns, rows, scrollback: 1000, allowProposedApi: true, convertEol: true });
+  const terminal = new Terminal({
+    cols: columns,
+    rows,
+    scrollback: 1000,
+    allowProposedApi: true,
+    convertEol: true,
+  });
   const stdout = new TerminalStdout(columns, rows, terminal);
   const stdin = new KeyStdin();
   let handlers: TuiEventHandlers | undefined;
   const controller: ChatTuiController = {
-    start(h) { handlers = h; h.onStatus({ statusLabel: "ready", busy: false }); },
+    start(h) {
+      handlers = h;
+      h.onStatus({ statusLabel: "ready", busy: false });
+    },
     stop() {},
     submit() {},
     interrupt() {},
@@ -106,23 +131,44 @@ async function mount(columns: number, rows: number) {
       keymapStore={{ load: () => ({}), save: () => {} }}
       detectReusableLogins={() => []}
     />,
-    { stdout: stdout as unknown as NodeJS.WriteStream, stdin: stdin as unknown as NodeJS.ReadStream, stderr: stdout as unknown as NodeJS.WriteStream, exitOnCtrlC: false, patchConsole: false }
+    {
+      stdout: stdout as unknown as NodeJS.WriteStream,
+      stdin: stdin as unknown as NodeJS.ReadStream,
+      stderr: stdout as unknown as NodeJS.WriteStream,
+      exitOnCtrlC: false,
+      patchConsole: false,
+    },
   );
-  cleanups.push(() => { instance.unmount(); instance.cleanup(); terminal.dispose(); });
+  cleanups.push(() => {
+    instance.unmount();
+    instance.cleanup();
+    terminal.dispose();
+  });
   await vi.waitFor(() => expect(viewportRows(terminal).join("\n")).toContain("type a task"));
   return { terminal, stdout, stdin, handlers: () => handlers! };
 }
 
 /** The terminal's cursor is right after `before` on the composer row (the row holding the prompt). */
-function expectCursorAfter(h: Awaited<ReturnType<typeof mount>>, rowText: string, before: string): void {
+function expectCursorAfter(
+  h: Awaited<ReturnType<typeof mount>>,
+  rowText: string,
+  before: string,
+): void {
   const rows = viewportRows(h.terminal);
   const row = rows.findIndex((text) => text.includes(rowText));
   expect(row).toBeGreaterThanOrEqual(0);
   const buffer = h.terminal.buffer.active;
-  expect({ x: buffer.cursorX, y: buffer.cursorY }).toEqual({ x: rows[row]!.indexOf(before) + before.length, y: row });
+  expect({ x: buffer.cursorX, y: buffer.cursorY }).toEqual({
+    x: rows[row]!.indexOf(before) + before.length,
+    y: row,
+  });
 }
 
-async function runLine(h: Awaited<ReturnType<typeof mount>>, line: string, receipt: string): Promise<void> {
+async function runLine(
+  h: Awaited<ReturnType<typeof mount>>,
+  line: string,
+  receipt: string,
+): Promise<void> {
   h.stdin.type(line);
   await pause(60);
   h.stdin.type("\r");
@@ -136,13 +182,19 @@ describe("the hardware cursor option", () => {
 
     await runLine(h, "/access on", "accessibility on");
     h.stdin.type("hello");
-    await vi.waitFor(() => {
-      const rows = viewportRows(h.terminal);
-      const row = rows.findIndex((text) => text.includes("› hello"));
-      expect(row).toBeGreaterThanOrEqual(0);
-      const buffer = h.terminal.buffer.active;
-      expect({ x: buffer.cursorX, y: buffer.cursorY }).toEqual({ x: rows[row]!.indexOf("› hello") + "› hello".length, y: row });
-    }, { timeout: 4000 });
+    await vi.waitFor(
+      () => {
+        const rows = viewportRows(h.terminal);
+        const row = rows.findIndex((text) => text.includes("› hello"));
+        expect(row).toBeGreaterThanOrEqual(0);
+        const buffer = h.terminal.buffer.active;
+        expect({ x: buffer.cursorX, y: buffer.cursorY }).toEqual({
+          x: rows[row]!.indexOf("› hello") + "› hello".length,
+          y: row,
+        });
+      },
+      { timeout: 4000 },
+    );
     expect(h.stdout.written).toContain(SHOW_CURSOR);
 
     // A running turn streams text above the composer: the cursor stays on the draft as the frame grows.
@@ -151,22 +203,30 @@ describe("the hardware cursor option", () => {
       h.handlers().onStreamDelta(`streamed line ${chunk}\n`);
       await pause(15);
     }
-    await vi.waitFor(() => {
-      expect(viewportRows(h.terminal).join("\n")).toContain("streamed line 11");
-      expectCursorAfter(h, "\u203a hello", "\u203a hello");
-    }, { timeout: 4000 });
+    await vi.waitFor(
+      () => {
+        expect(viewportRows(h.terminal).join("\n")).toContain("streamed line 11");
+        expectCursorAfter(h, "\u203a hello", "\u203a hello");
+      },
+      { timeout: 4000 },
+    );
     h.handlers().onStreamEnd();
     h.handlers().onStatus({ busy: false, statusLabel: "ready", settledTurn: true });
     await pause(200);
 
     // Move the caret left: the terminal cursor follows it.
     h.stdin.type("\u001b[D");
-    await vi.waitFor(() => {
-      const rows = viewportRows(h.terminal);
-      const row = rows.findIndex((text) => text.includes("› hell"));
-      expect(row).toBeGreaterThanOrEqual(0);
-      expect(h.terminal.buffer.active.cursorX).toBe(rows[row]!.indexOf("› hell") + "› hell".length);
-    }, { timeout: 4000 });
+    await vi.waitFor(
+      () => {
+        const rows = viewportRows(h.terminal);
+        const row = rows.findIndex((text) => text.includes("› hell"));
+        expect(row).toBeGreaterThanOrEqual(0);
+        expect(h.terminal.buffer.active.cursorX).toBe(
+          rows[row]!.indexOf("› hell") + "› hell".length,
+        );
+      },
+      { timeout: 4000 },
+    );
 
     h.stdin.type("\u0005"); // Ctrl-E to the end of the line, then Ctrl-U clears the draft
     await pause(60);
@@ -174,8 +234,13 @@ describe("the hardware cursor option", () => {
     await pause(60);
     await runLine(h, "/access off", "accessibility off");
     h.stdin.type("x");
-    await vi.waitFor(() => {
-      expect(h.stdout.written.lastIndexOf(HIDE_CURSOR)).toBeGreaterThan(h.stdout.written.lastIndexOf(SHOW_CURSOR));
-    }, { timeout: 4000 });
+    await vi.waitFor(
+      () => {
+        expect(h.stdout.written.lastIndexOf(HIDE_CURSOR)).toBeGreaterThan(
+          h.stdout.written.lastIndexOf(SHOW_CURSOR),
+        );
+      },
+      { timeout: 4000 },
+    );
   });
 });

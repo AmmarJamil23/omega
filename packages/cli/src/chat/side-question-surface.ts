@@ -7,7 +7,15 @@
  * conversation memory, and so never sent with a later turn. The instruction feature that `/btw` used
  * to alias stays under its own name, `/side <note>`.
  */
-import type { AgentSpec, Message, ModelUsage, OmegaRuntimeRunOptions, RunInput, RunOutput, ToolDefinition } from "@omega/core";
+import type {
+  AgentSpec,
+  Message,
+  ModelUsage,
+  OmegaRuntimeRunOptions,
+  RunInput,
+  RunOutput,
+  ToolDefinition,
+} from "@omega/core";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { ownField } from "../own-fields.js";
 import { sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
@@ -20,14 +28,15 @@ export const SIDE_QUESTION_PROTOCOL = "omega-chat-side-question/v0";
 export const SIDE_ANSWER_MARK = "↳ side answer (not added to the conversation)";
 
 /** Where the instruction feature lives now that `/btw` asks a question. */
-export const SIDE_NOTE_POINTER = "To add an instruction carried into future turns, use /side <note>";
+export const SIDE_NOTE_POINTER =
+  "To add an instruction carried into future turns, use /side <note>";
 
 /** Added to the agent's instructions for the side turn only. */
 export const SIDE_QUESTION_INSTRUCTIONS = [
   "The user is asking a quick side question about this conversation.",
   "Answer it briefly from the conversation so far. You may use read-only tools to look something up.",
   "Do not change files, run commands that change anything, or continue the main task.",
-  "This exchange is not added to the conversation."
+  "This exchange is not added to the conversation.",
 ].join("\n");
 
 export interface SideQuestionRequest {
@@ -60,13 +69,14 @@ export interface SideQuestionSlashCommandInput {
  */
 export function sideQuestionReadOnlyToolNames(
   tools: readonly ToolDefinition[],
-  mcpToolNames: ReadonlySet<string>
+  mcpToolNames: ReadonlySet<string>,
 ): string[] {
   const names: string[] = [];
   for (const tool of tools) {
     const annotations: unknown = ownField(tool, "annotations");
     if (annotations === null || typeof annotations !== "object") continue;
-    if (ownField(annotations, "readOnly") !== true || ownField(annotations, "destructive") === true) continue;
+    if (ownField(annotations, "readOnly") !== true || ownField(annotations, "destructive") === true)
+      continue;
     if (mcpToolNames.has(tool.name)) continue;
     if (!names.includes(tool.name)) names.push(tool.name);
   }
@@ -77,36 +87,52 @@ export function sideQuestionReadOnlyToolNames(
  * The agent spec for the side turn: the chat agent with the side instructions added, only the given
  * read-only tools, no handoffs, and memory that may be read but never written.
  */
-export function sideQuestionAgentSpec(agent: AgentSpec, readOnlyTools: readonly string[]): AgentSpec {
+export function sideQuestionAgentSpec(
+  agent: AgentSpec,
+  readOnlyTools: readonly string[],
+): AgentSpec {
   const { toolAccess: _toolAccess, ...rest } = agent;
-  const instructions = agent.instructions !== undefined && agent.instructions.length > 0
-    ? `${agent.instructions}\n\n${SIDE_QUESTION_INSTRUCTIONS}`
-    : SIDE_QUESTION_INSTRUCTIONS;
+  const instructions =
+    agent.instructions !== undefined && agent.instructions.length > 0
+      ? `${agent.instructions}\n\n${SIDE_QUESTION_INSTRUCTIONS}`
+      : SIDE_QUESTION_INSTRUCTIONS;
   return {
     ...rest,
     instructions,
     tools: [...readOnlyTools],
     handoffs: [],
     ...(agent.memory !== undefined
-      ? { memory: { ...agent.memory, writeUserMessages: false, writeAssistantMessages: false, proceduralLearning: false } }
-      : {})
+      ? {
+          memory: {
+            ...agent.memory,
+            writeUserMessages: false,
+            writeAssistantMessages: false,
+            proceduralLearning: false,
+          },
+        }
+      : {}),
   };
 }
 
 /** Run options that keep the side turn from storing anything learned from it. */
 export const SIDE_QUESTION_RUN_OPTIONS: Pick<
   OmegaRuntimeRunOptions,
-  "strictToolAllowlist" | "skipAdversarialVerify" | "suppressEmbodimentEpisodeWrites" | "suppressAdaptiveToolObservations"
+  | "strictToolAllowlist"
+  | "skipAdversarialVerify"
+  | "suppressEmbodimentEpisodeWrites"
+  | "suppressAdaptiveToolObservations"
 > = {
   strictToolAllowlist: true,
   skipAdversarialVerify: true,
   suppressEmbodimentEpisodeWrites: true,
-  suppressAdaptiveToolObservations: true
+  suppressAdaptiveToolObservations: true,
 };
 
 /** The runtime call behind `/btw`, shared by the chat composition and its tests. */
 export async function runSideQuestionTurn(input: {
-  readonly runtime: { run(agent: AgentSpec, input: RunInput, options?: OmegaRuntimeRunOptions): Promise<RunOutput> };
+  readonly runtime: {
+    run(agent: AgentSpec, input: RunInput, options?: OmegaRuntimeRunOptions): Promise<RunOutput>;
+  };
   readonly agent: AgentSpec;
   readonly request: SideQuestionRequest;
   readonly sessionId: string;
@@ -114,21 +140,31 @@ export async function runSideQuestionTurn(input: {
   readonly userId?: string;
   readonly signal?: AbortSignal;
 }): Promise<SideQuestionAnswer> {
-  const run = await input.runtime.run(sideQuestionAgentSpec(input.agent, input.request.readOnlyTools), {
-    input: input.request.question,
-    sessionId: input.sessionId,
-    workspaceId: input.workspaceId,
-    ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
-    ...(input.request.history.length > 0 ? { history: [...input.request.history] } : {}),
-    ...(input.signal !== undefined ? { signal: input.signal } : {})
-  }, SIDE_QUESTION_RUN_OPTIONS);
-  return { text: contentToText(run.content), ...(run.usage !== undefined ? { usage: run.usage } : {}) };
+  const run = await input.runtime.run(
+    sideQuestionAgentSpec(input.agent, input.request.readOnlyTools),
+    {
+      input: input.request.question,
+      sessionId: input.sessionId,
+      workspaceId: input.workspaceId,
+      ...(ownField(input, "userId") !== undefined ? { userId: ownField(input, "userId")! } : {}),
+      ...(input.request.history.length > 0 ? { history: [...input.request.history] } : {}),
+      ...(input.signal !== undefined ? { signal: input.signal } : {}),
+    },
+    SIDE_QUESTION_RUN_OPTIONS,
+  );
+  return {
+    text: contentToText(run.content),
+    ...(run.usage !== undefined ? { usage: run.usage } : {}),
+  };
 }
 
-export function createSideQuestionSlashCommand<Ctx>(input: SideQuestionSlashCommandInput): ChatSlashCommand<Ctx> {
+export function createSideQuestionSlashCommand<Ctx>(
+  input: SideQuestionSlashCommandInput,
+): ChatSlashCommand<Ctx> {
   return {
     name: "/btw",
-    summary: "ask a quick side question; the answer is not added to the conversation — /btw <question>",
+    summary:
+      "ask a quick side question; the answer is not added to the conversation — /btw <question>",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/btw",
@@ -149,7 +185,7 @@ export function createSideQuestionSlashCommand<Ctx>(input: SideQuestionSlashComm
         return;
       }
       writeOut(input.io, formatSideAnswer(parsed, answer.text, readOnlyTools));
-    }
+    },
   };
 }
 
@@ -174,8 +210,14 @@ function parseSideQuestionArgs(line: string, globalJson: boolean): ParsedSideQue
   let start = 0;
   let end = words.length;
   let json = false;
-  while (start < end && words[start] === "--json") { json = true; start += 1; }
-  while (end > start && words[end - 1] === "--json") { json = true; end -= 1; }
+  while (start < end && words[start] === "--json") {
+    json = true;
+    start += 1;
+  }
+  while (end > start && words[end - 1] === "--json") {
+    json = true;
+    end -= 1;
+  }
   return { input, json: globalJson || json, question: words.slice(start, end).join(" ") };
 }
 
@@ -191,19 +233,23 @@ function formatMissingQuestion(parsed: ParsedSideQuestionArgs): string {
         valid: ["/btw <question>", "--json"],
         examples: ["/btw what does the second step do?"],
         hint: SIDE_NOTE_POINTER,
-        next: { sideNote: "/side <note>", help: "/help btw" }
-      }
+        next: { sideNote: "/side <note>", help: "/help btw" },
+      },
     })}\n`;
   }
   return [
     "",
     "  Usage: /btw <question> — ask a quick side question; the answer is not added to the conversation.",
     `  ${SIDE_NOTE_POINTER}.`,
-    ""
+    "",
   ].join("\n");
 }
 
-function formatSideAnswer(parsed: ParsedSideQuestionArgs, text: string, readOnlyTools: readonly string[]): string {
+function formatSideAnswer(
+  parsed: ParsedSideQuestionArgs,
+  text: string,
+  readOnlyTools: readonly string[],
+): string {
   const answer = sanitizeExternalTerminalText(text).trim();
   if (parsed.json) {
     return `${JSON.stringify({
@@ -213,12 +259,15 @@ function formatSideAnswer(parsed: ParsedSideQuestionArgs, text: string, readOnly
         question: parsed.question,
         answer,
         readOnlyTools,
-        addedToHistory: false
-      }
+        addedToHistory: false,
+      },
     })}\n`;
   }
   const body = answer.length > 0 ? answer : "(the side answer was empty)";
-  return `\n  ${SIDE_ANSWER_MARK}\n${body.split("\n").map((row) => `  ${row}`).join("\n")}\n\n`;
+  return `\n  ${SIDE_ANSWER_MARK}\n${body
+    .split("\n")
+    .map((row) => `  ${row}`)
+    .join("\n")}\n\n`;
 }
 
 function formatSideQuestionFailure(parsed: ParsedSideQuestionArgs, detail: string): string {
@@ -230,8 +279,8 @@ function formatSideQuestionFailure(parsed: ParsedSideQuestionArgs, detail: strin
         ok: false,
         question: parsed.question,
         reason,
-        addedToHistory: false
-      }
+        addedToHistory: false,
+      },
     })}\n`;
   }
   return `\n  Side question failed: ${reason}\n  Nothing was added to the conversation.\n`;

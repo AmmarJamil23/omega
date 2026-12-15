@@ -42,7 +42,7 @@ export function extractCodeBlocks(markdown: string): CodeBlock[] {
       n: blocks.length + 1,
       ...(lang !== undefined && lang.length > 0 ? { lang } : {}),
       code,
-      lines: content.length
+      lines: content.length,
     });
     i = j;
   }
@@ -62,7 +62,11 @@ function stripIndent(row: string, indent: number): string {
 
 /** The first non-blank line of a block, for the numbered list (callers sanitize it for the terminal). */
 export function codeBlockFirstLine(block: CodeBlock, max = 60): string {
-  const first = block.code.split("\n").find((row) => row.trim().length > 0)?.trim() ?? "";
+  const first =
+    block.code
+      .split("\n")
+      .find((row) => row.trim().length > 0)
+      ?.trim() ?? "";
   return first.length > max ? `${first.slice(0, max - 1)}…` : first;
 }
 
@@ -80,7 +84,9 @@ export function selectCodeBlock(markdown: string, ordinal?: number): CodeBlockSe
   const blocks = extractCodeBlocks(markdown);
   if (blocks.length === 0) return { kind: "none" };
   if (ordinal === undefined) {
-    return blocks.length === 1 ? { kind: "copy", block: blocks[0]!, total: 1 } : { kind: "choose", blocks };
+    return blocks.length === 1
+      ? { kind: "copy", block: blocks[0]!, total: 1 }
+      : { kind: "choose", blocks };
   }
   const block = blocks[ordinal - 1];
   return block === undefined
@@ -91,7 +97,9 @@ export function selectCodeBlock(markdown: string, ordinal?: number): CodeBlockSe
 /** The label a receipt uses for a copied block: `code block 2 of 3 (ts, 14 lines)`. */
 export function codeBlockLabel(block: CodeBlock, total: number): string {
   const position = total > 1 ? `code block ${block.n} of ${total}` : "the code block";
-  const detail = [block.lang, `${block.lines} ${block.lines === 1 ? "line" : "lines"}`].filter((part) => part !== undefined).join(", ");
+  const detail = [block.lang, `${block.lines} ${block.lines === 1 ? "line" : "lines"}`]
+    .filter((part) => part !== undefined)
+    .join(", ");
   return `${position} (${detail})`;
 }
 

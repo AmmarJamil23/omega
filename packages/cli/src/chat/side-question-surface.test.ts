@@ -6,7 +6,7 @@ import {
   type Message,
   type ModelProvider,
   type ModelRequest,
-  type ToolDefinition
+  type ToolDefinition,
 } from "@omega/core";
 import { chatMemoryPolicy } from "./agent-runtime.js";
 import {
@@ -16,14 +16,22 @@ import {
   SIDE_QUESTION_INSTRUCTIONS,
   sideQuestionAgentSpec,
   sideQuestionReadOnlyToolNames,
-  type SideQuestionRequest
+  type SideQuestionRequest,
 } from "./side-question-surface.js";
 
-function capture(): { readonly stdout: { write(value: string): boolean }; readonly text: () => string } {
+function capture(): {
+  readonly stdout: { write(value: string): boolean };
+  readonly text: () => string;
+} {
   const chunks: string[] = [];
   return {
-    stdout: { write(value: string): boolean { chunks.push(value); return true; } },
-    text: () => chunks.join("")
+    stdout: {
+      write(value: string): boolean {
+        chunks.push(value);
+        return true;
+      },
+    },
+    text: () => chunks.join(""),
   };
 }
 
@@ -33,7 +41,7 @@ function fixtureTool(name: string, annotations?: ToolDefinition["annotations"]):
     description: `${name} fixture`,
     inputSchema: { type: "object", properties: {} },
     ...(annotations !== undefined ? { annotations } : {}),
-    execute: async () => ({ content: `${name} ran` })
+    execute: async () => ({ content: `${name} ran` }),
   } as ToolDefinition;
 }
 
@@ -42,7 +50,7 @@ const TOOLS: readonly ToolDefinition[] = [
   fixtureTool("write_notes", { readOnly: false }),
   fixtureTool("wipe_notes", { readOnly: true, destructive: true }),
   fixtureTool("mcp_lookup", { readOnly: true }),
-  fixtureTool("unannotated")
+  fixtureTool("unannotated"),
 ];
 const MCP_TOOL_NAMES: ReadonlySet<string> = new Set(["mcp_lookup"]);
 
@@ -53,15 +61,25 @@ describe("side question tools and spec", () => {
 
   it("runs the chat agent with side instructions, the read-only tools, no handoffs and no memory writes", () => {
     const agent: AgentSpec = {
-      id: "omega-chat", name: "Omega Chat", model: "fixture", instructions: "Be helpful.",
-      toolAccess: "all", handoffs: ["researcher"], memory: chatMemoryPolicy("off")
+      id: "omega-chat",
+      name: "Omega Chat",
+      model: "fixture",
+      instructions: "Be helpful.",
+      toolAccess: "all",
+      handoffs: ["researcher"],
+      memory: chatMemoryPolicy("off"),
     } as AgentSpec;
     const spec = sideQuestionAgentSpec(agent, ["read_notes"]);
     expect(spec).not.toHaveProperty("toolAccess");
     expect(spec.tools).toEqual(["read_notes"]);
     expect(spec.handoffs).toEqual([]);
     expect(spec.instructions).toBe(`Be helpful.\n\n${SIDE_QUESTION_INSTRUCTIONS}`);
-    expect(spec.memory).toMatchObject({ enabled: true, writeUserMessages: false, writeAssistantMessages: false, proceduralLearning: false });
+    expect(spec.memory).toMatchObject({
+      enabled: true,
+      writeUserMessages: false,
+      writeAssistantMessages: false,
+      proceduralLearning: false,
+    });
     expect(agent.memory).toMatchObject({ writeUserMessages: true, writeAssistantMessages: true });
   });
 });
@@ -71,7 +89,7 @@ describe("/btw <question>", () => {
     const out = capture();
     const history: Message[] = [
       { role: "user", content: "refactor the parser" },
-      { role: "assistant", content: "Done: the parser now has two stages." }
+      { role: "assistant", content: "Done: the parser now has two stages." },
     ];
     const command = createSideQuestionSlashCommand({
       io: { stdout: out.stdout },
@@ -79,24 +97,36 @@ describe("/btw <question>", () => {
       getHistory: () => history,
       getTools: () => TOOLS,
       mcpToolNames: MCP_TOOL_NAMES,
-      runSideQuestion: run
+      runSideQuestion: run,
     });
     return { out, history, run: (line: string) => command.run(line, undefined as never) };
   }
 
   it("prints usage and points to /side when no question is given, without a model call", async () => {
     let calls = 0;
-    const h = harness(async () => { calls += 1; return { text: "" }; });
+    const h = harness(async () => {
+      calls += 1;
+      return { text: "" };
+    });
     await h.run("/btw");
     expect(calls).toBe(0);
     expect(h.out.text()).toContain("Usage: /btw <question>");
-    expect(h.out.text()).toContain("To add an instruction carried into future turns, use /side <note>.");
+    expect(h.out.text()).toContain(
+      "To add an instruction carried into future turns, use /side <note>.",
+    );
 
-    const json = harness(async () => { calls += 1; return { text: "" }; });
+    const json = harness(async () => {
+      calls += 1;
+      return { text: "" };
+    });
     await json.run("/btw --json");
     expect(calls).toBe(0);
     expect(JSON.parse(json.out.text())).toEqual({
-      commandError: expect.objectContaining({ token: "/btw", reason: "missing-arguments", next: { sideNote: "/side <note>", help: "/help btw" } })
+      commandError: expect.objectContaining({
+        token: "/btw",
+        reason: "missing-arguments",
+        next: { sideNote: "/side <note>", help: "/help btw" },
+      }),
     });
   });
 
@@ -110,7 +140,10 @@ describe("/btw <question>", () => {
     const before = structuredClone(h.history);
     await h.run("/btw what does the first stage do?");
     expect(requests).toHaveLength(1);
-    expect(requests[0]).toMatchObject({ question: "what does the first stage do?", readOnlyTools: ["read_notes"] });
+    expect(requests[0]).toMatchObject({
+      question: "what does the first stage do?",
+      readOnlyTools: ["read_notes"],
+    });
     expect(requests[0]!.history.slice(0, 2)).toEqual(before);
     expect(h.history).toEqual(before);
     expect(h.out.text()).toContain(SIDE_ANSWER_MARK);
@@ -121,12 +154,19 @@ describe("/btw <question>", () => {
     const h = harness(async () => ({ text: "Two stages." }), true);
     await h.run("/btw how many stages?");
     expect(JSON.parse(h.out.text())).toEqual({
-      sideAnswer: expect.objectContaining({ question: "how many stages?", answer: "Two stages.", readOnlyTools: ["read_notes"], addedToHistory: false })
+      sideAnswer: expect.objectContaining({
+        question: "how many stages?",
+        answer: "Two stages.",
+        readOnlyTools: ["read_notes"],
+        addedToHistory: false,
+      }),
     });
   });
 
   it("reports a failed side turn and changes nothing", async () => {
-    const h = harness(async () => { throw new Error("provider down"); });
+    const h = harness(async () => {
+      throw new Error("provider down");
+    });
     const before = structuredClone(h.history);
     await h.run("/btw anything?");
     expect(h.out.text()).toContain("Side question failed: provider down");
@@ -156,26 +196,43 @@ describe("/btw through a real runtime", () => {
         return {
           content: asked.includes("SIDE-QUESTION")
             ? "SIDE-ANSWER about zebra timing"
-            : asked.includes("after that") ? "Main answer two." : "The zebra rollout ships Friday."
+            : asked.includes("after that")
+              ? "Main answer two."
+              : "The zebra rollout ships Friday.",
         };
-      }
+      },
     };
     const memory = new InMemoryMemoryStore();
     const app = createOmega({ providers: [provider], memory, tools: [...TOOLS] });
     const agent: AgentSpec = {
-      id: "omega-chat", name: "Omega Chat", model: provider.id, instructions: "Answer briefly.",
-      tools: TOOLS.map((tool) => tool.name), memory: chatMemoryPolicy("off")
+      id: "omega-chat",
+      name: "Omega Chat",
+      model: provider.id,
+      instructions: "Answer briefly.",
+      tools: TOOLS.map((tool) => tool.name),
+      memory: chatMemoryPolicy("off"),
     };
     const run = (input: string, history: readonly Message[]) =>
-      app.runtime.run(agent, { input, sessionId: "side-session", workspaceId: "side-workspace", history: [...history] });
+      app.runtime.run(agent, {
+        input,
+        sessionId: "side-session",
+        workspaceId: "side-workspace",
+        history: [...history],
+      });
 
     // The main conversation, kept the way the chat keeps it.
     const history: Message[] = [];
     const first = await run("when does the zebra rollout ship?", history);
-    history.push({ role: "user", content: "when does the zebra rollout ship?" }, { role: "assistant", content: String(first.content) });
+    history.push(
+      { role: "user", content: "when does the zebra rollout ship?" },
+      { role: "assistant", content: String(first.content) },
+    );
     const historyBefore = structuredClone(history);
     const memoryBefore = (await memory.list()).map((record) => record.content);
-    expect(memoryBefore.some((content) => content.includes("zebra")), "main turns are written to memory").toBe(true);
+    expect(
+      memoryBefore.some((content) => content.includes("zebra")),
+      "main turns are written to memory",
+    ).toBe(true);
 
     const out = capture();
     const command = createSideQuestionSlashCommand({
@@ -184,20 +241,29 @@ describe("/btw through a real runtime", () => {
       getHistory: () => history,
       getTools: () => TOOLS,
       mcpToolNames: MCP_TOOL_NAMES,
-      runSideQuestion: (request) => runSideQuestionTurn({
-        runtime: app.runtime, agent, request, sessionId: "side-session", workspaceId: "side-workspace"
-      })
+      runSideQuestion: (request) =>
+        runSideQuestionTurn({
+          runtime: app.runtime,
+          agent,
+          request,
+          sessionId: "side-session",
+          workspaceId: "side-workspace",
+        }),
     });
     await command.run("/btw SIDE-QUESTION is the zebra rollout late?", undefined as never);
 
     expect(out.text()).toContain(SIDE_ANSWER_MARK);
     expect(out.text()).toContain("SIDE-ANSWER about zebra timing");
-    const sideRequests = requests.filter((request) => lastUserText(request).includes("SIDE-QUESTION"));
+    const sideRequests = requests.filter((request) =>
+      lastUserText(request).includes("SIDE-QUESTION"),
+    );
     expect(sideRequests.length).toBeGreaterThan(0);
     const sideRequest = sideRequests[0]!;
     expect(sideRequest.tools.map((tool) => tool.name)).toEqual(["read_notes"]);
     expect(JSON.stringify(sideRequest.messages)).toContain("The zebra rollout ships Friday.");
-    expect(JSON.stringify(sideRequest.messages)).toContain("SIDE-QUESTION is the zebra rollout late?");
+    expect(JSON.stringify(sideRequest.messages)).toContain(
+      "SIDE-QUESTION is the zebra rollout late?",
+    );
     expect(history).toEqual(historyBefore);
     const memoryAfter = (await memory.list()).map((record) => record.content);
     expect(memoryAfter.filter((content) => content.includes("SIDE-"))).toEqual([]);
