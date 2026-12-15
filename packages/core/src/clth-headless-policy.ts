@@ -115,6 +115,40 @@ const NON_VERIFICATION_BASE_COMMANDS = new Set<string>([
   "xargs"
 ]);
 
+/** Pure read-only inspection commands (never mutate workspace deliverables when run without redirection/write flags). */
+const PASSIVE_INSPECTION_BASE_COMMANDS = new Set<string>([
+  "ls", "ll", "la", "dir", "pwd", "cat", "head", "tail", "less", "more", "echo", "printf",
+  "whoami", "id", "date", "uname", "hostname", "which", "type", "command", "env", "printenv",
+  "stat", "wc", "file", "tree", "find", "locate", "rg", "grep", "egrep", "fgrep",
+  "true", "ps", "top", "htop", "df", "du", "free", "uptime", "dirname", "basename", "realpath", "readlink", "ss", "lsof"
+]);
+
+const PASSIVE_INSPECTION_GIT_SUBCOMMANDS = new Set<string>([
+  "status", "diff", "log", "show", "branch", "tag", "rev-parse", "ls-files"
+]);
+
+function shellCommandHasWriteOperators(command: string): boolean {
+  return /(?:>>?|<<|\btee\b|\brm\b|\bmv\b|\bcp\b|\btouch\b|\bmkdir\b|\bchmod\b|\bchown\b|\bln\b|\bsed\s+-i\b|\bdd\b)/u.test(command);
+}
+
+function isPurelyInspectionOrVerificationShell(command: string, isSubstantiveVerif: boolean): boolean {
+  const trimmed = stripHeredocBodies(command).trim();
+  if (trimmed.length === 0) return false;
+  if (shellCommandHasWriteOperators(trimmed)) return false;
+  const segments = trimmed
+    .split(/(?:&&|\|\||;|\n)/u)
+    .map((s) => s.trim())
+    .filter((s) => s.length > 0 && !s.startsWith("#"));
+  if (segments.length === 0) return false;
+  if (isSubstantiveVerif) return true;
+  return segments.every((seg) => {
+    const upstream = seg.split("|")[0]?.trim() ?? "";
+    const { base, sub } = extractLeadingExecutableAndSub(upstream);
+    if (base === "git") return PASSIVE_INSPECTION_GIT_SUBCOMMANDS.has(sub);
+    return PASSIVE_INSPECTION_BASE_COMMANDS.has(base);
+  });
+}
+
 const NON_VERIFICATION_GIT_SUBCOMMANDS = new Set<string>([
   "status",
   "diff",
@@ -389,12 +423,9 @@ export function extractTurnTelemetryForPid(
         sawVerificationAtIndex = i;
       }
       if (!item.isReadOnly) {
-        // Pure test/verification commands (`pytest`, `cargo test`, `diff`, `curl`, etc.) clear verification
-        // rather than dirtying the workspace; file-writing or general mutating commands mark a mutation.
-        const looksPurelyCheck =
-          /^\s*(?:(?:[A-Za-z_][A-Za-z0-9_]*=\S+\s+)*(?:pytest|py\.test|vitest|jest|ctest|diff|cmp|sha256sum|md5sum|curl|grep|rg|git\s+(?:status|diff|log)))\b/u.test(cmdStr) &&
-          !/(?:>|>>|\btee\b|\brm\b|\bmv\b|\bcp\b|\bsed\s+-i\b)/u.test(cmdStr);
-        if (!looksPurelyCheck) {
+        // Pure inspection commands (`ls`, `cat`, `git status`, ...) and non-writing verification checks
+        // clear or preserve verification rather than re-dirtying `mutatedSinceLastVerification`.
+        if (!isPurelyInspectionOrVerificationShell(cmdStr, isVerif)) {
           mutatedWorkspace = true;
           if (!isVerif) {
             lastMutationAtIndex = i;

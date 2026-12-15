@@ -2,6 +2,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, 
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
+import { toolResultLooksLikeError } from "./runtime-tool-guidance.js";
 import {
   buildContractRepairPrompt,
   ChatCompletionsCompatibleProvider,
@@ -957,5 +958,27 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
     expect(pid.snapshot().finalVerificationChecksSent).toBe(0);
     expect(pid.snapshot().verifiedCheckpoints).toBe(1);
     expect(pid.snapshot().mutatedSinceLastVerification).toBe(false);
+  });
+
+  it("keeps verified checkpoint clean across passive inspection shell commands, honors OMEGA_WALL_BUDGET_MS, and detects timedOut shell errors", () => {
+    const cleanInspection = extractTurnTelemetryForPid([
+      {
+        call: { id: "c3", name: "shell", arguments: { command: "ls -la && git status" } },
+        result: { id: "c3", name: "shell", ok: true, content: { exitCode: 0, stdout: "clean" } },
+        isError: false,
+        isReadOnly: false
+      }
+    ]);
+    expect(cleanInspection.mutatedWorkspace).toBe(false);
+
+    expect(toolResultLooksLikeError({ id: "t1", name: "shell", ok: true, content: { exitCode: 0, timedOut: true, stdout: "" } })).toBe(true);
+
+    const t0 = 1_700_000_000_000;
+    const pidBudget = new PidBudgetController(
+      resolvePidBudgetControllerOptionsFromEnv({ OMEGA_WALL_BUDGET_MS: "600000" }, { startedAtMs: t0 })
+    );
+    expect(pidBudget.isHeadlessAutonomousMode()).toBe(true);
+    expect(pidBudget.hasSufficientDeadlineForFinalVerification(t0 + 400_000)).toBe(true);
+    expect(pidBudget.hasSufficientDeadlineForFinalVerification(t0 + 550_000)).toBe(false);
   });
 });

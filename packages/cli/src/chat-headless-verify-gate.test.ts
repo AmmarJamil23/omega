@@ -17,6 +17,7 @@ import {
   type ToolCall
 } from "@omega/core";
 import { chatCommand } from "./chat-command.js";
+import { CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES } from "./chat/headless-verify-gate.js";
 import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 
 const EMPTY_EXECUTED_SPEC_CONTRACT = JSON.stringify({
@@ -114,17 +115,18 @@ describe("headless omega chat: the verify gate on a one-shot run", () => {
     expect(third?.messages.filter((message) => message.role === "user").at(-1)).toMatchObject({ content: VERIFY_GATE_NUDGE_TEXT, metadata: { runtimeContinuation: "verify_before_finish" } });
   });
 
-  it("with the agent running nothing after its change, three reminders, then the next answer ends the turn and counts an override", async () => {
-    const run = await runChat([write(), done, done, done, done], ["fix it"]);
+  it("with the agent running nothing after its change, maxNudges reminders, then the next answer ends the turn and counts an override", async () => {
+    const dones = Array.from({ length: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 1 }, () => done);
+    const run = await runChat([write(), ...dones], ["fix it"]);
     expect(run.code).toBe(0);
-    expect(run.provider.agentRequests).toHaveLength(5);
-    expect(run.provider.reminders()).toHaveLength(3);
+    expect(run.provider.agentRequests).toHaveLength(CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 2);
+    expect(run.provider.reminders()).toHaveLength(CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES);
     expect(run.record?.content).toBe("Done.");
-    expect(run.record?.verifyGate).toMatchObject({ nudges: 3, overridden: 1, qualifyingChecks: 0 });
+    expect(run.record?.verifyGate).toMatchObject({ nudges: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES, overridden: 1, qualifyingChecks: 0 });
   });
 
-  it("in a workdir without tests, a successful command after the change clears the gate", async () => {
-    const run = await runChat([write(), call("terminal_exec", { command: "echo checked" }, "check-1"), done], ["fix it"], { tests: false });
+  it("in a workdir without tests, a successful substantive command after the change clears the gate", async () => {
+    const run = await runChat([write(), call("terminal_exec", { command: "node -e \"console.log(42)\"" }, "check-1"), done], ["fix it"], { tests: false });
     expect(run.code).toBe(0);
     expect(run.provider.agentRequests).toHaveLength(3);
     expect(run.provider.reminders()).toHaveLength(0);
@@ -153,9 +155,10 @@ describe("headless omega chat: the verify gate on a one-shot run", () => {
     expect(off.code).toBe(0);
     expect(off.provider.agentRequests).toHaveLength(2);
     expect(off.record !== undefined && "verifyGate" in off.record).toBe(false);
-    const on = await runChat([write(), done, done, done, done], ["--verify-gate", "on", "fix it"], { homeConfig: { verifyGate: "off" } });
-    expect(on.provider.reminders()).toHaveLength(3);
-    expect(on.record?.verifyGate).toMatchObject({ nudges: 3, overridden: 1 });
+    const dones = Array.from({ length: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES + 1 }, () => done);
+    const on = await runChat([write(), ...dones], ["--verify-gate", "on", "fix it"], { homeConfig: { verifyGate: "off" } });
+    expect(on.provider.reminders()).toHaveLength(CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES);
+    expect(on.record?.verifyGate).toMatchObject({ nudges: CHAT_HEADLESS_VERIFY_GATE_MAX_NUDGES, overridden: 1 });
   });
 
   it("a --verify-gate value other than on or off is refused before any model request", async () => {
