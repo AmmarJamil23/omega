@@ -62,15 +62,15 @@ export interface SlashMenuEnterInput {
 }
 
 /**
- * Instant commands Enter never runs from a PARTIAL query: they end the session, throw away or rewrite
- * work, or stop a running turn. `/e` must not quit, `/st` must not stop a turn. Typed in full, or reached
- * with the arrows, they run like any other command; from a partial query Enter fills the name and waits.
- * (Commands that ask the AI or start a workflow are held back the same way, by their `turnEffect`.)
+ * Instant commands Enter never runs from a PARTIAL query: they end the session, throw away or rewrite work,
+ * memory or the session, stop a running turn, or run a shell command. `/e` must not quit, `/t` must not run
+ * the tests. Typed in full, or reached with the arrows, they run like any other command; from a partial
+ * query Enter fills the name and waits. (Commands that ask the AI or start a workflow: by `turnEffect`.)
  */
 export const SLASH_ENTER_GUARDED: ReadonlySet<string> = new Set([
   "/exit", "/quit", "/q", "/logout", "/stop", "/cancel", "/cancel-task",
   "/clear", "/cls", "/new", "/reset", "/delete", "/forget", "/archive",
-  "/rewind", "/checkpoint", "/undo", "/redo", "/rollback",
+  "/rewind", "/checkpoint", "/undo", "/redo", "/rollback", "/test", "/lint", "/dream", "/init", "/fork",
 ]);
 
 /**
@@ -251,14 +251,14 @@ export type SlashArgEnterOutcome =
  * part of it (the list only holds values that match what was typed, so the highlighted one is the match
  * the hint line names) or moved to it; on an untouched, empty value it runs the bare command, which
  * reports the current setting — never row 0 by default. A 1-9 quick-pick runs its row. Three cases fill
- * instead: a value that needs more after it (with a trailing space), and, from a partial value, one that
- * widens what Omega may do or discards something. In an open list (`/model`), un-navigated Enter runs
+ * instead: a value that needs more after it (with a trailing space), and, from a partial value or a digit,
+ * one that widens what Omega may do or discards something. In an open list (`/model`), un-navigated Enter runs
  * exactly what was typed.
  */
 export function resolveSlashArgEnter(input: SlashArgEnterInput): SlashArgEnterOutcome {
   const chosen = `${input.command} ${input.picked}`;
   const fillChosen: SlashArgEnterOutcome = { kind: "fill", text: input.pickedTakesMore === true ? `${chosen} ` : chosen };
-  if (input.via === "tab") {
+  if (input.via === "tab" || (input.via === "digit" && input.pickedFillFirst === true)) {
     return fillChosen;
   }
   const partial = input.partial.trim();

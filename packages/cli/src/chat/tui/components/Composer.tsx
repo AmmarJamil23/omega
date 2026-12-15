@@ -1705,7 +1705,7 @@ export function Composer({
       setMenuNavigated(false);
       setSlashNoMatchSel(0);
       setSlashCategory(undefined);
-      setSlashArgSel(0);
+      setSlashArgSel(0); setSlashArgNavigated(false); // a new value query starts un-navigated, like the menu
       setMentionSel(0);
     }
     if (result.submit !== undefined) {

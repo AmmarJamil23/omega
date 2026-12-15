@@ -81,6 +81,18 @@ describe("slash menu Enter (OMEGA-QA-041)", () => {
       .toEqual({ kind: "run", text: "/exit" });
   });
 
+  it("from a partial query, Enter only fills a command that runs a shell command or rewrites memory or the session", () => {
+    // `/t` + Enter must not run the project's test script, nor `/dr` + Enter a memory consolidation cycle.
+    for (const name of ["/test", "/lint", "/dream", "/init", "/fork"]) {
+      expect(SLASH_ENTER_GUARDED.has(name)).toBe(true);
+      expect(resolveSlashMenuEnter({ typed: name.slice(0, 2), picked: { name }, fromEnter: true, navigated: false }))
+        .toEqual({ kind: "complete", name });
+      expect(resolveSlashMenuEnter({ typed: name, picked: { name }, fromEnter: true, navigated: false }))
+        .toEqual({ kind: "run", text: name });
+    }
+    expect(describeSlashMenuEnter({ typed: "/t", picked: { name: "/test" }, navigated: false })).toBe("⏎ fill /test");
+  });
+
   it("fills a command that needs an argument first, even after the arrows chose it", () => {
     for (const navigated of [false, true]) {
       expect(resolveSlashMenuEnter({ typed: "/back", picked: { name: "/background" }, fromEnter: true, navigated, wantsArgument: true }))
@@ -186,6 +198,11 @@ describe("value picker Enter (resolveSlashArgEnter)", () => {
     expect(resolveSlashArgEnter({ ...revoke, partial: "rev", via: "enter" })).toEqual({ kind: "fill", text: "/permissions revoke " });
     expect(resolveSlashArgEnter({ ...revoke, partial: "", via: "tab" })).toEqual({ kind: "fill", text: "/permissions revoke " });
     expect(describeSlashArgEnter({ ...revoke, partial: "rev" })).toBe("⏎ fill /permissions revoke");
+  });
+  it("a digit fills a value that widens what Omega may do or discards something; Enter then runs it", () => {
+    const clear = { command: "/clear", picked: "context", navigated: false, pickedFillFirst: true } as const;
+    expect(resolveSlashArgEnter({ ...clear, partial: "", via: "digit" })).toEqual({ kind: "fill", text: "/clear context" });
+    expect(resolveSlashArgEnter({ ...clear, partial: "context", via: "enter" })).toEqual({ kind: "run", text: "/clear context" });
   });
   it("a chosen value runs (↑↓ then Enter, or a digit); Tab only fills", () => {
     expect(resolveSlashArgEnter({ ...base, partial: "", via: "enter", navigated: true })).toEqual({ kind: "run", text: "/effort low" });

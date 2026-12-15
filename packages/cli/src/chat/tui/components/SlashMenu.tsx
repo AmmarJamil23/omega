@@ -571,7 +571,7 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
   const longestName = Math.max(...shown.map((e) => e.name.length));
   const nameWidth = fileRows
     ? Math.max(1, Math.min(longestName, innerWidth - 2 - summaryCells))
-    : Math.min(narrow ? 12 : 16, longestName);
+    : Math.min(surface === "value" ? Math.max(narrow ? 12 : 16, Math.floor(innerWidth * 0.6)) : narrow ? 12 : 16, longestName);
   // The argument hint after each command name (`[model]`, `<agent> <task>`), in its own dim column so the
   // summaries still start at one x. It gives way first as the terminal narrows.
   const hints = surface === "command" ? shown.map((entry) => slashMenuArgHint(entry) ?? "") : shown.map(() => "");
@@ -596,11 +596,11 @@ export function SlashMenu({ theme, entries, selected, columns, maxRows, tabEntri
       {...(lockedRows !== undefined ? { height: Math.max(3, Math.min(lockedRows, terminalBudget)) } : {})}
     >
       {contextEntry !== undefined ? (
-        <Box>
+        <Text wrap="truncate">
           <Text color={theme.accentBright}>{"choose "}</Text>
           <Text bold color={theme.text}>{contextEntry.name}</Text>
           <Text color={theme.muted}>{` value — ${contextEntry.summary}`}</Text>
-        </Box>
+        </Text>
       ) : null}
       {tabWindow.tabs.length > 0 ? (
         <Box>

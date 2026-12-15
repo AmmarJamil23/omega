@@ -223,6 +223,74 @@ describe("SlashMenu rows — argument hints and highlighted matches", () => {
     }
   });
 
+  it("a value row shows a long id whole, so ids that share a prefix stay apart", () => {
+    const ids = ["anthropic/claude-opus-4-5-20251101", "anthropic/claude-sonnet-4-5-20250929"];
+    for (const columns of [80, 200]) {
+      const frame = plain(
+        render(
+          <SlashMenu
+            theme={defaultTuiTheme}
+            entries={ids.map((name) => ({
+              name,
+              summary: "Anthropic · switches provider",
+              digitsOff: true,
+            }))}
+            selected={0}
+            surface="value"
+            columns={columns}
+            lockedRows={SLASH_PANEL_ROWS}
+          />,
+        ).lastFrame(),
+      );
+      for (const id of ids) expect(frame, frame).toContain(id);
+    }
+  });
+
+  it("a held value card on a short terminal keeps its header on one row and every row it lists intact", () => {
+    const context = {
+      name: "/mode",
+      summary: "what Omega can do without asking — default | auto-edit | plan | full-access",
+    };
+    const values = [
+      { name: "default", summary: "balanced permissions" },
+      { name: "auto-edit", summary: "edit autonomously within normal gates" },
+      { name: "plan", summary: "plan before taking actions" },
+      { name: "full-access", summary: "maximum local autonomy under configured safety" },
+    ];
+    for (const maxRows of [6, 7, 8, 9]) {
+      const frame = plain(
+        render(
+          <SlashMenu
+            theme={defaultTuiTheme}
+            entries={values}
+            selected={0}
+            surface="value"
+            columns={80}
+            maxRows={maxRows}
+            lockedRows={SLASH_PANEL_ROWS}
+            contextEntry={context}
+            contextLabel="choose"
+          />,
+        ).lastFrame(),
+      );
+      const lines = frame.split("\n");
+      expect(lines.length, frame).toBe(maxRows);
+      expect(lines.filter((line) => line.includes("choose /mode value")).length, frame).toBe(1);
+      expect(frame, frame).toContain("▸ default");
+      // A row is drawn whole or not at all: no row shows another's summary, and no count line sits on a row.
+      for (const value of values) {
+        const row = lines.find(
+          (line) => line.startsWith(`│ ▸ ${value.name} `) || line.startsWith(`│   ${value.name} `),
+        );
+        if (row !== undefined) expect(row, frame).toContain(value.summary.slice(0, 12));
+      }
+      expect(
+        lines.some((line) => /more\s+\d\s/u.test(line)),
+        frame,
+      ).toBe(false);
+    }
+  });
+
   it("a single digit quick-picks only when digits are allowed, and a digit-led chunk is never a pick", () => {
     expect(slashMenuAction("2", {}, 0, 3)).toEqual({ kind: "apply", index: 1 });
     expect(slashMenuAction("2", {}, 0, 3, { digits: false })).toEqual({ kind: "none" });
@@ -464,6 +532,34 @@ describe("Composer slash picker — value completion", () => {
     await vi.waitFor(() => expect(draftLine(lastFrame())).toBe("/model gpt-5"));
     stdin.write("\r");
     await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("/model gpt-5", undefined));
+  });
+
+  it("an arrow pressed before typing does not choose the value the typing narrows to: `/mode ` ↓ `fu` ⏎ fills", async () => {
+    const onSubmit = vi.fn();
+    const { stdin, lastFrame } = render(<Harness onSubmit={onSubmit} />);
+    await settle();
+    stdin.write("/mode ");
+    await vi.waitFor(() => expect(plain(lastFrame())).toContain("▸ default"));
+    stdin.write(DOWN);
+    await vi.waitFor(() => expect(plain(lastFrame())).toContain("▸ auto-edit"));
+    stdin.write("fu");
+    await vi.waitFor(() => expect(plain(lastFrame())).toContain("⏎ fill /mode full-access"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(draftLine(lastFrame())).toBe("/mode full-access"));
+    expect(onSubmit).not.toHaveBeenCalled();
+  });
+
+  it("a digit on a value that discards something fills it and waits: `/clear ` then `2`", async () => {
+    const onSubmit = vi.fn();
+    const { stdin, lastFrame } = render(<Harness onSubmit={onSubmit} />);
+    await settle();
+    stdin.write("/clear ");
+    await vi.waitFor(() => expect(plain(lastFrame())).toContain("context"));
+    stdin.write("2");
+    await vi.waitFor(() => expect(draftLine(lastFrame())).toBe("/clear context"));
+    expect(onSubmit).not.toHaveBeenCalled();
+    stdin.write("\r");
+    await vi.waitFor(() => expect(onSubmit).toHaveBeenCalledWith("/clear context", undefined));
   });
 
   it("an untouched, empty value runs the bare command (the current setting), never row 0", async () => {
