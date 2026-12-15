@@ -140,7 +140,7 @@ Enabled acme.notes.
 $ omega plugins list
 Installed plugins (1) — <dir>/home/.omega/plugins.json
 
-  acme.notes@1.0.0  needs-config (set NOTES_FILE)
+  acme.notes@1.0.0  needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat)
     Notes — <dir>/notes-plugin
     servers: acme.notes.notes
 (exit 0)
@@ -183,15 +183,16 @@ The registry, `plugins.json` in Omega home, is owner-readable only. After editin
 
 <details><summary>Source</summary>
 
-`add` resolves its argument as a directory on disk (`packages/cli/src/plugin-command.ts:193-199`). The directories the fingerprint skips, and its size caps (`packages/cli/src/plugin-store.ts:38-48`, `packages/cli/src/plugin-store.ts:112-155`), and the dependency walk with its caps (`packages/cli/src/plugin-store.ts:179-293`); an older fingerprint checked with the old walk, and `--repin` (`packages/cli/src/plugin-store.ts:363-429`, `packages/cli/src/plugin-command.ts:447-504`). A plugin's server environment is built from its manifest's `env` (`packages/core/src/plugin-registry.ts:228-230`), and `omega chat` starts a stdio server with only a minimal environment plus that (`packages/cli/src/chat/mcp-bridge.ts:560-569`, `packages/core/src/mcp.ts:1031-1056`). `omega chat` resolves plugins with the fingerprint check at startup (`packages/cli/src/chat/plugin-mcp-servers.ts:50-60`).
+`add` resolves its argument as a directory on disk (`packages/cli/src/plugin-command.ts:193-199`). The directories the fingerprint skips, and its size caps (`packages/cli/src/plugin-store.ts:38-48`, `packages/cli/src/plugin-store.ts:112-155`), and the dependency walk with its caps (`packages/cli/src/plugin-store.ts:179-293`); an older fingerprint checked with the old walk, and `--repin` (`packages/cli/src/plugin-store.ts:363-429`, `packages/cli/src/plugin-command.ts:447-504`). A plugin's server environment is built from its manifest's `env` (`packages/core/src/plugin-registry.ts:228-230`), and `omega chat` starts a stdio server with only a minimal environment plus that (`packages/cli/src/chat/mcp-bridge.ts:581-590`, `packages/core/src/mcp.ts:1031-1056`). `omega chat` resolves plugins with the fingerprint check at startup (`packages/cli/src/chat/plugin-mcp-servers.ts:50-60`).
 
 </details>
 
 ## If something goes wrong
 
 - **`drifted — NOT started: the files changed since you approved them`.** Read what changed in the plugin's directory, then run `omega plugins add <dir>` again to re-record it, or `omega plugins remove <id>`.
-- **`needs-config (set NOTES_FILE)`.** Set the variable in the environment of the process that starts the plugin, such as the shell that runs `omega chat`.
+- **`needs-config (set the environment variable NOTES_FILE in the shell that starts omega, e.g. NOTES_FILE=<value> omega chat)`.** Set the variable in the environment of the process that starts the plugin, such as the shell that runs `omega chat`.
 - **`Nothing was installed — omega.plugin.json is not valid:`** Each line after it names the problem: a manifest rule it breaks, a command file missing from the plugin, or a directory over 512 files or 16 MiB. The rules are in [The plugin manifest](../../integrations/plugins-and-packs.md#the-plugin-manifest-omegapluginjson).
+- **`Did you mean: omega plugins add <dir>/plugin`.** You pointed `omega plugins add` at a Hub plugin's folder, whose manifest sits one level down. Run the suggested command, or install it with `omega hub add <name> --install`.
 - **`No plugin named '<id>' is installed.`** Use the `id` from the manifest, as `omega plugins list` prints it.
 
 <details><summary>Source</summary>

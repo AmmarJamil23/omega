@@ -474,6 +474,8 @@ export interface OmegaPersonalAgentKit {
     readonly connectors: readonly OmegaConnectorDefinition[];
     readonly desktopControl?: DesktopControlHostReport;
     readonly desktopControlTools?: readonly ToolDefinition[];
+    readonly recommendedSkills: readonly string[];
+    readonly recommendedTools: readonly string[];
     readonly releaseCommands: readonly string[];
     readonly workflow: AgentWorkflow;
     readonly workspace: OmegaPersonalAgentWorkspace;
@@ -566,7 +568,7 @@ interface SandboxNetworkFixParts {
 }
 
 // @public
-type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "none";
+type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "linux-landlock" | "none";
 
 // @public
 interface SandboxNetworkNoneHostReport {

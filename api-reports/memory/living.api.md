@@ -1325,6 +1325,24 @@ export interface LivingReconciliationOptions {
 }
 
 // @public
+export interface LivingReconciliationPlannedWrite {
+    // (undocumented)
+    readonly action: "added" | "superseded" | "demoted" | "reweighted" | "pruned" | "flagged" | "updated" | "archived";
+    // (undocumented)
+    readonly contentPreview?: string;
+    // (undocumented)
+    readonly kind: string;
+    // (undocumented)
+    readonly recordId: string;
+    // (undocumented)
+    readonly scope: string;
+    // (undocumented)
+    readonly source: "dream" | "playbook_distill" | "playbook_lifecycle";
+    // (undocumented)
+    readonly summary: string;
+}
+
+// @public
 export interface LivingReconciliationReport {
     // (undocumented)
     readonly archivedPlaybookIds: readonly string[];
@@ -1338,6 +1356,8 @@ export interface LivingReconciliationReport {
     readonly dreamReceipt: DreamReceipt;
     // (undocumented)
     readonly dryRun: boolean;
+    // (undocumented)
+    readonly plannedWrites: readonly LivingReconciliationPlannedWrite[];
     // (undocumented)
     readonly profile: LivingProfile;
     // (undocumented)
