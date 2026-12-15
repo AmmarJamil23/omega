@@ -67,6 +67,39 @@ test("rejects stale image tags, inline build blocks in base compose, and non-:de
   assert.match(errors[5], /agent-server\.Dockerfile/);
 });
 
+test("rejects a :dev build override tagged for the GHCR registry", () => {
+  const buildCompose = [
+    "services:",
+    "  omega-server:",
+    "    build: .",
+    "    image: ghcr.io/future-agi/omega-server:dev",
+    "  omega-studio:",
+    "    build: .",
+    "    image: GHCR.IO:443/future-agi/omega-studio:dev",
+    "  omega-cli:",
+    "    build: .",
+    "    image: omega-cli:dev",
+    "  omega-sandbox:",
+    "    build: .",
+    "    image: localhost:5000/omega-sandbox:dev",
+    "  omega-computer-use:",
+    "    build: .",
+    "    image: omega-computer:dev"
+  ].join("\n");
+
+  const errors = checkDockerComposeVersions({
+    version: "1.0.1",
+    composeText: "",
+    buildComposeText: buildCompose,
+    envExampleText: "",
+    dockerfiles: {}
+  }).filter((e) => e.startsWith("docker-compose.build.yml"));
+
+  assert.equal(errors.length, 2, errors.join("\n"));
+  assert.match(errors[0], /"omega-server" must tag local builds as :dev/);
+  assert.match(errors[1], /"omega-studio" must tag local builds as :dev/);
+});
+
 test("rejects a README that still pins or announces the previous release", () => {
   const readme = [
     "docker pull ghcr.io/future-agi/omega-server:1.0.0   # ghcr.io/future-agi/omega-*",

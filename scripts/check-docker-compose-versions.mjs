@@ -67,6 +67,22 @@ function parseComposeServices(composeText) {
 }
 
 /**
+ * Registry host of a Docker image reference, lower-cased and without a port, or
+ * "" when the reference names no registry (Docker Hub default). As in Docker's
+ * reference grammar, the first path component is a registry only when it
+ * contains "." or ":" or is "localhost".
+ * @param {string} image
+ * @returns {string}
+ */
+function imageRegistryHost(image) {
+  const slash = image.indexOf("/");
+  if (slash === -1) return "";
+  const first = image.slice(0, slash);
+  if (first !== "localhost" && !/[.:]/u.test(first)) return "";
+  return first.replace(/:\d+$/u, "").toLowerCase();
+}
+
+/**
  * @param {{
  *   version: string,
  *   composeText: string,
@@ -131,7 +147,7 @@ export function checkDockerComposeVersions({
       if (!svc || !svc.hasBuild) {
         errors.push(`docker-compose.build.yml service "${serviceName}" must declare a build: section`);
       }
-      if (!svc?.image || !svc.image.endsWith(":dev") || svc.image.includes("ghcr.io/")) {
+      if (!svc?.image || !svc.image.endsWith(":dev") || imageRegistryHost(svc.image) === "ghcr.io") {
         errors.push(
           `docker-compose.build.yml service "${serviceName}" must tag local builds as :dev (got "${svc?.image ?? "missing"}")`
         );
