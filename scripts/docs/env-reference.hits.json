@@ -541,7 +541,7 @@
       ],
       "named": [
         "packages/cli/src/chat/backend-resolution.ts:396",
-        "packages/cli/src/chat/managed-settings.ts:748",
+        "packages/cli/src/chat/managed-settings.ts:853",
         "packages/cli/src/mcp-command.ts:236",
         "packages/cli/src/startup-fast-path.ts:42",
         "packages/cli/src/startup-fast-path.ts:450",
@@ -641,7 +641,7 @@
       "named": [
         "packages/agent-harness/src/agent/provider.ts:66",
         "packages/cli/src/auth/oauth.ts:74",
-        "packages/cli/src/chat/managed-settings.ts:751",
+        "packages/cli/src/chat/managed-settings.ts:857",
         "packages/cli/src/cli-main.ts:7816",
         "packages/cli/src/code-worker-provider-setup.ts:179",
         "packages/cli/src/connect/vendor-metadata.ts:29",
@@ -1707,7 +1707,7 @@
       "named": [
         "packages/agent-harness/src/agent/provider.ts:67",
         "packages/cli/src/auth/oauth.ts:89",
-        "packages/cli/src/chat/managed-settings.ts:754",
+        "packages/cli/src/chat/managed-settings.ts:860",
         "packages/cli/src/connect/vendor-metadata.ts:46",
         "packages/core/src/model-registry/builtin-providers.ts:42",
         "packages/core/src/models.ts:6889",
@@ -1749,7 +1749,7 @@
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:67",
-        "packages/cli/src/chat/managed-settings.ts:755",
+        "packages/cli/src/chat/managed-settings.ts:861",
         "packages/core/src/models.ts:6889",
         "packages/core/src/models.ts:6890"
       ],
@@ -1886,7 +1886,7 @@
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:68",
-        "packages/cli/src/chat/managed-settings.ts:756",
+        "packages/cli/src/chat/managed-settings.ts:862",
         "packages/cli/src/connect/vendor-metadata.ts:55",
         "packages/core/src/model-registry/builtin-providers.ts:53",
         "packages/core/src/models.ts:6891"
@@ -2701,7 +2701,7 @@
       "named": [
         "packages/cli/src/chat-command.ts:849",
         "packages/cli/src/chat-command.ts:2816",
-        "packages/cli/src/chat/managed-settings.ts:749",
+        "packages/cli/src/chat/managed-settings.ts:855",
         "packages/sandbox-hosted-provider/src/omega.ts:42"
       ],
       "literals": []
@@ -4155,8 +4155,8 @@
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:182",
-        "packages/cli/src/chat/managed-settings.ts:764",
-        "packages/cli/src/chat/permission-profiles.ts:73",
+        "packages/cli/src/chat/managed-settings.ts:870",
+        "packages/cli/src/chat/permission-profiles.ts:76",
         "packages/cli/src/deploy-profile-connection.ts:181",
         "packages/cli/src/startup-fast-path.ts:240",
         "packages/core/src/oss-telemetry/config.ts:80",
@@ -4462,8 +4462,8 @@
       ],
       "reads": [],
       "named": [
-        "packages/cli/src/chat/managed-settings.ts:270",
-        "packages/cli/src/chat/managed-settings.ts:677"
+        "packages/cli/src/chat/managed-settings.ts:274",
+        "packages/cli/src/chat/managed-settings.ts:764"
       ],
       "literals": []
     },
@@ -4476,8 +4476,8 @@
       "reads": [],
       "named": [
         "packages/cli/src/chat/managed-settings.ts:30",
-        "packages/cli/src/chat/managed-settings.ts:265",
-        "packages/cli/src/chat/managed-settings.ts:672"
+        "packages/cli/src/chat/managed-settings.ts:269",
+        "packages/cli/src/chat/managed-settings.ts:759"
       ],
       "literals": []
     },
@@ -5011,7 +5011,7 @@
         "packages/cli/src/init-command.ts:1455",
         "packages/cli/src/memory-embedder-selection.ts:143",
         "packages/cli/src/model-resolver.ts:261",
-        "packages/cli/src/telemetry/config.ts:229",
+        "packages/cli/src/telemetry/config.ts:244",
         "packages/cli/src/update/auto-update.ts:58"
       ],
       "named": [],
@@ -5143,7 +5143,7 @@
       "reads": [
         "packages/cli/src/auth-command.ts:687",
         "packages/cli/src/auth/cli-commands.ts:283",
-        "packages/cli/src/chat/managed-launch-policy.ts:109",
+        "packages/cli/src/chat/managed-launch-policy.ts:114",
         "packages/sandbox-hosted-provider/src/omega.ts:527"
       ],
       "named": [
@@ -5358,13 +5358,13 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/telemetry/config.ts:211"
+        "packages/cli/src/telemetry/config.ts:223"
       ],
       "named": [
         "packages/core/src/oss-telemetry/config.ts:15"
       ],
       "literals": [
-        "packages/cli/src/telemetry/telemetry-command.ts:130"
+        "packages/cli/src/telemetry/telemetry-command.ts:145"
       ]
     },
     "OMEGA_POSTHOG_KEY": {
@@ -5375,13 +5375,13 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/telemetry/config.ts:212"
+        "packages/cli/src/telemetry/config.ts:227"
       ],
       "named": [
         "packages/core/src/oss-telemetry/config.ts:13"
       ],
       "literals": [
-        "packages/cli/src/telemetry/telemetry-command.ts:130"
+        "packages/cli/src/telemetry/telemetry-command.ts:145"
       ]
     },
     "OMEGA_PRICES_SERVER": {
@@ -7156,7 +7156,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/telemetry/config.ts:223"
+        "packages/cli/src/telemetry/config.ts:238"
       ],
       "named": [
         "packages/core/src/oss-telemetry/config.ts:9"
@@ -8079,7 +8079,7 @@
         "packages/agent-harness/src/agent/provider.ts:65",
         "packages/agent-server/src/deploy/project-check.ts:177",
         "packages/cli/src/auth/oauth.ts:62",
-        "packages/cli/src/chat/managed-settings.ts:752",
+        "packages/cli/src/chat/managed-settings.ts:858",
         "packages/cli/src/code-worker-provider-setup.ts:213",
         "packages/cli/src/connect/vendor-metadata.ts:38",
         "packages/core/src/models.ts:6888",
@@ -8136,7 +8136,7 @@
       "named": [
         "packages/agent-harness/src/agent/provider.ts:69",
         "packages/cli/src/auth/oauth.ts:118",
-        "packages/cli/src/chat/managed-settings.ts:753",
+        "packages/cli/src/chat/managed-settings.ts:859",
         "packages/cli/src/connect/vendor-metadata.ts:63",
         "packages/core/src/model-registry/builtin-providers.ts:62",
         "packages/core/src/models.ts:6892",
@@ -9153,7 +9153,7 @@
       "reads": [],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:70",
-        "packages/cli/src/chat/managed-settings.ts:757",
+        "packages/cli/src/chat/managed-settings.ts:863",
         "packages/cli/src/connect/vendor-metadata.ts:71",
         "packages/core/src/model-registry/builtin-providers.ts:72",
         "packages/core/src/models.ts:6893",
