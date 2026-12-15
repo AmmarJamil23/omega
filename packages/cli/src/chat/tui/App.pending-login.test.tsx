@@ -3,6 +3,8 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
+import { oauthMethodToVendor } from "./auth-menu-offers.js";
+import { OAUTH_PROVIDER_METHODS } from "./components/AuthOverlay.js";
 import { buildTrustCeremony } from "../directory-trust.js";
 import { FIRST_RUN_LOGIN_MENU_LINE } from "./first-run-login.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
@@ -143,6 +145,15 @@ async function submitSlashLine(
   stdin.write("\r");
 }
 
+/** The OAuth menu's quick-pick digit for `vendor`, read from the menu itself (its order changes as providers are added). */
+function oauthProviderDigit(vendor: string): string {
+  const index = OAUTH_PROVIDER_METHODS.findIndex(
+    (entry) => oauthMethodToVendor(entry.method) === vendor,
+  );
+  expect(index, `${vendor} is in the OAuth menu`).toBeGreaterThanOrEqual(0);
+  return String(index + 1);
+}
+
 /** `/login` → "Sign in with a subscription / OAuth" → ChatGPT: the scripted browser login starts waiting. */
 async function startChatGptLogin(
   stdin: { write: (s: string) => void },
@@ -157,7 +168,7 @@ async function startChatGptLogin(
     expect(lastFrame() ?? "").toContain("sign in with a subscription / OAuth"),
   );
   await settle();
-  stdin.write("1");
+  stdin.write(oauthProviderDigit("openai"));
 }
 
 describe("a waiting browser login: visible status, Esc and /login cancel, honest timeout", () => {
@@ -255,7 +266,7 @@ describe("a waiting browser login during first-run setup", () => {
       expect(lastFrame() ?? "").toContain("sign in with a subscription / OAuth"),
     );
     await settle();
-    stdin.write("1");
+    stdin.write(oauthProviderDigit("openai"));
     await vi.waitFor(() =>
       expect(flat(lastFrame())).toContain("◌ waiting for ChatGPT (OpenAI) browser login"),
     );
@@ -303,7 +314,7 @@ describe("a waiting browser login during first-run setup", () => {
       expect(lastFrame() ?? "").toContain("sign in with a subscription / OAuth"),
     );
     await settle();
-    stdin.write("1");
+    stdin.write(oauthProviderDigit("openai"));
     await vi.waitFor(() =>
       expect(flat(lastFrame())).toContain("◌ waiting for ChatGPT (OpenAI) browser login"),
     );

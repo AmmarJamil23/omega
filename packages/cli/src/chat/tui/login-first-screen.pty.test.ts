@@ -7,6 +7,8 @@ import { fileURLToPath, pathToFileURL } from "node:url";
 import { Terminal } from "@xterm/headless";
 import { afterAll, describe, expect, it } from "vitest";
 import { SUBSCRIPTION_TERMS_NOTICE } from "../../auth-command.js";
+import { oauthMethodToVendor } from "./auth-menu-offers.js";
+import { OAUTH_PROVIDER_METHODS } from "./components/AuthOverlay.js";
 
 /**
  * X03 (FR-01, audit run s11-tour-80): every login option on the first screen works inside the TUI.
@@ -30,6 +32,8 @@ const ENTRY = path.join(CLI_ROOT, "src", "index.ts");
 const DRIVER = path.join(CLI_ROOT, "scripts", "tui-e2e", "screen_pty.py");
 const TSX_LOADER = createRequire(path.join(CLI_ROOT, "package.json")).resolve("tsx");
 const CONSOLE_KEYS_URL = "https://platform.claude.com/settings/keys";
+/** OpenRouter's quick-pick digit in the OAuth menu, read from the menu itself (its order changes as providers are added). */
+const OPENROUTER_DIGIT = String(OAUTH_PROVIDER_METHODS.findIndex((entry) => oauthMethodToVendor(entry.method) === "openrouter") + 1);
 
 const roots: string[] = [];
 afterAll(() => {
@@ -270,6 +274,7 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
   }, 300_000);
 
   it("80x24: a browser login shows that it is waiting; Esc stops it, /login cancel stops the next, and nothing is stored", async () => {
+    expect(Number(OPENROUTER_DIGIT)).toBeGreaterThan(0);
     // A desktop session on Linux too (DISPLAY set), so the browser flow runs rather than the headless one. OpenRouter's
     // callback port is the OS's choice, so this never contends for a pinned port; no callback ever arrives, so no
     // request leaves the machine.
@@ -277,7 +282,7 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     const run = drive(machine, 80, 24, [
       // From the menu that opened by itself: Subscription / OAuth → OpenRouter → acknowledge the terms.
       ["send", "2"], ["wait", "sign in with a subscription / OAuth", 30], ["quiet", 0.8, 15],
-      ["send", "5"], ["wait", "subscription login terms", 30], ["quiet", 0.8, 15],
+      ["send", OPENROUTER_DIGIT], ["wait", "subscription login terms", 30], ["quiet", 0.8, 15],
       ["send", "y"], ["wait", "waiting for OpenRouter browser login", 60], ["wait", "esc cancel", 10], ["sleep", 2.5], ["mark"],
       // Esc stops it; the setup guide, which stood aside while it waited, comes back.
       // (The wait reads the stream, so it names only the part of the line that fits before the terminal wraps it.)
@@ -287,7 +292,7 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
       ["send", "\u001b"], ["wait", "won't auto-open again", 30], ["wait", "type a task, or /login to connect a model", 30], ["quiet", 0.8, 15],
       ["send", "/login"], ["sleep", 1], ["send", "\r"], ["wait", "log in / add a provider", 30], ["quiet", 0.8, 15],
       ["send", "2"], ["wait", "sign in with a subscription / OAuth", 30], ["quiet", 0.8, 15],
-      ["send", "5"], ["wait", "waiting for OpenRouter browser login", 60], ["sleep", 1.5],
+      ["send", OPENROUTER_DIGIT], ["wait", "waiting for OpenRouter browser login", 60], ["sleep", 1.5],
       ["send", "/login cancel"], ["sleep", 1], ["send", "\r"], ["wait", "OpenRouter browser login cancelled", 30], ["sleep", 1.5], ["mark"],
     ]);
     expect(run.failedWait, plain(run.raw)).toBeNull();
