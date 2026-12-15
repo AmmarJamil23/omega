@@ -316,10 +316,24 @@ artifact_layout_matches() {
   else
     return 1
   fi
+  local allow_github="0"
+  local release_source="${INSTALL_DIR}/.omega-release-source"
+  if [ -f "${release_source}" ] && [ ! -L "${release_source}" ] &&
+    [ "$(sed -n '1p' "${release_source}")" = "omega-release-source-v1" ] &&
+    [ "$(sed -n '3p' "${release_source}")" = "channel=github" ]; then
+    allow_github="1"
+  fi
+  # A packed @future-agi/omega tarball installs under its own name. Under @omega/cli, only a copy that
+  # install-remote.sh --github recorded may carry the published @future-agi/omega name.
   node -e '
     const pkg = JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"));
-    if (pkg.name !== "@omega/cli" && pkg.name !== "@future-agi/omega") process.exit(1);
-  ' "${pkg_json}" >/dev/null 2>&1
+    const publishedDir = process.argv[1].endsWith("/node_modules/@future-agi/omega/package.json");
+    const allowGithub = process.argv[2] === "1";
+    const valid = publishedDir
+      ? pkg.name === "@future-agi/omega"
+      : pkg.name === "@omega/cli" || (allowGithub && pkg.name === "@future-agi/omega");
+    if (!valid) process.exit(1);
+  ' "${pkg_json}" "${allow_github}" >/dev/null 2>&1
 }
 
 CURRENT_INSTALL_ID=""
