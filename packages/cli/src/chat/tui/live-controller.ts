@@ -206,7 +206,7 @@ import { emptyTurnOutcomes } from "../turn-outcomes.js";
 import { isAuthError } from "../auth-error-hint.js";
 import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor } from "../../connect/store.js";
 import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } from "../../auth-command.js";
-import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo, type TuiOAuthLoginHooks } from "./oauth-login-relay.js";
+import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo } from "./oauth-login-relay.js";
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
@@ -4887,19 +4887,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     readonly originRevision: number;
     readonly targetVendor: string;
     readonly startedAtMs: number;
-    appliedRevision?: number;
+    appliedRevision?: number; failureReason?: string; // one describeFailoverFailure label for the rollback receipt
     rollback(emitReceipt: boolean): boolean;
   }
   let automaticFailoverSequence = 0;
   let activeAutomaticFailover: ActiveAutomaticFailover | undefined;
   const quarantinedAutomaticFailoverVendors = new Set<string>();
-  const rollbackActiveAutomaticFailover = (emitReceipt: boolean): boolean => {
+  const rollbackActiveAutomaticFailover = (emitReceipt: boolean, reason?: FailoverFailureReason): boolean => {
     const transaction = activeAutomaticFailover;
     if (transaction === undefined) return false;
     // Retire first: rollback emits UI and re-registers runtime objects, neither of which may let a
     // re-entrant control path observe this speculative transaction as still active.
     activeAutomaticFailover = undefined;
-    return transaction.rollback(emitReceipt);
+    if (reason !== undefined && transaction.failureReason === undefined) transaction.failureReason = reason; return transaction.rollback(emitReceipt);
   };
   let liveRsiEnabled = false;
   let executionCompositionSequence = 0;
@@ -5432,7 +5432,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (switchOptions.automatic !== true) {
       // A speculative failover should normally close in its owning pass. Retire any stale one before
       // honoring an idle, operator-owned route change so it cannot later overwrite that choice.
-      rollbackActiveAutomaticFailover(true);
+      rollbackActiveAutomaticFailover(true, FAILOVER_FAILURE_REASONS.routeChanged);
     }
     if (switchOptions.beforeApply !== undefined && !switchOptions.beforeApply()) {
       return { ok: false, reason: "the automatic failover was superseded before it could bind." };
@@ -8609,7 +8609,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const supersededOwnerId = turnEpoch;
         // A speculative provider belongs to the predecessor. Restore/retire it synchronously so
         // this successor snapshots the committed route rather than inheriting a transient target.
-        rollbackActiveAutomaticFailover(true);
+        rollbackActiveAutomaticFailover(true, FAILOVER_FAILURE_REASONS.superseded);
         settleOutstandingForegroundToolCalls(
           "Tool was cancelled because a newer turn superseded this turn.",
         );
@@ -9611,7 +9611,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               transaction: ActiveAutomaticFailover,
               error: unknown,
             ): void => {
-              const failureText = error instanceof Error ? error.message : String(error);
+              const failureText = error instanceof Error ? error.message : String(error); transaction.failureReason = describeFailoverFailure(error);
               if (!isAuthError(failureText) && !/\b403\b|\bforbidden\b/iu.test(failureText)) return;
               const vendor = transaction.targetVendor.trim().toLowerCase();
               const newlyQuarantined = !quarantinedAutomaticFailoverVendors.has(vendor);
@@ -9753,7 +9753,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                             role: "system",
                             text: formatFailoverRollbackReceipt({
                               target: decision.provider.label,
-                              restored: originalRoute.model,
+                              restored: originalRoute.model, ...(transaction.failureReason !== undefined ? { reason: transaction.failureReason } : {}),
                             }),
                           });
                         }
@@ -9791,7 +9791,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     )
                       .catch((e) => ({ ok: false as const, reason: e instanceof Error ? e.message : String(e) }));
                     if (!switched.ok) {
-                      if (activeAutomaticFailover === transaction) activeAutomaticFailover = undefined;
+                      if (activeAutomaticFailover === transaction) activeAutomaticFailover = undefined; const skipped = describeFailoverSwitchFailure(switched.reason); if (skipped !== undefined) h.onMessage({ id: `failover-skipped-${turn}-${retry}-${createIdentifierSuffix()}`, role: "system", text: formatFailoverSkippedReceipt({ target: decision.provider.label, kept: fromModel, reason: skipped }) });
                       if (failoverTransaction === transaction) failoverTransaction = undefined;
                       return { retry: false };
                     }
@@ -12209,7 +12209,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (stopped || !modelTurnActive || abort === undefined) { return; }
       // Roll back while this turn still owns the UI and before the epoch is disowned. Its later
       // asynchronous catch sees the retired transaction and cannot emit a duplicate receipt.
-      rollbackActiveAutomaticFailover(true);
+      rollbackActiveAutomaticFailover(true, FAILOVER_FAILURE_REASONS.interrupted);
       // W1-10 — honest salvage receipt from BOTH boundaries. A physical result can paint its card
       // before ordered onToolResult commits it to the transcript. Interrupting in that gap keeps the
       // accurate terminal card, but the result is completed-but-uncommitted — never claimed as kept.
@@ -12410,7 +12410,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           reason: "a turn is in progress; interrupt or let it finish before changing providers.",
         };
       }
-      rollbackActiveAutomaticFailover(true);
+      rollbackActiveAutomaticFailover(true, FAILOVER_FAILURE_REASONS.routeChanged);
       const opt = modelOptions().find((m) => m.vendor === vendor);
       if (opt === undefined) {
         return { ok: false, reason: `unknown onboarding provider: ${vendor}` };
@@ -12787,22 +12787,41 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // Ink screen). One browser login waits at a time: a second would race the first for the pinned callback port.
     // X03: the subscription terms are asked on the TUI's terms card (`hooks.confirmTerms`, a prompt with
     // isTty), and `hooks.onProceed` fires only once they are acknowledged, before the browser step starts.
-    async loginOAuth(vendor: string, hooks?: TuiOAuthLoginHooks) {
+    // The waiting step is visible and stoppable: `hooks.onWaiting` starts the TUI's status line, and
+    // `cancelOAuthLogin` (Esc or `/login cancel`) aborts the flow, which closes its callback listener (or stops
+    // polling) and stores nothing. A cancelled or timed-out login gives one line of its own; the flow's generic
+    // "OAuth login failed" line is not relayed after it.
+    async loginOAuth(vendor: string, hooks?: TuiOAuthLoginWaitHooks) {
       const v = vendor.trim().toLowerCase() as ConnectVendor;
       const refusal = oauthLoginGate.begin(v);
       if (refusal !== undefined) {
         return { ok: false, reason: refusal };
       }
-      const store = new OmegaConnectStore({ env: options.io.env ?? process.env });
+      const env = options.io.env ?? process.env;
+      const waiting = oauthLoginWaitInfo(v, env);
+      const signal = oauthLoginGate.signal();
+      let failure: OAuthLoginFailure | undefined;
+      const store = new OmegaConnectStore({ env });
       let relayed = 0;
+      const onProceed = hooks?.onProceed;
+      const onWaiting = hooks?.onWaiting;
       const login = createTuiOAuthLoginIo({
         vendor: v,
-        ...(hooks !== undefined ? { hooks } : {}),
+        hooks: {
+          ...(hooks?.confirmTerms !== undefined ? { confirmTerms: hooks.confirmTerms } : {}),
+          onProceed: () => {
+            onProceed?.();
+            try { if (oauthLoginCanWait(v)) onWaiting?.(waiting); } catch { /* the status line must never fail the login */ }
+          },
+        },
         emit: (line) => {
+          // After a cancel or a timeout the TUI says what happened in one line of its own.
+          if (signal?.aborted === true || failure?.kind === "cancelled" || failure?.kind === "timeout") { return; }
           relayed += 1;
           handlers?.onMessage({ id: `oauth-login-${createIdentifierSuffix()}-${relayed}`, role: "system", text: line });
         }
       });
+      const cancelledResult = () => ({ ok: false, cancelled: true, reason: formatLoginCancelledLine(waiting) });
       try {
         // Acknowledged earlier for THIS vendor: no question will be asked, so the OAuth step starts now.
         if (isTosAcknowledgedForVendor(await store.load(), v)) { login.proceed(); }
@@ -12810,21 +12829,44 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const code = await loginViaOAuth(
           store,
           v,
-          { ...login.io, env: options.io.env ?? process.env, openBrowser: defaultOpenBrowser }
+          { ...login.io, env, openBrowser: defaultOpenBrowser },
+          {
+            ...(signal !== undefined ? { signal } : {}),
+            ...(waiting.flow === "browser" ? { timeoutMs: OAUTH_BROWSER_LOGIN_TIMEOUT_MS } : {}),
+            onFailure: (reported) => { failure = reported; },
+          }
         );
         if (code === 0) {
           handlers?.onModelOptions(modelOptions());
           return { ok: true, vendor: v };
         }
+        if (signal?.aborted === true || failure?.kind === "cancelled") {
+          return cancelledResult();
+        }
         if (login.declined()) {
           return { ok: false, declined: true, reason: TERMS_DECLINED_LINE };
         }
+        if (failure?.kind === "timeout") {
+          return {
+            ok: false,
+            timedOut: true,
+            reason: formatLoginTimedOutLine(waiting, waiting.flow === "browser" ? OAUTH_BROWSER_LOGIN_TIMEOUT_MS : undefined),
+          };
+        }
         return { ok: false, reason: safeTuiError("TUI-AUTH-001", "Browser login") };
       } catch {
+        if (signal?.aborted === true) {
+          return cancelledResult();
+        }
         return { ok: false, reason: safeTuiError("TUI-AUTH-001", "Browser login") };
       } finally {
         oauthLoginGate.end();
       }
+    },
+
+    cancelOAuthLogin() {
+      const vendor = oauthLoginGate.cancel();
+      return vendor === undefined ? { cancelled: false } : { cancelled: true, vendor };
     },
 
     setSocietyMode(on: boolean) {
@@ -13547,3 +13589,16 @@ async function gitCheckIgnoredPaths(
     }
   });
 }
+
+// Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
+import type { OAuthLoginFailure } from "../../auth-command.js";
+import { OAUTH_BROWSER_LOGIN_TIMEOUT_MS, oauthLoginCanWait, oauthLoginWaitInfo } from "./oauth-login-wait.js";
+import { formatLoginCancelledLine, formatLoginTimedOutLine } from "./pending-login.js";
+import type { TuiOAuthLoginWaitHooks } from "./types.js";
+import {
+  FAILOVER_FAILURE_REASONS,
+  describeFailoverFailure,
+  describeFailoverSwitchFailure,
+  formatFailoverSkippedReceipt,
+  type FailoverFailureReason,
+} from "../durable-turn.js";
