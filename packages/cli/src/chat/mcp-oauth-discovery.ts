@@ -72,17 +72,27 @@ function safeEndpoint(value: unknown, what: string, allowLoopbackHttp: boolean):
     throw new McpOAuthDiscoveryError(`the authorization server's ${what} is not a URL.`);
   }
   if (url.username || url.password || url.hash) {
-    throw new McpOAuthDiscoveryError(`the authorization server's ${what} carries credentials or a fragment; refusing it.`);
+    throw new McpOAuthDiscoveryError(
+      `the authorization server's ${what} carries credentials or a fragment; refusing it.`,
+    );
   }
   // Plain http only for a server that is itself on loopback: remote metadata never points the CLI at local services.
-  if (url.protocol !== "https:" && !(allowLoopbackHttp && url.protocol === "http:" && isLoopbackHost(url.hostname))) {
-    throw new McpOAuthDiscoveryError(`the authorization server's ${what} is not https; refusing it.`);
+  if (
+    url.protocol !== "https:" &&
+    !(allowLoopbackHttp && url.protocol === "http:" && isLoopbackHost(url.hostname))
+  ) {
+    throw new McpOAuthDiscoveryError(
+      `the authorization server's ${what} is not https; refusing it.`,
+    );
   }
   return url.href;
 }
 
 /** Parse the `resource_metadata` and `scope` parameters of a Bearer `WWW-Authenticate` challenge. */
-export function parseBearerChallenge(header: string | null): { resourceMetadata?: string; scope?: string } {
+export function parseBearerChallenge(header: string | null): {
+  resourceMetadata?: string;
+  scope?: string;
+} {
   if (header === null) return {};
   const bearer = /(?:^|,)\s*Bearer\b(.*)$/i.exec(header);
   if (bearer === null) return {};
@@ -91,11 +101,14 @@ export function parseBearerChallenge(header: string | null): { resourceMetadata?
   let match: RegExpExecArray | null;
   while ((match = re.exec(bearer[1] ?? "")) !== null) {
     const key = match[1]!.toLowerCase();
-    if (!(key in params)) params[key] = match[2] !== undefined ? match[2].replace(/\\(.)/g, "$1") : match[3]!;
+    if (!(key in params))
+      params[key] = match[2] !== undefined ? match[2].replace(/\\(.)/g, "$1") : match[3]!;
   }
   return {
-    ...(params.resource_metadata !== undefined ? { resourceMetadata: params.resource_metadata } : {}),
-    ...(params.scope !== undefined ? { scope: params.scope } : {})
+    ...(params.resource_metadata !== undefined
+      ? { resourceMetadata: params.resource_metadata }
+      : {}),
+    ...(params.scope !== undefined ? { scope: params.scope } : {}),
   };
 }
 
@@ -126,11 +139,20 @@ function resourceCovers(resource: unknown, server: URL): boolean {
   return path === prefix || path.startsWith(`${prefix}/`);
 }
 
-async function getJson(fetchImpl: typeof fetch, url: string, timeoutMs: number): Promise<Record<string, unknown> | undefined> {
+async function getJson(
+  fetchImpl: typeof fetch,
+  url: string,
+  timeoutMs: number,
+): Promise<Record<string, unknown> | undefined> {
   let response: Response;
   try {
     // Redirects are not followed: the origin and https checks apply to the URL actually read.
-    response = await fetchImpl(url, { method: "GET", headers: { accept: "application/json" }, redirect: "manual", signal: AbortSignal.timeout(timeoutMs) });
+    response = await fetchImpl(url, {
+      method: "GET",
+      headers: { accept: "application/json" },
+      redirect: "manual",
+      signal: AbortSignal.timeout(timeoutMs),
+    });
   } catch {
     return undefined;
   }
@@ -144,33 +166,48 @@ async function getJson(fetchImpl: typeof fetch, url: string, timeoutMs: number):
   }
   try {
     const json = (await response.json()) as unknown;
-    return json !== null && typeof json === "object" && !Array.isArray(json) ? (json as Record<string, unknown>) : undefined;
+    return json !== null && typeof json === "object" && !Array.isArray(json)
+      ? (json as Record<string, unknown>)
+      : undefined;
   } catch {
     return undefined;
   }
 }
 
 /** Probe the MCP endpoint without a token, returning the Bearer challenge (if any). */
-async function probeChallenge(fetchImpl: typeof fetch, serverUrl: string, timeoutMs: number): Promise<{ resourceMetadata?: string; scope?: string }> {
+async function probeChallenge(
+  fetchImpl: typeof fetch,
+  serverUrl: string,
+  timeoutMs: number,
+): Promise<{ resourceMetadata?: string; scope?: string }> {
   try {
     const response = await fetchImpl(serverUrl, {
       method: "POST",
-      headers: { "content-type": "application/json", accept: "application/json, text/event-stream" },
+      headers: {
+        "content-type": "application/json",
+        accept: "application/json, text/event-stream",
+      },
       body: JSON.stringify({
         jsonrpc: "2.0",
         id: 1,
         method: "initialize",
-        params: { protocolVersion: "2025-06-18", capabilities: {}, clientInfo: { name: "omega", version: "0" } }
+        params: {
+          protocolVersion: "2025-06-18",
+          capabilities: {},
+          clientInfo: { name: "omega", version: "0" },
+        },
       }),
       redirect: "manual",
-      signal: AbortSignal.timeout(timeoutMs)
+      signal: AbortSignal.timeout(timeoutMs),
     });
     try {
       await response.body?.cancel();
     } catch {
       // the body is not needed
     }
-    return response.status === 401 ? parseBearerChallenge(response.headers.get("www-authenticate")) : {};
+    return response.status === 401
+      ? parseBearerChallenge(response.headers.get("www-authenticate"))
+      : {};
   } catch {
     return {};
   }
@@ -182,7 +219,10 @@ interface ResourceMetadata {
 }
 
 async function readResourceMetadata(
-  fetchImpl: typeof fetch, server: URL, hinted: string | undefined, timeoutMs: number
+  fetchImpl: typeof fetch,
+  server: URL,
+  hinted: string | undefined,
+  timeoutMs: number,
 ): Promise<ResourceMetadata | undefined> {
   const candidates: string[] = [];
   if (hinted !== undefined) {
@@ -194,19 +234,31 @@ async function readResourceMetadata(
       // ignore a malformed hint
     }
   }
-  for (const url of wellKnownUrls(server, "oauth-protected-resource")) if (!candidates.includes(url)) candidates.push(url);
+  for (const url of wellKnownUrls(server, "oauth-protected-resource"))
+    if (!candidates.includes(url)) candidates.push(url);
   for (const url of candidates) {
     const doc = await getJson(fetchImpl, url, timeoutMs);
     if (doc === undefined) continue;
     if (!resourceCovers(doc.resource, server)) {
-      throw new McpOAuthDiscoveryError(`the protected-resource metadata at ${url} describes another resource; refusing it.`);
+      throw new McpOAuthDiscoveryError(
+        `the protected-resource metadata at ${url} describes another resource; refusing it.`,
+      );
     }
-    const servers = Array.isArray(doc.authorization_servers) ? doc.authorization_servers.filter((s): s is string => typeof s === "string") : [];
+    const servers = Array.isArray(doc.authorization_servers)
+      ? doc.authorization_servers.filter((s): s is string => typeof s === "string")
+      : [];
     if (servers.length === 0) {
-      throw new McpOAuthDiscoveryError(`the protected-resource metadata at ${url} names no authorization server.`);
+      throw new McpOAuthDiscoveryError(
+        `the protected-resource metadata at ${url} names no authorization server.`,
+      );
     }
-    const scopes = Array.isArray(doc.scopes_supported) ? doc.scopes_supported.filter((s): s is string => typeof s === "string" && s.length > 0) : undefined;
-    return { authorizationServer: servers[0]!, ...(scopes !== undefined && scopes.length > 0 ? { scopes } : {}) };
+    const scopes = Array.isArray(doc.scopes_supported)
+      ? doc.scopes_supported.filter((s): s is string => typeof s === "string" && s.length > 0)
+      : undefined;
+    return {
+      authorizationServer: servers[0]!,
+      ...(scopes !== undefined && scopes.length > 0 ? { scopes } : {}),
+    };
   }
   return undefined;
 }
@@ -219,19 +271,26 @@ interface AuthorizationServerMetadata {
 }
 
 async function readAuthorizationServerMetadata(
-  fetchImpl: typeof fetch, issuer: string, timeoutMs: number, allowLoopbackHttp: boolean
+  fetchImpl: typeof fetch,
+  issuer: string,
+  timeoutMs: number,
+  allowLoopbackHttp: boolean,
 ): Promise<AuthorizationServerMetadata> {
   const issuerUrl = new URL(safeEndpoint(issuer, "issuer", allowLoopbackHttp));
   const path = issuerUrl.pathname.replace(/\/+$/, "");
   // The MCP spec's order: for a path issuer, OAuth path-inserted, OIDC path-inserted, OIDC path-appended
   // (never the origin-level documents, which describe another issuer); otherwise the two origin documents.
-  const candidates = path.length > 0
-    ? [
-        `${issuerUrl.origin}/.well-known/oauth-authorization-server${path}`,
-        `${issuerUrl.origin}/.well-known/openid-configuration${path}`,
-        `${issuerUrl.origin}${path}/.well-known/openid-configuration`
-      ]
-    : [`${issuerUrl.origin}/.well-known/oauth-authorization-server`, `${issuerUrl.origin}/.well-known/openid-configuration`];
+  const candidates =
+    path.length > 0
+      ? [
+          `${issuerUrl.origin}/.well-known/oauth-authorization-server${path}`,
+          `${issuerUrl.origin}/.well-known/openid-configuration${path}`,
+          `${issuerUrl.origin}${path}/.well-known/openid-configuration`,
+        ]
+      : [
+          `${issuerUrl.origin}/.well-known/oauth-authorization-server`,
+          `${issuerUrl.origin}/.well-known/openid-configuration`,
+        ];
   let mismatched: string | undefined;
   for (const url of candidates) {
     const doc = await getJson(fetchImpl, url, timeoutMs);
@@ -243,23 +302,46 @@ async function readAuthorizationServerMetadata(
     }
     const methods = doc.code_challenge_methods_supported;
     if (!Array.isArray(methods) || !methods.includes("S256")) {
-      throw new McpOAuthDiscoveryError(`the authorization server ${issuerUrl.href} does not advertise PKCE S256; refusing it.`);
+      throw new McpOAuthDiscoveryError(
+        `the authorization server ${issuerUrl.href} does not advertise PKCE S256; refusing it.`,
+      );
     }
     return {
       issuer: issuerUrl.href,
-      authorizeUrl: safeEndpoint(doc.authorization_endpoint, "authorization_endpoint", allowLoopbackHttp),
+      authorizeUrl: safeEndpoint(
+        doc.authorization_endpoint,
+        "authorization_endpoint",
+        allowLoopbackHttp,
+      ),
       tokenUrl: safeEndpoint(doc.token_endpoint, "token_endpoint", allowLoopbackHttp),
-      ...(doc.registration_endpoint !== undefined ? { registrationUrl: safeEndpoint(doc.registration_endpoint, "registration_endpoint", allowLoopbackHttp) } : {})
+      ...(doc.registration_endpoint !== undefined
+        ? {
+            registrationUrl: safeEndpoint(
+              doc.registration_endpoint,
+              "registration_endpoint",
+              allowLoopbackHttp,
+            ),
+          }
+        : {}),
     };
   }
   if (mismatched !== undefined) {
-    throw new McpOAuthDiscoveryError(`the authorization server metadata at ${mismatched} is for another issuer; refusing it.`);
+    throw new McpOAuthDiscoveryError(
+      `the authorization server metadata at ${mismatched} is for another issuer; refusing it.`,
+    );
   }
-  throw new McpOAuthDiscoveryError(`no OAuth authorization server metadata found for ${issuerUrl.href}.`);
+  throw new McpOAuthDiscoveryError(
+    `no OAuth authorization server metadata found for ${issuerUrl.href}.`,
+  );
 }
 
 async function registerClient(
-  fetchImpl: typeof fetch, registrationUrl: string, redirectUri: string, scopes: readonly string[], clientName: string, timeoutMs: number
+  fetchImpl: typeof fetch,
+  registrationUrl: string,
+  redirectUri: string,
+  scopes: readonly string[],
+  clientName: string,
+  timeoutMs: number,
 ): Promise<string> {
   let response: Response;
   try {
@@ -272,14 +354,16 @@ async function registerClient(
         grant_types: ["authorization_code", "refresh_token"],
         response_types: ["code"],
         token_endpoint_auth_method: "none",
-        ...(scopes.length > 0 ? { scope: scopes.join(" ") } : {})
+        ...(scopes.length > 0 ? { scope: scopes.join(" ") } : {}),
       }),
       // Not followed: a redirect could send the registration to a URL the https check never saw.
       redirect: "manual",
-      signal: AbortSignal.timeout(timeoutMs)
+      signal: AbortSignal.timeout(timeoutMs),
     });
   } catch (error) {
-    throw new McpOAuthDiscoveryError(`client registration request failed: ${error instanceof Error ? error.message : String(error)}`);
+    throw new McpOAuthDiscoveryError(
+      `client registration request failed: ${error instanceof Error ? error.message : String(error)}`,
+    );
   }
   if (!response.ok) {
     try {
@@ -295,13 +379,20 @@ async function registerClient(
   } catch {
     throw new McpOAuthDiscoveryError("client registration returned a response that is not JSON.");
   }
-  if (json === null || typeof json !== "object" || typeof json.client_id !== "string" || json.client_id.trim().length === 0) {
+  if (
+    json === null ||
+    typeof json !== "object" ||
+    typeof json.client_id !== "string" ||
+    json.client_id.trim().length === 0
+  ) {
     throw new McpOAuthDiscoveryError("client registration returned no client_id.");
   }
   const method = json.token_endpoint_auth_method;
   if (method !== undefined && method !== "none") {
     // Omega only runs public clients (PKCE, no secret on disk).
-    throw new McpOAuthDiscoveryError(`the authorization server registered a confidential client (${String(method)}); Omega needs a public client.`);
+    throw new McpOAuthDiscoveryError(
+      `the authorization server registered a confidential client (${String(method)}); Omega needs a public client.`,
+    );
   }
   return json.client_id;
 }
@@ -322,7 +413,9 @@ export async function pickLoopbackRedirectUri(): Promise<string> {
  * Discover (and register, when needed) the OAuth configuration of a remote MCP server from its URL alone.
  * Throws {@link McpOAuthDiscoveryError} with a reason when the server does not support it.
  */
-export async function discoverMcpOAuthConfig(options: McpOAuthDiscoveryOptions): Promise<McpOAuthDiscoveryResult> {
+export async function discoverMcpOAuthConfig(
+  options: McpOAuthDiscoveryOptions,
+): Promise<McpOAuthDiscoveryResult> {
   const fetchImpl = options.fetch ?? fetch;
   const timeoutMs = options.timeoutMs ?? 15_000;
   const configured = options.configured ?? {};
@@ -338,17 +431,31 @@ export async function discoverMcpOAuthConfig(options: McpOAuthDiscoveryOptions):
   }
 
   const challenge = await probeChallenge(fetchImpl, server.href, timeoutMs);
-  const resource = await readResourceMetadata(fetchImpl, server, challenge.resourceMetadata, timeoutMs);
+  const resource = await readResourceMetadata(
+    fetchImpl,
+    server,
+    challenge.resourceMetadata,
+    timeoutMs,
+  );
   // No protected-resource metadata: the 2025-03-26 MCP revision puts the authorization server at the server's origin.
   const issuer = resource?.authorizationServer ?? server.origin;
-  const metadata = await readAuthorizationServerMetadata(fetchImpl, issuer, timeoutMs, loopbackServer);
+  const metadata = await readAuthorizationServerMetadata(
+    fetchImpl,
+    issuer,
+    timeoutMs,
+    loopbackServer,
+  );
 
   // RFC 6749 §3.3: scope tokens are separated by single spaces.
   const challengeScope = ownField(challenge, "scope");
-  const challengeScopes = challengeScope !== undefined ? splitLiteral(challengeScope, " ").filter(Boolean) : [];
-  const scopes = configured.scopes !== undefined && configured.scopes.length > 0
-    ? [...configured.scopes]
-    : challengeScopes.length > 0 ? challengeScopes : [...(resource?.scopes ?? [])];
+  const challengeScopes =
+    challengeScope !== undefined ? splitLiteral(challengeScope, " ").filter(Boolean) : [];
+  const scopes =
+    configured.scopes !== undefined && configured.scopes.length > 0
+      ? [...configured.scopes]
+      : challengeScopes.length > 0
+        ? challengeScopes
+        : [...(resource?.scopes ?? [])];
 
   let clientId = configured.clientId;
   let redirectUri = configured.redirectUri;
@@ -357,11 +464,18 @@ export async function discoverMcpOAuthConfig(options: McpOAuthDiscoveryOptions):
     if (metadata.registrationUrl === undefined) {
       throw new McpOAuthDiscoveryError(
         `the authorization server ${metadata.issuer} does not support dynamic client registration. ` +
-        "Register an OAuth app with the vendor and pass its id with --oauth-client-id <ID> (and its redirect with --oauth-redirect <URL>)."
+          "Register an OAuth app with the vendor and pass its id with --oauth-client-id <ID> (and its redirect with --oauth-redirect <URL>).",
       );
     }
     redirectUri ??= await (options.pickRedirectUri ?? pickLoopbackRedirectUri)();
-    clientId = await registerClient(fetchImpl, metadata.registrationUrl, redirectUri, scopes, options.clientName ?? "Omega CLI", timeoutMs);
+    clientId = await registerClient(
+      fetchImpl,
+      metadata.registrationUrl,
+      redirectUri,
+      scopes,
+      options.clientName ?? "Omega CLI",
+      timeoutMs,
+    );
     registered = true;
   }
 
@@ -371,7 +485,7 @@ export async function discoverMcpOAuthConfig(options: McpOAuthDiscoveryOptions):
     clientId,
     ...(scopes.length > 0 ? { scopes } : {}),
     ...(configured.resource !== undefined ? { resource: configured.resource } : {}),
-    ...(redirectUri !== undefined ? { redirectUri } : {})
+    ...(redirectUri !== undefined ? { redirectUri } : {}),
   };
   return { oauth, issuer: metadata.issuer, registered };
 }
