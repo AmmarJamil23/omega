@@ -1,8 +1,11 @@
 // The Omnio session against a stand-in socket. Every server message below is copied from the examples in Soniox's
 // WebSocket API reference (https://docs.soniox.com/api-reference/interactions/websocket-api) and guides; no network.
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
+
 import { describe, expect, it } from "vitest";
 
-import { connectOmegaSonioxOmnioSession } from "./session.js";
+import { connectOmegaSonioxOmnioSession, connectSonioxOmnioWebSocket } from "./session.js";
 import type {
   OmegaSonioxOmnioServerMessage,
   OmegaSonioxOmnioSessionOptions,
@@ -139,7 +142,10 @@ describe("connectOmegaSonioxOmnioSession", () => {
       request_id: "3f9d1c2e-7b0a-4f7e-9a51-2c64d0b8e1aa",
     });
     socket().emit("close", { code: 1000, reason: "" });
-    const error = await pending.catch((e: unknown) => e as Error);
+    const error = (await pending.then(
+      () => new Error("connected"),
+      (e: unknown) => e as Error,
+    )) as Error;
     expect(error.message).toBe(
       "Soniox Omnio refused the interaction: unauthenticated (401): Invalid API key.",
     );
@@ -447,5 +453,46 @@ describe("connectOmegaSonioxOmnioSession", () => {
       await expect(pending).rejects.toThrow("needs a raw output format, not mp3");
       expect(socket().closedByClient).toBe(1000);
     });
+  });
+});
+
+describe("connectSonioxOmnioWebSocket", () => {
+  it("sends the key in the Authorization header of the upgrade, not in the URL or the protocols", async () => {
+    const seen: Array<{
+      url: string | undefined;
+      authorization: string | undefined;
+      protocol: string | undefined;
+    }> = [];
+    const server = createServer();
+    server.on("upgrade", (request, socket) => {
+      seen.push({
+        url: request.url,
+        authorization: request.headers.authorization,
+        protocol: request.headers["sec-websocket-protocol"],
+      });
+      socket.destroy();
+    });
+    await new Promise<void>((resolve) => server.listen(0, "127.0.0.1", resolve));
+    try {
+      const { port } = server.address() as AddressInfo;
+      const socket = connectSonioxOmnioWebSocket(
+        `ws://127.0.0.1:${port}/v1/interactions-websocket`,
+        "test-key-not-real",
+      );
+      // The stand-in server drops the upgrade, so the socket reports an error (and a close) instead of opening.
+      await new Promise<void>((resolve) => {
+        socket.addEventListener("error", (() => resolve()) as (event: never) => void);
+        socket.addEventListener("close", (() => resolve()) as (event: never) => void);
+      });
+      expect(seen).toEqual([
+        {
+          url: "/v1/interactions-websocket",
+          authorization: "Bearer test-key-not-real",
+          protocol: undefined,
+        },
+      ]);
+    } finally {
+      server.close();
+    }
   });
 });

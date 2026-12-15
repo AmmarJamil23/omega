@@ -54,11 +54,14 @@ describe.skipIf(!KEY)("Soniox Omnio live", () => {
         typing_enabled: true,
       },
     });
-    expect(session.interactionId).not.toBe("");
-    const answer = waitFor(session, (m) => m.type === "agent_output_text_end");
-    session.sendText("Say hello.");
-    expect(String((await answer).text)).not.toBe("");
-    await expect(session.stop()).resolves.toMatchObject({ reason: "client_stop" });
+    try {
+      expect(session.interactionId).not.toBe("");
+      const answer = waitFor(session, (m) => m.type === "agent_output_text_end");
+      session.sendText("Say hello.");
+      expect(String((await answer).text)).not.toBe("");
+    } finally {
+      await expect(session.stop()).resolves.toMatchObject({ reason: "client_stop" });
+    }
   }, 60_000);
 
   it("steers a running Omega run when asked by typed input", async () => {
@@ -120,16 +123,30 @@ describe.skipIf(!KEY)("Soniox Omnio live", () => {
       },
       tools: createOmegaSonioxOmnioSteeringTools({ runs: tracker.runs }),
     });
-    const steered = waitFor(session, (m) => m.type === "tool_result" && m.status === "ok", 45_000);
-    session.sendText("Tell the researcher to focus on pricing only.");
-    await steered;
-    open();
-    await running;
-    expect(
-      model.requests[1]!.messages.map((m) =>
-        typeof m.content === "string" ? m.content : JSON.stringify(m.content),
-      ).join("\n"),
-    ).toContain("[steer from user via Soniox Omnio]");
-    await session.stop();
+    try {
+      // Wait for the steer itself: Omnio may call list_omega_runs first.
+      const steerCalls = new Set<string>();
+      const steered = waitFor(
+        session,
+        (m) => {
+          if (m.type === "tool_start" && m.name === "steer_omega_run")
+            steerCalls.add(String(m.call_id));
+          return m.type === "tool_result" && steerCalls.has(String(m.call_id)) && m.status === "ok";
+        },
+        45_000,
+      );
+      session.sendText("Tell the researcher to focus on pricing only.");
+      await steered;
+      open();
+      await running;
+      expect(
+        model.requests[1]!.messages.map((m) =>
+          typeof m.content === "string" ? m.content : JSON.stringify(m.content),
+        ).join("\n"),
+      ).toContain("[steer from user via Soniox Omnio]");
+    } finally {
+      open();
+      await session.stop();
+    }
   }, 90_000);
 });

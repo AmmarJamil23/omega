@@ -89,7 +89,7 @@ test("a typed instruction reaches the running researcher at its next step", asyn
     const { result } = await withReplay({ exchanges }, () => main(standInOmnio(log)));
     assert.equal(result.output, SENTENCE);
     assert.equal(result.research, NOTES);
-    assert.equal(result.ended, "client_stop");
+    assert.equal(log.at(-1)?.type, "stop");
     const create = log.find((m) => m.type === "create")!;
     assert.deepEqual(
       (create.tools as Array<{ name: string }>).map((t) => t.name),

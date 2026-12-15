@@ -49,7 +49,7 @@ export SONIOX_API_KEY="<your Soniox API key>"
 
 A crew researches and then writes. While the researcher works, the user types a new instruction. Omnio calls `steer_omega_run`, and the researcher reads the instruction before its next model step:
 
-<!-- include: examples/docs/integrations/realtime/soniox-omnio.ts#L3-L94 -->
+<!-- include: examples/docs/integrations/realtime/soniox-omnio.ts#L3-L107 -->
 ```ts
 import { setTimeout as sleep } from "node:timers/promises";
 import {
@@ -70,16 +70,50 @@ import {
 
 export async function main(connectSocket?: OmegaSonioxOmnioSocketFactory) {
   const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
+  const omnio = createOmegaSonioxOmnioProvider(
+    connectSocket !== undefined ? { connectSocket } : {},
+  );
+  const credentialResolution = await omnio.resolveCredentials(
+    createEnvironmentOmegaSecretProvider(), // (1)
+  );
+  const tracker = createOmegaRunTracker(); // (2)
+  const heard: OmegaSonioxOmnioServerMessage[] = [];
+  let steerQueued!: () => void;
+  const queued = new Promise<void>((resolve) => {
+    steerQueued = resolve;
+  });
+  const session = await omnio.connect({
+    credentialResolution,
+    playback: "assume-heard", // (3)
+    create: {
+      voice: "Emma",
+      instructions:
+        "You help the user direct their running Omega agents. When the user gives an agent a new instruction, call steer_omega_run with it, then confirm in one sentence.",
+      typing_enabled: true,
+      system_events_enabled: true, // (4)
+    },
+    tools: createOmegaSonioxOmnioSteeringTools({ runs: tracker.runs }),
+    onMessage: (message) => {
+      if (message.type === "tool_result" || message.type === "event_recorded") heard.push(message);
+      if (message.type === "tool_result" && String(message.output).includes('"status":"queued"'))
+        steerQueued();
+    },
+  });
+
+  let researching!: () => void;
+  const started = new Promise<void>((resolve) => {
+    researching = resolve;
+  });
   const searchVendors = defineTool({
     name: "search_vendors",
     description: "Search the vendor notes.",
     inputSchema: { type: "object", properties: {} },
     execute: async () => {
-      await sleep(3000); // (1)
+      researching();
+      await Promise.race([queued, sleep(20_000, undefined, { ref: false })]); // (5)
       return "Vendor A: $0.10/min, founded 2015. Vendor B: $0.12/min, founded 2009.";
     },
   });
-  const tracker = createOmegaRunTracker(); // (2)
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     trace: tracker,
@@ -112,45 +146,24 @@ export async function main(connectSocket?: OmegaSonioxOmnioSocketFactory) {
       },
     ],
   });
-  const kickoff = crew.kickoff();
-
-  const omnio = createOmegaSonioxOmnioProvider(
-    connectSocket !== undefined ? { connectSocket } : {},
-  );
-  const credentialResolution = await omnio.resolveCredentials(
-    createEnvironmentOmegaSecretProvider(), // (3)
-  );
-  const heard: OmegaSonioxOmnioServerMessage[] = [];
-  const session = await omnio.connect({
-    credentialResolution,
-    playback: "assume-heard", // (4)
-    create: {
-      voice: "Emma",
-      instructions:
-        "You help the user direct their running Omega agents. When the user gives an agent a new instruction, call steer_omega_run with it, then confirm in one sentence.",
-      typing_enabled: true,
-      system_events_enabled: true, // (5)
-    },
-    tools: createOmegaSonioxOmnioSteeringTools({ runs: tracker.runs }),
-    onMessage: (message) => {
-      if (message.type === "tool_result" || message.type === "event_recorded") heard.push(message);
-    },
-  });
-
-  while (tracker.runs().length === 0) await sleep(20); // the researcher is working
-  session.sendText("Tell the researcher to compare prices only, not company history."); // (6)
-  const result = await kickoff;
-  const ended = await session.stop();
-  return { output: result.output, research: result.tasks[0]!.output, heard, ended: ended.reason };
+  try {
+    const kickoff = crew.kickoff();
+    await Promise.race([started, kickoff]); // the researcher is working
+    session.sendText("Tell the researcher to compare prices only, not company history."); // (6)
+    const result = await kickoff;
+    return { output: result.output, research: result.tasks[0]!.output, heard };
+  } finally {
+    await session.stop();
+  }
 }
 ```
 
 <!-- annotations -->
-1. Work that takes time. A steer lands at the run's next tool boundary; one sent after the run's last tool call is not delivered.
+1. Reads `SONIOX_API_KEY`.
 2. A trace sink that keeps the runs between `run.started` and `run.finished`. Pass your own sink to `createOmegaRunTracker(sink)` to keep it.
-3. Reads `SONIOX_API_KEY`.
-4. No one plays the audio here, so the session reports each output as heard. With a speaker, play the audio and call `reportPosition`.
-5. The steer's outcome comes back to Omnio as a `system` event, which Soniox accepts only with this flag.
+3. No one plays the audio here, so the session reports each output as heard. With a speaker, play the audio and call `reportPosition`.
+4. The steer's outcome comes back to Omnio as a `system` event, which Soniox accepts only with this flag.
+5. Stands in for slow work: it ends once Omnio has queued the instruction, or after 20 seconds. A steer lands at the run's next tool boundary; one sent after the run's last tool call is not delivered.
 6. Typed input. For speech, stream microphone chunks with `session.sendAudio` in the input format of `session.ready`.
 
 ## How a steer reaches the run
@@ -193,6 +206,7 @@ The session has `interactionId`, `ready`, `ended`, `sendAudio`, `sendText`, `sen
 > - Server-side connections only: no temporary keys, no WebRTC.
 > - A steer reaches a run at its next tool boundary, never in the middle of a model call.
 > - Only runs in the same process as the session can be steered.
+> - `tracker.runs` lists every run in the process. On a server shared by several users, pass a `runs` function that keeps only the runs of the person who is talking.
 > - Soniox's own limits apply, such as 64 tools per interaction and a 60-second default timeout for a function tool.
 
 ## Related
