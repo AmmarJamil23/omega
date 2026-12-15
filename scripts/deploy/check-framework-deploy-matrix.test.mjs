@@ -3,7 +3,11 @@ import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { test } from "node:test";
-import { DEFAULT_MATRIX_PATH, loadMatrixSpec, runMatrixCli } from "./check-framework-deploy-matrix.mjs";
+import {
+  DEFAULT_MATRIX_PATH,
+  loadMatrixSpec,
+  runMatrixCli,
+} from "./check-framework-deploy-matrix.mjs";
 
 test("deploy-matrix spec lists every documented framework and refuses unverified live runs", async () => {
   const spec = loadMatrixSpec(DEFAULT_MATRIX_PATH);
@@ -15,8 +19,12 @@ test("deploy-matrix spec lists every documented framework and refuses unverified
     let stdout = "";
     let stderr = "";
     const code = await runMatrixCli(["--dry-run", "--json", "--out", resultsPath], {
-      stdout: (s) => { stdout += s; },
-      stderr: (s) => { stderr += s; }
+      stdout: (s) => {
+        stdout += s;
+      },
+      stderr: (s) => {
+        stderr += s;
+      },
     });
     assert.equal(code, 0, stderr);
     const written = JSON.parse(readFileSync(resultsPath, "utf8"));
@@ -33,7 +41,7 @@ test("live mode fails closed (exit 1) when a framework has no established live d
   try {
     const code = await runMatrixCli(["--framework", "crewai", "--json"], {
       stdout: () => {},
-      stderr: () => {}
+      stderr: () => {},
     });
     assert.equal(code, 1);
   } finally {

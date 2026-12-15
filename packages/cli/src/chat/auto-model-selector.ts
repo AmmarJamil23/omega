@@ -28,9 +28,7 @@ export interface AutoModelTurnSelection {
 }
 
 export type AutoModelCommandAction =
-  | { readonly action: "on" }
-  | { readonly action: "off" }
-  | { readonly action: "status" };
+  { readonly action: "on" } | { readonly action: "off" } | { readonly action: "status" };
 
 const IMAGE_MENTION_RE = /(?:^|\s|@)[^\s]+\.(?:png|jpe?g|webp|gif|bmp|tiff)\b/iu;
 const COMPLEX_PROMPT_RE =
@@ -46,8 +44,13 @@ function isConnectVendorName(vendor: string): vendor is ConnectVendor {
  * Parse `/model auto [on|off|status]` targets. Returns `undefined` when the target does not address
  * automatic model selection.
  */
-export function parseAutoModelArgument(rawTarget: string | undefined): AutoModelCommandAction | undefined {
-  const tokens = (rawTarget ?? "").trim().split(/\s+/).filter((token) => token.length > 0);
+export function parseAutoModelArgument(
+  rawTarget: string | undefined,
+): AutoModelCommandAction | undefined {
+  const tokens = (rawTarget ?? "")
+    .trim()
+    .split(/\s+/)
+    .filter((token) => token.length > 0);
   if (tokens.length === 0 || tokens[0]!.toLowerCase() !== "auto") {
     return undefined;
   }
@@ -92,7 +95,12 @@ export function classifyAutoModelTask(input: {
           : "complex coding/reasoning prompt routed to frontier tier",
     };
   }
-  if (trimmed.length > 0 && trimmed.length <= 80 && !trimmed.includes("\n") && (FAST_PROMPT_RE.test(trimmed) || trimmed.length <= 36)) {
+  if (
+    trimmed.length > 0 &&
+    trimmed.length <= 80 &&
+    !trimmed.includes("\n") &&
+    (FAST_PROMPT_RE.test(trimmed) || trimmed.length <= 36)
+  ) {
     return {
       tier: "fast",
       reason: "short lightweight query routed to fast tier",
@@ -111,16 +119,20 @@ function candidateModels(candidate: AutoModelCandidate): readonly string[] {
   if (isConnectVendorName(candidate.vendor)) {
     const vendor = candidate.vendor as ConnectVendor;
     if (isCodexBackend(vendor, candidate.authMode)) {
-      return [...new Set([candidate.defaultModel, ...codexSupportedModels()].filter((m) => m.length > 0))];
+      return [
+        ...new Set([candidate.defaultModel, ...codexSupportedModels()].filter((m) => m.length > 0)),
+      ];
     }
     const aliasIds = modelAliasNames(vendor).map((alias) => canonicalizeModelAlias(vendor, alias));
     return [
-      ...new Set([
-        candidate.defaultModel,
-        VENDOR_PROFILES[vendor].defaultModel,
-        ...aliasIds,
-        ...catalogModelIdsForVendor(vendor),
-      ].filter((m) => m.length > 0)),
+      ...new Set(
+        [
+          candidate.defaultModel,
+          VENDOR_PROFILES[vendor].defaultModel,
+          ...aliasIds,
+          ...catalogModelIdsForVendor(vendor),
+        ].filter((m) => m.length > 0),
+      ),
     ];
   }
   return candidate.defaultModel.length > 0 ? [candidate.defaultModel] : [];
@@ -134,10 +146,17 @@ function scoreModelForTier(
   isCurrentVendor: boolean,
 ): number {
   const id = modelId.toLowerCase();
-  const isMiniOrNano = /\b(?:haiku|flash|mini|nano|lite|instant|small)\b|(?:^|[\/-])(?:haiku|flash|mini|nano|lite|instant|fast)(?:$|[\/-]|\d)/iu.test(id);
-  const isFrontier = /\b(?:opus|o3|o4|reasoner)\b|opus-4|gpt-5\.[45]|gpt-5(?!-mini|-nano)|gemini-2\.5-pro|gemini-3/iu.test(id);
+  const isMiniOrNano =
+    /\b(?:haiku|flash|mini|nano|lite|instant|small)\b|(?:^|[\/-])(?:haiku|flash|mini|nano|lite|instant|fast)(?:$|[\/-]|\d)/iu.test(
+      id,
+    );
+  const isFrontier =
+    /\b(?:opus|o3|o4|reasoner)\b|opus-4|gpt-5\.[45]|gpt-5(?!-mini|-nano)|gemini-2\.5-pro|gemini-3/iu.test(
+      id,
+    );
   const isBalanced = /\b(?:sonnet|gpt-4o|gpt-5-mini|gemini-2\.5-flash|deepseek-chat)\b/iu.test(id);
-  const isMultimodal = /gemini-2\.5|gemini-3|gpt-4o|gpt-5(?!-nano)|claude-(?:opus|sonnet)|vision|-vl\b/iu.test(id);
+  const isMultimodal =
+    /gemini-2\.5|gemini-3|gpt-4o|gpt-5(?!-nano)|claude-(?:opus|sonnet)|vision|-vl\b/iu.test(id);
 
   let score = modelId === defaultModel ? 8 : 0;
   if (isCurrentVendor) {
@@ -241,8 +260,7 @@ export function selectAutoModelForTurn(input: {
 
   const chosenVendor = best?.vendor ?? input.currentVendor ?? pool[0]!.vendor;
   const chosenModel = best?.model ?? input.currentModel;
-  const switched =
-    chosenVendor !== input.currentVendor || chosenModel !== input.currentModel;
+  const switched = chosenVendor !== input.currentVendor || chosenModel !== input.currentModel;
 
   return {
     vendor: chosenVendor,

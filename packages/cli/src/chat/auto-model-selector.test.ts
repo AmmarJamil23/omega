@@ -40,9 +40,18 @@ describe("auto-model-selector (item 3)", () => {
 
   it("classifies short queries as fast, complex engineering as frontier, and images as multimodal", () => {
     expect(classifyAutoModelTask({ prompt: "hi" }).tier).toBe("fast");
-    expect(classifyAutoModelTask({ prompt: "refactor auth module to fix race condition in token refresh" }).tier).toBe("frontier");
-    expect(classifyAutoModelTask({ prompt: "inspect @shot.png", hasImages: true }).tier).toBe("multimodal");
-    expect(classifyAutoModelTask({ prompt: "write a helper that formats dates nicely in TypeScript" }).tier).toBe("balanced");
+    expect(
+      classifyAutoModelTask({
+        prompt: "refactor auth module to fix race condition in token refresh",
+      }).tier,
+    ).toBe("frontier");
+    expect(classifyAutoModelTask({ prompt: "inspect @shot.png", hasImages: true }).tier).toBe(
+      "multimodal",
+    );
+    expect(
+      classifyAutoModelTask({ prompt: "write a helper that formats dates nicely in TypeScript" })
+        .tier,
+    ).toBe("balanced");
   });
 
   it("picks across configured vendors per turn without using unconfigured vendors", () => {
@@ -59,7 +68,8 @@ describe("auto-model-selector (item 3)", () => {
     expect(formatAutoModelTurnReceipt(fastPick)).toContain(fastPick.reason);
 
     const frontierPick = selectAutoModelForTurn({
-      prompt: "architect a multi-file migration and audit for race conditions across storage engines",
+      prompt:
+        "architect a multi-file migration and audit for race conditions across storage engines",
       candidates: configuredCandidates,
       currentVendor: "openai",
       currentModel: "gpt-5-nano",

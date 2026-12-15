@@ -21,7 +21,14 @@ import { promisify } from "node:util";
 const execFileAsync = promisify(execFile);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 export const REPO_ROOT = path.resolve(HERE, "..", "..");
-export const DEFAULT_MATRIX_PATH = path.join(REPO_ROOT, "docs", "public-docs", "deploy", "frameworks", "matrix-results.json");
+export const DEFAULT_MATRIX_PATH = path.join(
+  REPO_ROOT,
+  "docs",
+  "public-docs",
+  "deploy",
+  "frameworks",
+  "matrix-results.json",
+);
 export const CLI_DIST_ENTRY = path.join(REPO_ROOT, "packages", "cli", "dist", "index.js");
 
 export function loadMatrixSpec(matrixPath = DEFAULT_MATRIX_PATH) {
@@ -29,7 +36,9 @@ export function loadMatrixSpec(matrixPath = DEFAULT_MATRIX_PATH) {
 }
 
 export function buildDryRunPlan(spec, selectedIds = undefined) {
-  const entries = (spec.frameworks ?? []).filter((fw) => !selectedIds || selectedIds.includes(fw.id));
+  const entries = (spec.frameworks ?? []).filter(
+    (fw) => !selectedIds || selectedIds.includes(fw.id),
+  );
   return entries.map((fw) => ({
     id: fw.id,
     name: fw.name,
@@ -41,9 +50,9 @@ export function buildDryRunPlan(spec, selectedIds = undefined) {
       fw.initTemplate ? `omega init --template ${fw.initTemplate}` : `fixture:${fw.id}`,
       "omega deploy --local-docker --json",
       "POST /studio/v1/runs (assert modelCalls >= 1)",
-      "omega deploy teardown --local-docker --yes"
+      "omega deploy teardown --local-docker --yes",
     ],
-    reason: fw.reason ?? "dry-run only; live Docker deployment check not executed"
+    reason: fw.reason ?? "dry-run only; live Docker deployment check not executed",
   }));
 }
 
@@ -53,19 +62,22 @@ async function runOmegaCli(args, cwd, env = process.env) {
       cwd,
       env: { ...env, CI: "true" },
       maxBuffer: 32 * 1024 * 1024,
-      timeout: 300_000
+      timeout: 300_000,
     });
     return { code: 0, stdout, stderr };
   } catch (error) {
     return {
       code: typeof error?.code === "number" ? error.code : 1,
       stdout: error?.stdout ?? "",
-      stderr: error?.stderr ?? String(error)
+      stderr: error?.stderr ?? String(error),
     };
   }
 }
 
-export async function runLiveFrameworkCheck(fw, { fetchImpl = fetch, env = process.env, cliRunner = runOmegaCli } = {}) {
+export async function runLiveFrameworkCheck(
+  fw,
+  { fetchImpl = fetch, env = process.env, cliRunner = runOmegaCli } = {},
+) {
   if (!existsSync(CLI_DIST_ENTRY)) {
     return {
       id: fw.id,
@@ -74,7 +86,7 @@ export async function runLiveFrameworkCheck(fw, { fetchImpl = fetch, env = proce
       liveVerified: false,
       liveStatus: "Failed",
       modelCalls: 0,
-      reason: `Built CLI missing at ${CLI_DIST_ENTRY}; run pnpm build first.`
+      reason: `Built CLI missing at ${CLI_DIST_ENTRY}; run pnpm build first.`,
     };
   }
   if (!fw.initTemplate) {
@@ -85,14 +97,23 @@ export async function runLiveFrameworkCheck(fw, { fetchImpl = fetch, env = proce
       liveVerified: false,
       liveStatus: "Not yet",
       modelCalls: 0,
-      reason: fw.reason ?? `No runnable omega init --template deployment fixture registered for ${fw.id}.`
+      reason:
+        fw.reason ??
+        `No runnable omega init --template deployment fixture registered for ${fw.id}.`,
     };
   }
 
   const workDir = mkdtempSync(path.join(tmpdir(), `omega-deploy-matrix-${fw.id}-`));
-  const prefix = `mx${fw.id.replace(/[^a-z0-9]/giu, "").slice(0, 8).toLowerCase()}`;
+  const prefix = `mx${fw.id
+    .replace(/[^a-z0-9]/giu, "")
+    .slice(0, 8)
+    .toLowerCase()}`;
   try {
-    const initRes = await cliRunner(["init", "--template", fw.initTemplate, workDir, "--json"], workDir, env);
+    const initRes = await cliRunner(
+      ["init", "--template", fw.initTemplate, workDir, "--json"],
+      workDir,
+      env,
+    );
     if (initRes.code !== 0) {
       return {
         id: fw.id,
@@ -101,14 +122,24 @@ export async function runLiveFrameworkCheck(fw, { fetchImpl = fetch, env = proce
         liveVerified: false,
         liveStatus: "Failed",
         modelCalls: 0,
-        reason: `omega init --template ${fw.initTemplate} exited ${initRes.code}: ${(initRes.stderr || initRes.stdout).trim().slice(0, 240)}`
+        reason: `omega init --template ${fw.initTemplate} exited ${initRes.code}: ${(initRes.stderr || initRes.stdout).trim().slice(0, 240)}`,
       };
     }
 
     const deployRes = await cliRunner(
-      ["deploy", "--local-docker", "--project", workDir, "--prefix", prefix, "--timeout", "300", "--json"],
+      [
+        "deploy",
+        "--local-docker",
+        "--project",
+        workDir,
+        "--prefix",
+        prefix,
+        "--timeout",
+        "300",
+        "--json",
+      ],
       workDir,
-      env
+      env,
     );
     if (deployRes.code !== 0) {
       return {
@@ -118,7 +149,7 @@ export async function runLiveFrameworkCheck(fw, { fetchImpl = fetch, env = proce
         liveVerified: false,
         liveStatus: "Failed",
         modelCalls: 0,
-        reason: `omega deploy --local-docker exited ${deployRes.code}: ${(deployRes.stderr || deployRes.stdout).trim().slice(0, 240)}`
+        reason: `omega deploy --local-docker exited ${deployRes.code}: ${(deployRes.stderr || deployRes.stdout).trim().slice(0, 240)}`,
       };
     }
 
@@ -128,9 +159,9 @@ export async function runLiveFrameworkCheck(fw, { fetchImpl = fetch, env = proce
       method: "POST",
       headers: {
         authorization: `Bearer ${token}`,
-        "content-type": "application/json"
+        "content-type": "application/json",
       },
-      body: JSON.stringify({ input: { messages: [{ role: "user", content: "Reply with OK." }] } })
+      body: JSON.stringify({ input: { messages: [{ role: "user", content: "Reply with OK." }] } }),
     });
     const runBody = await runRes.json().catch(() => ({}));
     const modelCalls = Number(runBody?.usage?.modelCalls ?? runBody?.modelCalls ?? 0);
@@ -144,26 +175,44 @@ export async function runLiveFrameworkCheck(fw, { fetchImpl = fetch, env = proce
       modelCalls: Number.isFinite(modelCalls) ? modelCalls : 0,
       reason: passed
         ? `Live --local-docker run succeeded on /studio/v1/runs with modelCalls=${modelCalls}.`
-        : `/studio/v1/runs returned HTTP ${runRes.status} with modelCalls=${modelCalls} (< 1).`
+        : `/studio/v1/runs returned HTTP ${runRes.status} with modelCalls=${modelCalls} (< 1).`,
     };
   } finally {
-    await cliRunner(["deploy", "teardown", "--local-docker", "--project", workDir, "--prefix", prefix, "--yes"], workDir, env).catch(() => undefined);
+    await cliRunner(
+      ["deploy", "teardown", "--local-docker", "--project", workDir, "--prefix", prefix, "--yes"],
+      workDir,
+      env,
+    ).catch(() => undefined);
     rmSync(workDir, { recursive: true, force: true });
   }
 }
 
-export async function runMatrixCli(argv = process.argv.slice(2), io = { stdout: (s) => process.stdout.write(s), stderr: (s) => process.stderr.write(s) }) {
+export async function runMatrixCli(
+  argv = process.argv.slice(2),
+  io = { stdout: (s) => process.stdout.write(s), stderr: (s) => process.stderr.write(s) },
+) {
   const dryRun = argv.includes("--dry-run");
   const json = argv.includes("--json");
   const matrixIdx = argv.indexOf("--matrix");
-  const matrixPath = matrixIdx !== -1 && argv[matrixIdx + 1] ? path.resolve(argv[matrixIdx + 1]) : DEFAULT_MATRIX_PATH;
+  const matrixPath =
+    matrixIdx !== -1 && argv[matrixIdx + 1]
+      ? path.resolve(argv[matrixIdx + 1])
+      : DEFAULT_MATRIX_PATH;
   const outIdx = argv.indexOf("--out");
   const outPath = outIdx !== -1 && argv[outIdx + 1] ? path.resolve(argv[outIdx + 1]) : undefined;
   const fwIdx = argv.indexOf("--framework");
-  const selectedIds = fwIdx !== -1 && argv[fwIdx + 1] ? argv[fwIdx + 1].split(",").map((s) => s.trim()).filter(Boolean) : undefined;
+  const selectedIds =
+    fwIdx !== -1 && argv[fwIdx + 1]
+      ? argv[fwIdx + 1]
+          .split(",")
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : undefined;
 
   const spec = loadMatrixSpec(matrixPath);
-  const targets = (spec.frameworks ?? []).filter((fw) => !selectedIds || selectedIds.includes(fw.id));
+  const targets = (spec.frameworks ?? []).filter(
+    (fw) => !selectedIds || selectedIds.includes(fw.id),
+  );
   if (targets.length === 0) {
     io.stderr("deploy-matrix: no matching frameworks selected.\n");
     return 2;
@@ -184,7 +233,7 @@ export async function runMatrixCli(argv = process.argv.slice(2), io = { stdout: 
     updatedAt: new Date().toISOString(),
     dryRun,
     liveRunCriteria: spec.liveRunCriteria,
-    frameworks: results
+    frameworks: results,
   };
 
   if (outPath) {

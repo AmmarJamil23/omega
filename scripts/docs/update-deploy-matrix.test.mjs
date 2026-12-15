@@ -23,14 +23,21 @@ test("--check fails if the Deployment-verified (live) column drifts from matrix-
         "# Framework adapters",
         "| Framework | Verification status | State tier | Deployment-verified (live) | Verified scope |",
         "| --- | --- | --- | --- | --- |",
-        "| Google ADK | Runtime-child verified | `native` | Verified (live) | Scope |"
-      ].join("\n")
+        "| Google ADK | Runtime-child verified | `native` | Verified (live) | Scope |",
+      ].join("\n"),
     );
-    const drift = runUpdateDeployMatrix(["--check"], { matrixPath: matrixCopy, indexPath: indexCopy });
+    const drift = runUpdateDeployMatrix(["--check"], {
+      matrixPath: matrixCopy,
+      indexPath: indexCopy,
+    });
     assert.equal(drift.ok, false);
     const sync = runUpdateDeployMatrix([], { matrixPath: matrixCopy, indexPath: indexCopy });
     assert.equal(sync.ok, true);
-    assert.ok(readFileSync(indexCopy, "utf8").includes("| Google ADK | Runtime-child verified | `native` | Not yet | Scope |"));
+    assert.ok(
+      readFileSync(indexCopy, "utf8").includes(
+        "| Google ADK | Runtime-child verified | `native` | Not yet | Scope |",
+      ),
+    );
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }

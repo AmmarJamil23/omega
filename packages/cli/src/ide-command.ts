@@ -64,7 +64,10 @@ export function ideBridgeDescriptorPath(cwd: string, env: NodeJS.ProcessEnv = pr
   return path.join(cwd, ".omega", "ide-bridge.json");
 }
 
-export function readIdeBridgeDescriptor(cwd: string, env: NodeJS.ProcessEnv = process.env): IdeBridgeDescriptor | undefined {
+export function readIdeBridgeDescriptor(
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env,
+): IdeBridgeDescriptor | undefined {
   const file = ideBridgeDescriptorPath(cwd, env);
   if (!existsSync(file)) return undefined;
   try {
@@ -80,10 +83,16 @@ export function readIdeBridgeDescriptor(cwd: string, env: NodeJS.ProcessEnv = pr
     const pid = ownField(obj, "pid");
     if (
       protocol !== IDE_BRIDGE_PROTOCOL ||
-      typeof editor !== "string" || editor.trim() === "" ||
-      typeof port !== "number" || !Number.isInteger(port) || port < 1 || port > 65535 ||
-      typeof token !== "string" || token.trim() === "" ||
-      typeof workspaceRoot !== "string" || workspaceRoot.trim() === ""
+      typeof editor !== "string" ||
+      editor.trim() === "" ||
+      typeof port !== "number" ||
+      !Number.isInteger(port) ||
+      port < 1 ||
+      port > 65535 ||
+      typeof token !== "string" ||
+      token.trim() === "" ||
+      typeof workspaceRoot !== "string" ||
+      workspaceRoot.trim() === ""
     ) {
       return undefined;
     }
@@ -94,21 +103,28 @@ export function readIdeBridgeDescriptor(cwd: string, env: NodeJS.ProcessEnv = pr
       token: token.trim(),
       workspaceRoot,
       ...(typeof pid === "number" && Number.isInteger(pid) ? { pid } : {}),
-      updatedAt: typeof updatedAt === "string" ? updatedAt : new Date().toISOString()
+      updatedAt: typeof updatedAt === "string" ? updatedAt : new Date().toISOString(),
     };
   } catch {
     return undefined;
   }
 }
 
-export function writeIdeBridgeDescriptor(cwd: string, descriptor: IdeBridgeDescriptor, env: NodeJS.ProcessEnv = process.env): string {
+export function writeIdeBridgeDescriptor(
+  cwd: string,
+  descriptor: IdeBridgeDescriptor,
+  env: NodeJS.ProcessEnv = process.env,
+): string {
   const file = ideBridgeDescriptorPath(cwd, env);
   mkdirSync(path.dirname(file), { recursive: true });
   writeFileSync(file, `${JSON.stringify(descriptor, null, 2)}\n`, { mode: 0o600 });
   return file;
 }
 
-export function removeIdeBridgeDescriptor(cwd: string, env: NodeJS.ProcessEnv = process.env): boolean {
+export function removeIdeBridgeDescriptor(
+  cwd: string,
+  env: NodeJS.ProcessEnv = process.env,
+): boolean {
   const file = ideBridgeDescriptorPath(cwd, env);
   if (!existsSync(file)) return false;
   rmSync(file, { force: true });
@@ -117,20 +133,23 @@ export function removeIdeBridgeDescriptor(cwd: string, env: NodeJS.ProcessEnv = 
 
 export async function fetchIdeBridgeContext(
   descriptor: IdeBridgeDescriptor,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<IdeBridgeContext> {
   const res = await fetchImpl(`http://127.0.0.1:${descriptor.port}/context`, {
     method: "GET",
     headers: {
       accept: "application/json",
-      authorization: `Bearer ${descriptor.token}`
-    }
+      authorization: `Bearer ${descriptor.token}`,
+    },
   });
   if (!res.ok) {
     throw new Error(`editor bridge returned HTTP ${res.status}`);
   }
   const body: unknown = await res.json();
-  const obj = body !== null && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  const obj =
+    body !== null && typeof body === "object" && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
   const rawSel = ownField(obj, "selection");
   let selection: IdeBridgeSelection | null = null;
   if (rawSel !== null && typeof rawSel === "object" && !Array.isArray(rawSel)) {
@@ -156,8 +175,14 @@ export async function fetchIdeBridgeContext(
         diagnostics.push({
           filePath,
           line,
-          severity: severity === "error" || severity === "warning" || severity === "info" || severity === "hint" ? severity : "info",
-          message
+          severity:
+            severity === "error" ||
+            severity === "warning" ||
+            severity === "info" ||
+            severity === "hint"
+              ? severity
+              : "info",
+          message,
         });
       }
     }
@@ -167,39 +192,45 @@ export async function fetchIdeBridgeContext(
   const workspaceRoot = ownField(obj, "workspaceRoot");
   return {
     editor: typeof editor === "string" && editor.trim() !== "" ? editor : descriptor.editor,
-    workspaceRoot: typeof workspaceRoot === "string" && workspaceRoot.trim() !== "" ? workspaceRoot : descriptor.workspaceRoot,
+    workspaceRoot:
+      typeof workspaceRoot === "string" && workspaceRoot.trim() !== ""
+        ? workspaceRoot
+        : descriptor.workspaceRoot,
     activeFile: typeof activeFile === "string" ? activeFile : null,
     selection,
-    diagnostics
+    diagnostics,
   };
 }
 
 export async function requestIdeBridgeDiff(
   descriptor: IdeBridgeDescriptor,
   request: IdeBridgeDiffRequest,
-  fetchImpl: typeof fetch = fetch
+  fetchImpl: typeof fetch = fetch,
 ): Promise<IdeBridgeDiffResult> {
   const res = await fetchImpl(`http://127.0.0.1:${descriptor.port}/diff`, {
     method: "POST",
     headers: {
       "content-type": "application/json",
       accept: "application/json",
-      authorization: `Bearer ${descriptor.token}`
+      authorization: `Bearer ${descriptor.token}`,
     },
-    body: JSON.stringify(request)
+    body: JSON.stringify(request),
   });
   if (!res.ok) {
     throw new Error(`editor diff bridge returned HTTP ${res.status}`);
   }
   const body: unknown = await res.json();
-  const obj = body !== null && typeof body === "object" && !Array.isArray(body) ? (body as Record<string, unknown>) : {};
+  const obj =
+    body !== null && typeof body === "object" && !Array.isArray(body)
+      ? (body as Record<string, unknown>)
+      : {};
   const status = ownField(obj, "status");
   const message = ownField(obj, "message");
   return {
     ok: ownField(obj, "ok") !== false,
     status: status === "applied" || status === "rejected" ? status : "opened",
     filePath: request.filePath,
-    ...(typeof message === "string" ? { message } : {})
+    ...(typeof message === "string" ? { message } : {}),
   };
 }
 
@@ -224,7 +255,7 @@ function ideHelpText(): string {
     "",
     "Editors supporting Agent Client Protocol (Zed, Neovim, JetBrains, Emacs, VS Code) can also run:",
     "  omega acp",
-    ""
+    "",
   ].join("\n");
 }
 
@@ -232,16 +263,20 @@ function ideHelpText(): string {
 export async function acpCommand(args: readonly string[], io: IdeCommandIo = {}): Promise<number> {
   const out = io.out ?? ((text: string) => process.stdout.write(text));
   if (args.includes("--help") || args.includes("-h")) {
-    out("omega acp — start the Omega Agent Client Protocol (ACP) JSON-RPC 2.0 stdio server.\n\n  omega acp [--echo-test]\n");
+    out(
+      "omega acp — start the Omega Agent Client Protocol (ACP) JSON-RPC 2.0 stdio server.\n\n  omega acp [--echo-test]\n",
+    );
     return 0;
   }
-  const { startStdioAcpServer, createOmegaAcpBackend, createDefaultAcpBackend } = await import("@omega/agent-server/acp");
+  const { startStdioAcpServer, createOmegaAcpBackend, createDefaultAcpBackend } = await import(
+    "@omega/agent-server/acp"
+  );
   const env = io.env ?? process.env;
   const useEchoTest = args.includes("--echo-test") || env.OMEGA_ACP_ECHO_TEST === "1";
   const server = startStdioAcpServer({
     serverName: "omega-acp",
     serverVersion: cliVersion(),
-    backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend()
+    backend: useEchoTest ? createDefaultAcpBackend() : createOmegaAcpBackend(),
   });
   await new Promise<void>((resolve) => {
     process.stdin.once("end", () => resolve());
@@ -272,7 +307,9 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
   if (sub === "disconnect") {
     const removed = removeIdeBridgeDescriptor(cwd, env);
     if (json) {
-      out(`${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: false, disconnected: removed })}\n`);
+      out(
+        `${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: false, disconnected: removed })}\n`,
+      );
     } else {
       out(removed ? "Disconnected editor bridge.\n" : "No editor bridge was connected.\n");
     }
@@ -285,7 +322,9 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
     const editor = flagValue(args, "--editor") ?? "vscode";
     const port = portText !== undefined ? Number(portText) : Number.NaN;
     if (!Number.isInteger(port) || port < 1 || port > 65535 || !token) {
-      out("usage: omega ide connect --port <1-65535> --token <token> [--editor vscode|cursor|zed] [--json]\n");
+      out(
+        "usage: omega ide connect --port <1-65535> --token <token> [--editor vscode|cursor|zed] [--json]\n",
+      );
       return 2;
     }
     const descriptor: IdeBridgeDescriptor = {
@@ -294,20 +333,30 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
       port,
       token,
       workspaceRoot: cwd,
-      updatedAt: new Date().toISOString()
+      updatedAt: new Date().toISOString(),
     };
     try {
       const ctx = await fetchIdeBridgeContext(descriptor, fetchImpl);
-      const saved: IdeBridgeDescriptor = { ...descriptor, editor: ctx.editor, workspaceRoot: ctx.workspaceRoot };
+      const saved: IdeBridgeDescriptor = {
+        ...descriptor,
+        editor: ctx.editor,
+        workspaceRoot: ctx.workspaceRoot,
+      };
       writeIdeBridgeDescriptor(cwd, saved, env);
       if (json) {
-        out(`${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: true, editor: ctx.editor, port, activeFile: ctx.activeFile, selection: ctx.selection, diagnosticsCount: ctx.diagnostics.length })}\n`);
+        out(
+          `${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: true, editor: ctx.editor, port, activeFile: ctx.activeFile, selection: ctx.selection, diagnosticsCount: ctx.diagnostics.length })}\n`,
+        );
       } else {
-        out(`Connected to ${ctx.editor} bridge on 127.0.0.1:${port}${ctx.activeFile ? ` (active: ${ctx.activeFile})` : ""}.\n`);
+        out(
+          `Connected to ${ctx.editor} bridge on 127.0.0.1:${port}${ctx.activeFile ? ` (active: ${ctx.activeFile})` : ""}.\n`,
+        );
       }
       return 0;
     } catch (error) {
-      out(`Could not connect to editor bridge on 127.0.0.1:${port}: ${error instanceof Error ? error.message : String(error)}\n`);
+      out(
+        `Could not connect to editor bridge on 127.0.0.1:${port}: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
       return 1;
     }
   }
@@ -317,32 +366,46 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
   if (sub === "status") {
     if (!descriptor) {
       if (json) {
-        out(`${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: false, acpCommand: "omega acp", workspaceRoot: cwd })}\n`);
+        out(
+          `${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: false, acpCommand: "omega acp", workspaceRoot: cwd })}\n`,
+        );
       } else {
-        out("IDE bridge: not connected.\nRun the Omega VS Code extension (or 'omega ide connect --port <n> --token <t>') to link an editor, or run 'omega acp' from Zed/Neovim/JetBrains/Emacs.\n");
+        out(
+          "IDE bridge: not connected.\nRun the Omega VS Code extension (or 'omega ide connect --port <n> --token <t>') to link an editor, or run 'omega acp' from Zed/Neovim/JetBrains/Emacs.\n",
+        );
       }
       return 0;
     }
     try {
       const ctx = await fetchIdeBridgeContext(descriptor, fetchImpl);
       if (json) {
-        out(`${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: true, editor: ctx.editor, port: descriptor.port, acpCommand: "omega acp", activeFile: ctx.activeFile, selection: ctx.selection, diagnosticsCount: ctx.diagnostics.length })}\n`);
+        out(
+          `${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: true, editor: ctx.editor, port: descriptor.port, acpCommand: "omega acp", activeFile: ctx.activeFile, selection: ctx.selection, diagnosticsCount: ctx.diagnostics.length })}\n`,
+        );
       } else {
-        out(`IDE bridge: connected to ${ctx.editor} (127.0.0.1:${descriptor.port})\n  active file: ${ctx.activeFile ?? "(none)"}\n  diagnostics: ${ctx.diagnostics.length}\n  ACP server:  omega acp\n`);
+        out(
+          `IDE bridge: connected to ${ctx.editor} (127.0.0.1:${descriptor.port})\n  active file: ${ctx.activeFile ?? "(none)"}\n  diagnostics: ${ctx.diagnostics.length}\n  ACP server:  omega acp\n`,
+        );
       }
       return 0;
     } catch (error) {
       if (json) {
-        out(`${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: false, staleDescriptor: true, editor: descriptor.editor, error: error instanceof Error ? error.message : String(error) })}\n`);
+        out(
+          `${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, connected: false, staleDescriptor: true, editor: descriptor.editor, error: error instanceof Error ? error.message : String(error) })}\n`,
+        );
       } else {
-        out(`IDE bridge descriptor found (${descriptor.editor} on 127.0.0.1:${descriptor.port}), but editor is not reachable.\n`);
+        out(
+          `IDE bridge descriptor found (${descriptor.editor} on 127.0.0.1:${descriptor.port}), but editor is not reachable.\n`,
+        );
       }
       return 1;
     }
   }
 
   if (!descriptor) {
-    out("No editor bridge connected. Start the Omega VS Code extension or run 'omega ide connect --port <n> --token <t>'.\n");
+    out(
+      "No editor bridge connected. Start the Omega VS Code extension or run 'omega ide connect --port <n> --token <t>'.\n",
+    );
     return 1;
   }
 
@@ -354,13 +417,17 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
       } else {
         out(`Editor: ${ctx.editor}\nActive file: ${ctx.activeFile ?? "(none)"}\n`);
         if (ctx.selection) {
-          out(`Selection (L${ctx.selection.startLine}-L${ctx.selection.endLine}):\n${ctx.selection.text}\n`);
+          out(
+            `Selection (L${ctx.selection.startLine}-L${ctx.selection.endLine}):\n${ctx.selection.text}\n`,
+          );
         }
         out(`Diagnostics: ${ctx.diagnostics.length}\n`);
       }
       return 0;
     } catch (error) {
-      out(`Could not read editor context: ${error instanceof Error ? error.message : String(error)}\n`);
+      out(
+        `Could not read editor context: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
       return 1;
     }
   }
@@ -378,12 +445,16 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
     const originalContent = existsSync(resolvedTarget) ? readFileSync(resolvedTarget, "utf8") : "";
     const proposedContent = readFileSync(resolvedProposed, "utf8");
     try {
-      const result = await requestIdeBridgeDiff(descriptor, {
-        filePath: resolvedTarget,
-        originalContent,
-        proposedContent,
-        ...(title !== undefined ? { title } : {})
-      }, fetchImpl);
+      const result = await requestIdeBridgeDiff(
+        descriptor,
+        {
+          filePath: resolvedTarget,
+          originalContent,
+          proposedContent,
+          ...(title !== undefined ? { title } : {}),
+        },
+        fetchImpl,
+      );
       if (json) {
         out(`${JSON.stringify({ protocol: IDE_BRIDGE_PROTOCOL, ...result })}\n`);
       } else {
@@ -391,7 +462,9 @@ export async function ideCommand(args: readonly string[], io: IdeCommandIo = {})
       }
       return result.ok ? 0 : 1;
     } catch (error) {
-      out(`Could not open diff review in editor: ${error instanceof Error ? error.message : String(error)}\n`);
+      out(
+        `Could not open diff review in editor: ${error instanceof Error ? error.message : String(error)}\n`,
+      );
       return 1;
     }
   }

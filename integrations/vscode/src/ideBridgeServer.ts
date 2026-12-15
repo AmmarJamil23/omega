@@ -49,7 +49,10 @@ function assertNotSymlinkIfExists(targetPath: string): void {
   }
 }
 
-function readJsonBody(req: IncomingMessage, maxBytes = MAX_IDE_BRIDGE_BODY_BYTES): Promise<Record<string, unknown>> {
+function readJsonBody(
+  req: IncomingMessage,
+  maxBytes = MAX_IDE_BRIDGE_BODY_BYTES,
+): Promise<Record<string, unknown>> {
   return new Promise((resolve, reject) => {
     const chunks: Buffer[] = [];
     let totalBytes = 0;
@@ -70,7 +73,11 @@ function readJsonBody(req: IncomingMessage, maxBytes = MAX_IDE_BRIDGE_BODY_BYTES
       settled = true;
       try {
         const parsed: unknown = JSON.parse(Buffer.concat(chunks).toString("utf8") || "{}");
-        resolve(parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) ? (parsed as Record<string, unknown>) : {});
+        resolve(
+          parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+            ? (parsed as Record<string, unknown>)
+            : {},
+        );
       } catch (error) {
         reject(error);
       }
@@ -85,7 +92,10 @@ function readJsonBody(req: IncomingMessage, maxBytes = MAX_IDE_BRIDGE_BODY_BYTES
 
 function sendJson(res: ServerResponse, status: number, body: unknown): void {
   const payload = JSON.stringify(body);
-  res.writeHead(status, { "content-type": "application/json", "content-length": Buffer.byteLength(payload) });
+  res.writeHead(status, {
+    "content-type": "application/json",
+    "content-length": Buffer.byteLength(payload),
+  });
   res.end(payload);
 }
 
@@ -121,15 +131,20 @@ export async function startIdeBridgeServer(options: {
       const editor = options.vscode.window.activeTextEditor;
       const activeFile = editor?.document?.uri?.fsPath ?? null;
       const sel = editor?.selection;
-      const selection = editor && sel && !sel.isEmpty && sel.start !== undefined && sel.end !== undefined
-        ? { text: editor.document.getText(sel), startLine: sel.start.line + 1, endLine: sel.end.line + 1 }
-        : null;
+      const selection =
+        editor && sel && !sel.isEmpty && sel.start !== undefined && sel.end !== undefined
+          ? {
+              text: editor.document.getText(sel),
+              startLine: sel.start.line + 1,
+              endLine: sel.end.line + 1,
+            }
+          : null;
       sendJson(res, 200, {
         editor: editorName,
         workspaceRoot: options.workspaceRoot,
         activeFile,
         selection,
-        diagnostics: []
+        diagnostics: [],
       });
       return;
     }
@@ -137,9 +152,12 @@ export async function startIdeBridgeServer(options: {
       try {
         const body = await readJsonBody(req);
         const filePath = typeof body.filePath === "string" ? body.filePath : "";
-        const originalContent = typeof body.originalContent === "string" ? body.originalContent : "";
-        const proposedContent = typeof body.proposedContent === "string" ? body.proposedContent : "";
-        const title = typeof body.title === "string" ? body.title : `Omega Diff: ${path.basename(filePath)}`;
+        const originalContent =
+          typeof body.originalContent === "string" ? body.originalContent : "";
+        const proposedContent =
+          typeof body.proposedContent === "string" ? body.proposedContent : "";
+        const title =
+          typeof body.title === "string" ? body.title : `Omega Diff: ${path.basename(filePath)}`;
         if (!filePath) {
           sendJson(res, 400, { ok: false, error: "filePath is required" });
           return;
@@ -152,7 +170,7 @@ export async function startIdeBridgeServer(options: {
           filePath: path.resolve(options.workspaceRoot, filePath),
           oldText: originalContent,
           newText: proposedContent,
-          title
+          title,
         });
         const opened = await options.diffProvider.previewDiff(diff.id);
         if (!opened) {
@@ -189,16 +207,20 @@ export async function startIdeBridgeServer(options: {
     assertNotSymlinkIfExists(descriptorPath);
     writeFileSync(
       descriptorPath,
-      `${JSON.stringify({
-        protocol: "omega-ide-bridge/v1",
-        editor: editorName,
-        port,
-        token,
-        workspaceRoot: options.workspaceRoot,
-        pid: process.pid,
-        updatedAt: new Date().toISOString()
-      }, null, 2)}\n`,
-      { mode: 0o600 }
+      `${JSON.stringify(
+        {
+          protocol: "omega-ide-bridge/v1",
+          editor: editorName,
+          port,
+          token,
+          workspaceRoot: options.workspaceRoot,
+          pid: process.pid,
+          updatedAt: new Date().toISOString(),
+        },
+        null,
+        2,
+      )}\n`,
+      { mode: 0o600 },
     );
   } catch (error) {
     // Without a descriptor no terminal can reach this server, so do not leave it listening.
@@ -216,7 +238,9 @@ export async function startIdeBridgeServer(options: {
         assertNotSymlinkIfExists(omegaDir);
         assertNotSymlinkIfExists(descriptorPath);
         rmSync(descriptorPath, { force: true });
-      } catch { /* ignore */ }
-    }
+      } catch {
+        /* ignore */
+      }
+    },
   };
 }
