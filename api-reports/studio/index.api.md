@@ -1949,7 +1949,7 @@ export const STUDIO_OPTIONAL_ROUTE_GROUPS: readonly StudioRouteGroup[];
 export { STUDIO_RELOAD_MODES }
 
 // @public
-export const STUDIO_SERVER_VERSION = "1.0.0";
+export const STUDIO_SERVER_VERSION: string;
 
 // @public
 export const STUDIO_TOOL_JOURNAL_REQUIRED_ENV = "OMEGA_STUDIO_TOOL_JOURNAL_REQUIRED";

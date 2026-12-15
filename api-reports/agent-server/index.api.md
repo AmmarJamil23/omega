@@ -522,7 +522,7 @@ export const DEFAULT_SERVE_GRACE_MS = 10000;
 export const DEFAULT_SERVE_HOST = "127.0.0.1";
 
 // @public
-export const DEFAULT_SERVE_MAX_CONCURRENT_RUNS = 32;
+export const DEFAULT_SERVE_MAX_CONCURRENT_RUNS: number;
 
 // @public
 export const DEFAULT_SERVE_OVERLOAD_RETRY_AFTER_SECONDS = 1;
