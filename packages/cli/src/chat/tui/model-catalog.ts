@@ -14,6 +14,7 @@ import { codexSupportedModels } from "../../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
 import { catalogModelIdsForVendor, catalogRatesForVendor } from "../../connect/models-dev.js";
 import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
+import { isModelHidden, loadModelRegistry, overlayModelsForVendor, overlayRatesForVendor } from "../../connect/model-registry-overlay.js";
 import type { ConnectVendor } from "../../connect/store.js";
 import {
   cliModelRatesForVendor,
@@ -37,18 +38,23 @@ function isConnectVendor(vendor: string): vendor is ConnectVendor {
  * runtime). Deduped, deterministic order. Vendors with neither (e.g. local Ollama) yield `[]`.
  */
 export function catalogModelsForVendor(vendor: string, authMode?: "oauth" | "apiKey"): readonly string[] {
+  const registry = loadModelRegistry();
   if (!isConnectVendor(vendor)) {
-    return [];
+    // A provider from the model registry overlay (~/.omega/models.json) lists the models filed under it there.
+    return overlayModelsForVendor(vendor, registry).map((model) => model.id);
   }
   // On the ChatGPT-account Codex backend (openai + oauth) the full OpenAI catalog does NOT apply — the
   // backend rejects everything except the Codex-supported ids. Listing gpt-5.5-pro/gpt-4o/etc. there
   // only offers picks that 400. Restrict the list so the picker shows only what actually works; the
   // api-key path keeps the full catalog (those -pro models DO work with an OpenAI API key).
   if (isCodexBackend(vendor, authMode)) {
-    return [...codexSupportedModels()];
+    return [...codexSupportedModels()].filter((id) => !isModelHidden(vendor, id, registry));
   }
   const aliasIds = modelAliasNames(vendor).map((name) => canonicalizeModelAlias(vendor, name));
-  return [...new Set([...aliasIds, ...catalogModelIdsForVendor(vendor)])];
+  // The overlay layers over the catalog at read time: its models join the list, its `hide` entries leave it.
+  const overlayIds = overlayModelsForVendor(vendor, registry).map((model) => model.id);
+  const ids = [...new Set([...aliasIds, ...overlayIds, ...catalogModelIdsForVendor(vendor)])];
+  return registry.hide.length === 0 && !registry.models.some((model) => model.hidden === true) ? ids : ids.filter((id) => !isModelHidden(vendor, id, registry));
 }
 
 /**
@@ -87,8 +93,13 @@ export function ratesForVendor(vendor: string): ModelRateTable {
       rows[id] = { inputPer1MUsd, outputPer1MUsd, provisional: true };
     }
   }
-  // The vendor's own list price wins over the models.dev catalog for the ids it covers.
-  return { ...rows, ...cliModelRatesForVendor(vendor) };
+  // The vendor's own list price wins over the models.dev catalog for the ids it covers, and a price the person wrote
+  // in the model registry overlay wins over both (it is what they pay; it is not provisional).
+  const overlay: Record<string, ModelRate> = {};
+  for (const [id, [inputPer1MUsd, outputPer1MUsd]] of overlayRatesForVendor(vendor)) {
+    overlay[id] = { inputPer1MUsd, outputPer1MUsd, provisional: false };
+  }
+  return { ...rows, ...cliModelRatesForVendor(vendor), ...overlay };
 }
 
 /** Whether a picked row is the custom-id sentinel (vs a real model id). */

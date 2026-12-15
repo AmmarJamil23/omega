@@ -1,0 +1,9 @@
+---
+"@omega/cli": minor
+---
+
+Added: a user-editable model registry. `~/.omega/models.json` (or `.yaml`), and a project's `.omega/models.json`, which wins over it, add OpenAI-compatible providers (a base URL, an environment-variable or stored-credential key reference, headers), add or change models (context window, output limit, price per 1M tokens, tools, vision, reasoning levels up to `max`, a fast variant or tier, default effort) and hide models. The file is validated strictly with errors that name their path, it never holds a key, and it is layered over the built-in and refreshed catalog when the catalog is read, so a refresh never erases it. A project file's providers apply only in a trusted folder.
+
+Added: `omega models add|edit|remove|import|hide|unhide|show|validate|compaction` and `omega providers add --openai-compatible <base-url> [--auth-env NAME|--key-stdin|--keyless] [--discover]`, `omega providers discover <id>` and `omega providers remove <custom id>`. `omega models import` reads an OpenAI-compatible `/v1/models` list, OpenRouter's `/api/v1/models`, models.dev's `api.json` or LiteLLM's price file (https only, JSON only, no credentials sent) and maps context windows and prices. In the TUI, `/model add`, `/model edit`, `/models import` and `/provider add|list|discover|remove` run the same commands and ask for missing values inline.
+
+Added: per-model context size and compaction settings. The status bar, line-mode chat and `/compact` use a context window set with `omega models edit <id> --context <tokens>`, and the status bar shows usage against the window (`ctx 21% (42k / 200k)`). The auto-compact and forecast thresholds (default 90% and 70%) and the strategy (`summarize`, `keep-recent` with a turn count, or `tool-gist`) are configurable overall and per model; `/config` shows them, and `/compact <focus>` keeps folding with a focus.

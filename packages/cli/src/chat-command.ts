@@ -8,7 +8,7 @@ import {
 } from "./chat/status-formatters.js";
 import { canFoldDefaultHistory } from "./chat/compact-surface.js";
 import {
-  autoCompactOptInFilePath, autoCompactSavedOptIn, chatAutoCompactEnabled, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
+  autoCompactOptInFilePath, autoCompactSavedOptIn, autoCompactionThresholdsFor, chatAutoCompactEnabled, compactionKeepRecentTurnsFor, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
   formatAutoCompactConsentPrompt, formatAutoCompactFailedNote, formatAutoCompactForecastIntro
 } from "./chat/auto-compaction.js";
 import { contextWindowForModel } from "./chat/tui/context-ledger.js";
@@ -2009,7 +2009,7 @@ async function runChatCommand(
       await operatorLines.return?.();
     }
   })();
-  const compactionMonitor = createAutoCompactionMonitor(() => canFoldDefaultHistory(history));
+  const compactionMonitor = createAutoCompactionMonitor(() => canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model)), () => autoCompactionThresholdsFor(model)); // thresholds and kept turns: the model registry overlay, else 70/90
   for await (const { rawLine, origin } of chatTurnLines) {
     // Buffered stdin may still yield lines while the interrupted terminal write is draining.
     if (stopping) break;
@@ -2951,7 +2951,7 @@ async function runChatCommand(
         () => true);
       if (action !== undefined) {
         const notice = action.kind === "forecast" ? formatAutoCompactForecastIntro(action.pct)
-          : action.kind === "auto-run" ? formatAutoCompactAutoRunIntro(action.pct, { savedOptIn: autoCompactSavedOptIn(autoCompactOptInFilePath(io.env ?? process.env)) }) : formatAutoCompactConsentPrompt(action.pct, { disabledForInvocation: args.includes("--no-auto-compact") });
+          : action.kind === "auto-run" ? formatAutoCompactAutoRunIntro(action.pct, { savedOptIn: autoCompactSavedOptIn(autoCompactOptInFilePath(io.env ?? process.env)) }) : formatAutoCompactConsentPrompt(action.pct, { disabledForInvocation: args.includes("--no-auto-compact"), foldPct: autoCompactionThresholdsFor(model).consentPct });
         writeOut(io, json ? `${JSON.stringify({ autoCompaction: action })}\n` : `${notice}\n`);
         if (action.kind !== "consent") {
           const command = action.kind === "forecast" ? "/compact --dry-run" : "/compact";

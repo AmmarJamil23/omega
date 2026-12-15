@@ -15,6 +15,7 @@
  */
 
 import { modelContextWindow, type ModelProvider } from "@omega/core";
+import { overlayContextWindow } from "../../connect/model-registry-overlay.js";
 
 /** The classic ~4-chars-per-token estimation fallback. */
 const CHARS_PER_TOKEN = 4;
@@ -36,8 +37,14 @@ const CONTEXT_WINDOWS: ReadonlyArray<{ readonly match: RegExp; readonly tokens: 
   { match: /deepseek/i, tokens: 65_536 }, // vendor-documented 64k
 ];
 
-/** Prefer the bound deployment's window. Without a known route, retain the chat display-model fallback. */
+/**
+ * A window set in the model registry overlay (`omega models edit <id> --context <tokens>`) wins: it is the person's
+ * statement about the deployment they use. Otherwise prefer the bound deployment's window, and without a known route,
+ * retain the chat display-model fallback.
+ */
 export function contextWindowForModel(model: string, provider?: ModelProvider): number {
+  const overlay = overlayContextWindow(model) ?? (provider !== undefined ? overlayContextWindow(provider.route?.modelId ?? provider.id) : undefined);
+  if (overlay !== undefined) return overlay;
   if (provider !== undefined) {
     const route = modelContextWindow(provider);
     if (route.source !== "default") return route.tokens;

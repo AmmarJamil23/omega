@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/chat/compaction.md": {
       "packages/cli/src/chat-command.ts:2540-2566": [{ "text": "turn,", "sha": "be05725261e9" }],
-      "packages/cli/src/chat/auto-compaction.ts:139-170": [{ "text": "/**", "sha": "714cc69301db" }],
-      "packages/cli/src/chat/auto-compaction.ts:39-65": [{ "text": "/** One-shot, re-arming 70/90 crossing tracker — the exact discipline of the ledger's 80/95 lines. */", "sha": "3e88cbdaae2c" }],
-      "packages/cli/src/chat/auto-compaction.ts:76-128": [{ "text": "/** No file means no preference. An unreadable file may contain an opt-out. */", "sha": "3dc4ebd84722" }],
-      "packages/cli/src/chat/auto-compaction.ts:8-16": [{ "text": "/** Crossing this fill percentage prints the `/compact --dry-run` forecast card once. */", "sha": "d2adec1e85d6" }],
-      "packages/cli/src/chat/compact-surface.ts:651-728": [{ "text": "export function buildCompactPrompt(", "sha": "db961ee96ac9" }],
+      "packages/cli/src/chat/auto-compaction.ts:104-156": [{ "text": "/** No file means no preference. An unreadable file may contain an opt-out. */", "sha": "3dc4ebd84722" }],
+      "packages/cli/src/chat/auto-compaction.ts:167-199": [{ "text": "/**", "sha": "93a96fda1e0c" }],
+      "packages/cli/src/chat/auto-compaction.ts:60-93": [{ "text": "/**", "sha": "27cd7a9131d9" }],
+      "packages/cli/src/chat/auto-compaction.ts:8-37": [{ "text": "/** Crossing this fill percentage prints the `/compact --dry-run` forecast card once (the default; see thresholds below). */", "sha": "e5fa81fd7b05" }],
+      "packages/cli/src/chat/compact-surface.ts:676-756": [{ "text": "export function buildCompactPrompt(", "sha": "836af471eb00" }],
       "packages/cli/src/chat/slash-command-composition.ts:1459-1469": [{ "text": "get sessionId() { return liveSessionId(); },", "sha": "268eef8d5d4c" }],
       "packages/cli/src/chat/slash-command-composition.ts:1470-1620": [{ "text": "cost: costSlashCommand,", "sha": "ce48fc8c2144" }],
       "packages/cli/src/chat/tui/live-controller.ts:3843-3870": [{ "text": "} finally {", "sha": "7dad1a74ee58" }],
