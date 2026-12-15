@@ -260,7 +260,9 @@ test("every slash command these pages name in inline code is a command the chat 
   ]);
   for (const file of CHAT_PAGES) {
     const page = readFileSync(join(REPO, "docs/public-docs/chat", file), "utf8").replace(/```[\s\S]*?```/g, "");
-    const named = [...page.matchAll(/`(\/[a-z][a-z0-9_-]*)(?!:)/g)].map((match) => match[1]!);
+    // `/user:<name>` is a project command (a file in .omega/slash-commands/), not a built-in: skip the whole
+    // name, so the lookahead also refuses the shorter `/use` a backtrack would offer.
+    const named = [...page.matchAll(/`(\/[a-z][a-z0-9_-]*)(?![a-z0-9_:-])/g)].map((match) => match[1]!);
     // `/tmp` and `/var/tmp` (background-tasks.md) are folders the confined shell may write, not commands.
     const unknown = [...new Set(named)].filter((name) => !known.has(name) && !name.startsWith("/path") && name !== "/tmp" && name !== "/var");
     assert.deepEqual(unknown, [], `${file} names commands the chat does not have`);
