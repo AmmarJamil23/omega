@@ -40,7 +40,7 @@ describe("describeFailoverFailure: one label per failure class", () => {
       httpError("No allowed providers are available for the selected model."),
     ],
     ["timed out", httpError("Request timed out after 60000ms")],
-    ["timed out", httpError("connect ETIMEDOUT 104.18.2.115:443")],
+    ["timed out", httpError("connect ETIMEDOUT 203.0.113.10:443")],
     ["timed out", httpError("504 Gateway Timeout", 504)],
     ["overloaded", httpError("529 overloaded_error: Overloaded", 529)],
     ["rate limited", httpError("429 Too Many Requests", 429)],
