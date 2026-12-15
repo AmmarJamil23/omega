@@ -27,6 +27,7 @@
       "@omega/realtime-room-provider",
       "@omega/realtime-web-provider",
       "@omega/realtime-telephony-provider",
+      "@omega/realtime-soniox-provider",
       "@omega/robotics-adapter",
       "@omega/robotics-ros2-provider",
       "@omega/sandbox-hosted-provider",

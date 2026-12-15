@@ -34,6 +34,7 @@ export const MAIN_EXPORTS = Object.freeze({
   'realtime-room-provider': 'createOmegaRoomRealtimeProvider',
   'realtime-web-provider': 'createOmegaWebRealtimeProvider',
   'realtime-telephony-provider': 'createOmegaTelephonyRealtimeProvider',
+  'realtime-soniox-provider': 'createOmegaSonioxOmnioProvider',
   'robotics-adapter': 'createOmegaRoboticsProviderAdapter',
   'robotics-ros2-provider': 'createOmegaRos2RoboticsProvider',
   'sandbox-hosted-provider': 'createDaytonaSandboxProvider',
