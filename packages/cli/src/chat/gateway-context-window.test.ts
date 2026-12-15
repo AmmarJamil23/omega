@@ -1,7 +1,12 @@
 import { mkdtempSync, mkdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { InMemoryMemoryStore, InMemoryTraceSink, NoopSandbox, modelContextWindow } from "@omega/core";
+import {
+  InMemoryMemoryStore,
+  InMemoryTraceSink,
+  NoopSandbox,
+  modelContextWindow,
+} from "@omega/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { findChatConfigSchemaIssues } from "../doctor/checks.js";
 import { resolveChatBackend } from "./backend-resolution.js";
@@ -34,7 +39,7 @@ describe("gateway context window config and env wiring", () => {
     writeFileSync(path.join(omegaHome, "config.json"), JSON.stringify(rawUserConfig));
     expect(findChatConfigSchemaIssues(rawUserConfig)).toEqual([]);
     expect(findChatConfigSchemaIssues({ chat: { gateway: { contextWindow: "262144" } } })).toEqual([
-      "chat.gateway.contextWindow (expected number)"
+      "chat.gateway.contextWindow (expected number)",
     ]);
 
     const env = {
@@ -42,7 +47,7 @@ describe("gateway context window config and env wiring", () => {
       OMEGA_HOME: omegaHome,
       OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1",
       OMEGA_MODEL_API_KEY: "test-key",
-      OMEGA_MODEL: "qwen4-35b"
+      OMEGA_MODEL: "qwen4-35b",
     } as NodeJS.ProcessEnv;
 
     const config = loadChatConfig(workspace, env);
@@ -50,7 +55,7 @@ describe("gateway context window config and env wiring", () => {
 
     const startup = await resolveChatStartupRuntime(
       ["--backend", "gateway", "--model", "qwen4-35b"],
-      { workspace, env, isTty: false }
+      { workspace, env, isTty: false },
     );
     expect(startup.ok).toBe(true);
     if (!startup.ok) return;
@@ -58,7 +63,7 @@ describe("gateway context window config and env wiring", () => {
     expect(modelContextWindow(startup.runtime.provider)).toEqual({
       tokens: 262_144,
       source: "route",
-      model: "qwen4-35b"
+      model: "qwen4-35b",
     });
     expect(contextWindowForModel("qwen4-35b", startup.runtime.provider)).toBe(262_144);
 
@@ -74,19 +79,19 @@ describe("gateway context window config and env wiring", () => {
       sandboxFactory: () => new NoopSandbox(),
       isTty: false,
       json: true,
-      io: { workspace, env }
+      io: { workspace, env },
     });
     expect(runtime.app.runtime.contextManager!.window).toEqual({
       tokens: 262_144,
       source: "route",
-      model: "qwen4-35b"
+      model: "qwen4-35b",
     });
 
     const rebound = await resolveTuiProviderRebind({
       vendor: "gateway",
       model: "qwen4-35b-a3b",
       workspaceRoot: workspace,
-      env
+      env,
     });
     expect(rebound.ok).toBe(true);
     if (rebound.ok) {
@@ -98,21 +103,21 @@ describe("gateway context window config and env wiring", () => {
     const { home, omegaHome, workspace } = makeHomeWorkspace();
     writeFileSync(
       path.join(omegaHome, "config.json"),
-      JSON.stringify({ chat: { gateway: { contextWindow: 262_144 } } })
+      JSON.stringify({ chat: { gateway: { contextWindow: 262_144 } } }),
     );
     const env = {
       HOME: home,
       OMEGA_HOME: omegaHome,
       OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1",
       OMEGA_MODEL: "qwen4-35b",
-      OMEGA_MODEL_CONTEXT_WINDOW: "524288"
+      OMEGA_MODEL_CONTEXT_WINDOW: "524288",
     } as NodeJS.ProcessEnv;
 
     const config = loadChatConfig(workspace, env);
     const resolved = await resolveChatBackend(
       { workspace, env },
       ["--backend", "gateway", "--model", "qwen4-35b"],
-      { config }
+      { config },
     );
     expect(resolved.ok).toBe(true);
     if (resolved.ok) {
@@ -123,6 +128,8 @@ describe("gateway context window config and env wiring", () => {
   it("ignores invalid chat.gateway.contextWindow values safely in pickChatConfig", () => {
     expect(pickChatConfig({ chat: { gateway: { contextWindow: -1 } } }).gateway).toBeUndefined();
     expect(pickChatConfig({ chat: { gateway: { contextWindow: 1.5 } } }).gateway).toBeUndefined();
-    expect(pickChatConfig({ chat: { gateway: { contextWindow: "262144" } } }).gateway).toBeUndefined();
+    expect(
+      pickChatConfig({ chat: { gateway: { contextWindow: "262144" } } }).gateway,
+    ).toBeUndefined();
   });
 });

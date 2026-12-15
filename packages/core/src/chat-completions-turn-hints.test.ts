@@ -11,7 +11,7 @@ import {
   defineTool,
   gatewayModel,
   type AgentSpec,
-  type ModelProvider
+  type ModelProvider,
 } from "./index.js";
 
 function makeEmbodiment() {
@@ -19,11 +19,14 @@ function makeEmbodiment() {
   const clock = () => 1_700_000_000_000 + (tick += 1_000);
   return createEmbodimentProfile({
     enabled: true,
-    memory: { now: clock, lifecycle: { now: clock, backend: { now: clock } } }
+    memory: { now: clock, lifecycle: { now: clock, backend: { now: clock } } },
   });
 }
 
-function makeChatToolFetch(bodies: Array<{ messages: Array<Record<string, unknown>> }>, turns = 3): typeof fetch {
+function makeChatToolFetch(
+  bodies: Array<{ messages: Array<Record<string, unknown>> }>,
+  turns = 3,
+): typeof fetch {
   let call = 0;
   return async (_url, init) => {
     const body = JSON.parse(String(init?.body ?? "{}")) as {
@@ -34,54 +37,70 @@ function makeChatToolFetch(bodies: Array<{ messages: Array<Record<string, unknow
     bodies.push(body);
     call += 1;
     const model = body.model ?? "qwen4-35b";
-    const toolCalls = call <= turns
-      ? [{
-          id: `call_${call}`,
-          type: "function",
-          function: { name: "read_note", arguments: JSON.stringify({ step: call }) }
-        }]
-      : undefined;
+    const toolCalls =
+      call <= turns
+        ? [
+            {
+              id: `call_${call}`,
+              type: "function",
+              function: { name: "read_note", arguments: JSON.stringify({ step: call }) },
+            },
+          ]
+        : undefined;
     if (body.stream === true) {
       const base = { id: `chatcmpl_${call}`, object: "chat.completion.chunk", created: 1, model };
       const chunks = [
         JSON.stringify({
           ...base,
-          choices: [{
-            index: 0,
-            delta: {
-              role: "assistant",
-              content: toolCalls ? "" : "All steps done.",
-              ...(toolCalls ? { tool_calls: toolCalls.map((tc, index) => ({ index, ...tc })) } : {})
+          choices: [
+            {
+              index: 0,
+              delta: {
+                role: "assistant",
+                content: toolCalls ? "" : "All steps done.",
+                ...(toolCalls
+                  ? { tool_calls: toolCalls.map((tc, index) => ({ index, ...tc })) }
+                  : {}),
+              },
+              finish_reason: null,
             },
-            finish_reason: null
-          }]
+          ],
         }),
         JSON.stringify({
           ...base,
           choices: [{ index: 0, delta: {}, finish_reason: toolCalls ? "tool_calls" : "stop" }],
-          usage: { prompt_tokens: 100 * call, completion_tokens: 20, total_tokens: 100 * call + 20 }
-        })
+          usage: {
+            prompt_tokens: 100 * call,
+            completion_tokens: 20,
+            total_tokens: 100 * call + 20,
+          },
+        }),
       ];
-      return new Response(
-        `${chunks.map((c) => `data: ${c}\n\n`).join("")}data: [DONE]\n\n`,
-        { status: 200, headers: { "content-type": "text/event-stream" } }
-      );
+      return new Response(`${chunks.map((c) => `data: ${c}\n\n`).join("")}data: [DONE]\n\n`, {
+        status: 200,
+        headers: { "content-type": "text/event-stream" },
+      });
     }
-    return new Response(JSON.stringify({
-      id: `chatcmpl_${call}`,
-      object: "chat.completion",
-      model,
-      choices: [{
-        index: 0,
-        message: {
-          role: "assistant",
-          content: toolCalls ? "" : "All steps done.",
-          ...(toolCalls ? { tool_calls: toolCalls } : {})
-        },
-        finish_reason: toolCalls ? "tool_calls" : "stop"
-      }],
-      usage: { prompt_tokens: 100 * call, completion_tokens: 20, total_tokens: 100 * call + 20 }
-    }), { status: 200, headers: { "content-type": "application/json" } });
+    return new Response(
+      JSON.stringify({
+        id: `chatcmpl_${call}`,
+        object: "chat.completion",
+        model,
+        choices: [
+          {
+            index: 0,
+            message: {
+              role: "assistant",
+              content: toolCalls ? "" : "All steps done.",
+              ...(toolCalls ? { tool_calls: toolCalls } : {}),
+            },
+            finish_reason: toolCalls ? "tool_calls" : "stop",
+          },
+        ],
+        usage: { prompt_tokens: 100 * call, completion_tokens: 20, total_tokens: 100 * call + 20 },
+      }),
+      { status: 200, headers: { "content-type": "application/json" } },
+    );
   };
 }
 
@@ -89,29 +108,35 @@ async function runMultiStep(provider: ModelProvider, compactTurnHints: boolean) 
   const providers = new ProviderRegistry();
   providers.register(provider);
   const tools = new ToolRegistry();
-  tools.register(defineTool({
-    name: "read_note",
-    description: "Read a note",
-    inputSchema: { type: "object", properties: { step: { type: "number" } }, required: ["step"] },
-    execute: async ({ step }) => ({ note: `step-${String(step)}` })
-  }));
+  tools.register(
+    defineTool({
+      name: "read_note",
+      description: "Read a note",
+      inputSchema: { type: "object", properties: { step: { type: "number" } }, required: ["step"] },
+      execute: async ({ step }) => ({ note: `step-${String(step)}` }),
+    }),
+  );
   const runtime = new OmegaRuntime({
     providers,
     tools,
     trace: new InMemoryTraceSink(),
     embodiment: makeEmbodiment(),
-    compactTurnHints
+    compactTurnHints,
   });
   const agent: AgentSpec = {
     id: "cache-test",
     name: "CacheTest",
     instructions: "Be concise.",
     model: provider.id,
-    tools: ["read_note"]
+    tools: ["read_note"],
   };
-  return await runtime.run(agent, { input: "Check steps 1 to 3." }, {
-    pidBudgetController: new PidBudgetController({ autonomousExecutionAdvisory: true })
-  });
+  return await runtime.run(
+    agent,
+    { input: "Check steps 1 to 3." },
+    {
+      pidBudgetController: new PidBudgetController({ autonomousExecutionAdvisory: true }),
+    },
+  );
 }
 
 describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () => {
@@ -119,7 +144,7 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
     const bodies: Array<{ messages: Array<Record<string, unknown>> }> = [];
     const provider = gatewayModel({
       env: { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1", OMEGA_MODEL: "qwen4-35b" },
-      fetch: makeChatToolFetch(bodies, 3)
+      fetch: makeChatToolFetch(bodies, 3),
     });
     expect(provider.keepsTurnHints).toBe(true);
 
@@ -139,7 +164,9 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
     expect(bodies[0]!.messages.map((m) => m.role)).toEqual(["system", "user"]);
     expect(String(bodies[0]!.messages[1]!.content)).toContain("[CLTH v3.4 AUTONOMOUS EXECUTION]");
     expect(String(bodies[0]!.messages[1]!.content)).toContain("<system-reminder>");
-    expect(bodies.every((b) => b.messages.filter((m) => m.role === "system").length === 1)).toBe(true);
+    expect(bodies.every((b) => b.messages.filter((m) => m.role === "system").length === 1)).toBe(
+      true,
+    );
     expect(String(bodies[1]!.messages[3]!.content)).toContain("[MEMORY CONTEXT");
   });
 
@@ -149,7 +176,7 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
       id: "chat-test",
       model: "qwen4-35b",
       baseUrl: "http://127.0.0.1:9/v1",
-      fetch: makeChatToolFetch(bodies, 2)
+      fetch: makeChatToolFetch(bodies, 2),
     });
 
     await runMultiStep(provider, false);
@@ -168,7 +195,7 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
       model: "qwen4-35b",
       baseUrl: "http://127.0.0.1:9/v1",
       apiMode: "auto",
-      fetch: makeChatToolFetch(chatBodies, 2)
+      fetch: makeChatToolFetch(chatBodies, 2),
     });
     expect(adaptive.activeTransport).toBe("chat");
     expect((adaptive as ModelProvider).keepsTurnHints).toBe(true);
@@ -186,7 +213,7 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
       model: "qwen4-35b",
       baseUrl: "http://127.0.0.1:9/v1",
       keepsTurnHints: false,
-      fetch: makeChatToolFetch([], 1)
+      fetch: makeChatToolFetch([], 1),
     });
     expect(Object.hasOwn(optOut, "keepsTurnHints")).toBe(false);
   });
@@ -201,7 +228,7 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
         id: "mask-test",
         model: "qwen4-35b",
         baseUrl: "http://127.0.0.1:9/v1",
-        fetch: makeChatToolFetch(bodies, 0)
+        fetch: makeChatToolFetch(bodies, 0),
       });
       await provider.generate({
         agent: { id: "a", name: "A", instructions: "Rules", model: "mask-test" },
@@ -209,13 +236,22 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
           { role: "system", content: "Rules" },
           { role: "user", content: "Hi" },
           { role: "assistant", content: "Thinking..." },
-          { role: "system", content: `Do not leak ${secret}`, metadata: { omegaTurnHint: true, omegaTurnHintInline: true } }
+          {
+            role: "system",
+            content: `Do not leak ${secret}`,
+            metadata: { omegaTurnHint: true, omegaTurnHintInline: true },
+          },
         ],
         tools: [],
-        modalities: ["text"]
+        modalities: ["text"],
       });
       expect(bodies).toHaveLength(1);
-      expect(bodies[0]!.messages.map((m) => m.role)).toEqual(["system", "user", "assistant", "user"]);
+      expect(bodies[0]!.messages.map((m) => m.role)).toEqual([
+        "system",
+        "user",
+        "assistant",
+        "user",
+      ]);
       const reminder = String(bodies[0]!.messages[3]!.content);
       expect(reminder).toContain("<system-reminder>");
       expect(reminder).not.toContain(secret);
