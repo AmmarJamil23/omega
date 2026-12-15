@@ -331,7 +331,7 @@ export interface SlashMenuKey {
   readonly downArrow?: boolean;
   readonly return?: boolean;
   readonly tab?: boolean;
-  readonly shift?: boolean;
+  readonly shift?: boolean; readonly meta?: boolean;
   readonly escape?: boolean;
 }
 
@@ -368,7 +368,7 @@ export function slashMenuAction(
   if (options.digits !== false && count <= SLASH_MENU_MAX && Number.isInteger(digit) && digit >= 1 && digit <= Math.min(count, 9)) {
     return { kind: "apply", index: digit - 1 };
   }
-  if (key.return || (key.tab && !key.shift)) { // Shift+Tab is reserved for the global permission-mode cycle (W)
+  if ((key.return && !key.shift && !key.meta) || (key.tab && !key.shift)) { // Shift/Alt+Enter inserts newline; Shift+Tab cycles permission mode (W)
     return { kind: "apply", index: Math.min(Math.max(sel, 0), count - 1) };
   }
   if (key.upArrow) {
