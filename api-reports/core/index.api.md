@@ -16480,7 +16480,6 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
     readonly fetch?: typeof fetch;
     readonly id: string;
     readonly imageDetailPolicy?: "standard" | "original";
-    readonly keepsTurnHints?: boolean;
     readonly limits?: ModelLimits;
     readonly model: string;
     readonly openRouter?: {
@@ -70396,7 +70395,6 @@ export interface OpenAIAdaptiveProviderOptions {
     readonly fetch?: typeof fetch;
     // (undocumented)
     readonly id: string;
-    readonly keepsTurnHints?: boolean;
     readonly limits?: ModelLimits;
     // (undocumented)
     readonly maxOutputTokens?: number;
