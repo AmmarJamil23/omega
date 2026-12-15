@@ -195,7 +195,7 @@ Pass the same `sessionId` on every turn. Without one, the runtime mints a new `s
 
 <details><summary>Source</summary>
 
-`runAgent` splits off `run` and passes it to `app.run`: `packages/core/src/framework.ts:8500-8508`, `packages/core/src/framework.ts:2956-2975`. A run with no `sessionId` gets a new one: `packages/core/src/runtime.ts:2751`.
+`runAgent` splits off `run` and passes it to `app.run`: `packages/core/src/framework.ts:8519-8527`, `packages/core/src/framework.ts:2956-2975`. A run with no `sessionId` gets a new one: `packages/core/src/runtime.ts:2751`.
 
 </details>
 
@@ -210,7 +210,7 @@ Pass the same `sessionId` on every turn. Without one, the runtime mints a new `s
 
 <details><summary>Source</summary>
 
-The presets write the same session records: `packages/core/src/framework.ts:7601-7612`. No default embedder unless one is installed: `packages/memory/src/memory-embedding-default.ts:106-109`; BM25 off by default: `packages/memory/src/memory-lexical-default.ts:136`, `packages/memory/src/stores/memory.ts:325-336`.
+The presets write the same session records: `packages/core/src/framework.ts:7620-7631`. No default embedder unless one is installed: `packages/memory/src/memory-embedding-default.ts:106-109`; BM25 off by default: `packages/memory/src/memory-lexical-default.ts:136`, `packages/memory/src/stores/memory.ts:325-336`.
 
 </details>
 

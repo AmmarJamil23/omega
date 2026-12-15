@@ -118,7 +118,7 @@ From the CLI, `omega workflow eval --save-suite` saves the suite it ran, with `-
 
 <details><summary>Source</summary>
 
-The input: `packages/core/src/eval-registry.ts:130-152`. Building a version: `packages/core/src/eval-registry.ts:2044-2078`. The CLI flags: `packages/cli/src/cli-main.ts:2039-2066`.
+The input: `packages/core/src/eval-registry.ts:130-152`. Building a version: `packages/core/src/eval-registry.ts:2044-2078`. The CLI flags: `packages/cli/src/cli-main.ts:2117-2144`.
 
 </details>
 
@@ -244,7 +244,7 @@ Nothing checks that `result` came from `suite`, `workflow` and `agents`, so reco
 
 <details><summary>Source</summary>
 
-The input: `packages/core/src/eval-registry.ts:197-212`. Building the record: `packages/core/src/eval-registry.ts:2080-2123`. Agent references: `packages/core/src/eval-registry.ts:3340-3352`. The CLI: `packages/cli/src/cli-main.ts:2067-2094`.
+The input: `packages/core/src/eval-registry.ts:197-212`. Building the record: `packages/core/src/eval-registry.ts:2080-2123`. Agent references: `packages/core/src/eval-registry.ts:3340-3352`. The CLI: `packages/cli/src/cli-main.ts:2145-2172`.
 
 </details>
 
@@ -351,7 +351,7 @@ A scenario's persona, session and judges are part of its content, so changing an
 
 <details><summary>Source</summary>
 
-The input: `packages/core/src/eval-registry.ts:350-358`. Building a version: `packages/core/src/eval-registry.ts:2125-2159`. The shorthand builder: `packages/core/src/framework.ts:3563-3607`. The validation: `packages/core/src/simulation.ts:415-438`.
+The input: `packages/core/src/eval-registry.ts:350-358`. Building a version: `packages/core/src/eval-registry.ts:2125-2159`. The shorthand builder: `packages/core/src/framework.ts:3582-3626`. The validation: `packages/core/src/simulation.ts:415-438`.
 
 </details>
 

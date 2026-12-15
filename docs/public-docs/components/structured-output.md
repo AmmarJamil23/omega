@@ -240,7 +240,7 @@ For example, on an app with `streaming: "off"` and an agent with an output schem
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:686-688`, `packages/core/src/framework.ts:724-731`, `packages/core/src/framework.ts:2268-2304`, `packages/core/src/framework.ts:7760-7791`, `packages/core/src/structured-output-tool-strategy.ts:73-91`.
+`packages/core/src/framework.ts:686-688`, `packages/core/src/framework.ts:724-731`, `packages/core/src/framework.ts:2268-2304`, `packages/core/src/framework.ts:7779-7810`, `packages/core/src/structured-output-tool-strategy.ts:73-91`.
 
 </details>
 
@@ -248,7 +248,7 @@ For example, on an app with `streaming: "off"` and an agent with an output schem
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:641-642`, `packages/core/src/framework.ts:7648-7652`, `packages/core/src/types.ts:1469-1475`, `packages/core/src/framework.ts:5401-5408`, `packages/core/src/framework.ts:7760-7791`, `packages/core/src/structured-output-repair.ts:108-116`, `packages/core/src/runtime.ts:2736-2737`.
+`packages/core/src/framework.ts:641-642`, `packages/core/src/framework.ts:7667-7671`, `packages/core/src/types.ts:1469-1475`, `packages/core/src/framework.ts:5420-5427`, `packages/core/src/framework.ts:7779-7810`, `packages/core/src/structured-output-repair.ts:108-116`, `packages/core/src/runtime.ts:2736-2737`.
 
 </details>
 
@@ -272,7 +272,7 @@ The declaration is inherited at `packages/core/src/framework.ts:673-675`; only t
 
 <details><summary>Source</summary>
 
-Contract and wiring: `packages/core/src/framework.ts:689-698`, `packages/core/src/framework.ts:2249-2262`; snapshot boundaries and publication filtering: `packages/core/src/structured-output-partial.ts:7-63`, `packages/core/src/structured-output-partial.ts:65-136`; held and provisional tool-strategy turns: `packages/core/src/runtime.ts:5580-5596`; runtime errors bypass the raw envelope: `packages/core/src/framework.ts:7760-7791`.
+Contract and wiring: `packages/core/src/framework.ts:689-698`, `packages/core/src/framework.ts:2249-2262`; snapshot boundaries and publication filtering: `packages/core/src/structured-output-partial.ts:7-63`, `packages/core/src/structured-output-partial.ts:65-136`; held and provisional tool-strategy turns: `packages/core/src/runtime.ts:5580-5596`; runtime errors bypass the raw envelope: `packages/core/src/framework.ts:7779-7810`.
 
 </details>
 
@@ -280,7 +280,7 @@ Contract and wiring: `packages/core/src/framework.ts:689-698`, `packages/core/sr
 
 <details><summary>Source</summary>
 
-Declaration and branch selection: `packages/core/src/framework.ts:8751-8754`, `packages/core/src/framework.ts:2205-2213`. Preconditions, synthetic tool and failure propagation: `packages/core/src/structured-output-tool-strategy.ts:33-92`; terminal-call validation and repair accounting: `packages/core/src/structured-output-tool-strategy.ts:94-130`.
+Declaration and branch selection: `packages/core/src/framework.ts:8770-8773`, `packages/core/src/framework.ts:2205-2213`. Preconditions, synthetic tool and failure propagation: `packages/core/src/structured-output-tool-strategy.ts:33-92`; terminal-call validation and repair accounting: `packages/core/src/structured-output-tool-strategy.ts:94-130`.
 
 </details>
 
@@ -288,7 +288,7 @@ Declaration and branch selection: `packages/core/src/framework.ts:8751-8754`, `p
 
 <details><summary>Source</summary>
 
-Inherited contract and forwarding: `packages/core/src/framework.ts:598-619`, `packages/core/src/framework.ts:641-642`, `packages/core/src/framework.ts:686-688`, `packages/core/src/framework.ts:621-630`, `packages/core/src/framework.ts:1876-1898`, `packages/core/src/runtime.ts:1369-1370`. Provider-marker detection before response handling: `packages/core/src/runtime.ts:5617-5622`, `packages/core/src/runtime.ts:5655-5656`, `packages/core/src/runtime.ts:5931-5932`; only completed runs reach the JSON repair/envelope path: `packages/core/src/framework.ts:7760-7791`.
+Inherited contract and forwarding: `packages/core/src/framework.ts:598-619`, `packages/core/src/framework.ts:641-642`, `packages/core/src/framework.ts:686-688`, `packages/core/src/framework.ts:621-630`, `packages/core/src/framework.ts:1876-1898`, `packages/core/src/runtime.ts:1369-1370`. Provider-marker detection before response handling: `packages/core/src/runtime.ts:5617-5622`, `packages/core/src/runtime.ts:5655-5656`, `packages/core/src/runtime.ts:5931-5932`; only completed runs reach the JSON repair/envelope path: `packages/core/src/framework.ts:7779-7810`.
 
 </details>
 
@@ -296,7 +296,7 @@ Inherited contract and forwarding: `packages/core/src/framework.ts:598-619`, `pa
 
 <details><summary>Source</summary>
 
-Inherited option and reuse across attempts: `packages/core/src/framework.ts:598-619`, `packages/core/src/framework.ts:641-642`, `packages/core/src/framework.ts:686-688`, `packages/core/src/framework.ts:621-630`, `packages/core/src/framework.ts:2185-2213`, `packages/core/src/framework.ts:2214-2251`, `packages/core/src/framework.ts:2280-2309`, `packages/core/src/framework.ts:7760-7791`. Policy contract and registry default: `packages/core/src/runtime.ts:1361-1366`, `packages/core/src/tools.ts:55-56`; cleanup and selection: `packages/core/src/tools.ts:837-866`; runtime propagation: `packages/core/src/runtime.ts:7459-7471`.
+Inherited option and reuse across attempts: `packages/core/src/framework.ts:598-619`, `packages/core/src/framework.ts:641-642`, `packages/core/src/framework.ts:686-688`, `packages/core/src/framework.ts:621-630`, `packages/core/src/framework.ts:2185-2213`, `packages/core/src/framework.ts:2214-2251`, `packages/core/src/framework.ts:2280-2309`, `packages/core/src/framework.ts:7779-7810`. Policy contract and registry default: `packages/core/src/runtime.ts:1361-1366`, `packages/core/src/tools.ts:55-56`; cleanup and selection: `packages/core/src/tools.ts:837-866`; runtime propagation: `packages/core/src/runtime.ts:7459-7471`.
 
 </details>
 
@@ -304,7 +304,7 @@ Inherited option and reuse across attempts: `packages/core/src/framework.ts:598-
 
 <details><summary>Source</summary>
 
-Forwarding into structured attempts: `packages/core/src/framework.ts:598-619`, `packages/core/src/framework.ts:641-642`, `packages/core/src/framework.ts:686-688`, `packages/core/src/framework.ts:621-630`, `packages/core/src/framework.ts:2185-2213`, `packages/core/src/framework.ts:2214-2251`, `packages/core/src/framework.ts:2280-2309`, `packages/core/src/framework.ts:7760-7791`. Authorized execution and validation boundaries: `packages/core/src/runtime.ts:7459-7471`, `packages/core/src/tools.ts:602-619`; retry defaults, eligibility and failures: `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-118`.
+Forwarding into structured attempts: `packages/core/src/framework.ts:598-619`, `packages/core/src/framework.ts:641-642`, `packages/core/src/framework.ts:686-688`, `packages/core/src/framework.ts:621-630`, `packages/core/src/framework.ts:2185-2213`, `packages/core/src/framework.ts:2214-2251`, `packages/core/src/framework.ts:2280-2309`, `packages/core/src/framework.ts:7779-7810`. Authorized execution and validation boundaries: `packages/core/src/runtime.ts:7459-7471`, `packages/core/src/tools.ts:602-619`; retry defaults, eligibility and failures: `packages/core/src/tool-retry.ts:8-71`, `packages/core/src/tool-retry.ts:93-118`.
 
 </details>
 
@@ -319,7 +319,7 @@ A bad choice rejects `runJson` before any model call with `OmegaSubagentModelErr
 
 <details><summary>Source</summary>
 
-`currentDate`: `packages/core/src/framework.ts:2020-2023`, `packages/core/src/framework.ts:5391-5394`, `packages/core/src/framework.ts:7744-7775`, `packages/core/src/structured-output-repair.ts:108-117`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4930-4958`. `runContext`: `packages/core/src/framework.ts:602-637`, `packages/core/src/framework.ts:2197-2255`, `packages/core/src/framework.ts:5134-5141`, `packages/core/src/framework.ts:7744-7775`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7661-7663`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11869-11876`.
+`currentDate`: `packages/core/src/framework.ts:2020-2023`, `packages/core/src/framework.ts:5410-5413`, `packages/core/src/framework.ts:7763-7794`, `packages/core/src/structured-output-repair.ts:108-117`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4930-4958`. `runContext`: `packages/core/src/framework.ts:602-637`, `packages/core/src/framework.ts:2197-2255`, `packages/core/src/framework.ts:5153-5160`, `packages/core/src/framework.ts:7763-7794`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7661-7663`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11869-11876`.
 
 </details>
 
@@ -360,7 +360,7 @@ The fields `output` and `maxRepairs` are the ones `runJson` adds; [Repair turns]
 
 <details><summary>Source</summary>
 
-The structured options inherit the app run options (`packages/core/src/framework.ts:641-642`, `packages/core/src/framework.ts:686-688`). `runJson` forwards hooks to every repair run, refuses `receiptCarry`, and routes handoffs through the loop `app.run` uses (`packages/core/src/framework.ts:2201-2202`); both validate the resumed chain (`packages/core/src/framework.ts:1873-1879`, `packages/core/src/framework.ts:2185-2199`, `packages/core/src/framework.ts:8582-8633`). Selected-plan timing and failure behavior (`packages/core/src/runtime.ts:6058-6060`, `packages/core/src/runtime.ts:11820-11829`) and the frozen argument (`packages/core/src/runtime-selected-tool-plan.ts:4-54`). Receipts accompany the transcript checkpoint (`packages/core/src/runtime.ts:1336-1342`); omission starts an empty ledger (`packages/core/src/society-receipt-carry.ts:97-106`). Pending handoff signing and verification (`packages/core/src/framework-handoff-pending.ts:26-43`, `packages/core/src/framework.ts:2006-2008`, `packages/core/src/framework.ts:2085-2086`) and the structured error or raw result (`packages/core/src/framework.ts:2269-2277`).
+The structured options inherit the app run options (`packages/core/src/framework.ts:641-642`, `packages/core/src/framework.ts:686-688`). `runJson` forwards hooks to every repair run, refuses `receiptCarry`, and routes handoffs through the loop `app.run` uses (`packages/core/src/framework.ts:2201-2202`); both validate the resumed chain (`packages/core/src/framework.ts:1873-1879`, `packages/core/src/framework.ts:2185-2199`, `packages/core/src/framework.ts:8601-8652`). Selected-plan timing and failure behavior (`packages/core/src/runtime.ts:6058-6060`, `packages/core/src/runtime.ts:11820-11829`) and the frozen argument (`packages/core/src/runtime-selected-tool-plan.ts:4-54`). Receipts accompany the transcript checkpoint (`packages/core/src/runtime.ts:1336-1342`); omission starts an empty ledger (`packages/core/src/society-receipt-carry.ts:97-106`). Pending handoff signing and verification (`packages/core/src/framework-handoff-pending.ts:26-43`, `packages/core/src/framework.ts:2006-2008`, `packages/core/src/framework.ts:2085-2086`) and the structured error or raw result (`packages/core/src/framework.ts:2269-2277`).
 
 </details>
 
@@ -495,7 +495,7 @@ The fourth rule decides between a property map and a schema. It applies to the s
 
 <details><summary>Source</summary>
 
-A plain JSON Schema object is taken as the schema by `normalizeOutputSpec` (`packages/core/src/framework.ts:5284-5306`). A call's `output` wins over the agent's (`packages/core/src/framework.ts:5182-5194`). `runJson` runs the agent with the contract, checks each reply with `structuredRunResult` and makes the repair turns (`packages/core/src/framework.ts:2249-2261`, `packages/core/src/framework.ts:5196-5217`). The builders are at `packages/core/src/framework.ts:3421-3507`, and the shorthand rules are `schemaFromShorthand` and `isJsonSchemaObject` (`packages/core/src/framework.ts:5232-5270`).
+A plain JSON Schema object is taken as the schema by `normalizeOutputSpec` (`packages/core/src/framework.ts:5303-5325`). A call's `output` wins over the agent's (`packages/core/src/framework.ts:5201-5213`). `runJson` runs the agent with the contract, checks each reply with `structuredRunResult` and makes the repair turns (`packages/core/src/framework.ts:2249-2261`, `packages/core/src/framework.ts:5215-5236`). The builders are at `packages/core/src/framework.ts:3440-3526`, and the shorthand rules are `schemaFromShorthand` and `isJsonSchemaObject` (`packages/core/src/framework.ts:5251-5289`).
 
 </details>
 
@@ -560,7 +560,7 @@ A call-level `output` replaces this block. If your instructions already contain 
 
 <details><summary>Source</summary>
 
-`appendOutputContract` builds and replaces the block (`packages/core/src/framework.ts:5368-5390`).
+`appendOutputContract` builds and replaces the block (`packages/core/src/framework.ts:5387-5409`).
 
 </details>
 
@@ -711,7 +711,7 @@ empty, twice:
 
 <details><summary>Source</summary>
 
-`parseRunOutputJson` hands the reply to `extractJsonFromReply` (`packages/core/src/json-reply.ts`), which tries the whole reply, then each fenced block, then each balanced span, keeping the first the schema accepts (`packages/core/src/framework.ts:5219-5230`). A blocked run throws before parsing (`packages/core/src/framework.ts:5200-5203`). Only a parse or schema failure is repaired (`packages/core/src/structured-output-repair.ts:86-89`). A reply with no visible content sends the run to one more call for the answer (`packages/core/src/runtime.ts:6316-6326`), and a second empty reply throws `OmegaFinalResponseRequiredError` with the reason `empty_response` (`packages/core/src/runtime.ts:6360`, `packages/core/src/runtime.ts:904-941`).
+`parseRunOutputJson` hands the reply to `extractJsonFromReply` (`packages/core/src/json-reply.ts`), which tries the whole reply, then each fenced block, then each balanced span, keeping the first the schema accepts (`packages/core/src/framework.ts:5238-5249`). A blocked run throws before parsing (`packages/core/src/framework.ts:5219-5222`). Only a parse or schema failure is repaired (`packages/core/src/structured-output-repair.ts:86-89`). A reply with no visible content sends the run to one more call for the answer (`packages/core/src/runtime.ts:6316-6326`), and a second empty reply throws `OmegaFinalResponseRequiredError` with the reason `empty_response` (`packages/core/src/runtime.ts:6360`, `packages/core/src/runtime.ts:904-941`).
 
 </details>
 
@@ -760,7 +760,7 @@ The answer is the text of the last reply, not a tool call, so a tool turn is not
 
 <details><summary>Source</summary>
 
-`runJson` appends the contract to the agent's instructions and runs it through the app's controller with its tools, then parses and checks the run's final content (`packages/core/src/framework.ts:2249-2262`, `packages/core/src/framework.ts:5196-5217`, `packages/core/src/framework.ts:5392-5399`).
+`runJson` appends the contract to the agent's instructions and runs it through the app's controller with its tools, then parses and checks the run's final content (`packages/core/src/framework.ts:2249-2262`, `packages/core/src/framework.ts:5215-5236`, `packages/core/src/framework.ts:5411-5418`).
 
 </details>
 
@@ -809,7 +809,7 @@ Reply again with only the corrected JSON that matches the JSON Schema in your in
 
 <details><summary>Source</summary>
 
-The loop is in `runJson` and `runStructuredWithRepairs`, and `structuredRunAgent` keeps the repair turn's user message out of memory (`packages/core/src/framework.ts:2294-2303`, `packages/core/src/framework.ts:7760-7835`). The repair turn's input, text and metadata tag are `structuredOutputRepairInput`, `structuredOutputRepairInstruction` and `isStructuredOutputRepairInput` (`packages/core/src/structured-output-repair.ts:91-122`), and a journal keys its calls by the call's ids (`packages/core/src/runtime-tool-journal-tenancy.ts:68-71`). The summed usage is `sumRunUsage` (`packages/core/src/structured-output-repair.ts:124-133`), and the error is `OmegaStructuredOutputError` (`packages/core/src/structured-output-repair.ts:19-75`). `maxRepairs` is checked by `normalizeMaxRepairs` (`packages/core/src/structured-output-repair.ts:77-84`).
+The loop is in `runJson` and `runStructuredWithRepairs`, and `structuredRunAgent` keeps the repair turn's user message out of memory (`packages/core/src/framework.ts:2294-2303`, `packages/core/src/framework.ts:7779-7854`). The repair turn's input, text and metadata tag are `structuredOutputRepairInput`, `structuredOutputRepairInstruction` and `isStructuredOutputRepairInput` (`packages/core/src/structured-output-repair.ts:91-122`), and a journal keys its calls by the call's ids (`packages/core/src/runtime-tool-journal-tenancy.ts:68-71`). The summed usage is `sumRunUsage` (`packages/core/src/structured-output-repair.ts:124-133`), and the error is `OmegaStructuredOutputError` (`packages/core/src/structured-output-repair.ts:19-75`). `maxRepairs` is checked by `normalizeMaxRepairs` (`packages/core/src/structured-output-repair.ts:77-84`).
 
 </details>
 
@@ -910,7 +910,7 @@ Zod's input side leaves out `additionalProperties: false`, so the native format 
 
 <details><summary>Source</summary>
 
-`structuredOutput` and `normalizeOutputSpec` take a Standard Schema first, since a Zod schema has its own `parse` method (`packages/core/src/framework.ts:3471-3484`, `packages/core/src/framework.ts:5284-5306`, `packages/core/src/framework.ts:7864-7875`). The JSON Schema sources and the error are in `jsonSchemaForStandardSchema`, and the output side, then the input side, in `standardJsonSchema` (`packages/core/src/standard-schema.ts:53-77`, `packages/core/src/standard-schema.ts:104-117`). The schema's `validate` runs after the JSON Schema check, and its issues become `$.path: message` errors (`packages/core/src/framework.ts:5196-5217`, `packages/core/src/standard-schema.ts:79-102`). A schema given straight to `output` is tested with stand-ins that carry Standard JSON Schema, Zod 4's shape included (`packages/core/src/standard-schema.test.ts:92-121`, `packages/core/src/standard-schema.test.ts:137-157`), not with Zod 4 itself: the repository pins Zod 3.25.76, whose refusal is tested (`packages/core/src/standard-schema.test.ts:123-135`, `examples/docs/components/structured-output/zod.test.ts:33-60`).
+`structuredOutput` and `normalizeOutputSpec` take a Standard Schema first, since a Zod schema has its own `parse` method (`packages/core/src/framework.ts:3490-3503`, `packages/core/src/framework.ts:5303-5325`, `packages/core/src/framework.ts:7883-7894`). The JSON Schema sources and the error are in `jsonSchemaForStandardSchema`, and the output side, then the input side, in `standardJsonSchema` (`packages/core/src/standard-schema.ts:53-77`, `packages/core/src/standard-schema.ts:104-117`). The schema's `validate` runs after the JSON Schema check, and its issues become `$.path: message` errors (`packages/core/src/framework.ts:5215-5236`, `packages/core/src/standard-schema.ts:79-102`). A schema given straight to `output` is tested with stand-ins that carry Standard JSON Schema, Zod 4's shape included (`packages/core/src/standard-schema.test.ts:92-121`, `packages/core/src/standard-schema.test.ts:137-157`), not with Zod 4 itself: the repository pins Zod 3.25.76, whose refusal is tested (`packages/core/src/standard-schema.test.ts:123-135`, `examples/docs/components/structured-output/zod.test.ts:33-60`).
 
 </details>
 
@@ -1011,7 +1011,7 @@ A `requireApproval` route that `approveHandoff` does not approve fails with `kin
 
 <details><summary>Source</summary>
 
-`parseRunOutputJson` returns the parse and empty-content errors (`packages/core/src/framework.ts:5219-5230`). A rot detector or `fail_fast` policy ends the run on the tool-calling turn (`packages/core/src/runtime.ts:8720-8726`). `runJson` shares the routing loop of `app.run`, holds the agent that answers last to the contract and sends repair turns to it (`OmegaApp.runJson` and `OmegaApp.routeHandoffs` in `packages/core/src/framework.ts`).
+`parseRunOutputJson` returns the parse and empty-content errors (`packages/core/src/framework.ts:5238-5249`). A rot detector or `fail_fast` policy ends the run on the tool-calling turn (`packages/core/src/runtime.ts:8720-8726`). `runJson` shares the routing loop of `app.run`, holds the agent that answers last to the contract and sends repair turns to it (`OmegaApp.runJson` and `OmegaApp.routeHandoffs` in `packages/core/src/framework.ts`).
 
 </details>
 

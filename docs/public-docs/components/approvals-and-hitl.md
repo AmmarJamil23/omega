@@ -379,7 +379,7 @@ The terminal card's cut, notice, Ctrl-O and labels (`packages/cli/src/chat/tui/c
 
 <details><summary>Source</summary>
 
-`app.run` asks `approveHandoff` about a route whose policy sets `requireApproval`, and holds it without an approval (`packages/core/src/framework.ts:1993-1994`, `packages/core/src/framework.ts:2004-2010`, `packages/core/src/framework.ts:8203-8259`). `approvalStep` adds an `approval` node (`packages/core/src/framework.ts:4257-4267`). `omega permissions watch` reads the prompt stream of a personal-process server (`packages/cli/src/permissions-command.ts:94-122`).
+`app.run` asks `approveHandoff` about a route whose policy sets `requireApproval`, and holds it without an approval (`packages/core/src/framework.ts:1993-1994`, `packages/core/src/framework.ts:2004-2010`, `packages/core/src/framework.ts:8222-8278`). `approvalStep` adds an `approval` node (`packages/core/src/framework.ts:4276-4286`). `omega permissions watch` reads the prompt stream of a personal-process server (`packages/cli/src/permissions-command.ts:94-122`).
 
 </details>
 

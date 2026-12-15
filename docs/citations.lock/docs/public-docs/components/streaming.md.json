@@ -9,7 +9,7 @@
       "packages/core/src/framework.ts:1636-1646": [{ "text": "readonly select?: (request: ModelRequest, context: { readonly routes: readonly string[]; readonly attempt: number }) => string | undefined;", "sha": "9b5ce843a7c6" }],
       "packages/core/src/framework.ts:1914-1918": [{ "text": "let hopRunInput = input;", "sha": "dff684f7b486" }],
       "packages/core/src/framework.ts:4437-4541": [{ "text": "try { allowed = fallbackOnError(error, { routeId, attempt }) === true; } catch { /* Selector failures veto fallback. */ }", "sha": "7f3b85415cc3" }],
-      "packages/core/src/framework.ts:4477-4539": [{ "text": ");", "sha": "858350cba352" }],
+      "packages/core/src/framework.ts:4496-4558": [{ "text": ");", "sha": "858350cba352" }],
       "packages/core/src/framework.ts:648-654": [{ "text": "extends Omit<RunInput, \"input\">, Pick<OmegaRuntimeRunOptions, Exclude<OmegaAppForwardedRunOptionKey, \"onModelStreamEvent\">>, HandoffApprovalRunOptions {", "sha": "f90867ccaa24" }],
       "packages/core/src/model-call-deadline.ts:74-324": [{ "text": "/**", "sha": "75b8c831ab8d" }],
       "packages/core/src/model-retry.ts:484-537": [{ "text": "", "sha": "c0d322a39ceb" }, { "text": "", "sha": "c0d322a39ceb" }],

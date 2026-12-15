@@ -18,6 +18,7 @@
       "packages/core/src/framework.ts:1967-1987": [{ "text": "};", "sha": "5804c147d532" }],
       "packages/core/src/framework.ts:2947-2972": [{ "text": "* });", "sha": "3d03e88d6eb4" }],
       "packages/core/src/framework.ts:3778-3790": [{ "text": "kind: \"agent\" as const,", "sha": "659cc14c4258" }],
+      "packages/core/src/framework.ts:3801-3813": [{ "text": "kind: \"agent\" as const,", "sha": "659cc14c4258" }],
       "packages/core/src/runtime.ts:2398-2399": [{ "text": "readonly toolSkill: RuntimeToolSkill | undefined;", "sha": "957c902f723b" }],
       "packages/core/src/runtime.ts:4800-4809": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
       "packages/core/src/society-member-ask.ts:273-290": [{ "text": "* The member's tools for one subtask run: `ask_member`, and `delegate_to_member` when `delegate` is set.", "sha": "de6d6923f67f" }],

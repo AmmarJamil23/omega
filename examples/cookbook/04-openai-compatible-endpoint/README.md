@@ -108,7 +108,7 @@ The runtime streams whenever a provider can, so each request carries `stream: tr
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4304-4314`. The request URL: `packages/core/src/models.ts:1049-1051`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1183-1188`. The streaming body fields: `packages/core/src/models.ts:1600-1610`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:9690`.
+`chatCompletionsModel` and its placeholder default: `packages/core/src/framework.ts:4323-4333`. The request URL: `packages/core/src/models.ts:1049-1051`. The bearer header, from `token()` or `apiKey`: `packages/core/src/models.ts:1183-1188`. The streaming body fields: `packages/core/src/models.ts:1600-1610`. The runtime streams unless `streaming` is `"off"`: `packages/core/src/runtime.ts:9690`.
 
 </details>
 
@@ -216,7 +216,7 @@ The report's `Provider:` line names the endpoint kind, the model and the id: `Pr
 
 <details><summary>Source</summary>
 
-The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7548-7561`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:108-111`, `packages/cli/src/chat/backend-resolution.ts:351-362`.
+The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7626-7639`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:108-111`, `packages/cli/src/chat/backend-resolution.ts:351-362`.
 
 </details>
 

@@ -5,8 +5,8 @@
     "examples/cookbook/04-openai-compatible-endpoint/README.md": {
       "packages/cli/src/chat/backend-resolution.ts:108-111": [{ "text": "", "sha": "92147c5520bc" }],
       "packages/cli/src/chat/backend-resolution.ts:351-362": [{ "text": "//", "sha": "f0a89b5fb19a" }, { "text": "//", "sha": "f0a89b5fb19a" }],
-      "packages/cli/src/cli-main.ts:7548-7561": [{ "text": "runId: snapshotInput.runId,", "sha": "bcbd1a1d9f19" }],
-      "packages/core/src/framework.ts:4304-4314": [{ "text": "supports: provider.supports,", "sha": "d4135a19ca9d" }],
+      "packages/cli/src/cli-main.ts:7626-7639": [{ "text": "runId: snapshotInput.runId,", "sha": "bcbd1a1d9f19" }],
+      "packages/core/src/framework.ts:4323-4333": [{ "text": "supports: provider.supports,", "sha": "d4135a19ca9d" }],
       "packages/core/src/model-registry/builtin-providers.ts:336-348": [{ "text": "{", "sha": "2d58c5967bc7" }],
       "packages/core/src/models.ts:1049-1051": [{ "text": "for (const [name, value] of [...Object.entries(headers), ...Object.entries(defaultHeaders ?? {})]) {", "sha": "a6597049e68d" }],
       "packages/core/src/models.ts:1069-1070": [{ "text": "// The portable Chat Completions shape supports text plus image_url. There is no proven generic", "sha": "7265cdc37adb" }],

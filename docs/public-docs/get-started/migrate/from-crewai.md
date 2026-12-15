@@ -549,9 +549,9 @@ A society member built from a `workerProvider` receives enabled `askMember` tool
 
 `packages/core/src/workflow.ts:456-549`, `packages/core/src/workflow.ts:1058-1091`, `packages/core/src/runs.ts:1180-1226`, `packages/core/src/runs.ts:1323-1377`, `packages/core/src/runs.ts:930-1147`.
 `packages/core/src/workflow.ts:1159-1173`, `packages/core/src/workflow.ts:1306-1315`, `packages/core/src/workflow.ts:1359-1362`, `packages/core/src/workflow.ts:1010-1017`, `packages/core/src/workflow.ts:2496-2513`.
-`packages/core/src/framework.ts:3238-3278`, `packages/core/src/framework.ts:3300-3312`, `packages/core/src/workflow.ts:1306-1315`.
+`packages/core/src/framework.ts:3257-3297`, `packages/core/src/framework.ts:3319-3331`, `packages/core/src/workflow.ts:1306-1315`.
 `packages/memory/src/ingest/pipeline.ts:162-194`, `packages/memory/src/ingest/pipeline.ts:213-230`, `packages/memory/src/ingest/pipeline.ts:303-356`.
-`packages/core/src/runtime.ts:6201-6223`, `packages/core/src/workflow.ts:2049-2067`, `packages/core/src/workflow.ts:1010-1046`, `packages/core/src/framework.ts:1249-1279`, `packages/core/src/framework.ts:3689-3696`, `packages/core/src/framework.ts:4848-4855`.
+`packages/core/src/runtime.ts:6201-6223`, `packages/core/src/workflow.ts:2049-2067`, `packages/core/src/workflow.ts:1010-1046`, `packages/core/src/framework.ts:1249-1279`, `packages/core/src/framework.ts:3708-3715`, `packages/core/src/framework.ts:4867-4874`.
 
 </details>
 

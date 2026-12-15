@@ -296,7 +296,7 @@ The table describes the provider event path used by standalone helpers and runti
 
 <details><summary>Source</summary>
 
-Event fields and kinds: `packages/core/src/types.ts:721-802`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6276-6285`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4477-4539`.
+Event fields and kinds: `packages/core/src/types.ts:721-802`. Standalone lifecycle and failures: `packages/core/src/streaming.ts:45-151`. Reasoning events: `packages/core/src/vertex-gemini-stream.ts:321-323`, `packages/core/src/models.ts:6276-6285`. Live-router retraction and buffered routing: `packages/core/src/framework.ts:4496-4558`.
 
 </details>
 

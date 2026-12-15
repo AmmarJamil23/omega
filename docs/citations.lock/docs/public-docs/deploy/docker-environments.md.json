@@ -7,6 +7,7 @@
       "packages/agent-server/src/deploy/local-docker-environments.test.ts:187-213": [{ "text": "it(\"isolates environment revisions, token files, secrets and env-set settings\", async () => {", "sha": "b8e263fc96b8" }],
       "packages/agent-server/src/deploy/local-docker-environments.test.ts:215-230": [{ "text": "it(\"refuses both directions of a key collision before Docker calls\", async () => {", "sha": "bf0a170b16f7" }],
       "packages/agent-server/src/deploy/local-docker.ts:2738": [{ "text": "...Object.entries(plan.env).flatMap(([key, value]) => [\"--env\", `${key}=${value}`]),", "sha": "be09ffaae7b8" }],
+      "packages/agent-server/src/deploy/local-docker.ts:2773": [{ "text": "...Object.entries(plan.env).flatMap(([key, value]) => [\"--env\", `${key}=${value}`]),", "sha": "be09ffaae7b8" }],
       "packages/agent-server/src/deploy/local-docker.ts:475-479": [{ "text": "/** The result of deploying a caller-owned, prebuilt image with `deployLocalDocker`. */", "sha": "aa3000c90e85" }],
       "packages/agent-server/src/deploy/local-record.ts:261-271": [{ "text": "/** The environment variable that names a deployment's environment inside its container. */", "sha": "d9a64f84c081" }],
       "packages/agent-server/src/deploy/local-record.ts:275-283": [{ "text": "if (requested !== undefined && localDeploymentEnvironmentKey(requested.environmentOf, requested.environment) !== name) {", "sha": "153826906a79" }],

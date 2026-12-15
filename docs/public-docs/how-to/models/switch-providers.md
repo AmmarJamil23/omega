@@ -150,7 +150,7 @@ To run on a second vendor only when the first fails, route between them in one r
 
 <details><summary>Source</summary>
 
-`gatewayModel()` and its variables: `packages/core/src/framework.ts:4316-4333`. A supplied `priceTable` replaces the built-in prices: `packages/core/src/spend-budget.ts:667-673`.
+`gatewayModel()` and its variables: `packages/core/src/framework.ts:4335-4352`. A supplied `priceTable` replaces the built-in prices: `packages/core/src/spend-budget.ts:667-673`.
 
 </details>
 

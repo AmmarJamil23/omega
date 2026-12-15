@@ -15,7 +15,7 @@
       "packages/core/src/evals.ts:345-405": [{ "text": "* invalid regex.", "sha": "282932bef875" }],
       "packages/core/src/evals.ts:873-914": [{ "text": "", "sha": "6f843b7aa554" }],
       "packages/core/src/framework.ts:2954-2960": [{ "text": "*   \"What's the weather in Lisbon today?\",", "sha": "98a6654b6f78" }],
-      "packages/core/src/framework.ts:5401-5413": [{ "text": "const generatedStart = instructions.lastIndexOf(`\\n\\n${OUTPUT_CONTRACT_HEADING}`);", "sha": "9dccf56fbb14" }],
+      "packages/core/src/framework.ts:5420-5432": [{ "text": "const generatedStart = instructions.lastIndexOf(`\\n\\n${OUTPUT_CONTRACT_HEADING}`);", "sha": "9dccf56fbb14" }],
       "packages/core/src/model-list-prices.ts:119-121": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "8fdcdd4d7906" }],
       "packages/core/src/models.ts:2341-2382": [{ "text": "*/", "sha": "25ad20850dc8" }],
       "packages/core/src/otel-egress.ts:1053-1134": [{ "text": "/**", "sha": "77e55364dc8a" }],

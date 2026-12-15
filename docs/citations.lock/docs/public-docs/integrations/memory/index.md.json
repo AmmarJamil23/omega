@@ -9,7 +9,7 @@
       "packages/core/src/framework.ts:1707-1708": [{ "text": "private readonly threadMutations: boolean;", "sha": "94ab1b988d48" }],
       "packages/core/src/framework.ts:2016-2027": [{ "text": "// No decision yet (no handler, or a deferral): hand the host a plain-JSON record to decide on later, in any process.", "sha": "088360e52c7e" }],
       "packages/core/src/framework.ts:5062-5096": [{ "text": "* epoch; the runtime's existing pending-turn checkpoint restores allocations within that epoch.", "sha": "b0b5256dbb92" }],
-      "packages/core/src/framework.ts:5159-5180": [{ "text": "", "sha": "c1c91622ec1f" }],
+      "packages/core/src/framework.ts:5178-5199": [{ "text": "", "sha": "c1c91622ec1f" }],
       "packages/core/src/index.ts:43": [{ "text": "export * from \"@omega/memory/conformance\";", "sha": "1f5078b45ce0" }, { "text": "export * from \"@omega/memory/conformance\";", "sha": "1f5078b45ce0" }],
       "packages/core/src/index.ts:95": [{ "text": "// node-hour). Transport re-exported through the module, so this is ONE barrel line.", "sha": "a089a91db9f6" }],
       "packages/core/src/models.ts:1262-1264": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],

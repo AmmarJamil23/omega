@@ -10,6 +10,7 @@
       "packages/cli/src/model-command.ts:990-1001": [{ "text": "provider: new ChatCompletionsCompatibleProvider({", "sha": "a9a8d75a2d09" }],
       "packages/core/src/framework.ts:2954-2960": [{ "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/framework.ts:4304": [{ "text": "hardBudget: provider.hardBudget,", "sha": "f7e8fc722e0a" }],
+      "packages/core/src/framework.ts:4327": [{ "text": "hardBudget: provider.hardBudget,", "sha": "f7e8fc722e0a" }],
       "packages/core/src/model-registry/models-dev-providers.ts:121": [{ "text": "{\"id\":\"lmstudio\",\"name\":\"LMStudio\",\"npm\":\"@ai-sdk/openai-compatible\",\"api\":\"http://127.0.0.1:1234/v1\",\"env\":[\"LMSTUDIO_API_KEY\"],\"doc\":\"https://lmstudio.ai/models\",\"protocol\":\"openai-compatible\",\"baseUrl\":\"http://127.0.0.1:1234/v1\",\"urlEnv\":[],\"keyEnv\":[\"LMSTUDIO_API_KEY\"]},", "sha": "e62a6cd54152" }],
       "packages/core/src/models.ts:1061": [{ "text": "* DeepSeek, Mistral, local servers). Supports text and images, tool calls and streaming.", "sha": "1cd814ed9a2a" }],
       "packages/core/src/models.ts:2259": [{ "text": "}", "sha": "d10b36aa74a5" }],

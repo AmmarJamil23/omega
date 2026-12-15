@@ -215,7 +215,7 @@ The OpenAI provider's image bound (`packages/core/src/models.ts:2342-2381`). The
 
 <details><summary>Source</summary>
 
-A router drops the routes that cannot take the request's modalities before it ranks the rest (`packages/core/src/framework.ts:4736-4770`). The providers build the `data:` URL from `mimeType` and `data` (`packages/core/src/models.ts:7644`, `packages/core/src/models.ts:8169`).
+A router drops the routes that cannot take the request's modalities before it ranks the rest (`packages/core/src/framework.ts:4755-4789`). The providers build the `data:` URL from `mimeType` and `data` (`packages/core/src/models.ts:7644`, `packages/core/src/models.ts:8169`).
 
 </details>
 

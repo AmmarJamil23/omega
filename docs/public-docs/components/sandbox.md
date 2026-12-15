@@ -289,7 +289,7 @@ file: buy milk
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6234-6264`); `NoopSandbox` (`packages/core/src/sandbox.ts:490-522`); the `mode` values (`packages/core/src/types.ts:1340-1347`); the `agent()` default (`packages/core/src/framework.ts:7635`).
+`createSandbox` (`packages/core/src/sandbox.ts:6234-6264`); `NoopSandbox` (`packages/core/src/sandbox.ts:490-522`); the `mode` values (`packages/core/src/types.ts:1340-1347`); the `agent()` default (`packages/core/src/framework.ts:7654`).
 
 </details>
 

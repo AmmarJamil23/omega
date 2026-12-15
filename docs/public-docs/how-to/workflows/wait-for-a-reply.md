@@ -163,7 +163,7 @@ The resume does not run the asker again, and uses the graph stored with the run.
 
 <details><summary>Source</summary>
 
-The wait step and its key: `packages/core/src/framework.ts:4246-4255`, `packages/core/src/workflow.ts:3926-3936`, `packages/core/src/workflow.ts:2555-2571`. What a waiting run returns: `packages/core/src/workflow.ts:1826-1840`. `inline`: `packages/core/src/framework.ts:4209-4223`, `packages/core/src/workflow.ts:3156-3164`. The file store: `packages/core/src/workflow-runs.ts:409-436`. `"latest"`: `packages/core/src/workflow-runs.ts:552-570`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:121-177`.
+The wait step and its key: `packages/core/src/framework.ts:4265-4274`, `packages/core/src/workflow.ts:3926-3936`, `packages/core/src/workflow.ts:2555-2571`. What a waiting run returns: `packages/core/src/workflow.ts:1826-1840`. `inline`: `packages/core/src/framework.ts:4228-4242`, `packages/core/src/workflow.ts:3156-3164`. The file store: `packages/core/src/workflow-runs.ts:409-436`. `"latest"`: `packages/core/src/workflow-runs.ts:552-570`. Continuing a record: `packages/core/src/workflow-run-lineage.ts:121-177`.
 
 </details>
 

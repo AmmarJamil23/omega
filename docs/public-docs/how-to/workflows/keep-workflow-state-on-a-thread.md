@@ -124,7 +124,7 @@ export async function readOrder(path: string, threadId: string) {
 
 <details><summary>Source</summary>
 
-The run options and the two readers: `packages/core/src/framework.ts:8984-9012`, `packages/core/src/framework.ts:9023-9039`; `app.runWorkflow` hands a run with either option to the checkpointer: `packages/core/src/framework.ts:2319-2328`. The checkpointer: `packages/core/src/workflow-thread-checkpointer.ts:131-143`. What the next run on a thread does: `packages/core/src/workflow-thread-checkpointer.ts:248-273`. Each round written as the runner takes it: `packages/core/src/workflow-thread-checkpointer.ts:299-349`. A new run starts with the channels where the last run left them: `packages/core/src/workflow-thread-checkpointer.ts:455-486`. The thread's runs, newest first: `packages/core/src/workflow-thread-index.ts:38-48`, `packages/core/src/sqlite.ts:1804-1816`.
+The run options and the two readers: `packages/core/src/framework.ts:9003-9031`, `packages/core/src/framework.ts:9042-9058`; `app.runWorkflow` hands a run with either option to the checkpointer: `packages/core/src/framework.ts:2319-2328`. The checkpointer: `packages/core/src/workflow-thread-checkpointer.ts:131-143`. What the next run on a thread does: `packages/core/src/workflow-thread-checkpointer.ts:248-273`. Each round written as the runner takes it: `packages/core/src/workflow-thread-checkpointer.ts:299-349`. A new run starts with the channels where the last run left them: `packages/core/src/workflow-thread-checkpointer.ts:455-486`. The thread's runs, newest first: `packages/core/src/workflow-thread-index.ts:38-48`, `packages/core/src/sqlite.ts:1804-1816`.
 
 </details>
 

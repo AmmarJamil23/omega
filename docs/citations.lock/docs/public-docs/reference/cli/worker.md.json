@@ -3,14 +3,14 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/reference/cli/worker.md": {
-      "packages/cli/src/cli-main.ts:1485-1499": [{ "text": "", "sha": "20739745493e" }],
-      "packages/cli/src/cli-main.ts:5747-5758": [{ "text": "}", "sha": "4c30c35e3256" }],
-      "packages/cli/src/cli-main.ts:5775-5790": [{ "text": "await runProcessCommand(command);", "sha": "9d5298b764c8" }],
-      "packages/cli/src/cli-main.ts:5822-5851": [{ "text": "process.stdout.write(`${formatPersonalHealthReport(report)}\\n`);", "sha": "e28b738ec9b9" }],
-      "packages/cli/src/cli-main.ts:5859-5867": [{ "text": "}", "sha": "a44412f9df09" }],
-      "packages/cli/src/cli-main.ts:5880-5908": [{ "text": "? \"Applied: nothing applied (no automatic action in this plan could run)\"", "sha": "8349ecd0d6c7" }],
+      "packages/cli/src/cli-main.ts:1487-1501": [{ "text": "", "sha": "20739745493e" }],
+      "packages/cli/src/cli-main.ts:5825-5836": [{ "text": "}", "sha": "4c30c35e3256" }],
+      "packages/cli/src/cli-main.ts:5853-5868": [{ "text": "await runProcessCommand(command);", "sha": "9d5298b764c8" }],
+      "packages/cli/src/cli-main.ts:5900-5929": [{ "text": "process.stdout.write(`${formatPersonalHealthReport(report)}\\n`);", "sha": "e28b738ec9b9" }],
+      "packages/cli/src/cli-main.ts:5937-5945": [{ "text": "}", "sha": "a44412f9df09" }],
+      "packages/cli/src/cli-main.ts:5958-5986": [{ "text": "? \"Applied: nothing applied (no automatic action in this plan could run)\"", "sha": "8349ecd0d6c7" }],
       "packages/cli/src/cli-main.ts:8507-8581": [{ "text": "}", "sha": "07ece3877253" }],
-      "packages/cli/src/cli-main.ts:8674-8684": [{ "text": "suite: input.suitePath,", "sha": "a7bf64ccaabb" }],
+      "packages/cli/src/cli-main.ts:8752-8762": [{ "text": "suite: input.suitePath,", "sha": "a7bf64ccaabb" }],
       "packages/cli/src/worker-exit-code.ts:13-18": [{ "text": "/** Every drained run finished; nothing failed. */", "sha": "565f50dfdc82" }],
       "packages/cli/src/worker-exit-code.ts:45-73": [{ "text": "export function workerExitVerdict(input: {", "sha": "90f4f91b3d57" }],
       "packages/core/src/runs.ts:1228-1250": [{ "text": "return claimed;", "sha": "87b644a74cf2" }]

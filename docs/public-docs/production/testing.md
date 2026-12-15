@@ -189,7 +189,7 @@ The turns share a session, not a transcript. Each turn is a new run whose reques
 
 <details><summary>Source</summary>
 
-The shorthand becomes a scenario in `simulationScenario` (`packages/core/src/framework.ts:3563-3591`). `SimulationRunner` picks the session, runs each turn and applies the pass rule (`packages/core/src/simulation.ts:104-222`); the persona goes to the run metadata and the trace (`packages/core/src/simulation.ts:111-125`, `packages/core/src/simulation.ts:130-143`).
+The shorthand becomes a scenario in `simulationScenario` (`packages/core/src/framework.ts:3582-3610`). `SimulationRunner` picks the session, runs each turn and applies the pass rule (`packages/core/src/simulation.ts:104-222`); the persona goes to the run metadata and the trace (`packages/core/src/simulation.ts:111-125`, `packages/core/src/simulation.ts:130-143`).
 
 </details>
 
@@ -257,7 +257,7 @@ An output-stage check or active final-answer verifier holds provider events. The
 
 <details><summary>Source</summary>
 
-The provider contract: `packages/core/src/types.ts:867-953`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:583-620`, `packages/core/src/framework.ts:4290-4302`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1761-1768`, `packages/core/src/runtime.ts:9690`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
+The provider contract: `packages/core/src/types.ts:867-953`. `scriptedModel`: `packages/core/src/testing/scripted-model.ts:88-102`, and its `stream()`: `packages/core/src/testing/scripted-model.ts:151-166`. The echo model: `packages/core/src/models.ts:583-620`, `packages/core/src/framework.ts:4309-4321`. The runtime streams only when the provider has `stream()`: `packages/core/src/runtime.ts:1761-1768`, `packages/core/src/runtime.ts:9690`. The replay's event streams: `packages/core/src/testing/wire-replies.ts:1-13`.
 
 </details>
 

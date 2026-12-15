@@ -40,7 +40,7 @@ This page is about long-term memory. Short-term memory, the conversation in prog
 
 <details><summary>Source</summary>
 
-`history` goes between the system message and the new input (`packages/core/src/runtime.ts:10358-10362`). A session stores identity defaults and metadata (`packages/core/src/framework.ts:2718-2730`); each call applies those defaults, then per-call overrides, and merges metadata (`packages/core/src/framework.ts:2803-2821`, `packages/core/src/framework.ts:7686-7689`). Automatic input writes use the run's session id and declared owner, organization and workspace (`packages/core/src/runtime.ts:9309-9323`). Recall supplies the current session id (`packages/core/src/contexts.ts:241-253`), and session admission requires that id and equal owners, including when both owners are absent (`packages/memory/src/stores/memory.ts:13059-13069`), as well as the applicable organization check (`packages/memory/src/stores/memory.ts:13031-13033`, `packages/memory/src/stores/memory.ts:15895-15903`). The test beside the example runs two sessions and checks which one recalls the earlier turn (`examples/docs/concepts/a/memory-model.test.ts:75-99`).
+`history` goes between the system message and the new input (`packages/core/src/runtime.ts:10358-10362`). A session stores identity defaults and metadata (`packages/core/src/framework.ts:2718-2730`); each call applies those defaults, then per-call overrides, and merges metadata (`packages/core/src/framework.ts:2803-2821`, `packages/core/src/framework.ts:7705-7708`). Automatic input writes use the run's session id and declared owner, organization and workspace (`packages/core/src/runtime.ts:9309-9323`). Recall supplies the current session id (`packages/core/src/contexts.ts:241-253`), and session admission requires that id and equal owners, including when both owners are absent (`packages/memory/src/stores/memory.ts:13059-13069`), as well as the applicable organization check (`packages/memory/src/stores/memory.ts:13031-13033`, `packages/memory/src/stores/memory.ts:15895-15903`). The test beside the example runs two sessions and checks which one recalls the earlier turn (`examples/docs/concepts/a/memory-model.test.ts:75-99`).
 
 </details>
 
@@ -146,7 +146,7 @@ When the agent sets `memoryConflictPolicy`, each of these writes is first checke
 
 <details><summary>Source</summary>
 
-The automatic writes: `packages/core/src/runtime.ts:9308-9359`, through the conflict gate at `packages/core/src/runtime.ts:11213-11240`. The presets: `packages/core/src/framework.ts:7601-7612`.
+The automatic writes: `packages/core/src/runtime.ts:9308-9359`, through the conflict gate at `packages/core/src/runtime.ts:11213-11240`. The presets: `packages/core/src/framework.ts:7620-7631`.
 
 </details>
 
@@ -204,7 +204,7 @@ The record store's operation log: its kinds and fields (`packages/memory/src/sto
 
 <details><summary>Source</summary>
 
-The automatic writes set `scope: "session"` (`packages/core/src/runtime.ts:11390-11401`). `put` screens the record with the store's write gate, which is on by default, before storing it (`packages/memory/src/stores/memory-store-write-gate.ts:36-47`, `packages/memory/src/stores/memory.ts:10977-10986`), and `list` and `delete` check a tenant only with an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:284-293`). The test beside the example checks that `seat` recalls a record that says `seats`. The CLI installs its default embedder at start-up, behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/cli-main.ts:841`, `packages/cli/src/model-resolver.ts:170-187`), and picks the provider in `packages/cli/src/memory-embedder-selection.ts:141-182`.
+The automatic writes set `scope: "session"` (`packages/core/src/runtime.ts:11390-11401`). `put` screens the record with the store's write gate, which is on by default, before storing it (`packages/memory/src/stores/memory-store-write-gate.ts:36-47`, `packages/memory/src/stores/memory.ts:10977-10986`), and `list` and `delete` check a tenant only with an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:284-293`). The test beside the example checks that `seat` recalls a record that says `seats`. The CLI installs its default embedder at start-up, behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/cli-main.ts:843`, `packages/cli/src/model-resolver.ts:170-187`), and picks the provider in `packages/cli/src/memory-embedder-selection.ts:141-182`.
 
 </details>
 

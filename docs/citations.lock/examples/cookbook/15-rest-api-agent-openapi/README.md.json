@@ -4,6 +4,7 @@
   "docs": {
     "examples/cookbook/15-rest-api-agent-openapi/README.md": {
       "packages/core/src/framework.ts:3413-3415": [{ "text": "}", "sha": "285577568ac3" }],
+      "packages/core/src/framework.ts:3436-3438": [{ "text": "}", "sha": "285577568ac3" }],
       "packages/core/src/openapi.ts:113": [{ "text": "export type OpenApiCredentialBinding =", "sha": "6e3a0d799062" }],
       "packages/core/src/openapi.ts:1135": [{ "text": "if (!ref.startsWith(\"#/\")) {", "sha": "dbd5b9cc77d0" }],
       "packages/core/src/openapi.ts:1251-1276": [{ "text": "async function parseResponseBody(", "sha": "917e80a061cd" }],

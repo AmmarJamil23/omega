@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/integrations/tools/browser.md": {
-      ".github/workflows/ci.yml:256-257": [{ "text": "- name: Install Playwright Chromium", "sha": "26e342975687" }],
-      ".github/workflows/ci.yml:348-349": [{ "text": "- name: Build workspace packages", "sha": "19c0825e699e" }],
+      ".github/workflows/ci.yml:264-265": [{ "text": "- name: Install Playwright Chromium", "sha": "26e342975687" }],
+      ".github/workflows/ci.yml:356-357": [{ "text": "- name: Build workspace packages", "sha": "19c0825e699e" }],
       "packages/browser-tools-provider/package.json:1-24": [{ "text": "{", "sha": "fc93bb5a6bff" }],
       "packages/browser-tools-provider/src/governed-agent.ts:148-171": [{ "text": "export interface GovernedBrowserAgentOptions {", "sha": "ac469fbb9294" }],
       "packages/browser-tools-provider/src/governed-agent.ts:162-184": [{ "text": "/**", "sha": "8399e713cd1b" }, { "text": "/**", "sha": "8399e713cd1b" }, { "text": "/**", "sha": "8399e713cd1b" }],
@@ -53,8 +53,8 @@
       "packages/core/src/framework.ts:2924-2949": [{ "text": "* For multi-agent apps, handoff routing, or reuse, use `createOmega`.", "sha": "dffbbbce44c2" }],
       "packages/core/src/framework.ts:2947-2972": [{ "text": "*   name: \"get_weather\",", "sha": "abba2e7f971d" }],
       "packages/core/src/framework.ts:530-536": [{ "text": "* the app. The first one becomes the default agent unless `defaultAgent` is set.", "sha": "276da9deba94" }],
-      "packages/core/src/framework.ts:5354-5358": [{ "text": "return result;", "sha": "53d20e546168" }],
-      "packages/core/src/framework.ts:8445-8455": [{ "text": "* spread alone copies only the keys a Proxy's `ownKeys` lists, so an id only the `get` trap answers was dropped and the", "sha": "e59506c80684" }],
+      "packages/core/src/framework.ts:5373-5377": [{ "text": "return result;", "sha": "53d20e546168" }],
+      "packages/core/src/framework.ts:8464-8474": [{ "text": "* spread alone copies only the keys a Proxy's `ownKeys` lists, so an id only the `get` trap answers was dropped and the", "sha": "e59506c80684" }],
       "packages/core/src/harness-os/syscall/capabilities.ts:57-76": [{ "text": "export function syscallForToolCall(input: {", "sha": "bdb88f0042a4" }],
       "packages/core/src/harness-os/syscall/table.ts:116-160": [{ "text": "let unmet: SyscallUnmet | undefined;", "sha": "605553a2773a" }],
       "packages/core/src/models.ts:3042-3056": [{ "text": "...(summary !== undefined && ownField(this.options, \"reasoningSummary\") === undefined ? [\"reasoningSummary\"] : []),", "sha": "e5ec7e8e6a60" }],

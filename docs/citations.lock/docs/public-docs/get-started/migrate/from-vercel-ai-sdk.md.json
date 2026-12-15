@@ -11,7 +11,7 @@
       "packages/cli/src/chat/tui/live-controller.ts:1655-1658": [{ "text": "const benchSociety = env[OMEGA_BENCH_SOCIETY_ENV];", "sha": "b3550ec9e0d0" }],
       "packages/core/src/forged-tool-persistence.ts:522-528": [{ "text": "/**", "sha": "c98da3a15f05" }],
       "packages/core/src/forged-tool-versioning.ts:171-177": [{ "text": "/**", "sha": "4d957a8e3bd5" }],
-      "packages/core/src/framework.ts:3318-3321": [{ "text": "*   derived from it and a tool without `schema` takes no arguments.", "sha": "97152e9bcdaa" }],
+      "packages/core/src/framework.ts:3337-3340": [{ "text": "*   derived from it and a tool without `schema` takes no arguments.", "sha": "97152e9bcdaa" }],
       "packages/core/src/framework.ts:600-617": [{ "text": "readonly proof?: OmegaAppProofResult;", "sha": "bdd609b78fa3" }],
       "packages/core/src/framework.ts:639-674": [{ "text": "\"maxToolCalls\",", "sha": "f08f3bc2481e" }],
       "packages/core/src/index.ts:751": [{ "text": "export * from \"./vertex-gemini-stream.js\";", "sha": "0a81757f754a" }],

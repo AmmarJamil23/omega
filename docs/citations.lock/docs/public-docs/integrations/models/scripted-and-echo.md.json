@@ -4,8 +4,11 @@
   "docs": {
     "docs/public-docs/integrations/models/scripted-and-echo.md": {
       "packages/core/src/framework.ts:3241": [{ "text": "const promptCaching = ownField(options, \"promptCaching\");", "sha": "c19b0c90b57b" }],
+      "packages/core/src/framework.ts:3264": [{ "text": "const promptCaching = ownField(options, \"promptCaching\");", "sha": "c19b0c90b57b" }],
       "packages/core/src/framework.ts:4281-4298": [{ "text": "id: options.id ?? `${slugId(source)}-${slugId(target)}`,", "sha": "10138588df53" }, { "text": "id: options.id ?? `${slugId(source)}-${slugId(target)}`,", "sha": "10138588df53" }],
+      "packages/core/src/framework.ts:4304-4321": [{ "text": "id: options.id ?? `${slugId(source)}-${slugId(target)}`,", "sha": "10138588df53" }, { "text": "id: options.id ?? `${slugId(source)}-${slugId(target)}`,", "sha": "10138588df53" }],
       "packages/core/src/framework.ts:5401-5413": [{ "text": "instructions: appendOutputContract(agent.instructions, output),", "sha": "f7395ae86a5d" }],
+      "packages/core/src/framework.ts:5444-5456": [{ "text": "instructions: appendOutputContract(agent.instructions, output),", "sha": "f7395ae86a5d" }],
       "packages/core/src/models.ts:579-620": [{ "text": "/**", "sha": "76c6a260befd" }],
       "packages/core/src/models.ts:967-977": [{ "text": "if (!Number.isSafeInteger(value) || value <= 0) {", "sha": "2df1268d142d" }],
       "packages/core/src/runtime.ts:9672-9675": [{ "text": "// `enabled` gates the automatic writes as well as recall: a policy that says memory is off", "sha": "3982eddf677d" }],

@@ -35,6 +35,7 @@
       "packages/core/src/framework.ts:2499-2573": [{ "text": "return runAsRegisteredAgent(this, agent.id, () => new SimulationRunner({", "sha": "ad189adfa7a1" }],
       "packages/core/src/framework.ts:2499-2574": [{ "text": "return runAsRegisteredAgent(this, agent.id, () => new SimulationRunner({", "sha": "7ba296829b94" }],
       "packages/core/src/framework.ts:3649-3685": [{ "text": "suite,", "sha": "1c16525c16af" }],
+      "packages/core/src/framework.ts:3672-3708": [{ "text": "suite,", "sha": "1c16525c16af" }],
       "packages/core/src/framework.ts:806-818": [{ "text": "/** The most supersteps (rounds of ready nodes) each workflow run may take. */", "sha": "a470c54697f0" }],
       "packages/core/src/harness-os/contracts/reality.ts:11-15": [{ "text": "export interface RealityHarnessVerifyInput {", "sha": "e9bc85c67b64" }],
       "packages/core/src/harness-os/promotion/engine.ts:155-174": [{ "text": "export function decidePromotion(input: DecidePromotionInput): PromotionDecision {", "sha": "9096e8433521" }],

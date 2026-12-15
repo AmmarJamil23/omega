@@ -28,7 +28,7 @@ Each key has its own revisions (numbered deployments), token file, secret names 
 - Target, name and preview scope: `packages/cli/src/deploy-command.ts:137-161`; `packages/cli/src/deploy-command.ts:495-498`; `packages/cli/src/deploy-github.ts:17-30`; `packages/agent-server/src/deploy/client.ts:824-834`.
 - Deploy result and failures: `packages/cli/src/deploy-command.ts:671-675`; `packages/cli/src/deploy-walk-output.ts:105-111`; `packages/cli/src/deploy-command.ts:730-744`; `packages/cli/src/deploy-command.ts:895-904`.
 - Name rules and resources: `packages/agent-server/src/deploy/protocol.ts:84-89`; `packages/agent-server/src/deploy/local-record.ts:261-271`; `packages/agent-server/src/deploy/local-record.ts:391-409`; `packages/agent-server/src/deploy/local-record.ts:497-499`.
-- Container variable, isolation and tests: `packages/agent-server/src/deploy/local-docker.ts:475-479`; `packages/agent-server/src/deploy/local-docker.ts:2760`; `packages/agent-server/src/deploy/local-docker-environments.test.ts:187-213`.
+- Container variable, isolation and tests: `packages/agent-server/src/deploy/local-docker.ts:475-479`; `packages/agent-server/src/deploy/local-docker.ts:2773`; `packages/agent-server/src/deploy/local-docker-environments.test.ts:187-213`.
 
 </details>
 

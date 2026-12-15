@@ -299,7 +299,7 @@ The test checks that the token reaches the request as a bearer with no `api-key`
 
 <details><summary>Source</summary>
 
-The options and the provider: `packages/core/src/azure-openai-provider.ts:45-100`, `packages/core/src/azure-openai-provider.ts:118-198`. `createAzureOpenAIProvider` builds it: `packages/core/src/azure-openai.ts:34-36`. A token wins over a key: `packages/core/src/azure-openai-endpoint.ts:136-142`. `response_format` and `max_completion_tokens`: `packages/core/src/azure-openai-provider.ts:259-268`. The hard-budget estimate counts both: `packages/core/src/azure-openai-provider.ts:169-181`. `runJson` checks the reply: `packages/core/src/framework.ts:7760-7791`.
+The options and the provider: `packages/core/src/azure-openai-provider.ts:45-100`, `packages/core/src/azure-openai-provider.ts:118-198`. `createAzureOpenAIProvider` builds it: `packages/core/src/azure-openai.ts:34-36`. A token wins over a key: `packages/core/src/azure-openai-endpoint.ts:136-142`. `response_format` and `max_completion_tokens`: `packages/core/src/azure-openai-provider.ts:259-268`. The hard-budget estimate counts both: `packages/core/src/azure-openai-provider.ts:169-181`. `runJson` checks the reply: `packages/core/src/framework.ts:7779-7810`.
 
 </details>
 

@@ -5,6 +5,7 @@
     "docs/developer-guide/03-tools.md": {
       "packages/core/src/framework.ts:1722-1743": [{ "text": "private readonly workflowToolNames = new Set<ToolName>();", "sha": "88d4f3e9d341" }],
       "packages/core/src/framework.ts:5415-5427": [{ "text": "...(base.history !== undefined || options.history !== undefined ? { history: options.history ?? base.history } : {}),", "sha": "06b54af3dcc1" }],
+      "packages/core/src/framework.ts:5458-5470": [{ "text": "...(base.history !== undefined || options.history !== undefined ? { history: options.history ?? base.history } : {}),", "sha": "06b54af3dcc1" }],
       "packages/core/src/runtime.ts:10758": [{ "text": "},", "sha": "e52a1813c460" }],
       "packages/core/src/runtime.ts:7044-7052": [{ "text": "finalizationPending = true;", "sha": "158e2420a423" }],
       "packages/core/src/tools.ts:528-540": [{ "text": "register(tool: ToolDefinition): this {", "sha": "7264725179ef" }],

@@ -137,7 +137,7 @@ With no `edges`, `defineWorkflow` connects the steps in order, so each step runs
 
 <details><summary>Source</summary>
 
-`defineWorkflow` connects the steps in order when `edges` is missing at `packages/core/src/framework.ts:3841-3843`. A tool step's output is built by `toolResultToJson` at `packages/core/src/workflow.ts:3887-3896`, and templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4904-4912`. A thrown tool error comes back as `ok: false` at `packages/core/src/tools.ts:941-971`, and a tool step fails on it unless `failOnError` is `false` at `packages/core/src/workflow.ts:2856-2859`. The retry loop and its event are at `packages/core/src/workflow.ts:2292-2329`, and the clamps at `packages/core/src/workflow.ts:4234-4241`.
+`defineWorkflow` connects the steps in order when `edges` is missing at `packages/core/src/framework.ts:3860-3862`. A tool step's output is built by `toolResultToJson` at `packages/core/src/workflow.ts:3887-3896`, and templates are rendered by `renderTemplate` at `packages/core/src/workflow.ts:4904-4912`. A thrown tool error comes back as `ok: false` at `packages/core/src/tools.ts:941-971`, and a tool step fails on it unless `failOnError` is `false` at `packages/core/src/workflow.ts:2856-2859`. The retry loop and its event are at `packages/core/src/workflow.ts:2292-2329`, and the clamps at `packages/core/src/workflow.ts:4234-4241`.
 
 </details>
 
@@ -292,7 +292,7 @@ A `failed` checkpoint lists no next steps. Resuming from one re-runs the steps t
 
 <details><summary>Source</summary>
 
-The steps of a superstep run under one `Promise.all` (a bounded pool when `maxConcurrency` is set) at `packages/core/src/workflow.ts:1528-1530`. `config.timeoutMs` feeds a budget hint at `packages/core/src/workflow.ts:4957`, and `maxSupersteps` defaults to 64 at `packages/core/src/workflow.ts:904`. `omega workflow run` saves the record after `runner.run` returns at `packages/cli/src/cli-main.ts:1964-1981`.
+The steps of a superstep run under one `Promise.all` (a bounded pool when `maxConcurrency` is set) at `packages/core/src/workflow.ts:1528-1530`. `config.timeoutMs` feeds a budget hint at `packages/core/src/workflow.ts:4957`, and `maxSupersteps` defaults to 64 at `packages/core/src/workflow.ts:904`. `omega workflow run` saves the record after `runner.run` returns at `packages/cli/src/cli-main.ts:2042-2059`.
 
 </details>
 

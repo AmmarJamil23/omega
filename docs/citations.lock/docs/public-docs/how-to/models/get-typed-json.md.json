@@ -6,12 +6,19 @@
       "packages/core/src/framework.ts:2181-2247": [{ "text": "* contract: `options.output`, or that agent's own `output`; repair turns go to that agent. A handoff that is refused or", "sha": "1e80bd4858fd" }],
       "packages/core/src/framework.ts:2276-2305": [{ "text": "// A refused or pending handoff is not an answer, and a repair turn cannot route it: report it, with no repair.", "sha": "3033fa736b99" }],
       "packages/core/src/framework.ts:3426-3453": [{ "text": "", "sha": "f58a5067f38e" }],
+      "packages/core/src/framework.ts:3449-3476": [{ "text": "", "sha": "f58a5067f38e" }],
       "packages/core/src/framework.ts:3482-3495": [{ "text": "export function structuredOutput<TOutput = JsonValue>(schema: OmegaJsonSchemaShorthand, options?: OmegaStructuredOutputBuilderOptions<TOutput>): OmegaStructuredOutputSpec<TOutput>;", "sha": "0665854f9488" }],
+      "packages/core/src/framework.ts:3505-3518": [{ "text": "export function structuredOutput<TOutput = JsonValue>(schema: OmegaJsonSchemaShorthand, options?: OmegaStructuredOutputBuilderOptions<TOutput>): OmegaStructuredOutputSpec<TOutput>;", "sha": "0665854f9488" }],
       "packages/core/src/framework.ts:5172-5206": [{ "text": "function runtimeRunOptionsForAgent(", "sha": "764414747b54" }],
       "packages/core/src/framework.ts:5208-5258": [{ "text": "}", "sha": "25d81d598383" }],
+      "packages/core/src/framework.ts:5215-5249": [{ "text": "function runtimeRunOptionsForAgent(", "sha": "764414747b54" }],
+      "packages/core/src/framework.ts:5251-5301": [{ "text": "}", "sha": "25d81d598383" }],
       "packages/core/src/framework.ts:5338-5375": [{ "text": "if (spec.description !== undefined) {", "sha": "0b65e61f7371" }],
+      "packages/core/src/framework.ts:5381-5418": [{ "text": "if (spec.description !== undefined) {", "sha": "0b65e61f7371" }],
       "packages/core/src/framework.ts:7736-7767": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
+      "packages/core/src/framework.ts:7779-7810": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
       "packages/core/src/framework.ts:7825-7838": [{ "text": "if (dynamicBudget) dynamic.set(key, value);", "sha": "5c3d51c30aac" }],
+      "packages/core/src/framework.ts:7868-7881": [{ "text": "if (dynamicBudget) dynamic.set(key, value);", "sha": "5c3d51c30aac" }],
       "packages/core/src/runtime.ts:906-941": [{ "text": "return undefined;", "sha": "a9dcc770b1ba" }]
     }
   }

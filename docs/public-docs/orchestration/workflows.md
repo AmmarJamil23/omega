@@ -244,7 +244,7 @@ The runner does not check a run against the profile. A profile may set a field o
 
 <details><summary>Source</summary>
 
-`defineWorkflow`, its defaults and its error: `packages/core/src/framework.ts:3831-3859`, `packages/core/src/framework.ts:5671-5708`. The id slug: `packages/core/src/framework.ts:7678-7688`. The profile's place in the metadata and the bundle's use of it: `packages/core/src/framework.ts:7504-7533`, `packages/core/src/framework.ts:6824-6841`. The runner's budget and sandbox keys: `packages/core/src/workflow.ts:4949-4958`, `packages/core/src/workflow.ts:4986-4990`. The runner's own entry and output defaults: `packages/core/src/workflow-scheduling.ts:13-20`, `packages/core/src/workflow.ts:3761-3770`.
+`defineWorkflow`, its defaults and its error: `packages/core/src/framework.ts:3850-3878`, `packages/core/src/framework.ts:5690-5727`. The id slug: `packages/core/src/framework.ts:7697-7707`. The profile's place in the metadata and the bundle's use of it: `packages/core/src/framework.ts:7523-7552`, `packages/core/src/framework.ts:6843-6860`. The runner's budget and sandbox keys: `packages/core/src/workflow.ts:4949-4958`, `packages/core/src/workflow.ts:4986-4990`. The runner's own entry and output defaults: `packages/core/src/workflow-scheduling.ts:13-20`, `packages/core/src/workflow.ts:3761-3770`.
 
 </details>
 

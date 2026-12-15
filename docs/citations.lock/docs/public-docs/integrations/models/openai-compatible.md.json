@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/integrations/models/openai-compatible.md": {
       "packages/core/src/chat-completions-vendor-options.ts:15-30": [{ "text": "export interface ChatCompletionsRouteOptions {", "sha": "2e6289cbb6d1" }],
-      "packages/core/src/framework.ts:4304-4333": [{ "text": "supports: provider.supports,", "sha": "f821fe5a9df5" }],
-      "packages/core/src/framework.ts:4316-4333": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "bc58923b419d" }],
+      "packages/core/src/framework.ts:4323-4352": [{ "text": "supports: provider.supports,", "sha": "f821fe5a9df5" }],
+      "packages/core/src/framework.ts:4335-4352": [{ "text": "* `chat-completions`. Pass `baseUrl`: the default is the placeholder `https://models.example/v1`.", "sha": "bc58923b419d" }],
       "packages/core/src/model-registry/builtin-providers.ts:336-354": [{ "text": "{", "sha": "f46fa858ae0c" }],
       "packages/core/src/models.ts:1053-1061": [{ "text": "}", "sha": "aa21f62c4cfc" }],
       "packages/core/src/models.ts:1065-1066": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],

@@ -125,7 +125,7 @@ An input with images or files repeats only its text, plus a line saying the atta
 
 <details><summary>Source</summary>
 
-The handoff tool and its `agent` enum (`packages/core/src/runtime.ts:4803-4812`, `packages/core/src/runtime.ts:10402-10429`), and the run ending on a handoff request (`packages/core/src/runtime.ts:8728-8742`). The routing loop, its refusals, the carried history and the last hop's run as the result (`packages/core/src/framework.ts:1890-2049`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5159-5180`). `runAgent` registers one agent (`packages/core/src/framework.ts:2969-2974`).
+The handoff tool and its `agent` enum (`packages/core/src/runtime.ts:4803-4812`, `packages/core/src/runtime.ts:10402-10429`), and the run ending on a handoff request (`packages/core/src/runtime.ts:8728-8742`). The routing loop, its refusals, the carried history and the last hop's run as the result (`packages/core/src/framework.ts:1890-2049`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5178-5199`). `runAgent` registers one agent (`packages/core/src/framework.ts:2969-2974`).
 
 </details>
 
