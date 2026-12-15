@@ -38,6 +38,17 @@ const waitFor = (
     });
   });
 
+/** Counts each server message type and prints the tally, so a live run shows which events arrived. */
+const recordEvents = (session: OmegaSonioxOmnioSession, label: string) => {
+  const started = Date.now();
+  const counts = new Map<string, number>();
+  session.onMessage((m) => counts.set(m.type, (counts.get(m.type) ?? 0) + 1));
+  return (ended: unknown) =>
+    console.info(
+      `[omnio.live] ${label}: ${Date.now() - started} ms; events ${JSON.stringify(Object.fromEntries(counts))}; ended ${JSON.stringify(ended)}`,
+    );
+};
+
 describe.skipIf(!KEY)("Soniox Omnio live", () => {
   const provider = createOmegaSonioxOmnioProvider();
 
@@ -54,13 +65,16 @@ describe.skipIf(!KEY)("Soniox Omnio live", () => {
         typing_enabled: true,
       },
     });
+    const report = recordEvents(session, "typed exchange");
     try {
       expect(session.interactionId).not.toBe("");
       const answer = waitFor(session, (m) => m.type === "agent_output_text_end");
       session.sendText("Say hello.");
       expect(String((await answer).text)).not.toBe("");
     } finally {
-      await expect(session.stop()).resolves.toMatchObject({ reason: "client_stop" });
+      const ended = await session.stop();
+      report(ended);
+      expect(ended).toMatchObject({ reason: "client_stop" });
     }
   }, 60_000);
 
@@ -123,6 +137,7 @@ describe.skipIf(!KEY)("Soniox Omnio live", () => {
       },
       tools: createOmegaSonioxOmnioSteeringTools({ runs: tracker.runs }),
     });
+    const report = recordEvents(session, "steer");
     try {
       // Wait for the steer itself: Omnio may call list_omega_runs first.
       const steerCalls = new Set<string>();
@@ -146,7 +161,7 @@ describe.skipIf(!KEY)("Soniox Omnio live", () => {
       ).toContain("[steer from user via Soniox Omnio]");
     } finally {
       open();
-      await session.stop();
+      report(await session.stop());
     }
   }, 90_000);
 });
