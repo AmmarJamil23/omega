@@ -31,10 +31,13 @@ export function oauthLoginWaitInfo(
 }
 
 /**
- * Whether a login for `vendor` can wait at all: only a vendor with a browser or device sign-in does. Any
- * other vendor (an API-key-only provider) is refused before a listener opens, so no waiting status may be
- * shown for it.
+ * Whether a login for `vendor` can wait at all in the chat TUI: only a browser or device sign-in does, so
+ * no waiting status may be shown for any other. An API-key-only provider is refused before a listener
+ * opens. A login that would ask for a pasted code (Claude Pro/Max and the other code-paste providers over
+ * SSH, in CI or in a container) is refused at once as well, because the TUI cannot take a pasted code.
  */
-export function oauthLoginCanWait(vendor: ConnectVendor): boolean {
-  return CONNECT_OAUTH_PROVIDERS[vendor] !== undefined;
+export function oauthLoginCanWait(vendor: ConnectVendor, env: NodeJS.ProcessEnv): boolean {
+  const provider = CONNECT_OAUTH_PROVIDERS[vendor];
+  if (provider === undefined) return false;
+  return resolveOAuthFlowVariant(provider, { env }) !== "code-paste";
 }

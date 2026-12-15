@@ -1,7 +1,11 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { PendingLoginLine } from "./components/PendingLoginLine.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
-import { oauthLoginWaitInfo, OAUTH_BROWSER_LOGIN_TIMEOUT_MS } from "./oauth-login-wait.js";
+import {
+  oauthLoginCanWait,
+  oauthLoginWaitInfo,
+  OAUTH_BROWSER_LOGIN_TIMEOUT_MS,
+} from "./oauth-login-wait.js";
 import {
   NO_PENDING_LOGIN_LINE,
   formatLoginCancelledLine,
@@ -134,5 +138,26 @@ describe("which kind of wait a vendor's login is", () => {
     expect(
       oauthLoginWaitInfo("openai", { ...desktop, SSH_CONNECTION: "10.0.0.1 22 10.0.0.2 22" }),
     ).toMatchObject({ flow: "device" });
+  });
+
+  it("Claude Pro/Max waits for a browser callback on a desktop, like the other subscription logins", () => {
+    expect(oauthLoginWaitInfo("anthropic", desktop)).toEqual({
+      vendor: "anthropic",
+      label: "Claude Pro/Max (Anthropic)",
+      flow: "browser",
+    });
+    expect(oauthLoginCanWait("anthropic", desktop)).toBe(true);
+  });
+
+  it("only a browser or device login can wait: never a pasted-code login or an API-key-only provider", () => {
+    const ssh = { ...desktop, SSH_CONNECTION: "10.0.0.1 22 10.0.0.2 22" } as NodeJS.ProcessEnv;
+    for (const vendor of ["openai", "openrouter", "github-copilot", "xai"] as const)
+      expect(oauthLoginCanWait(vendor, desktop), vendor).toBe(true);
+    // Over SSH ChatGPT and Copilot still wait (device flow). Claude Pro/Max asks for a pasted code
+    // there, which the TUI cannot take, so its login is refused at once and shows no waiting status.
+    expect(oauthLoginCanWait("openai", ssh)).toBe(true);
+    expect(oauthLoginCanWait("github-copilot", ssh)).toBe(true);
+    expect(oauthLoginCanWait("anthropic", ssh)).toBe(false);
+    expect(oauthLoginCanWait("deepseek", desktop)).toBe(false);
   });
 });

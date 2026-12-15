@@ -74,6 +74,13 @@ function listening(port: number): Promise<boolean> {
   });
 }
 
+/** The loopback port a standard PKCE authorize address (Claude Pro/Max) redirects to. */
+function redirectPort(authorizeUrl: string): number {
+  const redirect = new URL(new URL(authorizeUrl).searchParams.get("redirect_uri")!);
+  expect(redirect.hostname).toBe("localhost");
+  return Number(redirect.port);
+}
+
 /** The loopback port OpenRouter's authorize address calls back to. */
 function callbackPort(authorizeUrl: string): number {
   const callback = new URL(new URL(authorizeUrl).searchParams.get("callback_url")!);
@@ -88,11 +95,11 @@ afterEach(() => {
   for (const root of roots.splice(0)) rmSync(root, { recursive: true, force: true });
 });
 
-async function startController() {
+async function startController(extraEnv: NodeJS.ProcessEnv = {}) {
   const workspaceRoot = mkdtempSync(path.join(os.tmpdir(), "omega-tui-oauth-cancel-"));
   roots.push(workspaceRoot);
   // A desktop environment (no SSH, CI or container markers): the browser flow, not the device flow.
-  const env = { OMEGA_HOME: path.join(workspaceRoot, ".home") } as NodeJS.ProcessEnv;
+  const env = { OMEGA_HOME: path.join(workspaceRoot, ".home"), ...extraEnv } as NodeJS.ProcessEnv;
   const controller = createLiveTuiController({
     args: ["--model", "echo"],
     workspaceRoot,
@@ -153,6 +160,57 @@ describe("live TUI browser login: visible, cancellable, and honest about a timeo
       /^OpenRouter browser login timed out after 5:00 — the browser never called back; nothing was stored\.$/,
     );
     expect(messages.map((m) => m.text).join("\n")).not.toContain("OAuth login failed");
+    expect(controller.cancelOAuthLogin!()).toEqual({ cancelled: false });
+    controller.stop();
+  }, 30_000);
+
+  it("a Claude Pro/Max browser login waits and cancels the same way: listener closed, slot freed, nothing stored", async () => {
+    const { controller, messages, env } = await startController();
+    const waiting: PendingLoginInfo[] = [];
+    const pending = controller.loginOAuth!("anthropic", {
+      confirmTerms: async () => true,
+      onWaiting: (info) => {
+        waiting.push(info);
+      },
+    });
+    await vi.waitFor(() => expect(opened).toHaveLength(1));
+    expect(new URL(opened[0]!).origin).toBe("https://claude.ai");
+    expect(waiting).toEqual([
+      { vendor: "anthropic", label: "Claude Pro/Max (Anthropic)", flow: "browser" },
+    ]);
+    const port = redirectPort(opened[0]!);
+    expect(await listening(port)).toBe(true);
+
+    expect(controller.cancelOAuthLogin!()).toEqual({ cancelled: true, vendor: "anthropic" });
+    expect(await pending).toEqual({
+      ok: false,
+      cancelled: true,
+      reason:
+        "Claude Pro/Max (Anthropic) browser login cancelled — closed the sign-in listener; nothing was stored.",
+    });
+    await vi.waitFor(async () => expect(await listening(port)).toBe(false));
+    expect(messages.map((m) => m.text).join("\n")).not.toMatch(
+      /Login cancelled; nothing was stored|OAuth login failed/,
+    );
+    expect((await new OmegaConnectStore({ env }).load()).credentials.anthropic).toBeUndefined();
+    expect(controller.cancelOAuthLogin!()).toEqual({ cancelled: false });
+    controller.stop();
+  }, 30_000);
+
+  it("over SSH a Claude Pro/Max login would need a pasted code, which the TUI cannot take: refused at once, no waiting status", async () => {
+    const { controller } = await startController({ SSH_CONNECTION: "10.0.0.1 22 10.0.0.2 22" });
+    const waiting: PendingLoginInfo[] = [];
+    const result = await controller.loginOAuth!("anthropic", {
+      confirmTerms: async () => true,
+      onWaiting: (info) => {
+        waiting.push(info);
+      },
+    });
+    expect(result.ok).toBe(false);
+    expect(result.cancelled).toBeUndefined();
+    expect(result.timedOut).toBeUndefined();
+    expect(waiting).toEqual([]);
+    expect(opened).toEqual([]);
     expect(controller.cancelOAuthLogin!()).toEqual({ cancelled: false });
     controller.stop();
   }, 30_000);
