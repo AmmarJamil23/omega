@@ -127,7 +127,7 @@ The hard `--spend-*` flags are refused at launch with a pointer to `omega code-w
 The CLI sends no telemetry, analytics or crash reports. It makes three automatic network requests, each with an opt-out:
 
 - an update check, at most once a day: `OMEGA_NO_UPDATE_CHECK=1` turns it off;
-- a model catalog refresh in the full-screen interface, when its cache is over an hour old: `OMEGA_OFFLINE=1` turns it off;
+- a model list refresh in the full-screen interface, at most every 6 hours (models.dev and each connected provider's own model list; a key goes only to its own provider): `OMEGA_OFFLINE=1` turns it off;
 - a local TrajectDB loopback health probe (`GET http://127.0.0.1:8090/health`, 300 ms timeout) when no TrajectDB URL is set: `OMEGA_TRAJECTDB_AUTODETECT=0` or `OMEGA_OFFLINE=1` turns it off.
 
 With `FI_API_KEY` and `FI_SECRET_KEY` set, each chat turn's trace also goes to [Future AGI](../integrations/observability/futureagi.md); `OMEGA_FI_TRACING=off` stops it. `/privacy` lists what is stored on your machine and where, and says when traces go to Future AGI.

@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4956,
+    "filesScanned": 4957,
     "variables": 589,
     "documented": 517,
     "undocumented": 72,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 125,
-    "readSites": 593,
+    "readSites": 596,
     "namedSites": 770
   },
   "describedButNotFound": [
@@ -4599,6 +4599,7 @@
         "@omega/cli"
       ],
       "reads": [
+        "packages/cli/src/connect/model-list-refresh.ts:173",
         "packages/cli/src/connect/models-dev.ts:182"
       ],
       "named": [],
@@ -4967,6 +4968,7 @@
       "reads": [
         "packages/agent-harness/src/bench/host-requirements.ts:77",
         "packages/cli/src/chat/trajectdb-bridge.ts:711",
+        "packages/cli/src/connect/model-list-refresh.ts:173",
         "packages/cli/src/connect/models-dev.ts:182",
         "packages/cli/src/forge-embedder-consent.ts:56",
         "packages/cli/src/init-command.ts:1455",
@@ -8011,6 +8013,7 @@
         "packages/cli/src/cli-model-providers.ts:146",
         "packages/cli/src/code-worker-provider-setup.ts:212",
         "packages/cli/src/connect/backend.ts:917",
+        "packages/cli/src/connect/model-list-refresh.ts:433",
         "packages/cli/src/memory-embedder-selection.ts:339",
         "packages/cli/src/providers/resolve-selection.ts:348",
         "packages/cli/src/providers/resolve-selection.ts:349"
