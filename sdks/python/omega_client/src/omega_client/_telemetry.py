@@ -35,7 +35,7 @@ DO_NOT_TRACK_ENV = "DO_NOT_TRACK"
 OMEGA_POSTHOG_KEY_ENV = "OMEGA_POSTHOG_KEY"
 OMEGA_POSTHOG_HOST_ENV = "OMEGA_POSTHOG_HOST"
 DEFAULT_POSTHOG_HOST = "https://us.i.posthog.com"
-SDK_VERSION = "1.0.1"
+SDK_VERSION = "1.3.0"
 
 _DISABLED_VALUES = frozenset({"0", "false", "off", "no", "disabled"})
 _ENABLED_DNT_VALUES = frozenset({"1", "true", "yes", "on"})
