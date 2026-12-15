@@ -496,7 +496,7 @@
   },
   "counts": {
     "types": 1717,
-    "fields": 13752
+    "fields": 13754
   },
   "types": [
     {
@@ -32648,7 +32648,8 @@
         "connectionString",
         "command",
         "commandArgs",
-        "timeoutMs"
+        "timeoutMs",
+        "maxConnections"
       ]
     },
     {
