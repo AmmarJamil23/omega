@@ -505,7 +505,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:304-313`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-49`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:9311-9332`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:5726-5729`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:304-313`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-49`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:9313-9334`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:5726-5729`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 
@@ -1023,7 +1023,7 @@ A script that matched `coming-soon` or `unavailable-coming-soon` matches nothing
 
 <details><summary>Source</summary>
 
-The chat's answer: `packages/cli/src/chat/command-palette.ts:3324-3340`. The backend status: `packages/cli/src/chat/external-platform-surface.ts:1820-1828`. The two backend boundaries: `packages/cli/src/chat/component-release.ts:929-946`.
+The chat's answer: `packages/cli/src/chat/command-palette.ts:3381-3397`. The backend status: `packages/cli/src/chat/external-platform-surface.ts:1820-1828`. The two backend boundaries: `packages/cli/src/chat/component-release.ts:929-946`.
 
 </details>
 

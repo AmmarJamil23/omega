@@ -453,7 +453,7 @@ after: The documents I was given do not answer that.
 
 <details><summary>Source</summary>
 
-`ingestDocumentIdOf` reads `metadata.ingest.documentId` (`packages/memory/src/ingest/pipeline.ts:1077-1085`). `FileMemoryStore.list()` filters by nothing but the scope you pass when the call names no `identity`, in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4335-4345`). `verifiablyDeleteMemory` deletes, scrubs the operation log and re-reads the store (`packages/memory/src/memory-deletion.ts:161-177`, `packages/memory/src/memory-deletion.ts:184-190`), and its report carries the hash, `reason` and `requestedBy` (`packages/memory/src/memory-deletion.ts:207`, `packages/memory/src/memory-deletion.ts:215-216`). A plain `delete` keeps the record's text in the operation log (`packages/memory/src/stores/memory.ts:4383-4417`).
+`ingestDocumentIdOf` reads `metadata.ingest.documentId` (`packages/memory/src/ingest/pipeline.ts:1077-1085`). `FileMemoryStore.list()` filters by nothing but the scope you pass when the call names no `identity`, in a `"single-org"` store (`packages/memory/src/stores/memory.ts:4364-4374`). `verifiablyDeleteMemory` deletes, scrubs the operation log and re-reads the store (`packages/memory/src/memory-deletion.ts:161-177`, `packages/memory/src/memory-deletion.ts:184-190`), and its report carries the hash, `reason` and `requestedBy` (`packages/memory/src/memory-deletion.ts:207`, `packages/memory/src/memory-deletion.ts:215-216`). A plain `delete` keeps the record's text in the operation log (`packages/memory/src/stores/memory.ts:4383-4417`).
 
 </details>
 
