@@ -481,11 +481,11 @@ export async function listProviderModels(
           timeoutMs: Math.min(timeoutMs, 2000),
         });
         if (!probe.running) return { ok: false, reason: "not running" };
-        if (!probe.listed)
-          return {
-            ok: false,
-            reason: probe.status !== undefined ? `HTTP ${probe.status}` : "unreadable answer",
-          };
+        if (!probe.listed) {
+          const status = Object.hasOwn(probe, "status") ? probe.status : undefined;
+          const reason = status !== undefined ? `HTTP ${status}` : "unreadable answer";
+          return { ok: false, reason };
+        }
         return { ok: true, models: capped(probe.models) };
       }
       case "openrouter": {
