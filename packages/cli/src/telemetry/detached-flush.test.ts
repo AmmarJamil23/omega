@@ -8,7 +8,6 @@ import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
   acquireFlushLock,
-  ANONYMOUS_IP,
   appendToTelemetryQueue,
   createTelemetryClient,
   FLUSH_LOCK_STALE_MS,
@@ -155,21 +154,6 @@ describe("detached telemetry flush", () => {
     } finally {
       await server.close();
     }
-  });
-
-  it("every event replaces the sender's address and asks PostHog to skip the location lookup", async () => {
-    const env = await home();
-    const client = createTelemetryClient({
-      env,
-      allowInTest: true,
-      processIds: { pid: 4242, ppid: 4241 },
-      spawnDetachedFlush: async () => false,
-    });
-    client.capture("cli_invoked", { subcommand: "doctor", exit_code: 0 });
-    await client.flushDetached();
-    const [queued] = loadTelemetryQueue(env);
-    expect(queued!.properties["$ip"]).toBe(ANONYMOUS_IP);
-    expect(queued!.properties["$geoip_disable"]).toBe(true);
   });
 
   it("starts no flusher and writes no queue when telemetry is off, by env or by `omega telemetry off`", async () => {

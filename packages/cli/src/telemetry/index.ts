@@ -62,7 +62,6 @@ export {
   type SpawnDetachedFlushOptions,
 } from "./detached-flush.js";
 export {
-  ANONYMOUS_IP,
   DEFAULT_EXIT_FLUSH_TIMEOUT_MS,
   createTelemetryClient,
   getTelemetryClient,

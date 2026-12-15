@@ -35,8 +35,6 @@ import {
 import { sanitizeTelemetryProperties, type TelemetryEventName } from "./schema.js";
 
 export const DEFAULT_EXIT_FLUSH_TIMEOUT_MS = 500;
-/** The address every event reports instead of the sender's. */
-export const ANONYMOUS_IP = "0.0.0.0";
 const AUTO_FLUSH_BATCH_SIZE = 20;
 const AUTO_FLUSH_INTERVAL_MS = 30_000;
 const MAX_BREADCRUMBS = 10;
@@ -200,11 +198,6 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
       properties: {
         ...cleanProps,
         $process_person_profile: false,
-        // Anonymous means no address: an event's own $ip replaces the address PostHog would record
-        // (posthog.com/docs/libraries/node, disableGeoip), and $geoip_disable skips the location lookup
-        // (posthog.com/docs/privacy/data-collection#ip-data-capture). An absent, null or empty $ip records the real one.
-        $ip: ANONYMOUS_IP,
-        $geoip_disable: true,
       },
     };
     buffer.push(item);
