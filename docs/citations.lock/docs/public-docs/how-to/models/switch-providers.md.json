@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/models/switch-providers.md": {
       "packages/core/src/framework.ts:2957-2963": [{ "text": "* ```", "sha": "9914e2282ce9" }],
-      "packages/core/src/framework.ts:4340-4353": [{ "text": "/**", "sha": "8e3c725480bf" }],
+      "packages/core/src/framework.ts:4359-4372": [{ "text": "/**", "sha": "8e3c725480bf" }],
       "packages/core/src/models.ts:1185-1187": [{ "text": "? CHAT_COMPLETIONS_BRIDGED_TOOL_RESULT_MEDIA", "sha": "5a5032cddcbb" }],
       "packages/core/src/models.ts:1339-1340": [{ "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "d44fbd50a4b6" }],
       "packages/core/src/models.ts:2560-2582": [{ "text": "const status = ownField(raw, \"status\");", "sha": "86fc8809e556" }],

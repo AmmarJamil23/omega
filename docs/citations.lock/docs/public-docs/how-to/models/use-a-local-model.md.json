@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/how-to/models/use-a-local-model.md": {
       "packages/core/src/framework.ts:2959-2963": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/framework.ts:4326-4338": [{ "text": "/**", "sha": "89c3926415d9" }],
+      "packages/core/src/framework.ts:4345-4357": [{ "text": "/**", "sha": "89c3926415d9" }],
       "packages/core/src/model-registry/builtin-providers.ts:336-354": [{ "text": "{", "sha": "f46fa858ae0c" }],
       "packages/core/src/models.ts:1049-1051": [{ "text": "for (const [name, value] of [...Object.entries(headers), ...Object.entries(defaultHeaders ?? {})]) {", "sha": "a6597049e68d" }],
       "packages/core/src/models.ts:1070": [{ "text": "// file content-part shape; advertising file here caused raw bytes to collapse into a text label.", "sha": "83a24028933c" }, { "text": "// file content-part shape; advertising file here caused raw bytes to collapse into a text label.", "sha": "83a24028933c" }],

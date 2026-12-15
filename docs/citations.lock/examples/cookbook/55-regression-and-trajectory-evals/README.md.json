@@ -19,7 +19,7 @@
       "packages/core/src/evals.ts:407-426": [{ "text": "}", "sha": "5d624dc9323b" }],
       "packages/core/src/evals.ts:461-483": [{ "text": "}", "sha": "53ca94294b85" }],
       "packages/core/src/framework.ts:2443-2451": [{ "text": "return own;", "sha": "18b42c898468" }],
-      "packages/core/src/framework.ts:5542-5558": [{ "text": "registry.register(skill);", "sha": "167d363af063" }],
+      "packages/core/src/framework.ts:5561-5577": [{ "text": "registry.register(skill);", "sha": "167d363af063" }],
       "packages/core/src/futureagi-tracing.ts:61-72": [{ "text": "/**", "sha": "7a4b351ebb6e" }],
       "packages/core/src/regression.ts:164-213": [{ "text": "export function createRegressionSuiteFromEvalResult(", "sha": "941011397aa3" }],
       "packages/core/src/regression.ts:173-175": [{ "text": "if (selected.length === 0) {", "sha": "eaf85855f011" }],

@@ -4854,7 +4854,7 @@ Fields: `taskId`, `epochId`, `stepId`, `idempotencyKey`, `stepKind`, `status`, `
 
 ## OmegaDurableTaskJournalPruneFilter
 
-Import from `@omega/core`; declared in `packages/core/src/durable-task-journal-store.ts`; reached from `new FileOmegaDurableTaskJournalStore().prune(filter) (@omega/core API imported by a docs example)`.
+Import from `@future-agi/omega-core`; declared in `packages/core/src/durable-task-journal-store.ts`; reached from `new FileOmegaDurableTaskJournalStore().prune(filter) (@future-agi/omega-core API imported by a docs example)`.
 
 Fields: `taskId`, `epochId`, `olderThanIso`, `terminalOnly`.
 

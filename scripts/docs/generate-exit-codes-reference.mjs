@@ -59,7 +59,7 @@ export const SECTIONS = [
         args: ["no-such-command"],
         expect: 1,
         says: "Unknown command: no-such-command",
-        note: "main() throws (`packages/cli/src/cli-main.ts:1393`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:208`). Every error a command throws ends the same way."
+        note: "main() throws (`packages/cli/src/cli-main.ts:1515`), and the entry point prints the message to stderr and sets exit code 1 (`packages/cli/src/index.ts:208`). Every error a command throws ends the same way."
       },
       {
         args: ["valdate"],
@@ -94,7 +94,7 @@ export const SECTIONS = [
         args: ["init", "remote-desk", "--sandbox", "remote", "--sandbox-provider", "nope"],
         expect: 1,
         says: "Invalid --sandbox-provider",
-        note: "An unknown provider is refused before anything is written (`packages/cli/src/init-command.ts:965-967`)."
+        note: "An unknown provider is refused before anything is written (`packages/cli/src/init-command.ts:978-980`)."
       },
       { args: ["validate", "--spec", "agent/omega.agent.json"], expect: 0, says: "AgentSpec valid", note: "A schema verdict only. `omega contract` is the full readiness check." },
       { args: ["validate", "--spec", "bad.agent.json"], expect: 1, says: "AgentSpec invalid", note: "The spec is missing required fields; each problem is listed with its JSON path." },
@@ -128,7 +128,7 @@ export const SECTIONS = [
         args: ["contract", "--spec", "agent/omega.agent.json", "--policy", "release"],
         expect: 0,
         says: "Omega agent contract: degraded",
-        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:1825`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
+        note: "The exit code is `readiness.runnable ? 0 : 1` (`packages/cli/src/cli-main.ts:2060`). A `degraded` contract is still runnable, so it exits 0; read the output for its warnings."
       },
       {
         args: ["contract", "--spec", "support-desk/omega.agent.json", "--policy", "release"],
@@ -327,7 +327,7 @@ export const SECTIONS = [
         args: ["worker", "--provider", "opneai", "--max-runs", "1"],
         expect: 2,
         says: 'Unsupported provider: "opneai" (--provider), so nothing was run. Closest: openai.',
-        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:7555`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:10400-10406`). `omega eval` and the other commands that take `--provider` the same way do the same."
+        note: "`createProvider` throws the refusal (`packages/cli/src/cli-main.ts:7633`) and the entry point exits 2 for it (`packages/cli/src/cli-main.ts:10458-10464`). `omega eval` and the other commands that take `--provider` the same way do the same."
       },
       {
         args: ["model", "smoke", "--provider", "opneai"],

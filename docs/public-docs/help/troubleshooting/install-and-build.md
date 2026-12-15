@@ -51,7 +51,7 @@ npm install -g pnpm@10.12.1
 
 <details><summary>Source</summary>
 
-`install.sh:47-48`, `package.json:118`.
+`install.sh:47-48`, `package.json:120`.
 
 </details>
 

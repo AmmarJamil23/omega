@@ -25,7 +25,7 @@
       "packages/core/src/azure-openai.test.ts:1-405": [{ "text": "import { describe, expect, it } from \"vitest\";", "sha": "159672be11cc" }, { "text": "import { describe, expect, it } from \"vitest\";", "sha": "159672be11cc" }],
       "packages/core/src/azure-openai.ts:34-36": [{ "text": "export function createAzureOpenAIProvider(options: AzureOpenAIProviderOptions): AzureOpenAIProvider {", "sha": "11ee09bacb53" }],
       "packages/core/src/framework.ts:2959-2963": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
-      "packages/core/src/framework.ts:7756-7787": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
+      "packages/core/src/framework.ts:7775-7806": [{ "text": "readonly maxRepairs?: number;", "sha": "f79cd014b97f" }],
       "packages/core/src/model-call-deadline.ts:74-324": [{ "text": "/**", "sha": "75b8c831ab8d" }, { "text": "/**", "sha": "75b8c831ab8d" }],
       "packages/core/src/model-provider-http-error.ts:18-20": [{ "text": "export function isRetryableHttpStatus(status: number): boolean {", "sha": "2265ae4b79c8" }],
       "packages/core/src/model-provider-http-error.ts:68": [{ "text": "this.refused = isRetryableHttpStatus(status) && !(status === 429 && SPENT_QUOTA.test(message));", "sha": "72f2303aefab" }],

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/index.md": {
-      "packages/core/src/framework.ts:7575-7585": [{ "text": "const value = isObject(framework?.communicationProfile) ? framework.communicationProfile : undefined;", "sha": "712a9f4ed2ec" }],
+      "packages/core/src/framework.ts:7594-7604": [{ "text": "const value = isObject(framework?.communicationProfile) ? framework.communicationProfile : undefined;", "sha": "712a9f4ed2ec" }],
       "packages/core/src/runtime.ts:10799-10811": [{ "text": "\"push a subgoal when you commit to it, pop it when it is verified done (or abandoned), \" +", "sha": "667923802081" }],
       "packages/core/src/runtime.ts:2272": [{ "text": "/** The resolved `memory` option; see {@link OmegaRuntimeOptions.memory}. */", "sha": "9d5fa77fc71f" }],
       "packages/memory/src/backends/memory-pgvector.ts:381-405": [{ "text": "async search(given: MemoryQuery, selection?: { readonly selector?: MemorySelector; readonly pickLimit?: number }): Promise<MemorySearchResult[]> {", "sha": "0a59dc49c734" }],

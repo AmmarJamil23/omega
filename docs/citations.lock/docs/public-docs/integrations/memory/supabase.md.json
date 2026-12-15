@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/memory/supabase.md": {
       "examples/docs/integrations/memory/m06/supabase.docker.test.ts:37-53": [{ "text": "test(", "sha": "084512e96b28" }],
-      "packages/core/src/contexts.ts:241-253": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/runtime.ts:10340-10346": [{ "text": "scope: record.scope,", "sha": "b9c05eb293ff" }],
       "packages/core/src/runtime.ts:9259-9307": [{ "text": "// The anchor and summary are not the context-overflow guard's to cut; the turns kept stay the run's own.", "sha": "46ef35a0539a" }],
       "packages/memory/src/backends/memory-pgvector.ts:307-315": [{ "text": "async put(", "sha": "e8008e83159a" }],

@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/how-to/models/send-images-and-files.md": {
-      "packages/core/src/framework.ts:4732-4766": [{ "text": "function modelRouterSupportedModalities(routes: readonly NormalizedOmegaModelRouterRoute[]): readonly Modality[] {", "sha": "21ac5d710dcc" }],
+      "packages/core/src/framework.ts:4751-4785": [{ "text": "function modelRouterSupportedModalities(routes: readonly NormalizedOmegaModelRouterRoute[]): readonly Modality[] {", "sha": "21ac5d710dcc" }],
       "packages/core/src/models.ts:1065-1066": [{ "text": "* provider.", "sha": "16c0c5af0a72" }],
       "packages/core/src/models.ts:2267": [{ "text": ".join(\"\\n\\n\");", "sha": "f76fa0d7d631" }],
       "packages/core/src/models.ts:2342-2381": [{ "text": "constructor(options: StructuredResponsesOptions) {", "sha": "436714af0786" }],

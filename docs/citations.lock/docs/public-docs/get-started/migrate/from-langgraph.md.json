@@ -14,7 +14,7 @@
       "packages/core/src/framework.ts:1852-1862": [{ "text": "}", "sha": "a6d26689dbe0" }],
       "packages/core/src/framework.ts:1925-2048": [{ "text": "// are built correctly; the prior transcript is carried via RunInput.history, and the caller's", "sha": "cb84aea8490b" }],
       "packages/core/src/framework.ts:2408-2437": [{ "text": "const agents = asking.agents;", "sha": "165e64c1379c" }],
-      "packages/core/src/framework.ts:3856-3859": [{ "text": "name: options.name,", "sha": "48a88bd306be" }],
+      "packages/core/src/framework.ts:3875-3878": [{ "text": "name: options.name,", "sha": "48a88bd306be" }],
       "packages/core/src/framework.ts:503-507": [{ "text": "/**", "sha": "4a543b125a50" }],
       "packages/core/src/functional-api.ts:187-214": [{ "text": "", "sha": "4a85fbd39fdf" }],
       "packages/core/src/functional-api.ts:443-468": [{ "text": "", "sha": "a959cd5de729" }],

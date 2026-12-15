@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:2015-2020": [{ "text": "// No decision yet (no handler, or a deferral): hand the host a plain-JSON record to decide on later, in any process.", "sha": "f9c9c9b56427" }],
       "packages/core/src/framework.ts:2720-2735": [{ "text": "* would make every user turn read as runtime-authored, so the session drops it.", "sha": "1a3960b2d282" }],
       "packages/core/src/framework.ts:2917-2942": [{ "text": "* from the vendor's env var). So the smallest working idiom is just `tool` + `runAgent`:", "sha": "6662e9cea024" }],
-      "packages/core/src/framework.ts:5107-5114": [{ "text": "if (text.trim().length > 0) lines.push(`Original request: ${text}`);", "sha": "5f08c6e68a87" }],
+      "packages/core/src/framework.ts:5126-5133": [{ "text": "if (text.trim().length > 0) lines.push(`Original request: ${text}`);", "sha": "5f08c6e68a87" }],
       "packages/core/src/framework.ts:601-636": [{ "text": "}", "sha": "db804695f6b1" }],
       "packages/core/src/harness-os-managed-agents.ts:1-8": [{ "text": "/**", "sha": "b676293fcb16" }],
       "packages/core/src/harness-os/managed/agent-loop/activity.ts:132-165": [{ "text": "export function redactActivityPayload(value: JsonObject, toolName = \"\"): JsonObject {", "sha": "5f6d3f3560e8" }],

@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/memory/in-agents.md": {
-      "packages/core/src/contexts.ts:179-341": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "039c3acb9da1" }],
-      "packages/core/src/contexts.ts:239-259": [{ "text": "const recallStartedAt = Date.now();", "sha": "9afb2430d797" }],
+      "packages/core/src/contexts.ts:180-352": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "a27ddd5c8e57" }],
+      "packages/core/src/contexts.ts:240-270": [{ "text": "const recallStartedAt = Date.now();", "sha": "eebed8d6376e" }],
       "packages/core/src/framework.ts:2917-2942": [{ "text": "* from the vendor's env var). So the smallest working idiom is just `tool` + `runAgent`:", "sha": "6662e9cea024" }],
       "packages/core/src/memory-tools.ts:75-207": [{ "text": "export function memoryTools(options: MemoryToolsOptions): [ToolDefinition, ToolDefinition] {", "sha": "c2877f149e74" }],
       "packages/core/src/otel-genai-spans.ts:92-108": [{ "text": "const parents = new Map(sorted.filter((event) => event.kind === \"run.started\" || event.kind === \"workflow.started\")", "sha": "99aeb0f514a5" }],

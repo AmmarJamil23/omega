@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/chatbot-with-memory.md": {
-      "packages/core/src/contexts.ts:179-253": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "2bddbe605cd0" }],
-      "packages/core/src/contexts.ts:248": [{ "text": "...(ownField(request.input, \"userId\") !== undefined ? { ownerId: ownField(request.input, \"userId\")! } : {}), // the run's ids, never Object.prototype's (P-POLL PP-48)", "sha": "3e02123c1304" }],
+      "packages/core/src/contexts.ts:180-254": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "2bddbe605cd0" }],
+      "packages/core/src/contexts.ts:249": [{ "text": "...(ownField(request.input, \"userId\") !== undefined ? { ownerId: ownField(request.input, \"userId\")! } : {}), // the run's ids, never Object.prototype's (P-POLL PP-48)", "sha": "3e02123c1304" }],
       "packages/core/src/runtime-memory-write-screen.ts:24-35": [{ "text": "export function resolveRuntimeMemoryWriteGate(option: RuntimeMemoryWriteGateOption | undefined): MemoryWriteGate | undefined {", "sha": "47ef7941354f" }],
       "packages/core/src/runtime.ts:10648": [{ "text": "renderSystem: (pack) => [agent.instructions, skillInstructions, renderContextPack(pack), procedures.text].filter(Boolean).join(\"\\n\\n\")", "sha": "5855e1985892" }],
       "packages/core/src/runtime.ts:7882-7914": [{ "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }, { "text": "...(reviewerId === undefined ? {} : { reviewerId }), ...(metadata === undefined ? {} : { metadata }) };", "sha": "0f88e5c47431" }],
@@ -29,7 +29,7 @@
       "packages/memory/src/stores/memory.ts:3056-3058": [{ "text": "export interface SupportsMemoryOperationRedaction {", "sha": "ae50bc232c2c" }],
       "packages/memory/src/stores/memory.ts:4235": [{ "text": "this.records.set(saved.id, saved);", "sha": "5f66f890092e" }],
       "packages/memory/src/stores/memory.ts:4270-4272": [{ "text": "const plan = resolveMemoryRetrievalPlan(query);", "sha": "f3ffefe3f2e9" }],
-      "packages/memory/src/stores/memory.ts:4335-4345": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "9222afac416a" }]
+      "packages/memory/src/stores/memory.ts:4364-4374": [{ "text": "async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {", "sha": "f287fa3c2992" }]
     }
   }
 }
