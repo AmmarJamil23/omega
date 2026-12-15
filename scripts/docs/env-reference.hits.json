@@ -5346,7 +5346,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/harness-os/runtime/psql-bridge.ts:557"
+        "packages/core/src/harness-os/runtime/psql-bridge.ts:616"
       ],
       "literals": []
     },
