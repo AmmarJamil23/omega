@@ -134,6 +134,9 @@ export interface AgentBuilderBriefPlan {
     readonly firstRunSimulationScenario: SimulationScenario;
     // (undocumented)
     readonly guardrails: readonly string[];
+    readonly recommendedHandoffs: readonly string[];
+    readonly recommendedSkills: readonly string[];
+    readonly recommendedTools: readonly string[];
     // (undocumented)
     readonly signals: readonly string[];
     // (undocumented)
@@ -1054,7 +1057,7 @@ interface SandboxNetworkFixParts {
 }
 
 // @public
-type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "none";
+type SandboxNetworkMechanism = "macos-seatbelt" | "linux-network-namespace" | "linux-landlock" | "none";
 
 // @public
 interface SandboxNetworkNoneHostReport {
