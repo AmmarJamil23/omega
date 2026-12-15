@@ -248,10 +248,10 @@ describe("chat health runtime", () => {
       getRealtimeAttachment: () => undefined,
       getPinnedContexts: () => [],
       getOperator: () => ({
-        effort: "medium", permissionMode: "default", statusline: true, rich: false, raw: false,
-        verbose: false, personality: "default", outputStyle: "default", theme: "auto", keymap: "default",
-        vimMode: false, modelPreset: "default", sideNotes: [], approvedCommands: [],
-        approvedCommandPrefixes: [], extraReadDirs: [], archivedAt: undefined
+        rawMode: false, verboseMode: false, fastMode: false, effort: "medium", permissionMode: "default",
+        personality: "default", outputStyle: "default", goal: undefined, title: undefined, theme: "auto",
+        statusline: true, keymap: "default", vimMode: false, activeAgent: undefined, sideNotes: [],
+        feedbackCount: 0, approvedCommands: [], extraReadDirs: [], archivedAt: undefined
       })
     });
 

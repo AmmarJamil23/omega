@@ -57,7 +57,9 @@ describe("single-source counts and command alignment", () => {
   it("documents /rewind scope flags and /forget usage in command palette", () => {
     const palette = CHAT_COMMAND_PALETTE.map(([name, summary]) => ({
       name,
+      aliases: [],
       summary,
+      acceptsArgs: false,
       source: "builtin" as const,
     }));
     const rewindHelp = renderCommandPalette(palette, { query: "/rewind", json: false });
