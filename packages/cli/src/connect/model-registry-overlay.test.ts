@@ -543,5 +543,8 @@ describe("the provider a chat session's lookups key on", () => {
     expect(overlaySessionVendor(undefined)).toBeUndefined();
     expect(overlaySessionVendor("  ")).toBeUndefined();
     expect(overlaySessionVendor("scripted-model", "injected")).toBeUndefined();
+    // The gateway and Vertex serve other vendors' models; no entry is filed under them.
+    expect(overlaySessionVendor("gateway", "gateway")).toBeUndefined();
+    expect(overlaySessionVendor("vertex", "vertex")).toBeUndefined();
   });
 });

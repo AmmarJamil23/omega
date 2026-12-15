@@ -76,6 +76,11 @@ export interface ModelRegistryCommandIo {
   readonly store?: OmegaProviderStore;
   /** Injected for tests; defaults to reading stdin to EOF. */
   readonly readStdin?: () => Promise<string>;
+  /**
+   * The provider the chat session runs on, when a TUI `/model edit|show|remove` runs this: a model id that names no
+   * provider means that provider's model. Absent for `omega models` in a shell.
+   */
+  readonly sessionProvider?: string;
 }
 
 /** `omega models <sub>` subcommands this module answers (the rest keep their catalog / smoke handlers). */
@@ -267,12 +272,16 @@ function knownProviderIds(registry: MergedModelRegistry, env: NodeJS.ProcessEnv)
   return ids;
 }
 
-/** The provider for a model id: `--provider`, a `provider/id` spelling, the overlay entry, or the one catalog that lists it. */
+/**
+ * The provider for a model id: `--provider`; in a chat session, the session's provider unless the id names another
+ * (`local-vllm/tiny-ctx`); a `provider/id` spelling, the overlay entry, or the one catalog that lists it.
+ */
 function resolveProviderFor(
   id: string,
   args: readonly string[],
   registry: MergedModelRegistry,
   env: NodeJS.ProcessEnv,
+  sessionProvider?: string,
 ): { provider: string; id: string } {
   const given = flagValue(args, "--provider");
   if (given !== undefined) {
@@ -285,6 +294,12 @@ function resolveProviderFor(
       );
     }
     return { provider, id };
+  }
+  const session = sessionProvider?.trim().toLowerCase();
+  if (session !== undefined && session !== "" && knownProviderIds(registry, env).has(session)) {
+    const own = findOverlayModel(id, session, registry);
+    if (own !== undefined) return { provider: own.provider, id: own.id };
+    if (!namesAnotherProvider(id, session, registry, env)) return { provider: session, id };
   }
   const entry = findOverlayModel(id, undefined, registry);
   if (entry !== undefined) return { provider: entry.provider, id: entry.id };
@@ -299,6 +314,23 @@ function resolveProviderFor(
       ? `"${id}" is in more than one catalog (${listing.join(", ")}); name one with --provider.`
       : `Name the provider for "${id}" with --provider <id> (a built-in vendor such as openai, or a custom provider).`,
   );
+}
+
+/** Whether a model id is spelled `provider/id` or `provider:id` with a known provider other than `session`. */
+function namesAnotherProvider(
+  id: string,
+  session: string,
+  registry: MergedModelRegistry,
+  env: NodeJS.ProcessEnv,
+): boolean {
+  const known = knownProviderIds(registry, env);
+  for (const separator of ["/", ":"]) {
+    const at = id.indexOf(separator);
+    if (at <= 0) continue;
+    const prefix = id.slice(0, at).toLowerCase();
+    if (prefix !== session && known.has(prefix)) return true;
+  }
+  return false;
 }
 
 /** Apply the add/edit flags to a model entry. */
@@ -552,7 +584,7 @@ function addOrEdit(
       `Usage: omega models add ${raw} --provider <id>: name the provider (openai, anthropic, … or a custom provider id).`,
     );
   }
-  const { provider, id } = resolveProviderFor(raw, args, registry, env);
+  const { provider, id } = resolveProviderFor(raw, args, registry, env, io.sessionProvider);
   const layer = layerOf(args);
   const overlay = openOrFail(layer, io, out);
   if (overlay === undefined) return 1;
@@ -589,7 +621,13 @@ function removeModel(args: readonly string[], io: ModelRegistryCommandIo, out: O
   if (raw === undefined)
     throw new UsageError("Usage: omega models remove <id> [--provider <id>] [--project]");
   const registry = loadModelRegistry(locationOf(io));
-  const { provider, id } = resolveProviderFor(raw, args, registry, io.env ?? process.env);
+  const { provider, id } = resolveProviderFor(
+    raw,
+    args,
+    registry,
+    io.env ?? process.env,
+    io.sessionProvider,
+  );
   const layer = layerOf(args);
   const overlay = openOrFail(layer, io, out);
   if (overlay === undefined) return 1;
@@ -772,7 +810,13 @@ function showModel(args: readonly string[], io: ModelRegistryCommandIo, out: Out
   const raw = positionals(args)[0];
   if (raw === undefined) throw new UsageError("Usage: omega models show <id> [--provider <id>]");
   const registry = loadModelRegistry(locationOf(io));
-  const { provider, id } = resolveProviderFor(raw, args, registry, io.env ?? process.env);
+  const { provider, id } = resolveProviderFor(
+    raw,
+    args,
+    registry,
+    io.env ?? process.env,
+    io.sessionProvider,
+  );
   const entry = findOverlayModel(id, provider, registry);
   const inCatalog = isConnectVendor(provider) && catalogModelsForVendor(provider).includes(id);
   const compactionSettings = effectiveCompactionSettings(id, provider, registry);

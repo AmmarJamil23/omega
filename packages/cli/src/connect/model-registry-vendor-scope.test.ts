@@ -212,6 +212,42 @@ describe("a bare id with no provider known", () => {
 });
 
 describe("an in-session /model edit", () => {
+  it("edits the session provider's model when the id names no provider", async () => {
+    writeGlobal(LOCAL_GPT_4O_MINI);
+    // An OpenAI session: the override is filed under openai, and the local-vllm entry is left alone.
+    const openai = await runModelRegistryArgv(
+      ["models", "edit", "gpt-4o-mini", "--context", "64k"],
+      { env: process.env, cwd: project, sessionProvider: "openai" },
+    );
+    expect(openai).toContain("Saved an override for openai/gpt-4o-mini");
+    expect(contextWindowForModel("gpt-4o-mini", undefined, "openai")).toBe(64_000);
+    expect(contextWindowForModel("gpt-4o-mini", undefined, "local-vllm")).toBe(8_000);
+
+    writeGlobal(TINY_CTX_TWICE);
+    const local = await runModelRegistryArgv(["models", "edit", "tiny-ctx", "--context", "48k"], {
+      env: process.env,
+      cwd: project,
+      sessionProvider: "local-vllm",
+    });
+    expect(local).toContain("Updated local-vllm/tiny-ctx");
+    expect(contextWindowForModel("tiny-ctx", undefined, "local-vllm")).toBe(48_000);
+    expect(contextWindowForModel("tiny-ctx", undefined, "wiz-local")).toBe(16_000);
+    // An id spelled with another provider still names that provider.
+    const other = await runModelRegistryArgv(
+      ["models", "edit", "wiz-local/tiny-ctx", "--context", "20k"],
+      { env: process.env, cwd: project, sessionProvider: "local-vllm" },
+    );
+    expect(other).toContain("Updated wiz-local/tiny-ctx");
+    expect(contextWindowForModel("tiny-ctx", undefined, "wiz-local")).toBe(20_000);
+    // In a shell (no session), an id two providers use is refused rather than guessed.
+    const shell = await runModelRegistryArgv(["models", "edit", "tiny-ctx", "--context", "8k"], {
+      env: process.env,
+      cwd: project,
+    });
+    expect(shell).toContain('Name the provider for "tiny-ctx"');
+    expect(contextWindowForModel("tiny-ctx", undefined, "local-vllm")).toBe(48_000);
+  });
+
   it("applies on the next turn: the window, the source, the thresholds and the kept turns", async () => {
     writeGlobal(TINY_CTX_TWICE);
     const bound = await resolveCustomProviderBackend({ vendor: "local-vllm", model: "tiny-ctx" });

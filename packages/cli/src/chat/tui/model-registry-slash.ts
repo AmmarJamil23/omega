@@ -337,10 +337,17 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
   };
 }
 
-/** Run registry argv in-process and capture what it prints (the TUI host's default `run`). */
+/**
+ * Run registry argv in-process and capture what it prints (the TUI host's default `run`). `sessionProvider` is the
+ * provider the chat runs on: `/model edit <id>` with no `--provider` edits that provider's model.
+ */
 export async function runModelRegistryArgv(
   argv: readonly string[],
-  options: { readonly env?: NodeJS.ProcessEnv; readonly cwd?: string } = {},
+  options: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly cwd?: string;
+    readonly sessionProvider?: string;
+  } = {},
 ): Promise<string> {
   let text = "";
   const sink = {
@@ -356,6 +363,7 @@ export async function runModelRegistryArgv(
     readStdin: async () => "",
     ...(options.env !== undefined ? { env: options.env } : {}),
     ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
+    ...(options.sessionProvider !== undefined ? { sessionProvider: options.sessionProvider } : {}),
   };
   const { isProvidersRegistryInvocation, modelsRegistryCommand, providersRegistryCommand } =
     await import("../../models-registry-command.js");

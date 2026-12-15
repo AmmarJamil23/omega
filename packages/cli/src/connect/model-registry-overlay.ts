@@ -1110,17 +1110,29 @@ export function overlayContextWindow(
 }
 
 /**
+ * Session names no overlay entry can be filed under (`omega models add --provider` refuses them): the `echo`
+ * placeholder (no `--backend`, the keyless fallback), the Future AGI gateway and Vertex, which serve other vendors'
+ * models, and a provider a test injected.
+ */
+const SESSION_NAMES_WITHOUT_ENTRIES: ReadonlySet<string> = new Set([
+  "echo",
+  "gateway",
+  "vertex",
+  "injected",
+]);
+
+/**
  * The provider name a chat session's overlay lookups key on: the vendor or custom provider it runs on (`openai`,
- * `local-vllm`). Undefined when the session names none: the `echo` placeholder (no `--backend`, the keyless
- * fallback) or a provider a test injected. Only then do lookups fall back to a bare id, and only to an unambiguous one.
+ * `local-vllm`). Undefined when the session names none that entries can be filed under. Only then do lookups fall
+ * back to a bare id, and only to an unambiguous one.
  */
 export function overlaySessionVendor(
   provider: string | undefined,
   backend?: string,
 ): string | undefined {
   const name = provider?.trim().toLowerCase();
-  if (backend?.trim().toLowerCase() === "injected") return undefined;
-  return name === undefined || name === "" || name === "echo" || name === "injected"
+  if (SESSION_NAMES_WITHOUT_ENTRIES.has(backend?.trim().toLowerCase() ?? "")) return undefined;
+  return name === undefined || name === "" || SESSION_NAMES_WITHOUT_ENTRIES.has(name)
     ? undefined
     : name;
 }
