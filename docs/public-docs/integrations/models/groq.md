@@ -42,7 +42,7 @@ Run agents on models that Groq hosts by writing `groq:<model>` as the agent's mo
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6891`. The provider the prefix builds: `packages/core/src/models.ts:7163-7181`. What the provider supports and how it bills: `packages/core/src/models.ts:1067-1072`. Tool names: `packages/core/src/models.ts:8007-8027`. Images: `packages/core/src/models.ts:7636-7645`. Declines: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8862-8871`. Usage: `packages/core/src/models.ts:8556-8624`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5358-5386`; `runJson` checks the reply, `packages/core/src/framework.ts:5192-5213`; the request body has a `response_format` with a `json_schema` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1556-1611`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:6891`. The provider the prefix builds: `packages/core/src/models.ts:7163-7181`. What the provider supports and how it bills: `packages/core/src/models.ts:1067-1072`. Tool names: `packages/core/src/models.ts:8007-8027`. Images: `packages/core/src/models.ts:7636-7645`. Declines: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8862-8871`. Usage: `packages/core/src/models.ts:8556-8624`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5377-5405`; `runJson` checks the reply, `packages/core/src/framework.ts:5211-5232`; the request body has a `response_format` with a `json_schema` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1556-1611`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -333,7 +333,7 @@ The test checks that `temperature: 0.2`, `max_tokens: 512` and `reasoning_effort
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4326-4338`. The request body: `packages/core/src/models.ts:1556-1611`. Temperature comes from the spec, and the output cap only from a spend budget: `packages/core/src/runtime.ts:5245-5276`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:74-324`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1024`.
+`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4345-4357`. The request body: `packages/core/src/models.ts:1556-1611`. Temperature comes from the spec, and the output cap only from a spend budget: `packages/core/src/runtime.ts:5245-5276`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:74-324`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1024`.
 
 </details>
 

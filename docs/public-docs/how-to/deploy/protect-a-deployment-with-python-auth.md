@@ -70,7 +70,7 @@ Verify what the caller presents; do not trust a name a header claims.
 
 <details><summary>Source</summary>
 
-The identity shape the worker accepts: `sdks/python/omega_client/src/omega_client/auth_serve.py:30-39`. The server's call and its checks: `packages/agent-server/src/serve/auth/python-auth.ts:320-327`, `packages/agent-server/src/serve/front-server.ts:1433-1444`. The 401 answer: `packages/agent-server/src/serve/front-server.ts:491-494`.
+The identity shape the worker accepts: `sdks/python/omega_client/src/omega_client/auth_serve.py:30-39`. The server's call and its checks: `packages/agent-server/src/serve/auth/python-auth.ts:320-327`, `packages/agent-server/src/serve/front-server.ts:1457-1468`. The 401 answer: `packages/agent-server/src/serve/front-server.ts:511-514`.
 
 </details>
 
@@ -109,7 +109,7 @@ The most specific key decides; a request with no matching handler is allowed. Re
 
 <details><summary>Source</summary>
 
-Keys and the decorator forms: `sdks/python/omega_client/src/omega_client/auth.py:8-29`, `sdks/python/omega_client/src/omega_client/auth.py:38-74`. Decisions and async handlers: `sdks/python/omega_client/src/omega_client/auth_serve.py:42-60`. The most specific handler: `packages/agent-server/src/serve/auth/actions.ts:592-597`. The refusal answer: `packages/agent-server/src/serve/front-server.ts:568-572`.
+Keys and the decorator forms: `sdks/python/omega_client/src/omega_client/auth.py:8-29`, `sdks/python/omega_client/src/omega_client/auth.py:38-74`. Decisions and async handlers: `sdks/python/omega_client/src/omega_client/auth_serve.py:42-60`. The most specific handler: `packages/agent-server/src/serve/auth/actions.ts:592-597`. The refusal answer: `packages/agent-server/src/serve/front-server.ts:588-592`.
 
 </details>
 

@@ -181,7 +181,7 @@ Trust never removes the gate from a tool that can write. It only lets you stop a
 
 <details><summary>Source</summary>
 
-The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3298`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4201`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:398`.
+The allowlist and catalog check: `packages/core/src/mcp-registry.ts:244`, `packages/core/src/mcp-registry.ts:250`. The import: `importMcpTools`, `packages/core/src/mcp.ts:3498`. The trust table: `mcpToolAnnotations`, `packages/core/src/mcp.ts:4401`. Chat's prefix: `packages/cli/src/chat/mcp-bridge.ts:400`.
 
 </details>
 
@@ -240,7 +240,7 @@ When the server answers `isError: true`, the tool throws the server's text, so t
 
 <details><summary>Source</summary>
 
-The approval rule for annotated tools: `packages/core/src/runtime.ts:10909-10942`; the denial with no handler: `packages/core/src/runtime.ts:10147-10163`. An `isError` result throws: `packages/core/src/mcp.ts:4533-4571`.
+The approval rule for annotated tools: `packages/core/src/runtime.ts:10909-10942`; the denial with no handler: `packages/core/src/runtime.ts:10147-10163`. An `isError` result throws: `packages/core/src/mcp.ts:4733-4771`.
 
 </details>
 
@@ -307,7 +307,7 @@ The command family: `packages/cli/src/mcp-command.ts:22`. The config file: `scop
 
 <details><summary>Source</summary>
 
-Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:400`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:564`, `packages/cli/src/chat/mcp-bridge.ts:631-659`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:605-623`.
+Chat passes `--trusted` on as `trustedServer`: `packages/cli/src/chat/mcp-bridge.ts:402`. Chat fills an empty env value from the shell: `packages/cli/src/chat/mcp-bridge.ts:569`, `packages/cli/src/chat/mcp-bridge.ts:636-664`. Project-scope servers are dropped: `packages/cli/src/chat/config.ts:605-623`.
 
 </details>
 

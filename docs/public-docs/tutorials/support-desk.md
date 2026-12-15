@@ -368,7 +368,7 @@ The test checks what triage was shown: one tool, `omega_handoff`, whose `agent` 
 
 <details><summary>Source</summary>
 
-`omega_handoff` is offered only to an agent with `handoffs`, with the list as its enum (`packages/core/src/runtime.ts:4802-4811`, `packages/core/src/runtime.ts:10373-10414`), and a handoff request ends the run (`packages/core/src/runtime.ts:8713-8727`). The routing loop: the `maxHandoffs` default, the approval refusal, the carried history and input, and `handoffChain` (`packages/core/src/framework.ts:1925-2040`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5155-5176`), and a missing list as every tool (`packages/core/src/tools.ts:567-583`).
+`omega_handoff` is offered only to an agent with `handoffs`, with the list as its enum (`packages/core/src/runtime.ts:4802-4811`, `packages/core/src/runtime.ts:10373-10414`), and a handoff request ends the run (`packages/core/src/runtime.ts:8713-8727`). The routing loop: the `maxHandoffs` default, the approval refusal, the carried history and input, and `handoffChain` (`packages/core/src/framework.ts:1925-2040`). `tools: []` as a closed list on `app.run` (`packages/core/src/framework.ts:5174-5195`), and a missing list as every tool (`packages/core/src/tools.ts:567-583`).
 
 </details>
 
@@ -454,7 +454,7 @@ The nine messages are the customer's question, triage's handoff call and its res
 
 <details><summary>Source</summary>
 
-The history goes between the system prompt and the new message (`packages/core/src/runtime.ts:10342-10346`), and the run's `messages` go on its result (`packages/core/src/runtime.ts:9399`). A routed hop builds its history the same way, without the system message (`packages/core/src/framework.ts:1998-2002`, `packages/core/src/framework.ts:2015-2026`, `packages/core/src/framework.ts:5086-5120`).
+The history goes between the system prompt and the new message (`packages/core/src/runtime.ts:10342-10346`), and the run's `messages` go on its result (`packages/core/src/runtime.ts:9399`). A routed hop builds its history the same way, without the system message (`packages/core/src/framework.ts:1998-2002`, `packages/core/src/framework.ts:2015-2026`, `packages/core/src/framework.ts:5105-5139`).
 
 </details>
 

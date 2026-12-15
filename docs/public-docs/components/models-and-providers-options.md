@@ -333,7 +333,7 @@ export async function main(thoughtSignatureFallback = true) {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:695-944`. Headers, the endpoint and errors: `packages/core/src/models.ts:1304-1311`, `packages/core/src/models.ts:1339-1341`. The request body: `packages/core/src/models.ts:1510-1612`. The idle limit and the wall clock: `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-320`. Images and the bridge: `packages/core/src/models.ts:7621-7877`. The defaults of `chatCompletionsModel`: `packages/core/src/framework.ts:4326-4338`.
+The options: `packages/core/src/models.ts:695-944`. Headers, the endpoint and errors: `packages/core/src/models.ts:1304-1311`, `packages/core/src/models.ts:1339-1341`. The request body: `packages/core/src/models.ts:1510-1612`. The idle limit and the wall clock: `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-320`. Images and the bridge: `packages/core/src/models.ts:7621-7877`. The defaults of `chatCompletionsModel`: `packages/core/src/framework.ts:4345-4357`.
 
 </details>
 
@@ -527,7 +527,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:1627-1909`. The provider, its headers and `requireStream`: `packages/core/src/models.ts:2259-2941`. The request body: `packages/core/src/models.ts:2998-3179`. The `openai:` route: `packages/core/src/models.ts:6808`, `packages/core/src/models.ts:7059-7075`. The defaults of `structuredResponsesModel`: `packages/core/src/framework.ts:4574-4582`.
+The options: `packages/core/src/models.ts:1627-1909`. The provider, its headers and `requireStream`: `packages/core/src/models.ts:2259-2941`. The request body: `packages/core/src/models.ts:2998-3179`. The `openai:` route: `packages/core/src/models.ts:6808`, `packages/core/src/models.ts:7059-7075`. The defaults of `structuredResponsesModel`: `packages/core/src/framework.ts:4593-4601`.
 
 </details>
 
@@ -1143,7 +1143,7 @@ The options and the defaults: `packages/core/src/vertex-gemini-stream.ts:96-192`
 
 <details><summary>Source</summary>
 
-The inherited option and environment fields: `packages/core/src/framework.ts:1496-1520`, `packages/core/src/models.ts:703-790`; forwarding: `packages/core/src/framework.ts:4340-4378`; endpoint gating and validation: `packages/core/src/open-router-options.ts:161-380`; budget refusal: `packages/core/src/models.ts:1112-1126`.
+The inherited option and environment fields: `packages/core/src/framework.ts:1496-1520`, `packages/core/src/models.ts:703-790`; forwarding: `packages/core/src/framework.ts:4359-4397`; endpoint gating and validation: `packages/core/src/open-router-options.ts:161-380`; budget refusal: `packages/core/src/models.ts:1112-1126`.
 
 </details>
 
@@ -1167,7 +1167,7 @@ export async function main(env: Record<string, string | undefined> = process.env
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:1496-1520`, `packages/core/src/framework.ts:4340-4353`.
+`packages/core/src/framework.ts:1496-1520`, `packages/core/src/framework.ts:4359-4372`.
 
 </details>
 
@@ -1298,7 +1298,7 @@ These fields describe a provider to other parts of Omega, and a provider you wri
 
 <details><summary>Source</summary>
 
-The interface: `packages/core/src/types.ts:867-953`. The symbol-keyed members and the wrappers that set them: `packages/core/src/types.ts:819-827`, `packages/core/src/model-retry.ts:451`, `packages/core/src/framework.ts:4423`, `packages/core/src/spend-budget.ts:1074-1081`. The budget's checks: `packages/core/src/spend-budget.ts:775-822`, `packages/core/src/spend-budget.ts:1005-1025`. A `warn` budget plans and settles without the provider: `packages/core/src/spend-budget.ts:446-461`, `packages/core/src/runtime.ts:5224-5232`, `packages/core/src/runtime.ts:5896-5926`. The input estimator: `packages/core/src/spend-budget.ts:265-288`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4786-4789`.
+The interface: `packages/core/src/types.ts:867-953`. The symbol-keyed members and the wrappers that set them: `packages/core/src/types.ts:819-827`, `packages/core/src/model-retry.ts:451`, `packages/core/src/framework.ts:4442`, `packages/core/src/spend-budget.ts:1074-1081`. The budget's checks: `packages/core/src/spend-budget.ts:775-822`, `packages/core/src/spend-budget.ts:1005-1025`. A `warn` budget plans and settles without the provider: `packages/core/src/spend-budget.ts:446-461`, `packages/core/src/runtime.ts:5224-5232`, `packages/core/src/runtime.ts:5896-5926`. The input estimator: `packages/core/src/spend-budget.ts:265-288`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4786-4789`.
 
 </details>
 

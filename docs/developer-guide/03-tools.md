@@ -33,7 +33,7 @@ uses it.
 
 Input validation and its failed result: `packages/core/src/tools.ts:631-653`.
 
-Validation default: for tool arrays and live tool sources, `createOmega` creates a registry with validation enabled unless `validateToolInput` is `false`; an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:1725-1746`, `packages/core/src/framework.ts:5435-5447`).
+Validation default: for tool arrays and live tool sources, `createOmega` creates a registry with validation enabled unless `validateToolInput` is `false`; an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:1725-1746`, `packages/core/src/framework.ts:5454-5466`).
 
 </details>
 

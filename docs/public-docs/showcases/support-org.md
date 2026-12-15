@@ -334,7 +334,7 @@ Shipping is built the same way, with `track_parcel` and `save_case_note`. The re
 
 <details><summary>Source</summary>
 
-The recall search and its query (`packages/core/src/contexts.ts:241-253`). A routed hop runs with `Continue this task. Handoff context: <reason>`, followed by a blank line and `Original request: <the user's input>`, and the conversation so far, and fails closed on a route that requires approval (`packages/core/src/framework.ts:1992-2010`, `packages/core/src/framework.ts:5055-5083`).
+The recall search and its query (`packages/core/src/contexts.ts:242-254`). A routed hop runs with `Continue this task. Handoff context: <reason>`, followed by a blank line and `Original request: <the user's input>`, and the conversation so far, and fails closed on a route that requires approval (`packages/core/src/framework.ts:1992-2010`, `packages/core/src/framework.ts:5074-5102`).
 
 </details>
 
@@ -510,7 +510,7 @@ A fixed-order team fits a brief whose steps you know in advance. For an investig
 
 <details><summary>Source</summary>
 
-`app.runWorkflow` passes the session, user, org and workspace ids to the runner (`packages/core/src/framework.ts:8022-8035`), which gives them to every agent node's run (`packages/core/src/workflow.ts:3797-3807`).
+`app.runWorkflow` passes the session, user, org and workspace ids to the runner (`packages/core/src/framework.ts:8041-8054`), which gives them to every agent node's run (`packages/core/src/workflow.ts:3797-3807`).
 
 </details>
 

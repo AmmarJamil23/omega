@@ -42,7 +42,7 @@ Run agents on Mistral's models by writing `mistral:<model>` as the agent's model
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6816`. The provider the prefix builds: `packages/core/src/models.ts:7076-7095`. What the provider supports and how it bills: `packages/core/src/models.ts:1065-1070`. Tool names: `packages/core/src/models.ts:8007-8027`. Images: `packages/core/src/models.ts:7636-7645`. Declines: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8862-8871`. Usage: `packages/core/src/models.ts:8556-8624`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5358-5386`; `runJson` checks the reply, `packages/core/src/framework.ts:7752-7787`; the request body has a `response_format` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1556-1611`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:6816`. The provider the prefix builds: `packages/core/src/models.ts:7076-7095`. What the provider supports and how it bills: `packages/core/src/models.ts:1065-1070`. Tool names: `packages/core/src/models.ts:8007-8027`. Images: `packages/core/src/models.ts:7636-7645`. Declines: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8862-8871`. Usage: `packages/core/src/models.ts:8556-8624`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5377-5405`; `runJson` checks the reply, `packages/core/src/framework.ts:7771-7806`; the request body has a `response_format` from a provider built with `nativeStructuredOutput`, which the prefix turns on by default, `packages/core/src/models.ts:1556-1611`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -331,7 +331,7 @@ The test checks that `temperature: 0.2` and `max_tokens: 512` are in the request
 
 <details><summary>Source</summary>
 
-`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4326-4338`. The request body: `packages/core/src/models.ts:1556-1611`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, else from `modelSettings.maxOutputTokens`: `packages/core/src/runtime.ts:5245-5276`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:74-320`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`.
+`chatCompletionsModel` passes its options to the same provider and reads no variable: `packages/core/src/framework.ts:4345-4357`. The request body: `packages/core/src/models.ts:1556-1611`. Temperature comes from the run's `modelSettings`, then the spec; the output cap comes from a spend budget, else from `modelSettings.maxOutputTokens`: `packages/core/src/runtime.ts:5245-5276`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:74-320`. A provider with no price refuses the call: `packages/core/src/spend-budget.ts:1017-1025`.
 
 </details>
 

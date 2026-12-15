@@ -52,7 +52,7 @@ Each cell below is backed by a wire-format test ([how the matrix is built](index
 
 <details><summary>Source</summary>
 
-The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:336-354`. `chatCompletionsModel` and `gatewayModel`: `packages/core/src/framework.ts:4326-4378`. The provider class: `packages/core/src/models.ts:1053-1061`.
+The local servers in the CLI's catalog: `packages/core/src/model-registry/builtin-providers.ts:336-354`. `chatCompletionsModel` and `gatewayModel`: `packages/core/src/framework.ts:4345-4397`. The provider class: `packages/core/src/models.ts:1053-1061`.
 
 </details>
 
@@ -373,7 +373,7 @@ An option you pass wins over its variable. [gatewayModel](../../components/model
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:4340-4353`.
+`packages/core/src/framework.ts:4359-4372`.
 
 </details>
 

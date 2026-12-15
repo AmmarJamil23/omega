@@ -86,7 +86,7 @@ The record has no `agentId`, so every agent that recalls `user` scope can read i
 
 <details><summary>Source</summary>
 
-`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:9389-9397`, `packages/memory/src/stores/memory.ts:9430-9446`, `packages/memory/src/stores/memory.ts:2854-2859`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:9612-9625`. The user-scope rule: `packages/memory/src/stores/memory.ts:11072-11073`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:11044-11057`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:241-253`.
+`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:9389-9397`, `packages/memory/src/stores/memory.ts:9430-9446`, `packages/memory/src/stores/memory.ts:2854-2859`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:9612-9625`. The user-scope rule: `packages/memory/src/stores/memory.ts:11072-11073`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:11044-11057`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:242-254`.
 
 </details>
 
@@ -123,7 +123,7 @@ export async function ask({ store, model, userId, sessionId, question, tools }) 
 
 <details><summary>Source</summary>
 
-The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:11417-11429`. The `personal` preset: `packages/core/src/framework.ts:7601-7603`.
+The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:11417-11429`. The `personal` preset: `packages/core/src/framework.ts:7620-7622`.
 
 </details>
 

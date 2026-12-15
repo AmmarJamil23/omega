@@ -193,7 +193,7 @@ Recall sends only the stored turns that match, and no tool calls. [Short-term me
 
 <details><summary>Source</summary>
 
-The `"session"` preset enables memory and both conversation-write flags (`packages/core/src/framework.ts:7598-7600`). When memory and the corresponding flag are enabled, the runtime attempts to store the user input and final answer as session records, rather than the tool-call transcript (`packages/core/src/runtime.ts:9294-9307`, `packages/core/src/runtime.ts:9328-9343`). A screened-out write is skipped, and a persistence failure is traced without failing the completed run (`packages/core/src/runtime.ts:9259-9288`).
+The `"session"` preset enables memory and both conversation-write flags (`packages/core/src/framework.ts:7617-7619`). When memory and the corresponding flag are enabled, the runtime attempts to store the user input and final answer as session records, rather than the tool-call transcript (`packages/core/src/runtime.ts:9294-9307`, `packages/core/src/runtime.ts:9328-9343`). A screened-out write is skipped, and a persistence failure is traced without failing the completed run (`packages/core/src/runtime.ts:9259-9288`).
 
 </details>
 
@@ -208,7 +208,7 @@ The `"session"` preset enables memory and both conversation-write flags (`packag
 
 <details><summary>Source</summary>
 
-The session keeps its id, agent, user, org, workspace and metadata, and nothing else from its options (`packages/core/src/framework.ts:2717-2729`), whose type extends the run options except `journal` (`packages/core/src/framework.ts:677-683`); a `journal` there throws a `TypeError` (`packages/core/src/framework.ts:8286-8290`).
+The session keeps its id, agent, user, org, workspace and metadata, and nothing else from its options (`packages/core/src/framework.ts:2717-2729`), whose type extends the run options except `journal` (`packages/core/src/framework.ts:677-683`); a `journal` there throws a `TypeError` (`packages/core/src/framework.ts:8305-8309`).
 
 </details>
 

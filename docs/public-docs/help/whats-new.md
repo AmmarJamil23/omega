@@ -192,7 +192,7 @@ An agent with no own `memory.retrieval` policy recalls with the runtime default 
 
 Source:
 
-- `packages/core/src/contexts.ts:149-177`
+- `packages/core/src/contexts.ts:150-178`
 
 </details>
 
@@ -284,7 +284,7 @@ Source:
 
 - `packages/cli/src/serve-token-command.ts:13-45`
 - `packages/cli/src/serve-token-command.ts:110-144`
-- `packages/cli/src/cli-main.ts:1286`
+- `packages/cli/src/cli-main.ts:1288`
 
 </details>
 
@@ -356,8 +356,8 @@ Source:
 - `packages/core/src/mcp.ts:61-65`
 - `packages/core/src/mcp.ts:755-768`
 - `packages/core/src/mcp.ts:1380-1392`
-- `packages/core/src/mcp.ts:2338`
-- `packages/core/src/mcp.ts:2389-2395`
+- `packages/core/src/mcp.ts:2377`
+- `packages/core/src/mcp.ts:2426-2432`
 - `packages/core/src/mcp-registry.ts:299-305`
 
 </details>
@@ -370,8 +370,8 @@ Source:
 
 Source:
 
-- `packages/core/src/mcp.ts:3298-3302`
-- `packages/core/src/mcp.ts:4062-4078`
+- `packages/core/src/mcp.ts:3498-3502`
+- `packages/core/src/mcp.ts:4262-4278`
 - `packages/core/src/mcp-config.ts:135-139`
 - `packages/core/src/mcp-config.ts:184-193`
 - `packages/core/src/mcp-registry.ts:254-267`

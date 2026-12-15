@@ -78,7 +78,7 @@ Before `execute` runs, the runtime checks the model's arguments against the sche
 
 <details><summary>Source</summary>
 
-`tool()` passes `inputSchema` through `jsonSchema()`, which expands the shorthand into an object schema with every key required and no other keys (`packages/core/src/framework.ts:3362-3368`, `packages/core/src/framework.ts:3422-3428`, `packages/core/src/framework.ts:5228-5257`). The registry validates the arguments before the body and returns `Invalid input for <tool>: …` with `ok: false` (`packages/core/src/tools.ts:631-665`). An error thrown by the body becomes `ok: false` with the error's message (`packages/core/src/tools.ts:941-971`).
+`tool()` passes `inputSchema` through `jsonSchema()`, which expands the shorthand into an object schema with every key required and no other keys (`packages/core/src/framework.ts:3381-3387`, `packages/core/src/framework.ts:3441-3447`, `packages/core/src/framework.ts:5247-5276`). The registry validates the arguments before the body and returns `Invalid input for <tool>: …` with `ok: false` (`packages/core/src/tools.ts:631-665`). An error thrown by the body becomes `ok: false` with the error's message (`packages/core/src/tools.ts:941-971`).
 
 </details>
 
