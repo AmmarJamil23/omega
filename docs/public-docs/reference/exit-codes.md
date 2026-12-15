@@ -118,7 +118,7 @@ Some commands separate a usage or input error (2) from a failure (1). This is pe
 
 | Command | Exit | What it printed | Notes |
 | --- | --- | --- | --- |
-| `omega chat --print hello` | 1 | `omega chat did not start: unknown flag --print` | Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:223-227`). |
+| `omega chat --print hello` | 1 | `omega chat did not start: unknown flag --print` | Headless (piped) chat refuses unknown flags before any session starts (`packages/cli/src/chat-command/tui-routing.ts:224-228`). |
 | `omega chat --json hello` | 0 | `Echo: hello` | A prompt given as an argument is one turn: chat prints one JSON turn record and exits. With no model connected, the offline echo model answers, and the record's `content` says so and names `omega login`. |
 | `printf 'hello\n' \| OLLAMA_HOST=127.0.0.1:9 omega chat --json --backend ollama --model qwen2.5:3b` | 1 | `omega-chat-turn-failure-recovery/v0` | Prompts piped to `omega chat --json` run one turn per line. A turn that fails (here no model server answers; a rejected key or a provider outage ends the same way) writes its JSON record with `error` and `recovery.status: "failed"`, the later lines still run, and the command exits 1 once input ends. A piped run whose every turn answers exits 0. |
 | `omega chat --json --model openai:gpt-4o-mini hello` | 1 | `OPENAI_API_KEY` | `--model <vendor>:<model>` names the backend. With no key for it, chat prints a `setupRequired` JSON record that names the key, and exits 1 without answering. |
