@@ -201,7 +201,7 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     expect(at.every((i) => i >= 0), menu).toBe(true);
     expect([...at].sort((a, b) => a - b)).toEqual(at);
     expect(menu).not.toContain("Reuse existing login");
-    expect(menu).toContain("paste a key from any supported model provider — recommended, fully supported");
+    expect(menu).toContain("paste a key from any supported model provider");
     expect(flat((await screenAt(run.raw, 80, 24, run.marks[2])).history.join("\n"))).toContain(
       "no AI model is connected yet — pick a way to connect one below (esc shows the setup guide instead).",
     );

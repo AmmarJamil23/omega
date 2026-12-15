@@ -32,8 +32,8 @@ export function oauthLoginWaitInfo(
 
 /**
  * Whether a login for `vendor` can wait at all: only a vendor with a browser or device sign-in does. Any
- * other vendor (Anthropic among them: an API key or the local Claude Code binary, never a browser login)
- * is refused before a listener opens, so no waiting status may be shown for it.
+ * other vendor (an API-key-only provider) is refused before a listener opens, so no waiting status may be
+ * shown for it.
  */
 export function oauthLoginCanWait(vendor: ConnectVendor): boolean {
   return CONNECT_OAUTH_PROVIDERS[vendor] !== undefined;

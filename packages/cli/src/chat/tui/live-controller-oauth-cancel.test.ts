@@ -157,12 +157,12 @@ describe("live TUI browser login: visible, cancellable, and honest about a timeo
     controller.stop();
   }, 30_000);
 
-  it("never shows a waiting status for a vendor with no browser login (Anthropic), even with its terms on file", async () => {
+  it("never shows a waiting status for a vendor with no browser login (an API-key-only provider), even with terms on file", async () => {
     const { controller, env } = await startController();
     // An acknowledgement left on file makes the controller proceed before the flow refuses the vendor.
-    await new OmegaConnectStore({ env }).acknowledgeTos(new Date(0).toISOString(), "anthropic");
+    await new OmegaConnectStore({ env }).acknowledgeTos(new Date(0).toISOString(), "deepseek");
     const waiting: PendingLoginInfo[] = [];
-    const result = await controller.loginOAuth!("anthropic", {
+    const result = await controller.loginOAuth!("deepseek", {
       confirmTerms: async () => true,
       onWaiting: (info) => {
         waiting.push(info);
