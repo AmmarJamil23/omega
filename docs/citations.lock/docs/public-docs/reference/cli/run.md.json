@@ -6,7 +6,7 @@
       "packages/cli/src/bin-process.ts:6-16": [{ "text": "let binOwnsProcess = false;", "sha": "29d780bc4d61" }],
       "packages/cli/src/chat-command.ts:2167-2169": [{ "text": "model,", "sha": "d73a63a2ddaf" }],
       "packages/cli/src/chat-command.ts:2186": [{ "text": "const maxAttempts = maxRetries + 1;", "sha": "93c1afc2c1ae" }],
-      "packages/cli/src/chat-command.ts:2779-2796": [{ "text": "io: legacyRecordIo,", "sha": "df3961970354" }],
+      "packages/cli/src/chat-command.ts:2779-2797": [{ "text": "io: legacyRecordIo,", "sha": "8814ea3f2948" }],
       "packages/cli/src/chat-command.ts:482": [{ "text": "writeOut(io, chatHelpText());", "sha": "d264d808c071" }],
       "packages/cli/src/chat-command.ts:766-768": [{ "text": "getSocietyMemberCopies: () => resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: true, workspaceRoot, confirmMemberCopies: (request) => requestChatConfirmation(promptIo, isTty, request) } : undefined,", "sha": "baab62e4329a" }],
       "packages/cli/src/chat-command.ts:836-879": [{ "text": "// Outside the promise: a write that throws reaches the caller as an unwrapped write does.", "sha": "44aa18e7070e" }],
