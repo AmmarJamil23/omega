@@ -219,8 +219,8 @@ function membersOf(tree: SocietyTree): SocietyRunMember[] {
   const members: SocietyRunMember[] = [];
   for (const node of tree.nodes.values()) {
     for (const agent of node.agents) {
-      const rawReason = agent.status === "failed" && agent.activity !== undefined ? agent.activity.replace(/^member failed:\s*/i, "").trim() : undefined;
-      const reason = rawReason !== undefined && rawReason.length > 0 ? cutForDisplay(rawReason.replace(/\s+/gu, " "), 160) : undefined;
+      // One reason source: the status line, --json and the stderr "failed:" line all use societyRunFailureReason.
+      const reason = agent.status === "failed" ? societyRunFailureReason(agent.activity) : undefined;
       members.push({ id: agent.id, role: agent.label, nodeId: node.id, status: agent.status, ...(reason !== undefined ? { reason } : {}) });
     }
   }
@@ -298,7 +298,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     if (event.kind === "rollup") rootRollup = event.summary; // the root's rollup is the last one
     if (json) return;
     if (event.kind === "agent.start") err.write(`  [society] ${event.label} started${event.task !== undefined ? `: ${cutForDisplay(maskForDisplay(event.task).replace(/\s+/gu, " "), 100)}` : ""}\n`);
-    if (event.kind === "agent.end") err.write(`  [society] ${event.agentId} ${event.ok ? "finished" : "failed"}\n`);
+    if (event.kind === "agent.end") err.write(`  [society] ${event.agentId} ${event.ok ? "finished" : `failed: ${maskForDisplay(societyRunFailureReason(event.summary))}`}\n`);
   };
 
   const startedAt = Date.now();
@@ -567,7 +567,7 @@ export function formatSocietyRun(report: SocietyRunReport): string {
     `  Members (${report.members.length})${report.members.length === 0 ? "  : none ran" : ":"}`
   ];
   const width = Math.max(0, ...report.members.map((member) => member.role.length));
-  for (const member of report.members) lines.push(`    ${member.role.padEnd(width)}  ${member.id}  ${member.status}`);
+  for (const member of report.members) lines.push(`    ${member.role.padEnd(width)}  ${member.id}  ${member.status}${member.reason !== undefined ? ` (${maskForDisplay(member.reason)})` : ""}`);
   const verificationLines: string[] = [];
   if (report.verification !== undefined) {
     if (report.verification.status === "unverified") {
@@ -701,3 +701,9 @@ import {
   withSocietyMemberCopiesStatus,
   type SocietyMemberCopiesOutcome,
 } from "./society/member-copies.js";
+
+/** A failed member's reason, on one line: its completion summary (without a leading "member failed:"), else that none was reported. */
+function societyRunFailureReason(summary: string | undefined): string {
+  const line = summary?.replace(/^\s*member failed:\s*/iu, "").replace(/\s+/gu, " ").trim();
+  return line === undefined || line === "" ? "no reason reported" : cutForDisplay(line, 160);
+}
