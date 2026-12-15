@@ -36,7 +36,7 @@ describe("LocalSandbox async orphan reaper scale & detached-daemon safety", () =
     writeFileSync(
       scriptPath,
       `#!/bin/sh\nsetsid sleep 60 </dev/null >/dev/null 2>&1 &\necho $! > "${pidFile}"\n`,
-      { mode: 0o755 }
+      { mode: 0o755 },
     );
 
     const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "off" });
@@ -54,7 +54,11 @@ describe("LocalSandbox async orphan reaper scale & detached-daemon safety", () =
       }
       expect(isAlive(daemonPid)).toBe(false);
     } finally {
-      try { process.kill(daemonPid, "SIGKILL"); } catch { /* already dead */ }
+      try {
+        process.kill(daemonPid, "SIGKILL");
+      } catch {
+        /* already dead */
+      }
     }
   });
 
@@ -67,9 +71,9 @@ describe("LocalSandbox async orphan reaper scale & detached-daemon safety", () =
       scriptPath,
       [
         "import subprocess, pathlib",
-        "p = subprocess.Popen([\"sleep\", \"60\"], start_new_session=True, close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)",
-        `pathlib.Path(${JSON.stringify(pidFile)}).write_text(str(p.pid))`
-      ].join("\n") + "\n"
+        'p = subprocess.Popen(["sleep", "60"], start_new_session=True, close_fds=True, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)',
+        `pathlib.Path(${JSON.stringify(pidFile)}).write_text(str(p.pid))`,
+      ].join("\n") + "\n",
     );
 
     const sandbox = new LocalSandbox({ mode: "local", root, confineShell: "off" });
@@ -86,14 +90,21 @@ describe("LocalSandbox async orphan reaper scale & detached-daemon safety", () =
       }
       expect(isAlive(daemonPid)).toBe(false);
     } finally {
-      try { process.kill(daemonPid, "SIGKILL"); } catch { /* already dead */ }
+      try {
+        process.kill(daemonPid, "SIGKILL");
+      } catch {
+        /* already dead */
+      }
     }
   });
 
   it("coalesces concurrent clean-exit disposes without blocking the event loop", async () => {
     if (process.platform === "win32") return;
     const root = makeTempDir("omega-reap-clean-");
-    const sandboxes = Array.from({ length: 24 }, () => new LocalSandbox({ mode: "local", root, confineShell: "off" }));
+    const sandboxes = Array.from(
+      { length: 24 },
+      () => new LocalSandbox({ mode: "local", root, confineShell: "off" }),
+    );
     await Promise.all(sandboxes.map((sbx) => sbx.run({ command: "true", timeoutMs: 10_000 })));
 
     const monitor = monitorEventLoopDelay({ resolution: 1 });

@@ -7,7 +7,7 @@ import {
   remoteA2aAgent,
   type RemoteA2aAgentClient,
   type RemoteA2aConversationSlot,
-  type RemoteA2aConversationStore
+  type RemoteA2aConversationStore,
 } from "./index.js";
 
 function makeEchoPeer(options: { readonly inputRequiredSessions?: ReadonlySet<string> } = {}) {
@@ -15,14 +15,19 @@ function makeEchoPeer(options: { readonly inputRequiredSessions?: ReadonlySet<st
   let seq = 0;
   const client: RemoteA2aAgentClient = {
     async requestV1(method, params) {
-      if (method !== "SendMessage") return { task: { id: "t", status: { state: "TASK_STATE_COMPLETED" } } };
+      if (method !== "SendMessage")
+        return { task: { id: "t", status: { state: "TASK_STATE_COMPLETED" } } };
       seq += 1;
       const msg = (params.message ?? {}) as Record<string, unknown>;
       const contextId = typeof msg.contextId === "string" ? msg.contextId : undefined;
       const taskId = typeof msg.taskId === "string" ? msg.taskId : undefined;
       const parts = Array.isArray(msg.parts) ? msg.parts : [];
       const text = String((parts[0] as Record<string, unknown> | undefined)?.text ?? "");
-      seenRequests.push({ ...(contextId ? { contextId } : {}), ...(taskId ? { taskId } : {}), text });
+      seenRequests.push({
+        ...(contextId ? { contextId } : {}),
+        ...(taskId ? { taskId } : {}),
+        text,
+      });
       const nextContextId = contextId ?? `ctx-${seq}`;
       const wantsInput = options.inputRequiredSessions?.has(text) === true && taskId === undefined;
       const nextTaskId = taskId ?? `task-${seq}`;
@@ -34,12 +39,12 @@ function makeEchoPeer(options: { readonly inputRequiredSessions?: ReadonlySet<st
             state: wantsInput ? "TASK_STATE_INPUT_REQUIRED" : "TASK_STATE_COMPLETED",
             message: {
               role: "ROLE_AGENT",
-              parts: [{ text: `reply:${nextContextId}:${nextTaskId}` }]
-            }
-          }
-        }
+              parts: [{ text: `reply:${nextContextId}:${nextTaskId}` }],
+            },
+          },
+        },
       };
-    }
+    },
   };
   return { client, seenRequests };
 }
@@ -85,27 +90,45 @@ describe("remoteA2aAgent conversation slot scale & durability", () => {
 
     // Fill all slots with protected INPUT_REQUIRED tasks, then verify RemoteA2aConversationLimitError.
     const capPeer = makeEchoPeer({ inputRequiredSessions: new Set(["p1", "p2"]) });
-    const capSpec = remoteA2aAgent({ id: "peer-full", client: capPeer.client, maxConversations: 2 });
+    const capSpec = remoteA2aAgent({
+      id: "peer-full",
+      client: capPeer.client,
+      maxConversations: 2,
+    });
     await runtime.run(capSpec, { input: "p1", sessionId: "s1" });
     await runtime.run(capSpec, { input: "p2", sessionId: "s2" });
-    await expect(runtime.run(capSpec, { input: "p3", sessionId: "s3" })).rejects.toBeInstanceOf(RemoteA2aConversationLimitError);
+    await expect(runtime.run(capSpec, { input: "p3", sessionId: "s3" })).rejects.toBeInstanceOf(
+      RemoteA2aConversationLimitError,
+    );
   });
 
   it("retains contextId across process restart when an external conversationStore is provided", async () => {
     const backing = new Map<string, RemoteA2aConversationSlot>();
     const conversationStore: RemoteA2aConversationStore = {
       get: (key) => backing.get(key),
-      set: (key, slot) => { backing.set(key, slot); },
-      delete: (key) => { backing.delete(key); }
+      set: (key, slot) => {
+        backing.set(key, slot);
+      },
+      delete: (key) => {
+        backing.delete(key);
+      },
     };
     const peer = makeEchoPeer();
     const runtime = new OmegaRuntime({ providers: new ProviderRegistry() });
 
-    const specBeforeRestart = remoteA2aAgent({ id: "peer-durable", client: peer.client, conversationStore });
+    const specBeforeRestart = remoteA2aAgent({
+      id: "peer-durable",
+      client: peer.client,
+      conversationStore,
+    });
     await runtime.run(specBeforeRestart, { input: "hello", sessionId: "durable-sess" });
 
     // Simulate process restart with a brand new remoteA2aAgent instance sharing the same durable store.
-    const specAfterRestart = remoteA2aAgent({ id: "peer-durable", client: peer.client, conversationStore });
+    const specAfterRestart = remoteA2aAgent({
+      id: "peer-durable",
+      client: peer.client,
+      conversationStore,
+    });
     await runtime.run(specAfterRestart, { input: "follow-up", sessionId: "durable-sess" });
     expect(peer.seenRequests[1]?.contextId).toBe("ctx-1");
   });

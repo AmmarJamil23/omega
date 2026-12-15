@@ -89,7 +89,7 @@ describe("TrajectDB high-concurrency retention & remote egress", () => {
           runId,
           timestamp: new Date(startTime + i).toISOString(),
           kind: "run.started",
-          data: { agentId: "scale-agent", input: `task-${i}` }
+          data: { agentId: "scale-agent", input: `task-${i}` },
         });
       }
       // Every running trajectory must stay alive past maxTrajectories=512.
@@ -104,7 +104,7 @@ describe("TrajectDB high-concurrency retention & remote egress", () => {
           runId,
           timestamp: new Date(startTime + N + i).toISOString(),
           kind: "tool.finished",
-          data: { name: "echo", input: { i }, output: "ok" }
+          data: { name: "echo", input: { i }, output: "ok" },
         });
         await sink.record({
           id: `ev-end-${i}`,
@@ -112,7 +112,7 @@ describe("TrajectDB high-concurrency retention & remote egress", () => {
           runId,
           timestamp: new Date(startTime + 2 * N + i).toISOString(),
           kind: "run.finished",
-          data: { status: "succeeded", output: `done-${i}` }
+          data: { status: "succeeded", output: `done-${i}` },
         });
       }
 
@@ -141,7 +141,7 @@ describe("TrajectDB high-concurrency retention & remote egress", () => {
         runId: "r-1",
         timestamp: new Date().toISOString(),
         kind: "run.started",
-        data: { agentId: "a", input: "x" }
+        data: { agentId: "a", input: "x" },
       });
       await sink.record({
         id: "ev-2",
@@ -149,7 +149,7 @@ describe("TrajectDB high-concurrency retention & remote egress", () => {
         runId: "r-2",
         timestamp: new Date().toISOString(),
         kind: "run.started",
-        data: { agentId: "a", input: "y" }
+        data: { agentId: "a", input: "y" },
       });
       expect(warnSpy).toHaveBeenCalledTimes(1);
       expect(String(warnSpy.mock.calls[0]?.[0] ?? "")).toContain("Dropped trace event");
@@ -167,9 +167,13 @@ describe("TrajectDB high-concurrency retention & remote egress", () => {
       await client.putScores({ trace_id: "trace-oneshot", scores: [{ name: "quality", value: 1 }] });
       console.log("PUT_SCORES_DONE");
     `;
-    const { stdout } = await execFileAsync(process.execPath, ["--input-type=module", "-e", script], {
-      timeout: 10_000
-    });
+    const { stdout } = await execFileAsync(
+      process.execPath,
+      ["--input-type=module", "-e", script],
+      {
+        timeout: 10_000,
+      },
+    );
     expect(stdout).toContain("PUT_SCORES_DONE");
     expect(server.scores.length).toBe(1);
   });
@@ -203,9 +207,13 @@ describe("TrajectDB high-concurrency retention & remote egress", () => {
     `;
     try {
       const started = Date.now();
-      const { stdout } = await execFileAsync(process.execPath, ["--input-type=module", "-e", script], {
-        timeout: 10_000
-      });
+      const { stdout } = await execFileAsync(
+        process.execPath,
+        ["--input-type=module", "-e", script],
+        {
+          timeout: 10_000,
+        },
+      );
       expect(stdout).toContain("RUN_DONE");
       expect(connections).toBeGreaterThan(0);
       expect(Date.now() - started).toBeLessThan(5_000);
