@@ -28,10 +28,22 @@ afterEach(async () => {
 });
 
 async function seed(store: MemoryConnector): Promise<{ secretId: string; decayedId: string }> {
-  const secret = await store.put({ scope: "workspace", workspaceId: "ws", kind: "episodic", content: SECRET, tags: ["personal"], importance: 0.9 });
+  const secret = await store.put({
+    scope: "workspace",
+    workspaceId: "ws",
+    kind: "episodic",
+    content: SECRET,
+    tags: ["personal"],
+    importance: 0.9,
+  });
   const decayed = await store.put({
-    scope: "workspace", workspaceId: "ws", kind: "procedural", content: DECAYED, tags: ["debug-tmp"], importance: 0.2,
-    metadata: { [MEMORY_RETENTION_CLASS_METADATA_KEY]: "operational" }
+    scope: "workspace",
+    workspaceId: "ws",
+    kind: "procedural",
+    content: DECAYED,
+    tags: ["debug-tmp"],
+    importance: 0.2,
+    metadata: { [MEMORY_RETENTION_CLASS_METADATA_KEY]: "operational" },
   });
   return { secretId: secret.id, decayedId: decayed.id };
 }
@@ -44,9 +56,14 @@ describe("dream rollback after an erase", () => {
     const { secretId, decayedId } = await seed(store);
 
     const engine = new DreamingEngine({ store });
-    const receipt = await engine.runDreamCycle({ now: () => dreamIso, decayConfig: { maxUnusedDays: 14 } });
+    const receipt = await engine.runDreamCycle({
+      now: () => dreamIso,
+      decayConfig: { maxUnusedDays: 14 },
+    });
     expect(receipt.metrics.decayedEvicted).toBe(1);
-    expect((await store.list(undefined, { allTenants: true })).map((r) => r.id)).not.toContain(decayedId);
+    expect((await store.list(undefined, { allTenants: true })).map((r) => r.id)).not.toContain(
+      decayedId,
+    );
 
     const erased = await verifiablyDeleteMemory(store, secretId, FAST);
     expect(erased.deleted).toBe(true);
@@ -66,7 +83,10 @@ describe("dream rollback after an erase", () => {
     const store = new InMemoryMemoryStore();
     const { secretId, decayedId } = await seed(store);
     const engine = new DreamingEngine({ store });
-    const receipt = await engine.runDreamCycle({ now: () => dreamIso, decayConfig: { maxUnusedDays: 14 } });
+    const receipt = await engine.runDreamCycle({
+      now: () => dreamIso,
+      decayConfig: { maxUnusedDays: 14 },
+    });
     await verifiablyDeleteMemory(store, secretId, FAST);
     expect(await store.erasedIds()).toContain(secretId);
 
@@ -84,7 +104,10 @@ describe("dream rollback after an erase", () => {
     await seed(store);
     const before = await readFile(storeFile);
     const engine = new DreamingEngine({ store });
-    const receipt = await engine.runDreamCycle({ now: () => dreamIso, decayConfig: { maxUnusedDays: 14 } });
+    const receipt = await engine.runDreamCycle({
+      now: () => dreamIso,
+      decayConfig: { maxUnusedDays: 14 },
+    });
     const result = await engine.rollbackDreamCycle(receipt.dreamId, { now: () => rollbackIso });
     expect(result.byteExact).toBe(true);
     expect(Buffer.compare(await readFile(storeFile), before)).toBe(0);
@@ -97,7 +120,10 @@ describe("dream receipt file encryption", () => {
     const storeFile = path.join(dir, "memory.json");
     const store = new FileMemoryStore(storeFile);
     const { decayedId } = await seed(store);
-    const receipt = await new DreamingEngine({ store }).runDreamCycle({ now: () => dreamIso, decayConfig: { maxUnusedDays: 14 } });
+    const receipt = await new DreamingEngine({ store }).runDreamCycle({
+      now: () => dreamIso,
+      decayConfig: { maxUnusedDays: 14 },
+    });
 
     const raw = await readFile(`${storeFile}.dreams.json`, "utf8");
     expect(raw).not.toContain(SECRET);
@@ -110,7 +136,9 @@ describe("dream receipt file encryption", () => {
     expect((await engine.history()).map((r) => r.dreamId)).toEqual([receipt.dreamId]);
     const result = await engine.rollbackDreamCycle(receipt.dreamId, { now: () => rollbackIso });
     expect(result.restored).toBe(true);
-    expect((await reopened.list(undefined, { allTenants: true })).map((r) => r.id)).toContain(decayedId);
+    expect((await reopened.list(undefined, { allTenants: true })).map((r) => r.id)).toContain(
+      decayedId,
+    );
   });
 
   it("a receipt store keyed by a tenant view seals under the view's store's key", async () => {
@@ -118,12 +146,21 @@ describe("dream receipt file encryption", () => {
     const storeFile = path.join(dir, "memory.json");
     const store = new FileMemoryStore(storeFile);
     await seed(store);
-    const view = createTenantScopedMemoryStore(store, { orgId: "org_a", workspaceId: "ws" }, { tenancy: "multi-tenant" });
+    const view = createTenantScopedMemoryStore(
+      store,
+      { orgId: "org_a", workspaceId: "ws" },
+      { tenancy: "multi-tenant" },
+    );
     const receiptFile = path.join(dir, "view-dreams.json");
     const viaView = new FileDreamReceiptStore(receiptFile, { keyStore: view });
-    const receipt = await new DreamingEngine({ store, receiptStore: new FileDreamReceiptStore(receiptFile, { keyStore: store }) })
-      .runDreamCycle({ now: () => dreamIso, decayConfig: { maxUnusedDays: 14 } });
-    expect(JSON.parse(await readFile(receiptFile, "utf8"))).toHaveProperty("omegaDreamReceiptsEncrypted", 1);
+    const receipt = await new DreamingEngine({
+      store,
+      receiptStore: new FileDreamReceiptStore(receiptFile, { keyStore: store }),
+    }).runDreamCycle({ now: () => dreamIso, decayConfig: { maxUnusedDays: 14 } });
+    expect(JSON.parse(await readFile(receiptFile, "utf8"))).toHaveProperty(
+      "omegaDreamReceiptsEncrypted",
+      1,
+    );
     expect((await viaView.list()).map((r) => r.dreamId)).toEqual([receipt.dreamId]);
   });
 
@@ -132,13 +169,27 @@ describe("dream receipt file encryption", () => {
     const storeFile = path.join(dir, "memory.json");
     const store = new FileMemoryStore(storeFile);
     await seed(store);
-    await new DreamingEngine({ store }).runDreamCycle({ now: () => dreamIso, decayConfig: { maxUnusedDays: 14 } });
+    await new DreamingEngine({ store }).runDreamCycle({
+      now: () => dreamIso,
+      decayConfig: { maxUnusedDays: 14 },
+    });
 
     const other = new FileMemoryStore(path.join(dir, "other.json"));
-    await other.put({ scope: "workspace", workspaceId: "ws", content: "other store", tags: [], importance: 0.5 });
+    await other.put({
+      scope: "workspace",
+      workspaceId: "ws",
+      content: "other store",
+      tags: [],
+      importance: 0.5,
+    });
     const foreign = new FileDreamReceiptStore(`${storeFile}.dreams.json`, { keyStore: other });
-    await expect(foreign.list()).rejects.toMatchObject({ name: "MemoryFileKeyError", code: "key_mismatch" });
-    await expect(new FileDreamReceiptStore(`${storeFile}.dreams.json`).list()).rejects.toMatchObject({ code: "key_missing" });
+    await expect(foreign.list()).rejects.toMatchObject({
+      name: "MemoryFileKeyError",
+      code: "key_mismatch",
+    });
+    await expect(
+      new FileDreamReceiptStore(`${storeFile}.dreams.json`).list(),
+    ).rejects.toMatchObject({ code: "key_missing" });
   });
 
   it("reads a clear-text receipt file from an earlier release and seals it on the next save", async () => {
@@ -148,8 +199,13 @@ describe("dream receipt file encryption", () => {
     await seed(store);
     const receiptFile = `${storeFile}.dreams.json`;
     const legacy = new FileDreamReceiptStore(receiptFile);
-    const receipt = await new DreamingEngine({ store, receiptStore: legacy }).runDreamCycle({ now: () => dreamIso, decayConfig: { maxUnusedDays: 14 } });
-    expect(await readFile(receiptFile, "utf8")).toContain(`"protocol": "${OMEGA_MEMORY_DREAMING_PROTOCOL}"`);
+    const receipt = await new DreamingEngine({ store, receiptStore: legacy }).runDreamCycle({
+      now: () => dreamIso,
+      decayConfig: { maxUnusedDays: 14 },
+    });
+    expect(await readFile(receiptFile, "utf8")).toContain(
+      `"protocol": "${OMEGA_MEMORY_DREAMING_PROTOCOL}"`,
+    );
 
     const sealed = new FileDreamReceiptStore(receiptFile, { keyStore: store });
     expect((await sealed.list()).map((r) => r.dreamId)).toEqual([receipt.dreamId]);
@@ -165,8 +221,13 @@ describe("dream receipt file encryption", () => {
     const storeFile = path.join(dir, "memory.json");
     const store = new FileMemoryStore(storeFile, { encryption: false });
     await seed(store);
-    await new DreamingEngine({ store }).runDreamCycle({ now: () => dreamIso, decayConfig: { maxUnusedDays: 14 } });
-    const parsed = JSON.parse(await readFile(`${storeFile}.dreams.json`, "utf8")) as { protocol?: string };
+    await new DreamingEngine({ store }).runDreamCycle({
+      now: () => dreamIso,
+      decayConfig: { maxUnusedDays: 14 },
+    });
+    const parsed = JSON.parse(await readFile(`${storeFile}.dreams.json`, "utf8")) as {
+      protocol?: string;
+    };
     expect(parsed.protocol).toBe(OMEGA_MEMORY_DREAMING_PROTOCOL);
   });
 });
