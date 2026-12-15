@@ -247,8 +247,8 @@ test("README benchmark section uses honest sealed Dec-2026 evaluations with per-
   assert.deepEqual(errors, [], errors.join("\n"));
   for (const required of [
     "claude-opus-5-5",
-    "48/66",
-    "72.73%",
+    "43/66",
+    "65.15%",
     "167/175",
     "95.43%",
     "92/100",
@@ -279,7 +279,7 @@ test("README benchmark claims guard fails closed on unlabelled/unlinked rows, co
     "Superhuman GAIA",
     "top of the leaderboard"
   ]) {
-    const mutatedTable = baseline.replace("| **72.73%** (`48/66`) |", `| **${forbidden}** |`);
+    const mutatedTable = baseline.replace("| **65.15%** (`43/66` strict ITT, `v60-k1`; `43/65 = 66.15%` excl. 1 zero-call preflight timeout) |", `| **${forbidden}** |`);
     assert.ok(
       validateReadmeBenchmarkClaims(mutatedTable).length > 0,
       `Expected table mutation with "${forbidden}" to fail`
@@ -420,6 +420,17 @@ test("checkout workspace-resolve preload resolves published @future-agi/omega* n
   );
   assert.notEqual(bad.status, 0);
   assert.match(bad.stderr, /ERR_MODULE_NOT_FOUND/);
+});
+
+test("login docs never list Anthropic as an OAuth or subscription sign-in vendor", () => {
+  const text = page("chat/setup-and-login");
+  const row = text.split("\n").find((line) => line.startsWith("| `omega login <vendor> --oauth` |"));
+  assert.ok(row, "the `omega login <vendor> --oauth` row exists");
+  const vendors = row.match(/supported OAuth vendor \(([^)]*)\)/)?.[1] ?? "";
+  assert.match(vendors, /`openai`/);
+  assert.doesNotMatch(vendors, /anthropic|claude/i);
+  assert.match(row, /`anthropic`, which takes an API key only/);
+  assert.match(text, /Omega does not sign in to Claude plans/);
 });
 
 test("the coding-agents page calls Omega generally available and names its npm packages", () => {

@@ -154,7 +154,7 @@ POST /chat  you: When are you open on Saturday?
             café: On saturday we are open 9:00-15:00.   (tools: opening_hours)
 POST /chat  you: What do you serve today?
             café: Today we serve flat white (3.20 EUR), cardamom bun (3.80 EUR), tomato soup (6.50 EUR).   (tools: menu)
-Run it with --serve and open the page in a browser to chat yourself.
+Keep it running with `omega hub run cafe-chat-page -- --serve` and open the page in a browser to chat yourself.
 ```
 
 ## Variations
@@ -207,7 +207,7 @@ CI runs `omega hub check` on every entry:
 
 | What you see | Why | What to do |
 | --- | --- | --- |
-| `this form requires an Omega checkout` | The CLI is not running from a checkout | Run the checkout's `packages/cli/dist/index.js`. `omega hub add hub:<publisher>/<name>@<version>` needs no checkout |
+| `this form requires an Omega checkout` | The CLI is not running from a checkout | `list`, `search`, `show` and `add` read the public catalog with no checkout: add `--from github:<owner>/<repo>@<tag>` (for example the tag of your Omega release). `omega hub add hub:<publisher>/<name>@<version>` needs no checkout either. `run`, `new`, `check` and `index` need one: run the checkout's `packages/cli/dist/index.js` |
 | `It imports @omega/core, which ... cannot resolve` | Your project does not link Omega's packages | Use `omega hub run <id>`, which resolves them from your checkout |
 | `R15 ... the recording is stale at line N` | The run's output changed | `omega hub check <id> --record`; print fixed dates and ids, or add a `demo.redact` pattern |
 | `OPENAI_API_KEY  missing` | The key is not in your shell or `--env-file` | Set it, then run again |

@@ -63,7 +63,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/init", "scan the project + seed project memory of its structure"],
   ["/status", "session glance — id (for resume), model, turns, cost"],
   ["/activity", "show loading states, active-turn queue behavior, and interrupt commands"],
-  ["/queue", "show active-turn queued commands and next-turn input"],
+  ["/queue", "show active-turn queued commands and next-turn input (/stop or Esc returns queued items to the composer draft)"],
   ["/actions", "show after-turn copy, review, verify, and handoff shortcuts"],
   ["/sessions", "list this project's resumable sessions (newest first)"],
   ["/history", "search or inspect the current transcript — /history [query] · --all <query> searches every saved session"],
@@ -132,7 +132,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/route", "choose how the next task runs — quick answer or a team of agents"],
   ["/workflow", "show repeatable terminal workflow recipes — /workflow [context-diff|m1|list]"],
   ["/new", "start a fresh chat (memory stays)"],
-  ["/rewind", "remove recent conversation turns from context — /rewind [turns]"],
+  ["/rewind", "rewind recent conversation turns (default) or file checkpoints — /rewind [turns] [--conversation|--files|--both] [--dry-run]"],
   ["/retry", "rerun the latest user request as a new model turn"],
   // OMEGA-QA-012 — the durable-task scheduler is a real TUI command (tui/slash.ts routes it to the
   // local scheduler), but it was absent from this palette and listed as discovery-hidden, so
@@ -221,7 +221,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   ["/rollback", "preview or retract a stored convention — /rollback <id> --dry-run"],
   ["/why", "causal attribution for the last turn + advisory rollback proposal"],
   ["/cost", "session token + USD total"],
-  ["/stop", "stop the session cleanly; transcript and memory stay preserved"],
+  ["/stop", "stop the active turn or session cleanly; queued messages are returned to the composer draft and transcript stays preserved"],
   ["/exit", "end the session (or Ctrl-D / EOF)"]
 ];
 

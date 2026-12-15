@@ -315,7 +315,7 @@ embedding term is added, never substituted (`packages/memory/src/stores/memory.t
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12449-12475`.
+`packages/memory/src/stores/memory.ts:12456-12482`.
 
 </details>
 
@@ -426,7 +426,7 @@ dashboards on it, that is the number you are looking at.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3532-3541`.
+`packages/memory/src/stores/memory.ts:3539-3547`.
 
 </details>
 
@@ -908,7 +908,7 @@ plainly at [§8.6](08-ingestion-connectors.md#what-is-not-there--the-honest-list
 The scorer's signature is positional and closed:
 
 ```text
-export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11625-11634
+export function searchMemoryRecords(     // packages/memory/src/stores/memory.ts:11632-11641
   records: MemoryRecord[],
   query: MemoryQuery,
   embedding?: MemoryEmbeddingSearchOptions,
@@ -940,7 +940,7 @@ A fifth leg means, at minimum:
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:11624-11633`, `packages/memory/src/stores/memory.ts:11889-11909`, `packages/memory/src/stores/memory.ts:12611`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3429`, `packages/memory/src/stores/memory.ts:4158`.
+`packages/memory/src/stores/memory.ts:11631-11640`, `packages/memory/src/stores/memory.ts:11896-11916`, `packages/memory/src/stores/memory.ts:12618`, `packages/memory/src/stores/memory.ts:306-389`, `packages/memory/src/stores/memory.ts:3430`, `packages/memory/src/stores/memory.ts:4165`.
 
 </details>
 
@@ -953,7 +953,7 @@ when comparing a bundle store's recall with an embedding-enabled store.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:4994`, `packages/memory/src/stores/memory.ts:5036-5040`.
+`packages/memory/src/stores/memory.ts:5001`, `packages/memory/src/stores/memory.ts:5043-5047`.
 
 </details>
 
@@ -1014,7 +1014,7 @@ Three properties of this workaround, stated so you can judge it:
 
   <details><summary>Source</summary>
 
-  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11527`.
+  `packages/memory/src/types.ts:1145`, `packages/memory/src/stores/memory.ts:11534`.
 
   </details>
 
@@ -1165,7 +1165,7 @@ current backend conformance.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:3429`.
+`packages/memory/src/stores/memory.ts:3430`.
 
 </details>
 
@@ -1252,7 +1252,7 @@ law, and a reader who goes looking for it will not find it on the barrel.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12723`, `packages/memory/src/stores/memory.ts:11527`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
+`packages/memory/src/stores/memory.ts:12730`, `packages/memory/src/stores/memory.ts:11534`, `packages/memory/src/memory-vector-capability.ts:120`, `packages/memory/src/memory-vector-capability.ts:224`.
 
 </details>
 
@@ -1371,7 +1371,7 @@ significant digit — which no test that compares to two decimal places will see
 keys by length then bytes. A record stored through it returns semantically equal
 and textually different, so every value at every path matched while
 `JSON.stringify` of the two result sets differed. The record column is therefore
-`json`, and `bindPayload` (`packages/memory/src/backends/memory-pgvector-client.ts:112-118`) deliberately emits an
+`json`, and `bindPayload` (`packages/memory/src/backends/memory-pgvector-client.ts:122-128`) deliberately emits an
 **uncast** literal so each call site chooses. A `seq bigserial` preserves
 insertion order for the same reason: a set-oriented store has no order of its
 own, and the in-memory store hands the scorer its records in insertion order.
@@ -1459,7 +1459,7 @@ the interface has no room for is `putExact` (`packages/memory/src/backends/memor
 
 Two transport facts worth inheriting if you write your own driver. There is no
 new npm dependency — the default client shells out to `psql`
-(`packages/memory/src/backends/memory-pgvector-client.ts:136-177, packages/memory/src/backends/memory-pgvector-client.ts:179-232`), following `packages/memory/src/event-log/postgres-store.ts`,
+(`packages/memory/src/backends/memory-pgvector-client.ts:146-189, packages/memory/src/backends/memory-pgvector-client.ts:191-244`), following `packages/memory/src/event-log/postgres-store.ts`,
 and any transport satisfying `PgVectorQueryClient` can replace it. And the
 statement goes in on **stdin, not `-c`**: 300 records of 64-dimension vectors is a
 ~390 KB statement, and `-c` failed outright with `argument list too long` at a

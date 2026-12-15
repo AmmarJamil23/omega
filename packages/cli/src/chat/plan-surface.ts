@@ -10,7 +10,8 @@ import {
   type ChatPlanStep,
   type ChatPlanStepConfirm,
   type ChatPlanStepDecision,
-  type ChatPlanStepRun
+  type ChatPlanStepRun,
+  type ChatPlanStepRunOutput
 } from "../chat-plan.js";
 import type { ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
@@ -121,7 +122,7 @@ export async function runPlanCommand(
     writeOut(input.io, renderChatPlanCard(plan));
   }
 
-  const runPlanStep = async (step: ChatPlanStep): Promise<ChatPlanStepRun> => {
+  const runPlanStep = async (step: ChatPlanStep): Promise<ChatPlanStepRun | ChatPlanStepRunOutput> => {
     const stepInput = [
       "Execute ONLY this step of the plan, then stop:",
       `Step ${step.id}: ${step.title}`,
@@ -136,7 +137,22 @@ export async function runPlanCommand(
       { role: "user", content: `[plan step ${step.id}] ${step.title}` },
       { role: "assistant", content: text }
     );
-    const toolResults = stepRun.toolResults ?? [];
+    const toolResults: RunOutput["toolResults"] = Array.isArray(stepRun.toolResults) ? stepRun.toolResults : [];
+    // An operator denial of an action inside the step stops the plan, whatever else the turn did.
+    const toolDenied = toolResults.some((entry: unknown) => {
+      if (entry === null || typeof entry !== "object") return false;
+      const rec = entry as Record<string, unknown>;
+      if (rec["approval"] === "rejected") return true;
+      const meta = rec["metadata"] as Record<string, unknown> | undefined;
+      if (meta?.["declineCause"] === "denied") return true;
+      const err = typeof rec["error"] === "string" ? rec["error"] : "";
+      const content = typeof rec["content"] === "string" ? rec["content"] : "";
+      const combined = `${err}\n${content}`;
+      return /\bDeclined:\s|operator chose deny|not confirmed|did not confirm/iu.test(combined);
+    });
+    if (toolDenied) {
+      return { status: "denied", detail: text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : "denied by operator" };
+    }
     return {
       detail: text.length > 0 ? text.split("\n")[0]!.slice(0, 200) : "(no reply)",
       toolCallsOk: toolResults.filter(planToolCallSucceeded).length,

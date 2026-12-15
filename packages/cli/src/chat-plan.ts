@@ -298,7 +298,7 @@ export interface ChatPlanStepConfirm extends K1DisplayCarrier {
 }
 
 /** What the operator decided for one gated step. */
-export type ChatPlanStepDecision = "approved" | "skipped" | "aborted";
+export type ChatPlanStepDecision = "approved" | "skipped" | "denied" | "aborted";
 
 /**
  * What a step's turn actually did, as evidence the executor can check. A step is only `verified` when its turn
@@ -320,20 +320,27 @@ export interface ChatPlanStepRun {
  *                 or some of its tool calls failed;
  *  - `failed`     the step threw, or every tool call it made failed;
  *  - `skipped`    the operator skipped it;
+ *  - `denied`     the operator denied the step or an action inside it (the plan stops there);
  *  - `aborted`    the abort happened AT this step.
  */
-export type ChatPlanStepStatus = "verified" | "unverified" | "failed" | "skipped" | "aborted";
+export type ChatPlanStepStatus = "verified" | "unverified" | "failed" | "skipped" | "denied" | "aborted";
 
 /** The per-step outcome recorded in the execution receipt. */
 export interface ChatPlanStepResult {
   readonly id: number;
   readonly title: string;
   readonly status: ChatPlanStepStatus;
-  /** When the step ran, the one-line result text from `runStep` (or an error note). */
+  /** When the step ran (or was denied), the one-line result text from `runStep` (or an error/denial note). */
   readonly detail?: string;
   /** The tool-call evidence for a step that ran (absent when `runStep` reported none). */
   readonly toolCalls?: { readonly ok: number; readonly failed: number };
 }
+
+/**
+ * A summary-only return value of `ChatPlanExecutorIo.runStep`: a plain summary string or a structured status + detail.
+ * Neither carries tool evidence, so `ran` is recorded `unverified`; `denied` stops the plan.
+ */
+export type ChatPlanStepRunOutput = string | { readonly status: "ran" | "denied"; readonly detail: string };
 
 /** The full, honest receipt of a plan execution: per-step results + whether the plan was aborted. */
 export interface ChatPlanExecution {
@@ -352,10 +359,12 @@ export interface ChatPlanExecutorIo {
    */
   readonly confirm?: (request: ChatPlanStepConfirm) => Promise<ChatPlanStepDecision>;
   /**
-   * Run one approved step. Returns the step's evidence ({@link ChatPlanStepRun}); a bare string is a summary
-   * with no evidence and is recorded `unverified`. A throw is captured as the step's error and marks it `failed`.
+   * Run one approved step. Returns the step's evidence ({@link ChatPlanStepRun}); a bare string (or a structured
+   * `ran` status) is a summary with no evidence and is recorded `unverified`; a structured `denied` status means the
+   * operator denied an action inside the step and stops the plan. A throw is captured as the step's error and marks
+   * it `failed`.
    */
-  readonly runStep: (step: ChatPlanStep) => Promise<ChatPlanStepRun | string>;
+  readonly runStep: (step: ChatPlanStep) => Promise<ChatPlanStepRun | ChatPlanStepRunOutput>;
   /** Emit a human-readable progress line (the executor narrates each step). Optional. */
   readonly writeLine?: (line: string) => void;
   /**
@@ -436,6 +445,14 @@ export async function executeChatPlan(plan: ChatPlan, io: ChatPlanExecutorIo): P
       aborted = true;
       break;
     }
+    if (decision === "denied") {
+      const remaining = plan.steps.length - step.id;
+      const tail = remaining > 0 ? `; ${remaining} later step(s) not run` : "";
+      io.writeLine?.(`  ✗ step ${step.id} denied (${step.title})${tail}.`);
+      results.push({ id: step.id, title: step.title, status: "denied", detail: "denied by operator" });
+      aborted = true;
+      break;
+    }
     if (decision === "skipped") {
       io.writeLine?.(`  – skipped step ${step.id} (${step.title}).`);
       results.push({ id: step.id, title: step.title, status: "skipped" });
@@ -450,6 +467,14 @@ export async function executeChatPlan(plan: ChatPlan, io: ChatPlanExecutorIo): P
       const detail = `error: ${cutForDisplay(maskCaughtErrorText(error, error instanceof Error ? error.message : String(error)), 200)}`;
       result = { id: step.id, title: step.title, status: "failed", detail };
     }
+    if (result.status === "denied") {
+      const remaining = plan.steps.length - step.id;
+      const tail = remaining > 0 ? ` (${remaining} later step(s) not run)` : "";
+      io.writeLine?.(`  ✗ step ${step.id} denied — ${result.detail ?? ""}${tail}`);
+      results.push(result);
+      aborted = true;
+      break;
+    }
     io.writeLine?.(`  ${STATUS_MARK[result.status]} step ${step.id} ${STATUS_WORD[result.status]} — ${result.detail ?? ""}${evidenceNote(result)}`);
     results.push(result);
   }
@@ -461,6 +486,7 @@ const STATUS_MARK: Record<ChatPlanStepStatus, string> = {
   unverified: "?",
   failed: "✗",
   skipped: "–",
+  denied: "✗",
   aborted: "⊘"
 };
 
@@ -469,13 +495,20 @@ const STATUS_WORD: Record<ChatPlanStepStatus, string> = {
   unverified: "unverified",
   failed: "failed",
   skipped: "skipped",
+  denied: "denied",
   aborted: "aborted"
 };
 
-/** Decide a step's status from its turn's tool evidence — never from the model's own summary. */
-function judgeStepRun(step: ChatPlanStep, run: ChatPlanStepRun | string): ChatPlanStepResult {
+/**
+ * Decide a step's status from its turn's tool evidence — never from the model's own summary. An operator denial
+ * inside the step wins over any evidence: the step is `denied` and the plan stops.
+ */
+function judgeStepRun(step: ChatPlanStep, run: ChatPlanStepRun | ChatPlanStepRunOutput): ChatPlanStepResult {
   if (typeof run === "string") {
     return { id: step.id, title: step.title, status: "unverified", detail: run };
+  }
+  if ("status" in run) {
+    return { id: step.id, title: step.title, status: run.status === "denied" ? "denied" : "unverified", detail: run.detail };
   }
   const ok = Math.max(0, run.toolCallsOk);
   const failed = Math.max(0, run.toolCallsFailed);
@@ -498,14 +531,16 @@ function evidenceNote(result: ChatPlanStepResult): string {
   return "";
 }
 
-/** Render a compact end-of-plan receipt: verified/unverified/failed/skipped counts + per-step status. Pure. */
+/** Render a compact end-of-plan receipt: verified/unverified/failed/skipped/denied counts + per-step status. Pure. */
 export function renderChatPlanReceipt(execution: ChatPlanExecution): string {
   const count = (status: ChatPlanStepStatus): number => execution.steps.filter((s) => s.status === status).length;
+  const denied = count("denied");
   const lines: string[] = [];
   lines.push("");
   lines.push(
     `  plan ${execution.aborted ? "aborted" : "complete"} · ${count("verified")} verified · ${count("unverified")} unverified · ` +
       `${count("failed")} failed · ${count("skipped")} skipped` +
+      `${denied > 0 ? ` · ${denied} denied` : ""}` +
       `${execution.aborted ? " · stopped early" : ""}`
   );
   for (const step of execution.steps) {

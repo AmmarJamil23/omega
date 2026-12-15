@@ -7,7 +7,7 @@ scanners gate a pull request, and the steps only the owner can take before anyth
 
 | Workflow | Job | What it proves |
 | --- | --- | --- |
-| `ci.yml` | `verify`, `docs-examples`, `docs-outputs`, `postgres`, `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `subagents-windows` | build, type-check, the unit and live suites, every docs gate (unchanged by this page; only their action pins and token scopes changed), and the browser `allowedOrigins` boundary in Chromium and Firefox, with WebKit's refusal of it (`browser-engines`) |
+| `ci.yml` | `verify`, `lint`, `docs-examples`, `docs-outputs`, `postgres`, `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `subagents-windows` | build, type-check, the unit and live suites, every docs gate (unchanged by this page; only their action pins and token scopes changed), and the browser `allowedOrigins` boundary in Chromium and Firefox, with WebKit's refusal of it (`browser-engines`) |
 | `ci.yml` | `cli-bundle-update` | install.sh's bundle builds (`bundle.mjs` refuses a load site outside `packages/studio/src/module-scope.ts`, except the forged-tool realm module, pinned whole by `FORGED_CONTEXT_MODULE_DIGEST` in `scripts/release/load-sites.mjs` and the only module that may load `node:vm`), and with the real `install.sh` (`installer-update-proof.mjs`): `omega update --yes` swaps in a newer version and keeps the copy it replaced, `omega update rollback` puts that copy back, a second rollback returns, and the four user files the proof plants (in the install directory, beside the CLI, next to the command and in the working directory) keep their type, mode and sha256. It builds and proves on every push to main and every manual run, and on a pull request or merge group that touches a path `scripts/ci/cli-bundle-update-scope.mjs` lists (the workspace packages the bundle inlines, the installers, `scripts/release/`, the scope script, and the CI, release and publish workflows); on any other change it passes, and its summary says it had nothing to build or prove |
 | `repository-hygiene.yml` | `repository-hygiene` | the tracked tree's hygiene rules |
 | `docker-publish.yml` | `docker-smoke` | the six Docker images build (CLI, agent server, Studio, sandbox, computer-use, browser take-over), carry their OCI title and run as non-root; the server and Studio become healthy and refuse the API without the bearer token; the sandbox has its tools with no network on a read-only root. On a `v*` tag its `docker-publish` job, in the `ghcr-publish` environment after the owner's approval, pushes five images to GHCR |
@@ -52,7 +52,7 @@ read it and GitHub does not document whether it runs one.
 | `checkout-persists-credentials` | `actions/checkout` without `persist-credentials: false` |
 | `job-timeout-missing` | a job without `timeout-minutes` |
 | `publish-without-protected-environment` | a job that publishes (it holds `id-token: write`, uses the PyPI publish action or runs a publish command) outside `publish.yml`'s `publish-npm` job and its environment, and a local action that publishes (a publish command inside it would be invisible to the job that uses it) |
-| `publish-trigger-not-dispatch-only` | a publish workflow that anything but `workflow_dispatch` can start |
+| `publish-trigger-not-dispatch-only` | a publish workflow that anything but `workflow_dispatch` can start, except a `push` trigger in `publish.yml` limited to exactly `branches: [<publish.releaseBranch>]` |
 | `publish-approval-not-verified` | a publish job whose first script is not exactly `node scripts/ci/publish/verify-approval.mjs --environment <its environment>` with only `name`, `id`, `env` (the job's own token) and `run` (so no `\|\| true`, second command, other script, `if:`, `continue-on-error`, `shell:` or `working-directory:`); a job or workflow that lets a step run after that step fails (`continue-on-error`, a status function such as `always()` or `success() \|\| true` in a later `if:`) or changes what it runs (`defaults.run`, `NODE_OPTIONS`, a checkout of another repository, ref or path before it) |
 | `local-action-unreadable` | a local reference the policy cannot read: no `action.yml` or `action.yaml` there, a path outside the repository or with an `@ref`, or a reusable workflow outside `.github/workflows` |
 | `scanner-suppression-comment` | a `# shellcheck disable=` directive or a `# zizmor: ignore[...]` comment anywhere in a workflow or action: a workflow finding is fixed, never accepted |
@@ -204,15 +204,30 @@ node scripts/ci/security/gate.mjs --findings /tmp/gitleaks.json
 
 ## The owner-approved publish
 
-`publish.yml` is the only workflow that can publish, and it cannot run without the owner:
+`publish.yml` is the only workflow that can publish. It starts in one of two ways:
 
-1. It starts only by hand, on a release tag `v<version>`.
-2. `guard` refuses unless the tag's commit is the commit being built, the repository is public, it
+- **A push to `publish.releaseBranch` (`main`).** `guard` skips cleanly when the commit already carries
+  a `v*` tag or its message says `[skip release]`. Otherwise the version is the release dry-run's plan
+  at that commit (`scripts/version-policy/release-plan.mjs`: the last release recorded in
+  `release/version-policy.json`, the pending changesets and the Breaking entries), never a version
+  derived from tags: a plan with problems (for example a Breaking entry in a non-major release)
+  refuses, and a plan with nothing to release skips. `reserve-tag` then creates `v<version>` at the
+  commit before any publish job starts (an atomic ref create that fails when the tag exists), so a
+  later merge never plans the same version for another commit; until that release is recorded in
+  `release/version-policy.json` and its changesets are shipped, every later push release refuses on
+  the existing tag. The PyPI and GHCR jobs also refuse a version the registry already holds.
+- **A hand dispatch on a release tag `v<version>`** (minor, major and RC releases).
+
+Then:
+
+1. `guard` refuses unless the tag's commit is the commit being built (on a dispatch), the repository is public, it
    is the canonical repository named in `.github/workflow-policy.json` (`publish.repository`, unset
    until the public repository exists, so every run is refused today), and the release notes that
    the release dry-run (`scripts/version-policy/release-plan.mjs`, with `--version <version>`) plans
    at that commit keep no relative link. They keep every relative link while `publish.repository` is
    unset, and one that leaves the repository once it is set.
+2. `reserve-tag` creates the tag on a push release, and on a dispatch only confirms the tag the guard
+   verified; every publish job needs it.
 3. `build` packs the release with no token and no write scope, using the release packaging
    (`scripts/release/build-release.mjs`, `release/distribution.json`), and writes the npm publish plan.
    The plan refuses any Python artifact, any npm name that does not derive from the configured
@@ -220,10 +235,12 @@ node scripts/ci/security/gate.mjs --findings /tmp/gitleaks.json
    changed bytes, a `private` package, a package staged for any registry but npm's, and a build from a
    dirty tree.
 4. `publish-npm` runs in the protected environment `npm-publish`.
-   Its first script, `verify-approval.mjs`, reads back from GitHub that an approver
-   named in the policy approved this run for that environment, that the environment requires that
-   approver, that admins cannot bypass it, and that only tags matching `v*` can deploy to it; any gap
-   or API error refuses. It holds `id-token: write`, `actions: read` and `contents: read` only.
+   Its first script, `verify-approval.mjs`, reads back from GitHub that admins cannot bypass the
+   environment and that only tags matching `v*` or the branch `main` can deploy to it. One model serves
+   both triggers: when the environment has required reviewers, they include a policy approver and an
+   approver approved this run (push or dispatch); when it has none (hands-free), a push to `main`
+   passes and a dispatch passes only when GitHub names a policy approver as the run's triggering
+   actor. Any gap or API error refuses. It holds `id-token: write`, `actions: read` and `contents: read` only.
 5. npm publishes with trusted publishing and provenance (the pinned npm CLI 11.21.2 in
    `scripts/ci/publish`). The workflow uses npm trusted publishing rather than a stored registry token.
 
@@ -234,8 +251,10 @@ These are settings and registrations only the owner can make. Until each is done
 1. Create the public repository and set `publish.repository` in `.github/workflow-policy.json` to it.
 2. Confirm the approver login in `publish.approvers` (today `nik13`).
 3. In the repository's settings, create the environment `npm-publish` with:
-   required reviewers = the approver (not a team), "Allow administrators to bypass" off, and deployment
-   branches and tags = selected, with one tag rule `v*` and no branch rule.
+   "Allow administrators to bypass" off, and deployment branches and tags = selected, with the tag rule
+   `v*` and the branch rule `main` (and no other rule). Required reviewers = the approver (not a team)
+   makes every release, including each push release, wait for the approver's click; leave required
+   reviewers empty for hands-free push releases (a hand dispatch then has to be started by the approver).
 4. Register the npm trusted publisher.
    - npm has no pending publisher: a trusted publisher can be added only to a package that already exists, and one that
      has not published within 2 days of being added expires (it must then be deleted and added again).
@@ -254,6 +273,9 @@ These are settings and registrations only the owner can make. Until each is done
      3. Run the publish (below) within those 2 days.
      4. Once it has published: Settings > Publishing access > "Require two-factor authentication and
         disallow tokens", and `npm deprecate <package>@0.0.0 "placeholder; use the latest release"`.
+        Then `node scripts/release/registry-leftovers.mjs` (anonymous, from a machine with no credentials) must
+        exit 0: no public version other than a release is left undeprecated, and no test image repository is public
+        (`scripts/release/README.md`, "Public registries hold only releases").
    - `publish-npm.mjs` checks every package of the plan before publishing any: one that is not on npm
      yet refuses the run, naming this step, so a missed bootstrap never leaves a half-published release.
 5. Confirm that no stored npm or PyPI token exists in the repository or organization secrets. (The npm
@@ -265,7 +287,7 @@ These are settings and registrations only the owner can make. Until each is done
    satisfy it): `workflow policy, actionlint and zizmor`, `gitleaks over this change and this commit's tree`,
    `OSV-Scanner over every lockfile`, `Semgrep (the SAST gate)` (security.yml); `gitleaks over the working tree`
    (security-gitleaks.yml); `docker-smoke` (docker-publish.yml); `repository-hygiene`
-   (repository-hygiene.yml); `verify`, `docs-examples`, `docs-outputs`, `subagents-windows`, `postgres`,
+   (repository-hygiene.yml); `verify`, `lint`, `docs-examples`, `docs-outputs`, `subagents-windows`, `postgres`,
    `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `cli-bundle-update` (ci.yml);
    `api-reports` (version-policy.yml). The list is `requiredChecks` in `.github/workflow-policy.json`; a test fails when
    a job every pull request runs is missing from it, unless the job has `continue-on-error: true`: such a job

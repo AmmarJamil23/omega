@@ -1892,6 +1892,7 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
 export interface CassandraStoreOptions extends MemoryStoreEmbeddingOptions {
     readonly cassandra?: CassandraClientOptions;
     readonly client?: CassandraCqlClient;
+    readonly createKeyspace?: boolean;
     readonly keyPrefix?: string;
     readonly keyspace?: string;
 }
@@ -7062,12 +7063,14 @@ export interface HostedLiveSubjectBuilder {
 // @public
 export function htmlConnector(): MemorySourceConnector;
 
-// @public
+// @public (undocumented)
 export function httpCrawlFetch(init?: {
     readonly userAgent?: string;
     readonly timeoutMs?: number;
     readonly maxBytes?: number;
     readonly headers?: Readonly<Record<string, string>>;
+    readonly allowPrivateNetwork?: boolean;
+    readonly fetchImpl?: typeof fetch;
 }): MemoryCrawlFetch;
 
 // @public
@@ -18526,6 +18529,7 @@ export interface PsqlBridgeOptions {
     readonly command?: string;
     readonly commandArgs?: readonly string[];
     readonly connectionString?: string;
+    readonly maxConnections?: number;
     readonly timeoutMs?: number;
 }
 
