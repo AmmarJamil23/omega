@@ -1,6 +1,6 @@
 import { spawnSync } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
+import { chmod, link, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
 import { createServer as createNetServer, type Server } from "node:net";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -22,6 +22,17 @@ async function scratch(prefix: string): Promise<string> {
   const dir = await realpath(await mkdtemp(path.join(tmpdir(), prefix)));
   createdDirs.push(dir);
   return dir;
+}
+
+/** A scratch directory directly under /tmp (not `$TMPDIR`): these tests are about /tmp itself. */
+async function scratchInTmp(prefix: string): Promise<string> {
+  const dir = await realpath(await mkdtemp(path.join("/tmp", prefix)));
+  createdDirs.push(dir);
+  return dir;
+}
+
+function hiddenPathsOf(sandbox: LocalSandbox): readonly string[] {
+  return (sandbox.describeConfinement().shell as unknown as { mountNamespace: { hiddenPaths: string[] } }).mountNamespace.hiddenPaths;
 }
 
 async function listenSocket(socketPath: string): Promise<void> {
@@ -202,6 +213,67 @@ describe.runIf(LINUX)("linux mount /tmp tmpfs isolation and scale", () => {
     }
   });
 
+  it("keeps /tmp in the census when the plan mounts no private tmpfs: a /tmp socket, its hard link, a relative-path-bound and a stale (cross-netns) socket are hidden", async () => {
+    const workspace = await scratch("omega-scale-ws-");
+    const dir = await scratchInTmp("omega-scale-shared-");
+    const sockPath = path.join(dir, "daemon.sock");
+    await listenSocket(sockPath);
+    const hardLinkPath = path.join(dir, "alias.sock");
+    await link(sockPath, hardLinkPath);
+    const relSockPath = path.join(dir, "rel-bound.sock");
+    const prevCwd = process.cwd();
+    try {
+      process.chdir(dir);
+      await listenSocket("./rel-bound.sock");
+    } finally {
+      process.chdir(prevCwd);
+    }
+    // No listener in this network namespace (as for a socket bound in another one): found by file type, not by /proc/net/unix.
+    const staleSock = path.join(dir, "other-netns.sock");
+    staleSocket(staleSock);
+    // `isolateTmp` unset and `false` (what `tempDirectory: "shared"` passes) both leave the plan without a tmpRoot.
+    for (const isolateTmp of [undefined, false] as const) {
+      const plan = planLinuxMountConfinement({
+        root: workspace,
+        ...(isolateTmp === undefined ? {} : { isolateTmp }),
+        socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
+      });
+      expect(plan.tmpRoot).toBeUndefined();
+      expect(plan.socketCensusComplete).toBe(true);
+      for (const sock of [sockPath, hardLinkPath, relSockPath, staleSock]) {
+        expect(plan.sockets ?? [], sock).toContain(sock);
+        expect(plan.hidden, sock).toContain(sock);
+      }
+    }
+  });
+
+  it("takes /tmp out of the census only when the plan mounts the private tmpfs over it", async () => {
+    const workspace = await scratch("omega-scale-ws-");
+    const dir = await scratchInTmp("omega-scale-private-");
+    const sockPath = path.join(dir, "daemon.sock");
+    await listenSocket(sockPath);
+    const plan = planLinuxMountConfinement({ root: workspace, isolateTmp: true, socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS });
+    expect(plan.tmpRoot).toBe(await realpath("/tmp"));
+    expect(plan.socketCensusComplete).toBe(true);
+    expect(plan.sockets ?? []).not.toContain(sockPath);
+    expect(plan.hidden).not.toContain(sockPath);
+  });
+
+  it('LocalSandbox plans a host /tmp socket hidden under tempDirectory: "shared" and leaves it to the private tmpfs by default', async () => {
+    const dir = await scratchInTmp("omega-scale-wiring-");
+    const sockPath = path.join(dir, "daemon.sock");
+    await listenSocket(sockPath);
+    const shared = new LocalSandbox({ mode: "local", root: await scratch("omega-scale-ws-shared-"), confineShell: "auto", tempDirectory: "shared" });
+    const isolated = new LocalSandbox({ mode: "local", root: await scratch("omega-scale-ws-private-"), confineShell: "auto" });
+    try {
+      expect(hiddenPathsOf(shared)).toContain(sockPath);
+      expect(hiddenPathsOf(isolated)).not.toContain(sockPath);
+    } finally {
+      await shared.dispose();
+      await isolated.dispose();
+    }
+  });
+
   const liveMount = probeLinuxMountConfinement().ok === true;
   it.skipIf(!liveMount)("live: host and cross-netns /tmp sockets and sibling temp dirs stay unreachable inside the isolated /tmp tmpfs", async () => {
     const peerTmp = await scratch("omega-scale-live-peer-");
@@ -237,6 +309,26 @@ describe.runIf(LINUX)("linux mount /tmp tmpfs isolation and scale", () => {
       expect(parsed.peerExists).toBe(false);
       expect(parsed.wsWritable).toBe(true);
       expect(parsed.tmpWritten).toBe(true);
+    } finally {
+      await sandbox.dispose();
+    }
+  });
+
+  it.skipIf(!liveMount)('live: under tempDirectory: "shared" a host /tmp socket is /dev/null\'s character device inside and connect() to it fails', async () => {
+    const dir = await scratchInTmp("omega-scale-live-shared-");
+    const hostSock = path.join(dir, "host.sock");
+    await listenSocket(hostSock);
+    const ws = await scratch("omega-scale-live-ws-shared-");
+    const sandbox = new LocalSandbox({ mode: "local", root: ws, confineShell: "auto", network: "none", tempDirectory: "shared" });
+    try {
+      const nul = spawnSync("/usr/bin/stat", ["-L", "-c", "%F %t:%T", "/dev/null"], { encoding: "utf8" }).stdout.trim();
+      const kind = await sandbox.run({ command: "/usr/bin/stat", args: ["-c", "%F %t:%T", hostSock] });
+      expect(kind.exitCode, kind.stderr).toBe(0);
+      expect(kind.stdout.trim()).toBe(nul);
+      const probe = 'const s = require("node:net").connect(process.argv[1]); s.on("connect", () => { console.log("CONNECTED"); s.destroy(); }); s.on("error", (e) => console.log("BLOCKED " + e.code));';
+      const out = await sandbox.run({ command: process.execPath, args: ["-e", probe, hostSock] });
+      expect(out.exitCode, out.stderr).toBe(0);
+      expect(out.stdout.trim()).toMatch(/^BLOCKED /u);
     } finally {
       await sandbox.dispose();
     }

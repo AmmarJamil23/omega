@@ -103,14 +103,15 @@ export const LINUX_MOUNT_HOST_SOCKET_PATHS: readonly string[] = Object.freeze([
 /**
  * Where the census looks for host Unix sockets: every `S_ISSOCK` path under these directories (recursively, symlinks not
  * followed into directories) is planned for hiding, whatever its name. `/var/run` is normally a link to `/run`: the roots are
- * realpath'd and a directory reached twice is walked once.
+ * realpath'd and a directory reached twice is walked once. `/tmp` is left out of the walk only when the plan mounts a private
+ * `tmpfs` over it ({@link LinuxMountPlan.tmpRoot}); without one (`tempDirectory: "shared"`, or no `tmpRoot`) its sockets are hidden too.
  */
-export const LINUX_MOUNT_SOCKET_CENSUS_ROOTS: readonly string[] = Object.freeze(["/run", "/var/run"]);
+export const LINUX_MOUNT_SOCKET_CENSUS_ROOTS: readonly string[] = Object.freeze(["/run", "/var/run", "/tmp"]);
 /** The most directory entries the census reads before it stops (the rest is reported in `skipped`, and a sandbox refuses the command). */
 export const LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES = 100_000;
 /** The fixed refusal when the socket census stopped at its limit: a socket it did not reach would be neither hidden nor probed. */
 export const LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL =
-  "Sandbox command is refused: the Linux mount namespace's socket census of /run and /var/run stopped at its entry limit, so a host socket could be left reachable.";
+  "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp stopped at its entry limit, so a host socket could be left reachable.";
 /**
  * The dedicated parents whose socket may be hidden by an empty read-only tmpfs over the whole directory, when binding
  * `/dev/null` over a socket planned for the bind fails (a socket in a directory of {@link LINUX_MOUNT_DEDICATED_SOCKET_PARENTS} that
@@ -263,7 +264,7 @@ export interface LinuxMountPlanInput {
   readonly runtimeSockets?: LinuxMountRuntimeSockets;
   /**
    * The census roots: every Unix socket under them is hidden; a sandbox passes {@link LINUX_MOUNT_SOCKET_CENSUS_ROOTS}. Sockets
-   * inside the workspace are left out. None when absent.
+   * inside the workspace are left out, and so is a root under the private `/tmp` tmpfs when the plan mounts one. None when absent.
    */
   readonly socketCensusRoots?: readonly string[];
   /** The caller's groups and whether the id-map helpers are usable ({@link probeLinuxGroupIsolation}); no group check when absent. */
@@ -385,9 +386,35 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
       }
     }
   }
+  // Decided before the census: only a private tmpfs over /tmp takes /tmp out of it (shared mode, or no tmpRoot, keeps /tmp walked).
+  let tmpRoot: string | undefined;
+  const tmpKeep: string[] = [];
+  if (input.isolateTmp === true) {
+    const realTmp = realpathOrUndefined("/tmp");
+    if (realTmp !== undefined && realTmp !== path.parse(realTmp).root && !contains(root, realTmp)) {
+      tmpRoot = realTmp;
+      const keepCandidates = new Set<string>();
+      if (contains(realTmp, root)) keepCandidates.add(root);
+      for (const preserve of input.preserveTmpPaths ?? []) {
+        if (preserve === "") continue;
+        const realPreserve = realpathOrUndefined(preserve);
+        if (realPreserve !== undefined && realPreserve !== realTmp && contains(realTmp, realPreserve)) {
+          keepCandidates.add(realPreserve);
+        }
+      }
+      const sortedKeep = [...keepCandidates].sort();
+      for (const candidate of sortedKeep) {
+        if (!sortedKeep.some((other) => other !== candidate && contains(other, candidate))) {
+          tmpKeep.push(candidate);
+          const id = identityOf(candidate);
+          if (id !== undefined) identities[candidate] = id;
+        }
+      }
+    }
+  }
   let socketCensusComplete: boolean | undefined;
   if (input.socketCensusRoots !== undefined) {
-    const census = socketCensus(input.socketCensusRoots, root, skipped);
+    const census = socketCensus(input.socketCensusRoots, root, skipped, tmpRoot);
     socketCensusComplete = census.complete;
     for (const socket of census.found) {
       const real = realpathOrUndefined(socket);
@@ -432,31 +459,6 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
       }
     }
   }
-  let tmpRoot: string | undefined;
-  const tmpKeep: string[] = [];
-  if (input.isolateTmp === true) {
-    const realTmp = realpathOrUndefined("/tmp");
-    if (realTmp !== undefined && realTmp !== path.parse(realTmp).root && !contains(root, realTmp)) {
-      tmpRoot = realTmp;
-      const keepCandidates = new Set<string>();
-      if (contains(realTmp, root)) keepCandidates.add(root);
-      for (const preserve of input.preserveTmpPaths ?? []) {
-        if (preserve === "") continue;
-        const realPreserve = realpathOrUndefined(preserve);
-        if (realPreserve !== undefined && realPreserve !== realTmp && contains(realTmp, realPreserve)) {
-          keepCandidates.add(realPreserve);
-        }
-      }
-      const sortedKeep = [...keepCandidates].sort();
-      for (const candidate of sortedKeep) {
-        if (!sortedKeep.some((other) => other !== candidate && contains(other, candidate))) {
-          tmpKeep.push(candidate);
-          const id = identityOf(candidate);
-          if (id !== undefined) identities[candidate] = id;
-        }
-      }
-    }
-  }
   return {
     readOnly: [...readOnly].sort(), hidden: [...hidden].sort(), sockets: [...sockets].sort(), skipped, identities,
     socketParents: [...socketParents].sort(), socketMechanisms,
@@ -494,7 +496,7 @@ function groupCanWrite(socket: string, caller: LinuxGroupIsolationProbe): boolea
  * target is planned), and the workspace is left out. A directory this user cannot list is reported in `skipped` (by path only):
  * its sockets cannot be found here.
  */
-function socketCensus(roots: readonly string[], workspace: string, skipped: { path: string; reason: string }[]): { found: string[]; complete: boolean } {
+function socketCensus(roots: readonly string[], workspace: string, skipped: { path: string; reason: string }[], privateTmp?: string): { found: string[]; complete: boolean } {
   const found: string[] = [];
   const walked = new Set<string>();
   const pending: string[] = [];
@@ -507,6 +509,8 @@ function socketCensus(roots: readonly string[], workspace: string, skipped: { pa
     const directory = pending.shift()!;
     const identity = identityOf(directory);
     if (identity === undefined || walked.has(identity) || contains(workspace, directory)) continue;
+    // Under the private tmpfs the command sees none of the host's /tmp, so nothing there needs hiding.
+    if (privateTmp !== undefined && contains(privateTmp, directory)) continue;
     walked.add(identity);
     let entries: Dirent[];
     try {
