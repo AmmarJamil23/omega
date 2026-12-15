@@ -4212,11 +4212,13 @@ export async function runSociety(
             })
           : [];
 
-      // Recall context from shared memory
+      // Recall context from shared memory (deduplicate repeated society learning flags so
+      // identical flags cannot crowd stored artifacts out of the top-3 recall window).
       let recalledContext = "";
       if (memberHandle !== undefined) {
         try {
-          const hits = await memberHandle.recall(subtaskId, 3);
+          const rawHits = await memberHandle.recall(subtaskId, 12);
+          const hits = dedupeSocietyLearningHits(rawHits, 3);
           recalledContext = hits.map((h) => h.content).join(" ");
         } catch (error) {
           recordSharedMemoryFailure("recall", error);
@@ -5553,6 +5555,10 @@ export async function runSociety(
       return;
     }
     try {
+      const existing = await handle.recall(content, 10);
+      if (existing.some((hit) => hit.sourceScope === "society" && hit.content === content)) {
+        return;
+      }
       await handle.remember({ content, metadata }, "society");
     } catch (error) {
       recordSharedMemoryFailure("write", error);
@@ -8487,4 +8493,57 @@ function memberStreamRun(sink: RuntimeModelStreamEventHandler | undefined): { re
 /** A `workerExecutor` input field carrying a member's stream sink; empty when there is none. */
 function memberStreamInput(sink: RuntimeModelStreamEventHandler | undefined): { readonly onModelStreamEvent?: RuntimeModelStreamEventHandler } {
   return sink === undefined ? {} : { onModelStreamEvent: sink };
+}
+
+const SOCIETY_LEARNING_FLAG_TYPES = new Set([
+  "society-evolution-specialization",
+  "society-evolution-tool-need",
+]);
+
+function isSocietyLearningFlag(hit: {
+  readonly content: string;
+  readonly sourceScope?: string;
+  readonly metadata?: JsonObject;
+}): boolean {
+  const meta = hit.metadata;
+  if (meta !== undefined && Object.hasOwn(meta, "type")) {
+    const kind = meta["type"];
+    if (typeof kind === "string" && SOCIETY_LEARNING_FLAG_TYPES.has(kind)) {
+      return true;
+    }
+  }
+  return (
+    hit.sourceScope === "society" &&
+    (hit.content.startsWith("society specialization flag ") ||
+      hit.content.startsWith("society tool need "))
+  );
+}
+
+/**
+ * Deduplicate identical society learning flags before slicing to `limit`,
+ * preserving ranked order so repeated flags cannot crowd stored artifacts
+ * out of top-K recall.
+ */
+export function dedupeSocietyLearningHits<
+  T extends {
+    readonly content: string;
+    readonly sourceScope?: string;
+    readonly metadata?: JsonObject;
+  },
+>(hits: readonly T[], limit: number): T[] {
+  const seenFlags = new Set<string>();
+  const out: T[] = [];
+  for (const hit of hits) {
+    if (out.length >= limit) {
+      break;
+    }
+    if (isSocietyLearningFlag(hit)) {
+      if (seenFlags.has(hit.content)) {
+        continue;
+      }
+      seenFlags.add(hit.content);
+    }
+    out.push(hit);
+  }
+  return out;
 }
