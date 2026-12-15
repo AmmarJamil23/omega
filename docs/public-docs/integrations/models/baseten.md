@@ -68,7 +68,7 @@ Read on 2026-10-08 from [Baseten Model APIs's documentation](https://docs.basete
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://inference.baseten.co/v1 |
+| Base URL | Checked | `https://inference.baseten.co/v1` |
 | Auth header | Checked | Authorization: Bearer (the page says Baseten reads Authorization, not x-api-key) |
 | Key variable | Checked | BASETEN_API_KEY |
 | Example models | Checked | the page says all Model APIs support tool calling |

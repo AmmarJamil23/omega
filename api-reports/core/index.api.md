@@ -2190,6 +2190,9 @@ export interface AgentBuilderBriefPlan {
     readonly firstRunSimulationScenario: SimulationScenario;
     // (undocumented)
     readonly guardrails: readonly string[];
+    readonly recommendedHandoffs: readonly string[];
+    readonly recommendedSkills: readonly string[];
+    readonly recommendedTools: readonly string[];
     // (undocumented)
     readonly signals: readonly string[];
     // (undocumented)
@@ -29114,6 +29117,9 @@ export function describeDesktopControlHost(input?: DesktopControlHostInput): Des
 export function describeKernelRules(rules: SandboxKernelRules, root: string): string;
 
 // @public
+export function describeMcpError(error: unknown): string;
+
+// @public
 export function describeModelRoute(modelSpec: string, options?: DescribeModelRouteOptions): ModelRouteDescription;
 
 // @public
@@ -39402,6 +39408,9 @@ export function hashAuditEntry(entryWithoutHash: Omit<OmegaAuditLogEntry, "hash"
 
 // @public (undocumented)
 export function hashSource(source: string): string;
+
+// @public
+export function hasPipedCodeReadingInterpreter(command: string): boolean;
 
 // @public
 export function hasRetainProposal(outcome: ExperimentOutcome): outcome is ExperimentResult & {
@@ -62973,6 +62982,8 @@ export interface OmegaPersonalAgentKit {
     readonly connectors: readonly OmegaConnectorDefinition[];
     readonly desktopControl?: DesktopControlHostReport;
     readonly desktopControlTools?: readonly ToolDefinition[];
+    readonly recommendedSkills: readonly string[];
+    readonly recommendedTools: readonly string[];
     readonly releaseCommands: readonly string[];
     readonly workflow: AgentWorkflow;
     readonly workspace: OmegaPersonalAgentWorkspace;
@@ -71382,7 +71393,9 @@ export class OtelEgressSink implements TraceSink {
 export interface OtelEgressStats {
     readonly attributesDropped: number;
     readonly dropped: Readonly<Record<OtelEgressDropReason, number>>;
+    readonly droppedEvents: Readonly<Record<OtelEgressDropReason, number>>;
     readonly exported: number;
+    readonly exportedEvents: number;
     readonly failedPosts: number;
     readonly queued: number;
     readonly recorded: number;

@@ -4,11 +4,11 @@
   "docs": {
     "docs/public-docs/integrations/memory/index.md": {
       ".github/workflows/ci.yml:82-88": [{ "text": "- name: Verify OSS workspace", "sha": "72f18ac42a41" }],
-      "package.json:56": [{ "text": "\"verify\": \"pnpm check:product-boundary && pnpm check:repository-hygiene && pnpm check:contract-drift && pnpm check:weak-identifiers && pnpm check:env-contract && pnpm check:no-proto-reads && pnpm build && pnpm check:guide-examples && pnpm check:memory-citations && pnpm check:memory-snippets && pnpm typecheck && pnpm test\",", "sha": "3c329a859163" }],
-      "packages/core/src/framework.ts:1702-1703": [{ "text": "* identity across calls with `app.session()`, and get validated JSON with `app.runJson`. The same app", "sha": "b9363563682d" }, { "text": "* identity across calls with `app.session()`, and get validated JSON with `app.runJson`. The same app", "sha": "b9363563682d" }],
-      "packages/core/src/framework.ts:2011-2022": [{ "text": "const hopHistory = (): Message[] => handoffHopHistory(output.messages, plan.options?.preserveHandoffHistory ? undefined : previousHop, mode, request,", "sha": "c9d957fc1577" }],
-      "packages/core/src/framework.ts:5062-5096": [{ "text": "runtime: OmegaRuntime,", "sha": "66325c03fa16" }],
-      "packages/core/src/framework.ts:5131-5152": [{ "text": "const finalAssistant = [...messages].reverse().find((message) => ownField(message, \"role\") === \"assistant\");", "sha": "4fefeb87050e" }],
+      "package.json:63": [{ "text": "\"verify\": \"pnpm lint && pnpm format --check && pnpm check:product-boundary && pnpm check:repository-hygiene && pnpm check:contract-drift && pnpm check:weak-identifiers && pnpm check:env-contract && pnpm check:no-proto-reads && pnpm build && pnpm check:guide-examples && pnpm check:memory-citations && pnpm check:memory-snippets && pnpm typecheck && pnpm test\",", "sha": "a970e1dbe9c8" }],
+      "packages/core/src/framework.ts:1702-1703": [{ "text": "private readonly threadMutations: boolean;", "sha": "94ab1b988d48" }, { "text": "private readonly threadMutations: boolean;", "sha": "94ab1b988d48" }],
+      "packages/core/src/framework.ts:2011-2022": [{ "text": "// No decision yet (no handler, or a deferral): hand the host a plain-JSON record to decide on later, in any process.", "sha": "088360e52c7e" }],
+      "packages/core/src/framework.ts:5062-5096": [{ "text": "return reason ? `Continue this task. Handoff context: ${reason}` : \"Continue this task from the conversation so far.\";", "sha": "dd5dbefffac7" }],
+      "packages/core/src/framework.ts:5131-5152": [{ "text": "", "sha": "c1c91622ec1f" }],
       "packages/core/src/index.ts:43": [{ "text": "export * from \"@omega/memory/conformance\";", "sha": "1f5078b45ce0" }, { "text": "export * from \"@omega/memory/conformance\";", "sha": "1f5078b45ce0" }],
       "packages/core/src/index.ts:95": [{ "text": "// node-hour). Transport re-exported through the module, so this is ONE barrel line.", "sha": "a089a91db9f6" }],
       "packages/core/src/models.ts:1262-1264": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],

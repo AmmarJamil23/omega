@@ -69,7 +69,7 @@ Read on 2026-10-08 from [Volcengine Ark (Doubao)'s documentation](https://docs.v
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Not verified | the documentation page returned nothing readable; https://ark.cn-beijing.volces.com/api/v3 is the catalog's |
+| Base URL | Not verified | the documentation page returned nothing readable; `https://ark.cn-beijing.volces.com/api/v3` is the catalog's |
 | Auth header | Not verified | not readable |
 | Key variable | Not verified | not readable; ARK_API_KEY is the catalog's |
 | Example models | Not verified | not readable; Ark may want an endpoint id (ep-...) as the model, and this id is not checked |

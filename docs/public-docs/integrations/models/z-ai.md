@@ -69,7 +69,7 @@ Read on 2026-10-08 from [Z.AI (GLM)'s documentation](https://docs.z.ai/guides/de
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://api.z.ai/api/paas/v4 |
+| Base URL | Checked | `https://api.z.ai/api/paas/v4` |
 | Auth header | Checked | Authorization: Bearer |
 | Key variable | Not verified | the page uses a placeholder; Omega reads ZHIPU_API_KEY (the catalog's) or ZAI_API_KEY |
 | Example models | Checked | `glm-5.3` is the page's example |

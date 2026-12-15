@@ -14,6 +14,7 @@ import {
   SUPERSEDED_POLICY_STATUS
 } from "./policy-promotion.js";
 import { projectSemanticGoal } from "./semantic-goal.js";
+import { isDerivedRecallRecord, rareQueryTokens, reserveFactSlots } from "./recall-fact-slots.js";
 import { DEFAULT_MULTIHOP_CANDIDATE_LIMIT, hasAnswerSubjectSupport, hasAnswerSupport, hasCalendarWeakAnswerSubjectSupport, hasCalendarWeakJointAnswerSubjectSupport, hasJointAnswerSubjectSupport, memoryAnswerBasis, memoryAnswerContract, memoryRecallEvidenceNote, reprojectMultiHopResolvedFacts, resolveExtractedFactClaims, resolveMultiHopFacts, resolveRecalledFacts, type EvidenceGate, type FactResolveExtractor, type MemoryAnswerMode, type MultiHopFactResolveDiagnostics, type ResolvedFactStep, type ResolvedFactsResult } from "@omega/memory/machinery";
 import { memoryQuestionAsksRecommendation, memoryQuestionReasoningRoute, PREFERENCE_CONTRACT_LINE } from "@omega/memory/strategy";
 import { buildDerivedNotes, buildPreferenceProfile, derivedStateNoteKeys, mergeDerivedNotes } from "@omega/memory/mgmt";
@@ -176,102 +177,6 @@ function defaultAssemblyProfile(memory: Pick<MemoryQuery, "retrieval"> | undefin
   return own === undefined || assemblyOnlyRetrieval(own) ? RUNTIME_DEFAULT_RECALL : undefined;
 }
 
-
-const EPISODE_OR_PLAYBOOK_TAGS = new Set([
-  "episode",
-  "task-outcome",
-  "action-episode",
-  "procedural-playbook",
-  "cross-session-lesson"
-]);
-
-function isDerivedEpisodeOrPlaybookRecord(record: MemoryRecord): boolean {
-  const tags = ownField(record, "tags");
-  if (Array.isArray(tags)) {
-    for (const tag of tags) {
-      if (typeof tag === "string" && EPISODE_OR_PLAYBOOK_TAGS.has(tag)) return true;
-    }
-  }
-  const metadata = ownField(record, "metadata");
-  if (metadata !== null && metadata !== undefined && typeof metadata === "object" && !Array.isArray(metadata)) {
-    const metaObj = metadata as Record<string, unknown>;
-    if (Object.hasOwn(metaObj, "via") && metaObj["via"] === "living-memory") return true;
-    const ingest = Object.hasOwn(metaObj, "ingest") ? metaObj["ingest"] : undefined;
-    if (ingest !== null && ingest !== undefined && typeof ingest === "object" && !Array.isArray(ingest)) {
-      const living = Object.hasOwn(ingest as Record<string, unknown>, "omegaLiving")
-        ? (ingest as Record<string, unknown>)["omegaLiving"]
-        : undefined;
-      if (living !== null && living !== undefined && typeof living === "object" && !Array.isArray(living)) {
-        const livingKind = Object.hasOwn(living as Record<string, unknown>, "kind")
-          ? (living as Record<string, unknown>)["kind"]
-          : undefined;
-        if (livingKind === "action_episode" || livingKind === "procedural_playbook" || livingKind === "cross_session_lesson") {
-          return true;
-        }
-      }
-    }
-  }
-  const content = ownField(record, "content");
-  if (typeof content === "string") {
-    if (
-      content.startsWith("Action Episode [") ||
-      content.startsWith("Task [") ||
-      content.startsWith("Procedural Playbook [")
-    ) {
-      return true;
-    }
-  }
-  return false;
-}
-
-function isFailureEpisodeRecord(record: MemoryRecord): boolean {
-  const content = ownField(record, "content");
-  if (typeof content === "string" && content.startsWith("Action Episode [FAILURE")) return true;
-  const tags = ownField(record, "tags");
-  return Array.isArray(tags) && tags.includes("failure-episode");
-}
-
-function isCorrectionFactRecord(record: MemoryRecord): boolean {
-  const tags = ownField(record, "tags");
-  if (Array.isArray(tags) && tags.includes("correction")) return true;
-  const metadata = ownField(record, "metadata");
-  if (metadata !== null && metadata !== undefined && typeof metadata === "object" && !Array.isArray(metadata)) {
-    return Object.hasOwn(metadata as Record<string, unknown>, "correction")
-      && (metadata as Record<string, unknown>)["correction"] === true;
-  }
-  return false;
-}
-
-function extractRareQueryTokens(queryText: string): string[] {
-  const raw = queryText.match(/[A-Za-z0-9][A-Za-z0-9_-]{2,}/gu) ?? [];
-  const rare: string[] = [];
-  const seen = new Set<string>();
-  for (const token of raw) {
-    const lower = token.toLowerCase();
-    if (seen.has(lower)) continue;
-    const hasDigit = /[0-9]/u.test(token);
-    const hasLetter = /[A-Za-z]/u.test(token);
-    const hasSep = /[-_]/u.test(token);
-    if (hasDigit && hasLetter) {
-      seen.add(lower);
-      rare.push(lower);
-    }
-  }
-  return rare.slice(0, 6);
-}
-
-function countRareTokenHits(record: MemoryRecord, rareTokens: readonly string[]): number {
-  if (rareTokens.length === 0) return 0;
-  const content = ownField(record, "content");
-  if (typeof content !== "string") return 0;
-  const lower = content.toLowerCase();
-  let hits = 0;
-  for (const token of rareTokens) {
-    if (lower.includes(token)) hits += 1;
-  }
-  return hits;
-}
-
 export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {
   request = expandObservationalMemoryRequest(request); const digestShare = sessionDigestShareOf(request); if (digestShare !== undefined) return assembleWithSessionDigests(request, digestShare); const memoryPolicy = request.agent.memory ?? { enabled: false, scopes: [] };
   const query = assemblyRecallText(request.options) ?? projectSemanticGoal(request.input.input);
@@ -351,57 +256,15 @@ export async function assembleContextPack(request: ContextAssemblyRequest): Prom
       ...(resolveMaxHops >= 2 ? { now: new Date().toISOString() } : {}),
       limit: searchLimit()
     }; results = await search(primaryQuery);
-    const explicitKinds = request.options?.kinds ?? memoryPolicy.kinds;
-    if (explicitKinds === undefined && results.length > 0) {
-      const rareTokens = extractRareQueryTokens(query);
-      const hasDerived = results.some((row) => isDerivedEpisodeOrPlaybookRecord(row.record));
-      const hasRareFactHit = rareTokens.length === 0 || results.some((row) =>
-        !isDerivedEpisodeOrPlaybookRecord(row.record) && countRareTokenHits(row.record, rareTokens) > 0
-      );
-      if (hasDerived || !hasRareFactHit) {
-        const merged = new Map<string, (typeof results)[number]>();
-        for (const row of results) merged.set(row.record.id, row);
-        if (hasDerived) {
-          const widened = await search({ ...primaryQuery, limit: Math.max(searchLimit() * 4, 48) });
-          for (const row of widened) {
-            if (!merged.has(row.record.id)) merged.set(row.record.id, row);
-          }
-        }
-        if (rareTokens.length > 0 && !hasRareFactHit) {
-          const targeted = await search({
-            ...primaryQuery,
-            text: rareTokens.join(" "),
-            limit: Math.max(searchLimit() * 2, 16)
-          });
-          for (const row of targeted) {
-            if (!merged.has(row.record.id)) merged.set(row.record.id, row);
-          }
-        }
-        const allRows = Array.from(merged.values());
-        const factualRows = allRows.filter((row) => !isDerivedEpisodeOrPlaybookRecord(row.record));
-        const episodeRows = allRows.filter((row) => isDerivedEpisodeOrPlaybookRecord(row.record));
-        factualRows.sort((a, b) => {
-          const rareDiff = countRareTokenHits(b.record, rareTokens) - countRareTokenHits(a.record, rareTokens);
-          if (rareDiff !== 0) return rareDiff;
-          const corrDiff = (isCorrectionFactRecord(b.record) ? 1 : 0) - (isCorrectionFactRecord(a.record) ? 1 : 0);
-          if (corrDiff !== 0) return corrDiff;
-          return b.score - a.score;
-        });
-        const maxSlots = searchLimit();
-        const keptFacts = factualRows.slice(0, maxSlots);
-        const episodeAllowance = Math.min(2, Math.max(0, maxSlots - keptFacts.length));
-        const keptEpisodes = episodeRows
-          .filter((row) => !(keptFacts.length > 0 && isFailureEpisodeRecord(row.record)))
-          .slice(0, episodeAllowance);
-        results = [...keptFacts, ...keptEpisodes];
-      } else if (results.some((row) => isCorrectionFactRecord(row.record))) {
-        results = [...results].sort((a, b) => {
-          const rareDiff = countRareTokenHits(b.record, rareTokens) - countRareTokenHits(a.record, rareTokens);
-          if (rareDiff !== 0) return rareDiff;
-          const corrDiff = (isCorrectionFactRecord(b.record) ? 1 : 0) - (isCorrectionFactRecord(a.record) ? 1 : 0);
-          if (corrDiff !== 0) return corrDiff;
-          return b.score - a.score;
-        });
+    // OME-2453: derived episodes and playbooks never take the slots of the facts that answer the query. Skipped when
+    // the caller asked for specific kinds or tags: then it chose what to recall.
+    if (primaryQuery.kinds === undefined && primaryQuery.tags === undefined) {
+      // The extra searches are best effort: if one fails, the primary rows stand and recall is not reported as failed.
+      try {
+        results = await reserveFactSlots({ results, query, primaryQuery, limit: primaryQuery.limit ?? searchLimit(), search });
+        results = preferCorrectionFacts(results, query);
+      } catch (error) {
+        if (signal?.aborted === true) throw error;
       }
     }
   } catch (error) {
@@ -704,7 +567,7 @@ function withMemoryAnswerContract(pack: ContextPack, request: ContextAssemblyReq
     const supported = strictSupport ? hasAnswerSupport(subject, selected, { requirePredicate: true }) : ownDataBoolean(request.options, "answerSupportCalendarWeak") === true ? calendarWeakSubjectSupport(subject, selected, joint)
       : hasAnswerSubjectSupport(subject, selected) || (joint && hasJointAnswerSubjectSupport(subject, entryTexts));
     return supported ? "evidence" : "grounded-no-support";
-  };
+  }; if (shouldSkipOpenBookNoSupportContract(request, pack, configured, subject, gateFor)) return pack;
   // "question-type" reads the recall query (pack.query: the projected goal that recall searched with).
   const reason = answerOptionOn(request, "reasonOverMemories", pack.query);
   // The recommendation gate reads the same query; unfired or off is byte-identical to omitted.
@@ -6902,4 +6765,75 @@ const MEMORY_SECTION_LINE_NEEDS_FENCE = /<\/|<\|[^|]*|\|>|<<\/?SYS>>|\[\/?INST\]
 export function fenceUntrustedMemorySection(text: string): string {
   if (!MEMORY_SECTION_LINE_NEEDS_FENCE.test(text)) return text;
   return text.split("\n").map((line) => (MEMORY_SECTION_LINE_NEEDS_FENCE.test(line) ? fenceUntrustedMemoryData(line) : line)).join("\n");
+}
+
+const MEMORY_RECALL_CUE = /\b(?:remember|recall|memor(?:y|ies)|told\s+(?:you|me)|said\s+earlier|earlier|previous(?:ly)?|last\s+time|mentioned|discussed|my\b|mine\b|our\b|we\b|i\s+(?:told|said|asked|mentioned|prefer|like|use|work|live)|do\s+you\s+know\s+(?:my|our|who\s+my|what\s+my))\b/iu;
+const WORKSPACE_FILE_REF = /\b[a-z0-9_-]+\.(?:txt|md|json|ya?ml|toml|ini|cfg|conf|csv|tsv|ts|tsx|js|jsx|mjs|cjs|py|go|rs|java|rb|sh|sql|html|css|xml|log)\b/iu;
+
+function isExplicitMemoryRecallQuestion(subject: string): boolean {
+  const trimmed = subject.trim();
+  if (trimmed.length === 0) return false;
+  if (WORKSPACE_FILE_REF.test(trimmed) && !/\b(?:remember|recall|memor(?:y|ies)|told\s+you|earlier|previous(?:ly)?)\b/iu.test(trimmed)) {
+    return false;
+  }
+  return MEMORY_RECALL_CUE.test(trimmed);
+}
+
+function shouldSkipOpenBookNoSupportContract(
+  request: ContextAssemblyRequest,
+  pack: ContextPack,
+  configured: unknown,
+  subject: string,
+  gateFor: (entries: ContextPack["entries"]) => EvidenceGate | undefined
+): boolean {
+  if (configured !== undefined || pack.entries.length === 0) return false;
+  const tags = ownDataValue(request.agent.memory, "tags");
+  const isConversationChat = Array.isArray(tags) && tags.includes("conversation");
+  if (!isConversationChat) return false;
+  const explicitAnswerArm = (request.options !== undefined && ownDataBoolean(request.options, "answerFromRecalledEvidence") === true)
+    || ownDataBoolean(ownDataRetrieval(request.agent.memory), "answerFromRecalledEvidence") === true;
+  if (explicitAnswerArm) return false;
+  return gateFor(pack.entries) === "grounded-no-support" && !isExplicitMemoryRecallQuestion(subject);
+}
+
+function isFailureEpisodeRecord(record: MemoryRecord): boolean {
+  const content = ownField(record, "content");
+  if (typeof content === "string" && content.startsWith("Action Episode [FAILURE")) return true;
+  const tags = ownField(record, "tags");
+  return Array.isArray(tags) && tags.includes("failure-episode");
+}
+
+/** A note the user stated as a correction of an earlier fact (`checkpointCompletedTurn` tags and marks it). */
+function isCorrectionFactRecord(record: MemoryRecord): boolean {
+  const tags = ownField(record, "tags");
+  if (Array.isArray(tags) && tags.includes("correction")) return true;
+  const metadata = ownField(record, "metadata");
+  return metadata !== null && typeof metadata === "object" && !Array.isArray(metadata)
+    && Object.hasOwn(metadata, "correction") && (metadata as Record<string, unknown>)["correction"] === true;
+}
+
+function rareTokenHits(record: MemoryRecord, tokens: readonly string[]): number {
+  if (tokens.length === 0) return 0;
+  const content = ownField(record, "content");
+  if (typeof content !== "string") return 0;
+  const words = new Set(content.toLowerCase().match(/[a-z0-9][a-z0-9_-]*/gu) ?? []);
+  return tokens.filter((token) => words.has(token)).length;
+}
+
+/**
+ * Runs after `reserveFactSlots`. A FAILURE episode is dropped while a fact answers the query, and a correction the
+ * user stated comes before the facts it updates (after facts that hold more of the query's rare tokens). Otherwise the
+ * rows keep their order.
+ */
+function preferCorrectionFacts(results: readonly MemorySearchResult[], query: string): MemorySearchResult[] {
+  const hasFact = results.some((row) => !isDerivedRecallRecord(row.record));
+  const kept = hasFact ? results.filter((row) => !isFailureEpisodeRecord(row.record)) : [...results];
+  if (!kept.some((row) => isCorrectionFactRecord(row.record))) return kept;
+  const tokens = rareQueryTokens(query);
+  const facts = kept
+    .map((row, order) => ({ row, order, hits: rareTokenHits(row.record, tokens), correction: isCorrectionFactRecord(row.record) ? 1 : 0 }))
+    .filter(({ row }) => !isDerivedRecallRecord(row.record))
+    .sort((a, b) => (b.hits - a.hits) || (b.correction - a.correction) || (a.order - b.order))
+    .map(({ row }) => row);
+  return [...facts, ...kept.filter((row) => isDerivedRecallRecord(row.record))];
 }

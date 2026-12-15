@@ -25,15 +25,22 @@ import {
   type TraceEvent
 } from "@omega/core";
 
-import { isQuestionOnlyUserInput } from "./chat/turn-checkpoint.js";
+import { isQuestionOnlyUserInput } from "./chat/question-only.js";
 
 export const LIVING_BRIEF_MARKER = "<!-- OMEGA-LIVING-WAKEUP-BRIEF -->";
 
-const ABSTENTION_SUMMARY_RE = /\b(?:not\s+in\s+memory|don't\s+have\s+(?:that|any\s+record|information)\s+in\s+memory|do\s+not\s+have\s+(?:that|any\s+record|information)\s+in\s+memory|no\s+(?:record|information)\s+(?:of|about|in\s+memory)|not\s+found\s+in\s+memory|cannot\s+store\s+memory|can't\s+store\s+memory|unable\s+to\s+store\s+memory)\b/i;
+/**
+ * OME-2453: an answer that says the memory holds no such fact. Such a turn did not succeed, and recording it as
+ * "Action Episode [SUCCESS score=1.00]" taught the store to prefer the non-answer next time.
+ */
+const MEMORY_ABSTENTION_RE = /\b(?:(?:is|are|was|were|isn't|aren't|wasn't)\s+not\s+(?:in|found\s+in|stored\s+in|present\s+in)\s+(?:my\s+|the\s+|your\s+|project\s+)?memory(?![-\w])|(?:don't|do\s+not|doesn't|does\s+not)\s+have\s+(?:that|this|any|a\s+record|information|a\s+stored)[^.!?]{0,40}\b(?:in|from)\s+(?:my\s+|the\s+|your\s+|project\s+)?memory(?![-\w])|no\s+(?:record|information|stored\s+fact)\s+(?:of|about|for)[^.!?]{0,40}\bin\s+(?:my\s+|the\s+|your\s+|project\s+)?memory(?![-\w])|nothing\s+(?:in|about\s+(?:that|this)\s+in)\s+(?:my\s+|the\s+|your\s+)?memory(?![-\w]))/i;
+const REFUSAL_ERROR_RE = /^(?:preActionDenied|syscallDenied|toolWithdrawn)$|\b(?:denied|refused|not\s+approved|blocked\s+by\s+policy)\b/i;
+/** Tools that only read or write memory. A question answered with these alone is a lookup, not a task worth an episode. */
+const MEMORY_ONLY_TOOLS: ReadonlySet<string> = new Set(["recall", "remember", "forget", "memory_search", "memory_recall", "memory_list"]);
 
+/** True when the reply says the fact asked for is not in memory. */
 export function isMemoryAbstentionSummary(summary: string | undefined): boolean {
-  if (typeof summary !== "string") return false;
-  return ABSTENTION_SUMMARY_RE.test(summary.trim());
+  return typeof summary === "string" && MEMORY_ABSTENTION_RE.test(summary);
 }
 
 export function isLivingLearningEnabled(
@@ -142,26 +149,26 @@ function asRecord(value: unknown): Record<string, unknown> | undefined {
   return typeof value === "object" && value !== null ? (value as Record<string, unknown>) : undefined;
 }
 
-/** Derive honest episode outcome from settled tool results, trace events, and assistant reply. */
+/**
+ * Derive honest episode outcome from settled tool results / trace events and, when given, the reply. A reply that says
+ * the fact is not in memory, or a turn in which a tool was refused, is never a success (OME-2453).
+ */
 export function deriveClosedLoopOutcome(
   toolResults: readonly ClosedLoopToolResult[] | undefined,
   traceEvents?: readonly TraceEvent[],
   summary?: string
 ): ActionEpisodeOutcome {
   const { steps, errors } = extractStepsAndErrors(traceEvents, toolResults);
-  const abstained = isMemoryAbstentionSummary(summary);
+  const notSuccess = isMemoryAbstentionSummary(summary)
+    || steps.some((step) => step.status === "error" && REFUSAL_ERROR_RE.test(step.errorMessage ?? ""));
   if (steps.length > 0) {
     const failedCount = steps.filter((step) => step.status === "error").length;
-    if (failedCount === 0) {
-      if (errors.length > 0 || abstained) return "partial";
-      return "success";
-    }
+    if (failedCount === 0) return errors.length > 0 || notSuccess ? "partial" : "success";
     if (failedCount === steps.length) return "failure";
-    if (abstained) return "partial";
-    return steps[steps.length - 1]?.status === "ok" ? "success" : "partial";
+    return steps[steps.length - 1]?.status === "ok" && !notSuccess ? "success" : "partial";
   }
   if (errors.length > 0) return "failure";
-  return abstained ? "partial" : "success";
+  return notSuccess ? "partial" : "success";
 }
 
 /** Extract structured tool steps & errors from Omega runtime `TraceEvent`s and/or settled `ToolResult`s. */
@@ -271,8 +278,18 @@ export async function recordClosedLoopActionEpisode(
   }
 
   try {
+    const isMemoryAbstentionRefusal = options.summary !== undefined
+      && /^(?:no information available|not in memory)\.?$/iu.test(options.summary.trim());
+    const effectiveOutcome: ActionEpisodeOutcome = isMemoryAbstentionRefusal && options.outcome === "success"
+      ? "failure"
+      : options.outcome;
     const { steps, errors } = extractStepsAndErrors(options.traceEvents, options.toolResults);
-    if (options.outcome === "partial" && errors.length === 0 && isMemoryAbstentionSummary(options.summary)) {
+    // OME-2453: a question answered from memory alone holds no lesson. Recorded, its episode (named after the
+    // question) outranks the fact that answers the next similar question. A "not in memory" reply to a real task is
+    // still recorded, but deriveClosedLoopOutcome no longer calls it a success.
+    const questionOnly = isQuestionOnlyUserInput(options.task);
+    const memoryLookupOnly = steps.every((step) => MEMORY_ONLY_TOOLS.has(step.tool));
+    if (questionOnly && memoryLookupOnly && errors.length === 0) {
       return { recorded: false, distilledPlaybooks: 0 };
     }
     const actions: ActionToolStep[] =
@@ -281,7 +298,7 @@ export async function recordClosedLoopActionEpisode(
         : [
             {
               tool: "agent.respond",
-              status: options.outcome === "success" ? "ok" : "error",
+              status: effectiveOutcome === "success" ? "ok" : "error",
               ...(options.summary !== undefined ? { outputSummary: options.summary.slice(0, 160) } : {}),
               ...(options.durationMs !== undefined ? { durationMs: options.durationMs } : {})
             }
@@ -289,14 +306,14 @@ export async function recordClosedLoopActionEpisode(
     const saved = await recordActionEpisode(options.memory, options.tenant, {
       goal: options.task.slice(0, 400),
       ...(options.sessionId !== undefined ? { sessionId: options.sessionId } : {}),
-      outcome: options.outcome,
+      outcome: effectiveOutcome,
       actions,
       errors,
       ...(options.summary !== undefined ? { resolution: options.summary.slice(0, 600) } : {})
     });
 
     let distilledPlaybooks = 0;
-    const hadRecovery = options.outcome === "success" && !isQuestionOnlyUserInput(options.task) && (errors.length > 0 || steps.length >= 2);
+    const hadRecovery = effectiveOutcome === "success" && !(questionOnly && memoryLookupOnly) && (errors.length > 0 || steps.length >= 2);
     if (options.reconcileOnRecovery !== false && hadRecovery) {
       const recon = await runLivingReconciliation(options.memory, options.tenant, { dryRun: false });
       distilledPlaybooks = recon.distilledPlaybooks.length;

@@ -69,7 +69,7 @@ Read on 2026-10-08 from [Sarvam AI's documentation](https://docs.sarvam.ai/api-r
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://api.sarvam.ai/v1/chat/completions |
+| Base URL | Checked | `https://api.sarvam.ai/v1/chat/completions` |
 | Auth header | Checked | Authorization: Bearer (the page also lists an `api-subscription-key` header, which Omega does not send) |
 | Key variable | Not verified | the page names no variable; SARVAM_API_KEY is the catalog's |
 | Example models | Checked | `sarvam-105b` is on the page, with `tools` support for function tools |

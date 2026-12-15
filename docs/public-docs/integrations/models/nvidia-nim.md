@@ -69,7 +69,7 @@ Read on 2026-10-08 from [NVIDIA NIM's documentation](https://docs.api.nvidia.com
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://integrate.api.nvidia.com with POST /v1/chat/completions |
+| Base URL | Checked | `https://integrate.api.nvidia.com` with POST /v1/chat/completions |
 | Auth header | Not verified | the page does not state the header; Bearer is assumed from OpenAI compatibility |
 | Key variable | Not verified | the page names no variable; NVIDIA_API_KEY is the catalog's |
 | Example models | Checked | both ids are listed on the page |
