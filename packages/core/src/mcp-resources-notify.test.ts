@@ -325,7 +325,7 @@ describe("McpHttpClient list_changed and resource subscriptions", () => {
     await flush();
     await fixture.client.close();
     release();
-    await first;
+    await expect(first).rejects.toThrow("MCP HTTP connection was closed.");
     await expect(fixture.client.subscribeResource("file:///a")).resolves.toBeUndefined();
   });
 
