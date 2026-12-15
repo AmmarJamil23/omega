@@ -91,7 +91,7 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 145 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 152`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 145 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 154`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
@@ -378,7 +378,7 @@ In the full-screen terminal, `/model` lists every provider, and `/model <provide
 - **A local server** (Ollama or LM Studio) needs no key. A pick asks the server which models it has and binds the model you chose when it is installed.
 - **Vertex AI and custom providers** keep their own credentials: Vertex AI needs a service-account key file ([Use Vertex AI](setup-and-login.md#use-vertex-ai)), and a provider from a providers file reads the variable that file names. A pick without it is refused with `<provider> is not configured; log in before switching to it.`
 
-`/login`, then **Use an API key**, opens the same key field with a list of every vendor that takes a key, six rows at a time. ↑ and ↓ move through all 31, and `1` to `9` pick one of the first nine before you type the key.
+`/login`, then **Use an API key**, opens the same key field with a list of every vendor that takes a key, six rows at a time. ↑ and ↓ move through all 32, and `1` to `9` pick one of the first nine before you type the key.
 
 ### Local servers
 

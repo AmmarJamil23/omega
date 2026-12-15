@@ -128,6 +128,8 @@ export interface ModelPickerProps extends WithTheme {
    * auth flow so a user with NO configured provider can authenticate and get a real model without leaving chat.
    */
   readonly onLogin?: () => void;
+  readonly autoModel?: boolean;
+  readonly onSelectAuto?: () => void;
   readonly onCancel?: () => void;
   /**
    * F31 — Enter (or a click / quick-pick) on the model that is ALREADY current. The list opens with its
@@ -158,7 +160,7 @@ interface ExpensiveConfirm {
  * `onSelectModel` is given — vendor list → that vendor's model list (M1). 1-9 quick-pick, Enter advances/
  * selects, Esc backs out / cancels. One `useInput` owner across both levels (no competing handlers).
  */
-export function ModelPicker({ theme, options, currentVendor, currentModel, onSelect, onSelectModel, onLogin, onCancel, onKeep, usageVolume, modelRates, maxRows }: ModelPickerProps) {
+export function ModelPicker({ theme, options, currentVendor, currentModel, autoModel, onSelect, onSelectModel, onSelectAuto, onLogin, onCancel, onKeep, usageVolume, modelRates, maxRows }: ModelPickerProps) {
   const { stdout } = useStdout();
   const budget = maxRows ?? modelPickerRowBudget(stdout?.rows);
   const initial = Math.max(0, options.findIndex((o) => o.vendor === currentVendor));
@@ -312,6 +314,10 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       }
       return;
     }
+    if (onSelectAuto !== undefined && !key.ctrl && !key.meta && ch.toLowerCase() === "a") {
+      onSelectAuto();
+      return;
+    }
     // Level 1 — vendor list (+ optional trailing login row).
     const action = modelPickerAction(ch, key, sel, level1Count);
     if (action.kind === "select") {
@@ -394,9 +400,14 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
     <Box borderStyle="round" borderColor={theme.glow} backgroundColor={theme.panel} flexDirection="column" paddingX={1}>
       <Text bold color={theme.accent} wrap="truncate-end">
         {vendors.windowed
-          ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${options.length}`
+          ? `select model${activeBadge} · ${vendors.start + 1}–${vendors.start + vendors.count} of ${options.length} vendors`
           : `select model${activeBadge}`}
       </Text>
+      {onSelectAuto !== undefined ? (
+        <Text color={autoModel === true ? theme.accent : theme.muted}>
+          {`[a] auto model mode: ${autoModel === true ? "ON (click/press a to disable)" : "off (press a to enable opt-in per-turn selection)"}`}
+        </Text>
+      ) : null}
       <Box flexDirection="column" marginTop={1}>
         {options.length === 0 ? (
           <Text color={theme.muted}>{"no models available"}</Text>
@@ -418,7 +429,7 @@ export function ModelPicker({ theme, options, currentVendor, currentModel, onSel
       </Box>
       <Box marginTop={1}>
         {/* S24: with no rows at all, don't advertise nav actions that do nothing — only Esc is live. */}
-        <Text color={theme.dim}>{level1Count === 0 ? "esc cancel" : onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick · esc cancel" : "↑/↓ select · enter switch · 1-9 quick · esc cancel"}</Text>
+        <Text color={theme.dim}>{level1Count === 0 ? "esc cancel" : `${onSelectModel !== undefined ? "↑/↓ select · enter ▶ models · 1-9 quick" : "↑/↓ select · enter switch · 1-9 quick"}${onSelectAuto !== undefined ? " · a auto" : ""} · esc cancel`}</Text>
       </Box>
     </Box>
   );

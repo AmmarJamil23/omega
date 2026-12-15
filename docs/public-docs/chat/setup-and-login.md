@@ -308,7 +308,7 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 
 ## Subscriptions and OAuth
 
-Five vendors support OAuth / subscription sign-in through `CONNECT_OAUTH_PROVIDERS` alongside BYOK API keys (34 cloud vendors + local `ollama`/`lmstudio`) and Future AGI AI Gateway. Credentials save mode `0600` in `~/.omega/connect.json`, refresh automatically (before expiry and on HTTP `401`), and never print raw secrets in `omega auth status`.
+Five vendors support OAuth / subscription sign-in through `CONNECT_OAUTH_PROVIDERS` alongside BYOK API keys (32 cloud vendors + local `ollama`/`lmstudio`, 34 Connect vendors total) and Future AGI AI Gateway. Credentials save mode `0600` in `~/.omega/connect.json`, refresh automatically (before expiry and on HTTP `401`), and never print raw secrets in `omega auth status`.
 
 | Vendor | Method & command | Plan / program | Data & terms notes | Headless / SSH / CI | Alternatives |
 | --- | --- | --- | --- | --- | --- |

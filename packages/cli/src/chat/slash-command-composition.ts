@@ -278,6 +278,10 @@ export interface ChatSlashCompositionInput {
   >;
   readonly getModel: () => string;
   readonly requestedModel?: ChatRequestedModelSlot;
+  readonly autoModel?: {
+    readonly get: () => boolean;
+    readonly set: (enabled: boolean) => void;
+  };
   readonly setModel: (model: string) => void;
   readonly getActiveProviderId: () => string;
   readonly setActiveProviderId: (providerId: string) => void;
@@ -346,14 +350,26 @@ export function createChatSlashComposition(
   // names — and resumes — the conversation the user just forked away from. `input.sessionId` itself stays the startup
   // id: `/new`'s reset target and the lifecycle surface's initial bind depend on exactly that.
   const liveSessionId = (): string => liveChatSessionRef(input.sessionStore)?.sessionId ?? input.sessionId;
+  const liveSessionRecordId = (): string =>
+    liveChatSessionRef(input.sessionStore)?.recordId ?? input.sessionRecord.id;
   // one reading of the live route for every diagnostic. A live `/model` switch rebinds the route in the
   // surface that owns it; the startup `--backend` in `cfgArgs` is only the fallback for a surface with no live route.
   const liveRouteBackend = (): string | undefined => {
     const route = input.getActiveRoute?.();
     return route !== undefined ? chatProviderBackendId(route.backend) : undefined;
   };
-  const liveRouteProvider = (): string =>
-    input.getActiveRoute?.().provider ?? input.getActiveProviderId();
+  const liveRouteProvider = (): string => {
+    const routeProvider = input.getActiveRoute?.().provider;
+    if (routeProvider !== undefined && routeProvider.length > 0) {
+      return routeProvider;
+    }
+    const vendor = input.chatVendor;
+    const providerId = input.getActiveProviderId();
+    if (vendor !== undefined && providerId === input.getModel()) {
+      return vendor;
+    }
+    return liveRouteBackend() ?? providerId;
+  };
 
   const healthSlashCommands = createHealthSlashCommands<ChatSlashContext>({
     io: io,
@@ -372,7 +388,7 @@ export function createChatSlashComposition(
     forgeEnabled: input.forgeEnabled,
     preactionDeny: input.preactionDeny,
     getModel: input.getModel,
-    getProviderId: input.getActiveProviderId,
+    getProviderId: liveRouteProvider,
     getBackend: liveRouteBackend,
     getTurn: input.getTurn,
     getHistoryMessages: () => input.history.length,
@@ -450,6 +466,7 @@ export function createChatSlashComposition(
     io: io,
     json: input.json,
     getModel: input.getModel, ...(input.requestedModel !== undefined ? { requestedModel: input.requestedModel } : {}),
+    ...(input.autoModel !== undefined ? { autoModel: input.autoModel } : {}),
     getProviderId: input.getActiveProviderId,
     getBackend: () => liveRouteBackend() ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend")),
     isSwitchable: () => input.switchModel !== undefined || input.chatVendor !== undefined,
@@ -723,7 +740,7 @@ export function createChatSlashComposition(
     json: input.json,
     rich: input.rich,
     state: input.operatorState,
-    persistTitle: (title) => persistSessionTitle(input.sessionStore, input.sessionRecord.id, title),
+    persistTitle: (title) => persistSessionTitle(input.sessionStore, liveSessionRecordId(), title),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
   const safetyControlSlashCommands = createSafetyControlSlashCommands<ChatSlashContext>({
@@ -921,7 +938,7 @@ export function createChatSlashComposition(
         input.onRewind?.({ remainingTurns: nextTurn, removedTurns: result.removedTurns, filesRestored });
       }
       await pruneRewoundSessionMemory(result.removedTurns, input.history.length === 0);
-      await persistTranscript(input.sessionStore, input.sessionRecord.id, input.history);
+      await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
     }
   });
   const retrySlashCommand = createRetrySlashCommand<ChatSlashContext>({
@@ -999,12 +1016,12 @@ export function createChatSlashComposition(
     json: input.json,
     workspaceRoot: input.workspaceRoot,
     projectId: input.projectId,
-    sessionId: input.sessionId,
+    get sessionId() { return liveSessionId(); },
     getAgentId: () => input.getAgent().spec.id,
     getModel: input.getModel,
-    getProviderId: input.getActiveProviderId,
+    getProviderId: liveRouteProvider,
     sessionStore: input.sessionStore,
-    sessionRecordId: input.sessionRecord.id,
+    get sessionRecordId() { return liveSessionRecordId(); },
     getAttachment: input.getRealtimeAttachment,
     setAttachment: input.setRealtimeAttachment,
     buildHealthRef: async (realtimeStatus) => healthRefFromSnapshot(await buildHealthSnapshotForChat(realtimeStatus)),
@@ -1013,7 +1030,7 @@ export function createChatSlashComposition(
   const memoryTransparencySlashCommand = createMemoryTransparencySlashCommand<ChatSlashContext>({
     memory: input.memory,
     projectId: input.projectId,
-    sessionId: input.sessionId,
+    get sessionId() { return liveSessionId(); },
     agentId: input.getAgent().spec.id,
     ...(input.userId !== undefined ? { userId: input.userId } : {}),
     json: input.json,
@@ -1075,7 +1092,7 @@ export function createChatSlashComposition(
       });
     },
     persistTranscript: async (nextHistory) => {
-      await persistTranscript(input.sessionStore, input.sessionRecord.id, nextHistory);
+      await persistTranscript(input.sessionStore, liveSessionRecordId(), nextHistory);
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
@@ -1157,7 +1174,7 @@ export function createChatSlashComposition(
       return "skipped";
     },
     persistTranscript: async (nextHistory) => {
-      await persistTranscript(input.sessionStore, input.sessionRecord.id, nextHistory);
+      await persistTranscript(input.sessionStore, liveSessionRecordId(), nextHistory);
     },
     getLastWorkflowReceipt: input.getLastWorkflowReceipt
   });
@@ -1248,6 +1265,7 @@ export function createChatSlashComposition(
     queue: {
       io: io,
       json: input.json,
+      ...(input.inputLayer === "ink" ? { compactIdle: true } : {}),
       getSnapshot: input.getActiveTurnQueueSnapshot ?? emptyChatActiveTurnQueueSnapshot,
       ...(input.removeActiveTurnQueueItem !== undefined ? { removeItem: input.removeActiveTurnQueueItem } : {}),
       ...(input.editActiveTurnQueueItem !== undefined ? { editItem: input.editActiveTurnQueueItem } : {}),
@@ -1284,7 +1302,7 @@ export function createChatSlashComposition(
         projectId: input.projectId,
         workspaceRoot: input.workspaceRoot,
         model: input.getModel(),
-        providerId: input.getActiveProviderId(),
+        providerId: liveRouteProvider(),
         turns: input.history.filter((message) => message.role === "user").length,
         historyMessages: input.history.length,
         cost: input.sessionCost,
@@ -1529,7 +1547,7 @@ export function createChatSlashComposition(
             projectId: input.projectId,
             workspaceRoot: input.workspaceRoot,
             model: input.getModel(),
-            providerId: input.getActiveProviderId(),
+            providerId: liveRouteProvider(),
             totalMessages: input.history.length
           });
         }
@@ -1542,7 +1560,7 @@ export function createChatSlashComposition(
             projectId: input.projectId,
             workspaceRoot: input.workspaceRoot,
             model: input.getModel(),
-            providerId: input.getActiveProviderId(),
+            providerId: liveRouteProvider(),
             totalMessages: input.history.length
           });
         }
@@ -1563,7 +1581,7 @@ export function createChatSlashComposition(
           projectId: input.projectId,
           workspaceRoot: input.workspaceRoot,
           model: input.getModel(),
-          providerId: input.getActiveProviderId(),
+          providerId: liveRouteProvider(),
           totalMessages: snapshot.length,
           ...(summaryUsage !== undefined ? { summaryUsage } : {})
         });
@@ -1644,7 +1662,7 @@ export function createChatSlashComposition(
         }
         const messagesAfter = input.history.length;
         const { estTokensBefore, estTokensAfter } = adoption;
-        await persistTranscript(input.sessionStore, input.sessionRecord.id, input.history);
+        await persistTranscript(input.sessionStore, liveSessionRecordId(), input.history);
         // Telemetry is best effort: an exporter failure cannot turn an adopted fold into a refusal.
         try {
           await input.app.runtime.trace.record(traceEvent(summaryRun.traceId, summaryRun.id, "context.compacted", {
@@ -1659,7 +1677,7 @@ export function createChatSlashComposition(
           projectId: input.projectId,
           workspaceRoot: input.workspaceRoot,
           model: input.getModel(),
-          providerId: input.getActiveProviderId(),
+          providerId: liveRouteProvider(),
           totalMessages: snapshot.length,
           transcriptMessages: messagesAfter,
           boundary: { type: "context.compacted", estTokensBefore, estTokensAfter },
@@ -1777,7 +1795,7 @@ export function createChatSlashComposition(
           projectId: input.projectId,
           sessionId: liveSessionId(),
           model: input.getModel(),
-          providerId: input.getActiveProviderId(),
+          providerId: liveRouteProvider(),
           setupConfigured: input.config.setup?.completedAt !== undefined,
           toolCount: input.tools.length,
           mcpToolCount: input.mcpToolNames.size,
