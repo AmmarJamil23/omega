@@ -25,7 +25,9 @@
       "packages/cli/src/chat/operator-state.ts:298-300": [{ "text": "if (state.activeAgent !== undefined) {", "sha": "24304f94baf6" }],
       "packages/cli/src/chat/slash-command-registration.ts:185-192": [{ "text": "}", "sha": "72ba34ada845" }],
       "packages/cli/src/chat/slash-command-runtime.ts:232-238": [{ "text": "export function chatSlashCompletionNames<Ctx>(", "sha": "8f72770816bb" }],
+      "packages/cli/src/chat/tui/App.tsx:1967-1974": [{ "text": "if (choice.kind === \"later\") {", "sha": "605b682c26ff" }],
       "packages/cli/src/chat/tui/App.tsx:1971-1978": [{ "text": "if (choice.kind === \"later\") {", "sha": "605b682c26ff" }],
+      "packages/cli/src/chat/tui/App.tsx:2678-2684": [{ "text": "};", "sha": "02d8a60428f7" }],
       "packages/cli/src/chat/tui/App.tsx:2686-2692": [{ "text": "};", "sha": "02d8a60428f7" }],
       "packages/cli/src/chat/tui/App.tsx:4167-4228": [{ "text": "/>", "sha": "8b5e686f625c" }],
       "packages/cli/src/chat/tui/App.tsx:4237-4298": [{ "text": "/>", "sha": "6d2ca160a2d3" }],
@@ -57,6 +59,7 @@
       "packages/cli/src/connect/local-server-probe.ts:216-249": [{ "text": "export function chooseLocalServerModel(", "sha": "00f0b325fb4d" }],
       "packages/cli/src/connect/local-server-probe.ts:89-113": [{ "text": "export async function probeLocalServer(vendor: LocalServerVendor, options: ProbeLocalServerOptions = {}): Promise<LocalServerProbeResult> {", "sha": "dafaeec3381e" }],
       "packages/cli/src/connect/vendor-argument.ts:120": [{ "text": "export const API_KEY_VENDORS: readonly ConnectVendor[] = CONNECT_VENDORS.filter((vendor) => VENDOR_PROFILES[vendor].keyless !== true);", "sha": "21330b8599dd" }],
+      "packages/cli/src/setup-command.ts:230-271": [{ "text": "async function saveLocalServerChoice(", "sha": "b34f5b14c557" }],
       "packages/cli/src/setup-command.ts:236-288": [{ "text": "async function saveLocalServerChoice(", "sha": "cd28c25a1339" }]
     }
   }

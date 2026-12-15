@@ -293,7 +293,7 @@ The [component](../_templates/core-component.md) and [integration](../_templates
 
 <details><summary>Source</summary>
 
-Outputs: `scripts/check-doc-outputs.mjs:13-36`. Snippets: `scripts/docs/run-snippets.mjs:19-35`. The evidence file: `scripts/docs/evidence/collect.mjs:1-23`, used at `.github/workflows/ci.yml:345-349`.
+Outputs: `scripts/check-doc-outputs.mjs:13-40`. Snippets: `scripts/docs/run-snippets.mjs:19-35`. The evidence file: `scripts/docs/evidence/collect.mjs:1-23`, used at `.github/workflows/ci.yml:345-349`.
 
 </details>
 
