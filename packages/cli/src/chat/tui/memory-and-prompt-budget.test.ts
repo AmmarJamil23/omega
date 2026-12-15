@@ -270,6 +270,13 @@ describe("live chat assembly regressions", () => {
     expect(isTrivialChatPrompt("hi")).toBe(true);
     expect(isTrivialChatPrompt("Turn 10: what is 10 + 1?")).toBe(true);
     expect(isTrivialChatPrompt("hello there")).toBe(false);
+    expect(isTrivialChatPrompt("Turn 2: what is 51 + 29? Answer with just the number.")).toBe(true);
+    expect(isTrivialChatPrompt("what is 2+2 ?")).toBe(true);
+    // Whitespace runs once made the arithmetic regex backtrack quadratically; long input never reaches it.
+    const started = Date.now();
+    expect(isTrivialChatPrompt(`solve\t0*0${"\t".repeat(50_000)}x`)).toBe(false);
+    expect(isTrivialChatPrompt(`what is 1 + 1${" ".repeat(200)}x`)).toBe(false);
+    expect(Date.now() - started).toBeLessThan(1_000);
     expect(isConversationalNoToolTurn("What is the capital of France?")).toBe(true);
     expect(isConversationalNoToolTurn("Explain HTTP 429 briefly.")).toBe(true);
     expect(isConversationalNoToolTurn("Fix the off-by-one bug in src/range.ts")).toBe(false);

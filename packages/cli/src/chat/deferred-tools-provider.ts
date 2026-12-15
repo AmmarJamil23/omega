@@ -15,7 +15,7 @@ import {
   isChatOrganismActionTool,
   type ChatToolSurface,
 } from "./tool-surface.js";
-import { isConversationalNoToolTurn } from "./trivial-turn.js";
+import { isTrivialChatPrompt } from "./trivial-turn.js";
 import { parseChatWorkflowStatusInspectionControl } from "./workflow-status-inspection-control.js";
 import { parseChatWorkflowTaskTreeContinuationControl } from "./workflow-task-tree-continuation-control.js";
 import { parseChatWorkflowTurnRouteControl } from "./workflow-turn-route.js";
@@ -264,7 +264,8 @@ export function compactConversationalSystemPrompt(text: string): string {
 
 /**
  * Shape one main-chat request to the tool surface: withhold deferred tools that are not loaded, and
- * add the operating guidance of the ones that are. Pure conversational turns also withhold heavy
+ * add the operating guidance of the ones that are. Trivial turns (greetings, acknowledgments,
+ * two-operand arithmetic) with no tool activity yet also withhold heavy
  * coding/web/memory schemas (keeping `tool_search` and any operator tools) and compact coding
  * verification rubrics to keep trivial turns well under the token budget. Requests from other
  * agents (society members, verifiers, organs), and passes whose tool list the host narrowed on
@@ -292,7 +293,9 @@ export function shapeChatToolSurfaceRequest(request: ModelRequest, surface: Chat
     loaded.size === 0 &&
     !organismRoute &&
     !requestHasToolOrRouteActivity(request) &&
-    isConversationalNoToolTurn(latestUserText(request));
+    // Only greetings, acknowledgments and two-operand arithmetic: a keyword denylist also caught
+    // workspace requests ("Summarize the README", "What is in this project?") and hid their tools.
+    isTrivialChatPrompt(latestUserText(request));
   // Loaded tools go AFTER the base list, so the base tools' serialized prefix is the same on every
   // request whatever is loaded.
   const baseTools = request.tools.filter((tool) =>
