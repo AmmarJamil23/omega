@@ -51,7 +51,7 @@ Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7568-7577`.
+`packages/cli/src/cli-main.ts:7646-7655`.
 
 </details>
 
@@ -106,7 +106,7 @@ Exit 0: Drained 1 run; none failed.
 
 <details><summary>Source</summary>
 
-The provider id (`packages/cli/src/cli-main.ts:7568-7569`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:50-62`).
+The provider id (`packages/cli/src/cli-main.ts:7646-7647`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:50-62`).
 
 </details>
 

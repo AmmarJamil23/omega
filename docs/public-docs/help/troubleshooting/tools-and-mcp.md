@@ -274,7 +274,7 @@ If the entry is not in the user list, check for a [project entry](#probe-a-proje
 
 <details><summary>Source</summary>
 
-Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:373-380`, `packages/cli/src/chat/tui/live-controller.ts:6685-6688`.
+Missing name response and reconnect scope: `packages/cli/src/mcp-command.ts:376-383`, `packages/cli/src/chat/tui/live-controller.ts:6685-6688`.
 
 </details>
 
