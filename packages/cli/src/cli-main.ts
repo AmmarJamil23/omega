@@ -2284,7 +2284,7 @@ async function workflowEval(args: string[]): Promise<number> {
   const trace = new InMemoryTraceSink();
   const contractPolicy = await contractPolicyFromArgs(args);
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider.provider),
+    providers: workerProvidersForArgs(args, provider.provider).reduce((reg, item) => reg.register(item), new ProviderRegistry()),
     memory: new InMemoryMemoryStore(),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities,
@@ -8766,7 +8766,7 @@ function printWorkerResult(input: {
     `Stopped: ${input.result.stoppedReason}`,
     `Trace events: ${input.traceEvents}`,
     "",
-    ...input.result.runs.map((record) => `- ${record.id}: ${record.status}${record.error ? ` (${record.error})` : ""}`),
+    ...input.result.runs.map((record) => `- ${record.id}: ${record.status}${record.error ? ` (${formatWorkerRunError(record.error)})` : ""}`),
     "",
     `Exit ${input.verdict.code}: ${input.stale?.cause ?? input.verdict.reason}`, ...(input.stale !== undefined ? [input.stale.hint] : [])
   ];
@@ -11788,3 +11788,4 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
   const banner = hostedHelpBanner(canonicalHelpNames(command).family);
   if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }
+import { formatWorkerRunError, workerProvidersForArgs } from "./worker-provider-alias.js";

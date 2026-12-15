@@ -246,5 +246,19 @@ class BenchEntry(unittest.TestCase):
         self.assertIn('Run provider-doctor before live batch', selected['reason'])
 
 
+    def test_ordinary_bench_passes_model_and_flag(self):
+        selected = self.selection()
+        args = bench.parser().parse_args(self.run_args())
+        captured_env = {}
+        def capture_env(argv, log, **kwargs):
+            captured_env.update(kwargs['env'])
+            return 1
+        with patch.object(bench, 'run_logged', side_effect=capture_env):
+            bench.execute_selection(selected, args, self.root / 'selected')
+        self.assertEqual(captured_env.get('TUI_SIM_MODEL'), args.model)
+        self.assertEqual(captured_env.get('TUI_SIM_REQUIRED_MODEL'), args.model)
+        self.assertEqual(captured_env.get('TUI_SIM_ORDINARY_BENCH'), '1')
+
+
 if __name__ == '__main__':
     unittest.main()

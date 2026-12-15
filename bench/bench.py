@@ -214,7 +214,8 @@ def execute_selection(result, args, directory):
            'TUI_SIM_WORKSPACE_DIR': str(workspace_dir), 'TUI_SIM_OUTPUT_ROOT': str(output_dir),
            'OMEGA_BIN': str(OMEGA_CLI),
            'TUI_SIM_RUNS_DIR': str(cycle_dir.parent), 'TUI_SIM_CORPUS': str(corpus),
-           'TUI_SIM_BACKEND': args.backend, 'TUI_SIM_REQUIRED_MODEL': args.model,
+           'TUI_SIM_BACKEND': args.backend, 'TUI_SIM_MODEL': args.model,
+           'TUI_SIM_REQUIRED_MODEL': args.model, 'TUI_SIM_ORDINARY_BENCH': '1',
            'TUI_SIM_REQUIRE_RUNNABLE_BATCH': '1', 'TUI_SIM_ALLOW_CONCURRENT': '0'}
     result['executionAttempted'] = True
     result['status'] = 'running'
