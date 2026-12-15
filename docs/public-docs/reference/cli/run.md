@@ -13,7 +13,7 @@ When `--spec` names a file that does not exist and the current folder has `omega
 
 ## Signals
 
-`omega run --events` and `omega chat --json --events` print one `omega-events/v1` record per line. This includes `omega chat --json --events "prompt"`. Each run ends with one `run.finished` record (`packages/cli/src/event-stream.ts:279-284`). The first shutdown signal stops an active run and sets the record's `status` to `interrupted`. The process exits 130 for SIGINT or 143 for SIGTERM. Shutdown has 2 s to stop MCP servers and write the record. At the deadline the process exits with the same code (`packages/cli/src/cli-main.ts:1542-1552`, `packages/cli/src/chat-command.ts:778-821`).
+`omega run --events` and `omega chat --json --events` print one `omega-events/v1` record per line. This includes `omega chat --json --events "prompt"`. Each run ends with one `run.finished` record (`packages/cli/src/event-stream.ts:279-284`). The first shutdown signal stops an active run and sets the record's `status` to `interrupted`. The process exits 130 for SIGINT or 143 for SIGTERM. Shutdown has 2 s to stop MCP servers and write the record. At the deadline the process exits with the same code (`packages/cli/src/cli-main.ts:1682-1718`, `packages/cli/src/chat-command.ts:778-821`).
 
 A second signal of either kind during the shutdown exits at once with its own code, so the last signal wins: SIGINT then SIGTERM exits 143. Before that exit, `omega run --events` writes the interrupted record if it is not out (`packages/cli/src/cli-main.ts:1544-1547`, `packages/cli/src/chat-command.ts:787`). Once that record is out, a repeat signal to `omega run --events` exits with its own code (`packages/cli/src/cli-main.ts:1594-1597`).
 
