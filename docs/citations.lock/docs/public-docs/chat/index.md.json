@@ -9,7 +9,7 @@
       "packages/cli/src/chat-command.ts:2622-2628": [{ "text": "await activeTurnCommands.drain();", "sha": "56ae61749b18" }],
       "packages/cli/src/chat-command.ts:481-524": [{ "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "9115b09bf362" }, { "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "9115b09bf362" }],
       "packages/cli/src/chat-command.ts:677-734": [{ "text": "const inputCoordinator = createChatInputCoordinator({", "sha": "b7edfe6392b5" }],
-      "packages/cli/src/chat-command/tui-routing.ts:39-79": [{ "text": "*/", "sha": "73e8d0ed921f" }],
+      "packages/cli/src/chat-command/tui-routing.ts:39-80": [{ "text": "*/", "sha": "9fda3ab3cfc0" }],
       "packages/cli/src/chat-command/tui-routing.ts:8-25": [{ "text": "", "sha": "12c3d5b0b5ef" }],
       "packages/cli/src/chat/approval-gate.ts:65-102": [{ "text": "/**", "sha": "ec44bcc5a0d4" }],
       "packages/cli/src/chat/approval-gate.ts:794-800": [{ "text": "session: lane?.orchestration ?? foregroundOrchestration", "sha": "63bfdff8cb00" }],
