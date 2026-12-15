@@ -419,7 +419,7 @@ async function main() {
   // an optionalDependency: npm does not auto-install optional peers, so the
   // normal CLI install still does not fetch Playwright or browser binaries.
   // Its version matches the browser-tools runtime and the opt-in instructions.
-  const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? '1.60.0';
+  const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? '1.65.1';
   const playwrightReferenced = importedExternally('playwright');
 
   // Ship a CHANGELOG in the tarball when the package maintains one.

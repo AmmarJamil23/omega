@@ -944,7 +944,7 @@ async function oauthLogin(
   ) {
     return 1;
   }
-
+  if (isPlaceholderOAuthClientId(provider)) { writeErr(io, placeholderOAuthClientIdRefusal(provider, vendor)); return 2; } // STEP 3: never send a placeholder client ID upstream.
   if (provider.caveat) {
     writeOut(io, `Note: ${provider.caveat}\n`);
   }
@@ -1122,5 +1122,6 @@ function claudeTokenContext(io: AuthCommandIo): Pick<ClaudeRouteContext, "out" |
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
+import { isPlaceholderOAuthClientId, placeholderOAuthClientIdRefusal } from "./connect/providers.js";
 
 import { verifyVendorApiKey } from "./providers/live-key-check.js";

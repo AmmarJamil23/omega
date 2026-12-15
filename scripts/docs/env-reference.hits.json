@@ -2,15 +2,15 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4959,
-    "variables": 589,
-    "documented": 517,
+    "filesScanned": 4961,
+    "variables": 590,
+    "documented": 518,
     "undocumented": 72,
     "namedOnly": 268,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 125,
-    "readSites": 594,
+    "readSites": 595,
     "namedSites": 770
   },
   "describedButNotFound": [
@@ -5240,6 +5240,20 @@
         "packages/core/src/model-registry/builtin-providers.ts:171"
       ],
       "literals": []
+    },
+    "OMEGA_PGVECTOR_MAX_CONNECTIONS": {
+      "group": "Stores and paths",
+      "documented": true,
+      "packages": [
+        "@omega/memory"
+      ],
+      "reads": [
+        "packages/memory/src/backends/memory-pgvector-client.ts:251"
+      ],
+      "named": [],
+      "literals": [
+        "packages/memory/src/backends/memory-pgvector-client.ts:254"
+      ]
     },
     "OMEGA_PLATFORM_CREDENTIAL_DIGEST": {
       "group": "Stores and paths",
