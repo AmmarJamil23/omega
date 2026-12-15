@@ -25,14 +25,19 @@ describe("provider discovery readiness & remediation per backend type", () => {
     const cmds = createModelSlashCommands({
       io: {
         env,
-        stdout: { write: (chunk: string) => { out += chunk; return true; } }
+        stdout: {
+          write: (chunk: string) => {
+            out += chunk;
+            return true;
+          },
+        },
       },
       json: true,
       getModel: () => "echo",
       getProviderId: () => "echo",
       getBackend: () => "echo",
       isSwitchable: () => true,
-      switchModel: async () => ({ ok: false, reason: "unused" })
+      switchModel: async () => ({ ok: false, reason: "unused" }),
     });
     await cmds.models.run("/models --json", {} as never);
     return (JSON.parse(out) as { model: ChatModelReceipt }).model;
@@ -55,9 +60,9 @@ describe("provider discovery readiness & remediation per backend type", () => {
         authMode: "api_key",
         accessToken: "stored-gw-key-0001",
         user: { id: "u1", email: "user@example.com", name: "User" },
-        org: { id: "o1", name: "Org", plan: "free" }
+        org: { id: "o1", name: "Org", plan: "free" },
       },
-      env
+      env,
     );
     const withStored = await runModelsCatalog(env);
     expect(withStored.catalog?.find((r) => r.backend === "gateway")?.availability).toBe("ready");
@@ -87,7 +92,15 @@ describe("provider discovery readiness & remediation per backend type", () => {
     expect(vertexRow?.loginCommand).toMatch(/service-account/i);
 
     const saFile = path.join(home, "vertex-sa.json");
-    writeFileSync(saFile, JSON.stringify({ type: "service_account", project_id: "demo", client_email: "a@b.iam.gserviceaccount.com", private_key: "dummy" }));
+    writeFileSync(
+      saFile,
+      JSON.stringify({
+        type: "service_account",
+        project_id: "demo",
+        client_email: "a@b.iam.gserviceaccount.com",
+        private_key: "dummy",
+      }),
+    );
     const conf = await runModelsCatalog({ ...env, OMEGA_VERTEX_CREDS: saFile });
     expect(conf.catalog?.find((r) => r.backend === "vertex")?.availability).toBe("ready");
   });
@@ -105,10 +118,10 @@ describe("provider discovery readiness & remediation per backend type", () => {
             kind: "openai-compatible",
             baseUrl: "http://127.0.0.1:8080/v1",
             apiKeyEnv: "MY_CUSTOM_OAI_KEY",
-            defaultModel: "custom-model-1"
-          }
-        ]
-      })
+            defaultModel: "custom-model-1",
+          },
+        ],
+      }),
     );
 
     const unconf = await runModelsCatalog(env);
@@ -128,10 +141,12 @@ describe("provider discovery readiness & remediation per backend type", () => {
     const controller = createLiveTuiController({
       args: ["--backend", "echo", "--no-memory"],
       workspaceRoot: workspace,
-      io: { env }
+      io: { env },
     });
     await controller.start({
-      onMessage: (m) => { messages.push(m.text); },
+      onMessage: (m) => {
+        messages.push(m.text);
+      },
       onStatus: () => {},
       onModelOptions: () => {},
       onStreamDelta: () => {},
@@ -139,7 +154,7 @@ describe("provider discovery readiness & remediation per backend type", () => {
       onTool: () => {},
       onThinking: () => {},
       onApproval: () => {},
-      onExit: () => {}
+      onExit: () => {},
     });
     try {
       const res = await controller.switchModel?.("my-custom-oai", "custom-model-1");

@@ -6,7 +6,7 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelResponse,
-  type ModelStreamEvent
+  type ModelStreamEvent,
 } from "@omega/core";
 import { priceChatTurn, type TurnUsageTokens } from "./turn-cost.js";
 
@@ -29,7 +29,7 @@ export class ChatHardBudgetExceededError extends Error {
   constructor(budgetUsd: number, spentUsd: number, message?: string) {
     super(
       message ??
-        `Hard spend cap reached (${formatBudgetUsd(spentUsd)} of ${formatBudgetUsd(budgetUsd)} used via --max-budget-usd); stopped without further billable model calls.`
+        `Hard spend cap reached (${formatBudgetUsd(spentUsd)} of ${formatBudgetUsd(budgetUsd)} used via --max-budget-usd); stopped without further billable model calls.`,
     );
     this.name = "ChatHardBudgetExceededError";
     this.budgetUsd = budgetUsd;
@@ -37,7 +37,9 @@ export class ChatHardBudgetExceededError extends Error {
   }
 }
 
-export function findChatHardBudgetExceededError(error: unknown): ChatHardBudgetExceededError | undefined {
+export function findChatHardBudgetExceededError(
+  error: unknown,
+): ChatHardBudgetExceededError | undefined {
   let cursor: unknown = error;
   const seen = new Set<unknown>();
   while (cursor !== undefined && cursor !== null && !seen.has(cursor)) {
@@ -48,17 +50,22 @@ export function findChatHardBudgetExceededError(error: unknown): ChatHardBudgetE
       Object.hasOwn(cursor, "code") &&
       (cursor as { readonly code?: unknown }).code === "OMEGA_CHAT_BUDGET_EXCEEDED"
     ) {
-      const budget = Object.hasOwn(cursor, "budgetUsd") && typeof (cursor as { budgetUsd?: unknown }).budgetUsd === "number"
-        ? (cursor as { budgetUsd: number }).budgetUsd
-        : 0;
-      const spent = Object.hasOwn(cursor, "spentUsd") && typeof (cursor as { spentUsd?: unknown }).spentUsd === "number"
-        ? (cursor as { spentUsd: number }).spentUsd
-        : budget;
+      const budget =
+        Object.hasOwn(cursor, "budgetUsd") &&
+        typeof (cursor as { budgetUsd?: unknown }).budgetUsd === "number"
+          ? (cursor as { budgetUsd: number }).budgetUsd
+          : 0;
+      const spent =
+        Object.hasOwn(cursor, "spentUsd") &&
+        typeof (cursor as { spentUsd?: unknown }).spentUsd === "number"
+          ? (cursor as { spentUsd: number }).spentUsd
+          : budget;
       return new ChatHardBudgetExceededError(budget, spent);
     }
-    cursor = typeof cursor === "object" && Object.hasOwn(cursor, "cause")
-      ? (cursor as { readonly cause?: unknown }).cause
-      : undefined;
+    cursor =
+      typeof cursor === "object" && Object.hasOwn(cursor, "cause")
+        ? (cursor as { readonly cause?: unknown }).cause
+        : undefined;
   }
   return undefined;
 }
@@ -84,13 +91,16 @@ export function parseMaxBudgetUsdFlag(args: readonly string[]): {
   }
   if (!present) return { present: false };
   if (raw === undefined || raw.trim().length === 0) {
-    return { present: true, error: "omega chat did not start: --max-budget-usd requires a positive number in USD." };
+    return {
+      present: true,
+      error: "omega chat did not start: --max-budget-usd requires a positive number in USD.",
+    };
   }
   const parsed = Number(raw);
   if (!Number.isFinite(parsed) || parsed <= 0) {
     return {
       present: true,
-      error: `omega chat did not start: --max-budget-usd must be a positive number in USD (received ${JSON.stringify(raw)}).`
+      error: `omega chat did not start: --max-budget-usd must be a positive number in USD (received ${JSON.stringify(raw)}).`,
     };
   }
   return { present: true, budgetUsd: parsed };
@@ -101,12 +111,14 @@ export function checkHardBudgetRoutePricing(input: {
   readonly providerId: string;
   readonly model: string;
   readonly route?: ModelProvider["route"];
-}): { readonly ok: true } | { readonly ok: false; readonly reason: string; readonly message: string } {
+}):
+  | { readonly ok: true }
+  | { readonly ok: false; readonly reason: string; readonly message: string } {
   const probe = priceChatTurn({
     providerId: input.providerId,
     model: input.model,
     ...(input.route !== undefined ? { route: input.route } : {}),
-    usage: { inputTokens: 1, outputTokens: 0 }
+    usage: { inputTokens: 1, outputTokens: 0 },
   });
   if (probe !== undefined && probe.usd !== undefined && Number.isFinite(probe.usd)) {
     return { ok: true };
@@ -117,7 +129,7 @@ export function checkHardBudgetRoutePricing(input: {
     reason,
     message:
       `omega chat did not start: --max-budget-usd ${input.budgetUsd} cannot enforce a hard USD cap on ` +
-      `${input.model} (${reason}). Use a priced model route, or drop --max-budget-usd and use --token-budget.`
+      `${input.model} (${reason}). Use a priced model route, or drop --max-budget-usd and use --token-budget.`,
   };
 }
 
@@ -128,7 +140,10 @@ export interface ChatHardBudgetController {
   readonly isExceeded: () => boolean;
   readonly exceededError: () => ChatHardBudgetExceededError | undefined;
   readonly assertCanSpend: () => void;
-  readonly recordUsage: (usage: TurnUsageTokens | undefined, routeOverride?: ModelProvider["route"]) => void;
+  readonly recordUsage: (
+    usage: TurnUsageTokens | undefined,
+    routeOverride?: ModelProvider["route"],
+  ) => void;
   readonly wrapProvider: (inner: ModelProvider) => ModelProvider;
 }
 
@@ -159,7 +174,7 @@ function extractUsageTokens(value: unknown): TurnUsageTokens | undefined {
     ...(typeof reasoningTokens === "number" ? { reasoningTokens } : {}),
     ...(typeof cacheReadInputTokens === "number" ? { cacheReadInputTokens } : {}),
     ...(typeof cacheWriteInputTokens === "number" ? { cacheWriteInputTokens } : {}),
-    ...(typeof cacheWrite1hInputTokens === "number" ? { cacheWrite1hInputTokens } : {})
+    ...(typeof cacheWrite1hInputTokens === "number" ? { cacheWrite1hInputTokens } : {}),
   };
 }
 
@@ -189,7 +204,9 @@ export function createChatHardBudgetController(input: {
    * chat's own provider id and `--model`; any other leaf (a delegate, verifier or fallback on another model) is
    * priced by its own id, wire model and route, never by the lead's.
    */
-  const pricingFor = (leaf: ModelProvider): {
+  const pricingFor = (
+    leaf: ModelProvider,
+  ): {
     readonly providerId: string;
     readonly model: string;
     readonly route?: ModelProvider["route"];
@@ -197,12 +214,16 @@ export function createChatHardBudgetController(input: {
     const ctx = input.getContext();
     if (leaf.id === ctx.providerId) {
       const route = leaf.route ?? ctx.route;
-      return { providerId: ctx.providerId, model: ctx.model, ...(route !== undefined ? { route } : {}) };
+      return {
+        providerId: ctx.providerId,
+        model: ctx.model,
+        ...(route !== undefined ? { route } : {}),
+      };
     }
     return {
       providerId: leaf.id,
       model: leaf.requestModel ?? leaf.route?.modelId ?? leaf.id,
-      ...(leaf.route !== undefined ? { route: leaf.route } : {})
+      ...(leaf.route !== undefined ? { route: leaf.route } : {}),
     };
   };
 
@@ -221,19 +242,23 @@ export function createChatHardBudgetController(input: {
         input.budgetUsd,
         totalSpentUsd,
         `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${check.reason}); ` +
-          "refused it without a billable model call. Use a priced model route, or drop --max-budget-usd and use --token-budget."
+          "refused it without a billable model call. Use a priced model route, or drop --max-budget-usd and use --token-budget.",
       );
     }
   };
 
   /** Adds one finished physical call to the total. A completed call the cap cannot price stops further calls. */
-  const recordLeafUsage = (leaf: ModelProvider, usage: TurnUsageTokens | undefined, completed: boolean): void => {
+  const recordLeafUsage = (
+    leaf: ModelProvider,
+    usage: TurnUsageTokens | undefined,
+    completed: boolean,
+  ): void => {
     const pricing = pricingFor(leaf);
     if (usage === undefined) {
       if (completed) {
         latch(
           `Hard spend cap (--max-budget-usd) cannot meter a call on ${pricing.model}: the provider reported no token usage; ` +
-            "stopped without further billable model calls."
+            "stopped without further billable model calls.",
         );
       }
       return;
@@ -242,7 +267,7 @@ export function createChatHardBudgetController(input: {
     if (priced?.usd === undefined || !Number.isFinite(priced.usd)) {
       latch(
         `Hard spend cap (--max-budget-usd) cannot price a call on ${pricing.model} (${priced?.unpricedReason ?? "price unknown for this model"}); ` +
-          "stopped without further billable model calls."
+          "stopped without further billable model calls.",
       );
       return;
     }
@@ -254,14 +279,17 @@ export function createChatHardBudgetController(input: {
     }
   };
 
-  const recordUsage = (usage: TurnUsageTokens | undefined, routeOverride?: ModelProvider["route"]): void => {
+  const recordUsage = (
+    usage: TurnUsageTokens | undefined,
+    routeOverride?: ModelProvider["route"],
+  ): void => {
     if (usage === undefined) return;
     const ctx = input.getContext();
     const priced = priceChatTurn({
       providerId: ctx.providerId,
       model: ctx.model,
       ...((routeOverride ?? ctx.route) !== undefined ? { route: routeOverride ?? ctx.route } : {}),
-      usage
+      usage,
     });
     if (priced?.usd !== undefined && Number.isFinite(priced.usd) && priced.usd > 0) {
       totalSpentUsd += priced.usd;
@@ -277,14 +305,20 @@ export function createChatHardBudgetController(input: {
     const wrapped: ModelProvider = {
       id: leaf.id,
       ...(leaf.limits !== undefined ? { limits: leaf.limits } : {}),
-      get supports() { return leaf.supports; },
-      get toolResultMedia() { return leaf.toolResultMedia; },
+      get supports() {
+        return leaf.supports;
+      },
+      get toolResultMedia() {
+        return leaf.toolResultMedia;
+      },
       ...(leaf.capabilities !== undefined ? { capabilities: leaf.capabilities } : {}),
       ...(leaf.requestModel !== undefined ? { requestModel: leaf.requestModel } : {}),
       ...(leaf.billingSource !== undefined ? { billingSource: leaf.billingSource } : {}),
       ...(leaf.cacheWriteTtl !== undefined ? { cacheWriteTtl: leaf.cacheWriteTtl } : {}),
       ...(leaf.keepsTurnHints !== undefined ? { keepsTurnHints: leaf.keepsTurnHints } : {}),
-      ...(leaf.honorsMaxOutputTokens !== undefined ? { honorsMaxOutputTokens: leaf.honorsMaxOutputTokens } : {}),
+      ...(leaf.honorsMaxOutputTokens !== undefined
+        ? { honorsMaxOutputTokens: leaf.honorsMaxOutputTokens }
+        : {}),
       ...(leaf.hardBudget !== undefined ? { hardBudget: leaf.hardBudget } : {}),
       ...(leaf.billing !== undefined ? { billing: leaf.billing } : {}),
       ...(spendBinding !== undefined ? { [OMEGA_MODEL_PROVIDER_SPEND_BINDING]: spendBinding } : {}),
@@ -303,13 +337,13 @@ export function createChatHardBudgetController(input: {
           recordLeafUsage(leaf, extractUsageTokens(ownRecordField(err, "usage")), false);
           throw err;
         }
-      }
+      },
     };
 
     if (leaf.stream !== undefined) {
       const innerStream = leaf.stream.bind(leaf);
       (wrapped as { stream?: ModelProvider["stream"] }).stream = async function* (
-        request: ModelRequest
+        request: ModelRequest,
       ): AsyncIterable<ModelStreamEvent> {
         assertCanSpend();
         assertLeafPriced(leaf);
@@ -321,7 +355,8 @@ export function createChatHardBudgetController(input: {
           for await (const event of innerStream(request)) {
             // Providers report usage on the completed event's response (`event.response.usage`); a top-level
             // `event.usage` is read too.
-            const eventUsage = extractUsageTokens(ownRecordField(event, "usage")) ??
+            const eventUsage =
+              extractUsageTokens(ownRecordField(event, "usage")) ??
               extractUsageTokens(ownRecordField(ownRecordField(event, "response"), "usage"));
             if (eventUsage !== undefined) {
               lastUsage = eventUsage;
@@ -361,10 +396,15 @@ export function createChatHardBudgetController(input: {
 
   const wrapProvider = (inner: ModelProvider): ModelProvider => {
     if (wrappedCache.has(inner)) return inner;
-    const physicalMap = ownRecordField(inner, OMEGA_MODEL_PROVIDER_PHYSICAL_MAP as unknown as string) ??
-      (Object.hasOwn(inner, OMEGA_MODEL_PROVIDER_PHYSICAL_MAP) ? inner[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP] : undefined);
+    const physicalMap =
+      ownRecordField(inner, OMEGA_MODEL_PROVIDER_PHYSICAL_MAP as unknown as string) ??
+      (Object.hasOwn(inner, OMEGA_MODEL_PROVIDER_PHYSICAL_MAP)
+        ? inner[OMEGA_MODEL_PROVIDER_PHYSICAL_MAP]
+        : undefined);
     if (typeof physicalMap === "function") {
-      const mapped = (physicalMap as (fn: (leaf: ModelProvider) => ModelProvider) => ModelProvider)((leaf) => wrapLeaf(leaf));
+      const mapped = (physicalMap as (fn: (leaf: ModelProvider) => ModelProvider) => ModelProvider)(
+        (leaf) => wrapLeaf(leaf),
+      );
       wrappedCache.add(mapped);
       return mapped;
     }
@@ -376,9 +416,13 @@ export function createChatHardBudgetController(input: {
     spentUsd: () => totalSpentUsd,
     callCount: () => calls,
     isExceeded: () => exceeded !== undefined || totalSpentUsd >= input.budgetUsd,
-    exceededError: () => exceeded ?? (totalSpentUsd >= input.budgetUsd ? new ChatHardBudgetExceededError(input.budgetUsd, totalSpentUsd) : undefined),
+    exceededError: () =>
+      exceeded ??
+      (totalSpentUsd >= input.budgetUsd
+        ? new ChatHardBudgetExceededError(input.budgetUsd, totalSpentUsd)
+        : undefined),
     assertCanSpend,
     recordUsage,
-    wrapProvider
+    wrapProvider,
   };
 }

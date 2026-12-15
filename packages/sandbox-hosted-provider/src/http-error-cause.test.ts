@@ -12,14 +12,16 @@ describe("hostedRequest transport error diagnostics", () => {
         {
           service: "e2b",
           keyVariable: "E2B_API_KEY",
-          fetchImpl: async () => { throw fetchErr; }
+          fetchImpl: async () => {
+            throw fetchErr;
+          },
         },
         {
           method: "POST",
           url: "https://49983-abc123.e2b.app:443/secret-path?token=should-not-leak",
           what: "run command",
-          timeoutMs: 5_000
-        }
+          timeoutMs: 5_000,
+        },
       );
     } catch (error) {
       caught = error;

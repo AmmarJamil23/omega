@@ -27,10 +27,10 @@ describe("keyless fallback holds first task without Echo and offers it once afte
             kind: "openai-compatible",
             baseUrl: "http://127.0.0.1:19999/v1",
             apiKeyEnv: "FAKE_PAID_KEY",
-            defaultModel: "paid-model-1"
-          }
-        ]
-      })
+            defaultModel: "paid-model-1",
+          },
+        ],
+      }),
     );
 
     const seenHistories: Message[][] = [];
@@ -39,9 +39,15 @@ describe("keyless fallback holds first task without Echo and offers it once afte
         stream?: boolean;
         messages?: Array<{ role: string; content: string }>;
       };
-      const msgs = (parsed.messages ?? []).map((m) => ({ role: m.role as Message["role"], content: String(m.content ?? "") }));
+      const msgs = (parsed.messages ?? []).map((m) => ({
+        role: m.role as Message["role"],
+        content: String(m.content ?? ""),
+      }));
       seenHistories.push(msgs);
-      const reply = seenHistories.length === 1 ? "Handled the held task cleanly." : "Follow-up answered cleanly.";
+      const reply =
+        seenHistories.length === 1
+          ? "Handled the held task cleanly."
+          : "Follow-up answered cleanly.";
       if (parsed.stream === true) {
         const sse =
           `data: ${JSON.stringify({ id: `chatcmpl-${seenHistories.length}`, object: "chat.completion.chunk", model: "paid-model-1", choices: [{ index: 0, delta: { role: "assistant", content: reply }, finish_reason: null }] })}\n\n` +
@@ -54,10 +60,12 @@ describe("keyless fallback holds first task without Echo and offers it once afte
           id: `chatcmpl-${seenHistories.length}`,
           object: "chat.completion",
           model: "paid-model-1",
-          choices: [{ index: 0, message: { role: "assistant", content: reply }, finish_reason: "stop" }],
-          usage: { prompt_tokens: 10, completion_tokens: 8, total_tokens: 18 }
+          choices: [
+            { index: 0, message: { role: "assistant", content: reply }, finish_reason: "stop" },
+          ],
+          usage: { prompt_tokens: 10, completion_tokens: 8, total_tokens: 18 },
         }),
-        { status: 200, headers: { "content-type": "application/json" } }
+        { status: 200, headers: { "content-type": "application/json" } },
       );
     };
 
@@ -65,7 +73,7 @@ describe("keyless fallback holds first task without Echo and offers it once afte
       HOME: home,
       OMEGA_HOME: omegaHome,
       PATH: process.env.PATH ?? "",
-      OMEGA_OFFLINE: "1"
+      OMEGA_OFFLINE: "1",
     };
 
     const messages: Array<{ role: string; text: string }> = [];
@@ -73,25 +81,31 @@ describe("keyless fallback holds first task without Echo and offers it once afte
     const controller = createLiveTuiController({
       args: ["--no-memory"],
       workspaceRoot: workspace,
-      io: { env, fetch: fakeFetch }
+      io: { env, fetch: fakeFetch },
     });
     await controller.start({
-      onMessage: (m) => { messages.push({ role: m.role, text: m.text }); },
-      onStatus: (s) => { if (typeof s.busy === "boolean") busy = s.busy; },
+      onMessage: (m) => {
+        messages.push({ role: m.role, text: m.text });
+      },
+      onStatus: (s) => {
+        if (typeof s.busy === "boolean") busy = s.busy;
+      },
       onStreamDelta: () => {},
       onStreamEnd: () => {},
       onModelOptions: () => {},
       onThinking: () => {},
       onTool: () => {},
       onApproval: () => {},
-      onExit: () => {}
+      onExit: () => {},
     });
 
     try {
       // 1. Submit a task while no model is connected: held, ZERO Echo reply.
       controller.submit("test message without a model");
       await new Promise((r) => setTimeout(r, 100));
-      expect(messages.some((m) => m.text.includes("Echo: test message without a model"))).toBe(false);
+      expect(messages.some((m) => m.text.includes("Echo: test message without a model"))).toBe(
+        false,
+      );
       expect(messages.some((m) => m.role === "assistant")).toBe(false);
       expect(messages.some((m) => /held your task/i.test(m.text))).toBe(true);
       expect(seenHistories).toHaveLength(0);
@@ -100,7 +114,11 @@ describe("keyless fallback holds first task without Echo and offers it once afte
       env["FAKE_PAID_KEY"] = "fake-paid-secret-key";
       const switched = await controller.switchModel?.("fake-paid", "paid-model-1");
       expect(switched?.ok).toBe(true);
-      expect(messages.some((m) => /Model connected.*held task.*test message without a model/i.test(m.text))).toBe(true);
+      expect(
+        messages.some((m) =>
+          /Model connected.*held task.*test message without a model/i.test(m.text),
+        ),
+      ).toBe(true);
       expect(controller.hasInterruptedTurn?.()).toBe(true);
 
       // 3. Send the held task via /continue (must run ONCE).

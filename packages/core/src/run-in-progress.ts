@@ -18,7 +18,7 @@ export class OmegaRunInProgressError extends Error {
     const stepSuffix = options?.stepId ? ` (step ${options.stepId})` : "";
     super(
       `Run ${runId} is already in progress${stepSuffix}; wait for the active execution to finish before retrying.`,
-      options?.cause !== undefined ? { cause: options.cause } : undefined
+      options?.cause !== undefined ? { cause: options.cause } : undefined,
     );
     this.name = "OmegaRunInProgressError";
     this.runId = runId;

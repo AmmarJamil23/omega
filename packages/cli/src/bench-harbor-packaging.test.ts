@@ -44,12 +44,17 @@ describe("omega bench Harbor packaging & help accuracy", () => {
     const outPath = path.join(dir, "manifest.json");
     await expect(
       benchOfficialPlanCommand([
-        "--runner", "harbor",
-        "--agent", "omega-terminal-agent",
-        "--model", "openai/gpt-4o-mini",
-        "--dataset", "terminal-bench@2.0",
-        "--out", outPath
-      ])
+        "--runner",
+        "harbor",
+        "--agent",
+        "omega-terminal-agent",
+        "--model",
+        "openai/gpt-4o-mini",
+        "--dataset",
+        "terminal-bench@2.0",
+        "--out",
+        outPath,
+      ]),
     ).rejects.toThrow(/omega-terminal-agent[\s\S]*omega_agent:OmegaAgent/i);
     expect(existsSync(outPath)).toBe(false);
   });
@@ -61,15 +66,23 @@ describe("omega bench Harbor packaging & help accuracy", () => {
     const emptyAdapterDir = path.join(dir, "no-adapter-here");
     await expect(
       benchOfficialPlanCommand([
-        "--runner", "harbor",
+        "--runner",
+        "harbor",
         "--omega-agent",
-        "--omega-agent-dir", emptyAdapterDir,
-        "--model", "ollama:qwen2.5:1.5b",
-        "--dataset", "terminal-bench@2.0",
-        "--n-attempts", "1",
-        "--out", outPath
-      ])
-    ).rejects.toThrow(/source checkout build[\s\S]*pnpm install --frozen-lockfile && pnpm build[\s\S]*integrations\/harbor\/README\.md/i);
+        "--omega-agent-dir",
+        emptyAdapterDir,
+        "--model",
+        "ollama:qwen2.5:1.5b",
+        "--dataset",
+        "terminal-bench@2.0",
+        "--n-attempts",
+        "1",
+        "--out",
+        outPath,
+      ]),
+    ).rejects.toThrow(
+      /source checkout build[\s\S]*pnpm install --frozen-lockfile && pnpm build[\s\S]*integrations\/harbor\/README\.md/i,
+    );
     expect(existsSync(outPath)).toBe(false);
   });
 });

@@ -31,7 +31,11 @@ async function startManagedStub(revision: number): Promise<ManagedStub> {
     const pathname = (req.url ?? "/").split("?")[0];
     if (pathname === "/health") {
       if (draining && stopping) {
-        res.writeHead(503, { "content-type": "application/json", "retry-after": "0", connection: "close" });
+        res.writeHead(503, {
+          "content-type": "application/json",
+          "retry-after": "0",
+          connection: "close",
+        });
         res.end(JSON.stringify({ error: { code: "server_closing" }, revision }));
         return;
       }
@@ -45,7 +49,11 @@ async function startManagedStub(revision: number): Promise<ManagedStub> {
         const waitForStop = () => {
           if (stopping) {
             req.resume();
-            res.writeHead(503, { "content-type": "application/json", "retry-after": "0", connection: "close" });
+            res.writeHead(503, {
+              "content-type": "application/json",
+              "retry-after": "0",
+              connection: "close",
+            });
             res.end(JSON.stringify({ error: { code: "server_closing", message: "draining" } }));
             return;
           }
@@ -81,40 +89,60 @@ async function startManagedStub(revision: number): Promise<ManagedStub> {
   return {
     port,
     revision,
-    setDraining: (on) => { draining = on; },
-    setStopping: (on) => { stopping = on; },
-    close
+    setDraining: (on) => {
+      draining = on;
+    },
+    setStopping: (on) => {
+      stopping = on;
+    },
+    close,
   };
 }
 
-function httpPost(agent: http.Agent, port: number, path: string, body: string): Promise<{ status: number; body: string }> {
+function httpPost(
+  agent: http.Agent,
+  port: number,
+  path: string,
+  body: string,
+): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
-    const req = http.request({
-      host: "127.0.0.1",
-      port,
-      path,
-      method: "POST",
-      agent,
-      headers: {
-        "content-type": "application/json",
-        "content-length": Buffer.byteLength(body)
-      }
-    }, (res) => {
-      const chunks: Buffer[] = [];
-      res.on("data", (c: Buffer) => chunks.push(c));
-      res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));
-    });
+    const req = http.request(
+      {
+        host: "127.0.0.1",
+        port,
+        path,
+        method: "POST",
+        agent,
+        headers: {
+          "content-type": "application/json",
+          "content-length": Buffer.byteLength(body),
+        },
+      },
+      (res) => {
+        const chunks: Buffer[] = [];
+        res.on("data", (c: Buffer) => chunks.push(c));
+        res.on("end", () =>
+          resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }),
+        );
+      },
+    );
     req.on("error", reject);
     req.end(body);
   });
 }
 
-function httpGet(agent: http.Agent, port: number, path: string): Promise<{ status: number; body: string }> {
+function httpGet(
+  agent: http.Agent,
+  port: number,
+  path: string,
+): Promise<{ status: number; body: string }> {
   return new Promise((resolve, reject) => {
     const req = http.request({ host: "127.0.0.1", port, path, method: "GET", agent }, (res) => {
       const chunks: Buffer[] = [];
       res.on("data", (c: Buffer) => chunks.push(c));
-      res.on("end", () => resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }));
+      res.on("end", () =>
+        resolve({ status: res.statusCode ?? 0, body: Buffer.concat(chunks).toString("utf8") }),
+      );
     });
     req.on("error", reject);
     req.end();
@@ -138,7 +166,10 @@ describe("local front zero-downtime cutover probe", () => {
     writeTarget(1, r1.port);
 
     let frontServer!: net.Server;
-    const patched = FRONT_FORWARDER_SCRIPT.replaceAll(JSON.stringify(FRONT_TARGET_PATH), JSON.stringify(targetPath));
+    const patched = FRONT_FORWARDER_SCRIPT.replaceAll(
+      JSON.stringify(FRONT_TARGET_PATH),
+      JSON.stringify(targetPath),
+    );
     runInNewContext(patched, {
       require: (name: string) => {
         if (name === "node:fs") return fs;
@@ -151,19 +182,20 @@ describe("local front zero-downtime cutover probe", () => {
                 listen: () => {
                   frontServer.listen(0, "127.0.0.1");
                   return frontServer;
-                }
+                },
               };
-            }
+            },
           };
         }
         throw new Error(`Unexpected module ${name}`);
       },
-      Buffer
+      Buffer,
     });
     await once(frontServer, "listening");
     cleanups.push(async () => {
       frontServer.closeAllConnections?.();
-      if (frontServer.listening) await new Promise<void>((resolve) => frontServer.close(() => resolve()));
+      if (frontServer.listening)
+        await new Promise<void>((resolve) => frontServer.close(() => resolve()));
     });
     const frontPort = (frontServer.address() as net.AddressInfo).port;
 
@@ -171,7 +203,12 @@ describe("local front zero-downtime cutover probe", () => {
     cleanups.push(() => agent.destroy());
 
     let stopProbe = false;
-    const results: Array<{ kind: "run" | "health"; status: number; revision?: number; error?: string }> = [];
+    const results: Array<{
+      kind: "run" | "health";
+      status: number;
+      revision?: number;
+      error?: string;
+    }> = [];
 
     const runLoop = async (worker: number) => {
       let seq = 0;
@@ -226,13 +263,18 @@ describe("local front zero-downtime cutover probe", () => {
     expect(results.length).toBeGreaterThanOrEqual(35);
     const failures = results.filter((r) => r.status !== 200 || r.error !== undefined);
     expect(failures).toEqual([]);
-    expect(new Set(results.filter((r) => r.kind === "run").map((r) => r.revision))).toEqual(new Set([1, 2, 3]));
+    expect(new Set(results.filter((r) => r.kind === "run").map((r) => r.revision))).toEqual(
+      new Set([1, 2, 3]),
+    );
   }, 15_000);
 });
 
 async function startFront(targetPath: string): Promise<number> {
   let frontServer!: net.Server;
-  const patched = FRONT_FORWARDER_SCRIPT.replaceAll(JSON.stringify(FRONT_TARGET_PATH), JSON.stringify(targetPath));
+  const patched = FRONT_FORWARDER_SCRIPT.replaceAll(
+    JSON.stringify(FRONT_TARGET_PATH),
+    JSON.stringify(targetPath),
+  );
   runInNewContext(patched, {
     require: (name: string) => {
       if (name === "node:fs") return fs;
@@ -245,24 +287,28 @@ async function startFront(targetPath: string): Promise<number> {
               listen: () => {
                 frontServer.listen(0, "127.0.0.1");
                 return frontServer;
-              }
+              },
             };
-          }
+          },
         };
       }
       throw new Error(`Unexpected module ${name}`);
     },
-    Buffer
+    Buffer,
   });
   await once(frontServer, "listening");
   cleanups.push(async () => {
     frontServer.closeAllConnections?.();
-    if (frontServer.listening) await new Promise<void>((resolve) => frontServer.close(() => resolve()));
+    if (frontServer.listening)
+      await new Promise<void>((resolve) => frontServer.close(() => resolve()));
   });
   return (frontServer.address() as net.AddressInfo).port;
 }
 
-function makeTargetWriter(): { readonly targetPath: string; readonly write: (generation: number, port: number) => void } {
+function makeTargetWriter(): {
+  readonly targetPath: string;
+  readonly write: (generation: number, port: number) => void;
+} {
   const dir = fs.mkdtempSync(join(tmpdir(), "omega-front-fwd-"));
   cleanups.push(() => fs.rmSync(dir, { recursive: true, force: true }));
   const targetPath = join(dir, "target");
@@ -272,7 +318,7 @@ function makeTargetWriter(): { readonly targetPath: string; readonly write: (gen
       const tmp = `${targetPath}.${generation}.tmp`;
       fs.writeFileSync(tmp, JSON.stringify({ generation, host: "127.0.0.1", port }));
       fs.renameSync(tmp, targetPath);
-    }
+    },
   };
 }
 
@@ -291,10 +337,18 @@ function rawExchange(port: number, request: string, timeoutMs = 3_000): Promise<
   return new Promise((resolve) => {
     const socket = net.connect({ host: "127.0.0.1", port });
     let out = "";
-    const timer = setTimeout(() => { socket.destroy(); resolve(out); }, timeoutMs);
-    socket.on("data", (c: Buffer) => { out += c.toString("latin1"); });
+    const timer = setTimeout(() => {
+      socket.destroy();
+      resolve(out);
+    }, timeoutMs);
+    socket.on("data", (c: Buffer) => {
+      out += c.toString("latin1");
+    });
     socket.on("error", () => undefined);
-    socket.on("close", () => { clearTimeout(timer); resolve(out); });
+    socket.on("close", () => {
+      clearTimeout(timer);
+      resolve(out);
+    });
     socket.write(request);
   });
 }
@@ -308,7 +362,10 @@ describe("local front HTTP forwarder edge cases", () => {
       req.on("end", () => {
         setTimeout(() => {
           const body = `done:${Buffer.concat(chunks).toString("utf8")}`;
-          res.writeHead(200, { "content-type": "text/plain", "content-length": Buffer.byteLength(body) });
+          res.writeHead(200, {
+            "content-type": "text/plain",
+            "content-length": Buffer.byteLength(body),
+          });
           res.end(body);
         }, 400);
       });
@@ -320,7 +377,10 @@ describe("local front HTTP forwarder edge cases", () => {
       const socket = net.connect({ host: "127.0.0.1", port: frontPort });
       let out = "";
       let bodySent = false;
-      const timer = setTimeout(() => { socket.destroy(); resolve(out); }, 3_000);
+      const timer = setTimeout(() => {
+        socket.destroy();
+        resolve(out);
+      }, 3_000);
       socket.on("data", (c: Buffer) => {
         out += c.toString("latin1");
         // A strict client: the body goes only after the interim 100 Continue arrives.
@@ -330,8 +390,13 @@ describe("local front HTTP forwarder edge cases", () => {
         }
       });
       socket.on("error", () => undefined);
-      socket.on("close", () => { clearTimeout(timer); resolve(out); });
-      socket.write("POST /studio/v1/runs/wait HTTP/1.1\r\nHost: front\r\nExpect: 100-continue\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\n");
+      socket.on("close", () => {
+        clearTimeout(timer);
+        resolve(out);
+      });
+      socket.write(
+        "POST /studio/v1/runs/wait HTTP/1.1\r\nHost: front\r\nExpect: 100-continue\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\n",
+      );
     });
     expect(response).toMatch(/^HTTP\/1\.1 100 Continue\r\n/);
     expect(response).toMatch(/\r\n\r\nHTTP\/1\.1 200 OK\r\n/);
@@ -347,7 +412,10 @@ describe("local front HTTP forwarder edge cases", () => {
         res.writeEarlyHints({ link: "</style.css>; rel=preload; as=style" });
         setTimeout(() => {
           const body = `done:${Buffer.concat(chunks).toString("utf8")}`;
-          res.writeHead(200, { "content-type": "text/plain", "content-length": Buffer.byteLength(body) });
+          res.writeHead(200, {
+            "content-type": "text/plain",
+            "content-length": Buffer.byteLength(body),
+          });
           res.end(body);
         }, 400);
       });
@@ -357,7 +425,7 @@ describe("local front HTTP forwarder edge cases", () => {
 
     const response = await rawExchange(
       frontPort,
-      "POST /studio/v1/runs/wait HTTP/1.1\r\nHost: front\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello"
+      "POST /studio/v1/runs/wait HTTP/1.1\r\nHost: front\r\nContent-Type: text/plain\r\nContent-Length: 5\r\nConnection: close\r\n\r\nhello",
     );
     expect(response).toMatch(/^HTTP\/1\.1 103 Early Hints\r\n/);
     expect(response).toMatch(/\r\n\r\nHTTP\/1\.1 200 OK\r\n/);
@@ -389,14 +457,17 @@ describe("local front HTTP forwarder edge cases", () => {
 
     const post = await rawExchange(
       frontPort,
-      "POST /studio/v1/runs/wait HTTP/1.1\r\nHost: front\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}"
+      "POST /studio/v1/runs/wait HTTP/1.1\r\nHost: front\r\nContent-Type: application/json\r\nContent-Length: 2\r\nConnection: close\r\n\r\n{}",
     );
     expect(post).not.toContain("HTTP/1.1 200");
     expect(newRevisionHits).toEqual([]);
 
     generation += 1;
     target.write(generation, oldPort);
-    const get = await rawExchange(frontPort, "GET /health HTTP/1.1\r\nHost: front\r\nConnection: close\r\n\r\n");
+    const get = await rawExchange(
+      frontPort,
+      "GET /health HTTP/1.1\r\nHost: front\r\nConnection: close\r\n\r\n",
+    );
     expect(get).toMatch(/^HTTP\/1\.1 200 OK\r\n/);
     expect(newRevisionHits).toEqual(["GET /health"]);
   }, 10_000);

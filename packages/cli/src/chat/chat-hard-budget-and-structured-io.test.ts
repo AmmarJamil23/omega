@@ -2,14 +2,20 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { createProviderFromModel, createRetryingModelProvider, type ModelProvider, type ModelRequest, type ModelResponse } from "@omega/core";
+import {
+  createProviderFromModel,
+  createRetryingModelProvider,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
+} from "@omega/core";
 import { chatCommand } from "../chat-command.js";
 import { COMPLETION_SPEC } from "../completions-templates.js";
 import { chatHelpText } from "./help-text.js";
 import {
   CHAT_HARD_BUDGET_EXIT_CODE,
   ChatHardBudgetExceededError,
-  createChatHardBudgetController
+  createChatHardBudgetController,
 } from "./hard-budget.js";
 
 const tempDirs: string[] = [];
@@ -34,9 +40,9 @@ function captureOutput() {
       write: (chunk: string) => {
         out += chunk;
         return true;
-      }
+      },
     },
-    text: () => out
+    text: () => out,
   };
 }
 
@@ -60,20 +66,31 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
         calls += 1;
         return {
           content: `reply-${calls}`,
-          usage: { inputTokens: 200, outputTokens: 200, totalTokens: 400 }
+          usage: { inputTokens: 200, outputTokens: 200, totalTokens: 400 },
         };
-      }
+      },
     };
 
     const out = captureOutput();
     const code = await chatCommand(
-      ["--model", "gpt-4o", "--max-budget-usd", "0.0001", "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning"],
+      [
+        "--model",
+        "gpt-4o",
+        "--max-budget-usd",
+        "0.0001",
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--workspace",
+        dir,
+        "--no-learning",
+      ],
       {
         stdin: makeStdin("turn one\nturn two\nturn three\n"),
         stdout: out.stdout,
         provider,
-        env: { ...process.env, OMEGA_HOME: dir }
-      }
+        env: { ...process.env, OMEGA_HOME: dir },
+      },
     );
 
     expect(code).toBe(CHAT_HARD_BUDGET_EXIT_CODE);
@@ -89,30 +106,41 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
       supports: ["text"],
       async generate(req: ModelRequest): Promise<ModelResponse> {
         physicalCalls += 1;
-        const prompt = req.messages.map((m) => (typeof m.content === "string" ? m.content : "")).join(" ");
+        const prompt = req.messages
+          .map((m) => (typeof m.content === "string" ? m.content : ""))
+          .join(" ");
         if (prompt.includes("transient-retry") && physicalCalls === 2) {
           throw Object.assign(new Error("transient 503 with partial usage"), {
             status: 503,
             replaySafe: true,
-            usage: { inputTokens: 10, outputTokens: 5 }
+            usage: { inputTokens: 10, outputTokens: 5 },
           });
         }
         // ~10 input + 5 output tokens on gpt-4o costs ~$0.000075
         return {
           content: "ok",
-          usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 }
+          usage: { inputTokens: 10, outputTokens: 5, totalTokens: 15 },
         };
-      }
+      },
     };
 
     const controller = createChatHardBudgetController({
       budgetUsd: 0.0002,
-      getContext: () => ({ providerId: "gpt-4o", model: "gpt-4o" })
+      getContext: () => ({ providerId: "gpt-4o", model: "gpt-4o" }),
     });
-    const retrying = createRetryingModelProvider(raw, { maxRetries: 2, baseDelayMs: 5, jitter: "none" });
+    const retrying = createRetryingModelProvider(raw, {
+      maxRetries: 2,
+      baseDelayMs: 5,
+      jitter: "none",
+    });
     const sharedProvider = controller.wrapProvider(retrying);
 
-    const req = (content: string): ModelRequest => ({ agent: { id: "a", name: "A", instructions: "", model: "gpt-4o", tools: [] }, messages: [{ role: "user", content }], tools: [], modalities: ["text"] });
+    const req = (content: string): ModelRequest => ({
+      agent: { id: "a", name: "A", instructions: "", model: "gpt-4o", tools: [] },
+      messages: [{ role: "user", content }],
+      tools: [],
+      modalities: ["text"],
+    });
     // 1. Lead call (~$0.000075)
     await sharedProvider.generate(req("lead"));
     expect(controller.isExceeded()).toBe(false);
@@ -123,9 +151,9 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     expect(controller.isExceeded()).toBe(true);
 
     // 3. Verifier call MUST be blocked before reaching the underlying model and MUST NOT be retried
-    await expect(
-      sharedProvider.generate(req("verifier check"))
-    ).rejects.toBeInstanceOf(ChatHardBudgetExceededError);
+    await expect(sharedProvider.generate(req("verifier check"))).rejects.toBeInstanceOf(
+      ChatHardBudgetExceededError,
+    );
     expect(physicalCalls).toBe(3);
   });
 
@@ -136,10 +164,18 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
       id: "gpt-4o",
       supports: ["text"],
       async generate(): Promise<ModelResponse> {
-        return { content: "ok", usage: { inputTokens: 1_000_000, outputTokens: 0, totalTokens: 1_000_000 } };
-      }
+        return {
+          content: "ok",
+          usage: { inputTokens: 1_000_000, outputTokens: 0, totalTokens: 1_000_000 },
+        };
+      },
     };
-    const req: ModelRequest = { agent: { id: "a", name: "A", instructions: "", model: "gpt-4o", tools: [] }, messages: [{ role: "user", content: "delegate" }], tools: [], modalities: ["text"] };
+    const req: ModelRequest = {
+      agent: { id: "a", name: "A", instructions: "", model: "gpt-4o", tools: [] },
+      messages: [{ role: "user", content: "delegate" }],
+      tools: [],
+      modalities: ["text"],
+    };
     await controller.wrapProvider(delegate).generate(req);
     // 1M input tokens on gpt-4o list at $2.50; priced as the lead (gpt-4o-mini) they would be $0.15.
     expect(controller.spentUsd()).toBeCloseTo(2.5, 6);
@@ -149,7 +185,12 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
   it("refuses a call after a switch to an unpriced model, and stops after a completed call that reports no usage", async () => {
     let context = { providerId: "gpt-4o", model: "gpt-4o" };
     const controller = createChatHardBudgetController({ budgetUsd: 1, getContext: () => context });
-    const req: ModelRequest = { agent: { id: "a", name: "A", instructions: "", model: "m", tools: [] }, messages: [{ role: "user", content: "hi" }], tools: [], modalities: ["text"] };
+    const req: ModelRequest = {
+      agent: { id: "a", name: "A", instructions: "", model: "m", tools: [] },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"],
+    };
 
     let unpricedCalls = 0;
     context = { providerId: "acme-unpriced-v1", model: "acme-unpriced-v1" };
@@ -158,10 +199,16 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
       supports: ["text"],
       async generate(): Promise<ModelResponse> {
         unpricedCalls += 1;
-        return { content: "should-not-run", usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 } };
-      }
+        return {
+          content: "should-not-run",
+          usage: { inputTokens: 10, outputTokens: 10, totalTokens: 20 },
+        };
+      },
     };
-    const refusal = await controller.wrapProvider(unpriced).generate(req).catch((error: unknown) => error);
+    const refusal = await controller
+      .wrapProvider(unpriced)
+      .generate(req)
+      .catch((error: unknown) => error);
     expect(refusal).toBeInstanceOf(ChatHardBudgetExceededError);
     expect((refusal as Error).message).toContain("acme-unpriced-v1");
     expect(unpricedCalls).toBe(0);
@@ -175,7 +222,7 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
       async generate(): Promise<ModelResponse> {
         silentCalls += 1;
         return { content: "no usage reported" };
-      }
+      },
     };
     const wrapped = controller.wrapProvider(silent);
     await wrapped.generate(req);
@@ -193,17 +240,28 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
       async generate(): Promise<ModelResponse> {
         calls += 1;
         return { content: `reply-${calls}` };
-      }
+      },
     };
     const out = captureOutput();
     const code = await chatCommand(
-      ["--model", "gpt-4o", "--max-budget-usd", "1", "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning"],
+      [
+        "--model",
+        "gpt-4o",
+        "--max-budget-usd",
+        "1",
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--workspace",
+        dir,
+        "--no-learning",
+      ],
       {
         stdin: makeStdin("turn one\nturn two\n"),
         stdout: out.stdout,
         provider,
-        env: { ...process.env, OMEGA_HOME: dir }
-      }
+        env: { ...process.env, OMEGA_HOME: dir },
+      },
     );
     expect(code).toBe(CHAT_HARD_BUDGET_EXIT_CODE);
     expect(calls).toBe(1);
@@ -212,30 +270,64 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
   }, 15_000);
 
   /** A real Chat Completions provider whose fetch answers with SSE (usage on the last chunk) or JSON, never the network. */
-  function deepseekWithFakeSse(): { readonly provider: ModelProvider; readonly requests: () => number; readonly streamed: () => number } {
+  function deepseekWithFakeSse(): {
+    readonly provider: ModelProvider;
+    readonly requests: () => number;
+    readonly streamed: () => number;
+  } {
     let requests = 0;
     let streamed = 0;
     const usage = { prompt_tokens: 1000, completion_tokens: 10, total_tokens: 1010 };
     const fakeFetch: typeof fetch = async (_input, init) => {
       requests += 1;
-      const body = typeof init?.body === "string" ? (JSON.parse(init.body) as { stream?: boolean }) : {};
+      const body =
+        typeof init?.body === "string" ? (JSON.parse(init.body) as { stream?: boolean }) : {};
       const base = { id: `c${requests}`, created: 1, model: "deepseek-chat" };
       if (body.stream === true) {
         streamed += 1;
         const chunks = [
-          { ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta: { role: "assistant", content: `reply-${requests}` }, finish_reason: null }] },
-          { ...base, object: "chat.completion.chunk", choices: [{ index: 0, delta: {}, finish_reason: "stop" }] },
-          { ...base, object: "chat.completion.chunk", choices: [], usage }
+          {
+            ...base,
+            object: "chat.completion.chunk",
+            choices: [
+              {
+                index: 0,
+                delta: { role: "assistant", content: `reply-${requests}` },
+                finish_reason: null,
+              },
+            ],
+          },
+          {
+            ...base,
+            object: "chat.completion.chunk",
+            choices: [{ index: 0, delta: {}, finish_reason: "stop" }],
+          },
+          { ...base, object: "chat.completion.chunk", choices: [], usage },
         ];
-        const sse = chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
+        const sse =
+          chunks.map((chunk) => `data: ${JSON.stringify(chunk)}\n\n`).join("") + "data: [DONE]\n\n";
         return new Response(sse, { status: 200, headers: { "content-type": "text/event-stream" } });
       }
       return new Response(
-        JSON.stringify({ ...base, object: "chat.completion", choices: [{ index: 0, message: { role: "assistant", content: `reply-${requests}` }, finish_reason: "stop" }], usage }),
-        { status: 200, headers: { "content-type": "application/json" } }
+        JSON.stringify({
+          ...base,
+          object: "chat.completion",
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: `reply-${requests}` },
+              finish_reason: "stop",
+            },
+          ],
+          usage,
+        }),
+        { status: 200, headers: { "content-type": "application/json" } },
       );
     };
-    const provider = createProviderFromModel("deepseek:deepseek-chat", { apiKey: "sk-local-test", fetch: fakeFetch });
+    const provider = createProviderFromModel("deepseek:deepseek-chat", {
+      apiKey: "sk-local-test",
+      fetch: fakeFetch,
+    });
     return { provider, requests: () => requests, streamed: () => streamed };
   }
 
@@ -244,13 +336,29 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     const fake = deepseekWithFakeSse();
     const out = captureOutput();
     const code = await chatCommand(
-      ["--model", "deepseek:deepseek-chat", "--max-budget-usd", "5", "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning"],
+      [
+        "--model",
+        "deepseek:deepseek-chat",
+        "--max-budget-usd",
+        "5",
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--workspace",
+        dir,
+        "--no-learning",
+      ],
       {
         stdin: makeStdin("turn one\nturn two\nturn three\n"),
         stdout: out.stdout,
         provider: fake.provider,
-        env: { ...process.env, OMEGA_HOME: dir, FI_BASE_URL: "http://127.0.0.1:9", FI_TRACES_URL: "http://127.0.0.1:9" }
-      }
+        env: {
+          ...process.env,
+          OMEGA_HOME: dir,
+          FI_BASE_URL: "http://127.0.0.1:9",
+          FI_TRACES_URL: "http://127.0.0.1:9",
+        },
+      },
     );
     expect(out.text()).not.toContain("reported no token usage");
     expect(out.text()).not.toContain("OMEGA_CHAT_BUDGET_EXCEEDED");
@@ -264,13 +372,29 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     const fake = deepseekWithFakeSse();
     const out = captureOutput();
     const code = await chatCommand(
-      ["--model", "deepseek:deepseek-chat", "--max-budget-usd", "0.0001", "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning"],
+      [
+        "--model",
+        "deepseek:deepseek-chat",
+        "--max-budget-usd",
+        "0.0001",
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--workspace",
+        dir,
+        "--no-learning",
+      ],
       {
         stdin: makeStdin("turn one\nturn two\nturn three\n"),
         stdout: out.stdout,
         provider: fake.provider,
-        env: { ...process.env, OMEGA_HOME: dir, FI_BASE_URL: "http://127.0.0.1:9", FI_TRACES_URL: "http://127.0.0.1:9" }
-      }
+        env: {
+          ...process.env,
+          OMEGA_HOME: dir,
+          FI_BASE_URL: "http://127.0.0.1:9",
+          FI_TRACES_URL: "http://127.0.0.1:9",
+        },
+      },
     );
     expect(code).toBe(CHAT_HARD_BUDGET_EXIT_CODE);
     expect(fake.requests()).toBe(1);
@@ -289,18 +413,29 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
       async generate(): Promise<ModelResponse> {
         calls += 1;
         return { content: "should-not-run" };
-      }
+      },
     };
 
     const out = captureOutput();
     const code = await chatCommand(
-      ["--model", "acme-unpriced-v1", "--max-budget-usd", "1", "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning"],
+      [
+        "--model",
+        "acme-unpriced-v1",
+        "--max-budget-usd",
+        "1",
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--workspace",
+        dir,
+        "--no-learning",
+      ],
       {
         stdin: makeStdin("hello\n"),
         stdout: out.stdout,
         provider: unpricedProvider,
-        env: { ...process.env, OMEGA_HOME: dir }
-      }
+        env: { ...process.env, OMEGA_HOME: dir },
+      },
     );
 
     expect(code).toBe(2);
@@ -340,20 +475,34 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
         const lastUser = [...req.messages].reverse().find((m) => m.role === "user");
         seenPrompts.push(typeof lastUser?.content === "string" ? lastUser.content : "");
         return { content: `ack-${seenPrompts.length}` };
-      }
+      },
     };
 
-    const multilinePayload = JSON.stringify({ role: "user", content: '{\n  "alpha": 1,\n  "beta": 2\n}' });
+    const multilinePayload = JSON.stringify({
+      role: "user",
+      content: '{\n  "alpha": 1,\n  "beta": 2\n}',
+    });
     const secondPayload = JSON.stringify({ input: "second message" });
     const out = captureOutput();
     const code = await chatCommand(
-      ["--model", "jsonl-mock", "--input-format", "jsonl", "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning"],
+      [
+        "--model",
+        "jsonl-mock",
+        "--input-format",
+        "jsonl",
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--workspace",
+        dir,
+        "--no-learning",
+      ],
       {
         stdin: makeStdin(`${multilinePayload}\n${secondPayload}\n`),
         stdout: out.stdout,
         provider,
-        env: { ...process.env, OMEGA_HOME: dir }
-      }
+        env: { ...process.env, OMEGA_HOME: dir },
+      },
     );
 
     expect(code).toBe(0);
@@ -365,13 +514,24 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
     seenPrompts.length = 0;
     const badOut = captureOutput();
     const badCode = await chatCommand(
-      ["--model", "jsonl-mock", "--input-format", "jsonl", "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning"],
+      [
+        "--model",
+        "jsonl-mock",
+        "--input-format",
+        "jsonl",
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--workspace",
+        dir,
+        "--no-learning",
+      ],
       {
         stdin: makeStdin("{not valid json\n"),
         stdout: badOut.stdout,
         provider,
-        env: { ...process.env, OMEGA_HOME: dir }
-      }
+        env: { ...process.env, OMEGA_HOME: dir },
+      },
     );
     expect(badCode).toBe(2);
     expect(seenPrompts).toHaveLength(0);
@@ -389,10 +549,10 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
         additionalProperties: false,
         properties: {
           status: { type: "string", enum: ["ok", "fail"] },
-          count: { type: "integer", minimum: 0 }
-        }
+          count: { type: "integer", minimum: 0 },
+        },
       }),
-      "utf8"
+      "utf8",
     );
 
     const goodProvider: ModelProvider = {
@@ -400,16 +560,28 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
       supports: ["text"],
       async generate(): Promise<ModelResponse> {
         return { content: JSON.stringify({ status: "ok", count: 3 }) };
-      }
+      },
     };
     const goodOut = captureOutput();
     const goodCode = await chatCommand(
-      ["--model", "schema-mock", "--output-schema", schemaPath, "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning", "return status"],
+      [
+        "--model",
+        "schema-mock",
+        "--output-schema",
+        schemaPath,
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--workspace",
+        dir,
+        "--no-learning",
+        "return status",
+      ],
       {
         stdout: goodOut.stdout,
         provider: goodProvider,
-        env: { ...process.env, OMEGA_HOME: dir }
-      }
+        env: { ...process.env, OMEGA_HOME: dir },
+      },
     );
     expect(goodCode).toBe(0);
 
@@ -418,16 +590,28 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
       supports: ["text"],
       async generate(): Promise<ModelResponse> {
         return { content: JSON.stringify({ status: "ok", count: "not-an-int", extra: true }) };
-      }
+      },
     };
     const badOut = captureOutput();
     const badCode = await chatCommand(
-      ["--model", "schema-mock", "--output-schema", schemaPath, "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning", "return status"],
+      [
+        "--model",
+        "schema-mock",
+        "--output-schema",
+        schemaPath,
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--workspace",
+        dir,
+        "--no-learning",
+        "return status",
+      ],
       {
         stdout: badOut.stdout,
         provider: badProvider,
-        env: { ...process.env, OMEGA_HOME: dir }
-      }
+        env: { ...process.env, OMEGA_HOME: dir },
+      },
     );
     expect(badCode).toBe(2);
     expect(badOut.text()).toContain("OMEGA_OUTPUT_SCHEMA_MISMATCH");
@@ -438,16 +622,28 @@ describe("chat hard USD spend cap (--max-budget-usd) and structured I/O (--input
       supports: ["text"],
       async generate(): Promise<ModelResponse> {
         return { content: "Sure! Here is your answer: ok" };
-      }
+      },
     };
     const proseOut = captureOutput();
     const proseCode = await chatCommand(
-      ["--model", "schema-mock", "--output-schema", schemaPath, "--no-tui", "--lean", "--json", "--workspace", dir, "--no-learning", "return status"],
+      [
+        "--model",
+        "schema-mock",
+        "--output-schema",
+        schemaPath,
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--workspace",
+        dir,
+        "--no-learning",
+        "return status",
+      ],
       {
         stdout: proseOut.stdout,
         provider: proseProvider,
-        env: { ...process.env, OMEGA_HOME: dir }
-      }
+        env: { ...process.env, OMEGA_HOME: dir },
+      },
     );
     expect(proseCode).toBe(2);
     expect(proseOut.text()).toContain("OMEGA_OUTPUT_SCHEMA_MISMATCH");

@@ -17,11 +17,16 @@ describe("Hub plugin starter template install instructions", () => {
     return { ...process.env, HOME: home, OMEGA_HOME: path.join(home, ".omega") };
   }
 
-  async function runPlugin(args: string[], env: NodeJS.ProcessEnv): Promise<{ readonly code: number; readonly out: string }> {
+  async function runPlugin(
+    args: string[],
+    env: NodeJS.ProcessEnv,
+  ): Promise<{ readonly code: number; readonly out: string }> {
     let out = "";
     const code = await pluginCommand(args, {
       env,
-      stdout: (chunk: string) => { out += chunk; }
+      stdout: (chunk: string) => {
+        out += chunk;
+      },
     });
     return { code, out };
   }
@@ -29,7 +34,11 @@ describe("Hub plugin starter template install instructions", () => {
   it("documents --disabled for switched-off install, matches CLI defaults, and enables/removes cleanly", async () => {
     const work = mkdtempSync(path.join(tmpdir(), "omega-plugin-tpl-"));
     dirs.push(work);
-    const scaffolded = scaffoldFiles({ kind: "plugin", id: "sample-plugin", author: "example-user" });
+    const scaffolded = scaffoldFiles({
+      kind: "plugin",
+      id: "sample-plugin",
+      author: "example-user",
+    });
     const byRel = new Map(scaffolded.map((entry) => [entry.rel, entry.content]));
     for (const { rel, content } of scaffolded) {
       const full = path.join(work, rel);

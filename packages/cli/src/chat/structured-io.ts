@@ -9,7 +9,10 @@ function own(value: unknown, key: string): unknown {
     : undefined;
 }
 
-function readFlagValue(args: readonly string[], flag: string): { readonly present: boolean; readonly value?: string } {
+function readFlagValue(
+  args: readonly string[],
+  flag: string,
+): { readonly present: boolean; readonly value?: string } {
   let present = false;
   let value: string | undefined;
   const prefix = `${flag}=`;
@@ -44,13 +47,13 @@ export function parseChatInputFormatFlag(args: readonly string[]): {
   }
   return {
     format: "text",
-    error: `omega chat did not start: --input-format must be "text" or "jsonl" (received ${JSON.stringify(found.value ?? "")}).`
+    error: `omega chat did not start: --input-format must be "text" or "jsonl" (received ${JSON.stringify(found.value ?? "")}).`,
   };
 }
 
 export function parseJsonlChatLine(
   rawLine: string,
-  lineNumber: number
+  lineNumber: number,
 ): { readonly ok: true; readonly text: string } | { readonly ok: false; readonly error: string } {
   let parsed: unknown;
   try {
@@ -61,28 +64,34 @@ export function parseJsonlChatLine(
   }
   if (typeof parsed === "string") {
     if (parsed.trim().length === 0) {
-      return { ok: false, error: `Invalid JSONL input on line ${lineNumber}: message text must not be empty.` };
+      return {
+        ok: false,
+        error: `Invalid JSONL input on line ${lineNumber}: message text must not be empty.`,
+      };
     }
     return { ok: true, text: parsed };
   }
   if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) {
     return {
       ok: false,
-      error: `Invalid JSONL input on line ${lineNumber}: expected a JSON object or string.`
+      error: `Invalid JSONL input on line ${lineNumber}: expected a JSON object or string.`,
     };
   }
   const role = own(parsed, "role");
   if (role !== undefined && typeof role !== "string") {
     return {
       ok: false,
-      error: `Invalid JSONL input on line ${lineNumber}: role must be a string when present.`
+      error: `Invalid JSONL input on line ${lineNumber}: role must be a string when present.`,
     };
   }
   for (const key of ["content", "input", "prompt", "message", "text"] as const) {
     const value = own(parsed, key);
     if (typeof value === "string") {
       if (value.trim().length === 0) {
-        return { ok: false, error: `Invalid JSONL input on line ${lineNumber}: ${key} must not be empty.` };
+        return {
+          ok: false,
+          error: `Invalid JSONL input on line ${lineNumber}: ${key} must not be empty.`,
+        };
       }
       return { ok: true, text: value };
     }
@@ -94,21 +103,23 @@ export function parseJsonlChatLine(
         else {
           return {
             ok: false,
-            error: `Invalid JSONL input on line ${lineNumber}: content array entries must carry a string text field.`
+            error: `Invalid JSONL input on line ${lineNumber}: content array entries must carry a string text field.`,
           };
         }
       }
       const joined = parts.join("\n");
       if (joined.trim().length === 0) {
-        return { ok: false, error: `Invalid JSONL input on line ${lineNumber}: content blocks must not be empty.` };
+        return {
+          ok: false,
+          error: `Invalid JSONL input on line ${lineNumber}: content blocks must not be empty.`,
+        };
       }
       return { ok: true, text: joined };
     }
   }
   return {
     ok: false,
-    error:
-      `Invalid JSONL input on line ${lineNumber}: expected a string "content", "input", "prompt", "message", or "text" field.`
+    error: `Invalid JSONL input on line ${lineNumber}: expected a string "content", "input", "prompt", "message", or "text" field.`,
   };
 }
 
@@ -116,12 +127,14 @@ export type OutputJsonSchema = Record<string, unknown> | boolean;
 
 export function loadOutputSchemaFlag(
   args: readonly string[],
-  baseDir: string
+  baseDir: string,
 ): { readonly schema?: OutputJsonSchema; readonly schemaPath?: string; readonly error?: string } {
   const found = readFlagValue(args, "--output-schema");
   if (!found.present) return {};
   if (found.value === undefined || found.value.trim().length === 0) {
-    return { error: "omega chat did not start: --output-schema requires a path to a JSON Schema file." };
+    return {
+      error: "omega chat did not start: --output-schema requires a path to a JSON Schema file.",
+    };
   }
   const resolved = path.isAbsolute(found.value) ? found.value : path.resolve(baseDir, found.value);
   let raw: string;
@@ -129,17 +142,26 @@ export function loadOutputSchemaFlag(
     raw = readFileSync(resolved, "utf8");
   } catch (err) {
     const detail = err instanceof Error ? err.message : String(err);
-    return { error: `omega chat did not start: could not read --output-schema file ${resolved} (${detail}).` };
+    return {
+      error: `omega chat did not start: could not read --output-schema file ${resolved} (${detail}).`,
+    };
   }
   let parsed: unknown;
   try {
     parsed = JSON.parse(raw);
   } catch (err) {
     const detail = err instanceof Error ? err.message : "invalid JSON";
-    return { error: `omega chat did not start: --output-schema file ${resolved} is not valid JSON (${detail}).` };
+    return {
+      error: `omega chat did not start: --output-schema file ${resolved} is not valid JSON (${detail}).`,
+    };
   }
-  if (typeof parsed !== "boolean" && (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))) {
-    return { error: `omega chat did not start: --output-schema file ${resolved} must contain a JSON Schema object.` };
+  if (
+    typeof parsed !== "boolean" &&
+    (parsed === null || typeof parsed !== "object" || Array.isArray(parsed))
+  ) {
+    return {
+      error: `omega chat did not start: --output-schema file ${resolved} must contain a JSON Schema object.`,
+    };
   }
   return { schema: parsed as OutputJsonSchema, schemaPath: resolved };
 }
@@ -177,26 +199,41 @@ function deepEqualJson(a: unknown, b: unknown): boolean {
 
 function matchesJsonType(value: unknown, expected: string): boolean {
   switch (expected) {
-    case "null": return value === null;
-    case "boolean": return typeof value === "boolean";
-    case "string": return typeof value === "string";
-    case "number": return typeof value === "number" && Number.isFinite(value);
-    case "integer": return typeof value === "number" && Number.isInteger(value);
-    case "array": return Array.isArray(value);
-    case "object": return value !== null && typeof value === "object" && !Array.isArray(value);
-    default: return false;
+    case "null":
+      return value === null;
+    case "boolean":
+      return typeof value === "boolean";
+    case "string":
+      return typeof value === "string";
+    case "number":
+      return typeof value === "number" && Number.isFinite(value);
+    case "integer":
+      return typeof value === "number" && Number.isInteger(value);
+    case "array":
+      return Array.isArray(value);
+    case "object":
+      return value !== null && typeof value === "object" && !Array.isArray(value);
+    default:
+      return false;
   }
 }
 
 function resolveLocalRef(root: OutputJsonSchema, ref: string): OutputJsonSchema | undefined {
   if (!ref.startsWith("#/")) return undefined;
-  const parts = ref.slice(2).split("/").map((p) => p.replace(/~1/g, "/").replace(/~0/g, "~"));
+  const parts = ref
+    .slice(2)
+    .split("/")
+    .map((p) => p.replace(/~1/g, "/").replace(/~0/g, "~"));
   let cursor: unknown = root;
   for (const part of parts) {
-    if (cursor === null || typeof cursor !== "object" || !Object.hasOwn(cursor, part)) return undefined;
+    if (cursor === null || typeof cursor !== "object" || !Object.hasOwn(cursor, part))
+      return undefined;
     cursor = (cursor as Record<string, unknown>)[part];
   }
-  if (typeof cursor === "boolean" || (cursor !== null && typeof cursor === "object" && !Array.isArray(cursor))) {
+  if (
+    typeof cursor === "boolean" ||
+    (cursor !== null && typeof cursor === "object" && !Array.isArray(cursor))
+  ) {
     return cursor as OutputJsonSchema;
   }
   return undefined;
@@ -208,7 +245,7 @@ function validateNode(
   root: OutputJsonSchema,
   pointer: string,
   errors: string[],
-  depth: number
+  depth: number,
 ): void {
   if (depth > 64) {
     errors.push(`${pointer}: schema validation exceeded max nesting depth`);
@@ -283,10 +320,14 @@ function validateNode(
     const exMin = own(schema, "exclusiveMinimum");
     const exMax = own(schema, "exclusiveMaximum");
     const multipleOf = own(schema, "multipleOf");
-    if (typeof min === "number" && value < min) errors.push(`${pointer}: ${value} < minimum ${min}`);
-    if (typeof max === "number" && value > max) errors.push(`${pointer}: ${value} > maximum ${max}`);
-    if (typeof exMin === "number" && value <= exMin) errors.push(`${pointer}: ${value} <= exclusiveMinimum ${exMin}`);
-    if (typeof exMax === "number" && value >= exMax) errors.push(`${pointer}: ${value} >= exclusiveMaximum ${exMax}`);
+    if (typeof min === "number" && value < min)
+      errors.push(`${pointer}: ${value} < minimum ${min}`);
+    if (typeof max === "number" && value > max)
+      errors.push(`${pointer}: ${value} > maximum ${max}`);
+    if (typeof exMin === "number" && value <= exMin)
+      errors.push(`${pointer}: ${value} <= exclusiveMinimum ${exMin}`);
+    if (typeof exMax === "number" && value >= exMax)
+      errors.push(`${pointer}: ${value} >= exclusiveMaximum ${exMax}`);
     if (typeof multipleOf === "number" && multipleOf > 0) {
       const rem = Math.abs(value / multipleOf - Math.round(value / multipleOf));
       if (rem > 1e-9) errors.push(`${pointer}: ${value} is not a multiple of ${multipleOf}`);
@@ -303,9 +344,19 @@ function validateNode(
       errors.push(`${pointer}: array length ${value.length} > maxItems ${maxItems}`);
     }
     const items = own(schema, "items");
-    if (typeof items === "boolean" || (items !== null && typeof items === "object" && !Array.isArray(items))) {
+    if (
+      typeof items === "boolean" ||
+      (items !== null && typeof items === "object" && !Array.isArray(items))
+    ) {
       for (let i = 0; i < value.length; i += 1) {
-        validateNode(value[i], items as OutputJsonSchema, root, `${pointer}[${i}]`, errors, depth + 1);
+        validateNode(
+          value[i],
+          items as OutputJsonSchema,
+          root,
+          `${pointer}[${i}]`,
+          errors,
+          depth + 1,
+        );
       }
     }
   }
@@ -329,18 +380,42 @@ function validateNode(
       }
     }
     const properties = own(schema, "properties");
-    const propMap = properties !== null && typeof properties === "object" && !Array.isArray(properties)
-      ? (properties as Record<string, unknown>)
-      : undefined;
+    const propMap =
+      properties !== null && typeof properties === "object" && !Array.isArray(properties)
+        ? (properties as Record<string, unknown>)
+        : undefined;
     const additional = own(schema, "additionalProperties");
     for (const k of keys) {
-      const propSchema = propMap !== undefined && Object.hasOwn(propMap, k) ? propMap[k] : undefined;
-      if (typeof propSchema === "boolean" || (propSchema !== null && typeof propSchema === "object" && !Array.isArray(propSchema))) {
-        validateNode(own(value, k), propSchema as OutputJsonSchema, root, `${pointer}.${k}`, errors, depth + 1);
+      const propSchema =
+        propMap !== undefined && Object.hasOwn(propMap, k) ? propMap[k] : undefined;
+      if (
+        typeof propSchema === "boolean" ||
+        (propSchema !== null && typeof propSchema === "object" && !Array.isArray(propSchema))
+      ) {
+        validateNode(
+          own(value, k),
+          propSchema as OutputJsonSchema,
+          root,
+          `${pointer}.${k}`,
+          errors,
+          depth + 1,
+        );
       } else if (additional === false) {
         errors.push(`${pointer}: unexpected additional property ${JSON.stringify(k)}`);
-      } else if (additional !== undefined && typeof additional === "object" && additional !== null && !Array.isArray(additional)) {
-        validateNode(own(value, k), additional as OutputJsonSchema, root, `${pointer}.${k}`, errors, depth + 1);
+      } else if (
+        additional !== undefined &&
+        typeof additional === "object" &&
+        additional !== null &&
+        !Array.isArray(additional)
+      ) {
+        validateNode(
+          own(value, k),
+          additional as OutputJsonSchema,
+          root,
+          `${pointer}.${k}`,
+          errors,
+          depth + 1,
+        );
       }
     }
   }
@@ -348,7 +423,10 @@ function validateNode(
   const allOf = own(schema, "allOf");
   if (Array.isArray(allOf)) {
     for (const sub of allOf) {
-      if (typeof sub === "boolean" || (sub !== null && typeof sub === "object" && !Array.isArray(sub))) {
+      if (
+        typeof sub === "boolean" ||
+        (sub !== null && typeof sub === "object" && !Array.isArray(sub))
+      ) {
         validateNode(value, sub as OutputJsonSchema, root, pointer, errors, depth + 1);
       }
     }
@@ -356,7 +434,11 @@ function validateNode(
   const anyOf = own(schema, "anyOf");
   if (Array.isArray(anyOf)) {
     const matched = anyOf.some((sub) => {
-      if (typeof sub !== "boolean" && (sub === null || typeof sub !== "object" || Array.isArray(sub))) return false;
+      if (
+        typeof sub !== "boolean" &&
+        (sub === null || typeof sub !== "object" || Array.isArray(sub))
+      )
+        return false;
       const subErrors: string[] = [];
       validateNode(value, sub as OutputJsonSchema, root, pointer, subErrors, depth + 1);
       return subErrors.length === 0;
@@ -367,15 +449,23 @@ function validateNode(
   if (Array.isArray(oneOf)) {
     let matches = 0;
     for (const sub of oneOf) {
-      if (typeof sub !== "boolean" && (sub === null || typeof sub !== "object" || Array.isArray(sub))) continue;
+      if (
+        typeof sub !== "boolean" &&
+        (sub === null || typeof sub !== "object" || Array.isArray(sub))
+      )
+        continue;
       const subErrors: string[] = [];
       validateNode(value, sub as OutputJsonSchema, root, pointer, subErrors, depth + 1);
       if (subErrors.length === 0) matches += 1;
     }
-    if (matches !== 1) errors.push(`${pointer}: value matched ${matches} schemas in oneOf (expected 1)`);
+    if (matches !== 1)
+      errors.push(`${pointer}: value matched ${matches} schemas in oneOf (expected 1)`);
   }
   const notSchema = own(schema, "not");
-  if (typeof notSchema === "boolean" || (notSchema !== null && typeof notSchema === "object" && !Array.isArray(notSchema))) {
+  if (
+    typeof notSchema === "boolean" ||
+    (notSchema !== null && typeof notSchema === "object" && !Array.isArray(notSchema))
+  ) {
     const subErrors: string[] = [];
     validateNode(value, notSchema as OutputJsonSchema, root, pointer, subErrors, depth + 1);
     if (subErrors.length === 0) errors.push(`${pointer}: value matched forbidden not schema`);
@@ -384,8 +474,10 @@ function validateNode(
 
 export function validateJsonAgainstOutputSchema(
   rawText: string,
-  schema: OutputJsonSchema
-): { readonly ok: true; readonly value: unknown } | { readonly ok: false; readonly errors: readonly string[] } {
+  schema: OutputJsonSchema,
+):
+  | { readonly ok: true; readonly value: unknown }
+  | { readonly ok: false; readonly errors: readonly string[] } {
   const trimmed = rawText.trim();
   let parsed: unknown;
   try {

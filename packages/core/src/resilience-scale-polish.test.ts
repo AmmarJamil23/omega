@@ -14,7 +14,7 @@ import {
   type AgentSpec,
   type ModelProvider,
   type ModelRequest,
-  type ModelResponse
+  type ModelResponse,
 } from "./index.js";
 
 describe("runtime resilience polish: duplicate-run typed error & Chat Completions first-byte timeout", () => {
@@ -22,8 +22,12 @@ describe("runtime resilience polish: duplicate-run typed error & Chat Completion
     const journal = new InMemoryOmegaDurableTaskJournalStore();
     let releaseTool!: () => void;
     let enteredTool!: () => void;
-    const toolEntered = new Promise<void>((resolve) => { enteredTool = resolve; });
-    const toolGate = new Promise<void>((resolve) => { releaseTool = resolve; });
+    const toolEntered = new Promise<void>((resolve) => {
+      enteredTool = resolve;
+    });
+    const toolGate = new Promise<void>((resolve) => {
+      releaseTool = resolve;
+    });
     let executions = 0;
 
     const slowTool = defineTool({
@@ -35,7 +39,7 @@ describe("runtime resilience polish: duplicate-run typed error & Chat Completion
         enteredTool();
         await toolGate;
         return { done: true };
-      }
+      },
     });
 
     const provider: ModelProvider = {
@@ -46,26 +50,27 @@ describe("runtime resilience polish: duplicate-run typed error & Chat Completion
         if (!hasToolResult) {
           return {
             content: "",
-            toolCalls: [{ id: "tc-1", name: "slow_side_effect", arguments: { n: 1 } }]
+            toolCalls: [{ id: "tc-1", name: "slow_side_effect", arguments: { n: 1 } }],
           };
         }
         return { content: "finished" };
-      }
+      },
     };
 
-    const makeRuntime = () => new OmegaRuntime({
-      providers: new ProviderRegistry().register(provider),
-      tools: new ToolRegistry().register(slowTool),
-      streaming: "off",
-      journal: { store: journal, runId: "dup-run-42" }
-    });
+    const makeRuntime = () =>
+      new OmegaRuntime({
+        providers: new ProviderRegistry().register(provider),
+        tools: new ToolRegistry().register(slowTool),
+        streaming: "off",
+        journal: { store: journal, runId: "dup-run-42" },
+      });
     const spec: AgentSpec = {
       id: "dup-agent",
       name: "Dup Agent",
       model: "dup-model",
       instructions: "Call slow_side_effect once.",
       tools: ["slow_side_effect"],
-      sandbox: { mode: "none" }
+      sandbox: { mode: "none" },
     };
 
     const first = makeRuntime().run(spec, { input: "run once" });
@@ -94,7 +99,11 @@ describe("runtime resilience polish: duplicate-run typed error & Chat Completion
       attempts += 1;
       if (attempts === 1) {
         return new Promise<Response>((_resolve, reject) => {
-          init?.signal?.addEventListener("abort", () => reject(init.signal?.reason ?? new DOMException("aborted", "AbortError")), { once: true });
+          init?.signal?.addEventListener(
+            "abort",
+            () => reject(init.signal?.reason ?? new DOMException("aborted", "AbortError")),
+            { once: true },
+          );
         });
       }
       return new Response(
@@ -102,10 +111,16 @@ describe("runtime resilience polish: duplicate-run typed error & Chat Completion
           id: "cmpl-ok",
           object: "chat.completion",
           model: "test-model",
-          choices: [{ index: 0, message: { role: "assistant", content: "recovered" }, finish_reason: "stop" }],
-          usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 }
+          choices: [
+            {
+              index: 0,
+              message: { role: "assistant", content: "recovered" },
+              finish_reason: "stop",
+            },
+          ],
+          usage: { prompt_tokens: 5, completion_tokens: 2, total_tokens: 7 },
         }),
-        { status: 200, headers: { "content-type": "application/json" } }
+        { status: 200, headers: { "content-type": "application/json" } },
       );
     };
 
@@ -116,13 +131,19 @@ describe("runtime resilience polish: duplicate-run typed error & Chat Completion
       apiKey: "test-key",
       fetch: hangingThenGoodFetch,
       firstByteTimeoutMs: 120,
-      timeoutMs: 10_000
+      timeoutMs: 10_000,
     });
 
-    await expect(raw.generate({ messages: [{ role: "user", content: "hi" }] })).rejects.toBeInstanceOf(ModelStreamStalledError);
+    await expect(
+      raw.generate({ messages: [{ role: "user", content: "hi" }] }),
+    ).rejects.toBeInstanceOf(ModelStreamStalledError);
 
     attempts = 0;
-    const retrying = createRetryingModelProvider(raw, { maxRetries: 2, baseDelayMs: 10, jitter: "none" });
+    const retrying = createRetryingModelProvider(raw, {
+      maxRetries: 2,
+      baseDelayMs: 10,
+      jitter: "none",
+    });
     const result = await retrying.generate({ messages: [{ role: "user", content: "hi" }] });
     expect(result.content).toBe("recovered");
     expect(attempts).toBe(2);

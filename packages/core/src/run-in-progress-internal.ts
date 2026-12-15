@@ -29,7 +29,7 @@ export function isJournalStepOwnedByOtherActiveRun(
   store: object,
   runKey: string,
   selfToken: symbol,
-  metadata: JsonObject | undefined
+  metadata: JsonObject | undefined,
 ): boolean {
   const activeTokens = ACTIVE_RUNTIME_JOURNAL_RUNS.get(store)?.get(runKey);
   if (activeTokens !== undefined) {
@@ -47,7 +47,10 @@ export function isJournalStepOwnedByOtherActiveRun(
     process.kill(ownerPid, 0);
     return true;
   } catch (err) {
-    const code = err !== null && typeof err === "object" ? ownField(err as { readonly code?: unknown }, "code") : undefined;
+    const code =
+      err !== null && typeof err === "object"
+        ? ownField(err as { readonly code?: unknown }, "code")
+        : undefined;
     return code === "EPERM";
   }
 }
