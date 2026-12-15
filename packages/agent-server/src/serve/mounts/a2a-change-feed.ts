@@ -26,18 +26,37 @@ export function createRunChangeFeed(open: RunChangeFeedOpen): RunChangeFeed {
   const listeners = new Map<string, Set<() => void>>();
   let stream: FeedStream | undefined;
   let retry: ReturnType<typeof setTimeout> | undefined;
-  let isLive = false, closed = false;
+  let isLive = false,
+    closed = false;
   const wake = (ids?: readonly string[]) => {
-    const sets = ids === undefined ? [...listeners.values()] : ids.map((id) => listeners.get(id)).filter((set) => set !== undefined);
-    for (const set of sets) for (const onNotice of [...set]) {
-      try { onNotice(); } catch { /* One stream's wakeup never blocks another's. */ }
-    }
+    const sets =
+      ids === undefined
+        ? [...listeners.values()]
+        : ids.map((id) => listeners.get(id)).filter((set) => set !== undefined);
+    for (const set of sets)
+      for (const onNotice of [...set]) {
+        try {
+          onNotice();
+        } catch {
+          /* One stream's wakeup never blocks another's. */
+        }
+      }
   };
   // Either transition wakes every stream: up reconciles anything missed while down, down switches them to polling.
-  const setLive = (next: boolean) => { if (isLive !== next) { isLive = next; wake(); } };
+  const setLive = (next: boolean) => {
+    if (isLive !== next) {
+      isLive = next;
+      wake();
+    }
+  };
   const stop = () => {
-    if (retry !== undefined) { clearTimeout(retry); retry = undefined; }
-    const current = stream; stream = undefined; isLive = false;
+    if (retry !== undefined) {
+      clearTimeout(retry);
+      retry = undefined;
+    }
+    const current = stream;
+    stream = undefined;
+    isLive = false;
     current?.close();
   };
   const connect = () => {
@@ -48,27 +67,43 @@ export function createRunChangeFeed(open: RunChangeFeedOpen): RunChangeFeed {
         const change = parseStudioChangeFrame(frame);
         if (!change || stream !== current) return;
         if (change.kind === "studio.snapshot" || !isLive) {
-          if (isLive) wake(); else setLive(true);
+          if (isLive) wake();
+          else setLive(true);
           return;
         }
         wake([...change.runs.map((run) => run.id), ...change.removedRunIds]);
       },
-      onReconnect: () => { if (stream === current) setLive(false); }
+      onReconnect: () => {
+        if (stream === current) setLive(false);
+      },
     });
     stream = current;
-    void current.done.catch(() => { failed = true; }).then(() => {
-      if (stream !== current) return;
-      stream = undefined;
-      setLive(false);
-      if (closed || listeners.size === 0) return;
-      retry = setTimeout(() => { retry = undefined; connect(); }, failed ? RETRY_AFTER_REFUSAL_MS : RETRY_AFTER_DROP_MS);
-      retry.unref?.();
-    });
+    void current.done
+      .catch(() => {
+        failed = true;
+      })
+      .then(() => {
+        if (stream !== current) return;
+        stream = undefined;
+        setLive(false);
+        if (closed || listeners.size === 0) return;
+        retry = setTimeout(
+          () => {
+            retry = undefined;
+            connect();
+          },
+          failed ? RETRY_AFTER_REFUSAL_MS : RETRY_AFTER_DROP_MS,
+        );
+        retry.unref?.();
+      });
   };
   return {
     subscribe(runId, onNotice) {
       let set = listeners.get(runId);
-      if (!set) { set = new Set(); listeners.set(runId, set); }
+      if (!set) {
+        set = new Set();
+        listeners.set(runId, set);
+      }
       set.add(onNotice);
       connect();
       let active = true;
@@ -82,6 +117,10 @@ export function createRunChangeFeed(open: RunChangeFeedOpen): RunChangeFeed {
       };
     },
     live: () => isLive,
-    close() { closed = true; listeners.clear(); stop(); }
+    close() {
+      closed = true;
+      listeners.clear();
+      stop();
+    },
   };
 }
