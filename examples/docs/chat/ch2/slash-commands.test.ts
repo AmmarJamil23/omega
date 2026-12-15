@@ -264,7 +264,10 @@ test("every slash command these pages name in inline code is a command the chat 
     // name, so the lookahead also refuses the shorter `/use` a backtrack would offer.
     const named = [...page.matchAll(/`(\/[a-z][a-z0-9_-]*)(?![a-z0-9_:-])/g)].map((match) => match[1]!);
     // `/tmp` and `/var/tmp` (background-tasks.md) are folders the confined shell may write, not commands.
-    const unknown = [...new Set(named)].filter((name) => !known.has(name) && !name.startsWith("/path") && name !== "/tmp" && name !== "/var");
+    // `/user:<name>` (slash-commands.md) is the prefix of a project command, not a command itself.
+    const unknown = [...new Set(named)].filter(
+      (name) => !known.has(name) && !name.startsWith("/path") && name !== "/tmp" && name !== "/var" && name !== "/user"
+    );
     assert.deepEqual(unknown, [], `${file} names commands the chat does not have`);
   }
 });
