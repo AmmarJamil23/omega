@@ -947,12 +947,6 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
    * reasoning spirals on endpoints that otherwise leave output length uncapped.
    */
   readonly defaultMaxOutputTokens?: number;
-  /**
-   * When `true` (default), declares `keepsTurnHints = true` so the runtime retains mid-trajectory
-   * turn hints in-place instead of replacing trailing system messages at every step (preserving
-   * prefix-cache and recurrent-state reuse). Set `false` to keep turn hints transient.
-   */
-  readonly keepsTurnHints?: boolean;
 }
 
 /** `{ signal }` for a RequestInit, or `{}` (never `signal: undefined`, for exactOptionalPropertyTypes). */
@@ -1109,9 +1103,6 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       throw new TypeError(`Model provider ${options.id} does not take mcpServers: remote MCP servers need the Responses API.`);
     }
     this.options = withHiddenSecretFields(options, ["apiKey"]);
-    if (options.keepsTurnHints !== false) {
-      Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
-    }
     declareToolWireAliasRoute(this, "chat", chatToolAliasRules);
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(Object.hasOwn(this.options, "baseUrl") ? this.options.baseUrl : undefined));
     this.fetchImpl = nativeFormatFallbackFetch(options.fetch ?? globalModelFetch(), options, "response_format");
@@ -1581,8 +1572,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
         this.replaysReasoning(),
         this.replaysReasoning(),
         this.reasoningOrigin(),
-        this.options.replayReasoningRecentTurns,
-        request.messages
+        this.options.replayReasoningRecentTurns
       )),
       ...(hasTools
         ? {
@@ -7871,45 +7861,6 @@ const CHAT_COMPLETIONS_TOOL_IMAGE_BRIDGE_TEXT =
  * Waiting for the end of the block matters for parallel calls: inserting a user message between two
  * tool responses can invalidate their pairing with the preceding assistant `tool_calls` message.
  */
-function appendChatCompletionsInlineReminder(
-  serialized: JsonValue[],
-  hints: readonly Message[],
-  maskOrigin: object
-): void {
-  const pieces = hints.map(providerMessageText).filter((piece) => piece.text !== "");
-  if (pieces.length === 0) return;
-  const reminderText = composeProviderText(maskOrigin, [
-    SYSTEM_REMINDER_OPEN,
-    ...pieces.flatMap((piece, pieceIndex) => [pieceIndex === 0 ? "" : "\n\n", piece]),
-    SYSTEM_REMINDER_CLOSE
-  ]);
-  const last = serialized.length > 0 ? serialized[serialized.length - 1] : undefined;
-  const lastObj = isObject(last) ? last : undefined;
-  const lastRole = lastObj?.role;
-  if (lastObj !== undefined && (lastRole === "user" || lastRole === "tool")) {
-    const content = lastObj.content;
-    if (typeof content === "string") {
-      serialized[serialized.length - 1] = {
-        ...lastObj,
-        content: content === "" ? reminderText : `${content}\n\n${reminderText}`
-      };
-      return;
-    }
-    if (lastRole === "user" && Array.isArray(content)) {
-      serialized[serialized.length - 1] = {
-        ...lastObj,
-        content: [...content, { type: "text", text: reminderText }]
-      };
-      return;
-    }
-  }
-  if (lastRole === "assistant") {
-    serialized.push({ role: "user", content: reminderText });
-    return;
-  }
-  serialized.push({ role: "system", content: composeProviderText(maskOrigin, pieces, "\n\n") });
-}
-
 function messagesToChatCompletionsMessages(
   messages: readonly Message[],
   toolNameForward?: ReadonlyMap<string, string>,
@@ -7921,8 +7872,7 @@ function messagesToChatCompletionsMessages(
   replayReasoningContent = false,
   replayReasoningDetails = false,
   reasoningOrigin: string | undefined = undefined,
-  replayReasoningRecentTurns: number | undefined = undefined,
-  maskOrigin: object = messages
+  replayReasoningRecentTurns: number | undefined = undefined
 ): JsonValue[] {
   const recentCap =
     replayReasoningRecentTurns !== undefined && Number.isSafeInteger(replayReasoningRecentTurns) && replayReasoningRecentTurns >= 0
@@ -7939,6 +7889,20 @@ function messagesToChatCompletionsMessages(
         if (seenAssistantToolTurns <= recentCap) replayCutoff = i;
       }
     }
+  }
+  if (!bridgeToolResultImages) {
+    return messages.map((message, index) => messageToChatCompletionsMessage(
+      message,
+      toolNameForward,
+      nativeAudio,
+      nativeVideo,
+      imageDetailPolicy,
+      thoughtSignatureFallback,
+      false,
+      replayReasoningContent && index >= replayCutoff,
+      replayReasoningDetails && index >= replayCutoff,
+      reasoningOrigin
+    ));
   }
 
   const serialized: JsonValue[] = [];
@@ -7974,18 +7938,7 @@ function messagesToChatCompletionsMessages(
 
   for (let index = 0; index < messages.length; index += 1) {
     const message = messages[index]!;
-    if (bridgeToolResultImages && message.role !== "tool") flushImages();
-    if (isTurnHint(message) && isInlineTurnHint(message)) {
-      const hints: Message[] = [message];
-      while (index + 1 < messages.length) {
-        const next = messages[index + 1]!;
-        if (!(isTurnHint(next) && isInlineTurnHint(next))) break;
-        hints.push(next);
-        index += 1;
-      }
-      appendChatCompletionsInlineReminder(serialized, hints, maskOrigin);
-      continue;
-    }
+    if (message.role !== "tool") flushImages();
     serialized.push(messageToChatCompletionsMessage(
       message,
       toolNameForward,
@@ -7993,20 +7946,20 @@ function messagesToChatCompletionsMessages(
       nativeVideo,
       imageDetailPolicy,
       thoughtSignatureFallback,
-      bridgeToolResultImages,
+      true,
       replayReasoningContent && index >= replayCutoff,
       replayReasoningDetails && index >= replayCutoff,
       reasoningOrigin
     ));
-    if (bridgeToolResultImages && message.role === "tool" && Array.isArray(message.content)) {
-      message.content.forEach((part, partIndex, parts) => {
+    if (message.role === "tool" && Array.isArray(message.content)) {
+      message.content.forEach((part, index, parts) => {
         if (part.type !== "image") return;
-        const before = partIndex > 1 ? parts[partIndex - 1] : undefined;
+        const before = index > 1 ? parts[index - 1] : undefined;
         pendingImages.push({ image: part as ContentPart & { readonly type: "image" }, ...(before?.type === "text" && before.metadata?.imageLabel === true ? { label: composeProviderText(before, [before.text.slice(0, IMAGE_LABEL_MAX_CHARS)]) } : {}) });
       });
     }
   }
-  if (bridgeToolResultImages) flushImages();
+  flushImages();
   return serialized;
 }
 
