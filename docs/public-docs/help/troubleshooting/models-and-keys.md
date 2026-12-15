@@ -329,7 +329,7 @@ Provider unavailable: no backend "opneai" (--backend), so nothing was run. Close
 
 **Why.**
 
-The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, `vertex`), one of your custom providers in `~/.omega/providers.json`, or a vendor Omega's own routes reach.
+The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, `vertex`), one of your custom providers in `$OMEGA_PROVIDERS_FILE` (default `~/.omega/providers.json`, though `omega providers add` overwrites `~/.omega/providers.json` with its v2 account store format), or a vendor Omega's own routes reach.
 
 `omega run`, `omega web`, `omega mcp serve` and `omega chat` refuse such a name with exit code 2 before any request, naming the closest backends when one is close and listing the known ones.
 

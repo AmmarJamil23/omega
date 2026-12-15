@@ -8,6 +8,7 @@ import {
   localDiagnosticsPath,
   recordDiagnosticEvent,
   redactSensitiveText,
+  redactApprovalTextWithCount,
   setLocalDiagnosticsConsent,
   summarizeDiagnostics,
   verifyDiagnosticsChain
@@ -75,6 +76,12 @@ describe("local diagnostics — redaction", () => {
       "const apiKey = process.env.OPENAI_API_KEY;"
     ].join("\n");
     expect(redactSensitiveText(code)).toBe(code);
+    const stripped = "api_key = os.environ['OPENROUTER_API_KEY'].strip()";
+    expect(redactSensitiveText(stripped)).toBe(stripped);
+    const bareProj = "echo sk-proj-Zq3vT8bLm2Xr7Kp1Wn5Yc9Hd4Gf6Js0A";
+    const projRes = redactApprovalTextWithCount(bareProj);
+    expect(projRes.text).toBe("echo [redacted-key]");
+    expect(projRes.maskedSpans).toBe(1);
     const real = `api_key = "${SECRETS.openaiKey}"`;
     const redacted = redactSensitiveText(real);
     expect(redacted).not.toContain(SECRETS.openaiKey);

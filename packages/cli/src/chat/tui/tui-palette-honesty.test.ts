@@ -116,7 +116,7 @@ describe("HF-P0 palette honesty", () => {
   });
 
   it("HF-P0-05 /image is not offered, and attaches no image", async () => {
-    await retiredOnly("/image", /→ attach an image/i, /images cannot be attached here; \/add <path> shares a file/);
+    await retiredOnly("/image", /→ attach an image/i, /use @<path>.*Ctrl\+V/);
   });
 
   it("HF-P0-06 /cd is not offered, and changes no folder", async () => {

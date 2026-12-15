@@ -442,6 +442,12 @@ jobs:
           docker buildx create --name omega-release --driver docker-container --use || docker buildx use omega-release
           docker buildx inspect --bootstrap
 
+      - name: Verify Dockerfiles and image size budget checks
+        run: |
+          set -euo pipefail
+          node --test scripts/release/docker-image-budget.test.mjs
+          node scripts/release/docker-image-budget.mjs --check-dockerfiles
+
       - name: Authenticate to GHCR and push multi-arch images
         env:
           VERSION: ${{ needs.guard.outputs.version }}
@@ -474,6 +480,17 @@ jobs:
             shift 3
             local tags=(-t "$REGISTRY/$name:$VERSION")
             if [[ "$VERSION" != *-* ]]; then tags+=(-t "$REGISTRY/$name:latest"); fi
+            local check_tag="omega-budget-$name:$VERSION"
+            docker buildx build \
+              --platform linux/amd64 \
+              --load \
+              --build-arg "OMEGA_VERSION=$VERSION" \
+              "$@" \
+              -f "$dockerfile" \
+              -t "$check_tag" \
+              "$context"
+            node scripts/release/docker-image-budget.mjs --image "$name=$check_tag"
+            docker image rm -f "$check_tag" >/dev/null 2>&1 || true
             docker buildx build \
               --platform linux/amd64,linux/arm64 \
               --push \

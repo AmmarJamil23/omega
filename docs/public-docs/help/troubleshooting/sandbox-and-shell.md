@@ -372,13 +372,13 @@ export async function main(root: string) {
 
 ## `Sandbox shell confinement is required but unavailable, so the command was refused: <reason>`
 
-**What you see** on Linux (not re-run by CI: the reason depends on the host):
+**What you see** on a host without Landlock or Seatbelt, such as Windows or Linux with Landlock disabled (not re-run by CI: the reason depends on the host):
 
 ```text
-Sandbox shell confinement is required but unavailable, so the command was refused: No supported OS confinement mechanism on platform "linux". Omega only claims kernel-enforced shell confinement where it has one (currently macOS seatbelt).
+Sandbox shell confinement is required but unavailable, so the command was refused: No supported OS confinement mechanism on platform "win32". Omega enforces kernel-level shell write confinement on macOS (seatbelt) and Linux (Landlock). Fix: use a Docker sandbox (`--sandbox docker`) or set `OMEGA_SHELL_CONFINEMENT=off` to allow unconfined execution.
 ```
 
-**Why.** `confineShell: "required"` means "confine the command or do not run it", and kernel confinement exists only on macOS. The reason names what is missing.
+**Why.** `confineShell: "required"` means "confine the command or do not run it", and the host lacks macOS Seatbelt or Linux 5.13+ Landlock. The reason names what is missing.
 
 **Fix.** Use `"auto"`, and read what is enforced before you rely on it; for isolation elsewhere, use a `docker` sandbox:
 
@@ -616,7 +616,7 @@ export async function main(stateDir: string) {
 
 > [!WARNING]
 > **Limits.**
-> - `LocalSandbox` does not confine what a shell command reads, and confines its writes only on macOS. [Details](../known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos)
+> - `LocalSandbox` confines shell writes on macOS (Seatbelt) and Linux 5.13+ (Landlock), and confines shell reads of secrets only on macOS Seatbelt or an active Linux mount namespace. [Details](../known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos)
 > - `LocalSandbox` gives a command only `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`, so a tool that needs another variable fails unless you name it in `secretEnv` (or set `inheritEnv: true`).
 > - Unless `tempDirectory` is `"shared"`, a command's `TMPDIR`, `TMP` and `TEMP` name a directory of the sandbox's own, which `dispose()` and process exit delete; under shell confinement it is the only temp directory a command may write. A program that keeps state under the host's `TMPDIR` needs `"shared"`. [Details](../../components/sandbox-options.md#tempdirectory)
 > - A local sandbox holds `network: "egress"` on macOS only, and `"none"` on Linux only with unprivileged user namespaces; elsewhere it refuses its commands. [Details](../known-issues.md#a-local-sandbox-cannot-hold-every-network-setting-on-every-host)

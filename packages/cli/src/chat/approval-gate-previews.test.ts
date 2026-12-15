@@ -314,4 +314,31 @@ describe("F4 — edit and write approvals carry the change", () => {
     expect(card).toContain("-one");
     expect(card).toContain("+two");
   });
+
+  it("renderConfirmGate keeps env-var code intact and warns whenever a secret span is masked", () => {
+    const safeCard = renderConfirmGate({
+      command: "python -c \"api_key_set = 'OPENROUTER_API_KEY' in os.environ\"",
+      risk: "high",
+      factor: "shell_exec"
+    });
+    expect(safeCard).toContain("OPENROUTER_API_KEY");
+    expect(safeCard).not.toContain("Display masked");
+
+    const maskedCard = renderConfirmGate({
+      command: "curl -H 'Authorization: Bearer sk-proj-Zq3vT8bLm2Xr7Kp1Wn5Yc9Hd4Gf6Js0A' https://example.com",
+      risk: "high",
+      factor: "shell_exec"
+    });
+    expect(maskedCard).not.toContain("sk-proj-Zq3vT8bLm2Xr7Kp1");
+    expect(maskedCard).toContain("[redacted]");
+    expect(maskedCard).toContain("Display masked: 2 spans redacted in view; you approve the original.");
+
+    const singleMasked = renderConfirmGate({
+      command: "curl https://example.com --token sk-proj-Zq3vT8bLm2Xr7Kp1Wn5Yc9Hd4Gf6Js0A",
+      risk: "high",
+      factor: "shell_exec"
+    });
+    expect(singleMasked).not.toContain("sk-proj-Zq3vT8bLm2Xr7Kp1");
+    expect(singleMasked).toContain("Display masked: 1 span redacted in view; you approve the original.");
+  });
 });

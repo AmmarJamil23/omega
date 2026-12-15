@@ -1190,7 +1190,7 @@ The trace bound: `packages/core/src/default-trace-sink.ts:57` and `packages/core
 | A `block` guardrail with no check (none attached by id, no `builtin`) refuses the run with `OmegaGuardrailUnenforcedError` before any model call; every guardrail with no check is reported `unenforced` | Attach a check by id, set `builtin`, or pass `strictGuardrails: false` |
 | An answer still refuted after the repairs is returned with a `refuted` receipt, unless the verifier declares `kind: "executed"` | Pass `exhaustion: "fail_closed"` to fail the run instead |
 | `maxTurns` must be a positive safe integer, or the runtime is not built (`RangeError`) | For no limit, leave `maxTurns` out and set `unboundedTurns: true` |
-| `omega code-worker chat`, `repl` and `omega web` confine shell commands on macOS (`--confine-shell auto`) | Pass `--confine-shell off`, or set `OMEGA_SHELL_CONFINEMENT=off` |
+| `omega code-worker chat`, `repl` and `omega web` confine shell writes on macOS (Seatbelt) and Linux 5.13+ (Landlock) (`--confine-shell auto`) | Pass `--confine-shell off`, or set `OMEGA_SHELL_CONFINEMENT=off` |
 | `omega code-worker chat` returns a refuted answer with its receipt instead of failing; by default each `repl` or `continue` turn is a saved interactive session, which still runs no skeptic | Pass `--no-adversarial-verify` to turn the skeptic off; no flag brings back the failed run |
 | `omega run`, `omega release`, `omega worker --max-turns` and `agent-harness run --max-turns` exit 2 on an unknown flag or a bad turn limit, and read `--flag=value` | Correct the flag; nothing else needs a change |
 

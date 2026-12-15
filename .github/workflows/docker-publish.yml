@@ -75,6 +75,19 @@ jobs:
             test "$(docker image inspect "$image" --format '{{ .Config.User }}')" = "$user" || { echo "::error::$image does not run as $user"; exit 1; }
           done
 
+      - name: Enforce Docker image size budgets
+        run: |
+          set -euo pipefail
+          node --test scripts/release/docker-image-budget.test.mjs
+          node scripts/release/docker-image-budget.mjs --check-dockerfiles
+          args=()
+          for spec in omega-cli:omega-cli omega-server:omega-server omega-studio:omega-studio omega-sandbox:omega-sandbox omega-computer:omega-computer-use; do
+            IFS=: read -r key service <<< "$spec"
+            image=$(docker compose -f docker-compose.yml -f docker-compose.build.yml --profile cli --profile sandbox --profile computer-use config --images "$service")
+            args+=("--image" "${key}=${image}")
+          done
+          node scripts/release/docker-image-budget.mjs "${args[@]}"
+
       - name: docker compose up starts omega-server and omega-studio healthy, behind the bearer token
         run: |
           set -euo pipefail

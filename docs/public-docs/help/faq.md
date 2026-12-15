@@ -70,7 +70,7 @@ Give the agent a memory policy. The runtime then recalls matching records into t
 
 ## Is the sandbox a security boundary?
 
-It depends on the mode. In the local sandbox the file tools stay inside the root, but a shell command is an ordinary process: its reads are not confined, and its writes are confined only on macOS. Docker mode is the process boundary. `describeConfinement()` reports what the host enforces. See [Sandbox](../components/sandbox.md) and its Limits.
+It depends on the mode. In the local sandbox the file tools stay inside the root, and shell writes are kernel-confined on macOS (Seatbelt) and Linux 5.13+ (Landlock); reads are not confined to the workspace (on macOS Seatbelt denies known secret paths). Docker mode is the process boundary. `describeConfinement()` reports what the host enforces. See [Sandbox](../components/sandbox.md) and its Limits.
 
 ## Will an agent run a destructive command without asking?
 

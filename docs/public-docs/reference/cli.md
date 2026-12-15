@@ -121,7 +121,9 @@ omega — terminal-first agent framework
 Getting started:
   omega setup                            connect a model (guided first-run)
   omega chat                             start the terminal chat experience
+  omega login [--device|--api-key <k>]   sign in to Future AGI AI Gateway
   omega login <vendor> --api-key         store a model API key (or pass --key <v>)
+  omega login --provider <id>            connect a provider via Gateway/OAuth/API key
   omega auth status                      show configured credentials (no secrets)
   omega doctor                           diagnose your environment
 
@@ -170,7 +172,9 @@ Source: `omega help --all`.
 ```text
 omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: anthropic, openai, google, groq, openrouter, xai, deepseek, mistral, qwen,
     moonshot, zai, nvidia, together, fireworks, cerebras, perplexity, huggingface, baseten, nebius, upstage, ai21, siliconflow, sarvam, deepinfra, sambanova,
-    aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot; ollama and lmstudio are local model servers and need no key)
+    aimlapi, clova, featherless, telnyx, apertis, doubleword, github-copilot, opencode; ollama and lmstudio are local model servers and need no key)
+omega login [--device | --api-key <key>] [--gateway-url <url>] [--json]
+omega login --provider <id> [options]
 omega login [claude|anthropic|openai] [--api-key | --reuse | --oauth] [--key <value>]
 ```
 
@@ -221,7 +225,8 @@ Source: `omega help --all`.
 
 ```text
 omega auth status                               show configured model credentials without printing secrets
-omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]
+omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]
+omega auth <list|providers|switch|remove|refresh> [provider] [--json]
 ```
 
 Source: `omega help --all`.

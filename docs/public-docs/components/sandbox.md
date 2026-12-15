@@ -298,7 +298,7 @@ file: buy milk
 In a `LocalSandbox` the root means two different things:
 
 - **The file tools** (`readFile`, `writeFile`, `listFiles`, `deleteFile`) are confined to the root in-process, lexically and through a realpath check, so a symlink out of the root is refused too.
-- **A spawned command** is an ordinary process of your OS user. Without `confineShell` it can read and write anywhere you can. With `confineShell: "auto"` on macOS, the kernel confines its writes to the root and its own temp directory. Its reads are not confined to the workspace, because the interpreters and toolchains it runs live outside it.
+- **A spawned command** is an ordinary process of your OS user. Without `confineShell` it can read and write anywhere you can. With `confineShell: "auto"`, the kernel confines writes on macOS (Seatbelt) and Linux 5.13+ (Landlock). Its reads are not confined to the workspace, because the interpreters and toolchains it runs live outside it.
 
 `describeConfinement()` returns what this sandbox enforces on this host, computed from the same object that enforces it. Print it instead of saying that something "runs in a sandbox":
 
@@ -419,7 +419,7 @@ What the guard walks, the wrappers it looks through and what it returns as unres
 
 ## Kernel rules: what no spawned program can do
 
-With `confineShell: "auto"` or `"required"` on macOS, the sandbox runs each command under `sandbox-exec` with a profile derived from the same policy the guard enforces. The kernel then refuses these operations whatever program asks, including one the guard did not see:
+With `confineShell: "auto"` or `"required"`, macOS uses `sandbox-exec` and Linux 5.13+ uses Landlock: The kernel then refuses these operations whatever program asks, including one the guard did not see:
 
 <!-- include: examples/docs/components/sandbox/kernel-rules.ts#L7-L29 -->
 ```ts
@@ -656,7 +656,7 @@ The contract (`packages/core/src/harness-os/sandbox/types.ts:394-417`), the work
 | You want | Set |
 | --- | --- |
 | An agent that cannot touch the machine | No `sandbox`, or `mode: "none"` |
-| Host toolchains with contained writes and kernel-enforced protected paths (macOS) | `LocalSandbox` with `confineShell: "auto"`, `inheritEnv: false`, `commandApproval: {}`, a `commandDenylist` and `antiLeak.forbiddenPaths` |
+| Host toolchains with kernel-confined writes (macOS / Linux) | `LocalSandbox` with `confineShell: "auto"`, `inheritEnv: false`, `commandApproval: {}`, a `commandDenylist` and `antiLeak.forbiddenPaths` |
 | Contained writes or no run at all | `confineShell: "required"` |
 | No stray credentials in commands | `inheritEnv: false`, plus `secretEnv` for what a command needs |
 | A process and network boundary | `mode: "docker"` with `image`, `root` and `network: "none"` |
@@ -670,7 +670,7 @@ LangChain's shell tool takes an execution policy, and Deep Agents runs code thro
 | --- | --- |
 | HostExecutionPolicy | `LocalSandbox`: commands run on the host inside `root`, checked by the allow and deny lists and the [shell-line guard](#the-shell-line-guard). It sets no CPU or memory limit; `timeoutMs` stops a long command. |
 | DockerExecutionPolicy | `DockerSandbox`: a new container for each command, with no network when `network` is `"none"` ([DockerSandbox](#dockersandbox)). It caps processes at 256, and caps memory and CPU only when the policy sets `memory` or `cpus`. |
-| CodexSandboxExecutionPolicy | `confineShell: "auto"` or `"required"` on macOS: the kernel keeps a command's writes inside the root ([Kernel rules](#kernel-rules-what-no-spawned-program-can-do)). No equivalent on Linux. |
+| CodexSandboxExecutionPolicy | `confineShell: "auto"` or `"required"` confines writes on macOS (Seatbelt) and Linux 5.13+ (Landlock) ([Kernel rules](#kernel-rules-what-no-spawned-program-can-do)). |
 | workspace_root | `root` |
 | The persistent shell session, startup_commands and shutdown_commands | No equivalent: each `run` spawns a new process, so a `cd` or an exported variable does not reach the next command. Set variables for every command with `env`. |
 | redaction_rules | `redactToolResultSecrets` on the runtime (on by default) redacts secret-named fields and secret-shaped strings in every tool's output before the model reads it; there are no per-command rules. See [Screen tool output for secrets](tools-runtime-controls.md#screen-tool-output-for-secrets). |
@@ -678,7 +678,7 @@ LangChain's shell tool takes an execution policy, and Deep Agents runs code thro
 
 <details><summary>Source</summary>
 
-Confinement exists only on macOS (`packages/core/src/sandbox-shell-confinement.ts:447-498`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:6014-6019`); the container flags are listed under [DockerSandbox](#dockersandbox).
+Kernel shell-write confinement checks Linux Landlock and macOS Seatbelt (`packages/core/src/sandbox-shell-confinement.ts:447-498`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:6014-6019`); the container flags are listed under [DockerSandbox](#dockersandbox).
 
 </details>
 
@@ -714,14 +714,14 @@ The messages are thrown in `packages/core/src/sandbox.ts:1574-1591`, `packages/c
 
 > [!WARNING]
 > **Limits.**
-> - `LocalSandbox` confines shell reads only of secrets, and shell writes, only on macOS. See [Known issues](../help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos).
-> - Off macOS, the shell-line guard is the only check of the denylist and protected paths, and a child process can reach what the line does not name.
+> - `LocalSandbox` confines writes on macOS and Linux (Landlock), and secret reads on macOS only. See [Known issues](../help/known-issues.md#localsandbox-confines-shell-reads-only-of-secrets-and-only-on-macos).
+> - Where neither Landlock nor Seatbelt is active, the shell-line guard is the only check of the denylist and protected paths, and a child process can reach what the line does not name.
 > - A line the guard cannot resolve runs in a bare `LocalSandbox` without a `commandAllowlist`; only a gate that calls `inspectCommand` asks first.
 > - `.env` and `secrets/` are readable by a command that does not name them.
 > - `inheritEnv: true` passes the whole host environment, API keys included; without it a `LocalSandbox` command gets `PATH`, `HOME`, the temp-directory variables, `env` and `secretEnv`. The temp variables are the host's unless [`tempDirectory`](sandbox-options.md#tempdirectory) is `"private"`.
 > - Locally, `network: "egress"` holds on macOS only. See [Known issues](../help/known-issues.md#a-local-sandbox-cannot-hold-every-network-setting-on-every-host).
 > - Without a `commandApprover`, a line `commandApproval` grades `requires_approval` is refused unless `ask: "approveTool"` is set.
-> - Off macOS, a write to a protected path is reported after the command: a read-only path is put back.
+> - Where kernel write confinement is inactive, a write to a protected path is reported after the command: a read-only path is put back.
 > - With `.git` protected, a `git` subcommand that writes it (`add`, `commit`, `checkout`, `fetch`, a `config` write and the like) is refused before it runs instead; an alias, a hook, `git restore <path>` refreshing the index, or `git push` updating remote-tracking refs is still only caught after the fact. A writing command aimed at a nested repository or another git directory runs; the root's `.git` is still fingerprinted around it.
 > - Docker refuses `network: "egress"`.
 

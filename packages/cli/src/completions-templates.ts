@@ -65,7 +65,7 @@ const CHAT_FLAGS: readonly CompletionFlagSpec[] = [
   { name: "--no-auto-compact", summary: "leave transcript folding to /compact for this chat" },
   { name: "--no-tui", summary: "use the plain line-mode chat" },
   { name: "--classic", summary: "use the classic chat renderer" },
-  { name: "--cost-budget-usd", summary: "cap session spend in USD" },
+  { name: "--cost-budget-usd", summary: "advisory session USD budget" },
   { name: "--token-budget", summary: "cap session tokens" },
   { name: "--full-access", summary: "grant full tool access (careful)" }
 ];

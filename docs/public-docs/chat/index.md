@@ -436,7 +436,7 @@ Unknown and spend flags: `packages/cli/src/chat-command.ts:481-524`, the refusal
 >
 > - Past a budget in chat (`--cost-budget-usd`, `--token-budget`), a society route or task-tree team starts no further member; the budget does not stop the lead's turn, and a `delegate_to_society` call, `plan_task_tree` and `wide_research` are neither counted nor stopped.
 >
-> - Kernel confinement of shell commands is macOS only; on Linux the command-line checks apply without it.
+> - Kernel confinement confines shell writes on macOS (Seatbelt) and Linux 5.13+ (Landlock); Linux reads stay open without a mount namespace.
 >
 > - The full-screen views (plan checklist, agent tree, crew strip, ⌃A) are described from the source; the docs tests drive line mode.
 >

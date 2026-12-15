@@ -95,6 +95,12 @@ describe("unknown chat launch flags fail closed (QA #6 class, mcp-command's patt
     expect(unknownChatTuiFlags(["--model", "--bogus"])).toEqual(["--bogus"]);
   });
 
+  it("excludes rejected --spend-* flags from Supported flags while retaining --cost-budget-usd", () => {
+    const text = formatUnknownChatTuiFlagError(["--unknown-budget"]);
+    expect(text).toContain("--cost-budget-usd");
+    expect(text).not.toContain("--spend-");
+  });
+
   it("maybeRunChatTui refuses to launch and exits 1 on an unknown flag", async () => {
     let out = "";
     const io = { stdout: { write: (value: string) => { out += value; return true; } } };

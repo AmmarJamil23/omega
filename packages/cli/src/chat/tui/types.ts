@@ -306,6 +306,8 @@ export type TuiApprovalDenyCause = "interrupted" | "timed_out";
 export interface TuiApprovalRequest extends K1DisplayCarrier {
   /** Display-only provenance, retained before previews remove or clip external text. */
   readonly hasHiddenControlCharacters?: boolean;
+  /** Display-only count of sensitive spans masked when sanitizing this card for terminal display. */
+  readonly maskedSpanCount?: number;
   readonly id: string;
   readonly command: string;
   /** Separate lane provenance, including legacy approvals; sanitize at paint, never join to command. */

@@ -24,7 +24,7 @@ import {
   deriveGateAgreement,
   renderHeldActionExplanation
 } from "../chat-gate-agreement.js";
-import { APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
+import { APPROVAL_HIDDEN_TEXT_WARNING, formatApprovalMaskedNotice, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "./terminal-text-sanitizer.js";
 import { confirmAddressed, hasControlPromptTransport, withControlPrompt } from "./terminal-io.js";
 import { pauseChatActivity } from "./activity-indicator.js";
 import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-diff.js";
@@ -2386,13 +2386,15 @@ export function renderConfirmGate(
     request.command, request.tool, request.detail, request.risk, request.factor, request.kind, request.origin,
     reason, options.sandboxScope
   ]);
+  let maskedSpans = 0;
+  const redactField = request.kind !== "orchestration-script";
   const rows = [
-    ...(request.origin !== undefined ? renderSafetyCardField("from", request.origin) : []),
-    ...renderSafetyCardField("command", request.command),
-    ...(request.tool !== undefined && request.tool.length > 0 ? renderSafetyCardField("tool", request.tool) : []),
-    ...(request.detail !== undefined && request.detail.length > 0 ? renderSafetyCardField(request.kind === "orchestration-script" ? "script" : "change", request.detail) : []),
-    ...renderSafetyCardField("risk", request.risk),
-    ...renderSafetyCardField("factor", factor),
+    ...(request.origin !== undefined ? renderSafetyCardField("from", request.origin, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
+    ...renderSafetyCardField("command", request.command, redactField ? (n) => { maskedSpans += n; } : undefined),
+    ...(request.tool !== undefined && request.tool.length > 0 ? renderSafetyCardField("tool", request.tool, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
+    ...(request.detail !== undefined && request.detail.length > 0 ? renderSafetyCardField(request.kind === "orchestration-script" ? "script" : "change", request.detail, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
+    ...renderSafetyCardField("risk", request.risk, redactField ? (n) => { maskedSpans += n; } : undefined),
+    ...renderSafetyCardField("factor", factor, redactField ? (n) => { maskedSpans += n; } : undefined),
     ...renderSafetyCardField("reason", reason),
     ...(sandboxScope !== undefined && sandboxScope.length > 0
       ? renderSafetyCardField("sandbox", sandboxScope)
@@ -2405,14 +2407,23 @@ export function renderConfirmGate(
     "  +------------------------------------------------------------",
     ...rows,
     ...(hidden ? [`  | ${APPROVAL_HIDDEN_TEXT_WARNING}`] : []),
+    ...(maskedSpans > 0 ? [`  | ${formatApprovalMaskedNotice(maskedSpans)}`] : []),
     "  +------------------------------------------------------------",
     `  Choice: ${choices} (default: deny) >`,
     ""
   ].join("\n");
 }
 
-function renderSafetyCardField(label: string, value: string): readonly string[] {
-  const [first = "", ...rest] = sanitizeExternalTerminalText(value.length > 0 ? value : "(empty)").split(/\r?\n/);
+function renderSafetyCardField(label: string, value: string, onMasked?: (count: number) => void): readonly string[] {
+  const sanitized = sanitizeExternalTerminalText(value.length > 0 ? value : "(empty)");
+  const rendered = onMasked === undefined
+    ? sanitized
+    : (() => {
+        const redacted = redactApprovalTextWithCount(sanitized);
+        if (redacted.maskedSpans > 0) onMasked(redacted.maskedSpans);
+        return redacted.text;
+      })();
+  const [first = "", ...rest] = rendered.split(/\r?\n/);
   const padded = label.padEnd(7, " ");
   return [
     `  | ${padded}: ${first}`,

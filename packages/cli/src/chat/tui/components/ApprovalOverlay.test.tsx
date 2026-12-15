@@ -1906,4 +1906,39 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(plan.hiddenChanged).toBeGreaterThan(0);
     expect(plan.anythingHidden).toBe(true);
   });
+
+  it("discloses masked spans on the approval overlay when redaction hid a span, while keeping env checks intact", () => {
+    const cleanCode = [
+      "+api_key_set = 'OPENROUTER_API_KEY' in os.environ",
+      "+api_key_length = len(os.environ['OPENROUTER_API_KEY']) if api_key_set else 0"
+    ].join("\n");
+    const cleanFrame = readable(render(
+      <ApprovalOverlay
+        theme={defaultTuiTheme}
+        request={{ ...smallEdit, id: "req-clean-code", detail: cleanCode }}
+        onDecide={() => {}}
+        columns={110}
+        rows={36}
+      />
+    ).lastFrame() ?? "");
+    expect(cleanFrame).toContain("OPENROUTER_API_KEY");
+    expect(cleanFrame).not.toContain("Display masked");
+
+    const maskedFrame = readable(render(
+      <ApprovalOverlay
+        theme={defaultTuiTheme}
+        request={{
+          ...smallEdit,
+          id: "req-masked-code",
+          detail: "+api_key = \"sk-proj-Zq3vT8bLm2Xr7Kp1Wn5Yc9Hd4Gf6Js0A\""
+        }}
+        onDecide={() => {}}
+        columns={110}
+        rows={36}
+      />
+    ).lastFrame() ?? "");
+    expect(maskedFrame).not.toContain("sk-proj-Zq3vT8bLm2Xr7Kp1");
+    expect(maskedFrame).toContain("[redacted");
+    expect(maskedFrame).toContain("Display masked: 1 span redacted in view; you approve the original.");
+  });
 });

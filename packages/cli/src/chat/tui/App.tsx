@@ -4737,7 +4737,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             } else if (method === "gateway") {
               dispatch({
                 type: "system",
-                text: "Future AGI AI Gateway: run `omega login --api-key <key> --gateway-url <url>` in a terminal (or set AGENTCC_API_KEY) to route 39 frontier models with one key."
+                text: "Future AGI AI Gateway: run `omega login --device` or `omega login --api-key <key> --gateway-url <url>` in a terminal (or set AGENTCC_API_KEY) to route 39 frontier models with one key."
               });
             } else if (oauthMethodToVendor(method) !== undefined) {
               const vendor = oauthMethodToVendor(method)!;

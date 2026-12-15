@@ -61,7 +61,7 @@ export function chatHelpText(): string {
     ...helpOption("--orchestration-scripts, --no-orchestration-scripts", "Scripts; or OMEGA_ORCHESTRATION_SCRIPTS=1|0."),
     ...helpOption("--forged-tool-store <p>", "Forge store (default: <workspace>/.omega/forged-tools.json)."),
     ...helpOption("--token-budget <n>", "Warn; stop new team-route/task-tree members, not the lead (teams the model starts through its own tools are not counted yet)."),
-    ...helpOption("--cost-budget-usd <n>", "USD cap, same rules as --token-budget (teams the model starts through its own tools are not counted yet)."),
+    ...helpOption("--cost-budget-usd <n>", "Advisory USD budget, same rules as --token-budget (model-started teams are not counted yet)."),
     ...helpOption("--max-turns <n>", "Model and tool rounds per turn; whole number >= 1. Default: no cap."), ...helpOption("--verify-gate on|off", "A one-shot that changed files is reminded to run the tests. Default: on."),
     ...helpOption("--max-retries <n>", "Retries of a turn after a transient provider error (5xx, dropped connection, rate limit, timeout). Default 3; 0 turns retries off."), // packages/core/src/model-retry.ts:40 (DEFAULT_CHAT_MAX_RETRIES)
     ...helpOption("--preaction-deny", "Deny non-read-only tool calls before they run. Off by default; stricter gate for unattended runs."),
