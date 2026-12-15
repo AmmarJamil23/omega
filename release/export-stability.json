@@ -773,6 +773,10 @@
         "./testing": {
           "tier": "experimental",
           "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
+        },
+        "./module-scope": {
+          "tier": "experimental",
+          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
         }
       }
     },
