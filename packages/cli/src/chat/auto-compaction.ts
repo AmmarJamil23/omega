@@ -20,15 +20,15 @@ export interface AutoCompactionThresholds {
   readonly consentPct: number;
 }
 
-/** The thresholds for a model: its overlay settings, else the overlay-wide settings, else 70/90. */
-export function autoCompactionThresholdsFor(model: string | undefined): AutoCompactionThresholds {
-  const settings = effectiveCompactionSettings(model);
+/** The thresholds for a model under the session's vendor: its overlay settings, else the overlay-wide settings, else 70/90. */
+export function autoCompactionThresholdsFor(model: string | undefined, vendor?: string): AutoCompactionThresholds {
+  const settings = effectiveCompactionSettings(model, vendor);
   return { forecastPct: settings.forecastPercent, consentPct: settings.autoCompactPercent };
 }
 
-/** The turns a bare `/compact` keeps for a model when its compaction strategy names a count (undefined: the default split). */
-export function compactionKeepRecentTurnsFor(model: string | undefined): number | undefined {
-  return effectiveCompactionSettings(model).keepRecentTurns;
+/** The turns a bare `/compact` keeps for a model (under the session's vendor) when its strategy names a count (undefined: the default split). */
+export function compactionKeepRecentTurnsFor(model: string | undefined, vendor?: string): number | undefined {
+  return effectiveCompactionSettings(model, vendor).keepRecentTurns;
 }
 
 /** Anti-stale framing carried by every compacted summary (and echoed in the fold receipt). */

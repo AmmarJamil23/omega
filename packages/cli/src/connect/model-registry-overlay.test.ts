@@ -15,6 +15,7 @@ import {
   overlayContextWindow,
   overlayModelsForVendor,
   overlayRatesForVendor,
+  overlaySessionVendor,
   parseOverlayText,
   readOverlayFile,
   resetModelRegistryCache,
@@ -530,5 +531,17 @@ describe("the documented example", () => {
       keepRecentTurns: 6,
     });
     expect(isModelHidden("openai", "gpt-4o-mini-preview", registry)).toBe(true);
+  });
+});
+
+describe("the provider a chat session's lookups key on", () => {
+  it("is the vendor or custom provider it runs on, and none for the echo placeholder or an injected provider", () => {
+    expect(overlaySessionVendor("openai", "openai")).toBe("openai");
+    expect(overlaySessionVendor("openai", "codex")).toBe("openai");
+    expect(overlaySessionVendor("Local-VLLM", "local-vllm")).toBe("local-vllm");
+    expect(overlaySessionVendor("echo", "echo")).toBeUndefined();
+    expect(overlaySessionVendor(undefined)).toBeUndefined();
+    expect(overlaySessionVendor("  ")).toBeUndefined();
+    expect(overlaySessionVendor("scripted-model", "injected")).toBeUndefined();
   });
 });

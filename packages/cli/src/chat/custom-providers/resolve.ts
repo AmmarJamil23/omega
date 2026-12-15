@@ -7,7 +7,7 @@ import {
   type ModelProvider,
 } from "@omega/core";
 import { loadCustomProviders } from "./with-overlay.js";
-import { overlayModelRoute, overlayProviderHeaders, overlayProviderKey } from "../../connect/model-registry-providers.js";
+import { liveOverlayModelLimits, overlayModelRoute, overlayProviderHeaders, overlayProviderKey } from "../../connect/model-registry-providers.js";
 import type { CustomProviderDef } from "./types.js";
 
 export type CustomProviderBackendResolution =
@@ -90,7 +90,7 @@ export async function resolveCustomProviderBackend(
           baseUrl: definition.baseUrl ?? "",
           apiKey: key ?? "",
           ...(defaultHeaders !== undefined ? { defaultHeaders } : {}),
-          ...(route?.limits !== undefined ? { limits: route.limits } : {}),
+          ...(route?.limits !== undefined ? { limits: liveOverlayModelLimits(definition.id, model, route.limits) } : {}), // read at each request: a /model edit reaches the next one
           ...(route?.reasoningEffort !== undefined ? { reasoningEffort: route.reasoningEffort } : {}),
           // Gemini 3.x rejects replayed function calls whose first content block lacks a
           // thought_signature — Omega's synthesized workflow tool calls have none. The provider's

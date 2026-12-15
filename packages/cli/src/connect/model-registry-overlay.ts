@@ -1052,8 +1052,15 @@ export function overlayRatesForVendor(
 }
 
 /**
- * The overlay entry for a model spec: `vendor/model`, `vendor:model`, or a bare id (with `vendor` given, or unique
- * across the overlay). A publisher path inside the id (`openai/gpt-4o` under OpenRouter) is kept as part of the id.
+ * The overlay entry for a model spec.
+ *
+ * With `vendor` given (the provider a session or command runs on), only that provider's entries count: the spec is
+ * the id, or the id spelled `vendor/id` or `vendor:id` with that same vendor. An entry with the same id under another
+ * provider never applies, so a window set for `local-vllm/gpt-4o-mini` does not reach an OpenAI session.
+ *
+ * Without `vendor`: `vendor/model`, `vendor:model`, or a bare id that exactly one provider's entries use. A bare id
+ * that two or more providers use matches nothing. A publisher path inside the id (`openai/gpt-4o` under OpenRouter)
+ * is kept as part of the id.
  */
 export function findOverlayModel(
   spec: string,
@@ -1066,9 +1073,18 @@ export function findOverlayModel(
     registry.models.find(
       (model) => model.provider.toLowerCase() === provider.toLowerCase() && model.id === id,
     );
-  if (vendor !== undefined) {
-    const direct = byVendor(vendor, text);
+  const wanted = vendor?.trim();
+  if (wanted !== undefined && wanted !== "") {
+    const direct = byVendor(wanted, text);
     if (direct !== undefined) return direct;
+    for (const separator of [":", "/"]) {
+      const at = text.indexOf(separator);
+      if (at > 0 && text.slice(0, at).toLowerCase() === wanted.toLowerCase()) {
+        const own = byVendor(wanted, text.slice(at + 1));
+        if (own !== undefined) return own;
+      }
+    }
+    return undefined;
   }
   const colon = text.indexOf(":");
   if (colon > 0 && regExpTest(PROVIDER_ID_SHAPE, text.slice(0, colon))) {
@@ -1091,6 +1107,40 @@ export function overlayContextWindow(
   registry: MergedModelRegistry = loadModelRegistry(),
 ): number | undefined {
   return findOverlayModel(spec, vendor, registry)?.contextWindow;
+}
+
+/**
+ * The provider name a chat session's overlay lookups key on: the vendor or custom provider it runs on (`openai`,
+ * `local-vllm`). Undefined when the session names none: the `echo` placeholder (no `--backend`, the keyless
+ * fallback) or a provider a test injected. Only then do lookups fall back to a bare id, and only to an unambiguous one.
+ */
+export function overlaySessionVendor(
+  provider: string | undefined,
+  backend?: string,
+): string | undefined {
+  const name = provider?.trim().toLowerCase();
+  if (backend?.trim().toLowerCase() === "injected") return undefined;
+  return name === undefined || name === "" || name === "echo" || name === "injected"
+    ? undefined
+    : name;
+}
+
+/**
+ * The overlay window a chat session measures against: the entry for its model, else the entry for the id its route
+ * sends (`--model fable` sends `claude-fable-5-1`). Both are looked up under the session's `vendor`.
+ */
+export function overlaySessionContextWindow(
+  model: string,
+  provider?: { readonly id: string; readonly route?: { readonly modelId: string } },
+  vendor?: string,
+  registry: MergedModelRegistry = loadModelRegistry(),
+): number | undefined {
+  return (
+    overlayContextWindow(model, vendor, registry) ??
+    (provider !== undefined
+      ? overlayContextWindow(provider.route?.modelId ?? provider.id, vendor, registry)
+      : undefined)
+  );
 }
 
 /**

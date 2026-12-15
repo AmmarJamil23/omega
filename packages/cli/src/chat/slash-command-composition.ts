@@ -353,7 +353,7 @@ export function createChatSlashComposition(
     return route !== undefined ? chatProviderBackendId(route.backend) : undefined;
   };
   const liveRouteProvider = (): string =>
-    input.getActiveRoute?.().provider ?? input.getActiveProviderId();
+    input.getActiveRoute?.().provider ?? input.getActiveProviderId(); const overlayVendor = (): string | undefined => { const route = input.getActiveRoute?.(); return route !== undefined ? overlaySessionVendor(route.provider, route.backend) : overlaySessionVendor(input.chatVendor ?? chatProviderBackendId(valueAfter(input.cfgArgs, "--backend"))); }; // the provider the model registry overlay's lookups key on (undefined: none named)
 
   const healthSlashCommands = createHealthSlashCommands<ChatSlashContext>({
     io: io,
@@ -505,7 +505,7 @@ export function createChatSlashComposition(
       mcpServerCount: input.config.mcpServers?.length ?? 0,
       mcpToolCount: input.mcpToolNames.size,
       ...(input.sentinelTokenBudget !== undefined ? { sentinelTokenBudget: input.sentinelTokenBudget } : {}),
-      ...(input.sentinelCostBudgetUsd !== undefined ? { sentinelCostBudgetUsd: input.sentinelCostBudgetUsd } : {}), modelRegistry: modelRegistryConfigView(input.getModel(), input.getProvider?.() ?? input.provider)
+      ...(input.sentinelCostBudgetUsd !== undefined ? { sentinelCostBudgetUsd: input.sentinelCostBudgetUsd } : {}), modelRegistry: modelRegistryConfigView(input.getModel(), input.getProvider?.() ?? input.provider, overlayVendor())
     }),
     buildPermissionsStatus: () => ({
       json: input.json,
@@ -1515,11 +1515,11 @@ export function createChatSlashComposition(
         disabledForInvocation: compactDisabledForInvocation,
         storePath: compactPreferencePath,
         unreadable: () => autoCompactPreferencesUnreadable(compactPreferencePath),
-        foldPct: () => autoCompactionThresholdsFor(input.getModel()).consentPct
+        foldPct: () => autoCompactionThresholdsFor(input.getModel(), overlayVendor()).consentPct
       },
       compact: async (requestedArgs, ctx) => {
         // The model's compaction settings (model registry overlay): a turn count for bare /compact.
-        const compactArgs = compactArgsForModel(requestedArgs, input.getModel());
+        const compactArgs = compactArgsForModel(requestedArgs, input.getModel(), overlayVendor());
         // The history this fold reads; anything appended while the summary runs is kept on landing.
         const snapshot = [...input.history];
         const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent: compactKeepRecentMessages(snapshot, compactArgs), force: true }); // --keep-recent <n> keeps the last n turns
@@ -1579,7 +1579,7 @@ export function createChatSlashComposition(
         if (plan.toSummarize.some(m => typeof m.content !== "string" && m.content.some(p => p.type !== "text" && p.type !== "event"))) {
           return refuseBeforeCall("the selected messages contain content the text summarizer cannot represent");
         }
-        const prompt = buildCompactPrompt(compactArgs.instructions, input.getProjectInstructionStatus().sources, foldedTokens, compactionStrategyInstruction(effectiveCompactionSettings(input.getModel()).strategy));
+        const prompt = buildCompactPrompt(compactArgs.instructions, input.getProjectInstructionStatus().sources, foldedTokens, compactionStrategyInstruction(effectiveCompactionSettings(input.getModel(), overlayVendor()).strategy));
         const transcript: Message = { role: "user", content: `${COMPACT_TRANSCRIPT_HEADER}\n${foldedTurnsLine(plan.toSummarize)}${renderCompactionTranscript(plan.toSummarize)}`,
           metadata: { [ORGANIZED_COMPACTION_PINNED_METADATA_KEY]: true } };
         const automatic = ctx.autoCompactionSignal !== undefined;
@@ -1588,7 +1588,7 @@ export function createChatSlashComposition(
         if (provider.id !== input.getActiveProviderId()) return refuseBeforeCall("the active model changed; could not size the complete summary request");
         const instructions = automatic ? COMPACT_HELPER_INSTRUCTIONS : (agent.instructions ?? "");
         const messages: Message[] = [{ role: "system", content: instructions }, transcript, { role: "user", content: prompt }];
-        const window = overlayContextWindow(input.getModel()) ?? modelContextWindow(provider).tokens; // an overlay window (omega models edit --context) is the person's own statement
+        const window = overlaySessionContextWindow(input.getModel(), provider, overlayVendor()) ?? modelContextWindow(provider).tokens; // an overlay window (omega models edit --context) is the person's own statement
         const maxOutputTokens = Math.min(4096, Math.floor(window / 4), provider.limits?.outputTokens?.value ?? 4096);
         if (!Number.isSafeInteger(maxOutputTokens) || maxOutputTokens < 1 || estimateContextTokens(messages) + maxOutputTokens > window) {
           return refuseBeforeCall("the complete selected transcript and summary output reserve exceed the estimated model window");
@@ -2343,5 +2343,5 @@ function foldedTurnsLine(toSummarize: readonly Message[]): string {
 }
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
-import { compactionStrategyInstruction, effectiveCompactionSettings, overlayContextWindow } from "../connect/model-registry-overlay.js";
+import { compactionStrategyInstruction, effectiveCompactionSettings, overlaySessionContextWindow, overlaySessionVendor } from "../connect/model-registry-overlay.js";
 import { modelRegistryConfigView } from "./model-registry-config.js";

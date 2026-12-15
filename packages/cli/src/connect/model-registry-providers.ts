@@ -155,3 +155,32 @@ export function overlayModelRoute(
       : {}),
   };
 }
+
+/**
+ * The limits a bound overlay provider carries, read from the overlay each time they are used, so a window or output
+ * limit changed with `/model edit` during a session reaches the next request. A limit the entry no longer sets keeps
+ * the value it had when the provider was bound; only the limits set at that time are carried.
+ */
+export function liveOverlayModelLimits(
+  provider: string,
+  model: string,
+  atBind: ModelLimits,
+): ModelLimits {
+  const current = (): ModelLimits | undefined => overlayModelRoute(provider, model)?.limits;
+  const live = {};
+  const boundContext = atBind.contextTokens;
+  if (boundContext !== undefined) {
+    Object.defineProperty(live, "contextTokens", {
+      enumerable: true,
+      get: () => current()?.contextTokens ?? boundContext,
+    });
+  }
+  const boundOutput = atBind.outputTokens;
+  if (boundOutput !== undefined) {
+    Object.defineProperty(live, "outputTokens", {
+      enumerable: true,
+      get: () => current()?.outputTokens ?? boundOutput,
+    });
+  }
+  return live as ModelLimits;
+}

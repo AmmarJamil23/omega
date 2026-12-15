@@ -5,8 +5,8 @@
 import type { ModelProvider } from "@omega/core";
 import {
   effectiveCompactionSettings,
-  findOverlayModel,
   loadModelRegistry,
+  overlaySessionContextWindow,
   type ResolvedCompactionSettings,
 } from "../connect/model-registry-overlay.js";
 import { contextWindowForModel } from "./tui/context-ledger.js";
@@ -26,18 +26,23 @@ export interface ChatModelRegistryConfigView {
   readonly hidden: number;
 }
 
+/**
+ * The view for the active model under the session's `vendor` (the provider it runs on; undefined when the session
+ * names none). The window and its source come from the same lookup, so they cannot disagree.
+ */
 export function modelRegistryConfigView(
   model: string,
   provider?: ModelProvider,
+  vendor?: string,
 ): ChatModelRegistryConfigView {
   const registry = loadModelRegistry();
   return {
-    contextWindow: contextWindowForModel(model, provider),
+    contextWindow: contextWindowForModel(model, provider, vendor),
     contextWindowSource:
-      findOverlayModel(model, undefined, registry)?.contextWindow !== undefined
+      overlaySessionContextWindow(model, provider, vendor, registry) !== undefined
         ? "overlay"
         : "catalog",
-    compaction: effectiveCompactionSettings(model, undefined, registry),
+    compaction: effectiveCompactionSettings(model, vendor, registry),
     files: registry.files
       .filter((file) => file.exists)
       .map((file) => ({ layer: file.layer, path: file.path, errors: file.errors.length })),

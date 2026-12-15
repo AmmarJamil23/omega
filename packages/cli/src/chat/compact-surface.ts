@@ -28,12 +28,12 @@ export function canFoldDefaultHistory(history: readonly Message[], keepRecentTur
 }
 
 /**
- * Bare `/compact` (no `--keep-recent`) under a model whose compaction settings name a turn count keeps that many
- * turns; an explicit `--keep-recent <n>` always wins.
+ * Bare `/compact` (no `--keep-recent`) under a model whose compaction settings (for the session's vendor) name a turn
+ * count keeps that many turns; an explicit `--keep-recent <n>` always wins.
  */
-export function compactArgsForModel(args: ChatCompactArgs, model: string | undefined): ChatCompactArgs {
+export function compactArgsForModel(args: ChatCompactArgs, model: string | undefined, vendor?: string): ChatCompactArgs {
   if (args.keepRecentUnit !== undefined) return args;
-  const turns = compactionKeepRecentTurnsFor(model);
+  const turns = compactionKeepRecentTurnsFor(model, vendor);
   return turns === undefined ? args : { ...args, keepRecent: turns, keepRecentUnit: "turns" };
 }
 
