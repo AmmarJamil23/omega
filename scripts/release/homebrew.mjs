@@ -53,7 +53,8 @@ export function renderBottleLauncherScript() {
     "  esac",
     "done",
     'KEG_DIR="$(CDPATH= cd -- "$(dirname "$SELF")/.." && pwd -P)"',
-    'PREFIX_DIR="$(CDPATH= cd -- "$KEG_DIR/../.." && pwd -P)"',
+    // KEG_DIR is <prefix>/Cellar/omega/<version>; three levels up is the Homebrew prefix that holds opt/node.
+    'PREFIX_DIR="$(CDPATH= cd -- "$KEG_DIR/../../.." && pwd -P)"',
     'NODE_BIN="${PREFIX_DIR}/opt/node/bin/node"',
     'if [ ! -x "$NODE_BIN" ]; then',
     '  NODE_BIN="$(command -v node || true)"',

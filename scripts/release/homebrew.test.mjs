@@ -31,7 +31,7 @@ test("buildBottleTarball packages a portable Homebrew :all bottle with Cellar la
     );
     await writeFile(
       path.join(pkgSrc, "omega-launch.cjs"),
-      'process.stdout.write("omega-bottle-ok:" + process.argv.slice(2).join(",") + "\\n");\n',
+      'process.stdout.write("omega-bottle-ok:" + (process.env.OMEGA_BOTTLE_TEST_NODE ?? "path-node") + ":" + process.argv.slice(2).join(",") + "\\n");\n',
       "utf8",
     );
     const cliTarball = path.join(dir, "omega-cli-1.2.3.tar.gz");
@@ -59,7 +59,13 @@ test("buildBottleTarball packages a portable Homebrew :all bottle with Cellar la
     await mkdir(cellar, { recursive: true });
     await mkdir(optNodeBin, { recursive: true });
     await mkdir(prefixBin, { recursive: true });
-    await symlink(process.execPath, path.join(optNodeBin, "node"));
+    // A wrapper (not a bare symlink) so the test proves the launcher used PREFIX/opt/node, not a node on PATH.
+    await writeFile(
+      path.join(optNodeBin, "node"),
+      `#!/bin/sh\nOMEGA_BOTTLE_TEST_NODE=opt exec ${JSON.stringify(process.execPath)} "$@"\n`,
+      "utf8",
+    );
+    await chmod(path.join(optNodeBin, "node"), 0o755);
     execFileSync("tar", ["-xzf", built.bottlePath, "-C", cellar]);
 
     const pouredKeg = path.join(cellar, "omega", "1.2.3");
@@ -75,7 +81,7 @@ test("buildBottleTarball packages a portable Homebrew :all bottle with Cellar la
       env: { PATH: "/usr/bin:/bin" },
       encoding: "utf8",
     });
-    assert.equal(out.trim(), "omega-bottle-ok:--version,check");
+    assert.equal(out.trim(), "omega-bottle-ok:opt:--version,check");
   });
 });
 
