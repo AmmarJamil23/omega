@@ -1497,7 +1497,7 @@ export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCo
    * placeholder that does not answer.
    */
   readonly baseUrl?: string;
-  /** Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). */
+  /** Transport retry options (defaults to 6 retries with full jitter for 429/408/409/5xx). Pass `false` or set `OMEGA_MODEL_RETRY=off` to opt out. */
   readonly retry?: boolean | ModelRetryOptions;
 }
 
@@ -4335,7 +4335,7 @@ function wrapDefaultSdkModelRetry(
   retry: boolean | ModelRetryOptions | undefined,
   env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
 ): ModelProvider {
-  if (retry === undefined || retry === false || isRetryingModelProvider(provider)) return provider;
+  if (retry === false || isRetryingModelProvider(provider) || (retry === undefined && /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? ""))) return provider;
   return createRetryingModelProvider(
     provider,
     withRefusedRetry({

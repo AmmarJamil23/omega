@@ -22,8 +22,8 @@ describe("durable society snapshot scaling", () => {
     const runBlock = (start: number, count: number): number => {
       const t0 = performance.now();
       for (let i = start; i < start + count; i += 1) {
-        const workId = "w-" + i;
-        const assignment = society.assign({ id: workId, kind: "task", description: "item " + i });
+        const workId = `w-${i}`;
+        const assignment = society.assign({ id: workId, kind: "task", description: `item ${i}` });
         society.acceptAssignment(assignment.workItem.id);
         society.startAssignment(assignment.workItem.id);
         society.completeAssignment(assignment.workItem.id);
@@ -39,10 +39,16 @@ describe("durable society snapshot scaling", () => {
     const msPerMove400 = runBlock(300, 100);
     const snapshotSize400 = statSync(snapshotPath).size;
 
-    // Redundant snapshot ledger is trimmed to <= 64 entries (full ledger lives in NDJSON), while completed assignments are preserved.
-    const rawSnapshot = JSON.parse(readFileSync(snapshotPath, "utf8")) as { ledger?: unknown[] };
+    // Durable file snapshot keeps only live state (no terminal assignments or closed commitments) and <= 64 ledger entries.
+    const rawSnapshot = JSON.parse(readFileSync(snapshotPath, "utf8")) as {
+      assignments?: unknown[];
+      commitments?: unknown[];
+      ledger?: unknown[];
+    };
     expect(rawSnapshot.ledger?.length ?? 0).toBeLessThanOrEqual(64);
-    expect(snapshotSize400).toBeGreaterThan(snapshotSize100);
+    expect(rawSnapshot.assignments ?? []).toEqual([]);
+    expect(rawSnapshot.commitments ?? []).toEqual([]);
+    expect(snapshotSize400).toBeLessThanOrEqual(Math.max(Math.ceil(snapshotSize100 * 1.15), snapshotSize100 + 4096));
     // Per-move latency stays bounded.
     expect(msPerMove400).toBeLessThanOrEqual(Math.max(msPerMove100 * 5, msPerMove100 + 2.0));
 

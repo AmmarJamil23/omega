@@ -404,6 +404,16 @@ export function checkoutNodeCommand(anchor: string | URL, args: readonly string[
   return { root, command: process.execPath, args: [...args] };
 }
 
+/** The command that runs `args` with this Node for a verified or downloaded Hub entry root; held paths are refused. */
+export function hubNodeCommand(hubRoot: string, args: readonly string[]): ProcessCommand {
+  refusePublicHelperInWorker("hubNodeCommand");
+  if (typeof hubRoot !== "string" || hubRoot.trim().length === 0) {
+    throw new ModuleScopeError("hubNodeCommand requires a non-empty Hub root directory.");
+  }
+  refuseHeldPath(path.resolve(hubRoot));
+  return { command: process.execPath, args: [...args] };
+}
+
 /**
  * One of {@link CHECKOUT_COMMANDS}, to run with the Omega checkout the caller is built in as its working
  * directory (`root`); refused anywhere else, so no package manager ever runs in a directory a user (or a
