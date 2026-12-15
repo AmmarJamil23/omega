@@ -2578,17 +2578,17 @@ export class OmegaRuntime {
     runModelSettings(ownField(options, "modelSettings")); readRunContext(options);
     const remote = remoteAgentRunner(agent);
     return withSandboxCommandApprovalGate(undefined, () => withRuntimeAgentMiddleware(this.callControls.middleware, (agentMiddleware) => remote === undefined // a run opens no gate of an outer run's tool call
-      ? ((read: { scope?: RunScope }) => withInvocationTools(this.tools, () => this.blockEditors(agent, input, read), () => // the run's identity is read once: by the editors when they need it, else by runInvocation
-          this.runInvocation(agent, input, options, agentMiddleware, checkedSessionId, checkedCurrentDate, read.scope)))({})
+      ? ((): Promise<RunOutput> => { let scope: RunScope | undefined; return withInvocationTools(this.tools, () => this.blockEditors(agent, input, () => (scope ??= runScopeChecked(input))), () => // the run's identity is read once: by the editors when they need it, else by runInvocation
+          this.runInvocation(agent, input, options, agentMiddleware, checkedSessionId, checkedCurrentDate, scope)); })()
       : this.runRemote(remote, agent, input, options, agentMiddleware)));
   }
 
-  private blockEditors(agent: AgentSpec, input: RunInput, read: { scope?: RunScope } = {}): ToolDefinition[] {
+  private blockEditors(agent: AgentSpec, input: RunInput, runScopeOnce: () => RunScope = () => runScopeChecked(input)): ToolDefinition[] {
     const policy = ownField(agent, "memory");
     const store = this.memory;
     if (!blockMemoryEnabled(policy) || !isMemoryConnector(store)
       || typeof store.updateBlock !== "function" || store instanceof MemorySnapshotBundleStore) return [];
-    const working = effectiveWorkingMemory(policy), runScope = read.scope ??= runScopeChecked(input), orgId = ownField(runScope, "orgId"); // an editor the tenancy check refuses is not offered
+    const working = effectiveWorkingMemory(policy), runScope = runScopeOnce(), orgId = ownField(runScope, "orgId"); // an editor the tenancy check refuses is not offered
     const editors = [
       // Shared-block editors are an explicit opt-in; `sharedBlockIds` alone grants read access only.
       ...(sharedBlockEditorsEnabled(policy) && blockField<string[]>(policy, "sharedBlockIds")?.length && blockEditsAdmitted(store, orgId, true) ? memoryBlockTools({ store }) : []),
