@@ -10,6 +10,7 @@ import {
   chmodSync,
   existsSync,
   mkdirSync,
+  readdirSync,
   readFileSync,
   renameSync,
   rmSync,
@@ -60,7 +61,10 @@ export function loadTelemetryQueue(
   env: NodeJS.ProcessEnv = process.env,
   nowMs: number = Date.now(),
 ): QueuedTelemetryEvent[] {
-  const filePath = telemetryQueuePath(env);
+  return readTelemetryQueueFile(telemetryQueuePath(env), nowMs);
+}
+
+function readTelemetryQueueFile(filePath: string, nowMs: number): QueuedTelemetryEvent[] {
   if (!existsSync(filePath)) return [];
   try {
     const parsed: unknown = JSON.parse(readFileSync(filePath, "utf8"));
@@ -115,5 +119,101 @@ export function clearTelemetryQueue(env: NodeJS.ProcessEnv = process.env): void 
     rmSync(telemetryQueuePath(env), { force: true });
   } catch {
     // ignore
+  }
+}
+
+function eventKey(item: QueuedTelemetryEvent): string {
+  return `${item.event}:${item.timestamp}:${item.distinct_id}`;
+}
+
+/** Add events to the disk queue, skipping any already there (a crash is persisted before it is buffered). */
+export function appendToTelemetryQueue(
+  events: readonly QueuedTelemetryEvent[],
+  env: NodeJS.ProcessEnv = process.env,
+  nowMs: number = Date.now(),
+): void {
+  if (events.length === 0) return;
+  const existing = loadTelemetryQueue(env, nowMs);
+  const seen = new Set(existing.map(eventKey));
+  saveTelemetryQueue([...existing, ...events.filter((item) => !seen.has(eventKey(item)))], env, nowMs);
+}
+
+/** Drop delivered events from the disk queue, keeping whatever other processes added meanwhile. */
+export function removeFromTelemetryQueue(
+  events: readonly QueuedTelemetryEvent[],
+  env: NodeJS.ProcessEnv = process.env,
+  nowMs: number = Date.now(),
+): void {
+  if (events.length === 0 || !existsSync(telemetryQueuePath(env))) return;
+  const sent = new Set(events.map(eventKey));
+  saveTelemetryQueue(
+    loadTelemetryQueue(env, nowMs).filter((item) => !sent.has(eventKey(item))),
+    env,
+    nowMs,
+  );
+}
+
+const SENDING_MARKER = ".sending.";
+
+/**
+ * Take the whole disk queue for sending by renaming it, so events other processes add while it is in flight
+ * land in a fresh queue file instead of being deleted with the sent batch. Returns the claimed file, or
+ * undefined when there is no queue.
+ */
+export function claimTelemetryQueue(env: NodeJS.ProcessEnv = process.env): string | undefined {
+  const filePath = telemetryQueuePath(env);
+  const claimed = `${filePath}${SENDING_MARKER}${process.pid}.${randomUUID()}`;
+  try {
+    renameSync(filePath, claimed);
+    return claimed;
+  } catch {
+    return undefined;
+  }
+}
+
+/** The events in a claimed file. */
+export function readClaimedTelemetryQueue(
+  claimed: string,
+  nowMs: number = Date.now(),
+): QueuedTelemetryEvent[] {
+  return readTelemetryQueueFile(claimed, nowMs);
+}
+
+/** Put a claimed file's events back in the disk queue (the send failed) and delete the claimed file. */
+export function returnClaimedTelemetryQueue(
+  claimed: string,
+  env: NodeJS.ProcessEnv = process.env,
+  nowMs: number = Date.now(),
+): void {
+  appendToTelemetryQueue(readTelemetryQueueFile(claimed, nowMs), env, nowMs);
+  try {
+    rmSync(claimed, { force: true });
+  } catch {
+    // ignore
+  }
+}
+
+/** Claimed files: one a flusher is sending now, or one a killed flusher left behind. */
+export function claimedTelemetryQueues(env: NodeJS.ProcessEnv = process.env): string[] {
+  const filePath = telemetryQueuePath(env);
+  const prefix = `${path.basename(filePath)}${SENDING_MARKER}`;
+  try {
+    return readdirSync(path.dirname(filePath))
+      .filter((name) => name.startsWith(prefix))
+      .map((name) => path.join(path.dirname(filePath), name));
+  } catch {
+    return [];
+  }
+}
+
+/** Delete every queued event, claimed files included (`omega telemetry off`). */
+export function discardTelemetryQueues(env: NodeJS.ProcessEnv = process.env): void {
+  clearTelemetryQueue(env);
+  for (const claimed of claimedTelemetryQueues(env)) {
+    try {
+      rmSync(claimed, { force: true });
+    } catch {
+      // ignore
+    }
   }
 }

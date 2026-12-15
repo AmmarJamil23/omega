@@ -9,7 +9,7 @@ import {
   setTelemetryEnabled,
   type TelemetryDisableReason,
 } from "./config.js";
-import { clearTelemetryQueue, loadTelemetryQueue } from "./queue.js";
+import { discardTelemetryQueues, loadTelemetryQueue } from "./queue.js";
 
 export interface TelemetryCommandIo {
   readonly stdout: { write(text: string): boolean };
@@ -81,7 +81,7 @@ export async function telemetryCommand(
 
   if (sub === "off" || sub === "disable") {
     const status = setTelemetryEnabled(false, env);
-    clearTelemetryQueue(env);
+    discardTelemetryQueues(env);
     const resolved = resolveTelemetryConfig(env, { allowInTest: io.allowInTest === true });
     if (json) {
       io.stdout.write(

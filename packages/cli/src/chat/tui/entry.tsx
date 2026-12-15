@@ -6,7 +6,7 @@ import { stopStartupProgress } from "../../startup-progress.js";
 import { createElement } from "react";
 import { ChatApp } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
-import { DEFAULT_EXIT_FLUSH_TIMEOUT_MS, getTelemetryClient } from "../../telemetry/index.js";
+import { getTelemetryClient } from "../../telemetry/index.js";
 import { formatTuiRenderCrash } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
@@ -834,10 +834,10 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     // card (and exits non-zero via onCrash) instead of vanishing into a silent exit-0.
     createElement(TuiCrashBoundary, {
       onCrash: (detail, error) => {
-        // Capture scrubbed crash metadata & flush within 500ms without blocking exit.
+        // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
         const telemetry = getTelemetryClient({ env: process.env });
         telemetry.captureCrash("tui_crash", error ?? new Error(detail), { surface: "tui_render" });
-        void telemetry.flush({ timeoutMs: DEFAULT_EXIT_FLUSH_TIMEOUT_MS }).finally(() => {
+        void telemetry.flushDetached().finally(() => {
           // The card is committed by the time this fires; give Ink a tick to flush the frame to the
           // terminal, then take the bounded-exit path with a failure code.
           setTimeout(() => lifecycle.exitProcess(1), 0);
