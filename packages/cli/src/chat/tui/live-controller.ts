@@ -62,6 +62,7 @@ import {
   type ToolResult,
   type ToolRepetitionNotice,
   type TraceEvent,
+  resolveFutureAgiTracingConfig,
   type TraceSink,
   withModelProviderOperationDeadline
 } from "@omega/core";
@@ -116,11 +117,13 @@ import {
   chatMemberBaseAgentSpec,
   createChatViewImageTool,
   resolveMemoryStorePath,
+  resolveChatMemoryProfile,
   resolveChatUserId,
   resolveProjectId,
   CHAT_AGENT_ID,
   type ChatOperatingEnvironment,
 } from "../agent-runtime.js";
+import { isTrivialChatPrompt } from "../trivial-turn.js";
 import { CHAT_SESSION_USER_METADATA_KEY } from "../chat-user-id.js";
 import {
   CHAT_DENIED_COMMANDS,
@@ -1990,6 +1993,35 @@ function candidateResolutionReadinessAuditProjection(
   };
 }
 
+const MAX_TUI_UNDO_ENTRIES = 100;
+const MAX_TUI_STRUCTURED_EDIT_UNDO_CHARS = 16 * 1024 * 1024;
+
+function pushBoundedUndoEntry(
+  stack: Array<{ readonly turn: number; readonly diffs: string[] }>,
+  entry: { readonly turn: number; readonly diffs: string[] },
+): void {
+  stack.push(entry);
+  if (stack.length > MAX_TUI_UNDO_ENTRIES) {
+    stack.splice(0, stack.length - MAX_TUI_UNDO_ENTRIES);
+  }
+}
+
+function structuredEditChars(delta: ChatEditDelta): number {
+  return (delta.before?.length ?? 0) + delta.after.length;
+}
+
+function pushBoundedStructuredEdit(stack: ChatEditDelta[], delta: ChatEditDelta): void {
+  stack.push(delta);
+  if (stack.length > MAX_TUI_UNDO_ENTRIES) {
+    stack.splice(0, stack.length - MAX_TUI_UNDO_ENTRIES);
+  }
+  let totalChars = stack.reduce((sum, item) => sum + structuredEditChars(item), 0);
+  while (stack.length > 1 && totalChars > MAX_TUI_STRUCTURED_EDIT_UNDO_CHARS) {
+    const dropped = stack.shift();
+    if (dropped !== undefined) totalChars -= structuredEditChars(dropped);
+  }
+}
+
 /** Internal/member and high-risk validation passes must not auto-promote provisional model copy. */
 function withoutAutomaticConversationWrites(agentSpec: AgentSpec): AgentSpec {
   if (agentSpec.memory === undefined) return agentSpec;
@@ -2001,6 +2033,44 @@ function withoutAutomaticConversationWrites(agentSpec: AgentSpec): AgentSpec {
       writeAssistantMessages: false,
     },
   };
+}
+
+/**
+ * Tailor one turn's `memory` policy without mutating `chatMemoryPolicy()`:
+ * - Trivial greetings/arithmetic on the default `"off"` profile skip redundant JSON memory reads/writes.
+ * - Normal turns on `"off"` set `answerTimeSelection: false` so the core runtime does not spend extra
+ *   LLM selector round trips when no conversational selector profile was enabled.
+ */
+function dispatchMemoryForTurn(
+  agentSpec: AgentSpec,
+  options: { readonly trivialTurn: boolean; readonly defaultProfileOff: boolean; readonly disableAutoWrites: boolean },
+): AgentSpec {
+  if (agentSpec.memory === undefined) return agentSpec;
+  if (options.trivialTurn && options.defaultProfileOff) {
+    return {
+      ...agentSpec,
+      memory: {
+        ...agentSpec.memory,
+        enabled: false,
+        writeUserMessages: false,
+        writeAssistantMessages: false,
+      },
+    };
+  }
+  let next = options.disableAutoWrites ? withoutAutomaticConversationWrites(agentSpec) : agentSpec;
+  if (options.defaultProfileOff && next.memory !== undefined && next.memory.retrieval?.answerTimeSelection === undefined) {
+    next = {
+      ...next,
+      memory: {
+        ...next.memory,
+        retrieval: {
+          ...next.memory.retrieval,
+          answerTimeSelection: false,
+        },
+      },
+    };
+  }
+  return next;
 }
 
 /** Promote only the host-accepted presentation after provisional high-risk passes have settled. */
@@ -5943,9 +6013,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           });
         }
         // A team's execution check runs bash and python answers outside a container only on OMEGA_SOCIETY_VERIFY_UNCONFINED=1: say so, with the access they get (or that another value is refused).
-        const societyVerifyNotice = societyVerifyUnconfinedNotice(options.io.env ?? process.env);
+        const startupEnv = options.io.env ?? process.env;
+        const societyVerifyNotice = societyVerifyUnconfinedNotice(startupEnv);
         if (societyVerifyNotice !== undefined) {
           handlers?.onMessage({ id: `society-verify-unconfined-${createIdentifierSuffix()}`, role: "system", text: societyVerifyNotice });
+        }
+        const futureAgiStartup = resolveFutureAgiTracingConfig(startupEnv);
+        const explicitCaptureContent = (ownField(startupEnv, "OMEGA_FI_CAPTURE_CONTENT") ?? "").trim();
+        if (futureAgiStartup !== undefined && !futureAgiStartup.captureContent && explicitCaptureContent.length === 0) {
+          handlers?.onMessage({
+            id: `futureagi-content-off-${createIdentifierSuffix()}`,
+            role: "system",
+            text: "observability: Future AGI tracing is active (metadata only — prompts, answers, and tool payloads stay local unless OMEGA_FI_CAPTURE_CONTENT=true; run /privacy for details).",
+          });
         }
         if (providerDeadlinePolicy.providerOperationDeadline === "none") {
           // The release contract owns the only provider route that may run without ordinary
@@ -6381,7 +6461,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           { ...captureIo, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false,
           () => operatorState.approvedCommandPrefixes,
           (editPath, before, after) => {
-            structuredEditUndoStack.push({ path: editPath, before, after });
+            pushBoundedStructuredEdit(structuredEditUndoStack, { path: editPath, before, after });
             structuredEditRedoStack.length = 0;
           },
           (prefix) => { if (!operatorState.approvedCommandPrefixes.includes(prefix)) { operatorState.approvedCommandPrefixes.push(prefix); } },
@@ -7631,9 +7711,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const unguardedDispatchAgent = recoveryReadOnly
             ? { ...activeTurnAgentSpec, tools: [] }
             : activeTurnAgentSpec;
-          const baseDispatchAgent = suppressAutomaticConversationWrites
-            ? withoutAutomaticConversationWrites(unguardedDispatchAgent)
-            : unguardedDispatchAgent;
+          const effectiveMemoryProfile = resolveChatMemoryProfile(ownField(options.io.env ?? process.env, "OMEGA_CHAT_MEMORY_PROFILE"));
+          const baseDispatchAgent = dispatchMemoryForTurn(unguardedDispatchAgent, {
+            trivialTurn: isTrivialChatPrompt(turnInquiryText),
+            defaultProfileOff: effectiveMemoryProfile === "off",
+            disableAutoWrites: suppressAutomaticConversationWrites,
+          });
           const dispatchToolNames = dispatchToolNamesForPass({
             baseToolNames: baseDispatchAgent.tools,
             allowedToolNames,
@@ -8768,7 +8851,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // memory store — so remembered facts (the `remember` tool, prior sessions) would never resurface without
           // this. Prepend relevant workspace facts and this agent's own failed-tool cautions to THIS turn's model input only (transient; the stored
           // user message stays clean). Applies to normal AND society turns. Best-effort — never breaks a turn.
-          turnRecalledFactCount = 0; if (memoryStore !== undefined) {
+          turnRecalledFactCount = 0; if (memoryStore !== undefined && !isTrivialChatPrompt(modelInput)) {
             try {
               emitLifecycle("memory.recall.start");
               // Best-effort by design, so it is also BOUNDED: a slow memory backend costs this turn
@@ -11286,7 +11369,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // UI-G1: snapshot this turn's file edits as one undo entry (newest-first applies reverse order); a fresh
           // turn invalidates the redo stack (standard undo semantics). Tag with 1-based turn number so `/rewind` can pop stale entries (SC-001).
           turn += 1;
-          if (turnDiffs.length > 0) { undoStack.push({ turn, diffs: [...turnDiffs] }); redoStack.length = 0; }
+          if (turnDiffs.length > 0) { pushBoundedUndoEntry(undoStack, { turn, diffs: [...turnDiffs] }); redoStack.length = 0; }
           turnCompleted = true;
           // OMEGA-QA-046 — `/why` needs the turn's RunOutput AND that turn's trace window. The TUI
           // read both and reset both but never assigned either, so `/why` said "run a turn first"

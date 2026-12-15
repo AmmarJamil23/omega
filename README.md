@@ -582,6 +582,6 @@ claude mcp add --transport stdio --scope user omega-docs -- node "$PWD/scripts/d
 
 ## License & Telemetry
 
-Licensed under [Apache License 2.0](LICENSE). Update checks and catalog fetches in `omega chat` can be disabled completely ([details](docs/public-docs/get-started/installation.md#what-omega-contacts-on-its-own)). Future AGI tracing activates only when both `FI_API_KEY` and `FI_SECRET_KEY` are set; set `OMEGA_FI_TRACING=off` to disable tracing or `OMEGA_FI_CAPTURE_CONTENT=false` to omit prompts, answers, and tool payloads ([Future AGI tracing](docs/public-docs/integrations/observability/futureagi.md)).
+Licensed under [Apache License 2.0](LICENSE). Update checks and catalog fetches in `omega chat` can be disabled completely ([details](docs/public-docs/get-started/installation.md#what-omega-contacts-on-its-own)). Future AGI tracing activates only when both `FI_API_KEY` and `FI_SECRET_KEY` are set (structural metadata only by default); set `OMEGA_FI_CAPTURE_CONTENT=true` to include redacted prompts, answers, and tool payloads or `OMEGA_FI_TRACING=off` to disable tracing ([Future AGI tracing](docs/public-docs/integrations/observability/futureagi.md)).
 
 <div align="right"><a href="#omega">Back to top ↑</a></div>

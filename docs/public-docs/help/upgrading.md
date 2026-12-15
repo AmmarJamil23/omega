@@ -1119,7 +1119,7 @@ The export's default is the allowlist: `packages/core/src/tracing.ts:311`; the s
 
 - the `X-Api-Key` and `X-Secret-Key` headers instead of `authorization: Bearer <apiKey>`;
 - an OTLP `resourceSpans` body with `project_name` and `project_type` instead of the `toOpenTelemetryGenAIExport` object;
-- the run's prompts, answers and tool input and output, redacted, unless `captureContent` is `false`.
+- the run's prompts, answers and tool input and output, redacted, when `captureContent` is `true` (`false` by default).
 
 Code that used it to post to another collector should post the earlier body itself:
 
@@ -1137,13 +1137,13 @@ The headers and the environment keys: `packages/core/src/futureagi-exporter.ts:5
 
 ### Runs trace to Future AGI when its keys are set
 
-*Changelog: 2026-10-04.* With `OMEGA_TRACE_EXPORT_MODE` unset, a process with both `FI_API_KEY` and `FI_SECRET_KEY` set sends every run's trace to Future AGI, prompts and tool payloads included, with no tracing code: `runAgent`, `createOmega`, `new OmegaRuntime` and the CLI attach the sink themselves. A process without both keys does not contact Future AGI. If you set those keys for another reason, such as Future AGI's evaluation SDK, and do not want traces sent, turn it off:
+*Changelog: 2026-10-04.* With `OMEGA_TRACE_EXPORT_MODE` unset, a process with both `FI_API_KEY` and `FI_SECRET_KEY` set sends every run's structural trace to Future AGI (prompts, answers and tool payloads stay off by default unless `OMEGA_FI_CAPTURE_CONTENT=true`), with no tracing code: `runAgent`, `createOmega`, `new OmegaRuntime` and the CLI attach the sink themselves. A process without both keys does not contact Future AGI. If you set those keys for another reason, such as Future AGI's evaluation SDK, and do not want traces sent, turn it off:
 
 ```text title="Not run by CI"
 export OMEGA_FI_TRACING=off
 ```
 
-To keep tracing on and send no prompts, answers or tool payloads, set `OMEGA_FI_CAPTURE_CONTENT=false` instead. [Future AGI tracing](../integrations/observability/futureagi.md#configuration) lists the variables, and its tests check that a run with `OMEGA_FI_TRACING=off` sends nothing.
+Content capture defaults to `false`; set `OMEGA_FI_CAPTURE_CONTENT=true` to also send redacted prompts, answers and tool payloads. [Future AGI tracing](../integrations/observability/futureagi.md#configuration) lists the variables, and its tests check that a run with `OMEGA_FI_TRACING=off` sends nothing.
 
 <details><summary>Source</summary>
 

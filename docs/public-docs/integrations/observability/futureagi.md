@@ -11,7 +11,7 @@ Set `FI_API_KEY` and `FI_SECRET_KEY` to trace `runAgent`, `createOmega` and CLI 
 
 ## When to use
 
-- **Evaluating runs in Future AGI:** prompts, answers and tool payloads are sent by default ([Content and redaction](#content-and-redaction)).
+- **Evaluating runs in Future AGI:** set `OMEGA_FI_CAPTURE_CONTENT=true` to include prompts, answers and tool payloads (off by default; [Content and redaction](#content-and-redaction)).
 - **Tracing every run with no code:** set two keys ([Minimal example](#minimal-example)).
 - **One project per agent, or one you name** with `FI_PROJECT_NAME` ([Configuration](#configuration)).
 - **Sending a run when you choose:** `FutureAgiTraceExporter` ([export a run](#futureagitraceexporteroptions)).
@@ -21,7 +21,7 @@ For automatic tracing, see [Automatic trace export policy](../../production/obse
 
 ## When not to use
 
-- **Prompts or tool results must not leave your systems.** Set `OMEGA_FI_CAPTURE_CONTENT=false`, or send structure only to your own collector ([OTLP](otlp.md)).
+- **Prompts or tool results must not leave your systems.** Content stays off by default (`OMEGA_FI_CAPTURE_CONTENT` unset or `false`), or send structure only to your own collector ([OTLP](otlp.md)).
 - **Your traces go to Jaeger, Langfuse, Phoenix or an APM backend.** Use [OTLP](otlp.md), [Langfuse](langfuse.md) or the [OpenTelemetry Collector](otel-collector.md).
 - **No network at all,** such as tests and offline runs: leave the keys unset (nothing is contacted) and read an `InMemoryTraceSink` ([Observability and tracing](../../production/observability.md#smallest-working-example)).
 
@@ -35,7 +35,7 @@ For automatic tracing, see [Automatic trace export policy](../../production/obse
 | OTLP/HTTP with a JSON body | yes | `POST <FI_BASE_URL>/tracer/v1/traces` with `X-Api-Key` and `X-Secret-Key` |
 | `project_name` and `project_type` on every request | yes | `project_type` is `observe`; the name is `FI_PROJECT_NAME`, else the agent's name |
 | traceAI span attributes | yes | `fi.span.kind`, `input.value`, `output.value`, `llm.*`, `tool.*` |
-| Prompts, answers and tool input and output | yes | On by default; `OMEGA_FI_CAPTURE_CONTENT=false` sends structure, timing, names, token counts and ids only |
+| Prompts, answers and tool input and output | opt-in | Off by default; `OMEGA_FI_CAPTURE_CONTENT=true` includes redacted content, otherwise structure, timing, names, token counts and ids only |
 | Secret redaction | yes | Secret-named scalar fields, known credential patterns, and selected credential values of at least eight characters |
 | Batching, retry and exit flush | yes | One request per run, more when a run outlives the 5-second idle interval; 3 attempts with backoff, a 5-second deadline per request |
 | Export from code at a time you choose | yes | `FutureAgiTraceExporter` |
@@ -138,7 +138,7 @@ The example above needs no account or network: synthetic keys, recorded model re
 node --import tsx --import ./examples/docs/_shared/preload.ts --test examples/docs/integrations/ix2/futureagi/trace-every-run.test.ts
 ```
 
-It checks that both keys send one POST, that no keys or `OMEGA_FI_TRACING=off` send none, and that `OMEGA_FI_CAPTURE_CONTENT=false` keeps content out. A `trace` option does not stop the export (checked once by hand). This verifies the request, not delivery; no Observe read-back API is documented.
+It checks that both keys send one POST, that no keys or `OMEGA_FI_TRACING=off` send none, that content stays out by default and with `OMEGA_FI_CAPTURE_CONTENT=false`, and that `OMEGA_FI_CAPTURE_CONTENT=true` sends prompts, answers and tool payloads. A `trace` option does not stop the export (checked once by hand). This verifies the request, not delivery; no Observe read-back API is documented.
 
 ## What Future AGI receives
 
@@ -183,7 +183,7 @@ The span mapping (`packages/core/src/futureagi-spans.ts:227-341`); the deploymen
 | `FI_BASE_URL` | Collector root URL; Omega appends `/tracer/v1/traces`; a full `FI_TRACES_URL` URL takes precedence. Compose-host clients use `http://localhost:4318`, not Django's port 8000. | `https://api.futureagi.com` |
 | `FI_PROJECT_NAME` | `project_name` for every trace | the agent's name |
 | `OMEGA_FI_TRACING` | `off`, `false`, `0`, `no` or `disabled` turns tracing off with the keys still set | on |
-| `OMEGA_FI_CAPTURE_CONTENT` | `false`, `0`, `off`, `no` or `disabled` sends no prompts, answers or tool payloads | content is sent |
+| `OMEGA_FI_CAPTURE_CONTENT` | `true`, `1`, `on`, `yes` or `enabled` sends redacted prompts, answers and tool payloads | `false` (content omitted) |
 | `OMEGA_DEPLOY_ID`, `OMEGA_DEPLOY_NAME`, `OMEGA_DEPLOY_REVISION`, `OMEGA_DEPLOY_ENV`, `OMEGA_RUN_SOURCE` | `omega.deployment.id`, `.name`, `.revision` (a whole number from 1), `.environment` and `omega.run.source` on every span; a value with spaces or over 128 characters is left out. `omega deploy` sets the name and revision, a control plane the rest | unset: none |
 
 The variables are read when a runtime is built, and one sink is shared by every runtime in the process with the same configuration: one queue, one exit flush. In `omega chat`, `/privacy` shows whether traces go to Future AGI and where. [Environment variables](../../reference/env.md) lists every variable Omega reads.
@@ -196,7 +196,7 @@ The variables are read when a runtime is built, and one sink is shared by every 
 
 ### Content and redaction
 
-Prompts, answers and tool input and output are sent by default, because they are what Future AGI's evaluations and views work on. Set `OMEGA_FI_CAPTURE_CONTENT=false` to send only structure, timing, the agent, model and tool names, token counts and ids. With content off, these free-text values stay in the process too:
+Prompts, answers and tool input and output are off by default for privacy: by default Omega sends only structure, timing, the agent, model and tool names, token counts and ids. Set `OMEGA_FI_CAPTURE_CONTENT=true` (or `captureContent: true`) to include redacted prompts, answers and tool payloads for Future AGI's evaluations and views. With content off, these free-text values stay in the process too:
 
 - the user id, which may be an email address;
 - each tool's description, which the agent's author writes and which can hold customer text;
@@ -214,7 +214,7 @@ Before anything is encoded, every content value goes through three redactions:
 A value longer than 16,000 characters is cut and ends with `…[truncated N chars]`. A model span carries the system messages and the newest messages, up to 64,000 characters; `omega.llm.input_messages.omitted` counts the older ones left out. Images, audio and files inside messages are sent as placeholders such as `[image]`, not as data or URLs.
 
 > [!CAUTION]
-> Redaction catches known secret shapes, not every secret or personal detail. If your prompts or tool results carry data that must not leave your systems, set `OMEGA_FI_CAPTURE_CONTENT=false`.
+> Redaction catches known secret shapes, not every secret or personal detail. Content capture is off by default; only set `OMEGA_FI_CAPTURE_CONTENT=true` when your prompts and tool results may leave your systems.
 
 <details><summary>Source</summary>
 
@@ -401,7 +401,7 @@ The retry policy and the per-attempt deadline (`packages/core/src/otel-egress-de
 
 > [!WARNING]
 > **Limits.**
-> - Content is on by default and redaction is pattern-based. Set `OMEGA_FI_CAPTURE_CONTENT=false` for data that must not leave your systems.
+> - Content is off by default; when opted in with `OMEGA_FI_CAPTURE_CONTENT=true`, redaction is pattern-based. Leave it unset or `false` for data that must not leave your systems.
 > - The body is JSON over HTTP; there is no gRPC or protobuf transport.
 > - A trace is sent when its run ends. A run idle for 5 seconds sends the spans that have ended, and Future AGI joins the parts by trace id. A running model or tool call waits for its end; only a flush or the exit flush sends an open span.
 > - Run content is kept beside events only while a Future AGI sink or exporter exists, so an exporter built after a run exports that run without its prompts and tool payloads. An exporter releases each run's content only after exporting the run, so `close()` one you are done with.

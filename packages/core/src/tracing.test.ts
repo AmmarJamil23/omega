@@ -222,7 +222,7 @@ describe("GenAI exports filter event data like the OTLP sink (cap:617)", () => {
       .resourceSpans.flatMap((resource) => resource.scopeSpans.flatMap((scope) => scope.spans.flatMap((span) => span.events ?? [])));
     expect(events.length).toBeGreaterThan(0);
     expect(events.every((event) => event.attributes.length === 0)).toBe(true);
-    // Content is on by default (OMEGA_FI_CAPTURE_CONTENT); captureContent: false keeps it out.
+    // Content capture is off by default (OMEGA_FI_CAPTURE_CONTENT=true opts in); captureContent: false keeps it out.
     expect(bodies[0]).toContain("my secret goal");
     expect(bodies[1]).toContain("memory.recalled");
     expect(bodies[1]).not.toContain("my secret goal");

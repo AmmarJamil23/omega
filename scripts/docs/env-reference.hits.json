@@ -2,15 +2,15 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4956,
-    "variables": 589,
-    "documented": 517,
+    "filesScanned": 4960,
+    "variables": 590,
+    "documented": 518,
     "undocumented": 72,
     "namedOnly": 268,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 125,
-    "readSites": 593,
+    "readSites": 594,
     "namedSites": 770
   },
   "describedButNotFound": [
@@ -2432,8 +2432,8 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/index.ts:147",
-        "packages/cli/src/index.ts:162",
+        "packages/cli/src/index.ts:151",
+        "packages/cli/src/index.ts:166",
         "packages/core/src/harden-entry-point.ts:59"
       ],
       "named": [
@@ -4131,7 +4131,7 @@
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
         "packages/cli/src/chat-command.ts:1225",
-        "packages/cli/src/chat/approval-gate.ts:1564",
+        "packages/cli/src/chat/approval-gate.ts:1570",
         "packages/cli/src/chat/sandbox-policy.ts:54",
         "packages/cli/src/chat/skill-files.ts:161",
         "packages/cli/src/connect/store.ts:168",
@@ -4966,7 +4966,7 @@
       ],
       "reads": [
         "packages/agent-harness/src/bench/host-requirements.ts:77",
-        "packages/cli/src/chat/trajectdb-bridge.ts:711",
+        "packages/cli/src/chat/trajectdb-bridge.ts:709",
         "packages/cli/src/connect/models-dev.ts:182",
         "packages/cli/src/forge-embedder-consent.ts:56",
         "packages/cli/src/init-command.ts:1455",
@@ -5239,6 +5239,20 @@
         "packages/core/src/model-registry/builtin-providers.ts:171"
       ],
       "literals": []
+    },
+    "OMEGA_PGVECTOR_MAX_CONNECTIONS": {
+      "group": "Stores and paths",
+      "documented": true,
+      "packages": [
+        "@omega/memory"
+      ],
+      "reads": [
+        "packages/memory/src/backends/memory-pgvector-client.ts:251"
+      ],
+      "named": [],
+      "literals": [
+        "packages/memory/src/backends/memory-pgvector-client.ts:254"
+      ]
     },
     "OMEGA_PLATFORM_CREDENTIAL_DIGEST": {
       "group": "Stores and paths",
@@ -7304,7 +7318,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:709",
+        "packages/cli/src/chat/trajectdb-bridge.ts:707",
         "packages/core/src/trajectdb-client.ts:650"
       ],
       "named": [
@@ -7319,7 +7333,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:710"
+        "packages/cli/src/chat/trajectdb-bridge.ts:708"
       ],
       "named": [],
       "literals": []
@@ -7356,7 +7370,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:719"
+        "packages/cli/src/chat/trajectdb-bridge.ts:717"
       ],
       "named": [],
       "literals": []
@@ -7369,7 +7383,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:705",
+        "packages/cli/src/chat/trajectdb-bridge.ts:703",
         "packages/core/src/trajectdb-client.ts:642"
       ],
       "named": [
@@ -8891,7 +8905,7 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:709",
+        "packages/cli/src/chat/trajectdb-bridge.ts:707",
         "packages/core/src/trajectdb-client.ts:650"
       ],
       "named": [

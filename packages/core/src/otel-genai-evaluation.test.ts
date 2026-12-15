@@ -59,7 +59,7 @@ function liveSink(format: Format, capture?: string) {
 }
 
 async function exportEvents(format: Format, events: TraceEvent[], capture?: string): Promise<OtlpSpan[]> {
-  // Deliberately use Future AGI's default captureContent=true: judge reasons must still stay private.
+  // Use Future AGI's default (captureContent=false): judge reasons stay private either way.
   if (format === "Future AGI") return encodeFutureAgiTrace(events).flatMap(({ body }) => spansOf(body));
   const { sink, bodies } = liveSink(format, capture);
   try {

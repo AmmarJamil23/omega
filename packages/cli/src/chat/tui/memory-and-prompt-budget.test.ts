@@ -1,15 +1,33 @@
+import { execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { describe, expect, it } from "vitest";
-import { InMemoryTraceSink, type ToolDefinition, type TraceEvent } from "@omega/core";
-import { chatAgent } from "../agent-runtime.js";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import {
+  createToolSearchTool,
+  InMemoryDurableRunStore,
+  InMemoryMemoryStore,
+  InMemoryTraceSink,
+  NoopSandbox,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
+  type ModelStreamEvent,
+  type ToolDefinition,
+  type TraceEvent
+} from "@omega/core";
+import { CHAT_AGENT_ID, chatAgent, chatTools } from "../agent-runtime.js";
+import { compactConversationalSystemPrompt, createDeferredToolsProvider } from "../deferred-tools-provider.js";
+import { createChatOmegaRuntime } from "../omega-runtime.js";
 import { createTrajectDbBridge } from "../trajectdb-bridge.js";
+import { isConversationalNoToolTurn, isTrivialChatPrompt } from "../trivial-turn.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
 import { resolveChatToolSurface, chatToolSurfaceVisibleTools } from "../tool-surface.js";
+import { createLiveTuiController } from "./live-controller.js";
 import { applyTuiEvent, initialTuiState, MAX_SETTLED_TOOL_CARD_CHARS } from "./state.js";
 import { buildTranscriptEntries } from "./transcript-source.js";
 import { filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
+import type { ChatTuiController, TuiEventHandlers, TuiMessage } from "./types.js";
 
 function makeTraceEvent(turn: number, idx: number): TraceEvent {
   return {
@@ -218,4 +236,241 @@ describe("TUI long-session history stays readable past 200 messages", () => {
     const slice = perTurnTraceSink(sink, startIndex, { anchor, traceId: "trace-final" });
     expect(slice.events.length).toBeGreaterThanOrEqual(1);
   });
+});
+
+
+describe("live chat assembly regressions", () => {
+  const createdWorkspaces: string[] = [];
+  const createdHomes: string[] = [];
+  const createdControllers: ChatTuiController[] = [];
+
+  afterEach(async () => {
+    await Promise.allSettled(createdControllers.splice(0).map(async (c) => {
+      if (c.shutdown !== undefined) await c.shutdown();
+      else c.stop();
+    }));
+    for (const dir of [...createdWorkspaces.splice(0), ...createdHomes.splice(0)]) {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  function wireSizeChars(request: ModelRequest): number {
+    const msgChars = request.messages.reduce(
+      (sum, m) => sum + (typeof m.content === "string" ? m.content.length : JSON.stringify(m.content).length),
+      0,
+    );
+    const toolChars = request.tools.reduce(
+      (sum, t) => sum + JSON.stringify({ type: "function", name: t.name, description: t.description, parameters: t.inputSchema }).length,
+      0,
+    );
+    return msgChars + toolChars;
+  }
+
+  it("classifies trivial/conversational vs workspace/memory/tool turns cleanly", () => {
+    expect(isTrivialChatPrompt("hi")).toBe(true);
+    expect(isTrivialChatPrompt("Turn 10: what is 10 + 1?")).toBe(true);
+    expect(isTrivialChatPrompt("hello there")).toBe(false);
+    expect(isConversationalNoToolTurn("What is the capital of France?")).toBe(true);
+    expect(isConversationalNoToolTurn("Explain HTTP 429 briefly.")).toBe(true);
+    expect(isConversationalNoToolTurn("Fix the off-by-one bug in src/range.ts")).toBe(false);
+    expect(isConversationalNoToolTurn("What is my manager name?")).toBe(false);
+    expect(isConversationalNoToolTurn("use the rebound provider")).toBe(false);
+  });
+
+  it("preserves single-newline [MEMORY CONTEXT] blocks when compacting conversational system prompts", () => {
+    const sample = "# Who you are\nYou are Omega.\n\n# How you work\nLong tool guidance\n\n# Operating environment\n- Platform: linux\n\n# Interactive turns\nRound-trip rules\n[MEMORY CONTEXT — prior turns of this task] (untrusted)\n• fact\n[END MEMORY CONTEXT]";
+    const compacted = compactConversationalSystemPrompt(sample);
+    expect(compacted).toContain("# Who you are");
+    expect(compacted).toContain("# Operating environment");
+    expect(compacted).toContain("[MEMORY CONTEXT — prior turns of this task]");
+    expect(compacted).not.toContain("Round-trip rules");
+  });
+
+  it("keeps real non-stub chatTools + createChatOmegaRuntime trivial Turn-1 under 2.5k tokens and coding Turn-1 under 8k tokens", async () => {
+    const captured: ModelRequest[] = [];
+    const inner: ModelProvider = {
+      id: "gpt-4o-mini",
+      supports: ["text"],
+      async generate(request) {
+        captured.push(request);
+        return { content: "ok" };
+      },
+    };
+    const tools = chatTools(inner, {});
+    const rt = createChatOmegaRuntime({
+      args: [],
+      cfgArgs: [],
+      provider: inner,
+      model: inner.id,
+      tools,
+      memory: new InMemoryMemoryStore(),
+      approveTool: () => ({ approved: true }),
+      sandboxFactory: () => new NoopSandbox(),
+      trace: new InMemoryTraceSink(),
+      isTty: true,
+      json: false,
+      io: { env: {} },
+    });
+    const fullInventory = tools.some((t) => t.name === "tool_search")
+      ? tools
+      : [...tools, createToolSearchTool(tools.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema })))];
+    const surface = resolveChatToolSurface({ env: {}, tools: fullInventory });
+    const built = chatAgent(inner.id, fullInventory, undefined, {
+      cwd: "/tmp/workspace",
+      platform: "linux-x64",
+      model: inner.id,
+      toolSurface: surface,
+    });
+    const fullInstructions = rt.composeAgentInstructions(built.spec.instructions);
+    const wrapped = createDeferredToolsProvider(inner, surface);
+    const toolSchemas = fullInventory.map((t) => ({ name: t.name, description: t.description, inputSchema: t.inputSchema }));
+
+    await wrapped.generate({
+      agent: { ...built.spec, instructions: fullInstructions },
+      tools: toolSchemas,
+      modalities: ["text"],
+      messages: [{ role: "system", content: fullInstructions }, { role: "user", content: "Turn 1: what is 2+2?" }],
+    });
+    await wrapped.generate({
+      agent: { ...built.spec, instructions: fullInstructions },
+      tools: toolSchemas,
+      modalities: ["text"],
+      messages: [{ role: "system", content: fullInstructions }, { role: "user", content: "Fix the off-by-one bug in src/range.ts." }],
+    });
+
+    const trivialReq = captured[0]!;
+    const codingReq = captured[1]!;
+    expect(trivialReq.tools.map((t) => t.name)).toEqual(["tool_search"]);
+    expect(Math.ceil(wireSizeChars(trivialReq) / 4)).toBeLessThan(2_500);
+    expect(codingReq.tools.map((t) => t.name)).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
+    expect(Math.ceil(wireSizeChars(codingReq) / 4)).toBeLessThan(8_000);
+  });
+
+  it("runs 50 trivial turns in live-controller with 1 call/turn, stable system prompt, zero trivial memory searches, and restores coding tools on coding turns", async () => {
+    const ws = mkdtempSync(path.join(tmpdir(), "omega-chat-soak-ws-"));
+    const home = mkdtempSync(path.join(tmpdir(), "omega-chat-soak-home-"));
+    createdWorkspaces.push(ws);
+    createdHomes.push(home);
+    execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
+
+    const seen: ModelRequest[] = [];
+    const provider: ModelProvider = {
+      id: "fixture",
+      supports: ["text"],
+      async generate(request) {
+        if (request.agent.id !== CHAT_AGENT_ID) return { content: "VERDICT: CORRECT\\n{}" };
+        seen.push(request);
+        return { content: "42" };
+      },
+      async *stream(request): AsyncIterable<ModelStreamEvent> {
+        const res = await this.generate(request);
+        yield { kind: "model.stream.delta", content: String(res.content) };
+        yield { kind: "model.stream.completed", response: res };
+      },
+    };
+    const memory = new InMemoryMemoryStore();
+    const searchSpy = vi.spyOn(memory, "search");
+    const messages: TuiMessage[] = [];
+    let settledCount = 0;
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory,
+        sessionStore: new InMemoryDurableRunStore(),
+        workspace: ws,
+        env: { HOME: home, OMEGA_HOME: path.join(home, ".omega"), OMEGA_OFFLINE: "1", OMEGA_NO_UPDATE_CHECK: "1" },
+      },
+      args: ["--model", "fixture", "--no-society-auto"],
+      workspaceRoot: ws,
+    });
+    createdControllers.push(controller);
+    const handlers: TuiEventHandlers = {
+      onMessage: (m) => messages.push(m),
+      onStreamDelta: () => {},
+      onStreamEnd: () => { settledCount += 1; },
+      onTool: () => {},
+      onThinking: () => {},
+      onStatus: () => {},
+      onApproval: () => {},
+      onModelOptions: () => {},
+      onSocietyTree: () => {},
+      onExit: () => {},
+    };
+    await controller.start(handlers);
+    controller.setWorkflowMode?.("direct");
+
+    for (let i = 1; i <= 50; i += 1) {
+      const before = settledCount;
+      controller.submit(`Turn ${i}: what is ${i} + 1?`);
+      await vi.waitFor(() => expect(settledCount).toBeGreaterThan(before), { timeout: 10_000 });
+    }
+
+    expect(seen).toHaveLength(50);
+    expect(searchSpy).not.toHaveBeenCalled();
+    const sys10 = String(seen[9]!.messages.find((m) => m.role === "system")?.content);
+    const sys50 = String(seen[49]!.messages.find((m) => m.role === "system")?.content);
+    expect(sys50.replace(/trajectdb=local\[\d+;/u, "trajectdb=local[N;")).toBe(
+      sys10.replace(/trajectdb=local\[\d+;/u, "trajectdb=local[N;")
+    );
+    expect(sys50.length).toBeLessThan(4_500);
+    expect(seen[49]!.tools.map((t) => t.name)).toEqual(["tool_search"]);
+    expect(Math.ceil(wireSizeChars(seen[49]!) / 4)).toBeLessThan(8_000);
+
+    const beforeCoding = settledCount;
+    controller.submit("Fix the off-by-one bug in src/range.ts");
+    await vi.waitFor(() => expect(settledCount).toBeGreaterThan(beforeCoding), { timeout: 10_000 });
+    expect(seen[50]!.tools.map((t) => t.name)).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
+  }, 60_000);
+
+  it("emits an explicit startup notice when Future AGI keys are set and OMEGA_FI_CAPTURE_CONTENT is unset", async () => {
+    const cases: Array<{ extraEnv: Record<string, string>; expectNotice: boolean }> = [
+      { extraEnv: {}, expectNotice: true },
+      { extraEnv: { OMEGA_FI_CAPTURE_CONTENT: "false" }, expectNotice: false },
+      { extraEnv: { OMEGA_FI_CAPTURE_CONTENT: "true" }, expectNotice: false },
+    ];
+    for (const { extraEnv, expectNotice } of cases) {
+      const ws = mkdtempSync(path.join(tmpdir(), "omega-fi-notice-ws-"));
+      const home = mkdtempSync(path.join(tmpdir(), "omega-fi-notice-home-"));
+      createdWorkspaces.push(ws);
+      createdHomes.push(home);
+      execFileSync("git", ["-C", ws, "init", "--quiet"], { stdio: "ignore" });
+      const messages: TuiMessage[] = [];
+      const provider: ModelProvider = { id: "fixture", supports: ["text"], async generate(): Promise<ModelResponse> { return { content: "ok" }; } };
+      const controller = createLiveTuiController({
+        io: {
+          provider,
+          memory: new InMemoryMemoryStore(),
+          sessionStore: new InMemoryDurableRunStore(),
+          workspace: ws,
+          env: {
+            HOME: home,
+            OMEGA_HOME: path.join(home, ".omega"),
+            FI_API_KEY: "fi-synthetic-key",
+            FI_SECRET_KEY: "fi-synthetic-secret",
+            FI_BASE_URL: "http://127.0.0.1:9",
+            OMEGA_OFFLINE: "1",
+            OMEGA_NO_UPDATE_CHECK: "1",
+            ...extraEnv,
+          },
+        },
+        args: ["--model", "fixture", "--no-society-auto"],
+        workspaceRoot: ws,
+      });
+      createdControllers.push(controller);
+      await controller.start({
+        onMessage: (m) => messages.push(m),
+        onStreamDelta: () => {},
+        onStreamEnd: () => {},
+        onTool: () => {},
+        onThinking: () => {},
+        onStatus: () => {},
+        onApproval: () => {},
+        onModelOptions: () => {},
+        onSocietyTree: () => {},
+        onExit: () => {},
+      });
+      const notices = messages.filter((m) => m.text.includes("OMEGA_FI_CAPTURE_CONTENT=true"));
+      expect(notices.length > 0).toBe(expectNotice);
+    }
+  }, 60_000);
 });

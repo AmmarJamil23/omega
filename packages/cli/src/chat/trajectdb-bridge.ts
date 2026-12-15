@@ -29,6 +29,7 @@ import {
 } from "./config.js";
 import { redactSensitiveText } from "./local-diagnostics.js";
 import { profileHome } from "./profiles.js";
+import { isTrivialChatPrompt } from "./trivial-turn.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
 
@@ -53,8 +54,7 @@ const STOPWORDS = new Set([
   "should", "does", "done", "doing", "using", "used", "need", "want"
 ]);
 
-const TRIVIAL_PROMPT_RE = /^(?:hi|hello|hey|yo|ping|pong|thanks|thank\s+you|ok|okay|yes|no|sure|cool|great|bye|exit|quit)[!.?]*$/iu;
-const TRIVIAL_ARITHMETIC_RE = /^(?:turn\s+\d+\s*:\s*)?(?:what(?:'s|\s+is)|calculate|compute|solve)\s+\d+(?:\.\d+)?\s*[+\-*/x×÷]\s*\d+(?:\.\d+)?\s*[?.,!]*(?:\s+answer\s+with\s+(?:just|only)\s+the\s+number\.?)?$/iu;
+// Trivial turn checks live in ./trivial-turn.ts so TrajectDB, TUI memory, and tool surface agree.
 
 export type ChatTrajectoryStatus = "completed" | "failed" | "interrupted";
 
@@ -496,9 +496,7 @@ export function formatPriorTrajectoriesHint(
 
 function isComplexEnoughForRecall(prompt: string): boolean {
   const trimmed = prompt.trim();
-  if (trimmed.length < 12) return false;
-  if (TRIVIAL_PROMPT_RE.test(trimmed)) return false;
-  if (TRIVIAL_ARITHMETIC_RE.test(trimmed)) return false;
+  if (trimmed.length < 12 || isTrivialChatPrompt(trimmed)) return false;
   return tokenizeTrajectoryText(trimmed).length >= 2;
 }
 

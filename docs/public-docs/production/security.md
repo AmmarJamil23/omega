@@ -1036,7 +1036,7 @@ For runtime guardrail behavior and checks configured on `DefineAgentOptions` (`A
 
 The CLI sends no telemetry, analytics or crash reports. Beyond configured model vendors, MCP servers and collectors, `omega chat` automatically checks for updates and refreshes the model catalog. [What Omega contacts on its own](../get-started/installation.md#what-omega-contacts-on-its-own) explains both opt-outs. In chat, `/privacy` lists these destinations and the data kept on disk.
 
-Model calls send the conversation, tool schemas and tool results to the vendor you chose. Trace export sends only allowlisted attributes over OTLP. With `FI_API_KEY` and `FI_SECRET_KEY` set, and unless `OMEGA_TRACE_EXPORT_MODE=off` or `OMEGA_FI_TRACING` disables attachment, every run's trace also goes to Future AGI, with prompts and tool input and output after secret redaction. `OMEGA_FI_CAPTURE_CONTENT=false` keeps that content in the process ([Future AGI tracing](../integrations/observability/futureagi.md#content-and-redaction)).
+Model calls send the conversation, tool schemas and tool results to the vendor you chose. Trace export sends only allowlisted attributes over OTLP. With `FI_API_KEY` and `FI_SECRET_KEY` set, and unless `OMEGA_TRACE_EXPORT_MODE=off` or `OMEGA_FI_TRACING` disables attachment, every run's structural trace also goes to Future AGI; prompts, answers and tool input and output stay in the process by default unless `OMEGA_FI_CAPTURE_CONTENT=true` opts in to redacted content capture ([Future AGI tracing](../integrations/observability/futureagi.md#content-and-redaction)).
 
 The servers in this repository need a token beyond loopback and speak plain HTTP. `omega web --allow-remote` needs your own TLS ([Local web GUI](../deploy/web-gui.md#security)).
 

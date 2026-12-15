@@ -5,6 +5,9 @@
  * server is in `futureagi-tracing-e2e.test.ts`.
  */
 
+import { readFileSync } from "node:fs";
+import path from "node:path";
+import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   attachFutureAgiTracing,
@@ -358,5 +361,65 @@ describe("closeDefaultTraceEgress", () => {
     await closeFutureAgiTracing();
     expect(traceEventDetailWanted()).toBe(false);
     fetchSpy.mockRestore();
+  });
+});
+
+
+describe("Future AGI content capture default and docs alignment", () => {
+  it("omits prompt and answer from exported spans unless OMEGA_FI_CAPTURE_CONTENT opts in", async () => {
+    const defaultPosts: Array<{ body: string }> = [];
+    const optInPosts: Array<{ body: string }> = [];
+    for (const [env, posts] of [
+      [{ ...KEYS, FI_BASE_URL: "http://fi-default.test" }, defaultPosts],
+      [{ ...KEYS, FI_BASE_URL: "http://fi-optin.test", OMEGA_FI_CAPTURE_CONTENT: "true" }, optInPosts]
+    ] as const) {
+      const fetchSpy = vi.fn(async (_url: unknown, init?: RequestInit) => {
+        posts.push({ body: String(init?.body ?? "") });
+        return new Response("{}", { status: 200 });
+      }) as unknown as typeof globalThis.fetch;
+      const sink = createFutureAgiTraceSinkFromEnv(env, { fetch: fetchSpy, flushOnExit: false })!;
+      sink.record(withTraceEventDetail(event("run.started", { agentId: "fi-doc-check" }, "trace-opt"), () => ({ input: "secret user prompt" })));
+      sink.record(withTraceEventDetail(event("run.finished", {}, "trace-opt"), () => ({ output: "secret agent answer" })));
+      await sink.flush();
+      sink.close();
+    }
+    expect(defaultPosts[0]!.body).not.toContain("secret user prompt");
+    expect(defaultPosts[0]!.body).not.toContain("secret agent answer");
+    expect(optInPosts[0]!.body).toContain("secret user prompt");
+    expect(optInPosts[0]!.body).toContain("secret agent answer");
+  });
+
+  it("documents captureContent as off by default and OMEGA_FI_CAPTURE_CONTENT=true opt-in across public docs", () => {
+    const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "../../..");
+    const files = [
+      "README.md",
+      "CHANGELOG.md",
+      "scripts/docs/env-descriptions.json",
+      "docs/public-docs/reference/env.md",
+      "docs/public-docs/integrations/observability/futureagi.md",
+      "docs/public-docs/help/upgrading.md",
+      "docs/public-docs/production/observability.md",
+      "docs/public-docs/production/security.md",
+      "docs/public-docs/get-started/installation.md",
+      "docs/public-docs/help/troubleshooting/diagnostics.md",
+    ];
+    for (const rel of files) {
+      const body = readFileSync(path.join(root, rel), "utf8");
+      expect(body, rel).not.toContain("prompts, answers and tool payloads are sent by default");
+      expect(body, rel).not.toContain("Content is captured by default");
+      expect(body, rel).not.toContain("Content is sent, redacted, by default");
+      expect(body, rel).not.toContain("unless `OMEGA_FI_CAPTURE_CONTENT=false`");
+      if (rel === "scripts/docs/env-descriptions.json") {
+        const parsed = JSON.parse(body) as { variables: Record<string, { description?: string }> };
+        expect(parsed.variables["OMEGA_FI_CAPTURE_CONTENT"]?.description).toContain("Off by default");
+        expect(parsed.variables["OMEGA_FI_CAPTURE_CONTENT"]?.description).toContain("`true`");
+      } else if (rel === "docs/public-docs/reference/env.md") {
+        expect(body, rel).toContain("OMEGA_FI_CAPTURE_CONTENT");
+        expect(body, rel).toContain("Off by default");
+        expect(body, rel).toContain("`true`");
+      } else {
+        expect(body, rel).toContain("OMEGA_FI_CAPTURE_CONTENT=true");
+      }
+    }
   });
 });
