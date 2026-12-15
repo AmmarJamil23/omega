@@ -142,6 +142,11 @@ export interface OpenAIAdaptiveProviderOptions {
   readonly store?: boolean;
   /** Keep system/developer messages inside `input` for maximal `/v1/responses` KV prefix caching. Defaults to `true`. */
   readonly cacheSystemInInput?: boolean;
+  /**
+   * When `true` (default), declares `keepsTurnHints = true` so mid-trajectory turn hints stay
+   * append-only on both `/v1/responses` and `/v1/chat/completions`. Set `false` to opt out.
+   */
+  readonly keepsTurnHints?: boolean;
   /** Chat Completions compatibility options forwarded on chat transport or `auto` fallback. */
   readonly replayReasoningRecentTurns?: number;
   readonly thoughtSignatureFallback?: boolean;
@@ -212,7 +217,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       ...(options.metadata !== undefined ? { metadata: options.metadata } : {}),
       store: options.store ?? false,
       reasoningModel: isResponsesPreferredModel(options.model),
-      keepsTurnHints: true,
+      keepsTurnHints: options.keepsTurnHints !== false,
       cacheSystemInInput: options.cacheSystemInInput !== false,
       defaultPromptCacheKey: this.stickyPromptCacheKey
     };
@@ -233,13 +238,14 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       ...(options.thoughtSignatureFallback !== undefined ? { thoughtSignatureFallback: options.thoughtSignatureFallback } : {}),
       ...(options.supportsTemperature !== undefined ? { supportsTemperature: options.supportsTemperature } : {}),
       ...(options.supportsToolChoiceNone !== undefined ? { supportsToolChoiceNone: options.supportsToolChoiceNone } : {}),
-      ...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {})
+      ...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),
+      ...(options.keepsTurnHints !== undefined ? { keepsTurnHints: options.keepsTurnHints } : {})
     };
 
     this.responsesProvider = new StructuredResponsesProvider(responsesOptions);
     this.chatProvider = new ChatCompletionsCompatibleProvider(chatOptions);
 
-    if (this.preferResponses) {
+    if (options.keepsTurnHints !== false) {
       Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
     }
   }
