@@ -54,8 +54,11 @@ test("H614-HOWTO-A-02: Vertex batch command overrides an inherited named model",
   try {
     const cookbook = join(fixture, "examples/cookbook");
     mkdirSync(join(cookbook, "01-selection"), { recursive: true });
+    mkdirSync(join(cookbook, "_shared"), { recursive: true });
     mkdirSync(join(fixture, "scripts/lib"), { recursive: true });
     writeFileSync(join(cookbook, "run-all.mjs"), readFileSync(join(root, "examples/cookbook/run-all.mjs")));
+    // run-all.mjs imports _shared/live-gate.mjs, which judges every --live run's output: copy the real one.
+    writeFileSync(join(cookbook, "_shared/live-gate.mjs"), readFileSync(join(root, "examples/cookbook/_shared/live-gate.mjs")));
     writeFileSync(join(fixture, "scripts/lib/no-sign-in-preload.mjs"), "// This fixture has no model or tool code.\n");
     writeFileSync(join(cookbook, "01-selection/index.mjs"), 'console.log("SELECTED=" + process.env.OMEGA_LIVE_MODEL);\n');
     const result = spawnSync(process.execPath, [join(cookbook, "run-all.mjs"), "--live", "--verbose"], {
