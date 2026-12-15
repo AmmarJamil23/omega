@@ -5,7 +5,7 @@ import {
   InMemoryLearningStore,
   createLearningExperiencesFromTraceEvents,
   createLearningExperiencesFromTraceLearningTrend,
-  createTraceLearningTrend
+  createTraceLearningTrend,
 } from "./learning.js";
 import type { AgentSpec, TraceEvent } from "./types.js";
 
@@ -21,8 +21,8 @@ const TEST_AGENT: AgentSpec = {
   learning: {
     mode: "candidate",
     minConfidence: 0.5,
-    scopes: ["agent"]
-  }
+    scopes: ["agent"],
+  },
 };
 
 function makeToolFailureEvent(id: string, traceId: string, errorText: string): TraceEvent {
@@ -36,8 +36,8 @@ function makeToolFailureEvent(id: string, traceId: string, errorText: string): T
     data: {
       toolName: "http_fetch",
       ok: false,
-      error: errorText
-    }
+      error: errorText,
+    },
   };
 }
 
@@ -55,8 +55,8 @@ describe("learning write-gate hardening", () => {
       metadata: {
         safeNote: "keep-this",
         secretAccessKey: SYNTHETIC_AWS_SECRET,
-        api_key: SYNTHETIC_ASSIGNED
-      }
+        api_key: SYNTHETIC_ASSIGNED,
+      },
     });
 
     expect(item.metadata?.safeNote).toBe("keep-this");
@@ -83,8 +83,8 @@ describe("learning write-gate hardening", () => {
         ...input,
         id: "mem-1",
         createdAt: "2026-12-15T10:00:00Z",
-        updatedAt: "2026-12-15T10:00:00Z"
-      })
+        updatedAt: "2026-12-15T10:00:00Z",
+      }),
     });
     for (const exp of experiences) {
       await engine.captureExperience(TEST_AGENT, exp);
@@ -97,7 +97,11 @@ describe("learning write-gate hardening", () => {
 
   it("blocks credentials inside escaped JSON embedded in prose and lower-cased key-id slugs in trendGroupKey", async () => {
     const gate = createMemoryWriteGate();
-    const scope = { protocol: "omega.memory.scope.v1" as const, id: TEST_AGENT.id, scope: "agent" as const };
+    const scope = {
+      protocol: "omega.memory.scope.v1" as const,
+      id: TEST_AGENT.id,
+      scope: "agent" as const,
+    };
 
     const escapedJson = `failed: {\\"api_key\\":\\"${SYNTHETIC_ASSIGNED}\\"}`;
     const escapedResult = gate.screen({ scope, content: { text: escapedJson } });
@@ -113,8 +117,8 @@ describe("learning write-gate hardening", () => {
       evidenceCount: 1,
       tags: ["retry"],
       metadata: {
-        trendGroupKey: `tool:http_fetch:${SYNTHETIC_AKIA.toLowerCase()}`
-      }
+        trendGroupKey: `tool:http_fetch:${SYNTHETIC_AKIA.toLowerCase()}`,
+      },
     });
     expect(item.metadata?.trendGroupKey).toBeUndefined();
   });
@@ -122,7 +126,7 @@ describe("learning write-gate hardening", () => {
   it("screens raw trace events inside createTraceLearningTrend and prevents caller metadata override", () => {
     const events = [
       makeToolFailureEvent("ev-1", "tr-1", `upstream rejected token ${SYNTHETIC_AKIA}`),
-      makeToolFailureEvent("ev-2", "tr-2", `upstream rejected token ${SYNTHETIC_AKIA}`)
+      makeToolFailureEvent("ev-2", "tr-2", `upstream rejected token ${SYNTHETIC_AKIA}`),
     ];
     const trend = createTraceLearningTrend(events, { minOccurrences: 2 });
     expect(trend.groups.length).toBe(1);
@@ -136,8 +140,8 @@ describe("learning write-gate hardening", () => {
         customTag: "kept",
         trendGroupKey: `tool:http_fetch:${SYNTHETIC_AKIA.toLowerCase()}`,
         trendGroupLabel: "spoofed-label",
-        errors: ["spoofed-error"]
-      }
+        errors: ["spoofed-error"],
+      },
     });
     expect(experiences.length).toBe(1);
     const meta = experiences[0]!.metadata!;
@@ -155,8 +159,8 @@ describe("learning write-gate hardening", () => {
         ...input,
         id: "mem-promoted",
         createdAt: "2026-12-15T10:00:00Z",
-        updatedAt: "2026-12-15T10:00:00Z"
-      })
+        updatedAt: "2026-12-15T10:00:00Z",
+      }),
     });
     const captured = await store.capture({
       agentId: TEST_AGENT.id,
@@ -169,15 +173,15 @@ describe("learning write-gate hardening", () => {
       metadata: {
         kind: "tool_failure",
         source: "trace_trend",
-        trendGroupKey: "tool:http_fetch:unknown"
-      }
+        trendGroupKey: "tool:http_fetch:unknown",
+      },
     });
     const staleCopy = {
       ...captured,
       metadata: {
         ...(captured.metadata ?? {}),
-        trendGroupKey: "tool:http_fetch:legacy-error-slug"
-      }
+        trendGroupKey: "tool:http_fetch:legacy-error-slug",
+      },
     };
     const promoted = await engine.promote(TEST_AGENT, staleCopy);
     expect(promoted.status).toBe("promoted");
