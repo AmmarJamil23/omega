@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "description": "Core SDK and runtime for Omega agents.",
+  "keywords": ["omega", "agent", "agents", "ai-agents", "agent-framework", "llm", "workflows", "evals", "governance", "sandbox", "future-agi", "agent-harness", "agent-runtime", "mcp", "sdk", "typescript"],
   "exports": {
     ".": {
       "types": "./dist/index.d.ts",
@@ -367,19 +368,5 @@
     "directory": "packages/core"
   },
   "homepage": "https://docs.futureagi.com/docs/omega/",
-  "bugs": "https://github.com/future-agi/omega/issues",
-  "keywords": [
-    "omega",
-    "future-agi",
-    "ai-agents",
-    "agent-framework",
-    "agent-harness",
-    "agent-runtime",
-    "workflows",
-    "sandbox",
-    "mcp",
-    "llm",
-    "sdk",
-    "typescript"
-  ]
+  "bugs": "https://github.com/future-agi/omega/issues"
 }

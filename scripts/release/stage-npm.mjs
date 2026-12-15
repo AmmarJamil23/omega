@@ -135,6 +135,13 @@ function mapDependencies(dist, deps, version, field) {
   return Object.keys(out).length > 0 ? out : undefined;
 }
 
+/** The full source README on the public repository, when one is declared (else the page links the docs only). */
+export function fullReadmeUrl(dist, workspaceDir, repoRoot) {
+  if (!dist.links.repository) return undefined;
+  const directory = path.relative(repoRoot, workspaceDir).split(path.sep).join("/");
+  return `${dist.links.repository}/blob/main/${directory}/README.md`;
+}
+
 /** The README every staged package ships: what it is, how to install it, where the docs are. */
 export function stagedReadme(dist, { published, description, kind, homepage, publicRegistry = false }) {
   const steps = installSteps(dist, { registry: "<your Omega package channel>" });
@@ -278,7 +285,7 @@ export async function stageLibrary(dist, { repoRoot, workspaceName, version, out
   for (const key of Object.keys(staged)) if (staged[key] === undefined) delete staged[key];
   if (JSON.stringify(staged).includes("workspace:")) throw new Error(`${published}: staged manifest still has a workspace: range`);
   await writeFile(path.join(stageDir, "package.json"), `${JSON.stringify(staged, null, 2)}\n`);
-  await writeFile(path.join(stageDir, "README.md"), await packageReadme(dist, { workspaceDir, publicRegistry, installText: stagedReadme(dist, { published, description: staged.description, kind: "library", homepage: staged.homepage, publicRegistry }) }));
+  await writeFile(path.join(stageDir, "README.md"), await packageReadme(dist, { workspaceDir, publicRegistry, fullReadmeUrl: fullReadmeUrl(dist, workspaceDir, repoRoot), installText: stagedReadme(dist, { published, description: staged.description, kind: "library", homepage: staged.homepage, publicRegistry }) }));
   await preparePackageBins({ packageRoot: stageDir, manifest: staged });
   if (await exists(path.join(stageDir, 'dist/app/asset-manifest.json'))) await requireThirdPartyNotices(path.join(stageDir, 'dist/app/THIRD-PARTY-NOTICES'));
   return { workspace: workspaceName, published, stageDir, rewrittenSpecifiers: changed, specifierMap: Object.fromEntries(specifiers), rewrittenProse: prose, labelMentions: labels };
@@ -339,13 +346,14 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
     name: published,
     version,
     ...(thin.description ? { description: rewriteMentions(dist, thin.description) } : {}),
+    // npm search ranks by keywords; the workspace manifest carries them (the thin bundle manifest is the fallback).
+    ...(Array.isArray(cliKeywords) && cliKeywords.length > 0 ? { keywords: cliKeywords.map((keyword) => rewriteMentions(dist, keyword)) } : {}),
     license: workspace.license ?? "Apache-2.0",
     type: thin.type,
     bin: thin.bin,
     files: [...new Set([...shipped, "README.md", "LICENSE"])],
     // Match the thin bundle's Node major/minor preflight at the installed bin.
     engines: { node: NODE_ENGINES },
-    ...(Array.isArray(cliKeywords) && cliKeywords.length > 0 ? { keywords: cliKeywords.map((keyword) => rewriteMentions(dist, keyword)) } : {}),
     ...linkFields(dist, workspaceDir, repoRoot),
     publishConfig: { registry: stagingRegistry(dist, { publicRegistry }) },
     omegaRelease: releaseIdentityField(dist),
@@ -353,7 +361,7 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
     peerDependenciesMeta: thin.peerDependenciesMeta
   };
   await writeFile(path.join(stageDir, "package.json"), `${JSON.stringify(staged, null, 2)}\n`);
-  await writeFile(path.join(stageDir, "README.md"), await packageReadme(dist, { workspaceDir, publicRegistry, installText: stagedReadme(dist, { published, description: staged.description, kind: "cli", homepage: staged.homepage, publicRegistry }) }));
+  await writeFile(path.join(stageDir, "README.md"), await packageReadme(dist, { workspaceDir, publicRegistry, fullReadmeUrl: fullReadmeUrl(dist, workspaceDir, repoRoot), installText: stagedReadme(dist, { published, description: staged.description, kind: "cli", homepage: staged.homepage, publicRegistry }) }));
   await preparePackageBins({ packageRoot: stageDir, manifest: staged });
   return { workspace: dist.ship.cli, published, stageDir, rewrittenSpecifiers: 0, specifierMap: {}, rewrittenProse: prose, labelMentions: labels };
 }
