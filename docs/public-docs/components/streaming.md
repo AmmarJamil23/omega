@@ -317,7 +317,7 @@ Event fields and kinds: `packages/core/src/types.ts:721-802`. Standalone lifecyc
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:1295-1323`, `packages/core/src/models.ts:2778-2930`, `packages/core/src/models.ts:4673-4756`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4437-4541`, `packages/core/src/model-retry.ts:484-537`, `packages/core/src/streaming.ts:40-43`.
+`packages/core/src/models.ts:1295-1323`, `packages/core/src/models.ts:2778-2930`, `packages/core/src/models.ts:4673-4756`, `packages/core/src/vertex-gemini-stream.ts:1-8`, `packages/core/src/vertex-gemini-stream.ts:289-342`, `packages/core/src/framework.ts:4437-4541`, `packages/core/src/model-retry.ts:485-538`, `packages/core/src/streaming.ts:40-43`.
 
 </details>
 
@@ -550,7 +550,7 @@ A run's `onModelStreamEvent` also hears the model tokens of agents that run insi
 
 <details><summary>Source</summary>
 
-The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7242`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:11352-11363`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2038`, `packages/core/src/society-runtime.ts:8401-8424`; the tree's progress record: `packages/core/src/society-tree.ts:213`. Named teams: `packages/core/src/named-team.ts:363-371`, and as a tool `packages/core/src/named-team-tools.ts:208-218`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
+The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7242`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:11309-11320`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2038`, `packages/core/src/society-runtime.ts:8401-8424`; the tree's progress record: `packages/core/src/society-tree.ts:213`. Named teams: `packages/core/src/named-team.ts:363-371`, and as a tool `packages/core/src/named-team-tools.ts:208-218`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
 
 </details>
 
@@ -604,7 +604,7 @@ answer: Lisbon is the capital of Portugal.
 
 <details><summary>Source</summary>
 
-Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:484-537`. Required streaming support: `packages/core/src/runtime.ts:9661-9663`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-57`, `packages/core/src/models.ts:1377-1380`, `packages/core/src/models.ts:4701-4704`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:294`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:268`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:59-167`.
+Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Stream retry boundary: `packages/core/src/model-retry.ts:485-538`. Required streaming support: `packages/core/src/runtime.ts:9661-9663`. Held failure events remain private: `packages/core/src/runtime-stream-hold.ts:28-31`. The end-of-answer checks: `packages/core/src/model-stream-integrity.ts:1-57`, `packages/core/src/models.ts:1377-1380`, `packages/core/src/models.ts:4701-4704`, `packages/core/src/vertex-gemini-stream.ts:329-332`, `packages/core/src/ollama-chat.ts:294`, `packages/core/src/cohere-chat.ts:185`, `packages/core/src/bedrock-provider.ts:268`. The mid-stream errors: `packages/core/src/model-stream-integrity.ts:59-167`.
 
 </details>
 

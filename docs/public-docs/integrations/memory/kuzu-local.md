@@ -1,5 +1,5 @@
 # Kuzu Local
-<!-- page: type=integration status=ready evidence=daemon vendor=kuzu package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=kuzu package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in an embedded Kuzu database with `KuzuLocalMemoryStore`: the database lives at a path on disk and is opened inside your process through the native `kuzu` package, with no server. Records and their vectors are rows in two node tables the store creates.
 
@@ -497,7 +497,7 @@ OMEGA_TEST_OPTDEP_MODULES=/tmp/kuzu-pkgs pnpm --filter ./packages/memory exec vi
 
 <details><summary>Source</summary>
 
-The two table names come from the prefix at `packages/memory/src/backends/memory-kuzu-local.ts:341-347`, and every record load reads the records table at `packages/memory/src/backends/memory-kuzu-local.ts:530-535`. The result closing that keeps `kuzu` 0.11.3 from crashing is `packages/memory/src/backends/memory-kuzu-local.ts:110-121`, and `close` releases the database the store opened at `packages/memory/src/backends/memory-kuzu-local.ts:645-652`. The upstream archival and the deprecation are recorded at `docs/memory/16-backends.md:627-629` and `docs/memory/16-backends.md:645`. The `unloadable` diagnosis is described at `packages/memory/src/memory-optional-dependency.ts:58-62`.
+The two table names come from the prefix at `packages/memory/src/backends/memory-kuzu-local.ts:341-347`, and every record load reads the records table at `packages/memory/src/backends/memory-kuzu-local.ts:530-535`. The result closing that keeps `kuzu` 0.11.3 from crashing is `packages/memory/src/backends/memory-kuzu-local.ts:110-121`, and `close` releases the database the store opened at `packages/memory/src/backends/memory-kuzu-local.ts:645-652`. The upstream archival and the deprecation are recorded at `docs/memory/16-backends.md:639-641` and `docs/memory/16-backends.md:657`. The `unloadable` diagnosis is described at `packages/memory/src/memory-optional-dependency.ts:58-62`.
 
 </details>
 

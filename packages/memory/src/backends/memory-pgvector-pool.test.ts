@@ -5,7 +5,11 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createPsqlBridge, isSessionPerQueryClient } from "./memory-pgvector-client.js";
-import { AsyncFifoSemaphore, parsePostgresTcpUrl, PgVectorTcpConnectionPool } from "./memory-pgvector-pool.js";
+import {
+  AsyncFifoSemaphore,
+  parsePostgresTcpUrl,
+  PgVectorTcpConnectionPool,
+} from "./memory-pgvector-pool.js";
 import { PgVectorMemoryStore } from "./memory-pgvector.js";
 
 function encodePgMessage(typeChar: string, payload: Buffer): Buffer {
@@ -44,7 +48,7 @@ function encodeErrorResponse(message: string): Buffer {
     Buffer.from("SERROR\0", "utf8"),
     Buffer.from("C53300\0", "utf8"),
     Buffer.from(`M${message}\0`, "utf8"),
-    Buffer.from([0])
+    Buffer.from([0]),
   ]);
   return encodePgMessage("E", body);
 }
@@ -61,17 +65,25 @@ interface MockPgServer {
   close(): Promise<void>;
 }
 
-async function startMockPgServer(options: {
-  readonly maxConnections?: number;
-  readonly authMode?: "trust" | "cleartext" | "md5" | "scram";
-  readonly password?: string;
-  readonly queryDelayMs?: number;
-  readonly handleSql?: (sql: string) => { rows?: string[]; error?: string };
-} = {}): Promise<MockPgServer> {
+async function startMockPgServer(
+  options: {
+    readonly maxConnections?: number;
+    readonly authMode?: "trust" | "cleartext" | "md5" | "scram";
+    readonly password?: string;
+    readonly queryDelayMs?: number;
+    readonly handleSql?: (sql: string) => { rows?: string[]; error?: string };
+  } = {},
+): Promise<MockPgServer> {
   const maxConns = options.maxConnections ?? 100;
   const authMode = options.authMode ?? "trust";
   const expectedPassword = options.password ?? "secret";
-  const stats = { activeConnections: 0, peakConnections: 0, totalConnections: 0, totalQueries: 0, passwordMessagesAfterMd5Request: 0 };
+  const stats = {
+    activeConnections: 0,
+    peakConnections: 0,
+    totalConnections: 0,
+    totalQueries: 0,
+    passwordMessagesAfterMd5Request: 0,
+  };
   const sockets = new Set<net.Socket>();
 
   const server = net.createServer((socket) => {
@@ -127,7 +139,10 @@ async function startMockPgServer(options: {
             md5Salt.copy(p, 4);
             socket.write(encodePgMessage("R", p));
           } else if (authMode === "scram") {
-            const p = Buffer.concat([Buffer.from([0, 0, 0, 10]), Buffer.from("SCRAM-SHA-256\0\0", "utf8")]);
+            const p = Buffer.concat([
+              Buffer.from([0, 0, 0, 10]),
+              Buffer.from("SCRAM-SHA-256\0\0", "utf8"),
+            ]);
             socket.write(encodePgMessage("R", p));
           }
           continue;
@@ -165,13 +180,22 @@ async function startMockPgServer(options: {
             if (scramServerFirst.length === 0) {
               const nulIdx = payload.indexOf(0);
               const firstLen = payload.readInt32BE(nulIdx + 1);
-              const clientFirst = payload.subarray(nulIdx + 5, nulIdx + 5 + firstLen).toString("utf8");
+              const clientFirst = payload
+                .subarray(nulIdx + 5, nulIdx + 5 + firstLen)
+                .toString("utf8");
               scramClientFirstBare = clientFirst.replace(/^n,,/u, "");
-              const clientNonce = scramClientFirstBare.split(",").find((p) => p.startsWith("r="))?.slice(2) ?? "";
+              const clientNonce =
+                scramClientFirstBare
+                  .split(",")
+                  .find((p) => p.startsWith("r="))
+                  ?.slice(2) ?? "";
               scramNonce = `${clientNonce}srvnonce123`;
               scramSalt = crypto.randomBytes(12);
               scramServerFirst = `r=${scramNonce},s=${scramSalt.toString("base64")},i=4096`;
-              const p = Buffer.concat([Buffer.from([0, 0, 0, 11]), Buffer.from(scramServerFirst, "utf8")]);
+              const p = Buffer.concat([
+                Buffer.from([0, 0, 0, 11]),
+                Buffer.from(scramServerFirst, "utf8"),
+              ]);
               socket.write(encodePgMessage("R", p));
             } else {
               const clientFinal = payload.toString("utf8");
@@ -179,10 +203,22 @@ async function startMockPgServer(options: {
               const salted = crypto.pbkdf2Sync(expectedPassword, scramSalt, 4096, 32, "sha256");
               const serverKey = crypto.createHmac("sha256", salted).update("Server Key").digest();
               const authMsg = `${scramClientFirstBare},${scramServerFirst},${withoutProof}`;
-              const serverSig = crypto.createHmac("sha256", serverKey).update(authMsg).digest("base64");
-              const finalPayload = Buffer.concat([Buffer.from([0, 0, 0, 12]), Buffer.from(`v=${serverSig}`, "utf8")]);
+              const serverSig = crypto
+                .createHmac("sha256", serverKey)
+                .update(authMsg)
+                .digest("base64");
+              const finalPayload = Buffer.concat([
+                Buffer.from([0, 0, 0, 12]),
+                Buffer.from(`v=${serverSig}`, "utf8"),
+              ]);
               authDone = true;
-              socket.write(Buffer.concat([encodePgMessage("R", finalPayload), encodeAuthOk(), encodeReadyForQuery("I")]));
+              socket.write(
+                Buffer.concat([
+                  encodePgMessage("R", finalPayload),
+                  encodeAuthOk(),
+                  encodeReadyForQuery("I"),
+                ]),
+              );
             }
           }
           continue;
@@ -196,7 +232,9 @@ async function startMockPgServer(options: {
           }
           const handled = options.handleSql ? options.handleSql(sql) : { rows: ['[{"ok":true}]'] };
           if (handled.error) {
-            socket.write(Buffer.concat([encodeErrorResponse(handled.error), encodeReadyForQuery("I")]));
+            socket.write(
+              Buffer.concat([encodeErrorResponse(handled.error), encodeReadyForQuery("I")]),
+            );
           } else {
             const chunks: Buffer[] = [];
             for (const row of handled.rows ?? []) {
@@ -224,7 +262,7 @@ async function startMockPgServer(options: {
     async close(): Promise<void> {
       for (const s of sockets) s.destroy();
       await new Promise<void>((resolve) => server.close(() => resolve()));
-    }
+    },
   };
 }
 
@@ -235,13 +273,17 @@ describe("PgVector TCP pool default: off unless OMEGA_PGVECTOR_BRIDGE=tcp", () =
 
   it("keeps the psql subprocess bridge (libpq: .pgpass, sslrootcert, PG* env) for a TCP URL by default", () => {
     vi.stubEnv("OMEGA_PGVECTOR_BRIDGE", "");
-    const client = createPsqlBridge({ connectionString: "postgresql://postgres:pw@127.0.0.1:5432/postgres" });
+    const client = createPsqlBridge({
+      connectionString: "postgresql://postgres:pw@127.0.0.1:5432/postgres",
+    });
     expect(isSessionPerQueryClient(client)).toBe(true);
   });
 
   it("uses the built-in TCP pool only when OMEGA_PGVECTOR_BRIDGE=tcp", () => {
     vi.stubEnv("OMEGA_PGVECTOR_BRIDGE", "tcp");
-    const client = createPsqlBridge({ connectionString: "postgresql://postgres:pw@127.0.0.1:5432/postgres" });
+    const client = createPsqlBridge({
+      connectionString: "postgresql://postgres:pw@127.0.0.1:5432/postgres",
+    });
     expect(isSessionPerQueryClient(client)).toBe(false);
     client.close?.();
   });
@@ -283,7 +325,7 @@ describe("PgVector bounded TCP pool and subprocess semaphore", () => {
           return { rows: [JSON.stringify(arr)] };
         }
         return { rows: [] };
-      }
+      },
     });
     servers.push(server);
 
@@ -293,7 +335,7 @@ describe("PgVector bounded TCP pool and subprocess semaphore", () => {
       embedder: null,
       lexical: false,
       graph: false,
-      selector: null
+      selector: null,
     });
 
     try {
@@ -310,8 +352,8 @@ describe("PgVector bounded TCP pool and subprocess semaphore", () => {
               tags: [],
               importance: 0.5,
               createdAt: new Date().toISOString(),
-              updatedAt: new Date().toISOString()
-            })
+              updatedAt: new Date().toISOString(),
+            }),
           );
         }
         ops.push(
@@ -319,8 +361,8 @@ describe("PgVector bounded TCP pool and subprocess semaphore", () => {
             text: `fact ${agentIdx}`,
             scopes: ["agent"],
             agentId: `agent-${agentIdx}`,
-            limit: 5
-          })
+            limit: 5,
+          }),
         );
       }
       await Promise.all(ops);
@@ -343,7 +385,7 @@ describe("PgVector bounded TCP pool and subprocess semaphore", () => {
       try {
         const client = createPsqlBridge({
           connectionString: `postgresql://postgres:pw@127.0.0.1:${server.port}/postgres?sslmode=disable`,
-          maxConnections: 4
+          maxConnections: 4,
         });
         expect(isSessionPerQueryClient(client)).toBe(false);
         const res = await client.query("SELECT 1;");
@@ -361,11 +403,13 @@ describe("PgVector bounded TCP pool and subprocess semaphore", () => {
     servers.push(server);
     const client = createPsqlBridge({
       connectionString: `postgresql://postgres:pw@127.0.0.1:${server.port}/postgres?sslmode=disable`,
-      maxConnections: 2
+      maxConnections: 2,
     });
     expect(isSessionPerQueryClient(client)).toBe(false);
     try {
-      await expect(client.query("SELECT 1;")).rejects.toThrow(/MD5 password authentication.*OMEGA_PGVECTOR_BRIDGE=tcp pool does not support/u);
+      await expect(client.query("SELECT 1;")).rejects.toThrow(
+        /MD5 password authentication.*OMEGA_PGVECTOR_BRIDGE=tcp pool does not support/u,
+      );
       expect(server.stats.passwordMessagesAfterMd5Request).toBe(0);
     } finally {
       await client.close?.();
@@ -387,7 +431,7 @@ await new Promise((r) => setTimeout(r, 40));
 appendFileSync(${JSON.stringify(counterFile)}, "-\\n");
 process.stdout.write('[{"ok":true}]\\n');
 `,
-      { mode: 0o755 }
+      { mode: 0o755 },
     );
     try {
       // 12 concurrent queries with maxConnections: 2 -> total wall time ~240ms (> timeoutMs 150ms!)
@@ -396,10 +440,12 @@ process.stdout.write('[{"ok":true}]\\n');
         command: process.execPath,
         commandArgs: [script],
         maxConnections: 2,
-        timeoutMs: 150
+        timeoutMs: 150,
       });
       expect(isSessionPerQueryClient(client)).toBe(true);
-      const results = await Promise.all(Array.from({ length: 12 }, () => client.query("SELECT 1;")));
+      const results = await Promise.all(
+        Array.from({ length: 12 }, () => client.query("SELECT 1;")),
+      );
       expect(results).toHaveLength(12);
       const events = (await import("node:fs")).readFileSync(counterFile, "utf8").trim().split("\n");
       let active = 0;
@@ -420,7 +466,7 @@ process.stdout.write('[{"ok":true}]\\n');
       port: 5433,
       user: "user",
       password: "pass",
-      database: "db"
+      database: "db",
     });
     expect(parsePostgresTcpUrl("postgresql:///db?host=/var/run/postgresql")).toBeUndefined();
     expect(new AsyncFifoSemaphore(2).limit).toBe(2);

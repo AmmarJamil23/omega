@@ -1,5 +1,5 @@
 # FalkorDB
-<!-- page: type=integration status=ready evidence=daemon vendor=falkordb package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=falkordb package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in a FalkorDB graph with `FalkorDbMemoryStore`: each record is a node that holds its exact JSON, and each stored vector is a node linked to its record. FalkorDB speaks the Redis protocol, so the store uses the RESP client that ships in `@omega/memory` and there is no driver package to install.
 
@@ -105,7 +105,7 @@ The first record matches the question's words. The second shares no word with th
 
 <details><summary>Source</summary>
 
-The suite, the variables it reads and its skip are `packages/memory/src/backends/memory-falkordb.docker.test.ts:26-63`. The recorded run is `docs/memory/16-backends.md:591-592`.
+The suite, the variables it reads and its skip are `packages/memory/src/backends/memory-falkordb.docker.test.ts:26-63`. The recorded run is `docs/memory/16-backends.md:603-604`.
 
 </details>
 

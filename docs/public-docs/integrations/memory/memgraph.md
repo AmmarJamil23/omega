@@ -1,5 +1,5 @@
 # Memgraph
-<!-- page: type=integration status=ready evidence=daemon vendor=memgraph package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=memgraph package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in a Memgraph database with `MemgraphMemoryStore`: each record is a node that holds its exact JSON, and each stored vector is a node linked to its record. The store speaks Bolt 4.4 through a client that ships in `@omega/memory`, so there is no driver package to install.
 
@@ -104,7 +104,7 @@ The first record matches the question's words. The second shares no word with th
 
 <details><summary>Source</summary>
 
-The suite, the variables it reads and its skip are `packages/memory/src/backends/memory-memgraph.docker.test.ts:23-43`. The recorded run is `docs/memory/16-backends.md:612-613`.
+The suite, the variables it reads and its skip are `packages/memory/src/backends/memory-memgraph.docker.test.ts:23-43`. The recorded run is `docs/memory/16-backends.md:624-625`.
 
 </details>
 

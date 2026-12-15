@@ -31,7 +31,7 @@
       "packages/memory/src/stores/memory.ts:12637-12643": [{ "text": "return scored;", "sha": "efb703e5920d" }],
       "packages/memory/src/stores/memory.ts:13044-13049": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
       "packages/memory/src/stores/memory.ts:15891-15894": [{ "text": "memoryDeleteAuditEntry,", "sha": "63b9fc745992" }],
-      "packages/memory/src/stores/memory.ts:4335-4345": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "9222afac416a" }],
+      "packages/memory/src/stores/memory.ts:4335-4345": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "e8aef464035f" }],
       "packages/memory/src/stores/memory.ts:4383-4417": [{ "text": "* loss it produced the worst possible pairing, measured:", "sha": "2de2e1d916d8" }],
       "packages/memory/src/stores/memory.ts:5759-5766": [{ "text": "function buildLegacyContextPack(results: MemorySearchResult[], options: ContextPackOptions = {}): ContextPack {", "sha": "79cb4169bed2" }],
       "packages/memory/src/stores/memory.ts:6069-6087": [{ "text": "if (first === undefined) {", "sha": "460287e94abc" }]

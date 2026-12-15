@@ -7,7 +7,15 @@ import { resolveOmegaAcpProvider } from "./acp-server.js";
 import { waitForHealth, HealthWaitError } from "./deploy/health-wait.js";
 import { localDockerList } from "./deploy/local-docker-list.js";
 import type { DockerRunner } from "./deploy/local-docker-process.js";
-import { writeLocalRecord, reservePendingBootstrap, consumePendingBootstrap, reservePendingCutover, readLocalRecord, localRecordGeneration, LOCAL_RECORD_SCHEMA } from "./deploy/local-record.js";
+import {
+  writeLocalRecord,
+  reservePendingBootstrap,
+  consumePendingBootstrap,
+  reservePendingCutover,
+  readLocalRecord,
+  localRecordGeneration,
+  LOCAL_RECORD_SCHEMA,
+} from "./deploy/local-record.js";
 
 describe("agent-server deploy and ACP regressions", () => {
   it("honors OMEGA_BACKEND=openrouter in ACP server provider resolution", () => {
@@ -15,8 +23,8 @@ describe("agent-server deploy and ACP regressions", () => {
       env: {
         OMEGA_BACKEND: "openrouter",
         OMEGA_MODEL: "openai/gpt-4o-mini",
-        OPENROUTER_API_KEY: "test-openrouter-key"
-      }
+        OPENROUTER_API_KEY: "test-openrouter-key",
+      },
     });
     expect(provider.id).toBe("openrouter:openai/gpt-4o-mini");
   });
@@ -28,11 +36,13 @@ describe("agent-server deploy and ACP regressions", () => {
         hits += 1;
         res.statusCode = 503;
         res.setHeader("content-type", "application/json");
-        res.end(JSON.stringify({
-          status: "unavailable",
-          worker: "ready",
-          entryDiagnostics: [{ id: "main", code: "env_unreadable" }]
-        }));
+        res.end(
+          JSON.stringify({
+            status: "unavailable",
+            worker: "ready",
+            entryDiagnostics: [{ id: "main", code: "env_unreadable" }],
+          }),
+        );
         return;
       }
       res.statusCode = 404;
@@ -47,7 +57,7 @@ describe("agent-server deploy and ACP regressions", () => {
     try {
       await waitForHealth(`http://127.0.0.1:${port}`, {
         timeoutMs: 30_000,
-        intervalMs: 100
+        intervalMs: 100,
       });
     } catch (error) {
       caught = error;
@@ -56,7 +66,9 @@ describe("agent-server deploy and ACP regressions", () => {
     }
     const elapsedMs = Date.now() - startedAt;
     expect(caught).toBeInstanceOf(HealthWaitError);
-    expect((caught as HealthWaitError).terminalEntryDiagnostics).toEqual([{ id: "main", code: "env_unreadable" }]);
+    expect((caught as HealthWaitError).terminalEntryDiagnostics).toEqual([
+      { id: "main", code: "env_unreadable" },
+    ]);
     expect(hits).toBe(1);
     expect(elapsedMs).toBeLessThan(5_000);
   });
@@ -80,9 +92,9 @@ describe("agent-server deploy and ACP regressions", () => {
             container: "oss-test-qa-py-app-r1",
             containerId: cid1,
             port: 41001,
-            createdAt: "2026-12-13T00:00:00.000Z"
-          }
-        ]
+            createdAt: "2026-12-13T00:00:00.000Z",
+          },
+        ],
       };
       writeLocalRecord(dir, baseRecord);
       const gen0 = localRecordGeneration(readLocalRecord(dir, "qa-py-app"));
@@ -90,7 +102,7 @@ describe("agent-server deploy and ACP regressions", () => {
         revision: 1,
         expectedAdmissionGeneration: 0,
         controlPort: 41991,
-        candidateContainerId: cid1
+        candidateContainerId: cid1,
       });
       const gen1 = localRecordGeneration(readLocalRecord(dir, "qa-py-app"));
       consumePendingBootstrap(dir, "qa-py-app", gen1, {
@@ -101,8 +113,8 @@ describe("agent-server deploy and ACP regressions", () => {
           deploymentId: "qa-py-app",
           revision: 1,
           runtimeId: "rt-1",
-          incarnation: "inc-1"
-        }
+          incarnation: "inc-1",
+        },
       });
       const gen2 = localRecordGeneration(readLocalRecord(dir, "qa-py-app"));
       reservePendingCutover(
@@ -116,20 +128,20 @@ describe("agent-server deploy and ACP regressions", () => {
             deploymentId: "qa-py-app",
             revision: 2,
             runtimeId: "rt-2",
-            incarnation: "inc-2"
-          }
+            incarnation: "inc-2",
+          },
         },
         cid2,
-        "http://127.0.0.1:41992"
+        "http://127.0.0.1:41992",
       );
 
       const runner: DockerRunner = async () => ({
         code: 0,
         stdout: [
           "oss-test-qa-py-app-r2\toss-test\tqa-py-app\t2\trunning\t\t\tUp 7 minutes (unhealthy)",
-          "oss-test-qa-py-app-r1\toss-test\tqa-py-app\t1\trunning\t127.0.0.1:41001->8080/tcp\t\tUp 14 minutes (healthy)"
+          "oss-test-qa-py-app-r1\toss-test\tqa-py-app\t1\trunning\t127.0.0.1:41001->8080/tcp\t\tUp 14 minutes (healthy)",
         ].join("\n"),
-        stderr: ""
+        stderr: "",
       });
 
       const list = await localDockerList({ projectRoot: dir, docker: runner });
@@ -139,18 +151,20 @@ describe("agent-server deploy and ACP regressions", () => {
       expect(list[0]?.pendingCutover).toMatchObject({
         fromRevision: 1,
         toRevision: 2,
-        candidateHealth: "unhealthy"
+        candidateHealth: "unhealthy",
       });
-      expect(list[0]?.pendingCutover?.recoveryCommand).toContain("omega deploy status --local-docker --name qa-py-app --prefix oss-test");
+      expect(list[0]?.pendingCutover?.recoveryCommand).toContain(
+        "omega deploy status --local-docker --name qa-py-app --prefix oss-test",
+      );
 
       // Also verify that if committed r1 is not healthy during pending cutover, liveRevision is null (unknown), NEVER unhealthy r2.
       const runnerBothUnhealthy: DockerRunner = async () => ({
         code: 0,
         stdout: [
           "oss-test-qa-py-app-r2\toss-test\tqa-py-app\t2\trunning\t\t\tUp 7 minutes (unhealthy)",
-          "oss-test-qa-py-app-r1\toss-test\tqa-py-app\t1\texited\t\t\tExited (1) 2 minutes ago"
+          "oss-test-qa-py-app-r1\toss-test\tqa-py-app\t1\texited\t\t\tExited (1) 2 minutes ago",
         ].join("\n"),
-        stderr: ""
+        stderr: "",
       });
       const listUnknown = await localDockerList({ projectRoot: dir, docker: runnerBothUnhealthy });
       expect(listUnknown[0]?.liveRevision).toBeNull();

@@ -398,7 +398,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6681,
+      "valueCount": 6682,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -4286,6 +4286,7 @@
         "describeAnchoredPaths",
         "describeDesktopControlHost",
         "describeKernelRules",
+        "describeMcpError",
         "describeMemoryReviewer",
         "describeModelRoute",
         "describeOmegaPluginAvailability",

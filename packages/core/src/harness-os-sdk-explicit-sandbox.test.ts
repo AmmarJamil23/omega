@@ -23,9 +23,9 @@ describe("explicit sandbox choice in harness SDK", () => {
           id: "demo-proc",
           name: "Demo Process",
           purpose: "Test explicit sandbox requirement",
-          main: async () => ({ status: "completed", output: "ok" })
+          main: async () => ({ status: "completed", output: "ok" }),
         },
-        { accountId: "acct-1" }
+        { accountId: "acct-1" },
       );
     } catch (error) {
       caught = error;

@@ -17,7 +17,9 @@ describe("createHarnessAgent explicit sandbox choice", () => {
   });
 
   it("rejects invalid sandboxKind values with HarnessSdkError(invalid_config)", () => {
-    expect(() => createHarnessAgent({ model: "echo", sandboxKind: "bogus" as never })).toThrow(HarnessSdkError);
+    expect(() => createHarnessAgent({ model: "echo", sandboxKind: "bogus" as never })).toThrow(
+      HarnessSdkError,
+    );
   });
 
   it("accepts explicit sandboxKind: 'local' and sandboxKind: 'container'", () => {

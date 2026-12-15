@@ -30,7 +30,10 @@ export function resolvePgVectorPoolSize(explicit?: number): number {
   if (typeof explicit === "number" && Number.isInteger(explicit) && explicit >= 1) {
     return Math.min(explicit, 128);
   }
-  const raw = typeof process !== "undefined" && process.env ? process.env["OMEGA_PGVECTOR_MAX_CONNECTIONS"]?.trim() : undefined;
+  const raw =
+    typeof process !== "undefined" && process.env
+      ? process.env["OMEGA_PGVECTOR_MAX_CONNECTIONS"]?.trim()
+      : undefined;
   if (raw !== undefined && raw.length > 0) {
     const parsed = Number(raw);
     if (Number.isInteger(parsed) && parsed >= 1) return Math.min(parsed, 128);
@@ -51,18 +54,26 @@ export function parsePostgresTcpUrl(connectionString: string): ParsedPostgresTcp
   }
   if (url.protocol !== "postgres:" && url.protocol !== "postgresql:") return undefined;
   const hostParam = url.searchParams.get("host");
-  if (hostParam !== null && (hostParam.startsWith("/") || hostParam.includes(","))) return undefined;
+  if (hostParam !== null && (hostParam.startsWith("/") || hostParam.includes(",")))
+    return undefined;
   const host = url.hostname || hostParam || "";
   if (host.length === 0 || host.startsWith("/")) return undefined;
   const port = url.port ? Number(url.port) : 5432;
   if (!Number.isInteger(port) || port <= 0 || port > 65535) return undefined;
-  const user = url.username ? decodeURIComponent(url.username) : (process.env["PGUSER"] || process.env["USER"] || "postgres");
-  const password = url.password ? decodeURIComponent(url.password) : (process.env["PGPASSWORD"] ?? "");
+  const user = url.username
+    ? decodeURIComponent(url.username)
+    : process.env["PGUSER"] || process.env["USER"] || "postgres";
+  const password = url.password
+    ? decodeURIComponent(url.password)
+    : (process.env["PGPASSWORD"] ?? "");
   const rawPath = url.pathname.replace(/^\/+/u, "");
   const database = rawPath.length > 0 ? decodeURIComponent(rawPath) : user;
   const rawSsl = (url.searchParams.get("sslmode") ?? "prefer").toLowerCase();
   const sslMode: ParsedPostgresTcpUrl["sslMode"] =
-    rawSsl === "disable" || rawSsl === "require" || rawSsl === "verify-ca" || rawSsl === "verify-full"
+    rawSsl === "disable" ||
+    rawSsl === "require" ||
+    rawSsl === "verify-ca" ||
+    rawSsl === "verify-full"
       ? rawSsl
       : "prefer";
   return { host, port, user, password, database, sslMode };
@@ -119,7 +130,7 @@ function buildStartupPacket(user: string, database: string): Buffer {
     Buffer.from("database\0", "utf8"),
     Buffer.from(`${database}\0`, "utf8"),
     Buffer.from("application_name\0omega-pgvector\0", "utf8"),
-    Buffer.from([0])
+    Buffer.from([0]),
   ];
   const body = Buffer.concat(parts);
   const packet = Buffer.allocUnsafe(8 + body.length);
@@ -255,19 +266,23 @@ class PgWireConnection {
         reject: (err) => {
           clearTimeout(timer);
           reject(err);
-        }
+        },
       };
     });
   }
 
   static async connect(parsed: ParsedPostgresTcpUrl, timeoutMs: number): Promise<PgWireConnection> {
-    const deadline = Date.now() + Math.max(1_000, Math.min(timeoutMs, DEFAULT_PGVECTOR_CONNECT_TIMEOUT_MS));
+    const deadline =
+      Date.now() + Math.max(1_000, Math.min(timeoutMs, DEFAULT_PGVECTOR_CONNECT_TIMEOUT_MS));
     const rawSocket = await new Promise<net.Socket>((resolve, reject) => {
       const sock = net.createConnection({ host: parsed.host, port: parsed.port });
-      const timer = setTimeout(() => {
-        sock.destroy();
-        reject(new Error(`memory-pgvector: PostgreSQL connect timed out after ${timeoutMs}ms`));
-      }, Math.max(1, deadline - Date.now()));
+      const timer = setTimeout(
+        () => {
+          sock.destroy();
+          reject(new Error(`memory-pgvector: PostgreSQL connect timed out after ${timeoutMs}ms`));
+        },
+        Math.max(1, deadline - Date.now()),
+      );
       timer.unref?.();
       sock.once("connect", () => {
         clearTimeout(timer);
@@ -284,10 +299,13 @@ class PgWireConnection {
     let activeSocket: net.Socket | tls.TLSSocket = rawSocket;
     if (parsed.sslMode !== "disable") {
       const sslAnswer = await new Promise<number>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          rawSocket.destroy();
-          reject(new Error("memory-pgvector: PostgreSQL SSL negotiation timed out"));
-        }, Math.max(1, deadline - Date.now()));
+        const timer = setTimeout(
+          () => {
+            rawSocket.destroy();
+            reject(new Error("memory-pgvector: PostgreSQL SSL negotiation timed out"));
+          },
+          Math.max(1, deadline - Date.now()),
+        );
         timer.unref?.();
         rawSocket.once("data", (chunk: Buffer) => {
           clearTimeout(timer);
@@ -299,19 +317,22 @@ class PgWireConnection {
         });
         rawSocket.write(buildSslRequestPacket());
       });
-      if (sslAnswer === 0x53) { // "S"
+      if (sslAnswer === 0x53) {
+        // "S"
         activeSocket = await new Promise<tls.TLSSocket>((resolve, reject) => {
           const tlsSock = tls.connect({
             socket: rawSocket,
             servername: net.isIP(parsed.host) === 0 ? parsed.host : undefined,
-            rejectUnauthorized: parsed.sslMode === "verify-ca" || parsed.sslMode === "verify-full"
+            rejectUnauthorized: parsed.sslMode === "verify-ca" || parsed.sslMode === "verify-full",
           });
           tlsSock.once("secureConnect", () => resolve(tlsSock));
           tlsSock.once("error", reject);
         });
       } else if (parsed.sslMode !== "prefer") {
         rawSocket.destroy();
-        throw new Error(`memory-pgvector: PostgreSQL server refused TLS (sslmode=${parsed.sslMode})`);
+        throw new Error(
+          `memory-pgvector: PostgreSQL server refused TLS (sslmode=${parsed.sslMode})`,
+        );
       }
     }
 
@@ -333,29 +354,36 @@ class PgWireConnection {
 
     for (;;) {
       const msg = await this.nextMessage(deadline);
-      if (msg.type === 0x45) { // ErrorResponse E
+      if (msg.type === 0x45) {
+        // ErrorResponse E
         throw new Error(`memory-pgvector: ${parseErrorPayload(msg.payload)}`);
       }
-      if (msg.type === 0x52) { // Authentication R
+      if (msg.type === 0x52) {
+        // Authentication R
         const authCode = msg.payload.readInt32BE(0);
         if (authCode === 0) {
           continue; // AuthOk
         }
-        if (authCode === 3) { // CleartextPassword
+        if (authCode === 3) {
+          // CleartextPassword
           this.socket.write(buildTypedMessage("p", Buffer.from(`${parsed.password}\0`, "utf8")));
           continue;
         }
-        if (authCode === 5) { // MD5Password: a fast MD5 hash of the password (deprecated in PostgreSQL 18); never sent.
+        if (authCode === 5) {
+          // MD5Password: a fast MD5 hash of the password (deprecated in PostgreSQL 18); never sent.
           throw new Error(
             "memory-pgvector: the server asked for MD5 password authentication, which the OMEGA_PGVECTOR_BRIDGE=tcp pool does not support. " +
               "Store the role's password as SCRAM-SHA-256 (password_encryption = 'scram-sha-256', scram-sha-256 in pg_hba.conf), " +
-              "or unset OMEGA_PGVECTOR_BRIDGE to use the psql bridge."
+              "or unset OMEGA_PGVECTOR_BRIDGE to use the psql bridge.",
           );
         }
-        if (authCode === 10) { // SASL
+        if (authCode === 10) {
+          // SASL
           const mechanisms = msg.payload.subarray(4).toString("utf8").split("\0").filter(Boolean);
           if (!mechanisms.includes("SCRAM-SHA-256")) {
-            throw new Error(`memory-pgvector: unsupported PostgreSQL SASL mechanisms: ${mechanisms.join(", ")}`);
+            throw new Error(
+              `memory-pgvector: unsupported PostgreSQL SASL mechanisms: ${mechanisms.join(", ")}`,
+            );
           }
           scramClientNonce = crypto.randomBytes(18).toString("base64");
           scramClientFirstBare = `n=,r=${scramClientNonce}`;
@@ -369,7 +397,8 @@ class PgWireConnection {
           this.socket.write(buildTypedMessage("p", body));
           continue;
         }
-        if (authCode === 11) { // SASLContinue
+        if (authCode === 11) {
+          // SASLContinue
           const serverFirst = msg.payload.subarray(4).toString("utf8");
           const fields = parseScramFields(serverFirst);
           const r = fields.get("r") ?? "";
@@ -380,19 +409,32 @@ class PgWireConnection {
           }
           const salt = Buffer.from(s, "base64");
           const saltedPassword = crypto.pbkdf2Sync(parsed.password, salt, i, 32, "sha256");
-          const clientKey = crypto.createHmac("sha256", saltedPassword).update("Client Key").digest();
+          const clientKey = crypto
+            .createHmac("sha256", saltedPassword)
+            .update("Client Key")
+            .digest();
           const storedKey = crypto.createHash("sha256").update(clientKey).digest();
-          const serverKey = crypto.createHmac("sha256", saltedPassword).update("Server Key").digest();
+          const serverKey = crypto
+            .createHmac("sha256", saltedPassword)
+            .update("Server Key")
+            .digest();
           const clientFinalWithoutProof = `c=biws,r=${r}`;
           const authMessage = `${scramClientFirstBare},${serverFirst},${clientFinalWithoutProof}`;
-          const clientSignature = crypto.createHmac("sha256", storedKey).update(authMessage).digest();
+          const clientSignature = crypto
+            .createHmac("sha256", storedKey)
+            .update(authMessage)
+            .digest();
           const clientProof = xorBuffers(clientKey, clientSignature).toString("base64");
-          scramExpectedServerSig = crypto.createHmac("sha256", serverKey).update(authMessage).digest();
+          scramExpectedServerSig = crypto
+            .createHmac("sha256", serverKey)
+            .update(authMessage)
+            .digest();
           const clientFinal = `${clientFinalWithoutProof},p=${clientProof}`;
           this.socket.write(buildTypedMessage("p", Buffer.from(clientFinal, "utf8")));
           continue;
         }
-        if (authCode === 12) { // SASLFinal
+        if (authCode === 12) {
+          // SASLFinal
           const serverFinal = msg.payload.subarray(4).toString("utf8");
           const fields = parseScramFields(serverFinal);
           const verifier = fields.get("v");
@@ -407,7 +449,8 @@ class PgWireConnection {
         }
         throw new Error(`memory-pgvector: unsupported PostgreSQL auth code ${authCode}`);
       }
-      if (msg.type === 0x5a) { // ReadyForQuery Z
+      if (msg.type === 0x5a) {
+        // ReadyForQuery Z
         this.txStatus = String.fromCharCode(msg.payload[0] ?? 0x49);
         return;
       }
@@ -449,7 +492,8 @@ class PgWireConnection {
 
     for (;;) {
       const msg = await this.nextMessage(deadline);
-      if (msg.type === 0x44) { // DataRow D
+      if (msg.type === 0x44) {
+        // DataRow D
         const fieldCount = msg.payload.readInt16BE(0);
         if (fieldCount >= 1) {
           const colLen = msg.payload.readInt32BE(2);
@@ -457,11 +501,13 @@ class PgWireConnection {
             lastSelectedRow = msg.payload.subarray(6, 6 + colLen).toString("utf8");
           }
         }
-      } else if (msg.type === 0x45) { // ErrorResponse E
+      } else if (msg.type === 0x45) {
+        // ErrorResponse E
         if (firstError === undefined) {
           firstError = new Error(`memory-pgvector: ${parseErrorPayload(msg.payload)}`);
         }
-      } else if (msg.type === 0x5a) { // ReadyForQuery Z
+      } else if (msg.type === 0x5a) {
+        // ReadyForQuery Z
         this.txStatus = String.fromCharCode(msg.payload[0] ?? 0x49);
         if (firstError !== undefined) throw firstError;
         return lastSelectedRow ?? "";
@@ -502,13 +548,19 @@ export class PgVectorTcpConnectionPool {
     this.semaphore = new AsyncFifoSemaphore(this.maxConnections);
   }
 
-  get stats(): { readonly maxConnections: number; readonly active: number; readonly idle: number; readonly queued: number; readonly peakConnections: number } {
+  get stats(): {
+    readonly maxConnections: number;
+    readonly active: number;
+    readonly idle: number;
+    readonly queued: number;
+    readonly peakConnections: number;
+  } {
     return {
       maxConnections: this.maxConnections,
       active: this.activeCount,
       idle: this.idle.length,
       queued: this.semaphore.queued,
-      peakConnections: this.peakConnections
+      peakConnections: this.peakConnections,
     };
   }
 

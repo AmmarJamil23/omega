@@ -16,6 +16,7 @@
       "packages/cli/src/chat/omega-runtime.ts:775": [{ "text": "() => activeRunIdentity.run(", "sha": "83bad9199de0" }],
       "packages/cli/src/chat/reasoning-effort-provider.ts:49-60": [{ "text": "get toolResultMedia() { return inner.toolResultMedia; },", "sha": "fe79ac04ec22" }],
       "packages/cli/src/chat/tui/live-controller.ts:9104-9114": [{ "text": "// W2-02 — society steering: `/talk <role>: …` (or `/steer`) mid-run folds into the", "sha": "5cfc49e44412" }],
+      "packages/cli/src/chat/tui/live-controller.ts:9113-9123": [{ "text": "const forgeFeedback = forgeRefusals.length > 0 ? forgedToolRefusalFeedback(forgeRefusals) : undefined;", "sha": "6b597922ed4a" }],
       "packages/cli/src/chat/turn-cost.ts:124-163": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "165b6b508934" }],
       "packages/cli/src/chat/turn-cost.ts:168-197": [{ "text": "/** The session total `/cost`, `/status`, `/health`, `/usage`, `/recap` and `/handoff` read, on both surfaces. */", "sha": "ea822926bd4e" }],
       "packages/cli/src/chat/turn-cost.ts:248-291": [{ "text": "export function createChatSessionSpend(input: {", "sha": "ff801e9c9e59" }],

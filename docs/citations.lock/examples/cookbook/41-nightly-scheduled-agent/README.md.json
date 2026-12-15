@@ -4,9 +4,13 @@
   "docs": {
     "examples/cookbook/41-nightly-scheduled-agent/README.md": {
       "packages/cli/src/cli-main.ts:5813-5819": [{ "text": "", "sha": "731a63dc28bf" }],
+      "packages/cli/src/cli-main.ts:5823-5829": [{ "text": "}", "sha": "0ebb923615a1" }],
       "packages/cli/src/cli-main.ts:5853-5874": [{ "text": "await runProcessCommand(command);", "sha": "cf884c0c88ee" }],
+      "packages/cli/src/cli-main.ts:5863-5884": [{ "text": "function printPersonalServicePlan(", "sha": "c0f5f96a9c1b" }],
       "packages/cli/src/cli-main.ts:5910-5916": [{ "text": "", "sha": "f855c8b198e3" }],
+      "packages/cli/src/cli-main.ts:5920-5926": [{ "text": "await runPersonalServiceCommands(context.servicePlan.activateCommands);", "sha": "327061476738" }],
       "packages/cli/src/cli-main.ts:7602-7607": [{ "text": "...(safe !== undefined ? { integrity: safe.integrity } : {}),", "sha": "f8352804a42b" }],
+      "packages/cli/src/cli-main.ts:7612-7617": [{ "text": "? await store.save({", "sha": "e777a8d13c76" }],
       "packages/cli/src/durable-task-command.ts:274": [{ "text": "const cadence = durableTaskScheduleCadenceFromArg(optionalString(value.cadence) ?? \"manual\");", "sha": "82acf2a0a7ee" }],
       "packages/cli/src/durable-task-command.ts:364-371": [{ "text": "const template = valueAfter(args, \"--input-template\");", "sha": "79dbc89cb476" }],
       "packages/cli/src/worker-exit-code.ts:14-19": [{ "text": "export const WORKER_EXIT_OK = 0;", "sha": "15959adbeff1" }],

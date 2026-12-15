@@ -172,7 +172,7 @@ so it stops being a surprise.
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:865-874`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:990-999`.
 
 </details>
 
@@ -1368,6 +1368,12 @@ the budget is **per statement, not per `search()`**, and the probe is what said 
 paragraph that had reasoned from the total would have been wrong by a factor of three, in
 the direction that flatters nobody.
 
+The budget also does not count time spent waiting for a connection. The bridge runs at most
+`psql.maxConnections` statements at once per process and connection string (default 4, or
+`OMEGA_PGVECTOR_MAX_CONNECTIONS`), each on its own Postgres connection, and the clock starts when a
+statement gets one; a connection the server refuses as full is retried for up to `timeoutMs`. See the
+pgvector section of `16-backends.md` for sizing this against `max_connections`.
+
 What the budget actually gates is the **largest single statement**, which is the vector read,
 which is the term that scales with dense vectors: 16.5 s per vector statement at n=1 000
 dense against ~6.8 s at n=10 000 sparse.
@@ -1417,11 +1423,11 @@ store is *configured* to serve; nothing answers whether the last query actually 
 **And watch the transport before you watch the database.** By default `createPsqlBridge` runs one
 `psql` subprocess per statement (so libpq settings such as `.pgpass`, `sslrootcert` and `PG*` env
 apply). With `OMEGA_PGVECTOR_BRIDGE=tcp`, TCP PostgreSQL URLs without a custom wrapper command use
-an opt-in built-in bounded TCP wire connection pool instead (`maxConnections`, default `8` per
-process, overridable via `OMEGA_PGVECTOR_MAX_CONNECTIONS`; it does not read libpq settings). On the
-`psql` path (the default, `commandArgs` wrappers such as `docker exec … psql`, Unix-socket URLs),
-concurrent subprocesses are capped by the same `maxConnections` semaphore so high agent
-concurrency queues cleanly instead of hitting PostgreSQL `max_connections` ("too many clients
+an opt-in built-in bounded TCP wire connection pool instead (one per bridge, sized by `maxConnections`,
+default `4`, or `OMEGA_PGVECTOR_MAX_CONNECTIONS`; it does not read libpq settings). On the `psql` path
+(the default, `commandArgs` wrappers such as `docker exec … psql`, Unix-socket URLs), concurrent
+subprocesses are capped by the same `maxConnections`, shared per process and connection string, so high
+agent concurrency queues cleanly instead of hitting PostgreSQL `max_connections` ("too many clients
 already"). Note that a `psql` subprocess fallback still pays process-spawn overhead per statement
 (on a saturated host a `docker exec … psql` call can exceed the 30 s per-statement timeout); use a
 direct TCP `connectionString` or supply a pooled `PgVectorQueryClient` for production workloads.
@@ -1806,7 +1812,7 @@ a FRESH store recalls it: ["The user's name is Tomasz."]
 
 <details><summary>Source</summary>
 
-`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:865-874`.
+`omega chat` builds a `FileMemoryStore`: `packages/cli/src/chat-command.ts:990-999`.
 
 </details>
 

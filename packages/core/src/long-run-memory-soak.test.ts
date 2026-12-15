@@ -1,5 +1,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { defineTool, runAgent, type ModelProvider, type ModelRequest, type ModelResponse } from "./index.js";
+import {
+  defineTool,
+  runAgent,
+  type ModelProvider,
+  type ModelRequest,
+  type ModelResponse,
+} from "./index.js";
 import { resolveEgressOnlyTraceSink } from "./default-trace-sink.js";
 import { resolveDefaultUndeclaredWindowBytes } from "./context-overflow-guard.js";
 
@@ -16,10 +22,18 @@ describe("long-run agent memory bounds", () => {
 
   it("reads OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: off unless set, and supports disabling with 0", () => {
     expect(resolveDefaultUndeclaredWindowBytes({})).toBeUndefined();
-    expect(resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "" })).toBeUndefined();
-    expect(resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "nope" })).toBeUndefined();
-    expect(resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "0" })).toBeUndefined();
-    expect(resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "16000" })).toBe(16000 * 4);
+    expect(
+      resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "" }),
+    ).toBeUndefined();
+    expect(
+      resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "nope" }),
+    ).toBeUndefined();
+    expect(
+      resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "0" }),
+    ).toBeUndefined();
+    expect(
+      resolveDefaultUndeclaredWindowBytes({ OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS: "16000" }),
+    ).toBe(16000 * 4);
   });
 
   const runSoak = async (agents: number) => {
@@ -30,11 +44,11 @@ describe("long-run agent memory bounds", () => {
       inputSchema: {
         type: "object",
         properties: { step: { type: "number" } },
-        required: ["step"]
+        required: ["step"],
       },
       async execute(input) {
         return { step: input.step, payload: "x".repeat(2048) };
-      }
+      },
     });
 
     const makeProvider = (agentIdx: number): ModelProvider => {
@@ -47,11 +61,13 @@ describe("long-run agent memory bounds", () => {
           if (step <= totalSteps) {
             return {
               content: "",
-              toolCalls: [{ id: `call-${agentIdx}-${step}`, name: "step_probe", arguments: { step } }]
+              toolCalls: [
+                { id: `call-${agentIdx}-${step}`, name: "step_probe", arguments: { step } },
+              ],
             };
           }
           return { content: `completed-${agentIdx}` };
-        }
+        },
       };
     };
 
@@ -63,16 +79,16 @@ describe("long-run agent memory bounds", () => {
             name: `Soak Agent ${idx}`,
             instructions: "Call step_probe until done.",
             model: `soak-provider-${idx}`,
-            tools: ["step_probe"]
+            tools: ["step_probe"],
           },
           "begin soak",
           {
             maxTurns: totalSteps + 10,
             providers: [makeProvider(idx)],
-            tools: [echoTool]
-          }
-        )
-      )
+            tools: [echoTool],
+          },
+        ),
+      ),
     );
   };
   const totalSteps = 400;

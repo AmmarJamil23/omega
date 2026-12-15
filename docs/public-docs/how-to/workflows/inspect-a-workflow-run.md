@@ -57,7 +57,7 @@ One line per step record, in order: its superstep, input and output. A step that
 
 <details><summary>Source</summary>
 
-The commands: `packages/cli/src/workflow-run-store-command.ts:28-123`, and what they print: `packages/cli/src/workflow-run-store-command.ts:125-266`. A marked run shows `expired`: `packages/core/src/workflow-expiry-sweep.ts:93-107`. The statuses `--status` accepts: `packages/cli/src/workflow-run-store-command.ts:307-316`. Runs are listed oldest first (`packages/core/src/workflow-runs.ts:517-521`). Store selection: `packages/cli/src/run-stores.ts:18-30`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`.
+The commands: `packages/cli/src/workflow-run-store-command.ts:28-123`, and what they print: `packages/cli/src/workflow-run-store-command.ts:125-266`. A marked run shows `expired`: `packages/core/src/workflow-expiry-sweep.ts:93-107`. The statuses `--status` accepts: `packages/cli/src/workflow-run-store-command.ts:307-316`. Runs are listed oldest first (`packages/core/src/workflow-runs.ts:361-365`). Store selection: `packages/cli/src/run-stores.ts:22-34`, `packages/cli/src/delegated-work-artifact-store.ts:29-31`.
 
 </details>
 
@@ -178,7 +178,7 @@ The approved run has five step records: `sign-off` waited in superstep 2 and was
 
 <details><summary>Source</summary>
 
-A continuation replaces the record's run and appends to its lineage: `packages/core/src/workflow-run-lineage.ts:121-177`. A store has `save`, `get` and `list` only: `packages/core/src/workflow-runs.ts:242-280`. The `omega workflow` commands: `packages/cli/src/cli-main.ts:1916-1962`.
+A continuation replaces the record's run and appends to its lineage: `packages/core/src/workflow-run-lineage.ts:121-177`. A store has `save`, `get` and `list` only: `packages/core/src/workflow-runs.ts:242-331`. The `omega workflow` commands: `packages/cli/src/cli-main.ts:1926-1972`.
 
 </details>
 
@@ -189,7 +189,7 @@ A continuation replaces the record's run and appends to its lineage: `packages/c
 
 <details><summary>Source</summary>
 
-`packages/cli/src/workflow-run-store-command.ts:73-91`, `packages/cli/src/cli-main.ts:2049-2058`, `packages/cli/src/workflow-run-store-path.ts:43-49`.
+`packages/cli/src/workflow-run-store-command.ts:73-91`, `packages/cli/src/cli-main.ts:2059-2068`, `packages/cli/src/workflow-run-store-path.ts:43-49`.
 
 </details>
 

@@ -1,5 +1,5 @@
 # Kuzu
-<!-- page: type=integration status=ready evidence=daemon vendor=kuzu package=@omega/memory import=@omega/memory -->
+<!-- page: type=integration status=ready evidence=daemon vendor=kuzu package=@omega/memory import=@omega/memory live=live-pass live-checked=2026-10-06 -->
 
 Keep agent memory in a Kuzu database behind the Kuzu API server with `KuzuMemoryStore`: records and their vectors are rows in two node tables the store creates. It calls the server's HTTP API with `fetch`, so there is nothing to install; for Kuzu embedded in your own process, see [Kuzu Local](kuzu-local.md).
 
@@ -471,7 +471,7 @@ pnpm --filter ./packages/memory exec vitest run src/backends/memory-kuzu.docker.
 
 <details><summary>Source</summary>
 
-The two table names come from the prefix at `packages/memory/src/backends/memory-kuzu.ts:219-221`, and every record load reads one of them at `packages/memory/src/backends/memory-kuzu.ts:278-288`. The upstream archival and the deprecation are recorded at `docs/memory/16-backends.md:627-629`.
+The two table names come from the prefix at `packages/memory/src/backends/memory-kuzu.ts:219-221`, and every record load reads one of them at `packages/memory/src/backends/memory-kuzu.ts:278-288`. The upstream archival and the deprecation are recorded at `docs/memory/16-backends.md:639-641`.
 
 </details>
 

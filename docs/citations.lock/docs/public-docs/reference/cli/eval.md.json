@@ -4,6 +4,7 @@
   "docs": {
     "docs/public-docs/reference/cli/eval.md": {
       "packages/cli/src/cli-main.ts:7614-7682": [{ "text": ": resumeCheckpoint !== undefined", "sha": "100227cdd050" }],
+      "packages/cli/src/cli-main.ts:7624-7692": [{ "text": ": undefined;", "sha": "7ba739ece6ad" }],
       "packages/cli/src/eval-flags.ts:3-14": [{ "text": "/** Normalize eval flags, or refuse with exit 2 before reading inputs or running any cases. */", "sha": "ee5b0d96d377" }],
       "packages/cli/src/eval-history-command.ts:157-210": [{ "text": "return await withEvalRegistry(store, async (registry) => {", "sha": "9c2d63048f25" }]
     }

@@ -301,7 +301,7 @@ The handoff tool is offered to agents with a `handoffs` list (`packages/core/src
 
 <details><summary>Source</summary>
 
-`runSociety` asks `decompositionProvider`, else `workerProvider`, for subtasks and orders them by `dependsOn`: the option (`packages/core/src/society-runtime.ts:1656-1662`), its default and the run passing it to the decomposition step (`packages/core/src/society-runtime.ts:3034-3038`, `packages/core/src/society-runtime.ts:3253-3280`), a subtask's `dependsOn` (`packages/core/src/society-runtime.ts:807`), and the waves built from it (`packages/core/src/society-runtime.ts:3301-3304`, `packages/core/src/tb-task-decomposition.ts:758-787`). A team runs its agents in order: `packages/core/src/framework.ts:3801-3813`. The verified tree retries or splits a failing node: `packages/core/src/verified-task-tree.ts:284-305`. The terminal planner's node limit: `packages/cli/src/chat/task-tree-tool.ts:87`, `packages/cli/src/chat/task-tree-tool.ts:417`.
+`runSociety` asks `decompositionProvider`, else `workerProvider`, for subtasks and orders them by `dependsOn`: the option (`packages/core/src/society-runtime.ts:1656-1662`), its default and the run passing it to the decomposition step (`packages/core/src/society-runtime.ts:3034-3038`, `packages/core/src/society-runtime.ts:3253-3280`), a subtask's `dependsOn` (`packages/core/src/society-runtime.ts:807`), and the waves built from it (`packages/core/src/society-runtime.ts:3301-3304`, `packages/core/src/tb-task-decomposition.ts:791-820`). A team runs its agents in order: `packages/core/src/framework.ts:3801-3813`. The verified tree retries or splits a failing node: `packages/core/src/verified-task-tree.ts:284-305`. The terminal planner's node limit: `packages/cli/src/chat/task-tree-tool.ts:87`, `packages/cli/src/chat/task-tree-tool.ts:417`.
 
 </details>
 
@@ -316,7 +316,7 @@ The handoff tool is offered to agents with a `handoffs` list (`packages/core/src
 
 <details><summary>Source</summary>
 
-Child teams run at once: `packages/core/src/society-tree.ts:1405-1409`. One deadline for the tree: `packages/core/src/society-tree.ts:2111`. A failed `verifyNode` grows the tree: `packages/core/src/society-tree.ts:538-549`, `packages/core/src/society-tree.ts:1643-1671`; the helper's charter has one level less, and none is made at 0: `packages/core/src/society-tree.ts:1737`, `packages/core/src/society-tree.ts:669`. The elastic crew's rounds, its `maxMembers` cap and the limits that stop it: `packages/core/src/elastic-society.ts:202-215`.
+Child teams run at once: `packages/core/src/society-tree.ts:1405-1409`. One deadline for the tree: `packages/core/src/society-tree.ts:2111`. A failed `verifyNode` grows the tree: `packages/core/src/society-tree.ts:538-549`, `packages/core/src/society-tree.ts:1643-1671`; the helper's charter has one level less, and none is made at 0: `packages/core/src/society-tree.ts:1737`, `packages/core/src/society-tree.ts:669`. The elastic crew's rounds, its `maxMembers` cap and the limits that stop it: `packages/core/src/elastic-society.ts:207-220`.
 
 </details>
 

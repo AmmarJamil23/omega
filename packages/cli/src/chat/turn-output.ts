@@ -153,6 +153,7 @@ export interface RenderSuccessfulTurnOutputInput {
   /** Set when remote TrajectDB turn span ingest failed after retries. */
   readonly trajectDbWarning?: string;
   readonly memoryWarning?: string;
+  readonly sessionWarning?: string;
 }
 
 export function buildTurnFailureRecovery(input: {
@@ -288,6 +289,20 @@ function formatFailureState(failure: ChatTurnFailureRecovery["failure"]): string
 
 export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInput): void {
   const memoriesMasked = turnMemoriesMasked(input);
+  // The runtime's automatic conversation writes report a failure only as a `memory.write.failed` trace event
+  // (packages/core/src/runtime.ts); the turn says so instead of dropping it silently (OME-2446). Only a record write
+  // names a `scope`. The maintenance sweep and session digests (`operation`) are housekeeping: their failure does not
+  // mean this turn was not saved, so they never print a "not saved" line.
+  const eventDatum = (event: ToolSecretTraceEvent, key: string): unknown =>
+    event.data !== null && typeof event.data === "object" ? Object.getOwnPropertyDescriptor(event.data, key)?.value : undefined;
+  const failedMemoryWrites = (input.traceEvents ?? []).filter((event) => event.kind === "memory.write.failed" && typeof eventDatum(event, "scope") === "string");
+  const failedWriteReason = (events: readonly ToolSecretTraceEvent[]): string =>
+    events.some((event) => /lock|lease|busy/i.test(String(eventDatum(event, "error") ?? ""))) ? "the project is busy" : "write failed";
+  const failedSessionWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") === "session");
+  const failedProjectWrites = failedMemoryWrites.filter((event) => eventDatum(event, "scope") !== "session");
+  const effectiveMemoryWarning = input.memoryWarning ?? (failedProjectWrites.length > 0 ? `not saved to project memory: ${failedWriteReason(failedProjectWrites)}` : undefined);
+  const sessionMemoryWarning = failedSessionWrites.length > 0 ? `not saved to session memory: ${failedWriteReason(failedSessionWrites)}` : undefined;
+  const effectiveSessionWarning = [input.sessionWarning, sessionMemoryWarning].filter((text) => text !== undefined).join("; ") || undefined;
   if (input.json) {
     const record: ChatTurnRecord = {
       turn: input.turn,
@@ -307,7 +322,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
       ...(memoriesMasked !== undefined && memoriesMasked.length > 0 ? { memoriesMasked } : {}),
       ...(input.fusion !== undefined ? { fusion: input.fusion } : {}),
       ...(input.trajectDbWarning !== undefined ? { trajectDbWarning: input.trajectDbWarning } : {}),
-      ...(input.memoryWarning !== undefined ? { memoryWarning: input.memoryWarning } : {})
+      ...(effectiveMemoryWarning !== undefined ? { memoryWarning: effectiveMemoryWarning } : {}),
+      ...(effectiveSessionWarning !== undefined ? { sessionWarning: effectiveSessionWarning } : {})
     };
     writeOut(input.io, `${JSON.stringify(record)}\n`);
     return;
@@ -318,7 +334,8 @@ export function renderSuccessfulTurnOutput(input: RenderSuccessfulTurnOutputInpu
   if (truncationNotice) writeOut(input.io, `\n${truncationNotice}\n`);
   if (input.refused !== undefined && input.refused.length > 0) writeOut(input.io, reducedRunRefusalLine(input.refused));
   for (const notice of toolSecretNoticeLines(input.run, input.traceEvents ?? [], 2)) writeOut(input.io, `  ${notice}\n`); renderMemoryMaskedNotice(input, memoriesMasked); const remembered = formatRememberSecretsNotice(input.run.toolResults); if (remembered !== undefined) writeOut(input.io, `  ${remembered}\n`); // OME-1160
-  if (input.memoryWarning !== undefined) writeOut(input.io, `  ${input.memoryWarning}\n`);
+  if (effectiveMemoryWarning !== undefined) writeOut(input.io, `  ${effectiveMemoryWarning}\n`);
+  if (effectiveSessionWarning !== undefined) writeOut(input.io, `  ${effectiveSessionWarning}\n`);
   renderRecallCards(input);
   renderRecoveryCard(input);
   renderContextRotCards(input);

@@ -4,9 +4,13 @@
   "docs": {
     "docs/public-docs/how-to/production/test-without-an-api-key.md": {
       "packages/cli/src/cli-main.ts:7618-7623": [{ "text": "...(previousSteps !== undefined ? { previousSteps } : {}),", "sha": "b9eef3a54e40" }],
+      "packages/cli/src/cli-main.ts:7628-7633": [{ "text": "// ledger only when --capture-patch is passed; otherwise surface it in output.", "sha": "89bb1fb7f3de" }],
+      "packages/core/src/framework.ts:2957-2963": [{ "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/framework.ts:2958-2964": [{ "text": "* ```", "sha": "9914e2282ce9" }],
       "packages/core/src/models.ts:314-331": [{ "text": "/** Model providers by id. The runtime looks up each agent's `model` here. */", "sha": "35c45e9f582a" }],
+      "packages/core/src/runtime.ts:8252-8259": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
       "packages/core/src/runtime.ts:8267-8274": [{ "text": "taskId: journalExecution.taskId,", "sha": "69e94ed73e47" }],
+      "packages/core/src/runtime.ts:9680-9682": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
       "packages/core/src/runtime.ts:9696-9698": [{ "text": "await gatedPut({", "sha": "0dd6cd40173b" }],
       "packages/core/src/testing/scripted-model.ts:88-102": [{ "text": "export function scriptedModel(options: ScriptedModelOptions): ScriptedModel {", "sha": "6b146f047ca8" }],
       "packages/core/src/tools.ts:941-971": [{ "text": "const failed: ToolResult = {", "sha": "0502b07dba34" }],

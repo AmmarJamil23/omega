@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { splitPostgresConnectionPassword } from "../event-log/postgres-store.js";
-import { AsyncFifoSemaphore, parsePostgresTcpUrl, PgVectorTcpConnectionPool, resolvePgVectorPoolSize } from "./memory-pgvector-pool.js";
+import { parsePostgresTcpUrl, PgVectorTcpConnectionPool } from "./memory-pgvector-pool.js";
 /**
  * THE TRANSPORT for the pgvector memory backend — deliberately the smallest thing that can carry SQL.
  *
@@ -75,19 +75,20 @@ export interface PsqlBridgeOptions {
    */
   readonly commandArgs?: readonly string[];
   /**
-   * Per-statement timeout, in milliseconds. A statement that runs longer is rejected with a timeout error.
+   * Per-statement timeout, in milliseconds. A statement that runs longer is rejected with a timeout error. The clock
+   * starts once the statement has a connection slot; a connection the server refuses as full is retried for this long.
    *
    * @default 30000
    */
   readonly timeoutMs?: number;
   /**
-   * Maximum simultaneous PostgreSQL connections (for the built-in TCP pool) or concurrent `psql`
-   * subprocesses (for the subprocess fallback) per bridge instance. Excess concurrent statements
-   * queue in FIFO order rather than opening unbounded connections.
+   * Most `psql` processes, and so Postgres connections, this process runs at once for one connection string.
+   * The cap is shared by every bridge in the process with the same connection string (and `command`), so ten
+   * stores still open at most this many connections; further statements wait for a free slot. The timeout starts once a
+   * statement has a slot. When omitted, `OMEGA_PGVECTOR_MAX_CONNECTIONS` is read, then the default applies. With
+   * `OMEGA_PGVECTOR_BRIDGE=tcp` and a TCP connection URL, it is instead the size of this bridge's own TCP connection pool.
    *
-   * Defaults to `OMEGA_PGVECTOR_MAX_CONNECTIONS` if set, otherwise `8`.
-   *
-   * @default 8
+   * @default 4
    */
   readonly maxConnections?: number;
 }
@@ -156,7 +157,7 @@ export function createPsqlBridge(options: PsqlBridgeOptions = {}): PgVectorQuery
   const command = explicitCommand ?? "psql";
   const prefix = [...(ownField(options, "commandArgs") ?? [])];
   const timeout = ownField(options, "timeoutMs") ?? 30_000;
-  const maxConnections = resolvePgVectorPoolSize(ownField(options, "maxConnections"));
+  const maxConnections = resolveMaxConnections(ownField(options, "maxConnections"));
   const connectionString = ownField(options, "connectionString");
   const useTcpPool = typeof process !== "undefined" && process.env["OMEGA_PGVECTOR_BRIDGE"] === "tcp";
 
@@ -185,8 +186,8 @@ export function createPsqlBridge(options: PsqlBridgeOptions = {}): PgVectorQuery
     }
   }
 
-  // Default: semaphore-bounded `psql` subprocess (also used for custom wrappers such as `docker exec`,
-  // Unix sockets, and ambient PG* env vars without a TCP URL).
+  // Default: the `psql` subprocess bridge, capped per process and connection string by the connection gate
+  // (also used for custom wrappers such as `docker exec`, Unix sockets, and ambient PG* env vars without a TCP URL).
   // The connection string's password is lifted out of argv (which any local user can read, and which a
   // failed spawn copies into its error) and handed to psql as `PGPASSWORD`. That needs psql to BE the
   // spawned process: behind a `commandArgs` wrapper (`docker exec -i <ctr> psql`) our environment does
@@ -197,7 +198,7 @@ export function createPsqlBridge(options: PsqlBridgeOptions = {}): PgVectorQuery
       ? splitPostgresConnectionPassword(connectionString)
       : { connection: connectionString };
   const env = ownField(split, "password") !== undefined ? { ...process.env, PGPASSWORD: ownField(split, "password")! } : undefined;
-  const semaphore = new AsyncFifoSemaphore(maxConnections);
+  const gate = connectionGate(JSON.stringify([command, prefix, connectionString ?? null]));
   const client: PgVectorQueryClient = {
     async query(sql: string, payload?: unknown): Promise<unknown> {
       const args = [
@@ -211,21 +212,17 @@ export function createPsqlBridge(options: PsqlBridgeOptions = {}): PgVectorQuery
         ...(split.connection !== undefined ? [split.connection] : [])
       ];
       const statement = bindPayload(sql, payload);
-      // Acquire a semaphore slot BEFORE starting the per-statement timeout so queued callers wait
-      // cleanly instead of tripping the statement timeout while waiting for a slot.
-      const stdout = await semaphore.run(() =>
-        runPsql(command, args, statement, timeout, env).catch((error: unknown) => {
-          // The default program is not installed. A bare `spawn psql ENOENT` names neither the fix nor
-          // the way around it; a `command` the caller chose keeps its own spawn error.
-          if (explicitCommand === undefined && (error as NodeJS.ErrnoException).code === "ENOENT") {
-            throw new Error(
-              "memory-pgvector: psql was not found on PATH. Install the PostgreSQL client (psql), or pass `client` to use your own connection.",
-              { cause: error }
-            );
-          }
-          throw error;
-        })
-      );
+      const stdout = await gate.run(maxConnections, () => runPsqlRetryingRefusals(command, args, statement, timeout, env)).catch((error: unknown) => {
+        // The default program is not installed. A bare `spawn psql ENOENT` names neither the fix nor
+        // the way around it; a `command` the caller chose keeps its own spawn error.
+        if (explicitCommand === undefined && (error as NodeJS.ErrnoException).code === "ENOENT") {
+          throw new Error(
+            "memory-pgvector: psql was not found on PATH. Install the PostgreSQL client (psql), or pass `client` to use your own connection.",
+            { cause: error }
+          );
+        }
+        throw error;
+      });
       return parsePsqlJson(stdout);
     }
   };
@@ -286,6 +283,107 @@ function runPsql(
     });
     child.stdin.end(statement);
   });
+}
+
+/** The default for `PsqlBridgeOptions.maxConnections`. */
+const DEFAULT_PSQL_BRIDGE_MAX_CONNECTIONS = 4;
+const MAX_CONNECTIONS_CEILING = 128;
+
+function resolveMaxConnections(configured: number | undefined): number {
+  const fromEnv = process.env.OMEGA_PGVECTOR_MAX_CONNECTIONS;
+  const value = configured ?? (fromEnv !== undefined && fromEnv.trim() !== "" ? Number(fromEnv) : DEFAULT_PSQL_BRIDGE_MAX_CONNECTIONS);
+  if (!Number.isInteger(value) || value < 1 || value > MAX_CONNECTIONS_CEILING) {
+    const source = configured !== undefined ? "psql.maxConnections" : "OMEGA_PGVECTOR_MAX_CONNECTIONS";
+    throw new Error(`memory-pgvector: ${source} must be an integer from 1 to ${MAX_CONNECTIONS_CEILING}, got ${String(configured ?? fromEnv)}`);
+  }
+  return value;
+}
+
+/**
+ * Counts the `psql` processes running for one connection string in this process, so concurrent agents queue for a
+ * connection instead of each opening one until Postgres refuses ("sorry, too many clients already").
+ * Each caller passes its own cap: it runs only while fewer than that many are active, so the active count
+ * never exceeds the largest cap any bridge on the target asked for. Waiters are served in arrival order.
+ */
+interface ConnectionGate {
+  run<T>(limit: number, task: () => Promise<T>): Promise<T>;
+}
+
+const connectionGates = new Map<string, ConnectionGate>();
+
+function connectionGate(key: string): ConnectionGate {
+  const existing = connectionGates.get(key);
+  if (existing !== undefined) {
+    return existing;
+  }
+  let active = 0;
+  const waiters: { readonly limit: number; readonly start: () => void }[] = [];
+  const drain = (): void => {
+    // Strictly first come, first served: a waiter with a lower cap is never overtaken by later ones.
+    while (waiters.length > 0 && active < waiters[0]!.limit) {
+      active += 1;
+      waiters.shift()!.start();
+    }
+  };
+  const gate: ConnectionGate = {
+    async run<T>(limit: number, task: () => Promise<T>): Promise<T> {
+      if (active < limit && waiters.length === 0) {
+        active += 1;
+      } else {
+        await new Promise<void>((start) => {
+          waiters.push({ limit, start });
+        });
+      }
+      try {
+        return await task();
+      } finally {
+        active -= 1;
+        drain();
+      }
+    }
+  };
+  connectionGates.set(key, gate);
+  return gate;
+}
+
+/**
+ * The server, or a pooler in front of it, refused the connection because it is full (Postgres SQLSTATE 53300 and
+ * its per-role and per-database forms; Supavisor's and PgBouncer's client limits). psql reports a failed
+ * connection with exit code 2, and a failed statement with 3, so no statement ran and sending it again cannot
+ * apply it twice.
+ */
+function isConnectionRefusal(error: unknown): boolean {
+  const message = error instanceof Error ? error.message : "";
+  return (
+    message.startsWith("memory-pgvector: psql exited 2:") &&
+    /too many clients already|remaining connection slots are reserved|too many connections for (role|database)|max client connections reached|max clients reached|no more connections allowed/i.test(message)
+  );
+}
+
+/**
+ * Run the statement, and when the server refuses the connection because it is full, wait and try again until
+ * `timeoutMs` has passed since the first attempt. Each attempt keeps the full statement timeout. Any other
+ * failure, including a timeout, is reported at once.
+ */
+async function runPsqlRetryingRefusals(
+  command: string,
+  args: readonly string[],
+  statement: string,
+  timeoutMs: number,
+  env?: NodeJS.ProcessEnv
+): Promise<string> {
+  const deadline = Date.now() + timeoutMs;
+  for (let attempt = 0; ; attempt += 1) {
+    try {
+      return await runPsql(command, args, statement, timeoutMs, env);
+    } catch (error) {
+      const backoff = Math.min(1_000, 25 * 2 ** attempt) * (0.5 + Math.random() / 2);
+      if (!isConnectionRefusal(error) || Date.now() + backoff >= deadline) {
+        throw error;
+      }
+      await new Promise((resolve) => setTimeout(resolve, backoff));
+    }
+  }
 }
 
 /**

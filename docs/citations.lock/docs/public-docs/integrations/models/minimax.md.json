@@ -18,7 +18,9 @@
       "packages/core/src/models.ts:7040-7042": [{ "text": "* env var. Called directly, a bare `model` (no `vendor:`) means OpenAI. `runAgent` infers a provider", "sha": "9790fe327f99" }],
       "packages/core/src/models.ts:7071-7083": [{ "text": "return /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? \"\");", "sha": "878a852b92e3" }],
       "packages/core/src/models.ts:9751-9756": [{ "text": "}", "sha": "495a3e2f4d54" }],
-      "packages/core/src/models.ts:9881-9903": [{ "text": "*/", "sha": "efa3570e149e" }]
+      "packages/core/src/models.ts:9756-9761": [{ "text": "", "sha": "3a5e881e076a" }],
+      "packages/core/src/models.ts:9881-9903": [{ "text": "*/", "sha": "efa3570e149e" }],
+      "packages/core/src/models.ts:9886-9908": [{ "text": "env: Record<string, string | undefined>,", "sha": "cdb0fbca51c7" }]
     }
   }
 }

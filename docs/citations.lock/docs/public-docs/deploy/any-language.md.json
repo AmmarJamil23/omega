@@ -4,10 +4,13 @@
   "docs": {
     "docs/public-docs/deploy/any-language.md": {
       "packages/agent-server/src/deploy/dockerfile.ts:67-87": [{ "text": "export const RUNTIME_IMAGE_LABEL = \"org.omega.runtime\";", "sha": "5d85b256d5b8" }],
+      "packages/agent-server/src/deploy/local-docker.ts:1721-1727": [{ "text": "const runNetwork = network ?? serveNetwork;", "sha": "ff4d67e3ff9b" }],
       "packages/agent-server/src/deploy/local-docker.ts:1725-1731": [{ "text": "const args = runArgs({ container, image, port: servePort, volume: names.volume, prefix, name, revision, environment: environmentIdentity?.environment, stopped: record?.stopped ?? null, studio, publicOrigin: url,", "sha": "1a19d685573c" }],
       "packages/agent-server/src/deploy/local-docker.ts:1741-1747": [{ "text": "const args = runArgs({ container, image, port: servePort, volume: names.volume, prefix, name, revision, environment: environmentIdentity?.environment, stopped: record?.stopped ?? null, studio, publicOrigin: url,", "sha": "1a19d685573c" }],
+      "packages/agent-server/src/deploy/local-docker.ts:1935-2022": [{ "text": "`Settle it with: ${finishCutoverCommand(prefix, name)} (run it in this project; it reconciles the cutover first, then deploys).`);", "sha": "4007fd745385" }],
       "packages/agent-server/src/deploy/local-docker.ts:1940-2027": [{ "text": "}", "sha": "b20be05a4d0e" }],
       "packages/agent-server/src/deploy/local-docker.ts:1975-2062": [{ "text": "}", "sha": "b20be05a4d0e" }],
+      "packages/agent-server/src/deploy/local-docker.ts:2841-2860": [{ "text": "if (strict) throw error;", "sha": "79bd84ba51a9" }],
       "packages/agent-server/src/deploy/local-docker.ts:2851-2870": [{ "text": "/**", "sha": "21f84a43380d" }],
       "packages/agent-server/src/deploy/local-docker.ts:2886-2905": [{ "text": "/**", "sha": "21f84a43380d" }],
       "packages/agent-server/src/deploy/project-check.ts:213-233": [{ "text": "/**", "sha": "fbf1071c5e0b" }],

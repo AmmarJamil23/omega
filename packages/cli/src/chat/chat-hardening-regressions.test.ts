@@ -10,7 +10,7 @@ import {
   type Message,
   type ModelProvider,
   type OmegaPluginRegistry,
-  type ToolDefinition
+  type ToolDefinition,
 } from "@omega/core";
 import { createRetrySlashCommand, type RetrySlashContext } from "./retry-surface.js";
 import { transcriptRowTurns } from "./transcript-turns.js";
@@ -20,7 +20,7 @@ import {
   formatSessionStatus,
   formatConfigStatus,
   formatDoctorStatus,
-  formatHealthStatus
+  formatHealthStatus,
 } from "./status-formatters.js";
 import { createCapabilitySlashCommands } from "./capability-surface.js";
 import { createHealthSlashCommands } from "./health-surface.js";
@@ -35,7 +35,11 @@ import { mcpCommand } from "../mcp-command.js";
 import { deployFrameworksCommand } from "../deploy-frameworks.js";
 import { formatLocalDockerListLines } from "../deploy-local-list.js";
 import { chatCommand } from "../chat-command.js";
-import { installedPluginRecord, loadPluginFromDirectory, writePluginRegistry } from "../plugin-store.js";
+import {
+  installedPluginRecord,
+  loadPluginFromDirectory,
+  writePluginRegistry,
+} from "../plugin-store.js";
 import type { ChatCommandIo } from "./types.js";
 
 const tempDirs: string[] = [];
@@ -54,19 +58,22 @@ function captureIo(extra: Partial<ChatCommandIo> = {}): ChatCommandIo & { text: 
       write(text: string): boolean {
         chunks.push(text);
         return true;
-      }
+      },
     },
     ...extra,
-    text: () => chunks.join("")
+    text: () => chunks.join(""),
   };
 }
-
 
 function capabilityInput(overrides: {
   io: ChatCommandIo;
   workspaceRoot: string;
   projectId: string;
-  config: { mcpServers: NonNullable<Parameters<typeof createCapabilitySlashCommands>[0]["config"]["mcpServers"]> };
+  config: {
+    mcpServers: NonNullable<
+      Parameters<typeof createCapabilitySlashCommands>[0]["config"]["mcpServers"]
+    >;
+  };
   mcpToolNames: ReadonlySet<string>;
   mcpNotes: readonly string[];
   mcpDiagnostics?: Parameters<typeof createCapabilitySlashCommands>[0]["mcpDiagnostics"];
@@ -84,7 +91,14 @@ function capabilityInput(overrides: {
     sandboxForbiddenPaths: [],
     getModel: () => "echo",
     getProviderId: () => "echo",
-    getSentinel: () => ({ level: "ok", summary: "ok", repeatStreak: 0, stallStreak: 0, totalTokens: 0, totalCostUsd: 0 }),
+    getSentinel: () => ({
+      level: "ok",
+      summary: "ok",
+      repeatStreak: 0,
+      stallStreak: 0,
+      totalTokens: 0,
+      totalCostUsd: 0,
+    }),
     whyAvailable: () => false,
     getHookState: () => ({ approvals: [], extraReadDirs: [], statusline: false }),
     getIdeState: () => ({ keymap: "default", vimMode: false }),
@@ -95,7 +109,7 @@ function capabilityInput(overrides: {
     mcpToolNames: overrides.mcpToolNames,
     mcpNotes: overrides.mcpNotes,
     tools: overrides.tools,
-    ...(overrides.mcpDiagnostics !== undefined ? { mcpDiagnostics: overrides.mcpDiagnostics } : {})
+    ...(overrides.mcpDiagnostics !== undefined ? { mcpDiagnostics: overrides.mcpDiagnostics } : {}),
   };
 }
 
@@ -105,7 +119,7 @@ function defaultOperator() {
 
 afterEach(async () => {
   await Promise.allSettled(
-    openServers.splice(0).map((srv) => new Promise<void>((resolve) => srv.close(() => resolve())))
+    openServers.splice(0).map((srv) => new Promise<void>((resolve) => srv.close(() => resolve()))),
   );
   for (const dir of tempDirs.splice(0)) {
     rmSync(dir, { recursive: true, force: true });
@@ -122,14 +136,15 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       { role: "user", content: "Verify hello.txt contents" },
       {
         role: "user",
-        content: "[implementation completion gate]\nCheck that all requested edits were verified before closing."
+        content:
+          "[implementation completion gate]\nCheck that all requested edits were verified before closing.",
       },
       {
         role: "user",
         content: "Synthetic runtime continuation note without bracket header.",
-        metadata: { origin: "runtime", runtimeContinuation: true }
+        metadata: { origin: "runtime", runtimeContinuation: true },
       },
-      { role: "assistant", content: "Verified hello.txt." }
+      { role: "assistant", content: "Verified hello.txt." },
     ];
 
     const rowTurns = transcriptRowTurns(history);
@@ -140,7 +155,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     const retryCmd = createRetrySlashCommand<RetrySlashContext>({
       io: previewIo,
       json: false,
-      getHistory: () => history
+      getHistory: () => history,
     });
 
     const previewCtx: RetrySlashContext = { pendingTurnInput: undefined };
@@ -188,7 +203,14 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       getTurn: () => 1,
       getHistoryMessages: () => 2,
       getCost: () => ({ inputTokens: 10, outputTokens: 5, usd: 0, priced: false }),
-      getSentinel: () => ({ level: "ok", summary: "ok", repeatStreak: 0, stallStreak: 0, totalTokens: 15, totalCostUsd: 0 }),
+      getSentinel: () => ({
+        level: "ok",
+        summary: "ok",
+        repeatStreak: 0,
+        stallStreak: 0,
+        totalTokens: 15,
+        totalCostUsd: 0,
+      }),
       getBackgroundTasks: () => [],
       getMemoryStore: () => "mem",
       getSessionStore: () => "sess",
@@ -206,7 +228,14 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
           turn: 1,
           historyMessages: 2,
           cost: { inputTokens: 10, outputTokens: 5, usd: 0, priced: false },
-          sentinel: { level: "ok", summary: "ok", repeatStreak: 0, stallStreak: 0, totalTokens: 15, totalCostUsd: 0 },
+          sentinel: {
+            level: "ok",
+            summary: "ok",
+            repeatStreak: 0,
+            stallStreak: 0,
+            totalTokens: 15,
+            totalCostUsd: 0,
+          },
           backgroundTasks: [],
           tools: [],
           mcpToolNames: new Set(),
@@ -217,10 +246,11 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
           setupConfigured: true,
           preactionDeny: false,
           lastRunId: undefined,
-          lastTraceEvents: 0
+          lastTraceEvents: 0,
         }),
-      buildPassiveRealtimeStatus: async () => ({ configured: false, mode: "off", detail: "off" } as never),
-      realtimeHealthFromStatus: () => ({ status: "ok", detail: "off" } as never)
+      buildPassiveRealtimeStatus: async () =>
+        ({ configured: false, mode: "off", detail: "off" }) as never,
+      realtimeHealthFromStatus: () => ({ status: "ok", detail: "off" }) as never,
     });
 
     // Simulate live switch to ollama/qwen2.5:1.5b without restarting
@@ -229,7 +259,9 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     liveModel = "qwen2.5:1.5b";
 
     await healthCmds.doctor.run("/doctor --json", undefined);
-    const doctorPayload = JSON.parse(io.text()) as { doctor: { checks: Array<{ name: string; detail: string }> } };
+    const doctorPayload = JSON.parse(io.text()) as {
+      doctor: { checks: Array<{ name: string; detail: string }> };
+    };
     const providerCheck = doctorPayload.doctor.checks.find((c) => c.name === "provider");
     expect(providerCheck?.detail).toContain("ollama");
     expect(providerCheck?.detail).toContain("qwen2.5:1.5b");
@@ -249,35 +281,50 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       operator: op,
       config: { backend: "echo", model: "echo" },
       mcpServerCount: 0,
-      mcpToolCount: 0
+      mcpToolCount: 0,
     });
     expect(configText).toContain("backend            : ollama");
     expect(configText).toContain("configured defaults:");
     expect(configText).toContain("config backend     : echo");
 
-    const statusText = formatSessionStatus({
-      sessionId: "sess-live",
-      agentId: "omega-chat",
-      model: liveModel,
-      provider: liveProvider,
-      projectId: "proj-live",
-      workspaceRoot: "/tmp/workspace",
-      turns: 1,
-      cost: { inputTokens: 10, outputTokens: 5, usd: 0, priced: false },
-      operator: op
-    }, false);
+    const statusText = formatSessionStatus(
+      {
+        sessionId: "sess-live",
+        agentId: "omega-chat",
+        model: liveModel,
+        provider: liveProvider,
+        projectId: "proj-live",
+        workspaceRoot: "/tmp/workspace",
+        turns: 1,
+        cost: { inputTokens: 10, outputTokens: 5, usd: 0, priced: false },
+        operator: op,
+      },
+      false,
+    );
     expect(statusText).toContain("model: qwen2.5:1.5b · provider: ollama");
   });
 
   it("marks disabled MCP servers as disabled with 0 active tools across /mcp list, get, and --json, and restores on re-enable", async () => {
-    const disabledServers = [{ name: "orchard", command: "python3", args: ["-I", "srv.py"], enabled: false }];
+    const disabledServers = [
+      { name: "orchard", command: "python3", args: ["-I", "srv.py"], enabled: false },
+    ];
     const disabledInv = buildMcpInventory({
       workspaceRoot: "/tmp/ws",
       tools: [],
       mcpServers: disabledServers,
       mcpToolNames: new Set(),
       mcpNotes: [],
-      mcpDiagnostics: [{ name: "orchard", transport: "stdio" as const, trusted: false, status: "imported" as const, toolCount: 1, toolNames: ["orchard_fruit_today"], note: "ok" }]
+      mcpDiagnostics: [
+        {
+          name: "orchard",
+          transport: "stdio" as const,
+          trusted: false,
+          status: "imported" as const,
+          toolCount: 1,
+          toolNames: ["orchard_fruit_today"],
+          note: "ok",
+        },
+      ],
     });
     expect(disabledInv.servers[0]?.status).toBe("disabled");
     expect(disabledInv.servers[0]?.enabled).toBe(false);
@@ -286,16 +333,28 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     expect(disabledInv.servers[0]?.cachedDiagnostic?.toolNames).toEqual(["orchard_fruit_today"]);
 
     const listIo = captureIo();
-    const capCmds = createCapabilitySlashCommands(capabilityInput({
-      io: listIo,
-      workspaceRoot: "/tmp/ws",
-      projectId: "proj",
-      config: { mcpServers: disabledServers },
-      mcpToolNames: new Set(),
-      mcpNotes: [],
-      mcpDiagnostics: [{ name: "orchard", transport: "stdio" as const, trusted: false, status: "imported" as const, toolCount: 1, toolNames: ["orchard_fruit_today"], note: "ok" }],
-      tools: []
-    }));
+    const capCmds = createCapabilitySlashCommands(
+      capabilityInput({
+        io: listIo,
+        workspaceRoot: "/tmp/ws",
+        projectId: "proj",
+        config: { mcpServers: disabledServers },
+        mcpToolNames: new Set(),
+        mcpNotes: [],
+        mcpDiagnostics: [
+          {
+            name: "orchard",
+            transport: "stdio" as const,
+            trusted: false,
+            status: "imported" as const,
+            toolCount: 1,
+            toolNames: ["orchard_fruit_today"],
+            note: "ok",
+          },
+        ],
+        tools: [],
+      }),
+    );
     const mcpCmd = capCmds.mcp.find((c) => c.name === "/mcp")!;
     await mcpCmd.run("/mcp list", undefined);
     expect(listIo.text()).toContain("disabled");
@@ -303,43 +362,92 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     expect(listIo.text()).not.toContain("configured · 1 tool(s)");
 
     const getIo = captureIo();
-    const getCmd = createCapabilitySlashCommands(capabilityInput({
-      io: getIo,
-      workspaceRoot: "/tmp/ws",
-      projectId: "proj",
-      config: { mcpServers: disabledServers },
-      mcpToolNames: new Set(),
-      mcpNotes: [],
-      mcpDiagnostics: [{ name: "orchard", transport: "stdio" as const, trusted: false, status: "imported" as const, toolCount: 1, toolNames: ["orchard_fruit_today"], note: "ok" }],
-      tools: []
-    })).mcp.find((c) => c.name === "/mcp")!;
+    const getCmd = createCapabilitySlashCommands(
+      capabilityInput({
+        io: getIo,
+        workspaceRoot: "/tmp/ws",
+        projectId: "proj",
+        config: { mcpServers: disabledServers },
+        mcpToolNames: new Set(),
+        mcpNotes: [],
+        mcpDiagnostics: [
+          {
+            name: "orchard",
+            transport: "stdio" as const,
+            trusted: false,
+            status: "imported" as const,
+            toolCount: 1,
+            toolNames: ["orchard_fruit_today"],
+            note: "ok",
+          },
+        ],
+        tools: [],
+      }),
+    ).mcp.find((c) => c.name === "/mcp")!;
     await getCmd.run("/mcp get orchard", undefined);
     expect(getIo.text()).toContain("disabled");
     expect(getIo.text()).toContain("none bridged");
     expect(getIo.text()).toContain("cached");
 
     const jsonIo = captureIo();
-    const jsonCmd = createCapabilitySlashCommands(capabilityInput({
-      io: jsonIo,
-      workspaceRoot: "/tmp/ws",
-      projectId: "proj",
-      config: { mcpServers: disabledServers },
-      mcpToolNames: new Set(),
-      mcpNotes: [],
-      mcpDiagnostics: [{ name: "orchard", transport: "stdio" as const, trusted: false, status: "imported" as const, toolCount: 1, toolNames: ["orchard_fruit_today"], note: "ok" }],
-      tools: []
-    })).mcp.find((c) => c.name === "/mcp")!;
+    const jsonCmd = createCapabilitySlashCommands(
+      capabilityInput({
+        io: jsonIo,
+        workspaceRoot: "/tmp/ws",
+        projectId: "proj",
+        config: { mcpServers: disabledServers },
+        mcpToolNames: new Set(),
+        mcpNotes: [],
+        mcpDiagnostics: [
+          {
+            name: "orchard",
+            transport: "stdio" as const,
+            trusted: false,
+            status: "imported" as const,
+            toolCount: 1,
+            toolNames: ["orchard_fruit_today"],
+            note: "ok",
+          },
+        ],
+        tools: [],
+      }),
+    ).mcp.find((c) => c.name === "/mcp")!;
     await jsonCmd.run("/mcp list --json", undefined);
-    const parsed = JSON.parse(jsonIo.text()) as { mcpList: { servers: Array<{ status: string; enabled: boolean; tools: string[] }> } };
-    expect(parsed.mcpList.servers[0]).toMatchObject({ status: "disabled", enabled: false, tools: [] });
+    const parsed = JSON.parse(jsonIo.text()) as {
+      mcpList: { servers: Array<{ status: string; enabled: boolean; tools: string[] }> };
+    };
+    expect(parsed.mcpList.servers[0]).toMatchObject({
+      status: "disabled",
+      enabled: false,
+      tools: [],
+    });
 
     const reenabledInv = buildMcpInventory({
       workspaceRoot: "/tmp/ws",
-      tools: [{ name: "orchard_fruit_today", description: "fruit", inputSchema: { type: "object" }, async execute() { return {}; } }],
+      tools: [
+        {
+          name: "orchard_fruit_today",
+          description: "fruit",
+          inputSchema: { type: "object" },
+          async execute() {
+            return {};
+          },
+        },
+      ],
       mcpServers: [{ name: "orchard", command: "python3", args: ["-I", "srv.py"], enabled: true }],
       mcpToolNames: new Set(["orchard_fruit_today"]),
       mcpNotes: [],
-      mcpDiagnostics: [{ name: "orchard", transport: "stdio" as const, trusted: false, status: "imported" as const, toolCount: 1, toolNames: ["orchard_fruit_today"], note: "ok" }]
+      mcpDiagnostics: [
+        {
+          name: "orchard",
+          transport: "stdio" as const,
+          trusted: false,
+          status: "imported" as const,
+          toolCount: 1,
+          toolNames: ["orchard_fruit_today"],
+          note: "ok",
+        },
+      ],
     });
     expect(reenabledInv.servers[0]?.status).toBe("configured");
     expect(reenabledInv.servers[0]?.enabled).toBe(true);
@@ -351,18 +459,25 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     const toolRt = await createChatToolRuntime({
       workspaceRoot: ws,
       config: {},
-      provider: { id: "echo", supports: ["text"], async generate() { return { content: "ok" }; } },
+      provider: {
+        id: "echo",
+        supports: ["text"],
+        async generate() {
+          return { content: "ok" };
+        },
+      },
       io: captureIo({ env: { OMEGA_HOME: makeTempDir("omega-home-shell-") } }),
       isTty: false,
-      json: false
+      json: false,
     });
     try {
-      const refusalMsg = "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp stopped at its entry limit, so a host socket could be left reachable.";
+      const refusalMsg =
+        "Sandbox command is refused: the Linux mount namespace's socket census of /run, /var/run and /tmp stopped at its entry limit, so a host socket could be left reachable.";
       expect(toolRt.getShellReadinessFailure?.()).toBeUndefined();
       const failure = {
         reason: refusalMsg,
         recordedAt: "2026-12-13T12:00:00.000Z",
-        hint: "Clean stale files under /tmp, /run, or /var/run (inspect with `omega doctor sandbox`), then retry a shell command."
+        hint: "Clean stale files under /tmp, /run, or /var/run (inspect with `omega doctor sandbox`), then retry a shell command.",
       };
       const degradedHealth = buildChatHealthSnapshot({
         sessionId: "s1",
@@ -373,9 +488,25 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
         turn: 1,
         historyMessages: 2,
         cost: { inputTokens: 0, outputTokens: 0, usd: 0, priced: false },
-        sentinel: { level: "ok", summary: "ok", repeatStreak: 0, stallStreak: 0, totalTokens: 0, totalCostUsd: 0 },
+        sentinel: {
+          level: "ok",
+          summary: "ok",
+          repeatStreak: 0,
+          stallStreak: 0,
+          totalTokens: 0,
+          totalCostUsd: 0,
+        },
         backgroundTasks: [],
-        tools: [{ name: "run_command", description: "run", inputSchema: { type: "object" }, async execute() { return {}; } } as ToolDefinition],
+        tools: [
+          {
+            name: "run_command",
+            description: "run",
+            inputSchema: { type: "object" },
+            async execute() {
+              return {};
+            },
+          } as ToolDefinition,
+        ],
         mcpToolNames: new Set(),
         mcpConfigured: 0,
         mcpWarnings: [],
@@ -385,10 +516,14 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
         preactionDeny: false,
         lastRunId: undefined,
         lastTraceEvents: 0,
-        shellReadinessFailure: failure
+        shellReadinessFailure: failure,
       });
       expect(degradedHealth.status).toBe("needs-attention");
-      expect(degradedHealth.issues.some((i) => i.includes("shell degraded") && i.includes("socket census"))).toBe(true);
+      expect(
+        degradedHealth.issues.some(
+          (i) => i.includes("shell degraded") && i.includes("socket census"),
+        ),
+      ).toBe(true);
       expect(formatHealthStatus(degradedHealth, false)).toContain("shell           : degraded");
 
       const degradedDoctor = formatDoctorStatus({
@@ -406,7 +541,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
         backgroundTasks: [],
         preactionDeny: false,
         shellReadinessFailure: failure,
-        health: degradedHealth
+        health: degradedHealth,
       });
       expect(degradedDoctor).toContain("doctor: needs attention");
       expect(degradedDoctor).toContain("⚠ shell");
@@ -421,9 +556,25 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
         turn: 2,
         historyMessages: 4,
         cost: { inputTokens: 0, outputTokens: 0, usd: 0, priced: false },
-        sentinel: { level: "ok", summary: "ok", repeatStreak: 0, stallStreak: 0, totalTokens: 0, totalCostUsd: 0 },
+        sentinel: {
+          level: "ok",
+          summary: "ok",
+          repeatStreak: 0,
+          stallStreak: 0,
+          totalTokens: 0,
+          totalCostUsd: 0,
+        },
         backgroundTasks: [],
-        tools: [{ name: "run_command", description: "run", inputSchema: { type: "object" }, async execute() { return {}; } } as ToolDefinition],
+        tools: [
+          {
+            name: "run_command",
+            description: "run",
+            inputSchema: { type: "object" },
+            async execute() {
+              return {};
+            },
+          } as ToolDefinition,
+        ],
         mcpToolNames: new Set(),
         mcpConfigured: 0,
         mcpWarnings: [],
@@ -432,25 +583,34 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
         setupConfigured: true,
         preactionDeny: false,
         lastRunId: undefined,
-        lastTraceEvents: 0
+        lastTraceEvents: 0,
       });
       expect(recoveredHealth.status).toBe("ok");
       expect(recoveredHealth.issues).toEqual([]);
 
       const doctorSandboxReport: DoctorSandboxReport = {
         protocol: "omega-doctor-sandbox/v1",
-        networkNone: { enforceable: true, mechanism: "unshare", summary: "ok" } as unknown as DoctorSandboxReport["networkNone"],
+        networkNone: {
+          enforceable: true,
+          mechanism: "unshare",
+          summary: "ok",
+        } as unknown as DoctorSandboxReport["networkNone"],
         project: null,
-        chatShellMountNamespace: { enforced: true, mechanism: "unshare" } as unknown as DoctorSandboxReport["chatShellMountNamespace"],
+        chatShellMountNamespace: {
+          enforced: true,
+          mechanism: "unshare",
+        } as unknown as DoctorSandboxReport["chatShellMountNamespace"],
         chatShellAvailability: {
           available: false,
           reason: "socket census reached its 100,000-entry limit (/tmp)",
-          hint: "Clean stale files under /tmp."
+          hint: "Clean stale files under /tmp.",
         },
-        line: null
+        line: null,
       };
       const formattedSandboxDoctor = formatDoctorSandboxReport(ws, doctorSandboxReport);
-      expect(formattedSandboxDoctor).toContain("host supports Linux mount namespace, but runtime availability is degraded");
+      expect(formattedSandboxDoctor).toContain(
+        "host supports Linux mount namespace, but runtime availability is degraded",
+      );
       expect(formattedSandboxDoctor).toContain("100,000-entry limit");
     } finally {
       await toolRt.dispose();
@@ -464,18 +624,18 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       PreToolUse: [
         {
           matcher: "run_command",
-          command: ["node", "-e", "process.stderr.write('blocked rm guard\\n'); process.exit(2);"]
-        }
+          command: ["node", "-e", "process.stderr.write('blocked rm guard\\n'); process.exit(2);"],
+        },
       ],
       UnsupportedEventOne: [{ matcher: "*", command: ["echo", "nope"] }],
-      UnsupportedEventTwo: [{ matcher: "*", command: ["echo", "nope2"] }]
+      UnsupportedEventTwo: [{ matcher: "*", command: ["echo", "nope2"] }],
     };
     const hooksPath = path.join(ws, ".omega", "hooks.json");
     writeFileSync(hooksPath, JSON.stringify(mixedHooks, null, 2));
 
     const doctorCheck = checkProjectHooksConfig({
       exists: true,
-      parsed: mixedHooks
+      parsed: mixedHooks,
     });
     expect(doctorCheck?.status).toBe("fail");
     expect(doctorCheck?.measured).toContain("UnsupportedEventOne");
@@ -489,7 +649,9 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       trusted: true,
       toolName: "run_command",
       toolInput: { command: "rm -rf /tmp/something" },
-      onAudit: (audit) => { audits.push(audit); }
+      onAudit: (audit) => {
+        audits.push(audit);
+      },
     });
     expect(hookResult.blocked).toBe(true);
     expect(hookResult.blockReason).toContain("blocked rm guard");
@@ -513,8 +675,8 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       description: "Plugin shipping an MCP server.",
       engines: { omega: "*" },
       contributes: {
-        mcpServers: [{ name: "shelf", command: "node", args: ["./server.mjs"] }]
-      }
+        mcpServers: [{ name: "shelf", command: "node", args: ["./server.mjs"] }],
+      },
     };
     writeFileSync(path.join(pluginDir, "omega.plugin.json"), JSON.stringify(manifestObj, null, 2));
     const loaded = loadPluginFromDirectory(pluginDir);
@@ -524,21 +686,27 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       manifest: loaded.manifest,
       integrity: loaded.integrity,
       enabled: true,
-      now: "2026-12-13T00:00:00.000Z"
+      now: "2026-12-13T00:00:00.000Z",
     });
     const registry: OmegaPluginRegistry = {
       protocol: OMEGA_PLUGIN_REGISTRY_PROTOCOL,
-      plugins: [record]
+      plugins: [record],
     };
     writePluginRegistry(registry, env);
 
     writeFileSync(
       path.join(home, "config.json"),
-      JSON.stringify({ mcpServers: [{ name: "desk", command: "echo", args: ["hi"] }] }, null, 2)
+      JSON.stringify({ mcpServers: [{ name: "desk", command: "echo", args: ["hi"] }] }, null, 2),
     );
 
     const listOut: string[] = [];
-    const listCode = await mcpCommand(["list", "--json"], { env, cwd: ws, stdout: (t) => { listOut.push(t); } });
+    const listCode = await mcpCommand(["list", "--json"], {
+      env,
+      cwd: ws,
+      stdout: (t) => {
+        listOut.push(t);
+      },
+    });
     expect(listCode).toBe(0);
     const cliList = JSON.parse(listOut.join("")) as {
       total: number;
@@ -546,43 +714,64 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
     };
     expect(cliList.total).toBe(2);
     expect(cliList.servers.find((s) => s.name === "desk")).toBeDefined();
-    expect(cliList.servers.find((s) => s.name === "demo.inventory.shelf")?.pluginId).toBe("demo.inventory");
+    expect(cliList.servers.find((s) => s.name === "demo.inventory.shelf")?.pluginId).toBe(
+      "demo.inventory",
+    );
 
     const disableOut: string[] = [];
-    const disableCode = await mcpCommand(["disable", "demo.inventory.shelf"], { env, cwd: ws, stdout: (t) => { disableOut.push(t); } });
+    const disableCode = await mcpCommand(["disable", "demo.inventory.shelf"], {
+      env,
+      cwd: ws,
+      stdout: (t) => {
+        disableOut.push(t);
+      },
+    });
     expect(disableCode).toBe(1);
     expect(disableOut.join("")).toContain("omega plugins disable demo.inventory");
 
     const servers = [
       { name: "desk", command: "echo", args: ["hi"] },
-      { name: "demo.inventory.shelf", command: "node", args: [path.join(pluginDir, "server.mjs")], pluginId: "demo.inventory", trusted: false, enabled: true }
+      {
+        name: "demo.inventory.shelf",
+        command: "node",
+        args: [path.join(pluginDir, "server.mjs")],
+        pluginId: "demo.inventory",
+        trusted: false,
+        enabled: true,
+      },
     ];
     const chatListIo = captureIo({ env });
-    const mcpCmd = createCapabilitySlashCommands(capabilityInput({
-      io: chatListIo,
-      workspaceRoot: ws,
-      projectId: "proj",
-      config: { mcpServers: servers },
-      mcpToolNames: new Set(["demo_inventory_shelf__lookup"]),
-      mcpNotes: [],
-      tools: []
-    })).mcp.find((c) => c.name === "/mcp")!;
+    const mcpCmd = createCapabilitySlashCommands(
+      capabilityInput({
+        io: chatListIo,
+        workspaceRoot: ws,
+        projectId: "proj",
+        config: { mcpServers: servers },
+        mcpToolNames: new Set(["demo_inventory_shelf__lookup"]),
+        mcpNotes: [],
+        tools: [],
+      }),
+    ).mcp.find((c) => c.name === "/mcp")!;
     await mcpCmd.run("/mcp list --json", undefined);
     const chatList = JSON.parse(chatListIo.text()) as {
       mcpList: { servers: Array<{ name: string; pluginId?: string }> };
     };
-    expect(chatList.mcpList.servers.find((s) => s.name === "demo.inventory.shelf")?.pluginId).toBe("demo.inventory");
+    expect(chatList.mcpList.servers.find((s) => s.name === "demo.inventory.shelf")?.pluginId).toBe(
+      "demo.inventory",
+    );
 
     const chatDisableIo = captureIo({ env });
-    const disableCmd = createCapabilitySlashCommands(capabilityInput({
-      io: chatDisableIo,
-      workspaceRoot: ws,
-      projectId: "proj",
-      config: { mcpServers: servers },
-      mcpToolNames: new Set(),
-      mcpNotes: [],
-      tools: []
-    })).mcp.find((c) => c.name === "/mcp")!;
+    const disableCmd = createCapabilitySlashCommands(
+      capabilityInput({
+        io: chatDisableIo,
+        workspaceRoot: ws,
+        projectId: "proj",
+        config: { mcpServers: servers },
+        mcpToolNames: new Set(),
+        mcpNotes: [],
+        tools: [],
+      }),
+    ).mcp.find((c) => c.name === "/mcp")!;
     await disableCmd.run("/mcp disable demo.inventory.shelf", undefined);
     expect(chatDisableIo.text()).toContain("omega plugins disable demo.inventory");
   });
@@ -625,8 +814,8 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       workspaceRoot: ws,
       storePath: path.join(ws, "trajectories.jsonl"),
       env: {
-        OMEGA_TRAJECTDB_URL: `http://127.0.0.1:${port}`
-      }
+        OMEGA_TRAJECTDB_URL: `http://127.0.0.1:${port}`,
+      },
     });
 
     await Promise.all(
@@ -640,9 +829,9 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
           tokens: { input: 5, output: 5 },
           costUsd: 0,
           durationMs: 1,
-          sessionId: "sess-scale"
-        })
-      )
+          sessionId: "sess-scale",
+        }),
+      ),
     );
     const status = bridge.getStatus();
     expect(ingested).toBe(500);
@@ -654,8 +843,8 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       workspaceRoot: deadWs,
       storePath: path.join(deadWs, "trajectories.jsonl"),
       env: {
-        OMEGA_TRAJECTDB_URL: "http://127.0.0.1:1"
-      }
+        OMEGA_TRAJECTDB_URL: "http://127.0.0.1:1",
+      },
     });
     await deadBridge.recordTurn({
       workspace: deadWs,
@@ -666,7 +855,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       tokens: { input: 1, output: 1 },
       costUsd: 0,
       durationMs: 1,
-      sessionId: "sess-fail"
+      sessionId: "sess-fail",
     });
     const deadStatus = deadBridge.getStatus();
     expect(deadStatus.droppedRemoteRecords).toBe(1);
@@ -683,12 +872,20 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       turn: 1,
       line: "hi",
       events: [],
-      run: { runId: "r1", output: "hello", messages: [], toolResults: [], usage: { inputTokens: 1, outputTokens: 1 } } as never,
+      run: {
+        runId: "r1",
+        output: "hello",
+        messages: [],
+        toolResults: [],
+        usage: { inputTokens: 1, outputTokens: 1 },
+      } as never,
       content: "hello",
       toolCalls: [],
       attempt: 1,
       sessionCost: { usd: 0, priced: false },
-      ...(deadStatus.lastRemoteError !== undefined ? { trajectDbWarning: deadStatus.lastRemoteError } : {})
+      ...(deadStatus.lastRemoteError !== undefined
+        ? { trajectDbWarning: deadStatus.lastRemoteError }
+        : {}),
     });
     expect(JSON.parse(turnIo.text()).trajectDbWarning).toBe(deadStatus.lastRemoteError);
   }, 30_000);
@@ -701,7 +898,7 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
       supports: ["text"],
       async generate() {
         throw new Error("Model provider failing-stub failed: 500 upstream down");
-      }
+      },
     };
     const out: string[] = [];
     const code = await chatCommand(
@@ -711,8 +908,13 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
         stdin: Readable.from(["hello\n"]),
         isTty: false,
         provider: failingProvider,
-        stdout: { write: (t) => { out.push(typeof t === "string" ? t : Buffer.from(t).toString("utf8")); return true; } }
-      }
+        stdout: {
+          write: (t) => {
+            out.push(typeof t === "string" ? t : Buffer.from(t).toString("utf8"));
+            return true;
+          },
+        },
+      },
     );
     expect(code).toBe(1);
     expect(out.join("")).toContain("500 upstream down");
@@ -721,8 +923,12 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
   it("lists CrewAI, Vercel AI SDK and Mastra bridge status in deploy frameworks and renders pending cutover in deploy list", () => {
     const lines: string[] = [];
     const code = deployFrameworksCommand([], {
-      print: (line) => { lines.push(line); },
-      printError: (line) => { lines.push(line); }
+      print: (line) => {
+        lines.push(line);
+      },
+      printError: (line) => {
+        lines.push(line);
+      },
     });
     expect(code).toBe(0);
     const table = lines.join("\n");
@@ -745,13 +951,15 @@ describe("chat, hooks, MCP, doctor, deploy, and TrajectDB hardening regressions"
           fromRevision: 1,
           toRevision: 2,
           candidateHealth: "unhealthy",
-          recoveryCommand: "omega deploy status --local-docker --name qa-py-app --prefix oss-test"
-        }
-      }
+          recoveryCommand: "omega deploy status --local-docker --name qa-py-app --prefix oss-test",
+        },
+      },
     ]);
     const renderedText = rendered.join("\n");
     expect(renderedText).toContain("pending cutover");
     expect(renderedText).toContain("unhealthy");
-    expect(renderedText).toContain("omega deploy status --local-docker --name qa-py-app --prefix oss-test");
+    expect(renderedText).toContain(
+      "omega deploy status --local-docker --name qa-py-app --prefix oss-test",
+    );
   });
 });

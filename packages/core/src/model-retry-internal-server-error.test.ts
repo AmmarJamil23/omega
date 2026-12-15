@@ -3,16 +3,22 @@ import { createRetryingModelProvider } from "./model-retry.js";
 import { ChatCompletionsCompatibleProvider } from "./models.js";
 
 function okChatCompletion(text: string): Response {
-  return new Response(JSON.stringify({
-    id: "chatcmpl-test",
-    object: "chat.completion",
-    model: "gateway-model",
-    choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }],
-    usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 }
-  }), { status: 200, headers: { "content-type": "application/json" } });
+  return new Response(
+    JSON.stringify({
+      id: "chatcmpl-test",
+      object: "chat.completion",
+      model: "gateway-model",
+      choices: [{ index: 0, message: { role: "assistant", content: text }, finish_reason: "stop" }],
+      usage: { prompt_tokens: 4, completion_tokens: 2, total_tokens: 6 },
+    }),
+    { status: 200, headers: { "content-type": "application/json" } },
+  );
 }
 
-function gatewayProvider(statuses: readonly number[], id = "gateway-stub"): { provider: ChatCompletionsCompatibleProvider; calls: () => number } {
+function gatewayProvider(
+  statuses: readonly number[],
+  id = "gateway-stub",
+): { provider: ChatCompletionsCompatibleProvider; calls: () => number } {
   let idx = 0;
   const fetchImpl: typeof fetch = async () => {
     const status = statuses[idx] ?? 200;
@@ -20,7 +26,7 @@ function gatewayProvider(statuses: readonly number[], id = "gateway-stub"): { pr
     if (status >= 400) {
       return new Response(JSON.stringify({ error: { message: `status ${status}` } }), {
         status,
-        headers: { "content-type": "application/json" }
+        headers: { "content-type": "application/json" },
       });
     }
     return okChatCompletion(`ok-after-${idx}`);
@@ -30,7 +36,7 @@ function gatewayProvider(statuses: readonly number[], id = "gateway-stub"): { pr
     model: "gateway-model",
     baseUrl: "http://127.0.0.1:41998/v1",
     apiKey: "test-key",
-    fetch: fetchImpl
+    fetch: fetchImpl,
   });
   return { provider, calls: () => idx };
 }
@@ -41,20 +47,25 @@ describe("model retry HTTP 500 gateway resilience", () => {
     const wrapped = createRetryingModelProvider(provider, {
       maxRetries: 4,
       resendGatewayErrorStatus: true,
-      sleep: async () => {}
+      sleep: async () => {},
     });
-    await expect(wrapped.generate({ messages: [{ role: "user", content: "hi" }] })).rejects.toThrow(/500/);
+    await expect(wrapped.generate({ messages: [{ role: "user", content: "hi" }] })).rejects.toThrow(
+      /500/,
+    );
     expect(calls()).toBe(1);
   });
 
   it("retries [500, 500, 200] and [503, 500, 200] when resendInternalServerErrorStatus is enabled", async () => {
-    for (const sequence of [[500, 500, 200], [503, 500, 200]] as const) {
+    for (const sequence of [
+      [500, 500, 200],
+      [503, 500, 200],
+    ] as const) {
       const { provider, calls } = gatewayProvider(sequence);
       const wrapped = createRetryingModelProvider(provider, {
         maxRetries: 4,
         resendGatewayErrorStatus: true,
         resendInternalServerErrorStatus: true,
-        sleep: async () => {}
+        sleep: async () => {},
       });
       const res = await wrapped.generate({ messages: [{ role: "user", content: "hi" }] });
       expect(res.content).toBe("ok-after-3");
@@ -68,11 +79,11 @@ describe("model retry HTTP 500 gateway resilience", () => {
       maxRetries: 4,
       resendGatewayErrorStatus: true,
       resendInternalServerErrorStatus: true,
-      sleep: async () => {}
+      sleep: async () => {},
     });
     const outer = createRetryingModelProvider(inner, {
       maxRetries: 4,
-      sleep: async () => {}
+      sleep: async () => {},
     });
     const res = await outer.generate({ messages: [{ role: "user", content: "hi" }] });
     expect(res.content).toBe("ok-after-3");
@@ -101,20 +112,20 @@ describe("model retry HTTP 500 gateway resilience", () => {
       model: "gateway-model",
       baseUrl: "http://127.0.0.1:41997/v1",
       apiKey: "test-key",
-      fetch: fetchImpl
+      fetch: fetchImpl,
     });
 
     const wrapped = createRetryingModelProvider(rawProvider, {
       maxRetries: 4,
       resendGatewayErrorStatus: true,
       resendInternalServerErrorStatus: true,
-      sleep: async () => {}
+      sleep: async () => {},
     });
 
     const settled = await Promise.allSettled(
       Array.from({ length: 200 }, (_, idx) =>
-        wrapped.generate({ messages: [{ role: "user", content: `turn-${idx}` }] })
-      )
+        wrapped.generate({ messages: [{ role: "user", content: `turn-${idx}` }] }),
+      ),
     );
     const okCount = settled.filter((r) => r.status === "fulfilled").length;
     expect(okCount).toBeGreaterThanOrEqual(199);
