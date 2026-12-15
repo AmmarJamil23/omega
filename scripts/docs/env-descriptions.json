@@ -333,7 +333,7 @@
     },
     "OMEGA_OFFLINE": {
       "group": "Network and updates",
-      "description": "`1` stops the CLI refreshing its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set."
+      "description": "`1` stops the CLI fetching its model list over the network (the models.dev catalog and each connected provider's own model list), and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set."
     },
     "OMEGA_MODELS_DEV_REFRESH": {
       "group": "Network and updates",
