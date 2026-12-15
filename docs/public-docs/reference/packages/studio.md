@@ -12,7 +12,7 @@ Local-first headless Omega Studio workflow graph and run server.
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
 | `packages/studio/dist/index.js` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 126 |
-| `packages/studio/dist/testing.js` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 11 |
+| `packages/studio/dist/testing.js` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 12 |
 
 ## `packages/studio/dist/index.js` value exports
 
@@ -43,7 +43,7 @@ Local-first headless Omega Studio workflow graph and run server.
 | `STUDIO_MIN_REDACTED_LENGTH` | const | The shortest manifest env value Studio replaces in what it sends; `omega dev --help` states the same floor. | `packages/studio/src/http/redaction.ts` |
 | `STUDIO_OPTIONAL_ROUTE_GROUPS` | const | Groups `--disable-routes` may turn off; `api` holds `info`, which stays. | `packages/studio/src/routes/route.ts` |
 | `STUDIO_RELOAD_MODES` | const | Every reload mode `omega dev --reload` accepts. | `packages/studio-protocol/src/dev.ts` |
-| `STUDIO_SERVER_VERSION` | const | The `packages/studio` package version (a test keeps it equal to package.json). | `packages/studio/src/routes/info.ts` |
+| `STUDIO_SERVER_VERSION` | const | The version `omega dev`/`omega serve` report (`/studio/v1/info`), read from the package, never a literal. | `packages/studio/src/routes/info.ts` |
 | `STUDIO_TOOL_JOURNAL_REQUIRED_ENV` | const | `"1"` when a tool node or an agent's tool call with no journal must be refused (a deployment). | `packages/studio/src/worker/tool-journal-env.ts` |
 | `STUDIO_TOOL_JOURNAL_STORE_ENV` | const | The absolute path of the run store file the worker keeps its tool journal in. | `packages/studio/src/worker/tool-journal-env.ts` |
 | `STUDIO_TRUSTED_RUN_BODY_HEADER` | const | Set by omega serve's own channel clients on a run-create request to its private Studio port (the front removes it from every outside request). | `packages/studio/src/http/body.ts` |
@@ -159,6 +159,7 @@ Local-first headless Omega Studio workflow graph and run server.
 | `receiptRoutes` | const | — | `packages/studio/src/receipts/routes.ts` |
 | `runtimeKey` | function | — | `packages/studio/src/store/revision-ownership.ts` |
 | `serveChangeStream` | function | — | `packages/studio/src/changes/change-stream.ts` |
+| `setSteerWaitMsForTesting` | function | Internal test seam to shorten the queued timeout without touching production defaults. | `packages/studio/src/runs/steer.ts` |
 | `studioChangeHub` | function | The server's one change hub (a reload swaps the project into the same state object, so it keeps its hub). | `packages/studio/src/changes/change-hub.ts` |
 
 ## Documented in
