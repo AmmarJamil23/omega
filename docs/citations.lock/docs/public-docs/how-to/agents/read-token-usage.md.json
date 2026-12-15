@@ -8,6 +8,7 @@
       "packages/core/src/bedrock-converse-answer.ts:192-218": [{ "text": "/**", "sha": "03839dd64d7f" }],
       "packages/core/src/model-list-prices.ts:105-244": [{ "text": "/**", "sha": "d7bb08900c24" }],
       "packages/core/src/models.ts:8555-8622": [{ "text": "/** The `<tool>_call` item types of the built-in tools this request sends. */", "sha": "4c488d3d502f" }],
+      "packages/core/src/models.ts:8580-8647": [{ "text": "readonly searchable: boolean;", "sha": "fba5ae10d592" }],
       "packages/core/src/runtime.ts:11321-11325": [{ "text": "memoryId: record.id,", "sha": "164435485a4d" }],
       "packages/core/src/runtime.ts:4037-4048": [{ "text": "}", "sha": "9ea4cb34016c" }],
       "packages/core/src/spend-budget.ts:1017-1025": [{ "text": "private missingPriceDecision(providerId: string): OmegaSpendBudgetDecision {", "sha": "3d5a43eb38bb" }],

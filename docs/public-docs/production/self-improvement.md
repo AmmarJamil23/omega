@@ -370,7 +370,7 @@ promoteAfter 0 in a spec file: $.learning.promoteAfter must be a positive intege
 
 <details><summary>Source</summary>
 
-The policy and its defaults (`packages/core/src/types.ts:1261-1299`, `packages/core/src/learning.ts:1575-1583`). Capture, the confidence floor, review and promotion (`packages/core/src/learning.ts:1376-1572`). The confidences of tool-result signals (`packages/core/src/learning.ts:1464-1490`). Tags that force review (`packages/core/src/learning.ts:7022-7027`). `promoteAfter` is validated (`packages/core/src/schema.ts:2275-2289`) and copied onto the contract (`packages/core/src/agent-contract.ts:1135-1143`); the warning for automatic mode with no review tags (`packages/core/src/agent-contract.ts:428-435`).
+The policy and its defaults (`packages/core/src/types.ts:1269-1307`, `packages/core/src/learning.ts:1575-1583`). Capture, the confidence floor, review and promotion (`packages/core/src/learning.ts:1376-1572`). The confidences of tool-result signals (`packages/core/src/learning.ts:1464-1490`). Tags that force review (`packages/core/src/learning.ts:7022-7027`). `promoteAfter` is validated (`packages/core/src/schema.ts:2275-2289`) and copied onto the contract (`packages/core/src/agent-contract.ts:1135-1143`); the warning for automatic mode with no review tags (`packages/core/src/agent-contract.ts:428-435`).
 
 </details>
 

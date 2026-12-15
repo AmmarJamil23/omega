@@ -28,7 +28,7 @@ import {
   type SlashMenuEntry
 } from "./SlashMenu.js";
 import { mentionEnterSends, mentionMenuAction } from "./mention-menu.js";
-import { activeSlashArg, filterSlashArgChoices } from "../slash-args.js";
+import { activeSlashArg, filterSlashArgChoices, type SlashArgChoiceOverrides } from "../slash-args.js";
 import { historySearchAction, historySearchHint, type HistorySearchState } from "../history-search.js";
 import { applyVimKey, vimModeHint, VIM_INSERT, type VimState } from "../vim-mode.js";
 import type { TuiClipboardContent, TuiClipboardReader } from "../clipboard.js";
@@ -234,6 +234,11 @@ export interface ComposerSubmitOptions {
 }
 
 export interface ComposerProps extends WithTheme {
+  /**
+   * Argument menus that replace a command's fixed set for this session — the model-aware `/effort` and
+   * `/fast` menus, which list only what the current model takes. Absent: every command keeps its fixed set.
+   */
+  readonly slashArgChoiceOverrides?: SlashArgChoiceOverrides;
   readonly value: string;
   readonly onChange: (v: string) => void;
   readonly onSubmit: (v: string, options?: ComposerSubmitOptions) => void;
@@ -777,7 +782,8 @@ export function Composer({
   onQuickHelp,
   onEscapeConsumed,
   messageDraft,
-  attachmentsEnabled = true
+  attachmentsEnabled = true,
+  slashArgChoiceOverrides
 }: ComposerProps) {
   const [historyIndex, setHistoryIndexState] = useState(0);
   const [cursorOn, setCursorOn] = useState(true);
@@ -1037,7 +1043,7 @@ export function Composer({
 
   // Slash-argument dropdown (S3): once a command with a value set is fully typed + a space, pick its value.
   const slashArg = activeSlashArg(value);
-  const slashArgMatches = slashArg !== undefined && !slashArgDismissed ? filterSlashArgChoices(slashArg) : [];
+  const slashArgMatches = slashArg !== undefined && !slashArgDismissed ? filterSlashArgChoices(slashArg, slashArgChoiceOverrides) : [];
   const slashArgIndex = Math.min(slashArgSel, Math.max(0, slashArgMatches.length - 1));
   const slashArgContextEntry = slashArg !== undefined
     ? activeSlashCommandHint(`${slashArg.command} `, commandEntries)

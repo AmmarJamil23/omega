@@ -285,7 +285,7 @@ describe("external platform slash commands", () => {
       }),
       expect.objectContaining({
         externalCommand: "/effort",
-        omegaCommand: "/effort low|medium|high|xhigh",
+        omegaCommand: "/effort [low|medium|high|xhigh|max]",
         coverage: "native"
       }),
       expect.objectContaining({

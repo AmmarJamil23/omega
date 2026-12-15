@@ -13,7 +13,9 @@
       "packages/core/src/model-registry/models-dev-routes.ts:76-101": [{ "text": "/** Omega's own chat-completions endpoint for a catalog id: same provider id, or a provider whose catalog id it is. */", "sha": "13de448a0862" }],
       "packages/core/src/models.ts:7041-7055": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "7482415f2d00" }],
       "packages/core/src/models.ts:9781-9836": [{ "text": "headers: Readonly<Record<string, string>>,", "sha": "7c11a2ed8182" }],
-      "packages/core/src/models.ts:9856-9864": [{ "text": "if (typeof error?.message === \"string\") {", "sha": "28ec8928e6f7" }]
+      "packages/core/src/models.ts:9806-9861": [{ "text": "request: ModelRequest,", "sha": "d30f5fd35dc8" }],
+      "packages/core/src/models.ts:9856-9864": [{ "text": "if (typeof error?.message === \"string\") {", "sha": "28ec8928e6f7" }],
+      "packages/core/src/models.ts:9881-9889": [{ "text": "const error = isObject(event.error) ? event.error : undefined;", "sha": "dd00c944b11a" }]
     }
   }
 }

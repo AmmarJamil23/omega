@@ -63,6 +63,7 @@
       "packages/core/src/mcp.ts:61-65": [{ "text": "/**", "sha": "d39ccb7814e3" }],
       "packages/core/src/mcp.ts:755-768": [{ "text": "class McpToolsListCache {", "sha": "e9e36ff60071" }],
       "packages/core/src/models.ts:10085-10090": [{ "text": "const hand = Object.hasOwn(MODEL_VENDOR_ROUTES, vendor) ? MODEL_VENDOR_ROUTES[vendor] : undefined;", "sha": "9c4eb7091855" }],
+      "packages/core/src/models.ts:10110-10115": [{ "text": "if (vendor === \"anthropic\" || vendor === \"claude\") return [\"ANTHROPIC_API_KEY\"];", "sha": "99a86c5a7cc7" }],
       "packages/core/src/models.ts:4488-4488": [{ "text": "private readonly clientTools: ReadonlyMap<string, AnthropicClientTool>;", "sha": "aaaf3f9111c5" }],
       "packages/core/src/models.ts:5166-5175": [{ "text": "private body(request: ModelRequest, stream: boolean, batch = false, commitToolNames = false): JsonObject {", "sha": "6292478ec8ef" }],
       "packages/core/src/sandbox-network-confinement.ts:14-41": [{ "text": "*", "sha": "e1ec32098013" }],

@@ -496,7 +496,7 @@
   },
   "counts": {
     "types": 1720,
-    "fields": 13748
+    "fields": 13749
   },
   "types": [
     {
@@ -20176,6 +20176,7 @@
         "outputByteLimit",
         "reasoningEffort",
         "thinkingBudget",
+        "speed",
         "metadata",
         "signal",
         {

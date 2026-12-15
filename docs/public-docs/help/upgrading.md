@@ -33,7 +33,7 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 - `packages/core/src/contexts.ts:169`
 - `packages/core/src/contexts.ts:165`
 - `packages/core/src/agent-memory-selection-reasoning.ts:82-87`
-- `packages/core/src/models.ts:7152`
+- `packages/core/src/models.ts:7177`
 
 </details>
 
@@ -505,7 +505,7 @@ The digest detects edits and drift; it is not tamper-proof, since anyone who can
 
 <details><summary>Source</summary>
 
-The format the members are asked for: `packages/cli/src/society/society-turn.ts:304-313`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-49`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:9157-9178`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:5724-5727`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
+The format the members are asked for: `packages/cli/src/society/society-turn.ts:304-313`. The gate, its limits and the reasons: `packages/cli/src/chat/forged-tool-tests.ts:1-123`, with the budget refusal at `:147-153`; the approval: `packages/cli/src/chat/forged-tool-test-approval.ts:1-49`; a test's run, with the network denied: `packages/cli/src/chat/forged-tools.ts:166-245`; the digest and the start checks: `packages/cli/src/chat/forged-tools.ts:289-321`. The store saves and loads: `packages/cli/src/chat/forged-tools-store.ts:54-93`. A turn saves or refuses them: `packages/cli/src/chat/tui/live-controller.ts:9222-9243`; the records not attached at start: `packages/cli/src/chat/tui/live-controller.ts:5754-5757`. The tests: `packages/cli/src/chat/forged-tools-tested.test.ts`, `packages/cli/src/chat/forged-tools-safety.test.ts` and `packages/cli/src/chat/tui/live-controller-forged-tools.test.ts`.
 
 </details>
 
@@ -900,7 +900,7 @@ On the command line:
 
 <details><summary>Source</summary>
 
-The provider's headers and system text in both modes: `packages/core/src/models.ts:4998-5027` and `packages/core/src/models.ts:5134-5141`; `clientVersion` ignored: `packages/core/src/models.ts:3273-3278`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4630-4633`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:50-98`. A stored Claude token skipped: `packages/cli/src/connect/backend.ts:1423-1486`; marked `not used`: `packages/cli/src/auth-claude-routes.ts:108-118`; not counted as set up: `packages/cli/src/connect/store.ts:503-526`; removed only after a typed `y` or `--yes`, by `omega auth logout --claude-token` or `omega auth logout`: `packages/cli/src/auth-claude-routes.ts:126-193`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:195-242`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:168-177`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:75-201`.
+The provider's headers and system text in both modes: `packages/core/src/models.ts:5019-5048` and `packages/core/src/models.ts:5155-5162`; `clientVersion` ignored: `packages/core/src/models.ts:3291-3296`; `usesImpersonationSystemBlock`: `packages/core/src/models.ts:4651-4654`. `omega login claude` and `omega login --reuse`: `packages/cli/src/auth-claude-routes.ts:50-98`. A stored Claude token skipped: `packages/cli/src/connect/backend.ts:1423-1486`; marked `not used`: `packages/cli/src/auth-claude-routes.ts:108-118`; not counted as set up: `packages/cli/src/connect/store.ts:503-526`; removed only after a typed `y` or `--yes`, by `omega auth logout --claude-token` or `omega auth logout`: `packages/cli/src/auth-claude-routes.ts:126-193`; replaced by an API key only after a typed `y` or `--yes` too: `packages/cli/src/auth-claude-routes.ts:195-242`. `--auth-mode oauth` refused: `packages/cli/src/code-worker-provider-setup.ts:168-177`. The Claude Code route, its permission mode and opt-ins: `packages/cli/src/code-worker-claude-code-route.ts:75-201`.
 
 </details>
 

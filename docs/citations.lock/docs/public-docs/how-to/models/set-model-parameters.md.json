@@ -14,6 +14,7 @@
       "packages/core/src/models.ts:3158-3162": [{ "text": "throw new Error(`Model provider ${this.id} cannot honor toolChoice \"required\" without a declared tool.`);", "sha": "6b0b72ed5843" }],
       "packages/core/src/models.ts:3160-3167": [{ "text": "const allowed = this.bodyOptions.allowedTools;", "sha": "41b4071aa2c0" }],
       "packages/core/src/models.ts:3242-3249": [{ "text": "...(maxOutputTokens !== undefined ? { max_output_tokens: maxOutputTokens } : {}),", "sha": "6f0d92783275" }],
+      "packages/core/src/models.ts:3260-3267": [{ "text": "...(maxOutputTokens !== undefined ? { max_output_tokens: maxOutputTokens } : {}),", "sha": "b000a729c21a" }],
       "packages/core/src/models.ts:5200-5230": [{ "text": "...serverTools.map((server) => String(server.name)),", "sha": "1b5c61d9f1e5" }],
       "packages/core/src/models.ts:5231-5242": [{ "text": "const lastIdx = systemBlocks.length - 1;", "sha": "2635820800d0" }],
       "packages/core/src/models.ts:5299-5325": [{ "text": "// sees an empty reply (observed: sonnet-4.x on hard reasoning prompts streamed 57 thinking deltas,", "sha": "dda1bd6b936b" }],

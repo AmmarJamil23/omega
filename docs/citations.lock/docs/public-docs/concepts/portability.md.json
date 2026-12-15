@@ -24,6 +24,8 @@
       "packages/core/src/models.ts:869-878": [{ "text": "* Gives each replayed assistant tool call that has no captured `thought_signature` Google's", "sha": "894d33817e60" }],
       "packages/core/src/models.ts:9811-9815": [{ "text": "if (!isObject(raw)) return raw;", "sha": "63f2997b3d9f" }],
       "packages/core/src/models.ts:9816-9820": [{ "text": "&& raw.type !== \"response.failed\" && raw.type !== \"response.incomplete\" && raw.type !== \"error\"", "sha": "daf3bb1c8275" }],
+      "packages/core/src/models.ts:9836-9840": [{ "text": "function maskModelFailureDiagnostics(raw: JsonObject, mask: (text: string) => string): JsonObject {", "sha": "b5f08b879179" }],
+      "packages/core/src/models.ts:9841-9845": [{ "text": "if (!failed(raw) && !failed(response)", "sha": "ecd1c862b77d" }],
       "packages/core/src/spend-budget.ts:109-127": [{ "text": "/**", "sha": "51ee521d710b" }],
       "packages/core/src/spend-budget.ts:124-138": [{ "text": "export const OMEGA_KNOWN_MODEL_PRICES: Readonly<Record<string, OmegaModelPrice>> = Object.freeze(Object.fromEntries(", "sha": "80676b0cf202" }],
       "packages/core/src/spend-budget.ts:155-159": [{ "text": "/**", "sha": "42e2dc410b7f" }],

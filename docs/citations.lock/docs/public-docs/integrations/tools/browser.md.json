@@ -58,6 +58,7 @@
       "packages/core/src/harness-os/syscall/capabilities.ts:57-76": [{ "text": "export function syscallForToolCall(input: {", "sha": "bdb88f0042a4" }],
       "packages/core/src/harness-os/syscall/table.ts:116-160": [{ "text": "let unmet: SyscallUnmet | undefined;", "sha": "605553a2773a" }],
       "packages/core/src/models.ts:3042-3056": [{ "text": "...(summary !== undefined && ownField(this.options, \"reasoningSummary\") === undefined ? [\"reasoningSummary\"] : []),", "sha": "e5ec7e8e6a60" }],
+      "packages/core/src/models.ts:3060-3074": [{ "text": "...(summary !== undefined && ownField(this.options, \"reasoningSummary\") === undefined ? [\"reasoningSummary\"] : []),", "sha": "f5be672536e1" }],
       "packages/core/src/models.ts:6800": [{ "text": "...(options.adapterFamily !== undefined ? { adapterFamily: options.adapterFamily } : {})", "sha": "9811136387ed" }],
       "packages/core/src/personal-tools.ts:210-216": [{ "text": "permissions: [", "sha": "38ae657070d1" }],
       "packages/core/src/pre-action-authorization.ts:134-166": [{ "text": "export function composePreActionAuthorizers(", "sha": "9d66dde9bde8" }],

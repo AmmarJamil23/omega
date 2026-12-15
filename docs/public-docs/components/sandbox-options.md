@@ -103,7 +103,7 @@ remote, no provider: createSandbox threw: Remote sandbox requires a provider (on
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6234-6264`) and the `mode` documentation (`packages/core/src/types.ts:1341-1347`).
+`createSandbox` (`packages/core/src/sandbox.ts:6234-6264`) and the `mode` documentation (`packages/core/src/types.ts:1349-1355`).
 
 </details>
 
@@ -422,7 +422,7 @@ The cut is by bytes, not lines: the last 20 bytes begin inside `996`, so the lin
 
 <details><summary>Source</summary>
 
-The field (`packages/core/src/types.ts:1411-1419`); the capture and the cap rule (`packages/core/src/sandbox-output-capture.ts:36-151`); the spawn that uses it (`packages/core/src/sandbox.ts:5998-6012`); the remote cut (`packages/core/src/sandbox-remote.ts:106-115`).
+The field (`packages/core/src/types.ts:1419-1427`); the capture and the cap rule (`packages/core/src/sandbox-output-capture.ts:36-151`); the spawn that uses it (`packages/core/src/sandbox.ts:5998-6012`); the remote cut (`packages/core/src/sandbox-remote.ts:106-115`).
 
 </details>
 
@@ -545,7 +545,7 @@ The test runs it on this host and on a simulated Ubuntu 24.04 with and without D
 
 <details><summary>Source</summary>
 
-The field documentation (`packages/core/src/types.ts:1373-1385`); the plan per host, the Linux probe and the seatbelt rules (`packages/core/src/sandbox-network-confinement.ts:167-296`); the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`); the host report and the docker policy (`packages/core/src/sandbox-network-host.ts:229-304`), Docker's probe and its `userns-remap` and rootless checks (`packages/core/src/sandbox-network-host.ts:154-209`); the personal-agent templates (`packages/core/src/builder.ts:550-559`, `packages/core/src/connectors.ts:1225-1229`); where `run` refuses, starts the proxy and wraps the command (`packages/core/src/sandbox.ts:855-858`, `packages/core/src/sandbox.ts:898-953`); the allowlist (`packages/core/src/sandbox-egress-allowlist.ts:39-138`) and the proxy (`packages/core/src/sandbox-egress-proxy.ts:119-183`); `dockerNetworkMode` (`packages/core/src/sandbox.ts:6701-6703`).
+The field documentation (`packages/core/src/types.ts:1381-1393`); the plan per host, the Linux probe and the seatbelt rules (`packages/core/src/sandbox-network-confinement.ts:167-296`); the measured settings and the fix (`packages/core/src/sandbox-network-fix.ts:48-225`); the host report and the docker policy (`packages/core/src/sandbox-network-host.ts:229-304`), Docker's probe and its `userns-remap` and rootless checks (`packages/core/src/sandbox-network-host.ts:154-209`); the personal-agent templates (`packages/core/src/builder.ts:550-559`, `packages/core/src/connectors.ts:1225-1229`); where `run` refuses, starts the proxy and wraps the command (`packages/core/src/sandbox.ts:855-858`, `packages/core/src/sandbox.ts:898-953`); the allowlist (`packages/core/src/sandbox-egress-allowlist.ts:39-138`) and the proxy (`packages/core/src/sandbox-egress-proxy.ts:119-183`); `dockerNetworkMode` (`packages/core/src/sandbox.ts:6701-6703`).
 
 </details>
 
@@ -1558,7 +1558,7 @@ What `run` resolves with. A command that fails, or cannot start, is a result, no
 
 <details><summary>Source</summary>
 
-The two types (`packages/core/src/types.ts:2190-2222`, `packages/core/src/types.ts:2248-2290`). `LocalSandbox.run` passes every field to the spawn (`packages/core/src/sandbox.ts:789-805`), after the environment is built with the command's `env` last (`packages/core/src/sandbox.ts:6636-6662`). The spawn, its cancellation, exit codes and messages (`packages/core/src/sandbox.ts:5985-6123`, `packages/core/src/sandbox.ts:6219-6232`); the output callbacks (`packages/core/src/sandbox.ts:6125-6217`); the timeout rule (`packages/core/src/sandbox.ts:5944-5957`).
+The two types (`packages/core/src/types.ts:2198-2230`, `packages/core/src/types.ts:2256-2298`). `LocalSandbox.run` passes every field to the spawn (`packages/core/src/sandbox.ts:789-805`), after the environment is built with the command's `env` last (`packages/core/src/sandbox.ts:6636-6662`). The spawn, its cancellation, exit codes and messages (`packages/core/src/sandbox.ts:5985-6123`, `packages/core/src/sandbox.ts:6219-6232`); the output callbacks (`packages/core/src/sandbox.ts:6125-6217`); the timeout rule (`packages/core/src/sandbox.ts:5944-5957`).
 
 </details>
 
@@ -1672,7 +1672,7 @@ signal is the run cancellation signal when the runtime supplies one. DockerSandb
 
 <details><summary>Source</summary>
 
-The option types (`packages/core/src/types.ts:2355-2358`, `packages/core/src/types.ts:2371-2407`). `LocalSandbox` validates and applies them (`packages/core/src/sandbox.ts:1251-1412`, `packages/core/src/sandbox.ts:1472-1541`), and `DockerSandbox` passes them on (`packages/core/src/sandbox.ts:2384-2429`). The runtime passes the run's signal (`packages/core/src/runtime.ts:4214-4216`), and `DockerSandbox` checks it before staging and while staging (`packages/core/src/sandbox.ts:2443-2446`, `packages/core/src/sandbox.ts:3866-3936`).
+The option types (`packages/core/src/types.ts:2363-2366`, `packages/core/src/types.ts:2379-2415`). `LocalSandbox` validates and applies them (`packages/core/src/sandbox.ts:1251-1412`, `packages/core/src/sandbox.ts:1472-1541`), and `DockerSandbox` passes them on (`packages/core/src/sandbox.ts:2384-2429`). The runtime passes the run's signal (`packages/core/src/runtime.ts:4214-4216`), and `DockerSandbox` checks it before staging and while staging (`packages/core/src/sandbox.ts:2443-2446`, `packages/core/src/sandbox.ts:3866-3936`).
 
 </details>
 

@@ -261,7 +261,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The shorthand is turned into a suite by `evalSuite` (`packages/core/src/framework.ts:3501-3553`), and `expectedOutputContains` into the `expected-output` judge by `outputContainsJudges` (`packages/core/src/framework.ts:7272-7284`). A JSON input is serialized by `agentConformanceInput` (`packages/core/src/framework.ts:7286-7291`), and the default id by `slugId` (`packages/core/src/framework.ts:7667-7670`). The session, the run metadata and the pass rule are at `packages/core/src/evals.ts:395-419`, and the empty-judge score at `packages/core/src/evals.ts:1455-1464`. The run metadata reaches the provider as `ModelRequest.metadata` (`packages/core/src/types.ts:453-457`).
+The shorthand is turned into a suite by `evalSuite` (`packages/core/src/framework.ts:3501-3553`), and `expectedOutputContains` into the `expected-output` judge by `outputContainsJudges` (`packages/core/src/framework.ts:7272-7284`). A JSON input is serialized by `agentConformanceInput` (`packages/core/src/framework.ts:7286-7291`), and the default id by `slugId` (`packages/core/src/framework.ts:7667-7670`). The session, the run metadata and the pass rule are at `packages/core/src/evals.ts:395-419`, and the empty-judge score at `packages/core/src/evals.ts:1455-1464`. The run metadata reaches the provider as `ModelRequest.metadata` (`packages/core/src/types.ts:461-465`).
 
 </details>
 

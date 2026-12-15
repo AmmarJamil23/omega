@@ -118,7 +118,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:348-349`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1155-1162`, `packages/core/src/runtime.ts:1130-1240`, `packages/core/src/runtime.ts:2704-2705`, `packages/core/src/runtime.ts:8713-8753`.
+`packages/core/src/framework.ts:348-349`, `packages/core/src/types.ts:228-256`, `packages/core/src/types.ts:1163-1170`, `packages/core/src/runtime.ts:1130-1240`, `packages/core/src/runtime.ts:2704-2705`, `packages/core/src/runtime.ts:8713-8753`.
 
 </details>
 
@@ -128,7 +128,7 @@ The `tool()` call defines `lookup_order`: a name and a description the model rea
 
 <details><summary>Source</summary>
 
-Declaration and copy: `packages/core/src/framework.ts:359-363`, `packages/core/src/framework.ts:3227-3242`; readers: `packages/core/src/models.ts:5142-5148`, `packages/core/src/models.ts:5349-5358`, `packages/core/src/models.ts:5097`, `packages/core/src/models.ts:5130-5132`, `packages/core/src/models.ts:7105-7125`, `packages/core/src/runtime.ts:11811-11830`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
+Declaration and copy: `packages/core/src/framework.ts:359-363`, `packages/core/src/framework.ts:3227-3242`; readers: `packages/core/src/models.ts:5163-5169`, `packages/core/src/models.ts:5373-5382`, `packages/core/src/models.ts:5118`, `packages/core/src/models.ts:5151-5153`, `packages/core/src/models.ts:7130-7150`, `packages/core/src/runtime.ts:11811-11830`; validation: `packages/core/src/schema.ts:1388-1396`, `packages/core/src/schema.ts:2613-2617`.
 
 </details>
 
@@ -357,7 +357,7 @@ A route policy describes one route, from this agent to `toAgentId`. `app.run` re
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:1026-1031`, `packages/core/src/runtime.ts:10351`, `packages/core/src/runtime.ts:10377-10382`, `packages/core/src/runtime.ts:10449-10478`.
+`packages/core/src/types.ts:1034-1039`, `packages/core/src/runtime.ts:10351`, `packages/core/src/runtime.ts:10377-10382`, `packages/core/src/runtime.ts:10449-10478`.
 
 </details>
 
@@ -367,7 +367,7 @@ A route policy describes one route, from this agent to `toAgentId`. `app.run` re
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2834-2853`, `packages/core/src/framework.ts:4995-5000`, `packages/core/src/framework.ts:5036-5059`, `packages/core/src/framework.ts:5062-5096`.
+`packages/core/src/types.ts:2842-2861`, `packages/core/src/framework.ts:4995-5000`, `packages/core/src/framework.ts:5036-5059`, `packages/core/src/framework.ts:5062-5096`.
 
 </details>
 
@@ -898,7 +898,7 @@ All the fields:
 
 <details><summary>Source</summary>
 
-`RunOutput` is declared at `packages/core/src/types.ts:1565-1671`.
+`RunOutput` is declared at `packages/core/src/types.ts:1573-1679`.
 
 </details>
 

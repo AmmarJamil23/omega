@@ -171,6 +171,7 @@ import { contentToText, valueAfter, writeOut } from "./utils.js";
 import { hasInteractiveApprovalInput, quickShellEscalation, requestChatConfirmation } from "./approval-gate.js";
 import { createDirectoryTrustLineCommand } from "./directory-trust-line-command.js";
 import { confirmAddressed, withControlPrompt } from "./terminal-io.js";
+import { chatEffortRouteFor, isEchoEffortRoute, type ChatEffortRoute } from "./model-effort-profile.js";
 
 export type ChatSlashContext = ChatSlashRuntimeContext;
 
@@ -277,6 +278,12 @@ export interface ChatSlashCompositionInput {
     "buildPassiveRealtimeStatus" | "buildHealthSnapshot" | "healthRefFromSnapshot" | "buildContextSnapshot" | "realtimeHealthFromStatus"
   >;
   readonly getModel: () => string;
+  /**
+   * The effort route of the model the session is on (vendor, auth, base URL) for `/effort`, `/fast` and
+   * `/config effort=|fast=`. Absent: built from the model, the provider id, the live route's provider and the
+   * process environment, with the auth mode unknown.
+   */
+  readonly getEffortRoute?: () => ChatEffortRoute | undefined;
   readonly requestedModel?: ChatRequestedModelSlot;
   readonly setModel: (model: string) => void;
   readonly getActiveProviderId: () => string;
@@ -354,6 +361,23 @@ export function createChatSlashComposition(
   };
   const liveRouteProvider = (): string =>
     input.getActiveRoute?.().provider ?? input.getActiveProviderId();
+  // The model-aware `/effort` and `/fast` describe the model the session is on; the offline echo route has none,
+  // so there they keep their model-agnostic receipts.
+  const liveEffortRoute = (): ChatEffortRoute | undefined => {
+    const route = input.getEffortRoute !== undefined ? input.getEffortRoute() : builtEffortRoute();
+    return route === undefined || isEchoEffortRoute(route) ? undefined : route;
+  };
+  const builtEffortRoute = (): ChatEffortRoute | undefined => {
+    const model = input.getModel();
+    if (model.trim().length === 0) return undefined;
+    const vendor = input.getActiveRoute?.().provider ?? input.chatVendor;
+    return chatEffortRouteFor({
+      model,
+      providerId: input.getActiveProviderId(),
+      ...(vendor !== undefined ? { vendor } : {}),
+      ...(io.env !== undefined ? { env: io.env } : {})
+    });
+  };
 
   const healthSlashCommands = createHealthSlashCommands<ChatSlashContext>({
     io: io,
@@ -523,7 +547,8 @@ export function createChatSlashComposition(
     }),
     operatorState: input.operatorState,
     rich: input.rich,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    getEffortRoute: liveEffortRoute
   });
 
   const sessionsSlashCommand = createSessionsSlashCommand<ChatSlashContext>({
@@ -716,7 +741,8 @@ export function createChatSlashComposition(
     json: input.json,
     rich: input.rich,
     state: input.operatorState,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    getEffortRoute: liveEffortRoute
   });
   const terminalPreferenceSlashCommands = createTerminalPreferenceSlashCommands<ChatSlashContext>({
     io: io,

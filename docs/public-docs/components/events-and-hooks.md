@@ -128,7 +128,7 @@ A sink is a `TraceSink`: `record(event)` returns nothing or a promise, and the r
 
 <details><summary>Source</summary>
 
-`TraceEvent` and `TraceSink` (`packages/core/src/types.ts:2579-2590`); `TraceStore` (`packages/core/src/tracing.ts:7-18`); the evals' trace judges and their `trace unavailable` reason (`packages/core/src/eval-judge-checks.ts:10-38`).
+`TraceEvent` and `TraceSink` (`packages/core/src/types.ts:2587-2598`); `TraceStore` (`packages/core/src/tracing.ts:7-18`); the evals' trace judges and their `trace unavailable` reason (`packages/core/src/eval-judge-checks.ts:10-38`).
 
 </details>
 
@@ -794,7 +794,7 @@ LangChain reports a run through callback handler methods. In Omega, a run hook o
 
 <details><summary>Source</summary>
 
-The trace kinds (`packages/core/src/types.ts:2414-2577`); `run.failed` (`packages/core/src/runtime.ts:8668-8672`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:310-324`); the tool context has no event emitter (`packages/core/src/types.ts:1667-1731`).
+The trace kinds (`packages/core/src/types.ts:2422-2585`); `run.failed` (`packages/core/src/runtime.ts:8668-8672`); the retry wrapper's `onRetry` (`packages/core/src/model-retry.ts:310-324`); the tool context has no event emitter (`packages/core/src/types.ts:1675-1739`).
 
 </details>
 

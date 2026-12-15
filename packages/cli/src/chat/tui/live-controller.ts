@@ -449,10 +449,21 @@ import {
 } from "./post-turn-settle.js";
 import { splitStreamForRender } from "./stream-format.js";
 import { currentGitBranch } from "../git-branch.js";
-import { createChatOperatorState, describePermissionMode, effectiveChatEffort, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_MODES, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
+import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_MODES, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
 import { createChatReasoningEffortProvider } from "../reasoning-effort-provider.js";
+import {
+  chatEffortRouteFor,
+  chatEffortStartNotice,
+  chatEffortSwitchNotice,
+  chatFastTierOn,
+  chatModelEffortProfile,
+  chatRequestSpeed,
+  effortMemoryKey,
+  resolveChatEffort,
+  type ChatEffortRoute,
+} from "../model-effort-profile.js";
 import {
   createChatSessionRuntime,
   persistChatExecutionCompositionAttestation,
@@ -4075,6 +4086,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   });
   // The bottom-bar reasoning effort (M4): effective effort from operator state (fastMode wins).
   let effortFn: () => string = () => "balanced";
+  // Model-aware effort (hoisted like effortFn; startup binds them to the operator state):
+  //   effortStatusFn  the HUD fields — the level in use, the levels THIS model takes, its fast tier;
+  //   effortChosenFn  whether a level has been picked (a model that runs on its own default gets one only then);
+  //   speedFn         the request speed tier for the route (`ModelRequest.speed`), undefined = provider default.
+  let effortStatusFn: () => Partial<TuiStatus> = () => ({ effort: effortFn() });
+  let effortChosenFn: () => boolean = () => false;
+  let speedFn: () => "fast" | "standard" | undefined = () => undefined;
+  // The route the current model is served on, for the effort profile: the vendor, the OpenAI auth route
+  // (the ChatGPT-account backend differs from the API), and whether the environment points the vendor elsewhere.
+  const liveEffortRoute = (): ChatEffortRoute => chatEffortRouteFor({
+    model,
+    providerId: activeProviderId,
+    vendor: activeProvider,
+    authMode: activeOpenAiAuthRoute.authMode,
+    env: options.io.env ?? process.env,
+  });
   // Whether the bottom status line is shown. Hoisted like modeFn/effortFn because `/statusline`
   // mutates the operator state from a different lexical scope; the HUD is on until startup binds it.
   let statuslineFn: () => boolean = () => true;
@@ -4516,7 +4543,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
    */
   const emitOwnerFinished = (h: TuiEventHandlers, extra: Partial<TuiStatus> = {}): BusyPeriodOwnerOutcome => {
     if (stopped) { return "stopped"; }
-    const operator = { mode: modeFn(), effort: effortFn(), statusline: statuslineFn() };
+    const operator = { mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn() };
     if (modelTurnActive) {
       h.onStatus(operator);
       return "turn";
@@ -5270,6 +5297,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       getEffort: () => effortFn(),
       getModel: () => model,
       getProviderId: () => activeProviderId,
+      getRoute: () => liveEffortRoute(),
+      getEffortChosen: () => effortChosenFn(),
+      getSpeed: () => speedFn(),
       forwardLimits: chatAutoCompactEnabled(options.args, controllerEnv),
       ...(providerDeadlinePolicy.providerOperationDeadline === "none"
         ? { overrideExplicitRequestEffort: true }
@@ -5485,7 +5515,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       keylessFallback: false,
       statusLabel,
       mode: modeFn(),
-      effort: effortFn(),
+      ...effortStatusFn(),
     });
     return {
       ok: true,
@@ -5955,9 +5985,44 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           writeEffortPosture(operatorState, applyExplicitEffortPosture(TUI_TERMINAL_BENCH_RELEASE_EFFORT));
         }
         // Effective native reasoning effort from the live operator state — `/effort` mutates this in place.
-        effortFn = providerDeadlinePolicy.providerOperationDeadline === "none"
-          ? () => TUI_TERMINAL_BENCH_RELEASE_EFFORT
-          : () => effectiveChatEffort(operatorState);
+        // Model-aware: the level the session's settings resolve to on the CURRENT model (its own memory, else
+        // the session level fitted to the levels it takes). The strict release route keeps its pinned level.
+        if (providerDeadlinePolicy.providerOperationDeadline === "none") {
+          effortFn = () => TUI_TERMINAL_BENCH_RELEASE_EFFORT;
+        } else {
+          const liveResolvedEffort = () => resolveChatEffort(operatorState, chatModelEffortProfile(liveEffortRoute()));
+          effortFn = () => {
+            const resolved = liveResolvedEffort();
+            return resolved.level ?? resolved.requested;
+          };
+          effortChosenFn = () => !liveResolvedEffort().modelDecides;
+          speedFn = () => chatRequestSpeed(operatorState, chatModelEffortProfile(liveEffortRoute()));
+          // The route the last status frame described, so a model switch (any path: /model, the picker,
+          // onboarding, failover) is noticed the first time the HUD redraws on the new model.
+          let effortNoticeRouteKey: string | undefined;
+          effortStatusFn = () => {
+            const route = liveEffortRoute();
+            const profile = chatModelEffortProfile(route);
+            const resolved = resolveChatEffort(operatorState, profile);
+            const routeKey = `${route.vendor ?? ""}|${effortMemoryKey(route.model)}|${route.authMode ?? ""}|${route.customBaseUrl === true}`;
+            if (effortNoticeRouteKey !== routeKey) {
+              const first = effortNoticeRouteKey === undefined;
+              effortNoticeRouteKey = routeKey;
+              const notice = first ? chatEffortStartNotice(operatorState, profile) : chatEffortSwitchNotice(operatorState, profile);
+              if (notice !== undefined && !keylessFallback) {
+                handlers?.onMessage({ id: `effort-route-${createIdentifierSuffix()}`, role: "system", text: notice });
+              }
+            }
+            return {
+              effort: resolved.level ?? resolved.requested,
+              effortLevels: [...profile.levels],
+              effortModelDecides: resolved.modelDecides,
+              fast: profile.fast !== undefined
+                ? { label: profile.fast.label, on: chatFastTierOn(operatorState, profile), tradeoff: profile.fast.tradeoff }
+                : undefined,
+            };
+          };
+        }
         // `/statusline on|off` writes `operatorState.statusline`; the HUD reads it from here.
         statuslineFn = () => operatorState.statusline;
         // Memory tools (`remember`/`recall`): the agent can now durably store a user fact at workspace scope, which
@@ -7367,7 +7432,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
           trajectDb: liveTrajectDb,
           livingMemory: liveLivingMemory,
-          mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState,
+          mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState, getEffortRoute: liveEffortRoute,
           // DEFECT C — `/browser take|give|close`. Present only when this session actually owns a
           // provider, so the command tells the truth on surfaces that have no browser.
           ...(toolRuntime.browserProvider !== undefined
@@ -7519,7 +7584,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // setModel/setActiveProviderId) — re-emit status so the bottom HUD reflects the new model immediately.
           // W1-01: a backend command may also have changed context pressure (`/compact`, `/pin`) —
           // refresh the ledger-fed fields in the same frame so the bar drops the moment compaction lands.
-          handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), effort: effortFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
+          handlers?.onStatus({ model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
           return pendingTurnInput;
         };
 
@@ -8310,7 +8375,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // flipped busy:false left those messages parked in the ⏳ panel until some unrelated turn
         // or slash happened to settle. It is not a turn settle (`settledTurn` stays off, so every
         // settle-counting consumer stays exact); the App's drain treats both the same way.
-        h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), effort: effortFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
+        h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
         // X-8 — paint what was resumed, so a resumed session does not look like an empty one. Bounded:
         // a long session's full replay would push the composer off a scrollback and bury the very thing
         // the operator came back for, so the tail is shown and the rest is named, not silently dropped.
@@ -9567,7 +9632,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               keylessFallback: snapshot.keylessFallback,
               statusLabel,
               mode: modeFn(),
-              effort: effortFn(),
+              ...effortStatusFn(),
             });
           };
           const runProviderPass = async (
@@ -11693,7 +11758,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             modelTurnActive = false;
             // `settledTurn` marks this frame as a GENUINE completion — the only trigger the App's
             // queue drain accepts (findings 9/29: interrupt and mid-turn slash frames never carry it).
-            const operatorFields = { mode: modeFn(), effort: effortFn(), statusline: statuslineFn() };
+            const operatorFields = { mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn() };
             if (strictTaskFinalityProven) {
               // The 90% auto-fold claims the busy period BEFORE this frame, so the frame already
               // says so: no settle for the fold to take back in the same tick.
@@ -12449,7 +12514,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           keylessFallback: false,
           statusLabel: "setup complete",
           mode: modeFn(),
-          effort: effortFn(),
+          ...effortStatusFn(),
         });
         return {
           ok: true,

@@ -248,7 +248,7 @@ For example, on an app with `streaming: "off"` and an agent with an output schem
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:7620-7624`, `packages/core/src/types.ts:1469-1475`, `packages/core/src/framework.ts:5373-5380`, `packages/core/src/framework.ts:7732-7763`, `packages/core/src/structured-output-repair.ts:108-116`, `packages/core/src/runtime.ts:2736-2737`.
+`packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:7620-7624`, `packages/core/src/types.ts:1477-1483`, `packages/core/src/framework.ts:5373-5380`, `packages/core/src/framework.ts:7732-7763`, `packages/core/src/structured-output-repair.ts:108-116`, `packages/core/src/runtime.ts:2736-2737`.
 
 </details>
 
@@ -256,7 +256,7 @@ For example, on an app with `streaming: "off"` and an agent with an output schem
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:599-601`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:618-619`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:1843-1860`, `packages/core/src/framework.ts:2196-2197`, `packages/core/src/framework.ts:2289-2298`, `packages/core/src/runtime.ts:5249`, `packages/core/src/models.ts:1589-1591`, `packages/core/src/models.ts:3154-3156`, `packages/core/src/models.ts:5262-5274`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:599-601`, `packages/core/src/framework.ts:638-639`, `packages/core/src/framework.ts:618-619`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:1843-1860`, `packages/core/src/framework.ts:2196-2197`, `packages/core/src/framework.ts:2289-2298`, `packages/core/src/runtime.ts:5249`, `packages/core/src/models.ts:1589-1591`, `packages/core/src/models.ts:3172-3174`, `packages/core/src/models.ts:5283-5295`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 
@@ -530,7 +530,7 @@ Whatever the copy leaves out, the model still reads it in the contract, and `run
 
 <details><summary>Source</summary>
 
-The runtime puts the agent's schema on every model request (`packages/core/src/runtime.ts:5252`, `packages/core/src/structured-output-native.ts:17-35`). The shaping rules are `openAiJsonSchemaFormat`, `anthropicOutputFormat` and `shapeSchema` (`packages/core/src/structured-output-native.ts:94-123`, `packages/core/src/structured-output-native.ts:273-329`), and Anthropic's limits are `exceedsAnthropicSchemaLimits` (`packages/core/src/structured-output-native.ts:390-418`). The providers send them as `response_format`, `text.format` and `output_config.format` (`packages/core/src/models.ts:1588`, `packages/core/src/models.ts:3166`, `packages/core/src/models.ts:5306`). The option's default follows the endpoint, the model and the login (`packages/core/src/structured-output-native.ts:37-63`, `packages/core/src/structured-output-native.ts:188-227`, `packages/core/src/structured-output-native.ts:372-384`). The retry without the format is `nativeFormatFallbackFetch` (`packages/core/src/structured-output-native-fallback.ts:12-54`), the fetch both providers send with (`packages/core/src/models.ts:2339`, `packages/core/src/models.ts:4488`).
+The runtime puts the agent's schema on every model request (`packages/core/src/runtime.ts:5252`, `packages/core/src/structured-output-native.ts:17-35`). The shaping rules are `openAiJsonSchemaFormat`, `anthropicOutputFormat` and `shapeSchema` (`packages/core/src/structured-output-native.ts:94-123`, `packages/core/src/structured-output-native.ts:273-329`), and Anthropic's limits are `exceedsAnthropicSchemaLimits` (`packages/core/src/structured-output-native.ts:390-418`). The providers send them as `response_format`, `text.format` and `output_config.format` (`packages/core/src/models.ts:1588`, `packages/core/src/models.ts:3184`, `packages/core/src/models.ts:5330`). The option's default follows the endpoint, the model and the login (`packages/core/src/structured-output-native.ts:37-63`, `packages/core/src/structured-output-native.ts:188-227`, `packages/core/src/structured-output-native.ts:372-384`). The retry without the format is `nativeFormatFallbackFetch` (`packages/core/src/structured-output-native-fallback.ts:12-54`), the fetch both providers send with (`packages/core/src/models.ts:2339`, `packages/core/src/models.ts:4506`).
 
 </details>
 

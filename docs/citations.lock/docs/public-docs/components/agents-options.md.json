@@ -121,6 +121,7 @@
       "packages/core/src/model-call-limit-exit.test.ts:303-316": [{ "text": "it(\"blocks context-overflow refit at admission and retains the previous assistant output\", async () => {", "sha": "c4758c69e569" }, { "text": "it(\"blocks context-overflow refit at admission and retains the previous assistant output\", async () => {", "sha": "c4758c69e569" }],
       "packages/core/src/models.ts:1589-1591": [{ "text": "}", "sha": "c28cdb237462" }],
       "packages/core/src/models.ts:3042-3056": [{ "text": "...(summary !== undefined && ownField(this.options, \"reasoningSummary\") === undefined ? [\"reasoningSummary\"] : []),", "sha": "e5ec7e8e6a60" }],
+      "packages/core/src/models.ts:3060-3074": [{ "text": "...(summary !== undefined && ownField(this.options, \"reasoningSummary\") === undefined ? [\"reasoningSummary\"] : []),", "sha": "f5be672536e1" }],
       "packages/core/src/models.ts:5029-5034": [{ "text": "? (ownField(managed, \"edits\") as unknown[]).map((edit) => ownField(edit, \"type\")).filter((type): type is string => typeof type === \"string\") : [];", "sha": "5faa0a3c0d19" }, { "text": "? (ownField(managed, \"edits\") as unknown[]).map((edit) => ownField(edit, \"type\")).filter((type): type is string => typeof type === \"string\") : [];", "sha": "5faa0a3c0d19" }],
       "packages/core/src/models.ts:5097": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/models.ts:5142-5148": [{ "text": "const properties: unknown = ownField(tool.inputSchema, \"properties\");", "sha": "7e87a77a2697" }],

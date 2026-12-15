@@ -20,6 +20,8 @@
       "packages/core/src/models.ts:7424-7441": [{ "text": "return cleanObject({", "sha": "e5d5f0301d24" }],
       "packages/core/src/models.ts:9562-9568": [{ "text": "", "sha": "0c4529acc51a" }],
       "packages/core/src/models.ts:9570-9600": [{ "text": "}", "sha": "a99824b1f29a" }],
+      "packages/core/src/models.ts:9587-9593": [{ "text": "}", "sha": "029c4f1bba01" }],
+      "packages/core/src/models.ts:9595-9625": [{ "text": "throw new Error(\"Expected streamed chat completion chunk to be a JSON object.\");", "sha": "1b03a1c01ae6" }],
       "packages/core/src/runtime.ts:5248-5277": [{ "text": "if (toolGuidanceContent.length > 0 && toolGuidanceSignal !== undefined) {", "sha": "8ccb3beb1b12" }],
       "packages/core/src/runtime.ts:5252": [{ "text": "}];", "sha": "ede728693b8a" }],
       "packages/core/src/spend-budget.ts:1018": [{ "text": "const reason = `Paid model provider ${providerId} has no valid positive price-table entry: no price for ${providerId}; ` +", "sha": "e3785a52470c" }],

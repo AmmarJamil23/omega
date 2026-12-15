@@ -60,11 +60,12 @@ import {
   applyLaunchBrowserAutonomy, applyOperatorControlFrame,
   chatRichEnabled,
   createChatOperatorState,
-  effectiveChatEffort,
   launchRequestsFullAccess,
   operatorSnapshot
 } from "./chat/operator-state.js";
 import { createChatReasoningEffortProvider } from "./chat/reasoning-effort-provider.js";
+import { chatEffortProviderBindings, chatEffortRouteFor, type ChatEffortRoute } from "./chat/model-effort-profile.js";
+import { OmegaConnectStore } from "./connect/store.js";
 import {
   createChatHealthRuntime
 } from "./chat/health-runtime.js";
@@ -659,9 +660,25 @@ async function runChatCommand(
       writeOut(io, "⚠ FULL-ACCESS mode: every tool call is auto-approved (--dangerously-allow-all-tools). Use only for trusted, sandboxed, or supervised runs.\n");
     }
   }
+  // The route the session's model is served on, for the model-aware effort and speed tier: the same route the
+  // `/effort` and `/fast` commands describe, so what they say is what the next request carries.
+  // The OpenAI auth route (an API key, or the subscription backend), read from the Connect store the way the
+  // full-screen terminal reads it; unknown when it cannot be established, which offers no OpenAI fast tier.
+  const lineOpenAiAuthMode = chatVendor === "openai" && io.provider === undefined
+    ? await new OmegaConnectStore({ env: io.env ?? process.env }).load().then(
+      (stored) => stored.credentials.openai?.authMode === "oauth" ? "oauth" as const : stored.credentials.openai?.authMode === "apiKey" ? "apiKey" as const : "unknown" as const,
+      () => "unknown" as const)
+    : "unknown" as const;
+  const lineEffortRoute = (): ChatEffortRoute => chatEffortRouteFor({
+    model,
+    providerId: activeProviderId,
+    ...(chatVendor !== undefined ? { vendor: chatVendor } : {}),
+    authMode: lineOpenAiAuthMode,
+    env: io.env ?? process.env
+  });
   const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider =>
     createChatReasoningEffortProvider(nextProvider, {
-      getEffort: () => effectiveChatEffort(operatorState),
+      ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       getModel: () => model,
       getProviderId: () => activeProviderId,
       forwardLimits: chatAutoCompactEnabled(args, io.env ?? process.env)
@@ -1652,6 +1669,7 @@ async function runChatCommand(
     getModel: () => model, requestedModel: { get: () => requestedModel, set: (next) => { requestedModel = next; } },
     setModel: (next) => { model = next; },
     getActiveProviderId: () => activeProviderId,
+    getEffortRoute: lineEffortRoute,
     setActiveProviderId: (next) => { activeProviderId = next; },
     prepareProvider: decorateReasoningProvider,
     getProvider: () => activeProvider,

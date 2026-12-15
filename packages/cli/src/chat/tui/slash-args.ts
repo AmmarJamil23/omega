@@ -99,11 +99,14 @@ const IMPORT_CHOICES: readonly SlashArgChoice[] = [
 ];
 
 const SLASH_ARG_CHOICES: Record<string, readonly SlashArgChoice[]> = {
+  // The whole ladder, for a surface that does not know the model. The full-screen terminal replaces it with
+  // the CURRENT model's own levels (effort-slash-args.ts), so it never offers a level the model lacks.
   "/effort": [
     { value: "low", summary: "least native reasoning" },
     { value: "medium", summary: "default native reasoning" },
     { value: "high", summary: "strong native reasoning" },
-    { value: "xhigh", summary: "maximum tier when the model supports it" }
+    { value: "xhigh", summary: "extended reasoning when the model supports it" },
+    { value: "max", summary: "the most reasoning the model allows, when it supports it" }
   ],
   "/theme": THEME_CHOICES,
   "/skin": SKIN_CHOICES,
@@ -118,8 +121,8 @@ const SLASH_ARG_CHOICES: Record<string, readonly SlashArgChoice[]> = {
   "/societymode": SOCIETY_MODE_CHOICES,
   "/society_mode": SOCIETY_MODE_CHOICES,
   "/fast": [
-    { value: "on", summary: "fast-response steering on" },
-    { value: "off", summary: "fast-response steering off" },
+    { value: "on", summary: "fast tier on where the model has one (else low effort)" },
+    { value: "off", summary: "standard speed" },
     { value: "status", summary: "show current state" }
   ],
   "/indicator": INDICATOR_CHOICES,
@@ -154,14 +157,21 @@ export function activeSlashArg(value: string): ActiveSlashArg | undefined {
   return { command, partial: match[2] ?? "" };
 }
 
+/**
+ * Choices that replace a command's fixed set for the current session (the model-aware `/effort` and `/fast`
+ * menus). A command absent here keeps its fixed set.
+ */
+export type SlashArgChoiceOverrides = Readonly<Record<string, readonly SlashArgChoice[]>>;
+
 /** All choices for a command (empty when the command has no picker). */
-export function slashArgChoices(command: string): readonly SlashArgChoice[] {
-  return SLASH_ARG_CHOICES[command.toLowerCase()] ?? [];
+export function slashArgChoices(command: string, overrides?: SlashArgChoiceOverrides): readonly SlashArgChoice[] {
+  const key = command.toLowerCase();
+  return overrides?.[key] ?? SLASH_ARG_CHOICES[key] ?? [];
 }
 
 /** The choices for an active argument, prefix-filtered by what has been typed so far. */
-export function filterSlashArgChoices(arg: ActiveSlashArg): readonly SlashArgChoice[] {
-  const all = slashArgChoices(arg.command);
+export function filterSlashArgChoices(arg: ActiveSlashArg, overrides?: SlashArgChoiceOverrides): readonly SlashArgChoice[] {
+  const all = slashArgChoices(arg.command, overrides);
   if (arg.partial.length === 0) {
     return all;
   }
