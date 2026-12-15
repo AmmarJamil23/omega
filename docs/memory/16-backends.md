@@ -122,10 +122,15 @@ const store = await PgVectorMemoryStore.open({
 
 **Transport:** `psql` bridge — spawns `psql` as a subprocess and sends SQL
 over stdin/stdout. No native driver, no binary protocol dependency. The password in
-`connectionString` is lifted out and handed to `psql` as `PGPASSWORD`, never as an argument
-(`packages/memory/src/backends/memory-pgvector-client.ts:159`). Behind a `commandArgs` wrapper such
+`connectionString` is lifted out and handed to `psql` as `PGPASSWORD`, never as an argument. Behind a `commandArgs` wrapper such
 as `docker exec`, the connection string is passed as given, because the wrapper may not forward the
 environment: put the password inside the wrapper (`-e PGPASSWORD`, `.pgpass`) instead.
+
+<details><summary>Source</summary>
+
+The password handed to `psql` as `PGPASSWORD`: `packages/memory/src/backends/memory-pgvector-client.ts:159`.
+
+</details>
 
 **Connections:** every statement in flight is one `psql` process and one Postgres connection, opened
 and closed for that statement. The bridge therefore caps how many run at once: at most
