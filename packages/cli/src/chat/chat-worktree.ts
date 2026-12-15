@@ -6,9 +6,10 @@
  * `/background coder` checkouts (temporary, swept after a day), these belong to the user: Omega never
  * removes them. `git worktree remove .omega/worktrees/<name>` does, when the user is done.
  */
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync } from "node:fs";
 import path from "node:path";
 import { execGit } from "./git-exec.js";
+import { ensureOmegaDirGitignore, OMEGA_DIR_NAME } from "./omega-dir-gitignore.js";
 
 const GIT_METADATA_TIMEOUT_MS = 15_000;
 const GIT_WORKTREE_ADD_TIMEOUT_MS = 120_000;
@@ -79,6 +80,13 @@ export async function prepareChatWorktree(input: { readonly workspaceRoot: strin
   if (existsSync(worktreePath)) {
     return { ok: false, name, reason: `${worktreePath} exists but is not a git worktree; move it away or pick another name` };
   }
+  // A repository can commit `.omega` as a link to anywhere: never make a checkout through one. In a real
+  // `.omega/`, write its self-ignoring `.gitignore` first so the new checkout never shows in `git status`.
+  const omegaDir = path.join(mainRepo, OMEGA_DIR_NAME);
+  if (!isRealDirectoryOrAbsent(omegaDir)) {
+    return { ok: false, name, reason: `${omegaDir} is not a plain folder (a link?), so no worktree is made through it` };
+  }
+  ensureOmegaDirGitignore(omegaDir);
   const branchExists = (await git(mainRepo, ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`])) !== undefined;
   try {
     // Drop stale registrations (a worktree folder deleted by hand) so the add below is not refused.
@@ -119,6 +127,14 @@ async function git(cwd: string, args: readonly string[]): Promise<string | undef
     return (await execGit(["-C", cwd, ...args], { cwd, timeoutMs: GIT_METADATA_TIMEOUT_MS })).trim();
   } catch {
     return undefined;
+  }
+}
+
+function isRealDirectoryOrAbsent(dir: string): boolean {
+  try {
+    return lstatSync(dir).isDirectory();
+  } catch (error) {
+    return (error as NodeJS.ErrnoException | undefined)?.code === "ENOENT";
   }
 }
 

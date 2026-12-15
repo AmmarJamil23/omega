@@ -1,5 +1,5 @@
 import { execFileSync } from "node:child_process";
-import { existsSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
@@ -34,6 +34,21 @@ describe("omega chat --worktree", () => {
     // From inside the worktree the same name resolves to the same checkout.
     const inside = await prepareChatWorktree({ workspaceRoot: path.join(root, ".omega", "worktrees", "fix-login"), name: "fix-login" });
     expect(inside).toMatchObject({ ok: true, created: false, path: path.join(root, ".omega", "worktrees", "fix-login") });
+  });
+
+  it("keeps the new checkout out of the main repo's git status and never makes one through a linked .omega", async () => {
+    const root = repo();
+    const made = await prepareChatWorktree({ workspaceRoot: root, name: "clean" });
+    expect(made).toMatchObject({ ok: true, created: true });
+    expect(existsSync(path.join(root, ".omega", ".gitignore"))).toBe(true);
+    expect(execFileSync("git", ["status", "--porcelain"], { cwd: root, encoding: "utf8" })).toBe("");
+
+    const linked = repo();
+    const elsewhere = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-chat-worktree-elsewhere-")));
+    roots.push(elsewhere);
+    symlinkSync(elsewhere, path.join(linked, ".omega"));
+    expect(await prepareChatWorktree({ workspaceRoot: linked, name: "x" })).toMatchObject({ ok: false, reason: expect.stringContaining("not a plain folder") });
+    expect(readdirSync(elsewhere)).toEqual([]);
   });
 
   it("refuses a bad name and a folder outside git", async () => {
