@@ -145,15 +145,11 @@ test("omega help --all prints every synopsis line the page shows, in its order, 
   const all = await omega(["help", "--all"]);
   assert.equal(all.exit, 0);
   for (const line of HELP_ALL_LINES) assert.ok(all.stdout.includes(line), `omega help --all does not print: ${line}`);
-  const hostedLines = HELP_ALL_LINES.filter((line) => line.includes("--control-plane") && !line.includes("--local-docker"));
-  const localLines = HELP_ALL_LINES.filter((line) => !hostedLines.includes(line));
-  for (const [label, group] of [["local", localLines], ["hosted", hostedLines]] as const) {
-    const order = group.map((line) => all.stdout.indexOf(line));
-    assert.deepEqual(order, [...order].sort((left, right) => left - right), `omega help --all prints the ${label} lines in another order`);
-  }
-  const teardownAt = all.stdout.indexOf("omega deploy teardown --local-docker ");
+  const order = HELP_ALL_LINES.map((line) => all.stdout.indexOf(line));
+  assert.deepEqual(order, [...order].sort((left, right) => left - right), "omega help --all prints the lines in another order");
+  const rotateAt = all.stdout.indexOf("omega deploy rotate-token --control-plane ");
   const envAt = HELP_ALL_ENV_LINES.map((line) => all.stdout.indexOf(line));
-  assert.ok(envAt.every((at, index) => at > teardownAt && (index === 0 || at > envAt[index - 1]!)), `omega help --all prints the local env lines elsewhere: ${envAt.join(" ")}`);
+  assert.ok(envAt.every((at, index) => at > rotateAt && (index === 0 || at > envAt[index - 1]!)), `omega help --all prints the local env lines elsewhere: ${envAt.join(" ")}`);
   const help = await omega(["deploy", "--help", "--all"]);
   assert.equal(help.exit, 0);
   // `omega deploy --help` wraps lines at the help line limit; compare with the wrapping undone.

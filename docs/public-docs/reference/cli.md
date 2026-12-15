@@ -789,60 +789,6 @@ omega fleet delete <agent> [--workspace] [--url <url>] [--api-key <key>] [--toke
 
 Source: `omega help --all`.
 
-### `omega personal`
-
-Checks and stops a personal Omega process. Starting one needs the hosted Future AGI product, which the open-source packages do not include.
-
-```text
-omega personal health [--state .omega/personal-process.json] [--id <processId>] [--stale-ms 30000] [--no-probe] [--service] [--require-service] [--fail-on-degraded] [--json]
-omega personal recover [--state .omega/personal-process.json] [--service] [--install-service] [--activate-service] [--apply] [--json]
-omega personal status [--state .omega/personal-process.json] [--id <processId>] [--json]
-omega personal stop [--state .omega/personal-process.json] [--id <processId>] [--reason "why"] [--json]
-```
-
-Source: `omega help --all`.
-
-### `omega realtime`
-
-Drives realtime voice and media sessions on a hosted realtime server.
-
-**Needs a hosted server.** Every subcommand talks to a realtime session server through `--server`. That server is part of the hosted Future AGI product.
-
-```text
-omega realtime start --server http://127.0.0.1:8787 [--agent-id id|--agent omega.agent.json] [--transport realtime-room|browser-webrtc] [--json]
-omega realtime media-frame-speech-input <sessionId> --server http://127.0.0.1:8787 --frames-file frames.json [--append-frames] [--base64] [--stream] [--json]
-omega realtime stats <sessionId> --server http://127.0.0.1:8787 --latency-ms 42 --packet-loss 0.01 [--json]
-omega realtime list --server http://127.0.0.1:8787 [--json]
-omega realtime get <sessionId> --server http://127.0.0.1:8787 [--json]
-omega realtime events <sessionId> --server http://127.0.0.1:8787 [--json]
-omega realtime input <sessionId> --server http://127.0.0.1:8787 --text "hello" [--source transport] [--json]
-omega realtime turn <sessionId> --server http://127.0.0.1:8787 [--metadata-json '{}'] [--json]
-omega realtime signal <sessionId> --server http://127.0.0.1:8787 --kind audio_level --audio-level 0.8 [--json]
-omega realtime interrupt <sessionId> --server http://127.0.0.1:8787 --reason "operator" [--json]
-omega realtime replay <sessionId> --server http://127.0.0.1:8787 [--json]
-omega realtime close <sessionId> --server http://127.0.0.1:8787 [--reason done] [--json]
-```
-
-Source: `omega help --all`.
-
-### `omega runtime-session`
-
-Reads runtime sessions from a hosted Omega server.
-
-Aliases: `omega runtime-sessions`.
-
-**Needs a hosted server.** Every subcommand reads runtime sessions from an Omega server through `--server`. That server is part of the hosted Future AGI product.
-
-```text
-omega runtime-session communication-eval <sessionId|recordId> --server http://127.0.0.1:8787 [--communication-profile-file profile.json|--communication-policy latest] [--adapt] [--check] [--proof-record-id id] [--proof-source cli] [--proof-tag tag] [--proof-out proof.json] [--workflow-eval-out workflow.eval.json] [--no-save-proof] [--json]
-omega runtime-session orchestration-plan <sessionId|recordId> --server http://127.0.0.1:8787 [--objective "..."] [--out plan.json] [--json]
-omega runtime-session orchestration-receipt <sessionId|recordId> --server http://127.0.0.1:8787 [--plan-file plan.json] [--progress-file progress.json] [--out response.json] [--receipt-out receipt.json] [--check] [--json]
-omega runtime-session list --server http://127.0.0.1:8787 [--full] [--session-id id] [--status status] [--json]
-omega runtime-session get <sessionId|recordId> --server http://127.0.0.1:8787 [--json]
-```
-
-Source: `omega help --all`.
-
 ### `omega speech-provider`
 
 Checks that a speech provider endpoint conforms to the audio contract.
