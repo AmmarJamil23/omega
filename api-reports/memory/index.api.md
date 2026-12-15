@@ -1892,6 +1892,7 @@ export class CassandraMemoryStore implements MemoryStore, MemoryVectorSource {
 export interface CassandraStoreOptions extends MemoryStoreEmbeddingOptions {
     readonly cassandra?: CassandraClientOptions;
     readonly client?: CassandraCqlClient;
+    readonly createKeyspace?: boolean;
     readonly keyPrefix?: string;
     readonly keyspace?: string;
 }
@@ -18549,6 +18550,7 @@ export interface PsqlBridgeOptions {
     readonly command?: string;
     readonly commandArgs?: readonly string[];
     readonly connectionString?: string;
+    readonly maxConnections?: number;
     readonly timeoutMs?: number;
 }
 

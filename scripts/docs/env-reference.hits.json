@@ -2,15 +2,15 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4968,
-    "variables": 593,
-    "documented": 517,
+    "filesScanned": 4974,
+    "variables": 594,
+    "documented": 518,
     "undocumented": 76,
     "namedOnly": 267,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 125,
-    "readSites": 602,
+    "readSites": 604,
     "namedSites": 791
   },
   "describedButNotFound": [
@@ -632,7 +632,7 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:349",
-        "packages/cli/src/cli-main.ts:7820",
+        "packages/cli/src/cli-main.ts:7819",
         "packages/cli/src/code-worker-provider-setup.ts:183",
         "packages/cli/src/model-resolver.ts:101",
         "packages/core/src/builder.ts:310",
@@ -642,7 +642,7 @@
         "packages/agent-harness/src/agent/provider.ts:66",
         "packages/cli/src/auth/oauth.ts:74",
         "packages/cli/src/chat/managed-settings.ts:751",
-        "packages/cli/src/cli-main.ts:7817",
+        "packages/cli/src/cli-main.ts:7816",
         "packages/cli/src/code-worker-provider-setup.ts:179",
         "packages/cli/src/connect/vendor-metadata.ts:29",
         "packages/code-worker-adapter/src/claude-code-worker.ts:37",
@@ -2700,7 +2700,7 @@
       ],
       "named": [
         "packages/cli/src/chat-command.ts:849",
-        "packages/cli/src/chat-command.ts:2815",
+        "packages/cli/src/chat-command.ts:2816",
         "packages/cli/src/chat/managed-settings.ts:749",
         "packages/sandbox-hosted-provider/src/omega.ts:42"
       ],
@@ -4140,7 +4140,7 @@
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
         "packages/cli/src/chat-command.ts:1346",
-        "packages/cli/src/chat/approval-gate.ts:1630",
+        "packages/cli/src/chat/approval-gate.ts:1644",
         "packages/cli/src/chat/sandbox-policy.ts:54",
         "packages/cli/src/chat/skill-files.ts:161",
         "packages/cli/src/connect/store.ts:168",
@@ -4613,8 +4613,8 @@
         "packages/agent-server/src/acp-server.ts:302",
         "packages/cli/src/chat/backend-resolution.ts:258",
         "packages/cli/src/chat/gateway-billed-cost.ts:421",
-        "packages/cli/src/cli-main.ts:7789",
-        "packages/cli/src/cli-main.ts:7815",
+        "packages/cli/src/cli-main.ts:7788",
+        "packages/cli/src/cli-main.ts:7814",
         "packages/cli/src/cli-model-providers.ts:124",
         "packages/cli/src/cli-model-providers.ts:133",
         "packages/cli/src/model-command.ts:980",
@@ -4665,9 +4665,9 @@
         "packages/cli/src/bench-schedule-command.ts:544",
         "packages/cli/src/benchmark-readiness-next-commands.ts:4",
         "packages/cli/src/chat/provider-catalog.ts:48",
-        "packages/cli/src/cli-main.ts:6201",
-        "packages/cli/src/cli-main.ts:7790",
-        "packages/cli/src/cli-main.ts:11572",
+        "packages/cli/src/cli-main.ts:6200",
+        "packages/cli/src/cli-main.ts:7789",
+        "packages/cli/src/cli-main.ts:11571",
         "packages/cli/src/model-command.ts:401",
         "packages/cli/src/model-command.ts:981",
         "packages/cli/src/model-command.ts:1008",
@@ -4694,8 +4694,8 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:305",
-        "packages/cli/src/cli-main.ts:7788",
-        "packages/cli/src/cli-main.ts:7821",
+        "packages/cli/src/cli-main.ts:7787",
+        "packages/cli/src/cli-main.ts:7820",
         "packages/cli/src/model-command.ts:979",
         "packages/cli/src/model-command.ts:1006",
         "packages/cli/src/web-command.ts:189",
@@ -4777,7 +4777,7 @@
         "packages/agent-harness/src/agent/provider.ts:291",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
         "packages/cli/src/chat/gateway-billed-cost.ts:509",
-        "packages/cli/src/cli-main.ts:11703",
+        "packages/cli/src/cli-main.ts:11702",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:184",
         "packages/core/src/model-transient-retry.ts:239",
@@ -5005,6 +5005,7 @@
       ],
       "reads": [
         "packages/agent-harness/src/bench/host-requirements.ts:77",
+        "packages/cli/src/chat/trajectdb-bridge.ts:711",
         "packages/cli/src/connect/models-dev.ts:182",
         "packages/cli/src/forge-embedder-consent.ts:56",
         "packages/cli/src/init-command.ts:1455",
@@ -5283,6 +5284,20 @@
       ],
       "literals": []
     },
+    "OMEGA_PGVECTOR_MAX_CONNECTIONS": {
+      "group": "Stores and paths",
+      "documented": true,
+      "packages": [
+        "@omega/memory"
+      ],
+      "reads": [
+        "packages/memory/src/backends/memory-pgvector-client.ts:251"
+      ],
+      "named": [],
+      "literals": [
+        "packages/memory/src/backends/memory-pgvector-client.ts:254"
+      ]
+    },
     "OMEGA_PLATFORM_CREDENTIAL_DIGEST": {
       "group": "Stores and paths",
       "documented": true,
@@ -5349,7 +5364,7 @@
         "packages/core/src/oss-telemetry/config.ts:15"
       ],
       "literals": [
-        "packages/cli/src/telemetry/telemetry-command.ts:121"
+        "packages/cli/src/telemetry/telemetry-command.ts:130"
       ]
     },
     "OMEGA_POSTHOG_KEY": {
@@ -5366,7 +5381,7 @@
         "packages/core/src/oss-telemetry/config.ts:13"
       ],
       "literals": [
-        "packages/cli/src/telemetry/telemetry-command.ts:121"
+        "packages/cli/src/telemetry/telemetry-command.ts:130"
       ]
     },
     "OMEGA_PRICES_SERVER": {
@@ -7440,7 +7455,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:717"
+        "packages/cli/src/chat/trajectdb-bridge.ts:719"
       ],
       "named": [],
       "literals": []

@@ -990,7 +990,7 @@ A throwing projection fails closed: the model reads `{ projectionFailed: true, e
 
 <details><summary>Source</summary>
 
-The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3446-3452`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:74-95`), then the runtime applies the screen (`packages/core/src/runtime.ts:9975-10026`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2402`); `omega run` enables it (`packages/cli/src/cli-main.ts:1481`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1295`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:146-163`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
+The MCP stdio environment, `buildMcpStdioEnvironment` (`packages/core/src/mcp.ts:1044-1056`, `packages/core/src/mcp.ts:1655-1660`); `importMcpTools` and untrusted annotations (`packages/core/src/mcp.ts:388-421`, `packages/core/src/mcp.ts:3486-3492`); projection failure withholds the result (`packages/core/src/runtime-tool-result-screen.ts:74-95`), then the runtime applies the screen (`packages/core/src/runtime.ts:9975-10026`). The SDK screen is on unless `redactToolResultSecrets` is `false` (`packages/core/src/runtime.ts:2402`); `omega run` enables it (`packages/cli/src/cli-main.ts:1481`), as does chat (`packages/cli/src/chat/omega-runtime.ts:1295`). It matches secret-like field names and secret-shaped spans (`packages/core/src/runtime-tool-result-screen.ts:146-163`). The managed executor separately redacts step evidence (`packages/core/src/harness-os/managed/agent-loop/tool-output.ts:1-52`).
 
 </details>
 
@@ -1042,7 +1042,7 @@ The servers in this repository need a token beyond loopback and speak plain HTTP
 
 <details><summary>Source</summary>
 
-The two automatic checks (`packages/cli/src/chat/privacy-surface.ts:32-47`); the telemetry statement (on by default, with its off controls) and the list that `/privacy` prints (`packages/cli/src/chat/privacy-surface.ts:124-177`). Future AGI tracing turns on only with both keys (`packages/core/src/futureagi-tracing.ts:68-83`).
+The automatic checks (`packages/cli/src/chat/privacy-surface.ts:32-54`); the telemetry statement (on by default, with its off controls) and the list that `/privacy` prints (`packages/cli/src/chat/privacy-surface.ts:130-175`). Future AGI tracing turns on only with both keys (`packages/core/src/futureagi-tracing.ts:68-83`).
 
 </details>
 
