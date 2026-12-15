@@ -613,7 +613,7 @@ The test also checks the Dockerfile's build stage, user, port and `HOST`. The im
 
 <details><summary>Source</summary>
 
-The repository image installs the locked dependencies, builds the CLI with the packages it depends on, and keeps only their production tree, `tsx` included, in `/app`: `Dockerfile:1-54`.
+The repository image installs the locked dependencies, builds the CLI with the packages it depends on, and keeps only their production tree, `tsx` included, in `/app`: `Dockerfile:1-59`.
 
 </details>
 

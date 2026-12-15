@@ -142,7 +142,7 @@ Learning items and the default mode: `packages/core/src/types.ts:1257-1267`, `pa
 
 <details><summary>Source</summary>
 
-`packages/core/src/agent-self-modification.ts:35`, `packages/cli/src/living-agents-command.ts:26-28`, `packages/core/src/adaptation-promotion-gate.ts:5-16`, `packages/core/src/learning.ts:4227-4229`, `packages/cli/src/learning-command.ts:255-263`, `packages/cli/src/cli-main.ts:2153`, `packages/cli/src/cli-main.ts:2169`, `packages/core/src/learning.ts:1545-1552`, `packages/core/src/learning.ts:7239-7240`.
+`packages/core/src/agent-self-modification.ts:35`, `packages/cli/src/living-agents-command.ts:26-28`, `packages/core/src/adaptation-promotion-gate.ts:5-16`, `packages/core/src/learning.ts:4227-4229`, `packages/cli/src/learning-command.ts:255-263`, `packages/cli/src/cli-main.ts:2163`, `packages/cli/src/cli-main.ts:2179`, `packages/core/src/learning.ts:1545-1552`, `packages/core/src/learning.ts:7239-7240`.
 
 </details>
 

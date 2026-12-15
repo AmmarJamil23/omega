@@ -234,7 +234,7 @@ On a direct `openrouter:` call, a request that sends a response schema (`nativeS
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7104-7127`, `packages/core/src/models.ts:6862-6863`, `packages/core/src/models.ts:7130-7138`, `packages/core/src/open-router-options.ts:7-57`, `packages/core/src/open-router-options.ts:33-57`, `packages/core/src/open-router-options.ts:210-236`, `packages/core/src/models.ts:740-775`, `packages/core/src/models.ts:1116-1119`, `packages/core/src/models.ts:9957-9962`.
+`packages/core/src/models.ts:7104-7127`, `packages/core/src/models.ts:6862-6863`, `packages/core/src/models.ts:7130-7138`, `packages/core/src/open-router-options.ts:7-57`, `packages/core/src/open-router-options.ts:33-57`, `packages/core/src/open-router-options.ts:210-236`, `packages/core/src/models.ts:740-775`, `packages/core/src/models.ts:1123-1125`, `packages/core/src/models.ts:9957-9962`.
 
 </details>
 

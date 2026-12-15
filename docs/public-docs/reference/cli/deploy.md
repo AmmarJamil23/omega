@@ -1026,7 +1026,7 @@ This is not [`omega deploy runs`](#omega-deploy-runs). That command reads the de
 
 `omega deploy run-history --control-plane <url> --token-file <path> --name <name> [--limit <n>] [--cursor <cursor>] [--all] [--json] [--region <name>]`
 
-The usage line is `packages/cli/src/cli-main.ts:9773`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
+The usage line is `packages/cli/src/cli-main.ts:9783`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
 
 ### Flags
 
@@ -1122,7 +1122,7 @@ Prints a deployment's audit trail from the control plane, oldest first: who crea
 
 `omega deploy events --control-plane <url> --token-file <path> (--name <name> | --id <dep-id>) [--limit <n>] [--json] [--region <name>]`
 
-(`packages/cli/src/cli-main.ts:9773`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
+(`packages/cli/src/cli-main.ts:9783`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
 
 ### Flags
 
@@ -1192,7 +1192,7 @@ The command sends one `GET` to `/workspace/deployments/{id}/events`, which takes
 | --- | --- |
 | `0` | The events printed, including an empty trail and a chain that is not verified (`packages/cli/src/deploy-audit-events.ts:80-82`). |
 | `1` | A request failed, the control plane's answer was invalid, no deployment has that name, or neither `--name` nor `--id` was given (`packages/cli/src/deploy-command.ts:279`, `packages/cli/src/deploy-command.ts:852-853`). |
-| `2` | `--id` or `--limit` is malformed, `--name` is combined with `--id`, or `--id` or `--limit` is used on another verb. Nothing was sent (`packages/cli/src/deploy-command.ts:852`, `packages/cli/src/deploy-audit-events.ts:15`). |
+| `2` | `--id` or `--limit` is malformed, `--name` is combined with `--id`, or `--id` or `--limit` is used on another verb. Nothing was sent (`packages/cli/src/deploy-command.ts:853`, `packages/cli/src/deploy-audit-events.ts:15`). |
 
 ### Errors you can act on
 

@@ -94,6 +94,11 @@ ARG NODE_OPTIONS=--max-old-space-size=6144
 # dist/ and its production dependencies, the workspace ones copied in as packed packages.
 RUN pnpm install --frozen-lockfile \
  && pnpm --filter "@omega/cli..." build
+# Telemetry build defines: the release workflow passes them; a local build leaves them empty (no-op).
+# Declared after the shared build step, so that step's cache layer stays the same across the images.
+ARG OMEGA_POSTHOG_KEY=""
+ARG OMEGA_POSTHOG_HOST=""
+RUN node scripts/release/stamp-telemetry-key.mjs
 # The runtime tree: production dependencies only, and of each package the CLI needs (the ones built
 # above) its manifest, dist/, links and shipped files; no source, tests, docs, examples or scripts.
 # A plain-ESM package with no build step (packages/hub: src/index.mjs, no dist/) ships its JavaScript,
@@ -178,7 +183,7 @@ Without `--backend`, only the built-in `echo` model is registered: a spec with a
 
 <details><summary>Source</summary>
 
-`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1417-1436`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1487`).
+`omega run` registers the `echo` provider and resolves a real one only when `--backend` is given (`packages/cli/src/cli-main.ts:1427-1446`), and a durable run writes `.omega/runs.json` under the working directory (`packages/cli/src/cli-main.ts:1497`).
 
 </details>
 
@@ -217,7 +222,7 @@ For automatic tracing, see [Automatic trace export policy](../production/observa
 
 <details><summary>Source</summary>
 
-`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:764-766`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:182-183`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1186-1190`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1417-1436`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:351-357`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:162-173`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:199-202`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1473`, `packages/core/src/default-trace-sink.ts:374-389`).
+`OMEGA_NO_UPDATE_CHECK` is read at `packages/cli/src/update/update-command.ts:764-766`, and only `omega chat` starts the check (`packages/cli/src/chat-command/update-notice.ts:4-17`). `OMEGA_OFFLINE=1` keeps the models.dev catalog off the network (`packages/cli/src/connect/models-dev.ts:182-183`), and the full-screen chat is what loads it (`packages/cli/src/chat/tui/App.tsx:1187-1191`). `omega run --backend` resolves a provider the way `omega chat` does (`packages/cli/src/cli-main.ts:1427-1446`), `omega web` mirrors that (`packages/cli/src/web-command.ts:151-166`), and the gateway backend needs `OMEGA_MODEL_BASE_URL` (`packages/cli/src/chat/backend-resolution.ts:354-360`). `OMEGA_HOME` replaces `~/.omega` (`packages/cli/src/connect/store.ts:162-173`), where the credentials, `config.json` and `providers.json` live (`packages/cli/src/connect/store.ts:199-202`, `packages/cli/src/chat/config.ts:361`, `packages/cli/src/chat/custom-providers/path.ts:9`). `omega run` adds an OTLP exporter to its trace when `OTEL_EXPORTER_OTLP_ENDPOINT` is set (`packages/cli/src/cli-main.ts:1483`, `packages/core/src/default-trace-sink.ts:374-389`).
 
 </details>
 

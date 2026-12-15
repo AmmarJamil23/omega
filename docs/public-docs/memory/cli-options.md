@@ -506,7 +506,7 @@ memory conflict policy: review_required (critical); 1 pending gates, 0 failed ga
 
 <details><summary>Source</summary>
 
-The gates and their defaults are `MemoryConflictPolicyReviewOptions`, `packages/memory/src/stores/memory.ts:1638-1680`. The CLI rejects a negative budget and a cluster size below 1, `packages/cli/src/memory-command.ts:2109-2134`. The actions allowed per kind are `packages/memory/src/stores/memory.ts:13958-13960`.
+The gates and their defaults are `MemoryConflictPolicyReviewOptions`, `packages/memory/src/stores/memory.ts:1638-1680`. The CLI rejects a negative budget and a cluster size below 1, `packages/cli/src/memory-command.ts:2238-2263`. The actions allowed per kind are `packages/memory/src/stores/memory.ts:13958-13960`.
 
 </details>
 
@@ -722,7 +722,7 @@ Omitted memories due to budget: 3
 
 <details><summary>Source</summary>
 
-The projection filter is `matchesProjectionRecord`, `packages/memory/src/stores/memory.ts:13807-13821`. `export` snapshots before it writes the bundle, `packages/memory/src/stores/memory.ts:4668-4685`. `apply` restores only after the review passes, `packages/cli/src/memory-command.ts:1247-1272`, and `replay` builds a read-only agent from the flags, `packages/cli/src/memory-command.ts:2492-2514`.
+The projection filter is `matchesProjectionRecord`, `packages/memory/src/stores/memory.ts:13807-13821`. `export` snapshots before it writes the bundle, `packages/memory/src/stores/memory.ts:4668-4685`. `apply` restores only after the review passes, `packages/cli/src/memory-command.ts:1376-1401`, and `replay` builds a read-only agent from the flags, `packages/cli/src/memory-command.ts:2621-2643`.
 
 </details>
 
@@ -822,7 +822,7 @@ A cycle inside its interval prints `skipped` and the time of the next run. A run
 
 <details><summary>Source</summary>
 
-The cycle flags are read in `packages/cli/src/memory-command.ts:1606-1639`. A scheduled receipt requires eval evidence by default, per the TSDoc of `MemoryConsolidationCycleOptions.receipt`, `packages/memory/src/stores/memory.ts:2850-2855`.
+The cycle flags are read in `packages/cli/src/memory-command.ts:1735-1768`. A scheduled receipt requires eval evidence by default, per the TSDoc of `MemoryConsolidationCycleOptions.receipt`, `packages/memory/src/stores/memory.ts:2850-2855`.
 
 </details>
 
@@ -908,7 +908,7 @@ Once another record is written, the store differs from the snapshot the plan was
 
 <details><summary>Source</summary>
 
-The defaults are the TSDoc of `MemoryConsolidationReceiptOptions`, `MemoryConsolidationApplyRehearsalOptions` and `MemoryConsolidationApplyOptions`, `packages/memory/src/stores/memory.ts:2141-2438`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2245-2336`.
+The defaults are the TSDoc of `MemoryConsolidationReceiptOptions`, `MemoryConsolidationApplyRehearsalOptions` and `MemoryConsolidationApplyOptions`, `packages/memory/src/stores/memory.ts:2141-2438`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2374-2465`.
 
 </details>
 
@@ -1047,7 +1047,7 @@ memory consolidation rollback memconrollback_1: ready/dry_run
 
 <details><summary>Source</summary>
 
-The defaults are the TSDoc of `MemoryConsolidationUndoRehearsalOptions` and `MemoryConsolidationRollbackApplyOptions`, `packages/memory/src/stores/memory.ts:2483-2671`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2338-2423`, saves the proof receipt in `packages/cli/src/memory-command.ts:1934-1971`, and records the result unless `--no-record`, `packages/cli/src/memory-command.ts:1901-1906`.
+The defaults are the TSDoc of `MemoryConsolidationUndoRehearsalOptions` and `MemoryConsolidationRollbackApplyOptions`, `packages/memory/src/stores/memory.ts:2483-2671`. The CLI reads these flags in `packages/cli/src/memory-command.ts:2467-2552`, saves the proof receipt in `packages/cli/src/memory-command.ts:2063-2100`, and records the result unless `--no-record`, `packages/cli/src/memory-command.ts:2030-2035`.
 
 </details>
 

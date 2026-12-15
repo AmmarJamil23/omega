@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/components/models-and-providers.md": {
-      "packages/cli/src/chat/backend-resolution.ts:431-484": [{ "text": "return { ok: false, message: formatModelWithoutBackendMessage(requestedModel) };", "sha": "0b2184592371" }],
+      "packages/cli/src/chat/backend-resolution.ts:434-487": [{ "text": "return { ok: false, message: formatModelWithoutBackendMessage(requestedModel) };", "sha": "0b2184592371" }],
       "packages/cli/src/chat/vertex-backend.ts:69-81": [{ "text": "const raw = resolveVertexCredentialsPath(env);", "sha": "33d84760dae6" }],
       "packages/cli/src/connect/store.ts:167-173": [{ "text": "export function connectBaseHomeDir(env: NodeJS.ProcessEnv = process.env): string {", "sha": "07f87c183675" }],
       "packages/cli/src/providers/provider-store.ts:34-37": [{ "text": "const STORE_FILE = \"providers.json\";", "sha": "2964d6a4149a" }],
@@ -50,7 +50,7 @@
       "packages/core/src/model-retry.ts:633-635": [{ "text": "function isRetryableStatus(status: number): boolean {", "sha": "1ee255c934e3" }],
       "packages/core/src/model-retry.ts:94-202": [{ "text": "export interface ModelRetryOptions {", "sha": "d6c9d764c7cb" }],
       "packages/core/src/model-selection.ts:39-67": [{ "text": "export function configuredModels(providers: ProviderRegistry): ConfiguredModel[] {", "sha": "4697ede46366" }],
-      "packages/core/src/models.ts:1117-1119": [{ "text": "}", "sha": "841976b980cb" }],
+      "packages/core/src/models.ts:1123-1125": [{ "text": "if (Array.isArray(body.models) && body.models.some((model) => model !== this.options.model)) {", "sha": "8fb06b4c98a8" }],
       "packages/core/src/models.ts:1237-1241": [{ "text": "if (gatewayEvidence !== undefined && isObject(parsed) && isObject(parsed.error)) {", "sha": "3f03bac8a8eb" }],
       "packages/core/src/models.ts:1295-1323": [{ "text": "};", "sha": "546d76ca3f8f" }],
       "packages/core/src/models.ts:1510-1612": [{ "text": "", "sha": "b33b0ed62c70" }, { "text": "", "sha": "b33b0ed62c70" }],
@@ -61,7 +61,7 @@
       "packages/core/src/models.ts:3093-3094": [{ "text": "// toolChoice forces, are sent without defer_loading instead.", "sha": "21e94a64f54e" }],
       "packages/core/src/models.ts:314-342": [{ "text": "/** Model providers by id. The runtime looks up each agent's `model` here. */", "sha": "0e1a632cb0bf" }],
       "packages/core/src/models.ts:4850": [{ "text": "const sink: AnthropicCountSink = {};", "sha": "93c61dea3415" }, { "text": "const sink: AnthropicCountSink = {};", "sha": "93c61dea3415" }],
-      "packages/core/src/models.ts:5086-5326": [{ "text": "// BEARER branch: the token as `Authorization: Bearer`. NO x-api-key.", "sha": "d74ee4f58d82" }, { "text": "// BEARER branch: the token as `Authorization: Bearer`. NO x-api-key.", "sha": "d74ee4f58d82" }],
+      "packages/core/src/models.ts:5086-5326": [{ "text": "// BEARER branch: the token as `Authorization: Bearer`. NO x-api-key.", "sha": "b137ab581168" }, { "text": "// BEARER branch: the token as `Authorization: Bearer`. NO x-api-key.", "sha": "b137ab581168" }],
       "packages/core/src/models.ts:577-620": [{ "text": "export const ECHO_MODEL_RESPONSE_PREFIX = \"Echo: \";", "sha": "03b60c804c8a" }],
       "packages/core/src/models.ts:6112-6124": [{ "text": "const typed: ModelCitation[] = [];", "sha": "59dec53408c9" }],
       "packages/core/src/models.ts:6802-6817": [{ "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }, { "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }, { "text": "}) as unknown as ModelProviderSmokeProofOptions);", "sha": "b0c6629a9f9e" }],

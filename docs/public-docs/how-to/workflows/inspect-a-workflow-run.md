@@ -178,7 +178,7 @@ The approved run has five step records: `sign-off` waited in superstep 2 and was
 
 <details><summary>Source</summary>
 
-A continuation replaces the record's run and appends to its lineage: `packages/core/src/workflow-run-lineage.ts:121-177`. A store must have `save`, `get` and `list`; every other method is optional, and only `deleteByThread` and `pruneThread` remove anything: `packages/core/src/workflow-runs.ts:242-301`. The `omega workflow` commands: `packages/cli/src/cli-main.ts:1916-1962`.
+A continuation replaces the record's run and appends to its lineage: `packages/core/src/workflow-run-lineage.ts:121-177`. A store must have `save`, `get` and `list`; every other method is optional, and only `deleteByThread` and `pruneThread` remove anything: `packages/core/src/workflow-runs.ts:242-301`. The `omega workflow` commands: `packages/cli/src/cli-main.ts:1926-1972`.
 
 </details>
 
@@ -189,7 +189,7 @@ A continuation replaces the record's run and appends to its lineage: `packages/c
 
 <details><summary>Source</summary>
 
-`packages/cli/src/workflow-run-store-command.ts:73-91`, `packages/cli/src/cli-main.ts:2049-2058`, `packages/cli/src/workflow-run-store-path.ts:43-49`.
+`packages/cli/src/workflow-run-store-command.ts:73-91`, `packages/cli/src/cli-main.ts:2059-2068`, `packages/cli/src/workflow-run-store-path.ts:43-49`.
 
 </details>
 

@@ -153,7 +153,7 @@ When an applied default can add a charge, `appliedDefaults` also carries `costs`
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/models.ts:6862-6863`, `packages/core/src/models.ts:703-790`; direct-route forwarding: `packages/core/src/models.ts:7078-7095`; gateway refusal: `packages/core/src/models.ts:9957-9962`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1117-1119`.
+The declaration: `packages/core/src/models.ts:6862-6863`, `packages/core/src/models.ts:703-790`; direct-route forwarding: `packages/core/src/models.ts:7078-7095`; gateway refusal: `packages/core/src/models.ts:9957-9962`; validation: `packages/core/src/open-router-options.ts:307-379`; hard-budget refusal: `packages/core/src/models.ts:1123-1125`.
 
 </details>
 
@@ -1186,7 +1186,7 @@ google  Google (Gemini)
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:70-515`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:431-484`.
+`packages/cli/src/providers/providers-command.ts:70-515`, `packages/cli/src/providers/resolve-selection.ts:1-16`, `packages/cli/src/chat/backend-resolution.ts:434-487`.
 
 </details>
 

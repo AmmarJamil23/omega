@@ -243,7 +243,7 @@ The read reached the `LocalSandbox`, so its root and protected paths still appli
 
 <details><summary>Source</summary>
 
-The interface (`packages/core/src/types.ts:2413-2490`). Which members each class implements (`packages/core/src/sandbox.ts:494-522`, `packages/core/src/sandbox.ts:820`, `packages/core/src/sandbox.ts:1251-1555`, `packages/core/src/sandbox.ts:2359-2441`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9470-9496`).
+The interface (`packages/core/src/types.ts:2413-2490`). Which members each class implements (`packages/core/src/sandbox.ts:495-523`, `packages/core/src/sandbox.ts:821`, `packages/core/src/sandbox.ts:1266-1570`, `packages/core/src/sandbox.ts:2374-2456`). The runtime disposes the sandbox after a run when asked (`packages/core/src/runtime.ts:9470-9496`).
 
 </details>
 
@@ -289,7 +289,7 @@ file: buy milk
 
 <details><summary>Source</summary>
 
-`createSandbox` (`packages/core/src/sandbox.ts:6367-6397`); `NoopSandbox` (`packages/core/src/sandbox.ts:490-522`); the `mode` values (`packages/core/src/types.ts:1340-1347`); the `agent()` default (`packages/core/src/framework.ts:7650`).
+`createSandbox` (`packages/core/src/sandbox.ts:6382-6412`); `NoopSandbox` (`packages/core/src/sandbox.ts:491-523`); the `mode` values (`packages/core/src/types.ts:1340-1347`); the `agent()` default (`packages/core/src/framework.ts:7650`).
 
 </details>
 
@@ -536,7 +536,7 @@ The container runtime must share `root` with its VM, or the first command throws
 
 <details><summary>Source</summary>
 
-The container flags (`packages/core/src/sandbox.ts:1989-2034`); the network and environment projection (`packages/core/src/sandbox.ts:6807-6836`); the command checks in `run` (`packages/core/src/sandbox.ts:1939-1956`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6455-6566`); the file operations (`packages/core/src/sandbox.ts:2363-2386`, `packages/core/src/sandbox.ts:2623-2629`).
+The container flags (`packages/core/src/sandbox.ts:2004-2049`); the network and environment projection (`packages/core/src/sandbox.ts:6822-6851`); the command checks in `run` (`packages/core/src/sandbox.ts:1954-1971`), with the shell-line guard for the denylist (`packages/core/src/sandbox.ts:6470-6581`); the file operations (`packages/core/src/sandbox.ts:2378-2401`, `packages/core/src/sandbox.ts:2638-2644`).
 
 </details>
 
@@ -678,7 +678,7 @@ LangChain's shell tool takes an execution policy, and Deep Agents runs code thro
 
 <details><summary>Source</summary>
 
-Confinement exists only on macOS (`packages/core/src/sandbox-shell-confinement.ts:446-458`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:6090-6095`); the container flags are listed under [DockerSandbox](#dockersandbox).
+Confinement exists only on macOS (`packages/core/src/sandbox-shell-confinement.ts:447-498`); `LocalSandbox` spawns each command with only a working directory and an environment, no resource limit (`packages/core/src/sandbox.ts:6105-6110`); the container flags are listed under [DockerSandbox](#dockersandbox).
 
 </details>
 
@@ -706,7 +706,7 @@ A refusal is thrown inside the tool body, so the call returns `ok: false` with t
 
 <details><summary>Source</summary>
 
-The messages are thrown in `packages/core/src/sandbox.ts:1559-1576`, `packages/core/src/sandbox.ts:1592-1616`, `packages/core/src/sandbox.ts:1643-1657`, `packages/core/src/sandbox.ts:6916-6961`, `packages/core/src/sandbox.ts:6548-6562` and `packages/core/src/sandbox-shell-confinement.ts:772-783`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:77-111`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:113-182`.
+The messages are thrown in `packages/core/src/sandbox.ts:1574-1591`, `packages/core/src/sandbox.ts:1607-1631`, `packages/core/src/sandbox.ts:1658-1672`, `packages/core/src/sandbox.ts:6931-6976`, `packages/core/src/sandbox.ts:6563-6577` and `packages/core/src/sandbox-shell-confinement.ts:823-834`. A `git` subcommand that writes a protected `.git` is refused at `packages/core/src/shell-line-git.ts:61-72`, by the list in `packages/core/src/shell-line-git-writes.ts:77-111`; the repository it targets is decided in `packages/core/src/shell-line-git-writes.ts:113-182`.
 
 </details>
 
