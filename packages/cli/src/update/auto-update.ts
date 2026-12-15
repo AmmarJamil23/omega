@@ -90,7 +90,8 @@ export function autoUpdateLockPath(env: NodeJS.ProcessEnv = process.env): string
   return path.join(connectHomeDir(env), AUTO_UPDATE_LOCK_DIR);
 }
 
-function isPidAlive(pid: number): boolean {
+/** Is a process with this id running (one we may not signal counts as running)? */
+export function isPidAlive(pid: number): boolean {
   if (!Number.isInteger(pid) || pid <= 1) {
     return false;
   }

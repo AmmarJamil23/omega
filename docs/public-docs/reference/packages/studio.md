@@ -11,7 +11,7 @@ Local-first headless Omega Studio workflow graph and run server.
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `packages/studio/dist/index.js` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 126 |
+| `packages/studio/dist/index.js` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 127 |
 | `packages/studio/dist/testing.js` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 12 |
 
 ## `packages/studio/dist/index.js` value exports
@@ -120,6 +120,7 @@ Local-first headless Omega Studio workflow graph and run server.
 | `runInCheckoutSync` | function | Run `checkoutCommand` in the checkout and wait for it (throws on a non-zero exit, as execFileSync does). | `packages/studio/src/module-scope.ts` |
 | `runKeptPackageSync` | function | Run `keptPackageCommand` and wait for it: its stdout (throws on a non-zero exit, as execFileSync does). | `packages/studio/src/module-scope.ts` |
 | `runRegistryRollbackNpm` | function | The one npm command `omega update rollback` runs for a registry install: `npm i -g --prefix <prefix> <name>@<version>`, as an argument list with no shell. | `packages/studio/src/module-scope.ts` |
+| `runRegistryUpdateNpm` | function | The one npm command `omega update` runs for a global registry install: `npm i -g --prefix <prefix> <name>@latest`, as an argument list with no shell, with the checks `runRegistryRollbackNpm` makes and the `latest` tag in place of a version. | `packages/studio/src/module-scope.ts` |
 | `settleAdmissionTicket` | function | Settles a ticket once Studio answered its request: accepted is consumed, refused is a confirmed cancellation. | `packages/studio/src/store/revision-tickets.ts` |
 | `shownName` | function | `text` when it may be shown (isShownName), else "<what> (N chars)": the default says "an unknown key (N chars)". | `packages/studio/src/project/parse-error.ts` |
 | `skippedConfigLine` | function | The one line every surface prints for a skipped config: `omega serve`, `omega dev` and `omega deploy` use this wording. | `packages/studio/src/project/langgraph-refusal.ts` |

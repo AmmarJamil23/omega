@@ -1,7 +1,7 @@
 # Upgrading
 <!-- page: type=meta status=ready -->
 
-How to move your copy of Omega to a newer release or commit, what to check afterwards, and what to change for each breaking change. For an npm installation, update `@future-agi/omega` with npm; for a source checkout, pull the repository and rebuild.
+How to move your copy of Omega to a newer release or commit, what to check afterwards, and what to change for each breaking change. For a Homebrew or a global npm installation, run `omega update`, which runs Homebrew or npm for you; for a source checkout, pull the repository and rebuild.
 
 ## Defaults that are on in this release
 
@@ -87,11 +87,35 @@ What `install.sh` installs: `install.sh:1-12`. The install kinds and the update 
 
 </details>
 
+## Update a Homebrew or npm install
+
+`omega update` finds out how the running copy was installed and runs that package manager. It prints each command before it runs it, shows the command's output, and ends with the old and the new version, which the new copy's `omega --version` reports.
+
+| Installed with | What `omega update` runs | In the background |
+| --- | --- | --- |
+| Homebrew (`brew install future-agi/tap/omega`) | `brew update`, then `brew upgrade future-agi/tap/omega`, with the `brew` of the Homebrew prefix that installed omega | A notice on the next launch, with the command. Nothing is installed. |
+| npm, globally (`npm install -g @future-agi/omega`) | `npm i -g --prefix <the prefix that owns omega> @future-agi/omega@latest` | The same npm command, after the session that found the update exits |
+| npm, in a project's `node_modules` | Nothing. It prints `npm install @future-agi/omega@latest` for you to run in that project | A notice on the next launch |
+
+Homebrew has no update for a single tap, so `brew update` refreshes all of them. `brew upgrade` also upgrades omega's dependencies when they are outdated, such as `node`. The upgrade keeps the replaced version in Homebrew's Cellar, so an omega session that is still open keeps working; `brew cleanup omega` removes it. omega never runs `sudo`: when you cannot write the Homebrew Cellar or the npm prefix, it prints the commands and exits 1. On Windows it prints the commands and does not run them. When the latest release is the one you have, it runs nothing.
+
+Once a day, when `omega chat` starts in a terminal, a background process checks the latest version: the tap's formula on GitHub for Homebrew, and `registry.npmjs.org` for npm. It does not start in CI or when input or output is not a terminal. For a global npm install it then updates by itself, as Claude Code does. It waits until the `omega chat` session that started it exits, because npm deletes the files of the version that session is running. It takes the lock `~/.omega/auto-update.lock`, so only one update runs at a time, and writes npm's output to `~/.omega/auto-update.log`. The next launch says once which version it moved to, links the release notes, and names `omega update rollback --yes`. If npm fails, nothing changes and the launch shows the update notice instead.
+
+The background update never runs for Homebrew. A background `brew upgrade` could install a newer `node` for every formula that uses it, and `brew update` would hold Homebrew's lock while you run your own `brew` commands. Run `omega update` when the notice appears.
+
+Turn the background npm update off with `OMEGA_NO_AUTO_UPDATE=1`, `OMEGA_AUTO_UPDATE=0`, `OMEGA_OFFLINE=1`, or `"autoUpdate": false` in `~/.omega/config.json`; the notice stays. `OMEGA_NO_UPDATE_CHECK=1` turns off the daily check and the notice too. After `omega update rollback --yes`, the background update does not reinstall the version you left.
+
+<details><summary>Source</summary>
+
+`packages/cli/src/update/package-manager-update.ts`; the detection is `classifyInstall` and `detectInstallMethod` in `packages/cli/src/update/update-command.ts`, and the one place that starts npm for it is `runRegistryUpdateNpm` in `packages/studio/src/module-scope.ts`.
+
+</details>
+
 ## Roll back a registry install
 
-A copy installed from a package registry is npm's: `omega update` does not replace its files, and prints the `npm install -g` command that does. Before it prints that, it records the version that is installed, the package name and the npm prefix that owns it, in `registry-install-history.json` under your Omega home (`~/.omega`, or `OMEGA_HOME`). It keeps the last five and does not repeat the newest. Only a global install has a prefix; a copy inside a project's own `node_modules` is not recorded.
+A global npm install is npm's: `omega update` updates it with npm, as above. Before npm runs, `omega update` records the version that is installed, the package name and the npm prefix that owns it, in `registry-install-history.json` under your Omega home (`~/.omega`, or `OMEGA_HOME`). It keeps the last five and does not repeat the newest. Only a global install has a prefix; a copy inside a project's own `node_modules` is not recorded.
 
-After you update with npm, `omega update rollback` shows what it would run, and changes nothing:
+After an update, `omega update rollback` shows what it would run, and changes nothing:
 
 ```text
 omega update rollback — roll back to 1.0.0.

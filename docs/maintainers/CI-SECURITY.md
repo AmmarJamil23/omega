@@ -297,6 +297,17 @@ These are settings and registrations only the owner can make. Until each is done
    deletions, with only the approver on the bypass list. The environment reviewer is still the gate on
    every publish; this stops a writer from pushing a release tag on a commit whose `publish.yml` was
    changed, so the approver is not the only check on what that tag runs.
+8. Let releases reach the Homebrew tap. `publish.yml`'s `publish-homebrew-tap` job opens a pull request on
+   `future-agi/homebrew-tap` with the release's `omega.rb`, after `publish-github-release`. It is skipped until
+   all of this exists:
+   - The GitHub App `futureagi-release-bot` installed on `future-agi/homebrew-tap` (it needs Contents and
+     Pull requests: read and write, which it already has).
+   - The repository variable `HOMEBREW_TAP_APP_ID` set to that app's id. A job-level `if:` cannot read a
+     secret, so this variable is the switch.
+   - The environment `homebrew-tap`, set up as in step 3 (no administrator bypass, the tag rule `v*` and the
+     branch rule `main`), holding the secret `HOMEBREW_TAP_APP_PRIVATE_KEY`: a private key of that app.
+   The token it mints can reach only `future-agi/homebrew-tap`. The tap's ruleset requires a pull request on
+   `main`, so a person still merges each one.
 
 The npm trusted publisher is bound to the file name `publish.yml` and the `npm-publish` environment:
 renaming any of them breaks publishing until the registrations are updated.

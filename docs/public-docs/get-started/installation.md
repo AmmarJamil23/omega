@@ -204,7 +204,7 @@ State writes, paid-cloud triggers and automatic contacts. The [environment varia
 | `~/.omega/mcp-secrets.json` | full-screen `omega chat`, when you enter an MCP server's secret | MCP servers' secrets by environment variable name, readable only by you |
 | `~/.omega/plugins.json` | `omega plugins` | Installed plugins and their integrity records, with `plugins.json.lock` while a change runs |
 | `~/.omega/registry-install-history.json` | `omega update`, on a copy installed from a package registry | The last five registry installs (package, version and the npm prefix that owns it), newest last; `omega update rollback` reads it. Readable only by you |
-| `~/.omega/update-check.json`, `~/.omega/auto-update.lock/owner.json` | the update check and opt-in background auto-update | When updates were last checked, and the lock held while an auto-update runs. A corrupt check file moves to `update-check.json.corrupt-<time>` |
+| `~/.omega/update-check.json`, `~/.omega/auto-update.lock/owner.json`, `~/.omega/auto-update.log` | the update check and the background auto-update | When updates were last checked, the lock held while an auto-update runs, and npm's output from the last background update of a global npm install. A corrupt check file moves to `update-check.json.corrupt-<time>` |
 | `~/.omega/telemetry.json` | `omega telemetry on` / `off`, and CLI/TUI telemetry when enabled | Telemetry choice, notice state and an anonymous install ID, readable only by you |
 | `~/.omega/models-dev.json` | full-screen `omega chat` | A cached copy of the models.dev model catalog |
 | `~/.omega/chat-input-history.jsonl` | full-screen `omega chat` | Lines you submit, trimmed, and drafts as typed; some lines are not saved. Secrets are included, without masking. When a chat trims the file, it keeps at most 1,000 entries and 4 MiB. Delete it with every chat closed to clear it. See [Input history](../chat/sessions-and-context.md#input-history) |
@@ -264,7 +264,7 @@ Beyond configured destinations, Omega contacts these automatically. It also send
 
 | Check | When | Contacts | Turn it off |
 | --- | --- | --- | --- |
-| Update check | At `omega chat` launch (not with `--json`), at most once a day, in a detached background process | In a source checkout, a `git fetch` of the checkout's own remote. For any other install, only a release server you configure; there is no default one | `OMEGA_NO_UPDATE_CHECK=1` |
+| Update check | At `omega chat` launch (not with `--json`), at most once a day, in a detached background process. For a Homebrew or npm install, only in a terminal and never in CI | In a source checkout, a `git fetch` of the checkout's own remote. For a Homebrew install, the tap's formula from `raw.githubusercontent.com`; for an npm install, the latest version from `registry.npmjs.org`, and a global npm install then updates itself with npm ([Upgrading](../help/upgrading.md#update-a-homebrew-or-npm-install)). For an `install.sh` copy, only a release server you configure; there is no default one | `OMEGA_NO_UPDATE_CHECK=1`; `OMEGA_NO_AUTO_UPDATE=1` keeps the check and stops the npm update |
 | Model catalog | At full-screen `omega chat` launch, when the cached catalog is more than an hour old | `https://models.dev/api.json` | `OMEGA_OFFLINE=1` or `OMEGA_MODELS_DEV_REFRESH=0` |
 | [Future AGI tracing](../integrations/observability/futureagi.md) | With `OMEGA_TRACE_EXPORT_MODE` unset, both `FI_API_KEY` and `FI_SECRET_KEY` enable export for automatically traced runtimes. Omega Agents additionally requires `OMEGA_AGENTS_TRACE=fi` in SDK `options.env` or the CLI's shell environment | `https://api.futureagi.com/tracer/v1/traces`, or `FI_BASE_URL`. The trace includes prompts and tool input and output, redacted | `OMEGA_FI_TRACING=off`; `OMEGA_FI_CAPTURE_CONTENT=false` sends no content |
 
@@ -272,7 +272,7 @@ Neither of the first two runs for `omega run`, `omega eval`, `omega workflow` or
 
 <details><summary>Source</summary>
 
-Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:754-789`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:182`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
+Future AGI tracing is configured only by both keys (`packages/core/src/futureagi-tracing.ts:68-83`) and attached by the runtime (`packages/core/src/runtime.ts:2376`). The update check and its opt-out: `packages/cli/src/update/update-command.ts:771-819`, and the Homebrew and npm check and update: `packages/cli/src/update/package-manager-update.ts`; no default release server: `packages/cli/src/update/release-source.ts:29`. The catalog URL, cache age and opt-outs: `packages/cli/src/connect/models-dev.ts:24-30`, `packages/cli/src/connect/models-dev.ts:182`. Telemetry posture and opt-in: `packages/cli/src/chat/privacy-surface.ts:132-141`.
 
 </details>
 

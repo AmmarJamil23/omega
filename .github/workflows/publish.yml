@@ -7,7 +7,8 @@
 #   - publish_npm              -> https://registry.npmjs.org (@future-agi/omega + 24 @future-agi/omega-* via OIDC)
 #   - publish_pypi_client      -> https://pypi.org/project/omega-client (sdks/python/omega_client via OIDC)
 #   - publish_ghcr             -> ghcr.io/future-agi/omega-{cli,server,studio,sandbox,computer}:<version> (multi-arch linux/amd64,linux/arm64)
-#   - publish_github_release   -> GitHub Release v<version> (CLI bundle, VS Code package, Homebrew formula, SHA256SUMS)
+#   - publish_github_release   -> GitHub Release v<version> (CLI bundle, VS Code package, Homebrew formula, SHA256SUMS),
+#                                 then a pull request moving future-agi/homebrew-tap to that formula (publish-homebrew-tap)
 #   - publish_vscode           -> VS Code Marketplace (future-agi.omega-vscode .vsix)
 #   - publish_private_staging  -> Private GCP Artifact Registry staging channel (OIDC WIF; configured via env vars)
 name: Publish (release plan on main, or owner tag dispatch)
@@ -619,6 +620,66 @@ jobs:
           else
             gh release create "$TAG" "$OUT"/* --verify-tag --title "Omega ${TAG}" --generate-notes
           fi
+
+  # Homebrew users install the tap's formula, not the release asset, so a release that does not reach the tap
+  # reaches none of them. This job opens the tap's pull request with the release's own omega.rb, checked against
+  # its SHA256SUMS.txt. It writes with a GitHub App token scoped to future-agi/homebrew-tap: the app id is the
+  # repository variable HOMEBREW_TAP_APP_ID and the key the homebrew-tap environment's secret
+  # HOMEBREW_TAP_APP_PRIVATE_KEY (owner step 8 in docs/maintainers/CI-SECURITY.md). A job-level `if:` cannot
+  # read a secret, so the variable is the switch: unset, the job is skipped and no environment is created.
+  publish-homebrew-tap:
+    name: open the Homebrew tap pull request for this release
+    needs: [guard, reserve-tag, publish-github-release]
+    if: needs.guard.outputs.should_release == 'true' && needs.guard.outputs.publish_github_release == 'true' && vars.HOMEBREW_TAP_APP_ID != ''
+    runs-on: ubuntu-24.04
+    environment: homebrew-tap
+    permissions:
+      contents: read
+    timeout-minutes: 10
+    steps:
+      - name: Check out the tag
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node
+        uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22.23.3
+          package-manager-cache: false
+
+      - name: Verify the owner approved this run for homebrew-tap
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: node scripts/ci/publish/verify-approval.mjs --environment homebrew-tap
+
+      - name: Fetch the release's omega.rb and check it against SHA256SUMS.txt
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          DIR="$RUNNER_TEMP/formula"
+          gh release download "v${VERSION}" --repo "$REPOSITORY" --pattern omega.rb --pattern SHA256SUMS.txt --dir "$DIR"
+          (cd "$DIR" && grep -E '[[:space:]]omega\.rb$' SHA256SUMS.txt | sha256sum -c -)
+
+      - name: Mint a token for future-agi/homebrew-tap
+        id: tap-token
+        uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
+        with:
+          app-id: ${{ vars.HOMEBREW_TAP_APP_ID }}
+          private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
+          owner: future-agi
+          repositories: homebrew-tap
+          permission-contents: write
+          permission-pull-requests: write
+
+      - name: Open or update the tap pull request
+        env:
+          VERSION: ${{ needs.guard.outputs.version }}
+          GH_TOKEN: ${{ steps.tap-token.outputs.token }}
+        run: node scripts/ci/publish/homebrew-tap.mjs --version "$VERSION" --formula "$RUNNER_TEMP/formula/omega.rb"
 
   publish-vscode:
     name: publish VS Code extension to Marketplace (protected environment)
