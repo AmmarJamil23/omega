@@ -9,9 +9,15 @@ test("a local spec takes <server>_<tool>; the gateway's <server>__<tool> is not 
   const [, gateway, local] = runs;
   assert.equal(gateway?.status, 1, gateway?.stderr);
   assert.match(gateway!.stderr, new RegExp(`No tool is registered for '${NAMES.gateway}'`));
-  assert.match(gateway!.stderr, new RegExp(`a local spec names this tool ${NAMES.local} \\(<server>_<tool>, one underscore\\)`));
+  assert.match(
+    gateway!.stderr,
+    new RegExp(`a local spec names this tool ${NAMES.local} \\(<server>_<tool>, one underscore\\)`),
+  );
   assert.equal(local?.status, 0, local?.stderr);
-  assert.match(local!.stderr, /mcp: notes connected, 3 tool\(s\): notes_add_note, notes_list_notes, notes_server_env/);
+  assert.match(
+    local!.stderr,
+    /mcp: notes connected, 3 tool\(s\): notes_add_note, notes_list_notes, notes_server_env/,
+  );
   assert.doesNotMatch(local!.stderr, /No tool is registered/);
   assert.match(transcript, /Echo: What notes are there\?/);
 });
