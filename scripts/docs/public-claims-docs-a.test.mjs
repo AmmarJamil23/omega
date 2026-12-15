@@ -449,7 +449,7 @@ test("the coding-agents page calls Omega generally available and names its npm p
 test("the omega-core skill and the docs MCP server do not call Omega pre-release", () => {
   const skill = readFileSync(join(root, "skills/omega-core/SKILL.md"), "utf8");
   assert.doesNotMatch(skill, /pre-release|not on npm/i);
-  assert.match(skill, /generally available on npm as `@future-agi\/omega` \(the CLI\), `@future-agi\/omega-core` and `@future-agi\/omega-sdk`/);
+  assert.match(skill, /generally available on npm as `@future-agi\/omega` \(the CLI\), `@future-agi\/omega-core`, `@future-agi\/omega-sdk` and the other `@future-agi\/omega-\*` packages\./);
   for (const file of ["scripts/docs/mcp/prompts.mjs", "scripts/docs/mcp/protocol.mjs"]) {
     const source = readFileSync(join(root, file), "utf8");
     assert.doesNotMatch(source, /pre-release/i, `${file} calls Omega pre-release`);
