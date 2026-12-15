@@ -280,8 +280,9 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
     // request leaves the machine.
     const machine = freshMachine({ DISPLAY: ":99" });
     const run = drive(machine, 80, 24, [
-      // From the menu that opened by itself: Subscription / OAuth → OpenRouter → acknowledge the terms.
-      ["send", "2"], ["wait", "sign in with a subscription / OAuth", 30], ["quiet", 0.8, 15],
+      // From the menu that opened by itself: Subscription / OAuth → OpenRouter → acknowledge the terms. The provider
+      // list is taller than 24 rows can show with the transcript above it, so the waits read its footer, not its title.
+      ["send", "2"], ["wait", "enter choose · esc back", 30], ["quiet", 0.8, 15],
       ["send", OPENROUTER_DIGIT], ["wait", "subscription login terms", 30], ["quiet", 0.8, 15],
       ["send", "y"], ["wait", "waiting for OpenRouter browser login", 60], ["wait", "esc cancel", 10], ["sleep", 2.5], ["mark"],
       // Esc stops it; the setup guide, which stood aside while it waited, comes back.
@@ -291,7 +292,7 @@ describe.skipIf(process.platform === "win32")("the first screen's login menu in 
       // Close setup, then /login again: the slot is free (no "already waiting"), and /login cancel stops it.
       ["send", "\u001b"], ["wait", "won't auto-open again", 30], ["wait", "type a task, or /login to connect a model", 30], ["quiet", 0.8, 15],
       ["send", "/login"], ["sleep", 1], ["send", "\r"], ["wait", "log in / add a provider", 30], ["quiet", 0.8, 15],
-      ["send", "2"], ["wait", "sign in with a subscription / OAuth", 30], ["quiet", 0.8, 15],
+      ["send", "2"], ["wait", "enter choose · esc back", 30], ["quiet", 0.8, 15],
       ["send", OPENROUTER_DIGIT], ["wait", "waiting for OpenRouter browser login", 60], ["sleep", 1.5],
       ["send", "/login cancel"], ["sleep", 1], ["send", "\r"], ["wait", "OpenRouter browser login cancelled", 30], ["sleep", 1.5], ["mark"],
     ]);
