@@ -151,11 +151,13 @@ test("publish.yml's tap job copies the release asset after the GitHub Release, b
   assert.match(job, /needs: \[guard, reserve-tag, publish-github-release\]/);
   assert.match(
     job,
-    /vars\.HOMEBREW_TAP_APP_ID != ''/,
-    "skips cleanly until the owner sets the app id",
+    /vars\.HOMEBREW_TAP_APP_CLIENT_ID != ''/,
+    "skips cleanly until the owner sets the app's client ID",
   );
+  assert.match(job, /client-id: \$\{\{ vars\.HOMEBREW_TAP_APP_CLIENT_ID \}\}\n/);
+  assert.doesNotMatch(job, /app-id:/, "app-id is deprecated at the pinned create-github-app-token");
   assert.match(job, /environment: homebrew-tap\n/);
-  assert.match(job, /permissions:\n      contents: read\n/);
+  assert.match(job, /permissions:\n      contents: read\n      actions: read #/);
   assert.match(
     job,
     /run: node scripts\/ci\/publish\/verify-approval\.mjs --environment homebrew-tap\n/,

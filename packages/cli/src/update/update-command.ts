@@ -827,8 +827,8 @@ export function maybeShowUpdateNotice(
 function selectBackgroundUpdateArgs(env: NodeJS.ProcessEnv, detectMethod: () => InstallMethod, interactive: boolean): readonly string[] | undefined {
   if (ownedByPackageManager(detectMethod)) {
     // The refresh may update a global npm install by itself (package-manager-update.ts): only for a person at a
-    // terminal, never in CI or a script.
-    return interactive && !isCiEnvironment(env) ? ["update", "--check", BACKGROUND_REFRESH_FLAG] : undefined;
+    // terminal, never in CI or a script, and it never reaches the network under OMEGA_OFFLINE.
+    return interactive && !isCiEnvironment(env) && !isOfflineMode(env) ? ["update", "--check", BACKGROUND_REFRESH_FLAG] : undefined;
   }
   if (!bundleRefreshWithoutServer(env, detectMethod)) {
     return ["update", "--check", BACKGROUND_REFRESH_FLAG];
@@ -950,7 +950,7 @@ function bundleRefreshWithoutServer(env: NodeJS.ProcessEnv, detectMethod: () => 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskEchoedSpan } from "../environment-variable-name.js";
 import { installOwnerVerdict } from "./install-owner.js";
-import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, readAutoUpdateConfig, withAutoUpdateLock } from "./auto-update.js";
+import { isAutoUpdateDisabled, isAutoUpdateExplicitlyEnabled, isOfflineMode, readAutoUpdateConfig, withAutoUpdateLock } from "./auto-update.js";
 
 import { HOMEBREW_FORMULA, homebrewTapFormulaUrl, parseHomebrewFormulaVersion } from "./homebrew-formula.js";
 import { homebrewKegOf, packageManagerAdvice, runPackageManagerUpdate, type HomebrewKeg, type PackageManagerSeams } from "./package-manager-update.js";

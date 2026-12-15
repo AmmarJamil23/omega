@@ -15,15 +15,16 @@
  *
  * The chat-launch refresh (`omega update --check --background`) starts only in an interactive terminal outside CI
  * (update-command.ts, maybeShowUpdateNotice). It reads the tap formula or the registry at most once a day. For a
- * global npm install it then updates in the background, as Claude Code does: it waits for the omega session that
- * started it to exit (npm deletes the replaced package, whose chunks that session still loads), takes the
- * auto-update lock, runs npm with its output in `~/.omega/auto-update.log`, and leaves a notice for the next launch.
+ * global npm install it then updates in the background: it waits for the omega session that started it to exit
+ * (npm deletes the replaced package, whose chunks that session still loads), takes the auto-update lock, checks
+ * again that the update is still wanted, runs npm with its output in `~/.omega/auto-update.log`, and leaves a
+ * notice for the next launch. Another omega process still running from the same install is not waited for.
  * A Homebrew install gets only the notice in the background: `brew upgrade` also upgrades the formula's outdated
  * dependencies (a newer `node` for every formula that uses it), and `brew update` refreshes every tap and holds
  * Homebrew's lock against the user's own brew commands. A background job must not do either unasked.
  */
 import { spawnSync, type StdioOptions } from "node:child_process";
-import { accessSync, closeSync, constants, existsSync, openSync } from "node:fs";
+import { accessSync, closeSync, constants, existsSync, openSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { runRegistryUpdateNpm } from "@omega/studio";
 import { hasFlag, writeOut } from "../chat/utils.js";
@@ -290,6 +291,24 @@ function omegaBinOf(method: PackageManagerInstall, platform: NodeJS.Platform): s
   return path.join(method.prefix, "bin", "omega");
 }
 
+/** The version in the installed manifest of a global npm install, read from disk now; undefined when unreadable. */
+function installedNpmVersion(method: PackageManagerInstall): string | undefined {
+  if (method.kind !== "npm-registry" || method.prefix === undefined) return undefined;
+  try {
+    const manifest = path.join(
+      method.prefix,
+      "lib",
+      "node_modules",
+      method.packageName,
+      "package.json",
+    );
+    const version = (JSON.parse(readFileSync(manifest, "utf8")) as { version?: unknown }).version;
+    return typeof version === "string" ? version : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
 function installedBy(method: PackageManagerInstall): "homebrew" | "npm" {
   return method.kind === "homebrew" ? "homebrew" : "npm";
 }
@@ -538,10 +557,21 @@ async function runBackgroundRefresh(
   if (refusal !== undefined || steps === undefined) return 0;
   if (!(await (seams.waitForLauncherExit ?? defaultWaitForLauncherExit)())) return 0;
   const locked = await withAutoUpdateLock(env, async () => {
+    // The wait can last hours. Decide again from what is true now: the user may have updated or rolled back by
+    // hand, or turned automatic updates off, since this process started.
+    const before = installedNpmVersion(method);
+    const skippedNow = readUpdateCheckState(env)?.skippedVersion;
+    const refusedNow = backgroundUpdateRefusal(method, latest, env, {
+      ...(skippedNow !== undefined ? { skippedVersion: skippedNow } : {}),
+      platform,
+      writable: seams.writable ?? defaultWritable,
+    });
+    if (before === undefined || !isNewerVersion(before, latest) || refusedNow !== undefined)
+      return undefined;
     if (method.kind === "npm-registry" && method.prefix !== undefined) {
       recordRegistryInstall(env, {
         packageName: method.packageName,
-        version: current,
+        version: before,
         prefix: method.prefix,
       });
     }
@@ -560,17 +590,20 @@ async function runBackgroundRefresh(
       if (fd !== undefined) closeSync(fd);
     }
     const bin = omegaBinOf(method, platform);
-    return bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env);
+    const after =
+      bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env);
+    return after === undefined ? undefined : { from: before, to: after };
   });
-  if (!locked.acquired || locked.value === undefined || locked.value === current) return 0; // the notice stays
+  const moved = locked.acquired ? locked.value : undefined;
+  if (moved === undefined || moved.to === moved.from) return 0; // the notice stays
   persistUpdateCheckState(
     {
       lastCheck: Date.now(),
-      latestVersion: locked.value,
+      latestVersion: moved.to,
       updateAvailable: false,
       installedBy: installedBy(method),
-      autoUpdatedFrom: current,
-      autoUpdatedTo: locked.value,
+      autoUpdatedFrom: moved.from,
+      autoUpdatedTo: moved.to,
     },
     env,
   );

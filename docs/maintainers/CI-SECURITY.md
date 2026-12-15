@@ -302,7 +302,7 @@ These are settings and registrations only the owner can make. Until each is done
    all of this exists:
    - The GitHub App `futureagi-release-bot` installed on `future-agi/homebrew-tap` (it needs Contents and
      Pull requests: read and write, which it already has).
-   - The repository variable `HOMEBREW_TAP_APP_ID` set to that app's id. A job-level `if:` cannot read a
+   - The repository variable `HOMEBREW_TAP_APP_CLIENT_ID` set to that app's client ID (`futureagi-release-bot`: `Iv23li9oUGtCilw9uynN`). A job-level `if:` cannot read a
      secret, so this variable is the switch.
    - The environment `homebrew-tap`, set up as in step 3 (no administrator bypass, the tag rule `v*` and the
      branch rule `main`), holding the secret `HOMEBREW_TAP_APP_PRIVATE_KEY`: a private key of that app.

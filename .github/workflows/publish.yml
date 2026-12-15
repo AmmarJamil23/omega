@@ -630,11 +630,12 @@ jobs:
   publish-homebrew-tap:
     name: open the Homebrew tap pull request for this release
     needs: [guard, reserve-tag, publish-github-release]
-    if: needs.guard.outputs.should_release == 'true' && needs.guard.outputs.publish_github_release == 'true' && vars.HOMEBREW_TAP_APP_ID != ''
+    if: needs.guard.outputs.should_release == 'true' && needs.guard.outputs.publish_github_release == 'true' && vars.HOMEBREW_TAP_APP_CLIENT_ID != ''
     runs-on: ubuntu-24.04
     environment: homebrew-tap
     permissions:
       contents: read
+      actions: read # verify-approval.mjs reads this run's approvals and the environment's protection
     timeout-minutes: 10
     steps:
       - name: Check out the tag
@@ -668,7 +669,7 @@ jobs:
         id: tap-token
         uses: actions/create-github-app-token@f418cff399f7aef4c2f0ad47e25ca7a6abbdd6fc # v3.4.0
         with:
-          app-id: ${{ vars.HOMEBREW_TAP_APP_ID }}
+          client-id: ${{ vars.HOMEBREW_TAP_APP_CLIENT_ID }}
           private-key: ${{ secrets.HOMEBREW_TAP_APP_PRIVATE_KEY }}
           owner: future-agi
           repositories: homebrew-tap

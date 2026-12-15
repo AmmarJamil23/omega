@@ -46,6 +46,11 @@ export function readAutoUpdateConfig(env: NodeJS.ProcessEnv = process.env): Auto
   }
 }
 
+/** True when `OMEGA_OFFLINE` is set to a truthy value (1, true, yes, on). Pure. */
+export function isOfflineMode(env: NodeJS.ProcessEnv = process.env): boolean {
+  return TRUTHY_VALUES.has((env["OMEGA_OFFLINE"] ?? "").trim().toLowerCase());
+}
+
 /**
  * True when automatic background bundle swaps are opted out via environment or config. Pure.
  * Note: `OMEGA_NO_UPDATE_CHECK` disables both checks and auto-updates; `OMEGA_NO_AUTO_UPDATE=1`
@@ -55,8 +60,7 @@ export function isAutoUpdateDisabled(env: NodeJS.ProcessEnv = process.env, confi
   if ((env["OMEGA_NO_UPDATE_CHECK"] ?? "").trim().length > 0) {
     return true;
   }
-  const offline = (env["OMEGA_OFFLINE"] ?? "").trim().toLowerCase();
-  if (TRUTHY_VALUES.has(offline)) {
+  if (isOfflineMode(env)) {
     return true;
   }
   const noAuto = (env[NO_AUTO_UPDATE_ENV] ?? "").trim().toLowerCase();

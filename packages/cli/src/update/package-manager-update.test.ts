@@ -294,7 +294,12 @@ describe("the launch refresh on a global npm install", () => {
   } {
     const root = scratch();
     const prefix = path.join(root, "prefix");
-    mkdirSync(path.join(prefix, "lib", "node_modules"), { recursive: true });
+    const pkg = path.join(prefix, "lib", "node_modules", "@future-agi", "omega");
+    mkdirSync(pkg, { recursive: true });
+    writeFileSync(
+      path.join(pkg, "package.json"),
+      JSON.stringify({ name: "@future-agi/omega", version: "1.0.1" }),
+    );
     return {
       root,
       prefix,
@@ -380,6 +385,48 @@ describe("the launch refresh on a global npm install", () => {
       interactive: false,
     });
     expect(second.text()).toBe("");
+  });
+
+  it("decides again after the wait: no npm run when the user updated, rolled back or opted out meanwhile", async () => {
+    for (const variant of ["updated-by-hand", "rolled-back", "opted-out"] as const) {
+      const { prefix, method, env } = npmInstall();
+      const steps: PackageManagerStep[] = [];
+      const s = seams(steps, {
+        waitForLauncherExit: async () => {
+          if (variant === "updated-by-hand")
+            writeFileSync(
+              path.join(prefix, "lib", "node_modules", "@future-agi", "omega", "package.json"),
+              JSON.stringify({ name: "@future-agi/omega", version: "1.4.0" }),
+            );
+          if (variant === "rolled-back")
+            writeFileSync(
+              path.join(env["OMEGA_HOME"]!, "update-check.json"),
+              JSON.stringify({
+                lastCheck: Date.now(),
+                skippedVersion: "1.4.0",
+                installedBy: "npm",
+              }),
+            );
+          if (variant === "opted-out")
+            writeFileSync(
+              path.join(env["OMEGA_HOME"]!, "config.json"),
+              JSON.stringify({ autoUpdate: false }),
+            );
+          return true;
+        },
+      });
+      expect(
+        await runPackageManagerUpdate({
+          args: ["--check", "--background"],
+          io: capture(env).io,
+          env,
+          method,
+          seams: s,
+        }),
+      ).toBe(0);
+      expect(steps, variant).toEqual([]);
+      expect(readUpdateCheckState(env)?.autoUpdatedTo, variant).toBeUndefined();
+    }
   });
 
   it("does not update when the session outlives the wait, when another update holds the lock, or when npm fails", async () => {
@@ -500,6 +547,7 @@ describe("the chat-launch refresh for package-manager installs", () => {
         [false, {}, 0],
         [true, { CI: "1" }, 0],
         [true, { GITHUB_ACTIONS: "true" }, 0],
+        [true, { OMEGA_OFFLINE: "1" }, 0],
       ] as const) {
         const env = { OMEGA_HOME: scratch(), ...extra };
         const spawn = vi.fn(
