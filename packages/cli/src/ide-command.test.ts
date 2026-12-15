@@ -31,20 +31,33 @@ async function startMockEditorBridge(workspaceRoot: string) {
     }
     if (req.method === "GET" && req.url === "/context") {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({
-        editor: "vscode",
-        workspaceRoot,
-        activeFile: path.join(workspaceRoot, "src", "app.ts"),
-        selection: { text: "const x = 1;", startLine: 3, endLine: 3 },
-        diagnostics: [{ filePath: path.join(workspaceRoot, "src", "app.ts"), line: 3, severity: "warning", message: "Unused variable x" }]
-      }));
+      res.end(
+        JSON.stringify({
+          editor: "vscode",
+          workspaceRoot,
+          activeFile: path.join(workspaceRoot, "src", "app.ts"),
+          selection: { text: "const x = 1;", startLine: 3, endLine: 3 },
+          diagnostics: [
+            {
+              filePath: path.join(workspaceRoot, "src", "app.ts"),
+              line: 3,
+              severity: "warning",
+              message: "Unused variable x",
+            },
+          ],
+        }),
+      );
       return;
     }
     if (req.method === "POST" && req.url === "/diff") {
       const chunks: Buffer[] = [];
       req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", () => {
-        const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { filePath: string; proposedContent: string; title?: string };
+        const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+          filePath: string;
+          proposedContent: string;
+          title?: string;
+        };
         diffsReceived.push(body);
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ ok: true, status: "opened", filePath: body.filePath }));
@@ -67,14 +80,29 @@ describe("omega ide editor bridge and ACP server", () => {
     const bridge = await startMockEditorBridge(cwd);
 
     const out1: string[] = [];
-    expect(await ideCommand(["connect", "--port", String(bridge.port), "--token", bridge.token, "--editor", "vscode", "--json"], {
-      cwd, out: (s) => out1.push(s)
-    })).toBe(0);
+    expect(
+      await ideCommand(
+        [
+          "connect",
+          "--port",
+          String(bridge.port),
+          "--token",
+          bridge.token,
+          "--editor",
+          "vscode",
+          "--json",
+        ],
+        {
+          cwd,
+          out: (s) => out1.push(s),
+        },
+      ),
+    ).toBe(0);
     expect(JSON.parse(out1.join(""))).toMatchObject({
       connected: true,
       editor: "vscode",
       diagnosticsCount: 1,
-      selection: { text: "const x = 1;", startLine: 3, endLine: 3 }
+      selection: { text: "const x = 1;", startLine: 3, endLine: 3 },
     });
 
     const out2: string[] = [];
@@ -82,7 +110,7 @@ describe("omega ide editor bridge and ACP server", () => {
     expect(JSON.parse(out2.join(""))).toMatchObject({
       editor: "vscode",
       activeFile: path.join(cwd, "src", "app.ts"),
-      diagnostics: [{ line: 3, severity: "warning", message: "Unused variable x" }]
+      diagnostics: [{ line: 3, severity: "warning", message: "Unused variable x" }],
     });
 
     const target = path.join(cwd, "hello.ts");
@@ -91,9 +119,24 @@ describe("omega ide editor bridge and ACP server", () => {
     writeFileSync(proposed, "export const v = 2;\n");
 
     const out3: string[] = [];
-    expect(await ideCommand(["diff", "--file", "hello.ts", "--proposed", "hello.proposed.ts", "--title", "Bump v", "--json"], {
-      cwd, out: (s) => out3.push(s)
-    })).toBe(0);
+    expect(
+      await ideCommand(
+        [
+          "diff",
+          "--file",
+          "hello.ts",
+          "--proposed",
+          "hello.proposed.ts",
+          "--title",
+          "Bump v",
+          "--json",
+        ],
+        {
+          cwd,
+          out: (s) => out3.push(s),
+        },
+      ),
+    ).toBe(0);
     expect(JSON.parse(out3.join(""))).toMatchObject({ ok: true, status: "opened" });
     expect(bridge.diffsReceived).toHaveLength(1);
     expect(bridge.diffsReceived[0]!.proposedContent).toBe("export const v = 2;\n");
@@ -114,14 +157,19 @@ describe("omega ide editor bridge and ACP server", () => {
       output,
       serverName: "omega-acp",
       serverVersion: "1.0.1",
-      backend: createDefaultAcpBackend()
+      backend: createDefaultAcpBackend(),
     });
     server.start();
-    input.write(`${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } })}\n`);
+    input.write(
+      `${JSON.stringify({ jsonrpc: "2.0", id: 1, method: "initialize", params: { protocolVersion: 1 } })}\n`,
+    );
     await new Promise((resolve) => setTimeout(resolve, 40));
     input.end();
 
-    const response = JSON.parse(chunks.join("").trim()) as { id: number; result?: { agentInfo?: { name: string } } };
+    const response = JSON.parse(chunks.join("").trim()) as {
+      id: number;
+      result?: { agentInfo?: { name: string } };
+    };
     expect(response.id).toBe(1);
     expect(response.result?.agentInfo?.name).toBe("omega-acp");
   });

@@ -7,46 +7,65 @@ import { OmegaDiffProvider } from "./diffProvider.js";
 import { activateWithApi } from "./extension.js";
 import { startIdeBridgeServer, type IdeBridgeServerHandle } from "./ideBridgeServer.js";
 import type { AcpClient } from "./acpClient.js";
-import type { VsCodeApi, VsCodeDisposable, VsCodeExtensionContext, VsCodeUri } from "./vscode-types.js";
+import type {
+  VsCodeApi,
+  VsCodeDisposable,
+  VsCodeExtensionContext,
+  VsCodeUri,
+} from "./vscode-types.js";
 
 function makeUri(p: string): VsCodeUri {
   return { fsPath: p, scheme: "file", toString: () => p } as unknown as VsCodeUri;
 }
 
-function mockVsCode(workspaceRoot: string): { vscode: VsCodeApi; executeCommand: ReturnType<typeof vi.fn> } {
+function mockVsCode(workspaceRoot: string): {
+  vscode: VsCodeApi;
+  executeCommand: ReturnType<typeof vi.fn>;
+} {
   class Emitter<T> {
-    readonly event = (_listener: (data: T) => void): VsCodeDisposable => ({ dispose: () => undefined });
-    fire(_data: T): void { /* no listeners */ }
-    dispose(): void { /* nothing */ }
+    readonly event = (_listener: (data: T) => void): VsCodeDisposable => ({
+      dispose: () => undefined,
+    });
+    fire(_data: T): void {
+      /* no listeners */
+    }
+    dispose(): void {
+      /* nothing */
+    }
   }
   const executeCommand = vi.fn(async () => undefined);
   const vscode = {
     Uri: {
       file: (p: string) => makeUri(p),
       parse: (v: string) => makeUri(v),
-      from: (parts: { scheme: string; path: string; query?: string }) => makeUri(`${parts.scheme}:${parts.path}?${parts.query ?? ""}`)
+      from: (parts: { scheme: string; path: string; query?: string }) =>
+        makeUri(`${parts.scheme}:${parts.path}?${parts.query ?? ""}`),
     },
     EventEmitter: Emitter,
     workspace: {
       workspaceFolders: [{ uri: makeUri(workspaceRoot), name: "demo" }],
       fs: { writeFile: async () => undefined, readFile: async () => Buffer.from("") },
-      getConfiguration: () => ({ get: <T,>(_key: string, defaultValue?: T) => defaultValue }),
-      registerTextDocumentContentProvider: () => ({ dispose: () => undefined })
+      getConfiguration: () => ({ get: <T>(_key: string, defaultValue?: T) => defaultValue }),
+      registerTextDocumentContentProvider: () => ({ dispose: () => undefined }),
     },
     window: {
       activeTextEditor: {
-        document: { uri: makeUri(path.join(workspaceRoot, "src", "app.ts")), languageId: "typescript", getText: () => "const a = 1;" },
-        selection: { isEmpty: false, start: { line: 2 }, end: { line: 4 } }
+        document: {
+          uri: makeUri(path.join(workspaceRoot, "src", "app.ts")),
+          languageId: "typescript",
+          getText: () => "const a = 1;",
+        },
+        selection: { isEmpty: false, start: { line: 2 }, end: { line: 4 } },
       },
       registerWebviewViewProvider: () => ({ dispose: () => undefined }),
       showInformationMessage: vi.fn(async () => undefined),
       showWarningMessage: vi.fn(async () => undefined),
-      showErrorMessage: vi.fn(async () => undefined)
+      showErrorMessage: vi.fn(async () => undefined),
     },
     commands: {
       registerCommand: () => ({ dispose: () => undefined }),
-      executeCommand
-    }
+      executeCommand,
+    },
   } as unknown as VsCodeApi;
   return { vscode, executeCommand };
 }
@@ -76,15 +95,30 @@ describe("IDE bridge server", () => {
     const res = await fetch(`http://127.0.0.1:${handle.port}/diff`, {
       method: "POST",
       headers: auth,
-      body: JSON.stringify({ filePath: "src/app.ts", originalContent: "a\n", proposedContent: "b\n" })
+      body: JSON.stringify({
+        filePath: "src/app.ts",
+        originalContent: "a\n",
+        proposedContent: "b\n",
+      }),
     });
     expect(res.status).toBe(200);
-    const body = await res.json() as { ok: boolean; status: string; diffId: string };
+    const body = (await res.json()) as { ok: boolean; status: string; diffId: string };
     expect(body).toMatchObject({ ok: true, status: "opened" });
-    expect(executeCommand).toHaveBeenCalledWith("vscode.diff", expect.anything(), expect.anything(), expect.any(String));
-    expect(diffProvider.getDiff(body.diffId)).toMatchObject({ oldText: "a\n", newText: "b\n", filePath: path.join(root, "src", "app.ts") });
+    expect(executeCommand).toHaveBeenCalledWith(
+      "vscode.diff",
+      expect.anything(),
+      expect.anything(),
+      expect.any(String),
+    );
+    expect(diffProvider.getDiff(body.diffId)).toMatchObject({
+      oldText: "a\n",
+      newText: "b\n",
+      filePath: path.join(root, "src", "app.ts"),
+    });
 
-    const ctx = await (await fetch(`http://127.0.0.1:${handle.port}/context`, { headers: auth })).json() as { selection: unknown };
+    const ctx = (await (
+      await fetch(`http://127.0.0.1:${handle.port}/context`, { headers: auth })
+    ).json()) as { selection: unknown };
     expect(ctx.selection).toEqual({ text: "const a = 1;", startLine: 3, endLine: 5 });
 
     const denied = await fetch(`http://127.0.0.1:${handle.port}/context`);
@@ -95,13 +129,24 @@ describe("IDE bridge server", () => {
     const root = await workspace();
     const { vscode } = mockVsCode(root);
     const context: VsCodeExtensionContext = { extensionPath: "/ext", subscriptions: [] };
-    const acpClient = { on: () => undefined, dispose: async () => undefined, isConnected: false } as unknown as AcpClient;
+    const acpClient = {
+      on: () => undefined,
+      dispose: async () => undefined,
+      isConnected: false,
+    } as unknown as AcpClient;
     activateWithApi(vscode, context, { acpClient });
     const descriptorPath = path.join(root, ".omega", "ide-bridge.json");
-    for (let i = 0; i < 100 && !existsSync(descriptorPath); i++) await new Promise((r) => setTimeout(r, 10));
-    const descriptor = JSON.parse(await readFile(descriptorPath, "utf8")) as { protocol: string; port: number; token: string };
+    for (let i = 0; i < 100 && !existsSync(descriptorPath); i++)
+      await new Promise((r) => setTimeout(r, 10));
+    const descriptor = JSON.parse(await readFile(descriptorPath, "utf8")) as {
+      protocol: string;
+      port: number;
+      token: string;
+    };
     expect(descriptor.protocol).toBe("omega-ide-bridge/v1");
-    const health = await fetch(`http://127.0.0.1:${descriptor.port}/health`, { headers: { authorization: `Bearer ${descriptor.token}` } });
+    const health = await fetch(`http://127.0.0.1:${descriptor.port}/health`, {
+      headers: { authorization: `Bearer ${descriptor.token}` },
+    });
     expect(health.status).toBe(200);
     for (const sub of context.subscriptions) sub.dispose();
     expect(existsSync(descriptorPath)).toBe(false);

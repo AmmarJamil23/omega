@@ -28,38 +28,44 @@ async function startMockOAuthMcpServer(mode: "dcr" | "client-id-metadata" = "dcr
     const url = new URL(req.url ?? "/", origin || "http://127.0.0.1");
     if (url.pathname === "/mcp") {
       res.writeHead(401, {
-        "www-authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`
+        "www-authenticate": `Bearer resource_metadata="${origin}/.well-known/oauth-protected-resource/mcp"`,
       });
       res.end("Unauthorized");
       return;
     }
     if (url.pathname === "/.well-known/oauth-protected-resource/mcp") {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({
-        resource: `${origin}/mcp`,
-        authorization_servers: [`${origin}/auth`],
-        scopes_supported: ["read", "write"]
-      }));
+      res.end(
+        JSON.stringify({
+          resource: `${origin}/mcp`,
+          authorization_servers: [`${origin}/auth`],
+          scopes_supported: ["read", "write"],
+        }),
+      );
       return;
     }
     if (url.pathname === "/.well-known/oauth-authorization-server/auth") {
       res.writeHead(200, { "content-type": "application/json" });
-      res.end(JSON.stringify({
-        issuer: `${origin}/auth`,
-        authorization_endpoint: `${origin}/oauth/authorize`,
-        token_endpoint: `${origin}/oauth/token`,
-        ...(mode === "dcr"
-          ? { registration_endpoint: `${origin}/oauth/register` }
-          : { client_id_metadata_document_supported: true }),
-        scopes_supported: ["read", "write"]
-      }));
+      res.end(
+        JSON.stringify({
+          issuer: `${origin}/auth`,
+          authorization_endpoint: `${origin}/oauth/authorize`,
+          token_endpoint: `${origin}/oauth/token`,
+          ...(mode === "dcr"
+            ? { registration_endpoint: `${origin}/oauth/register` }
+            : { client_id_metadata_document_supported: true }),
+          scopes_supported: ["read", "write"],
+        }),
+      );
       return;
     }
     if (url.pathname === "/oauth/register" && req.method === "POST") {
       const chunks: Buffer[] = [];
       req.on("data", (c: Buffer) => chunks.push(c));
       req.on("end", () => {
-        const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as { redirect_uris?: string[] };
+        const body = JSON.parse(Buffer.concat(chunks).toString("utf8")) as {
+          redirect_uris?: string[];
+        };
         registeredRedirects.push(...(body.redirect_uris ?? []));
         res.writeHead(201, { "content-type": "application/json" });
         res.end(JSON.stringify({ client_id: "dcr-client-123" }));
@@ -78,13 +84,15 @@ async function startMockOAuthMcpServer(mode: "dcr" | "client-id-metadata" = "dcr
           return;
         }
         res.writeHead(200, { "content-type": "application/json" });
-        res.end(JSON.stringify({
-          access_token: "mcp-access-token-xyz",
-          refresh_token: "mcp-refresh-token-abc",
-          token_type: "Bearer",
-          expires_in: 3600,
-          scope: "read write"
-        }));
+        res.end(
+          JSON.stringify({
+            access_token: "mcp-access-token-xyz",
+            refresh_token: "mcp-refresh-token-abc",
+            token_type: "Bearer",
+            expires_in: 3600,
+            scope: "read write",
+          }),
+        );
       });
       return;
     }
@@ -109,20 +117,24 @@ describe("URL-only remote MCP OAuth discovery (RFC 9728 / RFC 8414 / RFC 7591)",
 
     const addCode = await mcpCommand(["add", "linear-demo", "--url", `${mock.origin}/mcp`], {
       env,
-      stdout: (s: string) => { lines.push(s); }
+      stdout: (s: string) => {
+        lines.push(s);
+      },
     });
     expect(addCode).toBe(0);
 
     let capturedAuthorizeUrl = "";
     const loginCode = await mcpCommand(["login", "linear-demo", "--json"], {
       env,
-      stdout: (s: string) => { lines.push(s); },
+      stdout: (s: string) => {
+        lines.push(s);
+      },
       openBrowser: () => undefined,
       driveOAuthCallback: (authorizeUrl) => {
         capturedAuthorizeUrl = authorizeUrl;
         const parsed = new URL(authorizeUrl);
         return { code: "auth-code-ok", state: parsed.searchParams.get("state") ?? "" };
-      }
+      },
     });
     expect(loginCode, lines.join("")).toBe(0);
     expect(capturedAuthorizeUrl).toContain(`${mock.origin}/oauth/authorize`);
@@ -146,7 +158,7 @@ describe("URL-only remote MCP OAuth discovery (RFC 9728 / RFC 8414 / RFC 7591)",
     const mock = await startMockOAuthMcpServer("client-id-metadata");
     const discovered = await discoverMcpOAuthProvider({
       name: "meta-demo",
-      url: `${mock.origin}/mcp`
+      url: `${mock.origin}/mcp`,
     });
     expect(discovered.ok).toBe(true);
     if (!discovered.ok) return;
@@ -158,7 +170,7 @@ describe("URL-only remote MCP OAuth discovery (RFC 9728 / RFC 8414 / RFC 7591)",
     const overridden = await discoverMcpOAuthProvider({
       name: "meta-demo",
       url: `${mock.origin}/mcp`,
-      oauth: { clientId: "manual-client-id", scopes: ["custom"] }
+      oauth: { clientId: "manual-client-id", scopes: ["custom"] },
     });
     expect(overridden.ok).toBe(true);
     if (!overridden.ok) return;

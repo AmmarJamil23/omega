@@ -7,7 +7,10 @@ export interface BtwSlashCommandInput {
   readonly io: ChatCommandIo;
   readonly json: boolean;
   readonly getHistory: () => readonly Message[];
-  readonly askSideQuestion: (question: string, historySnapshot: readonly Message[]) => Promise<string>;
+  readonly askSideQuestion: (
+    question: string,
+    historySnapshot: readonly Message[],
+  ) => Promise<string>;
 }
 
 /**
@@ -18,7 +21,8 @@ export interface BtwSlashCommandInput {
 export function createBtwSlashCommand<Ctx>(input: BtwSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/btw",
-    summary: "ask an isolated side question without adding to main history — /btw <question> (use /side <note> for persistent notes)",
+    summary:
+      "ask an isolated side question without adding to main history — /btw <question> (use /side <note> for persistent notes)",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/btw",
@@ -29,9 +33,15 @@ export function createBtwSlashCommand<Ctx>(input: BtwSlashCommandInput): ChatSla
       const question = raw.replace(/(?:^|\s)--json(?=\s|$)/g, " ").trim();
       if (question.length === 0) {
         if (json) {
-          writeOut(input.io, `${JSON.stringify({ btw: { ok: false, error: "missing_question", hint: "/btw <question> (persistent instructions: /side <note>)" } })}\n`);
+          writeOut(
+            input.io,
+            `${JSON.stringify({ btw: { ok: false, error: "missing_question", hint: "/btw <question> (persistent instructions: /side <note>)" } })}\n`,
+          );
         } else {
-          writeOut(input.io, "\n  usage: /btw <question> — asks a one-off side question without modifying main history.\n  For a persistent side-channel instruction carried into future turns, use /side <note>.\n");
+          writeOut(
+            input.io,
+            "\n  usage: /btw <question> — asks a one-off side question without modifying main history.\n  For a persistent side-channel instruction carried into future turns, use /side <note>.\n",
+          );
         }
         return;
       }
@@ -39,11 +49,14 @@ export function createBtwSlashCommand<Ctx>(input: BtwSlashCommandInput): ChatSla
       const snapshot: readonly Message[] = input.getHistory().map((msg) => ({ ...msg }));
       const answer = await input.askSideQuestion(question, snapshot);
       if (json) {
-        writeOut(input.io, `${JSON.stringify({ btw: { ok: true, isolated: true, persistedToHistory: false, question, answer } })}\n`);
+        writeOut(
+          input.io,
+          `${JSON.stringify({ btw: { ok: true, isolated: true, persistedToHistory: false, question, answer } })}\n`,
+        );
       } else {
         writeOut(input.io, `\n  [btw — isolated, not saved to history]\n  ${answer}\n`);
       }
-    }
+    },
   };
 }
 
@@ -67,7 +80,8 @@ export function createStashSlashCommand<Ctx>(input: StashSlashCommandInput): Cha
   const now = input.now ?? (() => new Date());
   return {
     name: "/stash",
-    summary: "stash or restore an unfinished prompt draft — /stash save <text> | pop | list | clear",
+    summary:
+      "stash or restore an unfinished prompt draft — /stash save <text> | pop | list | clear",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/stash",
@@ -81,26 +95,55 @@ export function createStashSlashCommand<Ctx>(input: StashSlashCommandInput): Cha
 
       if (verb === "save" || verb === "push") {
         if (!rest) {
-          writeOut(input.io, json ? `${JSON.stringify({ stash: { ok: false, error: "empty_draft" } })}\n` : "\n  usage: /stash save <draft text>\n");
+          writeOut(
+            input.io,
+            json
+              ? `${JSON.stringify({ stash: { ok: false, error: "empty_draft" } })}\n`
+              : "\n  usage: /stash save <draft text>\n",
+          );
           return;
         }
-        const entry: StashEntry = { id: `stash-${entries.length + 1}`, text: rest, savedAt: now().toISOString() };
+        const entry: StashEntry = {
+          id: `stash-${entries.length + 1}`,
+          text: rest,
+          savedAt: now().toISOString(),
+        };
         entries.push(entry);
-        writeOut(input.io, json ? `${JSON.stringify({ stash: { ok: true, action: "saved", entry, count: entries.length } })}\n` : `\n  Stashed draft ${entry.id} (${entries.length} saved).\n`);
+        writeOut(
+          input.io,
+          json
+            ? `${JSON.stringify({ stash: { ok: true, action: "saved", entry, count: entries.length } })}\n`
+            : `\n  Stashed draft ${entry.id} (${entries.length} saved).\n`,
+        );
         return;
       }
       if (verb === "pop") {
         const popped = entries.pop();
         if (!popped) {
-          writeOut(input.io, json ? `${JSON.stringify({ stash: { ok: false, action: "pop", empty: true } })}\n` : "\n  Prompt stash is empty.\n");
+          writeOut(
+            input.io,
+            json
+              ? `${JSON.stringify({ stash: { ok: false, action: "pop", empty: true } })}\n`
+              : "\n  Prompt stash is empty.\n",
+          );
           return;
         }
-        writeOut(input.io, json ? `${JSON.stringify({ stash: { ok: true, action: "popped", entry: popped, remaining: entries.length } })}\n` : `\n  Restored ${popped.id}:\n  ${popped.text}\n`);
+        writeOut(
+          input.io,
+          json
+            ? `${JSON.stringify({ stash: { ok: true, action: "popped", entry: popped, remaining: entries.length } })}\n`
+            : `\n  Restored ${popped.id}:\n  ${popped.text}\n`,
+        );
         return;
       }
       if (verb === "clear") {
         const cleared = entries.splice(0).length;
-        writeOut(input.io, json ? `${JSON.stringify({ stash: { ok: true, action: "cleared", cleared } })}\n` : `\n  Cleared ${cleared} stashed draft(s).\n`);
+        writeOut(
+          input.io,
+          json
+            ? `${JSON.stringify({ stash: { ok: true, action: "cleared", cleared } })}\n`
+            : `\n  Cleared ${cleared} stashed draft(s).\n`,
+        );
         return;
       }
       if (json) {
@@ -111,7 +154,10 @@ export function createStashSlashCommand<Ctx>(input: StashSlashCommandInput): Cha
         writeOut(input.io, "\n  Prompt stash is empty. Save a draft with /stash save <text>.\n");
         return;
       }
-      writeOut(input.io, `\n  Stashed drafts (${entries.length}):\n${entries.map((e) => `    ${e.id}  ${e.text}`).join("\n")}\n`);
-    }
+      writeOut(
+        input.io,
+        `\n  Stashed drafts (${entries.length}):\n${entries.map((e) => `    ${e.id}  ${e.text}`).join("\n")}\n`,
+      );
+    },
   };
 }

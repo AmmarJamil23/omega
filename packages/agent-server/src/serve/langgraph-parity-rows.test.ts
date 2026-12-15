@@ -17,16 +17,25 @@ describe("LangGraph parity rows F3, F5, and F6", () => {
     try {
       const mount = serveMemoryStore(devStore);
       const seen: Array<{ action: string; resourceContext?: ServeResourceContext }> = [];
-      const bodyStr = JSON.stringify({ namespace: ["org", "u1"], key: "prefs", value: { theme: "dark" } });
+      const bodyStr = JSON.stringify({
+        namespace: ["org", "u1"],
+        key: "prefs",
+        value: { theme: "dark" },
+      });
       const req = Readable.from([Buffer.from(bodyStr)]) as unknown as IncomingMessage;
       req.url = "/store/items";
       req.headers = { "content-type": "application/json" };
       let status = 0;
       let payload: unknown;
       const ctx = {
-        method: "PUT", pathname: "/store/items", studioPage: false, req,
+        method: "PUT",
+        pathname: "/store/items",
+        studioPage: false,
+        req,
         res: { headersSent: false, destroyed: false } as unknown as ServerResponse,
-        cors: {}, tokenAccepted: true, upstream: { url: "", token: "" } as never,
+        cors: {},
+        tokenAccepted: true,
+        upstream: { url: "", token: "" } as never,
         authorize: async () => undefined,
         authorizeAction: async (r: { action: string; resourceContext?: ServeResourceContext }) => {
           seen.push({ action: r.action, resourceContext: r.resourceContext });
@@ -34,8 +43,14 @@ describe("LangGraph parity rows F3, F5, and F6", () => {
         },
         draining: () => false,
         health: () => ({ status: 200, body: {} as never }),
-        sendJson: (s: number, v: unknown) => { status = s; payload = v; },
-        sendError: (s: number, code: string, msg: string) => { status = s; payload = { code, msg }; }
+        sendJson: (s: number, v: unknown) => {
+          status = s;
+          payload = v;
+        },
+        sendError: (s: number, code: string, msg: string) => {
+          status = s;
+          payload = { code, msg };
+        },
       } as unknown as ServeMountContext;
       await mount.handle(ctx);
       expect(status).toBe(200);
@@ -50,28 +65,39 @@ describe("LangGraph parity rows F3, F5, and F6", () => {
   });
 
   it("F5: fromLangGraphStateUpdate accepts scalar and array values for Functional API entrypoints", () => {
-    expect(fromLangGraphStateUpdate({ values: "draft-ok", as_node: "entry" }, "thread-1")).toMatchObject({ values: "draft-ok", asNode: "entry" });
-    expect(fromLangGraphStateUpdate({ values: [1, 2, 3], as_node: "entry" }, "thread-1")).toMatchObject({ values: [1, 2, 3], asNode: "entry" });
+    expect(
+      fromLangGraphStateUpdate({ values: "draft-ok", as_node: "entry" }, "thread-1"),
+    ).toMatchObject({ values: "draft-ok", asNode: "entry" });
+    expect(
+      fromLangGraphStateUpdate({ values: [1, 2, 3], as_node: "entry" }, "thread-1"),
+    ).toMatchObject({ values: [1, 2, 3], asNode: "entry" });
     expect(() => fromLangGraphStateUpdate({ values: {} }, "thread-1")).toThrow();
     expect(() => fromLangGraphStateUpdate({ values: null }, "thread-1")).toThrow();
   });
 
   it("F6: accepts Send goto, [key, value] update pairs, and subgraph checkpoint_ns", () => {
-    const run = fromLangGraphRunBody({
-      assistant_id: "graph",
-      command: {
-        update: [["count", 2]],
-        goto: [{ node: "worker", input: { id: 1 } }]
-      }
-    }, false, "thread-1");
+    const run = fromLangGraphRunBody(
+      {
+        assistant_id: "graph",
+        command: {
+          update: [["count", 2]],
+          goto: [{ node: "worker", input: { id: 1 } }],
+        },
+      },
+      false,
+      "thread-1",
+    );
     expect(run.command).toMatchObject({
       update: [["count", 2]],
-      goto: [{ node: "worker", input: { id: 1 } }]
+      goto: [{ node: "worker", input: { id: 1 } }],
     });
-    const update = fromLangGraphStateUpdate({
-      values: { count: 3 },
-      checkpoint: { checkpoint_id: "cp-1", checkpoint_ns: "review:t1" }
-    }, "thread-1");
+    const update = fromLangGraphStateUpdate(
+      {
+        values: { count: 3 },
+        checkpoint: { checkpoint_id: "cp-1", checkpoint_ns: "review:t1" },
+      },
+      "thread-1",
+    );
     expect(update).toMatchObject({ checkpointId: "cp-1", checkpointNs: "review:t1" });
   });
 });

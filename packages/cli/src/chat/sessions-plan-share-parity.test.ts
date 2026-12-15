@@ -22,8 +22,15 @@ afterEach(() => {
 function capture() {
   const chunks: string[] = [];
   return {
-    io: { stdout: { write: (v: string) => { chunks.push(v); return true; } } },
-    text: () => chunks.join("")
+    io: {
+      stdout: {
+        write: (v: string) => {
+          chunks.push(v);
+          return true;
+        },
+      },
+    },
+    text: () => chunks.join(""),
   };
 }
 
@@ -33,36 +40,76 @@ describe("Sessions, planning, worktree, /cd, and /share parity", () => {
     dirs.push(cwd);
 
     const claudeFile = path.join(cwd, "claude-session.jsonl");
-    writeFileSync(claudeFile, [
-      JSON.stringify({ type: "user", sessionId: "cc-101", message: { role: "user", content: "Fix the auth middleware" } }),
-      JSON.stringify({ type: "assistant", sessionId: "cc-101", message: { role: "assistant", content: [{ type: "text", text: "Updated token validation." }] } })
-    ].join("\n") + "\n");
+    writeFileSync(
+      claudeFile,
+      [
+        JSON.stringify({
+          type: "user",
+          sessionId: "cc-101",
+          message: { role: "user", content: "Fix the auth middleware" },
+        }),
+        JSON.stringify({
+          type: "assistant",
+          sessionId: "cc-101",
+          message: {
+            role: "assistant",
+            content: [{ type: "text", text: "Updated token validation." }],
+          },
+        }),
+      ].join("\n") + "\n",
+    );
 
     const codexFile = path.join(cwd, "codex-rollout.jsonl");
-    writeFileSync(codexFile, [
-      JSON.stringify({ type: "session_meta", payload: { id: "cx-202" } }),
-      JSON.stringify({ type: "response_item", payload: { role: "user", content: "Add retry jitter" } }),
-      JSON.stringify({ type: "response_item", payload: { role: "assistant", content: "Added bounded exponential backoff." } })
-    ].join("\n") + "\n");
+    writeFileSync(
+      codexFile,
+      [
+        JSON.stringify({ type: "session_meta", payload: { id: "cx-202" } }),
+        JSON.stringify({
+          type: "response_item",
+          payload: { role: "user", content: "Add retry jitter" },
+        }),
+        JSON.stringify({
+          type: "response_item",
+          payload: { role: "assistant", content: "Added bounded exponential backoff." },
+        }),
+      ].join("\n") + "\n",
+    );
 
     const out1: string[] = [];
-    expect(await sessionsCommand(["import", "--from", "claude-code", claudeFile, "--json"], { cwd, out: (s) => out1.push(s) })).toBe(0);
+    expect(
+      await sessionsCommand(["import", "--from", "claude-code", claudeFile, "--json"], {
+        cwd,
+        out: (s) => out1.push(s),
+      }),
+    ).toBe(0);
     expect(JSON.parse(out1.join(""))).toMatchObject({
       from: "claude-code",
-      imported: [{ sessionId: "imported-claude-code-cc-101", turns: 2 }]
+      imported: [{ sessionId: "imported-claude-code-cc-101", turns: 2 }],
     });
 
     const out2: string[] = [];
-    expect(await sessionsCommand(["import", "--from", "codex", codexFile, "--json"], { cwd, out: (s) => out2.push(s) })).toBe(0);
+    expect(
+      await sessionsCommand(["import", "--from", "codex", codexFile, "--json"], {
+        cwd,
+        out: (s) => out2.push(s),
+      }),
+    ).toBe(0);
     expect(JSON.parse(out2.join(""))).toMatchObject({
       from: "codex",
-      imported: [{ sessionId: "imported-codex-cx-202", turns: 2 }]
+      imported: [{ sessionId: "imported-codex-cx-202", turns: 2 }],
     });
 
     const out3: string[] = [];
-    expect(await sessionsCommand(["dashboard", "--json"], { cwd, out: (s) => out3.push(s) })).toBe(0);
-    const dash = JSON.parse(out3.join("")) as { sessions: Array<{ sessionId: string; turns: number }> };
-    expect(dash.sessions.map((s) => s.sessionId).sort()).toEqual(["imported-claude-code-cc-101", "imported-codex-cx-202"]);
+    expect(await sessionsCommand(["dashboard", "--json"], { cwd, out: (s) => out3.push(s) })).toBe(
+      0,
+    );
+    const dash = JSON.parse(out3.join("")) as {
+      sessions: Array<{ sessionId: string; turns: number }>;
+    };
+    expect(dash.sessions.map((s) => s.sessionId).sort()).toEqual([
+      "imported-claude-code-cc-101",
+      "imported-codex-cx-202",
+    ]);
   });
 
   it("creates and reuses an isolated git worktree for `omega chat --worktree <name>`", () => {
@@ -95,23 +142,27 @@ describe("Sessions, planning, worktree, /cd, and /share parity", () => {
     const checked: string[] = [];
     const out = capture();
     const reg = new ChatSlashRegistry<undefined>();
-    reg.register(createCdSlashCommand({
-      io: out.io,
-      json: true,
-      getCwd: () => cwd,
-      setCwd: (next) => { cwd = next; },
-      recheckTrust: (dir) => {
-        checked.push(dir);
-        return { trustState: "ask", prompt: "Trust this new folder?" };
-      },
-      getHistoryCount: () => 6
-    }));
+    reg.register(
+      createCdSlashCommand({
+        io: out.io,
+        json: true,
+        getCwd: () => cwd,
+        setCwd: (next) => {
+          cwd = next;
+        },
+        recheckTrust: (dir) => {
+          checked.push(dir);
+          return { trustState: "ask", prompt: "Trust this new folder?" };
+        },
+        getHistoryCount: () => 6,
+      }),
+    );
 
     await reg.dispatch("/cd subproject", undefined);
     expect(cwd).toBe(sub);
     expect(checked).toEqual([sub]);
     expect(JSON.parse(out.text().trim())).toMatchObject({
-      cd: { ok: true, cwd: sub, trustState: "ask", historyPreservedTurns: 6 }
+      cd: { ok: true, cwd: sub, trustState: "ask", historyPreservedTurns: 6 },
     });
   });
 
@@ -123,20 +174,30 @@ describe("Sessions, planning, worktree, /cd, and /share parity", () => {
     const checked: string[] = [];
     const out = capture();
     const reg = new ChatSlashRegistry<undefined>();
-    reg.register(createCdSlashCommand({
-      io: out.io,
-      json: true,
-      getCwd: () => root,
-      recheckTrust: (dir) => {
-        checked.push(dir);
-        return { trustState: "trusted" };
-      }
-    }));
+    reg.register(
+      createCdSlashCommand({
+        io: out.io,
+        json: true,
+        getCwd: () => root,
+        recheckTrust: (dir) => {
+          checked.push(dir);
+          return { trustState: "trusted" };
+        },
+      }),
+    );
 
     await reg.dispatch("/cd subproject", undefined);
     expect(checked).toEqual([sub]);
     expect(JSON.parse(out.text().trim())).toMatchObject({
-      cd: { ok: false, changed: false, error: "session_folder_fixed", cwd: root, target: sub, trustState: "trusted", hint: `a chat's folder is fixed: start omega chat --workspace ${sub}` }
+      cd: {
+        ok: false,
+        changed: false,
+        error: "session_folder_fixed",
+        cwd: root,
+        target: sub,
+        trustState: "trusted",
+        hint: `a chat's folder is fixed: start omega chat --workspace ${sub}`,
+      },
     });
   });
 
@@ -149,45 +210,72 @@ describe("Sessions, planning, worktree, /cd, and /share parity", () => {
     const out = capture();
 
     const reg = new ChatSlashRegistry<undefined>();
-    reg.register(createPlanSlashCommand({
-      io: out.io,
-      json: true,
-      workspaceRoot: ws,
-      getHistory: () => history,
-      runModel: async (prompt) => {
-        promptsSeen.push(prompt);
-        if (prompt.includes("Execute ONLY")) {
-          executedSteps.push(prompt);
-          return { content: "step executed ok", toolCalls: [] } as unknown as RunOutput;
-        }
-        return {
-          content: JSON.stringify({
-            kind: "omega-chat-plan/v0",
-            goal: "Update fruit list",
-            steps: [
-              { id: 1, title: "Add apple", intent: "Write apple to fruit.txt", risk: "low", reversible: true, reversibility: "remove appended line", preview: "echo apple >> fruit.txt" },
-              { id: 2, title: "Add banana", intent: "Write banana to fruit.txt", risk: "low", reversible: true, reversibility: "remove appended line", preview: "echo banana >> fruit.txt" }
-            ]
-          }),
-          toolCalls: []
-        } as unknown as RunOutput;
-      },
-      confirmStep: async () => "approved",
-      persistTranscript: async () => undefined,
-      openInEditor: async (filePath) => {
-        const before = readFileSync(filePath, "utf8");
-        writeFileSync(filePath, before.replace("Add banana", "Add mango"), "utf8");
-      }
-    }));
+    reg.register(
+      createPlanSlashCommand({
+        io: out.io,
+        json: true,
+        workspaceRoot: ws,
+        getHistory: () => history,
+        runModel: async (prompt) => {
+          promptsSeen.push(prompt);
+          if (prompt.includes("Execute ONLY")) {
+            executedSteps.push(prompt);
+            return { content: "step executed ok", toolCalls: [] } as unknown as RunOutput;
+          }
+          return {
+            content: JSON.stringify({
+              kind: "omega-chat-plan/v0",
+              goal: "Update fruit list",
+              steps: [
+                {
+                  id: 1,
+                  title: "Add apple",
+                  intent: "Write apple to fruit.txt",
+                  risk: "low",
+                  reversible: true,
+                  reversibility: "remove appended line",
+                  preview: "echo apple >> fruit.txt",
+                },
+                {
+                  id: 2,
+                  title: "Add banana",
+                  intent: "Write banana to fruit.txt",
+                  risk: "low",
+                  reversible: true,
+                  reversibility: "remove appended line",
+                  preview: "echo banana >> fruit.txt",
+                },
+              ],
+            }),
+            toolCalls: [],
+          } as unknown as RunOutput;
+        },
+        confirmStep: async () => "approved",
+        persistTranscript: async () => undefined,
+        openInEditor: async (filePath) => {
+          const before = readFileSync(filePath, "utf8");
+          writeFileSync(filePath, before.replace("Add banana", "Add mango"), "utf8");
+        },
+      }),
+    );
 
     // 1. Draft plan with --effort high (saves .omega/plans/<id>.md + full plan in transcript)
     await reg.dispatch("/plan Update fruit list --effort high --draft --json", undefined);
     expect(promptsSeen[0]).toContain("Planning effort: high");
-    const draftLine = JSON.parse(out.text().trim().split("\n")[0]!) as { plan: { id: string; file: string } };
+    const draftLine = JSON.parse(out.text().trim().split("\n")[0]!) as {
+      plan: { id: string; file: string };
+    };
     expect(draftLine.plan.file).toContain(".omega/plans/");
     expect(existsSync(path.join(ws, draftLine.plan.file))).toBe(true);
     // Full plan (both steps + previews) persisted into transcript!
-    expect(history.some((m) => typeof m.content === "string" && m.content.includes("Add apple") && m.content.includes("Add banana"))).toBe(true);
+    expect(
+      history.some(
+        (m) =>
+          typeof m.content === "string" &&
+          m.content.includes("Add apple") &&
+          m.content.includes("Add banana"),
+      ),
+    ).toBe(true);
 
     // 2. Edit in $EDITOR before approving
     await reg.dispatch(`/plan edit ${draftLine.plan.id} --json`, undefined);
@@ -203,25 +291,39 @@ describe("Sessions, planning, worktree, /cd, and /share parity", () => {
     dirs.push(ws);
     const history: Message[] = [
       { role: "user", content: `My key is ${"sk-" + "testkey000000000000"}` },
-      { role: "assistant", content: "I will never echo that key." }
+      { role: "assistant", content: "I will never echo that key." },
     ];
     const out = capture();
     const reg = new ChatSlashRegistry<undefined>();
-    reg.register(createShareSlashCommand({
-      io: out.io,
-      json: true,
-      workspaceRoot: ws,
-      getHistory: () => history,
-      sessionId: "sess-42"
-    }));
-    reg.register(createFeedbackSlashCommand({
-      io: out.io,
-      json: true,
-      state: createChatOperatorState(undefined)
-    }));
+    reg.register(
+      createShareSlashCommand({
+        io: out.io,
+        json: true,
+        workspaceRoot: ws,
+        getHistory: () => history,
+        sessionId: "sess-42",
+      }),
+    );
+    reg.register(
+      createFeedbackSlashCommand({
+        io: out.io,
+        json: true,
+        state: createChatOperatorState(undefined),
+      }),
+    );
 
     await reg.dispatch("/share --json", undefined);
-    const created = JSON.parse(out.text().trim().split("\n")[0]!) as { share: { record: { id: string; url: string; redactedFields: number; htmlFile: string; jsonFile: string } } };
+    const created = JSON.parse(out.text().trim().split("\n")[0]!) as {
+      share: {
+        record: {
+          id: string;
+          url: string;
+          redactedFields: number;
+          htmlFile: string;
+          jsonFile: string;
+        };
+      };
+    };
     expect(created.share.record.url).toContain(created.share.record.id);
     expect(created.share.record.redactedFields).toBeGreaterThanOrEqual(1);
     const htmlContent = readFileSync(path.join(ws, created.share.record.htmlFile), "utf8");
@@ -239,7 +341,15 @@ describe("Sessions, planning, worktree, /cd, and /share parity", () => {
     const history: Message[] = [{ role: "user", content: "hello" }];
     const local = capture();
     const localReg = new ChatSlashRegistry<undefined>();
-    localReg.register(createShareSlashCommand({ io: local.io, json: false, workspaceRoot: ws, getHistory: () => history, env: {} }));
+    localReg.register(
+      createShareSlashCommand({
+        io: local.io,
+        json: false,
+        workspaceRoot: ws,
+        getHistory: () => history,
+        env: {},
+      }),
+    );
     await localReg.dispatch("/share", undefined);
     expect(local.text()).not.toContain("omega://share");
     expect(local.text()).toContain("nothing was uploaded");
@@ -249,9 +359,21 @@ describe("Sessions, planning, worktree, /cd, and /share parity", () => {
 
     const hosted = capture();
     const hostedReg = new ChatSlashRegistry<undefined>();
-    hostedReg.register(createShareSlashCommand({ io: hosted.io, json: true, workspaceRoot: ws, getHistory: () => history, env: { OMEGA_SHARE_BASE_URL: "https://shares.example.test/" } }));
+    hostedReg.register(
+      createShareSlashCommand({
+        io: hosted.io,
+        json: true,
+        workspaceRoot: ws,
+        getHistory: () => history,
+        env: { OMEGA_SHARE_BASE_URL: "https://shares.example.test/" },
+      }),
+    );
     await hostedReg.dispatch("/share", undefined);
-    const record = (JSON.parse(hosted.text().trim()) as { share: { record: { id: string; url: string; hosted: boolean } } }).share.record;
+    const record = (
+      JSON.parse(hosted.text().trim()) as {
+        share: { record: { id: string; url: string; hosted: boolean } };
+      }
+    ).share.record;
     expect(record).toMatchObject({ hosted: true, url: `https://shares.example.test/${record.id}` });
   });
 });

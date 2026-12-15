@@ -3,8 +3,8 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/tutorials/document-qa.md": {
-      "packages/core/src/contexts.ts:275-280": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "17c5cc12f6df" }],
-      "packages/core/src/contexts.ts:309-349": [{ "text": "const searchLimit = () => {", "sha": "e3297f3e799b" }],
+      "packages/core/src/contexts.ts:180-185": [{ "text": "export async function assembleContextPack(request: ContextAssemblyRequest): Promise<ContextPack> {", "sha": "17c5cc12f6df" }],
+      "packages/core/src/contexts.ts:214-254": [{ "text": "const searchLimit = () => {", "sha": "e3297f3e799b" }],
       "packages/core/src/runtime.ts:10250-10252": [{ "text": "if (!productionRecorded) onProduced(); // Delta-only streams become a response when collection completes.", "sha": "e46f7334dfc4" }],
       "packages/core/src/runtime.ts:9288-9290": [{ "text": "finalResponse = response;", "sha": "2abc3f524714" }],
       "packages/core/src/runtime.ts:9324": [{ "text": "proposed: observed.proposedExperiment !== null,", "sha": "9019d6d0d98b" }],
@@ -31,7 +31,7 @@
       "packages/memory/src/stores/memory.ts:12637-12643": [{ "text": "return scored;", "sha": "efb703e5920d" }],
       "packages/memory/src/stores/memory.ts:13044-13049": [{ "text": "const ids = admissionQueryView(query), fields = [", "sha": "1f9a2ed457e7" }],
       "packages/memory/src/stores/memory.ts:15891-15894": [{ "text": "memoryDeleteAuditEntry,", "sha": "63b9fc745992" }],
-      "packages/memory/src/stores/memory.ts:4335-4345": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "9222afac416a" }],
+      "packages/memory/src/stores/memory.ts:4335-4345": [{ "text": "}, signal === undefined ? {} : { signal }), pickQuery === query ? undefined : query.limit);", "sha": "e8aef464035f" }],
       "packages/memory/src/stores/memory.ts:4383-4417": [{ "text": "* loss it produced the worst possible pairing, measured:", "sha": "2de2e1d916d8" }],
       "packages/memory/src/stores/memory.ts:5759-5766": [{ "text": "function buildLegacyContextPack(results: MemorySearchResult[], options: ContextPackOptions = {}): ContextPack {", "sha": "79cb4169bed2" }],
       "packages/memory/src/stores/memory.ts:6069-6087": [{ "text": "if (first === undefined) {", "sha": "460287e94abc" }]

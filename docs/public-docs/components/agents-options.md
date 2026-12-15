@@ -1820,7 +1820,7 @@ Pass a nonempty secret as `handoffPendingKey` when you save a gated handoff for 
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:599-601`, `packages/core/src/framework.ts:638-639`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:4454-4460`, `packages/core/src/runtime.ts:5249`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1576-1578`, `packages/core/src/models.ts:5259-5274`, `packages/core/src/models.ts:5029-5034`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
+`packages/core/src/framework.ts:601-603`, `packages/core/src/framework.ts:640-641`, `packages/core/src/runtime.ts:1444-1449`, `packages/core/src/framework.ts:4497-4503`, `packages/core/src/runtime.ts:5252`, `packages/core/src/types.ts:391-399`, `packages/core/src/models.ts:1576-1578`, `packages/core/src/models.ts:5259-5274`, `packages/core/src/models.ts:5029-5034`, `packages/core/src/bedrock-converse.ts:171`, `packages/core/src/parallel-tool-calls.ts:4-8`.
 
 </details>
 

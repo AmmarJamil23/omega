@@ -1,7 +1,11 @@
 import type { MemoryRecord, MemoryStore } from "@omega/core";
 import { describe, expect, it } from "vitest";
 import { ChatSlashRegistry } from "../chat-slash-registry.js";
-import { catalogModelIdsForVendor, foldModelsDevApi, resetModelsDevRefreshCache } from "../connect/models-dev.js";
+import {
+  catalogModelIdsForVendor,
+  foldModelsDevApi,
+  resetModelsDevRefreshCache,
+} from "../connect/models-dev.js";
 import { filterPickerModels } from "./tui/components/ModelPicker.js";
 import { selectAutoModel, type AutoModelSelectionResult } from "./auto-model-selector.js";
 import { createModelSlashCommands } from "./model-surface.js";
@@ -10,8 +14,15 @@ import { createProjectInitSlashCommand, type ProjectInitSandbox } from "./projec
 function capture() {
   const chunks: string[] = [];
   return {
-    io: { stdout: { write: (v: string) => { chunks.push(v); return true; } } },
-    text: () => chunks.join("")
+    io: {
+      stdout: {
+        write: (v: string) => {
+          chunks.push(v);
+          return true;
+        },
+      },
+    },
+    text: () => chunks.join(""),
   };
 }
 
@@ -29,7 +40,7 @@ function fakeMemory(): MemoryStore {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
         ...(entry.agentId ? { agentId: entry.agentId } : {}),
-        ...(entry.workspaceId ? { workspaceId: entry.workspaceId } : {})
+        ...(entry.workspaceId ? { workspaceId: entry.workspaceId } : {}),
       };
       rows.push(rec);
       return rec;
@@ -37,7 +48,7 @@ function fakeMemory(): MemoryStore {
     get: async (id: string) => rows.find((r) => r.id === id),
     list: async () => rows,
     delete: async () => false,
-    search: async () => []
+    search: async () => [],
   } as unknown as MemoryStore;
 }
 
@@ -57,7 +68,9 @@ describe("OpenRouter uncapped searchable catalog, opt-in auto model choice, and 
     many["google/gemini-2.5-pro"] = { cost: { input: 1.25, output: 10 } };
     const folded = foldModelsDevApi({ openrouter: { models: many } });
     expect(folded.openrouter?.models.length).toBe(122);
-    expect(filterPickerModels(folded.openrouter!.models, "gemini 2.5")).toEqual(["google/gemini-2.5-pro"]);
+    expect(filterPickerModels(folded.openrouter!.models, "gemini 2.5")).toEqual([
+      "google/gemini-2.5-pro",
+    ]);
     expect(filterPickerModels(folded.openrouter!.models, "gpt-5")).toEqual(["openai/gpt-5"]);
   });
 
@@ -76,9 +89,11 @@ describe("OpenRouter uncapped searchable catalog, opt-in auto model choice, and 
       switchModel: async (m) => ({ ok: true, model: m, providerId: "openrouter" }),
       autoModel: {
         get: () => enabled,
-        set: (next) => { enabled = next; },
-        getLastChoice: () => lastChoice
-      }
+        set: (next) => {
+          enabled = next;
+        },
+        getLastChoice: () => lastChoice,
+      },
     });
     registry.register(cmds.model);
 
@@ -91,10 +106,13 @@ describe("OpenRouter uncapped searchable catalog, opt-in auto model choice, and 
     expect(fast.model).toBe("openai/gpt-4o-mini");
     expect(fast.receiptLine).toContain("openai/gpt-4o-mini");
 
-    const reasoning = selectAutoModel("Design a migration plan and security audit for the multi-region race condition", {
-      backend: "openrouter",
-      currentModel: "openai/gpt-4o"
-    });
+    const reasoning = selectAutoModel(
+      "Design a migration plan and security audit for the multi-region race condition",
+      {
+        backend: "openrouter",
+        currentModel: "openai/gpt-4o",
+      },
+    );
     lastChoice = reasoning;
     expect(reasoning.tier).toBe("reasoning");
     expect(reasoning.model).toBe("openai/o3");
@@ -109,31 +127,54 @@ describe("OpenRouter uncapped searchable catalog, opt-in auto model choice, and 
   it("/init previews AGENTS.md, writes it with --write, and never overwrites an existing file without --force", async () => {
     const files = new Map<string, string>([["package.json", '{"name":"demo"}\n']]);
     const sandbox: ProjectInitSandbox = {
-      listFiles: async (dir) => (dir === "." ? [...files.keys(), "src"] : dir === "src" ? [] : Promise.reject(new Error("not dir"))),
+      listFiles: async (dir) =>
+        dir === "."
+          ? [...files.keys(), "src"]
+          : dir === "src"
+            ? []
+            : Promise.reject(new Error("not dir")),
       readFile: async (name) => {
         const hit = files.get(name);
         if (hit === undefined) throw new Error("ENOENT");
         return hit;
       },
-      writeFile: async (name, content) => { files.set(name, content); }
+      writeFile: async (name, content) => {
+        files.set(name, content);
+      },
     };
 
     const out1 = capture();
     const reg = new ChatSlashRegistry<undefined>();
-    reg.register(createProjectInitSlashCommand({
-      sandbox, memory: fakeMemory(), agentId: "agent-1", projectId: "demo", io: out1.io, json: true
-    }));
+    reg.register(
+      createProjectInitSlashCommand({
+        sandbox,
+        memory: fakeMemory(),
+        agentId: "agent-1",
+        projectId: "demo",
+        io: out1.io,
+        json: true,
+      }),
+    );
 
     await reg.dispatch("/init --json", undefined);
     expect(files.has("AGENTS.md")).toBe(false);
-    const previewJson = JSON.parse(out1.text().trim()) as { projectInit: { agentsMd: { status: string } } };
+    const previewJson = JSON.parse(out1.text().trim()) as {
+      projectInit: { agentsMd: { status: string } };
+    };
     expect(previewJson.projectInit.agentsMd.status).toBe("preview");
 
     const out2 = capture();
     const reg2 = new ChatSlashRegistry<undefined>();
-    reg2.register(createProjectInitSlashCommand({
-      sandbox, memory: fakeMemory(), agentId: "agent-1", projectId: "demo", io: out2.io, json: true
-    }));
+    reg2.register(
+      createProjectInitSlashCommand({
+        sandbox,
+        memory: fakeMemory(),
+        agentId: "agent-1",
+        projectId: "demo",
+        io: out2.io,
+        json: true,
+      }),
+    );
     await reg2.dispatch("/init --write --json", undefined);
     expect(files.has("AGENTS.md")).toBe(true);
     expect(files.get("AGENTS.md")).toContain("# Project Instructions (demo)");
@@ -141,19 +182,35 @@ describe("OpenRouter uncapped searchable catalog, opt-in auto model choice, and 
     files.set("AGENTS.md", "CUSTOM TEAM RULES — DO NOT CLOBBER\n");
     const out3 = capture();
     const reg3 = new ChatSlashRegistry<undefined>();
-    reg3.register(createProjectInitSlashCommand({
-      sandbox, memory: fakeMemory(), agentId: "agent-1", projectId: "demo", io: out3.io, json: true
-    }));
+    reg3.register(
+      createProjectInitSlashCommand({
+        sandbox,
+        memory: fakeMemory(),
+        agentId: "agent-1",
+        projectId: "demo",
+        io: out3.io,
+        json: true,
+      }),
+    );
     await reg3.dispatch("/init --write --json", undefined);
     expect(files.get("AGENTS.md")).toBe("CUSTOM TEAM RULES — DO NOT CLOBBER\n");
-    const skipJson = JSON.parse(out3.text().trim()) as { projectInit: { agentsMd: { status: string } } };
+    const skipJson = JSON.parse(out3.text().trim()) as {
+      projectInit: { agentsMd: { status: string } };
+    };
     expect(skipJson.projectInit.agentsMd.status).toBe("skipped-existing");
 
     const out4 = capture();
     const reg4 = new ChatSlashRegistry<undefined>();
-    reg4.register(createProjectInitSlashCommand({
-      sandbox, memory: fakeMemory(), agentId: "agent-1", projectId: "demo", io: out4.io, json: true
-    }));
+    reg4.register(
+      createProjectInitSlashCommand({
+        sandbox,
+        memory: fakeMemory(),
+        agentId: "agent-1",
+        projectId: "demo",
+        io: out4.io,
+        json: true,
+      }),
+    );
     await reg4.dispatch("/init --write --force --json", undefined);
     expect(files.get("AGENTS.md")).toContain("# Project Instructions (demo)");
   });

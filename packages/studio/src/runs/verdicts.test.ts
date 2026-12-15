@@ -7,14 +7,14 @@ import {
   createGroundTruthReceipt,
   decidePromotion,
   type AgentWorkflow,
-  type PromotionVerdict
+  type PromotionVerdict,
 } from "@omega/core";
 import {
   deriveRunRecord,
   STUDIO_COMPONENT_SCHEMAS,
   studioOpenApiDocument,
   validateStudioJsonSchema,
-  withStudioToken
+  withStudioToken,
 } from "@omega/studio-protocol";
 import { afterEach, describe, expect, it } from "vitest";
 import type { StudioProject } from "../project/types.js";
@@ -27,8 +27,9 @@ const stores: StudioDevStore[] = [];
 const roots: string[] = [];
 
 afterEach(async () => {
-  try { await Promise.all(servers.splice(0).map((s) => s.close())); }
-  finally {
+  try {
+    await Promise.all(servers.splice(0).map((s) => s.close()));
+  } finally {
     for (const s of stores.splice(0)) s.close();
     for (const r of roots.splice(0)) rmSync(r, { recursive: true, force: true });
   }
@@ -39,31 +40,53 @@ describe("promotion verdicts and run-record evidence.verdictId", () => {
     const oldRecord = deriveRunRecord(
       { id: "run-old", workflowId: "wf", status: "succeeded", createdAt: "2026-01-01T00:00:00Z" },
       [],
-      { evidence: { state: "verified", reason: "passed checks" } }
+      { evidence: { state: "verified", reason: "passed checks" } },
     );
     expect(oldRecord.evidence).toEqual({ state: "verified", reason: "passed checks" });
-    expect(validateStudioJsonSchema(STUDIO_COMPONENT_SCHEMAS.RunRecordV1, oldRecord, studioOpenApiDocument() as never)).toEqual([]);
+    expect(
+      validateStudioJsonSchema(
+        STUDIO_COMPONENT_SCHEMAS.RunRecordV1,
+        oldRecord,
+        studioOpenApiDocument() as never,
+      ),
+    ).toEqual([]);
 
     const withVerdict = deriveRunRecord(
-      { id: "run-cand", workflowId: "wf", status: "succeeded", createdAt: "2026-01-01T00:00:00Z", metadata: { verdictId: "verd_123" } },
+      {
+        id: "run-cand",
+        workflowId: "wf",
+        status: "succeeded",
+        createdAt: "2026-01-01T00:00:00Z",
+        metadata: { verdictId: "verd_123" },
+      },
       [],
-      { evidence: { state: "verified", reason: "beat baseline" } }
+      { evidence: { state: "verified", reason: "beat baseline" } },
     );
-    expect(withVerdict.evidence).toEqual({ state: "verified", reason: "beat baseline", verdictId: "verd_123" });
-    expect(validateStudioJsonSchema(STUDIO_COMPONENT_SCHEMAS.RunRecordV1, withVerdict, studioOpenApiDocument() as never)).toEqual([]);
+    expect(withVerdict.evidence).toEqual({
+      state: "verified",
+      reason: "beat baseline",
+      verdictId: "verd_123",
+    });
+    expect(
+      validateStudioJsonSchema(
+        STUDIO_COMPONENT_SCHEMAS.RunRecordV1,
+        withVerdict,
+        studioOpenApiDocument() as never,
+      ),
+    ).toEqual([]);
   });
 
   it("writes an additive verdict on decidePromotion and serves GET /studio/v1/verdicts/{verdictId} with auth and 404 semantics", async () => {
     const contract = createGroundTruthContract({
       subjectKind: "release",
       requiredTrustTier: "strong",
-      allowedOracleKinds: ["execution"]
+      allowedOracleKinds: ["execution"],
     });
     const passing = createGroundTruthReceipt({
       subject: { kind: "release", id: "cand-1" },
       contract,
       verifier: { id: "eval-1", kind: "execution", trustTier: "strong", independent: true },
-      checks: [{ id: "acc", status: "passed", assertions: ["accuracy >= 0.85"] }]
+      checks: [{ id: "acc", status: "passed", assertions: ["accuracy >= 0.85"] }],
     });
     const promoted = decidePromotion({
       subject: { kind: "release", id: "cand-1" },
@@ -79,8 +102,8 @@ describe("promotion verdicts and run-record evidence.verdictId", () => {
         candidateScore: 0.91,
         baselineScore: 0.82,
         bar: 0.85,
-        reason: "accuracy 0.91 exceeded baseline 0.82 and bar 0.85"
-      }
+        reason: "accuracy 0.91 exceeded baseline 0.82 and bar 0.85",
+      },
     });
     expect(promoted.decision).toBe("promote");
     expect(promoted.verdict).toEqual({
@@ -92,13 +115,13 @@ describe("promotion verdicts and run-record evidence.verdictId", () => {
       baselineScore: 0.82,
       bar: 0.85,
       decision: "promoted",
-      reason: "accuracy 0.91 exceeded baseline 0.82 and bar 0.85"
+      reason: "accuracy 0.91 exceeded baseline 0.82 and bar 0.85",
     });
 
     const weak = createGroundTruthReceipt({
       subject: { kind: "release", id: "cand-2" },
       verifier: { id: "weak-judge", kind: "execution", trustTier: "weak", independent: true },
-      checks: [{ id: "acc", status: "failed", assertions: ["accuracy >= 0.85"] }]
+      checks: [{ id: "acc", status: "failed", assertions: ["accuracy >= 0.85"] }],
     });
     const rejected = decidePromotion({
       subject: { kind: "release", id: "cand-2" },
@@ -112,8 +135,8 @@ describe("promotion verdicts and run-record evidence.verdictId", () => {
         candidateScore: 0.72,
         baselineScore: 0.82,
         bar: 0.85,
-        reason: "regressed below baseline"
-      }
+        reason: "regressed below baseline",
+      },
     });
     expect(rejected.decision).toBe("reject");
     expect(rejected.verdict?.decision).toBe("rejected");
@@ -132,21 +155,26 @@ describe("promotion verdicts and run-record evidence.verdictId", () => {
       name: "Echo",
       entryNodeIds: ["input"],
       outputNodeId: "final",
-      nodes: [{ id: "input", kind: "input" }, { id: "final", kind: "output" }],
-      edges: [{ id: "input-final", source: "input", target: "final" }]
+      nodes: [
+        { id: "input", kind: "input" },
+        { id: "final", kind: "output" },
+      ],
+      edges: [{ id: "input-final", source: "input", target: "final" }],
     };
     const project: StudioProject = {
       name: "verdict-test",
       root,
       source: "manifest",
       secretValues: [],
-      entries: [{
-        id: "echo",
-        kind: "workflow",
-        label: "Echo",
-        source: { module: "./echo.ts", export: "workflow" },
-        body: { workflow: wf, agents: [], tools: [], fixture: { workflow: wf } }
-      }]
+      entries: [
+        {
+          id: "echo",
+          kind: "workflow",
+          label: "Echo",
+          source: { module: "./echo.ts", export: "workflow" },
+          body: { workflow: wf, agents: [], tools: [], fixture: { workflow: wf } },
+        },
+      ],
     };
     const token = randomBytes(32).toString("base64url");
     const server = await startStudioServer({ token, project, devStore: store });
@@ -155,10 +183,16 @@ describe("promotion verdicts and run-record evidence.verdictId", () => {
     const noAuth = await fetch(`${server.url}/studio/v1/verdicts/${saved.verdictId}`);
     expect(noAuth.status).toBe(401);
 
-    const missing = await fetch(`${server.url}/studio/v1/verdicts/verd_missing`, withStudioToken(token));
+    const missing = await fetch(
+      `${server.url}/studio/v1/verdicts/verd_missing`,
+      withStudioToken(token),
+    );
     expect(missing.status).toBe(404);
 
-    const ok = await fetch(`${server.url}/studio/v1/verdicts/${saved.verdictId}`, withStudioToken(token));
+    const ok = await fetch(
+      `${server.url}/studio/v1/verdicts/${saved.verdictId}`,
+      withStudioToken(token),
+    );
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual(saved);
   });

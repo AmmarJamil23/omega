@@ -146,7 +146,7 @@ When the agent sets `memoryConflictPolicy`, each of these writes is first checke
 
 <details><summary>Source</summary>
 
-The automatic writes: `packages/core/src/runtime.ts:9288-9339`, through the conflict gate at `packages/core/src/runtime.ts:11170-11197`. The presets: `packages/core/src/framework.ts:7573-7584`.
+The automatic writes: `packages/core/src/runtime.ts:9292-9343`, through the conflict gate at `packages/core/src/runtime.ts:11197-11224`. The presets: `packages/core/src/framework.ts:7616-7627`.
 
 </details>
 
@@ -170,7 +170,7 @@ Three things read the kind:
 
 <details><summary>Source</summary>
 
-The kinds: `packages/memory/src/types.ts:281`. Ingestion's default: `packages/memory/src/ingest/pipeline.ts:1024`. The `kinds` filter excludes a record with no kind (`packages/memory/src/types.ts:101-105`, `packages/memory/src/stores/memory.ts:12784-12786`); `kindBoosts` is applied by the hybrid scorer (`packages/memory/src/stores/memory.ts:14846-14859`). The consolidation plan's windows (a day, a week, importance 0.75): `packages/memory/src/stores/memory.ts:6665-6676`; its actions by kind: `packages/memory/src/stores/memory.ts:6720-6744`, `packages/memory/src/stores/memory.ts:6746-6770`, `packages/memory/src/stores/memory.ts:6772-6789`, `packages/memory/src/stores/memory.ts:10720-10743`. The test beside the example checks the `kinds` filter and each of these proposals, and that planning does not modify the store.
+The kinds: `packages/memory/src/types.ts:281`. Ingestion's default: `packages/memory/src/ingest/pipeline.ts:1024`. The `kinds` filter excludes a record with no kind (`packages/memory/src/types.ts:101-105`, `packages/memory/src/stores/memory.ts:12792-12794`); `kindBoosts` is applied by the hybrid scorer (`packages/memory/src/stores/memory.ts:14854-14867`). The consolidation plan's windows (a day, a week, importance 0.75): `packages/memory/src/stores/memory.ts:6673-6684`; its actions by kind: `packages/memory/src/stores/memory.ts:6728-6752`, `packages/memory/src/stores/memory.ts:6754-6778`, `packages/memory/src/stores/memory.ts:6780-6797`, `packages/memory/src/stores/memory.ts:10728-10751`. The test beside the example checks the `kinds` filter and each of these proposals, and that planning does not modify the store.
 
 </details>
 
@@ -204,7 +204,7 @@ The record store's operation log: its kinds and fields (`packages/memory/src/sto
 
 <details><summary>Source</summary>
 
-The automatic writes set `scope: "session"` (`packages/core/src/runtime.ts:11390-11401`). `put` screens the record with the store's write gate, which is on by default, before storing it (`packages/memory/src/stores/memory-store-write-gate.ts:36-47`, `packages/memory/src/stores/memory.ts:10977-10986`), and `list` and `delete` check a tenant only with an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:284-293`). The test beside the example checks that `seat` recalls a record that says `seats`. The CLI installs its default embedder at start-up, behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/cli-main.ts:840`, `packages/cli/src/model-resolver.ts:170-187`), and picks the provider in `packages/cli/src/memory-embedder-selection.ts:141-182`.
+The automatic writes set `scope: "session"` (`packages/core/src/runtime.ts:11391-11402`). `put` screens the record with the store's write gate, which is on by default, before storing it (`packages/memory/src/stores/memory-store-write-gate.ts:36-47`, `packages/memory/src/stores/memory.ts:10977-10986`), and `list` and `delete` check a tenant only with an `identity`, and a `"multi-tenant"` store refuses them without one (`packages/memory/src/stores/memory.ts:284-293`). The test beside the example checks that `seat` recalls a record that says `seats`. The CLI installs its default embedder at start-up, behind `OMEGA_SEMANTIC_RECALL=1` (`packages/cli/src/cli-main.ts:842`, `packages/cli/src/model-resolver.ts:170-187`), and picks the provider in `packages/cli/src/memory-embedder-selection.ts:141-182`.
 
 </details>
 

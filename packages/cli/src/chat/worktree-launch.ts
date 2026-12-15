@@ -16,7 +16,9 @@ const VALID_WORKTREE_NAME = /^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/;
 export function validateWorktreeName(name: string): string {
   const trimmed = name.trim();
   if (!regExpTest(VALID_WORKTREE_NAME, trimmed) || trimmed.includes("..")) {
-    throw new Error(`Invalid worktree name "${name}". Use 1-64 letters, digits, '.', '_' or '-' (no '..' or slashes).`);
+    throw new Error(
+      `Invalid worktree name "${name}". Use 1-64 letters, digits, '.', '_' or '-' (no '..' or slashes).`,
+    );
   }
   return trimmed;
 }
@@ -31,8 +33,14 @@ export function ensureChatWorktree(options: {
   readonly runGit?: (args: readonly string[], cwd: string) => string;
 }): WorktreeLaunchResult {
   const safeName = validateWorktreeName(options.name);
-  const runGit = options.runGit ?? ((args: readonly string[], cwd: string) =>
-    execFileSync("git", [...args], { cwd, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] }).trim());
+  const runGit =
+    options.runGit ??
+    ((args: readonly string[], cwd: string) =>
+      execFileSync("git", [...args], {
+        cwd,
+        encoding: "utf8",
+        stdio: ["ignore", "pipe", "pipe"],
+      }).trim());
   const repoRoot = runGit(["rev-parse", "--show-toplevel"], options.cwd);
   const worktreesDir = path.join(repoRoot, ".omega", "worktrees");
   mkdirSync(worktreesDir, { recursive: true });

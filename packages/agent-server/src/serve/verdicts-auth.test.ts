@@ -7,7 +7,7 @@ describe("GET /studio/v1/verdicts/{verdictId} serve authorization", () => {
   it("registers getVerdict as runs:read in SERVE_ACTION_TABLE", () => {
     expect(SERVE_ACTION_TABLE.getVerdict).toEqual({
       resource: "runs",
-      action: "read"
+      action: "read",
     });
   });
 
@@ -21,7 +21,7 @@ describe("GET /studio/v1/verdicts/{verdictId} serve authorization", () => {
         name: "Alice",
         metadata: { tenant: "alice" },
         createdAt: now,
-        updatedAt: now
+        updatedAt: now,
       });
       const bobThread = store.threads.create({
         id: "thread_bob",
@@ -29,11 +29,26 @@ describe("GET /studio/v1/verdicts/{verdictId} serve authorization", () => {
         name: "Bob",
         metadata: { tenant: "bob" },
         createdAt: now,
-        updatedAt: now
+        updatedAt: now,
       });
-      store.threads.link({ runId: "run_alice_cand", threadId: aliceThread.id, entryId: "echo", createdAt: now });
-      store.threads.link({ runId: "run_alice_base", threadId: aliceThread.id, entryId: "echo", createdAt: now });
-      store.threads.link({ runId: "run_bob_base", threadId: bobThread.id, entryId: "echo", createdAt: now });
+      store.threads.link({
+        runId: "run_alice_cand",
+        threadId: aliceThread.id,
+        entryId: "echo",
+        createdAt: now,
+      });
+      store.threads.link({
+        runId: "run_alice_base",
+        threadId: aliceThread.id,
+        entryId: "echo",
+        createdAt: now,
+      });
+      store.threads.link({
+        runId: "run_bob_base",
+        threadId: bobThread.id,
+        entryId: "echo",
+        createdAt: now,
+      });
 
       recordStudioVerdict(store, {
         verdictId: "verd_same_tenant",
@@ -44,7 +59,7 @@ describe("GET /studio/v1/verdicts/{verdictId} serve authorization", () => {
         baselineScore: 0.85,
         bar: 0.9,
         decision: "promoted",
-        reason: "exceeded bar"
+        reason: "exceeded bar",
       });
       recordStudioVerdict(store, {
         verdictId: "verd_cross_tenant",
@@ -55,11 +70,11 @@ describe("GET /studio/v1/verdicts/{verdictId} serve authorization", () => {
         baselineScore: 0.85,
         bar: 0.9,
         decision: "promoted",
-        reason: "exceeded bar"
+        reason: "exceeded bar",
       });
 
       const handlers: ServeAuthHandlers = {
-        "runs:read": () => ({ allow: true, filter: { tenant: "alice" } })
+        "runs:read": () => ({ allow: true, filter: { tenant: "alice" } }),
       };
       const wrapped = bindThreadResourceAuth(handlers, store);
       const decide = wrapped["*"]!;
@@ -71,7 +86,7 @@ describe("GET /studio/v1/verdicts/{verdictId} serve authorization", () => {
         pathname: "/studio/v1/verdicts/verd_same_tenant",
         resource: "runs",
         action: "read",
-        operationId: "getVerdict"
+        operationId: "getVerdict",
       } as never);
       expect(bothReadable.allow).toBe(true);
 
@@ -81,7 +96,7 @@ describe("GET /studio/v1/verdicts/{verdictId} serve authorization", () => {
         pathname: "/studio/v1/verdicts/verd_cross_tenant",
         resource: "runs",
         action: "read",
-        operationId: "getVerdict"
+        operationId: "getVerdict",
       } as never);
       const unknownVerdict = await decide({
         principal,
@@ -89,7 +104,7 @@ describe("GET /studio/v1/verdicts/{verdictId} serve authorization", () => {
         pathname: "/studio/v1/verdicts/verd_does_not_exist",
         resource: "runs",
         action: "read",
-        operationId: "getVerdict"
+        operationId: "getVerdict",
       } as never);
 
       expect(onlyCandidateReadable).toEqual({ allow: false, status: 404, reason: "Not found" });

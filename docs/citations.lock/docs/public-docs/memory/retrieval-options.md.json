@@ -4,8 +4,8 @@
   "docs": {
     "docs/public-docs/memory/retrieval-options.md": {
       "packages/core/src/sqlite-memory-legs.ts:44-45": [{ "text": "/** The candidate bound a store opened without `recallCandidateLimit` uses. */", "sha": "12995cf810c2" }],
-      "packages/core/src/sqlite.ts:2426": [{ "text": "link_id TEXT,", "sha": "0cc649511555" }],
-      "packages/core/src/sqlite.ts:2998-3025": [{ "text": "): OmegaDelegatedWorkArtifactRecord {", "sha": "9126c8d0cd14" }],
+      "packages/core/src/sqlite.ts:2464": [{ "text": "CREATE VIRTUAL TABLE IF NOT EXISTS omega_memory_fts USING fts5(content, tags_json, content='omega_memory', content_rowid='rowid');", "sha": "c28b365188b7" }],
+      "packages/core/src/sqlite.ts:3036-3063": [{ "text": "/**", "sha": "709e9a4b4ec9" }],
       "packages/memory/src/embedding.ts:286-297": [{ "text": "}", "sha": "e692d9d84816" }],
       "packages/memory/src/event-log/vector-store.ts:71-90": [{ "text": "/**", "sha": "4dbee7464487" }],
       "packages/memory/src/extract/conversation-facts.ts:203-236": [{ "text": "/** No guessed predicates, event times or store clocks, and participant aliases are not guessed: only an exact id, the conversation's own participant triple, or a unique canonical participant name in the same conversation resolves. Also used for lazy legacy comparison. */", "sha": "e2ad3be59ee2" }],
@@ -108,7 +108,7 @@
       "packages/memory/src/stores/memory.ts:17684-17705": [{ "text": "}", "sha": "a7ebbc2cceeb" }],
       "packages/memory/src/stores/memory.ts:316-323": [{ "text": "export interface MemoryStoreEmbeddingOptions extends MemoryTenancyOptions, MemoryStoreWriteGateOptions {", "sha": "aaf12d46bb61" }],
       "packages/memory/src/stores/memory.ts:3332-3358": [{ "text": "async put(", "sha": "aa2780fef74c" }],
-      "packages/memory/src/stores/memory.ts:3479-3483": [{ "text": "const caller = predicatePairCaller(given);", "sha": "843f7dc9cae9" }],
+      "packages/memory/src/stores/memory.ts:3481-3486": [{ "text": "const selector = this.selectionDisabled ? undefined : (selection === undefined ? undefined : ownField(selection, \"selector\")) ?? this.selector;", "sha": "d810e18daad3" }],
       "packages/memory/src/stores/memory.ts:3545": [{ "text": "const live = memorySelectionLiveCheck(records, this.records, query, this.embeddingIndex, this.gistEmbeddingIndex);", "sha": "f87b1854f53e" }],
       "packages/memory/src/stores/memory.ts:401-409": [{ "text": "/** Normalize the `graph` option into the store-side handle, or `undefined` when association is off. */", "sha": "7fd6cb55e864" }],
       "packages/memory/src/stores/memory.ts:4050-4065": [{ "text": "if (cache !== undefined) this.selectionCacheHandle = cache;", "sha": "1ac097de6d1b" }],

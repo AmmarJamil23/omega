@@ -142,7 +142,7 @@ docker rm -f omega-redis-acl
 
 <details><summary>Source</summary>
 
-The key layout is `packages/memory/src/backends/memory-redis.ts:48-56` and `packages/memory/src/backends/memory-redis.ts:145-158`. Positions are learned at `packages/memory/src/backends/memory-redis.ts:160-170` and assigned at `packages/memory/src/backends/memory-redis.ts:198-205`. `delete` is `packages/memory/src/backends/memory-redis.ts:212-230`, `search` is `packages/memory/src/backends/memory-redis.ts:234-252`, and the vector read is `packages/memory/src/backends/memory-redis.ts:328-366`.
+The key layout is `packages/memory/src/backends/memory-redis.ts:49-57` and `packages/memory/src/backends/memory-redis.ts:147-166`. Positions are learned at `packages/memory/src/backends/memory-redis.ts:168-178` and assigned at `packages/memory/src/backends/memory-redis.ts:218-232`. `delete` is `packages/memory/src/backends/memory-redis.ts:239-262`, `search` is `packages/memory/src/backends/memory-redis.ts:266-284`, and the vector read is `packages/memory/src/backends/memory-redis.ts:386-424`.
 
 </details>
 
@@ -278,7 +278,7 @@ export async function main(store: BackendStore) {
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-redis.ts:191-193`.
+`packages/memory/src/stores/memory.ts:311-317`, `packages/memory/src/backends/memory-redis.ts:211-213`.
 
 </details>
 
@@ -415,7 +415,7 @@ export async function main(redis: RedisConnection) {
 
 <details><summary>Source</summary>
 
-The transport contract is `RedisCommandClient` (`packages/memory/src/backends/memory-redis-client.ts:34-41`). Hash replies are read as flat arrays, and anything else as an empty hash, at `packages/memory/src/backends/memory-redis.ts:373-377`; `close` closes the client at `packages/memory/src/backends/memory-redis.ts:368-370`.
+The transport contract is `RedisCommandClient` (`packages/memory/src/backends/memory-redis-client.ts:34-41`). Hash replies are read as flat arrays, and anything else as an empty hash, at `packages/memory/src/backends/memory-redis.ts:431-435`; `close` closes the client at `packages/memory/src/backends/memory-redis.ts:426-428`.
 
 </details>
 
@@ -510,7 +510,7 @@ Leave `selectionCache` unset on this backend: it does not use a supplied cache t
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-redis.ts:69-84`, and the constructor reads them at `packages/memory/src/backends/memory-redis.ts:105-127`. The client's defaults, `AUTH` and `SELECT` are `packages/memory/src/backends/memory-redis-client.ts:264-340`, and its stated limits `packages/memory/src/backends/memory-redis-client.ts:28-31`. `indexVectors` is `packages/memory/src/backends/memory-redis.ts:284-322`.
+The options are `packages/memory/src/backends/memory-redis.ts:70-85`, and the constructor reads them at `packages/memory/src/backends/memory-redis.ts:106-128`. The client's defaults, `AUTH` and `SELECT` are `packages/memory/src/backends/memory-redis-client.ts:264-340`, and its stated limits `packages/memory/src/backends/memory-redis-client.ts:28-31`. `indexVectors` is `packages/memory/src/backends/memory-redis.ts:342-380`.
 
 </details>
 

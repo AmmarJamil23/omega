@@ -47,14 +47,17 @@ const SECRET_PATTERNS: readonly RegExp[] = [
   /\beyJ[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\b/g,
   /\bAIza[0-9A-Za-z_-]{20,}\b/g,
   /\bBearer\s+[A-Za-z0-9._-]{12,}\b/gi,
-  /\b(?:api[_-]?key|secret|token|password)\s*[:=]\s*["']?[A-Za-z0-9._-]{8,}["']?/gi
+  /\b(?:api[_-]?key|secret|token|password)\s*[:=]\s*["']?[A-Za-z0-9._-]{8,}["']?/gi,
 ];
 
 export function redactShareText(text: string): { readonly text: string; readonly count: number } {
   let out = text;
   let count = 0;
   for (const pattern of SECRET_PATTERNS) {
-    out = regExpReplace(out, pattern, () => { count += 1; return "[REDACTED]"; });
+    out = regExpReplace(out, pattern, () => {
+      count += 1;
+      return "[REDACTED]";
+    });
   }
   return { text: out, count };
 }
@@ -74,9 +77,12 @@ export function renderShareHtmlPage(input: {
   readonly createdAt: string;
   readonly messages: readonly { readonly role: string; readonly content: string }[];
 }): string {
-  const rows = input.messages.map((m) =>
-    `<section class="turn turn-${escapeHtml(m.role)}"><h2>${escapeHtml(m.role)}</h2><pre>${escapeHtml(m.content)}</pre></section>`
-  ).join("\n");
+  const rows = input.messages
+    .map(
+      (m) =>
+        `<section class="turn turn-${escapeHtml(m.role)}"><h2>${escapeHtml(m.role)}</h2><pre>${escapeHtml(m.content)}</pre></section>`,
+    )
+    .join("\n");
   return [
     "<!doctype html>",
     '<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">',
@@ -86,7 +92,7 @@ export function renderShareHtmlPage(input: {
     `<header><h1>Omega Read-Only Session Share</h1><p>ID: ${escapeHtml(input.shareId)} · Created: ${escapeHtml(input.createdAt)} · Redacted snapshot</p></header>`,
     rows,
     "</body></html>",
-    ""
+    "",
   ].join("\n");
 }
 
@@ -108,7 +114,9 @@ function readShareIndex(workspaceRoot: string): SessionShareRecord[] {
 function writeShareIndex(workspaceRoot: string, rows: readonly SessionShareRecord[]): void {
   const dir = sharesDir(workspaceRoot);
   mkdirSync(dir, { recursive: true });
-  writeFileSync(path.join(dir, "index.json"), `${JSON.stringify(rows, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(path.join(dir, "index.json"), `${JSON.stringify(rows, null, 2)}\n`, {
+    mode: 0o600,
+  });
 }
 
 export function createSessionShare(input: {
@@ -138,24 +146,34 @@ export function createSessionShare(input: {
   const htmlFile = path.join(".omega", "shares", `${id}.html`);
   // No share server exists: without an operator-hosted base URL the honest link is the local page itself.
   const hosted = baseUrl.length > 0;
-  const url = hosted ? `${baseUrl}/${id}` : pathToFileURL(path.join(input.workspaceRoot, htmlFile)).href;
+  const url = hosted
+    ? `${baseUrl}/${id}`
+    : pathToFileURL(path.join(input.workspaceRoot, htmlFile)).href;
 
-  writeFileSync(path.join(input.workspaceRoot, jsonFile), `${JSON.stringify({
-    protocol: "omega-session-share/v1",
-    id,
-    url,
-    hosted,
-    readOnly: true,
-    sessionId: ownField(input, "sessionId") ?? null,
-    createdAt,
-    redactedFields,
-    messages: sanitized
-  }, null, 2)}\n`, { mode: 0o600 });
+  writeFileSync(
+    path.join(input.workspaceRoot, jsonFile),
+    `${JSON.stringify(
+      {
+        protocol: "omega-session-share/v1",
+        id,
+        url,
+        hosted,
+        readOnly: true,
+        sessionId: ownField(input, "sessionId") ?? null,
+        createdAt,
+        redactedFields,
+        messages: sanitized,
+      },
+      null,
+      2,
+    )}\n`,
+    { mode: 0o600 },
+  );
 
   writeFileSync(
     path.join(input.workspaceRoot, htmlFile),
     renderShareHtmlPage({ shareId: id, createdAt, messages: sanitized }),
-    { mode: 0o600 }
+    { mode: 0o600 },
   );
 
   const record: SessionShareRecord = {
@@ -168,7 +186,7 @@ export function createSessionShare(input: {
     redactedFields,
     messageCount: sanitized.length,
     htmlFile,
-    jsonFile
+    jsonFile,
   };
   const rows = readShareIndex(input.workspaceRoot);
   rows.push(record);
@@ -201,10 +219,16 @@ function safeRemoveShareFile(baseDir: string, filePath: string): void {
   rmSync(resolvedTarget, { force: true });
 }
 
-export function revokeSessionShare(workspaceRoot: string, shareId: string, now: () => Date = () => new Date()): SessionShareRecord | undefined {
+export function revokeSessionShare(
+  workspaceRoot: string,
+  shareId: string,
+  now: () => Date = () => new Date(),
+): SessionShareRecord | undefined {
   if (!isSafeShareId(shareId)) return undefined;
   const rows = readShareIndex(workspaceRoot);
-  const idx = rows.findIndex((r) => ownField(r as unknown as Record<string, unknown>, "id") === shareId);
+  const idx = rows.findIndex(
+    (r) => ownField(r as unknown as Record<string, unknown>, "id") === shareId,
+  );
   if (idx === -1) return undefined;
   const target = rows[idx]!;
   const dir = sharesDir(workspaceRoot);
@@ -220,55 +244,82 @@ export function revokeSessionShare(workspaceRoot: string, shareId: string, now: 
 export function createShareSlashCommand<Ctx>(input: ShareSlashCommandInput): ChatSlashCommand<Ctx> {
   return {
     name: "/share",
-    summary: "save, list, or revoke a redacted read-only session snapshot (local files; nothing is uploaded) — /share [create|list|revoke <id>] (use /feedback for feedback)",
+    summary:
+      "save, list, or revoke a redacted read-only session snapshot (local files; nothing is uploaded) — /share [create|list|revoke <id>] (use /feedback for feedback)",
     acceptsArgs: true,
     source: "builtin",
     match: (line) => slashToken(line) === "/share",
     run: (line) => {
       const raw = line.trim().slice("/share".length).trim();
       const json = input.json || /(?:^|\s)--json(?:\s|$)/.test(raw);
-      const tokens = raw.replace(/(?:^|\s)--json(?=\s|$)/g, " ").trim().split(/\s+/).filter(Boolean);
+      const tokens = raw
+        .replace(/(?:^|\s)--json(?=\s|$)/g, " ")
+        .trim()
+        .split(/\s+/)
+        .filter(Boolean);
       const sub = (tokens[0] ?? "create").toLowerCase();
 
       if (sub === "list") {
         const rows = readShareIndex(input.workspaceRoot);
-        writeOut(input.io, json
-          ? `${JSON.stringify({ share: { ok: true, action: "list", shares: rows } })}\n`
-          : rows.length === 0
-            ? "\n  No session shares created yet. Run /share to save a redacted read-only snapshot.\n"
-            : `\n  Session shares (${rows.length}):\n${rows.map((r) => `    ${r.id}  [${r.revoked ? "revoked" : "active"}]  ${r.url}`).join("\n")}\n`);
+        writeOut(
+          input.io,
+          json
+            ? `${JSON.stringify({ share: { ok: true, action: "list", shares: rows } })}\n`
+            : rows.length === 0
+              ? "\n  No session shares created yet. Run /share to save a redacted read-only snapshot.\n"
+              : `\n  Session shares (${rows.length}):\n${rows.map((r) => `    ${r.id}  [${r.revoked ? "revoked" : "active"}]  ${r.url}`).join("\n")}\n`,
+        );
         return;
       }
 
       if (sub === "revoke") {
         const id = tokens[1];
         if (!id) {
-          writeOut(input.io, json ? `${JSON.stringify({ share: { ok: false, error: "missing_share_id" } })}\n` : "\n  usage: /share revoke <shareId>\n");
+          writeOut(
+            input.io,
+            json
+              ? `${JSON.stringify({ share: { ok: false, error: "missing_share_id" } })}\n`
+              : "\n  usage: /share revoke <shareId>\n",
+          );
           return;
         }
         const revoked = revokeSessionShare(input.workspaceRoot, id, input.now);
         if (!revoked) {
-          writeOut(input.io, json ? `${JSON.stringify({ share: { ok: false, error: "not_found", id } })}\n` : `\n  Share '${id}' not found.\n`);
+          writeOut(
+            input.io,
+            json
+              ? `${JSON.stringify({ share: { ok: false, error: "not_found", id } })}\n`
+              : `\n  Share '${id}' not found.\n`,
+          );
           return;
         }
-        writeOut(input.io, json
-          ? `${JSON.stringify({ share: { ok: true, action: "revoked", record: revoked } })}\n`
-          : `\n  Revoked share ${revoked.id}; snapshot files deleted.\n`);
+        writeOut(
+          input.io,
+          json
+            ? `${JSON.stringify({ share: { ok: true, action: "revoked", record: revoked } })}\n`
+            : `\n  Revoked share ${revoked.id}; snapshot files deleted.\n`,
+        );
         return;
       }
 
       const record = createSessionShare({
         workspaceRoot: input.workspaceRoot,
         messages: input.getHistory(),
-        ...((() => { const sid = ownField(input, "sessionId"); return sid !== undefined ? { sessionId: sid } : {}; })()),
+        ...(() => {
+          const sid = ownField(input, "sessionId");
+          return sid !== undefined ? { sessionId: sid } : {};
+        })(),
         ...(input.env !== undefined ? { env: input.env } : {}),
-        ...(input.now !== undefined ? { now: input.now } : {})
+        ...(input.now !== undefined ? { now: input.now } : {}),
       });
-      writeOut(input.io, json
-        ? `${JSON.stringify({ share: { ok: true, action: "created", record } })}\n`
-        : record.hosted
-          ? `\n  Read-only session snapshot saved locally (redacted ${record.redactedFields} secret(s); nothing was uploaded):\n    page: ${record.htmlFile}\n    url: ${record.url} (works once you publish ${record.htmlFile} at OMEGA_SHARE_BASE_URL)\n    revoke: /share revoke ${record.id}\n`
-          : `\n  Read-only session snapshot saved locally (redacted ${record.redactedFields} secret(s); nothing was uploaded):\n    page: ${record.url}\n    revoke: /share revoke ${record.id}\n`);
-    }
+      writeOut(
+        input.io,
+        json
+          ? `${JSON.stringify({ share: { ok: true, action: "created", record } })}\n`
+          : record.hosted
+            ? `\n  Read-only session snapshot saved locally (redacted ${record.redactedFields} secret(s); nothing was uploaded):\n    page: ${record.htmlFile}\n    url: ${record.url} (works once you publish ${record.htmlFile} at OMEGA_SHARE_BASE_URL)\n    revoke: /share revoke ${record.id}\n`
+            : `\n  Read-only session snapshot saved locally (redacted ${record.redactedFields} secret(s); nothing was uploaded):\n    page: ${record.url}\n    revoke: /share revoke ${record.id}\n`,
+      );
+    },
   };
 }

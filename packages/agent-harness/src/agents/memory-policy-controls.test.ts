@@ -29,22 +29,35 @@ describe("Omega Agents memory policy controls", () => {
     const approvalCalls: string[] = [];
     const provider = scriptedModel({
       turns: [
-        { toolCalls: [{ id: "m1", name: "memory_remember", arguments: { content: "User prefers dark theme.", tags: ["pref"] } }] },
-        "Saved your preference."
-      ]
+        {
+          toolCalls: [
+            {
+              id: "m1",
+              name: "memory_remember",
+              arguments: { content: "User prefers dark theme.", tags: ["pref"] },
+            },
+          ],
+        },
+        "Saved your preference.",
+      ],
     });
     const handle = await createOmegaAgent({
       provider,
       workspaceRoot: root,
       memory: { scope: "user-prefs", auto: true, rememberApproval: "auto-unless-untrusted" },
-      approval: async (req) => { approvalCalls.push(req.toolName); return true; }
+      approval: async (req) => {
+        approvalCalls.push(req.toolName);
+        return true;
+      },
     });
     try {
       const events: unknown[] = [];
       const res = await handle.run("Remember that I prefer dark theme.");
       expect(res.status).toBe("completed");
       expect(approvalCalls).toEqual([]);
-      expect(JSON.stringify(res.traceEvents)).toContain("Auto-approved private memory_remember write on clean run");
+      expect(JSON.stringify(res.traceEvents)).toContain(
+        "Auto-approved private memory_remember write on clean run",
+      );
       const snap = await readOmegaAgentSession(root, res.sessionId);
       const msgOut = JSON.stringify(snap);
       expect(msgOut).toMatch(/Saved 1 memory \([^)]+\) - undo: \/forget /);
@@ -59,16 +72,27 @@ describe("Omega Agents memory policy controls", () => {
     const approvalCalls: string[] = [];
     const provider = scriptedModel({
       turns: [
-        { toolCalls: [{ id: "m1", name: "memory_remember", arguments: { content: "User prefers compact output." } }] },
-        "Done."
-      ]
+        {
+          toolCalls: [
+            {
+              id: "m1",
+              name: "memory_remember",
+              arguments: { content: "User prefers compact output." },
+            },
+          ],
+        },
+        "Done.",
+      ],
     });
     const handle = await createOmegaAgent({
       provider,
       workspaceRoot: root,
       permissionMode: "ask",
       memory: { scope: "user-prefs", auto: true, rememberApproval: "auto-unless-untrusted" },
-      approval: async (req) => { approvalCalls.push(req.toolName); return false; }
+      approval: async (req) => {
+        approvalCalls.push(req.toolName);
+        return false;
+      },
     });
     try {
       await handle.run("Remember compact output.");
@@ -83,15 +107,22 @@ describe("Omega Agents memory policy controls", () => {
     const approvalCalls: string[] = [];
     const provider = scriptedModel({
       turns: [
-        { toolCalls: [{ id: "m1", name: "memory_remember", arguments: { content: "Shared org note." } }] },
-        "Done."
-      ]
+        {
+          toolCalls: [
+            { id: "m1", name: "memory_remember", arguments: { content: "Shared org note." } },
+          ],
+        },
+        "Done.",
+      ],
     });
     const handle = await createOmegaAgent({
       provider,
       workspaceRoot: root,
       memory: { scope: "org-shared", auto: true, rememberApproval: "auto-unless-untrusted" },
-      approval: async (req) => { approvalCalls.push(req.toolName); return false; }
+      approval: async (req) => {
+        approvalCalls.push(req.toolName);
+        return false;
+      },
     });
     try {
       await handle.run("Remember org note.");
@@ -107,15 +138,22 @@ describe("Omega Agents memory policy controls", () => {
     const provider1 = scriptedModel({
       turns: [
         { toolCalls: [{ id: "r1", name: "file_read", arguments: { path: "readme.txt" } }] },
-        { toolCalls: [{ id: "m1", name: "memory_remember", arguments: { content: "Project uses pnpm." } }] },
-        "Done."
-      ]
+        {
+          toolCalls: [
+            { id: "m1", name: "memory_remember", arguments: { content: "Project uses pnpm." } },
+          ],
+        },
+        "Done.",
+      ],
     });
     const legacyHandle = await createOmegaAgent({
       provider: provider1,
       workspaceRoot: root,
       memory: { scope: "user-notes", auto: true, rememberApproval: "auto-unless-untrusted" },
-      approval: async (req) => { legacyCalls.push(req.toolName); return true; }
+      approval: async (req) => {
+        legacyCalls.push(req.toolName);
+        return true;
+      },
     });
     try {
       await legacyHandle.run("Read readme.txt and remember what package manager it uses.");
@@ -128,15 +166,27 @@ describe("Omega Agents memory policy controls", () => {
     const provider2 = scriptedModel({
       turns: [
         { toolCalls: [{ id: "r2", name: "file_read", arguments: { path: "readme.txt" } }] },
-        { toolCalls: [{ id: "m2", name: "memory_remember", arguments: { content: "Project uses pnpm." } }] },
-        "Done."
-      ]
+        {
+          toolCalls: [
+            { id: "m2", name: "memory_remember", arguments: { content: "Project uses pnpm." } },
+          ],
+        },
+        "Done.",
+      ],
     });
     const fallibleHandle = await createOmegaAgent({
       provider: provider2,
       workspaceRoot: root,
-      memory: { scope: "user-notes-2", auto: true, rememberApproval: "auto-unless-untrusted", trustPolicy: "fallible-evidence-v1" } as never,
-      approval: async (req) => { fallibleCalls.push(req.toolName); return true; }
+      memory: {
+        scope: "user-notes-2",
+        auto: true,
+        rememberApproval: "auto-unless-untrusted",
+        trustPolicy: "fallible-evidence-v1",
+      } as never,
+      approval: async (req) => {
+        fallibleCalls.push(req.toolName);
+        return true;
+      },
     });
     try {
       await fallibleHandle.run("Read readme.txt and remember.");
@@ -148,11 +198,27 @@ describe("Omega Agents memory policy controls", () => {
 
   it("ranks user-stated notes above agent-inferred notes on recall", async () => {
     const root = await makeWorkspace();
-    const gate = createOmegaAgentMemoryGate([{ scope: "ranking", sessionId: "s1", rights: ["read", "write"] }]);
+    const gate = createOmegaAgentMemoryGate([
+      { scope: "ranking", sessionId: "s1", rights: ["read", "write"] },
+    ]);
     const resolved = resolveMemoryOptions({ scope: "ranking", gate, auto: true })!;
     const store = await MemoryScopeStore.open(root, resolved, "s1");
-    await store.rememberNote("deploy target alpha staging cluster", ["deploy"], "s1", undefined, () => false, true);
-    await store.rememberNote("deploy target alpha production cluster", ["deploy"], "s1", undefined, () => false, false);
+    await store.rememberNote(
+      "deploy target alpha staging cluster",
+      ["deploy"],
+      "s1",
+      undefined,
+      () => false,
+      true,
+    );
+    await store.rememberNote(
+      "deploy target alpha production cluster",
+      ["deploy"],
+      "s1",
+      undefined,
+      () => false,
+      false,
+    );
     const hits = await store.recall("deploy target alpha", 5, 500, true);
     expect(hits.length).toBe(2);
     expect(hits[0]!.content).toContain("production cluster");
@@ -160,23 +226,41 @@ describe("Omega Agents memory policy controls", () => {
 
   it("auto-enables semantic recall when host supplies an embedder, while OMEGA_OFFLINE wins", () => {
     const embedder = { id: "host-embed-v1", embed: async () => [1, 0, 0] };
-    const online = resolveMemoryOptions({ scope: "sem", auto: true }, { hostEmbedder: embedder, env: {} });
+    const online = resolveMemoryOptions(
+      { scope: "sem", auto: true },
+      { hostEmbedder: embedder, env: {} },
+    );
     expect(online?.retrieval?.embedder.id).toBe("host-embed-v1");
 
-    const offline = resolveMemoryOptions({ scope: "sem", auto: true }, { hostEmbedder: embedder, env: { OMEGA_OFFLINE: "1" } });
+    const offline = resolveMemoryOptions(
+      { scope: "sem", auto: true },
+      { hostEmbedder: embedder, env: { OMEGA_OFFLINE: "1" } },
+    );
     expect(offline?.retrieval).toBeUndefined();
   });
 
   it("purge --memory tombstones recalled copies in session records, lists busy sessions and exits non-zero on partial purge, and honors --keep-session-copies with disclosure", async () => {
     const root = await makeWorkspace();
-    const gate = createOmegaAgentMemoryGate([{ scope: "secret-scope", sessionId: "s1", rights: ["read", "write"] }]);
+    const gate = createOmegaAgentMemoryGate([
+      { scope: "secret-scope", sessionId: "s1", rights: ["read", "write"] },
+    ]);
     const resolved = resolveMemoryOptions({ scope: "secret-scope", gate, auto: true })!;
     const store = await MemoryScopeStore.open(root, resolved, "s1");
-    await store.rememberNote("Vault phrase cobalt-otter-991", ["vault"], "s1", undefined, () => false, false);
+    await store.rememberNote(
+      "Vault phrase cobalt-otter-991",
+      ["vault"],
+      "s1",
+      undefined,
+      () => false,
+      false,
+    );
 
     // Create a session whose persisted state contains a recalled copy of the note
     const handle = await createOmegaAgent({ model: "echo", workspaceRoot: root });
-    await handle.run({ task: "Notes from earlier runs: Vault phrase cobalt-otter-991", sessionId: "s-idle" });
+    await handle.run({
+      task: "Notes from earlier runs: Vault phrase cobalt-otter-991",
+      sessionId: "s-idle",
+    });
     await handle.close();
 
     const idleStatePath = path.join(sessionPaths(root, "s-idle").dir, "state.json");
@@ -193,11 +277,18 @@ describe("Omega Agents memory policy controls", () => {
 
     // 2. Partial purge when a session is busy -> reports busySessions, partial: true, CLI exits non-zero
     const store2 = await MemoryScopeStore.open(root, resolved, "s1");
-    await store2.rememberNote("Secret token amber-hawk-772", ["vault"], "s1", undefined, () => false, false);
+    await store2.rememberNote(
+      "Secret token amber-hawk-772",
+      ["vault"],
+      "s1",
+      undefined,
+      () => false,
+      false,
+    );
     const busyHandle = await createOmegaAgent({
       provider: functionModel({ respond: () => new Promise(() => undefined) }),
       workspaceRoot: root,
-      maxDurationMs: 30_000
+      maxDurationMs: 30_000,
     });
     const pending = busyHandle.run({ task: "Secret token amber-hawk-772", sessionId: "s-busy" });
     for (let i = 0; i < 100 && !existsSync(sessionPaths(root, "s-busy").claim); i++) {
@@ -206,7 +297,14 @@ describe("Omega Agents memory policy controls", () => {
     const stdoutSpy = vi.spyOn(process.stdout, "write").mockImplementation(() => true);
     let cliCode = 0;
     try {
-      cliCode = await runOmegaAgentsCli(["purge", "--workspace", root, "--memory", "secret-scope", "--json"]);
+      cliCode = await runOmegaAgentsCli([
+        "purge",
+        "--workspace",
+        root,
+        "--memory",
+        "secret-scope",
+        "--json",
+      ]);
     } finally {
       stdoutSpy.mockRestore();
       await busyHandle.close();
@@ -216,7 +314,14 @@ describe("Omega Agents memory policy controls", () => {
 
     // 3. --keep-session-copies opts out and emits explicit disclosure
     const store3 = await MemoryScopeStore.open(root, resolved, "s1");
-    await store3.rememberNote("Keepable note quartz-fox-331", ["vault"], "s1", undefined, () => false, false);
+    await store3.rememberNote(
+      "Keepable note quartz-fox-331",
+      ["vault"],
+      "s1",
+      undefined,
+      () => false,
+      false,
+    );
     const kept = await purgeOmegaAgentMemory(root, "secret-scope", { keepSessionCopies: true });
     expect(kept.removed).toBe(true);
     expect(kept.keptSessionCopies).toBe(true);
@@ -225,7 +330,9 @@ describe("Omega Agents memory policy controls", () => {
 
   it("purge --memory scrubs only conversation text, so a one-word note never rewrites roles, ids or config", async () => {
     const root = await makeWorkspace();
-    const gate = createOmegaAgentMemoryGate([{ scope: "short-scope", sessionId: "s1", rights: ["read", "write"] }]);
+    const gate = createOmegaAgentMemoryGate([
+      { scope: "short-scope", sessionId: "s1", rights: ["read", "write"] },
+    ]);
     const resolved = resolveMemoryOptions({ scope: "short-scope", gate, auto: true })!;
     const store = await MemoryScopeStore.open(root, resolved, "s1");
     await store.rememberNote("user", ["short"], "s1", undefined, () => false, false);
@@ -234,12 +341,20 @@ describe("Omega Agents memory policy controls", () => {
     await handle.run({ task: "the user likes tabs", sessionId: "s-short" });
     await handle.close();
     const statePath = path.join(sessionPaths(root, "s-short").dir, "state.json");
-    const before = JSON.parse(await readFile(statePath, "utf8")) as { history: { role: string }[]; config: unknown; sessionId: string };
+    const before = JSON.parse(await readFile(statePath, "utf8")) as {
+      history: { role: string }[];
+      config: unknown;
+      sessionId: string;
+    };
 
     const res = await purgeOmegaAgentMemory(root, "short-scope");
     expect(res.removed).toBe(true);
     expect(res.scrubbedSessions).toContain("s-short");
-    const after = JSON.parse(await readFile(statePath, "utf8")) as { history: { role: string; content: unknown }[]; config: unknown; sessionId: string };
+    const after = JSON.parse(await readFile(statePath, "utf8")) as {
+      history: { role: string; content: unknown }[];
+      config: unknown;
+      sessionId: string;
+    };
     expect(after.history.map((m) => m.role)).toEqual(before.history.map((m) => m.role));
     expect(after.config).toEqual(before.config);
     expect(after.sessionId).toBe(before.sessionId);

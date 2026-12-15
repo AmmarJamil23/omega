@@ -9,7 +9,7 @@ import {
   CHAT_TRANSCRIPT_METADATA_KEY,
   isSessionRecallExcluded,
   markSessionRecallExcluded,
-  restoreTranscript
+  restoreTranscript,
 } from "./session-controls.js";
 import { searchChatSessions } from "./session-search.js";
 import { resolveTuiSlash } from "./tui/slash.js";
@@ -19,8 +19,13 @@ const AGENT: AgentSpec = { id: "chat", name: "Chat", model: "echo", instructions
 function capture() {
   const chunks: string[] = [];
   return {
-    stdout: { write(v: string) { chunks.push(v); return true; } },
-    text: () => chunks.join("")
+    stdout: {
+      write(v: string) {
+        chunks.push(v);
+        return true;
+      },
+    },
+    text: () => chunks.join(""),
   };
 }
 
@@ -28,16 +33,20 @@ describe("chat /clear, /cls, and /new memory policy", () => {
   it("/new rotates session id even on the in-memory-only path while preserving memory", async () => {
     const failingStore = {
       get: async () => undefined,
-      create: async () => { throw new Error("disk read-only"); },
-      save: async () => { throw new Error("disk read-only"); },
-      list: async () => []
+      create: async () => {
+        throw new Error("disk read-only");
+      },
+      save: async () => {
+        throw new Error("disk read-only");
+      },
+      list: async () => [],
     } as never;
     const target = await resolveNewChatResetTarget({
       store: failingStore,
       agent: AGENT,
       projectId: "proj-1",
       startup: { sessionId: "chat-orig", recordId: "rec-1" },
-      live: { sessionId: "chat-orig", recordId: "rec-1" }
+      live: { sessionId: "chat-orig", recordId: "rec-1" },
     });
     expect(target.kind).toBe("in-memory-only");
     if (target.kind === "in-memory-only") {
@@ -49,7 +58,7 @@ describe("chat /clear, /cls, and /new memory policy", () => {
     const cmd = createNewChatSlashCommand({
       io: { stdout: out.stdout },
       json: true,
-      resetChat: async () => target
+      resetChat: async () => target,
     });
     await cmd.run("/new --json", {});
     const parsed = JSON.parse(out.text());
@@ -69,16 +78,39 @@ describe("chat /clear, /cls, and /new memory policy", () => {
         projectId: "proj-1",
         [CHAT_TRANSCRIPT_METADATA_KEY]: [
           { role: "user", content: "My secret passcode is saffron-7741." },
-          { role: "assistant", content: "Noted." }
-        ]
-      }
+          { role: "assistant", content: "Noted." },
+        ],
+      },
     });
-    await memoryStore.put({ scope: "session", sessionId: "sess-alpha", kind: "episodic", content: "Session note saffron-7741", importance: 0.5, tags: ["session"] });
-    await memoryStore.put({ scope: "workspace", workspaceId: "proj-1", kind: "semantic", content: "Project fact: uses pnpm", importance: 0.5, tags: ["project"] });
-    await memoryStore.put({ scope: "user", ownerId: "u1", kind: "semantic", content: "User fact: prefers terse replies", importance: 0.5, tags: ["user"] });
+    await memoryStore.put({
+      scope: "session",
+      sessionId: "sess-alpha",
+      kind: "episodic",
+      content: "Session note saffron-7741",
+      importance: 0.5,
+      tags: ["session"],
+    });
+    await memoryStore.put({
+      scope: "workspace",
+      workspaceId: "proj-1",
+      kind: "semantic",
+      content: "Project fact: uses pnpm",
+      importance: 0.5,
+      tags: ["project"],
+    });
+    await memoryStore.put({
+      scope: "user",
+      ownerId: "u1",
+      kind: "semantic",
+      content: "User fact: prefers terse replies",
+      importance: 0.5,
+      tags: ["user"],
+    });
 
     // Before /clear, session search finds saffron-7741
-    expect(searchChatSessions(await sessionStore.list(), "saffron-7741", { projectId: "proj-1" }).hits).toHaveLength(1);
+    expect(
+      searchChatSessions(await sessionStore.list(), "saffron-7741", { projectId: "proj-1" }).hits,
+    ).toHaveLength(1);
 
     const out = capture();
     const clearCmd = createClearSlashCommand({
@@ -86,9 +118,14 @@ describe("chat /clear, /cls, and /new memory policy", () => {
       json: true,
       isTty: false,
       clearSessionMemory: async () => {
-        const sessionRecs = (await memoryStore.list("session")).filter((r) => r.sessionId === "sess-alpha");
+        const sessionRecs = (await memoryStore.list("session")).filter(
+          (r) => r.sessionId === "sess-alpha",
+        );
         const ids = sessionRecs.map((r) => r.id);
-        const receipts = await verifiablyDeleteMemories(memoryStore, ids, { reason: "chat-clear", requestedBy: "user" });
+        const receipts = await verifiablyDeleteMemories(memoryStore, ids, {
+          reason: "chat-clear",
+          requestedBy: "user",
+        });
         const verifiedCount = receipts.filter((r) => r.verified).length;
         const stamped = await markSessionRecallExcluded(sessionStore, rec.id);
         return {
@@ -97,16 +134,17 @@ describe("chat /clear, /cls, and /new memory policy", () => {
           failedCount: ids.length - verifiedCount,
           recallExcludedSessionId: "sess-alpha",
           ...(stamped.recallExcludedAt ? { recallExcludedAt: stamped.recallExcludedAt } : {}),
-          partial: !stamped.stamped || verifiedCount !== ids.length
+          partial: !stamped.stamped || verifiedCount !== ids.length,
         };
       },
-      resetChat: async () => resolveNewChatResetTarget({
-        store: sessionStore,
-        agent: AGENT,
-        projectId: "proj-1",
-        startup: { sessionId: "sess-alpha", recordId: rec.id },
-        live: { sessionId: "sess-alpha", recordId: rec.id }
-      })
+      resetChat: async () =>
+        resolveNewChatResetTarget({
+          store: sessionStore,
+          agent: AGENT,
+          projectId: "proj-1",
+          startup: { sessionId: "sess-alpha", recordId: rec.id },
+          live: { sessionId: "sess-alpha", recordId: rec.id },
+        }),
     });
 
     await clearCmd.run("/clear --json", {});
@@ -118,8 +156,12 @@ describe("chat /clear, /cls, and /new memory policy", () => {
     expect(receipt.partial).toBeUndefined();
 
     // Session-scope memory deleted; workspace & user facts remain intact
-    expect((await memoryStore.list("session")).filter((r) => r.sessionId === "sess-alpha")).toHaveLength(0);
-    expect((await memoryStore.list("workspace")).filter((r) => r.workspaceId === "proj-1")).toHaveLength(1);
+    expect(
+      (await memoryStore.list("session")).filter((r) => r.sessionId === "sess-alpha"),
+    ).toHaveLength(0);
+    expect(
+      (await memoryStore.list("workspace")).filter((r) => r.workspaceId === "proj-1"),
+    ).toHaveLength(1);
     expect((await memoryStore.list("user")).filter((r) => r.ownerId === "u1")).toHaveLength(1);
 
     // Session search now excludes the cleared session, while /resume still reloads its full transcript
@@ -127,7 +169,9 @@ describe("chat /clear, /cls, and /new memory policy", () => {
     expect(updated).toBeDefined();
     expect(isSessionRecallExcluded(updated!)).toBe(true);
     expect(restoreTranscript(updated!)).toHaveLength(2);
-    expect(searchChatSessions(await sessionStore.list(), "saffron-7741", { projectId: "proj-1" }).hits).toHaveLength(0);
+    expect(
+      searchChatSessions(await sessionStore.list(), "saffron-7741", { projectId: "proj-1" }).hits,
+    ).toHaveLength(0);
   });
 
   it("sets partial:true and never claims forgotten on in-memory-only /clear, and keeps /cls & /clear screen display-only in both line mode and TUI", async () => {
@@ -141,7 +185,11 @@ describe("chat /clear, /cls, and /new memory policy", () => {
         clearMemCalled += 1;
         return { deletedCount: 0, verifiedCount: 0, failedCount: 0, partial: true };
       },
-      resetChat: async () => ({ kind: "in-memory-only", sessionId: "chat-rot-1", reason: "session_record_unavailable" })
+      resetChat: async () => ({
+        kind: "in-memory-only",
+        sessionId: "chat-rot-1",
+        reason: "session_record_unavailable",
+      }),
     });
 
     await cmd.run("/cls", {});
@@ -157,6 +205,9 @@ describe("chat /clear, /cls, and /new memory policy", () => {
     expect(resolveTuiSlash("/cls")).toEqual({ kind: "clear", command: "/cls" });
     expect(resolveTuiSlash("/clear screen")).toEqual({ kind: "clear" });
     expect(resolveTuiSlash("/clear")).toEqual({ kind: "clearSession", command: "/clear" });
-    expect(resolveTuiSlash("/clear context")).toEqual({ kind: "clearSession", command: "/clear context" });
+    expect(resolveTuiSlash("/clear context")).toEqual({
+      kind: "clearSession",
+      command: "/clear context",
+    });
   });
 });
