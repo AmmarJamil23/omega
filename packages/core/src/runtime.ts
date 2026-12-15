@@ -4581,6 +4581,40 @@ export class OmegaRuntime {
       };
       let finalizationToolCallRetryAttempted = false;
       let admittedToolCalls = 0; const writeRepeatResults = new Map<string, string>(); // repeatPolicy on a write tool with its idempotency key argument (tool-guards.ts): call key → the id of the call that succeeded; kept for the whole run
+      if (activeJournal !== undefined && messages.length > 0) {
+        const priorToolReplies = new Map<string, string>();
+        for (const msg of messages) {
+          if (msg.role === "tool" && typeof msg.toolCallId === "string" && typeof msg.content === "string") {
+            priorToolReplies.set(msg.toolCallId, msg.content);
+          }
+        }
+        const dedupeMutations = ownField(options, "dedupeIdenticalMutations") === true;
+        for (const msg of messages) {
+          if (msg.role !== "assistant" || !Array.isArray(msg.toolCalls)) continue;
+          for (const priorCall of msg.toolCalls) {
+            const replyRaw = priorToolReplies.get(priorCall.id);
+            if (replyRaw === undefined) continue;
+            const priorDef = this.tools.get(priorCall.name);
+            if (priorDef === undefined || toolAnnotation(priorDef, "readOnly") === true) continue;
+            const priorWriteArg = writeRepeatCallKeyArgument(priorDef, priorCall.arguments);
+            const priorKey = priorWriteArg !== undefined
+              ? repeatGuardCallKey(priorCall.name, priorCall.arguments)
+              : dedupeMutations ? identicalMutationKey(priorDef, priorCall.arguments) : undefined;
+            if (priorKey === undefined) continue;
+            let priorSucceeded = true;
+            try {
+              const parsed = JSON.parse(replyRaw) as unknown;
+              if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
+                const obj = parsed as Record<string, unknown>;
+                if (obj.ok === false || typeof obj.error === "string" || obj.approval === "responded") {
+                  priorSucceeded = false;
+                }
+              }
+            } catch { /* non-JSON tool reply; treat as succeeded */ }
+            if (priorSucceeded) writeRepeatResults.set(priorKey, priorCall.id);
+          }
+        }
+      }
       let initialToolChoicePending = options.initialToolChoice !== undefined;
       // The agent's own effort: the run's modelSettings wins over it, and it wins over the provider's.
       const agentReasoningEffort = ((effort: unknown) => typeof effort === "string" && effort !== "" ? effort : undefined)(ownField(agent, "reasoningEffort"));
@@ -7658,6 +7692,8 @@ export class OmegaRuntime {
               if (toolAnnotation(toolDefinition, "readOnly") === true) {
                 await recordJournalMediaBypass("required_result_media");
               } else {
+                repeatGuardMutationEpoch += 1;
+                repeatGuardResults.clear();
                 return finishJournalMediaBlocked(
                   `Durable execution of non-read-only tool '${call.name}' is blocked because its required ` +
                     "tool-result media is not persisted and cannot be replayed safely.",
@@ -7671,6 +7707,8 @@ export class OmegaRuntime {
                 if (toolAnnotation(toolDefinition, "readOnly") === true) {
                   await recordJournalMediaBypass("prior_media_not_persisted");
                 } else {
+                  repeatGuardMutationEpoch += 1;
+                  repeatGuardResults.clear();
                   return finishJournalMediaBlocked(
                     `Durable tool step ${journalIdentity.stepId} previously succeeded with tool-result ` +
                       "media that was intentionally not persisted; replay or re-execution could duplicate an effect.",
@@ -7679,6 +7717,17 @@ export class OmegaRuntime {
                 }
               }
               if (!journalMediaBypass && existing?.status === "succeeded") {
+                if (toolAnnotation(toolDefinition, "readOnly") !== true && heldMetadataField(existing, "reviewerResponded") !== true) {
+                  repeatGuardMutationEpoch += 1;
+                  repeatGuardResults.clear();
+                }
+                if (
+                  writeRepeatMemoryKey !== undefined &&
+                  heldMetadataField(existing, "reviewerResponded") !== true &&
+                  replayedApprovalEdit(existing.metadata) === undefined
+                ) {
+                  writeRepeatResults.set(writeRepeatMemoryKey, call.id);
+                }
                 const replayedContent = existing.result ?? null;
                 const replayedResult: ToolResult = {
                   id: call.id,
@@ -7745,6 +7794,10 @@ export class OmegaRuntime {
                 const retryablePreExecutionMediaDenial =
                   existing?.status === "failed" &&
                   heldMetadataField(existing, "providerToolResultMediaDenied") === true;
+                const retryablePreExecutionWrapFailure =
+                  existing?.status === "failed" &&
+                  heldMetadataField(existing, "wrapToolCallFailedBeforeExecution") === true;
+                const retryablePreExecution = retryablePreExecutionMediaDenial || retryablePreExecutionWrapFailure;
                 // Only a tool that declared it may suspend resumes, and only as the same tool and call it was journaled for
                 // (lens #4425 P2-S2); any other failed record stays indeterminate below.
                 const suspendedCall = existing?.status === "failed" ? heldMetadataField(existing, "toolSuspensionCall") : undefined;
@@ -7773,7 +7826,7 @@ export class OmegaRuntime {
                     resumedArguments = reviewed;
                   }
                 }
-                if (existing !== undefined && !retryablePreExecutionMediaDenial && resumedSuspension === undefined) {
+                if (existing !== undefined && !retryablePreExecution && resumedSuspension === undefined) {
                   const reason =
                     `Durable tool step ${existing.stepId} is ${existing.status}; ` +
                     "its external effect is indeterminate, so Omega will not execute it again.";
@@ -7790,7 +7843,7 @@ export class OmegaRuntime {
                   );
                   throw new Error(reason);
                 }
-                if (retryablePreExecutionMediaDenial) {
+                if (retryablePreExecution) {
                   await this.trace.record(
                     traceEvent(traceId, runId, "tool.journal_preexecution_retry", {
                       name: call.name,
@@ -8274,17 +8327,25 @@ export class OmegaRuntime {
             }
             // This is the physical execution boundary: approval, authorization, syscall, durable
             // claim, and the final provider-media recheck have all completed. Interactive hosts use
-            // this hook for honest running-time measurement, so pre-action waits and blocked/replayed
-            // calls must never reach it.
-            await invokeLifecycleHook(
-              "started",
-              options.onToolExecutionStarted === undefined
-                ? undefined
-                : () => options.onToolExecutionStarted!(runCall, { ...context, turn })
-            );
-            // A host lifecycle projection is awaitable. Cancellation while that observer is
-            // yielding must still stop before the actual tool body.
-            await assertPreExecutionNotAborted();
+            // this hook for honest running-time measurement, so pre-action waits, blocked/replayed
+            // calls, and wrapToolCall short-circuits that never reach the tool body must never fire it.
+            let executionBodyEntered = false;
+            let toolBodyInvoked = false;
+            const enterToolExecutionBody = async (): Promise<void> => {
+              if (!executionBodyEntered) {
+                executionBodyEntered = true;
+                await invokeLifecycleHook(
+                  "started",
+                  options.onToolExecutionStarted === undefined
+                    ? undefined
+                    : () => options.onToolExecutionStarted!(runCall, { ...context, turn })
+                );
+              }
+              // A host lifecycle projection is awaitable. Cancellation while that observer is
+              // yielding must still stop before the actual tool body.
+              await assertPreExecutionNotAborted();
+              toolBodyInvoked = true;
+            };
             const executionStartedAt = performance.now();
             const retryAttempts: JsonObject[] = [];
             // The arguments of each execution are passed down explicitly, not through a shared variable, so two executions
@@ -8341,6 +8402,25 @@ export class OmegaRuntime {
                   } catch (bookkeeping) { error = bookkeeping; }
                 }
               }
+              if (!toolBodyInvoked && !isToolSuspension(error) && journalExecution !== undefined && journalClaimId !== undefined) {
+                try {
+                  await journalExecution.store.save({
+                    taskId: journalExecution.taskId,
+                    epochId: journalExecution.epochId,
+                    stepId: journalExecution.identity.stepId,
+                    idempotencyKey: journalExecution.idempotencyKey,
+                    stepKind: "activity",
+                    status: "failed",
+                    input: journalExecution.identity.input,
+                    error: "wrapToolCall failed before tool execution.",
+                    metadata: {
+                      ...journalExecution.identity.metadata,
+                      journalClaimId,
+                      wrapToolCallFailedBeforeExecution: true
+                    }
+                  });
+                } catch { /* The original wrapper error remains authoritative when journal save fails. */ }
+              }
               const failure = raisedToolFailure ??= { error };
               // Physical failure is host-visible, never model-visible. Diagnostics must not replace it.
               let errorText = "Tool execution failed.";
@@ -8349,8 +8429,10 @@ export class OmegaRuntime {
                 id: call.id, name: call.name, ok: false, content: null, error: errorText,
                 metadata: { durationMs: performance.now() - executionStartedAt, ...(toolRetry !== undefined ? { retryAttempts } : {}) }
               };
-              await invokeLifecycleHook("settled", options.onToolExecutionSettled === undefined
-                ? undefined : () => options.onToolExecutionSettled!(failedResult, { ...context, turn, call: runCall }));
+              if (executionBodyEntered) {
+                await invokeLifecycleHook("settled", options.onToolExecutionSettled === undefined
+                  ? undefined : () => options.onToolExecutionSettled!(failedResult, { ...context, turn, call: runCall }));
+              }
               try {
                 await this.trace.record(traceEvent(traceId, runId, "tool.finished", {
                   name: call.name, callId: call.id, ok: false, error: errorText, ...failedResult.metadata
@@ -8418,7 +8500,8 @@ export class OmegaRuntime {
                 throwIfRuntimeAborted(runSignal);
                 return run(own);
               });
-            const executeToolChecked = (runArguments: JsonObject): Promise<ToolResult> => {
+            const executeToolChecked = async (runArguments: JsonObject): Promise<ToolResult> => {
+              await enterToolExecutionBody();
               if (!hasExecutionWraps) return executeToolGated(runArguments);
               let snapshot: JsonObject;
               try { snapshot = structuredClone(runArguments); } catch { return Promise.resolve(notCopyable()); }
@@ -8461,12 +8544,14 @@ export class OmegaRuntime {
             // Returned failures follow the ordinary result path. This is the exact
             // physical settlement boundary. Fire before journal/projection/admission bookkeeping:
             // a later host/storage failure must not leave an already-finished call looking active.
-            await invokeLifecycleHook(
-              "settled",
-              options.onToolExecutionSettled === undefined
-                ? undefined
-                : () => options.onToolExecutionSettled!(result, { ...context, turn, call: runCall })
-            );
+            if (executionBodyEntered) {
+              await invokeLifecycleHook(
+                "settled",
+                options.onToolExecutionSettled === undefined
+                  ? undefined
+                  : () => options.onToolExecutionSettled!(result, { ...context, turn, call: runCall })
+              );
+            }
             // afterTool middleware (DEFAULT-OFF): the replacement is what gets journaled, traced, screened for
             // secrets and shown to the model; its media takes the call's place in the run's budget (readmit).
             if (hasAfterToolMiddleware) {
@@ -8481,9 +8566,9 @@ export class OmegaRuntime {
                     if (retrySuspended !== undefined) throw retrySuspended.error;
                     if (retryClosed) throw new Error("afterTool retry() was called after the middleware finished.");
                     throwIfRuntimeAborted(runSignal);
-                    await invokeLifecycleHook("started", options.onToolExecutionStarted === undefined ? undefined : () => options.onToolExecutionStarted!(runCall, { ...context, turn }));
-                    throwIfRuntimeAborted(runSignal);
                     if (this.tools.get(call.name) !== toolDefinition || (toolAnnotation(toolDefinition, "readOnly") !== true && toolAnnotation(toolDefinition, "idempotent") !== true)) throw new Error("Tool changed during retry");
+                    executionBodyEntered = false;
+                    toolBodyInvoked = false;
                     // A retry that suspends is journaled and checkpointed like the first execution (re-lens #4992 C-4), and the
                     // call raises it whatever the middleware does with the error. Other retry errors reach the middleware as before.
                     const retried = await (toolStarted === undefined ? executeToolWrapped()
@@ -8493,7 +8578,9 @@ export class OmegaRuntime {
                       try { return await raiseToolFailure(error); } catch (raised) { retrySuspended = { error: raised }; throw raised; }
                     });
                     if (sourceTimestamps) resultProducedAtMs = Date.now();
-                    await invokeLifecycleHook("settled", options.onToolExecutionSettled === undefined ? undefined : () => options.onToolExecutionSettled!(retried, { ...context, turn, call: runCall }));
+                    if (executionBodyEntered) {
+                      await invokeLifecycleHook("settled", options.onToolExecutionSettled === undefined ? undefined : () => options.onToolExecutionSettled!(retried, { ...context, turn, call: runCall }));
+                    }
                     result = retried; // Readmit against the last physical result so retry media is not reserved twice.
                     return retried;
                   }, toolOneKeyAttempts.forbidden) } : {}) }
