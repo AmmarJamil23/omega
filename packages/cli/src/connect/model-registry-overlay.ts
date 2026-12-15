@@ -279,6 +279,10 @@ export function baseUrlProblem(raw: string): string | undefined {
   }
   if (parsed.username !== "" || parsed.password !== "")
     return "must not carry a user name or password (put the key in an env var or the secret store)";
+  for (const [name, value] of parsed.searchParams) {
+    if (isCredentialKeyName(name) || looksLikeSecretValue(value))
+      return "must not carry a key in its query string (put the key in an env var or the secret store)";
+  }
   if (parsed.protocol === "https:") return undefined;
   if (parsed.protocol === "http:") {
     return isLoopbackHost(parsed.hostname)
@@ -322,8 +326,15 @@ function validateAuth(raw: unknown, at: string, errors: string[]): OverlayAuth |
   }
   const credential = own(raw, "credential");
   if (credential !== undefined) {
-    if (typeof credential !== "string" || !regExpTest(/^[A-Za-z0-9._:-]{1,120}$/, credential)) {
-      errors.push(`${at}.credential: must be a stored account id (see omega providers list)`);
+    // An account id (acct_<provider>_<8 hex>) is never key-shaped; a pasted key is refused, unprinted.
+    if (
+      typeof credential !== "string" ||
+      !regExpTest(/^[A-Za-z0-9._:-]{1,120}$/, credential) ||
+      looksLikeSecretValue(credential)
+    ) {
+      errors.push(
+        `${at}.credential: must be a stored account id (see omega providers list), not a key`,
+      );
       return undefined;
     }
     return { credential };
@@ -751,6 +762,17 @@ function statKey(file: string): string {
   }
 }
 
+/**
+ * A JSON syntax error without the file text V8 quotes around it (`Unexpected token 's', ..."auth": sk-…"... is not
+ * valid JSON`): that text can be the start of a key pasted in by mistake, so only the token is kept.
+ */
+function withoutQuotedSource(message: string): string {
+  const trimmed = message.replace(/,\s*(?:\.\.\.)?"[\s\S]*"(?:\.\.\.)?\s+is not valid JSON$/, "");
+  return regExpTest(/^(?:\.\.\.)?"[\s\S]*"(?:\.\.\.)?\s+is not valid JSON$/, trimmed)
+    ? "the text is not JSON"
+    : trimmed;
+}
+
 /** Parse overlay text as JSON or the safe YAML subset (no anchors, tags or code: core's frontmatter parser). */
 export function parseOverlayText(
   text: string,
@@ -762,7 +784,7 @@ export function parseOverlayText(
     } catch (error) {
       return {
         ok: false,
-        error: `not valid JSON: ${error instanceof Error ? printable(error.message) : "parse error"}`,
+        error: `not valid JSON: ${error instanceof Error ? printable(withoutQuotedSource(error.message)) : "parse error"}`,
       };
     }
   }

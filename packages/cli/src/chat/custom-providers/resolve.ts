@@ -42,8 +42,8 @@ export async function resolveCustomProviderBackend(
   if (definition === undefined) {
     return { ok: false, reason: `unknown custom provider: ${options.vendor}` };
   }
-  // A model registry overlay provider's key: its env var, its stored account, or none (keyless). Never logged.
-  const overlayKey = definition.source === "models.json" ? await overlayProviderKey(definition, env) : undefined;
+  // A model registry overlay provider's key: its stored account, or none (keyless); an env-var key is read below. Never logged.
+  const overlayKey = definition.source === "models.json" && (definition.keyless === true || definition.credentialRef !== undefined) ? await overlayProviderKey(definition, env) : undefined;
   if (overlayKey !== undefined && !overlayKey.ok) {
     return { ok: false, reason: overlayKey.reason };
   }

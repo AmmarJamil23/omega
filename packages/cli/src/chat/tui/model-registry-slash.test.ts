@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -219,5 +219,23 @@ describe("the TUI runs the same command", () => {
     ).toBe(1_000_000);
     const list = await runModelRegistryArgv(["providers", "list"], { env, cwd: root });
     expect(list).toContain("No provider accounts configured");
+  });
+
+  it("answers --key-stdin at once instead of reading the terminal the TUI owns", async () => {
+    const env = { OMEGA_HOME: path.join(root, "home") };
+    const text = await runModelRegistryArgv(
+      [
+        "providers",
+        "add",
+        "--openai-compatible",
+        "https://llm.example.com/v1",
+        "--id",
+        "piped",
+        "--key-stdin",
+      ],
+      { env, cwd: root },
+    );
+    expect(text).toContain("No key on stdin");
+    expect(existsSync(path.join(root, "home", "models.json"))).toBe(false);
   });
 });

@@ -352,6 +352,8 @@ export async function runModelRegistryArgv(
   const io = {
     stdout: sink,
     stderr: sink,
+    // The TUI owns the terminal's input: `--key-stdin` reads nothing here and says to pipe the key in a shell.
+    readStdin: async () => "",
     ...(options.env !== undefined ? { env: options.env } : {}),
     ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
   };
@@ -366,6 +368,7 @@ export async function runModelRegistryArgv(
     await providersCommand(argv.slice(1).length > 0 ? argv.slice(1) : ["list"], {
       stdout: sink,
       stderr: sink,
+      readStdin: io.readStdin,
       ...(options.env !== undefined ? { env: options.env } : {}),
     });
   }

@@ -84,7 +84,7 @@ export function overlayProviderConfigured(
 export type OverlayProviderKey =
   { readonly ok: true; readonly key: string } | { readonly ok: false; readonly reason: string };
 
-/** The key an overlay provider sends: none (keyless), its env var, or its stored account's key. Never logged. */
+/** The key a keyless or stored-credential overlay provider sends: none, or its stored account's key. Never logged. */
 export async function overlayProviderKey(
   def: CustomProviderDef,
   env: NodeJS.ProcessEnv = process.env,
@@ -112,10 +112,8 @@ export async function overlayProviderKey(
       };
     return { ok: true, key: material.secret.reveal() };
   }
-  const key = env[def.apiKeyEnv]?.trim();
-  return key
-    ? { ok: true, key }
-    : { ok: false, reason: `${def.label} is not configured; set ${def.apiKeyEnv}.` };
+  // A key from an environment variable is read where a providers.json key is (custom-providers/resolve.ts).
+  return { ok: false, reason: `${def.label} has no stored credential and is not keyless.` };
 }
 
 /** Resolve an overlay provider's headers: literals as written, `{ env }` values from the environment (unset ones dropped). */

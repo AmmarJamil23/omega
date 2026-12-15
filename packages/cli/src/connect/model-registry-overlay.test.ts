@@ -172,6 +172,43 @@ describe("overlay schema validation", () => {
     expect(userInfo.ok).toBe(false);
   });
 
+  it("refuses a key pasted as a stored credential id or into the base URL's query, without echoing it", () => {
+    const key = "sk-ant-api03-ABCDEFGHIJKLMNOPQRSTUVWXYZabcdef0123456789";
+    const asCredential = validateModelRegistryOverlay({
+      providers: { p: { baseUrl: "https://x.example.com/v1", auth: { credential: key } } },
+    });
+    expect(asCredential.ok).toBe(false);
+    if (!asCredential.ok) {
+      expect(asCredential.errors).toEqual([
+        "providers.p.auth.credential: must be a stored account id (see omega providers list), not a key",
+      ]);
+    }
+    const accountId = validateModelRegistryOverlay({
+      providers: {
+        p: { baseUrl: "https://x.example.com/v1", auth: { credential: "acct_p_0a1b2c3d" } },
+      },
+    });
+    expect(accountId.ok).toBe(true);
+    for (const query of [`?api_key=${key}`, `?key=${key}`, "?token=abc", "?apiKey=abc"]) {
+      const problem = baseUrlProblem(`https://x.example.com/v1${query}`);
+      expect(problem).toContain("query string");
+      expect(problem).not.toContain(key);
+    }
+    expect(baseUrlProblem("https://x.example.com/v1?api-version=2024-10-21")).toBeUndefined();
+  });
+
+  it("does not echo the file text around a JSON syntax error", () => {
+    const parsed = parseOverlayText(
+      '{"providers": {"p": {"baseUrl": "https://x/v1", "auth": sk-proj-abcdefghijklmnopqrstuvwxyz0123456789}}}',
+      "json",
+    );
+    expect(parsed.ok).toBe(false);
+    if (!parsed.ok) {
+      expect(parsed.error).toMatch(/^not valid JSON: Unexpected token/);
+      expect(parsed.error).not.toContain("sk-proj");
+    }
+  });
+
   it("allows plain http only to a loopback host", () => {
     expect(baseUrlProblem("http://localhost:11434/v1")).toBeUndefined();
     expect(baseUrlProblem("http://127.0.0.1:8000/v1")).toBeUndefined();
