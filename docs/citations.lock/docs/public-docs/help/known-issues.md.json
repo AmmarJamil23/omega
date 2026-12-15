@@ -42,7 +42,7 @@
       "packages/cli/src/release-command.ts:4809-4823": [{ "text": "async function readReleaseEvidenceJson(reader: ReleaseEvidenceReader, flag: string, filePath: string): Promise<unknown> {", "sha": "62cd5b2cbcd2" }],
       "packages/cli/src/run-mcp.ts:16-194": [{ "text": "export function runMcpMode(args: readonly string[]): RunMcpMode {", "sha": "9a6e8598b4bf" }],
       "packages/cli/src/run-route-policy.ts:4-8": [{ "text": "* `omega model route-policy promote` records a promoted policy in `.omega/model-route-policies.json`.", "sha": "0760ae056d08" }],
-      "packages/cli/src/run-stores.ts:18-30": [{ "text": "export async function workflowRunStoreFromPath(storePath: string): Promise<WorkflowRunStore> {", "sha": "f33ef29396c7" }],
+      "packages/cli/src/run-stores.ts:22-34": [{ "text": "export async function workflowRunStoreFromPath(storePath: string): Promise<WorkflowRunStore> {", "sha": "f33ef29396c7" }],
       "packages/cli/src/runtime-adapter-command.ts:590-599": [{ "text": "// Retirement is a dispatch boundary: refuse BEFORE any network call and before", "sha": "ff24ff33b832" }],
       "packages/cli/src/serve-speech-provider.ts:412-459": [{ "text": "function rawPcmMediaType(mimeType: string | undefined): { readonly family: string; readonly rate?: number; readonly channels?: number } | undefined {", "sha": "3d6ccfc304e7" }],
       "packages/cli/src/web-command.ts:1609-1613": [{ "text": "if (host !== undefined && !isLoopbackBindHost(host)) {", "sha": "2c4db8d7ca55" }],
