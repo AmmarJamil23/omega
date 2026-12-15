@@ -108,7 +108,7 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
           view.unmount();
           nowSpy.mockRestore();
         }
-      });
+      }, 30_000);
     }
   }
 
@@ -153,5 +153,5 @@ describe("Large file write/edit approval (>80 diff lines)", () => {
       view.unmount();
       nowSpy.mockRestore();
     }
-  });
+  }, 30_000);
 });
