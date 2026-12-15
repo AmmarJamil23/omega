@@ -2129,11 +2129,11 @@
     },
     "OMEGA_TELEMETRY": {
       "group": "Tracing",
-      "description": "Set to `0`, `false`, `off`, or `no` to disable anonymous product analytics and scrubbed crash reporting across the CLI/TUI, Studio, Agent Server, SDKs, and editor integrations. Overrides `~/.omega/telemetry.json` and takes effect with zero outbound telemetry requests. CLI/TUI telemetry is off by default; set to `1` to opt the CLI/TUI in for the current shell (any off control still wins)."
+      "description": "Set to `0`, `false`, `off`, or `no` to disable anonymous product analytics and scrubbed crash reporting across the CLI/TUI, Studio, Agent Server, SDKs, and editor integrations. Overrides `~/.omega/telemetry.json` and takes effect with zero outbound telemetry requests. Telemetry is on by default on every surface."
     },
     "OMEGA_POSTHOG_KEY": {
       "group": "Tracing",
-      "description": "Optional PostHog project ingest key for Open-Source product analytics and scrubbed `$exception` crash reporting. When unset, telemetry stays a silent no-op and sends zero HTTP requests."
+      "description": "PostHog project ingest key for Open-Source product analytics and scrubbed `$exception` crash reporting. Set it to send to your own project instead of Omega's. With no key, telemetry stays a silent no-op and sends zero HTTP requests."
     },
     "OMEGA_POSTHOG_HOST": {
       "group": "Tracing",

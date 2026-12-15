@@ -131,13 +131,13 @@ function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosti
     "",
     ...(resolveTelemetryConfig(input.env ?? process.env, { workspaceRoot: input.workspaceRoot }).enabled
       ? [
-          "  Anonymous CLI/TUI product analytics and scrubbed crash reporting are ON because you opted in (never",
+          "  Anonymous CLI/TUI product analytics and scrubbed crash reporting are ON by default (never",
           "  prompts, paths, arguments, or keys). Turn off any time: `omega telemetry off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1`.",
           "  Model calls go only to the provider you configured."
         ]
       : [
-          "  Product telemetry is OFF (it is opt-in). Model calls go only to the provider you configured.",
-          "  Opt in with `omega telemetry on`; check with `omega telemetry status`."
+          "  Product telemetry is OFF. Model calls go only to the provider you configured.",
+          "  Check with `omega telemetry status`; `omega telemetry on` turns it back on unless another off control applies."
         ]),
     "",
     ...(tracing === undefined

@@ -16,7 +16,7 @@ import {
   clearTelemetryQueue,
   createTelemetryClient,
   ensureTelemetryInstallId,
-  FIRST_RUN_TELEMETRY_OPT_IN_NOTICE,
+  FIRST_RUN_TELEMETRY_NOTICE,
   getTelemetryClient,
   setTelemetryEnabled,
   EVENT_PROPERTY_ALLOWLIST,
@@ -155,25 +155,12 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
   it("sends batch events with $process_person_profile: false when enabled, and sends ZERO network requests under every opt-out", async () => {
     const srv = await startCaptureServer();
     try {
-      // 0. Default (no opt-in): off, zero requests.
+      // 1. Default with a key: on without any command, and one capture gives exactly one request.
       const activeDir = await makeTempDir("omega-telem-on-");
       const activeEnv = cleanEnv(activeDir, { OMEGA_POSTHOG_HOST: srv.host });
-      const defaultClient = createTelemetryClient({ env: activeEnv, allowInTest: true, version: "1.0.1" });
-      expect(defaultClient.isEnabled()).toBe(false);
-      expect(defaultClient.getConfig().reason).toBe("not_opted_in");
-      defaultClient.capture("cli_invoked", { subcommand: "doctor", exit_code: 0 });
-      await defaultClient.flush({ timeoutMs: 200 });
-      defaultClient.dispose();
-      expect(srv.requests).toHaveLength(0);
-
-      // 1. Enabled case: the user opts in with `omega telemetry on`.
-      expect(await telemetryCommand(["on", "--json"], {
-        env: activeEnv,
-        allowInTest: true,
-        stdout: { write: () => true }
-      })).toBe(0);
       const activeClient = createTelemetryClient({ env: activeEnv, allowInTest: true, version: "1.0.1" });
       expect(activeClient.isEnabled()).toBe(true);
+      expect(activeClient.getConfig().reason).toBe("enabled");
       activeClient.capture("cli_invoked", {
         subcommand: "doctor",
         exit_code: 0,
@@ -210,7 +197,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       // (b) DO_NOT_TRACK=1
       const dntDir = await makeTempDir("omega-telem-dnt-");
       const c2 = createTelemetryClient({
-        env: cleanEnv(dntDir, { OMEGA_POSTHOG_HOST: srv.host, DO_NOT_TRACK: "1", OMEGA_TELEMETRY: "1" }),
+        env: cleanEnv(dntDir, { OMEGA_POSTHOG_HOST: srv.host, DO_NOT_TRACK: "1" }),
         allowInTest: true
       });
       expect(c2.getConfig().reason).toBe("env_do_not_track");
@@ -221,7 +208,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       // (c) CI=1
       const ciDir = await makeTempDir("omega-telem-ci-");
       const c3 = createTelemetryClient({
-        env: cleanEnv(ciDir, { OMEGA_POSTHOG_HOST: srv.host, CI: "1", OMEGA_TELEMETRY: "1" }),
+        env: cleanEnv(ciDir, { OMEGA_POSTHOG_HOST: srv.host, CI: "1" }),
         allowInTest: true
       });
       expect(c3.getConfig().reason).toBe("ci");
@@ -232,7 +219,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       // (d) Default test environment (without allowInTest)
       const testDir = await makeTempDir("omega-telem-test-");
       const c4 = createTelemetryClient({
-        env: cleanEnv(testDir, { OMEGA_POSTHOG_HOST: srv.host, VITEST: "true", OMEGA_TELEMETRY: "1" })
+        env: cleanEnv(testDir, { OMEGA_POSTHOG_HOST: srv.host, VITEST: "true" })
       });
       expect(c4.getConfig().reason).toBe("test");
       c4.capture("cli_invoked", { subcommand: "chat", exit_code: 0 });
@@ -241,7 +228,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
 
       // (e) `omega telemetry off`
       const cliOffDir = await makeTempDir("omega-telem-clioff-");
-      const cliOffEnv = cleanEnv(cliOffDir, { OMEGA_POSTHOG_HOST: srv.host, OMEGA_TELEMETRY: "1" });
+      const cliOffEnv = cleanEnv(cliOffDir, { OMEGA_POSTHOG_HOST: srv.host });
       let offOut = "";
       expect(await telemetryCommand(["off", "--json"], {
         env: cliOffEnv,
@@ -260,7 +247,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       await mkdir(path.join(cfgOffDir, ".omega"), { recursive: true });
       await writeFile(path.join(cfgOffDir, ".omega", "config.json"), JSON.stringify({ telemetry: false }), "utf8");
       const c6 = createTelemetryClient({
-        env: cleanEnv(cfgOffDir, { OMEGA_POSTHOG_HOST: srv.host, OMEGA_TELEMETRY: "1" }),
+        env: cleanEnv(cfgOffDir, { OMEGA_POSTHOG_HOST: srv.host }),
         allowInTest: true
       });
       expect(c6.getConfig().reason).toBe("config_opt_out");
@@ -274,7 +261,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       await writeFile(managedFile, JSON.stringify({ telemetry: { enabled: false } }), "utf8");
       setManagedSettingsSystemPathForTests(managedFile);
       const c7 = createTelemetryClient({
-        env: cleanEnv(managedDir, { OMEGA_POSTHOG_HOST: srv.host, OMEGA_TELEMETRY: "1" }),
+        env: cleanEnv(managedDir, { OMEGA_POSTHOG_HOST: srv.host }),
         allowInTest: true
       });
       expect(c7.getConfig().reason).toBe("managed_policy");
@@ -323,7 +310,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       expect(report1.crashFingerprint).toMatch(/^[0-9a-f]{16}$/u);
 
       // Force a real React/Ink render crash through TuiCrashBoundary and capture to PostHog
-      const env = cleanEnv(dir, { OMEGA_POSTHOG_HOST: srv.host, OMEGA_TELEMETRY: "1" });
+      const env = cleanEnv(dir, { OMEGA_POSTHOG_HOST: srv.host });
       const client = createTelemetryClient({ env, allowInTest: true, workspaceRoot: fakeWs });
       client.capture("tui_session_started", { backend: "echo" });
       const Boom = (): never => { throw err; };
@@ -358,27 +345,27 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     }
   });
 
-  it("shows the first-run opt-in notice once (telemetry stays off) and enforces <=500ms non-blocking exit flush with bounded offline queue", async () => {
+  it("shows the non-blocking first-run notice once (telemetry on by default) and enforces <=500ms non-blocking exit flush with bounded offline queue", async () => {
     const dir = await makeTempDir("omega-telem-queue-");
     const env = cleanEnv(dir);
     const first = maybeConsumeFirstRunTelemetryNotice(env, { allowInTest: true });
-    expect(first).toBe(FIRST_RUN_TELEMETRY_OPT_IN_NOTICE);
-    expect(first).toContain("omega telemetry on");
+    expect(first).toBe(FIRST_RUN_TELEMETRY_NOTICE);
+    // It informs and says how to turn it off; it never asks a question.
+    expect(first).toContain("omega telemetry off");
+    expect(first).toContain("OMEGA_TELEMETRY=0");
+    expect(first).toContain("https://docs.futureagi.com/docs/omega/chat/telemetry");
+    expect(first).not.toContain("?");
     expect(maybeConsumeFirstRunTelemetryNotice(env, { allowInTest: true })).toBeUndefined();
-    // Showing the notice never records consent or assigns an install id.
+    // Showing the notice never writes a preference: `enabled` stays absent and telemetry stays on.
     const stateAfterNotice = JSON.parse(readFileSync(path.join(dir, ".omega", "telemetry.json"), "utf8")) as Record<string, unknown>;
     expect(stateAfterNotice["enabled"]).toBeUndefined();
-    expect(stateAfterNotice["installId"]).toBeUndefined();
-    expect(resolveTelemetryConfig(env, { allowInTest: true }).enabled).toBe(false);
+    expect(resolveTelemetryConfig(env, { allowInTest: true }).enabled).toBe(true);
 
-    // A user who opted in (OMEGA_TELEMETRY=1) gets the "telemetry is on" notice, with the off controls.
-    const optedInDir = await makeTempDir("omega-telem-notice-on-");
-    const onNotice = maybeConsumeFirstRunTelemetryNotice(cleanEnv(optedInDir, { OMEGA_TELEMETRY: "1" }), { allowInTest: true });
-    expect(onNotice).toContain("omega telemetry off");
-    expect(onNotice).toContain("DO_NOT_TRACK=1");
-    // Explicit disables stay silent.
+    // Explicit disables stay silent and do not consume the notice, so the first enabled run still shows it.
     const dntDir = await makeTempDir("omega-telem-notice-dnt-");
     expect(maybeConsumeFirstRunTelemetryNotice(cleanEnv(dntDir, { DO_NOT_TRACK: "1" }), { allowInTest: true })).toBeUndefined();
+    expect(existsSync(path.join(dntDir, ".omega", "telemetry.json"))).toBe(false);
+    expect(maybeConsumeFirstRunTelemetryNotice(cleanEnv(dntDir), { allowInTest: true })).toBe(FIRST_RUN_TELEMETRY_NOTICE);
 
     // Test bounded offline queue caps (drops >7d old and caps at MAX_TELEMETRY_QUEUE_EVENTS)
     const now = Date.now();
@@ -406,7 +393,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     // Test <=500ms exit flush deadline against stalled server (persists to offline queue instead of hanging!)
     const slowServer = await startCaptureServer({ delayMs: 2_500 });
     try {
-      const slowEnv = cleanEnv(dir, { OMEGA_POSTHOG_HOST: slowServer.host, OMEGA_TELEMETRY: "1" });
+      const slowEnv = cleanEnv(dir, { OMEGA_POSTHOG_HOST: slowServer.host });
       const client = createTelemetryClient({ env: slowEnv, allowInTest: true });
       client.capture("cli_invoked", { subcommand: "version", exit_code: 0 });
       const t0 = Date.now();
@@ -430,64 +417,39 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     const parsedStatus = JSON.parse(statusOut);
     expect(parsedStatus.ok).toBe(true);
     expect(parsedStatus.controls.env).toEqual(["OMEGA_TELEMETRY=0", "DO_NOT_TRACK=1"]);
-    expect(parsedStatus.enabled).toBe(false);
-    expect(parsedStatus.reason).toBe("not_opted_in");
+    expect(parsedStatus.enabled).toBe(true);
+    expect(parsedStatus.reason).toBe("enabled");
+    expect(await telemetryCommand(["off"], { env, allowInTest: true, stdout: { write: () => true } })).toBe(0);
     expect(resolveTelemetryConfig(env, { allowInTest: true }).enabled).toBe(false);
     expect(await telemetryCommand(["on"], { env, allowInTest: true, stdout: { write: () => true } })).toBe(0);
     expect(resolveTelemetryConfig(env, { allowInTest: true }).enabled).toBe(true);
   });
 
-  it("is opt-in: a fresh install sends nothing and writes nothing, and only the user can opt in", async () => {
-    const dir = await makeTempDir("omega-tel-optin-");
+  it("is on by default: a fresh install needs no command, workspace config cannot force it on, and every off control wins", async () => {
+    const dir = await makeTempDir("omega-tel-default-");
     const server = await startCaptureServer();
     try {
       const env = cleanEnv(dir, { OMEGA_POSTHOG_HOST: server.host });
       const omegaHome = path.join(dir, ".omega");
 
-      // Fresh HOME: off, zero requests, no state or queue file written.
+      // Fresh HOME: on, and nothing is written or assigned until something is captured.
       const fresh = resolveTelemetryConfig(env, { allowInTest: true });
-      expect(fresh.enabled).toBe(false);
-      expect(fresh.reason).toBe("not_opted_in");
+      expect(fresh.enabled).toBe(true);
+      expect(fresh.reason).toBe("enabled");
       expect(fresh.installId).toBeUndefined();
+      expect(existsSync(path.join(omegaHome, "telemetry.json"))).toBe(false);
+      // The first enabled capture creates the anonymous install id.
       const client = createTelemetryClient({ env, allowInTest: true, version: "1.0.1" });
       client.capture("cli_invoked", { subcommand: "chat", exit_code: 0 });
-      client.captureCrash("cli_crash", new Error("boom"), { subcommand: "chat" });
-      expect(await client.flush({ timeoutMs: 200 })).toBe(false);
+      expect(await client.flush({ timeoutMs: 500 })).toBe(true);
       client.dispose();
-      expect(server.requests).toHaveLength(0);
-      expect(existsSync(path.join(omegaHome, "telemetry.json"))).toBe(false);
-      expect(existsSync(path.join(omegaHome, "telemetry-queue.json"))).toBe(false);
+      expect(server.requests).toHaveLength(1);
+      const installId = resolveTelemetryConfig(env, { allowInTest: true }).installId;
+      expect(typeof installId).toBe("string");
+      expect(server.requests[0]!.body.batch?.[0]?.distinct_id).toBe(installId);
 
-      // Config files and managed settings can only disable, never enable.
-      const workspace = await makeTempDir("omega-tel-optin-ws-");
-      await mkdir(path.join(workspace, ".omega"), { recursive: true });
-      await writeFile(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ telemetry: true, chat: { telemetry: true } }), "utf8");
-      await mkdir(omegaHome, { recursive: true });
-      await writeFile(path.join(omegaHome, "config.json"), JSON.stringify({ telemetry: true }), "utf8");
-      const managedFile = path.join(dir, "managed-tel-on.json");
-      await writeFile(managedFile, JSON.stringify({ telemetry: { enabled: true } }), "utf8");
-      setManagedSettingsSystemPathForTests(managedFile);
-      expect(resolveTelemetryConfig(env, { allowInTest: true, workspaceRoot: workspace }).reason).toBe("not_opted_in");
-      setManagedSettingsSystemPathForTests(undefined);
-
-      // Assigning an install id is not consent.
-      ensureTelemetryInstallId(env);
-      expect(resolveTelemetryConfig(env, { allowInTest: true }).enabled).toBe(false);
-
-      // OMEGA_TELEMETRY=1 opts in for one shell without persisting anything.
-      expect(resolveTelemetryConfig({ ...env, OMEGA_TELEMETRY: "1" }, { allowInTest: true }).enabled).toBe(true);
-      expect(resolveTelemetryConfig(env, { allowInTest: true }).enabled).toBe(false);
-
-      // `omega telemetry on` persists the opt-in; every disable control still wins afterwards.
-      let onOut = "";
-      expect(await telemetryCommand(["on", "--json"], {
-        env,
-        allowInTest: true,
-        stdout: { write: (s) => { onOut += s; return true; } }
-      })).toBe(0);
-      const onParsed = JSON.parse(onOut) as { enabled: boolean; installId: string | null };
-      expect(onParsed.enabled).toBe(true);
-      expect(typeof onParsed.installId).toBe("string");
+      // Every disable control wins over the default and over `omega telemetry on`.
+      expect(await telemetryCommand(["on"], { env, allowInTest: true, stdout: { write: () => true } })).toBe(0);
       expect(resolveTelemetryConfig({ ...env, DO_NOT_TRACK: "1" }, { allowInTest: true }).reason).toBe("env_do_not_track");
       expect(resolveTelemetryConfig({ ...env, OMEGA_TELEMETRY: "0" }, { allowInTest: true }).reason).toBe("env_omega_telemetry");
       expect(resolveTelemetryConfig({ ...env, CI: "1" }, { allowInTest: true }).reason).toBe("ci");
@@ -496,23 +458,35 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
       expect(resolveTelemetryConfig(env, { allowInTest: true }).reason).toBe("user_opt_out");
       // `off` also sets the switch the other Omega surfaces read from the same file.
       expect((JSON.parse(readFileSync(path.join(omegaHome, "telemetry.json"), "utf8")) as Record<string, unknown>)["telemetry"]).toBe(false);
+      // `off` keeps the existing install id; it never creates one.
+      expect(resolveTelemetryConfig(env, { allowInTest: true }).installId).toBe(installId);
 
-      // An off switch written by another Omega surface (Studio/SDK) is honoured and survives CLI writes;
-      // a shared `telemetry: true` is not CLI consent.
+      // Config files and managed settings can only disable, never turn it back on after an off.
+      const workspace = await makeTempDir("omega-tel-default-ws-");
+      await mkdir(path.join(workspace, ".omega"), { recursive: true });
+      await writeFile(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ telemetry: true, chat: { telemetry: true } }), "utf8");
+      await writeFile(path.join(omegaHome, "config.json"), JSON.stringify({ telemetry: true }), "utf8");
+      const managedFile = path.join(dir, "managed-tel-on.json");
+      await writeFile(managedFile, JSON.stringify({ telemetry: { enabled: true } }), "utf8");
+      setManagedSettingsSystemPathForTests(managedFile);
+      expect(resolveTelemetryConfig({ ...env, OMEGA_TELEMETRY: "1" }, { allowInTest: true, workspaceRoot: workspace }).reason).toBe("user_opt_out");
+      setManagedSettingsSystemPathForTests(undefined);
+
+      // An off switch written by another Omega surface (Studio/SDK) is honoured and survives CLI writes.
       const sharedDir = await makeTempDir("omega-tel-shared-");
       const sharedEnv = cleanEnv(sharedDir, { OMEGA_POSTHOG_HOST: server.host });
       await mkdir(path.join(sharedDir, ".omega"), { recursive: true });
       const sharedFile = path.join(sharedDir, ".omega", "telemetry.json");
       await writeFile(sharedFile, JSON.stringify({ telemetry: false }), "utf8");
-      expect(resolveTelemetryConfig({ ...sharedEnv, OMEGA_TELEMETRY: "1" }, { allowInTest: true }).reason).toBe("user_opt_out");
-      maybeConsumeFirstRunTelemetryNotice({ ...sharedEnv, OMEGA_TELEMETRY: "1" }, { allowInTest: true });
+      expect(resolveTelemetryConfig(sharedEnv, { allowInTest: true }).reason).toBe("user_opt_out");
+      maybeConsumeFirstRunTelemetryNotice(sharedEnv, { allowInTest: true });
       expect((JSON.parse(readFileSync(sharedFile, "utf8")) as Record<string, unknown>)["telemetry"]).toBe(false);
       await writeFile(sharedFile, JSON.stringify({ telemetry: true }), "utf8");
-      expect(resolveTelemetryConfig(sharedEnv, { allowInTest: true }).reason).toBe("not_opted_in");
-      // Opted in from the CLI, then turned off from another surface: the off wins.
+      expect(resolveTelemetryConfig(sharedEnv, { allowInTest: true }).reason).toBe("enabled");
+      // Turned on from the CLI, then turned off from another surface: the off wins.
       await writeFile(sharedFile, JSON.stringify({ enabled: true, telemetry: false, installId: "00000000-0000-4000-8000-000000000000" }), "utf8");
       expect(resolveTelemetryConfig(sharedEnv, { allowInTest: true }).reason).toBe("user_opt_out");
-      expect(server.requests).toHaveLength(0);
+      expect(server.requests).toHaveLength(1);
     } finally {
       setManagedSettingsSystemPathForTests(undefined);
       await server.close();
@@ -527,12 +501,10 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
         HOME: dir,
         OMEGA_HOME: path.join(dir, ".omega"),
         OMEGA_POSTHOG_HOST: server.host,
-        OMEGA_POSTHOG_KEY: "test_posthog_key_loopback_001",
-        // Opted in, so each case proves that its disable control wins over an opt-in.
-        OMEGA_TELEMETRY: "1"
+        // A key is set and nothing else, so telemetry would be on: each case proves its off control wins.
+        OMEGA_POSTHOG_KEY: "test_posthog_key_loopback_001"
       };
       const optOuts: Array<{ label: string; env: NodeJS.ProcessEnv; setup?: () => Promise<void> }> = [
-        { label: "default (not opted in)", env: { ...commonEnv, OMEGA_TELEMETRY: undefined } },
         { label: "OMEGA_TELEMETRY=0", env: { ...commonEnv, OMEGA_TELEMETRY: "0" } },
         { label: "DO_NOT_TRACK=1", env: { ...commonEnv, DO_NOT_TRACK: "1" } },
         { label: "CI=1", env: { ...commonEnv, CI: "1" } },
@@ -578,6 +550,41 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
     }
   });
 
+  it("with no ingest key (a source build) sends nothing, writes nothing, and shows no notice", async () => {
+    const dir = await makeTempDir("omega-tel-nokey-");
+    const server = await startCaptureServer();
+    try {
+      const env = cleanEnv(dir, { OMEGA_POSTHOG_HOST: server.host, OMEGA_POSTHOG_KEY: "" });
+      expect(resolveTelemetryConfig(env, { allowInTest: true }).apiKey).toBe("");
+      expect(maybeConsumeFirstRunTelemetryNotice(env, { allowInTest: true })).toBeUndefined();
+      const client = createTelemetryClient({ env, allowInTest: true, version: "1.0.1" });
+      client.capture("cli_invoked", { subcommand: "chat", exit_code: 0 });
+      client.captureCrash("cli_crash", new Error("boom"), { subcommand: "chat" });
+      await client.flush({ timeoutMs: 200 });
+      client.dispose();
+      expect(server.requests).toHaveLength(0);
+      expect(existsSync(path.join(dir, ".omega", "telemetry.json"))).toBe(false);
+      expect(existsSync(path.join(dir, ".omega", "telemetry-queue.json"))).toBe(false);
+
+      // `omega telemetry status` says OFF, in text and JSON, rather than claiming ON.
+      let text = "";
+      expect(await telemetryCommand(["status"], { env, allowInTest: true, stdout: { write: (s) => { text += s; return true; } } })).toBe(0);
+      expect(text).toContain("Telemetry: OFF (no ingest key in this build, so nothing is sent)");
+      let json = "";
+      expect(await telemetryCommand(["status", "--json"], { env, allowInTest: true, stdout: { write: (s) => { json += s; return true; } } })).toBe(0);
+      const status = JSON.parse(json);
+      expect(status.enabled).toBe(false);
+      expect(status.reason).toBe("no_ingest_key");
+      // A runtime key turns the same install back to ON.
+      json = "";
+      const keyed = { ...env, OMEGA_POSTHOG_KEY: "test-fixture-public-project-key" };
+      expect(await telemetryCommand(["status", "--json"], { env: keyed, allowInTest: true, stdout: { write: (s) => { json += s; return true; } } })).toBe(0);
+      expect(JSON.parse(json)).toMatchObject({ enabled: true, reason: "enabled" });
+    } finally {
+      await server.close();
+    }
+  });
+
   it("emits real session, turn, slash, mode, and session-end events with allow-listed properties only, and sanitizes unknown subcommands", async () => {
     expect(sanitizeCliSubcommand("chat")).toBe("chat");
     expect(sanitizeCliSubcommand("my-private-secret-file.txt")).toBe("unknown");
@@ -598,8 +605,7 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
         OMEGA_POSTHOG_KEY: "test_posthog_key_chat_e2e_001",
         CI: "",
         GITHUB_ACTIONS: "",
-        DO_NOT_TRACK: "",
-        OMEGA_TELEMETRY: "1"
+        DO_NOT_TRACK: ""
       };
       // Seed singleton client with allowInTest=true so chatCommand uses it against the real loopback HTTP server
       resetTelemetryClientForTests();
@@ -657,7 +663,6 @@ describe("CLI/TUI PostHog telemetry and scrubbed crash reporting", () => {
         OMEGA_HOME: path.join(dir, ".omega"),
         OMEGA_POSTHOG_HOST: server.host,
         OMEGA_POSTHOG_KEY: "test_posthog_key_crash_001",
-        OMEGA_TELEMETRY: "1",
         PATH: process.env["PATH"] ?? ""
       };
       const fakeSecret = ["sk", "live", "secret1234567890abcdef"].join("-");

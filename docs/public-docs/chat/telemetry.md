@@ -1,31 +1,31 @@
 # Telemetry and crash reporting
 <!-- page: type=reference status=ready applies-to=cli,chat -->
 
-The Omega CLI and TUI can send anonymous product usage analytics and scrubbed crash reports to help find broken releases, diagnose terminal crashes, and guide product quality. Telemetry is **off by default (opt-in)**: nothing is sent, and no install ID is created, until you run `omega telemetry on` or set `OMEGA_TELEMETRY=1`.
+The Omega CLI and TUI send anonymous product usage analytics and scrubbed crash reports to help find broken releases, diagnose terminal crashes, and guide product quality. Telemetry is **on by default** and never asks you a question. It is anonymous: it never sends prompts, file contents, paths, command arguments, or keys. Turn it off any time with `omega telemetry off` or `OMEGA_TELEMETRY=0`.
 
 This page covers the CLI and TUI. Studio, the agent server and the SDKs read the same `~/.omega/telemetry.json` switch and are described in [Telemetry reference](../reference/telemetry.md); `omega telemetry off` turns that shared switch off too, and an off set from Studio also turns the CLI off.
 
 <!-- glance -->
-- **Default:** off; opt in with `omega telemetry on` (persistent) or `OMEGA_TELEMETRY=1` (one shell)
+- **Default:** on, anonymous; turn off with `omega telemetry off` (persistent) or `OMEGA_TELEMETRY=0` (one shell)
 - **Commands:** `omega telemetry status`, `omega telemetry on`, `omega telemetry off`
-- **Always off when:** `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, `OMEGA_OFFLINE=1`, `CI` and test runners, `telemetry: false` in config, or managed policy, even after you opt in
-- **Evidence:** unit and local-HTTP capture tests verify zero network requests by default and under every off control, and strict scrubbing
+- **Always off when:** `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, `OMEGA_OFFLINE=1`, `CI` and test runners, `telemetry: false` in config, or managed policy, even after `omega telemetry on`
+- **Evidence:** unit and local-HTTP capture tests verify one request for an event by default, zero network requests under every off control, and strict scrubbing
 - **Run it:** `pnpm --filter @omega/cli exec vitest run src/telemetry/telemetry.test.ts`
 <!-- /glance -->
 
-## Opting in, the first-run notice, and off controls
+## The first-run notice and off controls
 
-On the first interactive terminal run, Omega prints a one-line notice to `stderr`: by default it says that no telemetry is sent and how to opt in; if you have already opted in (for example with `OMEGA_TELEMETRY=1`), it says telemetry is on and how to turn it off. Showing the notice never turns telemetry on. No notice is shown when an off control below is set.
+On the first interactive terminal run where telemetry is on, Omega prints a one-time notice to `stderr`. The notice says that anonymous usage data is on, how to turn it off (`omega telemetry off` or `OMEGA_TELEMETRY=0`), and links to this page. It does not ask a question and does not wait for input. No notice is shown while an off control below is set, and `--json` runs never print it.
 
-Only you can opt in: `omega telemetry on` (saved in `~/.omega/telemetry.json`) or `OMEGA_TELEMETRY=1` for the current command or shell. A project's `.omega/chat.config.json`, `~/.omega/config.json` and managed settings can turn telemetry off but never on, so a cloned repository cannot enable it.
+`omega telemetry on` (saved in `~/.omega/telemetry.json`) turns telemetry back on after `omega telemetry off`. A project's `.omega/chat.config.json`, `~/.omega/config.json` and managed settings can turn telemetry off but never on, so a cloned repository cannot turn it back on after you turned it off.
 
-Every off control below wins over an opt-in and stops all telemetry and crash uploads immediately, with zero network requests:
+Every off control below wins over the default and over `omega telemetry on`, and stops all telemetry and crash uploads immediately, with zero network requests:
 
 | Control | Scope | How to disable |
 | --- | --- | --- |
-| Default | Every install | Nothing to do: telemetry is off until you opt in |
 | CLI subcommand | Persistent per user (`~/.omega/telemetry.json`) | `omega telemetry off` (also clears any queued offline events) |
 | Environment variable | Current command or shell | `OMEGA_TELEMETRY=0` (or `false` / `off`) |
+| Offline mode | Current command or shell | `OMEGA_OFFLINE=1` |
 | Standard Do Not Track | Current command or shell | `DO_NOT_TRACK=1` |
 | User or project config | Persistent | `"telemetry": false` in `~/.omega/config.json` or `.omega/chat.config.json` |
 | Enterprise managed policy | Organization-wide | `"telemetry": { "enabled": false }` in [managed-settings.json](managed-settings.md) |
@@ -44,7 +44,7 @@ omega telemetry status --json
 Every event passes through a strict per-event property allow-list before serialization. Unknown fields, raw URLs, local file paths, and secret-shaped strings are dropped unconditionally:
 
 - **Never collected:** prompts, assistant replies, tool arguments, tool outputs, file contents, file paths, repository names, git remotes, shell command arguments, API keys, bearer tokens, custom base URLs, usernames, hostnames, emails, or IP addresses.
-- **Anonymous identity:** a random UUIDv4 generated only after you opt in and stored at `~/.omega/telemetry.json` (mode `0600`), sent with `$process_person_profile: false` so PostHog does not create person profiles or link across machines.
+- **Anonymous identity:** a random UUIDv4 generated on the first run that sends an event and stored at `~/.omega/telemetry.json` (mode `0600`), sent with `$process_person_profile: false` so PostHog does not create person profiles or link across machines.
 
 ## Events and allowed properties
 
@@ -84,7 +84,7 @@ Common envelope properties attached to events: `omega_version`, `os`, `arch`, `n
 
 ## Self-hosting
 
-Published npm builds embed the default PostHog project ingest token at bundle time (`OMEGA_POSTHOG_KEY` / `OMEGA_POSTHOG_HOST` build defines); it is used only after you opt in. Point the CLI at your own PostHog instance using environment variables or [managed settings](managed-settings.md):
+Published npm builds embed the default PostHog project ingest token at bundle time (`OMEGA_POSTHOG_KEY` / `OMEGA_POSTHOG_HOST` build defines). Point the CLI at your own PostHog instance using environment variables or [managed settings](managed-settings.md):
 
 <!-- verified-by: packages/cli/src/telemetry/telemetry.test.ts -->
 ```bash

@@ -1,14 +1,14 @@
 /**
  * @module telemetry/config
  *
- * Opt-in product telemetry configuration, anonymous random install ID persistence,
+ * Product telemetry configuration, anonymous random install ID persistence,
  * first-run notice tracking, and precedence across env vars, CI/test detection,
  * managed settings, user config, and `omega telemetry on|off`.
  *
- * Telemetry is OFF unless the user opts in with `omega telemetry on` (persisted in
- * `~/.omega/telemetry.json`) or `OMEGA_TELEMETRY=1` for one shell. Every disable
- * control wins over an opt-in. Workspace config and managed settings can only
- * disable telemetry, never enable it, so a cloned repository cannot turn it on.
+ * Telemetry is ON by default and never asks. Every off control wins: `omega telemetry off`
+ * (persisted in `~/.omega/telemetry.json`), `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`,
+ * `OMEGA_OFFLINE=1`, CI and test detection, managed settings, and `telemetry: false` in config.
+ * Workspace config and managed settings can only disable telemetry, never enable it.
  */
 import { randomUUID } from "node:crypto";
 import { chmodSync, existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
@@ -53,12 +53,11 @@ export type TelemetryDisableReason =
   | "test"
   | "managed_policy"
   | "user_opt_out"
-  | "config_opt_out"
-  | "not_opted_in";
+  | "config_opt_out";
 
 export interface TelemetryStateFile {
   readonly enabled?: boolean;
-  /** Random anonymous id; created only once telemetry is on, never before the user opts in. */
+  /** Random anonymous id; created on the first run where telemetry is enabled, never while it is off. */
   readonly installId?: string;
   readonly noticeShown?: boolean;
   /**
@@ -149,8 +148,7 @@ export function readTelemetryState(env: NodeJS.ProcessEnv = process.env): Teleme
   const installId = ownField(rec, "installId");
   const ownEnabled = ownField(rec, "enabled");
   const sharedSwitch = ownField(rec, "telemetry");
-  // Any off wins: a CLI `enabled: false` or an off switch set by another Omega surface (even after a CLI opt-in).
-  // Only the CLI's own `enabled: true` is consent; a shared `telemetry: true` never is.
+  // Any off wins: a CLI `enabled: false` or an off switch set by another Omega surface (even after `omega telemetry on`).
   const enabled = ownEnabled === false || sharedSwitch === false ? false : ownEnabled === true ? true : undefined;
   const noticeShown = ownField(rec, "noticeShown");
   const updatedAt = ownField(rec, "updatedAt");
@@ -246,18 +244,14 @@ export function resolveTelemetryConfig(
   if (configOptedOut(env, options.workspaceRoot)) {
     return { ...base, enabled: false, reason: "config_opt_out" };
   }
-  // Opt-in only: an explicit `omega telemetry on` (persisted) or OMEGA_TELEMETRY=1 for this shell.
-  if (existing?.enabled === true || isTruthyEnv(env["OMEGA_TELEMETRY"])) {
-    return { ...base, enabled: true, reason: "enabled" };
-  }
-  return { ...base, enabled: false, reason: "not_opted_in" };
+  // On by default: nothing above turned it off.
+  return { ...base, enabled: true, reason: "enabled" };
 }
 
 export function ensureTelemetryInstallId(env: NodeJS.ProcessEnv = process.env): string {
   const existing = readTelemetryState(env);
   if (existing?.installId) return existing.installId;
-  // Creating an install id never records consent (only setTelemetryEnabled(true) does) and keeps
-  // whatever the user already chose.
+  // Creating an install id keeps whatever the user already chose.
   const installId = randomUUID();
   const created: TelemetryStateFile = {
     installId,
@@ -271,7 +265,7 @@ export function ensureTelemetryInstallId(env: NodeJS.ProcessEnv = process.env): 
 
 export function setTelemetryEnabled(enabled: boolean, env: NodeJS.ProcessEnv = process.env): ResolvedTelemetryConfig {
   const existing = readTelemetryState(env);
-  // Opting in assigns the anonymous id; opting out keeps an existing one but never creates one.
+  // Turning on assigns the anonymous id; turning off keeps an existing one but never creates one.
   const installId = enabled ? (existing?.installId ?? randomUUID()) : existing?.installId;
   const next: TelemetryStateFile = {
     ...(installId !== undefined ? { installId } : {}),
@@ -284,27 +278,24 @@ export function setTelemetryEnabled(enabled: boolean, env: NodeJS.ProcessEnv = p
   return resolveTelemetryConfig(env);
 }
 
-/** Shown once when telemetry is on (the user opted in, for example with OMEGA_TELEMETRY=1). */
-export const FIRST_RUN_TELEMETRY_NOTICE =
-  "Note: anonymous usage and crash telemetry is ON because you opted in (never prompts, file paths, arguments, or keys). " +
-  "Turn it off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1`.";
+/** The public docs page that lists what telemetry sends and every off control. */
+export const TELEMETRY_DOCS_URL = "https://docs.futureagi.com/docs/omega/chat/telemetry";
 
-/** Shown once when telemetry is off because the user has not opted in. Nothing is sent. */
-export const FIRST_RUN_TELEMETRY_OPT_IN_NOTICE =
-  "Note: the Omega CLI/TUI sends no usage or crash telemetry unless you opt in. " +
-  "To help improve the CLI/TUI with anonymous usage and scrubbed crash reports (never prompts, file paths, arguments, or keys), run `omega telemetry on`.";
+/** Shown once, on the first run where telemetry is enabled. It informs and never waits for input. */
+export const FIRST_RUN_TELEMETRY_NOTICE =
+  "Omega sends anonymous usage data and scrubbed crash reports (never prompts, file contents, paths, arguments, or keys). " +
+  `Turn it off with \`omega telemetry off\` or \`OMEGA_TELEMETRY=0\`. Details: ${TELEMETRY_DOCS_URL}`;
 
 export function maybeConsumeFirstRunTelemetryNotice(
   env: NodeJS.ProcessEnv = process.env,
   options: ResolveTelemetryOptions = {}
 ): string | undefined {
   const cfg = resolveTelemetryConfig(env, options);
-  if (cfg.noticeShown) return undefined;
-  // Only two states get a notice: opted in (say it is on) or undecided (say it is off and how to opt in).
-  // Every explicit disable (env, DNT, offline, CI, test, managed, user, config) stays silent.
-  if (!cfg.enabled && cfg.reason !== "not_opted_in") return undefined;
+  // Only a run that can send shows (and consumes) the notice. Every off control, and a build with no
+  // ingest key, stays silent, so the first run that does send still shows it.
+  if (cfg.noticeShown || !cfg.enabled || cfg.apiKey.length === 0) return undefined;
   const existing = readTelemetryState(env);
-  // Never records consent: `enabled` is kept exactly as the user set it (absent stays absent).
+  // `enabled` is kept exactly as the user set it (absent stays absent).
   const next: TelemetryStateFile = {
     ...(existing?.installId !== undefined ? { installId: existing.installId } : {}),
     ...(existing?.enabled !== undefined ? { enabled: existing.enabled } : {}),
@@ -312,5 +303,5 @@ export function maybeConsumeFirstRunTelemetryNotice(
     updatedAt: new Date().toISOString()
   };
   writeTelemetryState(next, env);
-  return cfg.enabled ? FIRST_RUN_TELEMETRY_NOTICE : FIRST_RUN_TELEMETRY_OPT_IN_NOTICE;
+  return FIRST_RUN_TELEMETRY_NOTICE;
 }

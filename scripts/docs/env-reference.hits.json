@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 4967,
+    "filesScanned": 4968,
     "variables": 593,
     "documented": 517,
     "undocumented": 76,
@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 125,
-    "readSites": 603,
+    "readSites": 602,
     "namedSites": 791
   },
   "describedButNotFound": [
@@ -4147,7 +4147,7 @@
         "packages/cli/src/connect/stored-secret-values.ts:62",
         "packages/cli/src/connect/stored-secret-values.ts:138",
         "packages/cli/src/gateway-auth-store.ts:53",
-        "packages/cli/src/telemetry/config.ts:124",
+        "packages/cli/src/telemetry/config.ts:123",
         "packages/core/src/mcp-config.ts:66",
         "packages/core/src/sandbox-linux-mount-confinement.ts:336",
         "packages/core/src/store-encryption.ts:107",
@@ -4159,7 +4159,7 @@
         "packages/cli/src/chat/permission-profiles.ts:73",
         "packages/cli/src/deploy-profile-connection.ts:181",
         "packages/cli/src/startup-fast-path.ts:240",
-        "packages/core/src/oss-telemetry/config.ts:79",
+        "packages/core/src/oss-telemetry/config.ts:80",
         "packages/core/src/sandbox-linux-mount-confinement.ts:335",
         "packages/core/src/sandbox-shell-confinement.ts:174",
         "packages/core/src/sandbox-shell-confinement.ts:216",
@@ -5010,7 +5010,7 @@
         "packages/cli/src/init-command.ts:1455",
         "packages/cli/src/memory-embedder-selection.ts:143",
         "packages/cli/src/model-resolver.ts:261",
-        "packages/cli/src/telemetry/config.ts:231",
+        "packages/cli/src/telemetry/config.ts:229",
         "packages/cli/src/update/auto-update.ts:58"
       ],
       "named": [],
@@ -5343,13 +5343,13 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/telemetry/config.ts:213"
+        "packages/cli/src/telemetry/config.ts:211"
       ],
       "named": [
-        "packages/core/src/oss-telemetry/config.ts:14"
+        "packages/core/src/oss-telemetry/config.ts:15"
       ],
       "literals": [
-        "packages/cli/src/telemetry/telemetry-command.ts:123"
+        "packages/cli/src/telemetry/telemetry-command.ts:121"
       ]
     },
     "OMEGA_POSTHOG_KEY": {
@@ -5360,13 +5360,13 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/telemetry/config.ts:214"
+        "packages/cli/src/telemetry/config.ts:212"
       ],
       "named": [
-        "packages/core/src/oss-telemetry/config.ts:12"
+        "packages/core/src/oss-telemetry/config.ts:13"
       ],
       "literals": [
-        "packages/cli/src/telemetry/telemetry-command.ts:123"
+        "packages/cli/src/telemetry/telemetry-command.ts:121"
       ]
     },
     "OMEGA_PRICES_SERVER": {
@@ -7141,11 +7141,10 @@
         "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/telemetry/config.ts:225",
-        "packages/cli/src/telemetry/config.ts:250"
+        "packages/cli/src/telemetry/config.ts:223"
       ],
       "named": [
-        "packages/core/src/oss-telemetry/config.ts:8"
+        "packages/core/src/oss-telemetry/config.ts:9"
       ],
       "literals": []
     },

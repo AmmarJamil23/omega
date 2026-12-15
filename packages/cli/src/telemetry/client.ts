@@ -157,7 +157,9 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
 
   const enqueueItem = (event: TelemetryEventName, properties?: Readonly<Record<string, unknown>>): QueuedTelemetryEvent | undefined => {
     const cfg = currentConfig();
-    if (!cfg.enabled) return undefined;
+    // With no ingest key (a source build without OMEGA_POSTHOG_KEY) nothing could ever be sent, so
+    // nothing is recorded either: no install id, no queue file.
+    if (!cfg.enabled || !cfg.apiKey) return undefined;
     recordBreadcrumb(event);
     const installId = cachedInstallId ?? cfg.installId ?? ensureTelemetryInstallId(env);
     cachedInstallId = installId;
