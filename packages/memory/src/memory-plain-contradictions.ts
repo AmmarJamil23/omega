@@ -62,6 +62,18 @@ export function memoryTenancyPartitionKey(record: Pick<MemoryRecord, "scope" | "
   ]);
 }
 
+function memoryCrossSessionTenancyPartitionKey(
+  record: Pick<MemoryRecord, "scope" | "orgId" | "workspaceId" | "ownerId" | "agentId">
+): string {
+  return encodeKeyParts([
+    String(ownField(record, "scope") ?? ""),
+    String(ownField(record, "orgId") ?? ""),
+    String(ownField(record, "workspaceId") ?? ""),
+    String(ownField(record, "ownerId") ?? ""),
+    String(ownField(record, "agentId") ?? "")
+  ]);
+}
+
 const EXACT_TEMPORAL_SUFFIXES = [
   " last week", " last month", " last year", " last night",
   " last friday", " last monday", " last tuesday", " last wednesday",
@@ -327,13 +339,14 @@ function isAlreadyResolvedOrSuperseded(record: MemoryRecord, supersededIds: Read
  */
 export function detectPlainLanguageContradictions(
   records: readonly MemoryRecord[],
-  options: { readonly includeResolved?: boolean } = {}
+  options: { readonly includeResolved?: boolean; readonly crossSession?: boolean } = {}
 ): readonly PlainLanguageContradiction[] {
   const includeResolved = options.includeResolved === true;
+  const crossSession = options.crossSession === true;
   const byTenant = new Map<string, MemoryRecord[]>();
   for (const record of records) {
     if (isQuarantinedMemoryRecord(record)) continue;
-    const key = memoryTenancyPartitionKey(record);
+    const key = crossSession ? memoryCrossSessionTenancyPartitionKey(record) : memoryTenancyPartitionKey(record);
     const list = byTenant.get(key) ?? [];
     list.push(record);
     byTenant.set(key, list);
