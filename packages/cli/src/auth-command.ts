@@ -1069,7 +1069,7 @@ function authHelp(): string {
   return [
     "omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]",
     "",
-    "  login   --<vendor> --api-key             store a vendor API key (Mode C, the sanctioned default)",
+    "  login   --<vendor> --api-key             store a vendor API key",
     "          --key <value>                    provide the key inline (else a hidden paste prompt)",
     "          --oauth                          OAuth / subscription sign-in for supported vendors:",
     `                                           ${CONNECT_OAUTH_VENDORS.join(", ")}`,
