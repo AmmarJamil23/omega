@@ -13,13 +13,17 @@ function flagValue(args: readonly string[], name: string): string | undefined {
 export function withWorkerProviderAlias(provider: ModelProvider, aliasId: string): ModelProvider {
   return {
     id: aliasId,
+    supports: provider.supports,
     generate: (request) => provider.generate(request),
-    ...(provider.stream !== undefined ? { stream: (request) => provider.stream!(request) } : {})
+    ...(provider.stream !== undefined ? { stream: (request) => provider.stream!(request) } : {}),
   };
 }
 
 /** Providers a local worker registers: its primary provider plus a `--model` alias when `--provider-id` was not explicit. */
-export function workerProvidersForArgs(args: readonly string[], provider: ModelProvider): ModelProvider[] {
+export function workerProvidersForArgs(
+  args: readonly string[],
+  provider: ModelProvider,
+): ModelProvider[] {
   const kind = flagValue(args, "--provider") ?? "echo";
   const explicitId = flagValue(args, "--provider-id");
   const model = flagValue(args, "--model");
@@ -40,6 +44,6 @@ export function formatWorkerRunError(error: string | undefined): string | undefi
   return error.replace(
     MISSING_PROVIDER_RE,
     (_match, modelId: string) =>
-      `No provider is registered for model '${modelId}'. Pass --provider-id ${modelId} on omega worker, or queue the run with --backend <vendor> --model ${modelId}.`
+      `No provider is registered for model '${modelId}'. Pass --provider-id ${modelId} on omega worker, or queue the run with --backend <vendor> --model ${modelId}.`,
   );
 }

@@ -5,9 +5,10 @@ import { formatWorkerRunError, workerProvidersForArgs } from "./worker-provider-
 function fakeProvider(id: string): ModelProvider {
   return {
     id,
+    supports: { tools: false, structuredOutput: false, streaming: false },
     async generate() {
       return { outputText: "ok", finishReason: "stop" };
-    }
+    },
   };
 }
 
@@ -16,18 +17,26 @@ describe("workerProvidersForArgs", () => {
     const base = fakeProvider("openrouter:openai/gpt-4o-mini");
     const providers = workerProvidersForArgs(
       ["--provider", "openrouter", "--model", "openai/gpt-4o-mini", "--max-runs", "1"],
-      base
+      base,
     );
-    expect(providers.map((p) => p.id)).toEqual(["openrouter:openai/gpt-4o-mini", "openai/gpt-4o-mini"]);
+    expect(providers.map((p) => p.id)).toEqual([
+      "openrouter:openai/gpt-4o-mini",
+      "openai/gpt-4o-mini",
+    ]);
   });
 
   it("does not add an alias when --provider-id is explicitly provided or provider is echo", () => {
     const base = fakeProvider("custom-id");
     expect(
-      workerProvidersForArgs(["--provider", "openrouter", "--model", "openai/gpt-4o-mini", "--provider-id", "custom-id"], base).map((p) => p.id)
+      workerProvidersForArgs(
+        ["--provider", "openrouter", "--model", "openai/gpt-4o-mini", "--provider-id", "custom-id"],
+        base,
+      ).map((p) => p.id),
     ).toEqual(["custom-id"]);
     const echo = fakeProvider("echo");
-    expect(workerProvidersForArgs(["--model", "openai/gpt-4o-mini"], echo).map((p) => p.id)).toEqual(["echo"]);
+    expect(
+      workerProvidersForArgs(["--model", "openai/gpt-4o-mini"], echo).map((p) => p.id),
+    ).toEqual(["echo"]);
   });
 });
 
