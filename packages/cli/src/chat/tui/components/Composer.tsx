@@ -1,7 +1,8 @@
-import { Box, Text, useInput, useStdout } from "ink";
+import { Box, Text, renderToString, useInput, useStdout } from "ink";
+import stringWidth from "string-width";
 import { busyComposerHint } from "../busy-input-policy.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import {
   COMPOSER_ALT_ENTER_MS,
@@ -56,6 +57,21 @@ import { createComposerHistory, record, undo, redo, type ComposerHistory } from 
 const PROMPT_GLYPH = "›";
 /** Blinking cursor block appended after the text. */
 const CURSOR_GLYPH = "▍";
+/**
+ * Probe once at module load whether Ink's `<Text inverse>` emits SGR 7 in this process.
+ * When Chalk disables styling (`chalk.level === 0` — e.g. `FORCE_COLOR=0`, `--no-color`,
+ * `TERM=dumb`, or non-TTY stdout), `<Text inverse>` strips SGR 7 completely; mid-line cursors
+ * then fall back to prefixing `CURSOR_GLYPH` on blink-on so the caret stays visible without
+ * inserting a phantom space on blink-off.
+ */
+function probeInkInverseSupport(): boolean {
+  try {
+    return renderToString(<Text inverse>x</Text>).includes("\u001b[7m");
+  } catch {
+    return false;
+  }
+}
+const INK_INVERSE_SUPPORTED = probeInkInverseSupport();
 /**
  * How long after the last edit the caret keeps blinking before resting VISIBLE (WOW-7 follow-up):
  * long enough that a mid-thought pause never freezes the caret, short enough that a draft typed and
@@ -223,6 +239,75 @@ export function composerVisualLines(value: string, cursor: number, width: number
     offset += line.length + 1; // +1 for the consumed "\n"
   }
   return out;
+}
+
+/** One styled run within a visual composer line (plain text, atomic paste token, or active mid-line cursor cell). */
+export interface ComposerLineRun {
+  readonly text: string;
+  readonly isToken: boolean;
+  readonly isCursor: boolean;
+}
+
+export interface ComposerLineRenderPlan {
+  readonly runs: readonly ComposerLineRun[];
+  /** True when the cursor sits past the end of `text` (or on an empty visual line) and draws the trailing block glyph. */
+  readonly trailingCursor: boolean;
+}
+
+/** The `[start, end)` UTF-16 span of the grapheme cluster covering `index` in `text`. */
+function graphemeSpanAt(text: string, index: number): { readonly start: number; readonly end: number } {
+  for (const seg of GRAPHEMES.segment(text)) {
+    const end = seg.index + seg.segment.length;
+    if (end > index) {
+      return { start: seg.index, end };
+    }
+  }
+  return { start: text.length, end: text.length };
+}
+
+/**
+ * Split a visual composer line into paste-aware render runs. When the cursor sits inside `text`,
+ * the grapheme UNDER the cursor is marked `isCursor` so the renderer highlights it in place instead
+ * of inserting an extra glyph cell (which splits words and turns into a phantom space on blink-off).
+ * End-of-line cursors set `trailingCursor` so the trailing `▍` stays unchanged.
+ */
+export function composerLineRuns(text: string, cursorCol: number | undefined): ComposerLineRenderPlan {
+  const segments = splitPastePlaceholders(text);
+  if (cursorCol === undefined) {
+    return {
+      runs: segments.map((seg) => ({ text: seg.text, isToken: seg.isToken, isCursor: false })),
+      trailingCursor: false
+    };
+  }
+  const col = Math.max(0, cursorCol);
+  if (col >= text.length) {
+    return {
+      runs: segments.map((seg) => ({ text: seg.text, isToken: seg.isToken, isCursor: false })),
+      trailingCursor: true
+    };
+  }
+  const span = graphemeSpanAt(text, col);
+  const runs: ComposerLineRun[] = [];
+  let offset = 0;
+  for (const seg of segments) {
+    const segStart = offset;
+    const segEnd = segStart + seg.text.length;
+    offset = segEnd;
+    if (segEnd <= span.start || segStart >= span.end) {
+      runs.push({ text: seg.text, isToken: seg.isToken, isCursor: false });
+      continue;
+    }
+    const ovStart = Math.max(segStart, span.start);
+    const ovEnd = Math.min(segEnd, span.end);
+    if (ovStart > segStart) {
+      runs.push({ text: seg.text.slice(0, ovStart - segStart), isToken: seg.isToken, isCursor: false });
+    }
+    runs.push({ text: seg.text.slice(ovStart - segStart, ovEnd - segStart), isToken: seg.isToken, isCursor: true });
+    if (ovEnd < segEnd) {
+      runs.push({ text: seg.text.slice(ovEnd - segStart), isToken: seg.isToken, isCursor: false });
+    }
+  }
+  return { runs, trailingCursor: false };
 }
 
 /** How a submit should be routed. */
@@ -995,6 +1080,7 @@ export function Composer({
       setCursorOn(true); // rest VISIBLE — an empty prompt must never look like it lost focus
       return;
     }
+    setCursorOn(true); // edits and cursor moves reveal the caret immediately rather than waiting out a blink-off beat
     let ticks = 0;
     const timer = setInterval(() => {
       ticks += 1;
@@ -1008,7 +1094,7 @@ export function Composer({
     return () => {
       clearInterval(timer);
     };
-  }, [blinking, value]);
+  }, [blinking, value, curCursor]);
 
   // F15 — every name and alias the composer knows, alias stubs included (the menu never lists those), and the
   // registered names no list offers (`unlistedCommandTokens`, OT-FIX-TUI-1-d).
@@ -1666,10 +1752,25 @@ export function Composer({
   // W1-13 — paste tokens tint accent so `[pasted 300 lines — sent in full]` reads as ONE atomic
   // object, not typed text. (A token split across soft-wrapped visual lines loses the tint on the
   // partial halves — the pattern no longer matches — which is cosmetic only.)
-  const renderComposerText = (text: string) =>
-    splitPastePlaceholders(text).map((seg, i) => (
-      <Text key={i} color={seg.isToken ? theme.accent : theme.text}>{seg.text}</Text>
-    ));
+  // Mid-line cursors invert the existing grapheme cell in place (zero added columns, so words
+  // never split and blink-off never leaves a phantom space). When Ink's styling is disabled
+  // (chalk level 0) or the cell has zero display width (e.g. U+200B), fall back to prefixing
+  // `CURSOR_GLYPH` on blink-on only so the cursor stays visible without a phantom space on blink-off.
+  const renderLineRun = (run: ComposerLineRun, i: number) => {
+    const textColor = run.isToken ? theme.accent : theme.text;
+    if (!run.isCursor || !cursorOn) {
+      return <Text key={i} color={textColor}>{run.text}</Text>;
+    }
+    if (INK_INVERSE_SUPPORTED && stringWidth(run.text) > 0) {
+      return <Text key={i} color={blockColor} inverse>{run.text}</Text>;
+    }
+    return (
+      <Fragment key={i}>
+        <Text color={blockColor}>{CURSOR_GLYPH}</Text>
+        <Text color={textColor}>{run.text}</Text>
+      </Fragment>
+    );
+  };
   // S10 — visual lines (post-wrap, with the cursor mapped onto its line). Text width = box width − border(2) −
   // Clamp to live TTY width so Ink's synchronous resize repaint never paints a stale wide box into a narrower terminal.
   const { stdout } = useStdout();
@@ -1735,23 +1836,25 @@ export function Composer({
         {visualLines.map((vline, index) => {
           const isFirst = index === 0;
           const prefix = isFirst ? `${PROMPT_GLYPH} ` : CONTINUATION_INDENT;
-          return (
-            <Box key={index}>
-              <Text color={theme.userPrefix}>{prefix}</Text>
-              {empty && isFirst ? (
+          if (empty && isFirst) {
+            return (
+              <Box key={index}>
+                <Text color={theme.userPrefix}>{prefix}</Text>
                 <Text>
                   <Text color={blockColor}>{cursorGlyph}</Text>
                   <Text color={theme.muted}>{placeholder}</Text>
                 </Text>
-              ) : vline.cursorCol !== undefined ? (
-                <Text color={theme.text}>
-                  {renderComposerText(vline.text.slice(0, vline.cursorCol))}
-                  <Text color={blockColor}>{cursorGlyph}</Text>
-                  {renderComposerText(vline.text.slice(vline.cursorCol))}
-                </Text>
-              ) : (
-                <Text color={theme.text}>{renderComposerText(vline.text)}</Text>
-              )}
+              </Box>
+            );
+          }
+          const { runs, trailingCursor } = composerLineRuns(vline.text, vline.cursorCol);
+          return (
+            <Box key={index}>
+              <Text color={theme.userPrefix}>{prefix}</Text>
+              <Text>
+                {runs.map(renderLineRun)}
+                {trailingCursor ? <Text color={blockColor}>{cursorGlyph}</Text> : null}
+              </Text>
             </Box>
           );
         })}
