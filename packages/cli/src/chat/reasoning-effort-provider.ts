@@ -131,6 +131,9 @@ function classifyReasoningEffortFamily(model: string, providerId: string | undef
   if (/\bgemini-(?:2\.5|3(?:\.\d+)?)(?:[\s/:_-]|$)/.test(label)) {
     return "standard";
   }
+  if (/(?:deepseek[-/]deepseek-v4|deepseek-v4|deepseek-reasoner|qwen\/qwen3|moonshotai\/kimi-k(?:2\.[5-9]|3)|z-ai\/glm-(?:[5-9]|4\.[6-9]))/.test(label)) {
+    return "standard";
+  }
   return "unsupported";
 }
 
