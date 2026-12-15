@@ -4,9 +4,11 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   chmodSync,
+  closeSync,
   existsSync,
   mkdirSync,
   mkdtempSync,
+  openSync,
   readFileSync,
   realpathSync,
   rmSync,
@@ -14,10 +16,14 @@ import {
 } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { spawn } from "node:child_process";
 import { autoUpdateLockPath } from "./auto-update.js";
 import {
+  BACKGROUND_STEP_TIMEOUT_MS,
   backgroundUpdateRefusal,
+  defaultRunStep,
   homebrewKegOf,
+  otherInstallProcesses,
   runPackageManagerUpdate,
   type PackageManagerInstall,
   type PackageManagerSeams,
@@ -99,6 +105,7 @@ function fakeBrew(prefix: string): string {
       "#!/bin/sh",
       `printf '%s|%s|%s\\n' "$*" "\${HOMEBREW_NO_AUTO_UPDATE:-}" "\${HOMEBREW_NO_INSTALL_CLEANUP:-}" >> '${log}'`,
       'if [ "$1" = "$FAIL_ON" ]; then echo "Error: simulated" >&2; exit 7; fi',
+      'if [ "$1" = "$SLOW_ON" ]; then sleep 1; fi',
       `if [ "$1" = upgrade ]; then printf '#!/bin/sh\\necho %s\\n' "$NEW_VERSION" > '${prefix}/bin/omega'; chmod +x '${prefix}/bin/omega'; fi`,
       "",
     ].join("\n"),
@@ -121,11 +128,8 @@ describe("install-method detection", () => {
       prefix: root,
     });
     expect(
-      homebrewKegOf(
-        "/home/linuxbrew/.linuxbrew/Cellar/omega/1.4.0_1/libexec/omega.mjs",
-        () => true,
-      ),
-    ).toEqual({ prefix: "/home/linuxbrew/.linuxbrew", kegVersion: "1.4.0_1" });
+      homebrewKegOf("/home/dev/.linuxbrew/Cellar/omega/1.4.0_1/libexec/omega.mjs", () => true),
+    ).toEqual({ prefix: "/home/dev/.linuxbrew", kegVersion: "1.4.0_1" });
   });
 
   it("a Cellar path with no Homebrew receipt is not Homebrew's (any directory can be named Cellar)", () => {
@@ -226,6 +230,81 @@ describe("omega update on a Homebrew install", () => {
     );
   });
 
+  it("waits for a running background update instead of running brew beside it", async () => {
+    const { log, method, env } = brewInstall();
+    mkdirSync(autoUpdateLockPath(env), { recursive: true });
+    writeFileSync(
+      path.join(autoUpdateLockPath(env), "owner.json"),
+      JSON.stringify({ pid: process.pid, createdAt: Date.now() }),
+    );
+    const out = capture(env);
+    expect(
+      await runPackageManagerUpdate({ args: [], io: out.io, env, method, seams: latest }),
+    ).toBe(1);
+    expect(brewCalls(log)).toEqual([]);
+    expect(out.text()).toContain("another omega update is running");
+    expect(existsSync(autoUpdateLockPath(env))).toBe(true); // the other update's lock is left alone
+  });
+
+  it("holds the update lock while brew runs, and releases it after", async () => {
+    const { method, env } = brewInstall();
+    const held: boolean[] = [];
+    const out = capture(env);
+    expect(
+      await runPackageManagerUpdate({
+        args: [],
+        io: out.io,
+        env,
+        method,
+        seams: {
+          ...latest,
+          runStep: (step, output, stepEnv, timeoutMs) => {
+            held.push(existsSync(autoUpdateLockPath(env)));
+            return defaultRunStep(step, output, stepEnv, timeoutMs);
+          },
+        },
+      }),
+      out.text(),
+    ).toBe(0);
+    expect(held).toEqual([true, true]);
+    expect(existsSync(autoUpdateLockPath(env))).toBe(false);
+  });
+
+  it("puts no time limit on brew in the foreground; only the background run has one", async () => {
+    const { method, env } = brewInstall();
+    const limits: Array<number | undefined> = [];
+    const out = capture(env);
+    await runPackageManagerUpdate({
+      args: [],
+      io: out.io,
+      env,
+      method,
+      seams: {
+        ...latest,
+        runStep: (step, output, stepEnv, timeoutMs) => {
+          limits.push(timeoutMs);
+          return defaultRunStep(step, output, stepEnv, timeoutMs);
+        },
+      },
+    });
+    expect(limits).toEqual([undefined, undefined]);
+    // The real runner honours the limit it is given, and runs to the end without one.
+    const upgrade: PackageManagerStep = {
+      tool: "brew",
+      brew: path.join(method.prefix!, "bin", "brew"),
+      args: ["update"],
+      env: {},
+    };
+    const slow = { ...env, SLOW_ON: "update" };
+    const fd = openSync(path.join(method.prefix!, "step.log"), "w");
+    try {
+      expect(defaultRunStep(upgrade, { fd }, slow, 100).status).toBeNull();
+      expect(defaultRunStep(upgrade, { fd }, slow, undefined).status).toBe(0);
+    } finally {
+      closeSync(fd);
+    }
+  });
+
   it("runs nothing when the tap already has this version", async () => {
     const { log, method, env } = brewInstall();
     const out = capture(env);
@@ -320,6 +399,7 @@ describe("the launch refresh on a global npm install", () => {
       },
       probeVersion: () => "1.4.0",
       waitForLauncherExit: async () => true,
+      otherInstallProcesses: () => [],
       platform: "linux",
       ...overrides,
     };
@@ -385,6 +465,62 @@ describe("the launch refresh on a global npm install", () => {
       interactive: false,
     });
     expect(second.text()).toBe("");
+  });
+
+  it("gives npm the background time limit", async () => {
+    const { method, env } = npmInstall();
+    const limits: Array<number | undefined> = [];
+    const steps: PackageManagerStep[] = [];
+    await runPackageManagerUpdate({
+      args: ["--check", "--background"],
+      io: capture(env).io,
+      env,
+      method,
+      seams: seams(steps, {
+        runStep: (_step, _output, _env, timeoutMs) => {
+          limits.push(timeoutMs);
+          return { status: 0 };
+        },
+      }),
+    });
+    expect(limits).toEqual([BACKGROUND_STEP_TIMEOUT_MS]);
+  });
+
+  it("does not replace the package while another omega runs from this install, or when it cannot tell", async () => {
+    for (const others of [[4242], undefined] as const) {
+      const { method, env } = npmInstall();
+      const steps: PackageManagerStep[] = [];
+      expect(
+        await runPackageManagerUpdate({
+          args: ["--check", "--background"],
+          io: capture(env).io,
+          env,
+          method,
+          seams: seams(steps, { otherInstallProcesses: () => others }),
+        }),
+      ).toBe(0);
+      expect(steps, String(others)).toEqual([]);
+      expect(readUpdateCheckState(env)?.updateAvailable, String(others)).toBe(true); // the notice stays
+    }
+  });
+
+  it("finds another process running this install by its command line, and never itself", async () => {
+    if (process.platform !== "linux" && process.platform !== "darwin") return;
+    const { prefix, method } = npmInstall();
+    const bin = path.join(prefix, "bin", "omega");
+    const other = spawn(process.execPath, ["-e", "setTimeout(() => {}, 10000)", bin, "chat"], {
+      stdio: "ignore",
+    });
+    try {
+      await new Promise((resolve) => setTimeout(resolve, 200));
+      expect(otherInstallProcesses(method)).toEqual([other.pid]);
+      expect(otherInstallProcesses(method, process.platform, other.pid!)).toEqual([]);
+      expect(otherInstallProcesses({ ...method, prefix: path.join(prefix, "elsewhere") })).toEqual(
+        [],
+      );
+    } finally {
+      other.kill();
+    }
   });
 
   it("decides again after the wait: no npm run when the user updated, rolled back or opted out meanwhile", async () => {

@@ -18,13 +18,23 @@
  * global npm install it then updates in the background: it waits for the omega session that started it to exit
  * (npm deletes the replaced package, whose chunks that session still loads), takes the auto-update lock, checks
  * again that the update is still wanted, runs npm with its output in `~/.omega/auto-update.log`, and leaves a
- * notice for the next launch. Another omega process still running from the same install is not waited for.
+ * notice for the next launch. While any other omega process runs from the same install (a second chat, `omega
+ * serve`, a foreground `omega update`), it replaces nothing and the notice stays. `omega update` in the foreground
+ * takes the same lock and runs with no time limit.
  * A Homebrew install gets only the notice in the background: `brew upgrade` also upgrades the formula's outdated
  * dependencies (a newer `node` for every formula that uses it), and `brew update` refreshes every tap and holds
  * Homebrew's lock against the user's own brew commands. A background job must not do either unasked.
  */
 import { spawnSync, type StdioOptions } from "node:child_process";
-import { accessSync, closeSync, constants, existsSync, openSync, readFileSync } from "node:fs";
+import {
+  accessSync,
+  closeSync,
+  constants,
+  existsSync,
+  openSync,
+  readdirSync,
+  readFileSync,
+} from "node:fs";
 import path from "node:path";
 import { runRegistryUpdateNpm } from "@omega/studio";
 import { hasFlag, writeOut } from "../chat/utils.js";
@@ -32,6 +42,7 @@ import type { ChatCommandIo } from "../chat/types.js";
 import { connectHomeDir } from "../connect/store.js";
 import { isCiEnvironment } from "../telemetry/config.js";
 import {
+  autoUpdateLockPath,
   isAutoUpdateDisabled,
   isPidAlive,
   readAutoUpdateConfig,
@@ -52,8 +63,12 @@ export type PackageManagerInstall = Extract<
   { readonly kind: "homebrew" | "npm-registry" }
 >;
 
-/** npm and brew each get this long per command; below the auto-update lock's 10-minute stale limit. */
-const STEP_TIMEOUT_MS = 5 * 60 * 1000;
+/**
+ * In the background npm gets this long, below the auto-update lock's 10-minute stale limit. `omega update` in the
+ * foreground has no limit: a person is watching, and killing `brew upgrade` (which may build node from source) or
+ * npm part-way through would leave a half-installed CLI.
+ */
+export const BACKGROUND_STEP_TIMEOUT_MS = 5 * 60 * 1000;
 /** The background update waits at most this long for the session that started it to exit. */
 const PARENT_WAIT_MS = 12 * 60 * 60 * 1000;
 const PARENT_POLL_MS = 5_000;
@@ -168,6 +183,7 @@ export interface PackageManagerSeams {
     step: PackageManagerStep,
     output: StepOutput,
     env: NodeJS.ProcessEnv,
+    timeoutMs: number | undefined,
   ) => StepResult;
   /** The version `<bin> --version` reports (default: runs it). */
   readonly probeVersion?: (omegaBin: string, env: NodeJS.ProcessEnv) => string | undefined;
@@ -175,20 +191,25 @@ export interface PackageManagerSeams {
   readonly writable?: (dir: string) => boolean;
   /** Resolves true once the session that started this process exits, false when it outlives the wait. */
   readonly waitForLauncherExit?: () => Promise<boolean>;
+  /** Pids of other processes running this install (default: {@link otherInstallProcesses}); undefined when unknown. */
+  readonly otherInstallProcesses?: (method: PackageManagerInstall) => readonly number[] | undefined;
   readonly platform?: NodeJS.Platform;
 }
 
-function defaultRunStep(
+/** Run one step with real brew or npm; `timeoutMs` undefined means no limit. */
+export function defaultRunStep(
   step: PackageManagerStep,
   output: StepOutput,
   env: NodeJS.ProcessEnv,
+  timeoutMs: number | undefined,
 ): StepResult {
   const stdio: StdioOptions = output === "inherit" ? "inherit" : ["ignore", output.fd, output.fd];
+  const limit = timeoutMs === undefined ? {} : { timeout: timeoutMs };
   if (step.tool === "npm") {
     const result = runRegistryUpdateNpm(step.prefix, step.packageName, {
       env: { ...env },
       stdio,
-      timeout: STEP_TIMEOUT_MS,
+      ...limit,
     });
     return {
       status: result.status,
@@ -199,7 +220,7 @@ function defaultRunStep(
     env: { ...env, ...step.env },
     stdio,
     shell: false,
-    timeout: STEP_TIMEOUT_MS,
+    ...limit,
   });
   const errorCode =
     result.error === undefined
@@ -289,6 +310,72 @@ function managedDir(method: PackageManagerInstall, platform: NodeJS.Platform): s
 function omegaBinOf(method: PackageManagerInstall, platform: NodeJS.Platform): string | undefined {
   if (method.prefix === undefined || platform === "win32") return undefined;
   return path.join(method.prefix, "bin", "omega");
+}
+
+/**
+ * Pids of other processes that run omega from this install: their command line names the install's `bin/omega` or
+ * its package directory. npm deletes the replaced package, and such a process still loads content-hashed chunks
+ * from it. Reads /proc on Linux and `ps` on macOS; undefined when the process table cannot be read.
+ */
+export function otherInstallProcesses(
+  method: PackageManagerInstall,
+  platform: NodeJS.Platform = process.platform,
+  self: number = process.pid,
+): readonly number[] | undefined {
+  if (method.prefix === undefined) return undefined;
+  const markers = [
+    path.join(method.prefix, "bin", "omega"),
+    method.kind === "npm-registry"
+      ? `${path.join(method.prefix, "lib", "node_modules", method.packageName)}${path.sep}`
+      : `${path.join(method.prefix, "Cellar", "omega")}${path.sep}`,
+  ];
+  const runsThisInstall = (command: string): boolean =>
+    markers.some((marker) => {
+      const at = command.indexOf(marker);
+      if (at < 0) return false;
+      const next = command[at + marker.length];
+      return marker.endsWith(path.sep) || next === undefined || next === " ";
+    });
+  const table = processTable(platform);
+  if (table === undefined) return undefined;
+  return table
+    .filter(([pid, command]) => pid !== self && runsThisInstall(command))
+    .map(([pid]) => pid);
+}
+
+function processTable(platform: NodeJS.Platform): Array<[number, string]> | undefined {
+  try {
+    if (platform === "linux") {
+      const rows: Array<[number, string]> = [];
+      for (const entry of readdirSync("/proc")) {
+        if (!/^\d+$/.test(entry)) continue;
+        try {
+          rows.push([
+            Number(entry),
+            readFileSync(`/proc/${entry}/cmdline`, "utf8").split("\0").join(" ").trim(),
+          ]);
+        } catch {
+          // the process exited while the table was read
+        }
+      }
+      return rows;
+    }
+    if (platform === "darwin") {
+      const ps = spawnSync("/bin/ps", ["-A", "-o", "pid=,command="], {
+        encoding: "utf8",
+        timeout: 10_000,
+      });
+      if (ps.status !== 0 || typeof ps.stdout !== "string") return undefined;
+      return ps.stdout
+        .split("\n")
+        .map((line) => /^\s*(\d+)\s+(.*)$/.exec(line))
+        .filter((match): match is RegExpExecArray => match !== null)
+        .map((match): [number, string] => [Number(match[1]), match[2] ?? ""]);
+    }
+  } catch {
+    return undefined;
+  }
+  return undefined;
 }
 
 /** The version in the installed manifest of a global npm install, read from disk now; undefined when unreadable. */
@@ -440,22 +527,34 @@ async function runUpdate(
     }); // for `omega update rollback`
   }
   const run = seams.runStep ?? defaultRunStep;
-  for (const step of steps) {
-    const line = stepLine(step, platform);
-    writeOut(io, `  $ ${line}\n`);
-    const result = run(step, "inherit", env);
-    if (result.errorCode !== undefined || result.status !== 0) {
-      const why =
-        result.errorCode !== undefined
-          ? `could not start: ${result.errorCode}`
-          : `exit ${result.status ?? "signal"}`;
-      writeOut(
-        io,
-        `  ✗ \`${line}\` failed (${why}). omega ${current ?? ""} is still installed${steps.length > 1 ? "; nothing after it ran" : ""}.\n`,
-      );
-      return 1;
+  // The background update takes the same lock, so the two never run the package manager on one install at once.
+  const locked = await withAutoUpdateLock(env, async () => {
+    for (const step of steps) {
+      const line = stepLine(step, platform);
+      writeOut(io, `  $ ${line}\n`);
+      const result = run(step, "inherit", env, undefined);
+      if (result.errorCode !== undefined || result.status !== 0) {
+        const why =
+          result.errorCode !== undefined
+            ? `could not start: ${result.errorCode}`
+            : `exit ${result.status ?? "signal"}`;
+        writeOut(
+          io,
+          `  ✗ \`${line}\` failed (${why}). omega ${current ?? ""} is still installed${steps.length > 1 ? "; nothing after it ran" : ""}.\n`,
+        );
+        return false;
+      }
     }
+    return true;
+  });
+  if (!locked.acquired) {
+    writeOut(
+      io,
+      `  ✗ another omega update is running (${visibleText(autoUpdateLockPath(env))}); nothing ran. Run \`omega update\` again when it finishes.\n`,
+    );
+    return 1;
   }
+  if (!locked.value) return 1;
   const bin = omegaBinOf(method, platform);
   const found =
     bin === undefined ? undefined : (seams.probeVersion ?? defaultProbeVersion)(bin, env);
@@ -556,6 +655,10 @@ async function runBackgroundRefresh(
   const steps = packageManagerSteps(method);
   if (refusal !== undefined || steps === undefined) return 0;
   if (!(await (seams.waitForLauncherExit ?? defaultWaitForLauncherExit)())) return 0;
+  // An unreadable process table counts as busy. Checked before the lock too, so a long `omega update` keeps its lock.
+  const othersRunning = (): boolean =>
+    ((seams.otherInstallProcesses ?? otherInstallProcesses)(method)?.length ?? 1) > 0;
+  if (othersRunning()) return 0;
   const locked = await withAutoUpdateLock(env, async () => {
     // The wait can last hours. Decide again from what is true now: the user may have updated or rolled back by
     // hand, or turned automatic updates off, since this process started.
@@ -566,7 +669,12 @@ async function runBackgroundRefresh(
       platform,
       writable: seams.writable ?? defaultWritable,
     });
-    if (before === undefined || !isNewerVersion(before, latest) || refusedNow !== undefined)
+    if (
+      before === undefined ||
+      !isNewerVersion(before, latest) ||
+      refusedNow !== undefined ||
+      othersRunning()
+    )
       return undefined;
     if (method.kind === "npm-registry" && method.prefix !== undefined) {
       recordRegistryInstall(env, {
@@ -581,7 +689,7 @@ async function runBackgroundRefresh(
       fd = openSync(logFile, "w", 0o600);
       const run = seams.runStep ?? defaultRunStep;
       for (const step of steps) {
-        const result = run(step, { fd }, env);
+        const result = run(step, { fd }, env, BACKGROUND_STEP_TIMEOUT_MS);
         if (result.errorCode !== undefined || result.status !== 0) return undefined;
       }
     } catch {
