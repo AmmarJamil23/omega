@@ -83,6 +83,35 @@ Other ways to get Omega:
 | TypeScript libraries | `npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory` | You build agents in code: [Build in TypeScript](#build-in-typescript-multi-agent-teams--ever-running-agents) |
 | Python client | `pip install omega-client` | You call a served agent from Python. Use a venv; Debian and Ubuntu need `python3-venv` first |
 
+<details>
+<summary>Every install command in one block</summary>
+
+<!-- verified-by: scripts/release/install-remote.test.mjs -->
+```bash
+# npm global install or zero-install npx
+npm i -g @future-agi/omega
+npx @future-agi/omega --version
+
+# Or via Homebrew (macOS / Linux)
+# Linux: Homebrew builds this formula from source (no bottle yet), so first run: sudo apt-get install -y build-essential
+brew install future-agi/tap/omega
+
+# TypeScript runtime, SDK, and Memory libraries (npm)
+npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
+
+# Python client (PyPI; on PEP 668 externally-managed Linux/macOS Python, run inside a venv: python3 -m venv .venv && .venv/bin/pip install omega-client, or use uv/pipx; on Debian/Ubuntu first run sudo apt install python3-venv python3-pip)
+pip install omega-client
+
+# Prebuilt multi-arch container images (GHCR)
+docker pull ghcr.io/future-agi/omega-server:1.0.1   # ghcr.io/future-agi/omega-*
+
+# Or GitHub Releases installer (SHA-256 verified against SHA256SUMS.txt, self-updating → ~/.local/bin/omega; requires Node.js >=22.18.0 and exits non-zero if missing)
+# Don't have Node 22.18+? Use Homebrew above (bundles Node 22) or install Node 22 first: nvm install 22  (https://nodejs.org)
+sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/scripts/install-remote.sh -o "$f" && sh "$f" --github'
+```
+
+</details>
+
 #### First run, no API key
 
 The `echo` backend answers offline, so you can check the install before you add a key:
@@ -118,7 +147,7 @@ You can skip the wizard and pass a key through the environment. A key alone does
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
 export OPENAI_API_KEY=<your key>
-omega chat --model openai:gpt-6.2-astra
+omega chat --model openai:gpt-6.3-astra
 ```
 
 To keep a key for later runs, use `omega login <vendor> --api-key --key <key>`. Omega connects to <!-- n: connect-vendors -->33<!-- /n --> model providers, plus Vertex AI and Ollama. Fast-path commands such as `--version` and `--help` start in `33.2 ms`, the TUI draws its first frame in `34.9 ms`, and a full interactive TUI boot takes about `1.5 s`.
@@ -133,7 +162,7 @@ Run `npm install @future-agi/omega-core`, set `OPENAI_API_KEY`, and save this as
 ```ts
 import { runAgent } from "@future-agi/omega-core";
 
-const model = process.env.OMEGA_MODEL ?? "openai:gpt-6.2-astra";
+const model = process.env.OMEGA_MODEL ?? "openai:gpt-6.3-astra";
 const result = await runAgent(
   { name: "Greeter", instructions: "Answer in one short sentence.", model },
   "Say hello to someone who just installed Omega.",
@@ -167,13 +196,13 @@ Set `OMEGA_NO_AUTO_UPDATE=1` (or `OMEGA_AUTO_UPDATE=0`) to keep background check
 
 ### Option B: Docker stack (`docker compose up`)
 
-Run the agent HTTP server and local Omega Studio with only [Docker Engine and Compose](https://docs.docker.com/get-docker/) installed, either using the prebuilt images on GHCR (`ghcr.io/future-agi/omega-*`, which start in seconds; `OMEGA_VERSION` picks the release tag, otherwise Compose uses the default in `docker-compose.yml`) or by building from source via `docker-compose.build.yml` (expect ~5–9 min for a first cold build). CI builds and smoke-tests all six images on every pull request:
+Run the agent HTTP server and local Omega Studio with only [Docker Engine and Compose](https://docs.docker.com/get-docker/) installed, either using the prebuilt images on GHCR (`ghcr.io/future-agi/omega-*`, which start in seconds; `OMEGA_VERSION` picks the release tag; the command below sets it to `latest`, the newest release, because the default in `docker-compose.yml` lags behind new releases) or by building from source via `docker-compose.build.yml` (expect ~5–9 min for a first cold build). CI builds and smoke-tests all six images on every pull request:
 
 <!-- verified-by: .github/workflows/docker-publish.yml -->
 ```bash
 git clone https://github.com/future-agi/omega.git && cd omega
 cp .env.example .env                                   # add your vendor key
-docker compose up -d --wait                            # pulls the prebuilt images (:4100 & Studio :4110)
+OMEGA_VERSION=latest docker compose up -d --wait      # pulls the newest prebuilt images (:4100 & Studio :4110)
 docker compose exec omega-studio cat /data/serve-token # Studio bearer token for :4110 (created on startup)
 docker compose exec omega-server cat /data/serve-token # Server bearer token for API calls on :4100 (distinct from Studio token)
 ```
@@ -279,7 +308,7 @@ Define specialist agents once, connect their tasks through `context`, and kick o
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
-  const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
+  const model = process.env.OMEGA_MODEL ?? "openai:gpt-6.3-astra";
   const app = createOmega({
     providers: [createProviderFromModel(model)],
     agents: [
@@ -328,7 +357,7 @@ import {
 } from "@future-agi/omega-core";
 
 export async function main(storePath = ".omega/runs.json") {
-  const model = process.env.OMEGA_MODEL ?? "openai:gpt-4o-mini";
+  const model = process.env.OMEGA_MODEL ?? "openai:gpt-6.3-astra";
   const app = createOmega({ providers: [createProviderFromModel(model)] });
   const controller = new DurableRunController({
     runtime: app.runtime, // (1)
@@ -388,7 +417,7 @@ if (process.argv[1] === import.meta.filename) await main();
 ```
 
 1. `FileMemoryStore` keeps records in one file, so they outlive the process; here the file is in a fresh temporary directory, so pass your own path to keep it.
-2. The stand-in model answers without a network call; use a real `model` such as `openai:gpt-4o-mini` in your agents.
+2. The stand-in model answers without a network call; use a real `model` such as `openai:gpt-6.3-astra` in your agents.
 3. The memory policy: recall searches the `user` scope, so the run for `userId: "ada"` gets Ada's records and no one else's.
 4. `memoriesRecalled` lists what recall put in front of the model.
 
@@ -540,7 +569,7 @@ Pass any `vendor:model` string—Omega speaks OpenAI Responses, Anthropic Messag
 
 | Vendor | Prefix Example | Environment Variable |
 | --- | --- | --- |
-| OpenAI | `openai:gpt-4o-mini` | `OPENAI_API_KEY` |
+| OpenAI | `openai:gpt-6.3-astra` | `OPENAI_API_KEY` |
 | Anthropic | `anthropic:claude-sonnet-4-6` | `ANTHROPIC_API_KEY` |
 | Google Gemini | `google:gemini-3.5-flash` | `GEMINI_API_KEY` |
 | Groq | `groq:openai/gpt-oss-120b` | `GROQ_API_KEY` |

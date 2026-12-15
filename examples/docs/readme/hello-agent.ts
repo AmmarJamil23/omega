@@ -3,7 +3,7 @@
 // key: it serves recorded OpenAI replies to the real OpenAI provider code.
 import { runAgent } from "@future-agi/omega-core";
 
-const model = process.env.OMEGA_MODEL ?? "openai:gpt-6.2-astra";
+const model = process.env.OMEGA_MODEL ?? "openai:gpt-6.3-astra";
 const result = await runAgent(
   { name: "Greeter", instructions: "Answer in one short sentence.", model },
   "Say hello to someone who just installed Omega.",

@@ -45,10 +45,11 @@ export const MEASURED_MODELS = [
 ] as const;
 
 /**
- * The current OpenAI model the README's setup steps and hello-agent snippet name. Newer than the docs'
- * `MODELS.openai` default; the built-in price table knows it (packages/core/src/model-list-prices.ts).
+ * The current OpenAI model the README's setup steps and its hello-agent, crew and durable-run snippets name.
+ * Newer than the docs' `MODELS.openai` default; the built-in price table knows it
+ * (packages/core/src/model-list-prices.ts).
  */
-export const README_OPENAI_MODEL = "openai:gpt-6.2-astra";
+export const README_OPENAI_MODEL = "openai:gpt-6.3-astra";
 
 /** A key of `MODELS`: a `vendor:` prefix, an alias, or `vertex`. */
 export type ModelVendor = keyof typeof MODELS;
