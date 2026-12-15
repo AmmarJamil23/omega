@@ -79,13 +79,31 @@ function writeOut(io: AuthCommandIo, text: string): void {
  * and `omega login --reuse` (a Claude subscription through the user's own Claude Code, F-L04-03).
  */
 export async function setupCommand(args: readonly string[], io: AuthCommandIo): Promise<number> {
+  const setupStartedAt = Date.now();
+  const emitSetupTelemetry = async (exitCode: number, step: string): Promise<number> => {
+    try {
+      const { bucketDurationMs, getTelemetryClient } = await import("./telemetry/index.js");
+      const dur = Math.max(0, Date.now() - setupStartedAt);
+      getTelemetryClient({ env: io.env ?? process.env }).capture("tui_onboarding_completed", {
+        step,
+        outcome: exitCode === 0 ? "completed" : "abandoned",
+        skipped: exitCode !== 0,
+        duration_ms: dur,
+        duration_bucket: bucketDurationMs(dur)
+      });
+    } catch {
+      // Never affect setup exit code.
+    }
+    return exitCode;
+  };
+  void emitSetupTelemetry;
   if (args.includes("--help") || args.includes("-h")) {
     writeOut(io, setupHelp());
     return 0;
   }
   const named = setupProviderFlag(args), namedVendor = named.kind === "vendor" ? named.vendor : undefined; // --provider <vendor> (lead ruling 410 Q1)
   const refusal = setupProviderRefusal(named, isHeadlessSetupCommand(args) || args.includes("--json")); // exit 2 (lead rulings 309, 410)
-  if (refusal !== undefined || isHeadlessSetupCommand(args)) return refusal !== undefined ? writeSetupProviderRefusal(io, refusal) : runHeadlessChatSetup(args, io);
+  if (refusal !== undefined || isHeadlessSetupCommand(args)) return await emitSetupTelemetry(refusal !== undefined ? writeSetupProviderRefusal(io, refusal) : await runHeadlessChatSetup(args, io), "headless");
   const env = io.env ?? process.env;
   const store = io.store ?? new OmegaConnectStore({ env });
   const config = await store.load();
@@ -139,13 +157,13 @@ export async function setupCommand(args: readonly string[], io: AuthCommandIo): 
     }
   } else if (interactive && namedVendor === undefined) {
     writeOut(io, "No model backend is configured yet. Ways to connect:\n");
-    writeOut(io, "  • API key (recommended, fully supported): paste a key now.\n");
-    writeOut(io, "  • Anthropic API key from the Anthropic Console: `omega login claude` opens the Console's\n");
-    writeOut(io, "    API-keys page in your browser, then asks you to paste the key (metered).\n");
-    writeOut(io, "  • Your Claude subscription, through Claude Code itself: `omega login --reuse` checks that\n");
-    writeOut(io, "    `claude` is installed and shows the code-worker route that runs it.\n");
+    writeOut(io, "  • API key: paste a key below (or `omega login <vendor> --api-key`).\n");
+    writeOut(io, `  • Subscription / OAuth: \`omega login <vendor> --oauth\` (${CONNECT_OAUTH_VENDORS.join(", ")})\n`);
+    writeOut(io, "    or reuse an existing Codex login (`omega login openai --reuse`).\n");
+    writeOut(io, "  • Anthropic Console API key: `omega login claude` opens the Console's API-keys page, then asks for the key.\n");
+    writeOut(io, "  • Claude subscription (via Claude Code): `omega login --reuse` checks for `claude` and shows the route.\n");
+    writeOut(io, "  • Future AGI AI Gateway: `omega login --api-key <key> --gateway-url <url>`.\n");
     writeOut(io, `  • API-key vendors: ${SETUP_VENDOR_SUMMARY}.\n`);
-    writeOut(io, "    OpenAI subscription reuse is research-only; API keys are the supported path.\n");
     writeOut(io, `  • Local model servers, no key needed: ${SETUP_LOCAL_SERVER_SUMMARY} (omega chat --backend ollama).\n\n`);
   }
 
@@ -1057,4 +1075,5 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
 export { authCommand };
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
+import { CONNECT_OAUTH_VENDORS } from "./connect/providers.js";
 import { maskCaughtErrorText, maskEchoedField, maskEchoedSpan } from "./environment-variable-name.js";
