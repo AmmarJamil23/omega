@@ -17,7 +17,7 @@
     "test": "vitest run --dir src --exclude '**/*.live.test.ts'"
   },
   "dependencies": {
-    "esbuild": "0.25.12",
+    "esbuild": "0.28.2",
     "@omega/core": "workspace:*",
     "@omega/studio-protocol": "workspace:*",
     "pg": "8.23.1"
