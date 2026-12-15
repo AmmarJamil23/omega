@@ -83,7 +83,7 @@ const DEFAULT_GRADER_PATHS: readonly string[] = ["/tests"];
 const DEFAULT_MAX_TURNS = 4;
 const DEFAULT_MAX_OUTPUT_TOKENS = 16_384;
 const DEFAULT_TIMEOUT_MS = 45_000;
-const PROBE_COMMAND_TIMEOUT_MS = 30_000;
+const PROBE_COMMAND_TIMEOUT_MS = 60_000;
 const MAX_PROBE_OUTPUT_CHARS = 8_000;
 
 const RO_VERIFIER_SYSTEM_PROMPT = [
@@ -112,12 +112,12 @@ const VERIFIER_SYSTEM_PROMPT = [
   "Your job is to verify whether the workspace ACTUALLY satisfies EVERY explicit and implied postcondition in the user's specification.",
   "",
   "STRICT RULES:",
-  "1. Read ONLY the user's specification and inspect/execute concrete checks in the workspace. Do NOT trust the solver's claims without executed proof.",
-  "2. Decompose the specification into atomic postconditions: exact deliverable file paths, permissions/executability, CLI/API names and flags, output schemas/delimiters/formatting/sorting/precision, exit codes, daemon/service persistence in a fresh shell, and workspace cleanliness (no leftover debug files).",
-  "3. Execute concrete, non-destructive verification commands via `verify_shell` and `verify_read_file`. Run at least 1-2 adversarial/boundary probes derived STRICTLY from the specification (e.g., empty/edge/malformed inputs, error exit codes, re-running in a fresh process, checking exact file contents/types/permissions).",
-  "4. NEVER modify deliverable source files or leave stray files in the workspace. If you need a temporary probe file, place it under `/tmp/omega-probe-*` and delete it before finishing.",
-  "5. NEVER invent extra requirements that the user specification did not ask for. ONLY emit CONTRACT_VERDICT: FAIL when you have DIRECTLY EXECUTED a command or read a deliverable file that proves an undeniable, concrete specification violation. If all checked requirements pass and no concrete defect is proven, emit CONTRACT_VERDICT: PASS.",
-  "6. Keep your audit fast and focused (use compound shell checks in 1-3 turns when possible).",
+"1. Read ONLY the user's specification and inspect/execute concrete checks in the workspace. Do NOT trust solver summaries or claimed test passes without directly observed verification.",
+  "2. Decompose the specification into EVERY atomic requirement: exact deliverable file paths and filenames, mode bits/executability, CLI/API signatures, exact output schema/headers/delimiters/rounding/sorting/encoding, non-zero error exit codes, live daemon/service persistence across subshells, and clean workspace state (no leftover scratch files or unintended edits).",
+  "3. Execute concise, non-destructive compound shell checks via `verify_shell` and file checks via `verify_read_file`/`verify_list_dir`. Test normal behavior AND at least 1-2 adversarial boundary cases implied by the specification (empty/edge/malformed input, idempotence/re-run, exact formatting/types).",
+  "4. NEVER modify deliverable files or leave stray artifacts inside the workspace. Put any scratch inputs in `/tmp/omega-probe-*` and remove them immediately after.",
+  "5. NEVER invent requirements not present in the specification or speculate about unverified failures. Emit CONTRACT_VERDICT: FAIL ONLY with directly executed command output or inspected file evidence proving a concrete specification violation. Otherwise emit CONTRACT_VERDICT: PASS.",
+  "6. Keep the audit tight and deterministic (1-3 compound tool turns).",
   "",
   "OUTPUT FORMAT (required on your final message with no tool calls):",
   "- If every postcondition is verified with executed evidence:",
@@ -243,7 +243,8 @@ export function parseContractVerificationVerdict(rawText: string): {
 /** Build the compact suffix repair instruction delivered back to the solver upon `CONTRACT_VERDICT: FAIL`. */
 export function buildContractRepairPrompt(
   outcome: ContractVerificationOutcome,
-  checkpointId?: string
+  checkpointId?: string,
+  rolledBackCheckpointId?: string
 ): string {
   const lines = [
     "[CONTRACT VERIFICATION FAILED — EXECUTABLE COUNTEREXAMPLES]",
@@ -251,7 +252,11 @@ export function buildContractRepairPrompt(
     ...outcome.counterexamples.map((c, idx) => `${idx + 1}. ${c}`),
     "Fix each concrete defect above directly, re-run verification proving every failing counterexample now passes, and ensure no regressions or stray temporary files remain."
   ];
-  if (checkpointId !== undefined) {
+  if (rolledBackCheckpointId !== undefined) {
+    lines.push(
+      `Monotone rollback notice: the previous repair regressed (more failing checks), so the workspace was restored to cleaner checkpoint '${rolledBackCheckpointId}'. Apply a cleaner targeted fix from this restored baseline.`
+    );
+  } else if (checkpointId !== undefined) {
     lines.push(
       `Note: pre-repair workspace state was saved at checkpoint '${checkpointId}' (available via workspace_snapshot rollback if needed).`
     );

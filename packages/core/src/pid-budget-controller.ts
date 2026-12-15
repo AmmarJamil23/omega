@@ -327,6 +327,12 @@ export class PidBudgetController {
    * True when remaining wall-clock budget safely permits a bounded post-stop verification nudge
    * (prevents trapping near-deadline runs in verification loops that exhaust their session limit).
    */
+  /** Remaining wall-clock budget in milliseconds when an explicit deadline is active. */
+  remainingDeadlineMs(nowMs: number = Date.now()): number | undefined {
+    if (this.deadlineAtMs === undefined) return undefined;
+    return Math.max(0, this.deadlineAtMs - nowMs);
+  }
+
   hasSufficientDeadlineForFinalVerification(nowMs: number = Date.now()): boolean {
     if (this.deadlineAtMs === undefined || this.deadlineAtMs <= this.startedAtMs) return true;
     const totalMs = this.deadlineAtMs - this.startedAtMs;

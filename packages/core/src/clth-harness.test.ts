@@ -981,4 +981,84 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
     expect(pidBudget.hasSufficientDeadlineForFinalVerification(t0 + 400_000)).toBe(true);
     expect(pidBudget.hasSufficientDeadlineForFinalVerification(t0 + 550_000)).toBe(false);
   });
+
+  it("contractVerifier rolls back regressive repair cycles via workspaceTransactions and enforces deadline", async () => {
+    const tmpDir = mkdtempSync(path.join(tmpdir(), "omega-cv-rb-"));
+    try {
+      const target = path.join(tmpDir, "app.txt");
+      writeFileSync(target, "v1-before-repair");
+      const tx = new WorkspaceTransactionManager({ workspaceRoot: tmpDir });
+      let solverTurn = 0;
+      let verifierCall = 0;
+      const trace = new InMemoryTraceSink();
+      const provider: ModelProvider = {
+        id: "test-gateway",
+        supports: ["text"],
+        async generate(req) {
+          if (req.agent.id === "omega-contract-verifier") {
+            verifierCall += 1;
+            if (verifierCall === 1) {
+              return {
+                content: "CONTRACT_VERDICT: FAIL\nCOUNTEREXAMPLE: one requirement missing"
+              };
+            }
+            return {
+              content: "CONTRACT_VERDICT: FAIL\nCOUNTEREXAMPLE: req 1 broke\nCOUNTEREXAMPLE: req 2 broke\nCOUNTEREXAMPLE: req 3 broke"
+            };
+          }
+          solverTurn += 1;
+          if (solverTurn === 1) {
+            return {
+              content: "",
+              toolCalls: [{ id: "w1", name: "mutate", arguments: { content: "v1-better" } }]
+            };
+          }
+          if (solverTurn === 2) {
+            return { content: "Initial implementation complete." };
+          }
+          if (solverTurn === 3) {
+            return {
+              content: "",
+              toolCalls: [{ id: "w2", name: "mutate", arguments: { content: "v2-regressed" } }]
+            };
+          }
+          return { content: "Attempted repair." };
+        }
+      };
+      const mutateTool = defineTool({
+        name: "mutate",
+        description: "write file",
+        inputSchema: { type: "object" as const, properties: { content: { type: "string" } }, required: ["content"] },
+        async execute(args: { content: string }) {
+          writeFileSync(target, args.content);
+          return { ok: true, path: target };
+        }
+      });
+      const registry = new ToolRegistry();
+      registry.register(mutateTool);
+      const providers = new ProviderRegistry();
+      providers.register(provider);
+      const runtime = new OmegaRuntime({ providers, tools: registry, maxTurns: 12, trace, preFinishCheck: false });
+      const agent = { id: "solver", name: "Solver", instructions: "Solve.", model: "test-gateway", tools: ["mutate"], sandbox: { mode: "none" as const } };
+      await runtime.run(agent, { input: "Build app.txt" }, {
+        sandbox: new LocalSandbox({ workspaceRoot: tmpDir }),
+        workspaceTransactions: tx,
+        contractVerifier: {
+          provider,
+          workspaceRoot: tmpDir,
+          allowShellProbes: false,
+          maxRepairCycles: 2,
+          maxTurns: 2,
+          timeoutMs: 30_000
+        }
+      });
+      // Cycle 2 regressed from 1 -> 3 counterexamples, so v1-better was restored automatically.
+      expect(readFileSync(target, "utf8")).toBe("v1-better");
+      const cvEvents = trace.events.filter((e) => e.kind === "model.contract_verify.completed");
+      expect(cvEvents.length).toBe(2);
+      expect(cvEvents[1]?.data?.["rolledBackCheckpointId"]).toBeDefined();
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });
