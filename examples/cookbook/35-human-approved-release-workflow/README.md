@@ -161,7 +161,7 @@ The graph is JSON rather than `defineWorkflow` because it has two output nodes a
 
 <details><summary>Source</summary>
 
-`executeApprovalNode` is at `packages/core/src/workflow.ts:3977-4040`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3761-3770`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3846` and `packages/core/src/framework.ts:5688-5690`.
+`executeApprovalNode` is at `packages/core/src/workflow.ts:3977-4040`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3761-3770`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3869` and `packages/core/src/framework.ts:5731-5733`.
 
 </details>
 
@@ -204,7 +204,7 @@ The agent spec comes from `release-writer.agent.json`, with its `model` replaced
 
 <details><summary>Source</summary>
 
-The CLI's built-in `remember` tool is registered at `packages/cli/src/contract-registries.ts:30-42`. `FileWorkflowRunStore` is at `packages/core/src/workflow-runs.ts:413`.
+The CLI's built-in `remember` tool is registered at `packages/cli/src/contract-registries.ts:30-42`. `FileWorkflowRunStore` is at `packages/core/src/workflow-runs.ts:613`.
 
 </details>
 

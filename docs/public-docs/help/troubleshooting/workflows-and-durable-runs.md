@@ -427,7 +427,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-`packages/core/src/durable-task-journal-store.ts:342-368`.
+`packages/core/src/durable-task-journal-store.ts:606-632`.
 
 </details>
 

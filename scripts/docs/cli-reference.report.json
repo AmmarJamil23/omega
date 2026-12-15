@@ -36,6 +36,18 @@
       "collapsedUsage": []
     },
     {
+      "family": "telemetry",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
       "family": "profiles",
       "executed": false,
       "status": 0,

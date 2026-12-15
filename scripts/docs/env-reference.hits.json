@@ -282,7 +282,7 @@
       "packages/core/src/sandbox-linux-mount-confinement.ts:193"
     ],
     "OMEGA_SANDBOX_STORE_UNLISTED": [
-      "packages/core/src/sandbox-shell-confinement.ts:635"
+      "packages/core/src/sandbox-shell-confinement.ts:675"
     ],
     "OMEGA_SERVER_TOKEN": [
       "packages/cli/src/experiment-command.ts:95"
@@ -1705,6 +1705,7 @@
       "named": [
         "packages/agent-harness/src/agent/provider.ts:67",
         "packages/cli/src/auth/oauth.ts:89",
+        "packages/cli/src/chat/managed-settings.ts:860",
         "packages/cli/src/connect/vendor-metadata.ts:46",
         "packages/core/src/model-registry/builtin-providers.ts:42",
         "packages/core/src/models.ts:6889",
@@ -1746,6 +1747,7 @@
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:67",
+        "packages/cli/src/chat/managed-settings.ts:861",
         "packages/core/src/models.ts:6889",
         "packages/core/src/models.ts:6890"
       ],
@@ -1882,6 +1884,7 @@
       ],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:68",
+        "packages/cli/src/chat/managed-settings.ts:862",
         "packages/cli/src/connect/vendor-metadata.ts:55",
         "packages/core/src/model-registry/builtin-providers.ts:53",
         "packages/core/src/models.ts:6891"
@@ -1945,7 +1948,7 @@
         "packages/bench/src/official-campaign-harbor.ts:90",
         "packages/cli/src/model-network-error.ts:26",
         "packages/core/src/model-http-fetch.ts:197",
-        "packages/core/src/sandbox-network-confinement.ts:310",
+        "packages/core/src/sandbox-network-confinement.ts:312",
         "packages/studio-protocol/src/manifest.ts:282",
         "packages/studio/src/boundary/protected-project-loader.ts:60"
       ]
@@ -1972,7 +1975,7 @@
         "packages/bench/src/official-campaign-harbor.ts:89",
         "packages/cli/src/model-network-error.ts:26",
         "packages/core/src/model-http-fetch.ts:197",
-        "packages/core/src/sandbox-network-confinement.ts:310",
+        "packages/core/src/sandbox-network-confinement.ts:312",
         "packages/studio-protocol/src/manifest.ts:282",
         "packages/studio/src/boundary/protected-project-loader.ts:60"
       ]
@@ -2267,7 +2270,7 @@
         "packages/agent-server/src/deploy/environment-name.ts:22",
         "packages/agent-server/src/serve/auth/python-auth.ts:60",
         "packages/bench/src/official-campaign-harbor.ts:91",
-        "packages/core/src/sandbox-network-confinement.ts:318",
+        "packages/core/src/sandbox-network-confinement.ts:320",
         "packages/studio-protocol/src/manifest.ts:282",
         "packages/studio/src/boundary/protected-project-loader.ts:60"
       ]
@@ -2689,12 +2692,16 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
+        "@omega/cli",
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
         "packages/sandbox-hosted-provider/src/omega.ts:513"
       ],
       "named": [
+        "packages/cli/src/chat-command.ts:849",
+        "packages/cli/src/chat-command.ts:2816",
+        "packages/cli/src/chat/managed-settings.ts:855",
         "packages/sandbox-hosted-provider/src/omega.ts:42"
       ],
       "literals": []
@@ -4024,8 +4031,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:536",
-        "packages/cli/src/auth-command.ts:537",
+        "packages/cli/src/auth-command.ts:551",
+        "packages/cli/src/auth-command.ts:552",
         "packages/cli/src/chat/backend-resolution.ts:198",
         "packages/cli/src/chat/provider-catalog.ts:189",
         "packages/cli/src/chat/provider-catalog.ts:190",
@@ -4140,6 +4147,7 @@
         "packages/cli/src/connect/stored-secret-values.ts:62",
         "packages/cli/src/connect/stored-secret-values.ts:138",
         "packages/cli/src/gateway-auth-store.ts:53",
+        "packages/cli/src/telemetry/config.ts:123",
         "packages/core/src/mcp-config.ts:66",
         "packages/core/src/sandbox-linux-mount-confinement.ts:336",
         "packages/core/src/store-encryption.ts:107",
@@ -4147,13 +4155,15 @@
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:182",
+        "packages/cli/src/chat/managed-settings.ts:870",
+        "packages/cli/src/chat/permission-profiles.ts:76",
         "packages/cli/src/deploy-profile-connection.ts:181",
         "packages/cli/src/startup-fast-path.ts:240",
-        "packages/core/src/oss-telemetry/config.ts:79",
+        "packages/core/src/oss-telemetry/config.ts:80",
         "packages/core/src/sandbox-linux-mount-confinement.ts:335",
-        "packages/core/src/sandbox-shell-confinement.ts:173",
-        "packages/core/src/sandbox-shell-confinement.ts:215",
-        "packages/core/src/sandbox-shell-confinement.ts:575"
+        "packages/core/src/sandbox-shell-confinement.ts:174",
+        "packages/core/src/sandbox-shell-confinement.ts:216",
+        "packages/core/src/sandbox-shell-confinement.ts:615"
       ],
       "literals": [
         "packages/cli/src/deploy-profile-connection.ts:81",
@@ -4477,6 +4487,33 @@
       ],
       "named": [
         "packages/cli/src/chat/command-retirement.ts:63"
+      ],
+      "literals": []
+    },
+    "OMEGA_MANAGED_POLICY_CACHE_PATH": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/chat/managed-settings.ts:274",
+        "packages/cli/src/chat/managed-settings.ts:764"
+      ],
+      "literals": []
+    },
+    "OMEGA_MANAGED_SETTINGS_PATH": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/chat/managed-settings.ts:30",
+        "packages/cli/src/chat/managed-settings.ts:269",
+        "packages/cli/src/chat/managed-settings.ts:759"
       ],
       "literals": []
     },
@@ -5011,6 +5048,7 @@
         "packages/cli/src/init-command.ts:1455",
         "packages/cli/src/memory-embedder-selection.ts:143",
         "packages/cli/src/model-resolver.ts:261",
+        "packages/cli/src/telemetry/config.ts:244",
         "packages/cli/src/update/auto-update.ts:58"
       ],
       "named": [],
@@ -5140,9 +5178,13 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
+        "packages/cli/src/auth-command.ts:687",
+        "packages/cli/src/auth/cli-commands.ts:283",
+        "packages/cli/src/chat/managed-launch-policy.ts:114",
         "packages/sandbox-hosted-provider/src/omega.ts:527"
       ],
       "named": [
+        "packages/cli/src/chat/auth-surface.ts:124",
         "packages/cli/src/sandbox-command.ts:732"
       ],
       "literals": []
@@ -5349,25 +5391,35 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
+        "@omega/cli",
         "@omega/core"
       ],
-      "reads": [],
-      "named": [
-        "packages/core/src/oss-telemetry/config.ts:14"
+      "reads": [
+        "packages/cli/src/telemetry/config.ts:223"
       ],
-      "literals": []
+      "named": [
+        "packages/core/src/oss-telemetry/config.ts:15"
+      ],
+      "literals": [
+        "packages/cli/src/telemetry/telemetry-command.ts:145"
+      ]
     },
     "OMEGA_POSTHOG_KEY": {
       "group": "Tracing",
       "documented": true,
       "packages": [
+        "@omega/cli",
         "@omega/core"
       ],
-      "reads": [],
-      "named": [
-        "packages/core/src/oss-telemetry/config.ts:12"
+      "reads": [
+        "packages/cli/src/telemetry/config.ts:227"
       ],
-      "literals": []
+      "named": [
+        "packages/core/src/oss-telemetry/config.ts:13"
+      ],
+      "literals": [
+        "packages/cli/src/telemetry/telemetry-command.ts:145"
+      ]
     },
     "OMEGA_PRICES_SERVER": {
       "group": "Chat and the terminal CLI",
@@ -5448,12 +5500,12 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:586",
+        "packages/cli/src/auth-command.ts:601",
         "packages/cli/src/chat/custom-providers/path.ts:5",
         "packages/cli/src/connect/backend.ts:959",
         "packages/cli/src/gateway-cli-commands.ts:388",
         "packages/cli/src/providers/provider-store.ts:69",
-        "packages/cli/src/setup-command.ts:388"
+        "packages/cli/src/setup-command.ts:406"
       ],
       "named": [
         "packages/cli/src/chat/config-surface.ts:187",
@@ -5690,7 +5742,7 @@
         "packages/cli/src/chat/orchestration-script-studio-recorder.ts:139"
       ],
       "named": [
-        "packages/cli/src/doctor/doctor-command.ts:307",
+        "packages/cli/src/doctor/doctor-command.ts:314",
         "packages/cli/src/prompt-remote.ts:350",
         "packages/cli/src/runs-compare.ts:240",
         "packages/cli/src/runs-cost.ts:282",
@@ -5936,6 +5988,34 @@
       "reads": [],
       "named": [
         "packages/core/src/sandbox-linux-mount-confinement.ts:1094"
+      ],
+      "literals": []
+    },
+    "OMEGA_SANDBOX_EGRESS_ALLOWLIST": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/sandbox-policy.ts:385"
+      ],
+      "named": [
+        "packages/cli/src/chat/sandbox-policy.ts:359"
+      ],
+      "literals": []
+    },
+    "OMEGA_SANDBOX_NETWORK": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/sandbox-policy.ts:375"
+      ],
+      "named": [
+        "packages/cli/src/chat/sandbox-policy.ts:358"
       ],
       "literals": []
     },
@@ -7121,11 +7201,14 @@
       "group": "Tracing",
       "documented": true,
       "packages": [
+        "@omega/cli",
         "@omega/core"
       ],
-      "reads": [],
+      "reads": [
+        "packages/cli/src/telemetry/config.ts:238"
+      ],
       "named": [
-        "packages/core/src/oss-telemetry/config.ts:8"
+        "packages/core/src/oss-telemetry/config.ts:9"
       ],
       "literals": []
     },
@@ -8045,6 +8128,7 @@
         "packages/agent-harness/src/agent/provider.ts:65",
         "packages/agent-server/src/deploy/project-check.ts:177",
         "packages/cli/src/auth/oauth.ts:62",
+        "packages/cli/src/chat/managed-settings.ts:858",
         "packages/cli/src/code-worker-provider-setup.ts:213",
         "packages/cli/src/connect/vendor-metadata.ts:38",
         "packages/core/src/models.ts:6888",
@@ -8101,6 +8185,7 @@
       "named": [
         "packages/agent-harness/src/agent/provider.ts:69",
         "packages/cli/src/auth/oauth.ts:118",
+        "packages/cli/src/chat/managed-settings.ts:859",
         "packages/cli/src/connect/vendor-metadata.ts:63",
         "packages/core/src/model-registry/builtin-providers.ts:62",
         "packages/core/src/models.ts:6892",
@@ -9117,6 +9202,7 @@
       "reads": [],
       "named": [
         "packages/agent-harness/src/agent/provider.ts:70",
+        "packages/cli/src/chat/managed-settings.ts:863",
         "packages/cli/src/connect/vendor-metadata.ts:71",
         "packages/core/src/model-registry/builtin-providers.ts:72",
         "packages/core/src/models.ts:6893",

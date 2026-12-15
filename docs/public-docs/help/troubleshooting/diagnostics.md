@@ -60,7 +60,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 
 <details><summary>Source</summary>
 
-The checks and their order: `packages/cli/src/doctor/checks.ts:54-65`, `packages/cli/src/doctor/checks.ts:75-312`, `packages/cli/src/doctor/checks.ts:341-354`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:95-98`, `packages/cli/src/doctor/checks.ts:139-154`). The exit status: `packages/cli/src/doctor/doctor-command.ts:191-203`, `packages/cli/src/doctor/doctor-command.ts:227-230`, `packages/cli/src/doctor/doctor-command.ts:243-247`.
+The checks and their order: `packages/cli/src/doctor/checks.ts:54-65`, `packages/cli/src/doctor/checks.ts:75-312`, `packages/cli/src/doctor/checks.ts:341-354`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:96-99`, `packages/cli/src/doctor/checks.ts:139-154`). The exit status: `packages/cli/src/doctor/doctor-command.ts:192-204`, `packages/cli/src/doctor/doctor-command.ts:228-231`, `packages/cli/src/doctor/doctor-command.ts:250-254`.
 
 </details>
 
@@ -137,7 +137,7 @@ $ cat .omega/chat.config.json
 
 <details><summary>Source</summary>
 
-`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:611-619`). The check and the repair: `packages/cli/src/doctor/checks.ts:166-190`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:210-224`.
+`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:611-619`). The check and the repair: `packages/cli/src/doctor/checks.ts:166-190`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:211-225`.
 
 </details>
 
@@ -163,7 +163,7 @@ Each check also carries `label`, `measured`, `expected` and, where one exists, `
 
 <details><summary>Source</summary>
 
-`packages/cli/src/doctor/doctor-command.ts:154-162`, `packages/cli/src/doctor/doctor-command.ts:227-230`, `packages/cli/src/doctor/checks.ts:37-51`. The credentials check reads only vendor names, from the connect store and from API-key environment variables (`packages/cli/src/doctor/doctor-command.ts:95-97`, `packages/cli/src/doctor/checks.ts:139-154`).
+`packages/cli/src/doctor/doctor-command.ts:155-163`, `packages/cli/src/doctor/doctor-command.ts:228-231`, `packages/cli/src/doctor/checks.ts:37-51`. The credentials check reads only vendor names, from the connect store and from API-key environment variables (`packages/cli/src/doctor/doctor-command.ts:96-98`, `packages/cli/src/doctor/checks.ts:139-154`).
 
 </details>
 

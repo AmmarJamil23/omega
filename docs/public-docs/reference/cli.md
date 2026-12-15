@@ -28,6 +28,7 @@ The 94 families `omega help --all` lists, in the order of the sections below.
 | [`omega provider`](#omega-provider) | `providers` | Getting started | No | No |
 | [`omega chat`](#omega-chat) |  | Getting started | No | No |
 | [`omega doctor`](#omega-doctor) |  | Getting started | No | No |
+| [`omega telemetry`](#omega-telemetry) |  | Getting started | No | No |
 | [`omega update`](#omega-update) | `upgrade` | Getting started | No | No |
 | [`omega completions`](#omega-completions) | `completion` | Getting started | No | No |
 | [`omega init`](#omega-init) |  | Build and run agents | No | No |
@@ -256,6 +257,14 @@ Source: `omega help --all`.
 omega doctor [--fix] [--json]                   diagnose your setup, and repair what is safely fixable
 omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix
 omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
+```
+
+Source: `omega help --all`.
+
+### `omega telemetry`
+
+```text
+omega telemetry [status|on|off] [--json]
 ```
 
 Source: `omega help --all`.

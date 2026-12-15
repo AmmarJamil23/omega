@@ -159,7 +159,7 @@ A governed process can also become a spec. The handle that `harness.defineAgentP
 
 <details><summary>Source</summary>
 
-The blueprint's node kinds: `packages/core/src/builder.ts:26-41`; a spec becomes nodes at `packages/core/src/builder.ts:1419-1647`; compiling returns the spec, the contract and the release gates (`packages/core/src/builder.ts:114-121`, `packages/core/src/builder.ts:1326`). The commands: `packages/cli/src/blueprint-command.ts:13-113`. Graduation: `packages/core/src/harness-os/sdk/define-agent-process.ts:151`, `packages/core/src/harness-os/sdk/graduate.ts:62-105`.
+The blueprint's node kinds: `packages/core/src/builder.ts:26-41`; a spec becomes nodes at `packages/core/src/builder.ts:1433-1661`; compiling returns the spec, the contract and the release gates (`packages/core/src/builder.ts:114-121`, `packages/core/src/builder.ts:1340`). The commands: `packages/cli/src/blueprint-command.ts:13-113`. Graduation: `packages/core/src/harness-os/sdk/define-agent-process.ts:151`, `packages/core/src/harness-os/sdk/graduate.ts:62-105`.
 
 </details>
 
@@ -173,7 +173,7 @@ The blueprint's node kinds: `packages/core/src/builder.ts:26-41`; a spec becomes
 
 <details><summary>Source</summary>
 
-Declared guardrails run through checks attached by id or through a built-in declaration, on the stages those checks cover (`packages/core/src/guardrails.ts:244-250`). With `strictGuardrails` enabled by default, an unchecked `block` guardrail refuses the run; other unchecked rules are reported as `unenforced` (`packages/core/src/runtime.ts:11436-11445`, `packages/core/src/guardrails.ts:589-603`). The blueprint supplies its memory and learning defaults when those policies are absent (`packages/core/src/builder.ts:1982-2008`). The test beside the example checks the misspelled field and the blueprint round trip (`examples/docs/concepts/a/agent-spec.test.ts:80-99`, `examples/docs/concepts/a/agent-spec.test.ts:111-119`).
+Declared guardrails run through checks attached by id or through a built-in declaration, on the stages those checks cover (`packages/core/src/guardrails.ts:244-250`). With `strictGuardrails` enabled by default, an unchecked `block` guardrail refuses the run; other unchecked rules are reported as `unenforced` (`packages/core/src/runtime.ts:11463-11472`, `packages/core/src/guardrails.ts:589-603`). The blueprint supplies its memory and learning defaults when those policies are absent (`packages/core/src/builder.ts:1996-2022`). The test beside the example checks the misspelled field and the blueprint round trip (`examples/docs/concepts/a/agent-spec.test.ts:80-99`, `examples/docs/concepts/a/agent-spec.test.ts:111-119`).
 
 </details>
 

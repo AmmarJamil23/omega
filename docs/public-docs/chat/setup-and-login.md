@@ -108,7 +108,7 @@ Typed into a terminal, `omega login anthropic --api-key` asks for the key with a
 
 <details><summary>Source</summary>
 
-`omega login` resolves the vendor and stores an API key at `packages/cli/src/auth-command.ts:300-411` and `:482-519`; the store writes mode 0600 in a 0700 directory at `packages/cli/src/connect/store.ts:122-125`. The offline notice that names a stored vendor is `packages/cli/src/chat/backend-resolution.ts:55-62`, used at `:315-337`.
+`omega login` resolves the vendor and stores an API key at `packages/cli/src/auth-command.ts:317-430` and `:482-519`; the store writes mode 0600 in a 0700 directory at `packages/cli/src/connect/store.ts:123-126`. The offline notice that names a stored vendor is `packages/cli/src/chat/backend-resolution.ts:55-62`, used at `:315-337`.
 
 </details>
 
@@ -287,11 +287,11 @@ The backend order is `resolveChatBackend`, `packages/cli/src/chat/backend-resolu
 | Command | What it stores |
 | --- | --- |
 | `omega login <vendor> --api-key` | An API key for any vendor in the table above, typed at a masked prompt. Add `--key <value>` in a script |
-| `omega login` | Nothing at first. It asks which of three to set up: a Claude subscription through Claude Code, an Anthropic key from the Anthropic Console or an OpenAI key |
+| `omega login` | Nothing at first. Opens an interactive picker: Claude Code route, Anthropic Console API key, OpenAI API key, OAuth / subscription sign-in (all 9 providers), or any vendor API key |
 | `omega login claude` | An Anthropic API key: it opens the Anthropic Console's API-keys page in your browser, then asks for the key you create there at a masked prompt. Usage is metered |
 | `omega login --reuse` | Nothing: it checks that Claude Code (`claude`) is installed and names the route that uses your Claude subscription through it, `omega code-worker chat --provider claude-code` |
 | `omega login --pair` | A credential for a box with no browser, approved from another Omega install that shares its Omega home (`$OMEGA_HOME`, such as a mounted home directory). Approval from a browser on another machine needs a pairing endpoint the public CLI does not ship; the box prints an approval link only when `OMEGA_PAIR_URL_BASE` names one |
-| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter) for a supported OAuth vendor (`openai`, `github-copilot`, `xai`, `google`, `openrouter`), stored mode `0600`. Shows only that vendor's terms notice; unsupported vendors exit `2`, including `anthropic`, which takes an API key only (Omega does not sign in to Claude plans). |
+| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter) for a supported OAuth vendor (`anthropic`, `openai`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google`), stored mode `0600`. Shows only that vendor's terms notice; unsupported vendors exit `2`. |
 | `omega login --api-key <key> [--gateway-url <url>]` | Future AGI AI Gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models |
 | `omega auth status` | Nothing: it lists each vendor's state without printing a secret |
 
@@ -302,21 +302,25 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 | Row | What it does |
 | --- | --- |
 | `1. Use an API key`, highlighted | A masked entry for a key from any supported provider |
-| `2. Sign in with a subscription / OAuth` | Opens the per-provider OAuth picker (`openai`, `github-copilot`, `xai`, `google` pilot, `openrouter`), displays each provider's available sign-in methods, and shows **only that vendor's own terms card** before starting OAuth |
+| `2. Sign in with a subscription / OAuth` | Opens the per-provider OAuth picker (`anthropic`, `openai`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google` pilot), displays each provider's available sign-in methods, and shows **only that vendor's own terms card** before starting OAuth |
 | `3. Sign in to the Anthropic Console` | Opens the Console's API-keys page in your browser, then the same masked entry for the key you create there |
 | `4. Future AGI AI Gateway` | Shows the one-key Future AGI AI Gateway login command (`omega login --api-key <key> --gateway-url <url>`) |
 
 ## Subscriptions and OAuth
 
-Five vendors support OAuth / subscription sign-in through `CONNECT_OAUTH_PROVIDERS` alongside BYOK API keys (34 cloud vendors + local `ollama`/`lmstudio`) and Future AGI AI Gateway. Credentials save mode `0600` in `~/.omega/connect.json`, refresh automatically (before expiry and on HTTP `401`), and never print raw secrets in `omega auth status`.
+Nine vendors support OAuth / subscription sign-in through `CONNECT_OAUTH_PROVIDERS` alongside BYOK API keys (33 cloud vendors + local `ollama`/`lmstudio`) and Future AGI AI Gateway. Credentials save mode `0600` in `~/.omega/connect.json`, refresh automatically (before expiry and on HTTP `401`), and never print raw secrets in `omega auth status`.
 
 | Vendor | Method & command | Plan / program | Data & terms notes | Headless / SSH / CI | Alternatives |
 | --- | --- | --- | --- | --- | --- |
+| **Anthropic** (`anthropic`, `claude`) | `omega login claude --oauth` (PKCE S256 via `claude.ai/oauth/authorize` → `console.anthropic.com/v1/oauth/token`) | Claude Pro / Max | Consumer subscription terms; Anthropic restricts consumer OAuth tokens to first-party apps and may block third-party clients; sends `anthropic-beta: oauth-2025-04-20`; plan-billed. | Auto-defaults to manual PKCE code-paste (`console.anthropic.com/oauth/code/callback`). | `omega login claude` (API key), `omega code-worker chat --provider claude-code`, Gateway |
 | **OpenAI** (`openai`) | `omega login openai --oauth` (PKCE on `localhost:1455/auth/callback` or `--device` RFC 8628) | Sign in with ChatGPT (Plus / Pro) | OpenAI ChatGPT subscription terms and plan rate limits; may be region-gated; plan-billed. | Auto-defaults to device-code flow over SSH/CI/containers. | `--api-key`, `omega auth login --openai --reuse`, Gateway |
 | **GitHub Copilot** (`github-copilot`) | `omega login github-copilot --oauth` (`github.com/login/device`; `--browser` for PKCE) | GitHub Copilot (Individual / Business / Enterprise) | GitHub Copilot terms and org policies; supports GHE via `--enterprise-url` or `GH_HOST`. | Device-code default everywhere (desktop, SSH, CI, containers). | `--api-key` (`GITHUB_TOKEN`), Gateway |
-| **xAI** (`xai`) | `omega login xai --oauth` (Device-code OAuth with refresh; `--browser` for PKCE) | SuperGrok / X Premium | xAI consumer subscription terms and rate limits. Needs your own registered xAI OAuth client (`--client-id` or `OMEGA_OAUTH_XAI_CLIENT_ID`). | Device-code default everywhere. | `--api-key` (option B), Gateway |
-| **Google** (`google`) | `omega login google --oauth` (Sign in with Google PKCE S256 or `--device` RFC 8628) | Gemini AI Ultra (**pilot**) | **Google Unpaid Services Terms:** prompts and code may be logged for model training; CLI/TUI warns before sign-in. Needs your own registered Google OAuth client (`--client-id` or `OMEGA_OAUTH_GOOGLE_CLIENT_ID`). | Auto-defaults to RFC 8628 device-code flow over SSH/CI/containers. | `--api-key` (paid data terms), `--backend vertex`, Gateway |
+| **xAI** (`xai`, `grok`) | `omega login xai --oauth` (`auth.x.ai/oauth2/device/code`; `--browser` for PKCE) | xAI Grok (SuperGrok / X Premium) | xAI consumer subscription terms and rate limits; OAuth routes through `cli-chat-proxy.grok.com/v1`. | Device-code default everywhere. | `--api-key` (`api.x.ai/v1`), Gateway |
+| **OpenCode** (`opencode`) | `omega login opencode` or `omega login opencode --oauth` (`opencode.ai/console/auth/device/code`) | OpenCode Console | OpenCode terms; captures org ID and routes OAuth inference through `opencode.ai/inference/openai/v1`. | Device-code default everywhere. | `--api-key` (`opencode.ai/zen/v1`), `omega login opencode --reuse`, Gateway |
+| **Hugging Face** (`huggingface`, `hf`) | `omega login huggingface --oauth` (`huggingface.co/oauth/device`, scope `inference-api`) | Hugging Face Inference | Hugging Face terms; routes to `router.huggingface.co/v1`. | Device-code default everywhere. | `--api-key` (`HF_TOKEN`), Gateway |
+| **Moonshot** (`moonshot`, `kimi`) | `omega login moonshot --oauth` (`auth.kimi.com/api/oauth/device_authorization`) | Kimi Code | Moonshot subscription terms; routes OAuth inference to `api.kimi.com/coding/v1` (default model `kimi-for-coding`). | Device-code default everywhere. | `--api-key` (`api.moonshot.ai/v1`), Gateway |
 | **OpenRouter** (`openrouter`) | `omega login openrouter --oauth` (OAuth PKCE via `openrouter.ai/auth` → `openrouter.ai/api/v1/auth/keys`) | OpenRouter account (PKCE → user-owned API key) | Exchanges the code for a user-owned OpenRouter API key stored mode `0600`, billed to your OpenRouter balance. | Auto-defaults to manual PKCE code-paste over SSH/CI/containers. | `--api-key`, Gateway |
+| **Google** (`google`) | `omega login google --oauth` (Sign in with Google PKCE S256 or `--device` RFC 8628) | Gemini AI Ultra (**pilot**) | **Google Unpaid Services Terms:** prompts and code may be logged for model training; CLI/TUI warns before sign-in. Needs your own registered Google OAuth client (`--client-id` or `OMEGA_OAUTH_GOOGLE_CLIENT_ID`). | Auto-defaults to RFC 8628 device-code flow over SSH/CI/containers. | `--api-key` (paid data terms), `--backend vertex`, Gateway |
 
 Each OAuth vendor shows **only its own** terms notice before sign-in and records acceptance per vendor. In non-interactive shells, `--yes` alone is refused; pass `--accept-subscription-terms` explicitly:
 
@@ -446,7 +450,7 @@ Then `TEAM_VLLM_KEY=... omega chat --backend team-vllm` uses it ([Pick a backend
 
 <details><summary>Source</summary>
 
-The local vendors are keyless with fixed base URLs, `packages/cli/src/connect/backend.ts:210-356`. `gateway` builds core's `gatewayModel` (`packages/core/src/framework.ts:4314-4325`), a Chat Completions provider, and refuses to start without `OMEGA_MODEL_BASE_URL`, `packages/cli/src/chat/backend-resolution.ts:350-363`; the chat asks for each call's cost and reads it from a stream's final chunk or a reply's `x-agentcc-cost` header (`packages/cli/src/chat/gateway-billed-cost.ts:115-147`, `packages/cli/src/chat/gateway-billed-cost.ts:232-265`). The providers file path is `packages/cli/src/chat/custom-providers/path.ts:4-10`; its entries are validated by `packages/cli/src/chat/custom-providers/normalize.ts:12-42`, and reserved vendor ids are skipped at `packages/cli/src/chat/custom-providers/load.ts:21-31`.
+The local vendors are keyless with fixed base URLs, `packages/cli/src/connect/backend.ts:210-356`. `gateway` builds core's `gatewayModel` (`packages/core/src/framework.ts:4628-4639`), a Chat Completions provider, and refuses to start without `OMEGA_MODEL_BASE_URL`, `packages/cli/src/chat/backend-resolution.ts:350-363`; the chat asks for each call's cost and reads it from a stream's final chunk or a reply's `x-agentcc-cost` header (`packages/cli/src/chat/gateway-billed-cost.ts:115-147`, `packages/cli/src/chat/gateway-billed-cost.ts:232-265`). The providers file path is `packages/cli/src/chat/custom-providers/path.ts:4-10`; its entries are validated by `packages/cli/src/chat/custom-providers/normalize.ts:12-42`, and reserved vendor ids are skipped at `packages/cli/src/chat/custom-providers/load.ts:21-31`.
 
 </details>
 
@@ -540,7 +544,7 @@ No API key provided. Pass --key <value> or run interactively.
 
 <details><summary>Source</summary>
 
-Setup mode and the held message: the `setupRequired` record and the startup block, built when resolution fails in `packages/cli/src/chat/backend-resolution.ts:194-428`. The unknown-model refusal: `packages/cli/src/chat/backend-resolution.ts:269-301`; for a shorthand, the card keeps its clause (`packages/cli/src/chat/startup-runtime.ts:301-312`, `packages/cli/src/chat/startup-runtime.ts:353-357`). Keyless local servers resolve without contacting the server: `packages/cli/src/connect/backend.ts:1464-1475`. The unknown-vendor refusal, exit 2 and the closest vendors: `packages/cli/src/auth-command.ts:317-324`, `packages/cli/src/connect/vendor-argument.ts:87-106`, which shows the name only when it is a word within a typo of a vendor: `packages/cli/src/provider-name-refusal.ts:73-104`. An interactive or piped chat with an unknown backend exits 2 before it starts: `packages/cli/src/chat-command/unknown-backend-refusal.ts:27-60`. A prompt given as an argument skips setup mode: `packages/cli/src/chat-command/startup.ts:121-131`, and exits 2 for a backend the chat does not know: `packages/cli/src/chat/startup-runtime.ts:726-733`. Its turn failure, the fix and the resume command: `packages/cli/src/chat/one-shot-turn-failure.ts:75-118`.
+Setup mode and the held message: the `setupRequired` record and the startup block, built when resolution fails in `packages/cli/src/chat/backend-resolution.ts:194-428`. The unknown-model refusal: `packages/cli/src/chat/backend-resolution.ts:269-301`; for a shorthand, the card keeps its clause (`packages/cli/src/chat/startup-runtime.ts:301-312`, `packages/cli/src/chat/startup-runtime.ts:353-357`). Keyless local servers resolve without contacting the server: `packages/cli/src/connect/backend.ts:1464-1475`. The unknown-vendor refusal, exit 2 and the closest vendors: `packages/cli/src/auth-command.ts:334-341`, `packages/cli/src/connect/vendor-argument.ts:87-106`, which shows the name only when it is a word within a typo of a vendor: `packages/cli/src/provider-name-refusal.ts:73-104`. An interactive or piped chat with an unknown backend exits 2 before it starts: `packages/cli/src/chat-command/unknown-backend-refusal.ts:27-60`. A prompt given as an argument skips setup mode: `packages/cli/src/chat-command/startup.ts:121-131`, and exits 2 for a backend the chat does not know: `packages/cli/src/chat/startup-runtime.ts:726-733`. Its turn failure, the fix and the resume command: `packages/cli/src/chat/one-shot-turn-failure.ts:75-118`.
 
 </details>
 
@@ -559,13 +563,9 @@ Setup mode and the held message: the `setupRequired` record and the startup bloc
 >
 >   Add `--api-key`.
 >
-> - The shell offers an experimental ChatGPT browser login or Codex reuse; an OpenAI API key is the supported path.
+> - Azure OpenAI and Amazon Bedrock are not backends.
 >
->   Full-screen `/login` offers neither: only an API key and the Anthropic Console.
->
->   Azure OpenAI and Amazon Bedrock are not backends.
->
-> - `--provider claude-code` is a local code worker, not chat. `omega chat` reaches Claude only with an API key.
+> - `--provider claude-code` is a local code worker, not chat. `omega chat` reaches Claude with an Anthropic API key (`omega login claude`) or Claude Pro/Max OAuth (`omega login claude --oauth`).
 >
 >   Tests use a `claude` stand-in emitting Claude Code JSON, including refusals; CI runs no real Claude Code.
 >

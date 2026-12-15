@@ -26,7 +26,7 @@ The `get` methods take a record id, such as the `wfevalsuite_…` id `saveWorkfl
 
 <details><summary>Source</summary>
 
-The registry interface and the in-memory and file registries: `packages/core/src/eval-registry.ts:655-1038`. The SQLite registry: `packages/core/src/sqlite.ts:1232-1243`. Id normalization: `packages/core/src/eval-registry.ts:3301-3304`.
+The registry interface and the in-memory and file registries: `packages/core/src/eval-registry.ts:655-1038`. The SQLite registry: `packages/core/src/sqlite.ts:1234-1245`. Id normalization: `packages/core/src/eval-registry.ts:3301-3304`.
 
 </details>
 
@@ -351,7 +351,7 @@ A scenario's persona, session and judges are part of its content, so changing an
 
 <details><summary>Source</summary>
 
-The input: `packages/core/src/eval-registry.ts:350-358`. Building a version: `packages/core/src/eval-registry.ts:2125-2159`. The shorthand builder: `packages/core/src/framework.ts:3555-3599`. The validation: `packages/core/src/simulation.ts:415-438`.
+The input: `packages/core/src/eval-registry.ts:350-358`. Building a version: `packages/core/src/eval-registry.ts:2125-2159`. The shorthand builder: `packages/core/src/framework.ts:3578-3622`. The validation: `packages/core/src/simulation.ts:415-438`.
 
 </details>
 
