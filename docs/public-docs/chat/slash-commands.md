@@ -91,14 +91,14 @@ The chat prints six JSON receipts, keyed `model`, `mode`, `permissions`, `privac
 
 ## Every command
 
-The tables list 145 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 152`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
+The tables list 147 commands in nine groups and use the registry's summaries. In a default chat session, `/help --json` reports `home.inventory.total: 159`, and each registered saved workflow adds one to that total. Some commands run when typed but are not listed:
 
 - The names below come from other terminal agents and do nothing in Omega, so no menu, palette, completion or `/help all` offers them. Typed, each prints one line that names what to use instead, for example `/yolo → /mode full-access lets Omega act without asking; or start it with omega chat --yolo`, and changes nothing. With `--json`, each prints a receipt with `status: "guidance-only"`.
   - Providers and your account: `/setup-vertex`, `/setup-bedrock`, `/claude-api`, `/usage-credits`, `/upgrade`, `/passes`, `/stickers`, `/privacy-settings`, `/profile`
   - Plugins, skills and the browser: `/plugin`, `/reload-plugins`, `/reload-skills`, `/chrome`
   - Sessions in other apps: `/desktop`, `/teleport`, `/remote-control`, `/mobile`, `/remote`, `/unarchive`
   - Display, keys and input: `/keybindings`, `/color`, `/focus`, `/scroll-speed`, `/tui`, `/voice`, `/image`
-  - Settings: `/experimental`, `/enable`, `/disable`, `/fewer-permission-prompts`, `/yolo`, `/cd`, `/heapdump`
+  - Settings: `/experimental`, `/enable`, `/disable`, `/fewer-permission-prompts`, `/yolo`, `/heapdump`
   - Guides: `/powerup`, `/team-onboarding`
 - `/release`, `/release-notes`, `/dogfood`, `/readiness`, `/progress`, `/blockers`, `/todos`, `/components`, `/framework` and `/platforms` are for the people who ship Omega: they check a release and change nothing in your project. Typed, each one and each of its aliases runs, in both terminals and during a turn. They are offered only when `OMEGA_MAINTAINER=1` is set:
   - Without it, no view you read names them. These leave them out: the menus, ⌃P, Tab completion, `/help all`, `/home`, `/now`, `/now --debug`, the command cards, the footer after a turn and the startup screen's command list. So do the `release` line of `/mcp list`, the `verify` line of `/diff`, `coverage.next` of a filtered `/commands --json`, and the steps and next steps of `/setup`, `/actions`, `/context`, `/handoff`, `/recap`, `/workflow` and `/verify`.
@@ -152,7 +152,8 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
-| `/sessions` |  | list this project's resumable sessions (newest first) | instant |
+| `/sessions` |  | list this project's resumable sessions (newest first) — `/sessions live` lists the chats running on this machine | instant |
+| `/share` |  | share this chat as a read-only, redacted local page and link — `/share` · `/share list` · `/share revoke <id>` | instant |
 | `/history` | `/transcript`, `/search`, `/find` | search or inspect the current transcript — `/history [query]` · `--all <query>` searches every saved session | instant |
 | `/last` | `/last-reply`, `/response`, `/answer` | show the latest assistant response | instant |
 | `/new` | `/reset` | start a fresh chat (memory stays) | instant |
@@ -183,6 +184,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/load` |  | load a workspace file as the next prompt — `/load <path>` | asks the AI |
 | `/save` |  | save latest assistant reply — `/save <path>` | instant |
 | `/ls` |  | list files through the chat sandbox — `/ls [path]` | instant |
+| `/cd` |  | move this chat to another folder — `/cd <dir>`; asks for trust there and keeps the history | instant |
 | `/import` |  | import a file, or copy settings from another AI CLI - `/import <path\|status>` | asks the AI |
 | `/compact` | `/compress` | fold older turns into a summary — `/compact [instructions]` | runs an AI workflow |
 
@@ -212,7 +214,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/workflow` | `/recipe`, `/first-task`, `/acceptance` | show repeatable terminal workflow recipes — `/workflow [context-diff\|m1\|list]` | instant |
 | `/undo` |  | revert the agent's most recent file edit this session | instant |
 | `/redo` |  | re-apply the most recently undone edit | instant |
-| `/plan` |  | typed, reviewable plan — `/plan <goal>`; executes step-by-step with gates | runs an AI workflow |
+| `/plan` |  | typed, reviewable plan — `/plan <goal> [--draft]`; executes step-by-step with gates; saved as a file: `/plan edit` · `/plan run` · `/plan show` | runs an AI workflow |
 
 Run `/workflows` to see `Saved workflows:` or `/workflows help` for how to save, run and fix one. See [Find and run a saved workflow](background-tasks.md#find-and-run-a-saved-workflow) for inventory rows and recovery, or [Save and fix a workflow](background-tasks.md#save-and-fix-a-workflow) for the help text. `/workflows --json` prints the full guide receipt and, when workflows are registered, `workflows.savedWorkflows` with `command`, `workflowId`, `scope` and `summary`. Listing workflows does not run them.
 
@@ -293,7 +295,7 @@ Run `/tasks` for lane IDs and `/task <id>` for one lane’s result. See [Backgro
 
 | Command | Aliases | What it does | Effect |
 | --- | --- | --- | --- |
-| `/feedback` | `/share` | record operator feedback for this session — `/feedback <note>` | instant |
+| `/feedback` |  | record operator feedback for this session — `/feedback <note>` | instant |
 | `/bug` | `/report-bug` | record a local bug report — `/bug <summary>` | instant |
 | `/raw` |  | toggle raw text formatting (not answer-check timing) — `/raw [on\|off]` | instant |
 | `/verbose` | `/details` | toggle expanded tool/detail rendering - `/verbose [on\|off]` | instant |
@@ -330,7 +332,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | `/verbose` | `/details`, `/verbosity` | show more or less detail in replies (also `/details`) | same name |
 | `/resume` |  | pick up a past conversation | same name |
 | `/continue` |  | resume cancelled work, or pick a past conversation | alias |
-| `/sessions` |  | browse and resume past conversations | same name |
+| `/sessions` |  | browse and resume past conversations — `/sessions live` lists the chats running on this machine | same name |
 | `/stop` | `/cancel` | stop the current response | same name |
 | `/theme` |  | switch theme — `future-agi · midnight-obsidian · tokyo-night · catppuccin-mocha · nord-frost · solarized-light · paper-light · color · dark · auto · light · plain · forge · nebula · matrix · ice` | same name |
 | `/skin` |  | branding skin — `/skin default\|mono\|neon\|paper` | TUI only |
