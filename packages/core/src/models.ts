@@ -7143,7 +7143,7 @@ function buildProviderFromModel(modelSpec: string, options: CreateProviderFromMo
   const apiKey = options.apiKey ?? keyEnv.map((name) => env[name]).find((value) => value !== undefined && value !== "");
   if (route.kind === "openai-responses") {
     const rawOpenAiBase = vendor === "openai" ? env.OPENAI_BASE_URL?.trim() : undefined;
-    const resolvedBaseUrl = rawOpenAiBase ? rawOpenAiBase.replace(/\/+$/u, "") : route.baseUrl;
+    const resolvedBaseUrl = rawOpenAiBase ? withoutTrailingSlashes(rawOpenAiBase) : route.baseUrl;
     return registerKeyHint(builtFromModelString(new StructuredResponsesProvider({
       id: modelSpec,
       model,
@@ -10268,4 +10268,11 @@ function refusedPdfPartLabel(request: ModelRequest, anyFile: boolean, pdfInToolR
   if (file === undefined) return "a PDF";
   const mime = partMediaType(file);
   return mime === "" ? "a file part with no media type" : `a file part of media type ${JSON.stringify(mime.slice(0, 100))}`;
+}
+
+/** `text` without its trailing `/` characters, found in one linear scan rather than a backtracking regular expression. */
+function withoutTrailingSlashes(text: string): string {
+  let end = text.length;
+  while (end > 0 && text.charCodeAt(end - 1) === 47) end -= 1;
+  return text.slice(0, end);
 }

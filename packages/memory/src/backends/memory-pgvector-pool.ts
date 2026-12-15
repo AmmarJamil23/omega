@@ -345,12 +345,12 @@ class PgWireConnection {
           this.socket.write(buildTypedMessage("p", Buffer.from(`${parsed.password}\0`, "utf8")));
           continue;
         }
-        if (authCode === 5) { // MD5Password
-          const salt = msg.payload.subarray(4, 8);
-          const inner = crypto.createHash("md5").update(parsed.password + parsed.user, "utf8").digest("hex");
-          const outer = crypto.createHash("md5").update(Buffer.concat([Buffer.from(inner, "utf8"), salt])).digest("hex");
-          this.socket.write(buildTypedMessage("p", Buffer.from(`md5${outer}\0`, "utf8")));
-          continue;
+        if (authCode === 5) { // MD5Password: a fast MD5 hash of the password (deprecated in PostgreSQL 18); never sent.
+          throw new Error(
+            "memory-pgvector: the server asked for MD5 password authentication, which the OMEGA_PGVECTOR_BRIDGE=tcp pool does not support. " +
+              "Store the role's password as SCRAM-SHA-256 (password_encryption = 'scram-sha-256', scram-sha-256 in pg_hba.conf), " +
+              "or unset OMEGA_PGVECTOR_BRIDGE to use the psql bridge."
+          );
         }
         if (authCode === 10) { // SASL
           const mechanisms = msg.payload.subarray(4).toString("utf8").split("\0").filter(Boolean);

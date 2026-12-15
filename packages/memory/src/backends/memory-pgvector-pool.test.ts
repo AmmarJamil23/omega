@@ -56,6 +56,7 @@ interface MockPgServer {
     peakConnections: number;
     totalConnections: number;
     totalQueries: number;
+    passwordMessagesAfterMd5Request: number;
   };
   close(): Promise<void>;
 }
@@ -70,7 +71,7 @@ async function startMockPgServer(options: {
   const maxConns = options.maxConnections ?? 100;
   const authMode = options.authMode ?? "trust";
   const expectedPassword = options.password ?? "secret";
-  const stats = { activeConnections: 0, peakConnections: 0, totalConnections: 0, totalQueries: 0 };
+  const stats = { activeConnections: 0, peakConnections: 0, totalConnections: 0, totalQueries: 0, passwordMessagesAfterMd5Request: 0 };
   const sockets = new Set<net.Socket>();
 
   const server = net.createServer((socket) => {
@@ -87,7 +88,6 @@ async function startMockPgServer(options: {
     let scramServerFirst = "";
     let scramSalt = Buffer.alloc(0);
     let scramClientFirstBare = "";
-    let scramUser = "postgres";
 
     socket.on("close", () => {
       sockets.delete(socket);
@@ -108,10 +108,6 @@ async function startMockPgServer(options: {
             continue;
           }
           startupDone = true;
-          const params = packet.subarray(8).toString("utf8").split("\0");
-          for (let i = 0; i + 1 < params.length; i += 2) {
-            if (params[i] === "user") scramUser = params[i + 1] ?? "postgres";
-          }
           if (stats.activeConnections > maxConns) {
             socket.write(encodeErrorResponse("FATAL: sorry, too many clients already"));
             socket.end();
@@ -160,16 +156,11 @@ async function startMockPgServer(options: {
             authDone = true;
             socket.write(Buffer.concat([encodeAuthOk(), encodeReadyForQuery("I")]));
           } else if (authMode === "md5") {
-            const got = payload.toString("utf8").replace(/\0$/u, "");
-            const inner = crypto.createHash("md5").update(expectedPassword + scramUser, "utf8").digest("hex");
-            const expected = `md5${crypto.createHash("md5").update(Buffer.concat([Buffer.from(inner, "utf8"), md5Salt])).digest("hex")}`;
-            if (got !== expected) {
-              socket.write(encodeErrorResponse("password authentication failed"));
-              socket.end();
-              return;
-            }
-            authDone = true;
-            socket.write(Buffer.concat([encodeAuthOk(), encodeReadyForQuery("I")]));
+            // The pool must refuse MD5 rather than answer it: any password message here is a failure.
+            stats.passwordMessagesAfterMd5Request += 1;
+            socket.write(encodeErrorResponse("password authentication failed"));
+            socket.end();
+            return;
           } else if (authMode === "scram") {
             if (scramServerFirst.length === 0) {
               const nulIdx = payload.indexOf(0);
@@ -342,8 +333,8 @@ describe("PgVector bounded TCP pool and subprocess semaphore", () => {
     }
   });
 
-  it("works with empty PATH (no psql binary installed) and supports cleartext + md5 + scram auth", async () => {
-    for (const authMode of ["trust", "cleartext", "md5", "scram"] as const) {
+  it("works with empty PATH (no psql binary installed) and supports cleartext + scram auth", async () => {
+    for (const authMode of ["trust", "cleartext", "scram"] as const) {
       const server = await startMockPgServer({ authMode, password: "pw" });
       servers.push(server);
       const savedPath = process.env.PATH;
@@ -362,6 +353,22 @@ describe("PgVector bounded TCP pool and subprocess semaphore", () => {
         process.env.PATH = savedPath;
         rmSync(empty, { recursive: true, force: true });
       }
+    }
+  });
+
+  it("refuses MD5 password authentication without sending a password hash", async () => {
+    const server = await startMockPgServer({ authMode: "md5", password: "pw" });
+    servers.push(server);
+    const client = createPsqlBridge({
+      connectionString: `postgresql://postgres:pw@127.0.0.1:${server.port}/postgres?sslmode=disable`,
+      maxConnections: 2
+    });
+    expect(isSessionPerQueryClient(client)).toBe(false);
+    try {
+      await expect(client.query("SELECT 1;")).rejects.toThrow(/MD5 password authentication.*OMEGA_PGVECTOR_BRIDGE=tcp pool does not support/u);
+      expect(server.stats.passwordMessagesAfterMd5Request).toBe(0);
+    } finally {
+      await client.close?.();
     }
   });
 
