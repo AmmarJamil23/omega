@@ -187,6 +187,8 @@ export interface ChatOperatorState extends MutableChatEffortPosture {
    * an explicit `/effort` ends it.
    */
   fastSteering?: boolean;
+  /** Active reusable named permission profile, if any. */
+  permissionProfile: string | undefined;
 }
 
 export interface ChatOperatorSnapshot {
@@ -245,7 +247,8 @@ export function createDefaultChatOperatorState(): ChatOperatorState {
     extraReadDirs: [],
     archivedAt: undefined,
     permissionMode: "default",
-    browserAutonomy: DEFAULT_CHAT_BROWSER_AUTONOMY
+    browserAutonomy: DEFAULT_CHAT_BROWSER_AUTONOMY,
+    permissionProfile: undefined
   };
 }
 
