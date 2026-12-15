@@ -32,7 +32,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `RemoteAgentError` | class | A request to a deployed agent that did not succeed: the server's refusal, a network failure, or an answer the client cannot use. | `./remote/index.js` | `packages/sdk/src/remote/errors.ts:8` |
 | `RemoteDefaultSetError` | class | The default preset of an entry is set, and the read of the catalog that follows was refused or failed. | `./remote/index.js` | `packages/sdk/src/remote/errors.ts:59` |
 | `SandboxError` | class | A typed error from a `SandboxProvider`. The `code` is stable for programmatic handling. | `@omega/core/harness-os-sandbox` | `packages/core/src/harness-os/sandbox/errors.ts:56` |
-| `agent` | function | Define an agent: turn `DefineAgentOptions` into the `AgentSpec` the runtime runs, plus the tool objects it brings along. | `@omega/core` | `packages/core/src/framework.ts:3235` |
+| `agent` | function | Define an agent: turn `DefineAgentOptions` into the `AgentSpec` the runtime runs, plus the tool objects it brings along. | `@omega/core` | `packages/core/src/framework.ts:3254` |
 | `asTool` | function | Wraps a deployed agent as a tool in core's shape, so one agent can call another agent's deployment like a local tool. | `./remote/index.js` | `packages/sdk/src/remote/as-tool.ts:63` |
 | `connect` | function | Creates a client for a deployed Omega agent (an `omega serve` agent server) at `url` with its bearer token, without sending a request. | `./remote/index.js` | `packages/sdk/src/remote/client.ts:211` |
 | `compilePrompt` | function | Fills the `{{variables}}` of a version's template. | `./remote/index.js` | `packages/sdk/src/remote/prompts.ts:170` |
@@ -50,7 +50,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 | `remoteGraph` | function | A graph-shaped facade over connect(); no new transport, and state is written only as a new run on the thread. | `./remote/index.js` | `packages/sdk/src/remote/graph.ts:267` |
 | `runAgent` | function | Run a single agent once, without hand-building an app. | `@omega/core` | `packages/core/src/framework.ts:2960` |
 | `setTraceSink` | function | Sets the sink every traced call records to, or clears it with undefined. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:45` |
-| `tool` | function | Define a tool the model can call: a name, a description the model reads, an input schema, and the `execute` function that runs. | `@omega/core` | `packages/core/src/framework.ts:3342` |
+| `tool` | function | Define a tool the model can call: a name, a description the model reads, an input schema, and the `execute` function that runs. | `@omega/core` | `packages/core/src/framework.ts:3361` |
 | `toManagedAgentSpec` | function | Map a one-file agent definition + graduation options into a `ManagedAgentSpecInput`. | `@omega/core/harness-os-sdk` | `packages/core/src/harness-os/sdk/graduate.ts:62` |
 | `traced` | function | Wraps `fn` so each call records one span (name, kind, input, output, duration, status, error) to the active sink, nested under the traced call that made it. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:214` |
 | `withTraceSink` | function | Runs `fn` with `sink` as the sink of every traced call made under it, however deep and however async. | `./tracing/traced.js` | `packages/sdk/src/tracing/traced.ts:48` |
@@ -71,7 +71,7 @@ The result names `protocol: "studio-datasets/1"` and `dataset`. `added` and `bat
 
 | Import path | Summary | Source | Values |
 | --- | --- | --- | --- |
-| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6679 |
+| `@omega/core` | The package root. | `packages/core/src/index.ts` | 6681 |
 | `@omega/core/agent-contract` | No module comment. Values include `OMEGA_AGENT_CONTRACT_POLICIES`, `assertAgentContractPolicy`, `assertAgentContractReady`, `createAgentContract`, `createAgentContractVersion` and 10 more. | `packages/core/src/agent-contract.ts` | 15 |
 | `@omega/core/schema` | JSON Schemas and runtime validators for Omega's portable documents: the agent spec, the Agent Interaction Protocol documents, and the runtime-adapter documents. | `packages/core/src/schema.ts` | 15 |
 | `@omega/core/schema-versioning` | Schema versions for Omega's portable artifacts, and migration plans for artifacts written against an older, newer or missing version. | `packages/core/src/schema-versioning.ts` | 15 |

@@ -3875,8 +3875,9 @@ async def run(agent: object, input: object, thread_state: dict[str, object], *, 
                 raise
             except Exception as error:
                 edit_frame = None
-                # Values the caller sent (input, resume, context, configurable) can come back inside a validation
-                # error's text, so they are redacted from both the log line and the error frame.
+                # Values the caller sent (input, resume, context, configurable) and deployed variables' values can
+                # come back inside an error's text, so they are redacted from both the log line and the error frame
+                # (the declared-variable list never reaches this child, so every environment value is masked by value).
                 detail = _format_langgraph_error(error, _caller_strings(
                     input, resume, thread_state.get("context"), thread_state.get("configurable")))
                 try:
@@ -4757,14 +4758,19 @@ def _caller_strings(*values):
 def _format_langgraph_error(error, caller_values=()):
     """Format exception class + secret-masked message for both stderr and error frame.
 
-    `caller_values` are strings the caller sent with the run; each is replaced by [REDACTED].
+    `caller_values` are strings the caller sent with the run; each is replaced by [REDACTED]. So is every value of
+    8 or more characters in this process's environment: the declared-variable list (OMEGA_BRIDGE_DEPLOY_DECLARED_ENV)
+    never reaches this child, so a deployed variable cannot be told apart by its name here, and 8 is the floor
+    bootstrap.py applies to declared names. Longest first, so a shorter value never splits a longer one.
     """
     name = type(error).__name__
     raw = str(error).strip()
     if not raw:
         return name
     masked = raw
-    for value in caller_values:
+    hidden = set(caller_values)
+    hidden.update(value for value in os.environ.values() if value and len(value) >= 8)
+    for value in sorted(hidden, key=len, reverse=True):
         masked = masked.replace(value, "[REDACTED]")
     try:
         from ..bootstrap import _sanitize_error_text

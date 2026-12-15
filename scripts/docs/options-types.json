@@ -496,7 +496,7 @@
   },
   "counts": {
     "types": 1716,
-    "fields": 13737
+    "fields": 13739
   },
   "types": [
     {
@@ -4084,6 +4084,7 @@
         "client",
         "cassandra",
         "keyspace",
+        "createKeyspace",
         "keyPrefix",
         {
           "name": "sourceTimeEnvelope",
@@ -32623,7 +32624,8 @@
         "connectionString",
         "command",
         "commandArgs",
-        "timeoutMs"
+        "timeoutMs",
+        "maxConnections"
       ]
     },
     {

@@ -144,7 +144,7 @@
       "name": "agent",
       "kind": "function",
       "from": "@omega/core",
-      "declaredAt": "packages/core/src/framework.ts:3235",
+      "declaredAt": "packages/core/src/framework.ts:3254",
       "summary": "Define an agent: turn `DefineAgentOptions` into the `AgentSpec` the runtime runs, plus the tool objects it brings along.",
       "chain": [
         "packages/core/src/index.ts",
@@ -342,7 +342,7 @@
       "name": "tool",
       "kind": "function",
       "from": "@omega/core",
-      "declaredAt": "packages/core/src/framework.ts:3342",
+      "declaredAt": "packages/core/src/framework.ts:3361",
       "summary": "Define a tool the model can call: a name, a description the model reads, an input schema, and the `execute` function that runs.",
       "chain": [
         "packages/core/src/index.ts",
@@ -398,7 +398,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6679,
+      "valueCount": 6681,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -4287,6 +4287,7 @@
         "describeAnchoredPaths",
         "describeDesktopControlHost",
         "describeKernelRules",
+        "describeMcpError",
         "describeMemoryReviewer",
         "describeModelRoute",
         "describeOmegaPluginAvailability",
@@ -4746,6 +4747,7 @@
         "hasGifSignature",
         "hasJointAnswerSubjectSupport",
         "hasMemorySourceMetadata",
+        "hasPipedCodeReadingInterpreter",
         "hasRetainProposal",
         "hashAuditEntry",
         "hashCanonical",

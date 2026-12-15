@@ -158,7 +158,8 @@ export function writeApprovalPreview(
     return "@@ no change — the content is identical to the file @@";
   }
   const diff = compactUnifiedDiff(unifiedDiff(path, current, proposed), maxLines);
-  // Past the diff budget (≈1000×1000 lines) unifiedDiff returns "": say so rather than dump the file.
+  // Past the diff budget (≈1000×1000 lines) unifiedDiff returns "": say so rather than dump the file. That line is
+  // not a review, so the card never unlocks a grant for it (REG2-001), whatever maxLines asked for.
   return diff.length > 0
     ? diff
     : `@@ rewrites the file · ${current.split("\n").length} → ${proposed.split("\n").length} lines (too large to diff here) @@`;
