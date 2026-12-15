@@ -226,6 +226,7 @@ Then:
    the release dry-run (`scripts/version-policy/release-plan.mjs`, with `--version <version>`) plans
    at that commit keep no relative link. They keep every relative link while `publish.repository` is
    unset, and one that leaves the repository once it is set.
+   It then runs `verify-green-checks.mjs` (see below).
 2. `reserve-tag` creates the tag on a push release, and on a dispatch only confirms the tag the guard
    verified; every publish job needs it.
 3. `build` packs the release with no token and no write scope, using the release packaging
@@ -243,6 +244,39 @@ Then:
    actor. Any gap or API error refuses. It holds `id-token: write`, `actions: read` and `contents: read` only.
 5. npm publishes with trusted publishing and provenance (the pinned npm CLI 11.21.2 in
    `scripts/ci/publish`). The workflow uses npm trusted publishing rather than a stored registry token.
+
+### Green CI before a new major
+
+A commit's required CI is the newest run of each of **Omega OSS CI**, **Version policy** and
+**Repository hygiene** on that commit (`REQUIRED_WORKFLOWS` in
+`scripts/ci/publish/verify-green-checks.mjs`; this repository's own runs only, never a pull request's).
+It is green when each of those runs completed with `success`. A failed, cancelled or skipped run is
+red, and so is a required workflow with no run on the commit. Every release path runs
+`verify-green-checks.mjs` with the release version, and the version decides what it does:
+
+- **A release that opens a new major line** (`N.0.0`, or a pre-release of it) publishes only from a
+  green commit. Any other state refuses, and so does any error reading the runs from GitHub.
+- Omega stays on 1.x: `MAX_MAJOR` in `scripts/ci/publish/guard.mjs` refuses a 2.0.0 first. So the
+  rule above applies once the owner raises `MAX_MAJOR` for a new major. `guard` does not wait for CI,
+  and Omega OSS CI on main takes hours. Release a new major by a dispatch of `publish.yml` on its tag,
+  once CI on the tagged commit has finished green.
+- **Every other release** (a 1.x minor or patch, and each release on merge to main) is report-only.
+  The script reads the commit's runs once and prints each required workflow that is not green as a
+  warning on the run. It passes, even when the read fails. The release on merge starts while that
+  commit's CI is still running, and main's CI is often red or cancelled by the next merge. A hard
+  gate there would stop every 1.x release.
+
+Where it runs:
+
+- `publish.yml`: `guard` runs the check once the version is resolved. Every public publish job (npm,
+  PyPI, GHCR, the GitHub Release with the CLI tarball and Homebrew formula, VS Code) needs `guard`.
+- `docker-publish.yml` (images on a pushed `v*` tag) and `release-npm.yml` (the npm release dry
+  run): a new major waits up to 120 minutes for its commit's required CI, then refuses unless it is
+  green. Re-run the job once CI is green. Any other version is report-only.
+- Nobody publishes by hand (`npm publish` from a laptop, `docker push`, `twine upload`). A manual
+  publish skips this check. npm `@future-agi/omega` 1.0.1 was published at 03:59:45Z on 2026-12-11
+  by no workflow run, while that commit's CI was red. If an emergency forces a manual publish, check
+  the commit's required runs first and record them in the release notes.
 
 ### Owner steps before the first publish
 

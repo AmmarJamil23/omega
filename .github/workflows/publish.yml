@@ -76,6 +76,7 @@ jobs:
     runs-on: ubuntu-24.04
     permissions:
       contents: read
+      actions: read # verify-green-checks reads the release commit's workflow runs
     timeout-minutes: 5
     outputs:
       should_release: ${{ steps.guard.outputs.should_release }}
@@ -112,6 +113,17 @@ jobs:
           INPUT_PUBLISH_GITHUB_RELEASE: ${{ inputs.publish_github_release }}
           INPUT_PUBLISH_VSCODE: ${{ inputs.publish_vscode }}
         run: node scripts/ci/publish/guard.mjs --version "$VERSION" --registries "$REGISTRIES"
+
+      # Every public publish job needs guard. A new major (N.0.0) is refused here unless its commit's
+      # required CI is green (no wait: dispatch it on its tag once CI has finished). Any other release,
+      # such as each 1.x release on merge to main, only reports that CI as warnings and goes on.
+      - name: Check the release commit's required CI (a new major needs it green)
+        if: steps.guard.outputs.should_release == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SOURCE_SHA: ${{ github.sha }}
+          VERSION: ${{ steps.guard.outputs.version }}
+        run: node scripts/ci/publish/verify-green-checks.mjs --sha "$SOURCE_SHA" --version "$VERSION"
 
   reserve-tag:
     name: reserve the release tag before anything publishes
