@@ -14,7 +14,7 @@ const managed = read("docs/public-docs/deploy/managed-offering.md");
 const quickstart = read("docs/public-docs/deploy/quickstart.md");
 
 test("deploy docs: managed-offering names the default hosted origin without unconfirmed hedge", () => {
-  assert.ok(managed.includes("https://app.futureagi.com"));
+  assert.ok(managed.includes("For the hosted Future AGI platform, the origin defaults to `https://app.futureagi.com`; set `OMEGA_PLATFORM_FA_URL` to override it."));
   assert.ok(!managed.includes("not confirmed yet"));
   assert.ok(!managed.includes("has no built-in host"));
   assert.ok(managed.includes("web app (the address you sign in at), not its API origin"));
