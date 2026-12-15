@@ -27,7 +27,7 @@ omega workflow expire [--dry-run] [--run-store <file>] [--json]
 
 <details><summary>Source</summary>
 
-Dispatch: `packages/cli/src/workflow-run-store-command.ts:28-42`. `list`: `packages/cli/src/workflow-run-store-command.ts:44-53`, and the accepted statuses `packages/cli/src/workflow-run-store-command.ts:307-316`. `approvals`: `packages/cli/src/workflow-run-store-command.ts:55-71`. `get`: `packages/cli/src/workflow-run-store-command.ts:73-93`. `approve`: `packages/cli/src/cli-main.ts:5111-5265`; `expire`: `packages/cli/src/cli-main.ts:5414-5453`. `resume`: `packages/cli/src/cli-main.ts:5286-5408`, and its refusal of a succeeded run: `packages/core/src/workflow-runs.ts:896-898`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
+Dispatch: `packages/cli/src/workflow-run-store-command.ts:28-42`. `list`: `packages/cli/src/workflow-run-store-command.ts:44-53`, and the accepted statuses `packages/cli/src/workflow-run-store-command.ts:307-316`. `approvals`: `packages/cli/src/workflow-run-store-command.ts:55-71`. `get`: `packages/cli/src/workflow-run-store-command.ts:73-93`. `approve`: `packages/cli/src/cli-main.ts:5111-5265`; `expire`: `packages/cli/src/cli-main.ts:5414-5456`. `resume`: `packages/cli/src/cli-main.ts:5286-5408`, and its refusal of a succeeded run: `packages/core/src/workflow-runs.ts:896-898`. The default store path: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 
@@ -47,7 +47,7 @@ With `--json`, the command prints one object with `provider`, `workflow`, `trace
 
 <details><summary>Source</summary>
 
-Inferring the approval id: `packages/cli/src/cli-main.ts:9356-9359`, and the refusals: `packages/cli/src/cli-main.ts:5131-5167`. The default reasons: `packages/cli/src/cli-main.ts:5177-5178`. The waiting line: `packages/cli/src/cli-main.ts:11274`. The claim, `--release-claim` and the resume: `packages/cli/src/cli-main.ts:5196-5248`. The result and exit code: `packages/cli/src/cli-main.ts:5249-5264`.
+Inferring the approval id: `packages/cli/src/cli-main.ts:9355-9358`, and the refusals: `packages/cli/src/cli-main.ts:5131-5167`. The default reasons: `packages/cli/src/cli-main.ts:5177-5178`. The waiting line: `packages/cli/src/cli-main.ts:11273`. The claim, `--release-claim` and the resume: `packages/cli/src/cli-main.ts:5196-5248`. The result and exit code: `packages/cli/src/cli-main.ts:5249-5264`.
 
 </details>
 

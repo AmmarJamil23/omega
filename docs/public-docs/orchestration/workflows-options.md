@@ -1430,7 +1430,7 @@ A workflow's agents send each other messages, context leases and tasks, and each
 
 <details><summary>Source</summary>
 
-The subcommands and the default store: `packages/cli/src/cli-main.ts:1930-1944`, `packages/cli/src/cli-main.ts:2427-2454`, `packages/cli/src/cli-main.ts:8981`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3210-3317`.
+The subcommands and the default store: `packages/cli/src/cli-main.ts:1930-1944`, `packages/cli/src/cli-main.ts:2427-2454`, `packages/cli/src/cli-main.ts:8980`. Each agent-to-agent edge records a context lease, a message and, into an agent, a task: `packages/core/src/workflow.ts:3210-3317`.
 
 </details>
 

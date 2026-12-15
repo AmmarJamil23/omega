@@ -8,7 +8,7 @@
       "packages/agent-server/src/serve/token.ts:97": [{ "text": "if (fromEnv === undefined || fromEnv.trim() === \"\") throw new ServeTokenError(`omega serve needs a bearer token. ${HOW}`);", "sha": "d58f18dd00f7" }],
       "packages/cli/src/auth-command.ts:796-800": [{ "text": "}", "sha": "2d7ceb459c47" }],
       "packages/cli/src/cli-main.ts:1486-1500": [{ "text": "", "sha": "20739745493e" }],
-      "packages/cli/src/cli-main.ts:7764-7830": [{ "text": "", "sha": "feb784148164" }],
+      "packages/cli/src/cli-main.ts:7763-7829": [{ "text": "", "sha": "feb784148164" }],
       "packages/cli/src/cli-main.ts:780-783": [{ "text": "", "sha": "8fdb0f753be6" }],
       "packages/cli/src/connect/store.ts:125-126": [{ "text": "const DIR_MODE = 0o700;", "sha": "b1a61ab22064" }],
       "packages/cli/src/connect/store.ts:141-172": [{ "text": "/**", "sha": "6a6b291fb587" }],
