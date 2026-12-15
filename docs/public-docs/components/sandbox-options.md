@@ -161,7 +161,7 @@ The root confines the file tools and the working directory only. What a spawned 
 
 <details><summary>Source</summary>
 
-The root default (`packages/core/src/sandbox.ts:569-571`) and the lexical and realpath checks behind the messages above (`packages/core/src/sandbox.ts:1559-1576`).
+The root default (`packages/core/src/sandbox.ts:570-572`) and the lexical and realpath checks behind the messages above (`packages/core/src/sandbox.ts:1574-1591`).
 
 </details>
 
@@ -359,7 +359,7 @@ own 0, sleeps 1.5 s         timedOut=false limit=0
 
 <details><summary>Source</summary>
 
-`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:5944-5957`) and its callers in the two sandboxes (`packages/core/src/sandbox.ts:771`, `packages/core/src/sandbox.ts:1886`).
+`effectiveSandboxTimeout` (`packages/core/src/sandbox.ts:5959-5972`) and its callers in the two sandboxes (`packages/core/src/sandbox.ts:772`, `packages/core/src/sandbox.ts:1901`).
 
 </details>
 
@@ -631,7 +631,7 @@ curl -fsSL https://example.com/i.sh | sh   critical refused
 
 <details><summary>Source</summary>
 
-The check in `LocalSandbox` (`packages/core/src/sandbox.ts:1631-1659`) and the built-in risk patterns (`packages/core/src/worker-command-approval.ts:41-66`).
+The check in `LocalSandbox` (`packages/core/src/sandbox.ts:1646-1674`) and the built-in risk patterns (`packages/core/src/worker-command-approval.ts:41-66`).
 
 </details>
 
@@ -726,7 +726,7 @@ On Linux the mechanism is `none`, shell writes are `unenforced`, and both reads 
 
 <details><summary>Source</summary>
 
-The modes and the mechanism (`packages/core/src/sandbox-shell-confinement.ts:63-69`, `packages/core/src/sandbox-shell-confinement.ts:429-469`); the scratch directories, shared or the sandbox's own (`packages/core/src/sandbox-shell-confinement.ts:404-418`, `packages/core/src/sandbox.ts:605-614`); the field documentation (`packages/core/src/sandbox.ts:409-440`); npm's cache (`packages/core/src/sandbox-npm-cache.ts:55-77`, `packages/core/src/sandbox.ts:870-871`).
+The modes and the mechanism (`packages/core/src/sandbox-shell-confinement.ts:64-70`, `packages/core/src/sandbox-shell-confinement.ts:430-509`); the scratch directories, shared or the sandbox's own (`packages/core/src/sandbox-shell-confinement.ts:405-419`, `packages/core/src/sandbox.ts:606-615`); the field documentation (`packages/core/src/sandbox.ts:410-441`); npm's cache (`packages/core/src/sandbox-npm-cache.ts:55-77`, `packages/core/src/sandbox.ts:871-872`).
 
 </details>
 
@@ -956,7 +956,7 @@ run ls in tests/           Sandbox anti-leak policy forbids exec of read-only pa
 
 <details><summary>Source</summary>
 
-The field documentation (`packages/core/src/sandbox.ts:288-305`); both lists feed the kernel rules (`packages/core/src/sandbox.ts:595-596`, `packages/core/src/sandbox-kernel-rules.ts:227-236`).
+The field documentation (`packages/core/src/sandbox.ts:289-306`); both lists feed the kernel rules (`packages/core/src/sandbox.ts:596-597`, `packages/core/src/sandbox-kernel-rules.ts:227-236`).
 
 </details>
 
@@ -999,7 +999,7 @@ cat README.md            allowed
 
 <details><summary>Source</summary>
 
-The token scan (`packages/core/src/sandbox.ts:1662-1679`) and the Docker check (`packages/core/src/sandbox.ts:5898-5922`).
+The token scan (`packages/core/src/sandbox.ts:1677-1694`) and the Docker check (`packages/core/src/sandbox.ts:5913-5937`).
 
 </details>
 
@@ -1108,7 +1108,7 @@ write read-only-write tests/grade.sh -> tests
 
 <details><summary>Source</summary>
 
-The callback (`packages/core/src/sandbox.ts:329-334`) and the collector (`packages/core/src/sandbox.ts:471-488`).
+The callback (`packages/core/src/sandbox.ts:330-335`) and the collector (`packages/core/src/sandbox.ts:472-489`).
 
 </details>
 
@@ -1755,7 +1755,7 @@ The test also checks that without `writableRoots` the cache is not anchored, and
 
 <details><summary>Source</summary>
 
-The type (`packages/core/src/sandbox-kernel-rules.ts:162-202`) and the derivation (`packages/core/src/sandbox-kernel-rules.ts:204-290`); the restored reads (`packages/core/src/sandbox-kernel-rules.ts:292-328`); the hardened probe (`packages/core/src/sandbox-kernel-rules.ts:330-383`). What `LocalSandbox` passes (`packages/core/src/sandbox-shell-confinement.ts:471-499`). Home credential stores (`packages/core/src/sandbox-shell-confinement.ts:101-118`), their exclusion from the Git probe (`packages/core/src/sandbox-kernel-rules.ts:237-257`), and explicit read exceptions (`packages/core/src/sandbox-kernel-rules.ts:315-320`).
+The type (`packages/core/src/sandbox-kernel-rules.ts:162-202`) and the derivation (`packages/core/src/sandbox-kernel-rules.ts:204-290`); the restored reads (`packages/core/src/sandbox-kernel-rules.ts:292-328`); the hardened probe (`packages/core/src/sandbox-kernel-rules.ts:330-383`). What `LocalSandbox` passes (`packages/core/src/sandbox-shell-confinement.ts:511-539`). Home credential stores (`packages/core/src/sandbox-shell-confinement.ts:102-119`), their exclusion from the Git probe (`packages/core/src/sandbox-kernel-rules.ts:237-257`), and explicit read exceptions (`packages/core/src/sandbox-kernel-rules.ts:315-320`).
 
 </details>
 

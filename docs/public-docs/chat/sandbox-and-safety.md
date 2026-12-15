@@ -64,7 +64,7 @@ The [chat safety options](approvals-and-safety.md#options) list the trust flag, 
 
 The file tools read and write inside the workspace only. Six programs are refused outright (`rm`, `sudo`, `shutdown`, `reboot`, `mkfs`, `dd`), and five paths are protected in every mode: `.git`, `.env`, `.ssh`, `secrets` and `.omega`. The home directory's credential stores are protected the same way: `~/.ssh`, `~/.aws`, `~/.gnupg`, `~/.config/gcloud`, `~/.kube`, `~/.docker/config.json`, `~/.netrc`, `~/.git-credentials`, `~/.config/gh`, `~/.npmrc`, `~/.pypirc`, `~/.cargo/credentials`, `~/.cargo/credentials.toml`, `~/.azure`, `~/.terraform.d`, `~/.config/op` and `~/Library/Keychains`. Paths are checked after they resolve, so `cat .env` is refused while `.env.example` and `.gitignore` are not.
 
-A session's turns and `!` commands share one `$TMPDIR`, deleted when the session ends. On macOS, shell commands also run under Seatbelt kernel confinement, which keeps their writes inside the workspace, plus that `$TMPDIR` (a write to `/tmp` or `/var/tmp` itself is refused), and keeps `.git` write-protected. With confinement on, `rm` moves from refused to asked every time, because a delete cannot leave the workspace. `/sandbox --json` reports the mechanism in force. A running session cannot switch its own sandbox off.
+A session's turns and `!` commands share one `$TMPDIR`, deleted when the session ends. On macOS, shell commands run under Seatbelt kernel confinement; on Linux (kernel 5.13+ with Landlock LSM), shell commands run under Linux Landlock kernel write confinement. Network `off` and `allowlist` on Linux need an unprivileged network namespace; Landlock is not used for them because it filters TCP only (UDP would stay open), so where user namespaces are restricted those settings refuse every command instead. Kernel confinement keeps shell writes inside the workspace plus that private `$TMPDIR` (writes to `/tmp`, `/var/tmp`, and `$HOME` outside the workspace are denied). Set `OMEGA_SHELL_CONFINEMENT=required` to fail closed if kernel confinement is unavailable on Linux (recovery: enable the Landlock LSM in your kernel, use a Docker sandbox, or set `OMEGA_SHELL_CONFINEMENT=off`). Chat also accepts `--sandbox-network <full|allowlist|off>` (`OMEGA_SANDBOX_NETWORK`) and `--sandbox-egress-allowlist <hosts>` (`OMEGA_SANDBOX_EGRESS_ALLOWLIST`), and enterprise administrators can lock sandbox, mode, tool, hook, MCP, auth, and model policies via [Managed settings and permission profiles](managed-settings.md). With confinement on, `rm` moves from refused to asked every time, because a delete cannot leave the workspace. `/sandbox --json` reports the mechanism in force. A running session cannot switch its own sandbox off.
 
 Code scripts use a separate sandbox with the network off. The launch line describes the local project sandbox's ability to enforce `network: "none"`, not whether a code script's sandbox passes its probe. For script diagnostics, see [Sandbox refusals](../reference/orchestration-script-sandbox.md#sandbox-refusals).
 
@@ -124,7 +124,7 @@ See [Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-
 
 The hard `--spend-*` flags are refused at launch with a pointer to `omega code-worker`, where they block calls before they are made.
 
-The CLI sends no telemetry, analytics or crash reports. It makes three automatic network requests, each with an opt-out:
+The CLI sends anonymous product analytics and scrubbed crash reports by default, never in CI or test environments. It never asks: the first run prints a one-time notice that says how to turn it off. The transcript above was taken with telemetry off (`telemetry=false`). Studio and the agent server that `omega serve` starts have their own setting ([Telemetry reference](../reference/telemetry.md)); `omega telemetry off` turns both off. Turn it off any time with `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config; see [Telemetry and crash reporting](telemetry.md) for the exact allow-listed events, scrubbing rules, and self-hosting options. The CLI also makes three automatic network requests, each with an opt-out:
 
 - an update check, at most once a day: `OMEGA_NO_UPDATE_CHECK=1` turns it off;
 - a model catalog refresh in the full-screen interface, when its cache is over an hour old: `OMEGA_OFFLINE=1` turns it off;
@@ -134,7 +134,7 @@ With `FI_API_KEY` and `FI_SECRET_KEY` set, each chat turn's trace also goes to [
 
 <details><summary>Source</summary>
 
-The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:476-488`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:16-53`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:141-151`).
+The spend refusal: `packages/cli/src/chat/spend-cap-guard.ts:1-32` and `:74-83`, called at `packages/cli/src/chat-command.ts:481-493`. The network requests and their opt-outs: `packages/cli/src/chat/privacy-surface.ts:17-54`; the Future AGI line in `/privacy` (`packages/cli/src/chat/privacy-surface.ts:150-160`).
 
 </details>
 
@@ -158,9 +158,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:64-96` and `:437-467
 >
 > - A card is approve or deny: you cannot edit the command or the change before it runs.
 >
-> - Kernel confinement is macOS only.
->
->   On Linux the path and command-line checks apply without it, and `rm` is refused outright.
+> - On Linux, Landlock confines shell writes (not the network) without confining arbitrary reads unless a Linux mount namespace is active; on hosts without Landlock or Seatbelt, only path and command-line checks apply and `rm` is refused outright.
 >
 > - Shell lines are rated by patterns, so a line that matches none, such as `git push` without `--force`, counts as low risk and runs in every mode except `plan`.
 >

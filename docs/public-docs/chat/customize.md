@@ -60,7 +60,7 @@ The first two change the display: `plain` turns off rich rendering, and the stat
 
 <details><summary>Source</summary>
 
-The display commands are `createTerminalPreferenceSlashCommands`, `packages/cli/src/chat/terminal-preferences-surface.ts:49-90`, and rich rendering follows `chatRichEnabled`, `packages/cli/src/chat/operator-state.ts:283-285`. The answer commands are `packages/cli/src/chat/operator-controls-surface.ts:83-110`. A personality or style of `default`, `reset` or `clear` resets it, and a goal of `clear`, `reset` or `none` clears it (`packages/cli/src/chat/operator-controls-surface.ts:233-258`).
+The display commands are `createTerminalPreferenceSlashCommands`, `packages/cli/src/chat/terminal-preferences-surface.ts:49-90`, and rich rendering follows `chatRichEnabled`, `packages/cli/src/chat/operator-state.ts:286-288`. The answer commands are `packages/cli/src/chat/operator-controls-surface.ts:83-110`. A personality or style of `default`, `reset` or `clear` resets it, and a goal of `clear`, `reset` or `none` clears it (`packages/cli/src/chat/operator-controls-surface.ts:233-258`).
 
 </details>
 

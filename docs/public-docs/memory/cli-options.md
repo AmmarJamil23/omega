@@ -125,7 +125,7 @@ mem_5 workspace Vendor Kestrel is on net-45 terms.
 
 <details><summary>Source</summary>
 
-`put` is `packages/cli/src/memory-command.ts:342-399`, and it refuses an `--importance` that is not a number from 0 to 1, `packages/cli/src/memory-command.ts:1993-2008`. The content flags are `contentFromArgs`, `packages/cli/src/memory-command.ts:2572-2585`.
+`put` is `packages/cli/src/memory-command.ts:448-505`, and it refuses an `--importance` that is not a number from 0 to 1, `packages/cli/src/memory-command.ts:2122-2137`. The content flags are `contentFromArgs`, `packages/cli/src/memory-command.ts:2701-2714`.
 
 </details>
 
@@ -133,13 +133,13 @@ mem_5 workspace Vendor Kestrel is on net-45 terms.
 
 `omega memory list` prints the records whose fields match every filter you pass. It applies no recall law, so it shows tenant-bound records that a query without their tenant cannot reach.
 
-A record that a later record of the same tenant corrects ends with `(replaced by <id>)`, the id of the newest record that replaces it, for example `mem_3a08 user Dana lives in Lisbon. (replaced by mem_7d21)`. The link is the newer record's `metadata.supersedes`, which the chat's `remember` writes when it is given `replaces`. Recall serves the newer record; `list` shows both, and `--json` prints the records as stored (`packages/cli/src/memory-command.ts:410`, `packages/cli/src/memory-command.ts:3693-3696`, `packages/memory/src/memory-supersession.ts:81-100`).
+A record that a later record of the same tenant corrects ends with `(replaced by <id>)`, the id of the newest record that replaces it, for example `mem_3a08 user Dana lives in Lisbon. (replaced by mem_7d21)`. The link is the newer record's `metadata.supersedes`, which the chat's `remember` writes when it is given `replaces`. Recall serves the newer record; `list` shows both, and `--json` prints the records as stored (`packages/cli/src/memory-command.ts:516`, `packages/cli/src/memory-command.ts:3822-3825`, `packages/memory/src/memory-supersession.ts:81-100`).
 
-With none of `--org-id`, `--workspace-id`, `--owner-id`, `--user-id`, `--agent-id` or `--session-id`, `list` shows every tenant's records. Its first line says so: `Listing records of ALL tenants (no --org-id, --workspace-id, --owner-id, --user-id, --agent-id or --session-id given).` With `--json` there is no such line. The result carries `"allTenants": true` instead, and `"allTenants": false` when a tenant flag narrows the list (`packages/cli/src/memory-command.ts:421-430`, `packages/cli/src/memory-list-tenants.ts:11-13`).
+With none of `--org-id`, `--workspace-id`, `--owner-id`, `--user-id`, `--agent-id` or `--session-id`, `list` shows every tenant's records. Its first line says so: `Listing records of ALL tenants (no --org-id, --workspace-id, --owner-id, --user-id, --agent-id or --session-id given).` With `--json` there is no such line. The result carries `"allTenants": true` instead, and `"allTenants": false` when a tenant flag narrows the list (`packages/cli/src/memory-command.ts:527-536`, `packages/cli/src/memory-list-tenants.ts:11-13`).
 
 A flag `list` does not read is refused with exit code 2. The message names the nearest flag `list` reads when one is within two edits (three for a typed flag longer than eight characters): `--workspace` gets "did you mean --workspace-id?". `--workspace-id=acme` is read as `--workspace-id acme`.
 
-So a mistyped tenant flag that starts with `--` lists nothing, not every tenant's records. A single-dash typo such as `-workspace-id acme` is not a flag to `list`, so it is not refused and filters nothing (`packages/cli/src/memory-command.ts:169-184`, `packages/cli/src/strict-flag-tables.ts:38-57`).
+So a mistyped tenant flag that starts with `--` lists nothing, not every tenant's records. A single-dash typo such as `-workspace-id acme` is not a flag to `list`, so it is not refused and filters nothing (`packages/cli/src/memory-command.ts:175-210`, `packages/cli/src/strict-flag-tables.ts:38-57`).
 
 A flag that takes a value needs one. `--workspace-id` given last, followed by a token that starts with `--`, or written `--workspace-id=` exits 2 with `omega memory list: --workspace-id needs a value.` and lists nothing. An empty value, `--flag ""` or `--flag=`, is refused the same way. Given last, `--workspace-id` used to list every workspace. Write a value that starts with `--` as `--tag=--value`.
 
@@ -258,7 +258,7 @@ The quarantined record in this store was written with `--metadata '{"omegaQuaran
 
 <details><summary>Source</summary>
 
-`search` builds its query in `packages/cli/src/memory-command.ts:433-467`, and the same tenant ids feed the binding check at `packages/cli/src/memory-command.ts:548-556`. The quarantine check is `isQuarantinedMemoryRecord`, `packages/memory/src/memory-quarantine.ts:79-84`.
+`search` builds its query in `packages/cli/src/memory-command.ts:539-573`, and the same tenant ids feed the binding check at `packages/cli/src/memory-command.ts:677-685`. The quarantine check is `isQuarantinedMemoryRecord`, `packages/memory/src/memory-quarantine.ts:79-84`.
 
 </details>
 

@@ -375,7 +375,7 @@ A turn record carries `turn`, `input`, `content`, `toolCalls`, `toolResults`, `r
 
 <details><summary>Source</summary>
 
-Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:1771-1801`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
+Line mode reads one line at a time and stops at the end of input: `packages/cli/src/chat-command.ts:1905-1935`. The turn receipt protocol is `omega-chat-workflow-turn-receipt/v0` (`packages/cli/src/chat/workflow-turn-receipt.ts`).
 
 </details>
 
@@ -446,7 +446,7 @@ Unknown and spend flags: `packages/cli/src/chat-command.ts:476-519`, the refusal
 >
 <details><summary>Source</summary>
 
-The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:880-911`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:446-457`.
+The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Background lanes and the verifier: `packages/cli/src/chat/background-runtime.ts:880-911`. The confinement platform check: `packages/core/src/sandbox-shell-confinement.ts:447-458`.
 
 </details>
 
@@ -465,5 +465,7 @@ The elastic team's check: `packages/cli/src/society/elastic-turn.ts:9-13`. Backg
 - [Sessions and context](sessions-and-context.md): resume, rewind, compact, and what the model sees.
 - [Approvals and safety](approvals-and-safety.md): permission modes and approval cards.
 - [Sandbox and safety](sandbox-and-safety.md): the sandbox, directory trust and privacy.
+- [Managed settings](managed-settings.md): policy locks and permission profiles.
+- [Telemetry](telemetry.md): anonymous analytics, crashes, and opt-outs.
 - [The terminal agent tutorial](../tutorials/terminal-agent.md): a real change, planned and split across agents.
 <!-- /cards -->

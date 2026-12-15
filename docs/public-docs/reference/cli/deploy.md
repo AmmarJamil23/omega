@@ -1239,6 +1239,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 | `--env <NAME=value>` | deploy, rollback with `--local-docker` | A plain setting for the served project (repeatable). |
 | `--env-file <file>` | deploy and rollback with `--local-docker` | Secret values from a dotenv file; they do not reach an argument list. |
 | `--no-project-env` | deploy | Do not read or send the `langgraph.json` `env` (a dotenv file of secrets, or a map of settings). |
+| `--allow-secret-file <path>` | deploy, bundle | Explicitly allow a project-relative file past bundle content secret scanning (repeatable). |
 | `--secret <NAME>` | deploy, rollback with `--local-docker` | A secret by name (repeatable). With `--local-docker`, a rollback, scale or env set/unset also reads a recorded secret you did not name from the environment when it is set there and not empty. |
 | `--no-studio` | deploy, build, dockerfile | Do not serve the Studio page in the deployment or the image. |
 | `--port <n>` | deploy with `--local-docker` | The `127.0.0.1` port (default: the current one, else a free one). `env set`, `scale` and rollback keep the port and refuse `--port`. |

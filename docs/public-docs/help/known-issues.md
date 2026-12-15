@@ -249,7 +249,7 @@ The local plan per host (`packages/core/src/sandbox-network-confinement.ts:209-2
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:1624-1659`.
+`packages/core/src/sandbox.ts:1639-1674`.
 
 </details>
 
