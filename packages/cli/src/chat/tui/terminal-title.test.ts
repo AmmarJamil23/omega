@@ -457,6 +457,8 @@ describe("createTerminalTitle", () => {
 describe("notify.ts and the chat's title", () => {
   const DONE = { message: "done", title: "✶ Omega — done", bell: false } as const;
 
+  // A fresh module graph re-evaluates notify.ts with everything the title module imports (the
+  // redactor and its config): 3-4.5 s on a busy 16-core host, so the 5 s default timed out.
   it("behaves as before when no chat owns the title", async () => {
     vi.resetModules();
     const fresh = await import("./notify.js");
@@ -469,7 +471,7 @@ describe("notify.ts and the chat's title", () => {
     });
     expect(spy[0]).toBe(`${ESC}]0;${BEL}`);
     expect(spy[1]).toContain(`${ESC}]0;✶ Omega — done${BEL}`);
-  });
+  }, 60_000);
 
   it("while the chat runs, a notification holds the tab and the hand-back repaints the task title", () => {
     const h = harness();
