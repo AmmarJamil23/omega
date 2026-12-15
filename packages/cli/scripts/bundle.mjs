@@ -26,30 +26,49 @@
 // esbuild is resolved from @omega/cli's declared devDependency, never from an
 // ambient global install or an environment override.
 
-import { createRequire } from 'node:module';
-import { spawn } from 'node:child_process';
-import { fileURLToPath, pathToFileURL } from 'node:url';
-import path from 'node:path';
-import { mkdir, writeFile, readFile, readdir, realpath, rm, chmod, stat, cp } from 'node:fs/promises';
-import { checkLoadSites } from '../../../scripts/release/load-sites.mjs';
-import { thirdPartyNotices, requireThirdPartyNotices } from '../../../scripts/release/third-party-notices.mjs';
-import { HELD_NAME_WARNING } from '../../../scripts/release/held-text-lint.mjs';
-import { GUARD_IMPORT, GUARD_NAME, assertHeldNameGuard, assertPackageScope, prewarmNoopPlugin } from './bundle-held-names.mjs';
+import { createRequire } from "node:module";
+import { spawn } from "node:child_process";
+import { fileURLToPath, pathToFileURL } from "node:url";
+import path from "node:path";
+import {
+  mkdir,
+  writeFile,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  chmod,
+  stat,
+  cp,
+} from "node:fs/promises";
+import { checkLoadSites } from "../../../scripts/release/load-sites.mjs";
+import {
+  thirdPartyNotices,
+  requireThirdPartyNotices,
+} from "../../../scripts/release/third-party-notices.mjs";
+import { HELD_NAME_WARNING } from "../../../scripts/release/held-text-lint.mjs";
+import {
+  GUARD_IMPORT,
+  GUARD_NAME,
+  assertHeldNameGuard,
+  assertPackageScope,
+  prewarmNoopPlugin,
+} from "./bundle-held-names.mjs";
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const cliDir = path.resolve(here, '..');
+const cliDir = path.resolve(here, "..");
 // esbuild writes module paths relative to its working directory: into the module banners that
 // scripts/release/runtime-imports.mjs attributes each run-time load by, and into the metafile. Pin it
 // to the repository root, so `npm run bundle` (run from packages/cli) and `node
 // packages/cli/scripts/bundle.mjs` (run from the root) produce the same bytes and the same review.
-const repoRoot = path.resolve(cliDir, '..', '..');
-const entry = path.join(cliDir, 'dist', 'index.js');
+const repoRoot = path.resolve(cliDir, "..", "..");
+const entry = path.join(cliDir, "dist", "index.js");
 // `omega dev` runs project code in a worker it starts with child_process.fork, which needs a module path of its
 // own: the Studio worker is a second entry point. The worker host looks for it beside the bundle's files.
-const studioWorkerEntry = path.resolve(cliDir, '..', 'studio', 'dist', 'worker', 'worker-main.js');
-const outDir = path.join(cliDir, 'dist-bundle');
-const outFile = path.join(outDir, 'omega.mjs');
-const studioWorkerFile = path.join(outDir, 'studio-worker.mjs');
+const studioWorkerEntry = path.resolve(cliDir, "..", "studio", "dist", "worker", "worker-main.js");
+const outDir = path.join(cliDir, "dist-bundle");
+const outFile = path.join(outDir, "omega.mjs");
+const studioWorkerFile = path.join(outDir, "studio-worker.mjs");
 
 /**
  * The launcher's floor is the packages' declared engines floor, Node 22.18.0: node:sqlite needs 22.13
@@ -65,6 +84,27 @@ const MIN_NODE_VERSION = `${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}`;
  * hunting for a real old Node on the build machine) keeps this deterministic and
  * makes the check run on every bundle, everywhere.
  */
+async function assertLauncherRefusesMissingEnvFile(launcherPath) {
+  const missingPath = ".env.omega-missing-probe-file";
+  const result = await new Promise((resolve) => {
+    const child = spawn(launcherPath, ["deploy", "--env-file", missingPath], {
+      stdio: ["ignore", "pipe", "pipe"],
+    });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (c) => (stdout += c.toString("utf8")));
+    child.stderr.on("data", (c) => (stderr += c.toString("utf8")));
+    child.on("error", (error) => resolve({ code: -1, stdout, stderr: String(error) }));
+    child.on("close", (code) => resolve({ code: code ?? -1, stdout, stderr }));
+  });
+  const expected = `omega: --env-file ${missingPath}: file not found`;
+  if (result.code !== 1 || !result.stderr.includes(expected)) {
+    throw new Error(
+      `omega-launch.cjs failed missing --env-file probe: expected exit 1 with ${JSON.stringify(expected)}, got code=${result.code} stderr=${JSON.stringify(result.stderr)}`,
+    );
+  }
+}
+
 async function assertLauncherRefusesOldNode(launcherPath, spoofed) {
   const probe =
     `Object.defineProperty(process.versions,'node',{value:${JSON.stringify(spoofed)},configurable:true});` +
@@ -72,16 +112,16 @@ async function assertLauncherRefusesOldNode(launcherPath, spoofed) {
     `require(${JSON.stringify(launcherPath)});`;
 
   const result = await new Promise((resolve) => {
-    const child = spawn(process.execPath, ['-e', probe], { stdio: ['ignore', 'pipe', 'pipe'] });
-    let stdout = '';
-    let stderr = '';
-    child.stdout.on('data', (c) => (stdout += c.toString('utf8')));
-    child.stderr.on('data', (c) => (stderr += c.toString('utf8')));
-    child.on('error', (error) => resolve({ code: -1, stdout, stderr: String(error) }));
-    child.on('close', (code) => resolve({ code, stdout, stderr }));
+    const child = spawn(process.execPath, ["-e", probe], { stdio: ["ignore", "pipe", "pipe"] });
+    let stdout = "";
+    let stderr = "";
+    child.stdout.on("data", (c) => (stdout += c.toString("utf8")));
+    child.stderr.on("data", (c) => (stderr += c.toString("utf8")));
+    child.on("error", (error) => resolve({ code: -1, stdout, stderr: String(error) }));
+    child.on("close", (code) => resolve({ code, stdout, stderr }));
   });
 
-  if (result.code !== 1 || result.stdout !== '') {
+  if (result.code !== 1 || result.stdout !== "") {
     throw new Error(
       `the Node engine preflight did not cleanly refuse Node ${spoofed} — a user below Node ` +
         `${MIN_NODE_VERSION} would reach the runtime instead of an instruction`,
@@ -89,13 +129,15 @@ async function assertLauncherRefusesOldNode(launcherPath, spoofed) {
   }
   if (/ERR_UNKNOWN_BUILTIN_MODULE/.test(result.stderr)) {
     throw new Error(
-      'the Node engine preflight resolved the real entry before checking the version — ' +
+      "the Node engine preflight resolved the real entry before checking the version — " +
         `it must not reach node:sqlite on Node < ${MIN_NODE_VERSION}`,
     );
   }
   // Both reasons, matching docs/public-docs/get-started/installation.md (OME-2555).
-  if (!/node:sqlite, available without a flag from Node 22\.13/.test(result.stderr) ||
-      !result.stderr.includes(`type stripping, on by default from Node ${MIN_NODE_VERSION}`)) {
+  if (
+    !/node:sqlite, available without a flag from Node 22\.13/.test(result.stderr) ||
+    !result.stderr.includes(`type stripping, on by default from Node ${MIN_NODE_VERSION}`)
+  ) {
     throw new Error(
       `the Node engine preflight must give both reasons for ${MIN_NODE_VERSION} (node:sqlite from 22.13, ` +
         `type stripping from ${MIN_NODE_VERSION}); stderr was: ${result.stderr.trim()}`,
@@ -110,13 +152,13 @@ async function assertLauncherRefusesOldNode(launcherPath, spoofed) {
 
 async function loadEsbuild(cliPkg) {
   if (!cliPkg.devDependencies?.esbuild) {
-    throw new Error('@omega/cli must declare esbuild in devDependencies to create a bundle');
+    throw new Error("@omega/cli must declare esbuild in devDependencies to create a bundle");
   }
 
-  const requireFromCli = createRequire(path.join(cliDir, 'package.json'));
+  const requireFromCli = createRequire(path.join(cliDir, "package.json"));
   let resolved;
   try {
-    resolved = requireFromCli.resolve('esbuild');
+    resolved = requireFromCli.resolve("esbuild");
   } catch (error) {
     throw new Error(
       `Unable to resolve declared @omega/cli devDependency esbuild (${cliPkg.devDependencies.esbuild}): ${error.message}`,
@@ -126,7 +168,7 @@ async function loadEsbuild(cliPkg) {
 }
 
 async function main() {
-  const cliPkg = JSON.parse(await readFile(path.join(cliDir, 'package.json'), 'utf8'));
+  const cliPkg = JSON.parse(await readFile(path.join(cliDir, "package.json"), "utf8"));
   // Release version can be stamped at build time without editing the workspace
   // package.json version field (an owner-owned release decision): set
   // OMEGA_RELEASE_VERSION=x.y.z. Defaults to the workspace version.
@@ -139,7 +181,7 @@ async function main() {
   // Playwright and Ink's development-only diagnostics remain opt-in. All normal
   // CLI and TUI dependencies are inlined so a packed artifact installs without
   // resolving npm dependencies.
-  const external = ['playwright'];
+  const external = ["playwright"];
 
   // The adapter packages ship `bin` modules (dist/cli.js) that self-execute when
   // run directly, guarded by
@@ -151,19 +193,19 @@ async function main() {
   // bundled. This is distinct from the real entry's `isMainModule()` in index.js,
   // which is left untouched. A post-build assertion (below) guarantees none slip through.
   const BIN_SELF_EXEC_GUARDS = [
-    'process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)',
-    'process.argv[1] !== undefined && await realpath(process.argv[1]).catch(() => undefined) === fileURLToPath(import.meta.url)',
+    "process.argv[1] !== undefined && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)",
+    "process.argv[1] !== undefined && await realpath(process.argv[1]).catch(() => undefined) === fileURLToPath(import.meta.url)",
   ];
-  let strippedBinSelfExec = [];
+  const strippedBinSelfExec = [];
   const stripBinSelfExecPlugin = {
-    name: 'strip-bin-self-exec',
+    name: "strip-bin-self-exec",
     setup(build) {
       build.onLoad({ filter: /[\\/]cli\.js$/ }, async (args) => {
-        const src = await readFile(args.path, 'utf8');
+        const src = await readFile(args.path, "utf8");
         const guard = BIN_SELF_EXEC_GUARDS.find((value) => src.includes(value));
         if (!guard) return null; // leave non-matching cli.js untouched
         strippedBinSelfExec.push(args.path);
-        return { contents: src.split(guard).join('false'), loader: 'js' };
+        return { contents: src.split(guard).join("false"), loader: "js" };
       });
     },
   };
@@ -172,15 +214,15 @@ async function main() {
   // installed dependency of Ink 6, so resolve it to a bundled no-op instead of
   // leaving a runtime import that a packed, offline install cannot satisfy.
   const optionalDevtoolsPlugin = {
-    name: 'bundle-optional-react-devtools',
+    name: "bundle-optional-react-devtools",
     setup(build) {
       build.onResolve({ filter: /^react-devtools-core$/ }, () => ({
-        path: 'react-devtools-core',
-        namespace: 'omega-empty-devtools',
+        path: "react-devtools-core",
+        namespace: "omega-empty-devtools",
       }));
-      build.onLoad({ filter: /.*/, namespace: 'omega-empty-devtools' }, () => ({
-        contents: 'export default { initialize() {}, connectToDevTools() {} };',
-        loader: 'js',
+      build.onLoad({ filter: /.*/, namespace: "omega-empty-devtools" }, () => ({
+        contents: "export default { initialize() {}, connectToDevTools() {} };",
+        loader: "js",
       }));
     },
   };
@@ -193,14 +235,17 @@ async function main() {
   // is a module that loads nothing and throws one named error as a missing one does: ws always takes its
   // JavaScript path, pg's `native` reads as absent, and nothing is looked up by name.
   const absentNativePlugin = {
-    name: 'bundle-absent-optional-native',
+    name: "bundle-absent-optional-native",
     setup(build) {
-      build.onResolve({ filter: /^(?:bufferutil|utf-8-validate|pg-native|pg-cloudflare)$/ }, (args) => ({ path: args.path, namespace: 'omega-absent-native' }));
-      build.onLoad({ filter: /.*/, namespace: 'omega-absent-native' }, (args) => ({
+      build.onResolve(
+        { filter: /^(?:bufferutil|utf-8-validate|pg-native|pg-cloudflare)$/ },
+        (args) => ({ path: args.path, namespace: "omega-absent-native" }),
+      );
+      build.onLoad({ filter: /.*/, namespace: "omega-absent-native" }, (args) => ({
         contents:
           `const error = new Error(${JSON.stringify(`Cannot find module '${args.path}' (omega does not bundle it)`)});\n` +
           "error.name = 'OmegaUnbundledModuleError';\nerror.code = 'MODULE_NOT_FOUND';\nthrow error;\n",
-        loader: 'js',
+        loader: "js",
       }));
     },
   };
@@ -211,12 +256,18 @@ async function main() {
   // so this build swaps in each one's twin that holds no esbuild, with the same exported signature:
   // ui/bundle-unavailable.ts and project/typescript-syntax-unavailable.ts (under @omega/studio's dist/).
   const studioUiBundleTwinPlugin = {
-    name: 'studio-ui-bundle-twin',
+    name: "studio-ui-bundle-twin",
     setup(build) {
-      const studioDist = path.join(repoRoot, 'packages', 'studio', 'dist');
+      const studioDist = path.join(repoRoot, "packages", "studio", "dist");
       const twins = new Map([
-        [path.join(studioDist, 'ui', 'bundle.js'), path.join(studioDist, 'ui', 'bundle-unavailable.js')],
-        [path.join(studioDist, 'project', 'typescript-syntax.js'), path.join(studioDist, 'project', 'typescript-syntax-unavailable.js')],
+        [
+          path.join(studioDist, "ui", "bundle.js"),
+          path.join(studioDist, "ui", "bundle-unavailable.js"),
+        ],
+        [
+          path.join(studioDist, "project", "typescript-syntax.js"),
+          path.join(studioDist, "project", "typescript-syntax-unavailable.js"),
+        ],
       ]);
       build.onResolve({ filter: /(?:^|[\\/])(?:bundle|typescript-syntax)\.js$/ }, (args) => {
         const twin = twins.get(path.resolve(args.resolveDir, args.path));
@@ -228,23 +279,32 @@ async function main() {
   // This compiler API use supplies an in-memory host. Omit TypeScript's Node host so the lazy ESM chunk does not
   // depend on CommonJS filename globals or carry optional plugin/source-map loaders. The same load-site audit
   // checks the emitted parser chunk along with every other shipped module.
-  const parserPath = await realpath(createRequire(path.join(cliDir, 'package.json')).resolve('typescript'));
+  const parserPath = await realpath(
+    createRequire(path.join(cliDir, "package.json")).resolve("typescript"),
+  );
   const orchestrationParserPlugin = {
-    name: 'bundle-orchestration-parser',
+    name: "bundle-orchestration-parser",
     setup(build) {
       build.onLoad({ filter: /[\\/]typescript\.js$/ }, async (args) => {
         if (args.path !== parserPath) return undefined;
-        const source = (await readFile(parserPath, 'utf8')).replaceAll('\r\n', '\n');
-        const init = 'var sys = (() => {\n';
-        const end = '\n})();\nfunction setSys(s) {';
+        const source = (await readFile(parserPath, "utf8")).replaceAll("\r\n", "\n");
+        const init = "var sys = (() => {\n";
+        const end = "\n})();\nfunction setSys(s) {";
         const from = source.indexOf(init);
         const to = source.indexOf(end);
-        if (from < 0 || to <= from || from !== source.lastIndexOf(init) || to !== source.lastIndexOf(end) ||
-            !source.slice(from, to).includes('  function getNodeSystem() {')) {
-          throw new Error('TypeScript host initialization has changed; review the parser bundle transform');
+        if (
+          from < 0 ||
+          to <= from ||
+          from !== source.lastIndexOf(init) ||
+          to !== source.lastIndexOf(end) ||
+          !source.slice(from, to).includes("  function getNodeSystem() {")
+        ) {
+          throw new Error(
+            "TypeScript host initialization has changed; review the parser bundle transform",
+          );
         }
         const contents = `${source.slice(0, from)}var sys;\nfunction setSys(s) {${source.slice(to + end.length)}`;
-        return { contents, loader: 'js' };
+        return { contents, loader: "js" };
       });
     },
   };
@@ -254,30 +314,39 @@ async function main() {
   try {
     await stat(studioWorkerEntry);
   } catch {
-    throw new Error(`the Studio worker is not built (${studioWorkerEntry}); run pnpm --filter @omega/studio build first`);
+    throw new Error(
+      `the Studio worker is not built (${studioWorkerEntry}); run pnpm --filter @omega/studio build first`,
+    );
   }
 
   const result = await esbuild.build({
     absWorkingDir: repoRoot,
-    entryPoints: { omega: entry, 'studio-worker': studioWorkerEntry },
+    entryPoints: { omega: entry, "studio-worker": studioWorkerEntry },
     outdir: outDir,
-    outExtension: { '.js': '.mjs' },
-    entryNames: '[name]',
-    chunkNames: 'chunks/[name]-[hash]',
+    outExtension: { ".js": ".mjs" },
+    entryNames: "[name]",
+    chunkNames: "chunks/[name]-[hash]",
     bundle: true,
-    platform: 'node',
-    format: 'esm', // required for code splitting
-    target: 'node22', // node:sqlite is a builtin from Node 22
+    platform: "node",
+    format: "esm", // required for code splitting
+    target: "node22", // node:sqlite is a builtin from Node 22
     define: {
-      __OMEGA_BUILD_POSTHOG_KEY__: JSON.stringify(process.env.OMEGA_POSTHOG_KEY ?? ''),
-      __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify(process.env.OMEGA_POSTHOG_HOST ?? ''),
+      __OMEGA_BUILD_POSTHOG_KEY__: JSON.stringify(process.env.OMEGA_POSTHOG_KEY ?? ""),
+      __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify(process.env.OMEGA_POSTHOG_HOST ?? ""),
     },
     external,
-    plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, prewarm.plugin],
+    plugins: [
+      stripBinSelfExecPlugin,
+      optionalDevtoolsPlugin,
+      absentNativePlugin,
+      studioUiBundleTwinPlugin,
+      orchestrationParserPlugin,
+      prewarm.plugin,
+    ],
     splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks
-    logLevel: 'info',
+    logLevel: "info",
     metafile: true,
-    legalComments: 'eof',
+    legalComments: "eof",
     sourcemap: false,
     minify: false,
   });
@@ -287,27 +356,29 @@ async function main() {
   // What esbuild inlined, for the release SBOM (scripts/release/sbom.mjs). It stays beside the bundle
   // and is not in the package's `files`, so it is never shipped. Paths are relative to the CLI package.
   await writeFile(
-    path.join(outDir, 'bundle-inputs.json'),
+    path.join(outDir, "bundle-inputs.json"),
     JSON.stringify(
       {
         inputs: Object.fromEntries(
           Object.entries(result.metafile?.inputs ?? {}).map(([input, meta]) => [
-            input.includes(':') ? input : path.relative(cliDir, path.resolve(repoRoot, input)).split(path.sep).join('/'),
+            input.includes(":")
+              ? input
+              : path.relative(cliDir, path.resolve(repoRoot, input)).split(path.sep).join("/"),
             { bytes: meta.bytes },
           ]),
         ),
       },
       null,
       1,
-    ) + '\n',
+    ) + "\n",
   );
 
   // Collect all emitted files (entries + chunks).
   const chunkFiles = [outFile, studioWorkerFile];
   try {
-    const chunkDir = path.join(outDir, 'chunks');
+    const chunkDir = path.join(outDir, "chunks");
     for (const f of await readdir(chunkDir)) {
-      if (f.endsWith('.mjs')) chunkFiles.push(path.join(chunkDir, f));
+      if (f.endsWith(".mjs")) chunkFiles.push(path.join(chunkDir, f));
     }
   } catch {
     // no chunks dir if nothing split out
@@ -320,14 +391,14 @@ async function main() {
   // must stay on line 1, so insert the shim right after it.
   const REQUIRE_SHIM =
     "import { createRequire as __omegaCreateRequire } from 'node:module';\n" +
-    'const require = __omegaCreateRequire(import.meta.url);\n';
+    "const require = __omegaCreateRequire(import.meta.url);\n";
   // The two entries (the CLI and the Studio worker, a separate process) also import the held-name
   // guard first, so it is installed before any of their code can load a module by name.
   for (const f of chunkFiles) {
-    let text = await readFile(f, 'utf8');
-    const prelude = (f === outFile || f === studioWorkerFile ? GUARD_IMPORT : '') + REQUIRE_SHIM;
-    if (text.startsWith('#!')) {
-      const nl = text.indexOf('\n');
+    let text = await readFile(f, "utf8");
+    const prelude = (f === outFile || f === studioWorkerFile ? GUARD_IMPORT : "") + REQUIRE_SHIM;
+    if (text.startsWith("#!")) {
+      const nl = text.indexOf("\n");
       text = text.slice(0, nl + 1) + prelude + text.slice(nl + 1);
     } else {
       text = prelude + text;
@@ -343,17 +414,19 @@ async function main() {
 
   // Read every emitted chunk to verify laziness and portable runtime boundaries.
   const chunkSources = Object.fromEntries(
-    await Promise.all(chunkFiles.map(async (f) => [f, await readFile(f, 'utf8')])),
+    await Promise.all(chunkFiles.map(async (f) => [f, await readFile(f, "utf8")])),
   );
   // Text checks (the checkout path below) read every emitted byte, string literals included.
-  const allSrc = Object.values(chunkSources).join('\n');
+  const allSrc = Object.values(chunkSources).join("\n");
   // What the emitted code still imports at run time comes from esbuild's metafile, not from the text: an
   // output's `imports` entry with `external: true` is an import esbuild left for Node to resolve. A text
   // search also matched import statements inside string literals, such as the generated-entry template
   // @omega/studio inlines (`import { createElement } from "react";`), which the bundle never runs.
   const metafileOutputs = Object.values(result.metafile?.outputs ?? {});
   if (metafileOutputs.length === 0) {
-    throw new Error('esbuild returned no metafile outputs; the bundle cannot check what it still imports at run time');
+    throw new Error(
+      "esbuild returned no metafile outputs; the bundle cannot check what it still imports at run time",
+    );
   }
   const runtimeExternalImports = new Set();
   for (const output of metafileOutputs) {
@@ -363,8 +436,10 @@ async function main() {
   }
   // Every Node build imports builtins, which esbuild records as external. None recorded means the metafile
   // does not carry the `external` flag, and the checks below would pass on nothing.
-  if (![...runtimeExternalImports].some((name) => name.startsWith('node:'))) {
-    throw new Error('the esbuild metafile records no external node: builtin import; the run-time import checks cannot be trusted');
+  if (![...runtimeExternalImports].some((name) => name.startsWith("node:"))) {
+    throw new Error(
+      "the esbuild metafile records no external node: builtin import; the run-time import checks cannot be trusted",
+    );
   }
   const importedExternally = (name) => runtimeExternalImports.has(name);
 
@@ -372,7 +447,8 @@ async function main() {
   // `argv[1] === import.meta.url`. esbuild aliases the imports (path -> path54,
   // fileURLToPath -> fileURLToPath3), so match tolerantly. The real entry uses
   // isMainModule()/realpathSync, which does NOT match this pattern.
-  const survivingSelfExec = /(?:resolve\(process\.argv\[1\]\)|realpath\d*\(process\.argv\[1\]\)\.catch\([^\n]+?)\s*===\s*fileURLToPath\d*\(import\.meta\.url\)/;
+  const survivingSelfExec =
+    /(?:resolve\(process\.argv\[1\]\)|realpath\d*\(process\.argv\[1\]\)\.catch\([^\n]+?)\s*===\s*fileURLToPath\d*\(import\.meta\.url\)/;
   for (const [file, src] of Object.entries(chunkSources)) {
     if (survivingSelfExec.test(src)) {
       throw new Error(
@@ -389,48 +465,53 @@ async function main() {
   );
   if (eagerInEntry.length) {
     process.stderr.write(
-      `WARNING: entry chunk eagerly imports externals: ${eagerInEntry.join(', ')}\n` +
+      `WARNING: entry chunk eagerly imports externals: ${eagerInEntry.join(", ")}\n` +
         `These will be required for every command (including --help).\n`,
     );
   }
 
   const browserToolsPkg = JSON.parse(
-    await readFile(path.resolve(cliDir, '..', 'browser-tools-provider', 'package.json'), 'utf8'),
+    await readFile(path.resolve(cliDir, "..", "browser-tools-provider", "package.json"), "utf8"),
   );
 
   const tuiChunks = chunkFiles.filter(
-    (file) => file !== outFile && file !== studioWorkerFile && chunkSources[file].includes('runChatTui'),
+    (file) =>
+      file !== outFile && file !== studioWorkerFile && chunkSources[file].includes("runChatTui"),
   );
   // The Studio worker loads only what running a project needs: never the TUI, never the browser tools.
   const workerSrc = chunkSources[studioWorkerFile];
-  if (workerSrc.includes('runChatTui') || /from\s*"playwright"/.test(workerSrc)) {
-    throw new Error('the Studio worker entry pulls in the TUI or the browser tools; it must stay a project runner');
+  if (workerSrc.includes("runChatTui") || /from\s*"playwright"/.test(workerSrc)) {
+    throw new Error(
+      "the Studio worker entry pulls in the TUI or the browser tools; it must stay a project runner",
+    );
   }
   if (tuiChunks.length === 0) {
-    throw new Error('bundle did not emit a lazy Ink TUI chunk containing runChatTui');
+    throw new Error("bundle did not emit a lazy Ink TUI chunk containing runChatTui");
   }
-  const unresolvedTuiRuntime = ['ink', 'react', 'react/jsx-runtime', 'react-devtools-core'].filter(importedExternally);
+  const unresolvedTuiRuntime = ["ink", "react", "react/jsx-runtime", "react-devtools-core"].filter(
+    importedExternally,
+  );
   if (unresolvedTuiRuntime.length) {
     throw new Error(
-      `lazy Ink TUI chunk still expects external runtime dependencies: ${unresolvedTuiRuntime.join(', ')}`,
+      `lazy Ink TUI chunk still expects external runtime dependencies: ${unresolvedTuiRuntime.join(", ")}`,
     );
   }
   if (allSrc.includes(cliDir)) {
-    throw new Error('bundle contains the source checkout path and is not portable');
+    throw new Error("bundle contains the source checkout path and is not portable");
   }
 
   // Playwright stays external and opt-in. Declare it as an OPTIONAL PEER, not
   // an optionalDependency: npm does not auto-install optional peers, so the
   // normal CLI install still does not fetch Playwright or browser binaries.
   // Its version matches the browser-tools runtime and the opt-in instructions.
-  const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? '1.65.1';
-  const playwrightReferenced = importedExternally('playwright');
+  const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? "1.65.1";
+  const playwrightReferenced = importedExternally("playwright");
 
   // Ship a CHANGELOG in the tarball when the package maintains one.
   let hasChangelog = false;
   try {
-    const changelog = await readFile(path.join(cliDir, 'CHANGELOG.md'), 'utf8');
-    await writeFile(path.join(outDir, 'CHANGELOG.md'), changelog);
+    const changelog = await readFile(path.join(cliDir, "CHANGELOG.md"), "utf8");
+    await writeFile(path.join(outDir, "CHANGELOG.md"), changelog);
     hasChangelog = true;
   } catch {
     // no CHANGELOG.md — fine
@@ -440,98 +521,126 @@ async function main() {
   // toolchain, and keep the copy it replaces for `omega update rollback`. `bundle-update.ts` runs it from
   // beside the install. A bundle without it could not update (and apply-bundle-swap.sh refuses to install
   // one), so its absence fails the build.
-  const swap = await readFile(path.join(cliDir, 'scripts', 'apply-bundle-swap.sh'), 'utf8');
-  await writeFile(path.join(outDir, 'apply-bundle-swap.sh'), swap);
-  await chmod(path.join(outDir, 'apply-bundle-swap.sh'), 0o755);
+  const swap = await readFile(path.join(cliDir, "scripts", "apply-bundle-swap.sh"), "utf8");
+  await writeFile(path.join(outDir, "apply-bundle-swap.sh"), swap);
+  await chmod(path.join(outDir, "apply-bundle-swap.sh"), 0o755);
 
   // The Studio page `omega dev` serves is a browser bundle @omega/studio-ui builds into dist/app (its own
   // React 18, separate from the TUI's React 19). Only that built directory is copied, as `studio-ui-app`
   // beside the chunks, where @omega/studio-ui's findStudioUiApp() looks for it in a bundle install.
-  const studioUiApp = path.resolve(cliDir, '..', 'studio-ui', 'dist', 'app');
+  const studioUiApp = path.resolve(cliDir, "..", "studio-ui", "dist", "app");
   try {
-    await stat(path.join(studioUiApp, 'asset-manifest.json'));
+    await stat(path.join(studioUiApp, "asset-manifest.json"));
   } catch {
-    throw new Error(`the Studio page is not built (${studioUiApp}); run pnpm --filter @omega/studio-ui build first`);
+    throw new Error(
+      `the Studio page is not built (${studioUiApp}); run pnpm --filter @omega/studio-ui build first`,
+    );
   }
-  await requireThirdPartyNotices(path.join(studioUiApp, 'THIRD-PARTY-NOTICES'));
-  await cp(studioUiApp, path.join(outDir, 'studio-ui-app'), { recursive: true });
+  await requireThirdPartyNotices(path.join(studioUiApp, "THIRD-PARTY-NOTICES"));
+  await cp(studioUiApp, path.join(outDir, "studio-ui-app"), { recursive: true });
 
   // Ship the Python bridge runtime (launcher + omega_bridge runtime modules, excluding tests and fixtures)
   // so `omega dev`, `omega serve`, and `omega deploy --local-docker` from a packaged CLI install can run
   // Python LangGraph and Python agent projects without throwing "Python bridge runtime is missing" (C1276/C1196).
-  const bridgeDist = path.resolve(cliDir, '..', 'studio-adapter-bridge', 'dist');
-  const bridgeLauncherSrc = path.join(bridgeDist, 'runtimes.js');
-  const bridgePySrc = path.join(bridgeDist, 'omega_bridge');
+  const bridgeDist = path.resolve(cliDir, "..", "studio-adapter-bridge", "dist");
+  const bridgeLauncherSrc = path.join(bridgeDist, "runtimes.js");
+  const bridgePySrc = path.join(bridgeDist, "omega_bridge");
   try {
     await stat(bridgeLauncherSrc);
-    await stat(path.join(bridgePySrc, 'bootstrap.py'));
+    await stat(path.join(bridgePySrc, "bootstrap.py"));
   } catch {
-    throw new Error(`the Python bridge runtime is not built (${bridgeDist}); run pnpm --filter @omega/studio-adapter-bridge build first`);
+    throw new Error(
+      `the Python bridge runtime is not built (${bridgeDist}); run pnpm --filter @omega/studio-adapter-bridge build first`,
+    );
   }
-  const pythonBridgeOut = path.join(outDir, 'python-bridge');
-  const pythonBridgeLauncherPath = path.join(pythonBridgeOut, 'runtimes.js');
-  await mkdir(path.join(pythonBridgeOut, 'omega_bridge'), { recursive: true });
-  const rawBridgeLauncher = await readFile(bridgeLauncherSrc, 'utf8');
-  const pythonBridgeLauncher = rawBridgeLauncher.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, '\n');
+  const pythonBridgeOut = path.join(outDir, "python-bridge");
+  const pythonBridgeLauncherPath = path.join(pythonBridgeOut, "runtimes.js");
+  await mkdir(path.join(pythonBridgeOut, "omega_bridge"), { recursive: true });
+  const rawBridgeLauncher = await readFile(bridgeLauncherSrc, "utf8");
+  const pythonBridgeLauncher = rawBridgeLauncher.replace(
+    /\n?\/\/# sourceMappingURL=[^\n]*\n?$/,
+    "\n",
+  );
   await writeFile(pythonBridgeLauncherPath, pythonBridgeLauncher);
   const pythonBridgeShipped = [];
   const copyPythonBridgeDir = async (fromDir, toDir) => {
     await mkdir(toDir, { recursive: true });
     for (const entry of await readdir(fromDir, { withFileTypes: true })) {
-      if (entry.name.startsWith('.') || entry.name === '__pycache__' || entry.name === 'fixtures') continue;
+      if (entry.name.startsWith(".") || entry.name === "__pycache__" || entry.name === "fixtures")
+        continue;
       const src = path.join(fromDir, entry.name);
       const dst = path.join(toDir, entry.name);
       if (entry.isDirectory()) {
         if (!/^[A-Za-z0-9_]+$/.test(entry.name)) continue;
         await copyPythonBridgeDir(src, dst);
-      } else if (entry.isFile() && entry.name.endsWith('.py') && !entry.name.startsWith('test_') && /^[A-Za-z0-9_]+\.py$/.test(entry.name)) {
+      } else if (
+        entry.isFile() &&
+        entry.name.endsWith(".py") &&
+        !entry.name.startsWith("test_") &&
+        /^[A-Za-z0-9_]+\.py$/.test(entry.name)
+      ) {
         await cp(src, dst);
-        pythonBridgeShipped.push(path.relative(outDir, dst).split(path.sep).join('/'));
+        pythonBridgeShipped.push(path.relative(outDir, dst).split(path.sep).join("/"));
       }
     }
   };
-  await copyPythonBridgeDir(bridgePySrc, path.join(pythonBridgeOut, 'omega_bridge'));
-  if (!pythonBridgeShipped.includes('python-bridge/omega_bridge/bootstrap.py') ||
-      !pythonBridgeShipped.includes('python-bridge/omega_bridge/adapters/langgraph.py')) {
-    throw new Error('the staged Python bridge is missing bootstrap.py or adapters/langgraph.py');
+  await copyPythonBridgeDir(bridgePySrc, path.join(pythonBridgeOut, "omega_bridge"));
+  if (
+    !pythonBridgeShipped.includes("python-bridge/omega_bridge/bootstrap.py") ||
+    !pythonBridgeShipped.includes("python-bridge/omega_bridge/adapters/langgraph.py")
+  ) {
+    throw new Error("the staged Python bridge is missing bootstrap.py or adapters/langgraph.py");
   }
 
   // Ship the isolated Node bridge child runtime (`node_runtime/`) so `omega dev`, `omega serve`,
   // and `omega deploy --local-docker` from an installed CLI bundle can execute LangGraph JS/TS
   // and other Node framework projects without throwing "The installed Node bridge runtime is missing".
-  const nodeRuntimeSrc = path.join(bridgeDist, 'node_runtime');
+  const nodeRuntimeSrc = path.join(bridgeDist, "node_runtime");
   try {
-    await stat(path.join(nodeRuntimeSrc, 'runtime.mjs'));
-    await stat(path.join(nodeRuntimeSrc, 'registry.mjs'));
+    await stat(path.join(nodeRuntimeSrc, "runtime.mjs"));
+    await stat(path.join(nodeRuntimeSrc, "registry.mjs"));
   } catch {
-    throw new Error(`the Node bridge runtime is not built (${nodeRuntimeSrc}); run pnpm --filter @omega/studio-adapter-bridge build first`);
+    throw new Error(
+      `the Node bridge runtime is not built (${nodeRuntimeSrc}); run pnpm --filter @omega/studio-adapter-bridge build first`,
+    );
   }
-  const nodeRuntimeOut = path.join(outDir, 'node_runtime');
-  await mkdir(path.join(nodeRuntimeOut, 'adapters'), { recursive: true });
+  const nodeRuntimeOut = path.join(outDir, "node_runtime");
+  await mkdir(path.join(nodeRuntimeOut, "adapters"), { recursive: true });
   const nodeBridgeShipped = [];
-  for (const name of ['runtime.mjs', 'registry.mjs', 'typescript-resolution.mjs']) {
+  for (const name of ["runtime.mjs", "registry.mjs", "typescript-resolution.mjs"]) {
     const src = path.join(nodeRuntimeSrc, name);
     const dst = path.join(nodeRuntimeOut, name);
-    const raw = await readFile(src, 'utf8');
-    await writeFile(dst, raw.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, '\n'));
+    const raw = await readFile(src, "utf8");
+    await writeFile(dst, raw.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, "\n"));
     nodeBridgeShipped.push(`node_runtime/${name}`);
   }
-  for (const entry of await readdir(path.join(nodeRuntimeSrc, 'adapters'), { withFileTypes: true })) {
+  for (const entry of await readdir(path.join(nodeRuntimeSrc, "adapters"), {
+    withFileTypes: true,
+  })) {
     if (!entry.isFile() || !/^[a-z0-9-]+\.js$/.test(entry.name)) continue;
-    const src = path.join(nodeRuntimeSrc, 'adapters', entry.name);
-    const dst = path.join(nodeRuntimeOut, 'adapters', entry.name);
-    const raw = await readFile(src, 'utf8');
-    await writeFile(dst, raw.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, '\n'));
+    const src = path.join(nodeRuntimeSrc, "adapters", entry.name);
+    const dst = path.join(nodeRuntimeOut, "adapters", entry.name);
+    const raw = await readFile(src, "utf8");
+    await writeFile(dst, raw.replace(/\n?\/\/# sourceMappingURL=[^\n]*\n?$/, "\n"));
     nodeBridgeShipped.push(`node_runtime/adapters/${entry.name}`);
   }
-  if (!nodeBridgeShipped.includes('node_runtime/runtime.mjs') ||
-      !nodeBridgeShipped.includes('node_runtime/adapters/langgraph-js.js')) {
-    throw new Error('the staged Node bridge is missing runtime.mjs or adapters/langgraph-js.js');
+  if (
+    !nodeBridgeShipped.includes("node_runtime/runtime.mjs") ||
+    !nodeBridgeShipped.includes("node_runtime/adapters/langgraph-js.js")
+  ) {
+    throw new Error("the staged Node bridge is missing runtime.mjs or adapters/langgraph-js.js");
   }
 
-  const nodeNotices = await thirdPartyNotices({ metafile: result.metafile, baseDir: repoRoot, repoRoot });
-  const browserNotices = await readFile(path.join(studioUiApp, 'THIRD-PARTY-NOTICES'), 'utf8');
-  await writeFile(path.join(outDir, 'THIRD-PARTY-NOTICES'), `${nodeNotices}\n===== Studio browser bundle =====\n\n${browserNotices}`);
+  const nodeNotices = await thirdPartyNotices({
+    metafile: result.metafile,
+    baseDir: repoRoot,
+    repoRoot,
+  });
+  const browserNotices = await readFile(path.join(studioUiApp, "THIRD-PARTY-NOTICES"), "utf8");
+  await writeFile(
+    path.join(outDir, "THIRD-PARTY-NOTICES"),
+    `${nodeNotices}\n===== Studio browser bundle =====\n\n${browserNotices}`,
+  );
 
   // --- Node engine preflight -------------------------------------------------
   // `omega.mjs` statically imports `node:sqlite`, available without a flag from
@@ -545,11 +654,12 @@ async function main() {
   // The bin therefore points at a CommonJS launcher. CJS deliberately: this
   // package is `"type": "module"`, and CJS lets the version check run to
   // completion before a dynamic `import()` resolves the real entry.
-  const launcherName = 'omega-launch.cjs';
-  const launcher = `#!/usr/bin/env node
+  const launcherName = "omega-launch.cjs";
+  const launcher = `#!/usr/bin/env -S node --
 'use strict';
 // Generated by packages/cli/scripts/bundle.mjs — do not edit by hand.
-// Checks the Node version BEFORE the real ESM entry is resolved (see bundle.mjs).
+// Checks the Node version and --env-file BEFORE the real ESM entry is resolved (see bundle.mjs).
+const fs = require('node:fs');
 const path = require('node:path');
 
 const REQUIRED_MAJOR = ${MIN_NODE_MAJOR};
@@ -576,6 +686,22 @@ if (!Number.isInteger(major) || !Number.isInteger(minor) ||
 // seeing omega.mjs rather than this launcher.
 // The import names the file beside this one literally, so nothing is looked up by name
 // (scripts/release/load-sites.mjs).
+const rawArgs = process.argv.slice(2);
+for (let i = 0; i < rawArgs.length; i += 1) {
+  const arg = rawArgs[i];
+  if (arg === '--') break;
+  let envFilePath;
+  if (arg === '--env-file' && i + 1 < rawArgs.length) {
+    envFilePath = rawArgs[i + 1];
+    i += 1;
+  } else if (arg.startsWith('--env-file=')) {
+    envFilePath = arg.slice('--env-file='.length);
+  }
+  if (envFilePath !== undefined && envFilePath.length > 0 && !fs.existsSync(envFilePath)) {
+    process.stderr.write('omega: --env-file ' + envFilePath + ': file not found\\n');
+    process.exit(1);
+  }
+}
 process.argv[1] = path.join(__dirname, 'omega.mjs');
 import('./omega.mjs').catch((error) => {
   process.stderr.write((error && error.stack ? error.stack : String(error)) + '\\n');
@@ -590,66 +716,74 @@ import('./omega.mjs').catch((error) => {
   // build time, by running it in a child whose reported Node version is spoofed
   // below both the major and minor floors: exit 1 with no stdout and a message naming
   // the full requirement — never the raw ERR_UNKNOWN_BUILTIN_MODULE stack.
-  for (const spoofed of [`${MIN_NODE_MAJOR - 1}.0.0`, `${MIN_NODE_MAJOR}.${MIN_NODE_MINOR - 1}.0`]) {
+  for (const spoofed of [
+    `${MIN_NODE_MAJOR - 1}.0.0`,
+    `${MIN_NODE_MAJOR}.${MIN_NODE_MINOR - 1}.0`,
+  ]) {
     await assertLauncherRefusesOldNode(launcherPath, spoofed);
   }
+  await assertLauncherRefusesMissingEnvFile(launcherPath);
 
   // Every place the bundle loads a module or starts JavaScript goes through the one resolver
   // (packages/studio/src/module-scope.ts), or names a builtin, a file the bundle ships, or the optional
   // peer (scripts/release/load-sites.mjs): nothing else may decide where code comes from. The one
   // reviewed exception is the forged-tool realm module, pinned whole (FORGED_CONTEXT_MODULE_DIGEST).
   // The swap helper is a shell script the bundle ships: its node commands are read too (shell-load-sites.mjs).
-  const swapPath = path.join(outDir, 'apply-bundle-swap.sh');
+  const swapPath = path.join(outDir, "apply-bundle-swap.sh");
   const loadFiles = Object.fromEntries(
     [
-      ...Object.entries(chunkSources), [launcherPath, launcher], [guardPath, await readFile(guardPath, 'utf8')],
-      [swapPath, await readFile(swapPath, 'utf8')], [pythonBridgeLauncherPath, pythonBridgeLauncher],
-    ].map(
-      ([file, text]) => [path.relative(outDir, file).split(path.sep).join('/'), text],
-    ),
+      ...Object.entries(chunkSources),
+      [launcherPath, launcher],
+      [guardPath, await readFile(guardPath, "utf8")],
+      [swapPath, await readFile(swapPath, "utf8")],
+      [pythonBridgeLauncherPath, pythonBridgeLauncher],
+    ].map(([file, text]) => [path.relative(outDir, file).split(path.sep).join("/"), text]),
   );
-  const loads = checkLoadSites(loadFiles, { shipped: [...Object.keys(loadFiles), ...pythonBridgeShipped, ...nodeBridgeShipped], everyRowUsed: true });
+  const loads = checkLoadSites(loadFiles, {
+    shipped: [...Object.keys(loadFiles), ...pythonBridgeShipped, ...nodeBridgeShipped],
+    everyRowUsed: true,
+  });
   if (loads.problems.length > 0) {
-    throw new Error(`the bundle loads code it cannot vouch for:\n  ${loads.problems.join('\n  ')}`);
+    throw new Error(`the bundle loads code it cannot vouch for:\n  ${loads.problems.join("\n  ")}`);
   }
 
   const thinPkg = {
     name: cliPkg.name,
     version: releaseVersion,
-    type: 'module',
+    type: "module",
     description: cliPkg.description,
     bin: { omega: `./${launcherName}` },
     files: [
       launcherName,
       GUARD_NAME,
-      'omega.mjs',
-      'studio-worker.mjs',
-      'chunks',
-      'studio-ui-app',
-      'python-bridge',
-      'node_runtime',
-      'README.md',
-      'THIRD-PARTY-NOTICES',
-      ...(hasChangelog ? ['CHANGELOG.md'] : []),
-      'apply-bundle-swap.sh',
+      "omega.mjs",
+      "studio-worker.mjs",
+      "chunks",
+      "studio-ui-app",
+      "python-bridge",
+      "node_runtime",
+      "README.md",
+      "THIRD-PARTY-NOTICES",
+      ...(hasChangelog ? ["CHANGELOG.md"] : []),
+      "apply-bundle-swap.sh",
     ],
     engines: { node: `>=${MIN_NODE_VERSION}.0` },
     peerDependencies: { playwright: browserToolsPlaywright },
     peerDependenciesMeta: { playwright: { optional: true } },
   };
 
-  if (JSON.stringify(thinPkg).includes('workspace:')) {
-    throw new Error('generated package.json must not contain workspace: dependencies');
+  if (JSON.stringify(thinPkg).includes("workspace:")) {
+    throw new Error("generated package.json must not contain workspace: dependencies");
   }
 
-  await writeFile(path.join(outDir, 'package.json'), JSON.stringify(thinPkg, null, 2) + '\n');
+  await writeFile(path.join(outDir, "package.json"), JSON.stringify(thinPkg, null, 2) + "\n");
 
   // This README ships in the release server's tarball (the npm release writes its own, stage-npm.mjs).
   // It names no package under the third-party-held `@omega` scope apart from the one warning, and the
   // release server is the one config value (release/distribution.json releaseServer.baseUrl).
-  const releaseServer = await readFile(path.join(repoRoot, 'release', 'distribution.json'), 'utf8')
-    .then((text) => JSON.parse(text).releaseServer?.baseUrl || '<release server>')
-    .catch(() => '<release server>');
+  const releaseServer = await readFile(path.join(repoRoot, "release", "distribution.json"), "utf8")
+    .then((text) => JSON.parse(text).releaseServer?.baseUrl || "<release server>")
+    .catch(() => "<release server>");
   const readme = `# Omega CLI (standalone bundle)
 
 Self-contained build of the Omega CLI: every Omega package it uses is inlined at
@@ -705,7 +839,7 @@ works normally.
 Built by \`node packages/cli/scripts/bundle.mjs\` in the Omega source checkout,
 after the CLI and its workspace dependencies are built.
 `;
-  await writeFile(path.join(outDir, 'README.md'), readme);
+  await writeFile(path.join(outDir, "README.md"), readme);
 
   const { size: entrySize } = await stat(outFile);
   let totalSize = 0;
@@ -718,17 +852,17 @@ after the CLI and its workspace dependencies are built.
 
   process.stdout.write(
     `\nBundle written to: ${outDir}\n` +
-      `  package: ${thinPkg.name}@${thinPkg.version}${process.env.OMEGA_RELEASE_VERSION ? ' (OMEGA_RELEASE_VERSION override)' : ' (workspace version)'}\n` +
+      `  package: ${thinPkg.name}@${thinPkg.version}${process.env.OMEGA_RELEASE_VERSION ? " (OMEGA_RELEASE_VERSION override)" : " (workspace version)"}\n` +
       `  bin: ${launcherName} → omega.mjs (Node >=${MIN_NODE_VERSION} preflight verified)\n` +
       `  entry: omega.mjs (${(entrySize / 1048576).toFixed(2)} MB)\n` +
       `  chunks: ${chunkFiles.length - 1}\n` +
       `  total size: ${(totalSize / 1048576).toFixed(2)} MB\n` +
       `  modules inlined: ${totalInputs.size}\n` +
       `  runtime deps: none (normal CLI and TUI bundled)\n` +
-      `  lazy Ink TUI chunks: ${tuiChunks.map((file) => path.relative(outDir, file)).join(', ')}\n` +
-      `  browser tools (playwright): ${playwrightReferenced ? 'opt-in optional peer (see README)' : 'not referenced'}\n` +
-      `  eager externals in entry: ${eagerInEntry.length ? eagerInEntry.join(', ') : 'none'}\n` +
-      `  neutralized bin self-exec guards: ${strippedBinSelfExec.length}${strippedBinSelfExec.length ? ' (' + strippedBinSelfExec.map((p) => path.basename(path.dirname(path.dirname(p))) + '/cli.js').join(', ') + ')' : ''}\n` +
+      `  lazy Ink TUI chunks: ${tuiChunks.map((file) => path.relative(outDir, file)).join(", ")}\n` +
+      `  browser tools (playwright): ${playwrightReferenced ? "opt-in optional peer (see README)" : "not referenced"}\n` +
+      `  eager externals in entry: ${eagerInEntry.length ? eagerInEntry.join(", ") : "none"}\n` +
+      `  neutralized bin self-exec guards: ${strippedBinSelfExec.length}${strippedBinSelfExec.length ? " (" + strippedBinSelfExec.map((p) => path.basename(path.dirname(path.dirname(p))) + "/cli.js").join(", ") + ")" : ""}\n` +
       `  thin package.json + README written to ${outDir}\n`,
   );
 }
@@ -739,6 +873,8 @@ main().catch(async (err) => {
   // bundle behind: that omega.mjs, with no package.json beside it, takes packages/cli as its own package and the
   // workspace as its runtime root, so it would run as neither the workspace CLI nor the installed one.
   await rm(outDir, { recursive: true, force: true }).catch(() => {});
-  process.stderr.write(`bundle failed: removed the part-written ${path.relative(process.cwd(), outDir) || outDir}\n`);
+  process.stderr.write(
+    `bundle failed: removed the part-written ${path.relative(process.cwd(), outDir) || outDir}\n`,
+  );
   process.exit(1);
 });
