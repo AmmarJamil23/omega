@@ -87,7 +87,8 @@ export const ADDED_GATED_SITES: readonly { readonly file: string; readonly gates
   { file: "chat/saved-workflow-lane.ts", gates: "a workspace-scoped saved workflow run as a lane" },
   { file: "chat/scheduler-store.ts", gates: "workspaceOmegaStoresTrusted: the workspace's .omega scheduled tasks and forged tools loaded, run and drained by the schedule daemon" },
   { file: "chat/tui/live-controller.ts", gates: "liveInstructionTrustChanged: the layered instruction files and setup note rebuilt when the trust answer changed" },
-  { file: "chat-command.ts", gates: "instructionTrustChanged: the layered instruction files and setup note read again when the trust answer changed" }
+  { file: "chat-command.ts", gates: "instructionTrustChanged: the layered instruction files and setup note read again when the trust answer changed" },
+  { file: "models/user-model-catalog.ts", gates: "project .omega/models.json custom baseUrl and apiKeyEnv routing" }
 ];
 
 /**

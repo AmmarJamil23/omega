@@ -20,11 +20,16 @@ import path from "node:path";
 import {
   builtinModelRegistry,
   modelDescriptorsFromCatalog,
+  ModelRegistry,
   type CatalogApi,
+  type EndpointDescriptor,
+  type ModelCapabilityKey,
+  type ModelCapability,
   type ModelDescriptor,
-  type ModelRegistry
+  type ProviderDescriptor
 } from "@omega/core";
 import { connectHomeDir } from "../connect/store.js";
+import { loadUserModels, type LoadedUserModelEntry } from "../models/user-model-catalog.js";
 
 const CACHE_FILE = "models-dev.json";
 
@@ -83,17 +88,130 @@ export function catalogModelDescriptors(api: CatalogApi, dated: string): readonl
  * Builtin claims WIN over catalog claims when they disagree, because the meet keeps the narrower
  * value and our builtin entries exist precisely to record a route we have seen fail.
  */
+function userModelDescriptor(entry: LoadedUserModelEntry): ModelDescriptor {
+  const capabilities: Partial<Record<ModelCapabilityKey, ModelCapability>> = {};
+  if (entry.capabilities?.tools !== undefined) {
+    capabilities.toolCalling = { value: entry.capabilities.tools ? "yes" : "no", source: "user" };
+  }
+  if (entry.capabilities?.vision !== undefined) {
+    capabilities.visionInput = { value: entry.capabilities.vision ? "yes" : "no", source: "user" };
+  }
+  if (entry.capabilities?.reasoning !== undefined) {
+    capabilities.reasoning = { value: entry.capabilities.reasoning ? "yes" : "no", source: "user" };
+  }
+  if (entry.capabilities?.streaming !== undefined) {
+    capabilities.streaming = { value: entry.capabilities.streaming ? "yes" : "no", source: "user" };
+  }
+  if (entry.capabilities?.structuredOutput !== undefined) {
+    capabilities.structuredOutput = { value: entry.capabilities.structuredOutput ? "yes" : "no", source: "user" };
+  }
+  if (entry.capabilities?.temperature !== undefined) {
+    capabilities.temperature = { value: entry.capabilities.temperature ? "yes" : "no", source: "user" };
+  }
+  return {
+    id: entry.id,
+    providerId: entry.provider,
+    ...(entry.label !== undefined ? { label: entry.label } : {}),
+    capabilities,
+    limits: {
+      ...(entry.contextWindow !== undefined ? { contextTokens: { value: entry.contextWindow, source: "user" } } : {}),
+      ...(entry.maxOutputTokens !== undefined ? { outputTokens: { value: entry.maxOutputTokens, source: "user" } } : {})
+    },
+    ...(entry.pricing?.inputPer1MUsd !== undefined && entry.pricing?.outputPer1MUsd !== undefined
+      ? {
+          price: {
+            inputPerMillionUsd: entry.pricing.inputPer1MUsd,
+            outputPerMillionUsd: entry.pricing.outputPer1MUsd,
+          }
+        }
+      : {}),
+    status: entry.hidden === true ? "deprecated" : "stable",
+    source: "user"
+  };
+}
+
+function withUserCatalogEntries(base: ModelRegistry, options: CatalogRegistryOptions): ModelRegistry {
+  const { entries } = loadUserModels({ ...(options.env !== undefined ? { env: options.env } : {}) });
+  if (entries.length === 0) return base;
+
+  const providers: ProviderDescriptor[] = [...base.listProviders()];
+  const endpoints: EndpointDescriptor[] = providers.flatMap((p) => base.listEndpoints(p.id));
+  const existingProviderIds = new Set(providers.map((p) => p.id.toLowerCase()));
+  const extraProviders = new Set<string>();
+
+  const hiddenKeys = new Set(
+    entries
+      .filter((e) => e.hidden === true)
+      .map((e) => `${e.provider.toLowerCase()}::${e.id.toLowerCase()}`)
+  );
+
+  for (const entry of entries) {
+    if (entry.hidden === true) continue;
+    const pKey = entry.provider.toLowerCase();
+    if (base.providerId(pKey) === undefined && !existingProviderIds.has(pKey) && !extraProviders.has(pKey)) {
+      extraProviders.add(pKey);
+      providers.push({
+        id: pKey,
+        label: entry.provider === "custom" ? "Custom Models" : `${entry.provider} (custom)`,
+        aliases: [],
+        authMethods: entry.apiKeyEnv !== undefined
+          ? [{ id: "api-key", label: `${entry.provider} API key`, envVar: entry.apiKeyEnv }]
+          : [{ id: "none", label: "Custom endpoint" }],
+        defaultEndpointId: "custom",
+        ...(entry.apiKeyEnv === undefined ? { keyless: true } : {})
+      });
+      endpoints.push({
+        id: "custom",
+        providerId: pKey,
+        label: entry.baseUrl ?? "Custom endpoint",
+        transport: entry.protocol === "anthropic"
+          ? "anthropic-messages"
+          : entry.protocol === "responses-compatible"
+            ? "responses"
+            : "chat-completions",
+        baseUrl: entry.baseUrl ?? "https://api.openai.com/v1",
+        authMethods: entry.apiKeyEnv !== undefined ? ["api-key"] : ["none", "api-key"]
+      });
+    }
+  }
+
+  const baseModels: ModelDescriptor[] = [];
+  for (const p of base.listProviders()) {
+    for (const id of base.listModelIds(p.id, { includeDeprecated: true })) {
+      if (hiddenKeys.has(`${p.id.toLowerCase()}::${id.toLowerCase()}`)) continue;
+      for (const layer of base.modelLayers(p.id, id)) {
+        baseModels.push(layer);
+      }
+    }
+  }
+
+  const userDescriptors = entries
+    .filter((entry) => entry.hidden !== true)
+    .map((entry) => {
+      const mappedProvider = base.providerId(entry.provider) ?? entry.provider;
+      return { ...userModelDescriptor(entry), providerId: mappedProvider };
+    });
+
+  return new ModelRegistry({
+    providers,
+    endpoints,
+    models: [...baseModels, ...userDescriptors]
+  });
+}
+
 export async function catalogBackedRegistry(
   options: CatalogRegistryOptions = {}
 ): Promise<{ readonly registry: ModelRegistry; readonly source: "catalog" | "builtin"; readonly models: number }> {
   const cached = options.api !== undefined ? { api: options.api, fetchedAt: Date.now() } : await readCatalogCache(options);
   if (cached === undefined) {
-    return { registry: builtinModelRegistry(), source: "builtin", models: 0 };
+    const registry = withUserCatalogEntries(builtinModelRegistry(), options);
+    return { registry, source: "builtin", models: 0 };
   }
   const dated = options.dated ?? new Date(cached.fetchedAt).toISOString().slice(0, 10);
   const descriptors = catalogModelDescriptors(cached.api, dated);
+  const registry = withUserCatalogEntries(builtinModelRegistry().withModels(descriptors), options);
   return {
-    registry: builtinModelRegistry().withModels(descriptors),
+    registry,
     source: "catalog",
     models: descriptors.length
   };

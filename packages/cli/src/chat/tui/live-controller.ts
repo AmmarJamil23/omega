@@ -1638,7 +1638,7 @@ interface DefaultSocietyRouting {
  */
 export const OMEGA_BENCH_SOCIETY_ENV = "OMEGA_BENCH_SOCIETY" as const;
 
-function resolveDefaultSocietyRouting(args: readonly string[], env: NodeJS.ProcessEnv): DefaultSocietyRouting {
+function resolveDefaultSocietyRouting(args: readonly string[], env: NodeJS.ProcessEnv, configSocietyAuto?: boolean): DefaultSocietyRouting {
   if (args.includes("--society-auto")) {
     return { societyModeOn: false, societyAutoMode: true, societyElasticMode: false };
   }
@@ -1658,6 +1658,9 @@ function resolveDefaultSocietyRouting(args: readonly string[], env: NodeJS.Proce
     // authority, and engaged turns route elastic. It is a harness opt-in, NOT what `/workflow auto`
     // selects — that route is the shipped default below (no society lane).
     return { societyModeOn: false, societyAutoMode: true, societyElasticMode: true };
+  }
+  if (configSocietyAuto === true) {
+    return { societyModeOn: false, societyAutoMode: true, societyElasticMode: false };
   }
   // DEFAULT = direct assistant (2026-07-05, owner steer): a simple request must get a simple answer, not
   // fork a multi-agent society. Auto-routing to the elastic society is now OPT-IN — enable it with
@@ -4739,6 +4742,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // (which enqueues the prompt as a real turn). Lazily built so the controller's scheduler methods work pre-start.
   let schedulerService: SchedulerService | undefined;
   let scheduledFireHandler: ((prompt: string, origin: "scheduled") => void) | undefined;
+  let unsubscribeUserModels: (() => void) | undefined;
   // GATE-CT-018 — prompts a scheduled task handed to the App to run as a turn (directly or through its
   // queue). Such a turn is the HOST speaking, not the operator: `submit` must not let it lift the
   // declined writes of earlier turns (a model can schedule a prompt). Consumed when the turn starts.
@@ -5217,7 +5221,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // `/model <id>`, `/model gateway/<id>`, and `/model gateway <id>` can switch models in-session.
   const modelOptions = (): readonly TuiModelOption[] => {
     const effectiveEnv = options.io.env ?? process.env;
-    const base = withProbedLocalServers(detectAllProviderOptions(effectiveEnv));
+    const base = withProbedLocalServers(detectAllProviderOptions(effectiveEnv, undefined, options.workspaceRoot));
     const gatewayConfigured =
       activeProvider === "gateway" ||
       activeProviderId === "gateway" ||
@@ -5241,7 +5245,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let localServerRefresh: Promise<void> | undefined;
   const refreshLocalServerOptions = (): Promise<void> => {
     if (localServerRefresh !== undefined) return localServerRefresh;
-    const vendors = detectAllProviderOptions(options.io.env ?? process.env)
+    const vendors = detectAllProviderOptions(options.io.env ?? process.env, undefined, options.workspaceRoot)
       .filter((option) => option.via === "local" && !option.configured)
       .map((option) => option.vendor)
       .filter(isLocalServerVendor);
@@ -5320,6 +5324,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (stream !== undefined) {
       reasoningProvider.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
         assertControllerHeldAdmission();
+        const cfgStreaming = (() => {
+          try {
+            return loadChatConfig(options.workspaceRoot, options.io.env ?? process.env).streaming;
+          } catch {
+            return undefined;
+          }
+        })();
+        if (cfgStreaming === false) {
+          const response = await heldAdmissionApply(generate, reasoningProvider, [request]) as ModelResponse;
+          if (response.content.length > 0) {
+            yield { kind: "model.stream.delta", content: response.content };
+          }
+          yield { kind: "model.stream.completed", response };
+          return;
+        }
         yield* heldAdmissionApply(stream, reasoningProvider, [request]) as AsyncIterable<ModelStreamEvent>;
       };
     }
@@ -5454,6 +5473,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       vendor,
       model: local?.model ?? modelId ?? opt.defaultModel,
       env: options.io.env ?? process.env,
+      workspaceRoot: options.workspaceRoot,
       ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
     });
     if (!resolved.ok) {
@@ -5478,7 +5498,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       quarantinedAutomaticFailoverVendors.delete(resolved.rebind.vendor.trim().toLowerCase());
     }
     switchOptions.afterApply?.(); if (switchOptions.automatic !== true) requestedModel = chatRequestedModel(switchOptions.requestedName, resolved.rebind.model);
+    contextLedger.setModel(resolved.rebind.model, liveProvider);
+    const swSnap = contextLedger.snapshot();
     handlers?.onStatus({
+      contextUsed: swSnap.used,
+      contextMax: swSnap.max,
+      contextSegments: swSnap.composition,
       model: resolved.rebind.model, requestedModel,
       providerId: resolved.rebind.providerId,
       vendor: resolved.rebind.vendor,
@@ -5610,6 +5635,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       };
       handlers = h;
       h.onModelOptions(modelOptions());
+      unsubscribeUserModels?.();
+      unsubscribeUserModels = subscribeUserModelsChanged(() => {
+        handlers?.onModelOptions(modelOptions());
+        contextLedger.setModel(model, liveProvider);
+        const snap = contextLedger.snapshot();
+        handlers?.onStatus({
+          contextUsed: snap.used,
+          contextMax: snap.max,
+          contextSegments: snap.composition,
+        });
+      });
       const branch = currentGitBranch(options.workspaceRoot);
       h.onStatus({ statusLabel: "starting", busy: true, ...(branch !== undefined ? { branch } : {}) });
       try {
@@ -5905,6 +5941,21 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         workspaceId = resolveProjectId(options.args, options.workspaceRoot);
         userId = resolveChatUserId(options.args);
         const operatorState = createChatOperatorState(rt.config.terminalPreferences);
+        if (rt.config.permissionMode !== undefined) {
+          operatorState.permissionMode = rt.config.permissionMode;
+        }
+        if (rt.config.thinking !== undefined && !options.args.includes("--effort")) {
+          const mappedThinking = rt.config.thinking === "off" ? "low" : rt.config.thinking;
+          writeEffortPosture(operatorState, applyExplicitEffortPosture(mappedThinking));
+        }
+        if (
+          rt.config.societyAuto !== undefined &&
+          !options.args.includes("--society-auto") &&
+          !options.args.includes("--no-society-auto") &&
+          (options.io.env ?? process.env).OMEGA_SOCIETY_AUTO === undefined
+        ) {
+          societyAutoMode = rt.config.societyAuto;
+        }
         liftDeclinedWritesFn = () => { liftDeclinedWritesForNewUserTurn(operatorState.declinedWritePaths); };
         // HUD mode tag (Phase Y) = the named permission posture. Source of truth is operatorState.permissionMode
         // (set by /mode + Shift+Tab); NO longer derived from approvedCommandPrefixes (which misleadingly flipped to
@@ -12400,6 +12451,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     // TUI-B06 (FR-02): the App asks when /model or the first-run chooser opens.
     refreshModelOptions(): void {
+      handlers?.onModelOptions(modelOptions());
       void refreshLocalServerOptions();
     },
 
@@ -12431,6 +12483,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           vendor,
           model: local?.model ?? opt.defaultModel,
           env: options.io.env ?? process.env,
+          workspaceRoot: options.workspaceRoot,
           ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
         });
         if (!resolved.ok) {
@@ -13263,6 +13316,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     stop() {
       if (stopped) { return; }
       stopped = true;
+      unsubscribeUserModels?.();
+      unsubscribeUserModels = undefined;
       controlPrompts.close();
       rollbackActiveAutomaticFailover(false);
       settleOutstandingForegroundToolCalls(
@@ -13547,3 +13602,5 @@ async function gitCheckIgnoredPaths(
     }
   });
 }
+
+import { subscribeUserModelsChanged } from "../../models/user-model-catalog.js";

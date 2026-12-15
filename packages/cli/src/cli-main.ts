@@ -65,6 +65,7 @@ import {
   MEMORY_COMMANDS,
   RUNTIME_ADAPTER_COMMANDS,
   RELEASE_COMMANDS,
+  FEATURES_COMMANDS,
   MODEL_COMMANDS,
   WORKFLOW_COMMANDS,
   DELEGATED_WORK_COMMANDS,
@@ -1161,6 +1162,17 @@ export async function main(args = process.argv.slice(2)): Promise<void> {
   if (command === "migrate") {
     const { migrateCommand } = await import("./migrate/index.js");
     process.exitCode = await migrateCommand(args.slice(1), {
+      stdout: process.stdout,
+      stderr: process.stderr,
+      env: process.env,
+      workspaceRoot: process.cwd()
+    });
+    return;
+  }
+
+  if (command === "features" || command === "feature") {
+    const { featuresCommand } = await import("./features-command.js");
+    process.exitCode = await featuresCommand(args.slice(1), {
       stdout: process.stdout,
       stderr: process.stderr,
       env: process.env,
@@ -9943,7 +9955,11 @@ ${renderFamilyReference(FRAMEWORK_COMMANDS)}
   omega first-run evidence [--dir .] [--secret OMEGA_MODEL_API_KEY] [--workflow-run trace_id] [--eval-result eval_id] [--simulation-result sim_id] [--release release_id] [--json]
 ${renderFamilyReference(MODEL_COMMANDS).replace(/^ {2}omega model smoke \[.*$/mu, (smoke) => // its exit codes go under it, not under the family's last line
   [smoke, ...modelSmokeExitCodeHelp().map((line) => `    ${line}`)].join("\n"))}
-  omega models [list|catalog] [--provider <id>] [--grep <text>] [--json]   list the model catalog, by provider
+  omega models [list|catalog] [--provider <id>] [--grep <text>] [--all] [--json]   list the model catalog, by provider
+  omega models show <id> [--provider <id>] [--json]
+  omega models add <id> [--provider <vendor>] [--base-url <url>] [--context-window <n>] [--max-output <n>] [--global|--project] [--json]
+  omega models edit <id> [--provider <vendor>] [--base-url <url>] [--context-window <n>] [--max-output <n>] [--hidden on|off] [--global|--project] [--json]
+  omega models remove <id> [--provider <vendor>] [--global|--project] [--json]
   omega speech-provider check --speech-provider audio-compatible --speech-base-url url [--live-smoke] [--sample-audio audio.wav] [--out .omega/speech-provider-conformance.json] [--check] [--json]
   omega trace communication-review --trace-file .omega/traces.json [--trace-id trace] [--check] [--json]
   omega trace list --trace-file <path> [--limit <n>] [--offset <n>] [--json]
@@ -10028,6 +10044,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega credits [--json]
   omega subscribe [--plan <tier>] [--offline] [--json]
   omega theme [list|set <name>|reset] [--json]
+${renderFamilyReference(FEATURES_COMMANDS)}
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [status] [--json]
   omega setup

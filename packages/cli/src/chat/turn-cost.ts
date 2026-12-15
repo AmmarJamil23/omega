@@ -71,6 +71,10 @@ const VENDOR_PREFIX = /^[a-z][a-z0-9-]*:/i;
  *   is for, and stays unpriced when entries for that model disagree.
  */
 export function chatModelPrice(providerId: string, vendor?: string): OmegaModelPrice | undefined {
+  const userPrice = userOmegaModelPrice(providerId, vendor);
+  if (userPrice !== undefined) {
+    return userPrice;
+  }
   const exact = modelListPrice(providerId);
   if (exact !== undefined || VENDOR_PREFIX.test(providerId)) {
     return exact;
@@ -376,6 +380,21 @@ function tokens(value: number | undefined): number {
 // Imports for the session accumulator above, kept at the end so the lines the docs cite keep their numbers.
 import { sentinelBudgetExceeded } from "../chat-sentinel.js";
 import type { SocietySpendSession } from "../society/society-usage-ledger.js";
+import { userModelPricing } from "../models/user-model-catalog.js";
+
+function userOmegaModelPrice(modelId: string, vendor?: string): OmegaModelPrice | undefined {
+  const pricing = userModelPricing(modelId, vendor);
+  if (pricing?.inputPer1MUsd === undefined || pricing?.outputPer1MUsd === undefined) {
+    return undefined;
+  }
+  return {
+    inputPerMillionUsd: pricing.inputPer1MUsd,
+    outputPerMillionUsd: pricing.outputPer1MUsd,
+    ...(pricing.cacheReadPer1MUsd !== undefined ? { cacheReadPerMillionUsd: pricing.cacheReadPer1MUsd } : {}),
+    ...(pricing.cacheWritePer1MUsd !== undefined ? { cacheWritePerMillionUsd: pricing.cacheWritePer1MUsd } : {}),
+    ...(pricing.cacheWrite1hPer1MUsd !== undefined ? { cacheWrite1hPerMillionUsd: pricing.cacheWrite1hPer1MUsd } : {}),
+  };
+}
 
 /**
  * A US-dollar amount as a budget prints it (the rule of SOC-S2-spend-c-b's `formatSessionUsd`, lead ruling 474

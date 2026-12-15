@@ -9,7 +9,8 @@
  *   and chat fell back to the offline echo model. {@link expandBackendModelArgument} turns it into
  *   `--backend <backend> --model <model>`, so a missing key fails with that backend's own message.
  */
-import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog.js";
+import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
+import { userDefinedProviders } from "../models/user-model-catalog.js";
 import { chatLaunchFlagTakesValue } from "./launch-flag-redirects.js";
 import { CHAT_TUI_VALUE_FLAGS } from "./tui-routing.js";
 
@@ -104,7 +105,11 @@ export function expandBackendModelArgument(args: readonly string[]): readonly st
   const index = args.indexOf("--model");
   const value = index >= 0 ? args[index + 1] : undefined;
   const match = value === undefined ? null : /^([A-Za-z0-9._-]+):(\S.*)$/u.exec(value);
-  if (match === null || chatProviderCatalogEntryForBackend(match[1]) === undefined) {
+  const isKnownBackend =
+    match !== null &&
+    (chatProviderCatalogEntryForBackend(match[1]) !== undefined ||
+      userDefinedProviders(new Set(), { env: process.env }).some((p) => p.id.toLowerCase() === match[1]!.toLowerCase()));
+  if (match === null || !isKnownBackend) {
     return args;
   }
   return [...args.slice(0, index), "--backend", match[1]!, "--model", match[2]!, ...args.slice(index + 2)];

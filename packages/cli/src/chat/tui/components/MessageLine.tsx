@@ -1,4 +1,6 @@
+import { memo } from "react";
 import { Box, Text } from "ink";
+import { summarizeToolProgressGroup } from "../tool-progress.js";
 import type { TuiMessage, WithTheme } from "../types.js";
 import { Markdown } from "./Markdown.js";
 import { osc8Link, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, type DiffSummary, type DiffFileState, type DiffAnnotatedLine } from "../markdown-format.js";
@@ -138,6 +140,8 @@ export interface MessageLineProps extends WithTheme {
   readonly columns?: number;
   /** Render assistant replies as raw plain text without styled Markdown or table borders (`--plain`). */
   readonly plain?: boolean;
+  /** Group consecutive read/search/edit/command tool calls cleanly (Ctrl+O / /verbose expands). */
+  readonly progressGrouping?: boolean;
 }
 
 /**
@@ -264,7 +268,7 @@ function SpeakerHeader({ theme, color, name, meta }: WithTheme & { readonly colo
   );
 }
 
-export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false }: MessageLineProps) {
+export const MessageLine = memo(function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, columns, plain = false, progressGrouping = true }: MessageLineProps) {
   if (message.role === "user") {
     // You: magenta gutter + label, text indented under it so the turn reads as one block.
     return (
@@ -304,7 +308,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
       const state = deriveTuiToolState(tool);
       return state === tool.state ? tool : { ...tool, state };
     });
-    if (outputMax > TOOL_OUTPUT_MAX || group.some((tool) => tool.state !== "ok")) {
+    if (!progressGrouping || outputMax > TOOL_OUTPUT_MAX || group.some((tool) => tool.state !== "ok")) {
       return (
         <Box flexDirection="column">
           {group.map((tool, index) => (
@@ -320,19 +324,19 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
       );
     }
 
-    const totalMs = group.reduce((sum, tool) => sum + (tool.elapsedMs ?? 0), 0);
+    const grp = summarizeToolProgressGroup(group);
+    const totalMs = grp.totalMs;
     const elapsed = totalMs > 0 ? fmtElapsed(totalMs) : undefined;
-    const summary = summarizeToolRun(group);
-    // Always name the members (path + one-line summary). Hiding them behind a bare
-    // "Explored 3 reads" made a basic "what's in these files" turn look empty.
-    // Full output bodies still live on standalone cards / `/verbose`.
+    const summary = grp.summary;
+    const hasDetails = group.some((t) => (t.output !== undefined && t.output.length > 0) || (t.raw !== undefined && t.raw.length > 0));
     return (
       <Box flexDirection="column" marginLeft={BODY_INDENT}>
         <Text wrap="truncate-end">
           <Text color={theme.success} bold>{"✓ "}</Text>
-          <Text color={theme.accent}>{"Explored"}</Text>
+          <Text color={theme.accent}>{grp.title}</Text>
           <Text color={theme.muted}>{` ${summary}`}</Text>
           {elapsed !== undefined ? <Text color={theme.dim} dimColor>{` · ${elapsed}`}</Text> : null}
+          {hasDetails ? <Text color={theme.dim} dimColor>{" · Ctrl+O details"}</Text> : null}
         </Text>
         {group.map((tool, index) => {
           const detail = displayToolDetail(tool.name, tool.detail);
@@ -508,7 +512,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
   // `<Text wrap="wrap">` here let Ink re-wrap already-aligned receipts to column 2 and cut JSON
   // mid-key (OMEGA-QA-001 / OMEGA-QA-009 / OMEGA-QA-010).
   return <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} />;
-}
+});
 
 // OME-74 sbqc2: the advice under "Ran and was stopped: network is off" is the next step, so it wraps between words.
 import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";

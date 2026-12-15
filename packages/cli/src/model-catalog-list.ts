@@ -14,6 +14,7 @@
 import { catalogModelIdsForVendor } from "./connect/models-dev.js";
 import { providerChoicesText, providerNameNotShown, shownProviderName, UNKNOWN_PROVIDER_EXIT_CODE } from "./provider-name-refusal.js";
 import { catalogBackedRegistry } from "./providers/catalog-registry.js";
+import { loadUserModels } from "./models/user-model-catalog.js";
 
 export interface ModelCatalogListIo {
   readonly stdout?: { write(chunk: string): void };
@@ -53,10 +54,16 @@ export async function modelCatalogList(
   };
   const env = io.env ?? process.env;
   const json = args.includes("--json");
+  const showAll = args.includes("--all");
   const providerFilter = parseFlag(args, "--provider")?.trim().toLowerCase();
   const grep = parseFlag(args, "--grep")?.trim().toLowerCase();
 
   const { registry, source, models } = await catalogBackedRegistry({ env });
+  const userLoaded = loadUserModels({ env, workspaceRoot: process.cwd() });
+  const userByProviderModel = new Map<string, (typeof userLoaded.entries)[number]>();
+  for (const entry of userLoaded.entries) {
+    userByProviderModel.set(`${entry.provider.toLowerCase()}::${entry.id.toLowerCase()}`, entry);
+  }
   /** A usage error: exit 2, in either output mode, before anything is listed (on standard error with `--json`). */
   const refuse = (text: string): number => {
     if (json) (io.stderr ?? process.stderr).write(`${text}\n`);
@@ -86,7 +93,7 @@ export async function modelCatalogList(
         ...new Set([
           ...registry.listModelIds(p.id),
           ...registry.listEndpoints(p.id).flatMap((e) => (e.defaultModel !== undefined ? [e.defaultModel] : [])),
-          ...catalogModelIdsForVendor(p.id)
+          ...catalogModelIdsForVendor(p.id, env)
         ])
       ]
         .filter((id) => grep === undefined || id.toLowerCase().includes(grep))
@@ -94,7 +101,12 @@ export async function modelCatalogList(
     .filter((p) => p.modelIds.length > 0 || providerFilter !== undefined);
 
   if (json) {
-    write(JSON.stringify({ source, catalogModels: models, providers }, null, 2));
+    write(JSON.stringify({
+      source,
+      catalogModels: models,
+      providers,
+      ...(userLoaded.entries.length > 0 ? { customModels: userLoaded.entries } : {}),
+    }, null, 2));
     return 0;
   }
 
@@ -121,13 +133,17 @@ export async function modelCatalogList(
     write(`${provider.label} (${provider.id}) — ${count} model${count === 1 ? "" : "s"}${note !== undefined ? ` · ${note}` : ""}`);
     // A full listing is thousands of lines; show a sample and tell the operator how to see the rest,
     // rather than making them pipe a wall of text into `less` to answer "is my model here?".
-    const shown = grep !== undefined || providerFilter !== undefined ? provider.modelIds : provider.modelIds.slice(0, 8);
-    for (const id of shown) write(`  ${id}`);
+    const shown = showAll || grep !== undefined || providerFilter !== undefined ? provider.modelIds : provider.modelIds.slice(0, 8);
+    for (const id of shown) {
+      const userEntry = userByProviderModel.get(`${provider.id.toLowerCase()}::${id.toLowerCase()}`);
+      const badge = userEntry !== undefined ? ` [custom · ${userEntry.scope}]` : "";
+      write(`  ${id}${badge}`);
+    }
     if (shown.length < count) {
       write(`  … ${count - shown.length} more — \`omega models --provider ${provider.id}\``);
     }
     write("");
   }
-  write("Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--json`");
+  write("Filter: `omega models --provider <id>` · `--grep <text>` · `--all` · `--json`\nEdit:   `omega models add <id> --provider <vendor>` · `edit <id>` · `remove <id>` · `show <id>`");
   return 0;
 }

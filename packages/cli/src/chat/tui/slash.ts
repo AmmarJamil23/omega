@@ -24,6 +24,8 @@ import { sessionMutatingBackendSlash } from "./busy-input-policy.js";
 export type TuiSlashAction =
   | { readonly kind: "help" }
   | { readonly kind: "modelPicker"; readonly query?: string }
+  | { readonly kind: "modelCatalogEdit"; readonly subcommand: "list" | "show" | "add" | "edit" | "remove"; readonly argv: readonly string[] }
+  | { readonly kind: "features"; readonly argv: readonly string[] }
   | { readonly kind: "onboarding" }
   /**
    * The view-only clear. `command` names what the user typed when it was not `/clear`: `/cls` is the
@@ -114,7 +116,8 @@ export interface TuiSlashCommandInfo {
 export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/help", summary: "see what you can do here", aliases: ["/?", "/commands"] },
   { name: "/new", summary: "start a fresh chat" },
-  { name: "/model", summary: "choose which AI model to use", aliases: ["/models"] },
+  { name: "/model", summary: "choose, add, edit, or inspect models — /model [name|add|edit|remove|show]", aliases: ["/models"] },
+  { name: "/features", summary: "list or toggle Omega features live — /features [list|show|set|reset]", aliases: ["/feature"] },
   // `/tour` is NOT an alias of /onboard (W1-11): it routes to the backend capability tour, whose
   // entry (name + real summary) comes from the command palette records. `/onboarding` is NOT an
   // alias either (finding 35): on every surface it is the backend setup STATUS view, never the wizard.
@@ -577,13 +580,23 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
     // `/modelswitch` are cross-vendor model/backend switches → the picker already switches across vendors.
     case "/backend":
     case "/modelswitch": {
-      // Honor `--json` / receipt flags in fullscreen by passing through to the backend receipt handler
-      // instead of swallowing `--json` and opening the interactive picker.
+      const words = slashArgWords(trimmed);
+      const first = words[0]?.toLowerCase();
+      if (
+        token !== "/backend" &&
+        token !== "/modelswitch" &&
+        (first === "add" || first === "edit" || first === "remove" || first === "rm" || first === "show" || (token === "/models" && first === "list"))
+      ) {
+        const subcommand = first === "rm" ? "remove" : first;
+        return { kind: "modelCatalogEdit", subcommand, argv: words.slice(1) };
+      }
       if (hasReceiptFlag(trimmed)) return { kind: "passthrough", text: trimmed };
-      // `/model` opens the picker; `/model <name>` still opens it, but the App flags an unknown name first.
       const query = slashArgTail(trimmed);
       return query.length > 0 ? { kind: "modelPicker", query } : { kind: "modelPicker" };
     }
+    case "/features":
+    case "/feature":
+      return { kind: "features", argv: slashArgWords(trimmed) };
     // D12 — `/eff` is the natural short form of `/effort`; `/evidence` is the first-class concept whose real
     // path is `/release evidence`. Both used to dead-end; route them to the real backend command.
     case "/eff":
@@ -1013,6 +1026,8 @@ export interface TuiSubmitHandlers {
   readonly help: () => void;
   /** Open the model picker; an unknown `/model <name>` is flagged before the picker opens. */
   readonly modelPicker: (query?: string) => void;
+  readonly modelCatalogEdit?: (subcommand: "list" | "show" | "add" | "edit" | "remove", argv: readonly string[]) => void;
+  readonly features?: (argv: readonly string[]) => void;
   readonly onboarding: () => void;
   /** The view-only clear; `command` is `/cls` when that is what the user typed. */
   readonly clear: (command?: "/cls") => void;
@@ -1145,6 +1160,20 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
   switch (action.kind) {
     case "help": handlers.help(); return "help";
     case "modelPicker": handlers.modelPicker(action.query); return "modelPicker";
+    case "modelCatalogEdit":
+      if (handlers.modelCatalogEdit !== undefined) {
+        handlers.modelCatalogEdit(action.subcommand, action.argv);
+        return "modelCatalogEdit";
+      }
+      handlers.backendSlash(`/models ${action.subcommand}${action.argv.length > 0 ? ` ${action.argv.join(" ")}` : ""}`);
+      return "passthrough";
+    case "features":
+      if (handlers.features !== undefined) {
+        handlers.features(action.argv);
+        return "features";
+      }
+      handlers.backendSlash(`/features${action.argv.length > 0 ? ` ${action.argv.join(" ")}` : ""}`);
+      return "passthrough";
     case "onboarding": handlers.onboarding(); return "onboarding";
     case "clear": handlers.clear(action.command); return "clear";
     case "newSession": if (handlers.newSession !== undefined) { handlers.newSession(action.command); } else { handlers.clear(); } return "newSession";
@@ -1421,7 +1450,7 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
   if (["/sessions", "/resume", "/continue", "/new", "/clear", "/overview", "/exit"].includes(name)) {
     return "session";
   }
-  if (["/theme", "/skin", "/indicator", "/keys", "/vim", "/keymap", "/mode", "/verbose", "/motion", "/access"].includes(name)) {
+  if (["/theme", "/skin", "/indicator", "/keys", "/vim", "/keymap", "/mode", "/verbose", "/motion", "/access", "/features"].includes(name)) {
     return "operator";
   }
   if (name === "/mcp" || name === "/tools") {
@@ -1433,7 +1462,9 @@ function tuiNativeCommandCategory(name: string): ChatCommandCategory {
 function tuiNativeUsage(name: string): string {
   switch (name) {
     case "/model":
-      return "/model [model]";
+      return "/model [model | add|edit|remove|show <id>]";
+    case "/features":
+      return "/features [list | show <key> | set <key> <value> | reset <key>]";
     case "/onboard":
       return "/onboard | /getstarted";
     case "/verbose":
@@ -1490,6 +1521,7 @@ function tuiNativeUsage(name: string): string {
 function tuiNativeAcceptsArgs(name: string): boolean {
   return [
     "/model",
+    "/features",
     "/verbose",
     "/theme",
     "/skin",

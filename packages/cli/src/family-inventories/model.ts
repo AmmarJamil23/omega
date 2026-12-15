@@ -13,7 +13,11 @@ import type { FamilyCommandInventory } from "../family-command-lines.js";
 export const MODEL_COMMANDS: FamilyCommandInventory = {
   family: "model",
   lines: [
-  { usage: `omega model list|catalog [--provider <id>] [--grep <text>] [--json]` },
+  { usage: `omega model list|catalog [--provider <id>] [--grep <text>] [--all] [--json]` },
+  { usage: `omega model show <id> [--provider <id>] [--json]` },
+  { usage: `omega model add <id> [--provider <vendor>] [--label <name>] [--base-url <url>] [--api-key-env <ENV>] [--protocol openai-compatible|responses-compatible|anthropic] [--context-window <n>] [--max-output <n>] [--input-price <usd>] [--output-price <usd>] [--tools on|off] [--vision on|off] [--reasoning on|off] [--streaming on|off] [--alias <name>] [--global|--project] [--json]` },
+  { usage: `omega model edit <id> [--provider <vendor>] [--label <name>] [--base-url <url>] [--api-key-env <ENV>] [--protocol openai-compatible|responses-compatible|anthropic] [--context-window <n>] [--max-output <n>] [--input-price <usd>] [--output-price <usd>] [--tools on|off] [--vision on|off] [--reasoning on|off] [--streaming on|off] [--alias <name>] [--hidden on|off] [--global|--project] [--json]` },
+  { usage: `omega model remove <id> [--provider <vendor>] [--global|--project] [--json]` },
   { usage: `omega model smoke [echo|chat-completions-compatible|responses-compatible] [--env-file path] [--base-url url] [--model model] [--api-key-env OMEGA_MODEL_API_KEY] [--no-challenge] [--out proof.json] [--json]` },
   { usage: `omega model smoke-suite [--config live-smoke.json|chat-completions-compatible] [--env-file path] [--base-url url] [--model model] [--api-key-env OMEGA_MODEL_API_KEY] [--out live-smoke.receipt.json] [--suite-out live-smoke.suite.json] [--proof-store .omega/proof-receipts.json|--save-proof] [--require-live] [--json]` },
   { usage: `omega model conformance [echo|chat-completions-compatible|responses-compatible] [--env-file path] [--base-url url] [--model model] [--api-key-env OMEGA_MODEL_API_KEY] [--required-modality text] [--require-live] [--out kit.json] [--report-out report.json] [--release-evidence-out release.json] [--proof-out proof.json] [--proof-store .omega/proof-receipts.json] [--allow-warning-receipt] [--json]` },

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { memo, useEffect, useState } from "react";
 import { Box, Text } from "ink";
 import type { TuiTool, WithTheme } from "../types.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
@@ -60,7 +60,7 @@ function RunningElapsed({ color, motion = DEFAULT_MOTION_LEVEL }: { readonly col
  * finished ones a green ✓ or red ✗. Muted, ephemeral feel — meant to live just
  * above the live assistant text while a turn is in flight.
  */
-export function ActivityLane({ theme, tools, frames, columns, motion = DEFAULT_MOTION_LEVEL }: ActivityLaneProps) {
+export const ActivityLane = memo(function ActivityLane({ theme, tools, frames, columns, motion = DEFAULT_MOTION_LEVEL }: ActivityLaneProps) {
   if (tools.length === 0) {
     return null;
   }
@@ -131,4 +131,4 @@ export function ActivityLane({ theme, tools, frames, columns, motion = DEFAULT_M
       })}
     </Box>
   );
-}
+});

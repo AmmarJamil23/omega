@@ -1,4 +1,5 @@
 import type { ConnectVendor } from "./store.js";
+import { resolveUserModelAlias, userModelAliasesForVendor } from "../models/user-model-catalog.js";
 
 /**
  * Model-NAME shorthand → canonical model id, per vendor (M7). This is distinct from the `--backend`/`login`
@@ -63,6 +64,10 @@ const MODEL_ALIASES: Partial<Record<ConnectVendor, Readonly<Record<string, strin
  * there is no shorthand entry (so an id the table does not list, real or unknown, passes through). Pure + testable.
  */
 export function canonicalizeModelAlias(vendor: ConnectVendor, model: string): string {
+  const userHit = resolveUserModelAlias(vendor, model);
+  if (userHit !== undefined) {
+    return userHit;
+  }
   const table = MODEL_ALIASES[vendor];
   if (table === undefined) {
     return model;
@@ -73,5 +78,5 @@ export function canonicalizeModelAlias(vendor: ConnectVendor, model: string): st
 
 /** The known model-name shorthands for a vendor (for help/discovery surfaces). */
 export function modelAliasNames(vendor: ConnectVendor): readonly string[] {
-  return Object.keys(MODEL_ALIASES[vendor] ?? {});
+  return [...new Set([...userModelAliasesForVendor(vendor), ...Object.keys(MODEL_ALIASES[vendor] ?? {})])];
 }

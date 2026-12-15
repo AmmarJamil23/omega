@@ -15,6 +15,7 @@
  */
 
 import { modelContextWindow, type ModelProvider } from "@omega/core";
+import { userModelContextWindow } from "../../models/user-model-catalog.js";
 
 /** The classic ~4-chars-per-token estimation fallback. */
 const CHARS_PER_TOKEN = 4;
@@ -38,6 +39,10 @@ const CONTEXT_WINDOWS: ReadonlyArray<{ readonly match: RegExp; readonly tokens: 
 
 /** Prefer the bound deployment's window. Without a known route, retain the chat display-model fallback. */
 export function contextWindowForModel(model: string, provider?: ModelProvider): number {
+  const customWindow = userModelContextWindow(model, provider?.route?.providerId);
+  if (customWindow !== undefined) {
+    return customWindow;
+  }
   if (provider !== undefined) {
     const route = modelContextWindow(provider);
     if (route.source !== "default") return route.tokens;

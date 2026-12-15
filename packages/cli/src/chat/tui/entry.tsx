@@ -4,7 +4,7 @@ import path from "node:path";
 import { render } from "ink";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { createElement } from "react";
-import { ChatApp } from "./App.js";
+import { ChatApp, type ChatAppProps } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
 import { formatTuiRenderCrash } from "./turn-error-copy.js";
 import {
@@ -575,7 +575,27 @@ export function shouldOnboard(
  * Launch the Ink chat TUI. `--tui --demo` runs the scripted mock (instant, offline — for seeing the UI);
  * otherwise a real streaming controller drives genuine model turns. Returns the process exit code.
  */
-export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}): Promise<number> {
+export interface PreparedChatTuiLaunch {
+  readonly ChatAppComponent: typeof ChatApp;
+  readonly CrashBoundaryComponent: typeof TuiCrashBoundary;
+  readonly appProps: ChatAppProps;
+  readonly lifecycle: TuiLifecycleCleanup;
+  readonly disposeRejectionHandler: () => void;
+  readonly bindUnmount: (unmount: () => void) => void;
+  readonly exitOnCrash: () => void;
+}
+
+export interface PrepareChatTuiHooks {
+  readonly alreadyInAltScreen?: boolean;
+  readonly existingUnmount?: () => void;
+  readonly skipOsc11Probe?: boolean;
+}
+
+export async function prepareChatTuiLaunch(
+  args: readonly string[],
+  io: ChatCommandIo = {},
+  hooks?: PrepareChatTuiHooks,
+): Promise<PreparedChatTuiLaunch> {
   // A floating promise that rejects after its caller moved on must not take the session down with
   // Node's default crash dump — log the legible redacted line and keep running (audit finding).
   const disposeRejectionHandler = installTuiUnhandledRejectionHandler();
@@ -769,7 +789,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     const env = io.env ?? process.env;
     const preferencesStore = fileTuiPreferencesStore(tuiPreferencesFilePath(env));
     const preferences = preferencesStore.load();
-    const wantsOsc11 = shouldQueryTerminalBackground({
+    const wantsOsc11 = !hooks?.skipOsc11Probe && shouldQueryTerminalBackground({
       theme: preferences.theme,
       env,
       isTTY: process.stdin.isTTY === true && process.stdout.isTTY === true,
@@ -790,17 +810,14 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   // background registered above; the App seeds it as the fallback palette.
   const launchTheme = resolveTuiTheme(DEFAULT_TUI_THEME_NAME);
 
-  // R3 — full-screen app mode (opt-in `--fullscreen`): take over the terminal via the alternate-screen buffer so the
-  // chat is a contained, immersive app (restored cleanly on exit). The App renders a fixed-height layout (header /
-  // bounded transcript / pinned composer + status). Default stays the proven native-scrollback surface.
   const fullscreen = args.includes("--fullscreen");
   const plain = args.includes("--plain");
   const out = process.stdout;
   const altScreen = fullscreen && out.isTTY === true;
-  if (altScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
+  if (altScreen && !hooks?.alreadyInAltScreen) { out.write("\x1b[?1049h\x1b[H"); } // enter alt-screen + cursor home
   setTuiStdoutNonBlocking(out);
   const originalStop = controller.stop.bind(controller);
-  let unmountRenderer: (() => void) | undefined;
+  let unmountRenderer: (() => void) | undefined = hooks?.existingUnmount;
   let exitText = "";
   const lifecycle = installTuiLifecycleCleanup({
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
@@ -818,25 +835,13 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   controller.stop = () => {
     if (exitArmed) return;
     exitArmed = true;
-    // Stop rendering before controller callbacks can schedule another frame, then restore and
-    // print the saved-session epilogue. Bounded shutdown still defeats a stuck model socket.
     lifecycle.exitProcess(0);
   };
 
-  // GATE-CT-004 — the startup indicator has done its job the moment the UI is about to paint. Erase
-  // it deterministically here rather than relying on the stdout guard, so no frame can contain a
-  // stale elapsed figure above the banner.
-  stopStartupProgress();
-  const { waitUntilExit, unmount } = render(
-    // Audit fix: the app tree sits behind an error boundary so a component throw renders an error
-    // card (and exits non-zero via onCrash) instead of vanishing into a silent exit-0.
-    createElement(TuiCrashBoundary, {
-      onCrash: () => {
-        // The card is committed by the time this fires; give Ink a tick to flush the frame to the
-        // terminal, then take the bounded-exit path with a failure code.
-        setTimeout(() => lifecycle.exitProcess(1), 0);
-      }
-    }, createElement(ChatApp, {
+  return {
+    ChatAppComponent: ChatApp,
+    CrashBoundaryComponent: TuiCrashBoundary,
+    appProps: {
       controller,
       initialStatus,
       theme: launchTheme,
@@ -846,16 +851,28 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
       ...(io.env !== undefined ? { env: io.env } : {})
-    })),
+    },
+    lifecycle,
+    disposeRejectionHandler,
+    bindUnmount: (unmount) => { unmountRenderer = unmount; },
+    exitOnCrash: () => { setTimeout(() => lifecycle.exitProcess(1), 0); },
+  };
+}
+
+export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}): Promise<number> {
+  const prepared = await prepareChatTuiLaunch(args, io);
+  stopStartupProgress();
+  const { waitUntilExit, unmount } = render(
+    createElement(TuiCrashBoundary, {
+      onCrash: prepared.exitOnCrash
+    }, createElement(prepared.ChatAppComponent, prepared.appProps)),
     { exitOnCtrlC: false }
   );
-  unmountRenderer = unmount;
+  prepared.bindUnmount(unmount);
   let exitCode = 0;
   try {
     await waitUntilExit();
   } catch (error) {
-    // Ink rejects waitUntilExit on a render error that escaped the boundary (e.g. thrown outside the
-    // tree). A crashed UI must never read as a clean exit: say what happened and exit non-zero.
     exitCode = 1;
     try {
       process.stderr.write(`${formatTuiRenderCrash(error)}\n`);
@@ -863,8 +880,8 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       // stderr may already be gone; the non-zero exit still tells the truth.
     }
   } finally {
-    disposeRejectionHandler();
-    lifecycle.exitProcess(exitCode);
+    prepared.disposeRejectionHandler();
+    prepared.lifecycle.exitProcess(exitCode);
   }
   return exitCode;
 }

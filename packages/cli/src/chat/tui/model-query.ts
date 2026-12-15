@@ -2,6 +2,7 @@ import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-ali
 import { vendorForBackend } from "../../connect/vendor-metadata.js";
 import { isConnectVendor } from "../../connect/store.js";
 import { modelsForVendor } from "./model-catalog.js";
+import { findUserModelEntry } from "../../models/user-model-catalog.js";
 import type { TuiModelOption } from "./types.js";
 
 /**
@@ -95,6 +96,10 @@ export function resolveTypedModelTarget(
     }
     if (slashMatch !== undefined) {
       return slashMatch;
+    }
+    const userHit = findUserModelEntry(head, activeVendor) ?? findUserModelEntry(head);
+    if (userHit !== undefined && userHit.hidden !== true) {
+      return { kind: "switch", vendor: userHit.provider, modelId: userHit.id };
     }
     const shorthand = activeVendorShorthand(head, options, activeVendor);
     if (shorthand !== undefined) {

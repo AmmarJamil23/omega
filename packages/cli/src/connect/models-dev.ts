@@ -19,6 +19,7 @@ import path from "node:path";
 import type { ConnectVendor } from "./store.js";
 import { connectHomeDir } from "./store.js";
 import { MODELS_DEV_SNAPSHOT, type BundledVendorCatalog } from "./models-dev-snapshot.js";
+import { hiddenUserModelIdsForVendor, userModelRatePairsForVendor, userModelsForVendor } from "../models/user-model-catalog.js";
 
 /** models.dev api endpoint (the community catalog of 100+ providers / 4000+ models). */
 export const MODELS_DEV_URL = "https://models.dev/api.json";
@@ -115,15 +116,17 @@ export function bundledCatalogForVendor(vendor: string): VendorCatalog | undefin
  * SYNC: known model ids for a vendor — the freshest async refresh if one landed, else the bundled
  * snapshot, else `[]`. Deterministic order. This is what the model picker reads (no await).
  */
-export function catalogModelIdsForVendor(vendor: string): readonly string[] {
-  if (!isConnectVendorKey(vendor)) {
-    return [];
+export function catalogModelIdsForVendor(vendor: string, env?: Readonly<Record<string, string | undefined>>): readonly string[] {
+  const opts = env !== undefined ? { env } : {};
+  const hidden = hiddenUserModelIdsForVendor(vendor, opts);
+  const customIds = userModelsForVendor(vendor, opts).map((entry) => entry.id);
+  let base: readonly string[] = [];
+  if (isConnectVendorKey(vendor)) {
+    const live = refreshedCatalog[vendor];
+    base = live !== undefined && live.models.length > 0 ? live.models : (MODELS_DEV_SNAPSHOT[vendor]?.models ?? []);
   }
-  const live = refreshedCatalog[vendor];
-  if (live !== undefined && live.models.length > 0) {
-    return live.models;
-  }
-  return MODELS_DEV_SNAPSHOT[vendor]?.models ?? [];
+  if (customIds.length === 0 && hidden.size === 0) return base;
+  return [...new Set([...customIds, ...base])].filter((id) => !hidden.has(id) && !hidden.has(id.toLowerCase()));
 }
 
 /**
@@ -132,14 +135,14 @@ export function catalogModelIdsForVendor(vendor: string): readonly string[] {
  * hand-priced house models.
  */
 export function catalogRatesForVendor(vendor: string): Readonly<Record<string, readonly number[]>> {
-  if (!isConnectVendorKey(vendor)) {
-    return {};
+  const customRates = userModelRatePairsForVendor(vendor);
+  let base: Readonly<Record<string, readonly number[]>> = {};
+  if (isConnectVendorKey(vendor)) {
+    const live = refreshedCatalog[vendor];
+    base = live !== undefined && Object.keys(live.rates).length > 0 ? live.rates : (MODELS_DEV_SNAPSHOT[vendor]?.rates ?? {});
   }
-  const live = refreshedCatalog[vendor];
-  if (live !== undefined && Object.keys(live.rates).length > 0) {
-    return live.rates;
-  }
-  return MODELS_DEV_SNAPSHOT[vendor]?.rates ?? {};
+  if (Object.keys(customRates).length === 0) return base;
+  return { ...base, ...customRates };
 }
 
 /** Options for {@link loadModelsDevCatalog} — every side effect is injectable for tests. */

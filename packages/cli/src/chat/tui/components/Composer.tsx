@@ -1,7 +1,7 @@
 import { Box, Text, useInput, useStdout } from "ink";
 import { busyComposerHint } from "../busy-input-policy.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { WithTheme } from "../types.js";
 import {
   COMPOSER_ALT_ENTER_MS,
@@ -233,8 +233,70 @@ export interface ComposerSubmitOptions {
   readonly asMessage?: boolean;
 }
 
+/** External draft store allowing Composer to repaint keystrokes without re-rendering ChatApp. */
+export interface ComposerDraftStore {
+  readonly subscribe: (listener: () => void) => () => void;
+  readonly getPaintedText: () => string;
+}
+
+const NOOP_SUBSCRIBE = (): (() => void) => () => {};
+const EMPTY_STRING_SNAPSHOT = (): string => "";
+const EMPTY_SLASH_ENTRIES: readonly SlashMenuEntry[] = [];
+
+const ComposerCaret = memo(function ComposerCaret({
+  color,
+  blinking,
+  lastEditAtRef,
+  wakeRef,
+}: {
+  readonly color: string;
+  readonly blinking: boolean;
+  readonly lastEditAtRef: { current: number };
+  readonly wakeRef: { current: (() => void) | undefined };
+}) {
+  const [cursorOn, setCursorOn] = useState(true);
+  const [armCount, setArmCount] = useState(0);
+  const restedRef = useRef(false);
+
+  wakeRef.current = () => {
+    if (restedRef.current) {
+      restedRef.current = false;
+      setArmCount((c) => c + 1);
+    }
+  };
+
+  useEffect(() => {
+    if (!blinking) {
+      restedRef.current = false;
+      setCursorOn(true);
+      return;
+    }
+    restedRef.current = false;
+    setCursorOn(true);
+    const timer = setInterval(() => {
+      if (Date.now() - lastEditAtRef.current >= COMPOSER_BLINK_REST_AFTER_MS) {
+        clearInterval(timer);
+        restedRef.current = true;
+        setCursorOn(true);
+        return;
+      }
+      setCursorOn((on) => !on);
+    }, 500);
+    if (typeof timer === "object" && timer !== null && "unref" in timer && typeof timer.unref === "function") {
+      timer.unref();
+    }
+    return () => {
+      clearInterval(timer);
+    };
+  }, [blinking, armCount, lastEditAtRef]);
+
+  return <Text color={color}>{cursorOn ? CURSOR_GLYPH : " "}</Text>;
+});
+
 export interface ComposerProps extends WithTheme {
-  readonly value: string;
+  readonly value?: string;
+  readonly draftStore?: ComposerDraftStore;
+  readonly uncontrolledDraft?: boolean;
   readonly onChange: (v: string) => void;
   readonly onSubmit: (v: string, options?: ComposerSubmitOptions) => void;
   readonly placeholder?: string;
@@ -753,9 +815,11 @@ function applyComposerKeyStep(
  * first line, indented continuations), a muted placeholder when empty, a blinking cursor block, and a
  * muted keybinding hint row underneath.
  */
-export function Composer({
+export const Composer = memo(function Composer({
   theme,
-  value,
+  value: propValue = "",
+  draftStore,
+  uncontrolledDraft = false,
   onChange,
   onSubmit,
   placeholder = "",
@@ -779,8 +843,21 @@ export function Composer({
   messageDraft,
   attachmentsEnabled = true
 }: ComposerProps) {
+  const useExternalDraft = draftStore !== undefined && uncontrolledDraft;
+  const externalValue = useSyncExternalStore(
+    useExternalDraft ? draftStore.subscribe : NOOP_SUBSCRIBE,
+    useExternalDraft ? draftStore.getPaintedText : EMPTY_STRING_SNAPSHOT,
+  );
+  const value = useExternalDraft ? externalValue : propValue;
+  const lastEditAtRef = useRef(Date.now());
+  const prevValueForBlinkRef = useRef(value);
+  const wakeCaretRef = useRef<(() => void) | undefined>(undefined);
+  if (prevValueForBlinkRef.current !== value) {
+    prevValueForBlinkRef.current = value;
+    lastEditAtRef.current = Date.now();
+    wakeCaretRef.current?.();
+  }
   const [historyIndex, setHistoryIndexState] = useState(0);
-  const [cursorOn, setCursorOn] = useState(true);
   const [cursor, setCursorState] = useState(value.length);
   // Every `useLiveState` below is state a KEYPRESS FOLDS — held ↓ in a dropdown, a burst of query
   // characters, a vim operator — so each keypress must read what the previous one wrote, not what
@@ -838,6 +915,8 @@ export function Composer({
   // Cursor/history writes go through these so every existing call site keeps the ref in step with
   // the state it sets — the ref is authoritative, the state is for painting.
   const setCursor = (next: number): void => {
+    lastEditAtRef.current = Date.now();
+    wakeCaretRef.current?.();
     draftRef.current = { ...draftRef.current, cursor: next };
     setCursorState(next);
   };
@@ -931,7 +1010,7 @@ export function Composer({
 
   // I4 `@`-mention completion. Detect the active `@…` token at the CURSOR (not end-of-value, so a mid-line
   // mention works after the I8 cursor moves). The directory is the fetch key; the base is filtered in-memory.
-  const mention = listPathEntries !== undefined
+  const mention = listPathEntries !== undefined && value.includes("@")
     ? activeMentionToken(value.slice(0, curCursor))
     : undefined;
   const mentionDir = mention !== undefined && mention.completable
@@ -972,25 +1051,6 @@ export function Composer({
   // hidden — a resting caret must not read as lost focus). Keying this effect on `value` re-arms
   // the window on every keystroke, so the blink never freezes mid-composition, only mid-abandonment.
   const blinking = value.length > 0;
-  useEffect(() => {
-    if (!blinking) {
-      setCursorOn(true); // rest VISIBLE — an empty prompt must never look like it lost focus
-      return;
-    }
-    let ticks = 0;
-    const timer = setInterval(() => {
-      ticks += 1;
-      if (ticks * 500 >= COMPOSER_BLINK_REST_AFTER_MS) {
-        clearInterval(timer);
-        setCursorOn(true); // rest VISIBLE — same steady block the empty composer holds
-        return;
-      }
-      setCursorOn((on) => !on);
-    }, 500);
-    return () => {
-      clearInterval(timer);
-    };
-  }, [blinking, value]);
 
   // F15 — every name and alias the composer knows, alias stubs included (the menu never lists those), and the
   // registered names no list offers (`unlistedCommandTokens`, OT-FIX-TUI-1-d).
@@ -1007,7 +1067,8 @@ export function Composer({
 
   // Slash dropdown: the commands matching the first token, while not dismissed. Selection is clamped
   // here so a shrinking list can't leave the highlight out of range.
-  const rawMenuMatches = menuDismissed ? [] : filterSlashEntries(value, commandEntries);
+  const startsSlash = value.startsWith("/");
+  const rawMenuMatches = !menuDismissed && startsSlash ? filterSlashEntries(value, commandEntries) : EMPTY_SLASH_ENTRIES;
   const slashCategories = slashMenuCategoryIds(rawMenuMatches);
   const defaultSlashCategory = value === "/" && rawMenuMatches[0] !== undefined && slashCategories.length > 1
     ? slashMenuEntryTabId(rawMenuMatches[0], rawMenuMatches)
@@ -1036,7 +1097,7 @@ export function Composer({
   const slashNoMatchIndex = Math.min(slashNoMatchSel, Math.max(0, slashNoMatchSuggestions.length - 1));
 
   // Slash-argument dropdown (S3): once a command with a value set is fully typed + a space, pick its value.
-  const slashArg = activeSlashArg(value);
+  const slashArg = startsSlash ? activeSlashArg(value) : undefined;
   const slashArgMatches = slashArg !== undefined && !slashArgDismissed ? filterSlashArgChoices(slashArg) : [];
   const slashArgIndex = Math.min(slashArgSel, Math.max(0, slashArgMatches.length - 1));
   const slashArgContextEntry = slashArg !== undefined
@@ -1056,7 +1117,7 @@ export function Composer({
   const slashOpen = menuMatches.length > 0;
   const slashArgOpen = !slashOpen && slashArgMatches.length > 0;
   const mentionOpen = !slashOpen && !slashArgOpen && mentionMatches.length > 0;
-  const slashHintEntry = !menuDismissed && !slashArgDismissed && !slashOpen && !slashArgOpen && !mentionOpen
+  const slashHintEntry = startsSlash && !menuDismissed && !slashArgDismissed && !slashOpen && !slashArgOpen && !mentionOpen
     ? activeSlashCommandHint(value, commandEntries)
     : undefined;
 
@@ -1637,16 +1698,19 @@ export function Composer({
     }
   });
 
-  const cursorGlyph = cursorOn ? CURSOR_GLYPH : " ";
   const blockColor = busy ? theme.muted : theme.accent;
   const empty = value.length === 0;
   // W1-13 — paste tokens tint accent so `[pasted 300 lines — sent in full]` reads as ONE atomic
   // object, not typed text. (A token split across soft-wrapped visual lines loses the tint on the
   // partial halves — the pattern no longer matches — which is cosmetic only.)
-  const renderComposerText = (text: string) =>
-    splitPastePlaceholders(text).map((seg, i) => (
+  const renderComposerText = (text: string) => {
+    if (!text.includes("[pasted ")) {
+      return text;
+    }
+    return splitPastePlaceholders(text).map((seg, i) => (
       <Text key={i} color={seg.isToken ? theme.accent : theme.text}>{seg.text}</Text>
     ));
+  };
   // S10 — visual lines (post-wrap, with the cursor mapped onto its line). Text width = box width − border(2) −
   // Clamp to live TTY width so Ink's synchronous resize repaint never paints a stale wide box into a narrower terminal.
   const { stdout } = useStdout();
@@ -1657,7 +1721,7 @@ export function Composer({
   const textWidth = effectiveColumns !== undefined ? Math.max(8, effectiveColumns - 6) : 0;
   const fullLiveWidth = effectiveColumns !== undefined && stdout?.isTTY === true && stdout.columns === effectiveColumns;
   const boxWidthProp = fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: effectiveColumns } : {};
-  const visualLines = composerVisualLines(value, curCursor, textWidth);
+  const visualLines = useMemo(() => composerVisualLines(value, curCursor, textWidth), [value, curCursor, textWidth]);
 
   return (
     <Box flexDirection="column">
@@ -1717,13 +1781,13 @@ export function Composer({
               <Text color={theme.userPrefix}>{prefix}</Text>
               {empty && isFirst ? (
                 <Text>
-                  <Text color={blockColor}>{cursorGlyph}</Text>
+                  <ComposerCaret color={blockColor} blinking={blinking} lastEditAtRef={lastEditAtRef} wakeRef={wakeCaretRef} />
                   <Text color={theme.muted}>{placeholder}</Text>
                 </Text>
               ) : vline.cursorCol !== undefined ? (
                 <Text color={theme.text}>
                   {renderComposerText(vline.text.slice(0, vline.cursorCol))}
-                  <Text color={blockColor}>{cursorGlyph}</Text>
+                  <ComposerCaret color={blockColor} blinking={blinking} lastEditAtRef={lastEditAtRef} wakeRef={wakeCaretRef} />
                   {renderComposerText(vline.text.slice(vline.cursorCol))}
                 </Text>
               ) : (
@@ -1778,4 +1842,4 @@ export function Composer({
       </Box>
     </Box>
   );
-}
+});

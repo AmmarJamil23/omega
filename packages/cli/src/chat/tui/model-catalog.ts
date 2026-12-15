@@ -15,6 +15,7 @@ import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-ali
 import { catalogModelIdsForVendor, catalogRatesForVendor } from "../../connect/models-dev.js";
 import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
 import type { ConnectVendor } from "../../connect/store.js";
+import { hiddenUserModelIdsForVendor, userModelRatePairsForVendor, userModelsForVendor } from "../../models/user-model-catalog.js";
 import {
   cliModelRatesForVendor,
   estimateModelDailyCost,
@@ -37,18 +38,20 @@ function isConnectVendor(vendor: string): vendor is ConnectVendor {
  * runtime). Deduped, deterministic order. Vendors with neither (e.g. local Ollama) yield `[]`.
  */
 export function catalogModelsForVendor(vendor: string, authMode?: "oauth" | "apiKey"): readonly string[] {
+  const customIds = userModelsForVendor(vendor).map((entry) => entry.id);
+  const hidden = hiddenUserModelIdsForVendor(vendor);
   if (!isConnectVendor(vendor)) {
-    return [];
+    return [...new Set(customIds)].filter((id) => !hidden.has(id) && !hidden.has(id.toLowerCase()));
   }
-  // On the ChatGPT-account Codex backend (openai + oauth) the full OpenAI catalog does NOT apply — the
-  // backend rejects everything except the Codex-supported ids. Listing gpt-5.5-pro/gpt-4o/etc. there
-  // only offers picks that 400. Restrict the list so the picker shows only what actually works; the
-  // api-key path keeps the full catalog (those -pro models DO work with an OpenAI API key).
   if (isCodexBackend(vendor, authMode)) {
-    return [...codexSupportedModels()];
+    return [...new Set([...customIds, ...codexSupportedModels()])].filter(
+      (id) => !hidden.has(id) && !hidden.has(id.toLowerCase()),
+    );
   }
   const aliasIds = modelAliasNames(vendor).map((name) => canonicalizeModelAlias(vendor, name));
-  return [...new Set([...aliasIds, ...catalogModelIdsForVendor(vendor)])];
+  return [...new Set([...customIds, ...aliasIds, ...catalogModelIdsForVendor(vendor)])].filter(
+    (id) => !hidden.has(id) && !hidden.has(id.toLowerCase()),
+  );
 }
 
 /**
@@ -58,16 +61,15 @@ export function catalogModelsForVendor(vendor: string, authMode?: "oauth" | "api
  * with any live refresh).
  */
 export function modelsForVendor(vendor: string, defaultModel: string, authMode?: "oauth" | "apiKey"): readonly string[] {
-  // A local server (Ollama, LM Studio) that a probe found lists the models it really has installed
-  // (connect/local-server-probe.ts), not a profile default it may not have.
+  const hidden = hiddenUserModelIdsForVendor(vendor);
+  const customIds = userModelsForVendor(vendor).map((entry) => entry.id);
   const installed = rememberedLocalServerModels(vendor, defaultModel);
   if (installed !== undefined) {
-    return [...installed, CUSTOM_MODEL_ENTRY];
+    return [...new Set([...customIds, ...installed])].filter((id) => !hidden.has(id) && !hidden.has(id.toLowerCase())).concat([CUSTOM_MODEL_ENTRY]);
   }
-  // On the Codex backend the vendor's api-key profile default (gpt-4o) is NOT usable, so don't seed it
-  // — the caller's (auth-aware) defaultModel + the Codex-supported list are the only valid rows.
   const profileDefault = isConnectVendor(vendor) && !isCodexBackend(vendor, authMode) ? VENDOR_PROFILES[vendor].defaultModel : "";
-  const ordered = [defaultModel, profileDefault, ...catalogModelsForVendor(vendor, authMode)].filter((m) => m.length > 0);
+  const ordered = [defaultModel, profileDefault, ...catalogModelsForVendor(vendor, authMode)]
+    .filter((m) => m.length > 0 && !hidden.has(m) && !hidden.has(m.toLowerCase()));
   return [...new Set(ordered), CUSTOM_MODEL_ENTRY];
 }
 
@@ -87,8 +89,12 @@ export function ratesForVendor(vendor: string): ModelRateTable {
       rows[id] = { inputPer1MUsd, outputPer1MUsd, provisional: true };
     }
   }
-  // The vendor's own list price wins over the models.dev catalog for the ids it covers.
-  return { ...rows, ...cliModelRatesForVendor(vendor) };
+  const customRows: Record<string, ModelRate> = {};
+  for (const [id, pair] of Object.entries(userModelRatePairsForVendor(vendor))) {
+    customRows[id] = { inputPer1MUsd: pair[0], outputPer1MUsd: pair[1], provisional: false };
+  }
+  // User-defined pricing overrides vendor list pricing and models.dev catalog rates.
+  return { ...rows, ...cliModelRatesForVendor(vendor), ...customRows };
 }
 
 /** Whether a picked row is the custom-id sentinel (vs a real model id). */

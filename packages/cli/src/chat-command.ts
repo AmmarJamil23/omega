@@ -647,6 +647,12 @@ async function runChatCommand(
   const promptIo = { ...inputCoordinator.promptIo, stdinIsTty: io.stdinIsTty ?? (io.stdin !== undefined || process.stdin.isTTY === true) };
   const activityIndicatorEnabled = !json && isTty && isChatOutputTty(io);
   const operatorState = applyLaunchBrowserAutonomy(createChatOperatorState(config.terminalPreferences), args); // --browser-approve, as the full-screen terminal applies it
+  if (config.permissionMode !== undefined) {
+    operatorState.permissionMode = config.permissionMode;
+  }
+  if (config.thinking === "low" || config.thinking === "medium" || config.thinking === "high" || config.thinking === "xhigh") {
+    operatorState.effort = config.thinking;
+  }
   // Opt-in autonomous tool approval. `--dangerously-allow-all-tools` (aliases `--yolo`, `--full-access`)
   // sets the loud FULL-ACCESS posture so a headless / delegated / deploy run can auto-approve high-risk
   // tools (web fetch, MCP/connector calls) when the operator EXPLICITLY asks. This is NEVER inferred:

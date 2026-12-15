@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { memo, useEffect, useRef, useState } from "react";
 import { Box, Text } from "ink";
 import type { WithTheme } from "../types.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
@@ -21,7 +21,7 @@ export interface WorkingIndicatorProps extends WithTheme {
  * clock — information, not decoration — keeps counting at a calm cadence (an `essential` clock), so a
  * long turn never reads "0s" as if hung. The elapsed reads REAL wall-clock time at every tick.
  */
-export function WorkingIndicator({ theme, label = "working", frames = TUI_SPINNER_FRAMES, motion = DEFAULT_MOTION_LEVEL }: WorkingIndicatorProps) {
+export const WorkingIndicator = memo(function WorkingIndicator({ theme, label = "working", frames = TUI_SPINNER_FRAMES, motion = DEFAULT_MOTION_LEVEL }: WorkingIndicatorProps) {
   const [frame, setFrame] = useState(0);
   const mountAtRef = useRef<number>(Date.now());
   const [now, setNow] = useState(mountAtRef.current);
@@ -42,4 +42,4 @@ export function WorkingIndicator({ theme, label = "working", frames = TUI_SPINNE
       <Text color={theme.dim} dimColor>{` ${elapsed}s · esc to interrupt`}</Text>
     </Box>
   );
-}
+});

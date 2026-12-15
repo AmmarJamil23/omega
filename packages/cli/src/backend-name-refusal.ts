@@ -9,6 +9,7 @@
  */
 import { createProviderFromModel } from "@omega/core";
 import { loadCustomProviders } from "./chat/custom-providers.js";
+import { userDefinedProviders } from "./models/user-model-catalog.js";
 import { chatProviderCatalog, chatProviderCatalogEntryForBackend } from "./chat/provider-catalog.js";
 import { UNKNOWN_PROVIDER_EXIT_CODE, unknownProviderMessage, type KnownProviderName } from "./provider-name-refusal.js";
 
@@ -21,7 +22,17 @@ export function chatBackendNames(env: NodeJS.ProcessEnv): KnownProviderName[] {
   } catch {
     // An unreadable providers file adds no names; the command's own start reports it.
   }
-  return [...catalog, ...custom.filter((entry) => !catalog.some((known) => known.name === entry.name.toLowerCase()))];
+  let userCustom: KnownProviderName[] = [];
+  try {
+    userCustom = userDefinedProviders(new Set(), { env }).map((p) => ({ name: p.id }));
+  } catch {
+    // Ignore unreadable user models catalog here; startup reports real diagnostics.
+  }
+  const combined = [...catalog, ...custom.filter((entry) => !catalog.some((known) => known.name === entry.name.toLowerCase()))];
+  return [
+    ...combined,
+    ...userCustom.filter((entry) => !combined.some((known) => known.name.toLowerCase() === entry.name.toLowerCase())),
+  ];
 }
 
 /** True when `name` is a backend of the chat's: a catalog backend or alias, or a custom provider's id. */

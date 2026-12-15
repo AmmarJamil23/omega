@@ -36,6 +36,7 @@ export type ChatBackendResolution =
       readonly ok: true;
       readonly provider: ModelProvider;
       readonly model?: string;
+      readonly vendor?: string;
       /** Set when NO backend was requested anywhere (flag/config) and chat fell back to the offline echo provider. */
       readonly keylessFallback?: true;
     }
@@ -227,6 +228,34 @@ export async function resolveChatBackend(
 
   const backend = valueAfter(args, "--backend");
   const requestedModel = valueAfter(args, "--model");
+  const brEnv = io.env ?? process.env;
+  const brWorkspace = io.workspace ?? process.cwd();
+
+  // Explicit user/project custom endpoint in `~/.omega/models.json` or `.omega/models.json`
+  // when `--backend` is omitted and no explicit `futureagi:` spec was passed.
+  if (backend === undefined && requestedModel !== undefined && !/^futureagi:/iu.test(requestedModel.trim())) {
+    const bareOrScoped = findUserModelEntry(requestedModel, undefined, { env: brEnv, workspaceRoot: brWorkspace });
+    const hasExplicitRoute =
+      bareOrScoped !== undefined &&
+      (bareOrScoped.baseUrl !== undefined ||
+        bareOrScoped.apiKeyEnv !== undefined ||
+        bareOrScoped.protocol !== undefined ||
+        (!isConnectVendor(bareOrScoped.provider.toLowerCase()) &&
+          bareOrScoped.provider.toLowerCase() !== "gateway" &&
+          bareOrScoped.provider.toLowerCase() !== "vertex" &&
+          bareOrScoped.provider.toLowerCase() !== "echo"));
+    if (bareOrScoped !== undefined && hasExplicitRoute) {
+      const built = await buildUserModelProvider({
+        entry: bareOrScoped,
+        env: brEnv,
+        ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+        totalTimeoutMs: clientModelTotalTimeoutMs(undefined, brEnv),
+      });
+      return built.ok
+        ? { ok: true, provider: built.provider, model: built.model, vendor: bareOrScoped.provider }
+        : { ok: false, message: built.reason };
+    }
+  }
 
   // Explicit `futureagi:<catalogue-id>` model spec routes through the Future AGI one-key gateway.
   if (backend === undefined && requestedModel !== undefined && /^futureagi:/iu.test(requestedModel.trim())) {
@@ -277,6 +306,22 @@ export async function resolveChatBackend(
 
   const vendor = chatProviderVendor(backend);
   if (vendor !== undefined) {
+    const userVendorEntry =
+      requestedModel !== undefined ? findUserModelEntry(requestedModel, vendor, { env: brEnv, workspaceRoot: brWorkspace }) : undefined;
+    if (
+      userVendorEntry !== undefined &&
+      (userVendorEntry.baseUrl !== undefined || userVendorEntry.apiKeyEnv !== undefined || userVendorEntry.protocol !== undefined)
+    ) {
+      const built = await buildUserModelProvider({
+        entry: userVendorEntry,
+        env: brEnv,
+        ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+        totalTimeoutMs: clientModelTotalTimeoutMs(undefined, brEnv),
+      });
+      return built.ok
+        ? { ok: true, provider: built.provider, model: built.model, vendor }
+        : { ok: false, message: built.reason };
+    }
     // W3-14 — resolve the model credential from the ACTIVE profile's isolated store. For the default
     // profile this is the base connect store (unchanged); for a named tenant it is that tenant's own
     // `connect.json`, so one profile's run can never pick up another profile's key.
@@ -306,8 +351,11 @@ export async function resolveChatBackend(
       // Only a fetched catalog may refuse: with no cache the registry is the small builtin list, which
       // is not the vendor's model set, and gating on it refused models the vendor still serves
       // (gpt-4o-mini, gemini-2.5-flash).
+      const resolvedUserEntry =
+        findUserModelEntry(resolution.model, vendor, { env: brEnv, workspaceRoot: brWorkspace }) ?? userVendorEntry;
       if (
         !codexModel &&
+        resolvedUserEntry === undefined &&
         backed.source === "catalog" &&
         known.length > 0 &&
         !isPassthroughProvider(providerId ?? vendor) &&
@@ -333,7 +381,11 @@ export async function resolveChatBackend(
       }
       return { ok: false, message: resolution.reason };
     }
-    return { ok: true, provider: resolution.provider, model: resolution.model };
+    const resolvedUserOverride =
+      findUserModelEntry(resolution.model, vendor, { env: brEnv, workspaceRoot: brWorkspace }) ?? userVendorEntry;
+    const finalProvider =
+      resolvedUserOverride !== undefined ? applyUserModelMetadata(resolution.provider, resolvedUserOverride) : resolution.provider;
+    return { ok: true, provider: finalProvider, model: resolution.model, vendor };
   }
 
   // THE HOUSE MODEL IS THE DEFAULT WHEN ITS CREDENTIAL IS SITTING RIGHT THERE.
@@ -427,8 +479,43 @@ export async function resolveChatBackend(
     if (backend === undefined) {
       // A model the operator NAMED never runs on echo: with no backend to send it to, `--model gpt-4o-mini`
       // answered "Echo: …" and exited 0, so a script could not tell it had not reached a model.
-      if (requestedModel !== undefined && chatProviderBackendId(requestedModel, "") !== "echo") {
-        return { ok: false, message: formatModelWithoutBackendMessage(requestedModel) };
+      if (requestedModel !== undefined) {
+        const bareConnectEntry = findUserModelEntry(requestedModel, undefined, { env: brEnv, workspaceRoot: brWorkspace });
+        if (bareConnectEntry !== undefined) {
+          const entryVendor = bareConnectEntry.provider.toLowerCase();
+          if (isConnectVendor(entryVendor)) {
+            const connectRes = await resolveConnectBackend({
+              vendor: entryVendor,
+              store: profileConnectStore(brEnv),
+              model: bareConnectEntry.id,
+              env: brEnv,
+              totalTimeoutMs: clientModelTotalTimeoutMs(undefined, brEnv),
+            });
+            if (!connectRes.ok) {
+              return { ok: false, message: connectRes.reason };
+            }
+            return {
+              ok: true,
+              provider: applyUserModelMetadata(connectRes.provider, bareConnectEntry),
+              model: connectRes.model,
+              vendor: entryVendor,
+            };
+          }
+          if (entryVendor === "vertex") {
+            const vertexRes = await resolveVertexChatBackend({
+              env: brEnv,
+              model: bareConnectEntry.id,
+              totalTimeoutMs: clientModelTotalTimeoutMs(undefined, brEnv),
+              ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+            });
+            return vertexRes.ok
+              ? { ok: true, provider: applyUserModelMetadata(vertexRes.provider, bareConnectEntry), model: vertexRes.model, vendor: "vertex" }
+              : { ok: false, message: vertexRes.reason };
+          }
+        }
+        if (chatProviderBackendId(requestedModel, "") !== "echo") {
+          return { ok: false, message: formatModelWithoutBackendMessage(requestedModel) };
+        }
       }
       const stored = await firstStoredVendor(io.env ?? process.env);
       const envKey = stored === undefined ? firstEnvKeyVendor(io.env ?? process.env) : undefined;
@@ -449,7 +536,9 @@ export async function resolveChatBackend(
   const custom = await resolveCustomProviderBackend({
     vendor: backendId,
     ...(requestedModel !== undefined ? { model: requestedModel } : {}),
-    ...(io.env !== undefined ? { env: io.env } : {}), totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+    ...(io.env !== undefined ? { env: io.env } : {}),
+    ...(io.workspace !== undefined ? { workspaceRoot: io.workspace } : {}),
+    totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
   });
   return custom.ok
@@ -505,6 +594,25 @@ async function resolveCanonicalModelSelection(
       return undefined;
     }
   }
+  const canonUserEntry = findUserModelEntry(parsed.ref.modelId, parsed.ref.providerId, { env, ...(io.workspace !== undefined ? { workspaceRoot: io.workspace } : {}) });
+  if (
+    canonUserEntry !== undefined &&
+    (canonUserEntry.baseUrl !== undefined ||
+      canonUserEntry.apiKeyEnv !== undefined ||
+      canonUserEntry.protocol !== undefined ||
+      !isConnectVendorCanonical(canonUserEntry.provider))
+  ) {
+    const built = await buildUserModelProvider({
+      entry: canonUserEntry,
+      env,
+      ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+      totalTimeoutMs: clientModelTotalTimeoutMs(undefined, env),
+    });
+    if (built.ok) {
+      return { ok: true, provider: built.provider, model: built.model, vendor: canonUserEntry.provider };
+    }
+    return { ok: false, message: built.reason };
+  }
   const resolution = await resolveModelSelection({
     selection: { ref: parsed.ref },
     registry,
@@ -529,8 +637,9 @@ async function resolveCanonicalModelSelection(
   }
   return {
     ok: true,
-    provider: resolution.provider,
+    provider: canonUserEntry !== undefined ? applyUserModelMetadata(resolution.provider, canonUserEntry) : resolution.provider,
     model: resolution.route.ref.modelId,
+    vendor: parsed.ref.providerId,
   };
 }
 
@@ -563,3 +672,12 @@ function catalogMissMessage(typed: string, checked: string, providerId: string):
 // Imported last (imports are hoisted) so the line numbers above stay put.
 import { clientModelTotalTimeoutMs } from "../model-total-timeout.js";
 import { resolveExplicitMaxRetries } from "./retry-policy.js";
+
+import { isConnectVendor } from "../connect/store.js";
+import { findUserModelEntry } from "../models/user-model-catalog.js";
+import { applyUserModelMetadata, buildUserModelProvider } from "../models/custom-endpoint-provider.js";
+
+function isConnectVendorCanonical(vendor: string): boolean {
+  const v = vendor.trim().toLowerCase();
+  return isConnectVendor(v) || v === "vertex" || v === "gateway" || v === "echo";
+}

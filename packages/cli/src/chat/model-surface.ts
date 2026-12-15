@@ -12,6 +12,7 @@ import {
 } from "./provider-catalog.js";
 import type { ChatCommandIo } from "./types.js";
 import { truncateText, writeOut } from "./utils.js";
+import { runModelCrudCommand } from "../models/model-crud.js";
 import {
   buildWorkflowCockpitSummary,
   formatWorkflowCockpitSummary,
@@ -134,6 +135,17 @@ export function createModelSlashCommands<Ctx>(
       acceptsArgs: true,
       source: "builtin",
       run: async (line) => {
+        const crudTokens = line.trim().split(/\s+/).slice(1);
+        const crudSub = crudTokens[0]?.toLowerCase();
+        if (crudSub === "add" || crudSub === "edit" || crudSub === "remove" || crudSub === "rm" || crudSub === "show") {
+          const normalized = crudSub === "rm" ? "remove" : crudSub;
+          const crud = await runModelCrudCommand(normalized, crudTokens.slice(1), {
+            ...(input.io.env !== undefined ? { env: input.io.env } : {}),
+            ...(input.io.workspace !== undefined ? { workspaceRoot: input.io.workspace } : {}),
+          });
+          writeOut(input.io, crud.output);
+          return;
+        }
         const parsed = parseModelArgs(line, input.json);
         if (!parsed.ok) {
           writeOut(input.io, formatModelArgumentError(parsed.token, parsed.args, parsed.json, {
@@ -175,10 +187,21 @@ export function createModelSlashCommands<Ctx>(
     },
     models: {
       name: "/models",
-      summary: "show model/provider and how to switch",
+      summary: "list, switch, add, edit, or remove custom models — /models [list|show|add|edit|remove]",
       acceptsArgs: true,
       source: "builtin",
-      run: (line) => {
+      run: async (line) => {
+        const crudTokens = line.trim().split(/\s+/).slice(1);
+        const crudSub = crudTokens[0]?.toLowerCase();
+        if (crudSub === "list" || crudSub === "add" || crudSub === "edit" || crudSub === "remove" || crudSub === "rm" || crudSub === "show") {
+          const normalized = crudSub === "rm" ? "remove" : crudSub;
+          const crud = await runModelCrudCommand(normalized, crudTokens.slice(1), {
+            ...(input.io.env !== undefined ? { env: input.io.env } : {}),
+            ...(input.io.workspace !== undefined ? { workspaceRoot: input.io.workspace } : {}),
+          });
+          writeOut(input.io, crud.output);
+          return;
+        }
         const parsed = parseModelsArgs(line, input.json);
         if (!parsed.ok) {
           writeOut(input.io, formatModelArgumentError(parsed.token, parsed.args, parsed.json));

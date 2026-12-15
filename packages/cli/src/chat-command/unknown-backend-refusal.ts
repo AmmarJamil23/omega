@@ -9,6 +9,7 @@
  */
 import path from "node:path";
 import { isChatBackendName, unknownBackendMessage, UNKNOWN_PROVIDER_EXIT_CODE } from "../backend-name-refusal.js";
+import { userDefinedProviders } from "../models/user-model-catalog.js";
 import { augmentArgsWithConfig, loadChatConfig, type ChatConfig } from "../chat/config.js";
 import { chatProviderBackendId } from "../chat/provider-catalog.js";
 import type { ChatCommandIo } from "../chat/types.js";
@@ -37,6 +38,7 @@ export function chatUnknownBackendText(args: readonly string[], io: ChatCommandI
   const cfgArgs = augmentArgsWithConfig(args, config);
   const backend = valueAfter(cfgArgs, "--backend");
   if (backend === undefined || backend.trim() === "" || backend.startsWith("-") || isChatBackendName(backend, env)) return undefined;
+  if (userDefinedProviders(new Set(), { env, workspaceRoot }).some((p) => p.id.toLowerCase() === backend.trim().toLowerCase())) return undefined;
   const model = valueAfter(cfgArgs, "--model");
   if (model !== undefined && model.toLowerCase().startsWith(`${chatProviderBackendId(backend)}/`)) return undefined;
   const saved = valueAfter(args, "--backend") === undefined;
