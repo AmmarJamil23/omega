@@ -134,7 +134,7 @@ ENV NODE_ENV=production
 COPY --from=build --chown=node:node /runtime ./
 USER node
 # An absolute path, so `-w` can make a mounted directory the working directory.
-ENTRYPOINT ["node", "/app/packages/cli/dist/index.js"]
+ENTRYPOINT ["node", "--", "/app/packages/cli/dist/index.js"]
 CMD ["help"]
 ```
 
@@ -159,6 +159,9 @@ docker run --rm -e NODE_NO_WARNINGS=1 omega-cli help
 Mount your project and make it the working directory with `-w`. This CLI durable-run example is not a migration procedure for Omega Agents sessions or memory; see the [workspace-identity constraint](docker-environments.md#omega-agents-state-in-containers). Pass keys by name, so each value comes from your environment. `--durable` records the run in `.omega/runs.json` under the working directory, which is your mounted project on the host. Without `--durable`, `omega run` keeps no state.
 
 Run `export OMEGA_STORE_KEY=$(openssl rand -base64 32)` once and save the value for later shells: it encrypts the store, and without it `--rm` deletes the container's own key, leaving the store unreadable.
+
+> [!WARNING]
+> A value passed with `-e`, and every `omega deploy --local-docker --secret` value, is a container environment variable. It stays out of logs, but anyone who can use the Docker socket on that host (which is root-equivalent) can read it with `docker inspect`. For secrets that are not readable from the container's configuration, deploy to a control plane; see [omega deploy](../reference/cli/deploy.md).
 
 > [!CAUTION]
 > This command calls OpenAI with your key, and OpenAI bills your account.

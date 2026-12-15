@@ -1689,6 +1689,7 @@ A research harness that runs the GAIA benchmark question set.
 
 ```text
 omega gaia run --tasks <tasks.json> [--env <path>] [--model <provider:model>] [--gemini-model <id>] [--max <n>] [--json]
+omega gaia fetch --out <tasks.json> [--env <path>] [--max <n>]
 ```
 
 Source: `omega help --all`.
