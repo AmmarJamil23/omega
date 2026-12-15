@@ -45,7 +45,8 @@ jobs:
         uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: "22 >=22.15.0"
-          cache: pnpm
+          # Runs on release tags: never restore a cache another ref wrote (zizmor cache-poisoning).
+          package-manager-cache: false
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
