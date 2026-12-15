@@ -247,8 +247,8 @@ test("README benchmark section uses honest sealed Dec-2026 evaluations with per-
   assert.deepEqual(errors, [], errors.join("\n"));
   for (const required of [
     "claude-opus-5-5",
-    "48/66",
-    "72.73%",
+    "43/66",
+    "65.15%",
     "167/175",
     "95.43%",
     "92/100",
@@ -279,7 +279,7 @@ test("README benchmark claims guard fails closed on unlabelled/unlinked rows, co
     "Superhuman GAIA",
     "top of the leaderboard"
   ]) {
-    const mutatedTable = baseline.replace("| **72.73%** (`48/66`) |", `| **${forbidden}** |`);
+    const mutatedTable = baseline.replace("| **65.15%** (`43/66` strict ITT, `v60-k1`; `43/65 = 66.15%` excl. 1 zero-call preflight timeout) |", `| **${forbidden}** |`);
     assert.ok(
       validateReadmeBenchmarkClaims(mutatedTable).length > 0,
       `Expected table mutation with "${forbidden}" to fail`
@@ -465,16 +465,21 @@ test("OME-2547: README headlines the TrajectDB median on its cohort and labels T
   assert.doesNotMatch(readme, /TrajectDB v1\.12\.0/);
 
   const headlinedTail = readme.replace("**1.94× median**", "**138.6× Cold P95**");
+  assert.notEqual(headlinedTail, readme);
   assert.ok(validateReadmeBenchmarkClaims(headlinedTail).some((e) => /138\.6x needle-query tail/.test(e)));
   const oss = readme.replace(
-    "measure the open-source Omega runtime and harnesses on",
-    "measure the open-source Omega runtime, harnesses, and native Rust TrajectDB on"
+    "measure the open-source Omega runtime and harnesses across",
+    "measure the open-source Omega runtime, harnesses, and native Rust TrajectDB across"
   );
+  assert.notEqual(oss, readme);
   assert.ok(validateReadmeBenchmarkClaims(oss).some((e) => /open-source runtime/.test(e)));
 });
 
 test("README benchmark guard reads the Sealed internal evaluations section, not the nav link to it", () => {
   const readme = readFileSync(join(root, "README.md"), "utf8");
-  assert.match(readme, /\[Sealed internal evaluations\]\(#frontier-benchmarks\)/);
   assert.deepEqual(validateReadmeBenchmarkClaims(readme), []);
+  // A nav-bar link that names the section ahead of its heading must not
+  // become the start of the validated slice.
+  const withNavLink = `[Sealed internal evaluations](#frontier-benchmarks)\n\n## Intro\n\n${readme}`;
+  assert.deepEqual(validateReadmeBenchmarkClaims(withNavLink), []);
 });
