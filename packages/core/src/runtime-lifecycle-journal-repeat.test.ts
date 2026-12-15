@@ -10,10 +10,12 @@ import type {
   ModelRequest,
   ModelResponse,
   OmegaDurableTaskJournalEntry,
-  OmegaDurableTaskJournalStore
+  OmegaDurableTaskJournalStore,
 } from "./index.js";
 
-function scripted(responses: readonly ModelResponse[]): ModelProvider & { readonly seen: ModelRequest[] } {
+function scripted(
+  responses: readonly ModelResponse[],
+): ModelProvider & { readonly seen: ModelRequest[] } {
   const seen: ModelRequest[] = [];
   return {
     id: "test-model",
@@ -22,11 +24,13 @@ function scripted(responses: readonly ModelResponse[]): ModelProvider & { readon
     async generate(request: ModelRequest) {
       seen.push(request);
       return responses[Math.min(seen.length - 1, responses.length - 1)]!;
-    }
+    },
   };
 }
 
-function createMemoryJournal(): OmegaDurableTaskJournalStore & { readonly entries: Map<string, OmegaDurableTaskJournalEntry> } {
+function createMemoryJournal(): OmegaDurableTaskJournalStore & {
+  readonly entries: Map<string, OmegaDurableTaskJournalEntry>;
+} {
   const entries = new Map<string, OmegaDurableTaskJournalEntry>();
   return {
     entries,
@@ -35,7 +39,7 @@ function createMemoryJournal(): OmegaDurableTaskJournalStore & { readonly entrie
     },
     async save(entry: OmegaDurableTaskJournalEntry) {
       entries.set(entry.idempotencyKey, entry);
-    }
+    },
   };
 }
 
@@ -45,16 +49,21 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
     const lifecycle: string[] = [];
     const provider = scripted([
       { content: "", toolCalls: [{ id: "c1", name: "lookup", arguments: { key: "a" } }] },
-      { content: "done" }
+      { content: "done" },
     ]);
     const tool = defineTool({
       name: "lookup",
       description: "Look up a key.",
-      inputSchema: { type: "object", properties: { key: { type: "string" } }, required: ["key"], additionalProperties: false },
+      inputSchema: {
+        type: "object",
+        properties: { key: { type: "string" } },
+        required: ["key"],
+        additionalProperties: false,
+      },
       async execute(input: JsonObject) {
         executed.push(String(input["key"]));
         return { value: "real" };
-      }
+      },
     });
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register(provider),
@@ -67,16 +76,31 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
             id: call.id,
             name: call.name,
             ok: true,
-            content: { value: "cached" }
-          })
-        }
-      ]
+            content: { value: "cached" },
+          }),
+        },
+      ],
     });
-    const agent: AgentSpec = { id: "a1", name: "A1", instructions: "Help.", model: "test-model", tools: ["lookup"], sandbox: { mode: "none" } };
-    const result = await runtime.run(agent, { input: "look up a" }, {
-      onToolExecutionStarted: () => { lifecycle.push("started"); },
-      onToolExecutionSettled: () => { lifecycle.push("settled"); }
-    });
+    const agent: AgentSpec = {
+      id: "a1",
+      name: "A1",
+      instructions: "Help.",
+      model: "test-model",
+      tools: ["lookup"],
+      sandbox: { mode: "none" },
+    };
+    const result = await runtime.run(
+      agent,
+      { input: "look up a" },
+      {
+        onToolExecutionStarted: () => {
+          lifecycle.push("started");
+        },
+        onToolExecutionSettled: () => {
+          lifecycle.push("settled");
+        },
+      },
+    );
     expect(result.content).toBe("done");
     expect(executed).toEqual([]);
     expect(lifecycle).toEqual([]);
@@ -87,16 +111,21 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
     const lifecycle: string[] = [];
     const provider = scripted([
       { content: "", toolCalls: [{ id: "c1", name: "lookup", arguments: { key: "a" } }] },
-      { content: "done" }
+      { content: "done" },
     ]);
     const tool = defineTool({
       name: "lookup",
       description: "Look up a key.",
-      inputSchema: { type: "object", properties: { key: { type: "string" } }, required: ["key"], additionalProperties: false },
+      inputSchema: {
+        type: "object",
+        properties: { key: { type: "string" } },
+        required: ["key"],
+        additionalProperties: false,
+      },
       async execute(input: JsonObject) {
         executed.push(String(input["key"]));
         return { value: "real" };
-      }
+      },
     });
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register(provider),
@@ -105,15 +134,30 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
       middleware: [
         {
           name: "passthrough",
-          wrapToolCall: async (_call, next) => next()
-        }
-      ]
+          wrapToolCall: async (_call, next) => next(),
+        },
+      ],
     });
-    const agent: AgentSpec = { id: "a1", name: "A1", instructions: "Help.", model: "test-model", tools: ["lookup"], sandbox: { mode: "none" } };
-    const result = await runtime.run(agent, { input: "look up a" }, {
-      onToolExecutionStarted: () => { lifecycle.push("started"); },
-      onToolExecutionSettled: () => { lifecycle.push("settled"); }
-    });
+    const agent: AgentSpec = {
+      id: "a1",
+      name: "A1",
+      instructions: "Help.",
+      model: "test-model",
+      tools: ["lookup"],
+      sandbox: { mode: "none" },
+    };
+    const result = await runtime.run(
+      agent,
+      { input: "look up a" },
+      {
+        onToolExecutionStarted: () => {
+          lifecycle.push("started");
+        },
+        onToolExecutionSettled: () => {
+          lifecycle.push("settled");
+        },
+      },
+    );
     expect(result.content).toBe("done");
     expect(executed).toEqual(["a"]);
     expect(lifecycle).toEqual(["started", "settled"]);
@@ -126,16 +170,21 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
     const makeRuntime = () => {
       const provider = scripted([
         { content: "", toolCalls: [{ id: "c1", name: "mutate", arguments: { id: "1" } }] },
-        { content: "done" }
+        { content: "done" },
       ]);
       const tool = defineTool({
         name: "mutate",
         description: "Mutate.",
-        inputSchema: { type: "object", properties: { id: { type: "string" } }, required: ["id"], additionalProperties: false },
+        inputSchema: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
+          additionalProperties: false,
+        },
         async execute() {
           executed += 1;
           return { ok: true };
-        }
+        },
       });
       return new OmegaRuntime({
         providers: new ProviderRegistry().register(provider),
@@ -148,13 +197,22 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
             wrapToolCall: async (_call, next) => {
               if (shouldThrowInWrap) throw new Error("wrapper pre-next boom");
               return next();
-            }
-          }
-        ]
+            },
+          },
+        ],
       });
     };
-    const agent: AgentSpec = { id: "a2", name: "A2", instructions: "Help.", model: "test-model", tools: ["mutate"], sandbox: { mode: "none" } };
-    await expect(makeRuntime().run(agent, { input: "go" })).rejects.toThrow("wrapper pre-next boom");
+    const agent: AgentSpec = {
+      id: "a2",
+      name: "A2",
+      instructions: "Help.",
+      model: "test-model",
+      tools: ["mutate"],
+      sandbox: { mode: "none" },
+    };
+    await expect(makeRuntime().run(agent, { input: "go" })).rejects.toThrow(
+      "wrapper pre-next boom",
+    );
     expect(executed).toBe(0);
     const saved = [...journal.entries.values()][0];
     expect(saved?.status).toBe("failed");
@@ -177,26 +235,36 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
         type: "object",
         properties: { key: { type: "string" }, body: { type: "string" } },
         required: ["key", "body"],
-        additionalProperties: false
+        additionalProperties: false,
       },
       annotations: { repeatPolicy: "reuse-until-mutation", idempotencyKeyArgument: "key" },
       async execute() {
         writes += 1;
         return { posted: true, count: writes };
-      }
+      },
     });
-    const agent: AgentSpec = { id: "a3", name: "A3", instructions: "Help.", model: "test-model", tools: ["post_note"], sandbox: { mode: "none" } };
+    const agent: AgentSpec = {
+      id: "a3",
+      name: "A3",
+      instructions: "Help.",
+      model: "test-model",
+      tools: ["post_note"],
+      sandbox: { mode: "none" },
+    };
 
     // First drive: executes write once, then fails on turn 2 before finishing.
     const provider1 = scripted([
-      { content: "", toolCalls: [{ id: "w1", name: "post_note", arguments: { key: "k-1", body: "hello" } }] },
-      { content: "first-done" }
+      {
+        content: "",
+        toolCalls: [{ id: "w1", name: "post_note", arguments: { key: "k-1", body: "hello" } }],
+      },
+      { content: "first-done" },
     ]);
     const rt1 = new OmegaRuntime({
       providers: new ProviderRegistry().register(provider1),
       tools: new ToolRegistry().register(writeTool),
       trace: new InMemoryTraceSink(),
-      journal: { store: journal, runId: "run-write-repeat" }
+      journal: { store: journal, runId: "run-write-repeat" },
     });
     const out1 = await rt1.run(agent, { input: "post once" });
     expect(out1.content).toBe("first-done");
@@ -204,16 +272,22 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
 
     // Resumed drive with the same journal: replays w1 (same call) and then model asks for the exact same write again as w2.
     const provider2 = scripted([
-      { content: "", toolCalls: [{ id: "w1", name: "post_note", arguments: { key: "k-1", body: "hello" } }] },
-      { content: "", toolCalls: [{ id: "w2", name: "post_note", arguments: { key: "k-1", body: "hello" } }] },
-      { content: "resumed-done" }
+      {
+        content: "",
+        toolCalls: [{ id: "w1", name: "post_note", arguments: { key: "k-1", body: "hello" } }],
+      },
+      {
+        content: "",
+        toolCalls: [{ id: "w2", name: "post_note", arguments: { key: "k-1", body: "hello" } }],
+      },
+      { content: "resumed-done" },
     ]);
     const trace2 = new InMemoryTraceSink();
     const rt2 = new OmegaRuntime({
       providers: new ProviderRegistry().register(provider2),
       tools: new ToolRegistry().register(writeTool),
       trace: trace2,
-      journal: { store: journal, runId: "run-write-repeat" }
+      journal: { store: journal, runId: "run-write-repeat" },
     });
     const out2 = await rt2.run(agent, { input: "post once" });
     expect(out2.content).toBe("resumed-done");
@@ -232,7 +306,7 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
       async execute() {
         reads += 1;
         return { version: reads };
-      }
+      },
     });
     const writeMediaTool = defineTool({
       name: "snap_and_mutate",
@@ -241,9 +315,9 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
       async execute() {
         return {
           __omegaMedia: [{ kind: "image", mimeType: "image/png", base64: "iVBORw0KGgo=" }],
-          ok: true
+          ok: true,
         };
-      }
+      },
     });
     const agent: AgentSpec = {
       id: "a4",
@@ -251,29 +325,35 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
       instructions: "Help.",
       model: "test-model",
       tools: ["read_state", "snap_and_mutate"],
-      sandbox: { mode: "none" }
+      sandbox: { mode: "none" },
     };
 
     // Drive 1: read_state -> snap_and_mutate (persists journal entry with toolResultMediaNotPersisted: true)
     const rt1 = new OmegaRuntime({
-      providers: new ProviderRegistry().register(scripted([
-        { content: "", toolCalls: [{ id: "r1", name: "read_state", arguments: {} }] },
-        { content: "", toolCalls: [{ id: "m1", name: "snap_and_mutate", arguments: {} }] },
-        { content: "drive1-done" }
-      ])),
+      providers: new ProviderRegistry().register(
+        scripted([
+          { content: "", toolCalls: [{ id: "r1", name: "read_state", arguments: {} }] },
+          { content: "", toolCalls: [{ id: "m1", name: "snap_and_mutate", arguments: {} }] },
+          { content: "drive1-done" },
+        ]),
+      ),
       tools: new ToolRegistry().register(readTool).register(writeMediaTool),
       trace: new InMemoryTraceSink(),
-      journal: { store: journal, runId: "run-media-epoch" }
+      journal: { store: journal, runId: "run-media-epoch" },
     });
     await rt1.run(agent, { input: "run" });
     expect(reads).toBe(1);
 
     // Mark the non-readOnly journal entry as having unpersisted media so resume blocks replay on m1.
     for (const [k, entry] of journal.entries.entries()) {
-      if (entry.input && typeof entry.input === "object" && (entry.input as Record<string, unknown>).name === "snap_and_mutate") {
+      if (
+        entry.input &&
+        typeof entry.input === "object" &&
+        (entry.input as Record<string, unknown>).name === "snap_and_mutate"
+      ) {
         journal.entries.set(k, {
           ...entry,
-          metadata: { ...(entry.metadata ?? {}), toolResultMediaNotPersisted: true }
+          metadata: { ...(entry.metadata ?? {}), toolResultMediaNotPersisted: true },
         });
       }
     }
@@ -282,15 +362,17 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
     // then read_state again -> must NOT get a stale repeat receipt!
     const trace2 = new InMemoryTraceSink();
     const rt2 = new OmegaRuntime({
-      providers: new ProviderRegistry().register(scripted([
-        { content: "", toolCalls: [{ id: "r2", name: "read_state", arguments: {} }] },
-        { content: "", toolCalls: [{ id: "m1", name: "snap_and_mutate", arguments: {} }] },
-        { content: "", toolCalls: [{ id: "r3", name: "read_state", arguments: {} }] },
-        { content: "drive2-done" }
-      ])),
+      providers: new ProviderRegistry().register(
+        scripted([
+          { content: "", toolCalls: [{ id: "r2", name: "read_state", arguments: {} }] },
+          { content: "", toolCalls: [{ id: "m1", name: "snap_and_mutate", arguments: {} }] },
+          { content: "", toolCalls: [{ id: "r3", name: "read_state", arguments: {} }] },
+          { content: "drive2-done" },
+        ]),
+      ),
       tools: new ToolRegistry().register(readTool).register(writeMediaTool),
       trace: trace2,
-      journal: { store: journal, runId: "run-media-epoch" }
+      journal: { store: journal, runId: "run-media-epoch" },
     });
     const out2 = await rt2.run(agent, { input: "run" });
     expect(out2.content).toBe("drive2-done");
