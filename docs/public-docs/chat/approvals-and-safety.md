@@ -115,7 +115,7 @@ In the default mode the listing and the saved fact ran; the `chmod`, the write a
 | `--cost-budget-usd <n>`, `--token-budget <n>` | number | none | Warn when the session passes the budget; past it, a society route or task-tree team starts no further member, and the budget does not stop the lead's turn. A `delegate_to_society` call, `plan_task_tree` and `wide_research` are neither counted nor stopped |
 | `--max-turns <n>` | whole number | no cap | The most model and tool rounds one turn may take |
 | `/privacy diagnostics on\|off` | command | off | The local diagnostics ledger; nothing in it leaves your machine |
-| `OMEGA_NO_UPDATE_CHECK=1`, `OMEGA_OFFLINE=1` | environment | unset | Turn off the two automatic network requests the CLI makes |
+| `OMEGA_NO_UPDATE_CHECK=1`, `OMEGA_OFFLINE=1`, `OMEGA_TRAJECTDB_AUTODETECT=0` | environment | unset | Turn off the three automatic network requests the CLI makes (update check, model catalog refresh, and local TrajectDB loopback health probe) |
 
 The mode and `--dangerously-allow-all-tools` set the baseline for the session. `/approve` and the `always` choice on an approval card add narrow exceptions to it, and `/permissions` lists every exception in force.
 
@@ -272,7 +272,7 @@ export async function main({ cwd, env = process.env, args = backendArgs(env.OMEG
 
 `chat()` is the helper from [Drive it from a script](index.md#drive-it-from-a-script). Keyless, a scripted model plays the LLM through `--backend gateway`, so the chat makes real HTTP requests and its tools, gate, sandbox, memory and subagent are the product's own. The output script labels each tool call with what the model asked for:
 
-<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/release-session-output.ts timeout=120 -->
+<!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/release-session-output.ts timeout=120 requires=mount-namespace -->
 ```text
 /mode         auto-edit — file edits auto-approved; delete & shell still ask
 /learn        project memory, gate promote: release notes go under a version heading, newest first
@@ -306,6 +306,8 @@ What the model was sent:
 ```
 
 `auto-edit` let the changelog edit and the version bump through; the sandbox refused the `.env` read before any card. `git clean` is destructive local git, so the gate held it, then `/approve git clean` released it. The convention taught in step 2 reached the model in the release turn, the researcher was offered only tools that do not write, and memory kept the convention and the saved fact.
+
+On Linux without unprivileged user namespaces (Ubuntu 23.10+ by default), every command asks first, so both `git` commands are declined there ([The sandbox](sandbox-and-safety.md#the-sandbox)).
 
 With a key, the same session runs on any backend from [Set up and log in](setup-and-login.md). `OMEGA_LIVE_MODEL=<vendor>:<model>` becomes `--backend <vendor> --model <model>`:
 
@@ -378,7 +380,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:67-89` and `:449-479
 >
 <details><summary>Source</summary>
 
-Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:446-457` and `packages/cli/src/chat/sandbox-policy.ts:253-270`. Lines that match no pattern, `git push` without `--force` among them: `packages/cli/src/chat/approval-gate.ts:1172-1177`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:56-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
+Linux confinement: `packages/core/src/sandbox-shell-confinement.ts:446-457` and `packages/cli/src/chat/sandbox-policy.ts:253-270`. Lines that match no pattern, `git push` without `--force` among them: `packages/cli/src/chat/approval-gate.ts:888-893`. The silent line-mode case is stated at `packages/cli/src/chat/directory-trust.ts:414-420`. Read-only members: `packages/cli/src/chat/delegate-society-wiring.ts:1-12`; coder worktrees and merge review: `packages/cli/src/chat/background-worktrees.ts:56-75` and `packages/cli/src/chat/background-merge-review.ts:13-34`.
 
 </details>
 

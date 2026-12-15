@@ -68,7 +68,7 @@ connected true, 4 tools: close_issue, comment_on_issue, get_issue, list_issues
 
 <details><summary>Source</summary>
 
-`omega mcp add` and `omega mcp test` are `packages/cli/src/mcp-command.ts:137-206` and `packages/cli/src/mcp-command.ts:358-396`. The bridge prefixes each tool with the server name at `packages/cli/src/chat/mcp-bridge.ts:36-45`. A tool that is not a shell command goes through `approveNonShellTool`, `packages/cli/src/chat/approval-gate.ts:1137-1232`, which grades it with `assessNonShellToolApproval` and asks when the grade is above moderate.
+`omega mcp add` and `omega mcp test` are `packages/cli/src/mcp-command.ts:137-206` and `packages/cli/src/mcp-command.ts:358-396`. The bridge prefixes each tool with the server name at `packages/cli/src/chat/mcp-bridge.ts:36-45`. A tool that is not a shell command goes through `approveNonShellTool`, `packages/cli/src/chat/approval-gate.ts:1137-1236`, which grades it with `assessNonShellToolApproval` and asks when the grade is above moderate.
 
 </details>
 
@@ -226,7 +226,7 @@ On Gemini 3.5 Flash the researcher named the two open blockers from the tracker,
 
 <details><summary>Source</summary>
 
-`/delegate` runs a sub-agent with its own tool set: `packages/cli/src/chat/subagents.ts:32-115`. A request with no way to ask is declined: `requestChatConfirmationOutcome`, `packages/cli/src/chat/approval-gate.ts:1912-1955`.
+`/delegate` runs a sub-agent with its own tool set: `packages/cli/src/chat/subagents.ts:32-115`. A request with no way to ask is declined: `requestChatConfirmationOutcome`, `packages/cli/src/chat/approval-gate.ts:2183-2226`.
 
 </details>
 
@@ -278,9 +278,9 @@ TRACKER_FILE=$PWD/tracker.json omega chat
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch2/plugin.ts timeout=120 -->
 ```text
 $ omega plugins add ./tracker --yes
-exit 0; Status: needs-config (set TRACKER_FILE)
+exit 0; Status: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat)
 $ omega chat
-  startup note: plugin docs.tracker: needs-config (set TRACKER_FILE)
+  startup note: plugin docs.tracker: needs-config (set the environment variable TRACKER_FILE in the shell that starts omega, e.g. TRACKER_FILE=<value> omega chat)
   bridged tools: 0
 $ TRACKER_FILE=$PWD/tracker.json omega chat
   server docs.tracker.tracker, trusted false

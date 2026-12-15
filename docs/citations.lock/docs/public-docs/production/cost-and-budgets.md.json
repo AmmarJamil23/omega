@@ -15,6 +15,7 @@
       "packages/cli/src/chat/help-text.ts:63-64": [{ "text": "...helpOption(\"--token-budget <n>\", \"Warn; stop new team-route/task-tree members, not the lead (teams the model starts through its own tools are not counted yet).\"),", "sha": "3d4ad2f6df5e" }],
       "packages/cli/src/chat/omega-runtime.ts:775": [{ "text": "() => activeRunIdentity.run(", "sha": "83bad9199de0" }],
       "packages/cli/src/chat/reasoning-effort-provider.ts:49-60": [{ "text": "get toolResultMedia() { return inner.toolResultMedia; },", "sha": "fe79ac04ec22" }],
+      "packages/cli/src/chat/tui/live-controller.ts:9113-9123": [{ "text": "const forgeFeedback = forgeRefusals.length > 0 ? forgedToolRefusalFeedback(forgeRefusals) : undefined;", "sha": "6b597922ed4a" }],
       "packages/cli/src/chat/tui/live-controller.ts:9282-9297": [{ "text": "// S2-spend-b: a society the session budget stopped ships its finished work as the", "sha": "fd9839154687" }],
       "packages/cli/src/chat/turn-cost.ts:124-166": [{ "text": "/** One settled turn's price: its USD figure, or the reason it has none. */", "sha": "611a98acad6b" }],
       "packages/cli/src/chat/turn-cost.ts:168-198": [{ "text": "/** The session total `/cost`, `/status`, `/health`, `/usage`, `/recap` and `/handoff` read, on both surfaces. */", "sha": "6da453f4fc50" }],

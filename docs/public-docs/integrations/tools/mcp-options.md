@@ -43,7 +43,7 @@ A `notifications/tools/list_changed` notification from the current connection in
 | `env` | `Record<string, string>` | No | — | Explicit child environment grants, added to a fixed minimal execution environment. |
 | `protocolVersion` | `string` | No | `"2025-06-18"` | MCP protocol version sent in `initialize`. |
 | `cacheToolsList` | `boolean` | No | `false` | Reuse the complete tool list for this connection until invalidated. |
-| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.0.1" }`. |
+| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response before it fails, in milliseconds. |
 | `stderr` | `(chunk: string) => void` | No | — | Receives the server's stderr output as it arrives. |
 | `sampling` | `{ provider, policy, maxTokens }` | No | — | Opt-in server sampling. No tools or ambient context are exposed; model hints never change provider. |
@@ -117,7 +117,7 @@ export async function main(dir: string) {
 
 #### `protocolVersion`, `clientInfo` and `stderr`
 
-`protocolVersion` is the MCP revision the client announces in `initialize`, `2025-06-18` by default, and it is also sent as `_meta.protocolVersion` on every request. Change it only for a server that refuses the default. `clientInfo` is the name and version the client reports, `omega` `0.0.1` by default; set it so a server's logs name your application.
+`protocolVersion` is the MCP revision the client announces in `initialize`, `2025-06-18` by default, and it is also sent as `_meta.protocolVersion` on every request. Change it only for a server that refuses the default. `clientInfo` is the name and version the client reports, `omega` and the installed Omega version by default; set it so a server's logs name your application.
 
 `stderr` receives what the server writes to standard error. Without it that output is discarded, so a server that fails to start leaves no trace but the exit message. Here a server that logs each request to standard error shows what the client sent:
 
@@ -228,7 +228,7 @@ The options and their defaults are `packages/core/src/mcp.ts:39-112` and `packag
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `url` | `string` | Yes | — | The MCP server endpoint (Streamable HTTP transport), e.g. https://host/mcp. |
+| `url` | `string` | Yes | — | The MCP server endpoint (Streamable HTTP transport), e.g. `https://host/mcp`. |
 | `headers` | `Record<string, string>` | No | — | Extra headers (auth, tenant, etc.). |
 | `nonSecretHeaders` | `string[]` | No | — | Explicit routing settings only; known authentication values still take precedence. |
 | `authToken` | `string` | No | — | Bearer token shortcut, or a query key when authQueryParam is set. |
@@ -237,7 +237,7 @@ The options and their defaults are `packages/core/src/mcp.ts:39-112` and `packag
 | `authTokenProvider` | `McpHttpAuthTokenProvider` | No | — | Supplies the `Authorization: Bearer` token for credentials that expire, such as an OAuth access token. Mutually exclusive with `authToken` and `authQueryParam` (a `TypeError` at construction); the token it returns replaces any `authorization` entry in `headers`. |
 | `protocolVersion` | `string` | No | `"2025-06-18"` | MCP protocol version sent in `initialize`. |
 | `cacheToolsList` | `boolean` | No | `false` | Reuse the complete tool list for this connection until invalidated. |
-| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.1.0" }`. |
+| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response, in milliseconds, at most 5 minutes. |
 | `maxResponseBytes` | `number` | No | — | Maximum decoded response bytes retained per request (default 1 MiB, maximum 16 MiB). |
 | `fetch` | `typeof fetch` | No | — | Injectable for tests (no network). |
@@ -368,7 +368,7 @@ It takes the `McpHttpClient` options except `authQueryParam`, and sends protocol
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `url` | `string` | Yes | — | The server's event-stream URL (the HTTP+SSE transport of protocol version 2024-11-05), e.g. https://host/sse. The client opens a `GET` event stream here and posts each message to the endpoint the server announces, which must be on the same origin. |
+| `url` | `string` | Yes | — | The server's event-stream URL (the HTTP+SSE transport of protocol version 2024-11-05), e.g. `https://host/sse`. The client opens a `GET` event stream here and posts each message to the endpoint the server announces, which must be on the same origin. |
 | `protocolVersion` | `string` | No | `"2024-11-05"` | MCP protocol version sent in `initialize`. |
 | `fetch` | `typeof fetch` | No | — | Injectable for tests (no network). |
 | `headers` | `Record<string, string>` | No | — | Extra headers (auth, tenant, etc.). |
@@ -377,7 +377,7 @@ It takes the `McpHttpClient` options except `authQueryParam`, and sends protocol
 | `redact` | `string[]` | No | — | Credential values to redact from every error, whatever header carries them. |
 | `authTokenProvider` | `McpHttpAuthTokenProvider` | No | — | Supplies the `Authorization: Bearer` token for credentials that expire, such as an OAuth access token. Mutually exclusive with `authToken` and `authQueryParam` (a `TypeError` at construction); the token it returns replaces any `authorization` entry in `headers`. |
 | `cacheToolsList` | `boolean` | No | `false` | Reuse the complete tool list for this connection until invalidated. |
-| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.1.0" }`. |
+| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response, in milliseconds, at most 5 minutes. |
 | `maxResponseBytes` | `number` | No | — | Maximum decoded response bytes retained per request (default 1 MiB, maximum 16 MiB). |
 | `elicitation` | `McpElicitationOptions` | No | — | Opt-in form answers for stateless `input_required` rounds of `tools/call` (held requests stay stdio-only). |
@@ -394,7 +394,7 @@ It takes the `McpHttpClient` options except `authQueryParam`, and sends protocol
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `url` | `string` | Yes | — | The server's URL, e.g. https://host/mcp: `initialize` is posted here first, and on the fallback the client opens the event stream at the same URL. |
+| `url` | `string` | Yes | — | The server's URL, e.g. `https://host/mcp`: `initialize` is posted here first, and on the fallback the client opens the event stream at the same URL. |
 | `protocolVersion` | `string` | No | — | MCP protocol version sent in `initialize`. When absent, each transport sends its own default. |
 | `fetch` | `typeof fetch` | No | — | Injectable for tests (no network). |
 | `headers` | `Record<string, string>` | No | — | Extra headers (auth, tenant, etc.). |
@@ -403,7 +403,7 @@ It takes the `McpHttpClient` options except `authQueryParam`, and sends protocol
 | `redact` | `string[]` | No | — | Credential values to redact from every error, whatever header carries them. |
 | `authTokenProvider` | `McpHttpAuthTokenProvider` | No | — | Supplies the `Authorization: Bearer` token for credentials that expire, such as an OAuth access token. Mutually exclusive with `authToken` and `authQueryParam` (a `TypeError` at construction); the token it returns replaces any `authorization` entry in `headers`. |
 | `cacheToolsList` | `boolean` | No | `false` | Reuse the complete tool list for this connection until invalidated. |
-| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: "0.1.0" }`. |
+| `clientInfo` | `McpClientInfo` | No | — | Name and version sent in `initialize`. When absent, `{ name: "omega", version: <this Omega release> }`. |
 | `requestTimeoutMs` | `number` | No | `30000` | How long each request waits for its response, in milliseconds, at most 5 minutes. |
 | `maxResponseBytes` | `number` | No | — | Maximum decoded response bytes retained per request (default 1 MiB, maximum 16 MiB). |
 | `elicitation` | `McpElicitationOptions` | No | — | Opt-in form answers for stateless `input_required` rounds of `tools/call` (held requests stay stdio-only). |

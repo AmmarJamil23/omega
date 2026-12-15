@@ -134,7 +134,7 @@ ENV NODE_ENV=production
 COPY --from=build --chown=node:node /runtime ./
 USER node
 # An absolute path, so `-w` can make a mounted directory the working directory.
-ENTRYPOINT ["node", "/app/packages/cli/dist/index.js"]
+ENTRYPOINT ["node", "--", "/app/packages/cli/dist/index.js"]
 CMD ["help"]
 ```
 
@@ -159,6 +159,9 @@ docker run --rm -e NODE_NO_WARNINGS=1 omega-cli help
 Mount your project and make it the working directory with `-w`. This CLI durable-run example is not a migration procedure for Omega Agents sessions or memory; see the [workspace-identity constraint](docker-environments.md#omega-agents-state-in-containers). Pass keys by name, so each value comes from your environment. `--durable` records the run in `.omega/runs.json` under the working directory, which is your mounted project on the host. Without `--durable`, `omega run` keeps no state.
 
 Run `export OMEGA_STORE_KEY=$(openssl rand -base64 32)` once and save the value for later shells: it encrypts the store, and without it `--rm` deletes the container's own key, leaving the store unreadable.
+
+> [!WARNING]
+> A value passed with `-e`, and every `omega deploy --local-docker --secret` value, is a container environment variable. It stays out of logs, but anyone who can use the Docker socket on that host (which is root-equivalent) can read it with `docker inspect`. For secrets that are not readable from the container's configuration, deploy to a control plane; see [omega deploy](../reference/cli/deploy.md).
 
 > [!CAUTION]
 > This command calls OpenAI with your key, and OpenAI bills your account.
@@ -613,7 +616,7 @@ ENTRYPOINT ["node", "/app/examples/multinode/node.mjs"]
 | `No API key for openai. Set OPENAI_API_KEY and run again. …`, exit 1 | No key reached the container | Pass `-e OPENAI_API_KEY`, or use `--env-file` |
 | `omega update — no release server is configured …`, exit 1 | The image is not a git checkout, and no valid release source is available from the environment, user config or an accepted installer record | Rebuild the image from a newer checkout |
 | The published port of `omega web` gives no reply | It listens on the container's loopback | Add `--host 0.0.0.0 --allow-remote` and publish on `127.0.0.1` |
-| `EACCES: permission denied, mkdir '/work/.omega'` | uid 1000 cannot write the mounted directory | Pass `--user "$(id -u):$(id -g)"` |
+| `EACCES: permission denied, mkdir '/work/.omega'` | uid 1000 cannot write the mounted directory | Pass `--user "$(id -u):$(id -g)" -e HOME=/tmp -e OMEGA_STORE_KEY` (with `OMEGA_STORE_KEY` exported) |
 | Harness container cannot enter `/workspace`, or its first workspace read/write reports `permission denied` / `EACCES` | The sandbox image defaults to `node`; a root-owned private bind mount hides the image-layer ownership | Verify the mount identity; on root-mapped private mounts explicitly set `container.user: "0:0"`, keeping capability drop and no-new-privileges. See [Harness sandbox workspace identity](#harness-sandbox-workspace-identity). |
 
 [Deployment troubleshooting](../help/troubleshooting/deploy.md) collects deployment errors.
