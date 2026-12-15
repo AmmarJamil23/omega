@@ -26,6 +26,7 @@ export {
   type ScrubbedCrashReport,
 } from "./crash-scrub.js";
 export {
+  appendToTelemetryQueue,
   clearTelemetryQueue,
   loadTelemetryQueue,
   MAX_TELEMETRY_EVENT_AGE_MS,
@@ -48,6 +49,20 @@ export {
   type TelemetryPrimitive,
 } from "./schema.js";
 export {
+  acquireFlushLock,
+  DETACHED_SEND_TIMEOUT_MS,
+  FLUSH_CHILD_DEADLINE_MS,
+  FLUSH_LOCK_STALE_MS,
+  releaseFlushLock,
+  runTelemetryFlushChild,
+  spawnDetachedFlush,
+  TELEMETRY_FLUSH_ARG,
+  TELEMETRY_FLUSH_TOKEN_ENV,
+  telemetryFlushLockPath,
+  type SpawnDetachedFlushOptions,
+} from "./detached-flush.js";
+export {
+  ANONYMOUS_IP,
   DEFAULT_EXIT_FLUSH_TIMEOUT_MS,
   createTelemetryClient,
   getTelemetryClient,

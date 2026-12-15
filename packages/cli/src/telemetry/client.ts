@@ -6,8 +6,9 @@ import { ownField, regExpTest } from "../own-fields.js";
  * and scrubbed crash reporting. Guarantees zero network calls and zero disk
  * writes when telemetry is disabled, caches resolved config (avoiding per-event
  * sync disk reads), persists crash events synchronously to the capped offline
- * queue so crashes survive abrupt exit, uses unref'd timers, and enforces a
- * strict <= 500ms flush deadline at exit.
+ * queue so crashes survive abrupt exit, and uses unref'd timers. At exit it
+ * never waits on the network: {@link TelemetryClient.flushDetached} queues the
+ * events on disk and hands them to a detached flusher (detached-flush.ts).
  */
 import os from "node:os";
 import {
@@ -20,15 +21,22 @@ import {
 } from "./config.js";
 import { buildScrubbedCrashReport, type CrashScrubOptions } from "./crash-scrub.js";
 import {
-  clearTelemetryQueue,
+  postTelemetryBatch,
+  spawnDetachedFlush,
+  type SpawnDetachedFlushOptions,
+} from "./detached-flush.js";
+import {
+  appendToTelemetryQueue,
   loadTelemetryQueue,
   MAX_TELEMETRY_QUEUE_EVENTS,
-  saveTelemetryQueue,
+  removeFromTelemetryQueue,
   type QueuedTelemetryEvent,
 } from "./queue.js";
 import { sanitizeTelemetryProperties, type TelemetryEventName } from "./schema.js";
 
 export const DEFAULT_EXIT_FLUSH_TIMEOUT_MS = 500;
+/** The address every event reports instead of the sender's. */
+export const ANONYMOUS_IP = "0.0.0.0";
 const AUTO_FLUSH_BATCH_SIZE = 20;
 const AUTO_FLUSH_INTERVAL_MS = 30_000;
 const MAX_BREADCRUMBS = 10;
@@ -40,6 +48,10 @@ export interface TelemetryClientOptions extends ResolveTelemetryOptions {
   readonly fetchImpl?: typeof fetch;
   readonly now?: () => number;
   readonly isTty?: boolean;
+  /** Starts the detached flusher at exit. Default: detached-flush.ts's spawnDetachedFlush. */
+  readonly spawnDetachedFlush?: (options: SpawnDetachedFlushOptions) => Promise<boolean>;
+  /** This process's pid and parent pid. Default: process.pid and process.ppid. */
+  readonly processIds?: { readonly pid: number; readonly ppid: number };
 }
 
 export interface TelemetryClient {
@@ -56,6 +68,11 @@ export interface TelemetryClient {
     scrubOptions?: CrashScrubOptions,
   ) => void;
   readonly flush: (options?: { readonly timeoutMs?: number }) => Promise<boolean>;
+  /**
+   * The exit path: write pending events to the disk queue and start a detached flusher to send them. Never
+   * waits on the network, and starts nothing when telemetry is off. Resolves to whether a flusher started.
+   */
+  readonly flushDetached: () => Promise<boolean>;
   readonly dispose: () => void;
   readonly getPendingCount: () => number;
 }
@@ -113,7 +130,6 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
   const breadcrumbs: string[] = [];
   let flushTimer: ReturnType<typeof setInterval> | undefined;
   let flushing = false;
-  let queueHydrated = false;
   let cachedConfig: ResolvedTelemetryConfig | undefined;
   let cachedEpoch = -1;
   let cachedInstallId: string | undefined;
@@ -184,6 +200,11 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
       properties: {
         ...cleanProps,
         $process_person_profile: false,
+        // Anonymous means no address: an event's own $ip replaces the address PostHog would record
+        // (posthog.com/docs/libraries/node, disableGeoip), and $geoip_disable skips the location lookup
+        // (posthog.com/docs/privacy/data-collection#ip-data-capture). An absent, null or empty $ip records the real one.
+        $ip: ANONYMOUS_IP,
+        $geoip_disable: true,
       },
     };
     buffer.push(item);
@@ -228,8 +249,7 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     if (item === undefined) return;
     // Persist crashes synchronously to the bounded disk queue so abrupt process exit
     // (e.g. after uncaughtExceptionMonitor) never drops the scrubbed crash report.
-    const existing = loadTelemetryQueue(env, now());
-    saveTelemetryQueue([...existing, item], env, now());
+    appendToTelemetryQueue([item], env, now());
     ensureTimer();
   };
 
@@ -238,18 +258,6 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     if (!cfg.enabled) {
       buffer = [];
       return false;
-    }
-    if (!queueHydrated) {
-      queueHydrated = true;
-      const persisted = loadTelemetryQueue(env, now());
-      if (persisted.length > 0) {
-        // Deduplicate crash items already persisted synchronously in this process.
-        const seen = new Set(buffer.map((e) => `${e.event}:${e.timestamp}:${e.distinct_id}`));
-        const uniquePersisted = persisted.filter(
-          (e) => !seen.has(`${e.event}:${e.timestamp}:${e.distinct_id}`),
-        );
-        buffer = [...uniquePersisted, ...buffer].slice(-MAX_TELEMETRY_QUEUE_EVENTS);
-      }
     }
     if (buffer.length === 0) return true;
     // If no API key is configured (e.g. local dev checkout without build-injected key), do not make network requests.
@@ -265,34 +273,37 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
       Math.max(10, flushOpts?.timeoutMs ?? DEFAULT_EXIT_FLUSH_TIMEOUT_MS),
       5_000,
     );
-    const controller = new AbortController();
-    const timer = setTimeout(() => controller.abort(), timeoutMs);
-    if (typeof timer.unref === "function") timer.unref();
-
     try {
-      const response = await fetchImpl(`${cfg.host}/batch/`, {
-        method: "POST",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          api_key: cfg.apiKey,
-          batch: toSend,
-        }),
-        signal: controller.signal,
-      });
-      if (response.ok) {
-        clearTelemetryQueue(env);
-        return true;
-      }
-      // Persist failed batch to bounded offline disk queue for next run.
-      saveTelemetryQueue([...toSend, ...buffer], env, now());
-      return false;
-    } catch {
-      saveTelemetryQueue([...toSend, ...buffer], env, now());
-      return false;
+      const ok = await postTelemetryBatch(cfg, toSend, timeoutMs, fetchImpl);
+      // The disk queue belongs to the detached flusher: a sent crash (persisted when captured) leaves it, and
+      // a failed batch joins it for the flusher to send.
+      if (ok) removeFromTelemetryQueue(toSend, env, now());
+      else appendToTelemetryQueue(toSend, env, now());
+      return ok;
     } finally {
-      clearTimeout(timer);
       flushing = false;
     }
+  };
+
+  const flushDetached = async (): Promise<boolean> => {
+    const cfg = currentConfig();
+    if (!cfg.enabled || !cfg.apiKey) {
+      buffer = [];
+      return false;
+    }
+    // As a container's main process (pid 1, or the child of an init such as tini) or a service under systemd,
+    // this exit takes the whole process tree down, the detached flusher with it: send here, bounded, instead,
+    // with the offline queue (crash reports, earlier failed sends) included.
+    const ids = options.processIds ?? { pid: process.pid, ppid: process.ppid };
+    if (ids.pid === 1 || ids.ppid === 1) {
+      appendToTelemetryQueue(buffer, env, now());
+      buffer = loadTelemetryQueue(env, now());
+      await flush({ timeoutMs: DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
+      return false;
+    }
+    appendToTelemetryQueue(buffer, env, now());
+    buffer = [];
+    return await (options.spawnDetachedFlush ?? spawnDetachedFlush)({ env, nowMs: now() });
   };
 
   const dispose = (): void => {
@@ -308,6 +319,7 @@ export function createTelemetryClient(options: TelemetryClientOptions = {}): Tel
     capture,
     captureCrash,
     flush,
+    flushDetached,
     dispose,
     getPendingCount: () => buffer.length,
   };
