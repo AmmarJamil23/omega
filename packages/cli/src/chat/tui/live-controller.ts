@@ -461,6 +461,7 @@ import {
   chatModelEffortProfile,
   chatRequestSpeed,
   effortMemoryKey,
+  openAiAuthModeFromProvider,
   resolveChatEffort,
   type ChatEffortRoute,
 } from "../model-effort-profile.js";
@@ -4095,11 +4096,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let speedFn: () => "fast" | "standard" | undefined = () => undefined;
   // The route the current model is served on, for the effort profile: the vendor, the OpenAI auth route
   // (the ChatGPT-account backend differs from the API), and whether the environment points the vendor elsewhere.
+  // The provider in use says how OpenAI is reached (its route identity is the route the requests take), which
+  // the Connect store alone cannot (a key from the environment is never stored); the store answers otherwise.
+  let liveInnerProvider: ModelProvider | undefined;
   const liveEffortRoute = (): ChatEffortRoute => chatEffortRouteFor({
     model,
     providerId: activeProviderId,
     vendor: activeProvider,
-    authMode: activeOpenAiAuthRoute.authMode,
+    authMode: openAiAuthModeFromProvider(liveInnerProvider) ?? activeOpenAiAuthRoute.authMode,
     env: options.io.env ?? process.env,
   });
   // Whether the bottom status line is shown. Hoisted like modeFn/effortFn because `/statusline`
@@ -5331,6 +5335,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         `Terminal-Bench release mode refuses provider rebinds away from ${TUI_TERMINAL_BENCH_RELEASE_MODEL}.`
       );
     }
+    // The provider the session's requests now take, cached wrapper or not: `/effort` and `/fast` read its route.
+    liveInnerProvider = provider;
     const cached = retryingProviders.get(provider);
     if (cached !== undefined) {
       return cached;

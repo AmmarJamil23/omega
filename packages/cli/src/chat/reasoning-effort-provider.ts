@@ -11,7 +11,7 @@ import {
   canonicalChatEffortMode,
   type ChatNativeReasoningEffort
 } from "./operator-effort.js";
-import { chatModelEffortProfile, fitEffortToProfile, type ChatEffortRoute } from "./model-effort-profile.js";
+import { chatModelEffortProfile, fitEffortToProfile, openAiAuthModeFromProvider, type ChatEffortRoute } from "./model-effort-profile.js";
 
 export interface ChatReasoningEffortProviderOptions {
   readonly getEffort: () => string;
@@ -47,11 +47,19 @@ export function createChatReasoningEffortProvider(
   inner: ModelProvider,
   options: ChatReasoningEffortProviderOptions
 ): ModelProvider {
-  const route = (): ChatEffortRoute => ({
-    model: options.getModel(),
-    providerId: options.getProviderId?.() ?? inner.id,
-    ...(options.getRoute?.() ?? {})
-  });
+  // The provider's own route identity is the route this wrapper's requests take, so it says how OpenAI is reached
+  // (subscription backend or API) ahead of what the caller passes.
+  const providerAuthMode = openAiAuthModeFromProvider(inner);
+  const route = (): ChatEffortRoute => {
+    const given = options.getRoute?.() ?? {};
+    const authMode = providerAuthMode ?? given.authMode;
+    return {
+      model: options.getModel(),
+      providerId: options.getProviderId?.() ?? inner.id,
+      ...given,
+      ...(authMode !== undefined ? { authMode } : {})
+    };
+  };
   const withSpeed = (request: ModelRequest, current: ChatEffortRoute): ModelRequest => {
     if (options.getSpeed === undefined || options.overrideExplicitRequestEffort === true || request.speed !== undefined) {
       return request;

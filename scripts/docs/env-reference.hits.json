@@ -8008,7 +8008,7 @@
       ],
       "reads": [
         "packages/agent-server/src/acp-server.ts:319",
-        "packages/cli/src/chat/model-effort-profile.ts:65",
+        "packages/cli/src/chat/model-effort-profile.ts:66",
         "packages/cli/src/cli-model-providers.ts:146",
         "packages/cli/src/code-worker-provider-setup.ts:212",
         "packages/cli/src/connect/backend.ts:917",

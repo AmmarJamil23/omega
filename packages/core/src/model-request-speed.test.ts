@@ -5,21 +5,33 @@ import {
   createSpendBudgetedModelProvider,
   createSpendBudgetLedger,
   type AgentSpec,
-  type ModelRequest
+  type ModelRequest,
 } from "./index.js";
 
 // `ModelRequest.speed` is the per-request speed tier: Anthropic fast mode (`speed: "fast"`) and OpenAI
 // priority processing (`service_tier: "priority"`). These pin the exact request bodies each value produces.
 
-const agent: AgentSpec = { id: "a", name: "a", instructions: "x", model: "m", sandbox: { mode: "none" } };
+const agent: AgentSpec = {
+  id: "a",
+  name: "a",
+  instructions: "x",
+  model: "m",
+  sandbox: { mode: "none" },
+};
 const request = (extra: Partial<ModelRequest> = {}): ModelRequest =>
-  ({ agent, messages: [{ role: "user", content: "hi" }], tools: [], modalities: ["text"], ...extra }) as never;
+  ({
+    agent,
+    messages: [{ role: "user", content: "hi" }],
+    tools: [],
+    modalities: ["text"],
+    ...extra,
+  }) as never;
 
 const ANTHROPIC_MESSAGE = {
   id: "msg_1",
   model: "claude-opus-5-5",
   content: [{ type: "text", text: "hello" }],
-  usage: { input_tokens: 5, output_tokens: 2 }
+  usage: { input_tokens: 5, output_tokens: 2 },
 };
 
 function anthropic() {
@@ -27,33 +39,46 @@ function anthropic() {
   const provider = new AnthropicMessagesProvider({
     id: "claude-opus-5-5",
     model: "claude-opus-5-5",
-    authMode: "apiKey", promptCacheTtl: false, contextManagement: false, serverTools: {},
+    authMode: "apiKey",
+    promptCacheTtl: false,
+    contextManagement: false,
+    serverTools: {},
     token: () => "fixture-key",
     fetch: (async (_url: string, init: RequestInit) => {
       bodies.push(JSON.parse(String(init.body)));
       return Response.json(ANTHROPIC_MESSAGE);
-    }) as unknown as typeof fetch
+    }) as unknown as typeof fetch,
   });
   return { provider, bodies };
 }
 
 const responsesCompleted = (tier?: string) => ({
-  id: "resp_1", object: "response", status: "completed", model: "m",
+  id: "resp_1",
+  object: "response",
+  status: "completed",
+  model: "m",
   ...(tier === undefined ? {} : { service_tier: tier }),
-  output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "hello" }] }],
-  usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 }
+  output: [
+    { type: "message", role: "assistant", content: [{ type: "output_text", text: "hello" }] },
+  ],
+  usage: { input_tokens: 1, output_tokens: 1, total_tokens: 2 },
 });
 
 function responses(baseUrl: string, extra: Record<string, unknown> = {}) {
   const bodies: Record<string, any>[] = [];
   const provider = new StructuredResponsesProvider({
-    id: "openai-responses:m", model: "m", baseUrl, apiKey: "k",
+    id: "openai-responses:m",
+    model: "m",
+    baseUrl,
+    apiKey: "k",
     fetch: async (_url, init) => {
       const body = JSON.parse(String(init?.body));
       bodies.push(body);
-      return Response.json(responsesCompleted(typeof body.service_tier === "string" ? body.service_tier : undefined));
+      return Response.json(
+        responsesCompleted(typeof body.service_tier === "string" ? body.service_tier : undefined),
+      );
     },
-    ...extra
+    ...extra,
   } as never);
   return { provider, bodies };
 }
@@ -72,15 +97,22 @@ describe("ModelRequest.speed on Anthropic Messages", () => {
 
   it("refuses a speed value it does not know before sending anything", async () => {
     const { provider, bodies } = anthropic();
-    await expect(provider.generate(request({ speed: "turbo" as never }))).rejects.toThrow(/speed must be "fast" or "standard"/);
+    await expect(provider.generate(request({ speed: "turbo" as never }))).rejects.toThrow(
+      /speed must be "fast" or "standard"/,
+    );
     expect(bodies).toEqual([]);
   });
 
   it("a hard budget refuses a fast request it cannot price, before sending it, and sends a standard one", async () => {
     const { provider, bodies } = anthropic();
     const priceTable = { "claude-opus-5-5": { inputPerMillionUsd: 4, outputPerMillionUsd: 20 } };
-    const budgeted = createSpendBudgetedModelProvider(provider, createSpendBudgetLedger({ policy: { maxRunTokens: 100_000, priceTable } }));
-    await expect(budgeted.generate(request({ speed: "fast" }))).rejects.toThrow(/cannot price Anthropic's fast mode/);
+    const budgeted = createSpendBudgetedModelProvider(
+      provider,
+      createSpendBudgetLedger({ policy: { maxRunTokens: 100_000, priceTable } }),
+    );
+    await expect(budgeted.generate(request({ speed: "fast" }))).rejects.toThrow(
+      /cannot price Anthropic's fast mode/,
+    );
     expect(bodies).toEqual([]);
     await budgeted.generate(request({ speed: "standard" }));
     expect(bodies.map((body) => "speed" in body)).toEqual([false]);
@@ -119,8 +151,13 @@ describe("ModelRequest.speed on OpenAI Responses", () => {
   it("a hard budget refuses a fast request it cannot price, before sending it", async () => {
     const { provider, bodies } = responses("https://api.openai.com/v1");
     const priceTable = { "openai-responses:m": { inputPerMillionUsd: 1, outputPerMillionUsd: 2 } };
-    const budgeted = createSpendBudgetedModelProvider(provider, createSpendBudgetLedger({ policy: { maxRunTokens: 100_000, priceTable } }));
-    await expect(budgeted.generate(request({ speed: "fast" }))).rejects.toThrow(/cannot price OpenAI's priority service tier/);
+    const budgeted = createSpendBudgetedModelProvider(
+      provider,
+      createSpendBudgetLedger({ policy: { maxRunTokens: 100_000, priceTable } }),
+    );
+    await expect(budgeted.generate(request({ speed: "fast" }))).rejects.toThrow(
+      /cannot price OpenAI's priority service tier/,
+    );
     expect(bodies).toEqual([]);
     // Under the hard budget the provider sends no default tier, so the standard tier needs no field either.
     await budgeted.generate(request({ speed: "standard" }));

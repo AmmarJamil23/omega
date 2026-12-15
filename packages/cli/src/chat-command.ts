@@ -64,8 +64,7 @@ import {
   operatorSnapshot
 } from "./chat/operator-state.js";
 import { createChatReasoningEffortProvider } from "./chat/reasoning-effort-provider.js";
-import { chatEffortProviderBindings, chatEffortRouteFor, type ChatEffortRoute } from "./chat/model-effort-profile.js";
-import { OmegaConnectStore } from "./connect/store.js";
+import { chatEffortProviderBindings, chatEffortRouteFor, openAiAuthModeFromProvider, type ChatEffortRoute } from "./chat/model-effort-profile.js";
 import {
   createChatHealthRuntime
 } from "./chat/health-runtime.js";
@@ -662,27 +661,28 @@ async function runChatCommand(
   }
   // The route the session's model is served on, for the model-aware effort and speed tier: the same route the
   // `/effort` and `/fast` commands describe, so what they say is what the next request carries.
-  // The OpenAI auth route (an API key, or the subscription backend), read from the Connect store the way the
-  // full-screen terminal reads it; unknown when it cannot be established, which offers no OpenAI fast tier.
-  const lineOpenAiAuthMode = chatVendor === "openai" && io.provider === undefined
-    ? await new OmegaConnectStore({ env: io.env ?? process.env }).load().then(
-      (stored) => stored.credentials.openai?.authMode === "oauth" ? "oauth" as const : stored.credentials.openai?.authMode === "apiKey" ? "apiKey" as const : "unknown" as const,
-      () => "unknown" as const)
-    : "unknown" as const;
-  const lineEffortRoute = (): ChatEffortRoute => chatEffortRouteFor({
-    model,
-    providerId: activeProviderId,
-    ...(chatVendor !== undefined ? { vendor: chatVendor } : {}),
-    authMode: lineOpenAiAuthMode,
-    env: io.env ?? process.env
-  });
-  const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider =>
-    createChatReasoningEffortProvider(nextProvider, {
+  // The OpenAI auth route (an API key, or the subscription backend) is read off the provider in use, the route
+  // its requests take; any other provider leaves it unknown, which offers no OpenAI fast tier.
+  let lineInnerProvider: ModelProvider = startupProvider;
+  const lineEffortRoute = (): ChatEffortRoute => {
+    const authMode = openAiAuthModeFromProvider(lineInnerProvider);
+    return chatEffortRouteFor({
+      model,
+      providerId: activeProviderId,
+      ...(chatVendor !== undefined ? { vendor: chatVendor } : {}),
+      ...(authMode !== undefined ? { authMode } : {}),
+      env: io.env ?? process.env
+    });
+  };
+  const decorateReasoningProvider = (nextProvider: ModelProvider): ModelProvider => {
+    lineInnerProvider = nextProvider;
+    return createChatReasoningEffortProvider(nextProvider, {
       ...chatEffortProviderBindings(operatorState, lineEffortRoute),
       getModel: () => model,
       getProviderId: () => activeProviderId,
       forwardLimits: chatAutoCompactEnabled(args, io.env ?? process.env)
     });
+  };
   const reasoningProvider = decorateReasoningProvider(startupProvider);
   activeProvider = reasoningProvider;
   const editUndoStack: ChatEditDelta[] = [];

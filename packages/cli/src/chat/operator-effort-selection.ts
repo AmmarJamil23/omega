@@ -15,7 +15,7 @@ import {
   applyFastModePosture,
   readEffortPosture,
   writeEffortPosture,
-  type MutableChatEffortPosture
+  type MutableChatEffortPosture,
 } from "./operator-effort-posture.js";
 import {
   chatFastTierOn,
@@ -24,7 +24,7 @@ import {
   fitEffortToProfile,
   type ChatEffortRoute,
   type ChatFastTier,
-  type ChatModelEffortProfile
+  type ChatModelEffortProfile,
 } from "./model-effort-profile.js";
 
 /** The session state these writes touch. */
@@ -57,7 +57,7 @@ export interface ChatEffortSelection {
 export function applyChatEffortSelection(
   state: ChatEffortSelectionState,
   effort: ChatEffortMode,
-  route?: ChatEffortRoute
+  route?: ChatEffortRoute,
 ): ChatEffortSelection {
   writeEffortPosture(state, applyExplicitEffortPosture(effort));
   state.effortChosen = true;
@@ -68,38 +68,54 @@ export function applyChatEffortSelection(
   const profile = chatModelEffortProfile(route);
   const fitted = fitEffortToProfile(requested, profile);
   if (fitted === undefined) {
-    return { requested, model: route.model, fellBack: false, levels: [], ...(profile.noLevelsReason !== undefined ? { noLevelsReason: profile.noLevelsReason } : {}) };
+    return {
+      requested,
+      model: route.model,
+      fellBack: false,
+      levels: [],
+      ...(profile.noLevelsReason !== undefined ? { noLevelsReason: profile.noLevelsReason } : {}),
+    };
   }
-  state.effortByModel = { ...(state.effortByModel ?? {}), [effortMemoryKey(route.model)]: fitted.level };
-  return { requested, model: route.model, applied: fitted.level, fellBack: !fitted.exact, levels: profile.levels };
+  state.effortByModel = {
+    ...(state.effortByModel ?? {}),
+    [effortMemoryKey(route.model)]: fitted.level,
+  };
+  return {
+    requested,
+    model: route.model,
+    applied: fitted.level,
+    fellBack: !fitted.exact,
+    levels: profile.levels,
+  };
 }
 
 export type ChatFastSelection =
   | {
-    /** The route has a fast tier: the toggle drove it. */
-    readonly kind: "tier";
-    readonly model: string;
-    readonly tier: ChatFastTier;
-    readonly on: boolean;
-  }
+      /** The route has a fast tier: the toggle drove it. */
+      readonly kind: "tier";
+      readonly model: string;
+      readonly tier: ChatFastTier;
+      readonly on: boolean;
+    }
   | {
-    /** No fast tier on this route (or no route): the older low-effort steering. */
-    readonly kind: "steering";
-    readonly model?: string;
-    /** False when the route's model takes no effort setting either, so the steering changes nothing on it. */
-    readonly takesEffort: boolean;
-    readonly on: boolean;
-    /** The effort the steering restored on the way out, when it held one. */
-    readonly restored?: ChatEffortMode;
-  };
+      /** No fast tier on this route (or no route): the older low-effort steering. */
+      readonly kind: "steering";
+      readonly model?: string;
+      /** False when the route's model takes no effort setting either, so the steering changes nothing on it. */
+      readonly takesEffort: boolean;
+      readonly on: boolean;
+      /** The effort the steering restored on the way out, when it held one. */
+      readonly restored?: ChatEffortMode;
+    };
 
 /** Turn fast on or off (`undefined` toggles) for the route, per the rules in the module doc. */
 export function applyChatFastSelection(
   state: ChatEffortSelectionState,
   next: boolean | undefined,
-  route?: ChatEffortRoute
+  route?: ChatEffortRoute,
 ): ChatFastSelection {
-  const profile: ChatModelEffortProfile | undefined = route === undefined ? undefined : chatModelEffortProfile(route);
+  const profile: ChatModelEffortProfile | undefined =
+    route === undefined ? undefined : chatModelEffortProfile(route);
   if (profile?.fast !== undefined) {
     const on = next ?? !chatFastTierOn(state, profile);
     state.fastTier = on;
@@ -123,7 +139,7 @@ export function applyChatFastSelection(
     ...(route !== undefined ? { model: route.model } : {}),
     takesEffort: profile === undefined || profile.levels.length > 0,
     on,
-    ...(!on && before.effortBeforeFast !== undefined ? { restored: before.effortBeforeFast } : {})
+    ...(!on && before.effortBeforeFast !== undefined ? { restored: before.effortBeforeFast } : {}),
   };
 }
 

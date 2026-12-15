@@ -14,14 +14,16 @@ type EffortStatus = Pick<TuiStatus, "effort" | "effortLevels" | "effortModelDeci
 export function effortSlashArgChoices(status: EffortStatus): readonly SlashArgChoice[] | undefined {
   if (status.effortLevels === undefined) return undefined;
   const inUse = status.effortModelDecides === true ? undefined : status.effort;
-  const rows: SlashArgChoice[] = status.effortLevels.filter(isChatNativeEffortLevel).map((level) => ({
-    value: level,
-    summary: `${level === inUse ? "in use · " : ""}${chatEffortLevelGloss(level)}`
-  }));
+  const rows: SlashArgChoice[] = status.effortLevels
+    .filter(isChatNativeEffortLevel)
+    .map((level) => ({
+      value: level,
+      summary: `${level === inUse ? "in use · " : ""}${chatEffortLevelGloss(level)}`,
+    }));
   if (status.fast !== undefined) {
     rows.push({
       value: "fast",
-      summary: `${status.fast.on ? "turn off" : "turn on"} ${status.fast.label} · ${status.fast.tradeoff}`
+      summary: `${status.fast.on ? "turn off" : "turn on"} ${status.fast.label} · ${status.fast.tradeoff}`,
     });
   }
   return rows;
@@ -34,13 +36,16 @@ export function fastSlashArgChoices(status: EffortStatus): readonly SlashArgChoi
     return [
       { value: "on", summary: "no fast tier on this model: lowers effort to low instead" },
       { value: "off", summary: "back to the effort you had" },
-      { value: "status", summary: "show current state" }
+      { value: "status", summary: "show current state" },
     ];
   }
   return [
-    { value: "on", summary: `${status.fast.label}${status.fast.on ? " (on now)" : ""} · ${status.fast.tradeoff}` },
+    {
+      value: "on",
+      summary: `${status.fast.label}${status.fast.on ? " (on now)" : ""} · ${status.fast.tradeoff}`,
+    },
     { value: "off", summary: `standard speed and price${status.fast.on ? "" : " (now)"}` },
-    { value: "status", summary: "show current state" }
+    { value: "status", summary: "show current state" },
   ];
 }
 
@@ -50,6 +55,6 @@ export function modelAwareSlashArgChoices(status: EffortStatus): SlashArgChoiceO
   const fast = fastSlashArgChoices(status);
   return {
     ...(effort !== undefined ? { "/effort": effort } : {}),
-    ...(fast !== undefined ? { "/fast": fast } : {})
+    ...(fast !== undefined ? { "/fast": fast } : {}),
   };
 }
