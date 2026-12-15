@@ -721,7 +721,7 @@ const PIN_CASES: Readonly<Record<string, readonly [SocietyConfig, boolean]>> = {
 
 /** Captured at the base, before members got copies of the task's workdir (printed by this test with no values pinned). The
  * runSociety hash is of its arguments without the two society-plane options, which the base did not pass. The planner hash
- * is of the base's planner requests plus the two goal-size rules core's planner prompt gained in OME-2599 (#169); every
+ * is of the base's planner requests plus the two goal-size rules core's planner prompt gained in #169; every
  * other line of those requests, and every other hash, is the base's. */
 const PINNED: Readonly<Record<string, readonly string[]>> = {
   "a task workdir, width unset": [

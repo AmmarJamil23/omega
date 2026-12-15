@@ -1,6 +1,6 @@
 // The synopsis and the flags of the `omega deploy` reference page: the synopsis is the lines the built CLI's
 // `omega help --all` prints for omega deploy, in its order within each of the two sections that print them (the
-// control-plane-only lines are under the hosted section, OME-2603), and every flag those lines or
+// control-plane-only lines are under the hosted section, #192), and every flag those lines or
 // `omega deploy --help` name is in the page's flags table.
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
@@ -32,7 +32,7 @@ export const HELP_ALL_LINES: readonly string[] = [
 
 /**
  * The heading of the `omega help --all` section that lists the commands that need a Future AGI account or a hosted
- * service, the control-plane-only deploy lines among them (OME-2603, packages/cli/src/hosted-help.ts).
+ * service, the control-plane-only deploy lines among them (#192, packages/cli/src/hosted-help.ts).
  */
 export const HOSTED_HELP_HEADING = "Future AGI platform (needs an account):";
 
@@ -159,7 +159,7 @@ test("omega help --all prints every synopsis line the page shows, in its order, 
   const all = await omega(["help", "--all"]);
   assert.equal(all.exit, 0);
   for (const line of HELP_ALL_LINES) assert.ok(all.stdout.includes(line), `omega help --all does not print: ${line}`);
-  // The control-plane-only lines print under the hosted heading, after every other line (OME-2603); each group in its order.
+  // The control-plane-only lines print under the hosted heading, after every other line (#192); each group in its order.
   const hostedAt = all.stdout.indexOf(`\n${HOSTED_HELP_HEADING}\n`);
   assert.ok(hostedAt > 0, `omega help --all has no section ${HOSTED_HELP_HEADING}`);
   for (const [label, hosted] of [["local", false], ["hosted", true]] as const) {
