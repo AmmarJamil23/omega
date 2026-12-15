@@ -20,6 +20,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  *   QUIET-ANSWER  the first byte waits 5 s, past the quiet note (it comes at 3 s here);
  *   CALM-ANSWER   the first byte waits 6 s (the reduced-motion run reads the screen before it);
  *   STALL-ANSWER  one chunk, then nothing for 8 s, then the rest (the stall warning is set to 6 s);
+ *   HELD-ANSWER   ten chunks a second apart for a question the chat checks before it shows the answer;
  *   FAIL-ANSWER   every request gets HTTP 429, so the turn fails and says why;
  * and one turn is sent while the stand-in is not listening at all (every connection is refused).
  *   BGTASK        a background lane's request, answered after 5 s.
@@ -85,9 +86,15 @@ async function answer(
   const model = body.model ?? LOCAL_MODEL;
   const text = lastUserText(body);
   const scenario =
-    ["SLOW-ANSWER", "QUIET-ANSWER", "CALM-ANSWER", "STALL-ANSWER", "FAIL-ANSWER", "BGTASK"].find(
-      (word) => text.includes(word),
-    ) ?? "plain";
+    [
+      "SLOW-ANSWER",
+      "QUIET-ANSWER",
+      "CALM-ANSWER",
+      "STALL-ANSWER",
+      "HELD-ANSWER",
+      "FAIL-ANSWER",
+      "BGTASK",
+    ].find((word) => text.includes(word)) ?? "plain";
   seen.push(`${request.method} ${request.url} ${scenario}`);
   if (scenario === "FAIL-ANSWER") {
     response.writeHead(429, { "content-type": "application/json" });
@@ -119,6 +126,15 @@ async function answer(
       model,
       ["The slow ", "answer arrives ", "in pieces.\n", "Line two.\n", "Done.\n"],
       300,
+    );
+    return;
+  }
+  if (scenario === "HELD-ANSWER") {
+    await streamAnswer(
+      response,
+      model,
+      Array.from({ length: 10 }, (_, i) => `held piece ${i + 1}. `),
+      1_000,
     );
     return;
   }
@@ -321,7 +337,7 @@ function activityRow(screen: string, pattern: RegExp): string | undefined {
 }
 
 describe.skipIf(process.platform === "win32")("live activity in a real terminal", () => {
-  it("slow, streaming, stalled, unreachable and rate-limited turns each say what is happening", async () => {
+  it("slow, quiet, stalled, held, unreachable and rate-limited turns each say what is happening", async () => {
     const session = await chatAtComposer();
     try {
       // Slow first byte: the line is up at once and its clock moves; nothing reads as hung.
@@ -361,6 +377,24 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
       expect(stalled).not.toMatch(/[⠋⠙⠹⠸⠼⠴⠦⠧⠇⠏] .*no data for/u); // no spinner over a stalled stream
       await session.until("Recovered after the pause.", "the stream recovering", 20_000);
       await session.until(/✓ done in \d+s/, "the settled summary after the stall", 30_000);
+
+      // A percentage-per-serving question makes the chat check the answer before it shows it, so the
+      // streamed text is held back. The model streams the whole time: the line must never name silence.
+      await session.submit("HELD-ANSWER what percentage of fat is there per serving?");
+      await session.until(/\d+s · esc to interrupt/, "the line for the held answer", 10_000);
+      const heldUntil = Date.now() + 8_000;
+      while (Date.now() < heldUntil) {
+        const screen = await session.viewport();
+        expect(screen).not.toContain("no data for");
+        expect(screen).not.toContain("held piece"); // held back: this is the path under test
+        await sleep(250);
+      }
+      await session.send(ESC, 1_000);
+      await session.until(
+        /■ interrupted after \d+s|✓ done in \d+s|✗ failed after \d+s/,
+        "the held turn settling",
+        60_000,
+      );
 
       // The provider refuses every connection: the line keeps counting while the client tries, then the
       // turn fails and the status line says why.

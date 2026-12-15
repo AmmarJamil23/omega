@@ -209,6 +209,26 @@ describe("the live activity line in the App", () => {
     await vi.waitFor(() => expect(viewport(app.terminal)).not.toContain("no data for"));
   });
 
+  it("output the controller holds back (validated before it is shown) keeps the line alive: no stall over a healthy held stream", async () => {
+    const app = await mount({ env: { OMEGA_TUI_STALL_NOTICE_MS: "2000" } });
+    app.h().onStatus({ busy: true, statusLabel: "thinking" });
+    const started = Date.now();
+    const timer = setInterval(() => app.h().onStreamHeld?.(64), 300);
+    try {
+      while (Date.now() - started < 3_500) {
+        expect(viewport(app.terminal)).not.toContain("no data for");
+        await new Promise((resolve) => setTimeout(resolve, 100));
+      }
+      expect(viewport(app.terminal)).toMatch(/thinking\s+\d+s · esc to interrupt/);
+    } finally {
+      clearInterval(timer);
+    }
+    // When the held stream really goes quiet, the silence is named as before.
+    await vi.waitFor(() => expect(viewport(app.terminal)).toContain("no data for"), {
+      timeout: 4_000,
+    });
+  });
+
   it("after a tool call clears the reasoning, a quiet next model call is still named (the mirrored label went stale)", async () => {
     const app = await mount({ env: { OMEGA_TUI_STALL_NOTICE_MS: "2000" } });
     app.h().onStatus({ busy: true, statusLabel: "thinking" });

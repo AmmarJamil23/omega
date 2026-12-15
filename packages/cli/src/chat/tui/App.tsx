@@ -1398,7 +1398,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       onStreamDelta: (text) => { liveActivity.handle.delta(text); streamBatcher.delta(text); },
       onStreamEnd: () => { flushStream(); dispatch({ type: "streamEnd" }); },
       onTool: (tool) => { liveActivity.handle.tool(tool); flushStream(); dispatch({ type: "tool", tool }); },
-      onThinking: (thinking) => { liveActivity.handle.thinking(thinking); streamBatcher.thinking(thinking); },
+      onThinking: (thinking) => { liveActivity.handle.thinking(thinking); streamBatcher.thinking(thinking); }, onStreamHeld: () => liveActivity.handle.touch(),
       onStatus: (status) => {
         liveActivity.handle.status(status);
         if (typeof status.busy === "boolean") {

@@ -657,5 +657,11 @@ export interface TuiEventHandlers {
    * user instead of losing it. Not fired for hosted-backend refusals, which are real answers.
    */
   onUnknownSlash?(line: string): void;
+  /**
+   * The model sent output the controller holds back instead of streaming it (answer text or reasoning
+   * behind the candidate-resolution boundary, published only once validated). Carries no text: it only
+   * tells the live activity line the stream is alive, so a healthy held stream never reads as stalled.
+   */
+  onStreamHeld?(chars: number): void;
   onExit(): void;
 }
