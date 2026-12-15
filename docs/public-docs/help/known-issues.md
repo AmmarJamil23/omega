@@ -548,7 +548,7 @@ A wait or approval step with `expiresAfterMs` records its deadline as `expiresAt
 
 <details><summary>Source</summary>
 
-The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry-sweep.ts:131-179`, `packages/core/src/framework.ts:2357-2368`). The `omega workflow` reads open the store through one helper that only writes the `expiry` mark (`packages/cli/src/run-stores.ts:18-30`). The read status is `workflowRunDisplayStatus` (`packages/core/src/workflow-expiry-sweep.ts:99-107`). Studio's run summaries take the stored status (`packages/studio/src/runs/run-view.ts:219-226`) and its interrupts fill `expiresAt` (`packages/studio/src/interrupts/projection.ts:38`, `:67`).
+The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry-sweep.ts:131-179`, `packages/core/src/framework.ts:2357-2368`). The `omega workflow` reads open the store through one helper that only writes the `expiry` mark (`packages/cli/src/run-stores.ts:22-34`). The read status is `workflowRunDisplayStatus` (`packages/core/src/workflow-expiry-sweep.ts:99-107`). Studio's run summaries take the stored status (`packages/studio/src/runs/run-view.ts:219-226`) and its interrupts fill `expiresAt` (`packages/studio/src/interrupts/projection.ts:38`, `:67`).
 
 </details>
 
