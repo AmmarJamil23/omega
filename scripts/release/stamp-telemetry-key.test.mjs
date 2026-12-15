@@ -4,13 +4,18 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import test from "node:test";
-import { COMPILED_FILES, loadEsbuild, stampTelemetryDefaults, telemetryDefines } from "./stamp-telemetry-key.mjs";
+import {
+  COMPILED_FILES,
+  loadEsbuild,
+  stampTelemetryDefaults,
+  telemetryDefines,
+} from "./stamp-telemetry-key.mjs";
 
 // The shape tsc emits for packages/core/src/oss-telemetry/build-defaults.ts.
 const CORE_COMPILED = [
   'export const BUILD_POSTHOG_KEY = typeof __OMEGA_BUILD_POSTHOG_KEY__ === "string" ? __OMEGA_BUILD_POSTHOG_KEY__.trim() : "";',
   'export const BUILD_POSTHOG_HOST = typeof __OMEGA_BUILD_POSTHOG_HOST__ === "string" ? __OMEGA_BUILD_POSTHOG_HOST__.trim() : "";',
-  ""
+  "",
 ].join("\n");
 
 // The shape tsc emits for the two constants in packages/cli/src/telemetry/config.ts.
@@ -19,7 +24,7 @@ const CLI_COMPILED = [
   '    ? __OMEGA_BUILD_POSTHOG_HOST__.trim().replace(/\\/+$/u, "")',
   '    : "https://us.i.posthog.com";',
   'export const DEFAULT_POSTHOG_API_KEY = typeof __OMEGA_BUILD_POSTHOG_KEY__ === "string" ? __OMEGA_BUILD_POSTHOG_KEY__.trim() : "";',
-  ""
+  "",
 ].join("\n");
 
 const [CORE_FILE, CLI_FILE] = COMPILED_FILES;
@@ -27,15 +32,25 @@ const [CORE_FILE, CLI_FILE] = COMPILED_FILES;
 async function stampWith(env) {
   const root = await mkdtemp(path.join(tmpdir(), "omega-stamp-"));
   try {
-    for (const [relative, source] of [[CORE_FILE, CORE_COMPILED], [CLI_FILE, CLI_COMPILED]]) {
+    for (const [relative, source] of [
+      [CORE_FILE, CORE_COMPILED],
+      [CLI_FILE, CLI_COMPILED],
+    ]) {
       const file = path.join(root, relative);
       await mkdir(path.dirname(file), { recursive: true });
       await writeFile(file, source);
     }
-    const result = await stampTelemetryDefaults({ repoRoot: root, env, esbuild: await loadEsbuild() });
+    const result = await stampTelemetryDefaults({
+      repoRoot: root,
+      env,
+      esbuild: await loadEsbuild(),
+    });
     const load = async (relative) => {
       const file = path.join(root, relative);
-      return { code: await readFile(file, "utf8"), module: await import(`${pathToFileURL(file).href}?t=${Date.now()}`) };
+      return {
+        code: await readFile(file, "utf8"),
+        module: await import(`${pathToFileURL(file).href}?t=${Date.now()}`),
+      };
     };
     return { result, core: await load(CORE_FILE), cli: await load(CLI_FILE) };
   } finally {
@@ -44,7 +59,10 @@ async function stampWith(env) {
 }
 
 test("the stamp bakes the release key and host into the compiled defaults", async () => {
-  const { result, core, cli } = await stampWith({ OMEGA_POSTHOG_KEY: " dummy-release-key ", OMEGA_POSTHOG_HOST: "https://ingest.example.test" });
+  const { result, core, cli } = await stampWith({
+    OMEGA_POSTHOG_KEY: " dummy-release-key ",
+    OMEGA_POSTHOG_HOST: "https://ingest.example.test",
+  });
   assert.equal(result.keyBaked, true);
   assert.equal(core.module.BUILD_POSTHOG_KEY, "dummy-release-key");
   assert.equal(core.module.BUILD_POSTHOG_HOST, "https://ingest.example.test");
@@ -63,30 +81,56 @@ test("without a key the stamp bakes in empty strings, which keeps telemetry a no
 });
 
 test("the define map matches the identifiers the CLI bundle defines", async () => {
-  assert.deepEqual(Object.keys(telemetryDefines({})), ["__OMEGA_BUILD_POSTHOG_KEY__", "__OMEGA_BUILD_POSTHOG_HOST__"]);
-  const bundle = await readFile(new URL("../../packages/cli/scripts/bundle.mjs", import.meta.url), "utf8");
-  for (const name of Object.keys(telemetryDefines({}))) assert.ok(bundle.includes(name), `bundle.mjs defines ${name}`);
+  assert.deepEqual(Object.keys(telemetryDefines({})), [
+    "__OMEGA_BUILD_POSTHOG_KEY__",
+    "__OMEGA_BUILD_POSTHOG_HOST__",
+  ]);
+  const bundle = await readFile(
+    new URL("../../packages/cli/scripts/bundle.mjs", import.meta.url),
+    "utf8",
+  );
+  for (const name of Object.keys(telemetryDefines({})))
+    assert.ok(bundle.includes(name), `bundle.mjs defines ${name}`);
 });
 
 test("every stamped module compiles from a source that reads both build-time identifiers", async () => {
   for (const relative of COMPILED_FILES) {
-    const source = relative.replace(`${path.sep}dist${path.sep}`, `${path.sep}src${path.sep}`).replace(/\.js$/u, ".ts");
-    const text = await readFile(new URL(`../../${source.split(path.sep).join("/")}`, import.meta.url), "utf8");
-    for (const name of Object.keys(telemetryDefines({}))) assert.ok(text.includes(name), `${source} reads ${name}`);
+    const source = relative
+      .replace(`${path.sep}dist${path.sep}`, `${path.sep}src${path.sep}`)
+      .replace(/\.js$/u, ".ts");
+    const text = await readFile(
+      new URL(`../../${source.split(path.sep).join("/")}`, import.meta.url),
+      "utf8",
+    );
+    for (const name of Object.keys(telemetryDefines({})))
+      assert.ok(text.includes(name), `${source} reads ${name}`);
   }
 });
 
 // The three Node images build the CLI with tsc and run that output, so each must stamp it in its build stage.
 test("the omega-cli, omega-server and omega-studio images stamp the compiled telemetry modules", async () => {
-  for (const dockerfile of ["Dockerfile", "docker/agent-server.Dockerfile", "docker/studio.Dockerfile"]) {
+  for (const dockerfile of [
+    "Dockerfile",
+    "docker/agent-server.Dockerfile",
+    "docker/studio.Dockerfile",
+  ]) {
     const text = await readFile(new URL(`../../${dockerfile}`, import.meta.url), "utf8");
     const runtime = text.indexOf("AS runtime");
     const build = text.indexOf('pnpm --filter "@omega/cli..." build');
     const stamp = text.indexOf("RUN node scripts/release/stamp-telemetry-key.mjs");
-    assert.ok(build > 0 && stamp > build && stamp < runtime, `${dockerfile} stamps after the build, in the build stage`);
+    assert.ok(
+      build > 0 && stamp > build && stamp < runtime,
+      `${dockerfile} stamps after the build, in the build stage`,
+    );
     for (const name of ["OMEGA_POSTHOG_KEY", "OMEGA_POSTHOG_HOST"]) {
-      assert.ok(text.slice(build, stamp).includes(`ARG ${name}`), `${dockerfile} declares ARG ${name} before the stamp`);
-      assert.ok(!text.slice(runtime).includes(name), `${dockerfile} keeps ${name} out of the runtime stage`);
+      assert.ok(
+        text.slice(build, stamp).includes(`ARG ${name}`),
+        `${dockerfile} declares ARG ${name} before the stamp`,
+      );
+      assert.ok(
+        !text.slice(runtime).includes(name),
+        `${dockerfile} keeps ${name} out of the runtime stage`,
+      );
     }
   }
 });
@@ -94,7 +138,10 @@ test("the omega-cli, omega-server and omega-studio images stamp the compiled tel
 test("the stamp refuses when a package is not built", async () => {
   const root = await mkdtemp(path.join(tmpdir(), "omega-stamp-missing-"));
   try {
-    await assert.rejects(stampTelemetryDefaults({ repoRoot: root, env: {}, esbuild: await loadEsbuild() }), /is not built/);
+    await assert.rejects(
+      stampTelemetryDefaults({ repoRoot: root, env: {}, esbuild: await loadEsbuild() }),
+      /is not built/,
+    );
   } finally {
     await rm(root, { recursive: true, force: true });
   }

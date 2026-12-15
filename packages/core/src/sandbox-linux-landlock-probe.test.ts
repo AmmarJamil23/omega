@@ -3,10 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 const spawnSync = vi.fn();
 vi.mock("node:child_process", async (importOriginal) => ({
   ...(await importOriginal<typeof import("node:child_process")>()),
-  spawnSync: (...args: unknown[]) => spawnSync(...args)
+  spawnSync: (...args: unknown[]) => spawnSync(...args),
 }));
 
-const { probeLinuxLandlock, resetLinuxLandlockProbeForTests } = await import("./sandbox-linux-landlock.js");
+const { probeLinuxLandlock, resetLinuxLandlockProbeForTests } = await import(
+  "./sandbox-linux-landlock.js"
+);
 
 beforeEach(() => {
   spawnSync.mockReset();
@@ -21,11 +23,15 @@ describe("probeLinuxLandlock", () => {
       const probe = probeLinuxLandlock(() => true);
       expect(probe).toEqual({ ok: true, abi: 6, pythonPath: "/usr/bin/python3" });
       expect(spawnSync).toHaveBeenCalledTimes(1);
-      const [command, args, options] = spawnSync.mock.calls[0] as [string, string[], { cwd?: string; env?: NodeJS.ProcessEnv }];
+      const [command, args, options] = spawnSync.mock.calls[0] as [
+        string,
+        string[],
+        { cwd?: string; env?: NodeJS.ProcessEnv },
+      ];
       expect(command).toBe("/usr/bin/python3");
       expect(args.slice(0, 3)).toEqual(["-I", "-S", "-c"]);
       expect(options.cwd).toBe("/");
       expect(options.env).toEqual({ PATH: "/usr/bin:/bin" });
-    }
+    },
   );
 });

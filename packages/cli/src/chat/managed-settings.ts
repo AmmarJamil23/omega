@@ -35,10 +35,12 @@ const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 let managedSettingsSystemPathTestOverride: string | undefined;
 
 export function setManagedSettingsSystemPathForTests(filePath: string | undefined): void {
-  managedSettingsSystemPathTestOverride = filePath !== undefined ? path.resolve(filePath) : undefined;
+  managedSettingsSystemPathTestOverride =
+    filePath !== undefined ? path.resolve(filePath) : undefined;
 }
 
-export type ManagedLoginMethod = "api-key" | "oauth-browser" | "oauth-device" | "gateway" | "custom";
+export type ManagedLoginMethod =
+  "api-key" | "oauth-browser" | "oauth-device" | "gateway" | "custom";
 
 export interface ManagedToolPolicy {
   readonly allow?: readonly string[];
@@ -130,14 +132,14 @@ const FAIL_CLOSED_MANAGED_SETTINGS: ManagedSettings = Object.freeze({
     disableFullAccessMode: true,
     disableAutoMode: true,
     disableAutoEditMode: true,
-    allowedModes: ["plan"] as readonly ChatPermissionMode[]
+    allowedModes: ["plan"] as readonly ChatPermissionMode[],
   },
   models: { denylist: ["*"] },
   telemetry: { enabled: false },
   sandbox: {
     confineShell: "required" as const,
-    network: "none" as const
-  }
+    network: "none" as const,
+  },
 });
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
@@ -167,7 +169,9 @@ function readStringArray(obj: Record<string, unknown>, key: string): readonly st
 }
 
 /** Normalize user-friendly network policy aliases (`off` -> `none`, `allowlist` -> `egress`). */
-export function normalizeSandboxNetworkPolicy(raw: string | undefined): SandboxNetworkPolicy | undefined {
+export function normalizeSandboxNetworkPolicy(
+  raw: string | undefined,
+): SandboxNetworkPolicy | undefined {
   if (raw === undefined) return undefined;
   const lower = raw.trim().toLowerCase();
   if (lower === "none" || lower === "off") return "none";
@@ -205,7 +209,7 @@ function normalizeToolPolicy(raw: unknown): ManagedToolPolicy | undefined {
   return {
     ...(allow !== undefined ? { allow } : {}),
     ...(deny !== undefined ? { deny } : {}),
-    ...(ask !== undefined ? { ask } : {})
+    ...(ask !== undefined ? { ask } : {}),
   };
 }
 
@@ -241,7 +245,7 @@ export function matchesPolicyPattern(pattern: string, value: string): boolean {
 /** Canonical OS system managed settings path (never overridden by environment variables). */
 export function systemManagedSettingsPath(
   env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
 ): string {
   if (managedSettingsSystemPathTestOverride !== undefined) {
     return managedSettingsSystemPathTestOverride;
@@ -259,7 +263,7 @@ export function systemManagedSettingsPath(
 /** Candidate managed settings paths for the current OS & environment. System path always comes first. */
 export function managedSettingsCandidatePaths(
   env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
 ): readonly string[] {
   const candidates: string[] = [systemManagedSettingsPath(env, platform)];
   const explicit = ownField(env, "OMEGA_MANAGED_SETTINGS_PATH")?.trim();
@@ -279,7 +283,10 @@ function stripForbiddenKeys(raw: string): unknown {
   return JSON.parse(raw, (key, value: unknown) => (FORBIDDEN_KEYS.has(key) ? undefined : value));
 }
 
-export function parseManagedSettingsObject(raw: unknown): { readonly settings: ManagedSettings; readonly errors: readonly string[] } {
+export function parseManagedSettingsObject(raw: unknown): {
+  readonly settings: ManagedSettings;
+  readonly errors: readonly string[];
+} {
   const errors: string[] = [];
   if (!isPlainObject(raw)) {
     return { settings: {}, errors: ["Managed settings root must be a JSON object."] };
@@ -298,16 +305,20 @@ export function parseManagedSettingsObject(raw: unknown): { readonly settings: M
     const allowlist = readStringArray(rawMcp, "allowlist");
     const denylist = readStringArray(rawMcp, "denylist");
     const rawTransports = readStringArray(rawMcp, "allowedTransports");
-    const allowedTransports = rawTransports?.filter((t): t is "stdio" | "http" | "sse" => t === "stdio" || t === "http" || t === "sse");
+    const allowedTransports = rawTransports?.filter(
+      (t): t is "stdio" | "http" | "sse" => t === "stdio" || t === "http" || t === "sse",
+    );
     const allowManagedOnly = readBool(rawMcp, "allowManagedOnly");
     const rawServers = ownField(rawMcp, "servers");
-    const servers = Array.isArray(rawServers) ? (rawServers.filter((s) => isPlainObject(s)) as unknown as ChatMcpServerConfig[]) : undefined;
+    const servers = Array.isArray(rawServers)
+      ? (rawServers.filter((s) => isPlainObject(s)) as unknown as ChatMcpServerConfig[])
+      : undefined;
     mcp = {
       ...(allowlist !== undefined ? { allowlist } : {}),
       ...(denylist !== undefined ? { denylist } : {}),
       ...(allowedTransports !== undefined ? { allowedTransports } : {}),
       ...(allowManagedOnly !== undefined ? { allowManagedOnly } : {}),
-      ...(servers !== undefined ? { servers } : {})
+      ...(servers !== undefined ? { servers } : {}),
     };
   }
 
@@ -315,19 +326,21 @@ export function parseManagedSettingsObject(raw: unknown): { readonly settings: M
   const rawAuth = ownField(raw, "auth");
   if (isPlainObject(rawAuth)) {
     const forceLoginMethod = normalizeManagedLoginMethod(ownField(rawAuth, "forceLoginMethod"));
-    const rawMethods = (readStringArray(rawAuth, "allowedLoginMethods") ?? readStringArray(rawAuth, "allowedMethods"));
+    const rawMethods =
+      readStringArray(rawAuth, "allowedLoginMethods") ?? readStringArray(rawAuth, "allowedMethods");
     const allowedLoginMethods = rawMethods
       ?.map((m) => normalizeManagedLoginMethod(m))
       .filter((m): m is ManagedLoginMethod => m !== undefined);
     const forceOrgId = readString(rawAuth, "forceOrgId");
-    const allowedOrgIds = (readStringArray(rawAuth, "allowedOrgIds") ?? readStringArray(rawAuth, "allowedOrgs"));
+    const allowedOrgIds =
+      readStringArray(rawAuth, "allowedOrgIds") ?? readStringArray(rawAuth, "allowedOrgs");
     const allowedProviders = readStringArray(rawAuth, "allowedProviders");
     auth = {
       ...(forceLoginMethod !== undefined ? { forceLoginMethod } : {}),
       ...(allowedLoginMethods !== undefined ? { allowedLoginMethods } : {}),
       ...(forceOrgId !== undefined ? { forceOrgId } : {}),
       ...(allowedOrgIds !== undefined ? { allowedOrgIds } : {}),
-      ...(allowedProviders !== undefined ? { allowedProviders } : {})
+      ...(allowedProviders !== undefined ? { allowedProviders } : {}),
     };
   }
 
@@ -340,7 +353,7 @@ export function parseManagedSettingsObject(raw: unknown): { readonly settings: M
     models = {
       ...(allowlist !== undefined ? { allowlist } : {}),
       ...(denylist !== undefined ? { denylist } : {}),
-      ...(defaultModel !== undefined ? { defaultModel } : {})
+      ...(defaultModel !== undefined ? { defaultModel } : {}),
     };
   }
 
@@ -364,7 +377,7 @@ export function parseManagedSettingsObject(raw: unknown): { readonly settings: M
       ...(disableAutoEditMode !== undefined ? { disableAutoEditMode } : {}),
       ...(allowedModes !== undefined ? { allowedModes } : {}),
       ...(defaultMode !== undefined ? { defaultMode } : {}),
-      ...(defaultProfile !== undefined ? { defaultProfile } : {})
+      ...(defaultProfile !== undefined ? { defaultProfile } : {}),
     };
   }
 
@@ -373,13 +386,15 @@ export function parseManagedSettingsObject(raw: unknown): { readonly settings: M
   if (isPlainObject(rawSandbox)) {
     const rawConfine = readString(rawSandbox, "confineShell");
     const confineShell: SandboxShellConfinementMode | undefined =
-      rawConfine === "auto" || rawConfine === "required" || rawConfine === "off" ? rawConfine : undefined;
+      rawConfine === "auto" || rawConfine === "required" || rawConfine === "off"
+        ? rawConfine
+        : undefined;
     const network = normalizeSandboxNetworkPolicy(readString(rawSandbox, "network"));
     const egressAllowlist = readStringArray(rawSandbox, "egressAllowlist");
     sandbox = {
       ...(confineShell !== undefined ? { confineShell } : {}),
       ...(network !== undefined ? { network } : {}),
-      ...(egressAllowlist !== undefined ? { egressAllowlist } : {})
+      ...(egressAllowlist !== undefined ? { egressAllowlist } : {}),
     };
   }
 
@@ -390,14 +405,17 @@ export function parseManagedSettingsObject(raw: unknown): { readonly settings: M
     const posthogHost = readString(rawTelemetry, "posthogHost");
     telemetry = {
       ...(enabled !== undefined ? { enabled } : {}),
-      ...(posthogHost !== undefined ? { posthogHost } : {})
+      ...(posthogHost !== undefined ? { posthogHost } : {}),
     };
   }
 
   let permissionProfiles: Record<string, ManagedPermissionProfileSpec> | undefined;
   const rawProfiles = ownField(raw, "permissionProfiles");
   if (isPlainObject(rawProfiles)) {
-    const map: Record<string, ManagedPermissionProfileSpec> = Object.create(null) as Record<string, ManagedPermissionProfileSpec>;
+    const map: Record<string, ManagedPermissionProfileSpec> = Object.create(null) as Record<
+      string,
+      ManagedPermissionProfileSpec
+    >;
     for (const key of Object.keys(rawProfiles)) {
       const entry = ownField(rawProfiles, key);
       if (!isPlainObject(entry)) continue;
@@ -415,7 +433,7 @@ export function parseManagedSettingsObject(raw: unknown): { readonly settings: M
         mode,
         ...(sandboxNetwork !== undefined ? { sandboxNetwork } : {}),
         ...(egressAllowlist !== undefined ? { egressAllowlist } : {}),
-        ...(profileTools !== undefined ? { tools: profileTools } : {})
+        ...(profileTools !== undefined ? { tools: profileTools } : {}),
       };
     }
     if (Object.keys(map).length > 0) {
@@ -436,9 +454,9 @@ export function parseManagedSettingsObject(raw: unknown): { readonly settings: M
       ...(modes !== undefined ? { modes } : {}),
       ...(sandbox !== undefined ? { sandbox } : {}),
       ...(telemetry !== undefined ? { telemetry } : {}),
-      ...(permissionProfiles !== undefined ? { permissionProfiles } : {})
+      ...(permissionProfiles !== undefined ? { permissionProfiles } : {}),
     },
-    errors
+    errors,
   };
 }
 
@@ -447,7 +465,10 @@ function unionStrings(a?: readonly string[], b?: readonly string[]): readonly st
   return [...new Set([...(a ?? []), ...(b ?? [])])];
 }
 
-function intersectStrings(a?: readonly string[], b?: readonly string[]): readonly string[] | undefined {
+function intersectStrings(
+  a?: readonly string[],
+  b?: readonly string[],
+): readonly string[] | undefined {
   if (a === undefined) return b;
   if (b === undefined) return a;
   const fromA = a.filter((item) => b.some((other) => matchesPolicyPattern(other, item)));
@@ -455,20 +476,31 @@ function intersectStrings(a?: readonly string[], b?: readonly string[]): readonl
   return [...new Set([...fromA, ...fromB])];
 }
 
-function stricterNetwork(a?: SandboxNetworkPolicy, b?: SandboxNetworkPolicy): SandboxNetworkPolicy | undefined {
-  const rank = (n?: SandboxNetworkPolicy): number => (n === "none" ? 3 : n === "egress" ? 2 : n === "full" ? 1 : 0);
+function stricterNetwork(
+  a?: SandboxNetworkPolicy,
+  b?: SandboxNetworkPolicy,
+): SandboxNetworkPolicy | undefined {
+  const rank = (n?: SandboxNetworkPolicy): number =>
+    n === "none" ? 3 : n === "egress" ? 2 : n === "full" ? 1 : 0;
   if (rank(a) === 0 && rank(b) === 0) return undefined;
   return rank(a) >= rank(b) ? a : b;
 }
 
-function stricterConfine(a?: SandboxShellConfinementMode, b?: SandboxShellConfinementMode): SandboxShellConfinementMode | undefined {
-  const rank = (c?: SandboxShellConfinementMode): number => (c === "required" ? 3 : c === "auto" ? 2 : c === "off" ? 1 : 0);
+function stricterConfine(
+  a?: SandboxShellConfinementMode,
+  b?: SandboxShellConfinementMode,
+): SandboxShellConfinementMode | undefined {
+  const rank = (c?: SandboxShellConfinementMode): number =>
+    c === "required" ? 3 : c === "auto" ? 2 : c === "off" ? 1 : 0;
   if (rank(a) === 0 && rank(b) === 0) return undefined;
   return rank(a) >= rank(b) ? a : b;
 }
 
 /** Merge an additive admin overlay on top of a base system policy without ever loosening restrictions. */
-function mergeManagedSettingsRestrictive(base: ManagedSettings, extra: ManagedSettings): ManagedSettings {
+function mergeManagedSettingsRestrictive(
+  base: ManagedSettings,
+  extra: ManagedSettings,
+): ManagedSettings {
   const toolsDeny = unionStrings(base.tools?.deny, extra.tools?.deny);
   const toolsAsk = unionStrings(base.tools?.ask, extra.tools?.ask);
   const toolsAllow = base.tools?.allow ?? extra.tools?.allow;
@@ -477,7 +509,7 @@ function mergeManagedSettingsRestrictive(base: ManagedSettings, extra: ManagedSe
       ? {
           ...(toolsAllow !== undefined ? { allow: toolsAllow } : {}),
           ...(toolsDeny !== undefined ? { deny: toolsDeny } : {}),
-          ...(toolsAsk !== undefined ? { ask: toolsAsk } : {})
+          ...(toolsAsk !== undefined ? { ask: toolsAsk } : {}),
         }
       : undefined;
 
@@ -489,61 +521,100 @@ function mergeManagedSettingsRestrictive(base: ManagedSettings, extra: ManagedSe
       ? {
           ...(modelsAllow !== undefined ? { allowlist: modelsAllow } : {}),
           ...(modelsDeny !== undefined ? { denylist: modelsDeny } : {}),
-          ...(defaultModel !== undefined ? { defaultModel } : {})
+          ...(defaultModel !== undefined ? { defaultModel } : {}),
         }
       : undefined;
 
   const mcpAllow = intersectStrings(base.mcp?.allowlist, extra.mcp?.allowlist);
   const mcpDeny = unionStrings(base.mcp?.denylist, extra.mcp?.denylist);
-  const mcpManagedOnly = (base.mcp?.allowManagedOnly === true || extra.mcp?.allowManagedOnly === true) ? true : undefined;
-  const mcpTransports = base.mcp?.allowedTransports !== undefined && extra.mcp?.allowedTransports !== undefined
-    ? base.mcp.allowedTransports.filter((t) => extra.mcp!.allowedTransports!.includes(t))
-    : (base.mcp?.allowedTransports ?? extra.mcp?.allowedTransports);
+  const mcpManagedOnly =
+    base.mcp?.allowManagedOnly === true || extra.mcp?.allowManagedOnly === true ? true : undefined;
+  const mcpTransports =
+    base.mcp?.allowedTransports !== undefined && extra.mcp?.allowedTransports !== undefined
+      ? base.mcp.allowedTransports.filter((t) => extra.mcp!.allowedTransports!.includes(t))
+      : (base.mcp?.allowedTransports ?? extra.mcp?.allowedTransports);
   const mcpServers = base.mcp?.servers ?? extra.mcp?.servers;
   const mcp: ManagedMcpPolicy | undefined =
-    mcpAllow !== undefined || mcpDeny !== undefined || mcpManagedOnly !== undefined || mcpTransports !== undefined || mcpServers !== undefined
+    mcpAllow !== undefined ||
+    mcpDeny !== undefined ||
+    mcpManagedOnly !== undefined ||
+    mcpTransports !== undefined ||
+    mcpServers !== undefined
       ? {
           ...(mcpAllow !== undefined ? { allowlist: mcpAllow } : {}),
           ...(mcpDeny !== undefined ? { denylist: mcpDeny } : {}),
           ...(mcpTransports !== undefined ? { allowedTransports: mcpTransports } : {}),
           ...(mcpManagedOnly !== undefined ? { allowManagedOnly: mcpManagedOnly } : {}),
-          ...(mcpServers !== undefined ? { servers: mcpServers } : {})
+          ...(mcpServers !== undefined ? { servers: mcpServers } : {}),
         }
       : undefined;
 
-  const allowedModes = base.modes?.allowedModes !== undefined && extra.modes?.allowedModes !== undefined
-    ? base.modes.allowedModes.filter((m) => extra.modes!.allowedModes!.includes(m))
-    : (base.modes?.allowedModes ?? extra.modes?.allowedModes);
+  const allowedModes =
+    base.modes?.allowedModes !== undefined && extra.modes?.allowedModes !== undefined
+      ? base.modes.allowedModes.filter((m) => extra.modes!.allowedModes!.includes(m))
+      : (base.modes?.allowedModes ?? extra.modes?.allowedModes);
   const modes: ManagedModePolicy | undefined =
     base.modes !== undefined || extra.modes !== undefined
       ? {
-          ...((base.modes?.disableBypassMode === true || extra.modes?.disableBypassMode === true) ? { disableBypassMode: true } : {}),
-          ...((base.modes?.disableFullAccessMode === true || extra.modes?.disableFullAccessMode === true) ? { disableFullAccessMode: true } : {}),
-          ...((base.modes?.disableAutoMode === true || extra.modes?.disableAutoMode === true) ? { disableAutoMode: true } : {}),
-          ...((base.modes?.disableAutoEditMode === true || extra.modes?.disableAutoEditMode === true) ? { disableAutoEditMode: true } : {}),
+          ...(base.modes?.disableBypassMode === true || extra.modes?.disableBypassMode === true
+            ? { disableBypassMode: true }
+            : {}),
+          ...(base.modes?.disableFullAccessMode === true ||
+          extra.modes?.disableFullAccessMode === true
+            ? { disableFullAccessMode: true }
+            : {}),
+          ...(base.modes?.disableAutoMode === true || extra.modes?.disableAutoMode === true
+            ? { disableAutoMode: true }
+            : {}),
+          ...(base.modes?.disableAutoEditMode === true || extra.modes?.disableAutoEditMode === true
+            ? { disableAutoEditMode: true }
+            : {}),
           ...(allowedModes !== undefined ? { allowedModes } : {}),
-          ...(base.modes?.defaultMode !== undefined ? { defaultMode: base.modes.defaultMode } : extra.modes?.defaultMode !== undefined ? { defaultMode: extra.modes.defaultMode } : {}),
-          ...(base.modes?.defaultProfile !== undefined ? { defaultProfile: base.modes.defaultProfile } : extra.modes?.defaultProfile !== undefined ? { defaultProfile: extra.modes.defaultProfile } : {})
+          ...(base.modes?.defaultMode !== undefined
+            ? { defaultMode: base.modes.defaultMode }
+            : extra.modes?.defaultMode !== undefined
+              ? { defaultMode: extra.modes.defaultMode }
+              : {}),
+          ...(base.modes?.defaultProfile !== undefined
+            ? { defaultProfile: base.modes.defaultProfile }
+            : extra.modes?.defaultProfile !== undefined
+              ? { defaultProfile: extra.modes.defaultProfile }
+              : {}),
         }
       : undefined;
 
-  const authAllowedMethods = base.auth?.allowedLoginMethods !== undefined && extra.auth?.allowedLoginMethods !== undefined
-    ? base.auth.allowedLoginMethods.filter((m) => extra.auth!.allowedLoginMethods!.includes(m))
-    : (base.auth?.allowedLoginMethods ?? extra.auth?.allowedLoginMethods);
+  const authAllowedMethods =
+    base.auth?.allowedLoginMethods !== undefined && extra.auth?.allowedLoginMethods !== undefined
+      ? base.auth.allowedLoginMethods.filter((m) => extra.auth!.allowedLoginMethods!.includes(m))
+      : (base.auth?.allowedLoginMethods ?? extra.auth?.allowedLoginMethods);
   const authAllowedOrgs = intersectStrings(base.auth?.allowedOrgIds, extra.auth?.allowedOrgIds);
-  const authAllowedProviders = intersectStrings(base.auth?.allowedProviders, extra.auth?.allowedProviders);
+  const authAllowedProviders = intersectStrings(
+    base.auth?.allowedProviders,
+    extra.auth?.allowedProviders,
+  );
   const auth: ManagedAuthPolicy | undefined =
     base.auth !== undefined || extra.auth !== undefined
       ? {
-          ...(base.auth?.forceLoginMethod !== undefined ? { forceLoginMethod: base.auth.forceLoginMethod } : extra.auth?.forceLoginMethod !== undefined ? { forceLoginMethod: extra.auth.forceLoginMethod } : {}),
+          ...(base.auth?.forceLoginMethod !== undefined
+            ? { forceLoginMethod: base.auth.forceLoginMethod }
+            : extra.auth?.forceLoginMethod !== undefined
+              ? { forceLoginMethod: extra.auth.forceLoginMethod }
+              : {}),
           ...(authAllowedMethods !== undefined ? { allowedLoginMethods: authAllowedMethods } : {}),
-          ...(base.auth?.forceOrgId !== undefined ? { forceOrgId: base.auth.forceOrgId } : extra.auth?.forceOrgId !== undefined ? { forceOrgId: extra.auth.forceOrgId } : {}),
+          ...(base.auth?.forceOrgId !== undefined
+            ? { forceOrgId: base.auth.forceOrgId }
+            : extra.auth?.forceOrgId !== undefined
+              ? { forceOrgId: extra.auth.forceOrgId }
+              : {}),
           ...(authAllowedOrgs !== undefined ? { allowedOrgIds: authAllowedOrgs } : {}),
-          ...(authAllowedProviders !== undefined ? { allowedProviders: authAllowedProviders } : {})
+          ...(authAllowedProviders !== undefined ? { allowedProviders: authAllowedProviders } : {}),
         }
       : undefined;
 
-  const sbxNet = stricterNetwork(base.sandbox ? ownField(base.sandbox, "network") : undefined, extra.sandbox ? ownField(extra.sandbox, "network") : undefined);
+  const sbxNet = stricterNetwork(
+    base.sandbox ? ownField(base.sandbox, "network") : undefined,
+    extra.sandbox ? ownField(extra.sandbox, "network") : undefined,
+  );
   const sbxConfine = stricterConfine(base.sandbox?.confineShell, extra.sandbox?.confineShell);
   const sbxEgress = intersectStrings(base.sandbox?.egressAllowlist, extra.sandbox?.egressAllowlist);
   const sandbox: ManagedSandboxPolicy | undefined =
@@ -551,7 +622,7 @@ function mergeManagedSettingsRestrictive(base: ManagedSettings, extra: ManagedSe
       ? {
           ...(sbxConfine !== undefined ? { confineShell: sbxConfine } : {}),
           ...(sbxNet !== undefined ? { network: sbxNet } : {}),
-          ...(sbxEgress !== undefined ? { egressAllowlist: sbxEgress } : {})
+          ...(sbxEgress !== undefined ? { egressAllowlist: sbxEgress } : {}),
         }
       : undefined;
 
@@ -564,7 +635,7 @@ function mergeManagedSettingsRestrictive(base: ManagedSettings, extra: ManagedSe
     base.telemetry !== undefined || extra.telemetry !== undefined
       ? {
           ...(mergedTelEnabled !== undefined ? { enabled: mergedTelEnabled } : {}),
-          ...(mergedTelHost !== undefined ? { posthogHost: mergedTelHost } : {})
+          ...(mergedTelHost !== undefined ? { posthogHost: mergedTelHost } : {}),
         }
       : undefined;
 
@@ -574,12 +645,18 @@ function mergeManagedSettingsRestrictive(base: ManagedSettings, extra: ManagedSe
       : undefined;
 
   return {
-    ...((base.allowManagedHooksOnly === true || extra.allowManagedHooksOnly === true) ? { allowManagedHooksOnly: true } : {}),
-    ...((base.disableHooks === true || extra.disableHooks === true) ? { disableHooks: true } : {}),
-    ...((base.defaultPermissionProfile ?? extra.defaultPermissionProfile) !== undefined
-      ? { defaultPermissionProfile: base.defaultPermissionProfile ?? extra.defaultPermissionProfile }
+    ...(base.allowManagedHooksOnly === true || extra.allowManagedHooksOnly === true
+      ? { allowManagedHooksOnly: true }
       : {}),
-    ...((base.hooks ?? extra.hooks) !== undefined ? { hooks: { ...(extra.hooks ?? {}), ...(base.hooks ?? {}) } } : {}),
+    ...(base.disableHooks === true || extra.disableHooks === true ? { disableHooks: true } : {}),
+    ...((base.defaultPermissionProfile ?? extra.defaultPermissionProfile) !== undefined
+      ? {
+          defaultPermissionProfile: base.defaultPermissionProfile ?? extra.defaultPermissionProfile,
+        }
+      : {}),
+    ...((base.hooks ?? extra.hooks) !== undefined
+      ? { hooks: { ...(extra.hooks ?? {}), ...(base.hooks ?? {}) } }
+      : {}),
     ...(tools !== undefined ? { tools } : {}),
     ...(mcp !== undefined ? { mcp } : {}),
     ...(auth !== undefined ? { auth } : {}),
@@ -587,18 +664,22 @@ function mergeManagedSettingsRestrictive(base: ManagedSettings, extra: ManagedSe
     ...(modes !== undefined ? { modes } : {}),
     ...(sandbox !== undefined ? { sandbox } : {}),
     ...(telemetry !== undefined ? { telemetry } : {}),
-    ...(permissionProfiles !== undefined ? { permissionProfiles } : {})
+    ...(permissionProfiles !== undefined ? { permissionProfiles } : {}),
   };
 }
 
 function loadManagedSettingsFile(
   filePath: string,
-  options: { readonly requireRootOwnedOnPosix: boolean; readonly platform: NodeJS.Platform }
+  options: { readonly requireRootOwnedOnPosix: boolean; readonly platform: NodeJS.Platform },
 ):
   | { readonly kind: "absent" }
   | { readonly kind: "ignored_unprivileged" }
   | { readonly kind: "fail_closed"; readonly error: string }
-  | { readonly kind: "loaded"; readonly settings: ManagedSettings; readonly errors: readonly string[] } {
+  | {
+      readonly kind: "loaded";
+      readonly settings: ManagedSettings;
+      readonly errors: readonly string[];
+    } {
   try {
     const st = statSync(filePath);
     if (!st.isFile()) return { kind: "absent" };
@@ -619,12 +700,18 @@ function loadManagedSettingsFile(
       }
     }
     if (st.size > MAX_MANAGED_SETTINGS_BYTES) {
-      return { kind: "fail_closed", error: `Managed settings file "${filePath}" exceeds ${MAX_MANAGED_SETTINGS_BYTES} bytes.` };
+      return {
+        kind: "fail_closed",
+        error: `Managed settings file "${filePath}" exceeds ${MAX_MANAGED_SETTINGS_BYTES} bytes.`,
+      };
     }
     const raw = readFileSync(filePath, "utf8");
     const parsed = stripForbiddenKeys(raw);
     if (!isPlainObject(parsed)) {
-      return { kind: "fail_closed", error: `Managed settings file "${filePath}" root must be a JSON object.` };
+      return {
+        kind: "fail_closed",
+        error: `Managed settings file "${filePath}" root must be a JSON object.`,
+      };
     }
     const { settings, errors } = parseManagedSettingsObject(parsed);
     return { kind: "loaded", settings, errors };
@@ -635,7 +722,7 @@ function loadManagedSettingsFile(
     }
     return {
       kind: "fail_closed",
-      error: `Failed to load managed settings at "${filePath}": ${error instanceof Error ? error.message : String(error)}`
+      error: `Failed to load managed settings at "${filePath}": ${error instanceof Error ? error.message : String(error)}`,
     };
   }
 }
@@ -647,7 +734,7 @@ function loadManagedSettingsFile(
  */
 export function loadManagedSettings(
   env: NodeJS.ProcessEnv = process.env,
-  platform: NodeJS.Platform = process.platform
+  platform: NodeJS.Platform = process.platform,
 ): LoadedManagedSettings {
   const sysPath = systemManagedSettingsPath(env, platform);
   const sysResult = loadManagedSettingsFile(sysPath, { requireRootOwnedOnPosix: false, platform });
@@ -658,7 +745,7 @@ export function loadManagedSettings(
       failClosed: true,
       sourcePath: sysPath,
       settings: FAIL_CLOSED_MANAGED_SETTINGS,
-      errors: [sysResult.error]
+      errors: [sysResult.error],
     };
   }
 
@@ -681,9 +768,14 @@ export function loadManagedSettings(
   }
 
   for (const extraPath of extraPaths) {
-    const extraResult = loadManagedSettingsFile(extraPath, { requireRootOwnedOnPosix: true, platform });
+    const extraResult = loadManagedSettingsFile(extraPath, {
+      requireRootOwnedOnPosix: true,
+      platform,
+    });
     if (extraResult.kind === "loaded") {
-      merged = active ? mergeManagedSettingsRestrictive(merged, extraResult.settings) : extraResult.settings;
+      merged = active
+        ? mergeManagedSettingsRestrictive(merged, extraResult.settings)
+        : extraResult.settings;
       active = true;
       sourcePath ??= extraPath;
       errors.push(...extraResult.errors);
@@ -693,7 +785,7 @@ export function loadManagedSettings(
         failClosed: true,
         sourcePath: sourcePath ?? extraPath,
         settings: FAIL_CLOSED_MANAGED_SETTINGS,
-        errors: [...errors, extraResult.error]
+        errors: [...errors, extraResult.error],
       };
     }
   }
@@ -702,16 +794,23 @@ export function loadManagedSettings(
     active,
     ...(sourcePath !== undefined ? { sourcePath } : {}),
     settings: merged,
-    errors
+    errors,
   };
 }
 
 /** Infer the login method implied by CLI/slash login flags (returns undefined when unspecified). */
-export function inferManagedLoginMethodFromArgs(args: readonly string[]): ManagedLoginMethod | undefined {
+export function inferManagedLoginMethodFromArgs(
+  args: readonly string[],
+): ManagedLoginMethod | undefined {
   for (let i = 0; i < args.length; i += 1) {
     const token = args[i];
     if (token === undefined) continue;
-    if (token === "--api-key" || token === "--key" || token.startsWith("--api-key=") || token.startsWith("--key=")) {
+    if (
+      token === "--api-key" ||
+      token === "--key" ||
+      token.startsWith("--api-key=") ||
+      token.startsWith("--key=")
+    ) {
       return "api-key";
     }
     if (token === "--device" || token === "--headless") {
@@ -739,13 +838,20 @@ export function inferActiveManagedLoginMethod(input: {
   const env = input.env ?? process.env;
   const backend = input.backend?.trim().toLowerCase();
   if (input.connectAuthKind === "oauth-device") return "oauth-device";
-  if (input.connectAuthKind === "oauth" || input.connectAuthKind === "oauth-browser" || input.connectAuthKind === "pkce") {
+  if (
+    input.connectAuthKind === "oauth" ||
+    input.connectAuthKind === "oauth-browser" ||
+    input.connectAuthKind === "pkce"
+  ) {
     return "oauth-browser";
   }
   if (input.connectAuthKind === "api-key" || input.connectAuthKind === "apiKey") return "api-key";
-  if (backend === "gateway" || backend === "future-agi" || backend === "futureagi") return "gateway";
-  if (backend === "ollama" || backend === "local" || backend === "lmstudio" || backend === "vllm") return "custom";
-  if (ownField(env, "AGENTCC_API_KEY")?.trim() && ownField(env, "AGENTCC_BASE_URL")?.trim()) return "gateway";
+  if (backend === "gateway" || backend === "future-agi" || backend === "futureagi")
+    return "gateway";
+  if (backend === "ollama" || backend === "local" || backend === "lmstudio" || backend === "vllm")
+    return "custom";
+  if (ownField(env, "AGENTCC_API_KEY")?.trim() && ownField(env, "AGENTCC_BASE_URL")?.trim())
+    return "gateway";
   if (ownField(env, "OMEGA_BASE_URL")?.trim()) return "custom";
   if (
     ownField(env, "ANTHROPIC_API_KEY")?.trim() ||
@@ -796,12 +902,13 @@ export type ManagedPolicyDecision =
 export function evaluateManagedToolPolicy(
   policy: ManagedToolPolicy | undefined,
   toolName: string,
-  commandLine?: string
+  commandLine?: string,
 ): ManagedPolicyDecision {
   if (policy === undefined) return { decision: "defer" };
-  const targets = commandLine !== undefined && commandLine.trim().length > 0
-    ? [toolName, `${toolName}:${commandLine.trim()}`, commandLine.trim()]
-    : [toolName];
+  const targets =
+    commandLine !== undefined && commandLine.trim().length > 0
+      ? [toolName, `${toolName}:${commandLine.trim()}`, commandLine.trim()]
+      : [toolName];
   const matchesAny = (patterns: readonly string[] | undefined): string | undefined => {
     if (patterns === undefined || patterns.length === 0) return undefined;
     for (const pattern of patterns) {
@@ -813,15 +920,24 @@ export function evaluateManagedToolPolicy(
   };
   const denied = matchesAny(policy.deny);
   if (denied !== undefined) {
-    return { decision: "deny", reason: `Tool "${toolName}" is denied by managed policy rule "${denied}".` };
+    return {
+      decision: "deny",
+      reason: `Tool "${toolName}" is denied by managed policy rule "${denied}".`,
+    };
   }
   const asked = matchesAny(policy.ask);
   if (asked !== undefined) {
-    return { decision: "ask", reason: `Tool "${toolName}" requires approval by managed policy rule "${asked}".` };
+    return {
+      decision: "ask",
+      reason: `Tool "${toolName}" requires approval by managed policy rule "${asked}".`,
+    };
   }
   const allowed = matchesAny(policy.allow);
   if (allowed !== undefined) {
-    return { decision: "allow", reason: `Tool "${toolName}" is pre-approved by managed policy rule "${allowed}".` };
+    return {
+      decision: "allow",
+      reason: `Tool "${toolName}" is pre-approved by managed policy rule "${allowed}".`,
+    };
   }
   return { decision: "defer" };
 }
@@ -843,7 +959,7 @@ function mcpServerTransport(server: ChatMcpServerConfig): "stdio" | "http" | "ss
 /** Apply managed MCP allowlist, denylist, transport restrictions, and allowManagedOnly override. */
 export function filterMcpServersByManagedPolicy(
   settings: ManagedSettings,
-  userAndProjectServers: readonly ChatMcpServerConfig[]
+  userAndProjectServers: readonly ChatMcpServerConfig[],
 ): ManagedMcpFilterResult {
   const mcp = settings.mcp;
   if (mcp === undefined) {
@@ -860,25 +976,45 @@ export function filterMcpServersByManagedPolicy(
       continue;
     }
     if (mcp.allowManagedOnly === true) {
-      blocked.push({ name: server.name, reason: "blocked by managed policy (mcp.allowManagedOnly=true)" });
+      blocked.push({
+        name: server.name,
+        reason: "blocked by managed policy (mcp.allowManagedOnly=true)",
+      });
       continue;
     }
     const transport = mcpServerTransport(server);
     if (mcp.allowedTransports !== undefined && !mcp.allowedTransports.includes(transport)) {
-      blocked.push({ name: server.name, reason: `transport "${transport}" is not in managed mcp.allowedTransports` });
+      blocked.push({
+        name: server.name,
+        reason: `transport "${transport}" is not in managed mcp.allowedTransports`,
+      });
       continue;
     }
     const rawUrl = ownField(server, "url");
     let urlHost: string | undefined;
     if (typeof rawUrl === "string" && rawUrl.length > 0) {
-      try { urlHost = new URL(rawUrl).hostname; } catch { /* ignore */ }
+      try {
+        urlHost = new URL(rawUrl).hostname;
+      } catch {
+        /* ignore */
+      }
     }
-    const matchTargets = [server.name, ...(urlHost !== undefined ? [urlHost] : []), ...(typeof rawUrl === "string" ? [rawUrl] : [])];
-    if (mcp.denylist !== undefined && mcp.denylist.some((pat) => matchTargets.some((t) => matchesPolicyPattern(pat, t)))) {
+    const matchTargets = [
+      server.name,
+      ...(urlHost !== undefined ? [urlHost] : []),
+      ...(typeof rawUrl === "string" ? [rawUrl] : []),
+    ];
+    if (
+      mcp.denylist !== undefined &&
+      mcp.denylist.some((pat) => matchTargets.some((t) => matchesPolicyPattern(pat, t)))
+    ) {
       blocked.push({ name: server.name, reason: "matched managed mcp.denylist" });
       continue;
     }
-    if (mcp.allowlist !== undefined && !mcp.allowlist.some((pat) => matchTargets.some((t) => matchesPolicyPattern(pat, t)))) {
+    if (
+      mcp.allowlist !== undefined &&
+      !mcp.allowlist.some((pat) => matchTargets.some((t) => matchesPolicyPattern(pat, t)))
+    ) {
       blocked.push({ name: server.name, reason: "not listed in managed mcp.allowlist" });
       continue;
     }
@@ -888,8 +1024,7 @@ export function filterMcpServersByManagedPolicy(
 }
 
 export type ManagedCheckResult =
-  | { readonly allowed: true }
-  | { readonly allowed: false; readonly reason: string };
+  { readonly allowed: true } | { readonly allowed: false; readonly reason: string };
 
 /**
  * Enforce managed login method, organization, and provider restrictions.
@@ -898,23 +1033,28 @@ export type ManagedCheckResult =
  */
 export function checkManagedLoginPolicy(
   settings: ManagedSettings,
-  attempt: { readonly method?: ManagedLoginMethod; readonly provider?: string; readonly orgId?: string }
+  attempt: {
+    readonly method?: ManagedLoginMethod;
+    readonly provider?: string;
+    readonly orgId?: string;
+  },
 ): ManagedCheckResult {
   const auth = settings.auth;
   const rawOrgId = ownField(attempt, "orgId");
-  const attemptOrgId = typeof rawOrgId === "string" && rawOrgId.trim().length > 0 ? rawOrgId.trim() : undefined;
+  const attemptOrgId =
+    typeof rawOrgId === "string" && rawOrgId.trim().length > 0 ? rawOrgId.trim() : undefined;
   if (auth === undefined) return { allowed: true };
   if (auth.forceLoginMethod !== undefined) {
     if (attempt.method === undefined) {
       return {
         allowed: false,
-        reason: `Managed policy requires login method "${auth.forceLoginMethod}" (no login method specified).`
+        reason: `Managed policy requires login method "${auth.forceLoginMethod}" (no login method specified).`,
       };
     }
     if (attempt.method !== auth.forceLoginMethod) {
       return {
         allowed: false,
-        reason: `Managed policy requires login method "${auth.forceLoginMethod}" (attempted "${attempt.method}").`
+        reason: `Managed policy requires login method "${auth.forceLoginMethod}" (attempted "${attempt.method}").`,
       };
     }
   }
@@ -922,13 +1062,13 @@ export function checkManagedLoginPolicy(
     if (attempt.method === undefined) {
       return {
         allowed: false,
-        reason: `Managed policy requires an allowed login method (${auth.allowedLoginMethods.join(", ")}); none was specified.`
+        reason: `Managed policy requires an allowed login method (${auth.allowedLoginMethods.join(", ")}); none was specified.`,
       };
     }
     if (!auth.allowedLoginMethods.includes(attempt.method)) {
       return {
         allowed: false,
-        reason: `Login method "${attempt.method}" is not allowed by managed policy (allowed: ${auth.allowedLoginMethods.join(", ")}).`
+        reason: `Login method "${attempt.method}" is not allowed by managed policy (allowed: ${auth.allowedLoginMethods.join(", ")}).`,
       };
     }
   }
@@ -939,20 +1079,20 @@ export function checkManagedLoginPolicy(
   ) {
     return {
       allowed: false,
-      reason: `Provider "${attempt.provider}" is not permitted by managed policy (allowed: ${auth.allowedProviders.join(", ")}).`
+      reason: `Provider "${attempt.provider}" is not permitted by managed policy (allowed: ${auth.allowedProviders.join(", ")}).`,
     };
   }
   if (auth.forceOrgId !== undefined) {
     if (attemptOrgId === undefined) {
       return {
         allowed: false,
-        reason: `Managed policy requires organization "${auth.forceOrgId}" (pass --org ${auth.forceOrgId} or set OMEGA_ORG_ID).`
+        reason: `Managed policy requires organization "${auth.forceOrgId}" (pass --org ${auth.forceOrgId} or set OMEGA_ORG_ID).`,
       };
     }
     if (attemptOrgId !== auth.forceOrgId) {
       return {
         allowed: false,
-        reason: `Managed policy restricts sign-in to organization "${auth.forceOrgId}" (attempted "${attemptOrgId}").`
+        reason: `Managed policy restricts sign-in to organization "${auth.forceOrgId}" (attempted "${attemptOrgId}").`,
       };
     }
   }
@@ -960,13 +1100,13 @@ export function checkManagedLoginPolicy(
     if (attemptOrgId === undefined) {
       return {
         allowed: false,
-        reason: `Managed policy requires an allowed organization (${auth.allowedOrgIds.join(", ")}); pass --org or set OMEGA_ORG_ID.`
+        reason: `Managed policy requires an allowed organization (${auth.allowedOrgIds.join(", ")}); pass --org or set OMEGA_ORG_ID.`,
       };
     }
     if (!auth.allowedOrgIds.includes(attemptOrgId)) {
       return {
         allowed: false,
-        reason: `Organization "${attemptOrgId}" is not in managed allowedOrgIds (${auth.allowedOrgIds.join(", ")}).`
+        reason: `Organization "${attemptOrgId}" is not in managed allowedOrgIds (${auth.allowedOrgIds.join(", ")}).`,
       };
     }
   }
@@ -977,25 +1117,31 @@ export function checkManagedLoginPolicy(
 export function checkManagedModelPolicy(
   settings: ManagedSettings,
   modelId: string,
-  providerId?: string
+  providerId?: string,
 ): ManagedCheckResult {
   const models = settings.models;
   if (models === undefined) return { allowed: true };
-  const candidates = providerId !== undefined && providerId.length > 0 && !modelId.includes("/")
-    ? [modelId, `${providerId}/${modelId}`]
-    : [modelId];
-  if (models.denylist !== undefined && models.denylist.some((pat) => candidates.some((c) => matchesPolicyPattern(pat, c)))) {
+  const candidates =
+    providerId !== undefined && providerId.length > 0 && !modelId.includes("/")
+      ? [modelId, `${providerId}/${modelId}`]
+      : [modelId];
+  if (
+    models.denylist !== undefined &&
+    models.denylist.some((pat) => candidates.some((c) => matchesPolicyPattern(pat, c)))
+  ) {
     return {
       allowed: false,
-      reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`
+      reason: `Model "${modelId}" is blocked by managed policy (models.denylist).`,
     };
   }
   if (models.allowlist !== undefined) {
-    const matched = models.allowlist.some((pat) => candidates.some((c) => matchesPolicyPattern(pat, c)));
+    const matched = models.allowlist.some((pat) =>
+      candidates.some((c) => matchesPolicyPattern(pat, c)),
+    );
     if (!matched) {
       return {
         allowed: false,
-        reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`
+        reason: `Model "${modelId}" is not permitted by managed policy (allowed models: ${models.allowlist.join(", ")}).`,
       };
     }
   }
@@ -1005,26 +1151,32 @@ export function checkManagedModelPolicy(
 /** Enforce managed permission mode locks (e.g. disableBypassMode / disableAutoMode / allowedModes). */
 export function checkManagedModePolicy(
   settings: ManagedSettings,
-  targetMode: ChatPermissionMode
+  targetMode: ChatPermissionMode,
 ): ManagedCheckResult {
   const modes = settings.modes;
   if (modes === undefined) return { allowed: true };
-  if ((modes.disableBypassMode === true || modes.disableFullAccessMode === true) && targetMode === "full-access") {
+  if (
+    (modes.disableBypassMode === true || modes.disableFullAccessMode === true) &&
+    targetMode === "full-access"
+  ) {
     return {
       allowed: false,
-      reason: 'Permission mode "full-access" (bypass) is disabled by managed policy.'
+      reason: 'Permission mode "full-access" (bypass) is disabled by managed policy.',
     };
   }
-  if ((modes.disableAutoMode === true || modes.disableAutoEditMode === true) && targetMode === "auto-edit") {
+  if (
+    (modes.disableAutoMode === true || modes.disableAutoEditMode === true) &&
+    targetMode === "auto-edit"
+  ) {
     return {
       allowed: false,
-      reason: 'Permission mode "auto-edit" (auto) is disabled by managed policy.'
+      reason: 'Permission mode "auto-edit" (auto) is disabled by managed policy.',
     };
   }
   if (modes.allowedModes !== undefined && !modes.allowedModes.includes(targetMode)) {
     return {
       allowed: false,
-      reason: `Permission mode "${targetMode}" is not permitted by managed policy (allowed: ${modes.allowedModes.join(", ")}).`
+      reason: `Permission mode "${targetMode}" is not permitted by managed policy (allowed: ${modes.allowedModes.join(", ")}).`,
     };
   }
   return { allowed: true };

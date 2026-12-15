@@ -17,13 +17,13 @@ export {
   type ResolveTelemetryOptions,
   type ResolvedTelemetryConfig,
   type TelemetryDisableReason,
-  type TelemetryStateFile
+  type TelemetryStateFile,
 } from "./config.js";
 export {
   buildScrubbedCrashReport,
   scrubCrashText,
   type CrashScrubOptions,
-  type ScrubbedCrashReport
+  type ScrubbedCrashReport,
 } from "./crash-scrub.js";
 export {
   clearTelemetryQueue,
@@ -33,7 +33,7 @@ export {
   MAX_TELEMETRY_QUEUE_EVENTS,
   saveTelemetryQueue,
   telemetryQueuePath,
-  type QueuedTelemetryEvent
+  type QueuedTelemetryEvent,
 } from "./queue.js";
 export {
   COMMON_TELEMETRY_PROPERTIES,
@@ -45,7 +45,7 @@ export {
   sanitizeCliSubcommand,
   sanitizeTelemetryProperties,
   type TelemetryEventName,
-  type TelemetryPrimitive
+  type TelemetryPrimitive,
 } from "./schema.js";
 export {
   DEFAULT_EXIT_FLUSH_TIMEOUT_MS,
@@ -53,6 +53,6 @@ export {
   getTelemetryClient,
   resetTelemetryClientForTests,
   type TelemetryClient,
-  type TelemetryClientOptions
+  type TelemetryClientOptions,
 } from "./client.js";
 export { telemetryCommand, type TelemetryCommandIo } from "./telemetry-command.js";

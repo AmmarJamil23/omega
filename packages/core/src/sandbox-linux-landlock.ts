@@ -36,7 +36,7 @@ const PROBE_SCRIPT = [
   "if abi <= 0:",
   "    sys.stderr.write(f'errno={ctypes.get_errno()}')",
   "    sys.exit(1)",
-  "sys.stdout.write(str(abi))"
+  "sys.stdout.write(str(abi))",
 ].join("\n");
 
 /**
@@ -115,24 +115,31 @@ export const LINUX_LANDLOCK_EXEC_SCRIPT = [
   "    sys.stderr.write(f'omega-landlock: restrict_self failed errno={ctypes.get_errno()}\\n')",
   "    sys.exit(126)",
   "os.close(rfd)",
-  "os.execvp(cmd[0], cmd)"
+  "os.execvp(cmd[0], cmd)",
 ].join("\n");
 
 let cachedLandlockProbe: LinuxLandlockProbe | undefined;
 
-function firstExecutable(candidates: readonly string[], hasExecutable?: (candidate: string) => boolean): string | undefined {
-  const check = hasExecutable ?? ((candidate: string) => {
-    try {
-      accessSync(candidate, fsConstants.X_OK);
-      return true;
-    } catch {
-      return false;
-    }
-  });
+function firstExecutable(
+  candidates: readonly string[],
+  hasExecutable?: (candidate: string) => boolean,
+): string | undefined {
+  const check =
+    hasExecutable ??
+    ((candidate: string) => {
+      try {
+        accessSync(candidate, fsConstants.X_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    });
   return candidates.find((candidate) => check(candidate));
 }
 
-export function probeLinuxLandlock(hasExecutable?: (candidate: string) => boolean): LinuxLandlockProbe {
+export function probeLinuxLandlock(
+  hasExecutable?: (candidate: string) => boolean,
+): LinuxLandlockProbe {
   if (hasExecutable === undefined && cachedLandlockProbe !== undefined) {
     return cachedLandlockProbe;
   }
@@ -140,7 +147,7 @@ export function probeLinuxLandlock(hasExecutable?: (candidate: string) => boolea
   if (pythonPath === undefined) {
     const res: LinuxLandlockProbe = {
       ok: false,
-      reason: "python3 executable not found at /usr/bin/python3 or /bin/python3"
+      reason: "python3 executable not found at /usr/bin/python3 or /bin/python3",
     };
     if (hasExecutable === undefined) cachedLandlockProbe = res;
     return res;
@@ -153,15 +160,16 @@ export function probeLinuxLandlock(hasExecutable?: (candidate: string) => boolea
     encoding: "utf8",
     timeout: 5_000,
     cwd: "/",
-    env: { PATH: "/usr/bin:/bin" }
+    env: { PATH: "/usr/bin:/bin" },
   });
   const parsed = run.status === 0 ? Number.parseInt((run.stdout ?? "").trim(), 10) : NaN;
-  const result: LinuxLandlockProbe = Number.isInteger(parsed) && parsed >= 1
-    ? { ok: true, abi: parsed, pythonPath }
-    : {
-        ok: false,
-        reason: `Linux Landlock LSM probe failed (${(run.stderr ?? "").trim() || (run.error?.message ?? `exit ${String(run.status)}`)})`
-      };
+  const result: LinuxLandlockProbe =
+    Number.isInteger(parsed) && parsed >= 1
+      ? { ok: true, abi: parsed, pythonPath }
+      : {
+          ok: false,
+          reason: `Linux Landlock LSM probe failed (${(run.stderr ?? "").trim() || (run.error?.message ?? `exit ${String(run.status)}`)})`,
+        };
   if (hasExecutable === undefined) cachedLandlockProbe = result;
   return result;
 }
@@ -186,15 +194,26 @@ export interface BuildLinuxLandlockCommandInput {
   readonly args: readonly string[];
 }
 
-export function buildLinuxLandlockCommand(
-  input: BuildLinuxLandlockCommandInput
-): { readonly command: string; readonly args: readonly string[] } {
+export function buildLinuxLandlockCommand(input: BuildLinuxLandlockCommandInput): {
+  readonly command: string;
+  readonly args: readonly string[];
+} {
   const pythonPath = input.pythonPath ?? firstExecutable(PYTHON3_CANDIDATES) ?? "/usr/bin/python3";
-  const rootsJson = input.writableRoots === undefined ? "null" : JSON.stringify([...input.writableRoots]);
+  const rootsJson =
+    input.writableRoots === undefined ? "null" : JSON.stringify([...input.writableRoots]);
   const netMode = input.networkMode ?? "full";
   const proxyPort = input.egressProxyPort !== undefined ? String(input.egressProxyPort) : "0";
   return {
     command: pythonPath,
-    args: [...LINUX_LANDLOCK_PYTHON_FLAGS, "-c", LINUX_LANDLOCK_EXEC_SCRIPT, rootsJson, netMode, proxyPort, input.command, ...input.args]
+    args: [
+      ...LINUX_LANDLOCK_PYTHON_FLAGS,
+      "-c",
+      LINUX_LANDLOCK_EXEC_SCRIPT,
+      rootsJson,
+      netMode,
+      proxyPort,
+      input.command,
+      ...input.args,
+    ],
   };
 }

@@ -22,27 +22,38 @@ export const COMPILED_FILES = [
   // packages/core/src/oss-telemetry/build-defaults.ts
   path.join("packages", "core", "dist", "oss-telemetry", "build-defaults.js"),
   // packages/cli/src/telemetry/config.ts
-  path.join("packages", "cli", "dist", "telemetry", "config.js")
+  path.join("packages", "cli", "dist", "telemetry", "config.js"),
 ];
 
 /** The esbuild `define` map for the given environment. Pure. */
 export function telemetryDefines(env) {
   return {
     __OMEGA_BUILD_POSTHOG_KEY__: JSON.stringify((env.OMEGA_POSTHOG_KEY ?? "").trim()),
-    __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify((env.OMEGA_POSTHOG_HOST ?? "").trim())
+    __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify((env.OMEGA_POSTHOG_HOST ?? "").trim()),
   };
 }
 
 /** Rewrite every compiled module in place. Returns whether a non-empty key was set. */
-export async function stampTelemetryDefaults({ repoRoot = REPO_ROOT, env = process.env, esbuild, files = COMPILED_FILES } = {}) {
+export async function stampTelemetryDefaults({
+  repoRoot = REPO_ROOT,
+  env = process.env,
+  esbuild,
+  files = COMPILED_FILES,
+} = {}) {
   const targets = files.map((relative) => ({ relative, file: path.join(repoRoot, relative) }));
   for (const { relative, file } of targets) {
     if (!existsSync(file)) throw new Error(`${relative} is not built; build its package first`);
   }
   for (const { relative, file } of targets) {
     const source = await readFile(file, "utf8");
-    const { code } = await esbuild.transform(source, { loader: "js", format: "esm", target: "node22", define: telemetryDefines(env) });
-    if (/__OMEGA_BUILD_POSTHOG_(?:KEY|HOST)__/.test(code)) throw new Error(`${relative} still names a build-time identifier after the define`);
+    const { code } = await esbuild.transform(source, {
+      loader: "js",
+      format: "esm",
+      target: "node22",
+      define: telemetryDefines(env),
+    });
+    if (/__OMEGA_BUILD_POSTHOG_(?:KEY|HOST)__/.test(code))
+      throw new Error(`${relative} still names a build-time identifier after the define`);
     await writeFile(file, code);
   }
   return { keyBaked: (env.OMEGA_POSTHOG_KEY ?? "").trim().length > 0 };
@@ -50,13 +61,17 @@ export async function stampTelemetryDefaults({ repoRoot = REPO_ROOT, env = proce
 
 /** esbuild from @omega/cli's declared devDependency, as the CLI bundle resolves it. */
 export async function loadEsbuild(repoRoot = REPO_ROOT) {
-  const resolved = createRequire(path.join(repoRoot, "packages", "cli", "package.json")).resolve("esbuild");
+  const resolved = createRequire(path.join(repoRoot, "packages", "cli", "package.json")).resolve(
+    "esbuild",
+  );
   return import(pathToFileURL(resolved).href);
 }
 
 async function main() {
   const { keyBaked } = await stampTelemetryDefaults({ esbuild: await loadEsbuild() });
-  console.log(`stamp-telemetry-key: stamped ${COMPILED_FILES.length} compiled telemetry modules (key set: ${keyBaked ? "yes" : "no"})`);
+  console.log(
+    `stamp-telemetry-key: stamped ${COMPILED_FILES.length} compiled telemetry modules (key set: ${keyBaked ? "yes" : "no"})`,
+  );
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

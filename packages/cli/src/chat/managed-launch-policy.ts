@@ -13,7 +13,7 @@ import {
   loadManagedSettings,
   normalizeSandboxNetworkPolicy,
   type LoadedManagedSettings,
-  type ManagedLoginMethod
+  type ManagedLoginMethod,
 } from "./managed-settings.js";
 import { launchRequestsFullAccess, type ChatPermissionMode } from "./operator-state.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./permission-profiles.js";
@@ -65,7 +65,7 @@ function parseExplicitMode(raw: string | undefined): ChatPermissionMode | undefi
 }
 
 export function evaluateChatManagedLaunchPolicy(
-  input: ManagedLaunchEvaluationInput
+  input: ManagedLaunchEvaluationInput,
 ): ManagedLaunchEvaluationResult {
   const managed = loadManagedSettings(input.env);
   if (managed.failClosed === true) {
@@ -73,26 +73,31 @@ export function evaluateChatManagedLaunchPolicy(
     return {
       ok: false,
       blockedByManagedSettings: true,
-      reason: `Managed settings failed closed (${detail}). Fix or remove the system managed settings file before launching chat.`
+      reason: `Managed settings failed closed (${detail}). Fix or remove the system managed settings file before launching chat.`,
     };
   }
 
   const rawSandboxNetworkFlag = launchArgValue(input.args, "--sandbox-network");
-  const parsedSandboxNetwork = rawSandboxNetworkFlag !== undefined
-    ? normalizeSandboxNetworkPolicy(rawSandboxNetworkFlag)
-    : undefined;
+  const parsedSandboxNetwork =
+    rawSandboxNetworkFlag !== undefined
+      ? normalizeSandboxNetworkPolicy(rawSandboxNetworkFlag)
+      : undefined;
   if (rawSandboxNetworkFlag !== undefined && parsedSandboxNetwork === undefined) {
     return {
       ok: false,
       blockedByManagedSettings: false,
-      reason: `Invalid --sandbox-network value "${rawSandboxNetworkFlag}". Expected: full, allowlist (or egress), or off (or none).`
+      reason: `Invalid --sandbox-network value "${rawSandboxNetworkFlag}". Expected: full, allowlist (or egress), or off (or none).`,
     };
   }
 
   const rawEgressAllowlistFlag = launchArgValue(input.args, "--sandbox-egress-allowlist");
-  const parsedEgressAllowlist = rawEgressAllowlistFlag !== undefined
-    ? rawEgressAllowlistFlag.split(/[,\s]+/u).map((entry) => entry.trim()).filter((entry) => entry.length > 0)
-    : undefined;
+  const parsedEgressAllowlist =
+    rawEgressAllowlistFlag !== undefined
+      ? rawEgressAllowlistFlag
+          .split(/[,\s]+/u)
+          .map((entry) => entry.trim())
+          .filter((entry) => entry.length > 0)
+      : undefined;
 
   const explicitModel = launchArgValue(input.args, "--model");
   const explicitBackend = launchArgValue(input.args, "--backend");
@@ -107,29 +112,45 @@ export function evaluateChatManagedLaunchPolicy(
   }
 
   const orgId = launchArgValue(input.args, "--org") ?? input.env["OMEGA_ORG_ID"]?.trim();
-  const inferredMethod = input.loginMethod ?? inferActiveManagedLoginMethod({
-    ...(effectiveVendor !== undefined ? { backend: effectiveVendor } : {}),
-    env: input.env
-  });
+  const inferredMethod =
+    input.loginMethod ??
+    inferActiveManagedLoginMethod({
+      ...(effectiveVendor !== undefined ? { backend: effectiveVendor } : {}),
+      env: input.env,
+    });
   const hasAuthPolicy = managed.settings.auth !== undefined;
-  const shouldCheckAuth = hasAuthPolicy && (!input.preflightOnly || effectiveVendor !== undefined || orgId !== undefined || managed.settings.auth?.forceOrgId !== undefined || managed.settings.auth?.forceLoginMethod !== undefined || (managed.settings.auth?.allowedLoginMethods?.length ?? 0) > 0);
+  const shouldCheckAuth =
+    hasAuthPolicy &&
+    (!input.preflightOnly ||
+      effectiveVendor !== undefined ||
+      orgId !== undefined ||
+      managed.settings.auth?.forceOrgId !== undefined ||
+      managed.settings.auth?.forceLoginMethod !== undefined ||
+      (managed.settings.auth?.allowedLoginMethods?.length ?? 0) > 0);
   if (shouldCheckAuth) {
     const loginCheck = checkManagedLoginPolicy(managed.settings, {
       ...(inferredMethod !== undefined ? { method: inferredMethod } : {}),
-      ...(effectiveVendor !== undefined && effectiveVendor.length > 0 ? { provider: effectiveVendor } : {}),
-      ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {})
+      ...(effectiveVendor !== undefined && effectiveVendor.length > 0
+        ? { provider: effectiveVendor }
+        : {}),
+      ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {}),
     });
     if (!loginCheck.allowed) {
       return { ok: false, blockedByManagedSettings: true, reason: loginCheck.reason };
     }
   }
 
-  const requestedProfileName = launchArgValue(input.args, "--permission-profile")
-    ?? managed.settings.defaultPermissionProfile
-    ?? managed.settings.modes?.defaultProfile;
+  const requestedProfileName =
+    launchArgValue(input.args, "--permission-profile") ??
+    managed.settings.defaultPermissionProfile ??
+    managed.settings.modes?.defaultProfile;
   let profile: PermissionProfile | undefined;
   if (requestedProfileName !== undefined && requestedProfileName.length > 0) {
-    const resolvedProfile = resolvePermissionProfile(requestedProfileName, input.workspaceRoot, input.env);
+    const resolvedProfile = resolvePermissionProfile(
+      requestedProfileName,
+      input.workspaceRoot,
+      input.env,
+    );
     if (!resolvedProfile.ok) {
       return { ok: false, blockedByManagedSettings: true, reason: resolvedProfile.reason };
     }
@@ -139,7 +160,7 @@ export function evaluateChatManagedLaunchPolicy(
   const explicitMode = parseExplicitMode(launchArgValue(input.args, "--mode"));
   const requestedMode: ChatPermissionMode | undefined = launchRequestsFullAccess(input.args)
     ? "full-access"
-    : explicitMode ?? profile?.mode;
+    : (explicitMode ?? profile?.mode);
 
   if (requestedMode !== undefined) {
     const modeCheck = checkManagedModePolicy(managed.settings, requestedMode);
@@ -160,7 +181,7 @@ export function evaluateChatManagedLaunchPolicy(
       : profile?.egressAllowlist !== undefined
         ? { egressAllowlist: profile.egressAllowlist }
         : {}),
-    ...(profile?.confineShell !== undefined ? { confineShell: profile.confineShell } : {})
+    ...(profile?.confineShell !== undefined ? { confineShell: profile.confineShell } : {}),
   };
 
   return {
@@ -168,6 +189,6 @@ export function evaluateChatManagedLaunchPolicy(
     managed,
     ...(profile !== undefined ? { profile } : {}),
     sandboxPolicyOptions,
-    ...(requestedMode !== undefined ? { requestedMode } : {})
+    ...(requestedMode !== undefined ? { requestedMode } : {}),
   };
 }

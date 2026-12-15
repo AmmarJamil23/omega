@@ -33,8 +33,10 @@ const LOC_SUFFIX_RE = /:(\d+(?::\d+)?)$/u;
 const HTTP_URL_RE = /https?:\/\/[^\s)'"]+/giu;
 const EMAIL_RE = /[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}/gu;
 const AUTH_HDR_RE = /\b(?:Bearer|Basic|Token)\s+[A-Za-z0-9._~+/=-]{8,}\b/giu;
-const SECRET_TOK_RE = /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|xox[bpas]-[A-Za-z0-9-]{8,}|phc_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16})\b/gu;
-const KV_SECRET_RE = /\b(api[_-]?key|secret|token|password|passwd|authorization)\s*[:=]\s*['"]?[^\s'",;]{4,}['"]?/giu;
+const SECRET_TOK_RE =
+  /\b(?:sk-(?:ant-|proj-)?[A-Za-z0-9_-]{8,}|gh[pousr]_[A-Za-z0-9]{8,}|xox[bpas]-[A-Za-z0-9-]{8,}|phc_[A-Za-z0-9]{8,}|AIza[0-9A-Za-z_-]{16,}|AKIA[0-9A-Z]{16})\b/gu;
+const KV_SECRET_RE =
+  /\b(api[_-]?key|secret|token|password|passwd|authorization)\s*[:=]\s*['"]?[^\s'",;]{4,}['"]?/giu;
 const LINE_COL_RE = /:\d+:\d+/gu;
 const SAFE_ERR_NAME_RE = /^[A-Za-z0-9_.-]{1,64}$/u;
 
@@ -112,7 +114,7 @@ function crashFingerprintHex(source: string): string {
 
 export function buildScrubbedCrashReport(
   error: unknown,
-  options: CrashScrubOptions = {}
+  options: CrashScrubOptions = {},
 ): ScrubbedCrashReport {
   const errObj = error instanceof Error ? error : undefined;
   const rawName = errObj?.name?.trim() || "Error";
@@ -121,8 +123,10 @@ export function buildScrubbedCrashReport(
   const errorMessage = scrubCrashText(rawMessage, options).slice(0, MAX_MESSAGE_CHARS);
 
   const rawStack = errObj?.stack ?? `${errorName}: ${rawMessage}`;
-  const scrubbedLines = splitLiteral(scrubCrashText(rawStack, options).replaceAll("\r\n", "\n"), "\n")
-    .slice(0, MAX_STACK_LINES);
+  const scrubbedLines = splitLiteral(
+    scrubCrashText(rawStack, options).replaceAll("\r\n", "\n"),
+    "\n",
+  ).slice(0, MAX_STACK_LINES);
   const stackTrace = scrubbedLines.join("\n").slice(0, MAX_STACK_CHARS);
 
   const topFrames = scrubbedLines
@@ -136,6 +140,6 @@ export function buildScrubbedCrashReport(
     errorName,
     errorMessage,
     stackTrace,
-    crashFingerprint
+    crashFingerprint,
   };
 }

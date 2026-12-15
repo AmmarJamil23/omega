@@ -4,7 +4,11 @@
  * `omega telemetry [on|off|status] [--json]` — inspect or toggle anonymous
  * CLI/TUI product analytics and crash reporting.
  */
-import { resolveTelemetryConfig, setTelemetryEnabled, type TelemetryDisableReason } from "./config.js";
+import {
+  resolveTelemetryConfig,
+  setTelemetryEnabled,
+  type TelemetryDisableReason,
+} from "./config.js";
 import { clearTelemetryQueue, loadTelemetryQueue } from "./queue.js";
 
 export interface TelemetryCommandIo {
@@ -23,7 +27,7 @@ const REASON_COPY: Readonly<Record<TelemetryDisableReason, string>> = Object.fre
   test: "disabled automatically in test environments",
   managed_policy: "disabled by enterprise managed settings",
   user_opt_out: "disabled via `omega telemetry off`",
-  config_opt_out: "disabled via `telemetry: false` in config"
+  config_opt_out: "disabled via `telemetry: false` in config",
 });
 
 /** Status only: nothing above turned telemetry off, but this build has no ingest key, so nothing is sent. */
@@ -32,7 +36,7 @@ const NO_INGEST_KEY_COPY = "no ingest key in this build, so nothing is sent";
 
 export async function telemetryCommand(
   args: readonly string[],
-  io: TelemetryCommandIo = { stdout: process.stdout, stderr: process.stderr }
+  io: TelemetryCommandIo = { stdout: process.stdout, stderr: process.stderr },
 ): Promise<number> {
   const env = io.env ?? process.env;
   const json = args.includes("--json");
@@ -57,15 +61,17 @@ export async function telemetryCommand(
         "  DO_NOT_TRACK=1         Standard Do Not Track opt-out",
         "  OMEGA_POSTHOG_HOST     Override PostHog ingestion host (self-hosting)",
         "  OMEGA_POSTHOG_KEY      Override PostHog project API key (self-hosting)",
-        ""
-      ].join("\n")
+        "",
+      ].join("\n"),
     );
     return 0;
   }
 
   const positional = args.filter((a) => !a.startsWith("-"));
   const sub = (positional[0] ?? "status").toLowerCase();
-  const unknownFlags = args.filter((a) => a.startsWith("-") && a !== "--json" && a !== "--help" && a !== "-h");
+  const unknownFlags = args.filter(
+    (a) => a.startsWith("-") && a !== "--json" && a !== "--help" && a !== "-h",
+  );
   if (unknownFlags.length > 0) {
     const msg = `Unknown option for omega telemetry: ${unknownFlags.join(", ")}. Valid flags: --json, --help.`;
     if (json) io.stdout.write(`${JSON.stringify({ ok: false, error: msg })}\n`);
@@ -78,7 +84,9 @@ export async function telemetryCommand(
     clearTelemetryQueue(env);
     const resolved = resolveTelemetryConfig(env, { allowInTest: io.allowInTest === true });
     if (json) {
-      io.stdout.write(`${JSON.stringify({ ok: true, enabled: resolved.enabled, reason: resolved.reason, statePath: status.statePath })}\n`);
+      io.stdout.write(
+        `${JSON.stringify({ ok: true, enabled: resolved.enabled, reason: resolved.reason, statePath: status.statePath })}\n`,
+      );
     } else {
       io.stdout.write("Telemetry disabled. Queued offline events cleared.\n");
     }
@@ -89,18 +97,24 @@ export async function telemetryCommand(
     setTelemetryEnabled(true, env);
     const resolved = resolveTelemetryConfig(env, { allowInTest: io.allowInTest === true });
     if (json) {
-      io.stdout.write(`${JSON.stringify({
-        ok: true,
-        enabled: resolved.enabled,
-        reason: resolved.reason,
-        host: resolved.host,
-        installId: resolved.installId ?? null,
-        statePath: resolved.statePath
-      })}\n`);
+      io.stdout.write(
+        `${JSON.stringify({
+          ok: true,
+          enabled: resolved.enabled,
+          reason: resolved.reason,
+          host: resolved.host,
+          installId: resolved.installId ?? null,
+          statePath: resolved.statePath,
+        })}\n`,
+      );
     } else if (!resolved.enabled) {
-      io.stdout.write(`Telemetry preference saved as ON, but currently ${REASON_COPY[resolved.reason]}.\n`);
+      io.stdout.write(
+        `Telemetry preference saved as ON, but currently ${REASON_COPY[resolved.reason]}.\n`,
+      );
     } else {
-      io.stdout.write(`Telemetry enabled (host: ${resolved.host}). Disable any time with \`omega telemetry off\`.\n`);
+      io.stdout.write(
+        `Telemetry enabled (host: ${resolved.host}). Disable any time with \`omega telemetry off\`.\n`,
+      );
     }
     return 0;
   }
@@ -114,22 +128,24 @@ export async function telemetryCommand(
     const reason = noKey ? NO_INGEST_KEY : resolved.reason;
     const reasonText = noKey ? NO_INGEST_KEY_COPY : REASON_COPY[resolved.reason];
     if (json) {
-      io.stdout.write(`${JSON.stringify({
-        ok: true,
-        enabled,
-        reason,
-        reasonText,
-        host: resolved.host,
-        installId: resolved.installId ?? null,
-        queuedEvents: queuedCount,
-        statePath: resolved.statePath,
-        controls: {
-          cli: "omega telemetry off | on | status",
-          env: ["OMEGA_TELEMETRY=0", "DO_NOT_TRACK=1"],
-          config: "telemetry: false",
-          selfHost: ["OMEGA_POSTHOG_HOST", "OMEGA_POSTHOG_KEY"]
-        }
-      })}\n`);
+      io.stdout.write(
+        `${JSON.stringify({
+          ok: true,
+          enabled,
+          reason,
+          reasonText,
+          host: resolved.host,
+          installId: resolved.installId ?? null,
+          queuedEvents: queuedCount,
+          statePath: resolved.statePath,
+          controls: {
+            cli: "omega telemetry off | on | status",
+            env: ["OMEGA_TELEMETRY=0", "DO_NOT_TRACK=1"],
+            config: "telemetry: false",
+            selfHost: ["OMEGA_POSTHOG_HOST", "OMEGA_POSTHOG_KEY"],
+          },
+        })}\n`,
+      );
     } else {
       io.stdout.write(
         [
@@ -141,8 +157,8 @@ export async function telemetryCommand(
           resolved.enabled
             ? "  Controls:   `omega telemetry off`, `OMEGA_TELEMETRY=0`, `DO_NOT_TRACK=1`, or `telemetry: false` in config"
             : "  Controls:   `omega telemetry on` turns it back on; any off control above still wins",
-          ""
-        ].join("\n")
+          "",
+        ].join("\n"),
       );
     }
     return 0;

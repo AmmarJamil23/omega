@@ -26,40 +26,84 @@ function capture() {
   let err = "";
   return {
     io: {
-      stdout: { write: (s: string) => { out += s; return true; } },
-      stderr: { write: (s: string) => { err += s; return true; } },
-      stdin: process.stdin
+      stdout: {
+        write: (s: string) => {
+          out += s;
+          return true;
+        },
+      },
+      stderr: {
+        write: (s: string) => {
+          err += s;
+          return true;
+        },
+      },
+      stdin: process.stdin,
     },
     out: () => out,
-    err: () => err
+    err: () => err,
   };
 }
 
 describe("omega memory strict flag rejection across every verb and --as-of point-in-time search", () => {
   const STRICT_EXIT2_VERBS = [
-    "put", "list", "search", "block", "link", "conflicts",
-    "operations", "project", "snapshot", "consolidation", "rest-cycle",
-    "event-log", "lessons", "export", "import", "team", "dream",
-    "multimodal", "ingest", "brief", "doctor", "mcp", "proxy", "evolve",
-    "audit-global", "key", "quarantine", "status", "repair-tenant-ids", "erase"
+    "put",
+    "list",
+    "search",
+    "block",
+    "link",
+    "conflicts",
+    "operations",
+    "project",
+    "snapshot",
+    "consolidation",
+    "rest-cycle",
+    "event-log",
+    "lessons",
+    "export",
+    "import",
+    "team",
+    "dream",
+    "multimodal",
+    "ingest",
+    "brief",
+    "doctor",
+    "mcp",
+    "proxy",
+    "evolve",
+    "audit-global",
+    "key",
+    "quarantine",
+    "status",
+    "repair-tenant-ids",
+    "erase",
   ] as const;
 
-  it.each(STRICT_EXIT2_VERBS)("omega memory %s rejects unknown flag --bogus-flag-xyz with exit 2", async (verb) => {
-    const dir = await makeTempDir(`omega-mem-strict-${verb}-`);
-    const storeFile = path.join(dir, "memory.json");
-    const cap = capture();
-    const code = await memoryCommand([verb, "--store", storeFile, "--bogus-flag-xyz", "1", "--json"], cap.io);
-    expect(code, `verb ${verb} must exit 2 on unknown flag`).toBe(2);
-    const combined = `${cap.out()}\n${cap.err()}`;
-    expect(combined).toContain("--bogus-flag-xyz");
-  });
+  it.each(STRICT_EXIT2_VERBS)(
+    "omega memory %s rejects unknown flag --bogus-flag-xyz with exit 2",
+    async (verb) => {
+      const dir = await makeTempDir(`omega-mem-strict-${verb}-`);
+      const storeFile = path.join(dir, "memory.json");
+      const cap = capture();
+      const code = await memoryCommand(
+        [verb, "--store", storeFile, "--bogus-flag-xyz", "1", "--json"],
+        cap.io,
+      );
+      expect(code, `verb ${verb} must exit 2 on unknown flag`).toBe(2);
+      const combined = `${cap.out()}\n${cap.err()}`;
+      expect(combined).toContain("--bogus-flag-xyz");
+    },
+  );
 
   it("omega memory delete strictly rejects unknown flag --bogus-flag-xyz before opening the store", async () => {
     const dir = await makeTempDir("omega-mem-strict-delete-");
     const storeFile = path.join(dir, "memory.json");
     const cap = capture();
     await expect(
-      memoryCommand(["delete", "mem_1", "--store", storeFile, "--bogus-flag-xyz", "1", "--json"], cap.io)
+      memoryCommand(
+        ["delete", "mem_1", "--store", storeFile, "--bogus-flag-xyz", "1", "--json"],
+        cap.io,
+      ),
     ).rejects.toThrow(/does not take --bogus-flag-xyz/);
   });
 
@@ -69,39 +113,93 @@ describe("omega memory strict flag rejection across every verb and --as-of point
 
     const putCap = capture();
     const putCode = await memoryCommand(
-      ["put", "--store", storeFile, "--content", "skylab-mint-planet", "--importance", "0.87", "--workspace-id", "memoryProbe", "--json"],
-      putCap.io
+      [
+        "put",
+        "--store",
+        storeFile,
+        "--content",
+        "skylab-mint-planet",
+        "--importance",
+        "0.87",
+        "--workspace-id",
+        "memoryProbe",
+        "--json",
+      ],
+      putCap.io,
     );
     expect(putCode).toBe(0);
 
     const s1 = capture();
     const rc1 = await memoryCommand(
-      ["search", "--store", storeFile, "--project", "memoryProbe", "--query", "skylab-mint-planet", "--as-of", "2000-01-01", "--json"],
-      s1.io
+      [
+        "search",
+        "--store",
+        storeFile,
+        "--project",
+        "memoryProbe",
+        "--query",
+        "skylab-mint-planet",
+        "--as-of",
+        "2000-01-01",
+        "--json",
+      ],
+      s1.io,
     );
     expect(rc1).toBe(0);
     expect((JSON.parse(s1.out()) as { count: number }).count).toBe(0);
 
     const s2 = capture();
     const rc2 = await memoryCommand(
-      ["search", "--store", storeFile, "--project", "memoryProbe", "--query", "skylab-mint-planet", "--as-of=2000-01-01", "--json"],
-      s2.io
+      [
+        "search",
+        "--store",
+        storeFile,
+        "--project",
+        "memoryProbe",
+        "--query",
+        "skylab-mint-planet",
+        "--as-of=2000-01-01",
+        "--json",
+      ],
+      s2.io,
     );
     expect(rc2).toBe(0);
     expect((JSON.parse(s2.out()) as { count: number }).count).toBe(0);
 
     const s3 = capture();
     const rc3 = await memoryCommand(
-      ["search", "--store", storeFile, "--project", "memoryProbe", "--query", "skylab-mint-planet", "--bogus", "x", "--json"],
-      s3.io
+      [
+        "search",
+        "--store",
+        storeFile,
+        "--project",
+        "memoryProbe",
+        "--query",
+        "skylab-mint-planet",
+        "--bogus",
+        "x",
+        "--json",
+      ],
+      s3.io,
     );
     expect(rc3).toBe(2);
     expect(s3.out()).toContain("--bogus");
 
     const s4 = capture();
     const rc4 = await memoryCommand(
-      ["search", "--store", storeFile, "--project", "memoryProbe", "--query", "skylab-mint-planet", "--asof", "2000-01-01", "--json"],
-      s4.io
+      [
+        "search",
+        "--store",
+        storeFile,
+        "--project",
+        "memoryProbe",
+        "--query",
+        "skylab-mint-planet",
+        "--asof",
+        "2000-01-01",
+        "--json",
+      ],
+      s4.io,
     );
     expect(rc4).toBe(2);
     expect(s4.out()).toContain("--asof");
@@ -109,8 +207,20 @@ describe("omega memory strict flag rejection across every verb and --as-of point
 
     const badPut = capture();
     const badPutRc = await memoryCommand(
-      ["put", "--store", storeFile, "--content", "should-not-write", "--importance", "0.5", "--workspace-id", "memoryProbe", "--valid-from", "2000-01-01"],
-      badPut.io
+      [
+        "put",
+        "--store",
+        storeFile,
+        "--content",
+        "should-not-write",
+        "--importance",
+        "0.5",
+        "--workspace-id",
+        "memoryProbe",
+        "--valid-from",
+        "2000-01-01",
+      ],
+      badPut.io,
     );
     expect(badPutRc).toBe(2);
     expect(badPut.err()).toContain("--valid-from");
@@ -126,8 +236,18 @@ describe("omega memory strict flag rejection across every verb and --as-of point
 
     const badText = capture();
     const badTextRc = await memoryCommand(
-      ["search", "--store", storeFile, "--workspace-id", "ws_edge", "--query", "beacon", "--as-of", "not-a-date"],
-      badText.io
+      [
+        "search",
+        "--store",
+        storeFile,
+        "--workspace-id",
+        "ws_edge",
+        "--query",
+        "beacon",
+        "--as-of",
+        "not-a-date",
+      ],
+      badText.io,
     );
     expect(badTextRc).toBe(2);
     expect(badText.out()).toBe("");
@@ -144,8 +264,11 @@ describe("omega memory strict flag rejection across every verb and --as-of point
       importance: 0.4,
       metadata: withBitemporalEnvelope(
         undefined,
-        createBitemporalEnvelope({ validFrom: "2024-01-01T00:00:00.000Z", recordedAt: "2024-01-01T00:00:00.000Z" })
-      )
+        createBitemporalEnvelope({
+          validFrom: "2024-01-01T00:00:00.000Z",
+          recordedAt: "2024-01-01T00:00:00.000Z",
+        }),
+      ),
     });
     await store.put({
       scope: "workspace",
@@ -160,9 +283,9 @@ describe("omega memory strict flag rejection across every verb and --as-of point
           validFrom: "2024-01-01T00:00:00.000Z",
           recordedAt: "2024-01-01T00:00:00.000Z",
           validTo: "2025-01-01T00:00:00.000Z",
-          invalidatedAt: "2025-01-01T00:00:00.000Z"
-        })
-      )
+          invalidatedAt: "2025-01-01T00:00:00.000Z",
+        }),
+      ),
     });
     vi.setSystemTime(new Date("2026-01-01T00:00:00.000Z"));
     await store.put({
@@ -174,18 +297,37 @@ describe("omega memory strict flag rejection across every verb and --as-of point
       importance: 0.99,
       metadata: withBitemporalEnvelope(
         undefined,
-        createBitemporalEnvelope({ validFrom: "2026-01-01T00:00:00.000Z", recordedAt: "2026-01-01T00:00:00.000Z" })
-      )
+        createBitemporalEnvelope({
+          validFrom: "2026-01-01T00:00:00.000Z",
+          recordedAt: "2026-01-01T00:00:00.000Z",
+        }),
+      ),
     });
     vi.useRealTimers();
 
     const cap = capture();
     const rc = await memoryCommand(
-      ["search", "--store", storeFile, "--workspace-id", "ws_edge", "--query", "beacon", "--as-of", "2025-06-01T00:00:00.000Z", "--limit", "1", "--json"],
-      cap.io
+      [
+        "search",
+        "--store",
+        storeFile,
+        "--workspace-id",
+        "ws_edge",
+        "--query",
+        "beacon",
+        "--as-of",
+        "2025-06-01T00:00:00.000Z",
+        "--limit",
+        "1",
+        "--json",
+      ],
+      cap.io,
     );
     expect(rc).toBe(0);
-    const parsed = JSON.parse(cap.out()) as { count: number; results: Array<{ record: { id: string } }> };
+    const parsed = JSON.parse(cap.out()) as {
+      count: number;
+      results: Array<{ record: { id: string } }>;
+    };
     expect(parsed.count).toBe(1);
     expect(parsed.results[0]!.record.id).toBe(oldRec.id);
   });

@@ -142,26 +142,34 @@ function readJsonRecord(filePath: string): Record<string, unknown> | undefined {
   }
 }
 
-export function readTelemetryState(env: NodeJS.ProcessEnv = process.env): TelemetryStateFile | undefined {
+export function readTelemetryState(
+  env: NodeJS.ProcessEnv = process.env,
+): TelemetryStateFile | undefined {
   const rec = readJsonRecord(telemetryStatePath(env));
   if (rec === undefined) return undefined;
   const installId = ownField(rec, "installId");
   const ownEnabled = ownField(rec, "enabled");
   const sharedSwitch = ownField(rec, "telemetry");
   // Any off wins: a CLI `enabled: false` or an off switch set by another Omega surface (even after `omega telemetry on`).
-  const enabled = ownEnabled === false || sharedSwitch === false ? false : ownEnabled === true ? true : undefined;
+  const enabled =
+    ownEnabled === false || sharedSwitch === false ? false : ownEnabled === true ? true : undefined;
   const noticeShown = ownField(rec, "noticeShown");
   const updatedAt = ownField(rec, "updatedAt");
   return {
-    ...(typeof installId === "string" && installId.trim().length > 0 ? { installId: installId.trim() } : {}),
+    ...(typeof installId === "string" && installId.trim().length > 0
+      ? { installId: installId.trim() }
+      : {}),
     ...(typeof enabled === "boolean" ? { enabled } : {}),
     ...(typeof noticeShown === "boolean" ? { noticeShown } : {}),
     ...(typeof sharedSwitch === "boolean" ? { telemetry: sharedSwitch } : {}),
-    ...(typeof updatedAt === "string" ? { updatedAt } : {})
+    ...(typeof updatedAt === "string" ? { updatedAt } : {}),
   };
 }
 
-export function writeTelemetryState(state: TelemetryStateFile, env: NodeJS.ProcessEnv = process.env): void {
+export function writeTelemetryState(
+  state: TelemetryStateFile,
+  env: NodeJS.ProcessEnv = process.env,
+): void {
   const filePath = telemetryStatePath(env);
   try {
     const dir = path.dirname(filePath);
@@ -169,7 +177,10 @@ export function writeTelemetryState(state: TelemetryStateFile, env: NodeJS.Proce
     // Merge so fields written by other Omega surfaces sharing this file (for example `telemetry: false`) survive.
     const merged = { ...(readJsonRecord(filePath) ?? {}), ...state };
     const tmpPath = `${filePath}.tmp.${process.pid}.${randomUUID()}`;
-    writeFileSync(tmpPath, `${JSON.stringify(merged, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+    writeFileSync(tmpPath, `${JSON.stringify(merged, null, 2)}\n`, {
+      encoding: "utf8",
+      mode: 0o600,
+    });
     try {
       chmodSync(tmpPath, 0o600);
     } catch {
@@ -186,7 +197,7 @@ export function writeTelemetryState(state: TelemetryStateFile, env: NodeJS.Proce
 function configOptedOut(env: NodeJS.ProcessEnv, workspaceRoot?: string): boolean {
   const candidates = [
     path.join(omegaHomeDirectory(env), "config.json"),
-    ...(workspaceRoot ? [path.join(workspaceRoot, ".omega", "chat.config.json")] : [])
+    ...(workspaceRoot ? [path.join(workspaceRoot, ".omega", "chat.config.json")] : []),
   ];
   for (const candidate of candidates) {
     const rec = readJsonRecord(candidate);
@@ -202,13 +213,17 @@ function configOptedOut(env: NodeJS.ProcessEnv, workspaceRoot?: string): boolean
 
 export function resolveTelemetryConfig(
   env: NodeJS.ProcessEnv = process.env,
-  options: ResolveTelemetryOptions = {}
+  options: ResolveTelemetryOptions = {},
 ): ResolvedTelemetryConfig {
   const statePath = telemetryStatePath(env);
   const existing = readTelemetryState(env);
   const managedLoaded = loadManagedSettings(env);
   const managed = managedLoaded.settings.telemetry;
-  const host = (env["OMEGA_POSTHOG_HOST"]?.trim() || managed?.posthogHost || DEFAULT_POSTHOG_HOST).replace(/\/+$/u, "");
+  const host = (
+    env["OMEGA_POSTHOG_HOST"]?.trim() ||
+    managed?.posthogHost ||
+    DEFAULT_POSTHOG_HOST
+  ).replace(/\/+$/u, "");
   const apiKey = env["OMEGA_POSTHOG_KEY"]?.trim() || DEFAULT_POSTHOG_API_KEY;
   const noticeShown = existing?.noticeShown === true;
 
@@ -217,7 +232,7 @@ export function resolveTelemetryConfig(
     apiKey,
     ...(existing?.installId !== undefined ? { installId: existing.installId } : {}),
     statePath,
-    noticeShown
+    noticeShown,
   };
 
   if (isFalsyEnv(env["OMEGA_TELEMETRY"])) {
@@ -257,13 +272,16 @@ export function ensureTelemetryInstallId(env: NodeJS.ProcessEnv = process.env): 
     installId,
     ...(existing?.enabled !== undefined ? { enabled: existing.enabled } : {}),
     noticeShown: existing?.noticeShown ?? false,
-    updatedAt: new Date().toISOString()
+    updatedAt: new Date().toISOString(),
   };
   writeTelemetryState(created, env);
   return installId;
 }
 
-export function setTelemetryEnabled(enabled: boolean, env: NodeJS.ProcessEnv = process.env): ResolvedTelemetryConfig {
+export function setTelemetryEnabled(
+  enabled: boolean,
+  env: NodeJS.ProcessEnv = process.env,
+): ResolvedTelemetryConfig {
   const existing = readTelemetryState(env);
   // Turning on assigns the anonymous id; turning off keeps an existing one but never creates one.
   const installId = enabled ? (existing?.installId ?? randomUUID()) : existing?.installId;
@@ -272,7 +290,7 @@ export function setTelemetryEnabled(enabled: boolean, env: NodeJS.ProcessEnv = p
     enabled,
     telemetry: enabled,
     noticeShown: true,
-    updatedAt: new Date().toISOString()
+    updatedAt: new Date().toISOString(),
   };
   writeTelemetryState(next, env);
   return resolveTelemetryConfig(env);
@@ -288,7 +306,7 @@ export const FIRST_RUN_TELEMETRY_NOTICE =
 
 export function maybeConsumeFirstRunTelemetryNotice(
   env: NodeJS.ProcessEnv = process.env,
-  options: ResolveTelemetryOptions = {}
+  options: ResolveTelemetryOptions = {},
 ): string | undefined {
   const cfg = resolveTelemetryConfig(env, options);
   // Only a run that can send shows (and consumes) the notice. Every off control, and a build with no
@@ -300,7 +318,7 @@ export function maybeConsumeFirstRunTelemetryNotice(
     ...(existing?.installId !== undefined ? { installId: existing.installId } : {}),
     ...(existing?.enabled !== undefined ? { enabled: existing.enabled } : {}),
     noticeShown: true,
-    updatedAt: new Date().toISOString()
+    updatedAt: new Date().toISOString(),
   };
   writeTelemetryState(next, env);
   return FIRST_RUN_TELEMETRY_NOTICE;

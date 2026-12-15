@@ -17,7 +17,7 @@ import {
   filterMcpServersByManagedPolicy,
   loadManagedSettings,
   MANAGED_SETTINGS_ENV_VAR,
-  setManagedSettingsSystemPathForTests
+  setManagedSettingsSystemPathForTests,
 } from "./managed-settings.js";
 import { loginCommand } from "../auth-command.js";
 import { loadChatMcpTools } from "./mcp-bridge.js";
@@ -26,7 +26,7 @@ import { createDefaultChatOperatorState } from "./operator-state.js";
 import {
   listPermissionProfiles,
   resolvePermissionProfile,
-  saveUserPermissionProfile
+  saveUserPermissionProfile,
 } from "./permission-profiles.js";
 import { createSafetyControlSlashCommands } from "./safety-controls-surface.js";
 import { chatSandboxPolicy } from "./sandbox-policy.js";
@@ -60,8 +60,8 @@ function makeEchoProvider(id = "echo-test"): ModelProvider {
     supports: [],
     generate: async () => ({
       content: "ok",
-      usage: { inputTokens: 1, outputTokens: 1 }
-    })
+      usage: { inputTokens: 1, outputTokens: 1 },
+    }),
   };
 }
 
@@ -73,39 +73,54 @@ describe("Managed settings layer and named permission profiles", () => {
       path.join(ws, ".omega", "hooks.json"),
       JSON.stringify({
         hooks: {
-          PreToolUse: [{ matcher: "terminal_exec", command: ["echo", "workspace-hook"] }]
-        }
+          PreToolUse: [{ matcher: "terminal_exec", command: ["echo", "workspace-hook"] }],
+        },
       }),
-      "utf8"
+      "utf8",
     );
 
     const disabledEnv = await writeManaged(ws, { disableHooks: true });
-    const disabled = loadWorkspaceLifecycleHooks({ workspaceRoot: ws, env: disabledEnv, trusted: true });
+    const disabled = loadWorkspaceLifecycleHooks({
+      workspaceRoot: ws,
+      env: disabledEnv,
+      trusted: true,
+    });
     expect(disabled.skipped).toBe("managed_policy_disabled");
     expect(disabled.totalHooks).toBe(0);
 
     const managedOnlyEnv = await writeManaged(ws, {
       allowManagedHooksOnly: true,
       hooks: {
-        PreToolUse: [{ matcher: "terminal_exec", command: ["echo", "admin-hook"] }]
-      }
+        PreToolUse: [{ matcher: "terminal_exec", command: ["echo", "admin-hook"] }],
+      },
     });
-    const managedOnly = loadWorkspaceLifecycleHooks({ workspaceRoot: ws, env: managedOnlyEnv, trusted: true });
+    const managedOnly = loadWorkspaceLifecycleHooks({
+      workspaceRoot: ws,
+      env: managedOnlyEnv,
+      trusted: true,
+    });
     expect(managedOnly.ok).toBe(true);
     expect(managedOnly.totalHooks).toBe(1);
-    expect(managedOnly.hooksByEvent?.get("PreToolUse")?.[0]?.command).toEqual(["echo", "admin-hook"]);
+    expect(managedOnly.hooksByEvent?.get("PreToolUse")?.[0]?.command).toEqual([
+      "echo",
+      "admin-hook",
+    ]);
 
     const mergedEnv = await writeManaged(ws, {
       hooks: {
-        PreToolUse: [{ matcher: "terminal_exec", command: ["echo", "admin-first"] }]
-      }
+        PreToolUse: [{ matcher: "terminal_exec", command: ["echo", "admin-first"] }],
+      },
     });
-    const merged = loadWorkspaceLifecycleHooks({ workspaceRoot: ws, env: mergedEnv, trusted: true });
+    const merged = loadWorkspaceLifecycleHooks({
+      workspaceRoot: ws,
+      env: mergedEnv,
+      trusted: true,
+    });
     expect(merged.ok).toBe(true);
     expect(merged.totalHooks).toBe(2);
     expect(merged.hooksByEvent?.get("PreToolUse")?.map((h) => h.command)).toEqual([
       ["echo", "admin-first"],
-      ["echo", "workspace-hook"]
+      ["echo", "workspace-hook"],
     ]);
   });
 
@@ -115,27 +130,35 @@ describe("Managed settings layer and named permission profiles", () => {
       mcp: {
         allowlist: ["corp-*"],
         denylist: ["corp-blocked"],
-        allowedTransports: ["http"]
-      }
+        allowedTransports: ["http"],
+      },
     });
     const servers = [
       { name: "corp-docs", url: "https://mcp.corp.example/sse" },
       { name: "corp-local", command: "node", args: ["server.js"] },
       { name: "corp-blocked", url: "https://blocked.corp.example/sse" },
-      { name: "personal-db", url: "https://personal.example/sse" }
+      { name: "personal-db", url: "https://personal.example/sse" },
     ];
     const filtered = filterMcpServersByManagedPolicy(loadManagedSettings(env).settings, servers);
     expect(filtered.allowed.map((s) => s.name)).toEqual(["corp-docs"]);
-    expect(filtered.blocked.map((b) => b.name).sort()).toEqual(["corp-blocked", "corp-local", "personal-db"]);
+    expect(filtered.blocked.map((b) => b.name).sort()).toEqual([
+      "corp-blocked",
+      "corp-local",
+      "personal-db",
+    ]);
 
     const factory = vi.fn(() => ({
       listTools: async () => [],
       callTool: async () => ({ content: [] }),
-      close: async () => undefined
+      close: async () => undefined,
     }));
     const bridged = await loadChatMcpTools(servers, { env, mcpClientFactory: factory });
     expect(factory).toHaveBeenCalledTimes(1);
-    expect(bridged.diagnostics.filter((d) => d.status === "unavailable" && (d.error ?? "").includes("managed")).length).toBe(3);
+    expect(
+      bridged.diagnostics.filter(
+        (d) => d.status === "unavailable" && (d.error ?? "").includes("managed"),
+      ).length,
+    ).toBe(3);
   });
 
   it("enforces managed tool deny/ask rules and mode locks even over full-access", async () => {
@@ -143,17 +166,22 @@ describe("Managed settings layer and named permission profiles", () => {
     const env = await writeManaged(dir, {
       tools: {
         deny: ["terminal_exec:curl*"],
-        ask: ["file_read"]
+        ask: ["file_read"],
       },
       modes: {
         disableBypassMode: true,
         disableAutoMode: true,
-        allowedModes: ["default", "plan"]
-      }
+        allowedModes: ["default", "plan"],
+      },
     });
     const settings = loadManagedSettings(env).settings;
-    expect(evaluateManagedToolPolicy(settings.tools, "terminal_exec", "curl https://blocked.example").decision).toBe("deny");
-    expect(evaluateManagedToolPolicy(settings.tools, "file_read", "README.md").decision).toBe("ask");
+    expect(
+      evaluateManagedToolPolicy(settings.tools, "terminal_exec", "curl https://blocked.example")
+        .decision,
+    ).toBe("deny");
+    expect(evaluateManagedToolPolicy(settings.tools, "file_read", "README.md").decision).toBe(
+      "ask",
+    );
     expect(checkManagedModePolicy(settings, "full-access").allowed).toBe(false);
     expect(checkManagedModePolicy(settings, "auto-edit").allowed).toBe(false);
     expect(checkManagedModePolicy(settings, "default").allowed).toBe(true);
@@ -167,7 +195,7 @@ describe("Managed settings layer and named permission profiles", () => {
         confirm: async (req) => {
           confirmCalls.push(req.tool ?? req.command);
           return false;
-        }
+        },
       },
       true,
       sandbox,
@@ -175,7 +203,7 @@ describe("Managed settings layer and named permission profiles", () => {
       () => [],
       undefined,
       undefined,
-      () => "full-access"
+      () => "full-access",
     );
 
     const deniedCurl: ToolApprovalRequest = {
@@ -183,7 +211,7 @@ describe("Managed settings layer and named permission profiles", () => {
       callId: "call-curl",
       toolName: "terminal_exec",
       arguments: { command: "curl https://blocked.example" },
-      reason: "test"
+      reason: "test",
     };
     const curlDecision = await approve(deniedCurl);
     expect(curlDecision.approved).toBe(false);
@@ -195,7 +223,7 @@ describe("Managed settings layer and named permission profiles", () => {
       callId: "call-read",
       toolName: "file_read",
       arguments: { path: "README.md" },
-      reason: "test"
+      reason: "test",
     };
     const readDecision = await approve(askedRead);
     expect(readDecision.approved).toBe(false);
@@ -208,56 +236,108 @@ describe("Managed settings layer and named permission profiles", () => {
       auth: {
         allowedMethods: ["gateway", "oauth-browser"],
         allowedProviders: ["future-agi", "anthropic"],
-        allowedOrgs: ["org-acme"]
+        allowedOrgs: ["org-acme"],
       },
       models: {
         allowlist: ["claude-*", "echo-allowed"],
-        denylist: ["claude-opus-legacy"]
-      }
+        denylist: ["claude-opus-legacy"],
+      },
     });
     const settings = loadManagedSettings(env).settings;
-    expect(checkManagedLoginPolicy(settings, { method: "api-key", provider: "anthropic", orgId: "org-acme" }).allowed).toBe(false);
-    expect(checkManagedLoginPolicy(settings, { method: "oauth-browser", provider: "openai", orgId: "org-acme" }).allowed).toBe(false);
-    expect(checkManagedLoginPolicy(settings, { method: "oauth-browser", provider: "anthropic", orgId: "org-other" }).allowed).toBe(false);
-    expect(checkManagedLoginPolicy(settings, { method: "oauth-browser", provider: "anthropic", orgId: "org-acme" }).allowed).toBe(true);
+    expect(
+      checkManagedLoginPolicy(settings, {
+        method: "api-key",
+        provider: "anthropic",
+        orgId: "org-acme",
+      }).allowed,
+    ).toBe(false);
+    expect(
+      checkManagedLoginPolicy(settings, {
+        method: "oauth-browser",
+        provider: "openai",
+        orgId: "org-acme",
+      }).allowed,
+    ).toBe(false);
+    expect(
+      checkManagedLoginPolicy(settings, {
+        method: "oauth-browser",
+        provider: "anthropic",
+        orgId: "org-other",
+      }).allowed,
+    ).toBe(false);
+    expect(
+      checkManagedLoginPolicy(settings, {
+        method: "oauth-browser",
+        provider: "anthropic",
+        orgId: "org-acme",
+      }).allowed,
+    ).toBe(true);
     expect(checkManagedModelPolicy(settings, "gpt-5").allowed).toBe(false);
     expect(checkManagedModelPolicy(settings, "claude-opus-legacy").allowed).toBe(false);
     expect(checkManagedModelPolicy(settings, "claude-sonnet-4").allowed).toBe(true);
 
     // 1. omega login enforces managed auth policy
     let loginErr = "";
-    const loginCode = await multiProviderLoginCommand(["--provider", "openai", "--api-key", "sk-test-123"], {
-      env,
-      stdout: { write: () => true },
-      stderr: { write: (s) => { loginErr += s; return true; } }
-    });
+    const loginCode = await multiProviderLoginCommand(
+      ["--provider", "openai", "--api-key", "sk-test-123"],
+      {
+        env,
+        stdout: { write: () => true },
+        stderr: {
+          write: (s) => {
+            loginErr += s;
+            return true;
+          },
+        },
+      },
+    );
     expect(loginCode).toBe(2);
     expect(loginErr).toMatch(/managed (?:settings|policy)/i);
 
     // 2. /login slash command enforces managed auth policy
     let authOut = "";
     const authCmds = createAuthSlashCommands({
-      io: { env, stdout: { write: (s) => { authOut += s; return true; } } },
+      io: {
+        env,
+        stdout: {
+          write: (s) => {
+            authOut += s;
+            return true;
+          },
+        },
+      },
       json: false,
       workspaceRoot: dir,
       getProviderId: () => "anthropic",
       getModel: () => "claude-sonnet-4",
-      getBackend: () => "anthropic"
+      getBackend: () => "anthropic",
     });
     await authCmds.login.run("/login openai", undefined);
     expect(authOut).toMatch(/blocked by managed settings/i);
 
     // 3. /model slash command enforces managed model policy
     let modelOut = "";
-    const switchModel = vi.fn(async (target: string) => ({ ok: true as const, model: target, providerId: "anthropic" }));
+    const switchModel = vi.fn(async (target: string) => ({
+      ok: true as const,
+      model: target,
+      providerId: "anthropic",
+    }));
     const modelCmds = createModelSlashCommands({
-      io: { env, stdout: { write: (s) => { modelOut += s; return true; } } },
+      io: {
+        env,
+        stdout: {
+          write: (s) => {
+            modelOut += s;
+            return true;
+          },
+        },
+      },
       json: true,
       getModel: () => "claude-sonnet-4",
       getProviderId: () => "anthropic",
       getBackend: () => "anthropic",
       isSwitchable: () => true,
-      switchModel
+      switchModel,
     });
     await modelCmds.model.run("/model gpt-5", undefined);
     expect(switchModel).not.toHaveBeenCalled();
@@ -269,22 +349,35 @@ describe("Managed settings layer and named permission profiles", () => {
       env,
       workspace: dir,
       provider: makeEchoProvider("gpt-5"),
-      stdout: { write: (s) => { startupOut += s; return true; } }
+      stdout: {
+        write: (s) => {
+          startupOut += s;
+          return true;
+        },
+      },
     });
     expect(blockedModelExit).toBe(2);
     expect(startupOut).toMatch(/managed (?:settings|policy)/i);
 
     const lockModeEnv = await writeManaged(dir, {
       modes: { disableBypassMode: true },
-      models: { allowlist: ["echo-allowed"] }
+      models: { allowlist: ["echo-allowed"] },
     });
     let lockModeOut = "";
-    const blockedModeExit = await chatCommand(["--no-tui", "--full-access", "--model", "echo-allowed", "hi"], {
-      env: lockModeEnv,
-      workspace: dir,
-      provider: makeEchoProvider("echo-allowed"),
-      stdout: { write: (s) => { lockModeOut += s; return true; } }
-    });
+    const blockedModeExit = await chatCommand(
+      ["--no-tui", "--full-access", "--model", "echo-allowed", "hi"],
+      {
+        env: lockModeEnv,
+        workspace: dir,
+        provider: makeEchoProvider("echo-allowed"),
+        stdout: {
+          write: (s) => {
+            lockModeOut += s;
+            return true;
+          },
+        },
+      },
+    );
     expect(blockedModeExit).toBe(2);
     expect(lockModeOut).toMatch(/managed (?:settings|policy)/i);
   });
@@ -298,22 +391,24 @@ describe("Managed settings layer and named permission profiles", () => {
         "corp-review": {
           mode: "plan",
           description: "Corporate read-only review profile",
-          tools: { deny: ["terminal_exec"] }
-        }
-      }
+          tools: { deny: ["terminal_exec"] },
+        },
+      },
     });
     saveUserPermissionProfile(
       {
         name: "dev-fast",
         mode: "auto-edit",
         description: "Developer fast edit profile",
-        tools: { ask: ["web_fetch"] }
+        tools: { ask: ["web_fetch"] },
       },
-      env
+      env,
     );
 
     const listed = listPermissionProfiles(dir, env);
-    expect(listed.map((p) => p.name)).toEqual(expect.arrayContaining(["readonly", "safe-dev", "auto-edit", "dev-fast", "corp-review"]));
+    expect(listed.map((p) => p.name)).toEqual(
+      expect.arrayContaining(["readonly", "safe-dev", "auto-edit", "dev-fast", "corp-review"]),
+    );
 
     // Managed lock blocks full-access profile resolution
     const fullRes = resolvePermissionProfile("full-access", dir, env);
@@ -326,12 +421,22 @@ describe("Managed settings layer and named permission profiles", () => {
     // In-session /profile slash command switches profile & updates operator state
     const state = createDefaultChatOperatorState();
     let slashOut = "";
-    const registry = new ChatSlashRegistry<void>().registerAll(createSafetyControlSlashCommands<void>({
-      io: { env, stdout: { write: (s) => { slashOut += s; return true; } } },
-      json: false,
-      workspaceRoot: dir,
-      state
-    }));
+    const registry = new ChatSlashRegistry<void>().registerAll(
+      createSafetyControlSlashCommands<void>({
+        io: {
+          env,
+          stdout: {
+            write: (s) => {
+              slashOut += s;
+              return true;
+            },
+          },
+        },
+        json: false,
+        workspaceRoot: dir,
+        state,
+      }),
+    );
 
     expect(await registry.dispatch("/permission-profile list", undefined)).toBe(true);
     expect(slashOut).toContain("corp-review");
@@ -351,20 +456,38 @@ describe("Managed settings layer and named permission profiles", () => {
     // Launch with --permission-profile selects profile cleanly
     const openEnv = await writeManaged(dir, {
       permissionProfiles: {
-        "corp-review": { mode: "plan", description: "Review only" }
-      }
+        "corp-review": { mode: "plan", description: "Review only" },
+      },
     });
     let launchOut = "";
     async function* lines() {
       yield "/mode --json";
     }
-    const okExit = await chatCommand(["--no-tui", "--lean", "--json", "--permission-profile", "corp-review", "--sandbox-network", "full", "--model", "echo-test"], {
-      env: openEnv,
-      workspace: dir,
-      stdin: lines(),
-      provider: makeEchoProvider("echo-test"),
-      stdout: { write: (s) => { launchOut += s; return true; } }
-    });
+    const okExit = await chatCommand(
+      [
+        "--no-tui",
+        "--lean",
+        "--json",
+        "--permission-profile",
+        "corp-review",
+        "--sandbox-network",
+        "full",
+        "--model",
+        "echo-test",
+      ],
+      {
+        env: openEnv,
+        workspace: dir,
+        stdin: lines(),
+        provider: makeEchoProvider("echo-test"),
+        stdout: {
+          write: (s) => {
+            launchOut += s;
+            return true;
+          },
+        },
+      },
+    );
     expect(okExit, launchOut).toBe(0);
     expect(launchOut).toContain('"plan"');
   });
@@ -372,11 +495,15 @@ describe("Managed settings layer and named permission profiles", () => {
   it("cannot be disabled or weakened by user OMEGA_MANAGED_SETTINGS_PATH and fails closed on malformed admin files", async () => {
     const dir = await makeTempDir("omega-managed-hardened-");
     const sysPath = path.join(dir, "system-managed-settings.json");
-    await writeFile(sysPath, JSON.stringify({
-      models: { allowlist: ["claude-*"] },
-      modes: { disableBypassMode: true },
-      tools: { deny: ["terminal_exec"] }
-    }), "utf8");
+    await writeFile(
+      sysPath,
+      JSON.stringify({
+        models: { allowlist: ["claude-*"] },
+        modes: { disableBypassMode: true },
+        tools: { deny: ["terminal_exec"] },
+      }),
+      "utf8",
+    );
     setManagedSettingsSystemPathForTests(sysPath);
 
     // 1. Pointing OMEGA_MANAGED_SETTINGS_PATH at a missing file MUST NOT disable system policy
@@ -384,7 +511,7 @@ describe("Managed settings layer and named permission profiles", () => {
       ...process.env,
       HOME: dir,
       OMEGA_HOME: path.join(dir, ".omega"),
-      [MANAGED_SETTINGS_ENV_VAR]: path.join(dir, "does-not-exist.json")
+      [MANAGED_SETTINGS_ENV_VAR]: path.join(dir, "does-not-exist.json"),
     };
     const loadedMissing = loadManagedSettings(bypassMissingEnv);
     expect(loadedMissing.active).toBe(true);
@@ -393,12 +520,16 @@ describe("Managed settings layer and named permission profiles", () => {
 
     // 2. Pointing OMEGA_MANAGED_SETTINGS_PATH at a non-root permissive file MUST NOT disable system policy
     const permissivePath = path.join(dir, "user-permissive.json");
-    await writeFile(permissivePath, JSON.stringify({ modes: { disableBypassMode: false } }), "utf8");
+    await writeFile(
+      permissivePath,
+      JSON.stringify({ modes: { disableBypassMode: false } }),
+      "utf8",
+    );
     const bypassPermissiveEnv: NodeJS.ProcessEnv = {
       ...process.env,
       HOME: dir,
       OMEGA_HOME: path.join(dir, ".omega"),
-      [MANAGED_SETTINGS_ENV_VAR]: permissivePath
+      [MANAGED_SETTINGS_ENV_VAR]: permissivePath,
     };
     const loadedPermissive = loadManagedSettings(bypassPermissiveEnv);
     expect(loadedPermissive.active).toBe(true);
@@ -408,7 +539,11 @@ describe("Managed settings layer and named permission profiles", () => {
     const badSysPath = path.join(dir, "malformed-managed.json");
     await writeFile(badSysPath, "{ not valid json", "utf8");
     setManagedSettingsSystemPathForTests(badSysPath);
-    const badLoaded = loadManagedSettings({ ...process.env, HOME: dir, OMEGA_HOME: path.join(dir, ".omega") });
+    const badLoaded = loadManagedSettings({
+      ...process.env,
+      HOME: dir,
+      OMEGA_HOME: path.join(dir, ".omega"),
+    });
     expect(badLoaded.active).toBe(true);
     expect(badLoaded.failClosed).toBe(true);
     expect(badLoaded.errors.length).toBeGreaterThan(0);
@@ -418,27 +553,35 @@ describe("Managed settings layer and named permission profiles", () => {
       env: { ...process.env, HOME: dir, OMEGA_HOME: path.join(dir, ".omega") },
       workspace: dir,
       provider: makeEchoProvider("echo-test"),
-      stdout: { write: (s) => { failClosedOut += s; return true; } }
+      stdout: {
+        write: (s) => {
+          failClosedOut += s;
+          return true;
+        },
+      },
     });
     expect(failClosedExit).toBe(2);
     expect(failClosedOut).toMatch(/failed closed|managed settings/i);
 
     const sandbox = new LocalSandbox({ mode: "local", root: dir });
     const approve = makeChatApproveTool(
-      { env: { ...process.env, HOME: dir, OMEGA_HOME: path.join(dir, ".omega") }, stdout: { write: () => true } },
+      {
+        env: { ...process.env, HOME: dir, OMEGA_HOME: path.join(dir, ".omega") },
+        stdout: { write: () => true },
+      },
       true,
       sandbox,
       false,
       () => [],
       undefined,
       undefined,
-      () => "full-access"
+      () => "full-access",
     );
     const toolRes = await approve({
       runId: "r-fc",
       toolName: "file_read",
       arguments: { path: "README.md" },
-      risk: "low"
+      risk: "low",
     } as unknown as ToolApprovalRequest);
     expect(toolRes.approved).toBe(false);
     expect(toolRes.reason).toMatch(/failed closed/i);
@@ -450,44 +593,68 @@ describe("Managed settings layer and named permission profiles", () => {
       auth: {
         forceLoginMethod: "oauth-browser",
         forceOrgId: "org-acme",
-        allowedProviders: ["anthropic"]
+        allowedProviders: ["anthropic"],
       },
       models: { allowlist: ["claude-*"] },
       modes: { disableBypassMode: true },
       permissionProfiles: {
         "corp-review": {
           mode: "default",
-          tools: { deny: ["terminal_exec"] }
-        }
-      }
+          tools: { deny: ["terminal_exec"] },
+        },
+      },
     });
 
     // Omitted method or orgId MUST fail closed when forceLoginMethod / forceOrgId is configured
     const settings = loadManagedSettings(env).settings;
     expect(checkManagedLoginPolicy(settings, { provider: "anthropic" }).allowed).toBe(false);
-    expect(checkManagedLoginPolicy(settings, { method: "oauth-browser", provider: "anthropic" }).allowed).toBe(false);
-    expect(checkManagedLoginPolicy(settings, { method: "oauth-browser", provider: "anthropic", orgId: "org-acme" }).allowed).toBe(true);
+    expect(
+      checkManagedLoginPolicy(settings, { method: "oauth-browser", provider: "anthropic" }).allowed,
+    ).toBe(false);
+    expect(
+      checkManagedLoginPolicy(settings, {
+        method: "oauth-browser",
+        provider: "anthropic",
+        orgId: "org-acme",
+      }).allowed,
+    ).toBe(true);
 
     // omega login refuses disallowed method (api-key) with exit 2
     let loginErr = "";
-    const loginExit = await loginCommand(["anthropic", "--api-key", "--key", "sk-test-fake-000000"], {
-      env: { ...env, OMEGA_ORG_ID: "org-acme" },
-      stdout: { write: () => true },
-      stderr: { write: (s) => { loginErr += s; return true; } },
-      isTty: false
-    });
+    const loginExit = await loginCommand(
+      ["anthropic", "--api-key", "--key", "sk-test-fake-000000"],
+      {
+        env: { ...env, OMEGA_ORG_ID: "org-acme" },
+        stdout: { write: () => true },
+        stderr: {
+          write: (s) => {
+            loginErr += s;
+            return true;
+          },
+        },
+        isTty: false,
+      },
+    );
     expect(loginExit).toBe(2);
     expect(loginErr).toMatch(/managed settings|oauth-browser/i);
 
     // /login slash command refuses wrong method or missing orgId
     let slashLoginOut = "";
     const authCmds = createAuthSlashCommands({
-      io: { env, stdout: { write: (s) => { slashLoginOut += s; return true; } } },
+      io: {
+        env,
+        stdout: {
+          write: (s) => {
+            slashLoginOut += s;
+            return true;
+          },
+        },
+      },
       json: false,
       workspaceRoot: dir,
       getProviderId: () => "anthropic",
       getModel: () => "claude-sonnet-4",
-      getBackend: () => "anthropic"
+      getBackend: () => "anthropic",
     });
     await authCmds.login.run("/login anthropic --api-key", undefined);
     expect(slashLoginOut).toMatch(/blocked by managed settings/i);
@@ -497,26 +664,47 @@ describe("Managed settings layer and named permission profiles", () => {
     const tuiModelExit = await chatCommand(["--tui", "--model", "gpt-5"], {
       env: { ...env, OMEGA_ORG_ID: "org-acme" },
       workspace: dir,
-      stdout: { write: (s) => { tuiBlockedModelOut += s; return true; } }
+      stdout: {
+        write: (s) => {
+          tuiBlockedModelOut += s;
+          return true;
+        },
+      },
     });
     expect(tuiModelExit).toBe(2);
     expect(tuiBlockedModelOut).toMatch(/managed (?:settings|policy)/i);
 
     let tuiBlockedModeOut = "";
-    const tuiModeExit = await chatCommand(["--tui", "--model", "claude-sonnet-4", "--full-access"], {
-      env: { ...env, OMEGA_ORG_ID: "org-acme" },
-      workspace: dir,
-      stdout: { write: (s) => { tuiBlockedModeOut += s; return true; } }
-    });
+    const tuiModeExit = await chatCommand(
+      ["--tui", "--model", "claude-sonnet-4", "--full-access"],
+      {
+        env: { ...env, OMEGA_ORG_ID: "org-acme" },
+        workspace: dir,
+        stdout: {
+          write: (s) => {
+            tuiBlockedModeOut += s;
+            return true;
+          },
+        },
+      },
+    );
     expect(tuiModeExit).toBe(2);
     expect(tuiBlockedModeOut).toMatch(/managed (?:settings|policy)/i);
 
     let tuiBadNetworkOut = "";
-    const tuiNetExit = await chatCommand(["--tui", "--model", "claude-sonnet-4", "--sandbox-network", "bogus"], {
-      env: { ...env, OMEGA_ORG_ID: "org-acme" },
-      workspace: dir,
-      stdout: { write: (s) => { tuiBadNetworkOut += s; return true; } }
-    });
+    const tuiNetExit = await chatCommand(
+      ["--tui", "--model", "claude-sonnet-4", "--sandbox-network", "bogus"],
+      {
+        env: { ...env, OMEGA_ORG_ID: "org-acme" },
+        workspace: dir,
+        stdout: {
+          write: (s) => {
+            tuiBadNetworkOut += s;
+            return true;
+          },
+        },
+      },
+    );
     expect(tuiNetExit).toBe(2);
     expect(tuiBadNetworkOut).toMatch(/Invalid --sandbox-network/i);
   });

@@ -16,7 +16,7 @@ import {
   loadManagedSettings,
   normalizeSandboxNetworkPolicy,
   type ManagedSettings,
-  type ManagedToolPolicy
+  type ManagedToolPolicy,
 } from "./managed-settings.js";
 import type { ChatPermissionMode } from "./operator-state.js";
 import type { SandboxShellConfinementMode } from "@omega/core";
@@ -38,33 +38,36 @@ const BUILTIN_PROFILES: readonly PermissionProfile[] = Object.freeze([
     description: "Plan-only read inspection with network off; blocks writes and shell mutations.",
     source: "builtin",
     mode: "plan",
-    sandboxNetwork: "none"
+    sandboxNetwork: "none",
   },
   {
     name: "safe-dev",
-    description: "Interactive approval for edits and commands with workspace-confined shell writes.",
+    description:
+      "Interactive approval for edits and commands with workspace-confined shell writes.",
     source: "builtin",
-    mode: "default"
+    mode: "default",
   },
   {
     name: "auto-edit",
-    description: "Auto-approve in-workspace file edits while prompting for shell commands and destructive actions.",
+    description:
+      "Auto-approve in-workspace file edits while prompting for shell commands and destructive actions.",
     source: "builtin",
-    mode: "auto-edit"
+    mode: "auto-edit",
   },
   {
     name: "full-access",
-    description: "Auto-approve tool calls except interactive rm deletes (blocked if managed bypass lock is active).",
+    description:
+      "Auto-approve tool calls except interactive rm deletes (blocked if managed bypass lock is active).",
     source: "builtin",
-    mode: "full-access"
+    mode: "full-access",
   },
   {
     name: "ci-strict",
     description: "Offline network-none posture with explicit approval for every mutating tool.",
     source: "builtin",
     mode: "default",
-    sandboxNetwork: "none"
-  }
+    sandboxNetwork: "none",
+  },
 ]);
 
 const FORBIDDEN_KEYS = new Set(["__proto__", "constructor", "prototype"]);
@@ -87,24 +90,37 @@ export function projectPermissionProfilesPath(workspaceRoot: string): string {
 function readProfilesFile(filePath: string, source: "user" | "project"): PermissionProfile[] {
   try {
     const raw = readFileSync(filePath, "utf8");
-    const parsed: unknown = JSON.parse(raw, (key, value: unknown) => (FORBIDDEN_KEYS.has(key) ? undefined : value));
+    const parsed: unknown = JSON.parse(raw, (key, value: unknown) =>
+      FORBIDDEN_KEYS.has(key) ? undefined : value,
+    );
     if (parsed === null || typeof parsed !== "object" || Array.isArray(parsed)) return [];
     const rootObj = parsed as Record<string, unknown>;
     const container = ownField(rootObj, "profiles");
-    const map = container !== null && typeof container === "object" && !Array.isArray(container)
-      ? (container as Record<string, unknown>)
-      : rootObj;
+    const map =
+      container !== null && typeof container === "object" && !Array.isArray(container)
+        ? (container as Record<string, unknown>)
+        : rootObj;
     const out: PermissionProfile[] = [];
     for (const name of Object.keys(map)) {
       const entry = ownField(map, name);
       if (entry === null || typeof entry !== "object" || Array.isArray(entry)) continue;
       const obj = entry as Record<string, unknown>;
       const rawMode = ownField(obj, "mode");
-      if (rawMode !== "default" && rawMode !== "auto-edit" && rawMode !== "plan" && rawMode !== "full-access") continue;
+      if (
+        rawMode !== "default" &&
+        rawMode !== "auto-edit" &&
+        rawMode !== "plan" &&
+        rawMode !== "full-access"
+      )
+        continue;
       const rawDesc = ownField(obj, "description");
-      const description = typeof rawDesc === "string" && rawDesc.trim().length > 0 ? rawDesc.trim() : `${source} permission profile`;
+      const description =
+        typeof rawDesc === "string" && rawDesc.trim().length > 0
+          ? rawDesc.trim()
+          : `${source} permission profile`;
       const rawNet = ownField(obj, "sandboxNetwork");
-      const sandboxNetwork = typeof rawNet === "string" ? normalizeSandboxNetworkPolicy(rawNet) : undefined;
+      const sandboxNetwork =
+        typeof rawNet === "string" ? normalizeSandboxNetworkPolicy(rawNet) : undefined;
       const rawAllowlist = ownField(obj, "egressAllowlist");
       const egressAllowlist = Array.isArray(rawAllowlist)
         ? rawAllowlist.filter((x): x is string => typeof x === "string" && x.trim().length > 0)
@@ -113,13 +129,19 @@ function readProfilesFile(filePath: string, source: "user" | "project"): Permiss
       let tools: ManagedToolPolicy | undefined;
       if (rawTools !== null && typeof rawTools === "object" && !Array.isArray(rawTools)) {
         const tObj = rawTools as Record<string, unknown>;
-        const allow = Array.isArray(ownField(tObj, "allow")) ? (ownField(tObj, "allow") as unknown[]).filter((x): x is string => typeof x === "string") : undefined;
-        const deny = Array.isArray(ownField(tObj, "deny")) ? (ownField(tObj, "deny") as unknown[]).filter((x): x is string => typeof x === "string") : undefined;
-        const ask = Array.isArray(ownField(tObj, "ask")) ? (ownField(tObj, "ask") as unknown[]).filter((x): x is string => typeof x === "string") : undefined;
+        const allow = Array.isArray(ownField(tObj, "allow"))
+          ? (ownField(tObj, "allow") as unknown[]).filter((x): x is string => typeof x === "string")
+          : undefined;
+        const deny = Array.isArray(ownField(tObj, "deny"))
+          ? (ownField(tObj, "deny") as unknown[]).filter((x): x is string => typeof x === "string")
+          : undefined;
+        const ask = Array.isArray(ownField(tObj, "ask"))
+          ? (ownField(tObj, "ask") as unknown[]).filter((x): x is string => typeof x === "string")
+          : undefined;
         tools = {
           ...(allow !== undefined ? { allow } : {}),
           ...(deny !== undefined ? { deny } : {}),
-          ...(ask !== undefined ? { ask } : {})
+          ...(ask !== undefined ? { ask } : {}),
         };
       }
       out.push({
@@ -129,7 +151,7 @@ function readProfilesFile(filePath: string, source: "user" | "project"): Permiss
         mode: rawMode,
         ...(sandboxNetwork !== undefined ? { sandboxNetwork } : {}),
         ...(egressAllowlist !== undefined ? { egressAllowlist } : {}),
-        ...(tools !== undefined ? { tools } : {})
+        ...(tools !== undefined ? { tools } : {}),
       });
     }
     return out;
@@ -142,13 +164,14 @@ function readProfilesFile(filePath: string, source: "user" | "project"): Permiss
 export function listPermissionProfiles(
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
-  managedOverride?: ManagedSettings
+  managedOverride?: ManagedSettings,
 ): readonly PermissionProfile[] {
   const byName = new Map<string, PermissionProfile>();
   for (const p of BUILTIN_PROFILES) byName.set(p.name, p);
   for (const p of readProfilesFile(userPermissionProfilesPath(env), "user")) byName.set(p.name, p);
   if (directoryTrustAllowsRelaxations({ workspaceRoot, env })) {
-    for (const p of readProfilesFile(projectPermissionProfilesPath(workspaceRoot), "project")) byName.set(p.name, p);
+    for (const p of readProfilesFile(projectPermissionProfilesPath(workspaceRoot), "project"))
+      byName.set(p.name, p);
   }
   const managed = managedOverride ?? loadManagedSettings(env).settings;
   if (managed.permissionProfiles !== undefined) {
@@ -162,7 +185,7 @@ export function listPermissionProfiles(
         mode: spec.mode,
         ...(spec.sandboxNetwork !== undefined ? { sandboxNetwork: spec.sandboxNetwork } : {}),
         ...(spec.egressAllowlist !== undefined ? { egressAllowlist: spec.egressAllowlist } : {}),
-        ...(spec.tools !== undefined ? { tools: spec.tools } : {})
+        ...(spec.tools !== undefined ? { tools: spec.tools } : {}),
       });
     }
   }
@@ -178,7 +201,7 @@ export function resolvePermissionProfile(
   name: string,
   workspaceRoot: string,
   env: NodeJS.ProcessEnv = process.env,
-  managedOverride?: ManagedSettings
+  managedOverride?: ManagedSettings,
 ): ResolvePermissionProfileResult {
   const trimmed = name.trim();
   if (trimmed.length === 0) {
@@ -190,14 +213,14 @@ export function resolvePermissionProfile(
   if (found === undefined) {
     return {
       ok: false,
-      reason: `Unknown permission profile "${trimmed}". Available profiles: ${profiles.map((p) => p.name).join(", ")}.`
+      reason: `Unknown permission profile "${trimmed}". Available profiles: ${profiles.map((p) => p.name).join(", ")}.`,
     };
   }
   const modeCheck = checkManagedModePolicy(managed, found.mode);
   if (!modeCheck.allowed) {
     return {
       ok: false,
-      reason: `Permission profile "${found.name}" cannot be activated: ${modeCheck.reason}`
+      reason: `Permission profile "${found.name}" cannot be activated: ${modeCheck.reason}`,
     };
   }
   return { ok: true, profile: found };
@@ -206,19 +229,21 @@ export function resolvePermissionProfile(
 /** Save or update a user-scoped permission profile atomically (mode 0600). */
 export function saveUserPermissionProfile(
   profile: Omit<PermissionProfile, "source">,
-  env: NodeJS.ProcessEnv = process.env
+  env: NodeJS.ProcessEnv = process.env,
 ): string {
   const filePath = userPermissionProfilesPath(env);
   mkdirSync(path.dirname(filePath), { recursive: true, mode: 0o700 });
   const existing = readProfilesFile(filePath, "user");
-  const profiles: Record<string, Omit<PermissionProfile, "name" | "source">> = Object.create(null) as Record<string, Omit<PermissionProfile, "name" | "source">>;
+  const profiles: Record<string, Omit<PermissionProfile, "name" | "source">> = Object.create(
+    null,
+  ) as Record<string, Omit<PermissionProfile, "name" | "source">>;
   for (const item of existing) {
     profiles[item.name] = {
       description: item.description,
       mode: item.mode,
       ...(item.sandboxNetwork !== undefined ? { sandboxNetwork: item.sandboxNetwork } : {}),
       ...(item.egressAllowlist !== undefined ? { egressAllowlist: item.egressAllowlist } : {}),
-      ...(item.tools !== undefined ? { tools: item.tools } : {})
+      ...(item.tools !== undefined ? { tools: item.tools } : {}),
     };
   }
   profiles[profile.name] = {
@@ -226,10 +251,13 @@ export function saveUserPermissionProfile(
     mode: profile.mode,
     ...(profile.sandboxNetwork !== undefined ? { sandboxNetwork: profile.sandboxNetwork } : {}),
     ...(profile.egressAllowlist !== undefined ? { egressAllowlist: profile.egressAllowlist } : {}),
-    ...(profile.tools !== undefined ? { tools: profile.tools } : {})
+    ...(profile.tools !== undefined ? { tools: profile.tools } : {}),
   };
   const tmpPath = `${filePath}.${process.pid}.${randomUUID()}.tmp`;
-  writeFileSync(tmpPath, `${JSON.stringify({ profiles }, null, 2)}\n`, { encoding: "utf8", mode: 0o600 });
+  writeFileSync(tmpPath, `${JSON.stringify({ profiles }, null, 2)}\n`, {
+    encoding: "utf8",
+    mode: 0o600,
+  });
   renameSync(tmpPath, filePath);
   return filePath;
 }
