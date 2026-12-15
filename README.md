@@ -293,7 +293,7 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 
 ## Build in TypeScript: Multi-Agent Teams & Ever-Running Agents
 
-> **Published packages:** in your own project (Node 22.18+ strips types natively), run `npm init -y && npm pkg set type=module && npm install @future-agi/omega-core`, save a block below (for example `crew.ts`), and run `OPENAI_API_KEY=<key> node crew.ts`. Always install and import `@future-agi/omega-*` — do not install `@omega/*` from npm; that scope belongs to an unrelated third party.
+> **Published packages:** in your own project, install and import `@future-agi/omega-*`, for example `npm install @future-agi/omega-core` and `import { agent, createOmega, defineCrew } from "@future-agi/omega-core"`. Don't install `@omega/*` from npm; that scope belongs to someone else.
 >
 > **Model key:** the snippets below call OpenAI unless you set `OMEGA_MODEL=<vendor>:<model>`, so they need `OPENAI_API_KEY` or the key of the vendor you pick ([Connect a model](#connect-a-model)). To run one live from a checkout, use `node --import tsx --import ./examples/docs/_shared/workspace-preload.mjs <file>`.
 >
@@ -303,10 +303,8 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 
 Define specialist agents once, connect their tasks through `context`, and kick off the team with a single call ([full file](examples/docs/orchestration/crew/crew.ts)):
 
-<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L48 -->
+<!-- include: examples/docs/orchestration/crew/crew.ts#L3-L33 -->
 ```ts
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
@@ -315,8 +313,8 @@ export async function main() {
     providers: [createProviderFromModel(model)],
     agents: [
       agent({ id: "researcher", name: "Researcher", instructions: "Find facts.", model }),
-      agent({ id: "writer", name: "Writer", instructions: "Write plainly.", model }),
-    ],
+      agent({ id: "writer", name: "Writer", instructions: "Write plainly.", model })
+    ]
   });
   const crew = defineCrew({
     app,
@@ -325,31 +323,18 @@ export async function main() {
         id: "research",
         agent: "researcher",
         description: "List two facts about {topic}.", // (1)
-        expectedOutput: "Two short bullet points.",
+        expectedOutput: "Two short bullet points."
       },
       {
         id: "summary",
         agent: "writer",
         description: "Write one sentence about {topic} for {audience}.",
         expectedOutput: "One sentence.",
-        context: ["research"], // (2)
-      },
-    ],
+        context: ["research"] // (2)
+      }
+    ]
   });
   return crew.kickoff({ topic: "tides", audience: "children" }); // (3)
-}
-
-if (
-  process.argv[1] &&
-  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
-) {
-  try {
-    console.log(JSON.stringify(await main(), null, 2));
-  } catch (error) {
-    const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-    console.error(cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause));
-    process.exitCode = 1;
-  }
 }
 ```
 
@@ -361,16 +346,14 @@ if (
 
 Submit a goal once into durable storage; background workers claim, execute, and resume runs across crashes, restarts, and separate processes ([full file](examples/docs/orchestration/durable-runs/smallest-example.ts)):
 
-<!-- include: examples/docs/orchestration/durable-runs/smallest-example.ts#L3-L55 -->
+<!-- include: examples/docs/orchestration/durable-runs/smallest-example.ts#L3-L36 -->
 ```ts
-import { realpathSync } from "node:fs";
-import { fileURLToPath } from "node:url";
 import {
   DurableRunController,
   DurableRunWorker,
   FileDurableRunStore,
   createOmega,
-  createProviderFromModel,
+  createProviderFromModel
 } from "@future-agi/omega-core";
 
 export async function main(storePath = ".omega/runs.json") {
@@ -378,7 +361,7 @@ export async function main(storePath = ".omega/runs.json") {
   const app = createOmega({ providers: [createProviderFromModel(model)] });
   const controller = new DurableRunController({
     runtime: app.runtime, // (1)
-    store: new FileDurableRunStore(storePath), // (2)
+    store: new FileDurableRunStore(storePath) // (2)
   });
 
   const triage = {
@@ -386,35 +369,18 @@ export async function main(storePath = ".omega/runs.json") {
     name: "Ticket triage",
     instructions: "Reply with the ticket's category and urgency in one sentence.",
     model,
-    tools: [],
+    tools: []
   };
   const queued = await controller.submit(triage, {
-    input: "Ticket 102: I was charged twice for one order.",
+    input: "Ticket 102: I was charged twice for one order."
   });
   console.log(`submitted ${queued.agent.id}: ${queued.status}`);
 
   const worker = new DurableRunWorker({ controller, workerId: "worker-1" }); // (3)
   const result = await worker.run();
-  for (const run of result.runs)
-    console.log(
-      `${run.status}: ${run.status === "failed" ? (run.error ?? "unknown error") : run.output?.content}`,
-    );
+  for (const run of result.runs) console.log(`${run.status}: ${run.status === "failed" ? (run.error ?? "unknown error") : run.output?.content}`);
   console.log(`${result.workerId} ran ${result.dispatched}, then stopped: ${result.stoppedReason}`);
   return { queued, result };
-}
-
-if (
-  process.argv[1] &&
-  realpathSync(process.argv[1]) === realpathSync(fileURLToPath(import.meta.url))
-) {
-  try {
-    const { result } = await main();
-    if (result.runs.some((run) => run.status === "failed")) process.exitCode = 1;
-  } catch (error) {
-    const cause = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-    console.error(cause instanceof Error ? `${cause.name}: ${cause.message}` : String(cause));
-    process.exitCode = 1;
-  }
 }
 ```
 
