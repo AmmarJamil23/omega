@@ -666,7 +666,7 @@ export interface DreamUndoSnapshot {
 
 // @public
 export class FileDreamReceiptStore implements DreamReceiptStore {
-    constructor(filePath: string);
+    constructor(filePath: string, options?: FileDreamReceiptStoreOptions);
     // (undocumented)
     readonly filePath: string;
     // (undocumented)
@@ -675,6 +675,11 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     list(limit?: number): Promise<readonly DreamReceipt[]>;
     // (undocumented)
     save(receipt: DreamReceipt): Promise<void>;
+}
+
+// @public
+export interface FileDreamReceiptStoreOptions {
+    readonly keyStore?: object;
 }
 
 // @public

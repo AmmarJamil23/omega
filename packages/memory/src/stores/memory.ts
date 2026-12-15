@@ -3786,6 +3786,11 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     return snapshot;
   }
 
+  /** The ids this store's erases named (a delete with `redactContent`), as {@link FileMemoryStore.erasedIds} lists its own. A restore refuses them unless `allowErased` re-adds them. */
+  async erasedIds(): Promise<readonly string[]> {
+    return memoryHeldErasedIds(this);
+  }
+
   async exportSnapshot(options: MemorySnapshotExportOptions = {}): Promise<MemorySnapshotBundle> {
     options = memoryAdministratorFilter(options, "exportSnapshot"); refuseUnappliedExportFilter(options); const snapshot = await this.snapshot(options);  // S4c repair: its scope and tenant ids through the one boundary, before the store is read
     const records = (await this.listUnlogged(ownField(options, "scope"), { allTenants: true })).filter((record) => matchesProjectionRecord(record, options));

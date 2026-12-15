@@ -9,7 +9,7 @@
  *              optional compactLowValueMemories + snapshot-backed 1-click rollbackDreamCycle)
  */
 
-import { createHash, randomUUID } from "node:crypto";
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID } from "node:crypto";
 import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createId, nowIso } from "../internal/id.js";
@@ -38,13 +38,16 @@ import { compactLowValueMemories, type MemoryCompactionReport } from "../mgmt/co
 import { runConsolidationCycle } from "../mgmt/consolidation.js";
 import { buildPreferenceProfile } from "../mgmt/preference-profile.js";
 import { CONSOLIDATED_FROM_KEY, type ConsolidationCycleReport } from "../mgmt/types.js";
-import type {
-  MemorySnapshotBundle,
-  MemorySnapshotExportOptions,
-  MemorySnapshotRestoreOptions,
-  MemoryStore,
-  MemoryVersionSnapshot
+import {
+  createMemorySnapshotBundle,
+  type MemorySnapshotBundle,
+  type MemorySnapshotExportOptions,
+  type MemorySnapshotRestoreOptions,
+  type MemoryStore,
+  type MemoryVersionSnapshot
 } from "../stores/memory.js";
+import { memoryErasedDigestBacking, memoryStoreDataKey } from "../stores/memory-audit-digests.js";
+import { MemoryFileKeyError } from "../stores/memory-file-encryption.js";
 import { supportsMemoryTombstones } from "../stores/memory-tombstones.js";
 import {
   createBitemporalEnvelope,
@@ -299,35 +302,142 @@ export class InMemoryDreamReceiptStore implements DreamReceiptStore {
   }
 }
 
-/** Atomic JSON file-backed receipt store so dream history & rollbacks survive restarts. */
+/** Options for {@link FileDreamReceiptStore}. */
+export interface FileDreamReceiptStoreOptions {
+  /**
+   * The memory store whose data key seals the receipt file. A receipt holds the store's pre-dream records (its undo
+   * snapshot), so a store that is encrypted at rest gets a receipt file sealed under a key derived from its own data key.
+   * Omitted, or a store with no data key (`encryption: false`, an in-memory store): the file is written as clear text.
+   */
+  readonly keyStore?: object;
+}
+
+const DREAM_RECEIPTS_SEAL_MARK = "omegaDreamReceiptsEncrypted";
+const DREAM_RECEIPTS_SEAL_LABEL = "omega-memory-dream-receipts/v1";
+const DREAM_RECEIPTS_SEAL_ALGORITHM = "aes-256-gcm";
+const DREAM_RECEIPTS_IV_BYTES = 12;
+const DREAM_RECEIPTS_TAG_BYTES = 16;
+
+interface DreamReceiptsEnvelope {
+  readonly omegaDreamReceiptsEncrypted: 1;
+  readonly alg: typeof DREAM_RECEIPTS_SEAL_ALGORITHM;
+  readonly keyId: string;
+  readonly iv: string;
+  readonly tag: string;
+  readonly data: string;
+}
+
+/** The receipt-file key: HMAC-SHA256 of a fixed purpose label under the store's data key, so it is never the data key itself. */
+function dreamReceiptsKey(dataKey: Buffer): Buffer {
+  return createHmac("sha256", dataKey).update(DREAM_RECEIPTS_SEAL_LABEL, "utf8").digest();
+}
+
+function dreamReceiptsKeyId(key: Buffer): string {
+  return createHash("sha256").update(key).digest("hex").slice(0, 16);
+}
+
+function isSealedDreamReceipts(parsed: unknown): parsed is Partial<DreamReceiptsEnvelope> {
+  return parsed !== null && typeof parsed === "object" && !Array.isArray(parsed) && Object.hasOwn(parsed, DREAM_RECEIPTS_SEAL_MARK);
+}
+
+function sealDreamReceipts(key: Buffer, plain: string): string {
+  const iv = randomBytes(DREAM_RECEIPTS_IV_BYTES);
+  const cipher = createCipheriv(DREAM_RECEIPTS_SEAL_ALGORITHM, key, iv, { authTagLength: DREAM_RECEIPTS_TAG_BYTES });
+  cipher.setAAD(Buffer.from(DREAM_RECEIPTS_SEAL_LABEL, "utf8"));
+  const data = Buffer.concat([cipher.update(plain, "utf8"), cipher.final()]);
+  const envelope: DreamReceiptsEnvelope = {
+    omegaDreamReceiptsEncrypted: 1,
+    alg: DREAM_RECEIPTS_SEAL_ALGORITHM,
+    keyId: dreamReceiptsKeyId(key),
+    iv: iv.toString("base64"),
+    tag: cipher.getAuthTag().toString("base64"),
+    data: data.toString("base64")
+  };
+  return `${JSON.stringify(envelope)}\n`;
+}
+
+function openDreamReceipts(key: Buffer | undefined, envelope: Partial<DreamReceiptsEnvelope>, filePath: string): string {
+  if (key === undefined) {
+    throw new MemoryFileKeyError("key_missing", "The dream receipt file is sealed and no memory store data key was given to open it.", filePath);
+  }
+  if (envelope.omegaDreamReceiptsEncrypted !== 1 || envelope.alg !== DREAM_RECEIPTS_SEAL_ALGORITHM || typeof envelope.iv !== "string"
+    || typeof envelope.tag !== "string" || typeof envelope.data !== "string" || typeof envelope.keyId !== "string") {
+    throw new MemoryFileKeyError("sealed_damaged", "The sealed dream receipt file is in a shape this release does not read.", filePath);
+  }
+  if (envelope.keyId !== dreamReceiptsKeyId(key)) {
+    throw new MemoryFileKeyError("key_mismatch", "The dream receipt file is sealed with a different key than the memory store's.", filePath);
+  }
+  const iv = Buffer.from(envelope.iv, "base64");
+  const tag = Buffer.from(envelope.tag, "base64");
+  if (iv.length !== DREAM_RECEIPTS_IV_BYTES || tag.length !== DREAM_RECEIPTS_TAG_BYTES) {
+    throw new MemoryFileKeyError("sealed_damaged", "The sealed dream receipt file did not authenticate: its iv or tag has the wrong length.", filePath);
+  }
+  try {
+    const decipher = createDecipheriv(DREAM_RECEIPTS_SEAL_ALGORITHM, key, iv, { authTagLength: DREAM_RECEIPTS_TAG_BYTES });
+    decipher.setAAD(Buffer.from(DREAM_RECEIPTS_SEAL_LABEL, "utf8"));
+    decipher.setAuthTag(tag);
+    return Buffer.concat([decipher.update(Buffer.from(envelope.data, "base64")), decipher.final()]).toString("utf8");
+  } catch {
+    throw new MemoryFileKeyError("sealed_damaged", "The sealed dream receipt file did not authenticate: it was changed or damaged.", filePath);
+  }
+}
+
+/**
+ * Atomic JSON file-backed receipt store so dream history & rollbacks survive restarts. With a `keyStore` that has a data key
+ * the file is sealed (AES-256-GCM) under a key derived from that data key; a clear-text file from an earlier release is
+ * still read, and the next save seals it.
+ */
 export class FileDreamReceiptStore implements DreamReceiptStore {
   readonly filePath: string;
+  private readonly keyStore: object | undefined;
 
-  constructor(filePath: string) {
+  constructor(filePath: string, options: FileDreamReceiptStoreOptions = {}) {
     this.filePath = path.resolve(filePath);
+    const keyStore = ownField(options, "keyStore");
+    this.keyStore = keyStore !== null && typeof keyStore === "object" ? keyStore : undefined;
+  }
+
+  private async sealKey(): Promise<Buffer | undefined> {
+    if (this.keyStore === undefined) return undefined;
+    let dataKey: Buffer | undefined;
+    try {
+      dataKey = await memoryStoreDataKey(memoryErasedDigestBacking(this.keyStore)); // through a tenant view to the store that holds the key
+    } catch (error) {
+      // No key yet: a store that has never been written holds no data, so there is nothing to seal. A sealed receipt file is
+      // still refused without the key (openDreamReceipts), so a lost key never opens or overwrites one in clear text.
+      if (error instanceof MemoryFileKeyError && error.code === "key_missing") return undefined;
+      throw error;
+    }
+    return dataKey === undefined ? undefined : dreamReceiptsKey(dataKey);
   }
 
   private async readAll(): Promise<DreamReceipt[]> {
+    let raw: string;
     try {
-      const raw = await readFile(this.filePath, "utf8");
-      const parsed = JSON.parse(raw) as { readonly receipts?: unknown };
-      if (!Array.isArray(parsed.receipts)) return [];
-      return parsed.receipts as DreamReceipt[];
+      raw = await readFile(this.filePath, "utf8");
     } catch (error) {
       const code = (error as NodeJS.ErrnoException | undefined)?.code;
       if (code === "ENOENT") return [];
       throw error;
     }
+    let parsed = JSON.parse(raw) as unknown;
+    if (isSealedDreamReceipts(parsed)) {
+      parsed = JSON.parse(openDreamReceipts(await this.sealKey(), parsed, this.filePath)) as unknown;
+    }
+    const receipts = parsed !== null && typeof parsed === "object" ? (parsed as { readonly receipts?: unknown }).receipts : undefined;
+    return Array.isArray(receipts) ? (receipts as DreamReceipt[]) : [];
   }
 
   private async writeAll(receipts: readonly DreamReceipt[]): Promise<void> {
     await mkdir(path.dirname(this.filePath), { recursive: true });
     const tmpPath = `${this.filePath}.${process.pid}.${randomUUID()}.tmp`;
-    const body = JSON.stringify(
+    const plain = JSON.stringify(
       { protocol: OMEGA_MEMORY_DREAMING_PROTOCOL, receipts },
       null,
       2
     );
+    const key = await this.sealKey();
+    const body = key === undefined ? plain : sealDreamReceipts(key, plain);
     await writeFile(tmpPath, body, { encoding: "utf8", mode: 0o600 });
     await rename(tmpPath, this.filePath);
   }
@@ -352,6 +462,40 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     const all = await this.readAll();
     return [...all].reverse().slice(0, Math.max(0, limit));
   }
+}
+
+// ---------------------------------------------------------------------------
+// Erased ids on rollback
+// ---------------------------------------------------------------------------
+
+/** The ids `store`'s erases named (its `erasedIds()`), or none for a store that does not list them. */
+async function storeErasedIds(store: MemoryStore): Promise<ReadonlySet<string>> {
+  let holder: object = store;
+  if (typeof (store as { readonly erasedIds?: unknown }).erasedIds !== "function") holder = memoryErasedDigestBacking(store); // a tenant view: its store's list
+  const list = (holder as { readonly erasedIds?: unknown }).erasedIds;
+  if (typeof list !== "function") return new Set();
+  const ids = (await (list as () => Promise<unknown>).call(holder)) as unknown;
+  return new Set(Array.isArray(ids) ? ids.filter((id): id is string => typeof id === "string") : []);
+}
+
+/**
+ * `bundle` without the records erased since it was taken (`erased`), and listing them as erased, so a restore with `allowErased`
+ * re-adds only the records the bundle still holds. Unchanged when it holds none of `erased`.
+ */
+function withoutErasedRecords(bundle: MemorySnapshotBundle, erased: ReadonlySet<string>, priorErased: ReadonlySet<string>): MemorySnapshotBundle {
+  const dropped = bundle.records.filter((record) => erased.has(record.id)).map((record) => record.id);
+  if (dropped.length === 0) return bundle;
+  const keep = bundle.records.filter((record) => !erased.has(record.id));
+  return createMemorySnapshotBundle({
+    snapshot: bundle.snapshot,
+    records: keep,
+    blocks: bundle.blocks,
+    links: bundle.links,
+    operations: bundle.operations,
+    erasedIds: [...new Set([...priorErased, ...dropped])],
+    ...(bundle.metadata !== undefined ? { metadata: bundle.metadata } : {}),
+    includeOperationChain: bundle.operationChain !== undefined
+  });
 }
 
 // ---------------------------------------------------------------------------
@@ -659,9 +803,9 @@ export class DreamingEngine {
     if (options.receiptStore !== undefined) {
       this.receiptStore = options.receiptStore;
     } else if (this.storeFilePath !== undefined) {
-      this.receiptStore = new FileDreamReceiptStore(`${this.storeFilePath}.dreams.json`);
+      this.receiptStore = new FileDreamReceiptStore(`${this.storeFilePath}.dreams.json`, { keyStore: this.store });
     } else if (this.stateDir !== undefined) {
-      this.receiptStore = new FileDreamReceiptStore(path.join(this.stateDir, "memory-dreams.json"));
+      this.receiptStore = new FileDreamReceiptStore(path.join(this.stateDir, "memory-dreams.json"), { keyStore: this.store });
     } else {
       this.receiptStore = new InMemoryDreamReceiptStore();
     }
@@ -2034,10 +2178,23 @@ export class DreamingEngine {
     try {
       const undo = receipt.undo;
 
+      // Records erased since the dream stay erased: a rollback undoes the dream, not a later erase. The store's erased ids
+      // that the pre-dream state did not already list are left out of every step below.
+      const priorErased = new Set(undo.priorBundle?.erasedIds ?? []);
+      const purgedByDream = new Set(undo.purgedRecordIds);
+      // Read again before each step that writes, so an erase that lands while the rollback runs is kept too.
+      const erasedSinceDream = new Set<string>();
+      const readErasedSinceDream = async (): Promise<ReadonlySet<string>> => {
+        for (const id of await storeErasedIds(this.store)) if (!priorErased.has(id) && !purgedByDream.has(id)) erasedSinceDream.add(id);
+        return erasedSinceDream;
+      };
+      await readErasedSinceDream();
+
       // Step 1: Un-park any records tombstoned during Phase 4 so snapshot restore is never blocked by parked ids.
       const rollbackActor = { agentId: options.actorId ?? "omega-memory-dreaming-rollback" };
       if (supportsMemoryTombstones(this.store) && undo.tombstonedRecordIds.length > 0) {
         for (const id of undo.tombstonedRecordIds) {
+          if (erasedSinceDream.has(id)) continue;
           await this.store.restore(id, { allTenants: true, actor: rollbackActor });
         }
       }
@@ -2045,12 +2202,13 @@ export class DreamingEngine {
       // Step 2: Restore exact pre-dream snapshot without replacing the audit operation log
       // (embedding operations inside repeated restore snapshots caused O(2^N) receipt blowup).
       if (supportsSnapshots(this.store) && undo.priorBundle !== undefined) {
-        await this.store.restoreSnapshot(undo.priorBundle, {
+        await this.store.restoreSnapshot(withoutErasedRecords(undo.priorBundle, await readErasedSinceDream(), priorErased), {
           replaceOperations: false,
-          allowErased: true,
+          allowErased: true, // re-adds only what the bundle holds: the dream's own purges, never an id erased since
           actor: rollbackActor
         });
       } else {
+        await readErasedSinceDream();
         // Fallback for custom MemoryStore implementations without snapshot support.
         const current = await this.listAllRecords(undefined);
         const priorById = new Map(undo.priorRecords.map((r) => [r.id, r]));
@@ -2058,6 +2216,7 @@ export class DreamingEngine {
           await this.store.delete(rec.id);
         }
         for (const rec of priorById.values()) {
+          if (erasedSinceDream.has(rec.id)) continue;
           await this.store.put({
             scope: rec.scope,
             ...(rec.kind !== undefined ? { kind: rec.kind } : {}),
@@ -2076,7 +2235,8 @@ export class DreamingEngine {
 
       // Step 3: For FileMemoryStore, restore exact pre-dream file bytes when captured for byte-exact restoration.
       let actualFileSha256: string | undefined;
-      if (storeFilePath !== undefined && undo.priorFileBytesBase64 !== undefined) {
+      // The pre-dream bytes hold the records erased since and lack their erased ids, so they are not written back then.
+      if (storeFilePath !== undefined && undo.priorFileBytesBase64 !== undefined && (await readErasedSinceDream()).size === 0) {
         const expectedBytes = Buffer.from(undo.priorFileBytesBase64, "base64");
         const tmpFile = `${storeFilePath}.rollback.${process.pid}.${randomUUID()}.tmp`;
         await writeFile(tmpFile, expectedBytes, { mode: 0o600 });

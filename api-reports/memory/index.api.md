@@ -6071,7 +6071,7 @@ export interface FfmpegVideoDecomposerOptions {
 
 // @public
 export class FileDreamReceiptStore implements DreamReceiptStore {
-    constructor(filePath: string);
+    constructor(filePath: string, options?: FileDreamReceiptStoreOptions);
     // (undocumented)
     readonly filePath: string;
     // (undocumented)
@@ -6080,6 +6080,11 @@ export class FileDreamReceiptStore implements DreamReceiptStore {
     list(limit?: number): Promise<readonly DreamReceipt[]>;
     // (undocumented)
     save(receipt: DreamReceipt): Promise<void>;
+}
+
+// @public
+export interface FileDreamReceiptStoreOptions {
+    readonly keyStore?: object;
 }
 
 // @public
@@ -7371,6 +7376,7 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     detachBlock(id: string, agentId: string, actor?: MemoryOperationActor): Promise<MemoryBlock>;
     // (undocumented)
     eraseBlock(id: string): Promise<MemoryBlockErasureResult>;
+    erasedIds(): Promise<readonly string[]>;
     // (undocumented)
     exportSnapshot(options?: MemorySnapshotExportOptions): Promise<MemorySnapshotBundle>;
     get(id: string, opts?: {
