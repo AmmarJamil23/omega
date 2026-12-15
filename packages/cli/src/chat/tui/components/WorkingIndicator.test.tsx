@@ -126,12 +126,19 @@ describe("WorkingIndicator as the live activity line", () => {
   });
 
   it("carries its meaning in glyphs and words under NO_COLOR (the plain theme)", () => {
-    const { lastFrame } = render(
-      <WorkingIndicator theme={plainTuiTheme} motion="off" activity={() => base({ busySince: Date.now() - 40_000, lastDataAt: Date.now() - 35_000 })} />,
-    );
-    const frame = lastFrame() ?? "";
-    expect(frame).toContain("!");
-    expect(frame).toContain("no data for 35s");
-    expect(frame).not.toMatch(/\u001b\[3[0-9];|\u001b\[38;/); // no colour codes
+    // One fixed instant: read inside the source, `Date.now()` could pass the line's mount time and show 34s.
+    vi.useFakeTimers();
+    try {
+      const at = Date.now();
+      const { lastFrame } = render(
+        <WorkingIndicator theme={plainTuiTheme} motion="off" activity={() => base({ busySince: at - 40_000, lastDataAt: at - 35_000 })} />,
+      );
+      const frame = lastFrame() ?? "";
+      expect(frame).toContain("!");
+      expect(frame).toContain("no data for 35s");
+      expect(frame).not.toMatch(/\u001b\[3[0-9];|\u001b\[38;/); // no colour codes
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

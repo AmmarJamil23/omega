@@ -21,6 +21,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
  *   CALM-ANSWER   the first byte waits 6 s (the reduced-motion run reads the screen before it);
  *   STALL-ANSWER  one chunk, then nothing for 8 s, then the rest (the stall warning is set to 6 s);
  *   HELD-ANSWER   ten chunks a second apart for a question the chat checks before it shows the answer;
+ *   REASON-ANSWER Chat Completions reasoning every 0.5 s for 9 s (kept, not shown), then the answer;
  *   FAIL-ANSWER   every request gets HTTP 429, so the turn fails and says why;
  * and one turn is sent while the stand-in is not listening at all (every connection is refused).
  *   BGTASK        a background lane's request, answered after 5 s.
@@ -92,6 +93,7 @@ async function answer(
       "CALM-ANSWER",
       "STALL-ANSWER",
       "HELD-ANSWER",
+      "REASON-ANSWER",
       "FAIL-ANSWER",
       "BGTASK",
     ].find((word) => text.includes(word)) ?? "plain";
@@ -135,6 +137,19 @@ async function answer(
       model,
       Array.from({ length: 10 }, (_, i) => `held piece ${i + 1}. `),
       1_000,
+    );
+    return;
+  }
+  if (scenario === "REASON-ANSWER") {
+    response.writeHead(200, { "content-type": "text/event-stream" });
+    for (let i = 0; i < 18; i += 1) {
+      response.write(
+        `data: ${JSON.stringify({ id: "chatcmpl-live", model, choices: [{ index: 0, delta: { role: "assistant", reasoning_content: `step ${i + 1} of the reasoning. ` }, finish_reason: null }] })}\n\n`,
+      );
+      await sleep(500);
+    }
+    response.end(
+      `${chunk(model, "Reasoned answer.\n")}${chunk(model, "", "stop")}data: [DONE]\n\n`,
     );
     return;
   }
@@ -395,6 +410,18 @@ describe.skipIf(process.platform === "win32")("live activity in a real terminal"
         "the held turn settling",
         60_000,
       );
+
+      // A model that reasons over Chat Completions: the reasoning is kept, not shown, but its chunks arrive the
+      // whole time, so the line must never name silence over them.
+      await session.submit("REASON-ANSWER please");
+      await session.until(/\d+s · esc to interrupt/, "the line for the reasoning turn", 10_000);
+      const reasoningUntil = Date.now() + 7_000;
+      while (Date.now() < reasoningUntil) {
+        expect(await session.viewport()).not.toContain("no data for");
+        await sleep(250);
+      }
+      await session.until("Reasoned answer.", "the answer after the reasoning", 30_000);
+      await session.until(/✓ done in \d+s/, "the settled summary after the reasoning", 30_000);
 
       // The provider refuses every connection: the line keeps counting while the client tries, then the
       // turn fails and the status line says why.
