@@ -69,7 +69,7 @@ Read on 2026-10-08 from [Upstage (Solar)'s documentation](https://console.upstag
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Differs | Omega sends to https://api.upstage.ai/v1/solar (the catalog's); the page's base URL is https://api.upstage.ai/v1 |
+| Base URL | Differs | Omega sends to `https://api.upstage.ai/v1/solar` (the catalog's); the page's base URL is `https://api.upstage.ai/v1` |
 | Auth header | Not verified | the page does not state the header; Bearer is assumed |
 | Key variable | Not verified | the page names no variable; UPSTAGE_API_KEY is the catalog's |
 | Example models | Checked | both ids are listed; the page does not say which take tools |

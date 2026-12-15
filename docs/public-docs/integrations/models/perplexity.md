@@ -69,7 +69,7 @@ Read on 2026-10-08 from [Perplexity's documentation](https://docs.perplexity.ai/
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Differs | the docs show POST https://api.perplexity.ai/v1/sonar; Omega sends https://api.perplexity.ai/chat/completions, which still answers (401 with a bogus key). Sonar Chat Completions is filed as legacy in favour of the Agent API |
+| Base URL | Differs | the docs show POST `https://api.perplexity.ai/v1/sonar`; Omega sends `https://api.perplexity.ai/chat/completions`, which still answers (401 with a bogus key). Sonar Chat Completions is filed as legacy in favour of the Agent API |
 | Auth header | Checked | Authorization: Bearer |
 | Key variable | Checked | PERPLEXITY_API_KEY |
 | Example models | Checked | `sonar` is named on the migration page |

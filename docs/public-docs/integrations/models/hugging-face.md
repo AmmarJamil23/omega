@@ -68,7 +68,7 @@ Read on 2026-10-08 from [Hugging Face Inference Providers's documentation](https
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://router.huggingface.co/v1 |
+| Base URL | Checked | `https://router.huggingface.co/v1` |
 | Auth header | Checked | Authorization: Bearer |
 | Key variable | Checked | HF_TOKEN |
 | Example models | Checked | both ids are on the page |

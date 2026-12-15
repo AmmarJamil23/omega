@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 125,
-    "readSites": 592,
+    "readSites": 593,
     "namedSites": 770
   },
   "describedButNotFound": [
@@ -4131,7 +4131,7 @@
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
         "packages/cli/src/chat-command.ts:1225",
-        "packages/cli/src/chat/approval-gate.ts:1556",
+        "packages/cli/src/chat/approval-gate.ts:1564",
         "packages/cli/src/chat/sandbox-policy.ts:54",
         "packages/cli/src/chat/skill-files.ts:161",
         "packages/cli/src/connect/store.ts:168",
@@ -4966,6 +4966,7 @@
       ],
       "reads": [
         "packages/agent-harness/src/bench/host-requirements.ts:77",
+        "packages/cli/src/chat/trajectdb-bridge.ts:711",
         "packages/cli/src/connect/models-dev.ts:182",
         "packages/cli/src/forge-embedder-consent.ts:56",
         "packages/cli/src/init-command.ts:1455",
@@ -7355,7 +7356,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/trajectdb-bridge.ts:717"
+        "packages/cli/src/chat/trajectdb-bridge.ts:719"
       ],
       "named": [],
       "literals": []

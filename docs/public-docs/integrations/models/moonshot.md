@@ -68,7 +68,7 @@ Read on 2026-10-08 from [Moonshot AI (Kimi)'s documentation](https://platform.ki
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://api.moonshot.ai/v1 |
+| Base URL | Checked | `https://api.moonshot.ai/v1` |
 | Auth header | Checked | Authorization: Bearer |
 | Key variable | Checked | MOONSHOT_API_KEY |
 | Example models | Checked | both ids are on the page with a `tools` parameter |

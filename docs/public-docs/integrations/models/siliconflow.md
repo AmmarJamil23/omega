@@ -69,7 +69,7 @@ Read on 2026-10-08 from [SiliconFlow's documentation](https://docs.siliconflow.c
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://api.siliconflow.com/v1 |
+| Base URL | Checked | `https://api.siliconflow.com/v1` |
 | Auth header | Checked | Authorization: Bearer |
 | Key variable | Not verified | the page names no variable; SILICONFLOW_API_KEY is the catalog's |
 | Example models | Checked | both ids are on the page, which says up to 128 function tools are accepted |

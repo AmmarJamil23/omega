@@ -69,7 +69,7 @@ Read on 2026-10-08 from [DigitalOcean Gradient AI's documentation](https://docs.
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Not verified | the documentation pages returned an index or a 404; https://inference.do-ai.run/v1 is the catalog's |
+| Base URL | Not verified | the documentation pages returned an index or a 404; `https://inference.do-ai.run/v1` is the catalog's |
 | Auth header | Not verified | the index says model access keys are used; no header is stated |
 | Key variable | Not verified | not readable; DIGITALOCEAN_ACCESS_TOKEN is the catalog's. A model access key may be what the endpoint wants |
 | Example models | Not verified | not readable; this id is not checked |

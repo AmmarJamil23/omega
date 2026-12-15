@@ -69,7 +69,7 @@ Read on 2026-10-08 from [Together AI's documentation](https://docs.together.ai/d
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Differs | the vendor's page shows https://api.together.ai/v1; Omega's route sends to api.together.xyz/v1 (Omega's own table; the catalog lists no URL). Both hosts belong to Together, but only the .ai form is on the page |
+| Base URL | Differs | the vendor's page shows `https://api.together.ai/v1`; Omega's route sends to api.together.xyz/v1 (Omega's own table; the catalog lists no URL). Both hosts belong to Together, but only the .ai form is on the page |
 | Auth header | Checked | Authorization: Bearer |
 | Key variable | Checked | TOGETHER_API_KEY |
 | Example models | Checked | both ids appear on the page; it does not say which support tools |

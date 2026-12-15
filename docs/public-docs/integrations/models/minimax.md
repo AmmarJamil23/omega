@@ -69,7 +69,7 @@ Read on 2026-10-08 from [MiniMax's documentation](https://platform.minimax.io/do
 
 | Item | State | What the docs say |
 | --- | --- | --- |
-| Base URL | Checked | https://api.minimax.io/anthropic, with POST /v1/messages |
+| Base URL | Checked | `https://api.minimax.io/anthropic`, with POST /v1/messages |
 | Auth header | Checked | the vendor's curl example shows Authorization: Bearer, but the server's own 401 (checked 2026-10-08 with a bogus key) asks for the X-Api-Key header, which Omega sends |
 | Key variable | Not verified | the page uses ANTHROPIC_API_KEY for the SDK; MINIMAX_API_KEY is the catalog's |
 | Example models | Checked | `MiniMax-M2.7` is on the page; tools are listed as fully supported |

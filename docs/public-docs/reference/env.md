@@ -157,7 +157,7 @@ Read by `@omega/core/testing`: `liveOrScripted` returns its scripted model unles
 
 | Variable | Description | Read at | Package |
 | --- | --- | --- | --- |
-| `OMEGA_OFFLINE` | `1` stops the CLI fetching the models.dev model catalog over the network, and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set. | `packages/agent-harness/src/bench/host-requirements.ts:77`, `packages/cli/src/connect/models-dev.ts:182`, `packages/cli/src/forge-embedder-consent.ts:56` (+4 more) | `@omega/agent-harness`, `@omega/cli` |
+| `OMEGA_OFFLINE` | `1` stops the CLI fetching the models.dev model catalog over the network, and keeps the CLI's default memory embedder off, so recall stays lexical whatever embedding keys are set. | `packages/agent-harness/src/bench/host-requirements.ts:77`, `packages/cli/src/chat/trajectdb-bridge.ts:711`, `packages/cli/src/connect/models-dev.ts:182` (+5 more) | `@omega/agent-harness`, `@omega/cli` |
 | `OMEGA_MODELS_DEV_REFRESH` | `0` has the same effect as `OMEGA_OFFLINE=1` on the models.dev catalog. | `packages/cli/src/connect/models-dev.ts:182` | `@omega/cli` |
 | `OMEGA_NO_UPDATE_CHECK` | Any non-empty value turns off the startup update check, which otherwise refreshes at most once a day in a detached `omega update --check --background`. | `packages/cli/src/update/auto-update.ts:55`, `packages/cli/src/update/update-command.ts:837` | `@omega/cli` |
 | `OMEGA_RELEASE_BASE_URL` | Release server for `omega update` on a bundle install. It wins over `releaseBaseUrl` in `~/.omega/config.json`. There is no default, so without one the bundle path makes no network request. | `packages/cli/src/update/release-source.ts:117`; named at `packages/cli/src/update/release-source.ts:35` | `@omega/cli` |
@@ -715,7 +715,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:710` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_EXIT_FLUSH_TIMEOUT_MS` | named only: `packages/core/src/default-trace-sink.ts:160` | `@omega/core` |
 | `OMEGA_TRAJECTDB_MAX_TRAJECTORIES` | named only: `packages/core/src/default-trace-sink.ts:126`, `packages/core/src/default-trace-sink.ts:139` | `@omega/core` |
-| `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:717` | `@omega/cli` |
+| `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:719` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:705`, `packages/core/src/trajectdb-client.ts:642`; named at `packages/cli/src/chat-command.ts:1233` (+2 more) | `@omega/cli`, `@omega/core` |
 | `OMEGA_TUI_APPROVAL_TIMEOUT_MS` | `packages/cli/src/chat/orchestration-script-remote-approval.ts:32` | `@omega/cli` |
 | `OMEGA_VERIFY_MODE` | `packages/cli/src/chat/verify-tree.ts:315` | `@omega/cli` |
