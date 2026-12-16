@@ -235,7 +235,7 @@ describe("SOTA Chat Parity Fixes", () => {
     expect(loaded.loaded.has("shell_kill")).toBe(true);
   });
 
-  it("keeps adaptive medium effort constant across tool/audit continuations while allowing single-turn high only on verify_before_finish or contract_verify", async () => {
+  it("keeps adaptive medium effort constant across all main solver continuations while running omega-contract-verifier at constant high effort", async () => {
     const { createChatReasoningEffortProvider } = await import("./reasoning-effort-provider.js");
     const recorded: Array<string | undefined> = [];
     const inner: ModelProvider = {
@@ -252,13 +252,14 @@ describe("SOTA Chat Parity Fixes", () => {
       getProviderId: () => "gateway"
     });
     const baseAgent = { id: "a", name: "a", instructions: "", model: "deepseek/deepseek-v4.1-flash-1214" };
+    const verifierAgent = { id: "omega-contract-verifier", name: "OmegaContractVerifier", instructions: "", model: "deepseek/deepseek-v4.1-flash-1214" };
     await wrapped.generate({
       agent: baseAgent,
       messages: [{ role: "user", content: "solve" }],
       tools: [],
       modalities: ["text"]
     });
-    for (const cont of ["pre_finish_verify", "pid_final_verify"]) {
+    for (const cont of ["pre_finish_verify", "pid_final_verify", "verify_before_finish", "contract_verify"]) {
       await wrapped.generate({
         agent: baseAgent,
         messages: [
@@ -270,31 +271,17 @@ describe("SOTA Chat Parity Fixes", () => {
       });
     }
     await wrapped.generate({
-      agent: baseAgent,
-      messages: [
-        { role: "user", content: "solve" },
-        { role: "user", content: "verify", metadata: { runtimeContinuation: "verify_before_finish" } }
-      ],
+      agent: verifierAgent,
+      messages: [{ role: "user", content: "audit" }],
       tools: [],
       modalities: ["text"]
     });
     await wrapped.generate({
-      agent: baseAgent,
+      agent: verifierAgent,
       messages: [
-        { role: "user", content: "solve" },
-        { role: "user", content: "repair", metadata: { runtimeContinuation: "contract_verify" } }
-      ],
-      tools: [],
-      modalities: ["text"]
-    });
-    // Subsequent tool-analysis turn returns to medium to keep KV prefix cache stable.
-    await wrapped.generate({
-      agent: baseAgent,
-      messages: [
-        { role: "user", content: "solve" },
-        { role: "user", content: "verify", metadata: { runtimeContinuation: "verify_before_finish" } },
-        { role: "assistant", content: "", toolCalls: [{ id: "t1", name: "shell", arguments: {} }] },
-        { role: "tool", name: "shell", toolCallId: "t1", content: "ok" }
+        { role: "user", content: "audit" },
+        { role: "assistant", content: "", toolCalls: [{ id: "p1", name: "verify_shell", arguments: {} }] },
+        { role: "tool", name: "verify_shell", toolCallId: "p1", content: "ok" }
       ],
       tools: [],
       modalities: ["text"]
@@ -306,6 +293,6 @@ describe("SOTA Chat Parity Fixes", () => {
       modalities: ["text"],
       reasoningEffort: "low"
     });
-    expect(recorded).toEqual(["medium", "medium", "medium", "high", "high", "medium", "low"]);
+    expect(recorded).toEqual(["medium", "medium", "medium", "medium", "medium", "high", "high", "low"]);
   });
 });

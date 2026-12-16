@@ -46,7 +46,7 @@ export function createChatReasoningEffortProvider(
       options.overrideExplicitRequestEffort !== true &&
       effort === "high" &&
       isHybridAdaptiveReasoningFamily(model, providerId) &&
-      !isSingleTurnStopOrRepairRequest(request)
+      !isContractVerifierAuditRequest(request)
         ? ("medium" as const)
         : effort;
     return { ...request, reasoningEffort: adaptive };
@@ -154,31 +154,12 @@ function isHybridAdaptiveReasoningFamily(model: string, providerId: string | und
 }
 
 /**
- * Keep hybrid models at steady medium effort across all standard, tool, and audit turns so provider KV
- * prefix cache stays warm, elevating ONLY a single stop-gate (`verify_before_finish`,
- * `completion_contract`, `completion_audit`) or counterexample-repair (`contract_verify`) turn whose
- * immediate prior message is a `user` continuation prompt.
+ * Keep hybrid models at steady medium effort across all main solver turns (including pre-finish
+ * verification and repair) so provider KV prefix cache stays warm without mid-session cache busts,
+ * while elevating isolated clean-context `omega-contract-verifier` turns to constant `high` effort.
  */
-const SINGLE_HIGH_CONTINUATIONS = new Set([
-  "verify_before_finish",
-  "contract_verify",
-  "contract_verify_repair",
-  "completion_contract",
-  "completion_audit"
-]);
-
-function isSingleTurnStopOrRepairRequest(request: ModelRequest): boolean {
-  const topCont = typeof request.runtimeContinuation === "string" ? request.runtimeContinuation : undefined;
-  if (topCont !== undefined && SINGLE_HIGH_CONTINUATIONS.has(topCont)) return true;
-  for (let i = request.messages.length - 1; i >= 0; i -= 1) {
-    const msg = request.messages[i];
-    if (msg?.role === "user") {
-      const metaCont = (msg.metadata as Record<string, unknown> | undefined)?.runtimeContinuation;
-      return typeof metaCont === "string" && SINGLE_HIGH_CONTINUATIONS.has(metaCont);
-    }
-    if (msg?.role === "tool" || msg?.role === "assistant") return false;
-  }
-  return false;
+function isContractVerifierAuditRequest(request: ModelRequest): boolean {
+  return request.agent.id === "omega-contract-verifier";
 }
 
 /**

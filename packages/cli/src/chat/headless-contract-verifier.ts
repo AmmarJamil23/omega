@@ -92,9 +92,9 @@ export function chatHeadlessContractVerifierOption(input: {
       workspaceRoot: input.workspaceRoot,
       allowShellProbes,
       maxRepairCycles: deepMode ? 2 : 1,
-      maxTurns: deepMode ? 8 : 4,
+      maxTurns: deepMode ? 8 : 6,
       maxOutputTokens: 16_384,
-      timeoutMs: deepMode ? 240_000 : 45_000
+      timeoutMs: deepMode ? 240_000 : 90_000
     }
   };
 }

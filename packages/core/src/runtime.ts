@@ -5688,10 +5688,10 @@ export class OmegaRuntime {
           !preFinishCheckTriggered &&
           !pidFinalVerifyMaySendBack &&
           deadlinePermitsPostStopCheck &&
-          contractVerifier === undefined &&
+          !verifyGateMaySendBack &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          verifyGate === undefined &&
+          (contractVerifier === undefined ? verifyGate === undefined : verifyGate === undefined || (verifyGateFallbackUsed && verifyGateNudges === 0)) &&
           verifyBeforeFinishMax === 0 &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
@@ -6716,7 +6716,7 @@ export class OmegaRuntime {
           // Runs in an isolated zero-bias context against the live workspace when a mutating run attempts
           // to conclude, returning concrete executable counterexamples on contract failure (fail-open on error/timeout).
           if (
-            !fromTool && contractVerifyMaySendBack && contractVerifier !== undefined &&
+            !fromTool && contractVerifyMaySendBack && !preFinishCheckMaySendBack && contractVerifier !== undefined &&
             runSignal?.aborted !== true &&
             deadlineRun?.endsRun() !== true &&
             response.decline === undefined && responseHandoff(response, capturedResponseHandoffs) === undefined

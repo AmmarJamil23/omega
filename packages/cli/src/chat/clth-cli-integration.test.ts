@@ -142,7 +142,7 @@ describe("CLTH CLI integration: gateway economics, compound verify gate, and hea
       setting: "on",
       provider: realProvider,
       workspaceRoot: "/tmp"
-    }).contractVerifier).toEqual(expect.objectContaining({ allowShellProbes: true, maxTurns: 4, maxRepairCycles: 1, timeoutMs: 45_000 }));
+    }).contractVerifier).toEqual(expect.objectContaining({ allowShellProbes: true, maxTurns: 6, maxRepairCycles: 1, timeoutMs: 90_000 }));
 
     expect(chatHeadlessContractVerifierOption({
       oneShot: false,
