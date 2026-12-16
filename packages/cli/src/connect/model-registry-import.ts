@@ -17,11 +17,16 @@
  *
  * Fetching ({@link readImportSource}): `https://` only, no credentials ever sent, redirects followed by hand (at
  * most 3, each one re-checked as https), a 30 s timeout and a 32 MB cap. Local files are read with the same cap.
+ * A redirect from a remote host never goes to this machine or a private network address (see
+ * {@link isLocalOrPrivateHost}); only a URL that is itself on this machine (a local server's `/v1/models`) may
+ * redirect within it.
  */
 import { readFile, stat } from "node:fs/promises";
+import { isIP } from "node:net";
 import { regExpTest } from "../own-fields.js";
 import {
   REASONING_EFFORTS,
+  isLoopbackHost,
   type OverlayCapabilities,
   type OverlayModel,
   type ReasoningEffort,
@@ -464,12 +469,60 @@ function urlProblem(raw: string, allowLoopbackHttp: boolean): string | undefined
   if (parsed.username !== "" || parsed.password !== "")
     return "must not carry a user name or password";
   if (parsed.protocol === "https:") return undefined;
-  if (parsed.protocol === "http:" && allowLoopbackHttp) {
-    const host = parsed.hostname.toLowerCase().replace(/^\[|\]$/g, "");
-    if (host === "localhost" || host === "::1" || regExpTest(/^127(?:\.\d{1,3}){3}$/, host))
-      return undefined;
-  }
+  if (parsed.protocol === "http:" && allowLoopbackHttp && isLoopbackHost(parsed.hostname))
+    return undefined;
   return "must use https:// (imports never fetch over plain http)";
+}
+
+/** Host names that reach this machine or a cloud metadata service, whatever they resolve to. */
+const LOCAL_HOST_NAMES: ReadonlySet<string> = new Set([
+  "localhost",
+  "metadata",
+  "metadata.google.internal",
+  "metadata.goog",
+  "instance-data",
+]);
+
+/**
+ * Whether a URL host is this machine or a private network: `localhost`, `*.localhost` and cloud metadata names, an
+ * IPv4 address in 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.168/16 or 224/3 and above, and any IPv6
+ * address outside 2000::/3 (so ::1, fc00::/7, fe80::/10 and IPv4-mapped forms). The URL parser has already written an
+ * IPv4 host in dotted form (`2130706433` and `0x7f.1` become `127.0.0.1`). A DNS name is judged by its spelling; it
+ * is not resolved here.
+ */
+export function isLocalOrPrivateHost(hostname: string): boolean {
+  const host = hostname
+    .toLowerCase()
+    .replace(/^\[|\]$/g, "")
+    .replace(/\.$/, "");
+  if (host === "" || LOCAL_HOST_NAMES.has(host) || host.endsWith(".localhost")) return true;
+  const family = isIP(host);
+  if (family === 6) return !regExpTest(/^[23][0-9a-f]{3}:/, host);
+  if (family !== 4) return false;
+  const [a = 0, b = 0] = host.split(".").map(Number);
+  return (
+    a === 0 ||
+    a === 10 ||
+    a === 127 ||
+    a >= 224 ||
+    (a === 100 && b >= 64 && b <= 127) ||
+    (a === 169 && b === 254) ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168)
+  );
+}
+
+/**
+ * Why a redirect to `target` is not followed, given the URL first asked for (`first`); undefined to follow it. A URL
+ * on this machine (a local server) may redirect anywhere {@link urlProblem} allows. Any other may not send the
+ * request to this machine or a private network address, except to its own host.
+ */
+function redirectProblem(target: string, first: string): string | undefined {
+  const from = new URL(first);
+  if (isLoopbackHost(from.hostname)) return undefined;
+  const to = new URL(target);
+  if (to.hostname === from.hostname || !isLocalOrPrivateHost(to.hostname)) return undefined;
+  return "goes from a remote host to this machine or a private network address, so it was not followed";
 }
 
 async function readCapped(response: Response): Promise<string | undefined> {
@@ -511,7 +564,9 @@ export async function readImportSource(
     const fetchImpl = options.fetch ?? fetch;
     let url = trimmed;
     for (let hop = 0; ; hop += 1) {
-      const problem = urlProblem(url, options.allowLoopbackHttp === true);
+      const problem =
+        urlProblem(url, options.allowLoopbackHttp === true) ??
+        (hop > 0 ? redirectProblem(url, trimmed) : undefined);
       if (problem !== undefined)
         return { ok: false, error: `${hop === 0 ? "the URL" : "a redirect"} ${problem}` };
       let response: Response;

@@ -2,6 +2,7 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, writeFileSync }
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { recordDirectoryTrustDecision } from "../chat/directory-trust.js";
 import {
   baseUrlProblem,
   effectiveCompactionSettings,
@@ -53,6 +54,16 @@ function writeProject(doc: unknown, name = "models.json"): void {
     path.join(project, ".omega", name),
     typeof doc === "string" ? doc : JSON.stringify(doc),
   );
+}
+
+/** A project file applies only in a trusted folder (model-registry-boundaries.test.ts covers the untrusted one). */
+function trustProject(): void {
+  recordDirectoryTrustDecision({
+    workspaceRoot: project,
+    decision: "trusted",
+    sessionId: "model-registry-overlay",
+    env,
+  });
 }
 
 describe("overlay schema validation", () => {
@@ -280,6 +291,7 @@ describe("overlay files", () => {
   it("does not apply a file with errors, and says why", () => {
     writeGlobal({ models: [{ id: "x", provider: "openai", contextWindow: "big" }] });
     writeProject({ models: [{ id: "y", provider: "openai", contextWindow: 5000 }] });
+    trustProject();
     const registry = loadModelRegistry({ env, projectRoot: project });
     expect(registry.models.map((m) => m.id)).toEqual(["y"]);
     expect(registry.errors[0]).toContain(path.join(home, "models.json"));
@@ -309,6 +321,7 @@ describe("merge precedence", () => {
       hide: ["anthropic/*-2024*"],
       compaction: { keepRecentTurns: 8 },
     });
+    trustProject();
     const registry = loadModelRegistry({ env, projectRoot: project });
     const model = registry.models.find((m) => m.id === "m1");
     expect(model).toMatchObject({
@@ -535,16 +548,18 @@ describe("the documented example", () => {
 });
 
 describe("the provider a chat session's lookups key on", () => {
-  it("is the vendor or custom provider it runs on, and none for the echo placeholder or an injected provider", () => {
+  it("is the vendor or custom provider it runs on, else the reserved backend it runs on, never none", () => {
     expect(overlaySessionVendor("openai", "openai")).toBe("openai");
     expect(overlaySessionVendor("openai", "codex")).toBe("openai");
     expect(overlaySessionVendor("Local-VLLM", "local-vllm")).toBe("local-vllm");
-    expect(overlaySessionVendor("echo", "echo")).toBeUndefined();
-    expect(overlaySessionVendor(undefined)).toBeUndefined();
-    expect(overlaySessionVendor("  ")).toBeUndefined();
-    expect(overlaySessionVendor("scripted-model", "injected")).toBeUndefined();
-    // The gateway and Vertex serve other vendors' models; no entry is filed under them.
-    expect(overlaySessionVendor("gateway", "gateway")).toBeUndefined();
-    expect(overlaySessionVendor("vertex", "vertex")).toBeUndefined();
+    // The echo placeholder, an injected provider, and the gateway and Vertex (which serve other vendors' models)
+    // key on their backend's name, under which no entry is filed: a session on one takes no model entry.
+    expect(overlaySessionVendor("echo", "echo")).toBe("echo");
+    expect(overlaySessionVendor("scripted-model", "injected")).toBe("injected");
+    expect(overlaySessionVendor("gateway", "gateway")).toBe("gateway");
+    expect(overlaySessionVendor("vertex", "vertex")).toBe("vertex");
+    // A session that names nothing is the echo placeholder: it never falls back to a bare id.
+    expect(overlaySessionVendor(undefined)).toBe("echo");
+    expect(overlaySessionVendor("  ")).toBe("echo");
   });
 });

@@ -17,6 +17,7 @@ import {
   resetModelRegistryCache,
 } from "./connect/model-registry-overlay.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
+import { recordDirectoryTrustDecision } from "./chat/directory-trust.js";
 
 const FIXTURES = path.resolve(
   path.dirname(fileURLToPath(import.meta.url)),
@@ -151,13 +152,35 @@ describe("omega models add / edit / remove", () => {
     ).toBe(1_000_000);
   });
 
-  it("writes the project file with --project, and it wins over the global one", async () => {
+  it("writes the project file with --project, and in a trusted folder it wins over the global one", async () => {
     await models(["add", "m", "--provider", "openai", "--context", "100k"]);
-    await models(["edit", "m", "--provider", "openai", "--context", "300k", "--project"]);
+    const edit = await models([
+      "edit",
+      "m",
+      "--provider",
+      "openai",
+      "--context",
+      "300k",
+      "--project",
+    ]);
     expect(existsSync(path.join(project, ".omega", "models.json"))).toBe(true);
+    // Not trusted yet: the receipt says so, and the global window stands.
+    expect(edit.out).toContain("It applies once this folder is trusted");
+    expect(
+      overlayContextWindow("openai/m", undefined, loadModelRegistry({ env, projectRoot: project })),
+    ).toBe(100_000);
+    recordDirectoryTrustDecision({
+      workspaceRoot: project,
+      decision: "trusted",
+      sessionId: "models-registry-command",
+      env,
+    });
     expect(
       overlayContextWindow("openai/m", undefined, loadModelRegistry({ env, projectRoot: project })),
     ).toBe(300_000);
+    expect(
+      (await models(["edit", "m", "--provider", "openai", "--context", "200k", "--project"])).out,
+    ).not.toContain("It applies once this folder is trusted");
   });
 
   it("refuses an unknown provider and a duplicate add", async () => {

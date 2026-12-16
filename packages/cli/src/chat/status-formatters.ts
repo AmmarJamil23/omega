@@ -4211,7 +4211,7 @@ export function formatModelRegistryConfigLines(view: ChatModelRegistryConfigView
   const c = view.compaction;
   const files = view.files.length === 0
     ? "no models.json (omega models add · /model add)"
-    : view.files.map((file) => `${file.path}${file.errors > 0 ? ` (${file.errors} error(s), not applied: omega models validate)` : ""}`).join(" + ");
+    : view.files.map((file) => `${file.path}${file.errors > 0 ? ` (${file.errors} error(s), not applied: omega models validate)` : file.untrusted === true ? " (not applied: this folder is not trusted, /trust)" : ""}`).join(" + ");
   return [
     `    context window     : ${formatTokenCount(view.contextWindow)} tokens (${view.contextWindowSource === "overlay" ? "models.json" : "catalog"}) · omega models edit <id> --context <tokens> changes it`,
     `    compaction         : auto-compact at ${c.autoCompactPercent}% (forecast ${c.forecastPercent}%) · ${c.strategy}${c.keepRecentTurns !== undefined ? ` · keep last ${c.keepRecentTurns} turns` : ""} · from ${c.source} · /compact <focus> folds now`,

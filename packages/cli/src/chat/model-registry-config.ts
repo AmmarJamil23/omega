@@ -20,6 +20,8 @@ export interface ChatModelRegistryConfigView {
     readonly layer: "global" | "project";
     readonly path: string;
     readonly errors: number;
+    /** A project file in a folder that is not trusted: nothing in it applies. */
+    readonly untrusted?: true;
   }[];
   readonly models: number;
   readonly providers: number;
@@ -45,7 +47,12 @@ export function modelRegistryConfigView(
     compaction: effectiveCompactionSettings(model, vendor, registry),
     files: registry.files
       .filter((file) => file.exists)
-      .map((file) => ({ layer: file.layer, path: file.path, errors: file.errors.length })),
+      .map((file) => ({
+        layer: file.layer,
+        path: file.path,
+        errors: file.errors.length,
+        ...(file.untrusted === true ? { untrusted: true as const } : {}),
+      })),
     models: registry.models.length,
     providers: registry.providers.length,
     hidden: registry.hide.length + registry.models.filter((entry) => entry.hidden === true).length,

@@ -945,7 +945,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const queuedCount = queuedItems.length;
   // Live mirror of busy, so the (once-registered) scheduled-fire handler can decide enqueue-vs-run without stale state.
   const busyRef = useRef(false);
-  busyRef.current = state.status.busy; sessionVendorRef.current = state.status.keylessFallback === true ? undefined : state.status.vendor; // `/model edit <id>` edits this provider's model
+  busyRef.current = state.status.busy; sessionVendorRef.current = state.status.keylessFallback === true ? "echo" : (state.status.vendor ?? "echo"); // `/model edit <id>` edits this provider's model (on echo, gateway or vertex, --provider names one)
   // `/rewind` · `/checkpoint` · `/delete confirm` rewrite the live model history in place and settle
   // like any command. Armed when one is dispatched; the settle frame reloads the visible transcript
   // from the session record the command just persisted (see the effect after the queue drain).

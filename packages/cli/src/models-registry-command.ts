@@ -41,6 +41,7 @@ import {
   findOverlayModel,
   formatTokenCount,
   isLoopbackHost,
+  isReservedBackendName,
   loadModelRegistry,
   modelKey,
   openOverlayForEdit,
@@ -78,7 +79,8 @@ export interface ModelRegistryCommandIo {
   readonly readStdin?: () => Promise<string>;
   /**
    * The provider the chat session runs on, when a TUI `/model edit|show|remove` runs this: a model id that names no
-   * provider means that provider's model. Absent for `omega models` in a shell.
+   * provider means that provider's model, and never another provider's. A session on a backend no entry is filed
+   * under (gateway, vertex, echo, injected) must name the provider. Absent for `omega models` in a shell.
    */
   readonly sessionProvider?: string;
 }
@@ -264,6 +266,16 @@ function save(overlay: EditableOverlay, out: Out): boolean {
   return false;
 }
 
+/** After a change to the project file: say so when this folder is not trusted, since nothing in it applies yet. */
+function noteUntrustedProject(layer: OverlayLayer, io: ModelRegistryCommandIo, out: Out): void {
+  if (layer !== "project" || out.json) return;
+  const files = loadModelRegistry(locationOf(io)).files;
+  if (files.some((file) => file.layer === "project" && file.untrusted === true))
+    out.line(
+      "  It applies once this folder is trusted (/trust in the TUI, or omega permissions trust-directory).",
+    );
+}
+
 /** Every provider id a model may be filed under: built-in vendors, overlay providers, providers.json entries. */
 function knownProviderIds(registry: MergedModelRegistry, env: NodeJS.ProcessEnv): Set<string> {
   const ids = new Set<string>(CONNECT_VENDORS.map((vendor) => vendor.toLowerCase()));
@@ -274,7 +286,9 @@ function knownProviderIds(registry: MergedModelRegistry, env: NodeJS.ProcessEnv)
 
 /**
  * The provider for a model id: `--provider`; in a chat session, the session's provider unless the id names another
- * (`local-vllm/tiny-ctx`); a `provider/id` spelling, the overlay entry, or the one catalog that lists it.
+ * (`local-vllm/tiny-ctx`), and never another provider's entry picked by a bare id: a session on a backend no entry
+ * is filed under (gateway, vertex, echo, injected) or on a provider no entry can name must name the provider. In a
+ * shell: a `provider/id` spelling, the overlay entry, or the one catalog that lists it.
  */
 function resolveProviderFor(
   id: string,
@@ -296,10 +310,18 @@ function resolveProviderFor(
     return { provider, id };
   }
   const session = sessionProvider?.trim().toLowerCase();
-  if (session !== undefined && session !== "" && knownProviderIds(registry, env).has(session)) {
-    const own = findOverlayModel(id, session, registry);
-    if (own !== undefined) return { provider: own.provider, id: own.id };
-    if (!namesAnotherProvider(id, session, registry, env)) return { provider: session, id };
+  if (session !== undefined && session !== "") {
+    const known = knownProviderIds(registry, env);
+    if (known.has(session) && !isReservedBackendName(session)) {
+      const own = findOverlayModel(id, session, registry);
+      if (own !== undefined) return { provider: own.provider, id: own.id };
+      if (!namesAnotherProvider(id, session, registry, env)) return { provider: session, id };
+    }
+    const named = providerNamedIn(id, known);
+    if (named !== undefined) return named;
+    throw new UsageError(
+      `"${id}" names no provider, and this session runs on ${session}, which has no model registry entries of its own. Name the provider: --provider <id> (a built-in vendor such as openai, or a custom provider), or spell it <provider>/${id}.`,
+    );
   }
   const entry = findOverlayModel(id, undefined, registry);
   if (entry !== undefined) return { provider: entry.provider, id: entry.id };
@@ -314,6 +336,19 @@ function resolveProviderFor(
       ? `"${id}" is in more than one catalog (${listing.join(", ")}); name one with --provider.`
       : `Name the provider for "${id}" with --provider <id> (a built-in vendor such as openai, or a custom provider).`,
   );
+}
+
+/** The provider and id of a model id spelled `provider:id` or `provider/id` with a known provider, if it is. */
+function providerNamedIn(
+  id: string,
+  known: ReadonlySet<string>,
+): { provider: string; id: string } | undefined {
+  for (const separator of [":", "/"]) {
+    const at = id.indexOf(separator);
+    if (at > 0 && at < id.length - 1 && known.has(id.slice(0, at).toLowerCase()))
+      return { provider: id.slice(0, at).toLowerCase(), id: id.slice(at + 1) };
+  }
+  return undefined;
 }
 
 /** Whether a model id is spelled `provider/id` or `provider:id` with a known provider other than `session`. */
@@ -613,6 +648,7 @@ function addOrEdit(
     if (sub === "add" && !isConnectVendor(provider))
       out.line(`  Use it: omega chat --backend ${provider} --model ${id}  (or /model in the TUI)`);
   }
+  noteUntrustedProject(layer, io, out);
   return 0;
 }
 
@@ -697,6 +733,7 @@ function hideOrUnhide(
         ? `Hidden: ${pattern} (${overlay.path})`
         : `Shown again: ${pattern} (${overlay.path})`,
     );
+  noteUntrustedProject(layer, io, out);
   return 0;
 }
 
@@ -803,6 +840,7 @@ async function importModels(
     for (const skip of mapped.skipped.slice(0, 5)) out.line(`  skipped ${skip.id}: ${skip.reason}`);
     if (mapped.skipped.length > 5) out.line(`  … ${mapped.skipped.length - 5} more skipped`);
   }
+  if (!dryRun) noteUntrustedProject(layer, io, out);
   return 0;
 }
 
@@ -843,6 +881,9 @@ function showModel(args: readonly string[], io: ModelRegistryCommandIo, out: Out
 function validate(io: ModelRegistryCommandIo, out: Out): number {
   const location = locationOf(io);
   const files = [readOverlayFile("global", location), readOverlayFile("project", location)];
+  const untrusted = loadModelRegistry(location).files.some(
+    (file) => file.layer === "project" && file.untrusted === true,
+  );
   const errors = files.reduce((sum, file) => sum + file.errors.length, 0);
   if (out.json) {
     out.line(
@@ -855,6 +896,9 @@ function validate(io: ModelRegistryCommandIo, out: Out): number {
             exists: file.exists,
             format: file.format,
             errors: file.errors,
+            ...(file.layer === "project" && untrusted
+              ? { applied: false, reason: "not trusted" }
+              : {}),
           })),
         },
       }),
@@ -865,7 +909,7 @@ function validate(io: ModelRegistryCommandIo, out: Out): number {
     if (!file.exists) out.line(`${file.layer}: ${file.path} (none)`);
     else if (file.errors.length === 0)
       out.line(
-        `${file.layer}: ${file.path} ok (${file.doc?.models?.length ?? 0} model(s), ${Object.keys(file.doc?.providers ?? {}).length} provider(s), ${file.doc?.hide?.length ?? 0} hidden pattern(s))`,
+        `${file.layer}: ${file.path} ok (${file.doc?.models?.length ?? 0} model(s), ${Object.keys(file.doc?.providers ?? {}).length} provider(s), ${file.doc?.hide?.length ?? 0} hidden pattern(s))${file.layer === "project" && untrusted ? "; not applied: this folder is not trusted (/trust)" : ""}`,
       );
     else {
       out.line(
@@ -902,6 +946,7 @@ function compaction(args: readonly string[], io: ModelRegistryCommandIo, out: Ou
     delete rest.compaction;
     overlay.doc = next !== undefined ? { ...rest, compaction: next } : rest;
     if (!save(overlay, out)) return 1;
+    noteUntrustedProject(layer, io, out);
   }
   const registry = loadModelRegistry(location);
   const settings = effectiveCompactionSettings(undefined, undefined, registry);
@@ -978,7 +1023,7 @@ export function providerIdFromBaseUrl(baseUrl: string): string {
       .replace(/[^a-z0-9._-]/g, "-")
       .replace(/^-+|-+$/g, "")
       .slice(0, 48) || "custom";
-  return isConnectVendor(id) ? `${id}-custom` : id;
+  return isConnectVendor(id) || isReservedBackendName(id) ? `${id}-custom` : id;
 }
 
 export async function providersRegistryCommand(
@@ -1047,6 +1092,10 @@ async function addProvider(
   const id = (flagValue(args, "--id") || providerIdFromBaseUrl(baseUrl)).toLowerCase();
   if (isConnectVendor(id))
     throw new UsageError(`"${id}" is a built-in provider id; pick another with --id.`);
+  if (isReservedBackendName(id))
+    throw new UsageError(
+      `"${id}" is reserved for one of Omega's own chat backends (gateway, vertex, echo, injected); pick another with --id.`,
+    );
   if (
     loadCustomProviders(env).some(
       (provider) => provider.id.toLowerCase() === id && provider.source === undefined,
@@ -1119,10 +1168,7 @@ async function addProvider(
     out.line(`Added provider ${id} (${provider.baseUrl}, ${authText}) to ${overlay.path}`);
     if (authEnv !== undefined && !env[authEnv]?.trim())
       out.line(`  Note: $${authEnv} is not set in this shell; set it before chatting.`);
-    if (layer === "project")
-      out.line(
-        "  It applies once this folder is trusted (/trust in the TUI, or omega permissions trust-directory).",
-      );
+    noteUntrustedProject(layer, io, out);
   }
   let discovered: DiscoverResult | undefined;
   if (args.includes("--discover")) {

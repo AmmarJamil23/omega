@@ -16,9 +16,13 @@
  *   Header values that look like key material, and auth-like header names with a literal value, are refused.
  * - A provider's base URL is `https://`, or `http://` to a loopback host only (a key never crosses a network in
  *   plain text), and carries no user info.
- * - An overlay cannot redefine a built-in vendor id.
- * - A project overlay's providers take effect only in a folder the person trusted (`/trust`): a cloned repository
- *   must not be able to point a key at a host of its choosing.
+ * - An overlay cannot redefine a built-in vendor id, and cannot use the name of one of Omega's own chat backends
+ *   (gateway, vertex, echo, injected) as a provider id.
+ * - A project overlay takes effect only in a folder the person trusted (`/trust`): its models, hidden models and
+ *   compaction are not applied there otherwise, and its providers are listed but stay inactive. A cloned repository
+ *   must not be able to point a key at a host of its choosing, nor shrink a session's window or force its folds.
+ * - A chat session's lookups are scoped to the provider it runs on; a session on a backend no entry is filed under
+ *   (gateway, vertex, echo, injected) takes no model entry at all.
  *
  * Validation is strict: an unknown key is an error (it is almost always a typo), every error names its path, and a
  * file with any error is not applied (the catalog stands alone) until it is fixed.
@@ -39,6 +43,7 @@ import { connectHomeDir, isConnectVendor } from "./store.js";
 import { regExpTest } from "../own-fields.js";
 import { isEnvironmentVariableName } from "../environment-variable-name.js";
 import { isCredentialKeyName, looksLikeSecretValue } from "../chat/credential-value.js";
+import { directoryTrustAllowsRelaxations } from "../chat/directory-trust.js";
 
 /** The overlay format version a file may declare. */
 export const MODEL_REGISTRY_OVERLAY_VERSION = 1;
@@ -170,6 +175,22 @@ const PROVIDER_ID_SHAPE = /^[a-z0-9][a-z0-9._-]{0,63}$/;
 const MODEL_ID_SHAPE = /^[^\s\u0000-\u001f\u007f]{1,200}$/;
 /** Ids that would name an Object.prototype member when used as a record key. */
 const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
+/**
+ * Omega's own chat backends, which are not providers an entry can be filed under: the Future AGI gateway and Vertex
+ * serve other providers' models, `echo` is the placeholder with no model (no `--backend`, the keyless fallback), and
+ * `injected` is a provider a test or an embedding host passed in. The file and `omega providers add --id` refuse
+ * them as provider ids, and a chat session on one takes no model entry (see {@link overlaySessionVendor}).
+ */
+export const RESERVED_BACKEND_NAMES = ["gateway", "vertex", "echo", "injected"] as const;
+
+/** Whether a name is one of {@link RESERVED_BACKEND_NAMES} (case and surrounding spaces ignored). */
+export function isReservedBackendName(name: string): boolean {
+  return (RESERVED_BACKEND_NAMES as readonly string[]).includes(name.trim().toLowerCase());
+}
+
+function reservedNameProblem(name: string): string {
+  return `"${printable(name)}" is reserved for one of Omega's own chat backends (${RESERVED_BACKEND_NAMES.join(", ")})`;
+}
 const HEADER_NAME_SHAPE = /^[A-Za-z0-9!#$%&'*+.^_`|~-]{1,64}$/;
 const TIER_SHAPE = /^[A-Za-z0-9._-]{1,40}$/;
 /** Header names that carry credentials: their value must come from an environment variable. */
@@ -419,6 +440,10 @@ function validateProvider(
     );
     return undefined;
   }
+  if (isReservedBackendName(id)) {
+    errors.push(`${at}: ${reservedNameProblem(id)}; pick another id`);
+    return undefined;
+  }
   if (!isPlainObject(raw)) {
     errors.push(`${at}: must be an object`);
     return undefined;
@@ -573,6 +598,10 @@ function validateModel(raw: unknown, at: string, errors: string[]): OverlayModel
   if (typeof provider !== "string" || !regExpTest(PROVIDER_ID_SHAPE, provider))
     errors.push(
       `${at}.provider: is required (a built-in vendor such as openai, or a provider id from "providers")`,
+    );
+  else if (isReservedBackendName(provider))
+    errors.push(
+      `${at}.provider: ${reservedNameProblem(provider)}, which serve other providers' models; name the provider that serves this one`,
     );
   const name = own(raw, "name");
   if (name !== undefined && (typeof name !== "string" || name.trim() === "" || name.length > 120))
@@ -730,6 +759,11 @@ export interface OverlayFileState {
   /** Validation or read errors; a file with any is not applied. */
   readonly errors: readonly string[];
   readonly doc?: ModelRegistryOverlayDocument;
+  /**
+   * A project file in a folder that is not trusted (`/trust`): its models, hidden models and compaction are not
+   * applied, and its providers are listed but stay inactive. Set by {@link loadModelRegistry}.
+   */
+  readonly untrusted?: true;
 }
 
 let activeProjectRoot: string | undefined;
@@ -956,30 +990,52 @@ export function mergeOverlayLayers(
 
 let cache: { readonly key: string; readonly registry: MergedModelRegistry } | undefined;
 
+/** An untrusted project file's providers alone (listed, and inactive), without its models, hiding or compaction. */
+function providersOnly(doc: ModelRegistryOverlayDocument): ModelRegistryOverlayDocument {
+  return {
+    version: MODEL_REGISTRY_OVERLAY_VERSION,
+    ...(doc.providers !== undefined ? { providers: doc.providers } : {}),
+  };
+}
+
 /**
  * The merged overlay for these options. Cheap to call often (the status bar reads it per frame): the files are
  * re-read only when their size or modification time changed. A file with errors contributes nothing.
+ *
+ * A project file applies only in a folder the person trusted. The trust answer is read on every call while a project
+ * file exists (and never otherwise) and is part of the cache key, so `/trust` or withdrawing trust applies at once.
+ * In a folder that is not trusted only the project file's providers are kept, for `omega providers list` and
+ * `providers remove`; they stay inactive (model-registry-providers.ts), and nothing else in the file applies.
  */
 export function loadModelRegistry(options: OverlayLocationOptions = {}): MergedModelRegistry {
   const globalDir = overlayDirectory("global", options);
   const projectDir = overlayDirectory("project", options);
-  const key = [
-    globalDir,
-    projectDir,
-    ...[globalDir, projectDir].flatMap((dir) =>
-      MODEL_REGISTRY_FILE_NAMES.map((name) => statKey(path.join(dir, name))),
-    ),
-  ].join("|");
+  // A project root inside the Omega home (running from ~/.omega) is the same file: read it once.
+  const sameFile = path.resolve(globalDir) === path.resolve(projectDir);
+  const stats = [globalDir, projectDir].map((dir) =>
+    MODEL_REGISTRY_FILE_NAMES.map((name) => statKey(path.join(dir, name))),
+  );
+  const projectTrusted =
+    sameFile || stats[1]!.every((stat) => stat === "-")
+      ? undefined
+      : directoryTrustAllowsRelaxations({
+          workspaceRoot: projectRootOf(options),
+          env: options.env ?? process.env,
+        });
+  const key = [globalDir, projectDir, ...stats.flat(), String(projectTrusted)].join("|");
   if (cache !== undefined && cache.key === key) return cache.registry;
   const globalFile = readOverlayFile("global", options);
-  // A project root inside the Omega home (running from ~/.omega) is the same file: read it once.
+  const projectFile = sameFile ? undefined : readOverlayFile("project", options);
   const files =
-    path.resolve(globalDir) === path.resolve(projectDir)
+    projectFile === undefined
       ? [globalFile]
-      : [globalFile, readOverlayFile("project", options)];
+      : [
+          globalFile,
+          projectTrusted === false ? { ...projectFile, untrusted: true as const } : projectFile,
+        ];
   const layers = files.flatMap((file) =>
     file.doc !== undefined && file.errors.length === 0
-      ? [{ layer: file.layer, doc: file.doc }]
+      ? [{ layer: file.layer, doc: file.untrusted === true ? providersOnly(file.doc) : file.doc }]
       : [],
   );
   const merged = mergeOverlayLayers(layers);
@@ -1056,7 +1112,8 @@ export function overlayRatesForVendor(
  *
  * With `vendor` given (the provider a session or command runs on), only that provider's entries count: the spec is
  * the id, or the id spelled `vendor/id` or `vendor:id` with that same vendor. An entry with the same id under another
- * provider never applies, so a window set for `local-vllm/gpt-4o-mini` does not reach an OpenAI session.
+ * provider never applies, so a window set for `local-vllm/gpt-4o-mini` does not reach an OpenAI session. A reserved
+ * backend (gateway, vertex, echo, injected) has no entries, so nothing matches under it.
  *
  * Without `vendor`: `vendor/model`, `vendor:model`, or a bare id that exactly one provider's entries use. A bare id
  * that two or more providers use matches nothing. A publisher path inside the id (`openai/gpt-4o` under OpenRouter)
@@ -1075,6 +1132,7 @@ export function findOverlayModel(
     );
   const wanted = vendor?.trim();
   if (wanted !== undefined && wanted !== "") {
+    if (isReservedBackendName(wanted)) return undefined;
     const direct = byVendor(wanted, text);
     if (direct !== undefined) return direct;
     for (const separator of [":", "/"]) {
@@ -1110,31 +1168,21 @@ export function overlayContextWindow(
 }
 
 /**
- * Session names no overlay entry can be filed under (`omega models add --provider` refuses them): the `echo`
- * placeholder (no `--backend`, the keyless fallback), the Future AGI gateway and Vertex, which serve other vendors'
- * models, and a provider a test injected.
+ * The provider name a chat session's overlay lookups key on. A session always has one, so its lookups never fall
+ * back to a bare id that some other provider uses:
+ * - the vendor or custom provider it runs on (`openai`, `local-vllm`);
+ * - for a session on a reserved backend (gateway, vertex, echo, injected; {@link RESERVED_BACKEND_NAMES}), that
+ *   backend's name, under which no entry is filed: such a session takes no model entry, only the overlay-wide
+ *   `compaction`;
+ * - `echo` when the session names neither a provider nor a backend.
+ * The bare-id fallback is left to a command typed in a shell (`omega models show <id>`), which has no session.
  */
-const SESSION_NAMES_WITHOUT_ENTRIES: ReadonlySet<string> = new Set([
-  "echo",
-  "gateway",
-  "vertex",
-  "injected",
-]);
-
-/**
- * The provider name a chat session's overlay lookups key on: the vendor or custom provider it runs on (`openai`,
- * `local-vllm`). Undefined when the session names none that entries can be filed under. Only then do lookups fall
- * back to a bare id, and only to an unambiguous one.
- */
-export function overlaySessionVendor(
-  provider: string | undefined,
-  backend?: string,
-): string | undefined {
-  const name = provider?.trim().toLowerCase();
-  if (SESSION_NAMES_WITHOUT_ENTRIES.has(backend?.trim().toLowerCase() ?? "")) return undefined;
-  return name === undefined || name === "" || SESSION_NAMES_WITHOUT_ENTRIES.has(name)
-    ? undefined
-    : name;
+export function overlaySessionVendor(provider: string | undefined, backend?: string): string {
+  const back = backend?.trim().toLowerCase() ?? "";
+  if (isReservedBackendName(back)) return back;
+  const name = provider?.trim().toLowerCase() ?? "";
+  if (name !== "") return name;
+  return back !== "" ? back : "echo";
 }
 
 /**
