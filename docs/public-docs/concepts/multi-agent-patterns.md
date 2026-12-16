@@ -71,7 +71,7 @@ Three take your `agent({...})` directly: `runAgent`, `createOmega` and `defineTe
 
 <details><summary>Source</summary>
 
-`runAgent` builds a one-agent app and runs it: `packages/core/src/framework.ts:2950-2975`. `agentNodeSolver` calls `runAgent` for each node: `packages/core/src/verified-tree-society-adapter.ts:110-128`. The built-in society member is a synthesized agent run through `runAgent`: `packages/core/src/society-runtime.ts:4164-4182`, and your agent joins through `workerExecutor`: `packages/core/src/society-runtime.ts:1948`.
+`runAgent` builds a one-agent app and runs it: `packages/core/src/framework.ts:2953-2978`. `agentNodeSolver` calls `runAgent` for each node: `packages/core/src/verified-tree-society-adapter.ts:110-128`. The built-in society member is a synthesized agent run through `runAgent`: `packages/core/src/society-runtime.ts:4164-4182`, and your agent joins through `workerExecutor`: `packages/core/src/society-runtime.ts:1948`.
 
 </details>
 
@@ -286,7 +286,7 @@ OMEGA_LIVE_MODEL=anthropic:claude-sonnet-4-6 node --import tsx examples/docs/pos
 
 <details><summary>Source</summary>
 
-The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4802-4811`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1925-1943`, `packages/core/src/framework.ts:1970-1990`). The delegation tool's name and behaviour: `packages/core/src/delegate-society-tool.ts:114`, `packages/core/src/delegate-society-tool.ts:440-484`. Its `workerExecutor` replaces the text-only member: `packages/core/src/delegate-society-tool.ts:312-320`.
+The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4802-4811`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1928-1946`, `packages/core/src/framework.ts:1973-1993`). The delegation tool's name and behaviour: `packages/core/src/delegate-society-tool.ts:114`, `packages/core/src/delegate-society-tool.ts:440-484`. Its `workerExecutor` replaces the text-only member: `packages/core/src/delegate-society-tool.ts:312-320`.
 
 </details>
 
@@ -301,7 +301,7 @@ The handoff tool is offered to agents with a `handoffs` list (`packages/core/src
 
 <details><summary>Source</summary>
 
-`runSociety` asks `decompositionProvider`, else `workerProvider`, for subtasks and orders them by `dependsOn`: the option (`packages/core/src/society-runtime.ts:1656-1662`), its default and the run passing it to the decomposition step (`packages/core/src/society-runtime.ts:3034-3038`, `packages/core/src/society-runtime.ts:3253-3280`), a subtask's `dependsOn` (`packages/core/src/society-runtime.ts:807`), and the waves built from it (`packages/core/src/society-runtime.ts:3301-3304`, `packages/core/src/tb-task-decomposition.ts:791-820`). A team runs its agents in order: `packages/core/src/framework.ts:3797-3809`. The verified tree retries or splits a failing node: `packages/core/src/verified-task-tree.ts:284-305`. The terminal planner's node limit: `packages/cli/src/chat/task-tree-tool.ts:87`, `packages/cli/src/chat/task-tree-tool.ts:417`.
+`runSociety` asks `decompositionProvider`, else `workerProvider`, for subtasks and orders them by `dependsOn`: the option (`packages/core/src/society-runtime.ts:1656-1662`), its default and the run passing it to the decomposition step (`packages/core/src/society-runtime.ts:3034-3038`, `packages/core/src/society-runtime.ts:3253-3280`), a subtask's `dependsOn` (`packages/core/src/society-runtime.ts:807`), and the waves built from it (`packages/core/src/society-runtime.ts:3301-3304`, `packages/core/src/tb-task-decomposition.ts:791-820`). A team runs its agents in order: `packages/core/src/framework.ts:3800-3812`. The verified tree retries or splits a failing node: `packages/core/src/verified-task-tree.ts:284-305`. The terminal planner's node limit: `packages/cli/src/chat/task-tree-tool.ts:87`, `packages/cli/src/chat/task-tree-tool.ts:417`.
 
 </details>
 

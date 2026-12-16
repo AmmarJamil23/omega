@@ -4359,12 +4359,6 @@ export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions):
   return wrapDefaultSdkModelRetry(provider, retry);
 }
 
-/**
- * A Chat Completions provider configured from `OMEGA_MODEL_*` variables: `OMEGA_MODEL_PROVIDER_ID`
- * (else `gateway`), `OMEGA_MODEL` (else `omega-default`), `OMEGA_MODEL_BASE_URL` and
- * `OMEGA_MODEL_API_KEY`. Options override the variables; `options.env` replaces `process.env` as their
- * source.
- */
 function resolveGatewayContextWindowTokens(env: OmegaGatewayModelEnvironment): number | undefined {
   const raw = env.OMEGA_MODEL_CONTEXT_WINDOW?.trim();
   if (raw === undefined || raw === "") return undefined;
@@ -4378,6 +4372,12 @@ function resolveGatewayContextWindowTokens(env: OmegaGatewayModelEnvironment): n
   return parsed;
 }
 
+/**
+ * A Chat Completions provider configured from `OMEGA_MODEL_*` variables: `OMEGA_MODEL_PROVIDER_ID`
+ * (else `gateway`), `OMEGA_MODEL` (else `omega-default`), `OMEGA_MODEL_BASE_URL` and
+ * `OMEGA_MODEL_API_KEY`. Options override the variables; `options.env` replaces `process.env` as their
+ * source.
+ */
 export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvider {
   const { env, id, model, baseUrl, apiKey, apiMode, promptCacheKey, retry, limits, ...providerOptions } = options;
   const configuredEnv = env ?? currentOmegaModelEnvironment();
