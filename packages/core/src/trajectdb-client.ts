@@ -1,9 +1,9 @@
 /**
  * @module trajectdb-client
  *
- * Zero-dependency TypeScript client for the real `future-agi/trajectdb` v1.6.0 Rust database.
+ * Zero-dependency TypeScript client for the real `future-agi/trajectdb` v1.12.0 Rust database.
  *
- * Implements the full `TrajectDB v1.6.0` HTTP/JSON protocol with persistent HTTP/1.1 Keep-Alive,
+ * Implements the full `TrajectDB v1.12.0` HTTP/JSON protocol with persistent HTTP/1.1 Keep-Alive,
  * optional custom CA & mTLS certificates, `Authorization: Bearer <apiKey>`, `Idempotency-Key`,
  * and `Retry-After` exponential backoff + jitter on `429/502/503/504`:
  * - Native Spans (`POST /api/v1/spans`, `/api/v1/spans/batch`) & OTLP/JSON (`POST /v1/traces`)
