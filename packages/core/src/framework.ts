@@ -1,5 +1,4 @@
 import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions } from "./model-retry.js";
-import { carryAppliedDefaultsReader, modelServerEndpoints } from "./trace-context/embedding-telemetry-fields.js";
 import { countModelInputTokens } from "./model-token-count.js";
 import { executingRunInjectionParent, runInjectionTaintRecord, withRunInjectionChain, withRunInjectionRecord, type RunInjectionTaintRecord } from "./run-injection-taint.js";
 import {
@@ -4337,17 +4336,14 @@ function wrapDefaultSdkModelRetry(
   env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
 ): ModelProvider {
   if (retry === false || isRetryingModelProvider(provider) || (retry === undefined && /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? ""))) return provider;
-  const wrapped = createRetryingModelProvider(
+  return carryDefaultRetryTelemetry(provider, createRetryingModelProvider(
     provider,
     withRefusedRetry({
       maxRetries: 6,
       jitter: "full",
       ...(typeof retry === "object" ? retry : {})
     })
-  );
-  modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
-  carryAppliedDefaultsReader(provider, wrapped);
-  return wrapped;
+  ));
 }
 
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider {
@@ -9305,3 +9301,11 @@ function resumeHandoffOnce(store: ThreadStore | undefined, id: string, idempoten
 }
 // The claim token of a cross-process handoff resume (OME-2371). Imported last so the cited lines above stay put.
 import { randomUUID } from "node:crypto";
+
+// Telemetry defaults/endpoints for default SDK retry wrappers (imported last so cited lines above stay put).
+import { carryAppliedDefaultsReader, modelServerEndpoints } from "./trace-context/embedding-telemetry-fields.js";
+function carryDefaultRetryTelemetry(provider: ModelProvider, wrapped: ModelProvider): ModelProvider {
+  modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
+  carryAppliedDefaultsReader(provider, wrapped);
+  return wrapped;
+}
