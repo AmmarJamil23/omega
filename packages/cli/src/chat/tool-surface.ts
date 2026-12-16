@@ -157,8 +157,6 @@ export const CHAT_LEAN_TOOL_NAMES: readonly string[] = Object.freeze([
   "grep",
   "find_files",
   "view_image",
-  "web_search",
-  "web_fetch",
 ]);
 
 export function resolveChatToolSurfaceMode(

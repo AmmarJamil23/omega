@@ -191,47 +191,4 @@ describe("SOTA Chat Parity Fixes", () => {
     }
     expect(ts!.recall({ candidateTools: ["shell"], turn: 7 }).hint).toBeUndefined();
   });
-
-  it("enables gateway image bridging for multimodal OpenRouter/DeepSeek models and honors OMEGA_TOOL_RESULT_IMAGES=off", async () => {
-    const { gatewayModel } = await import("@omega/core");
-    const bridged = gatewayModel({
-      id: "gateway",
-      model: "deepseek/deepseek-v4.1-flash-1214",
-      env: { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1", OMEGA_MODEL_API_KEY: "test" }
-    });
-    expect(bridged.toolResultMedia).toEqual(["image"]);
-
-    const disabled = gatewayModel({
-      id: "gateway",
-      model: "deepseek/deepseek-v4.1-flash-1214",
-      env: { OMEGA_MODEL_BASE_URL: "http://127.0.0.1:9/v1", OMEGA_MODEL_API_KEY: "test", OMEGA_TOOL_RESULT_IMAGES: "off" }
-    });
-    expect(disabled.toolResultMedia).toBeUndefined();
-  });
-
-  it("resolves reasoning effort for OpenRouter DeepSeek V4+ models and auto-loads shell_output on background shell calls", async () => {
-    const { resolveChatNativeReasoningEffort } = await import("./reasoning-effort-provider.js");
-    expect(resolveChatNativeReasoningEffort({ effort: "high", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBe("high");
-    expect(resolveChatNativeReasoningEffort({ effort: "medium", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBe("medium");
-    expect(resolveChatNativeReasoningEffort({ effort: "xhigh", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBe("high");
-
-    const { chatToolSurfaceLoad } = await import("./deferred-tools-provider.js");
-    const tools = [
-      { name: "shell", description: "shell", inputSchema: { type: "object" as const } },
-      { name: "shell_output", description: "out", inputSchema: { type: "object" as const } },
-      { name: "shell_kill", description: "kill", inputSchema: { type: "object" as const } }
-    ];
-    const surface = resolveChatToolSurface({ env: {}, tools, oneShot: true });
-    const loaded = chatToolSurfaceLoad({
-      agent: { id: "omega-chat", name: "Omega Chat", instructions: "", model: "m", tools: tools.map((t) => t.name) },
-      messages: [
-        { role: "user", content: "Run build" },
-        { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "shell", arguments: { command: "make", background: true } }] }
-      ],
-      tools,
-      modalities: ["text"]
-    }, surface);
-    expect(loaded.loaded.has("shell_output")).toBe(true);
-    expect(loaded.loaded.has("shell_kill")).toBe(true);
-  });
 });

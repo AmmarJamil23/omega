@@ -5628,12 +5628,10 @@ export class OmegaRuntime {
           (verifyBeforeFinishMode !== "any_mutation" || this.callControls.maxModelCalls === undefined ||
             callCounts.modelCalls + (this.callControls.onModelCallLimit === "finish" ? 3 : 2) <= this.callControls.maxModelCalls);
         // The strict gate's send-backs, up to its `maxNudges`, under the same turn bounds; it replaces the bounded reminder when set.
-        const deadlinePermitsPostStopCheck = pidBudgetController?.hasSufficientDeadlineForFinalVerification() !== false;
         const verifyGateMaySendBack =
           verifyGate !== undefined &&
           verifyGateNeeded &&
           verifyGateNudges < verifyGateMaxNudges &&
-          deadlinePermitsPostStopCheck &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
           tools.length > 0 &&
           (this.unboundedTurns || turn + 1 < this.maxTurns);
@@ -5653,16 +5651,13 @@ export class OmegaRuntime {
           (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 3 <= this.callControls.maxModelCalls);
         // Bounded one-shot CLTH v3.4 final end-to-end verification before STOP when unverified
         // workspace mutations exist in headless autonomous mode (strictly capped per run).
-        // When an explicit verifyGate is configured, it owns single-gate post-mutation verification.
-        // Never stack pidFinalVerify or preFinishCheck behind verifyGate or when wall budget is nearly exhausted.
         const pidFinalVerifyMaySendBack =
           pidBudgetController !== undefined &&
           pidBudgetController.shouldRequestFinalVerification() &&
-          deadlinePermitsPostStopCheck &&
           contractVerifier === undefined &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          verifyGate === undefined &&
+          (verifyGate === undefined || !verifyGateNeeded) &&
           verifyBeforeFinishMax === 0 &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
@@ -5677,11 +5672,10 @@ export class OmegaRuntime {
           preFinishCheckEnabled &&
           !preFinishCheckTriggered &&
           !pidFinalVerifyMaySendBack &&
-          deadlinePermitsPostStopCheck &&
           contractVerifier === undefined &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          verifyGate === undefined &&
+          (verifyGate === undefined || !verifyGateNeeded) &&
           verifyBeforeFinishMax === 0 &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
@@ -6645,8 +6639,6 @@ export class OmegaRuntime {
             if (verifyGateFallbackNow()) verifyGateFallbackUsed = true;
             if (verifyGateMaySendBack) {
               verifyGateNudges += 1;
-              preFinishCheckTriggered = true;
-              pidBudgetController?.markFinalVerificationCompleted();
               await retractProvisionalStream("verify_before_finish", "unverified");
               await this.trace.record(traceEvent(traceId, runId, "model.verify_before_finish.continued", { turn, count: verifyGateNudges }));
               appendAssistantMessage({ role: "assistant", content: response.content, ...providerTurnMetadata(response) });
@@ -6657,12 +6649,8 @@ export class OmegaRuntime {
               );
               return false;
             }
-            // A finish attempt after the last reminder (or when near deadline) is allowed cleanly without stacking secondary gates.
-            if (verifyGateNeeded && (verifyGateNudges >= verifyGateMaxNudges || !deadlinePermitsPostStopCheck)) {
-              if (verifyGateNudges >= verifyGateMaxNudges) verifyGateOverridden = 1;
-              preFinishCheckTriggered = true;
-              pidBudgetController?.markFinalVerificationCompleted();
-            }
+            // A finish attempt after the last reminder with the gate still open is allowed, and counted.
+            if (verifyGateNeeded && verifyGateNudges >= verifyGateMaxNudges) verifyGateOverridden = 1;
           }
           // A bounded reminder, not an independent verifier or a retry of any model request.
           if (

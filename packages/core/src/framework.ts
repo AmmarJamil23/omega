@@ -20,7 +20,6 @@ import {
   resolveOpenAIApiMode,
   type OpenAIApiMode
 } from "./openai-responses-adapter.js";
-import { gatewayRouteReadsImages } from "./model-registry/transport-flags.js";
 import { explicitNoToolsRunOptions, multiAgentRunSpec, normalizeAgentSpecToolAccess, workflowAgentSteps } from "./agent-tool-allowlist.js";
 import { createId } from "./id.js";
 import { callerSessionId } from "./workflow-validation.js";
@@ -4387,13 +4386,8 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
     });
     return wrapDefaultSdkModelRetry(adaptive, retry, configuredEnv);
   }
-  const enableImageBridge =
-    providerOptions.toolResultImageBridge === undefined &&
-    configuredEnv.OMEGA_TOOL_RESULT_IMAGES !== "off" &&
-    gatewayRouteReadsImages(resolvedModel);
   const provider = new ChatCompletionsCompatibleProvider({
     ...providerOptions,
-    ...(enableImageBridge ? { toolResultImageBridge: "user-message" as const } : {}),
     id: resolvedId,
     model: resolvedModel,
     baseUrl: resolvedBaseUrl,
