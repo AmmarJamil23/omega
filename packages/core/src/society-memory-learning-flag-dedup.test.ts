@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dedupeSocietyLearningHits } from "./society-runtime.js";
+import { dedupeSocietyLearningHits } from "./society-learning-dedup.js";
 
 describe("society memory learning flag deduplication", () => {
   it("prevents repeated specialization flags from pushing a stored artifact out of top-3 recall", () => {
@@ -39,11 +39,7 @@ describe("society memory learning flag deduplication", () => {
 
     const top3 = dedupeSocietyLearningHits(rankedHits, 3);
     expect(top3).toHaveLength(3);
-    expect(top3.map((hit) => hit.id)).toEqual([
-      "flag-3",
-      "artifact-monday",
-      "artifact-tuesday",
-    ]);
+    expect(top3.map((hit) => hit.id)).toEqual(["flag-3", "artifact-monday", "artifact-tuesday"]);
   });
 
   it("keeps distinct learning flags while collapsing identical tool-need flags", () => {

@@ -30,6 +30,7 @@
 
 import { createHash, randomUUID } from "node:crypto";
 import { ownField, setOwn } from "./own-fields.js";
+import { dedupeSocietyLearningHits } from "./society-learning-dedup.js";
 import { renderSocietyChildHandoffs, type SocietyChildHandoff } from "./society-child-handoff.js";
 import { societyCriterionExactClaims } from "./society-criterion-contract.js";
 import { inheritSocietyDeadlineIdentity, isSocietyDeadlineError } from "./society-deadline-error.js";
@@ -8493,57 +8494,4 @@ function memberStreamRun(sink: RuntimeModelStreamEventHandler | undefined): { re
 /** A `workerExecutor` input field carrying a member's stream sink; empty when there is none. */
 function memberStreamInput(sink: RuntimeModelStreamEventHandler | undefined): { readonly onModelStreamEvent?: RuntimeModelStreamEventHandler } {
   return sink === undefined ? {} : { onModelStreamEvent: sink };
-}
-
-const SOCIETY_LEARNING_FLAG_TYPES = new Set([
-  "society-evolution-specialization",
-  "society-evolution-tool-need",
-]);
-
-function isSocietyLearningFlag(hit: {
-  readonly content: string;
-  readonly sourceScope?: string;
-  readonly metadata?: JsonObject;
-}): boolean {
-  const meta = hit.metadata;
-  if (meta !== undefined && Object.hasOwn(meta, "type")) {
-    const kind = meta["type"];
-    if (typeof kind === "string" && SOCIETY_LEARNING_FLAG_TYPES.has(kind)) {
-      return true;
-    }
-  }
-  return (
-    hit.sourceScope === "society" &&
-    (hit.content.startsWith("society specialization flag ") ||
-      hit.content.startsWith("society tool need "))
-  );
-}
-
-/**
- * Deduplicate identical society learning flags before slicing to `limit`,
- * preserving ranked order so repeated flags cannot crowd stored artifacts
- * out of top-K recall.
- */
-export function dedupeSocietyLearningHits<
-  T extends {
-    readonly content: string;
-    readonly sourceScope?: string;
-    readonly metadata?: JsonObject;
-  },
->(hits: readonly T[], limit: number): T[] {
-  const seenFlags = new Set<string>();
-  const out: T[] = [];
-  for (const hit of hits) {
-    if (out.length >= limit) {
-      break;
-    }
-    if (isSocietyLearningFlag(hit)) {
-      if (seenFlags.has(hit.content)) {
-        continue;
-      }
-      seenFlags.add(hit.content);
-    }
-    out.push(hit);
-  }
-  return out;
 }
