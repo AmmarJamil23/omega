@@ -14,7 +14,12 @@ import { codexSupportedModels } from "../../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-aliases.js";
 import { catalogModelIdsForVendor, catalogRatesForVendor } from "../../connect/models-dev.js";
 import { rememberedLocalServerModels } from "../../connect/local-server-probe.js";
-import { isModelHidden, loadModelRegistry, overlayModelsForVendor, overlayRatesForVendor } from "../../connect/model-registry-overlay.js";
+import {
+  isModelHidden,
+  loadModelRegistry,
+  overlayModelsForVendor,
+  overlayRatesForVendor,
+} from "../../connect/model-registry-overlay.js";
 import type { ConnectVendor } from "../../connect/store.js";
 import {
   cliModelRatesForVendor,
@@ -22,7 +27,7 @@ import {
   type ModelRate,
   type ModelRateTable,
   type ModelCostEstimate,
-  type UsageVolume
+  type UsageVolume,
 } from "../model-cost.js";
 
 /** Sentinel row: lets the operator type an arbitrary model id the catalog doesn't list. */
@@ -37,7 +42,16 @@ function isConnectVendor(vendor: string): vendor is ConnectVendor {
  * `claude-opus-4-8`), then the live models.dev catalog ids (a dated real snapshot, refreshed at
  * runtime). Deduped, deterministic order. Vendors with neither (e.g. local Ollama) yield `[]`.
  */
-export function catalogModelsForVendor(vendor: string, authMode?: "oauth" | "apiKey"): readonly string[] {
+export function catalogModelsForVendor(
+  vendor: string,
+  authMode?: "oauth" | "apiKey",
+): readonly string[] {
+  if (vendor === "claude-code") {
+    const aliasIds = modelAliasNames("anthropic").map((name) =>
+      canonicalizeModelAlias("anthropic", name),
+    );
+    return [...new Set([...aliasIds, ...catalogModelIdsForVendor("anthropic")])];
+  }
   const registry = loadModelRegistry();
   if (!isConnectVendor(vendor)) {
     // A provider from the model registry overlay (~/.omega/models.json) lists the models filed under it there.
@@ -54,7 +68,9 @@ export function catalogModelsForVendor(vendor: string, authMode?: "oauth" | "api
   // The overlay layers over the catalog at read time: its models join the list, its `hide` entries leave it.
   const overlayIds = overlayModelsForVendor(vendor, registry).map((model) => model.id);
   const ids = [...new Set([...aliasIds, ...overlayIds, ...catalogModelIdsForVendor(vendor)])];
-  return registry.hide.length === 0 && !registry.models.some((model) => model.hidden === true) ? ids : ids.filter((id) => !isModelHidden(vendor, id, registry));
+  return registry.hide.length === 0 && !registry.models.some((model) => model.hidden === true)
+    ? ids
+    : ids.filter((id) => !isModelHidden(vendor, id, registry));
 }
 
 /**
@@ -63,7 +79,11 @@ export function catalogModelsForVendor(vendor: string, authMode?: "oauth" | "api
  * sentinel. Pure + testable (reads the SYNC catalog accessor, which serves the bundled snapshot merged
  * with any live refresh).
  */
-export function modelsForVendor(vendor: string, defaultModel: string, authMode?: "oauth" | "apiKey"): readonly string[] {
+export function modelsForVendor(
+  vendor: string,
+  defaultModel: string,
+  authMode?: "oauth" | "apiKey",
+): readonly string[] {
   // A local server (Ollama, LM Studio) that a probe found lists the models it really has installed
   // (connect/local-server-probe.ts), not a profile default it may not have.
   const installed = rememberedLocalServerModels(vendor, defaultModel);
@@ -72,8 +92,15 @@ export function modelsForVendor(vendor: string, defaultModel: string, authMode?:
   }
   // On the Codex backend the vendor's api-key profile default (gpt-4o) is NOT usable, so don't seed it
   // — the caller's (auth-aware) defaultModel + the Codex-supported list are the only valid rows.
-  const profileDefault = isConnectVendor(vendor) && !isCodexBackend(vendor, authMode) ? VENDOR_PROFILES[vendor].defaultModel : "";
-  const ordered = [defaultModel, profileDefault, ...catalogModelsForVendor(vendor, authMode)].filter((m) => m.length > 0);
+  const profileDefault =
+    isConnectVendor(vendor) && !isCodexBackend(vendor, authMode)
+      ? VENDOR_PROFILES[vendor].defaultModel
+      : "";
+  const ordered = [
+    defaultModel,
+    profileDefault,
+    ...catalogModelsForVendor(vendor, authMode),
+  ].filter((m) => m.length > 0);
   return [...new Set(ordered), CUSTOM_MODEL_ENTRY];
 }
 
@@ -129,7 +156,7 @@ export function modelRowsForVendor(
   defaultModel: string,
   usageVolume?: UsageVolume,
   rates?: ModelRateTable,
-  authMode?: "oauth" | "apiKey"
+  authMode?: "oauth" | "apiKey",
 ): readonly ModelCatalogRow[] {
   // Default the rate table to the vendor's models.dev-backed rates so a cost estimate can appear for
   // any priced model, not only the two hand-priced house entries. An explicit `rates` (e.g. the
