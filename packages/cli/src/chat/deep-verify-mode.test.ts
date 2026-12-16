@@ -58,7 +58,7 @@ describe("opt-in deep verify mode inside omega chat", () => {
         allowShellProbes: true,
         maxRepairCycles: 2,
         maxTurns: 8,
-        timeoutMs: 120_000,
+        timeoutMs: 240_000,
       }),
     );
   });

@@ -1116,4 +1116,43 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
       rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("runExecutableContractVerification falls back to a tools=[] synthesis pass instead of dropping probes when last turn emits a toolCall", async () => {
+    const tmpDir = makeTempDir("omega-cv-synth-");
+    writeFileSync(path.join(tmpDir, "out.txt"), "bad\n");
+    const seenToolsLen: number[] = [];
+    let call = 0;
+    const provider: ModelProvider = {
+      id: "test-gateway",
+      supports: ["text"],
+      async generate(req) {
+        seenToolsLen.push(req.tools.length);
+        call += 1;
+        if (call === 1) {
+          return { content: "", toolCalls: [{ id: "p1", name: "verify_read_file", arguments: { path: "out.txt" } }] };
+        }
+        if (call === 2) {
+          return { content: "", toolCalls: [{ id: "p2", name: "verify_read_file", arguments: { path: "out.txt" } }] };
+        }
+        return {
+          content: "CONTRACT_VERDICT: FAIL\nCOUNTEREXAMPLE: out.txt content | COMMAND: cat out.txt | EXPECTED: good | OBSERVED: bad"
+        };
+      }
+    };
+    const outcome = await runExecutableContractVerification({
+      specification: "Write good to out.txt.",
+      claimedSummary: "Done.",
+      provider,
+      sandbox: new LocalSandbox(tmpDir),
+      workspaceRoot: tmpDir,
+      allowShellProbes: false,
+      maxTurns: 2,
+      timeoutMs: 10_000
+    });
+    expect(outcome.verdict).toBe("fail");
+    expect(outcome.counterexamples).toHaveLength(1);
+    expect(seenToolsLen[0]).toBeGreaterThan(0);
+    expect(seenToolsLen[1]).toBe(seenToolsLen[0]);
+    expect(seenToolsLen[2]).toBe(0);
+  });
 });

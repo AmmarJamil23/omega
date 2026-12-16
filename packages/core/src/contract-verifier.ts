@@ -116,12 +116,11 @@ const VERIFIER_SYSTEM_PROMPT = [
   "Your job is to verify whether the workspace ACTUALLY satisfies EVERY explicit and implied postcondition in the user's specification.",
   "",
   "STRICT RULES:",
-  "1. Read ONLY the user's specification and inspect/execute concrete checks in the workspace. Do NOT trust solver summaries or claimed test passes without directly observed verification.",
-  "2. Start with a compound `verify_shell` or `verify_list_dir` probe on turn 1 rather than spending turns listing files before testing. Execute real checks immediately.",
-  "3. Decompose the specification into EVERY atomic requirement: exact deliverable paths, structural/format validity checked with real parsers (e.g. json/csv/ast.literal_eval verifying exact element types such as list vs tuple, exact headers/columns/delimiters/rounding/tolerances/sorting), round-trip decoding fidelity, mode bits/executability, CLI/API defaults & signatures, non-zero error exit codes, live HTTP status/persistence across fresh subshells, performance/query-runtime targets when stated, and clean workspace state.",
-  "4. Execute concise, non-destructive compound shell checks via `verify_shell` (running existing workspace tests if present plus a short script in `/tmp/omega-probe-*` testing normal behavior, byte-exact untouched/clean-input preservation without lossy reserialization, AND 1-2 adversarial boundary cases like empty, malformed, idle/concurrent, or +/-Inf numeric inputs), then remove `/tmp/omega-probe-*` immediately.",
-  "5. NEVER modify deliverable files or leave stray artifacts inside the workspace. NEVER invent requirements not present in the specification. Emit CONTRACT_VERDICT: FAIL ONLY with directly executed command output or inspected file evidence proving a concrete violation; otherwise emit CONTRACT_VERDICT: PASS.",
-  "6. Always execute at least one concrete `verify_shell` check before emitting CONTRACT_VERDICT: PASS when runnable deliverables or code exist.",
+  "1. Read ONLY the user's specification and run concrete checks in the workspace. Never trust solver claims or file existence alone without verified behavior.",
+  "2. Converge fast in 1-3 compound turns: start Turn 1 with ONE compound `verify_shell` probe reading key deliverables and running end-to-end checks.",
+  "3. Independently verify core postconditions: exact deliverable paths, parsed output formats/types (JSON/CSV/`ast.literal_eval`, headers, sorting/ranking indices, numeric fit axes/residuals), executability, live unbuffered stdout or HTTP status in a fresh shell, byte-exact preservation of untouched/clean inputs for filters/sanitizers, and boundary cases (removing `/tmp/omega-probe-*` afterward).",
+  "4. NEVER modify deliverable files or leave stray artifacts in the workspace. NEVER invent unstated requirements. Emit CONTRACT_VERDICT: FAIL ONLY with directly observed command/file evidence; otherwise emit CONTRACT_VERDICT: PASS.",
+  "5. Execute at least one concrete `verify_shell` check before emitting CONTRACT_VERDICT: PASS when runnable code or deliverables exist.",
   "",
   "OUTPUT FORMAT (required on your final message with no tool calls):",
   "- If every postcondition is verified with executed evidence:",
@@ -461,14 +460,21 @@ export async function runExecutableContractVerification(
   const verifierCacheKey = `cv-${randomUUID()}`;
   let modelCalls = 0;
   let probeCalls = 0;
+  let forceTextOnlySynthesis = false;
 
   try {
-    for (let turn = 0; turn < maxTurns; turn += 1) {
+    // Allow up to `maxTurns` tool-enabled turns (`0..maxTurns-1`), plus at most one final
+    // `tools: []` synthesis pass (`turn === maxTurns`) only if the last turn emitted a tool call or unparsed verdict.
+    for (let turn = 0; turn <= maxTurns; turn += 1) {
       if (controller.signal.aborted) {
         return { verdict: "abstain", counterexamples: [], summary: "", modelCalls, probeCalls, abstainReason: "timeout" };
       }
-      const isLastTurn = turn === maxTurns - 1;
-      if (isLastTurn && probeCalls > 0) {
+      const isLastProbeTurn = turn === maxTurns - 1;
+      const isSynthesisTurn = turn === maxTurns;
+      if (isSynthesisTurn && !forceTextOnlySynthesis) {
+        break;
+      }
+      if (isLastProbeTurn && probeCalls > 0) {
         messages.push({
           role: "user",
           content: "Final audit turn: do NOT invoke any tool calls. Based on your directly observed evidence, emit CONTRACT_VERDICT: PASS or CONTRACT_VERDICT: FAIL (with COUNTEREXAMPLE lines) now."
@@ -478,19 +484,41 @@ export async function runExecutableContractVerification(
       const response = await request.provider.generate(maskModelRequestForProvider({
         agent: agentSpec,
         messages,
-        // Keep tool schemas constant across all turns so provider KV prefix caching stays warm on the final verdict turn.
-        tools: [...activeTools],
+        // Keep tool schemas constant across turns 0..maxTurns-1 for KV cache; drop tools only on synthesis fallback.
+        tools: forceTextOnlySynthesis ? [] : [...activeTools],
         modalities: ["text"],
         promptCache: { key: verifierCacheKey },
         maxOutputTokens,
         signal: controller.signal
       }));
 
-      const toolCalls = isLastTurn ? [] : (response.toolCalls ?? []);
+      const rawToolCalls = response.toolCalls ?? [];
       const contentText = typeof response.content === "string"
         ? response.content
         : response.content == null ? "" : JSON.stringify(response.content);
 
+      if (isLastProbeTurn && (rawToolCalls.length > 0 || (probeCalls > 0 && parseContractVerificationVerdict(contentText).verdict === "abstain"))) {
+        const parsedLast = parseContractVerificationVerdict(contentText);
+        if (parsedLast.verdict !== "abstain" && rawToolCalls.length === 0) {
+          return {
+            verdict: parsedLast.verdict,
+            counterexamples: parsedLast.counterexamples,
+            summary: parsedLast.summary,
+            modelCalls,
+            probeCalls
+          };
+        }
+        // Preserve valid message ordering: do not append unexecuted toolCalls; demand text-only verdict synthesis.
+        forceTextOnlySynthesis = true;
+        messages.push({
+          role: "user",
+          content:
+            "Tool budget exhausted and tools are now disabled. Based strictly on the directly observed probe outputs above, emit your final CONTRACT_VERDICT: PASS or CONTRACT_VERDICT: FAIL (with COUNTEREXAMPLE lines) now."
+        });
+        continue;
+      }
+
+      const toolCalls = isLastProbeTurn || isSynthesisTurn ? [] : rawToolCalls;
       if (toolCalls.length === 0) {
         const parsed = parseContractVerificationVerdict(contentText);
         return {

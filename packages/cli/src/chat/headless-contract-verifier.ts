@@ -2,9 +2,8 @@
  * headless-contract-verifier.ts — Headless `omega chat "<prompt>"` wiring for the clean-context
  * Design-by-Contract + QuickCheck executable verifier (`Contract-Verify-Refine`, CLTH).
  *
- * Defaults ON for one-shot headless runs backed by a real (non-echo) model provider, and OFF for
- * interactive TTY sessions (which already run the interactive skeptic) or when disabled via
- * `--contract-verifier off` or `OMEGA_CONTRACT_VERIFIER=off`.
+ * Defaults ON for one-shot headless runs backed by a real (non-echo) model provider, and OFF
+ * for interactive TTY sessions or when disabled via `--contract-verifier off` / env.
  */
 
 import type { ModelProvider } from "@omega/core";
@@ -35,9 +34,9 @@ export function resolveChatContractVerifierSetting(
   const fromEnv = env[CHAT_CONTRACT_VERIFIER_ENV]?.trim().toLowerCase();
   if (fromEnv === "on" || fromEnv === "1" || fromEnv === "true") return "on";
   if (fromEnv === "off" || fromEnv === "0" || fromEnv === "false") return "off";
-  // Default OFF so solver-owned in-context `preFinishCheck` runs with full stateful awareness and
-  // zero observer-effect side effects; opt in via `--contract-verifier on` or `OMEGA_CONTRACT_VERIFIER=on`.
-  return "off";
+  // Default ON for bounded executable contract verification in one-shot headless runs;
+  // opt out via `--contract-verifier off` or `OMEGA_CONTRACT_VERIFIER=off`.
+  return "on";
 }
 
 export function isChatContractVerifierExplicitlyOff(
@@ -86,7 +85,7 @@ export function chatHeadlessContractVerifierOption(input: {
   if (input.setting === "off" && !deepMode) return {};
   if (input.provider.id === OFFLINE_ECHO_PROVIDER_ID) return {};
   const execEnv = input.env?.["OMEGA_CONTRACT_VERIFIER_EXEC"]?.trim().toLowerCase();
-  const allowShellProbes = deepMode || execEnv === "1" || execEnv === "true" || execEnv === "on";
+  const allowShellProbes = execEnv === "0" || execEnv === "false" || execEnv === "off" ? false : true;
   return {
     contractVerifier: {
       provider: input.provider,
@@ -95,7 +94,7 @@ export function chatHeadlessContractVerifierOption(input: {
       maxRepairCycles: deepMode ? 2 : 1,
       maxTurns: deepMode ? 8 : 4,
       maxOutputTokens: 16_384,
-      timeoutMs: deepMode ? 120_000 : 45_000
+      timeoutMs: deepMode ? 240_000 : 45_000
     }
   };
 }
