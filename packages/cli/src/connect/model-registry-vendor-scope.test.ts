@@ -12,6 +12,7 @@ import {
   autoCompactionThresholdsFor,
   compactionKeepRecentTurnsFor,
 } from "../chat/auto-compaction.js";
+import { CLAUDE_CODE_BACKEND } from "../chat/claude-code-backend.js";
 import { compactArgsForModel, parseCompactArgs } from "../chat/compact-surface.js";
 import { resolveCustomProviderBackend } from "../chat/custom-providers.js";
 import { modelRegistryConfigView } from "../chat/model-registry-config.js";
@@ -25,7 +26,9 @@ import { runModelRegistryArgv } from "../chat/tui/model-registry-slash.js";
 import {
   effectiveCompactionSettings,
   findOverlayModel,
+  isReservedBackendName,
   overlaySessionVendor,
+  RESERVED_BACKEND_NAMES,
   resetModelRegistryCache,
   setModelRegistryProjectRoot,
 } from "./model-registry-overlay.js";
@@ -298,11 +301,17 @@ describe("an in-session /model edit", () => {
   });
 });
 
-describe("gateway, Vertex and keyless sessions do not fall back to another provider", () => {
+describe("gateway, Vertex, Claude Code and keyless sessions do not fall back to another provider", () => {
+  it("keeps CLAUDE_CODE_BACKEND reserved alongside built-in session backends", () => {
+    expect(isReservedBackendName(CLAUDE_CODE_BACKEND)).toBe(true);
+    expect(RESERVED_BACKEND_NAMES).toContain(CLAUDE_CODE_BACKEND);
+  });
+
   it.each([
     ["gateway", "gateway"],
     ["vertex", "vertex"],
     ["echo", "echo"],
+    ["claude-code", "claude-code"],
     [undefined, undefined],
   ] as const)(
     "provider=%s backend=%s ignores local-vllm/gpt-4o-mini and refuses bare /model edits",

@@ -521,13 +521,12 @@ export function isLocalOrPrivateHost(hostname: string): boolean {
 function redirectProblem(target: string, prev: string, first: string): string | undefined {
   const origin = new URL(first);
   const prior = new URL(prev);
-  if (isLoopbackHost(origin.hostname) && isLoopbackHost(prior.hostname)) return undefined;
   const to = new URL(target);
-  if (
-    (to.hostname === prior.hostname && !isLocalOrPrivateHost(to.hostname)) ||
-    !isLocalOrPrivateHost(to.hostname)
-  )
-    return undefined;
+  if (isLoopbackHost(origin.hostname) && isLoopbackHost(prior.hostname)) {
+    if (isLoopbackHost(to.hostname) || !isLocalOrPrivateHost(to.hostname)) return undefined;
+    return "goes from a loopback URL to a non-loopback local or private network address, so it was not followed";
+  }
+  if (!isLocalOrPrivateHost(to.hostname)) return undefined;
   return "goes from a remote host to this machine or a private network address, so it was not followed";
 }
 

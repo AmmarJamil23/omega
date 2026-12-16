@@ -105,6 +105,7 @@ const NON_OVERLAY_SESSIONS = [
   ["gateway", "gateway"],
   ["vertex", "vertex"],
   ["echo", "echo"],
+  ["claude-code", "claude-code"],
   ["scripted-model", "injected"],
 ] as const;
 
@@ -156,7 +157,7 @@ describe("a session on the gateway, Vertex, echo or an injected provider takes n
   it("/model edit, show and remove name the provider or are refused, and leave the file as it was", async () => {
     writeGlobal(LOCAL_AND_OPENAI);
     const before = readFileSync(globalFile(), "utf8");
-    for (const sessionProvider of ["gateway", "vertex", "echo", "scripted-model"]) {
+    for (const sessionProvider of ["gateway", "vertex", "echo", "claude-code", "scripted-model"]) {
       for (const argv of [
         ["models", "edit", "gpt-4o-mini", "--context", "64k"],
         ["models", "show", "gpt-4o-mini"],
@@ -192,7 +193,7 @@ describe("a session on the gateway, Vertex, echo or an injected provider takes n
 });
 
 describe("Omega's own chat backends are not provider ids", () => {
-  const RESERVED = ["gateway", "vertex", "echo", "injected"] as const;
+  const RESERVED = ["gateway", "vertex", "echo", "injected", "claude-code"] as const;
 
   it.each(RESERVED)(
     "models.json refuses %s as a custom provider id or as a model's provider",
@@ -264,6 +265,7 @@ describe("Omega's own chat backends are not provider ids", () => {
   it("an id derived from a base URL never lands on a reserved name", () => {
     expect(providerIdFromBaseUrl("https://gateway.ai/v1")).toBe("gateway-custom");
     expect(providerIdFromBaseUrl("https://api.vertex.dev/v1")).toBe("vertex-custom");
+    expect(providerIdFromBaseUrl("https://claude-code.dev/v1")).toBe("claude-code-custom");
     expect(providerIdFromBaseUrl("https://api.together.xyz/v1")).toBe("together-custom");
   });
 });
@@ -413,6 +415,19 @@ describe("discovery redirects", () => {
       }),
     ).toMatchObject({ ok: true, from: "https://cdn.example.net/v1/models.json" });
   });
+
+  it.each(["https://169.254.169.254/latest/meta-data/", "https://10.0.0.1/v1/models"])(
+    "a loopback URL cannot redirect to non-loopback local or private target %s",
+    async (target) => {
+      const seen: string[] = [];
+      const read = await readImportSource("http://127.0.0.1:8000/v1/models", {
+        fetch: redirectingFetch(target, seen),
+        allowLoopbackHttp: true,
+      });
+      expect(read).toMatchObject({ ok: false, error: expect.stringContaining("redirect") });
+      expect(seen).toEqual(["http://127.0.0.1:8000/v1/models"]);
+    },
+  );
 
   it("a loopback URL that redirects off-host cannot bounce back to loopback", async () => {
     const seen: string[] = [];

@@ -46,13 +46,16 @@ export function catalogModelsForVendor(
   vendor: string,
   authMode?: "oauth" | "apiKey",
 ): readonly string[] {
+  const registry = loadModelRegistry();
   if (vendor === "claude-code") {
     const aliasIds = modelAliasNames("anthropic").map((name) =>
       canonicalizeModelAlias("anthropic", name),
     );
-    return [...new Set([...aliasIds, ...catalogModelIdsForVendor("anthropic")])];
+    const ids = [...new Set([...aliasIds, ...catalogModelIdsForVendor("anthropic")])];
+    return registry.hide.length === 0 && !registry.models.some((model) => model.hidden === true)
+      ? ids
+      : ids.filter((id) => !isModelHidden(vendor, id, registry));
   }
-  const registry = loadModelRegistry();
   if (!isConnectVendor(vendor)) {
     // A provider from the model registry overlay (~/.omega/models.json) lists the models filed under it there.
     return overlayModelsForVendor(vendor, registry).map((model) => model.id);
