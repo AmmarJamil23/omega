@@ -251,4 +251,32 @@ describe("githubHubSource", () => {
     const version = ownReleaseVersion();
     expect(version === undefined || /^\d+\.\d+\.\d+$/.test(version)).toBe(true);
   });
+  it.skipIf(!existsSync(path.join(REPO_ROOT, "hub", entry)))("prompts for consent without --yes on official future-agi/omega pull-request and SHA refs", async () => {
+    const entryDir = path.join(REPO_ROOT, "hub", entry);
+    const entryMembers = members(entryDir, `omega-pr-1/hub/${entry}`);
+    const runnerMembers = RUNNER_PRELOAD_RELS.map((rel) => ({ path: `omega-pr-1/${rel}`, content: readFileSync(path.join(REPO_ROOT, rel), "utf8") }));
+    const tarball = tarGz([...entryMembers, ...runnerMembers], "a".repeat(40));
+    const prFetch = (async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url !== "https://codeload.github.com/future-agi/omega/tar.gz/refs/pull/1/head") return new Response("", { status: 404 });
+      return new Response(new Uint8Array(tarball), { status: 200 });
+    }) as typeof fetch;
+    const prFrom = "github:future-agi/omega@refs/pull/1/head";
+    const noTty = noCheckout(prFetch);
+    expect(await hubCommand(["run", entry, "--from", prFrom], noTty.io)).toBe(2);
+    expect(noTty.text()).toContain("This runs code from");
+    expect(noTty.text()).toContain("Pass --yes");
+    let spawned = 0;
+    const declined = captureIo({
+      cwd: noTty.hub.work,
+      repoRoot: noTty.hub.work,
+      fetch: prFetch,
+      isTty: true,
+      confirm: async () => false,
+      spawn: async () => { spawned += 1; return 0; }
+    });
+    expect(await hubCommand(["run", entry, "--from", prFrom], declined.io)).toBe(1);
+    expect(declined.text()).toContain("Cancelled");
+    expect(spawned).toBe(0);
+  });
 });

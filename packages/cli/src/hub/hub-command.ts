@@ -8,6 +8,7 @@ import path from "node:path";
 import { createInterface } from "node:readline/promises";
 import { buildCatalog } from "@omega/hub";
 import { capabilityPacksCommand } from "../capability-packs-command.js";
+import { regExpTest } from "../own-fields.js";
 import { mcpCommand } from "../mcp-command.js";
 import { pluginCommand } from "../plugin-command.js";
 import { addCommand, type HubAddDelegates } from "./hub-add.js";
@@ -301,12 +302,13 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
         ...(checkout?.tsx !== undefined ? { tsx: checkout.tsx } : {})
       };
       const githubSource = parseGithubFrom(fromOpt);
-      const isOfficialOmegaRepo =
+      const isTrustedOfficialRef =
         githubSource !== null &&
         githubSource.owner.toLowerCase() === "future-agi" &&
-        githubSource.repo.toLowerCase() === "omega";
+        githubSource.repo.toLowerCase() === "omega" &&
+        (githubSource.ref === "main" || regExpTest(/^v\d+\.\d+\.\d+$/, githubSource.ref));
       const question =
-        isOfficialOmegaRepo && manifest?.author?.kind === "maintainer"
+        isTrustedOfficialRef && manifest?.author?.kind === "maintainer"
           ? undefined
           : `This runs code from ${entry.id} (${from.label}, by @${manifest?.author?.github}) on your machine. Continue?`;
       return await runEntry({ dir: entryDir, label: `${entry.id} (${from.label})` }, effectiveCheckout, runOpts, runIo, question);
