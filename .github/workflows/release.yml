@@ -56,6 +56,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Check options tables and docs options test
+        run: pnpm docs:options-check
+
       - name: Build engine + SDK facade
         run: pnpm --filter @omega/core build && pnpm --filter @omega/sdk build
 
@@ -104,6 +107,9 @@ jobs:
 
       - name: Install
         run: pnpm install --frozen-lockfile
+
+      - name: Check options tables and docs options test
+        run: pnpm docs:options-check
 
       - name: Release unit tests (coordinates, rewrite, staging, SBOM, publish guard, kit)
         run: pnpm test:release
