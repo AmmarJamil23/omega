@@ -114,3 +114,45 @@ describe("McpHttpClient over pooled connections the server closed while idle", (
     }
   });
 });
+
+describe("McpHttpClient lets socket events run before a request it never sends twice", () => {
+  it("sends a tools/call only after events already queued have run, and an initialize without waiting", async () => {
+    // Whether a pooled connection's close is read in time depends on the runtime's HTTP client (newer Node releases
+    // skip it on their own), so this pins the wait itself on every runtime: an event queued before the request has run.
+    let queuedEventRan = false;
+    const sentAfterQueuedEvent = new Map<string, boolean>();
+    const fetchImpl = (async (_url: string, init: RequestInit) => {
+      const body = JSON.parse(String(init.body)) as { id?: number; method: string };
+      sentAfterQueuedEvent.set(body.method, queuedEventRan);
+      if (body.id === undefined) return new Response(null, { status: 202 });
+      const result =
+        body.method === "initialize"
+          ? {
+              protocolVersion: "2025-06-18",
+              capabilities: { tools: {} },
+              serverInfo: { name: "stub", version: "1" },
+            }
+          : { content: [{ type: "text", text: "3" }] };
+      return new Response(JSON.stringify({ jsonrpc: "2.0", id: body.id, result }), {
+        status: 200,
+        headers: { "content-type": "application/json" },
+      });
+    }) as unknown as typeof fetch;
+    const client = new McpHttpClient({ url: "http://127.0.0.1:9/mcp", fetch: fetchImpl });
+    try {
+      setImmediate(() => {
+        queuedEventRan = true;
+      });
+      await client.ping();
+      expect(sentAfterQueuedEvent.get("initialize")).toBe(false);
+      queuedEventRan = false;
+      setImmediate(() => {
+        queuedEventRan = true;
+      });
+      await client.callTool("add", { a: 1, b: 2 });
+      expect(sentAfterQueuedEvent.get("tools/call")).toBe(true);
+    } finally {
+      await client.close();
+    }
+  });
+});
