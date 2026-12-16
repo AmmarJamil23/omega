@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { dedupeSocietyLearningHits } from "./society-runtime.js";
+import { dedupeSocietyLearningHits } from "./society-learning-dedup.js";
 
 describe("society memory learning flag deduplication", () => {
   it("prevents repeated specialization flags from pushing a stored artifact out of top-3 recall", () => {
