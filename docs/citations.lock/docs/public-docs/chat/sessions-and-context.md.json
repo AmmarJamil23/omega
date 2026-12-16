@@ -11,7 +11,7 @@
       "packages/cli/src/chat/session-store-v2.ts:1-15": [{ "text": "/**", "sha": "2c8924f9c1f6" }],
       "packages/cli/src/chat/session-store-v2.ts:11-14": [{ "text": "* Fix-pass durability conventions: atomic 0600 tmp+rename writes; corrupt files quarantined to", "sha": "b39a2349075f" }],
       "packages/cli/src/chat/session-store-v2.ts:376-386": [{ "text": "}", "sha": "6adc5342cd76" }],
-      "packages/cli/src/chat/slash-command-composition.ts:1508-1595": [{ "text": "disabledForInvocation: compactDisabledForInvocation,", "sha": "954ccfebb652" }],
+      "packages/cli/src/chat/slash-command-composition.ts:1515-1605": [{ "text": "disabledForInvocation: compactDisabledForInvocation,", "sha": "29da9c67002d" }],
       "packages/cli/src/chat/tui/App.tsx:1681-1696": [{ "text": "if (filesTouched <= baseline) { return; } // this turn edited nothing new", "sha": "0ce661a850eb" }],
       "packages/cli/src/chat/tui/App.tsx:2210-2218": [{ "text": "// When the Composer last USED an Esc for itself (see `onEscapeConsumed`).", "sha": "af5ef7bfa635" }],
       "packages/cli/src/chat/tui/App.tsx:576-595": [{ "text": ": memoryTuiInputHistoryStore();", "sha": "7619624cab52" }],

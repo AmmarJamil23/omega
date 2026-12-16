@@ -231,7 +231,7 @@ Filter: `omega models --provider <id>` · `omega models --grep <text>` · `--jso
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1002-1019`, `packages/cli/src/connect/models-dev.ts:176`.
+`packages/cli/src/cli-main.ts:1019-1039`, `packages/cli/src/connect/models-dev.ts:176`.
 
 </details>
 
