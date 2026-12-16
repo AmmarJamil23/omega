@@ -57,7 +57,7 @@ describe("opt-in deep verify mode inside omega chat", () => {
       expect.objectContaining({
         allowShellProbes: true,
         maxRepairCycles: 2,
-        maxTurns: 6,
+        maxTurns: 8,
         timeoutMs: 120_000,
       }),
     );

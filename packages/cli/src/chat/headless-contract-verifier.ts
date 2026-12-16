@@ -93,7 +93,7 @@ export function chatHeadlessContractVerifierOption(input: {
       workspaceRoot: input.workspaceRoot,
       allowShellProbes,
       maxRepairCycles: deepMode ? 2 : 1,
-      maxTurns: deepMode ? 6 : 4,
+      maxTurns: deepMode ? 8 : 4,
       maxOutputTokens: 16_384,
       timeoutMs: deepMode ? 120_000 : 45_000
     }

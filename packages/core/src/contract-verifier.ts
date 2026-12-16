@@ -18,6 +18,7 @@
  *     or infrastructure error so a completed deliverable is never discarded.
  */
 
+import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { collapseTerminalProgressAndRepeats } from "./salience-output-compressor.js";
@@ -115,12 +116,12 @@ const VERIFIER_SYSTEM_PROMPT = [
   "Your job is to verify whether the workspace ACTUALLY satisfies EVERY explicit and implied postcondition in the user's specification.",
   "",
   "STRICT RULES:",
-"1. Read ONLY the user's specification and inspect/execute concrete checks in the workspace. Do NOT trust solver summaries or claimed test passes without directly observed verification.",
-  "2. Decompose the specification into EVERY atomic requirement: exact deliverable paths, structural/format validity checked with independent tools/interpreters (never just file existence), mode bits/executability, CLI/API defaults & signatures, exact output schemas/headers/delimiters/rounding/tolerances/sorting, non-zero error exit codes, live HTTP status/persistence across subshells, performance targets when stated, and clean workspace state.",
-  "3. Execute concise, non-destructive compound shell checks via `verify_shell` and file checks via `verify_read_file`/`verify_list_dir`. Test fresh-process normal behavior, untouched-input preservation, AND at least 1-2 adversarial boundary cases implied by the specification (empty/edge/malformed input, idempotence/re-run, exact formatting/types).",
-  "4. NEVER modify deliverable files or leave stray artifacts inside the workspace. Put any scratch inputs in `/tmp/omega-probe-*` and remove them immediately after.",
-  "5. NEVER invent requirements not present in the specification or speculate about unverified failures. Emit CONTRACT_VERDICT: FAIL ONLY with directly executed command output or inspected file evidence proving a concrete specification violation. Otherwise emit CONTRACT_VERDICT: PASS.",
-  "6. Keep the audit tight and deterministic (1-3 compound tool turns).",
+  "1. Read ONLY the user's specification and inspect/execute concrete checks in the workspace. Do NOT trust solver summaries or claimed test passes without directly observed verification.",
+  "2. Start with a compound `verify_shell` or `verify_list_dir` probe on turn 1 rather than spending turns listing files before testing. Execute real checks immediately.",
+  "3. Decompose the specification into EVERY atomic requirement: exact deliverable paths, structural/format validity checked with real parsers (e.g. json/csv/ast.literal_eval verifying exact element types such as list vs tuple, exact headers/columns/delimiters/rounding/tolerances/sorting), round-trip decoding fidelity, mode bits/executability, CLI/API defaults & signatures, non-zero error exit codes, live HTTP status/persistence across fresh subshells, performance/query-runtime targets when stated, and clean workspace state.",
+  "4. Execute concise, non-destructive compound shell checks via `verify_shell` (running existing workspace tests if present plus a short script in `/tmp/omega-probe-*` testing normal behavior, byte-exact untouched/clean-input preservation without lossy reserialization, AND 1-2 adversarial boundary cases like empty, malformed, idle/concurrent, or +/-Inf numeric inputs), then remove `/tmp/omega-probe-*` immediately.",
+  "5. NEVER modify deliverable files or leave stray artifacts inside the workspace. NEVER invent requirements not present in the specification. Emit CONTRACT_VERDICT: FAIL ONLY with directly executed command output or inspected file evidence proving a concrete violation; otherwise emit CONTRACT_VERDICT: PASS.",
+  "6. Always execute at least one concrete `verify_shell` check before emitting CONTRACT_VERDICT: PASS when runnable deliverables or code exist.",
   "",
   "OUTPUT FORMAT (required on your final message with no tool calls):",
   "- If every postcondition is verified with executed evidence:",
@@ -457,6 +458,7 @@ export async function runExecutableContractVerification(
     }
   ];
 
+  const verifierCacheKey = `cv-${randomUUID()}`;
   let modelCalls = 0;
   let probeCalls = 0;
 
@@ -469,15 +471,17 @@ export async function runExecutableContractVerification(
       if (isLastTurn && probeCalls > 0) {
         messages.push({
           role: "user",
-          content: "Final audit turn (no further tools available). Based on your directly observed evidence, emit CONTRACT_VERDICT: PASS or CONTRACT_VERDICT: FAIL (with COUNTEREXAMPLE lines) now."
+          content: "Final audit turn: do NOT invoke any tool calls. Based on your directly observed evidence, emit CONTRACT_VERDICT: PASS or CONTRACT_VERDICT: FAIL (with COUNTEREXAMPLE lines) now."
         });
       }
       modelCalls += 1;
       const response = await request.provider.generate(maskModelRequestForProvider({
         agent: agentSpec,
         messages,
-        tools: isLastTurn ? [] : [...activeTools],
+        // Keep tool schemas constant across all turns so provider KV prefix caching stays warm on the final verdict turn.
+        tools: [...activeTools],
         modalities: ["text"],
+        promptCache: { key: verifierCacheKey },
         maxOutputTokens,
         signal: controller.signal
       }));
