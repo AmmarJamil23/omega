@@ -1402,7 +1402,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         // Model-steering machinery (gates, guards, audit receipts) is /verbose-only: the compact
         // transcript is the conversation, not the controller's notes to the model.
         liveActivity.handle.message(message.role, message.text);
-        if (message.verboseOnly === true && !verboseRef.current) return;
+        if (message.verboseOnly === true && !verboseRef.current) return; if (launchTrustGate !== undefined && message.id.startsWith("reduced-trust-")) return; // the launch card was just answered and its note said this: one notice, not two
         flushStream();
         dispatch({ type: "message", message: reserveMessageId(message) });
       },
@@ -4079,7 +4079,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     };
   }, [state.status, gatewayAuth, gatewayBillingSnap]);
 
-  const brandingHeader = (
+  useChatOnlyNote(isClaudeCodeRoute(state.status.providerId), dispatch); const brandingHeader = (
     <Box marginBottom={1} flexDirection="column">
       {effectiveStatus.gateway !== undefined ? (
         <GatewayStatusHeader theme={theme} status={effectiveStatus} columns={cols} />
@@ -4088,7 +4088,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           but in fixed-height fullscreen only while idle, so an active conversation keeps a compact header. */}
       <Branding
         theme={theme}
-        model={state.status.model}
+        model={state.status.model} chatOnly={isClaudeCodeRoute(state.status.providerId)}
         {...(remoteIdentity === undefined && state.status.branch !== undefined ? { branch: state.status.branch } : {})}
         sandbox={state.status.sandbox}
         {...(remoteIdentity === undefined ? { cwd: workspaceRoot ?? process.cwd() } : {})}
@@ -5268,3 +5268,6 @@ function runModelListRefresh(dispatch: (event: TuiEvent) => void, afterRefresh?:
 
 // Imported last (imports are hoisted) so the line numbers above stay put for the docs that cite them.
 import { createModelRegistrySlash, runModelRegistryArgv } from "./model-registry-slash.js";
+// The claude-code backend is chat only: the welcome box and a one-time note say so (imported last, hoisted).
+import { useChatOnlyNote } from "./use-chat-only-note.js";
+import { isClaudeCodeRoute } from "../claude-code-tool-markup.js";

@@ -138,3 +138,17 @@ export function stripToolMarkup(text: string): string {
   const filter = new ToolMarkupFilter();
   return filter.push(text) + filter.flush();
 }
+
+/** True when a session's provider is the claude-code chat backend (`claude-code` or `claude-code:<model>`). */
+export function isClaudeCodeRoute(providerId: string | undefined): boolean {
+  return providerId === CLAUDE_CODE_ROUTE || (providerId !== undefined && providerId.startsWith(`${CLAUDE_CODE_ROUTE}:`));
+}
+const CLAUDE_CODE_ROUTE = "claude-code";
+
+/**
+ * Said once when a session switches to the claude-code backend after the welcome box was drawn (the box is printed
+ * once, so it cannot change): on it the model chats but runs no tools, so "explain this repo" or an edit cannot work.
+ */
+export const CLAUDE_CODE_CHAT_ONLY_NOTE =
+  "Claude Code (your subscription) is chat only here: it can't run tools or read and edit files in this folder. " +
+  "For a task with tools, run: omega code-worker chat --provider claude-code --task \"<the task>\"";

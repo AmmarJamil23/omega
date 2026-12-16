@@ -203,6 +203,58 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
 });
 
 describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust reset)", () => {
+  // The start-up line `omega chat: this directory is running REDUCED …` (ruling 92) was shown right under the launch
+  // card's own note, so a new user read the same thing twice, the second time pointing at a CLI command and
+  // "unless you chose full access". After the card, its note says it once; without a card the line still shows.
+  const REDUCED_START_LINE = "omega chat: this directory is running REDUCED (directory trust), so commands and network tools ask before they run";
+  function controllerEmittingReducedLine(): ChatTuiController {
+    const base = createMockTuiController({ schedule: () => {} });
+    return {
+      ...base,
+      applyDirectoryTrust: () => [],
+      start(h) {
+        void base.start(h);
+        h.onMessage({ id: "reduced-trust-1", role: "system", text: `${REDUCED_START_LINE}, unless you chose full access.` });
+      }
+    };
+  }
+
+  it("Enter on the launch card's 'run reduced' shows one reduced notice, not the start-up line under it as well", async () => {
+    const { ws, env } = setup();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controllerEmittingReducedLine()} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    await sleep(50);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("reduced")));
+    await sleep(100);
+    expect(flat(lastFrame())).toContain("Commands and network tools ask before they run.");
+    expect(flat(lastFrame())).not.toContain(REDUCED_START_LINE);
+  });
+
+  it("Esc on the launch card also shows only its own note", async () => {
+    const { ws, env } = setup();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controllerEmittingReducedLine()} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    stdin.write("\x1b");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(DIRECTORY_TRUST_LATER_NOTE));
+    await sleep(100);
+    expect(flat(lastFrame())).not.toContain(REDUCED_START_LINE);
+  });
+
+  it("with no launch card (the directory was already decided), the start-up line still shows (control)", async () => {
+    const { ws, env } = setup();
+    const { lastFrame } = render(
+      <ChatApp controller={controllerEmittingReducedLine()} initialStatus={STATUS} columns={100} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(REDUCED_START_LINE));
+  });
+
   it("Esc decides later: this session runs reduced at once (instructions rebuilt), nothing is saved", async () => {
     const { ws, env } = setup();
     const { controller, applied } = controllerWithTrustSpy();
@@ -239,7 +291,7 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
     await sleep(50);
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(false); // the double Enter did not widen
     expect(flat(lastFrame())).toContain(
-      "Running reduced for this session (nothing saved). The next launch here uses the saved choice, reduced; /trust can change it."
+      "Running reduced for this session (nothing saved). Commands and network tools ask before they run. The next launch here uses the saved choice, reduced; /trust can change it."
     );
     expect(flat(lastFrame())).not.toContain("Directory trusted");
     expect(resolveDirectoryTrust({ workspaceRoot: ws, env })).toMatchObject({ decision: "reduced", posture: "reduced" });
