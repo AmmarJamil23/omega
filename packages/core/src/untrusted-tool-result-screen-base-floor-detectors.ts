@@ -23,6 +23,13 @@
  *    `regExpTester` from this package's own-fields.ts, which runs a pattern through the RegExp methods captured at load
  *    as the helpers c24b2111's file imported from packages/memory/src/internal/own-fields.ts did;
  *  - the layout is the repository formatter's (Biome, biome.json).
+ *
+ * Why `regExpMatchAll` and `regExpTester` are not copied. They hold no detection rule: each answers what
+ * `String.prototype.matchAll` and `RegExp.prototype.test` answer on a clean `RegExp.prototype`, and
+ * own-fields-captured-scan.test.ts holds them to that, so a change to them that moved a span here fails that test too.
+ * They are also the tamper guard of every secret scan (the RegExp methods captured at load), kept as one byte-identical
+ * own-fields.ts per package (scripts/check-no-proto-reads.test.mjs): a copy here would sit outside that check and miss
+ * a later fix to the guard. The patterns, thresholds and logic below are the detection rules: they are what is frozen.
  */
 import type { GuardDetector, GuardFinding } from "@omega/memory/guards";
 import { regExpMatchAll, regExpTester } from "./own-fields.js";
