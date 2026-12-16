@@ -14,14 +14,14 @@ export const CLAUDE_CODE_NO_TOOLS_NOTE = [
   "Omega's claude-code chat backend cannot run tools: no tool call will run and no tool result will come back.",
   "Do not write tool-call markup such as <invoke> or <function_calls>.",
   "Answer from the conversation alone. If the task needs files read or commands run, say so in one sentence and suggest",
-  "`omega code-worker chat --provider claude-code`, which can run tools."
+  "running it as one task with tools: `omega code-worker chat --provider claude-code --task \"<the task>\"`."
 ].join(" ");
 
 /** The line shown in place of the first tool call in a turn. */
 export function toolCallBlockedNotice(tool: string | undefined): string {
   const what = tool !== undefined ? `\`${tool}\`` : "a tool";
   return `⚠ The model asked to run ${what}, but the claude-code backend can't run tools, so nothing ran. ` +
-    "To let it read files and run commands, use `omega code-worker chat --provider claude-code`.";
+    "To run it with tools, use `omega code-worker chat --provider claude-code --task \"...\"`.";
 }
 
 /** The shorter line for each later tool call in the same turn. */
