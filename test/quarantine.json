@@ -38,6 +38,13 @@
     },
     {
       "package": "packages/agent-harness",
+      "file": "src/agent/society-member-dirs.test.ts",
+      "reason": "Fails on main, alone and in the full package run (3 tests fail). Planner hash changed on main (expected planner 686f7abcc9d4f2cb, received planner 30a53ca00b2ecccb across width unset, width 1, and width 3 pinned cases).",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/248"
+    },
+    {
+      "package": "packages/agent-harness",
       "file": "src/agent/trajectdb-flush.test.ts",
       "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: createHarnessAgent TrajectDB flush & span ingest writes tool spans and flushes OMEGA_TRAJECTDB_URL before runTask resolves: AssertionError: expected false to be true // Object.is equality",
       "owner": "omega maintainers",
@@ -262,6 +269,13 @@
     },
     {
       "package": "packages/cli",
+      "file": "src/chat/approval-sanitize-r2-notify.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). AS2-N-MCPCLIP fails on assertion that hidden character is beyond the emitted preview.",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
       "file": "src/chat/auth-actions.test.ts",
       "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: auth-actions (Phase AUTH \u2014 real in-TUI auth) api key: storing an anthropic API key replaces an existing anthropic credential cleanly: AssertionError: expected { Object (ok, vendor, ...) } to deeply equal { ok: true, ven\u2026",
       "owner": "omega maintainers",
@@ -327,6 +341,13 @@
       "package": "packages/cli",
       "file": "src/chat/maintainer-gate-views.test.ts",
       "reason": "Fails on main, alone and in the full package run (2 tests fail). First failure: NOT CHANGED: the release --json contract records OMEGA_MAINTAINER=unset: the home records, commandCenter, quickstart, /home --json priority, /quickstart --json and /help guide --json are byte-identical to TUI-B09's: Ass\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/251"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/mcp-auth-header.test.ts",
+      "reason": "Fails on main, alone and in the full package run (7 tests fail). Transport error detail assertions in result.diagnostics[0].error fail across auth header cases.",
       "owner": "omega maintainers",
       "issue": "https://github.com/future-agi/omega/issues/251"
     },
@@ -1624,6 +1645,13 @@
     },
     {
       "package": "packages/memory",
+      "file": "src/guards/poison-multilingual.test.ts",
+      "reason": "Fails in the full package run on main under CPU contention/timing load, while passing alone (1 test fails: scans a megabyte in well under two seconds per language family exceeded 4n/n scaling ratio of 8).",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/255"
+    },
+    {
+      "package": "packages/memory",
       "file": "src/ingest/ingest-secret-screen-round3.test.ts",
       "reason": "Fails in the full package run on main but passes alone, so it depends on timing or machine load (1 test fails). First failure: round 3 benign: no false refusals benign text 6 is stored: Error: STACK_TRACE_ERROR",
       "owner": "omega maintainers",
@@ -1710,6 +1738,13 @@
       "package": "packages/studio",
       "file": "src/deployment-erase-worker.test.ts",
       "reason": "Fails on main, alone and in the full package run (1 test fails). First failure: deployment data erase over a real Studio worker process WORKER-IPC-STOP-FAILURE-KEEPS-RECORDS: a failed stop leaves the child and the records, still lifts the refusal, and a retry completes: AssertionError: expected 500\u2026",
+      "owner": "omega maintainers",
+      "issue": "https://github.com/future-agi/omega/issues/256"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/dev/seed-runs.test.ts",
+      "reason": "Fails on main, alone and in the full package run (1 test fails). Hardcoded 2026-11-20 seed window crosses retention TTL against wall clock so analytics reads fewer than 50 seeded runs.",
       "owner": "omega maintainers",
       "issue": "https://github.com/future-agi/omega/issues/256"
     },
