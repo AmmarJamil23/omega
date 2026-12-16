@@ -547,4 +547,75 @@ describe("SOTA Runtime Parity Fixes", () => {
     expect(disabled.trim).toBeUndefined();
     expect(disabled.messages).toBe(transcript);
   });
+
+  it("runs bounded pre_finish_verify audit when fallback verifyGate clears without nudging on >=8 calls and drops high-reasoning truncation straight to low", async () => {
+    const requests: ModelRequest[] = [];
+    let reqIdx = 0;
+    const provider: ModelProvider = {
+      id: "pre-finish-gate-fallback",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        requests.push({ ...req, messages: [...req.messages] });
+        const idx = reqIdx++;
+        if (idx === 0) return { content: "", toolCalls: [{ id: "w1", name: "file_write", arguments: { path: "app.py", content: "x=1" } }] };
+        if (idx === 1) {
+          return {
+            content: "",
+            toolCalls: Array.from({ length: 7 }, (_, j) => ({ id: `s${j}`, name: "shell", arguments: { command: `python3 app.py --case ${j}` } }))
+          };
+        }
+        if (idx === 2) {
+          return {
+            content: "",
+            raw: { finishReason: "length" },
+            metadata: { ...THINKING_ONLY_METADATA },
+            usage: { inputTokens: 200, outputTokens: 20_000, reasoningTokens: 20_000 }
+          };
+        }
+        if (idx === 3) {
+          return { content: "", toolCalls: [{ id: "s_rec", name: "shell", arguments: { command: "python3 app.py --verify" } }] };
+        }
+        return { content: "All cases verified." };
+      }
+    };
+    const writeTool: ToolDefinition = {
+      name: "file_write",
+      description: "Write file",
+      inputSchema: { type: "object" },
+      async execute() { return { ok: true }; }
+    };
+    const shellTool: ToolDefinition = {
+      name: "shell",
+      description: "Run shell",
+      inputSchema: { type: "object" },
+      async execute() { return { exitCode: 0, stdout: "ok", stderr: "" }; }
+    };
+    const trace = new InMemoryTraceSink();
+    const agent = simpleAgent("pf-agent", provider.id, ["file_write", "shell"]);
+    const omega = createOmega({
+      providers: [provider],
+      tools: [writeTool, shellTool],
+      trace,
+      maxTurns: 10
+    });
+    const out = await omega.runtime.run(
+      agent,
+      { input: "Build app.py and check edge cases", sessionId: "pf-gate-fallback" },
+      {
+        verifyGate: {
+          entryPointsFound: () => false,
+          invokesEntryPoint: () => false,
+          graderPathsAbsent: () => true,
+          testsRan: () => false
+        }
+      }
+    );
+    expect(out.content).toBe("All cases verified.");
+    expect(requests).toHaveLength(6);
+    expect(requests[3]!.reasoningEffort).toBe("low");
+    const lastUser = requests[5]!.messages.filter((m) => m.role === "user").at(-1);
+    expect((lastUser?.metadata as Record<string, unknown> | undefined)?.runtimeContinuation).toBe("pre_finish_verify");
+    expect(typeof lastUser?.content === "string" && lastUser.content).toContain("independent executed audit");
+    expect(trace.events.some((e) => e.kind === "model.pre_finish_verify.continued")).toBe(true);
+  });
 });

@@ -5419,7 +5419,7 @@ export class OmegaRuntime {
                   : agentReasoningEffort !== undefined
                     ? { reasoningEffort: thinkingOnlyReaskEffort(agentReasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : (outputTruncationRecoveryThisTurn ? consecutiveOutputTruncations : 0)) }
                     : consecutiveOutputTruncations > 0
-                      ? { reasoningEffort: consecutiveOutputTruncations >= 2 ? "low" : "medium" }
+                      ? { reasoningEffort: consecutiveOutputTruncations >= 2 || (lastTurnReasoningTokens ?? 0) >= 16_000 ? "low" : "medium" }
                       : {}),
             ...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),
             ...(outputByteLimit !== undefined ? { outputByteLimit } : {}),
@@ -5683,11 +5683,11 @@ export class OmegaRuntime {
           preFinishCheckEnabled &&
           !preFinishCheckTriggered &&
           !pidFinalVerifyMaySendBack &&
+          !verifyGateMaySendBack && verifyGateNudges === 0 &&
           deadlinePermitsPostStopCheck &&
           contractVerifier === undefined &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          verifyGate === undefined &&
           verifyBeforeFinishMax === 0 &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
