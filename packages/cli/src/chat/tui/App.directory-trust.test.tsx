@@ -177,6 +177,23 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("› list the 2 largest files"));
     expect(flat(lastFrame())).not.toContain("kept for your message"); // the composer itself holds it now
   });
+
+  it("Backspace on the card erases the kept draft one character at a time, and Enter still decides nothing", async () => {
+    const { ws, env } = setup();
+    const { controller } = controllerWithTrustSpy();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    stdin.write("abc");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› abc · kept for your message"));
+    stdin.write("\x7f");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› ab · kept for your message"));
+    stdin.write("\r");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(lastFrame() ?? "").toMatch(/trust check/i); // deleting did not unlock Enter
+  });
 });
 
 describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust reset)", () => {

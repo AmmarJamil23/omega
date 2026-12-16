@@ -4277,6 +4277,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // sentence the user is typing is destroyed by the prompt that interrupted them. The prompt's own
           // hint promises "your typing is kept for your next message"; this is the wiring that keeps it.
           onStrayInput={(text) => setInput((draft) => draft + text)}
+          onStrayErase={() => setInput((draft) => Array.from(draft).slice(0, -1).join(""))}
         />
       ) : state.onboarding && slashQuestion === undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined ? (
         <OnboardingWizard

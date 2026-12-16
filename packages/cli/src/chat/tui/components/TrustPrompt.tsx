@@ -75,6 +75,8 @@ export interface TrustPromptProps extends WithTheme {
    * sentence they were writing is destroyed by the prompt that interrupted them. Absent ⇒ stray typing is inert.
    */
   readonly onStrayInput?: (text: string) => void;
+  /** Backspace/Delete while the card is up: remove the last character of the kept draft. Never decides or unlocks. */
+  readonly onStrayErase?: () => void;
   /**
    * `/trust` mid-session: one line saying what applies now. Present ⇒ the card was opened on purpose, its title says
    * so, and Esc keeps what applies. Absent ⇒ the launch card, where Esc is "decide later".
@@ -241,7 +243,7 @@ export function trustRememberLine(state: { readonly remember: boolean; readonly 
     : `[ ] remember (space) — off: this session only; ${nextLaunch}`;
 }
 
-export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
+export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayInput, onStrayErase, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
   /**
    * Which option Enter would confirm. A REF for the same staleness reason as {@link typedRef}: `useInput` closes
@@ -297,6 +299,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
           ? "press Ctrl-C again to exit · esc leaves trust unchanged"
           : "press Ctrl-C again to exit · esc decides later");
       }
+      return;
+    }
+    // Ink reports macOS Backspace as key.delete. Erasing edits the kept draft only: it must not unlock Enter/Space
+    // (typedRef stays as is) and must not move the highlight.
+    if ((key.backspace || key.delete) && !key.meta) {
+      onStrayErase?.();
       return;
     }
     // A paste is never a keystroke: its marker alone locks the remember toggle (a pasted space must not save).
