@@ -583,7 +583,7 @@ export async function createWebChatServer(options: CreateWebChatServerOptions = 
   const address = server.address() as AddressInfo;
   const port = address.port;
   return {
-    server,
+    server, model,
     port,
     url: `http://${host}:${port}`,
     surfaceParity: attestedWebSurface.attestation,
@@ -1106,7 +1106,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
   button:hover:not(:disabled) { opacity: .92; } button:active:not(:disabled) { transform: scale(.97); }
   button:disabled { opacity: .45; cursor: default; }
   #attach { background: transparent; color: var(--muted); padding: 8px 10px; font-size: 16px; }
-  #attach:hover:not(:disabled) { color: var(--fg); } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } }
+  #attach:hover:not(:disabled) { color: var(--fg); } @media (max-width: 900px) { header { height: auto; min-height: 56px; padding: 8px 12px; flex-wrap: wrap; row-gap: 6px; } .brand { flex: none; white-space: nowrap; } header small { flex: 1 1 0; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; } .tabs { flex: 1 0 100%; margin-left: 0; min-width: 0; flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; -webkit-overflow-scrolling: touch; } .tabs::-webkit-scrollbar { display: none; } .tab { flex: none; white-space: nowrap; } } ${WEB_ECHO_BANNER_CSS}
 </style>
 </head>
 <body>
@@ -1124,7 +1124,7 @@ function renderWebChatPage(model: string, nonce: string, apiPrefix = ""): string
       <button class="tab" id="tab-ship" type="button">Ship</button>
       <button class="tab" id="tab-trace" type="button">Traces</button>
     </span>
-  </header>
+  </header>${model === "echo" ? webEchoBannerHtml() : ""}
   <div id="home"></div>
   <div id="log"></div>
   <div id="tools"></div>
@@ -1668,10 +1668,10 @@ export async function webCommand(args: readonly string[]): Promise<number> {
     }
   }
   if (process.stdout.isTTY === true) {
-    process.stdout.write(`Omega Chat web GUI running at ${handle.launchUrl}  (Ctrl-C to stop)\n`);
+    process.stdout.write(`Omega Chat web GUI running at ${handle.launchUrl}  (Ctrl-C to stop)\n${handle.model === "echo" ? WEB_ECHO_TERMINAL_NOTE : ""}`);
   } else {
     process.stdout.write(
-      `Omega Chat web GUI running at ${handle.url}  (Ctrl-C to stop)\n` +
+      `Omega Chat web GUI running at ${handle.url}  (Ctrl-C to stop)\n${handle.model === "echo" ? WEB_ECHO_TERMINAL_NOTE : ""}` +
         `  The launch token is left out because this output is not a terminal${tokenFile !== undefined ? `; it was written to ${tokenFile} (mode 0600)` : "; pass --token-file <path> or run in a terminal"}.\n`
     );
   }
@@ -1813,4 +1813,35 @@ function webSessionCookieOf(req: import("node:http").IncomingMessage, cookieName
     if (at > 0 && part.slice(0, at).trim() === cookieName) return part.slice(at + 1).trim();
   }
   return undefined;
+}
+
+// ── Echo test mode is said plainly ──────────────────────────────────────────────────────────────────────────────
+// With no --backend, `omega web` serves the offline echo model, and the page only said `model: echo` in small grey
+// text, so a new user typed questions and got their own words back with no idea why. On echo the page shows a banner
+// and the start line says the same, each naming how to connect a real model. Declared here at the end of the file so
+// the lines above keep the numbers the docs cite; the interface merges into the one declared above.
+
+export interface WebChatServerHandle {
+  /** The model the page names in its header: the provider's id (`echo` for the offline test model). */
+  readonly model: string;
+}
+
+/** The banner's text, also the terminal note's: what echo is, and the two usual ways to connect a model. */
+export const WEB_ECHO_NOTICE = "Test mode: no AI model is connected, so Omega repeats your message back.";
+export const WEB_ECHO_CONNECT_HINT =
+  "To connect one, stop this server (Ctrl-C) and start it again with a backend: run `omega login anthropic --api-key`, then " +
+  "`omega web --backend anthropic`, or use your Claude subscription with `omega web --backend claude-code --model sonnet` (chat only, no tools).";
+
+/** Printed under the start line when the server runs on echo. */
+export const WEB_ECHO_TERMINAL_NOTE = `  ${WEB_ECHO_NOTICE}\n  ${WEB_ECHO_CONNECT_HINT}\n`;
+
+const WEB_ECHO_BANNER_CSS =
+  ".echo-banner { flex: none; width: 100%; max-width: var(--max); margin: 14px auto 0; padding: 11px 15px; border-radius: var(--radius); " +
+  "border: 1px solid #6b5a1f; background: #1f1a0b; color: #f3dc8a; font-size: 13.5px; line-height: 1.55; } " +
+  ".echo-banner strong { color: #ffe9a3; } .echo-banner code { background: rgba(255,255,255,.07); padding: 1px 5px; border-radius: 5px; font-size: 12.5px; }";
+
+/** The page's echo banner: the notice in bold, then the hint with its commands as code. */
+function webEchoBannerHtml(): string {
+  const hint = escapeHtml(WEB_ECHO_CONNECT_HINT).replace(/`([^`]+)`/gu, "<code>$1</code>");
+  return `\n  <div class="echo-banner" id="echo-banner" role="status"><strong>${escapeHtml(WEB_ECHO_NOTICE)}</strong> ${hint}</div>`;
 }

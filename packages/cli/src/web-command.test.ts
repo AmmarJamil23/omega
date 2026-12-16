@@ -5,7 +5,7 @@ import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { request as httpRequest, Server as HttpServer } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { buildTurnInput, createWebChatServer, webCommand, webRequestForbiddenReason, type WebChatServerHandle } from "./web-command.js";
+import { buildTurnInput, createWebChatServer, WEB_ECHO_NOTICE, WEB_ECHO_TERMINAL_NOTE, webCommand, webRequestForbiddenReason, type WebChatServerHandle } from "./web-command.js";
 
 /**
  * A vision-capable fixture provider that records the content parts of the last user message.
@@ -54,6 +54,22 @@ describe("omega web — dependency-free web chat GUI", () => {
   afterEach(async () => {
     await handle?.close();
     handle = undefined;
+  });
+
+  it("says plainly when the page runs on the echo test model, and how to connect a real one", async () => {
+    handle = await createWebChatServer({ backend: "echo" });
+    expect(handle.model).toBe("echo");
+    const echoHtml = await (await fetch(`${handle.url}/`)).text();
+    expect(echoHtml).toContain('id="echo-banner"');
+    expect(echoHtml).toContain(WEB_ECHO_NOTICE);
+    expect(echoHtml).toContain("<code>omega web --backend anthropic</code>");
+    expect(echoHtml).toContain("<code>omega web --backend claude-code --model sonnet</code>");
+    expect(WEB_ECHO_TERMINAL_NOTE).toContain(WEB_ECHO_NOTICE);
+    await handle.close();
+    handle = await createWebChatServer({ provider: new VisionCaptureProvider() });
+    expect(handle.model).toBe("vision-fixture");
+    const realHtml = await (await fetch(`${handle.url}/`)).text();
+    expect(realHtml).not.toContain('id="echo-banner"');
   });
 
   it("serves a self-contained HTML page (no build step / framework) on GET /", async () => {
