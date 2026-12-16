@@ -1,5 +1,16 @@
 import { createHash } from "node:crypto";
 import { ownField } from "./own-fields.js";
+// Enforcement of the session policy (agent-mailbox-policy.ts).
+import {
+  DEFAULT_AGENT_MAILBOX_CLAIM_LEASE_MS,
+  agentMailboxClaimOptionsWithPolicy,
+  agentMailboxDeliveryAttemptsExhausted,
+  assertAgentMailboxPolicyAdmitsDelivery,
+  assertAgentMailboxSessionMayClose,
+  assertStoredAgentMailboxSessionPolicy,
+  assertValidAgentMailboxSessionPolicy,
+  deadLetterAgentMailboxDelivery
+} from "./agent-mailbox-policy.js";
 import {
   claimNextFromMailboxState,
   findArchivedDeliveryInStore,
@@ -1467,14 +1478,3 @@ function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
-// Enforcement of the session policy (agent-mailbox-policy.ts).
-import {
-  DEFAULT_AGENT_MAILBOX_CLAIM_LEASE_MS,
-  agentMailboxClaimOptionsWithPolicy,
-  agentMailboxDeliveryAttemptsExhausted,
-  assertAgentMailboxPolicyAdmitsDelivery,
-  assertAgentMailboxSessionMayClose,
-  assertStoredAgentMailboxSessionPolicy,
-  assertValidAgentMailboxSessionPolicy,
-  deadLetterAgentMailboxDelivery
-} from "./agent-mailbox-policy.js";
