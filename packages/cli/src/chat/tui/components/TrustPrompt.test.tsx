@@ -332,7 +332,7 @@ describe("TrustPrompt · a typed sentence never decides (T4)", () => {
   const SENTENCES = ["ok do this instead", "stop, run the tests first", "actually never mind just say hello"];
 
   for (const sentence of SENTENCES) {
-    it(`"${sentence}" decides nothing, is not kept, and the card says typing is paused`, async () => {
+    it(`"${sentence}" decides nothing, is not kept, and the card asks for the trust choice first`, async () => {
       const onDecide = vi.fn();
       const onStrayInput = vi.fn();
       const { stdin, lastFrame } = render(
@@ -356,7 +356,7 @@ describe("TrustPrompt · a typed sentence never decides (T4)", () => {
       stdin.write("\r");
       await sleep(SETTLE);
       expect(onDecide).not.toHaveBeenCalled();
-      expect(lastFrame() ?? "").toMatch(/typing/i);
+      expect(flatten(lastFrame() ?? "")).toContain(TRUST_TYPING_PAUSED);
     });
   }
 

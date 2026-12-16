@@ -242,7 +242,7 @@ export function trustRememberLine(state: { readonly remember: boolean; readonly 
 }
 
 /** OME-2700 — what the card says when the user types before choosing. */
-export const TRUST_TYPING_PAUSED = "Typing is paused until you choose.";
+export const TRUST_TYPING_PAUSED = "Answer the trust check first, then type your message.";
 
 export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
   const [sel, setSel] = useState(() => trustDefaultIndex(opensOn));
