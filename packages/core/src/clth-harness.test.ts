@@ -1061,4 +1061,59 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
       rmSync(tmpDir, { recursive: true, force: true });
     }
   });
+
+  it("runExecutableContractVerification preserves provider turn metadata and toolCall reasoning replay across multi-turn probes", async () => {
+    const tmpDir = mkdtempSync(path.join(tmpdir(), "omega-cv-meta-"));
+    try {
+      writeFileSync(path.join(tmpDir, "out.txt"), "hello\n");
+      const seenRequests: ModelRequest[] = [];
+      let turn = 0;
+      const provider: ModelProvider = {
+        id: "test-gateway",
+        supports: ["text"],
+        async generate(req) {
+          seenRequests.push({ ...req, messages: [...req.messages] });
+          turn += 1;
+          if (turn === 1) {
+            return {
+              content: "",
+              metadata: { omegaProviderTurn: { anthropic: { container: "cntr_1" } } },
+              toolCalls: [
+                {
+                  id: "p1",
+                  name: "verify_read_file",
+                  arguments: { path: "out.txt" },
+                  providerMetadata: { chatCompletions: { reasoningContent: "check out.txt first" } }
+                }
+              ]
+            };
+          }
+          return {
+            content: "CONTRACT_VERDICT: PASS\nVERIFIED: out.txt matches hello"
+          };
+        }
+      };
+      const outcome = await runExecutableContractVerification({
+        specification: "Write out.txt with hello.",
+        claimedSummary: "Done.",
+        provider,
+        sandbox: new LocalSandbox({ workspaceRoot: tmpDir }),
+        workspaceRoot: tmpDir,
+        allowShellProbes: false,
+        maxTurns: 3,
+        timeoutMs: 10_000
+      });
+      expect(outcome.verdict).toBe("pass");
+      expect(seenRequests.length).toBe(2);
+      const assistantReplay = seenRequests[1]!.messages.find((m) => m.role === "assistant");
+      expect((assistantReplay?.metadata as Record<string, unknown> | undefined)?.["omegaProviderTurn"]).toEqual({
+        anthropic: { container: "cntr_1" }
+      });
+      expect(
+        (assistantReplay?.toolCalls?.[0]?.providerMetadata as Record<string, unknown> | undefined)?.["chatCompletions"]
+      ).toEqual({ reasoningContent: "check out.txt first" });
+    } finally {
+      rmSync(tmpDir, { recursive: true, force: true });
+    }
+  });
 });

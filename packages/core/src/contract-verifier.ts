@@ -21,12 +21,15 @@
 import { lstatSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { collapseTerminalProgressAndRepeats } from "./salience-output-compressor.js";
+import { ownField } from "./own-fields.js";
 import { maskModelRequestForProvider } from "./provider-secret-mask.js";
 import type {
   AgentSpec,
   JsonObject,
+  JsonValue,
   Message,
   ModelProvider,
+  ModelResponse,
   ModelToolSchema,
   Sandbox,
   ToolCall
@@ -113,8 +116,8 @@ const VERIFIER_SYSTEM_PROMPT = [
   "",
   "STRICT RULES:",
 "1. Read ONLY the user's specification and inspect/execute concrete checks in the workspace. Do NOT trust solver summaries or claimed test passes without directly observed verification.",
-  "2. Decompose the specification into EVERY atomic requirement: exact deliverable file paths and filenames, mode bits/executability, CLI/API signatures, exact output schema/headers/delimiters/rounding/sorting/encoding, non-zero error exit codes, live daemon/service persistence across subshells, and clean workspace state (no leftover scratch files or unintended edits).",
-  "3. Execute concise, non-destructive compound shell checks via `verify_shell` and file checks via `verify_read_file`/`verify_list_dir`. Test normal behavior AND at least 1-2 adversarial boundary cases implied by the specification (empty/edge/malformed input, idempotence/re-run, exact formatting/types).",
+  "2. Decompose the specification into EVERY atomic requirement: exact deliverable paths, structural/format validity checked with independent tools/interpreters (never just file existence), mode bits/executability, CLI/API defaults & signatures, exact output schemas/headers/delimiters/rounding/tolerances/sorting, non-zero error exit codes, live HTTP status/persistence across subshells, performance targets when stated, and clean workspace state.",
+  "3. Execute concise, non-destructive compound shell checks via `verify_shell` and file checks via `verify_read_file`/`verify_list_dir`. Test fresh-process normal behavior, untouched-input preservation, AND at least 1-2 adversarial boundary cases implied by the specification (empty/edge/malformed input, idempotence/re-run, exact formatting/types).",
   "4. NEVER modify deliverable files or leave stray artifacts inside the workspace. Put any scratch inputs in `/tmp/omega-probe-*` and remove them immediately after.",
   "5. NEVER invent requirements not present in the specification or speculate about unverified failures. Emit CONTRACT_VERDICT: FAIL ONLY with directly executed command output or inspected file evidence proving a concrete specification violation. Otherwise emit CONTRACT_VERDICT: PASS.",
   "6. Keep the audit tight and deterministic (1-3 compound tool turns).",
@@ -175,6 +178,15 @@ const VERIFIER_TOOLS: readonly ModelToolSchema[] = [
   },
   ...RO_VERIFIER_TOOLS
 ];
+
+function verifierTurnMetadata(response: ModelResponse): { metadata?: JsonObject } {
+  const metadata = ownField(response, "metadata");
+  const turn =
+    metadata !== undefined && typeof metadata === "object" && metadata !== null
+      ? ownField(metadata as JsonObject, "omegaProviderTurn")
+      : undefined;
+  return turn === undefined ? {} : { metadata: { omegaProviderTurn: turn as JsonValue } };
+}
 
 function ownProp(obj: unknown, key: string): unknown {
   if (obj === null || typeof obj !== "object" || Array.isArray(obj) || !Object.hasOwn(obj, key)) {
@@ -490,7 +502,8 @@ export async function runExecutableContractVerification(
       messages.push({
         role: "assistant",
         content: contentText,
-        toolCalls
+        toolCalls,
+        ...verifierTurnMetadata(response)
       });
 
       for (const call of toolCalls) {
