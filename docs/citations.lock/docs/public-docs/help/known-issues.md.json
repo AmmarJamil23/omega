@@ -201,7 +201,7 @@
       "packages/core/src/sqlite.ts:3070-3144": [{ "text": "function memorySearchSql(query: MemoryQuery, scopeOrdered: boolean): { sql: string; params: unknown[]; admitted: string; order: string } {", "sha": "f7aa1fd0021e" }],
       "packages/core/src/sqlite.ts:531-532": [{ "text": "async restoreSnapshot(given: MemorySnapshotBundle, options: MemorySnapshotRestoreOptions = {}): Promise<MemoryVersionSnapshot> {", "sha": "e4d123dd59fc" }],
       "packages/core/src/store-encryption.ts:122-208": [{ "text": "export function encodeStoreText(plaintext: string, context: StoreCodecContext): string {", "sha": "b80c30d0bcd3" }],
-      "packages/core/src/structured-output-native-fallback.ts:12-57": [{ "text": "/**", "sha": "8a658360f563" }],
+      "packages/core/src/structured-output-native-fallback.ts:13-58": [{ "text": "/**", "sha": "8a658360f563" }],
       "packages/core/src/structured-output-native.ts:188-227": [{ "text": "/** The Responses API `text` field: the configured `verbosity` and, when on, `format`; `{}` when neither applies. */", "sha": "6836597fab65" }],
       "packages/core/src/structured-output-native.ts:31-35": [{ "text": "/** The `responseFormat` spread for a `ModelRequest` literal: `{ responseFormat }`, or `{}` without an output schema. */", "sha": "7de99d9a73db" }],
       "packages/core/src/structured-output-native.ts:37-63": [{ "text": "/**", "sha": "988eff5c2aa6" }],
