@@ -297,6 +297,39 @@ describe("TrustPrompt render", () => {
     expect(onDecide).not.toHaveBeenCalled();
   });
 
+  it("Backspace and Delete call onStrayErase and nothing else", async () => {
+    const onDecide = vi.fn();
+    const onStrayInput = vi.fn();
+    const onStrayErase = vi.fn();
+    const { stdin } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} onStrayInput={onStrayInput} onStrayErase={onStrayErase} />
+    );
+    await sleep(SETTLE);
+    await type(stdin, "abc");
+    stdin.write("\u007f");
+    await sleep(SETTLE);
+    stdin.write("\u001b[3~");
+    await sleep(SETTLE);
+    expect(onStrayErase).toHaveBeenCalledTimes(2);
+    expect(onStrayInput.mock.calls.map((c) => c[0] as string).join("")).toBe("abc");
+    expect(onDecide).not.toHaveBeenCalled();
+  });
+
+  it("Enter is still refused after typing then deleting", async () => {
+    const onDecide = vi.fn();
+    const { stdin, lastFrame } = render(
+      <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} onStrayInput={() => {}} onStrayErase={() => {}} />
+    );
+    await sleep(SETTLE);
+    await type(stdin, "abc");
+    stdin.write("\u007f");
+    await sleep(SETTLE);
+    stdin.write("\r");
+    await sleep(SETTLE);
+    expect(onDecide).not.toHaveBeenCalled();
+    expect(lastFrame() ?? "").toMatch(/typing/i);
+  });
+
   it("Ctrl-C stays on the trust card with an exit warning instead of deciding later (BUG-007)", async () => {
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();
