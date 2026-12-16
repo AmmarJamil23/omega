@@ -75,4 +75,5 @@ The refusal outside a clone is `initRefusesOutsideCheckout` and `initNeedsOmegaP
 | --- | --- |
 | `0` | Command succeeded (`--help` always exits `0`). |
 | `1` | Runtime, execution, or verification failure. |
-| `2` | Invalid arguments or usage error. |
+
+See [Exit codes](../exit-codes.md) for command-specific exit codes.

@@ -1,4 +1,4 @@
-import { redactApprovalVisibleText } from "../sensitive-text-redaction.js";
+import { redactApprovalVisibleText, redactVisibleCredentialAndPathText } from "../sensitive-text-redaction.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { countAddedRedactionSpans, hasHiddenApprovalText, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
 import type { TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiThinking, TuiTool } from "./types.js";
@@ -82,9 +82,10 @@ export function safeTuiError(code: string, action: string, cause?: unknown): str
   return `${head} ${detail}\n${tail}`;
 }
 
-function redactVisibleTextWithCount(value: string): { readonly text: string; readonly maskedSpans: number } {
-  const text = redactApprovalVisibleText(value);
-  return { text, maskedSpans: countAddedRedactionSpans(value, text) };
+function redactVisibleTextWithCount(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
+  const text = maskLocalPaths ? redactVisibleCredentialAndPathText(value) : redactApprovalVisibleText(value);
+  const counted = countAddedRedactionSpans(value, text);
+  return { text, maskedSpans: text !== value && counted === 0 ? 1 : counted };
 }
 
 /**
@@ -98,7 +99,7 @@ function redactVisibleTextWithCount(value: string): { readonly text: string; rea
  * A non-credential key still recurses and still passes every string through the free-text pass, so
  * a key blob under an innocuous name is caught by the prefix/JWT rules regardless.
  */
-function redactJsonValue(value: unknown, key?: string, masked?: { count: number }): unknown {
+function redactJsonValue(value: unknown, key?: string, masked?: { count: number }, maskLocalPaths = true): unknown {
   if (typeof value === "string") {
     if (key !== undefined && isCredentialKeyName(key) && credentialValueMustBeHidden(value)) {
       if (masked !== undefined && countAddedRedactionSpans(value, "[redacted]") > 0) {
@@ -106,39 +107,39 @@ function redactJsonValue(value: unknown, key?: string, masked?: { count: number 
       }
       return "[redacted]";
     }
-    const next = redactVisibleTextWithCount(value);
+    const next = redactVisibleTextWithCount(value, maskLocalPaths);
     if (masked !== undefined) masked.count += next.maskedSpans;
     return next.text;
   }
   if (Array.isArray(value)) {
     // The key travels into the array so `"credentials": ["sk-…"]` is judged like a bare value.
-    return value.map((item) => redactJsonValue(item, key, masked));
+    return value.map((item) => redactJsonValue(item, key, masked, maskLocalPaths));
   }
   if (value !== null && typeof value === "object") {
     return Object.fromEntries(
       Object.entries(value as Record<string, unknown>).map(([entryKey, entryValue]) => [
         entryKey,
-        redactJsonValue(entryValue, entryKey, masked)
+        redactJsonValue(entryValue, entryKey, masked, maskLocalPaths)
       ])
     );
   }
   return value;
 }
 
-function safeTuiTextDetailed(value: string): { readonly text: string; readonly maskedSpans: number } {
+function safeTuiTextDetailed(value: string, maskLocalPaths = true): { readonly text: string; readonly maskedSpans: number } {
   const sanitized = sanitizeExternalTerminalText(value);
   const trimmed = sanitized.trim();
   if (trimmed.startsWith("{") || trimmed.startsWith("[")) {
     try {
       const parsed = JSON.parse(trimmed) as unknown;
       const masked = { count: 0 };
-      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked), sanitized.includes("\n") ? 2 : undefined);
+      const jsonText = stringifyTerminalSafeJson(redactJsonValue(parsed, undefined, masked, maskLocalPaths), sanitized.includes("\n") ? 2 : undefined);
       return { text: jsonText, maskedSpans: masked.count };
     } catch {
       // Non-JSON external text follows the normal free-text redaction path.
     }
   }
-  return redactVisibleTextWithCount(sanitized);
+  return redactVisibleTextWithCount(sanitized, maskLocalPaths);
 }
 
 /** Sanitize text that is expected to be user-visible, including successful external tool output. */
@@ -161,12 +162,17 @@ function safeTool(tool: TuiTool): TuiTool {
 }
 
 function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
-  const command = safeTuiTextDetailed(request.command);
-  const risk = safeTuiTextDetailed(request.risk);
-  const factor = request.factor !== undefined ? safeTuiTextDetailed(request.factor) : undefined;
-  const detail = request.detail !== undefined ? safeTuiTextDetailed(request.detail) : undefined;
-  const kind = request.kind !== undefined ? safeTuiTextDetailed(request.kind) : undefined;
-  const origin = request.origin !== undefined ? safeTuiTextDetailed(request.origin) : undefined;
+  // Approval prompts must mask credential values only, never target or home file paths.
+  const command = safeTuiTextDetailed(request.command, false);
+  const risk = safeTuiTextDetailed(request.risk, false);
+  const factor = request.factor !== undefined ? safeTuiTextDetailed(request.factor, false) : undefined;
+  const detail = request.detail !== undefined ? safeTuiTextDetailed(request.detail, false) : undefined;
+  const kind = request.kind !== undefined ? safeTuiTextDetailed(request.kind, false) : undefined;
+  const origin = request.origin !== undefined
+    ? (request.decisionDisplay !== undefined
+        ? redactVisibleTextWithCount(request.origin, false)
+        : safeTuiTextDetailed(request.origin, false))
+    : undefined;
   const maskedSpans =
     command.maskedSpans +
     risk.maskedSpans +
@@ -177,7 +183,7 @@ function safeApproval(request: TuiApprovalRequest): TuiApprovalRequest {
   const totalMaskedSpans = Math.max(request.maskedSpanCount ?? 0, maskedSpans);
   return {
     ...request,
-    ...(hasHiddenApprovalText([request.command, request.risk, request.factor, request.detail, request.kind, request.takeover?.loginUrl])
+    ...(hasHiddenApprovalText([request.command, request.origin, request.risk, request.factor, request.detail, request.kind, request.takeover?.loginUrl])
       || hasHiddenApprovalText(request.takeover?.loginUrl, true)
       ? { hasHiddenControlCharacters: true } : {}),
     ...(totalMaskedSpans > 0 ? { maskedSpanCount: totalMaskedSpans } : {}),

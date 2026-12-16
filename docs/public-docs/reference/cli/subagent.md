@@ -73,4 +73,5 @@ The concurrency cap, 20 live sessions per root run, applies per supervisor proce
 | --- | --- |
 | `0` | Command succeeded (`--help` always exits `0`). |
 | `1` | Runtime, execution, or verification failure. |
-| `2` | Invalid arguments or usage error. |
+
+See [Exit codes](../exit-codes.md) for command-specific exit codes.

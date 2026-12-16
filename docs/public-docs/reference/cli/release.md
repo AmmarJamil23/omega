@@ -128,4 +128,4 @@ Run `omega release --help` for interactive option descriptions and defaults with
 | --- | --- |
 | `0` | Command succeeded (`--help` always exits `0`). |
 | `1` | Command or target check failed at runtime. |
-| `2` | Usage error or unknown option before execution. |
+| `2` | Usage error or unknown option on a release subcommand (see [Exit codes](../exit-codes.md)). |

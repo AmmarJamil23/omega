@@ -41,4 +41,5 @@ With `--provider vertex`, `omega worker` reads a service-account key from `--ser
 | --- | --- |
 | `0` | Command succeeded (`--help` always exits `0`). |
 | `1` | Runtime, execution, or verification failure. |
-| `2` | Invalid arguments or usage error. |
+
+See [Exit codes](../exit-codes.md) for command-specific exit codes.

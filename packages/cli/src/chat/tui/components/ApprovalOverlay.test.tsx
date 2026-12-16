@@ -1940,5 +1940,26 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(maskedFrame).not.toContain("sk-proj-Zq3vT8bLm2Xr7Kp1");
     expect(maskedFrame).toContain("[redacted");
     expect(maskedFrame).toContain("Display masked: 1 span redacted in view; you approve the original.");
+
+    const pathFrame = readable(render(
+      <ApprovalOverlay
+        theme={defaultTuiTheme}
+        request={{
+          ...smallEdit,
+          id: "req-path-preserved",
+          command: "edit /home/alice/.ssh/authorized_keys",
+          origin: "workspace /home/alice/work",
+          detail: "+ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixture ~/.ssh/id_rsa"
+        }}
+        onDecide={() => {}}
+        columns={120}
+        rows={36}
+      />
+    ).lastFrame() ?? "");
+    expect(pathFrame).toContain("/home/alice/.ssh/authorized_keys");
+    expect(pathFrame).toContain("/home/alice/work");
+    expect(pathFrame).toContain("~/.ssh/id_rsa");
+    expect(pathFrame).not.toContain("[redacted");
+    expect(pathFrame).not.toContain("Display masked");
   });
 });

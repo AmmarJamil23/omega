@@ -143,4 +143,4 @@ Run `omega memory --help` for interactive option descriptions and defaults witho
 | --- | --- |
 | `0` | Command succeeded (`--help` always exits `0`). |
 | `1` | Command or target check failed at runtime. |
-| `2` | Usage error or unknown option before execution. |
+| `2` | Usage error or unknown option on `memory list` or `memory erase` (see [Exit codes](../exit-codes.md)). |

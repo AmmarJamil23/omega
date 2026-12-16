@@ -85,6 +85,7 @@ node --test scripts/check-dockerignore.test.mjs
 # Public Omega CLI/TUI image. The hosted product's server images are not built from this repository.
 FROM node:22-bookworm-slim AS build
 WORKDIR /app
+RUN corepack enable
 COPY . .
 # tsc of packages/cli exceeds Node's default heap (~2 GB) and dies with "JavaScript heap out of memory".
 # An ARG, so the larger heap applies to this build stage's RUN steps only, never to the runtime image.
@@ -119,7 +120,7 @@ RUN rm -rf node_modules packages/*/node_modules \
         done; \
       fi; \
     done \
- && find /runtime/packages -path "*/dist/*" -type f ( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.tsbuildinfo" ) -delete
+ && find /runtime/packages -path "*/dist/*" -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.tsbuildinfo" \) -delete
 
 FROM node:22-bookworm-slim AS runtime
 # OCI image metadata. A release build overrides version, revision and created with `--label`.

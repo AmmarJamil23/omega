@@ -24,4 +24,5 @@ Run `omega gateway --help` for interactive option descriptions and defaults with
 | --- | --- |
 | `0` | Command succeeded (`--help` always exits `0`). |
 | `1` | Command or target check failed at runtime. |
-| `2` | Usage error or unknown option before execution. |
+
+See [Exit codes](../exit-codes.md) for command-specific exit codes.

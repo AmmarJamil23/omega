@@ -52,5 +52,26 @@ describe("chat edit diff", () => {
     expect(secretCard).not.toContain("sk-proj-Zq3vT8bLm2Xr7Kp1");
     expect(secretCard).toContain("[redacted");
     expect(secretCard).toContain("Display masked: 1 span redacted in view; you approve the original.");
+
+    const sshKeyCard = renderEditDiffCard(
+      "/home/alice/.ssh/authorized_keys",
+      computeLineDiff("", "ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAIFixtureKeyForApprovalDiffTest"),
+      false,
+      false
+    );
+    expect(sshKeyCard).toContain("┌ edit · /home/alice/.ssh/authorized_keys · -0 +1");
+    expect(sshKeyCard).not.toContain("[redacted");
+    expect(sshKeyCard).not.toContain("Display masked");
+
+    const homeWorkCard = renderEditDiffCard(
+      "/home/alice/work/config.json",
+      computeLineDiff("", "rm -rf ~/.config"),
+      false,
+      false
+    );
+    expect(homeWorkCard).toContain("┌ edit · /home/alice/work/config.json · -0 +1");
+    expect(homeWorkCard).toContain("rm -rf ~/.config");
+    expect(homeWorkCard).not.toContain("[redacted");
+    expect(homeWorkCard).not.toContain("Display masked");
   });
 });

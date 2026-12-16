@@ -40,7 +40,7 @@ RUN rm -rf node_modules packages/*/node_modules \
         done; \
       fi; \
     done \
- && find /runtime/packages -path "*/dist/*" -type f ( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.tsbuildinfo" ) -delete \
+ && find /runtime/packages -path "*/dist/*" -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.tsbuildinfo" \) -delete \
  && test -f /runtime/packages/cli/dist/index.js \
  && test -d /runtime/packages/studio/dist \
  && test -d /runtime/packages/studio-ui/dist \

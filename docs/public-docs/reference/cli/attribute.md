@@ -24,4 +24,4 @@ Run `omega attribute --help` for interactive option descriptions and defaults wi
 | --- | --- |
 | `0` | Command succeeded (`--help` always exits `0`). |
 | `1` | Command or target check failed at runtime. |
-| `2` | Usage error or unknown option before execution. |
+| `2` | Usage or input error (for example, missing `--trace` or an invalid artifact). |

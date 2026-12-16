@@ -2748,6 +2748,24 @@
       "kind": "false-positive",
       "reason": "synthetic unit-test fixture for OpenCode read-only auth.json reader coverage, never issued",
       "reviewed": "2026-12-15 OME-2694 triage: the match read in its file; synthetic test fixture, not a credential"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "d8dc2e5f0abae809b82c616fca866bee6491db9de2547dd0c9ef2dbde1322628",
+      "rule": "curl-auth-header",
+      "file": "packages/cli/src/chat/approval-gate-previews.test.ts",
+      "kind": "false-positive",
+      "reason": "synthetic Authorization Bearer test fixture in renderConfirmGate approval masking unit test, never issued",
+      "reviewed": "2026-12-16 triage: read in approval-gate-previews.test.ts; synthetic sk-proj test string exercising credential redaction"
+    },
+    {
+      "tool": "gitleaks",
+      "fingerprint": "ecccc4a442c0302d18706a974ef655d066d1ad4358044a0b3f8cbccb3807ab1b",
+      "rule": "generic-api-key",
+      "file": "packages/cli/src/chat/credential-value.test.ts",
+      "kind": "false-positive",
+      "reason": "synthetic sk-proj/sk-or-v1 fixture literals in MUST_REDACT unit test table verifying secret prefix detection, never issued",
+      "reviewed": "2026-12-16 triage: read in credential-value.test.ts; synthetic test table fixture only"
     }
   ]
 }

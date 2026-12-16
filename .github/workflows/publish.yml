@@ -475,11 +475,9 @@ jobs:
               exit 1
             fi
           done
-          push() {
+          check_budget() {
             local name="$1" dockerfile="$2" context="$3"
             shift 3
-            local tags=(-t "$REGISTRY/$name:$VERSION")
-            if [[ "$VERSION" != *-* ]]; then tags+=(-t "$REGISTRY/$name:latest"); fi
             local check_tag="omega-budget-$name:$VERSION"
             docker buildx build \
               --platform linux/amd64 \
@@ -491,6 +489,12 @@ jobs:
               "$context"
             node scripts/release/docker-image-budget.mjs --image "$name=$check_tag"
             docker image rm -f "$check_tag" >/dev/null 2>&1 || true
+          }
+          push() {
+            local name="$1" dockerfile="$2" context="$3"
+            shift 3
+            local tags=(-t "$REGISTRY/$name:$VERSION")
+            if [[ "$VERSION" != *-* ]]; then tags+=(-t "$REGISTRY/$name:latest"); fi
             docker buildx build \
               --platform linux/amd64,linux/arm64 \
               --push \
@@ -508,6 +512,12 @@ jobs:
           }
           # The three Node images take the telemetry build defines (docker/*.Dockerfile build stage only).
           TELEMETRY_ARGS=(--build-arg "OMEGA_POSTHOG_KEY=$OMEGA_POSTHOG_KEY" --build-arg "OMEGA_POSTHOG_HOST=$OMEGA_POSTHOG_HOST")
+          # Check all five image budgets before pushing the first :VERSION tag so a budget failure never leaves partial pushes.
+          check_budget omega-cli Dockerfile . "${TELEMETRY_ARGS[@]}"
+          check_budget omega-server docker/agent-server.Dockerfile . "${TELEMETRY_ARGS[@]}"
+          check_budget omega-studio docker/studio.Dockerfile . "${TELEMETRY_ARGS[@]}"
+          check_budget omega-sandbox docker/sandbox.Dockerfile .
+          check_budget omega-computer docker/computer-use/Dockerfile docker/computer-use
           push omega-cli Dockerfile . "${TELEMETRY_ARGS[@]}"
           push omega-server docker/agent-server.Dockerfile . "${TELEMETRY_ARGS[@]}"
           push omega-studio docker/studio.Dockerfile . "${TELEMETRY_ARGS[@]}"

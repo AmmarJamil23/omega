@@ -2,7 +2,6 @@ import type { K1SemanticIdentity, K1DisplayEnvelope } from "../../decision-surfa
 import { countAddedRedactionSpans, formatApprovalMaskedNotice, APPROVAL_HIDDEN_TEXT_WARNING, hasHiddenApprovalText, redactApprovalTextWithCount, sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
 import { Box, Text, useInput } from "ink";
 import { useApprovalAutoDeny } from "./useApprovalAutoDeny.js";
-import { safeTuiText } from "../error-safety.js";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { TuiApprovalDecision, TuiApprovalDenyCause, TuiApprovalRequest, WithTheme } from "../types.js";
 import { approvalFactorSuffix } from "../../approval-risk-gloss.js";
@@ -364,10 +363,14 @@ export function ApprovalOverlay({
   const commandSanitized = sanitizeExternalTerminalText(request.command);
   const detailSanitized = request.detail !== undefined ? sanitizeExternalTerminalText(request.detail) : undefined;
   const shouldRedactUnscreened = request.maskedSpanCount === undefined && request.kind !== "orchestration-script";
+  const originSanitized = request.origin !== undefined ? sanitizeExternalTerminalText(request.origin) : undefined;
   const commandRedacted = shouldRedactUnscreened ? redactApprovalTextWithCount(commandSanitized) : { text: commandSanitized, maskedSpans: 0 };
   const detailRedacted = detailSanitized === undefined
     ? undefined
     : shouldRedactUnscreened ? redactApprovalTextWithCount(detailSanitized) : { text: detailSanitized, maskedSpans: 0 };
+  const originRedacted = originSanitized === undefined
+    ? undefined
+    : shouldRedactUnscreened ? redactApprovalTextWithCount(originSanitized) : { text: originSanitized, maskedSpans: 0 };
   const k1RedactedSpans = request.decisionDisplay?.fields.reduce((total, field) => {
     if (field.redactions.length === 0) return total;
     const added = field.redactions.reduce((sum, redaction) => sum + Math.max(1, countAddedRedactionSpans(field.original, redaction.replacement)), 0);
@@ -376,7 +379,7 @@ export function ApprovalOverlay({
   const maskedSpanCount = Math.max(
     request.maskedSpanCount ?? 0,
     k1RedactedSpans,
-    commandRedacted.maskedSpans + (detailRedacted?.maskedSpans ?? 0)
+    commandRedacted.maskedSpans + (detailRedacted?.maskedSpans ?? 0) + (originRedacted?.maskedSpans ?? 0)
   );
   const displayRequest = {
     ...request,
@@ -394,7 +397,7 @@ export function ApprovalOverlay({
   const kindBit = browserLoginTakeover || cardKind !== "command" ? undefined : request.kind;
   // Provenance is persistent chrome, not command bytes or a collapsible detail preview.
   // The same sanitized line is measured and painted in every card tier and pager page.
-  const originLine = request.origin === undefined ? undefined : `from · ${safeTuiText(request.origin)}`;
+  const originLine = originRedacted === undefined ? undefined : `from · ${originRedacted.text}`;
   const queueBits = [originLine, kindBit, queueLabel].filter((value): value is string => typeof value === "string" && value.length > 0);
   let truncation: ReturnType<typeof omegaCommandTruncation>;
   const labelOf = (option: TuiApprovalDecision): string => browserLoginTakeover && option === "once"
