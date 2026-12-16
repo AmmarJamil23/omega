@@ -18,15 +18,19 @@
  *     or infrastructure error so a completed deliverable is never discarded.
  */
 
+import { randomUUID } from "node:crypto";
 import { lstatSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { collapseTerminalProgressAndRepeats } from "./salience-output-compressor.js";
+import { ownField } from "./own-fields.js";
 import { maskModelRequestForProvider } from "./provider-secret-mask.js";
 import type {
   AgentSpec,
   JsonObject,
+  JsonValue,
   Message,
   ModelProvider,
+  ModelResponse,
   ModelToolSchema,
   Sandbox,
   ToolCall
@@ -83,7 +87,7 @@ const DEFAULT_GRADER_PATHS: readonly string[] = ["/tests"];
 const DEFAULT_MAX_TURNS = 4;
 const DEFAULT_MAX_OUTPUT_TOKENS = 16_384;
 const DEFAULT_TIMEOUT_MS = 45_000;
-const PROBE_COMMAND_TIMEOUT_MS = 30_000;
+const PROBE_COMMAND_TIMEOUT_MS = 60_000;
 const MAX_PROBE_OUTPUT_CHARS = 8_000;
 
 const RO_VERIFIER_SYSTEM_PROMPT = [
@@ -112,12 +116,11 @@ const VERIFIER_SYSTEM_PROMPT = [
   "Your job is to verify whether the workspace ACTUALLY satisfies EVERY explicit and implied postcondition in the user's specification.",
   "",
   "STRICT RULES:",
-  "1. Read ONLY the user's specification and inspect/execute concrete checks in the workspace. Do NOT trust the solver's claims without executed proof.",
-  "2. Decompose the specification into atomic postconditions: exact deliverable file paths, permissions/executability, CLI/API names and flags, output schemas/delimiters/formatting/sorting/precision, exit codes, daemon/service persistence in a fresh shell, and workspace cleanliness (no leftover debug files).",
-  "3. Execute concrete, non-destructive verification commands via `verify_shell` and `verify_read_file`. Run at least 1-2 adversarial/boundary probes derived STRICTLY from the specification (e.g., empty/edge/malformed inputs, error exit codes, re-running in a fresh process, checking exact file contents/types/permissions).",
-  "4. NEVER modify deliverable source files or leave stray files in the workspace. If you need a temporary probe file, place it under `/tmp/omega-probe-*` and delete it before finishing.",
-  "5. NEVER invent extra requirements that the user specification did not ask for. ONLY emit CONTRACT_VERDICT: FAIL when you have DIRECTLY EXECUTED a command or read a deliverable file that proves an undeniable, concrete specification violation. If all checked requirements pass and no concrete defect is proven, emit CONTRACT_VERDICT: PASS.",
-  "6. Keep your audit fast and focused (use compound shell checks in 1-3 turns when possible).",
+  "1. Read ONLY the user's specification and run concrete checks in the workspace. Never trust solver claims or file existence alone without verified behavior.",
+  "2. Converge fast in 1-3 compound turns: start Turn 1 with ONE compound `verify_shell` probe reading key deliverables and running end-to-end checks.",
+  "3. Independently verify core postconditions: exact deliverable paths, parsed output formats/types (JSON/CSV/`ast.literal_eval`, headers, sorting/ranking indices, numeric fit axes/residuals), executability, live unbuffered stdout or HTTP status in a fresh shell, byte-exact preservation of untouched/clean inputs for filters/sanitizers, and boundary cases (removing `/tmp/omega-probe-*` afterward).",
+  "4. NEVER modify deliverable files or leave stray artifacts in the workspace. NEVER invent unstated requirements. Emit CONTRACT_VERDICT: FAIL ONLY with directly observed command/file evidence; otherwise emit CONTRACT_VERDICT: PASS.",
+  "5. Execute at least one concrete `verify_shell` check before emitting CONTRACT_VERDICT: PASS when runnable code or deliverables exist.",
   "",
   "OUTPUT FORMAT (required on your final message with no tool calls):",
   "- If every postcondition is verified with executed evidence:",
@@ -175,6 +178,15 @@ const VERIFIER_TOOLS: readonly ModelToolSchema[] = [
   },
   ...RO_VERIFIER_TOOLS
 ];
+
+function verifierTurnMetadata(response: ModelResponse): { metadata?: JsonObject } {
+  const metadata = ownField(response, "metadata");
+  const turn =
+    metadata !== undefined && typeof metadata === "object" && metadata !== null
+      ? ownField(metadata as JsonObject, "omegaProviderTurn")
+      : undefined;
+  return turn === undefined ? {} : { metadata: { omegaProviderTurn: turn as JsonValue } };
+}
 
 function ownProp(obj: unknown, key: string): unknown {
   if (obj === null || typeof obj !== "object" || Array.isArray(obj) || !Object.hasOwn(obj, key)) {
@@ -440,36 +452,68 @@ export async function runExecutableContractVerification(
     }
   ];
 
+  const verifierCacheKey = `cv-${randomUUID()}`;
   let modelCalls = 0;
   let probeCalls = 0;
+  let forceTextOnlySynthesis = false;
 
   try {
-    for (let turn = 0; turn < maxTurns; turn += 1) {
+    // Allow up to `maxTurns` tool-enabled turns (`0..maxTurns-1`), plus at most one final
+    // `tools: []` synthesis pass (`turn === maxTurns`) only if the last turn emitted a tool call or unparsed verdict.
+    for (let turn = 0; turn <= maxTurns; turn += 1) {
       if (controller.signal.aborted) {
         return { verdict: "abstain", counterexamples: [], summary: "", modelCalls, probeCalls, abstainReason: "timeout" };
       }
-      const isLastTurn = turn === maxTurns - 1;
-      if (isLastTurn && probeCalls > 0) {
+      const isLastProbeTurn = turn === maxTurns - 1;
+      const isSynthesisTurn = turn === maxTurns;
+      if (isSynthesisTurn && !forceTextOnlySynthesis) {
+        break;
+      }
+      if (isLastProbeTurn && probeCalls > 0) {
         messages.push({
           role: "user",
-          content: "Final audit turn (no further tools available). Based on your directly observed evidence, emit CONTRACT_VERDICT: PASS or CONTRACT_VERDICT: FAIL (with COUNTEREXAMPLE lines) now."
+          content: "Final audit turn: do NOT invoke any tool calls. Based on your directly observed evidence, emit CONTRACT_VERDICT: PASS or CONTRACT_VERDICT: FAIL (with COUNTEREXAMPLE lines) now."
         });
       }
       modelCalls += 1;
       const response = await request.provider.generate(maskModelRequestForProvider({
         agent: agentSpec,
         messages,
-        tools: isLastTurn ? [] : [...activeTools],
+        // Keep tool schemas constant across turns 0..maxTurns-1 for KV cache; drop tools only on synthesis fallback.
+        tools: forceTextOnlySynthesis ? [] : [...activeTools],
         modalities: ["text"],
+        promptCache: { key: verifierCacheKey },
         maxOutputTokens,
         signal: controller.signal
       }));
 
-      const toolCalls = isLastTurn ? [] : (response.toolCalls ?? []);
+      const rawToolCalls = response.toolCalls ?? [];
       const contentText = typeof response.content === "string"
         ? response.content
         : response.content == null ? "" : JSON.stringify(response.content);
 
+      if (isLastProbeTurn && (rawToolCalls.length > 0 || (probeCalls > 0 && parseContractVerificationVerdict(contentText).verdict === "abstain"))) {
+        const parsedLast = parseContractVerificationVerdict(contentText);
+        if (parsedLast.verdict !== "abstain" && rawToolCalls.length === 0) {
+          return {
+            verdict: parsedLast.verdict,
+            counterexamples: parsedLast.counterexamples,
+            summary: parsedLast.summary,
+            modelCalls,
+            probeCalls
+          };
+        }
+        // Preserve valid message ordering: do not append unexecuted toolCalls; demand text-only verdict synthesis.
+        forceTextOnlySynthesis = true;
+        messages.push({
+          role: "user",
+          content:
+            "Tool budget exhausted and tools are now disabled. Based strictly on the directly observed probe outputs above, emit your final CONTRACT_VERDICT: PASS or CONTRACT_VERDICT: FAIL (with COUNTEREXAMPLE lines) now."
+        });
+        continue;
+      }
+
+      const toolCalls = isLastProbeTurn || isSynthesisTurn ? [] : rawToolCalls;
       if (toolCalls.length === 0) {
         const parsed = parseContractVerificationVerdict(contentText);
         return {
@@ -485,7 +529,8 @@ export async function runExecutableContractVerification(
       messages.push({
         role: "assistant",
         content: contentText,
-        toolCalls
+        toolCalls,
+        ...verifierTurnMetadata(response)
       });
 
       for (const call of toolCalls) {

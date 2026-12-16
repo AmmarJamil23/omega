@@ -125,11 +125,13 @@ describe("CLTH CLI integration: gateway economics, compound verify gate, and hea
     }
   });
 
-  it("supports opt-in headless contract verifier (--contract-verifier on) and respects echo guards", () => {
+  it("defaults headless contract verifier on with --contract-verifier off opt-out and respects echo guards", () => {
     const realProvider: ModelProvider = { id: "gateway", supports: ["text"], async generate() { return { content: "ok" }; } };
     const echoProvider: ModelProvider = { id: OFFLINE_ECHO_PROVIDER_ID, supports: ["text"], async generate() { return { content: "ok" }; } };
 
-    expect(resolveChatContractVerifierSetting([], {} as NodeJS.ProcessEnv)).toBe("off");
+    expect(resolveChatContractVerifierSetting([], {} as NodeJS.ProcessEnv)).toBe("on");
+    expect(resolveChatContractVerifierSetting(["--contract-verifier", "off"], {} as NodeJS.ProcessEnv)).toBe("off");
+    expect(resolveChatContractVerifierSetting([], { OMEGA_CONTRACT_VERIFIER: "off" } as NodeJS.ProcessEnv)).toBe("off");
     expect(resolveChatContractVerifierSetting(["--contract-verifier", "on"], {} as NodeJS.ProcessEnv)).toBe("on");
     expect(resolveChatContractVerifierSetting(["--contract-verifier=on"], {} as NodeJS.ProcessEnv)).toBe("on");
     expect(resolveChatContractVerifierSetting([], { OMEGA_CONTRACT_VERIFIER: "on" } as NodeJS.ProcessEnv)).toBe("on");
@@ -140,7 +142,7 @@ describe("CLTH CLI integration: gateway economics, compound verify gate, and hea
       setting: "on",
       provider: realProvider,
       workspaceRoot: "/tmp"
-    }).contractVerifier).toBeDefined();
+    }).contractVerifier).toEqual(expect.objectContaining({ allowShellProbes: true, maxTurns: 4, maxRepairCycles: 1, timeoutMs: 45_000 }));
 
     expect(chatHeadlessContractVerifierOption({
       oneShot: false,

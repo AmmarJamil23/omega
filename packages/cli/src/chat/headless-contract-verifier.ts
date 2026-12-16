@@ -34,9 +34,9 @@ export function resolveChatContractVerifierSetting(
   const fromEnv = env[CHAT_CONTRACT_VERIFIER_ENV]?.trim().toLowerCase();
   if (fromEnv === "on" || fromEnv === "1" || fromEnv === "true") return "on";
   if (fromEnv === "off" || fromEnv === "0" || fromEnv === "false") return "off";
-  // Default OFF so solver-owned in-context `preFinishCheck` runs with full stateful awareness and
-  // zero observer-effect side effects; opt in via `--contract-verifier on` or `OMEGA_CONTRACT_VERIFIER=on`.
-  return "off";
+  // Default ON for bounded executable contract verification in one-shot headless runs;
+  // opt out via `--contract-verifier off` or `OMEGA_CONTRACT_VERIFIER=off`.
+  return "on";
 }
 
 export function chatHeadlessContractVerifierOption(input: {
@@ -61,7 +61,7 @@ export function chatHeadlessContractVerifierOption(input: {
     contractVerifier: {
       provider: input.provider,
       workspaceRoot: input.workspaceRoot,
-      allowShellProbes: false,
+      allowShellProbes: true,
       maxRepairCycles: 1,
       maxTurns: 4,
       maxOutputTokens: 16_384,
