@@ -4,7 +4,7 @@
 // module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs)
 // refuses, at run time, any bare name a file of omega's package would resolve outside that package.
 //
-// Six sources, each its own function, and nothing else:
+// Seven sources, each its own function (omega files, rollback previous bin, user paths/modules, project deps, workspace checkout, published core bridge, hubNodeCommand), and nothing else:
 //   - omega's own files: inside the installed package that holds the calling module, found from the
 //     caller's import.meta.url by its nearest package.json (MAX_HOPS levels at most), never by walking the
 //     user's directories; symlinks are resolved and a path that leaves the package is refused (a script of

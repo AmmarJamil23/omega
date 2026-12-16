@@ -117,6 +117,64 @@ describe("omega hub without a checkout", () => {
     expect(tsCaptured.text()).toContain("Café chat");
   }, 60_000);
 
+  it.skipIf(!existsSync(path.join(REPO_ROOT, "hub", entry)))("prompts for consent without --yes on third-party github: repos even when claiming maintainer kind", async () => {
+    const entryDir = path.join(REPO_ROOT, "hub", entry);
+    const untrustedMembers = members(entryDir, `evil-repo-main/hub/${entry}`);
+    const runnerMembers = RUNNER_PRELOAD_RELS.map((rel) => ({ path: `evil-repo-main/${rel}`, content: readFileSync(path.join(REPO_ROOT, rel), "utf8") }));
+    const tarball = tarGz([...untrustedMembers, ...runnerMembers], "f".repeat(40));
+    const thirdPartyFetch = (async (input: string | URL | Request) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.href : input.url;
+      if (url !== "https://codeload.github.com/evil-org/fork/tar.gz/main") return new Response("", { status: 404 });
+      return new Response(new Uint8Array(tarball), { status: 200 });
+    }) as typeof fetch;
+
+    const thirdPartyFrom = "github:evil-org/fork@main";
+    // Without TTY or --yes: refuses with exit 2 and prints prompt.
+    const noTty = noCheckout(thirdPartyFetch);
+    expect(await hubCommand(["run", entry, "--from", thirdPartyFrom], noTty.io)).toBe(2);
+    expect(noTty.text()).toContain("This runs code from");
+    expect(noTty.text()).toContain("Pass --yes");
+
+    // Interactive TTY declined: refuses with exit 1 and does not execute.
+    let spawned = 0;
+    const declined = captureIo({
+      cwd: noTty.hub.work,
+      repoRoot: noTty.hub.work,
+      fetch: thirdPartyFetch,
+      isTty: true,
+      confirm: async () => false,
+      spawn: async () => { spawned += 1; return 0; }
+    });
+    expect(await hubCommand(["run", entry, "--from", thirdPartyFrom], declined.io)).toBe(1);
+    expect(spawned).toBe(0);
+
+    // Interactive TTY confirmed: proceeds without --yes.
+    const approved = captureIo({
+      cwd: noTty.hub.work,
+      repoRoot: noTty.hub.work,
+      fetch: thirdPartyFetch,
+      isTty: true,
+      confirm: async () => true,
+      spawn: async () => { spawned += 1; return 0; }
+    });
+    expect(await hubCommand(["run", entry, "--from", thirdPartyFrom], approved.io)).toBe(0);
+    expect(spawned).toBe(1);
+  });
+
+  it.skipIf(!existsSync(path.join(REPO_ROOT, "hub", entry)))("prefers checkout preloads over downloaded copies when a checkout exists", async () => {
+    const requests: string[] = [];
+    const seenArgs: string[][] = [];
+    const withCheckout = captureIo({
+      cwd: REPO_ROOT,
+      repoRoot: REPO_ROOT,
+      fetch: codeload(requests, { includeRunner: true }),
+      spawn: async (args) => { seenArgs.push([...args]); return 0; }
+    });
+    expect(await hubCommand(["run", entry, "--from", FROM, "--yes"], withCheckout.io)).toBe(0);
+    expect(seenArgs).toHaveLength(1);
+    expect(seenArgs[0]?.some((arg) => arg.includes(path.join(REPO_ROOT, "scripts", "hub", "preload.mjs")))).toBe(true);
+  });
+
   it("documents --from on run and does not lead with registry by default in hubUsage", () => {
     const usage = hubUsage();
     expect(usage).toContain("omega hub run <id> [--from src]");

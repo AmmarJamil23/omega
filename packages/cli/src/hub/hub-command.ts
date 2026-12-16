@@ -287,8 +287,8 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
       if (!blocked.proceed) return 1;
       const sourcePreload = path.join(from.root, "scripts", "hub", "preload.mjs");
       const sourceLivePreload = path.join(from.root, "scripts", "hub", "live-preload.mjs");
-      const preload = existsSync(sourcePreload) ? sourcePreload : checkout?.preload;
-      const livePreload = existsSync(sourceLivePreload) ? sourceLivePreload : checkout?.livePreload;
+      const preload = checkout?.preload ?? (existsSync(sourcePreload) ? sourcePreload : undefined);
+      const livePreload = checkout?.livePreload ?? (existsSync(sourceLivePreload) ? sourceLivePreload : undefined);
       if (preload === undefined || livePreload === undefined) {
         out(`omega hub run: the runner preloads scripts/hub/preload.mjs and scripts/hub/live-preload.mjs were not found in ${maskEchoedSpan(from.label)}.\n`);
         return 2;
@@ -300,9 +300,15 @@ export async function hubCommand(args: readonly string[], io: HubCommandIo = {})
         livePreload,
         ...(checkout?.tsx !== undefined ? { tsx: checkout.tsx } : {})
       };
-      const question = manifest?.author?.kind !== "maintainer"
-        ? `This runs code from ${entry.id} (${from.label}, by @${manifest?.author?.github}) on your machine. Continue?`
-        : undefined;
+      const githubSource = parseGithubFrom(fromOpt);
+      const isOfficialOmegaRepo =
+        githubSource !== null &&
+        githubSource.owner.toLowerCase() === "future-agi" &&
+        githubSource.repo.toLowerCase() === "omega";
+      const question =
+        isOfficialOmegaRepo && manifest?.author?.kind === "maintainer"
+          ? undefined
+          : `This runs code from ${entry.id} (${from.label}, by @${manifest?.author?.github}) on your machine. Continue?`;
       return await runEntry({ dir: entryDir, label: `${entry.id} (${from.label})` }, effectiveCheckout, runOpts, runIo, question);
     }
     if (sub === "new") {

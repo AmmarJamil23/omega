@@ -17,6 +17,7 @@ import {
   type SocietySchedulerSnapshot,
   type SocietyWorkItem,
 } from "../../harness-os-society-scheduler.js";
+import { ownField } from "../../own-fields.js";
 import type { JsonObject } from "../../types.js";
 import { withJsonlLogLock } from "./jsonl-log-lock.js";
 import { getSocietySchedulerFastPersistenceHooks } from "../society/live-snapshot-internal.js";
@@ -78,11 +79,29 @@ export function createDurableSociety(
   const fastHooks = getSocietySchedulerFastPersistenceHooks(inner);
   const fileStore = isFileSocietyPersistenceStore(store);
   const societyId = inner.getSocietyId();
-  let lastSeq = maxLedgerSeq(inner.getLedger());
+  const initialLedger = inner.getLedger();
+  const unprunableLegacy = createUnprunableState(initialLedger);
+  let lastSeq = maxLedgerSeq(initialLedger);
   const persistNew = (): void => {
     const events = lastSeq < 0 ? inner.getLedger() : inner.getLedger(lastSeq);
+    trackUnprunableLegacyEvents(events, unprunableLegacy);
     if (fileStore && fastHooks !== undefined) {
-      store.persistCompact(societyId, events, fastHooks.liveSnapshot(), fastHooks.getEventBySeq);
+      const compact = mergeLegacyWorkIntoCompactSnapshot(fastHooks.liveSnapshot(), () => inner.snapshot(), unprunableLegacy);
+      store.persistCompact(societyId, events, compact, fastHooks.getEventBySeq);
+    } else if (fileStore) {
+      const full = inner.snapshot();
+      const compactBase: SocietySchedulerSnapshot = {
+        ...full,
+        assignments: full.assignments.filter((a) => !isTerminalAssignmentStatus(a.status)),
+        commitments: full.commitments.filter((c) => c.status === "open"),
+        ledger: full.ledger.length > 64 ? full.ledger.slice(-64) : [...full.ledger],
+      };
+      const compact = mergeLegacyWorkIntoCompactSnapshot(compactBase, () => full, unprunableLegacy);
+      const bySeq = new Map<number, SocietyEvent>();
+      for (const e of full.ledger) {
+        if (typeof e.seq === "number") bySeq.set(e.seq, e);
+      }
+      store.persistCompact(societyId, events, compact, (seq) => bySeq.get(seq));
     } else {
       store.persist(societyId, events, inner.snapshot());
     }
@@ -203,23 +222,105 @@ function asCommitmentReceipt(value: unknown): CommitmentReceipt | undefined {
 }
 
 function workItemFromPayload(payload: JsonObject | undefined, fallbackId: string, fallbackDesc?: string): SocietyWorkItem {
-  const raw = isPlainRecord(payload?.workItem) ? payload.workItem : undefined;
-  const id = typeof raw?.id === "string" && raw.id.length > 0 ? raw.id : fallbackId;
+  const rawVal = payload !== undefined ? ownField(payload, "workItem") : undefined;
+  const raw = isPlainRecord(rawVal) ? rawVal : undefined;
+  const rawId = raw !== undefined ? ownField(raw, "id") : undefined;
+  const rawDesc = raw !== undefined ? ownField(raw, "description") : undefined;
+  const rawMeta = raw !== undefined ? ownField(raw, "metadata") : undefined;
+  const id = typeof rawId === "string" && rawId.length > 0 ? rawId : fallbackId;
   const description =
-    typeof raw?.description === "string" && raw.description.length > 0
-      ? raw.description
+    typeof rawDesc === "string" && rawDesc.length > 0
+      ? rawDesc
       : fallbackDesc !== undefined && fallbackDesc.length > 0
         ? fallbackDesc
         : id;
-  return isPlainRecord(raw?.metadata)
-    ? { id, description, metadata: raw.metadata as JsonObject }
+  return isPlainRecord(rawMeta)
+    ? { id, description, metadata: rawMeta as JsonObject }
     : { id, description };
+}
+
+interface UnprunableLegacyIds {
+  readonly assignmentIds: Set<string>;
+  readonly commitmentIds: Set<string>;
+  readonly legacyWorkIds: Set<string>;
+}
+
+function trackUnprunableLegacyEvents(events: readonly SocietyEvent[], state: UnprunableLegacyIds): void {
+  for (const event of events) {
+    const payload = event.payload;
+    if (event.kind === "schedule" && event.scheduleAction === "assign") {
+      const assignmentId = payload !== undefined ? ownField(payload, "assignmentId") : undefined;
+      const workItemId = payload !== undefined ? ownField(payload, "workItemId") : undefined;
+      const resolvedWorkId = typeof workItemId === "string" ? workItemId : event.commitment?.workItem;
+      const payloadWorkItem = payload !== undefined ? ownField(payload, "workItem") : undefined;
+      if (typeof assignmentId === "string" && !isPlainRecord(payloadWorkItem)) {
+        state.assignmentIds.add(assignmentId);
+        if (typeof resolvedWorkId === "string") state.legacyWorkIds.add(resolvedWorkId);
+      }
+    } else if (event.kind === "handoff") {
+      const workItemId = payload !== undefined ? ownField(payload, "workItemId") : undefined;
+      const resolvedWorkId = typeof workItemId === "string" ? workItemId : event.handoff?.workItem;
+      const newAssignmentId = payload !== undefined ? ownField(payload, "newAssignmentId") : undefined;
+      const newCommitmentId = payload !== undefined ? ownField(payload, "newCommitmentId") : undefined;
+      const newCommitment = payload !== undefined ? ownField(payload, "newCommitment") : undefined;
+      const missingNewCommitment = !isPlainRecord(newCommitment);
+      const isLegacyChain = missingNewCommitment || (typeof resolvedWorkId === "string" && state.legacyWorkIds.has(resolvedWorkId));
+      if (isLegacyChain && typeof newAssignmentId === "string") {
+        state.assignmentIds.add(newAssignmentId);
+      }
+      if (missingNewCommitment && typeof newCommitmentId === "string") {
+        state.commitmentIds.add(newCommitmentId);
+      }
+    }
+  }
+}
+
+function createUnprunableState(events: readonly SocietyEvent[]): UnprunableLegacyIds {
+  const state: UnprunableLegacyIds = {
+    assignmentIds: new Set<string>(),
+    commitmentIds: new Set<string>(),
+    legacyWorkIds: new Set<string>(),
+  };
+  trackUnprunableLegacyEvents(events, state);
+  return state;
+}
+
+function mergeLegacyWorkIntoCompactSnapshot(
+  compact: SocietySchedulerSnapshot,
+  fullSnapshot: () => SocietySchedulerSnapshot,
+  legacy: UnprunableLegacyIds
+): SocietySchedulerSnapshot {
+  if (legacy.assignmentIds.size === 0 && legacy.commitmentIds.size === 0) return compact;
+  const full = fullSnapshot();
+  const seenAssignments = new Set(compact.assignments.map((a) => a.id));
+  const extraAssignments: Assignment[] = [];
+  for (const assignment of full.assignments) {
+    if (legacy.assignmentIds.has(assignment.id) && !seenAssignments.has(assignment.id)) {
+      extraAssignments.push(assignment);
+      seenAssignments.add(assignment.id);
+    }
+  }
+  const seenCommitments = new Set(compact.commitments.map((c) => c.receipt.id));
+  const extraCommitments: CommitmentRecord[] = [];
+  for (const commitment of full.commitments) {
+    if (legacy.commitmentIds.has(commitment.receipt.id) && !seenCommitments.has(commitment.receipt.id)) {
+      extraCommitments.push(commitment);
+      seenCommitments.add(commitment.receipt.id);
+    }
+  }
+  if (extraAssignments.length === 0 && extraCommitments.length === 0) return compact;
+  return {
+    ...compact,
+    assignments: [...extraAssignments, ...compact.assignments],
+    commitments: [...extraCommitments, ...compact.commitments],
+  };
 }
 
 function reconstructClosedWorkFromLedger(
   snapshot: SocietySchedulerSnapshot,
   events: readonly SocietyEvent[]
 ): { readonly assignments: readonly Assignment[]; readonly commitments: readonly CommitmentRecord[] } {
+  const liveAssignments = new Map<string, Assignment>(snapshot.assignments.map((a) => [a.id, a]));
   const trackedAssignments = new Map<string, Assignment>();
   const openAssignmentIdByWork = new Map<string, string>();
   const trackedCommitments = new Map<string, CommitmentRecord>();
@@ -241,7 +342,8 @@ function reconstructClosedWorkFromLedger(
         const workItemId = typeof payload?.workItemId === "string" ? payload.workItemId : event.commitment?.workItem;
         if (assignmentId !== undefined && memberId !== undefined && workItemId !== undefined) {
           const evidenceDesc = event.commitment?.evidenceExpected[0]?.replace(/^Completed deliverable for:\s*/, "");
-          const workItem = workItemFromPayload(payload, workItemId, evidenceDesc);
+          const liveSnapshotAssignment = liveAssignments.get(assignmentId);
+          const workItem = liveSnapshotAssignment?.workItem ?? workItemFromPayload(payload, workItemId, evidenceDesc);
           const assignment: Assignment = {
             id: assignmentId,
             workItem,
@@ -364,7 +466,8 @@ function reconstructClosedWorkFromLedger(
         const cid = typeof payload.commitmentId === "string" ? payload.commitmentId : event.commitment?.id;
         const existing = cid !== undefined ? trackedCommitments.get(cid) : undefined;
         if (cid !== undefined && existing !== undefined && existing.status === "open") {
-          const breachedAt = typeof payload.asOf === "string" ? payload.asOf : event.at;
+          const asOf = payload !== undefined ? ownField(payload, "asOf") : undefined;
+          const breachedAt = typeof asOf === "string" ? asOf : event.at;
           trackedCommitments.set(cid, { ...existing, status: "breached", breachedAt });
         }
       } else if (Array.isArray(payload?.droppedWorkItems)) {
@@ -383,7 +486,6 @@ function reconstructClosedWorkFromLedger(
     }
   }
 
-  const liveAssignments = new Map<string, Assignment>(snapshot.assignments.map((a) => [a.id, a]));
   const assignments: Assignment[] = [];
   for (const tracked of trackedAssignments.values()) {
     const live = liveAssignments.get(tracked.id);
@@ -508,10 +610,18 @@ function createFileSocietyPersistenceStore(ledgerPath: string, snapshotPath: str
       return summary !== undefined ? [summary] : [];
     },
     persist(_societyId: string, events: readonly SocietyEvent[], snapshot: SocietySchedulerSnapshot): void {
+      let fullLedger: readonly SocietyEvent[] = snapshot.ledger;
+      try {
+        const disk = readSocietyLedger(ledgerPath);
+        if (disk.length > fullLedger.length) fullLedger = disk;
+      } catch {
+        // First write before ledger exists.
+      }
+      const unprunable = createUnprunableState([...fullLedger, ...events]);
       const compactSnapshot: SocietySchedulerSnapshot = {
         ...snapshot,
-        assignments: snapshot.assignments.filter((a) => !isTerminalAssignmentStatus(a.status)),
-        commitments: snapshot.commitments.filter((c) => c.status === "open"),
+        assignments: snapshot.assignments.filter((a) => !isTerminalAssignmentStatus(a.status) || unprunable.assignmentIds.has(a.id)),
+        commitments: snapshot.commitments.filter((c) => c.status === "open" || unprunable.commitmentIds.has(c.receipt.id)),
         ledger: snapshot.ledger.length > 64 ? snapshot.ledger.slice(-64) : [...snapshot.ledger],
       };
       const bySeq = new Map<number, SocietyEvent>();
