@@ -105,7 +105,7 @@ The first model call streams only a tool call: its arguments as `tool_call_delta
 
 <details><summary>Source</summary>
 
-With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5576-5582`, `packages/core/src/runtime.ts:11664-11671`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5583-5584`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:9185-9223`, `packages/core/src/runtime.ts:9309-9326`).
+With a stream callback, an output-stage check holds provider events; an active final-answer verifier also holds them unless provisional verifier streaming is enabled for a run with no recorded mutating tool evidence (`packages/core/src/runtime.ts:5576-5582`, `packages/core/src/runtime.ts:11649-11656`). Without an output hold, that verifier opt-in captures a provisional draft rather than keeping every event private (`packages/core/src/runtime.ts:5583-5584`). Selected held terminal text is released after output checks and answer qualification (`packages/core/src/runtime.ts:9185-9223`, `packages/core/src/runtime.ts:9309-9326`).
 
 </details>
 
@@ -550,7 +550,7 @@ A run's `onModelStreamEvent` also hears the model tokens of agents that run insi
 
 <details><summary>Source</summary>
 
-The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7223`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:11309-11320`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2039`, `packages/core/src/society-runtime.ts:8403-8426`; the tree's progress record: `packages/core/src/society-tree.ts:213`. Named teams: `packages/core/src/named-team.ts:363-371`, and as a tool `packages/core/src/named-team-tools.ts:208-218`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
+The forward and its namespace: `packages/core/src/model-stream-forward.ts:26-44`. A run installs it around each tool call (`packages/core/src/runtime.ts:7223`), skips synthetic events and ignores a listener that throws (`packages/core/src/runtime.ts:11309-11320`). The agent-as-tool segment: `packages/core/src/agent-as-tool.ts:384-392`. The workflow step's path: `packages/core/src/workflow.ts:2641`. Society `member.delta` and its `callKind`: `packages/core/src/society-runtime.ts:2039`, `packages/core/src/society-runtime.ts:8408-8431`; the tree's progress record: `packages/core/src/society-tree.ts:213`. Named teams: `packages/core/src/named-team.ts:363-371`, and as a tool `packages/core/src/named-team-tools.ts:208-218`. The chat bubble rule: `packages/studio-protocol/src/chat.ts:241`.
 
 </details>
 
@@ -622,7 +622,7 @@ Stream failures and cancellation: `packages/core/src/streaming.ts:56-151`. Strea
 
 <details><summary>Source</summary>
 
-Generate-only lifecycle: `packages/core/src/runtime.ts:9877-9937`. Tool presentation and terminal projection: `packages/core/src/runtime-stream-hold.ts:54-84`. Provider-stream tracing precedes the hold: `packages/core/src/runtime.ts:9847-9854`. Content and argument summaries: `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`. Router buffering and live routes: `packages/core/src/framework.ts:1635-1645`.
+Generate-only lifecycle: `packages/core/src/runtime.ts:9877-9937`. Tool presentation and terminal projection: `packages/core/src/runtime-stream-hold.ts:54-84`. Provider-stream tracing precedes the hold: `packages/core/src/runtime.ts:9832-9839`. Content and argument summaries: `packages/core/src/streaming.ts:390-445`, `packages/core/src/streaming.ts:488-501`. Router buffering and live routes: `packages/core/src/framework.ts:1635-1645`.
 
 </details>
 

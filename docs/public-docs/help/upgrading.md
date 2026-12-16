@@ -28,10 +28,10 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 - `packages/agent-server/src/serve/agent-server.ts:317`
 - `packages/studio-adapter-bridge/src/events.ts:367`
 - `packages/core/src/runtime.ts:2730-2732`
-- `packages/core/src/contexts.ts:166`
+- `packages/core/src/contexts.ts:165`
 - `packages/memory/src/ingest/pipeline.ts:389`
 - `packages/core/src/contexts.ts:170`
-- `packages/core/src/contexts.ts:166`
+- `packages/core/src/contexts.ts:165`
 - `packages/core/src/agent-memory-selection-reasoning.ts:82-87`
 - `packages/core/src/models.ts:7152`
 
@@ -361,7 +361,7 @@ The override changes only the tools you hold, such as those `importMcpTools` and
 
 <details><summary>Source</summary>
 
-The defaults and how each hint is read: `packages/core/src/mcp.ts:5115-5145`. The annotations made from them: `packages/core/src/mcp.ts:4361-4404`. The bridge plan's review reasons: `packages/core/src/mcp.ts:4406-4435`.
+The defaults and how each hint is read: `packages/core/src/mcp.ts:5155-5185`. The annotations made from them: `packages/core/src/mcp.ts:4401-4444`. The bridge plan's review reasons: `packages/core/src/mcp.ts:4446-4475`.
 
 </details>
 
@@ -387,7 +387,7 @@ Case does not matter. The check reads the name the tool would get, with the serv
 
 <details><summary>Source</summary>
 
-The check: `packages/core/src/mcp.ts:5147-5170`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:110-155`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
+The check: `packages/core/src/mcp.ts:5187-5210`; the names: `packages/core/src/built-in-tool-identity.ts:56-76`. The chat note: `packages/cli/src/chat/mcp-failure-hints.ts:110-155`. The tests: `packages/core/src/mcp-reserved-tool-names.test.ts` and `packages/cli/src/chat/mcp-reserved-tool-names.test.ts`.
 
 </details>
 
@@ -874,7 +874,7 @@ The first prints `omega code-worker has no provider: the --provider name given (
 
 <details><summary>Source</summary>
 
-The code worker's names and refusal: `packages/cli/src/code-worker-provider-names.ts:16-67`. Which names a refusal shows: `packages/cli/src/provider-name-refusal.ts:73-104`. `createProvider` and the model smoke kinds: `packages/cli/src/provider-name-refusal.ts:145-177`, mapped to exit 2 at `packages/cli/src/cli-main.ts:10497-10503`. The smoke suite's check before any check runs: `packages/cli/src/model-command.ts:382`. The chat's `--provider`: `packages/cli/src/chat-command/provider-flag-refusal.ts:37-75`. An interactive or piped chat: `packages/cli/src/chat-command/unknown-backend-refusal.ts:22-60`; a one-shot chat: `packages/cli/src/chat/startup-runtime.ts:741-748`, its card's name: `packages/cli/src/chat/startup-runtime.ts:750-758`. `--backend` of `omega run`, `omega web` and `omega mcp serve`: `packages/cli/src/backend-provider.ts:49-55`, and none after it: `packages/cli/src/backend-provider.ts:36`. The code worker's `--provider=<name>`: `packages/cli/src/code-worker-equals-form.ts:132-133`, and with no subcommand `packages/cli/src/code-worker-equals-form.ts:129`. The vendor refusal and its closest names: `packages/cli/src/connect/vendor-argument.ts:87-106`, with `--provider=<name>` at `packages/cli/src/connect/vendor-argument.ts:65-70`; `omega connect` and `omega setup`: `packages/cli/src/setup-command.ts:104-106`; a vendor's setup, `packages/cli/src/setup-command.ts:134-278`, and its refusals, `packages/cli/src/connect/setup-provider-flag.ts:58-120`. `omega models --provider`: `packages/cli/src/model-catalog-list.ts:72-75`.
+The code worker's names and refusal: `packages/cli/src/code-worker-provider-names.ts:16-67`. Which names a refusal shows: `packages/cli/src/provider-name-refusal.ts:73-104`. `createProvider` and the model smoke kinds: `packages/cli/src/provider-name-refusal.ts:145-177`, mapped to exit 2 at `packages/cli/src/cli-main.ts:10496-10502`. The smoke suite's check before any check runs: `packages/cli/src/model-command.ts:382`. The chat's `--provider`: `packages/cli/src/chat-command/provider-flag-refusal.ts:37-75`. An interactive or piped chat: `packages/cli/src/chat-command/unknown-backend-refusal.ts:22-60`; a one-shot chat: `packages/cli/src/chat/startup-runtime.ts:741-748`, its card's name: `packages/cli/src/chat/startup-runtime.ts:750-758`. `--backend` of `omega run`, `omega web` and `omega mcp serve`: `packages/cli/src/backend-provider.ts:49-55`, and none after it: `packages/cli/src/backend-provider.ts:36`. The code worker's `--provider=<name>`: `packages/cli/src/code-worker-equals-form.ts:132-133`, and with no subcommand `packages/cli/src/code-worker-equals-form.ts:129`. The vendor refusal and its closest names: `packages/cli/src/connect/vendor-argument.ts:87-106`, with `--provider=<name>` at `packages/cli/src/connect/vendor-argument.ts:65-70`; `omega connect` and `omega setup`: `packages/cli/src/setup-command.ts:104-106`; a vendor's setup, `packages/cli/src/setup-command.ts:134-278`, and its refusals, `packages/cli/src/connect/setup-provider-flag.ts:58-120`. `omega models --provider`: `packages/cli/src/model-catalog-list.ts:72-75`.
 
 </details>
 
@@ -1293,7 +1293,7 @@ omega gateway --platform telegram --allow 111 --allow 222 --session mine
 
 <details><summary>Source</summary>
 
-The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:49-84`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:116-118` and `packages/cli/src/chat/backend-resolution.ts:357-366`. The gate's exit code: `packages/cli/src/cli-main.ts:7014-7055`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:970-982`.
+The gateway's refusals: `packages/cli/src/gateway/gateway-command.ts:49-84`. The chat gateway backend's refusal: `packages/cli/src/chat/backend-resolution.ts:116-118` and `packages/cli/src/chat/backend-resolution.ts:357-366`. The gate's exit code: `packages/cli/src/cli-main.ts:7013-7054`. The missing dataset: `packages/cli/src/learn-command.ts:74-77` and `packages/cli/src/learn-loop-command.ts:74-77`. The learn loop's evaluation flags: `packages/cli/src/learn-loop-command.ts:179-246`. The remote sandbox: `packages/cli/src/init-command.ts:970-982`.
 
 </details>
 
