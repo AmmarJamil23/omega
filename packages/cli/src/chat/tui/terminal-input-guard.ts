@@ -268,7 +268,7 @@ export function installTerminalInputGuard(
 // ── Kitty / xterm modifyOtherKeys helpers (below line 260 to keep earlier doc citation anchors) ──
 const KITTY_LOCK_MODIFIER_MASK = 64 | 128; // CapsLock | NumLock
 const KITTY_RELEASE_EVENT = /^\u001b\[\d+(?::\d*)*;\d+:3(?:;[\d:]*)?[A-Za-z~u]$/;
-// Parsed without RegExp identifier in modifyOtherKeysAsKitty (no-proto-reads).
+const MODIFY_OTHER_KEYS_EVENT = /^\u001b\[27;(\d+);(\d+)~$/;
 const KITTY_KP_ENTER_EVENT = /^\u001b\[57414((?:;\d+(?::\d+)?(?:;[\d:]+)?)?)u$/;
 
 function isKittyCtrlCEvent(event: string): boolean {
@@ -300,25 +300,13 @@ export function isKittyKeyReleaseEvent(event: string): boolean {
  * (`ESC[27;2;32~`) or Shift+Backspace (`ESC[27;2;127~`) from leaking into the composer as literal text
  * when `modifyOtherKeys` is enabled. Pure.
  */
-function isAsciiDigits(value: string): boolean {
-  if (value.length === 0) return false;
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code < 48 || code > 57) return false;
-  }
-  return true;
-}
-
 export function modifyOtherKeysAsKitty(event: string): string | undefined {
-  if (!event.startsWith(`${ESC}[27;`) || !event.endsWith("~")) {
+  const match = regExpExec(MODIFY_OTHER_KEYS_EVENT, event);
+  if (match === null) {
     return undefined;
   }
-  const parts = event.slice(5, -1).split(";");
-  if (parts.length !== 2 || !isAsciiDigits(parts[0]!) || !isAsciiDigits(parts[1]!)) {
-    return undefined;
-  }
-  const modifier = Number(parts[0]);
-  const codepoint = Number(parts[1]);
+  const modifier = Number(match[1]);
+  const codepoint = Number(match[2]);
   if (
     !Number.isInteger(modifier) || modifier < 1
     || !Number.isInteger(codepoint) || codepoint < 0 || codepoint > 0x10_ffff
@@ -340,3 +328,6 @@ export function normalizeKittyKeypadEnter(event: string): string | undefined {
   }
   return `${ESC}[13${match[1] ?? ""}u`;
 }
+
+// Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
+import { regExpExec } from "../../own-fields.js";

@@ -549,7 +549,7 @@ const KITTY_ENTER_CSI = /^(?:\x1b)?\[(?:13|57414)(?::\d*)*;(\d+)(?::(\d+))?(?:;[
 const XTERM_ENTER_CSI = /^(?:\x1b)?\[27;(\d+);13~$/;
 const LEGACY_ENTER_CSI = /^(?:\x1b)?\[13;(\d+)(?::(\d+))?~$/;
 /** Any Kitty CSI key-release report (`:3` event type), with or without the leading ESC Ink strips. */
-// Parsed without RegExp identifier in isKittyKeyReleaseSequence (no-proto-reads).
+const KITTY_KEY_RELEASE_CSI = /^(?:\x1b)?\[\d+(?::\d*)*;\d+:3(?:;[\d:]*)?[A-Za-z~u]$/;
 
 function isNewlineModifier(modParam: number): boolean {
   if (!Number.isInteger(modParam) || modParam < 1) {
@@ -581,37 +581,11 @@ function matchesComposerNewlineCsi(chunk: string): boolean {
 }
 
 /** True when `chunk` is a Kitty keyboard protocol key-release event (`:3` event type). */
-function isDigitsOrColons(value: string): boolean {
-  for (let i = 0; i < value.length; i += 1) {
-    const code = value.charCodeAt(i);
-    if (code !== 58 && (code < 48 || code > 57)) return false;
-  }
-  return true;
-}
-
 export function isKittyKeyReleaseSequence(chunk: string): boolean {
-  if (chunk.length < 6) return false;
-  const start = chunk.charCodeAt(0) === 0x1b ? 1 : 0;
-  if (chunk.charCodeAt(start) !== 91) return false; // "["
-  const last = chunk.charCodeAt(chunk.length - 1);
-  const validFinal = (last >= 65 && last <= 90) || (last >= 97 && last <= 122) || last === 126; // A-Z a-z ~
-  if (!validFinal) return false;
-  const parts = chunk.slice(start + 1, -1).split(";");
-  if (parts.length < 2) return false;
-  const p0 = parts[0]!;
-  if (p0.length === 0 || p0.charCodeAt(0) < 48 || p0.charCodeAt(0) > 57 || !isDigitsOrColons(p0)) return false;
-  const p1 = parts[1]!;
-  if (!p1.endsWith(":3") || p1.length < 3) return false;
-  for (let i = 0; i < p1.length - 2; i += 1) {
-    const code = p1.charCodeAt(i);
-    if (code < 48 || code > 57) return false;
-  }
-  for (let idx = 2; idx < parts.length; idx += 1) {
-    if (!isDigitsOrColons(parts[idx]!)) return false;
-  }
-  return true;
+  return chunk.length > 0 && regExpTest(KITTY_KEY_RELEASE_CSI, chunk);
 }
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.
 import { writeSync } from "node:fs";
 import { isatty } from "node:tty";
+import { regExpTest } from "../../own-fields.js";
