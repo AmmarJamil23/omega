@@ -848,6 +848,7 @@ describe("omega deploy --platform: the override origins", () => {
 
   it("the help says where the key pair goes when OMEGA_PLATFORM_FA_URL is set", () => {
     expect(deployHelp()).toContain("When OMEGA_PLATFORM_FA_URL is set, your Future AGI key pair is sent to that origin (its deploy routes and its sign-in exchange).");
+    expect(deployHelp()).toContain("With OMEGA_PLATFORM_FA_URL unset, your Future AGI key pair is sent to https://app.futureagi.com.");
   });
 });
 

@@ -97,7 +97,57 @@ describe("omega worker with --provider openrouter and --provider-id", { timeout:
     return calls;
   }
 
-  it("reports --provider-id and --backend when a queued model misses openrouter:<model>, then succeeds with --provider-id", async () => {
+  it("drains a run queued with --backend openrouter --model openai/gpt-4o-mini using worker --provider openrouter --model openai/gpt-4o-mini", async () => {
+    const calls = stubOpenRouterFetch("openrouter backend ok");
+    await writeFile(
+      "agent.json",
+      JSON.stringify({
+        id: "openrouter-agent",
+        name: "OpenRouter Agent",
+        instructions: "Answer.",
+        model: "openai/gpt-4o-mini",
+      }),
+    );
+    const queued = await runCli([
+      "run",
+      "--spec",
+      "agent.json",
+      "--input",
+      "hi",
+      "--durable",
+      "--queued",
+      "--backend",
+      "openrouter",
+      "--model",
+      "openai/gpt-4o-mini",
+      "--run-store",
+      "runs.json",
+    ]);
+    expect(queued.code, `stdout=${queued.stdout}\nstderr=${queued.stderr}`).toBe(0);
+
+    const drained = await runCli([
+      "worker",
+      "--run-store",
+      "runs.json",
+      "--provider",
+      "openrouter",
+      "--model",
+      "openai/gpt-4o-mini",
+      "--max-runs",
+      "1",
+    ]);
+    expect(drained.code, `stdout=${drained.stdout}\nstderr=${drained.stderr}`).toBe(0);
+    expect(drained.stdout).toContain("Provider: openrouter:openai/gpt-4o-mini");
+    expect(drained.stdout).toContain("succeeded");
+    const stored = await (await durableRunStoreFromPath("runs.json")).list();
+    expect(stored[0]!.status).toBe("succeeded");
+    expect(calls).toHaveLength(1);
+    expect(calls[0]!.url).toBe("https://openrouter.ai/api/v1/chat/completions");
+    expect(calls[0]!.body.model).toBe("openai/gpt-4o-mini");
+    expect(calls[0]!.auth).toBe("Bearer sk-or-test-key");
+  });
+
+  it("reports --provider-id and --backend when a queued model mismatches the worker model, then succeeds with --provider-id", async () => {
     await writeFile(
       "agent.json",
       JSON.stringify({
@@ -127,7 +177,7 @@ describe("omega worker with --provider openrouter and --provider-id", { timeout:
       "--provider",
       "openrouter",
       "--model",
-      "openai/gpt-4o-mini",
+      "anthropic/claude-3.5-sonnet",
       "--max-runs",
       "1",
     ]);

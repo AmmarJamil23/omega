@@ -362,7 +362,7 @@ export function deployHelp(): string {
     "  --platform         create, list and status on the Future AGI platform (omega-deploy/1): --token-file holds two lines (API key, secret key);",
     "                     --org/--workspace go with the key pair only. A futureagi.com --control-plane is the same platform. Hosted deployments default to https://app.futureagi.com; set OMEGA_PLATFORM_FA_URL to your Future AGI origin (deploys then use <origin>/omega/api); OMEGA_PLATFORM_URL may change only its path; another deploy origin exits 1 before any request.",
     "                     Each request carries the key pair; on HTTP 401 it is sent once more with a one-use assertion from the sign-in exchange instead (never both; none is kept, saved or printed). Cannot combine with --control-plane, --local-docker or --region.",
-    "                     A platform that does not serve Deployments yet exits 1 with one line saying so. When OMEGA_PLATFORM_FA_URL is set, your Future AGI key pair is sent to that origin (its deploy routes and its sign-in exchange).",
+    "                     A platform that does not serve Deployments yet exits 1 with one line saying so. When OMEGA_PLATFORM_FA_URL is set, your Future AGI key pair is sent to that origin (its deploy routes and its sign-in exchange). With OMEGA_PLATFORM_FA_URL unset, your Future AGI key pair is sent to https://app.futureagi.com.",
     "                     If your control plane runs Omega's self-hosted Deployments:",
     `                     ${DEPLOY_PREVIEW_DISCLOSURE}`,
     "                     At EE 6fb08253 or later it is on if Docker answers at boot (OMEGA_WORKSPACE_DEPLOYMENTS=0 turns it off), as are region, scaling and sizes.",
