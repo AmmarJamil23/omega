@@ -23,6 +23,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp } from "./App.js";
+import { TRUST_TYPING_PAUSED } from "./components/TrustPrompt.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "./mock-controller.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
@@ -161,7 +162,9 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     expect(existsSync(directoryTrustStorePath(env))).toBe(false);
   });
 
-  it("text typed while the card is up is SHOWN under it, then waits in the composer", async () => {
+  // OME-2700 — typing used to be kept out of sight under the card and Enter refused with no visible reason. Now the
+  // card pauses typing, says so, and the composer opens empty once the user chooses.
+  it("typing while the card is up is paused with a visible message and never reaches the composer", async () => {
     const { ws, env } = setup();
     const { controller } = controllerWithTrustSpy();
     const { lastFrame, stdin } = render(
@@ -170,15 +173,17 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
     stdin.write("list the 2 largest files");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› list the 2 largest files · kept for your message"));
-    expect(lastFrame() ?? "").toMatch(/trust check/i); // typing decided nothing
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED));
+    expect(flat(lastFrame())).not.toContain("list the 2 largest files");
+    stdin.write("\r");
+    await sleep(50);
+    expect(lastFrame() ?? "").toMatch(/trust check/i); // Enter after typing still decides nothing
     stdin.write("\x1b");
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› list the 2 largest files"));
-    expect(flat(lastFrame())).not.toContain("kept for your message"); // the composer itself holds it now
+    expect(flat(lastFrame())).not.toContain("list the 2 largest files");
   });
 
-  it("Backspace on the card erases the kept draft one character at a time, and Enter still decides nothing", async () => {
+  it("Backspace on the card decides nothing and does not lift the typing pause (OME-2703)", async () => {
     const { ws, env } = setup();
     const { controller } = controllerWithTrustSpy();
     const { lastFrame, stdin } = render(
@@ -187,12 +192,13 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     );
     await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
     stdin.write("abc");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› abc · kept for your message"));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED));
     stdin.write("\x7f");
-    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› ab · kept for your message"));
+    await sleep(50);
     stdin.write("\r");
-    await new Promise((resolve) => setTimeout(resolve, 50));
-    expect(lastFrame() ?? "").toMatch(/trust check/i); // deleting did not unlock Enter
+    await sleep(50);
+    expect(lastFrame() ?? "").toMatch(/trust check/i);
+    expect(flat(lastFrame())).toContain(TRUST_TYPING_PAUSED);
   });
 });
 
@@ -283,7 +289,8 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
       );
       await submitLine(stdin, lastFrame, "/trust");
       await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-      expect(flat(lastFrame())).toContain(`[ ] remember (space) — off: this session only; next launch: saved ${saved}`);
+      // OME-2701 — the saved choice is named once, on the "now" row.
+      expect(flat(lastFrame())).toContain(`now ${saved} (saved 2026-10-23T10:00:00.000Z)`);
       expect(flat(lastFrame())).not.toContain("asked again next launch");
       await sleep(50);
       stdin.write("\r");
@@ -300,7 +307,7 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
     );
     await submitLine(stdin, lastFrame, "/trust");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-    expect(flat(lastFrame())).toContain("[ ] remember (space) — off: this session only; asked again next launch");
+    expect(flat(lastFrame())).toContain("[ ] remember (space): keep this choice for next time");
     expect(flat(lastFrame())).not.toContain("next launch: saved");
   });
 
