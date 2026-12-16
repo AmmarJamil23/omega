@@ -4018,6 +4018,7 @@ type PidAdvisoryKind = "autonomous_execution" | "truncation_break" | "stall_reco
 class PidBudgetController {
     constructor(options?: PidBudgetControllerOptions);
     consumeFinalVerificationPrompt(_turn: number): string | undefined;
+    hasSufficientDeadlineForFinalVerification(nowMs?: number): boolean;
     hasUnverifiedMutations(): boolean;
     isHeadlessAutonomousMode(): boolean;
     markFinalVerificationCompleted(): void;
@@ -4025,6 +4026,7 @@ class PidBudgetController {
     observeTurn(observation: PidTurnObservation): void;
     planTurn(turn: number, nowMs?: number): PidTurnDecision;
     recordVerificationCheckpoint(_turn: number, passed: boolean): void;
+    shouldForceGracefulConclude(nowMs?: number): boolean;
     shouldRequestFinalVerification(): boolean;
     // (undocumented)
     snapshot(): PidBudgetTelemetrySnapshot;

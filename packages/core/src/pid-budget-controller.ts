@@ -334,6 +334,17 @@ export class PidBudgetController {
     return this.deadlineAtMs - nowMs >= reserveMs;
   }
 
+  /**
+   * True when remaining wall-clock time is inside the final graceful-shutdown cushion so the runtime
+   * can flush final summary output cleanly instead of being hard-killed mid-turn by an external runner.
+   */
+  shouldForceGracefulConclude(nowMs: number = Date.now()): boolean {
+    if (this.deadlineAtMs === undefined || this.deadlineAtMs <= this.startedAtMs) return false;
+    const totalMs = this.deadlineAtMs - this.startedAtMs;
+    const reserveMs = Math.min(45_000, Math.max(15_000, Math.round(totalMs * 0.05)));
+    return this.deadlineAtMs - nowMs <= reserveMs;
+  }
+
   /** True when the runtime should request one bounded final end-to-end verification before STOP. */
   shouldRequestFinalVerification(): boolean {
     return (

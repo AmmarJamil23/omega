@@ -4537,6 +4537,8 @@ export class OmegaRuntime {
       let thinkingOnlyReaskPending = false;
       let thinkingOnlyReaskWasTruncated = false;
       let outputTruncationRecoveries = 0;
+      let outputTruncationRecoveryPending = false;
+      let consecutiveOutputTruncations = 0;
       let middlewareModelNudgePending = false;
       // True while no hard spend limit is already reached, so a re-ask is not sent into a refusal.
       const thinkingOnlyReaskSpendLeft = (): boolean => {
@@ -4780,12 +4782,14 @@ export class OmegaRuntime {
         finalizationSuppressThinking = false;
         const thinkingOnlyReaskThisTurn = thinkingOnlyReaskPending;
         const thinkingOnlyReaskWasTruncatedThisTurn = thinkingOnlyReaskWasTruncated;
+        const outputTruncationRecoveryThisTurn = outputTruncationRecoveryPending;
         // The re-ask count is per turn: a turn that is not itself a re-ask starts it again.
         if (!thinkingOnlyReaskThisTurn) thinkingOnlyReasks = 0;
         const middlewareModelNudgeThisTurn = middlewareModelNudgePending && !finalizationOnly;
         middlewareModelNudgePending = false;
         thinkingOnlyReaskPending = false;
         thinkingOnlyReaskWasTruncated = false;
+        outputTruncationRecoveryPending = false;
         const resumedToolTurn = turn === firstTurn ? pendingResponse : undefined;
         const provider = runProvider;
         // VISIBILITY SEAM (executable forge): the model only sees tools named in `agent.tools`. When a
@@ -5409,10 +5413,14 @@ export class OmegaRuntime {
             ...(suppressThinkingThisTurn
               ? { reasoningEffort: "" }
               : initialReasoningEffort !== undefined // a thinking-only re-ask sends the request's effort one level lower per re-ask
-                ? { reasoningEffort: thinkingOnlyReaskEffort(initialReasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : 0) }
+                ? { reasoningEffort: thinkingOnlyReaskEffort(initialReasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : (outputTruncationRecoveryThisTurn ? consecutiveOutputTruncations : 0)) }
                 : modelSettings?.reasoningEffort !== undefined
-                  ? { reasoningEffort: thinkingOnlyReaskEffort(modelSettings.reasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : 0) }
-                  : agentReasoningEffort !== undefined ? { reasoningEffort: thinkingOnlyReaskEffort(agentReasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : 0) } : {}),
+                  ? { reasoningEffort: thinkingOnlyReaskEffort(modelSettings.reasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : (outputTruncationRecoveryThisTurn ? consecutiveOutputTruncations : 0)) }
+                  : agentReasoningEffort !== undefined
+                    ? { reasoningEffort: thinkingOnlyReaskEffort(agentReasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : (outputTruncationRecoveryThisTurn ? consecutiveOutputTruncations : 0)) }
+                    : consecutiveOutputTruncations > 0
+                      ? { reasoningEffort: consecutiveOutputTruncations >= 2 ? "low" : "medium" }
+                      : {}),
             ...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),
             ...(outputByteLimit !== undefined ? { outputByteLimit } : {}),
             ...(promptCacheKey !== undefined && ownField(agent, "promptCaching") !== false ? { promptCache: { key: promptCacheKey } } : {}),
@@ -6139,6 +6147,11 @@ export class OmegaRuntime {
         // The provider's own cap marker, recorded on the turn. A byte cut also ends the answer, but it never asks for another model call.
         turnProviderTruncation = modelResponseOutputTruncation(response);
         turnOutputTruncation = outputByteCutOf(response) === undefined ? turnProviderTruncation : undefined;
+        if (turnOutputTruncation !== undefined || isThinkingOnlyResponse(response)) {
+          consecutiveOutputTruncations += 1;
+        } else {
+          consecutiveOutputTruncations = 0;
+        }
         const beforeStructuredContent = sourceTimestamps ? response.content : undefined;
         const contentBeforeStructured = response.content;
         response = carryResponseHandoff(response, await structuredOutputToolResponse(this, agent, response), capturedResponseHandoffs);
@@ -6548,7 +6561,7 @@ export class OmegaRuntime {
             !finalizationOnly &&
             tools.length > 0 &&
             modelResponseOutputTruncation(response) !== undefined &&
-            outputTruncationRecoveries < 2 &&
+            outputTruncationRecoveries < 3 &&
             runSignal?.aborted !== true &&
             deadlineRun?.endsRun() !== true &&
             response.decline === undefined &&
@@ -6556,7 +6569,16 @@ export class OmegaRuntime {
             (this.unboundedTurns || turn + 1 < this.maxTurns) &&
             (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 2 <= this.callControls.maxModelCalls)
           ) {
+            pidBudgetController?.observeTurn({
+              turn,
+              outputTokens: response.usage?.outputTokens ?? 0,
+              ...(response.usage?.reasoningTokens !== undefined ? { reasoningTokens: response.usage.reasoningTokens } : {}),
+              hadError: true,
+              madeProgress: false,
+              truncated: true
+            });
             outputTruncationRecoveries += 1;
+            outputTruncationRecoveryPending = true;
             await retractProvisionalStream("output_truncation", "truncated");
             appendAssistantMessage({ role: "assistant", content: response.content, ...providerTurnMetadata(response) });
             messages.push({
@@ -8886,6 +8908,20 @@ export class OmegaRuntime {
           if (activeAdversarialVerify !== undefined) await retractProvisionalStream("model_call_limit", "unavailable");
           modelCallLimitCheckpointTurn = turn;
           break;
+        }
+        if (
+          !finalizationPending &&
+          pidBudgetController?.shouldForceGracefulConclude() === true &&
+          (this.unboundedTurns || turn + 1 < this.maxTurns) &&
+          (this.callControls.maxModelCalls === undefined || callCounts.modelCalls + 1 < this.callControls.maxModelCalls)
+        ) {
+          finalizationPending = true;
+          finalizationSuppressThinking = true;
+          messages.push({
+            role: "system",
+            content:
+              "Wall-clock budget is nearly exhausted. Do not start additional tool steps; summarize completed deliverables and verification status cleanly now."
+          });
         }
 
         // ── Executable forge: sync newly-adopted tools → live registry + allowlist (DEFAULT-OFF) ──

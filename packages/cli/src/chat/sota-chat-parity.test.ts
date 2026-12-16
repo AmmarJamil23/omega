@@ -234,4 +234,45 @@ describe("SOTA Chat Parity Fixes", () => {
     expect(loaded.loaded.has("shell_output")).toBe(true);
     expect(loaded.loaded.has("shell_kill")).toBe(true);
   });
+
+  it("applies adaptive medium effort on standard DeepSeek V4 turns while elevating on verification continuations", async () => {
+    const { createChatReasoningEffortProvider } = await import("./reasoning-effort-provider.js");
+    const recorded: Array<string | undefined> = [];
+    const inner: ModelProvider = {
+      id: "deepseek/deepseek-v4.1-flash-1214",
+      supports: ["text"],
+      async generate(req) {
+        recorded.push(req.reasoningEffort);
+        return { content: "ok" };
+      }
+    };
+    const wrapped = createChatReasoningEffortProvider(inner, {
+      getEffort: () => "high",
+      getModel: () => "deepseek/deepseek-v4.1-flash-1214",
+      getProviderId: () => "gateway"
+    });
+    await wrapped.generate({
+      agent: { id: "a", name: "a", instructions: "", model: "deepseek/deepseek-v4.1-flash-1214" },
+      messages: [{ role: "user", content: "solve" }],
+      tools: [],
+      modalities: ["text"]
+    });
+    await wrapped.generate({
+      agent: { id: "a", name: "a", instructions: "", model: "deepseek/deepseek-v4.1-flash-1214" },
+      messages: [
+        { role: "user", content: "solve" },
+        { role: "user", content: "verify", metadata: { runtimeContinuation: "verify_before_finish" } }
+      ],
+      tools: [],
+      modalities: ["text"]
+    });
+    await wrapped.generate({
+      agent: { id: "a", name: "a", instructions: "", model: "deepseek/deepseek-v4.1-flash-1214" },
+      messages: [{ role: "user", content: "solve" }],
+      tools: [],
+      modalities: ["text"],
+      reasoningEffort: "low"
+    });
+    expect(recorded).toEqual(["medium", "high", "low"]);
+  });
 });
