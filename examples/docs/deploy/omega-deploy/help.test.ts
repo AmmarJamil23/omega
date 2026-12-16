@@ -13,6 +13,8 @@ export const HELP_ALL_LINES: readonly string[] = [
   "omega deploy bundle [--project <dir>] --out project.tar.gz [--json]",
   "omega deploy status --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--json]",
   "omega deploy teardown --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--yes | --keep-data] [--json]",
+  "omega deploy build --tag <ref> [--project <dir>] [--name <name>] [--json] [--platform <list>] [--push] [--build-arg NAME=VALUE] [--cache-from <ref>]",
+  "omega deploy dockerfile [--out <dir>] [--stdout] [--force] [--compose]",
   "omega deploy status --control-plane <url> --token-file <path> --name <name> [--json]",
   "omega deploy teardown --control-plane <url> --token-file <path> --name <name> --yes [--json]",
   "omega deploy list --control-plane <url> --token-file <path> [--name <name>] [--json]",
@@ -20,9 +22,7 @@ export const HELP_ALL_LINES: readonly string[] = [
   "omega deploy logs --control-plane <url> --token-file <path> --name <name> [options]",
   "omega deploy revisions --control-plane <url> --token-file <path> --name <name> [--json]",
   "omega deploy rollback <revision> --control-plane <url> --token-file <path> --name <name> --yes [--json]",
-  "omega deploy rotate-token --control-plane <url> --token-file <path> --name <name> --yes [--project <dir>] [--json]",
-  "omega deploy build --tag <ref> [--project <dir>] [--name <name>] [--json] [--platform <list>] [--push] [--build-arg NAME=VALUE] [--cache-from <ref>]",
-  "omega deploy dockerfile [--out <dir>] [--stdout] [--force] [--compose]"
+  "omega deploy rotate-token --control-plane <url> --token-file <path> --name <name> --yes [--project <dir>] [--json]"
 ];
 
 /** The usage lines only `omega deploy --help` prints; the page's synopsis shows them after the first line. */
@@ -50,7 +50,7 @@ export const LOCAL_MANAGE_LINES: readonly string[] = [
   "omega deploy redeploy --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--prefix <prefix>] [--revision <n>] [--env-file <file>] [--secret NAME]... [--timeout <seconds>] --yes [--json]"
 ];
 
-/** The local Docker env lines `help --all` prints, after the control-plane rotate-token line: env set and unset end in `[options]`. */
+/** The local Docker env lines `help --all` prints, after the local teardown line: env set and unset end in `[options]`. */
 export const HELP_ALL_ENV_LINES: readonly string[] = [
   "omega deploy env list --local-docker [--project <dir>] [--name <name>] [--env-name <env>] [--revision <n>] [--json]",
   "omega deploy env set --local-docker (NAME=value | --env NAME=value | --secret NAME)... --yes [options]",
@@ -147,9 +147,10 @@ test("omega help --all prints every synopsis line the page shows, in its order, 
   for (const line of HELP_ALL_LINES) assert.ok(all.stdout.includes(line), `omega help --all does not print: ${line}`);
   const order = HELP_ALL_LINES.map((line) => all.stdout.indexOf(line));
   assert.deepEqual(order, [...order].sort((left, right) => left - right), "omega help --all prints the lines in another order");
-  const rotateAt = all.stdout.indexOf("omega deploy rotate-token --control-plane ");
+  const teardownLocalAt = all.stdout.indexOf("omega deploy teardown --local-docker ");
+  const buildAt = all.stdout.indexOf("omega deploy build ");
   const envAt = HELP_ALL_ENV_LINES.map((line) => all.stdout.indexOf(line));
-  assert.ok(envAt.every((at, index) => at > rotateAt && (index === 0 || at > envAt[index - 1]!)), `omega help --all prints the local env lines elsewhere: ${envAt.join(" ")}`);
+  assert.ok(envAt.every((at, index) => at > teardownLocalAt && at < buildAt && (index === 0 || at > envAt[index - 1]!)), `omega help --all prints the local env lines elsewhere: ${envAt.join(" ")}`);
   const help = await omega(["deploy", "--help", "--all"]);
   assert.equal(help.exit, 0);
   // `omega deploy --help` wraps lines at the help line limit; compare with the wrapping undone.
