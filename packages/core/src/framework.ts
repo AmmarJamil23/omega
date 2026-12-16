@@ -84,8 +84,6 @@ import type {
 } from "./releases.js";
 import { SimulationRunner, parseSimulationScenario, type SimulationPersona, type SimulationScenario, type SimulationResult } from "./simulation.js";
 import { traceEvent, type TraceStore } from "./tracing.js";
-import type { ModelLimits } from "./model-registry/capabilities.js";
-import { routeModelLimits } from "./model-registry/route-limits.js";
 import { isStreamingModelProvider, streamModelResponse } from "./streaming.js";
 import {
   parseWorkflowEvalSuite,
@@ -1509,7 +1507,6 @@ export interface OmegaGatewayModelEnvironment {
   readonly OMEGA_MODEL?: string;
   readonly OMEGA_MODEL_BASE_URL?: string;
   readonly OMEGA_MODEL_API_KEY?: string;
-  readonly OMEGA_MODEL_CONTEXT_WINDOW?: string;
   readonly [key: string]: string | undefined;
 }
 
@@ -4366,38 +4363,14 @@ export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions):
  * `OMEGA_MODEL_API_KEY`. Options override the variables; `options.env` replaces `process.env` as their
  * source.
  */
-function resolveGatewayContextWindowTokens(env: OmegaGatewayModelEnvironment): number | undefined {
-  const raw = env.OMEGA_MODEL_CONTEXT_WINDOW?.trim();
-  if (raw === undefined || raw === "") return undefined;
-  if (!/^[1-9]\d*$/u.test(raw)) {
-    throw new RangeError(`OMEGA_MODEL_CONTEXT_WINDOW must be a positive safe integer token count (got ${JSON.stringify(raw)}).`);
-  }
-  const parsed = Number(raw);
-  if (!Number.isSafeInteger(parsed) || parsed <= 0) {
-    throw new RangeError(`OMEGA_MODEL_CONTEXT_WINDOW must be a positive safe integer token count (got ${JSON.stringify(raw)}).`);
-  }
-  return parsed;
-}
-
 export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvider {
-  const { env, id, model, baseUrl, apiKey, apiMode, promptCacheKey, retry, limits, ...providerOptions } = options;
+  const { env, id, model, baseUrl, apiKey, apiMode, promptCacheKey, retry, ...providerOptions } = options;
   const configuredEnv = env ?? currentOmegaModelEnvironment();
   const configuredApiKey = apiKey ?? configuredEnv.OMEGA_MODEL_API_KEY;
   const resolvedId = id ?? configuredEnv.OMEGA_MODEL_PROVIDER_ID ?? "gateway";
   const resolvedModel = model ?? configuredEnv.OMEGA_MODEL ?? "omega-default";
   const resolvedBaseUrl = baseUrl ?? configuredEnv.OMEGA_MODEL_BASE_URL ?? "https://models.example/v1";
   const resolvedApiMode = apiMode ?? resolveOpenAIApiMode(configuredEnv);
-  const configuredContextWindow = limits === undefined ? resolveGatewayContextWindowTokens(configuredEnv) : undefined;
-  const resolvedLimits: ModelLimits | undefined = limits ?? (configuredContextWindow !== undefined
-    ? (() => {
-        const directOpenRouter = resolvedBaseUrl.replace(/\/$/, "") === "https://openrouter.ai/api/v1";
-        const catalogLimits = routeModelLimits({ modelId: resolvedModel, ...(directOpenRouter ? { providerId: "openrouter" } : {}) });
-        return {
-          ...(catalogLimits?.outputTokens !== undefined ? { outputTokens: catalogLimits.outputTokens } : {}),
-          contextTokens: { value: configuredContextWindow, source: "user" as const }
-        };
-      })()
-    : undefined);
   if (
     resolvedApiMode === "responses" ||
     (resolvedApiMode === "auto" && isResponsesPreferredModel(resolvedModel))
@@ -4409,7 +4382,6 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
       baseUrl: resolvedBaseUrl,
       apiMode: resolvedApiMode,
       env: configuredEnv,
-      ...(resolvedLimits !== undefined ? { limits: resolvedLimits } : {}),
       ...(promptCacheKey !== undefined ? { promptCacheKey } : {}),
       ...(configuredApiKey ? { apiKey: configuredApiKey } : {})
     });
@@ -4425,7 +4397,6 @@ export function gatewayModel(options: OmegaGatewayModelOptions = {}): ModelProvi
     id: resolvedId,
     model: resolvedModel,
     baseUrl: resolvedBaseUrl,
-    ...(resolvedLimits !== undefined ? { limits: resolvedLimits } : {}),
     ...(configuredApiKey ? { apiKey: configuredApiKey } : {})
   });
   return wrapDefaultSdkModelRetry(provider, retry, configuredEnv);

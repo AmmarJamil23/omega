@@ -20,7 +20,6 @@ import {
   type ChatCompletionsCompatibleOptions,
   type StructuredResponsesOptions
 } from "./models.js";
-import type { ModelLimits } from "./model-registry/capabilities.js";
 import { ownField } from "./own-fields.js";
 import type {
   JsonObject,
@@ -151,8 +150,6 @@ export interface OpenAIAdaptiveProviderOptions {
   readonly parallelToolCalls?: boolean;
   readonly strictTools?: boolean | null;
   readonly metadata?: JsonObject;
-  /** Optional route token limits forwarded to both Responses and Chat Completions transports. */
-  readonly limits?: ModelLimits;
 }
 
 /**
@@ -169,7 +166,6 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   readonly stickyPromptCacheKey: string;
   readonly honorsMaxOutputTokens = true;
   readonly billing = "paid" as const;
-  readonly limits?: ModelLimits;
 
   private readonly normalizedBaseUrl: string;
   private readonly responsesProvider: StructuredResponsesProvider;
@@ -185,9 +181,6 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     this.preferResponses =
       this.apiMode === "responses" ||
       (this.apiMode === "auto" && isResponsesPreferredModel(options.model));
-    if (options.limits !== undefined) {
-      this.limits = options.limits;
-    }
 
     const envKey = options.env?.[OPENAI_PROMPT_CACHE_KEY_ENV]?.trim();
     const explicitKey = options.promptCacheKey?.trim();
@@ -204,7 +197,6 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       id: options.id,
       model: options.model,
       baseUrl: this.normalizedBaseUrl,
-      ...(options.limits !== undefined ? { limits: options.limits } : {}),
       ...(options.apiKey !== undefined ? { apiKey: options.apiKey } : {}),
       ...(options.token !== undefined ? { token: options.token } : {}),
       ...(options.defaultHeaders !== undefined ? { defaultHeaders: options.defaultHeaders } : {}),
@@ -229,7 +221,6 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       id: options.id,
       model: options.model,
       baseUrl: this.normalizedBaseUrl,
-      ...(options.limits !== undefined ? { limits: options.limits } : {}),
       ...(options.apiKey !== undefined ? { apiKey: options.apiKey } : {}),
       ...(options.token !== undefined ? { token: options.token } : {}),
       ...(options.defaultHeaders !== undefined ? { defaultHeaders: options.defaultHeaders } : {}),
