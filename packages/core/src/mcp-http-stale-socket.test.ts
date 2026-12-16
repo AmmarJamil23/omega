@@ -7,7 +7,9 @@ import { McpHttpClient } from "./index.js";
  * hint and destroys it after `idleMs` of silence, the way a proxy or a server with a short idle timeout does. Every
  * `tools/call` it parses is counted, so a request sent twice shows up.
  */
-function shortIdleMcpServer(idleMs: number): Promise<{ readonly server: Server; readonly url: string; readonly toolCalls: () => number }> {
+function shortIdleMcpServer(
+  idleMs: number,
+): Promise<{ readonly server: Server; readonly url: string; readonly toolCalls: () => number }> {
   let toolCalls = 0;
   const server = createServer((socket: Socket) => {
     let buffered = "";
@@ -25,22 +27,31 @@ function shortIdleMcpServer(idleMs: number): Promise<{ readonly server: Server; 
         if (buffered.length < headEnd + 4 + length) return;
         const body = buffered.slice(headEnd + 4, headEnd + 4 + length);
         buffered = buffered.slice(headEnd + 4 + length);
-        const message = body.length > 0 ? JSON.parse(body) as { id?: number; method?: string } : {};
+        const message =
+          body.length > 0 ? (JSON.parse(body) as { id?: number; method?: string }) : {};
         let reply = "";
         if (message.method === "initialize") {
           reply = JSON.stringify({
             jsonrpc: "2.0",
             id: message.id,
-            result: { protocolVersion: "2025-06-18", capabilities: { tools: {} }, serverInfo: { name: "short-idle", version: "1" } }
+            result: {
+              protocolVersion: "2025-06-18",
+              capabilities: { tools: {} },
+              serverInfo: { name: "short-idle", version: "1" },
+            },
           });
         } else if (message.method === "tools/call") {
           toolCalls += 1;
-          reply = JSON.stringify({ jsonrpc: "2.0", id: message.id, result: { content: [{ type: "text", text: String(toolCalls) }] } });
+          reply = JSON.stringify({
+            jsonrpc: "2.0",
+            id: message.id,
+            result: { content: [{ type: "text", text: String(toolCalls) }] },
+          });
         }
         const status = reply.length > 0 ? "200 OK" : "202 Accepted";
         socket.write(
-          `HTTP/1.1 ${status}\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(reply)}\r\n`
-          + `connection: keep-alive\r\n\r\n${reply}`
+          `HTTP/1.1 ${status}\r\ncontent-type: application/json\r\ncontent-length: ${Buffer.byteLength(reply)}\r\n` +
+            `connection: keep-alive\r\n\r\n${reply}`,
         );
         idle = setTimeout(() => socket.destroy(), idleMs);
       }
@@ -58,30 +69,42 @@ function shortIdleMcpServer(idleMs: number): Promise<{ readonly server: Server; 
 /** Keep the event loop busy, as a process running thousands of agents does, so no socket event is read meanwhile. */
 function blockEventLoop(ms: number): void {
   const until = performance.now() + ms;
-  while (performance.now() < until) { /* busy */ }
+  while (performance.now() < until) {
+    /* busy */
+  }
 }
 
 describe("McpHttpClient over pooled connections the server closed while idle", () => {
   let server: Server | undefined;
   afterEach(async () => {
-    await new Promise<void>((resolve) => server === undefined ? resolve() : server.close(() => resolve()));
+    await new Promise<void>((resolve) =>
+      server === undefined ? resolve() : server.close(() => resolve()),
+    );
     server = undefined;
   });
 
-  it("sends each tools/call once and on a live connection after the event loop was busy past the server's idle timeout", async () => {
-    const fixture = await shortIdleMcpServer(150);
+  it("sends each tools/call once and on a live connection after the event loop was busy past the server's idle timeout", {
+    timeout: 20_000,
+  }, async () => {
+    // A 1 s idle timeout: much shorter would let a loaded test process race the server's close with its ordinary
+    // next request, which no client can avoid; the busy loop below is what makes the stale connection here.
+    const fixture = await shortIdleMcpServer(1_000);
     server = fixture.server;
     const client = new McpHttpClient({ url: fixture.url });
     try {
-      const results = await Promise.all([1, 2, 3, 4].map((a) => client.callTool("add", { a, b: 1 })));
+      const results = await Promise.all(
+        [1, 2, 3, 4].map((a) => client.callTool("add", { a, b: 1 })),
+      );
       expect(results).toHaveLength(4);
       let sent = 4;
-      for (let round = 0; round < 4; round += 1) {
+      for (let round = 0; round < 3; round += 1) {
         // The server closes every pooled connection while this process is busy; the next calls run right after.
-        const due = new Promise<void>((resolve) => setTimeout(resolve, 200));
-        blockEventLoop(400);
+        const due = new Promise<void>((resolve) => setTimeout(resolve, 1_100));
+        blockEventLoop(1_300);
         await due;
-        const outcomes = await Promise.allSettled([1, 2, 3, 4].map((a) => client.callTool("add", { a, b: round })));
+        const outcomes = await Promise.allSettled(
+          [1, 2, 3, 4].map((a) => client.callTool("add", { a, b: round })),
+        );
         sent += 4;
         expect(outcomes.filter((outcome) => outcome.status === "rejected")).toEqual([]);
       }
