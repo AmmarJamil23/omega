@@ -5229,6 +5229,24 @@ export class OmegaRuntime {
           !finalizationOnly &&
           (hadToolBearingTurn || messages.some((m) => m.role === "tool")) &&
           structuredTool === undefined;
+        if (thinkingOnlyAnswerOnly) {
+          turnMessages = [...turnMessages, { role: "system" as const, content: THINKING_ONLY_ANSWER_NUDGE }];
+        }
+        if (thinkingOnlyReaskThisTurn) {
+          turnMessages = [
+            ...turnMessages,
+            {
+              role: "user" as const,
+              content: thinkingOnlyAnswerOnly
+                ? THINKING_ONLY_ANSWER_NUDGE
+                : thinkingOnlyReaskWasTruncatedThisTurn
+                  ? "Your previous response hit the output length limit while thinking without executing a tool. Do NOT re-derive everything in a long reasoning block — keep reasoning under a few sentences and IMMEDIATELY issue one concrete tool call (write/edit a small incremental step or run a targeted command), or provide your concise final summary if all work is verified."
+                  : THINKING_ONLY_NUDGE
+            }
+          ];
+        }
+        // A model jump from a response with no tool call ends the next request on a transient user message.
+        if (middlewareModelNudgeThisTurn) turnMessages = [...turnMessages, { role: "user" as const, content: MIDDLEWARE_MODEL_NUDGE }];
 
         if (toolGuidanceContent.length > 0 && toolGuidanceSignal !== undefined) {
           turnMessages = [...turnMessages, {
@@ -5322,32 +5340,6 @@ export class OmegaRuntime {
           const keptTurnMessages = keepTurnHints(provider, agent, messages, turnMessages, cmTurnBaseLen, this.compactTurnHints ? turnHintMemory : undefined);
           cmHintsRetained = keptTurnMessages !== turnMessages;
           turnMessages = keptTurnMessages;
-        }
-        // Transient re-ask and middleware-jump nudges apply to this retry call only and are never retained in history.
-        if (thinkingOnlyAnswerOnly || thinkingOnlyReaskThisTurn || middlewareModelNudgeThisTurn) {
-          if (cmHintsRetained) {
-            cmTurnBaseLen = turnMessages.length;
-            cmHintsRetained = false;
-          }
-          if (thinkingOnlyAnswerOnly) {
-            turnMessages = [...turnMessages, { role: "system" as const, content: THINKING_ONLY_ANSWER_NUDGE }];
-          }
-          if (thinkingOnlyReaskThisTurn) {
-            turnMessages = [
-              ...turnMessages,
-              {
-                role: "user" as const,
-                content: thinkingOnlyAnswerOnly
-                  ? THINKING_ONLY_ANSWER_NUDGE
-                  : thinkingOnlyReaskWasTruncatedThisTurn
-                    ? "Your previous response hit the output length limit while thinking without executing a tool. Do NOT re-derive everything in a long reasoning block — keep reasoning under a few sentences and IMMEDIATELY issue one concrete tool call (write/edit a small incremental step or run a targeted command), or provide your concise final summary if all work is verified."
-                    : THINKING_ONLY_NUDGE
-              }
-            ];
-          }
-          if (middlewareModelNudgeThisTurn) {
-            turnMessages = [...turnMessages, { role: "user" as const, content: MIDDLEWARE_MODEL_NUDGE }];
-          }
         }
         const builtTurnMessages = turnMessages;
         const contextOverflowRun = { transcript: messages, start: contextOverflowRunStart }; const requestBodyLimit = routeRequestBodyLimitBytes(provider, ownField(options, "requestBodyLimitBytes") as number | false | undefined);

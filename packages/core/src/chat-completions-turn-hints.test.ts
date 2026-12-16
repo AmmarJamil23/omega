@@ -240,72 +240,146 @@ describe("ChatCompletionsCompatibleProvider turn-hint prefix immutability", () =
     expect(Object.hasOwn(optOut, "keepsTurnHints")).toBe(false);
   });
 
-  it("keeps thinking-only re-ask nudges transient even when keepsTurnHints is enabled", async () => {
-    const bodies: Array<{ messages: Array<Record<string, unknown>> }> = [];
-    const replies = [
-      { content: "", reasoning_content: "hmm" },
-      { content: "", reasoning_content: "still thinking" },
-      { content: "", reasoning_content: "one more" },
-      { content: "Final answer." },
-    ];
+  function makeReasoningReplyFetch(
+    bodies: Array<{ messages: Array<Record<string, unknown>> }>,
+    replies: ReadonlyArray<Record<string, unknown>>,
+  ): typeof fetch {
     let call = 0;
+    return (async (_url, init) => {
+      const req = JSON.parse(String(init?.body ?? "{}")) as {
+        messages: Array<Record<string, unknown>>;
+        stream?: boolean;
+      };
+      bodies.push(req);
+      const reply = replies[Math.min(call, replies.length - 1)]!;
+      call += 1;
+      const message = { role: "assistant", ...reply };
+      const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
+      if (req.stream !== true) {
+        return new Response(
+          JSON.stringify({
+            id: `r_${call}`,
+            choices: [{ index: 0, message, finish_reason: "stop" }],
+            usage,
+          }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      const { role: _role, ...rest } = message;
+      return new Response(
+        `data: ${JSON.stringify({ id: `r_${call}`, choices: [{ index: 0, delta: { role: "assistant", ...rest }, finish_reason: null }] })}\n\n` +
+          `data: ${JSON.stringify({ id: `r_${call}`, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n` +
+          `data: ${JSON.stringify({ id: `r_${call}`, choices: [], usage })}\n\n` +
+          "data: [DONE]\n\n",
+        { status: 200, headers: { "content-type": "text/event-stream" } },
+      );
+    }) as typeof fetch;
+  }
+
+  it("preserves non-opt-in Chat Completions re-ask message bytes and [user nudge, system BUDGET] ordering", async () => {
+    const NUDGE = "Reply now: give your answer or call a tool.";
+    const bodies: Array<{ messages: Array<Record<string, unknown>> }> = [];
     const provider = new ChatCompletionsCompatibleProvider({
-      id: "reask-hints",
+      id: "reask-default-cc",
       model: "qwen4-35b",
       baseUrl: "http://127.0.0.1:9/v1",
-      keepsTurnHints: true,
-      fetch: (async (_url, init) => {
-        const req = JSON.parse(String(init?.body ?? "{}")) as {
-          messages: Array<Record<string, unknown>>;
-          stream?: boolean;
-        };
-        bodies.push(req);
-        const reply = replies[Math.min(call, replies.length - 1)]!;
-        call += 1;
-        const message = { role: "assistant", ...reply };
-        const usage = { prompt_tokens: 10, completion_tokens: 5, total_tokens: 15 };
-        if (req.stream !== true) {
-          return new Response(
-            JSON.stringify({
-              id: `r_${call}`,
-              choices: [{ index: 0, message, finish_reason: "stop" }],
-              usage,
-            }),
-            { status: 200, headers: { "content-type": "application/json" } },
-          );
-        }
-        const { role: _role, ...rest } = message;
-        return new Response(
-          `data: ${JSON.stringify({ id: `r_${call}`, choices: [{ index: 0, delta: { role: "assistant", ...rest }, finish_reason: null }] })}\n\n` +
-            `data: ${JSON.stringify({ id: `r_${call}`, choices: [{ index: 0, delta: {}, finish_reason: "stop" }] })}\n\n` +
-            `data: ${JSON.stringify({ id: `r_${call}`, choices: [], usage })}\n\n` +
-            "data: [DONE]\n\n",
-          { status: 200, headers: { "content-type": "text/event-stream" } },
-        );
-      }) as typeof fetch,
+      fetch: makeReasoningReplyFetch(bodies, [
+        { content: "", reasoning_content: "hmm" },
+        { content: "", reasoning_content: "still thinking" },
+        { content: "Final answer." },
+      ]),
     });
+    expect(Object.hasOwn(provider, "keepsTurnHints")).toBe(false);
     const runtime = new OmegaRuntime({
       providers: new ProviderRegistry().register(provider),
       tools: new ToolRegistry(),
       trace: new InMemoryTraceSink(),
-      maxTurns: 6,
+      maxTurns: 3,
     });
     const out = await runtime.run(
       {
         id: "a",
         name: "A",
         instructions: "Answer.",
-        model: "reask-hints",
+        model: "reask-default-cc",
         sandbox: { mode: "none" },
       },
       { input: "q" },
     );
     expect(out.content).toBe("Final answer.");
-    expect(bodies).toHaveLength(4);
-    const nudgeCount = bodies.filter((b) =>
-      b.messages.some((m) => m.content === "Reply now: give your answer or call a tool."),
-    ).length;
-    expect(nudgeCount).toBe(2);
+    expect(bodies).toHaveLength(3);
+    // Call 1 (turn 0 of maxTurns 3): initial prompt only.
+    expect(bodies[0]!.messages.map((m) => m.role)).toEqual(["system", "user"]);
+    // Call 2 (turn 1 re-ask at maxTurns 3): user re-ask nudge precedes the transient system [BUDGET] warning.
+    expect(bodies[1]!.messages.map((m) => m.role)).toEqual(["system", "user", "user", "system"]);
+    expect(bodies[1]!.messages[2]).toEqual({ role: "user", content: NUDGE });
+    expect(String(bodies[1]!.messages[3]!.content)).toContain("[BUDGET] 2 turns remain");
+    // Call 3 (finalization retry): transient re-ask nudge and [BUDGET] warning are not retained on non-opt-in routes.
+    expect(bodies[2]!.messages.map((m) => m.role)).toEqual(["system", "user", "system", "user"]);
+    expect(
+      bodies.map((b) => [
+        b.messages.some((m) => m.content === NUDGE),
+        b.messages.some((m) => String(m.content).includes("[BUDGET]")),
+      ]),
+    ).toEqual([
+      [false, false],
+      [true, true],
+      [false, false],
+    ]);
+    expect(String(bodies[2]!.messages[2]!.content)).toContain("[FINAL RESPONSE REQUIRED]");
+  });
+
+  it("retains shown re-ask nudges and budget warnings in prefix order when keepsTurnHints is enabled", async () => {
+    const NUDGE = "Reply now: give your answer or call a tool.";
+    const bodies: Array<{ messages: Array<Record<string, unknown>> }> = [];
+    const provider = new ChatCompletionsCompatibleProvider({
+      id: "reask-kept-cc",
+      model: "qwen4-35b",
+      baseUrl: "http://127.0.0.1:9/v1",
+      keepsTurnHints: true,
+      fetch: makeReasoningReplyFetch(bodies, [
+        { content: "", reasoning_content: "hmm" },
+        { content: "", reasoning_content: "still thinking" },
+        { content: "Final answer." },
+      ]),
+    });
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry(),
+      trace: new InMemoryTraceSink(),
+      maxTurns: 3,
+    });
+    const out = await runtime.run(
+      {
+        id: "a",
+        name: "A",
+        instructions: "Answer.",
+        model: "reask-kept-cc",
+        sandbox: { mode: "none" },
+      },
+      { input: "q" },
+    );
+    expect(out.content).toBe("Final answer.");
+    expect(bodies).toHaveLength(3);
+    for (let i = 0; i < bodies.length - 1; i += 1) {
+      const before = bodies[i]!.messages;
+      const after = bodies[i + 1]!.messages;
+      expect(after.length).toBeGreaterThan(before.length);
+      expect(after.slice(0, before.length), `request ${i} -> ${i + 1}`).toEqual(before);
+    }
+    expect(bodies[1]!.messages.map((m) => m.role)).toEqual(["system", "user", "user", "system"]);
+    expect(bodies[1]!.messages[2]).toEqual({ role: "user", content: NUDGE });
+    expect(String(bodies[1]!.messages[3]!.content)).toContain("[BUDGET] 2 turns remain");
+    expect(
+      bodies.map((b) => [
+        b.messages.some((m) => m.content === NUDGE),
+        b.messages.some((m) => String(m.content).includes("[BUDGET]")),
+      ]),
+    ).toEqual([
+      [false, false],
+      [true, true],
+      [true, true],
+    ]);
   });
 
   it("folds inline reminders after assistant turns into a user turn and masks held secrets", async () => {
