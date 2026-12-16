@@ -9,7 +9,7 @@ The most-used Omega CLI commands, package installs, and TypeScript SDK entry poi
 - Standalone TypeScript project (Node 22.18+): `npm init -y && npm pkg set type=module && npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory`
 - Python client: `pip install omega-client`
 
-> Always install and import `@future-agi/omega-*`. Do not install `@omega/*` from public npm; that scope belongs to an unrelated third party.
+> Always install and import `@future-agi/omega-core`, `@future-agi/omega-sdk`, and `@future-agi/omega-memory`. Do not install `@omega/*` from public npm; that scope belongs to an unrelated third party.
 
 ## CLI commands
 
