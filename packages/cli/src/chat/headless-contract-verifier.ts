@@ -63,9 +63,9 @@ export function chatHeadlessContractVerifierOption(input: {
       workspaceRoot: input.workspaceRoot,
       allowShellProbes: true,
       maxRepairCycles: 1,
-      maxTurns: 4,
+      maxTurns: 6,
       maxOutputTokens: 16_384,
-      timeoutMs: 45_000
+      timeoutMs: 90_000
     }
   };
 }

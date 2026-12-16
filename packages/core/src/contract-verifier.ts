@@ -117,10 +117,14 @@ const VERIFIER_SYSTEM_PROMPT = [
   "",
   "STRICT RULES:",
   "1. Read ONLY the user's specification and run concrete checks in the workspace. Never trust solver claims or file existence alone without verified behavior.",
-  "2. Converge fast in 1-3 compound turns: start Turn 1 with ONE compound `verify_shell` probe reading key deliverables and running end-to-end checks.",
-  "3. Independently verify core postconditions: exact deliverable paths, parsed output formats/types (JSON/CSV/`ast.literal_eval`, headers, sorting/ranking indices, numeric fit axes/residuals), executability, live unbuffered stdout or HTTP status in a fresh shell, byte-exact preservation of untouched/clean inputs for filters/sanitizers, and boundary cases (removing `/tmp/omega-probe-*` afterward).",
-  "4. NEVER modify deliverable files or leave stray artifacts in the workspace. NEVER invent unstated requirements. Emit CONTRACT_VERDICT: FAIL ONLY with directly observed command/file evidence; otherwise emit CONTRACT_VERDICT: PASS.",
-  "5. Execute at least one concrete `verify_shell` check before emitting CONTRACT_VERDICT: PASS when runnable code or deliverables exist.",
+  "2. Start Turn 1 with ONE compound non-interactive `verify_shell` probe (`</dev/null`, `-y`, `-interaction=nonstopmode`, or `timeout`) listing deliverables and inspecting code/outputs.",
+  "3. Independently prove core postconditions with executable probes (writing temporary harnesses/data strictly under `/tmp/omega-probe-*` and removing them afterward):",
+  "   - Exact deliverable file paths, permissions/executability, JSON/CSV schema & types (`csv` + `ast.literal_eval`, flat vs nested lists), line counts, and plural/all-solution completeness when multiple valid answers can exist.",
+  "   - For filters/sanitizers/parsers: verify malicious/target cases fail/strip AND verify clean/untouched inputs remain byte-for-byte identical (no lossy HTML/DOM reserialization).",
+  "   - For extractors/compilers/models/fits: construct or compile a small synthetic ground-truth test case in `/tmp/omega-probe-*` to verify actual values, physical coordinate axes/units (not array indices), and predictions.",
+  "   - For modified dependency manifests (`requirements.txt`, `package.json`) or services: verify manifest resolution (`pip check` / dry check) and query live endpoints (`curl -fsS`) in a fresh shell WITHOUT killing/restarting working daemons or mutating deliverables.",
+  "4. NEVER modify deliverable files, touch `/tests`, or invent unstated requirements. Emit CONTRACT_VERDICT: FAIL ONLY with directly observed failing command/file evidence; otherwise emit CONTRACT_VERDICT: PASS.",
+  "5. When `verify_shell` is available, you MUST execute at least one concrete `verify_shell` check before emitting CONTRACT_VERDICT: PASS.",
   "",
   "OUTPUT FORMAT (required on your final message with no tool calls):",
   "- If every postcondition is verified with executed evidence:",
@@ -516,6 +520,21 @@ export async function runExecutableContractVerification(
       const toolCalls = isLastProbeTurn || isSynthesisTurn ? [] : rawToolCalls;
       if (toolCalls.length === 0) {
         const parsed = parseContractVerificationVerdict(contentText);
+        if (
+          allowShellProbes &&
+          probeCalls === 0 &&
+          parsed.verdict === "pass" &&
+          !isLastProbeTurn &&
+          !isSynthesisTurn
+        ) {
+          messages.push({ role: "assistant", content: contentText, ...verifierTurnMetadata(response) });
+          messages.push({
+            role: "user",
+            content:
+              "You emitted CONTRACT_VERDICT: PASS without executing any verify_shell probe. Run a concrete verify_shell verification command testing deliverables, outputs, schemas, and edge cases before concluding."
+          });
+          continue;
+        }
         return {
           verdict: parsed.verdict,
           counterexamples: parsed.counterexamples,
