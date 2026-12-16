@@ -306,29 +306,84 @@ function findGitSubcommand(args: readonly string[]): { readonly subcommand: stri
 }
 
 const PACKAGE_RUNNER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ["pnpm", new Set(["-C", "--dir", "--filter", "-F", "--package", "--config", "--store-dir", "--workspace-concurrency", "--reporter", "--loglevel"])],
-  ["npm", new Set(["-C", "--prefix", "--registry", "--userconfig", "--globalconfig", "--cache", "--loglevel", "--workspace", "-w", "--package"])],
+  ["pnpm", new Set(["-C", "--dir", "--filter", "-F", "--package", "--config", "--store-dir", "--workspace-concurrency", "--reporter", "--loglevel", "--registry"])],
+  ["npm", new Set(["-C", "--prefix", "--registry", "--userconfig", "--globalconfig", "--cache", "--loglevel", "--workspace", "-w", "--package", "--tag", "--before"])],
   ["yarn", new Set(["--cwd", "--modules-folder", "--cache-folder", "--registry", "--network-concurrency", "--mutex"])],
   ["bun", new Set(["--cwd", "--config", "-c", "--env-file", "--preload", "-r"])]
 ]);
 
+const PACKAGE_RUNNER_REMOTE_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["pnpm", new Set(["dlx", "exec"])],
+  ["yarn", new Set(["dlx"])],
+  ["npm", new Set(["exec", "x"])],
+  ["bun", new Set(["x"])]
+]);
+
+const PACKAGE_RUNNER_BOOLEAN_FLAGS = new Set([
+  "-y", "--yes", "-q", "--quiet", "-s", "--silent", "-v", "--verbose",
+  "-g", "--global", "-D", "--save-dev", "-P", "--save-prod", "-O", "--save-optional",
+  "--json", "--dry-run", "--ignore-scripts", "--offline", "--prefer-offline",
+  "--legacy-peer-deps", "--foreground-scripts", "--force", "--workspaces", "--ws",
+  "-S", "--save", "-E", "--save-exact", "--save-peer"
+]);
+
+/**
+ * npm's option parser lets a boolean option take a following literal `true` or `false`,
+ * and `null` when the option's type list includes it (`--yes`, `--workspaces`).
+ */
+const PACKAGE_RUNNER_BOOLEAN_VALUES = new Set(["true", "false", "null"]);
+
+/** Longest argv the option scan walks; longer runner commands fail closed. */
+const PACKAGE_RUNNER_MAX_SCAN_ARGS = 512;
+
+function isRemoteRunnerSubcommand(program: string, word: string | undefined): boolean {
+  if (word === undefined) return false;
+  if (PACKAGE_RUNNER_REMOTE_SUBCOMMANDS.get(program)?.has(word) === true) return true;
+  // npm expands unique command prefixes, and `exe` resolves to `exec`.
+  return program === "npm" && word === "exe";
+}
+
 function findPackageRunnerSubcommand(program: string, args: readonly string[]): string | undefined {
+  if (args.length > PACKAGE_RUNNER_MAX_SCAN_ARGS) {
+    const remote = args.find((arg) => isRemoteRunnerSubcommand(program, arg));
+    if (remote !== undefined) return remote;
+  }
   const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
+  // `pending` is the subcommand under the reading that takes each ambiguous option's
+  // following word as the subcommand. The scan continues under the other reading
+  // (the word is the option's value) and reports a remote runner subcommand if one shows up.
+  let pending: string | undefined;
   let i = 0;
   while (i < args.length) {
     const token = args[i] ?? "";
-    if (token === "--") return args[i + 1];
-    if (token.startsWith("-")) {
-      if (!token.includes("=") && valueFlags?.has(token) && i + 1 < args.length) {
-        i += 2;
-        continue;
-      }
+    if (token === "--") {
+      const afterDashes = args[i + 1];
+      return pending !== undefined && !isRemoteRunnerSubcommand(program, afterDashes) ? pending : afterDashes;
+    }
+    if (!token.startsWith("-")) {
+      return pending !== undefined && !isRemoteRunnerSubcommand(program, token) ? pending : token;
+    }
+    const next = args[i + 1];
+    if (token.includes("=") || next === undefined || next.startsWith("-")) {
       i += 1;
       continue;
     }
-    return token;
+    if (valueFlags?.has(token)) {
+      i += 2;
+      continue;
+    }
+    if (PACKAGE_RUNNER_BOOLEAN_FLAGS.has(token)) {
+      i += PACKAGE_RUNNER_BOOLEAN_VALUES.has(next) ? 2 : 1;
+      continue;
+    }
+    // Fail closed on any other option followed by a word, `--no-` options included. npm
+    // expands option abbreviations (`--reg` is `--registry`), has short aliases (`-L`, `-m`)
+    // and lets some `--no-` options take a value, so the word may be the option's value.
+    if (isRemoteRunnerSubcommand(program, next)) return next;
+    pending ??= next;
+    i += 2;
   }
-  return undefined;
+  return pending;
 }
 
 const STDIN_SCRIPT_OPERAND = /^(?:-|\/dev\/stdin|\/dev\/fd\/\d+|\/proc\/(?:self|\d+)\/fd\/\d+)$/;
@@ -531,7 +586,7 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "yarn" && runnerSub === "dlx") {
     hits.push({ level: "high", factor: "remote_code_execution" });
-  } else if (program === "npm" && (runnerSub === "exec" || runnerSub === "x")) {
+  } else if (program === "npm" && (runnerSub === "exec" || runnerSub === "exe" || runnerSub === "x")) {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "bun" && runnerSub === "x") {
     hits.push({ level: "high", factor: "remote_code_execution" });
