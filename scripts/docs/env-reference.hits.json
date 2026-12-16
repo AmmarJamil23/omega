@@ -4033,8 +4033,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:626",
-        "packages/cli/src/auth-command.ts:627",
+        "packages/cli/src/auth-command.ts:658",
+        "packages/cli/src/auth-command.ts:659",
         "packages/cli/src/chat/backend-resolution.ts:205",
         "packages/cli/src/chat/provider-catalog.ts:207",
         "packages/cli/src/chat/provider-catalog.ts:208",
@@ -5206,8 +5206,8 @@
         "@omega/sandbox-hosted-provider"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:515",
-        "packages/cli/src/auth-command.ts:788",
+        "packages/cli/src/auth-command.ts:522",
+        "packages/cli/src/auth-command.ts:840",
         "packages/cli/src/auth/cli-commands.ts:283",
         "packages/cli/src/chat/claude-code-backend.ts:1255",
         "packages/cli/src/chat/managed-launch-policy.ts:114",
@@ -5531,7 +5531,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/auth-command.ts:690",
+        "packages/cli/src/auth-command.ts:739",
         "packages/cli/src/chat/custom-providers/path.ts:5",
         "packages/cli/src/connect/backend.ts:967",
         "packages/cli/src/gateway-cli-commands.ts:389",

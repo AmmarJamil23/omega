@@ -250,7 +250,7 @@ See [Automatic trace export policy](../production/observability.md#automatic-tra
 | `OMEGA_STORE_KEY` | Key that encrypts the run, session and approval file stores: 32 random bytes as base64 (for example from `openssl rand -base64 32`) or 64 hex characters. Unset, a per-user `store.key` in the Omega home is made on first use. Give every host or container that shares a store the same key, and keep it out of the workspace. See [Encrypted stores](../deploy/encrypted-stores.md). | `packages/core/src/store-encryption.ts:258` | `@omega/core` |
 | `OMEGA_STORE_ENCRYPTION` | `off` reads plain files again and writes the run, session and approval file stores as plain JSON, removing each store's `<file>.encrypted` marker. While encryption is on, a plain file in an encrypted store is refused. Stores already encrypted stay readable with their key. See [Encrypted stores](../deploy/encrypted-stores.md#turn-encryption-off). | `packages/core/src/store-encryption.ts:102` | `@omega/core` |
 | `OMEGA_HUB_DIR` | Folder of Omega Hub entries that `omega hub` lists, runs and checks, instead of the checkout's `hub/`. The runner files still come from the checkout the CLI runs from. | `packages/cli/src/hub/hub-runner.ts:54` | `@omega/cli` |
-| `OMEGA_PROVIDERS_FILE` | Path of the custom providers file. The default is `providers.json` in the Omega home. | `packages/cli/src/auth-command.ts:690`, `packages/cli/src/chat/custom-providers/path.ts:5`, `packages/cli/src/connect/backend.ts:967` (+3 more) | `@omega/cli` |
+| `OMEGA_PROVIDERS_FILE` | Path of the custom providers file. The default is `providers.json` in the Omega home. | `packages/cli/src/auth-command.ts:739`, `packages/cli/src/chat/custom-providers/path.ts:5`, `packages/cli/src/connect/backend.ts:967` (+3 more) | `@omega/cli` |
 | `OMEGA_INIT_CORE_DEPENDENCY` | Version spec that `omega init` writes for `@omega/core` in the scaffold's package.json, in place of a link to the local checkout. | `packages/cli/src/init-command.ts:221`, `packages/cli/src/init-command.ts:1456` | `@omega/cli` |
 | `OMEGA_KNOWLEDGE_STORE` | Store path for the knowledge-memory example. The default is `.omega/knowledge/knowledge-memory.json`. | `examples/knowledge/build-knowledge-memory.mjs:20`, `examples/knowledge/knowledge-recall.mjs:15` | `examples` |
 | `OMEGA_MIND_DIR` | On-disk mind directory that the chat-evolve and voice-evolve examples share. The default is `~/.omega/mind`. | `examples/chat-evolve.mjs:84`, `examples/voice-evolve.mjs:40` | `examples` |
@@ -681,7 +681,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_FUSION_TRIGGER_FRACTION` | `packages/core/src/clth-fusion.ts:177` | `@omega/core` |
 | `OMEGA_FUSION_TRIGGER_TURNS` | `packages/core/src/clth-fusion.ts:171` | `@omega/core` |
 | `OMEGA_GATEWAY_API_KEY` | `packages/agent-server/src/acp-server.ts:358`, `packages/cli/src/chat/model-surface.ts:296`, `packages/cli/src/gateway-cli-commands.ts:83` | `@omega/cli`, `packages/agent-server` |
-| `OMEGA_GATEWAY_URL` | `packages/cli/src/auth-command.ts:626`, `packages/cli/src/chat/backend-resolution.ts:205`, `packages/cli/src/chat/provider-catalog.ts:207` (+8 more) | `@omega/cli` |
+| `OMEGA_GATEWAY_URL` | `packages/cli/src/auth-command.ts:658`, `packages/cli/src/chat/backend-resolution.ts:205`, `packages/cli/src/chat/provider-catalog.ts:207` (+8 more) | `@omega/cli` |
 | `OMEGA_GITHUB_COPILOT_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:314`, `packages/core/src/model-registry/builtin-providers.ts:334` | `@omega/cli`, `@omega/core` |
 | `OMEGA_LOCAL_DEPLOY_KEY` | `packages/agent-server/src/deploy/local-revision-mac.ts:184`, `packages/agent-server/src/deploy/local-revision-mac.ts:232` | `packages/agent-server` |
 | `OMEGA_MANAGED_POLICY_CACHE_PATH` | named only: `packages/cli/src/chat/managed-settings.ts:274`, `packages/cli/src/chat/managed-settings.ts:764` | `@omega/cli` |
@@ -706,7 +706,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_OPENAI_API_MODE` | `packages/core/src/openai-responses-adapter.ts:45`; named at `packages/core/src/openai-responses-adapter.ts:35` | `@omega/core` |
 | `OMEGA_OPENCODE_MODEL` | named only: `packages/cli/src/connect/vendor-metadata.ts:323`, `packages/core/src/model-registry/builtin-providers.ts:344` | `@omega/cli`, `@omega/core` |
 | `OMEGA_OPENCODE_ORG_ID` | `packages/cli/src/connect/providers.ts:441` | `@omega/cli` |
-| `OMEGA_ORG_ID` | `packages/cli/src/auth-command.ts:515`, `packages/cli/src/auth/cli-commands.ts:283`, `packages/cli/src/chat/claude-code-backend.ts:1255` (+4 more) | `@omega/cli`, `@omega/sandbox-hosted-provider` |
+| `OMEGA_ORG_ID` | `packages/cli/src/auth-command.ts:522`, `packages/cli/src/auth/cli-commands.ts:283`, `packages/cli/src/chat/claude-code-backend.ts:1255` (+4 more) | `@omega/cli`, `@omega/sandbox-hosted-provider` |
 | `OMEGA_POSTGRES_BRIDGE` | named only: `packages/core/src/harness-os/runtime/psql-bridge.ts:557` | `@omega/core` |
 | `OMEGA_PROMPT_CACHE_KEY` | `packages/core/src/openai-responses-adapter.ts:185`; named at `packages/core/src/openai-responses-adapter.ts:36` | `@omega/core` |
 | `OMEGA_RELEASE_PUBLIC_KEY` | `packages/cli/src/update/bundle-update.ts:151` | `@omega/cli` |
