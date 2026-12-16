@@ -3567,7 +3567,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               }
               if (removedAny) {
                 const remaining = await connectStore.load();
-                let fallbackVendor = CONNECT_VENDORS.find((v) => v !== vendorKey && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode, { config: remaining, meta: remaining.credentials[v]!.meta }));
+                let fallbackVendor = CONNECT_VENDORS.find((v) => v !== vendorKey && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
                 if (fallbackVendor === undefined) {
                   for (const candidate of CONNECT_VENDORS) {
                     if (candidate === vendorKey) continue;
@@ -4666,10 +4666,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               }
               const mappedMethod: ManagedLoginMethod = method === "gateway"
                 ? "gateway"
-                : oauthMethodToVendor(method) !== undefined || method === "reuse"
+                : oauthMethodToVendor(method) !== undefined || method === "claude-code" || method === "reuse"
                   ? "oauth-browser"
                   : "api-key";
-              const mappedProvider = oauthMethodToVendor(method) ?? (method === "browser-anthropic" ? "anthropic" : method === "gateway" ? "future-agi" : undefined);
+              const mappedProvider = oauthMethodToVendor(method) ?? (method === "browser-anthropic" || method === "claude-code" ? "anthropic" : method === "gateway" ? "future-agi" : undefined);
               const orgId = (env ?? process.env)["OMEGA_ORG_ID"]?.trim();
               const managedCheck = checkManagedLoginPolicy(loadedManaged.settings, {
                 method: mappedMethod,
@@ -4700,6 +4700,35 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 dispatch({ type: "system", text: `${what} /login to try another way.` });
               }
             };
+            // When the session opened in startup-failure state ([TUI-STARTUP-001]), switching models
+            // is refused because no session ever started; recover in-place via retryStart(vendor) just
+            // like the API-key /login flow does.
+            const recoverOrSwitchAfterAuth = async (
+              vendor: string | undefined,
+              startText: string,
+              switchText: string
+            ): Promise<void> => {
+              if (vendor !== undefined && controller.hasStartupFailure?.()) {
+                if (controller.retryStart === undefined) {
+                  dispatch({ type: "system", text: `✓ connected ${vendor}. Restart with \`omega chat --backend ${vendor}\`.` });
+                  return;
+                }
+                dispatch({ type: "system", text: startText });
+                try {
+                  const restarted = await controller.retryStart(vendor);
+                  if (restarted.ok) {
+                    dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
+                  } else {
+                    dispatch({ type: "system", text: safeTuiText(restarted.reason ?? `Connected ${vendor}, but startup still failed.`) });
+                  }
+                } catch {
+                  dispatch({ type: "system", text: safeTuiError("TUI-STARTUP-001", `Starting ${vendor}`) });
+                }
+                return;
+              }
+              dispatch({ type: "system", text: switchText });
+              if (vendor !== undefined) { switchModelFromPicker(vendor); }
+            };
             if (method === "reuse") {
               dispatch({ type: "system", text: "looking for a saved login on this machine…" });
               void controller.loginReuse?.(AUTH_MENU_REUSABLE_LOGINS).then(async (r) => {
@@ -4717,8 +4746,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   // 2026-07-14 fix: a successful login now AUTO-SWITCHES the active model to that vendor
                   // (owner report: "logged in to codex but the model didn't change"). Previously it only
                   // told the user to run /model themselves, so the session stayed on the old/echo model.
-                  dispatch({ type: "system", text: `✓ logged in — reused your ${r.vendor} login. Switching to it…` });
-                  if (r.vendor !== undefined) { switchModelFromPicker(r.vendor); }
+                  await recoverOrSwitchAfterAuth(
+                    r.vendor,
+                    `✓ logged in — reused your ${r.vendor} login. Starting session…`,
+                    `✓ logged in — reused your ${r.vendor} login. Switching to it…`
+                  );
                   return;
                 }
                 reopenAfterFailure(signInFailureText(r.reason, "No saved login found on this machine."));
@@ -4731,10 +4763,39 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // Open the Anthropic Console's API-keys page, then the masked key overlay for a metered key.
               void Promise.resolve(controller.openAnthropicConsole?.()).then((opened) => {
                 const where = opened?.url ?? "the Anthropic Console";
-                dispatch({ type: "system", text: `opening ${where} in your browser — sign in there, create an API key (metered), then paste it below. A Claude subscription works through your local Claude Code binary: omega code-worker chat --provider claude-code` });
+                dispatch({ type: "system", text: `opening ${where} in your browser — sign in there, create an API key (metered), then paste it below. A Claude subscription works through your local Claude Code binary: omega chat --backend claude-code (or omega code-worker chat --provider claude-code)` });
                 setApiKeyOverlayOpen(true);
               }).catch(() => {
                 reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Opening the Anthropic Console"));
+              });
+            } else if (method === "claude-code") {
+              if (controller.loginClaudeCode === undefined) {
+                reopenAfterFailure("Claude Code sign-in is only available in live local chat. Run `omega login --reuse` in a terminal, then `omega chat --backend claude-code`.");
+                return;
+              }
+              dispatch({ type: "system", text: "checking local Claude Code sign-in status (`claude auth status --json`)…" });
+              void controller.loginClaudeCode().then(async (r) => {
+                const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
+                if (completed?.ok) {
+                  dispatch({ type: "onboarding", show: false });
+                  dispatch({ type: "system", text: "✓ setup complete — connected to Claude Code (Claude subscription, no token stored)." });
+                  return;
+                }
+                if (completed !== undefined && !completed.ok) {
+                  dispatch({ type: "system", text: signInFailureText(completed.reason, safeTuiError("TUI-PROVIDER-002", "Provider setup")) });
+                  return;
+                }
+                if (r.ok) {
+                  await recoverOrSwitchAfterAuth(
+                    r.vendor,
+                    "✓ connected to Claude Code (Claude subscription). Starting session…",
+                    "✓ connected to Claude Code (Claude subscription). Switching to claude-code…"
+                  );
+                  return;
+                }
+                reopenAfterFailure(signInFailureText(r.reason, "Claude Code sign-in check did not complete."));
+              }).catch(() => {
+                reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Checking Claude Code sign-in"));
               });
             } else if (method === "gateway") {
               dispatch({
@@ -4767,8 +4828,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   return;
                 }
                 if (r.ok) {
-                  dispatch({ type: "system", text: `✓ logged in to ${r.vendor} via OAuth. Switching to it…` });
-                  if (r.vendor !== undefined) { switchModelFromPicker(r.vendor); }
+                  await recoverOrSwitchAfterAuth(
+                    r.vendor,
+                    `✓ logged in to ${r.vendor} via OAuth. Starting session…`,
+                    `✓ logged in to ${r.vendor} via OAuth. Switching to it…`
+                  );
                   return;
                 }
                 reopenAfterFailure(signInFailureText(r.reason, "OAuth login didn't complete."));
@@ -4832,11 +4896,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // model instead of resetting it back to the vendor default.
               if (controller.hasStartupFailure?.()) {
                 dispatch({ type: "system", text: `✓ ${vendor} API key saved. Starting session…` });
-                const restarted = await controller.retryStart?.(vendor);
-                if (restarted?.ok) {
-                  dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
-                } else if (restarted !== undefined) {
-                  dispatch({ type: "system", text: restarted.reason ?? `Saved ${vendor} key, but startup still failed.` });
+                try {
+                  const restarted = await controller.retryStart?.(vendor);
+                  if (restarted?.ok) {
+                    dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
+                  } else if (restarted !== undefined) {
+                    dispatch({ type: "system", text: safeTuiText(restarted.reason ?? `Saved ${vendor} key, but startup still failed.`) });
+                  }
+                } catch {
+                  dispatch({ type: "system", text: safeTuiError("TUI-STARTUP-001", `Starting ${vendor}`) });
                 }
                 return;
               }
