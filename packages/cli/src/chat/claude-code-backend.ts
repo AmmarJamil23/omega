@@ -823,7 +823,7 @@ export function createClaudeCodeChatProvider(
     // Isolate chat turns as a pure streaming text model: disable Claude Code's built-in tools,
     // user MCP servers, and user setting sources so ~/.claude/settings.json allow-rules cannot
     // execute commands or file edits outside Omega's sandbox and approval gate. Users who want
-    // Claude Code's native coding agent use `omega code-worker chat --provider claude-code`.
+    // Claude Code's native coding agent use `omega code-worker chat --provider claude-code --task "..."`.
     // Pass `--append-system-prompt` on every turn (including `--resume`) because Claude Code
     // rebuilds its system prompt per invocation.
     const args: string[] = [
