@@ -1,3 +1,4 @@
+import { spawn } from "node:child_process";
 import { spawnSync } from "node:child_process";
 import { closeSync, mkdirSync, openSync } from "node:fs";
 import { chmod, link, mkdir, mkdtemp, readFile, realpath, rm, writeFile } from "node:fs/promises";
@@ -6,6 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import {
+  LINUX_MOUNT_SETUP_SCRIPT,
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
   linuxMountCommand,
   planLinuxMountConfinement,
@@ -332,5 +334,83 @@ describe.runIf(LINUX)("linux mount /tmp tmpfs isolation and scale", () => {
     } finally {
       await sandbox.dispose();
     }
+  });
+
+  it("preserves FD 3 for the Linux egress bridge when tmpKeep preserves subpaths (uses FDs 4..9)", async () => {
+    expect(LINUX_MOUNT_SETUP_SCRIPT).not.toMatch(/exec\s+3</);
+    expect(LINUX_MOUNT_SETUP_SCRIPT).not.toContain("fd=3");
+    expect(LINUX_MOUNT_SETUP_SCRIPT).toContain("exec 4< \"$p\"");
+    expect(LINUX_MOUNT_SETUP_SCRIPT).toContain("exec 9< \"$p\"");
+    expect(LINUX_MOUNT_SETUP_SCRIPT).toContain("exec 4<&-");
+    expect(LINUX_MOUNT_SETUP_SCRIPT).toContain("exec 9<&-");
+
+    // Exercise the real LINUX_MOUNT_SETUP_SCRIPT under /bin/sh with a piped FD 3
+    // and stubbed mount/setpriv helpers so FD 3 clobbering is caught without userns.
+    const scratchDir = await scratch("omega-fd3-test-");
+    const tmpRoot = path.join(scratchDir, "fake-tmp");
+    const keptDir = path.join(tmpRoot, "kept-subpath");
+    const fakeMount = path.join(scratchDir, "fake-mount.sh");
+    const fakeSetpriv = path.join(scratchDir, "fake-setpriv.sh");
+    await mkdir(keptDir, { recursive: true });
+    await writeFile(fakeMount, "#!/bin/sh\nexit 0\n", { mode: 0o755 });
+    await writeFile(
+      fakeSetpriv,
+      "#!/bin/sh\nwhile [ \"$#\" -gt 0 ]; do\n  if [ \"$1\" = \"--\" ]; then shift; exec \"$@\"; fi\n  shift\ndone\nexit 125\n",
+      { mode: 0o755 }
+    );
+
+    const out = await new Promise<string>((resolve, reject) => {
+      const child = spawn(
+        "/bin/sh",
+        [
+          "-c",
+          LINUX_MOUNT_SETUP_SCRIPT,
+          "sh",
+          fakeMount,
+          fakeSetpriv,
+          "/usr/bin/stat",
+          "/proc/self/mountinfo",
+          "",
+          "",
+          "",
+          "",
+          "",
+          tmpRoot,
+          "1",
+          "0",
+          "0",
+          "0",
+          "0",
+          "0",
+          keptDir,
+          keptDir,
+          "",
+          "/bin/sh",
+          "-c",
+          "cat <&3"
+        ],
+        { stdio: ["ignore", "pipe", "pipe", "pipe"] }
+      );
+      let stdout = "";
+      let stderr = "";
+      child.stdout?.on("data", (chunk: Buffer) => { stdout += chunk.toString("utf8"); });
+      child.stderr?.on("data", (chunk: Buffer) => { stderr += chunk.toString("utf8"); });
+      const fd3 = child.stdio[3] as NodeJS.WritableStream | null;
+      if (fd3 === null) {
+        reject(new Error("expected stdio[3] pipe"));
+        return;
+      }
+      fd3.end("egress-fd3-ok\n");
+      child.on("error", reject);
+      child.on("close", (code) => {
+        if (code !== 0) {
+          reject(new Error(`wrapper exited ${code}: ${stderr}`));
+          return;
+        }
+        resolve(stdout);
+      });
+    });
+
+    expect(out).toBe("egress-fd3-ok\n");
   });
 });
