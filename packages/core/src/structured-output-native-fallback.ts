@@ -7,7 +7,8 @@
 
 import { isOneKeyResendForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence } from "./one-key-gateway-evidence.js";
 import type { NativeStructuredOutputWithRouteDefault } from "./structured-output-native.js";
-import { ownJsonCopy, regExpTest } from "./own-fields.js"; import type { JsonObject } from "./types.js";
+import { ownJsonCopy, regExpTest } from "./own-fields.js";
+import type { JsonObject } from "./types.js";
 
 /**
  * The fetch a provider sends its model calls with. When `nativeStructuredOutput` is absent, a request
@@ -151,7 +152,6 @@ function bodyWithoutStrict(body: string): string | undefined {
   });
   return found ? JSON.stringify({ ...object, tools }) : undefined;
 }
-
 
 /** What a vendor error says when it rejects `prompt_cache_key`. */
 const NAMES_PROMPT_CACHE_KEY = /\bprompt_cache_key\b/i;

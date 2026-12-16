@@ -386,6 +386,36 @@ describe("Chat Completions prompt_cache_key compatibility (Google Gemini & stric
       }
     });
 
+    for (const [label, baseUrl] of [
+      ["subdomain spoof on generativelanguage", "https://evil.generativelanguage.googleapis.com/v1"],
+      ["suffix without hyphen on aiplatform", "https://notaiplatform.googleapis.com/v1"],
+      ["registrable suffix bypass", "https://aiplatform.googleapis.com.attacker.invalid/v1"]
+    ] as const) {
+      it(`keeps prompt_cache_key on non-Google host (${label}, ${stream ? "stream" : "generate"})`, async () => {
+        const bodies: JsonObject[] = [];
+        const provider = new ChatCompletionsCompatibleProvider({
+          id: "test-host-check",
+          model: "custom-model",
+          baseUrl,
+          apiKey: "test-key",
+          fetch: async (_url, init) => {
+            const body = JSON.parse(String(init?.body)) as JsonObject;
+            bodies.push(body);
+            if (body.stream === true) {
+              return new Response(
+                `data: ${JSON.stringify({ choices: [{ index: 0, delta: { content: "ok" }, finish_reason: "stop" }] })}\n\ndata: [DONE]\n\n`,
+                { headers: { "content-type": "text/event-stream" } }
+              );
+            }
+            return Response.json({ choices: [{ message: { content: "ok" } }] });
+          }
+        });
+        await invoke(provider, request({ key: "omega-sess-keep" }), stream);
+        expect(bodies).toHaveLength(1);
+        expect(bodies[0]?.prompt_cache_key).toBe("omega-sess-keep");
+      });
+    }
+
     it(`preserves prompt_cache_key on OpenRouter and OpenAI (${stream ? "stream" : "generate"})`, async () => {
       const openRouterBodies: JsonObject[] = [];
       const openRouter = createProviderFromModel("openrouter:google/gemini-2.5-flash", {
