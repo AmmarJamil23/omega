@@ -178,8 +178,10 @@ const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
 /**
  * Omega's own chat backends, which are not providers an entry can be filed under: the Future AGI gateway and Vertex
  * serve other providers' models, `echo` is the placeholder with no model (no `--backend`, the keyless fallback), and
- * `injected` is a provider a test or an embedding host passed in, and `claude-code` runs through the local Claude Code CLI. The file and `omega providers add --id` refuse
+ * `injected` is a provider a test or an embedding host passed in. The file and `omega providers add --id` refuse
  * them as provider ids, and a chat session on one takes no model entry (see {@link overlaySessionVendor}).
+ * `claude-code` runs the person's own local Claude Code CLI (`omega chat --backend claude-code`), which picks its
+ * own Anthropic model and window.
  */
 export const RESERVED_BACKEND_NAMES = [
   "gateway",
@@ -1193,7 +1195,7 @@ export function overlayContextWindow(
  * The provider name a chat session's overlay lookups key on. A session always has one, so its lookups never fall
  * back to a bare id that some other provider uses:
  * - the vendor or custom provider it runs on (`openai`, `local-vllm`);
- * - for a session on a reserved backend (gateway, vertex, echo, injected; {@link RESERVED_BACKEND_NAMES}), that
+ * - for a session on a reserved backend (gateway, vertex, echo, injected, claude-code; {@link RESERVED_BACKEND_NAMES}), that
  *   backend's name, under which no entry is filed: such a session takes no model entry, only the overlay-wide
  *   `compaction`;
  * - `echo` when the session names neither a provider nor a backend.

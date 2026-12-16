@@ -558,6 +558,9 @@ describe("the provider a chat session's lookups key on", () => {
     expect(overlaySessionVendor("scripted-model", "injected")).toBe("injected");
     expect(overlaySessionVendor("gateway", "gateway")).toBe("gateway");
     expect(overlaySessionVendor("vertex", "vertex")).toBe("vertex");
+    // The local Claude Code CLI backend picks its own model and window: an entry filed under its name never applies.
+    expect(overlaySessionVendor("claude-code", "claude-code")).toBe("claude-code");
+    expect(findOverlayModel("claude-opus-5-5", "claude-code")).toBeUndefined();
     // A session that names nothing is the echo placeholder: it never falls back to a bare id.
     expect(overlaySessionVendor(undefined)).toBe("echo");
     expect(overlaySessionVendor("  ")).toBe("echo");
