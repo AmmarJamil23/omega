@@ -158,20 +158,31 @@ const HIGH_EFFORT_CONTINUATIONS = new Set([
   "adversarial_verify",
   "contract_verify",
   "contract_verify_repair",
+  "completion_contract",
   "completion_contract_unmet",
+  "pre_finish_verify",
+  "pid_final_verify",
   "stall_recovery"
 ]);
 
 function isVerificationOrRecoveryRequest(request: ModelRequest): boolean {
   const topCont = typeof request.runtimeContinuation === "string" ? request.runtimeContinuation : undefined;
   if (topCont !== undefined && HIGH_EFFORT_CONTINUATIONS.has(topCont)) return true;
+  let assistantRepliesAfterContinuation = 0;
   for (let i = request.messages.length - 1; i >= 0; i -= 1) {
     const msg = request.messages[i];
     if (msg?.role === "user") {
       const metaCont = (msg.metadata as Record<string, unknown> | undefined)?.runtimeContinuation;
-      return typeof metaCont === "string" && HIGH_EFFORT_CONTINUATIONS.has(metaCont);
+      return (
+        typeof metaCont === "string" &&
+        HIGH_EFFORT_CONTINUATIONS.has(metaCont) &&
+        assistantRepliesAfterContinuation <= 2
+      );
     }
-    if (msg?.role === "tool") return false;
+    if (msg?.role === "assistant") {
+      assistantRepliesAfterContinuation += 1;
+      if (assistantRepliesAfterContinuation > 2) return false;
+    }
   }
   return false;
 }
