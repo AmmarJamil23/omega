@@ -658,7 +658,7 @@ let { memoryCommand } = {} as typeof import("./memory-command.js");
 let { mcpCommand } = {} as typeof import("./mcp-command.js");
 let { pluginCommand } = {} as typeof import("./plugin-command.js");
 import { RUNS_COMMAND_USAGE, runsCommand } from "./runs-command.js";
-import { cliUnknownProviderError, createCliModelProvider, parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js";
+import { cliUnknownProviderError, createCliModelProvider, parseMaxOutputTokens, withMaxOutputTokens } from "./cli-model-providers.js"; import { withWorkerRunAdvice, workerProviders, workerRunErrorText } from "./worker-provider-advice.js";
 let { learningCommand } = {} as typeof import("./learning-command.js");
 let { promptCommand } = {} as typeof import("./prompt-command.js");
 let { contextCommand } = {} as typeof import("./context-command.js");
@@ -5995,7 +5995,7 @@ async function worker(args: string[]): Promise<number> {
   const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
   const trace = new InMemoryTraceSink(); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return 1;
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider.provider),
+    providers: workerProviders(args, provider.provider).reduce((registry, each) => registry.register(each), new ProviderRegistry()), // also under --model, the id `omega run --backend` records
     memory: runMemoryStoreFromArgs(args),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
@@ -6048,7 +6048,7 @@ async function worker(args: string[]): Promise<number> {
   printWorkerResult({
     path: runStorePath,
     providerId: provider.id,
-    result,
+    result: withWorkerRunAdvice(result), // the CLI flags, not the SDK calls, for a model no provider serves
     traceEvents: trace.events.length,
     json: hasFlag(args, "--json"),
     verdict, stale
@@ -8812,7 +8812,7 @@ function printRemoteWorkerResult(input: {
     `Stopped: ${input.result.stoppedReason}`,
     `Trace events: ${input.traceEvents}`,
     "",
-    ...input.result.runs.map((run) => `- ${String(run.id)}: ${String(run.status)}${run.error ? ` (${String(run.error)})` : ""}`),
+    ...input.result.runs.map((run) => `- ${String(run.id)}: ${String(run.status)}${run.error ? ` (${workerRunErrorText(String(run.error))})` : ""}`),
     "",
     `Exit ${input.verdict.code}: ${input.verdict.reason}`
   ];
