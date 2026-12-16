@@ -5652,7 +5652,7 @@ export class OmegaRuntime {
           (contractRemainingWallMs === undefined || contractRemainingWallMs >= 25_000) &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          (verifyGate === undefined || !verifyGateNeeded) &&
+          !verifyGateMaySendBack &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&
           (!thinkingOnlyReaskThisTurn || thinkingOnlyReaskWasTruncatedThisTurn) &&

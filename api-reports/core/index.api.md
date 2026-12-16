@@ -14736,7 +14736,7 @@ export function buildClthFusionSkepticPrompt(input: {
 }): string;
 
 // @public
-export function buildContractRepairPrompt(outcome: ContractVerificationOutcome, checkpointId?: string): string;
+export function buildContractRepairPrompt(outcome: ContractVerificationOutcome, checkpointId?: string, rolledBackCheckpointId?: string): string;
 
 // @public
 export type BuildDecision = UseBuildDecision | ComposeBuildDecision | ForgeBuildDecision | ImproveBuildDecision;
@@ -73169,6 +73169,7 @@ export type PidAdvisoryKind = "autonomous_execution" | "truncation_break" | "sta
 export class PidBudgetController {
     constructor(options?: PidBudgetControllerOptions);
     consumeFinalVerificationPrompt(_turn: number): string | undefined;
+    // (undocumented)
     hasSufficientDeadlineForFinalVerification(nowMs?: number): boolean;
     hasUnverifiedMutations(): boolean;
     isHeadlessAutonomousMode(): boolean;
@@ -73177,6 +73178,7 @@ export class PidBudgetController {
     observeTurn(observation: PidTurnObservation): void;
     planTurn(turn: number, nowMs?: number): PidTurnDecision;
     recordVerificationCheckpoint(_turn: number, passed: boolean): void;
+    remainingDeadlineMs(nowMs?: number): number | undefined;
     shouldForceGracefulConclude(nowMs?: number): boolean;
     shouldRequestFinalVerification(): boolean;
     // (undocumented)
