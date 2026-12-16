@@ -394,10 +394,14 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
     const chain = errorChain(error);
     if (chain.some((entry) => property(entry, "replaySafe") === false)) return false;
     if (reasoningOnly) return isInterruptedTransport(chain);
-    if (isReplaySafeError(error, proof) || attempt?.closedBeforeResponse(error) === true || options.isAdditionalReplaySafe?.(error) === true) return true;
+    if (isReplaySafeError(error, proof) || attempt?.closedBeforeResponse(error) === true) return true;
+    // Account active gateway-status grants before fallback refusal rules (`withRefusedRetry`) so 502/503/504 keep
+    // their per-call/run budget, `resentAfterStatus` trace metadata, and stream retract events.
+    if (gatewayGrant !== undefined && gatewayErrorGrantApplies(error, attempt)) return "gateway";
+    if (options.isAdditionalReplaySafe?.(error) === true) return true;
     // The stream-cut resend grant (resendStreamCutBeforeOutput): the stream's only request was answered and its socket
     // then closed before any model output. The caller checked the grant, the output state and the chain's count.
-    return cutGrant && attempt?.closedAfterResponse(error) === true ? "cut" : gatewayGrant !== undefined && gatewayErrorGrantApplies(error, attempt) ? "gateway" : false;
+    return cutGrant && attempt?.closedAfterResponse(error) === true ? "cut" : false;
   };
   const resendStreamCut = options.resendStreamCutBeforeOutput === true; const gatewayGrant = gatewayErrorGrantOf(options, maxRetries, resendGatewayErrorRunBudget); const connectionBackoff = connectionBackoffOf(options); const connectCaps = connectRefusedCapsOf(maxRetries, resendGatewayErrorRunBudget, connectionBackoff?.maxResends); const connectRefusedOnly = (error: unknown, proof: Error | undefined): boolean => isModelRequestConnectRefused(error) && !isReplaySafeError(error, proof) && options.isAdditionalReplaySafe?.(error) !== true; const connectionResetOnly = (error: unknown, proof: Error | undefined, attempt: { closedBeforeResponse(error: unknown): boolean } | undefined): boolean => attempt?.closedBeforeResponse(error) === true && !isModelRequestConnectRefused(error) && !isReplaySafeError(error, proof) && options.isAdditionalReplaySafe?.(error) !== true;
   const sleep = options.sleep ?? defaultSleep;

@@ -1,4 +1,5 @@
 import { createRetryingModelProvider, isRetryingModelProvider, type ModelRetryOptions } from "./model-retry.js";
+import { carryAppliedDefaultsReader, modelServerEndpoints } from "./trace-context/embedding-telemetry-fields.js";
 import { countModelInputTokens } from "./model-token-count.js";
 import { executingRunInjectionParent, runInjectionTaintRecord, withRunInjectionChain, withRunInjectionRecord, type RunInjectionTaintRecord } from "./run-injection-taint.js";
 import {
@@ -1497,7 +1498,7 @@ export interface OmegaChatCompletionsModelOptions extends Omit<ChatCompletionsCo
    * placeholder that does not answer.
    */
   readonly baseUrl?: string;
-  /** Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). */
+  /** Transport retry options (defaults to 6 retries with full jitter for 429/408/409/5xx). Pass `false` or set `OMEGA_MODEL_RETRY=off` to opt out. */
   readonly retry?: boolean | ModelRetryOptions;
 }
 
@@ -4335,8 +4336,8 @@ function wrapDefaultSdkModelRetry(
   retry: boolean | ModelRetryOptions | undefined,
   env: Readonly<Record<string, string | undefined>> = typeof process !== "undefined" ? process.env : {}
 ): ModelProvider {
-  if (retry === undefined || retry === false || isRetryingModelProvider(provider)) return provider;
-  return createRetryingModelProvider(
+  if (retry === false || isRetryingModelProvider(provider) || (retry === undefined && /^(off|0|false)$/i.test(env.OMEGA_MODEL_RETRY?.trim() ?? ""))) return provider;
+  const wrapped = createRetryingModelProvider(
     provider,
     withRefusedRetry({
       maxRetries: 6,
@@ -4344,6 +4345,9 @@ function wrapDefaultSdkModelRetry(
       ...(typeof retry === "object" ? retry : {})
     })
   );
+  modelServerEndpoints.set(wrapped, modelServerEndpoints.get(provider));
+  carryAppliedDefaultsReader(provider, wrapped);
+  return wrapped;
 }
 
 export function chatCompletionsModel(options: OmegaChatCompletionsModelOptions): ModelProvider {

@@ -10,7 +10,7 @@
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 125,
-    "readSites": 611,
+    "readSites": 612,
     "namedSites": 800
   },
   "describedButNotFound": [
@@ -4782,6 +4782,7 @@
         "packages/cli/src/cli-main.ts:11702",
         "packages/cli/src/cli-model-providers.ts:164",
         "packages/cli/src/run-spec-file.ts:184",
+        "packages/core/src/framework.ts:4339",
         "packages/core/src/model-transient-retry.ts:239",
         "packages/core/src/models.ts:7071"
       ],

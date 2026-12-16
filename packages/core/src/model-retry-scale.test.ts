@@ -27,79 +27,62 @@ function okStreamResponse(text: string): Response {
   return new Response(body, { status: 200, headers: { "content-type": "text/event-stream" } });
 }
 
-describe("SDK opt-in retry, opt-out, jitter, error.usage, and stream-cut resend", () => {
-  it("gatewayModel and chatCompletionsModel keep constructor retry opt-in and retry HTTP 429 when retry is enabled", async () => {
-    let defaultCalls = 0;
-    const gwDefault = gatewayModel({
-      id: "gw-optin-omitted",
-      model: "standin",
-      baseUrl: "http://127.0.0.1:9/v1",
-      apiKey: "k",
-      fetch: (async () => {
-        defaultCalls += 1;
-        return new Response(JSON.stringify({ error: { message: "Rate limit" } }), { status: 429 });
-      }) as typeof globalThis.fetch,
-    });
-    await expect(
-      runAgent({ name: "a", instructions: "x", model: "gw-optin-omitted" }, "hi", {
-        providers: [gwDefault],
-        modelRetry: false,
-      }),
-    ).rejects.toThrow(/429/);
-    expect(defaultCalls).toBe(1);
-
+describe("SDK default HTTP 429 retry, opt-out, jitter, error.usage, and stream-cut resend", () => {
+  it("gatewayModel and chatCompletionsModel retry HTTP 429 by default when retry is omitted", async () => {
     let gwCalls = 0;
+    const gwFetch = (async () => {
+      gwCalls += 1;
+      if (gwCalls === 1) {
+        return new Response(JSON.stringify({ error: { message: "Rate limit" } }), {
+          status: 429,
+          headers: { "content-type": "application/json", "retry-after": "0" },
+        });
+      }
+      return okStreamResponse("gateway ok with default options");
+    }) as typeof globalThis.fetch;
+
     const gw = gatewayModel({
-      id: "gw-optin-429",
+      id: "gw-default-429",
       model: "standin",
       baseUrl: "http://127.0.0.1:9/v1",
       apiKey: "k",
-      retry: { maxRetries: 1, baseDelayMs: 1 },
-      fetch: (async () => {
-        gwCalls += 1;
-        if (gwCalls === 1) {
-          return new Response(JSON.stringify({ error: { message: "Rate limit" } }), {
-            status: 429,
-            headers: { "content-type": "application/json", "retry-after": "0" },
-          });
-        }
-        return okStreamResponse("gateway ok with retry");
-      }) as typeof globalThis.fetch,
+      fetch: gwFetch,
     });
-    const out1 = await runAgent({ name: "a", instructions: "x", model: "gw-optin-429" }, "hi", {
+    const out1 = await runAgent({ name: "a", instructions: "x", model: "gw-default-429" }, "hi", {
       providers: [gw],
       modelRetry: false,
     });
-    expect(out1.content).toBe("gateway ok with retry");
+    expect(out1.content).toBe("gateway ok with default options");
     expect(gwCalls).toBe(2);
 
     let ccCalls = 0;
+    const ccFetch = (async () => {
+      ccCalls += 1;
+      if (ccCalls === 1) {
+        return new Response(JSON.stringify({ error: { message: "Rate limit" } }), {
+          status: 429,
+          headers: { "content-type": "application/json", "retry-after": "0" },
+        });
+      }
+      return okStreamResponse("chat-completions ok with default options");
+    }) as typeof globalThis.fetch;
+
     const cc = chatCompletionsModel({
-      id: "cc-optin-429",
+      id: "cc-default-429",
       model: "standin",
       baseUrl: "http://127.0.0.1:9/v1",
       apiKey: "k",
-      retry: { maxRetries: 1, baseDelayMs: 1 },
-      fetch: (async () => {
-        ccCalls += 1;
-        if (ccCalls === 1) {
-          return new Response(JSON.stringify({ error: { message: "Rate limit" } }), {
-            status: 429,
-            headers: { "content-type": "application/json", "retry-after": "0" },
-          });
-        }
-        return okStreamResponse("chat-completions ok with retry");
-      }) as typeof globalThis.fetch,
+      fetch: ccFetch,
     });
-    const out2 = await runAgent({ name: "a", instructions: "x", model: "cc-optin-429" }, "hi", {
+    const out2 = await runAgent({ name: "a", instructions: "x", model: "cc-default-429" }, "hi", {
       providers: [cc],
       modelRetry: false,
     });
-    expect(out2.content).toBe("chat-completions ok with retry");
+    expect(out2.content).toBe("chat-completions ok with default options");
     expect(ccCalls).toBe(2);
   });
 
-  it("honors retry: false and OMEGA_MODEL_RETRY=off|0|false opt-outs", async () => {
+  it("honors OMEGA_MODEL_RETRY=off|0|false and retry: false opt-outs", async () => {
     for (const flag of ["off", "0", "false", "OFF"]) {
       let calls = 0;
       const gw = gatewayModel({
@@ -107,6 +90,7 @@ describe("SDK opt-in retry, opt-out, jitter, error.usage, and stream-cut resend"
         model: "standin",
         baseUrl: "http://127.0.0.1:9/v1",
         apiKey: "k",
+        env: { OMEGA_MODEL_RETRY: flag },
         fetch: (async () => {
           calls += 1;
           return new Response(JSON.stringify({ error: { message: "Rate limit" } }), {
