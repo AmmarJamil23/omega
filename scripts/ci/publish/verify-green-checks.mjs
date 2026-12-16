@@ -1,5 +1,5 @@
 #!/usr/bin/env node
-// Check the release commit's required CI (OME-2622: v1.0.1 was published from 690e66b2 while Omega OSS
+// Check the release commit's required CI (v1.0.1 was published from 690e66b2 while Omega OSS
 // CI, Version policy and Repository hygiene were failing on it).
 //
 //   GH_TOKEN=<the job token> node scripts/ci/publish/verify-green-checks.mjs --sha <commit> --version <x.y.z> [--wait-minutes N]

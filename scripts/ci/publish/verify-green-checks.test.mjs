@@ -1,4 +1,4 @@
-// The release check on the commit's required CI (OME-2622): a new major needs it green, every other
+// The release check on the commit's required CI: a new major needs it green, every other
 // release only reports it. Run: node --test scripts/ci/publish/
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
