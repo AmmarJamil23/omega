@@ -25,6 +25,7 @@ import { runModelRegistryArgv } from "../chat/tui/model-registry-slash.js";
 import {
   effectiveCompactionSettings,
   findOverlayModel,
+  overlaySessionVendor,
   resetModelRegistryCache,
   setModelRegistryProjectRoot,
 } from "./model-registry-overlay.js";
@@ -295,4 +296,39 @@ describe("an in-session /model edit", () => {
     // The other provider's entry is untouched.
     expect(contextWindowForModel("tiny-ctx", undefined, "wiz-local")).toBe(16_000);
   });
+});
+
+describe("gateway, Vertex and keyless sessions do not fall back to another provider", () => {
+  it.each([
+    ["gateway", "gateway"],
+    ["vertex", "vertex"],
+    ["echo", "echo"],
+    [undefined, undefined],
+  ] as const)(
+    "provider=%s backend=%s ignores local-vllm/gpt-4o-mini and refuses bare /model edits",
+    async (provider, backend) => {
+      writeGlobal(LOCAL_GPT_4O_MINI);
+      const vendor = overlaySessionVendor(provider, backend);
+      expect(vendor).toBe(backend ?? "echo");
+      expect(findOverlayModel("gpt-4o-mini", vendor)).toBeUndefined();
+      expect(findOverlayModel("local-vllm/gpt-4o-mini", vendor)).toBeUndefined();
+      expect(contextWindowForModel("gpt-4o-mini", undefined, vendor)).toBe(DEFAULT_CONTEXT_WINDOW);
+      expect(autoCompactionThresholdsFor("gpt-4o-mini", vendor)).toEqual({
+        forecastPct: 70,
+        consentPct: 90,
+      });
+      expect(compactionKeepRecentTurnsFor("gpt-4o-mini", vendor)).toBeUndefined();
+      const view = modelRegistryConfigView("gpt-4o-mini", undefined, vendor);
+      expect(view.contextWindowSource).toBe("catalog");
+      expect(view.compaction.source).toBe("default");
+
+      const editMsg = await runModelRegistryArgv(
+        ["models", "edit", "gpt-4o-mini", "--context", "64k"],
+        { env: process.env, cwd: project, sessionProvider: vendor },
+      );
+      expect(editMsg).toContain("--provider");
+      expect(editMsg).not.toContain("local-vllm/gpt-4o-mini");
+      expect(contextWindowForModel("gpt-4o-mini", undefined, "local-vllm")).toBe(8_000);
+    },
+  );
 });

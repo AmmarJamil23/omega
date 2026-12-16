@@ -244,6 +244,23 @@ describe("Omega's own chat backends are not provider ids", () => {
     },
   );
 
+  it.each(RESERVED)("omega models add --provider %s is refused", async (id) => {
+    let stderr = "";
+    const code = await modelsRegistryCommand(["add", "m", "--provider", id, "--context", "8k"], {
+      env: process.env,
+      cwd: project,
+      stdout: { write: () => true },
+      stderr: {
+        write: (chunk: string) => {
+          stderr += chunk;
+          return true;
+        },
+      },
+    });
+    expect(code).toBe(2);
+    expect(stderr).toContain(`"${id}" is reserved`);
+  });
+
   it("an id derived from a base URL never lands on a reserved name", () => {
     expect(providerIdFromBaseUrl("https://gateway.ai/v1")).toBe("gateway-custom");
     expect(providerIdFromBaseUrl("https://api.vertex.dev/v1")).toBe("vertex-custom");
@@ -395,6 +412,22 @@ describe("discovery redirects", () => {
         allowLoopbackHttp: true,
       }),
     ).toMatchObject({ ok: true, from: "https://cdn.example.net/v1/models.json" });
+  });
+
+  it("a loopback URL that redirects off-host cannot bounce back to loopback", async () => {
+    const seen: string[] = [];
+    const bounceFetch = (async (url: string | URL) => {
+      seen.push(String(url));
+      if (seen.length === 1) return redirectTo("https://cdn.example.net/hop1");
+      if (seen.length === 2) return redirectTo("http://127.0.0.1:9000/v1/models");
+      return json({ data: [{ id: "served-locally" }] });
+    }) as typeof fetch;
+    const read = await readImportSource("http://127.0.0.1:8000/v1/models", {
+      fetch: bounceFetch,
+      allowLoopbackHttp: true,
+    });
+    expect(read).toMatchObject({ ok: false, error: expect.stringContaining("redirect") });
+    expect(seen).toEqual(["http://127.0.0.1:8000/v1/models", "https://cdn.example.net/hop1"]);
   });
 
   it("omega providers add --discover files nothing a redirect to this machine served", async () => {

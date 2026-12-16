@@ -518,11 +518,16 @@ export function isLocalOrPrivateHost(hostname: string): boolean {
  * on this machine (a local server) may redirect anywhere {@link urlProblem} allows. Any other may not send the
  * request to this machine or a private network address, except to its own host.
  */
-function redirectProblem(target: string, first: string): string | undefined {
-  const from = new URL(first);
-  if (isLoopbackHost(from.hostname)) return undefined;
+function redirectProblem(target: string, prev: string, first: string): string | undefined {
+  const origin = new URL(first);
+  const prior = new URL(prev);
+  if (isLoopbackHost(origin.hostname) && isLoopbackHost(prior.hostname)) return undefined;
   const to = new URL(target);
-  if (to.hostname === from.hostname || !isLocalOrPrivateHost(to.hostname)) return undefined;
+  if (
+    (to.hostname === prior.hostname && !isLocalOrPrivateHost(to.hostname)) ||
+    !isLocalOrPrivateHost(to.hostname)
+  )
+    return undefined;
   return "goes from a remote host to this machine or a private network address, so it was not followed";
 }
 
@@ -564,10 +569,15 @@ export async function readImportSource(
   if (looksLikeUrl) {
     const fetchImpl = options.fetch ?? fetch;
     let url = trimmed;
+    let prev = trimmed;
     for (let hop = 0; ; hop += 1) {
+      const allowLoopbackHop =
+        options.allowLoopbackHttp === true &&
+        (hop === 0 ||
+          (isLoopbackHost(new URL(trimmed).hostname) && isLoopbackHost(new URL(prev).hostname)));
       const problem =
-        urlProblem(url, options.allowLoopbackHttp === true) ??
-        (hop > 0 ? redirectProblem(url, trimmed) : undefined);
+        urlProblem(url, allowLoopbackHop) ??
+        (hop > 0 ? redirectProblem(url, prev, trimmed) : undefined);
       if (problem !== undefined)
         return { ok: false, error: `${hop === 0 ? "the URL" : "a redirect"} ${problem}` };
       let response: Response;
@@ -591,6 +601,7 @@ export async function readImportSource(
             ok: false,
             error: `too many redirects, or a redirect without a target (HTTP ${response.status})`,
           };
+        prev = url;
         url = new URL(location, url).toString();
         continue;
       }

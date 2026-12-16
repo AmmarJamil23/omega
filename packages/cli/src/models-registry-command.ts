@@ -279,8 +279,14 @@ function noteUntrustedProject(layer: OverlayLayer, io: ModelRegistryCommandIo, o
 /** Every provider id a model may be filed under: built-in vendors, overlay providers, providers.json entries. */
 function knownProviderIds(registry: MergedModelRegistry, env: NodeJS.ProcessEnv): Set<string> {
   const ids = new Set<string>(CONNECT_VENDORS.map((vendor) => vendor.toLowerCase()));
-  for (const provider of registry.providers) ids.add(provider.id.toLowerCase());
-  for (const provider of loadCustomProviders(env)) ids.add(provider.id.toLowerCase());
+  for (const provider of registry.providers) {
+    const id = provider.id.toLowerCase();
+    if (!isReservedBackendName(id)) ids.add(id);
+  }
+  for (const provider of loadCustomProviders(env)) {
+    const id = provider.id.toLowerCase();
+    if (!isReservedBackendName(id)) ids.add(id);
+  }
   return ids;
 }
 
@@ -302,6 +308,11 @@ function resolveProviderFor(
     if (given === "")
       throw new UsageError("--provider needs a provider id after it, such as openai.");
     const provider = given.toLowerCase();
+    if (isReservedBackendName(provider)) {
+      throw new UsageError(
+        `"${provider}" is reserved for one of Omega's own chat backends (gateway, vertex, echo, injected); pick a provider with --provider.`,
+      );
+    }
     if (!knownProviderIds(registry, env).has(provider)) {
       throw new UsageError(
         `Unknown provider "${provider}". Built-in: ${CONNECT_VENDORS.join(", ")}; or add one: omega providers add --openai-compatible <base-url> --id ${provider}`,
