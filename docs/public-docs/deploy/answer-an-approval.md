@@ -68,7 +68,7 @@ An interrupt's `decisions` list what it accepts. With `inputSchema`, approve wit
 
 With capture off on `omega dev`, execution uses the real values while resolve responses and CLI output replace edited values with `Edited value withheld (content capture off)` and notes/instructions with `reviewer note withheld` ([content capture off](../reference/cli/dev.md#studio-content-capture-off)).
 
-From the CLI, approve the interrupt with [`omega interrupts resolve`](../reference/cli/interrupts.md):
+From the CLI, approve the interrupt with [`omega interrupts resolve`](../reference/cli/interrupts.md) instead of the `curl` request above:
 
 <!-- verified-by: packages/cli/src/interrupts-command.test.ts -->
 ```sh

@@ -21,7 +21,9 @@ function blockAfter(text, marker) {
 
 test("deploy docs: a start after the block's own emergency stop passes --yes", () => {
   const lines = blockAfter(read("docs/public-docs/deploy/deployment-operations.md"), "#### Run it");
-  const stop = lines.findIndex((line) => line.includes("deploy stop") && line.includes("--emergency"));
+  const stop = lines.findIndex(
+    (line) => line.includes("deploy stop") && line.includes("--emergency"),
+  );
   const start = lines.findIndex((line) => line.startsWith("omega deploy start"));
   assert.ok(stop >= 0 && start > stop, "the block stops with --emergency, then starts");
   assert.match(lines[start], /\s--yes(\s|$)/u);
@@ -40,6 +42,9 @@ test("deploy docs: the greeter walkthrough approves without --edit, and --edit i
 });
 
 test("deploy docs: the health check after docker run -d waits for the server to start", () => {
-  const lines = blockAfter(read("docs/public-docs/deploy/run-the-image.md"), "## Check that it works");
+  const lines = blockAfter(
+    read("docs/public-docs/deploy/run-the-image.md"),
+    "## Check that it works",
+  );
   assert.equal(lines[0], "until curl -fsS http://127.0.0.1:8080/health; do sleep 1; done");
 });
