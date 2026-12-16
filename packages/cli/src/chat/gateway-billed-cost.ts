@@ -477,6 +477,7 @@ export function createGatewayChatProvider(
     env,
     model: modelId,
     apiMode,
+    keepsTurnHints: true,
     fetch: gatewayCostRecordingFetch(options?.fetch ?? globalModelFetch()),
     ...(replayReasoningRecentTurns !== undefined ? { replayReasoningRecentTurns } : {}),
     ...(defaultMaxOutputTokens !== undefined ? { defaultMaxOutputTokens } : {})

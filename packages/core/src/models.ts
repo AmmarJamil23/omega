@@ -948,9 +948,10 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
    */
   readonly defaultMaxOutputTokens?: number;
   /**
-   * When `true` (default), declares `keepsTurnHints = true` so the runtime retains mid-trajectory
-   * turn hints in-place instead of replacing trailing system messages at every step (preserving
-   * prefix-cache and recurrent-state reuse). Set `false` to keep turn hints transient.
+   * When `true`, declares `keepsTurnHints = true` so the runtime retains mid-trajectory turn hints
+   * in-place instead of replacing trailing system messages at every step (preserving prefix-cache
+   * and recurrent-state reuse). Defaults to `false` so existing Chat Completions routes keep
+   * identical request bytes unless opted in (or `omega chat`, which turns it on by default).
    */
   readonly keepsTurnHints?: boolean;
 }
@@ -1109,7 +1110,7 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       throw new TypeError(`Model provider ${options.id} does not take mcpServers: remote MCP servers need the Responses API.`);
     }
     this.options = withHiddenSecretFields(options, ["apiKey"]);
-    if (options.keepsTurnHints !== false) {
+    if (options.keepsTurnHints === true) {
       Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
     }
     declareToolWireAliasRoute(this, "chat", chatToolAliasRules);
@@ -7879,7 +7880,7 @@ function appendChatCompletionsInlineReminder(
   const last = serialized.length > 0 ? serialized[serialized.length - 1] : undefined;
   const lastObj = isObject(last) ? last : undefined;
   const lastRole = lastObj?.role;
-  if (lastObj !== undefined && (lastRole === "user" || lastRole === "tool")) {
+  if (lastObj !== undefined && lastRole === "user") {
     const content = lastObj.content;
     if (typeof content === "string") {
       serialized[serialized.length - 1] = {
@@ -7888,7 +7889,7 @@ function appendChatCompletionsInlineReminder(
       };
       return;
     }
-    if (lastRole === "user" && Array.isArray(content)) {
+    if (Array.isArray(content)) {
       serialized[serialized.length - 1] = {
         ...lastObj,
         content: [...content, { type: "text", text: reminderText }]
@@ -7896,7 +7897,8 @@ function appendChatCompletionsInlineReminder(
       return;
     }
   }
-  if (lastRole === "assistant") {
+  // Never mutate `role: "tool"` payloads (which often carry structured JSON): emit a user turn instead.
+  if (lastRole === "assistant" || lastRole === "tool") {
     serialized.push({ role: "user", content: reminderText });
     return;
   }

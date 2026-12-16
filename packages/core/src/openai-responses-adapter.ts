@@ -143,8 +143,9 @@ export interface OpenAIAdaptiveProviderOptions {
   /** Keep system/developer messages inside `input` for maximal `/v1/responses` KV prefix caching. Defaults to `true`. */
   readonly cacheSystemInInput?: boolean;
   /**
-   * When `true` (default), declares `keepsTurnHints = true` so mid-trajectory turn hints stay
-   * append-only on both `/v1/responses` and `/v1/chat/completions`. Set `false` to opt out.
+   * When `true`, declares `keepsTurnHints = true` on both `/v1/responses` and `/v1/chat/completions`
+   * so mid-trajectory turn hints stay append-only. Defaults to `true` on `/v1/responses` and `false`
+   * on `/v1/chat/completions`; set `false` to opt out on both.
    */
   readonly keepsTurnHints?: boolean;
   /** Chat Completions compatibility options forwarded on chat transport or `auto` fallback. */
@@ -245,7 +246,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     this.responsesProvider = new StructuredResponsesProvider(responsesOptions);
     this.chatProvider = new ChatCompletionsCompatibleProvider(chatOptions);
 
-    if (options.keepsTurnHints !== false) {
+    if (options.keepsTurnHints === true || (options.keepsTurnHints !== false && this.preferResponses)) {
       Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
     }
   }

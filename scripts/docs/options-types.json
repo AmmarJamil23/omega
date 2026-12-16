@@ -496,7 +496,7 @@
   },
   "counts": {
     "types": 1716,
-    "fields": 13739
+    "fields": 13744
   },
   "types": [
     {
@@ -23733,6 +23733,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "keepsTurnHints",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "openRouter",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -23885,6 +23890,11 @@
         },
         {
           "name": "limits",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "keepsTurnHints",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24135,6 +24145,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "keepsTurnHints",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "openRouter",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24290,6 +24305,11 @@
         },
         {
           "name": "limits",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "keepsTurnHints",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24847,6 +24867,11 @@
         },
         {
           "name": "limits",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "keepsTurnHints",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
