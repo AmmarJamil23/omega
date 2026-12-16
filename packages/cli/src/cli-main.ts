@@ -11793,7 +11793,9 @@ function installTelemetryCrashHooks(
         surface,
         signal: origin === "unhandledRejection" ? "unhandledRejection" : "uncaughtException"
       });
-      void client.flush({ timeoutMs: telemetryMod.DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
+      // The crash is already on disk (captureCrash persists synchronously). This queues the rest and starts the
+      // flusher when the process lives long enough; otherwise the next command's exit sends it.
+      void client.flushDetached();
     } catch {
       // Never interfere with Node crash reporting.
     }
@@ -11862,7 +11864,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
         const action = allowedDeployActions.has(rawAction) ? rawAction : "other";
         telemetry.capture("cli_deploy_action", { action, success: exitCode === 0, exit_code: exitCode });
       }
-      await telemetry.flush({ timeoutMs: telemetryMod.DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
+      await telemetry.flushDetached();
     }
   }
 }
