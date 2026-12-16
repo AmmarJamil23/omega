@@ -22,10 +22,10 @@ What changed in Omega, newest first. Releases from `v1.0.0` onward are grouped b
 - **Safer `omega chat`.** Reads outside the workspace, code piped through stdin, `git push`, network upload commands and access to `~/.omega` now wait for approval, and sandboxes hide Omega's credential files.
 - **`omega serve` under load.** It caps runs in flight and answers `503` with `Retry-After` instead of slowing every caller, while `/health` stays fast.
 
-### v1.1.0 to v1.4.0 (2026-12-14 to 2026-12-15)
+### v1.1.0 to v1.4.1 (2026-12-14 to 2026-12-16)
 
-- **Automatic `main` releases and stronger sandbox defaults (`v1.1.0` to `v1.4.0`).** Tagged `1.x` releases automated main-branch versioning, added Linux Landlock shell write confinement (`"linux-landlock"`), added managed settings (`managed-settings.json`) and permission profiles, and added `omega studio` plus five keyless cookbooks (`76` to `80`).
-- **Resilience and backend scale.** Added HTTP proxy helpers (`envProxyFetch`), opt-in `429` model retries, `httpCrawlFetch` SSRF protections, Postgres connection pooling (`PsqlBridgeOptions.maxConnections`), Cassandra `createKeyspace: false` support for managed clusters, `omega serve` load shedding, and GitHub Copilot OAuth token exchange.
+- **Automatic `main` releases and stronger sandbox defaults (`v1.1.0` to `v1.4.1`).** Tagged `1.x` releases automated main-branch versioning, added Linux Landlock shell write confinement (`"linux-landlock"`), added managed settings (`managed-settings.json`) and permission profiles, added the local `claude-code` subscription chat backend with hardened sidecar/sandbox/workflow fixes, and added `omega studio` plus five keyless cookbooks (`76` to `80`).
+- **Resilience and backend scale.** Added HTTP proxy helpers (`envProxyFetch`), opt-in `429` model retries, `httpCrawlFetch` SSRF protections, Postgres connection pooling (`PsqlBridgeOptions.maxConnections`), Cassandra `createKeyspace: false` support for managed clusters, `omega serve` load shedding, and GitHub Copilot OAuth token exchange (removing direct Anthropic PKCE OAuth).
 
 ### Week of 2026-09-21
 
@@ -53,6 +53,18 @@ omega provider catalog --json
 
 ## Unreleased
 
+### Docs
+
+- Added `v1.1.0` through `v1.4.1` changelog sections and removed internal tracker references and pre-publication checklists from repository documentation.
+
+## v1.4.1 (2026-12-16)
+
+A hardening and chat backend release on the `1.x` line with no breaking changes to stable exports.
+
+### Security
+
+- `clearDamagedSidecars` in `FileMemoryStore` checks the store directory pinned at construction time so symlink or directory exchanges outside the store root are refused.
+
 ### Added
 
 - `omega chat --backend claude-code` (aliases `claude-sub`, `claude-subscription`) and `omega code-worker chat --provider claude-code` route Claude subscription turns through the user's unmodified local Claude Code CLI.
@@ -63,15 +75,10 @@ omega provider catalog --json
 
 ### Fixed
 
-- `clearDamagedSidecars` in `FileMemoryStore` checks the store directory pinned at construction time so symlink or directory exchanges outside the store root are refused.
 - `LocalSandbox` and `DockerSandbox` spawn commands with a prototype-free environment, and `OmegaRuntime.run` reads block-memory scope identifiers once per run.
 - Under `commandAllowlist`, stdin-fed interpreters with an explicit script or argv program (`node -e`, `python3 -c`) work while bare stdin interpreters remain gated, and sandbox-runtime forged tool inputs JSON-escape `$` and backticks.
 - `InMemoryWorkflowRunStore.save` accepts code-defined workflows with callback reducers again, matching `saveIf` and `appendCheckpoint`.
 - OAuth loopback callback servers close keep-alive sockets on exit.
-
-### Docs
-
-- Added `v1.1.0` through `v1.4.0` changelog sections and removed internal tracker references and pre-publication checklists from repository documentation.
 
 ## v1.4.0 (2026-12-15)
 
