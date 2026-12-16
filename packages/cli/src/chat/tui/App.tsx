@@ -13,7 +13,7 @@ import { FULLSCREEN_WHEEL_ROWS, useFullscreenTranscript } from "./use-fullscreen
 import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { STREAM_REVEAL_CADENCE_MS } from "./stream-reveal.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
-import { COMPOSER_ALT_ENTER_MS, sanitizePastedText } from "./terminal-input.js";
+import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
 import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
 import { QuickHelp } from "./components/QuickHelp.js";
 import { StatusBar } from "./components/StatusBar.js";
@@ -78,6 +78,7 @@ import { workflowReceiptSettledLine, workflowReceiptIsNotable } from "./workflow
 import { TodoPanel } from "./components/TodoPanel.js";
 import { annotateTodoChanges, formatTodoArchiveLine, loadResumedTodoModel, readLiveTaskTreeTodo, retireLiveTaskTreeTodo, todoModelFromSocietyTree, type TodoModel } from "./todo-feed.js";
 import { AUTH_MENU_REUSABLE_LOGINS, AuthOverlay, SubscriptionTermsCard, authMenuOffers, oauthMethodToVendor, type AuthMethod } from "./components/AuthOverlay.js";
+import { checkManagedLoginPolicy, loadManagedSettings, type ManagedLoginMethod } from "../managed-settings.js";
 import { CONNECT_OAUTH_PROVIDERS } from "../../connect/providers.js";
 import { TERMS_DECLINED_LINE, type SubscriptionTermsRequest } from "./oauth-login-relay.js";
 import { createStreamEventBatcher, isLabelOnlyStatusPatch } from "./stream-event-batcher.js";
@@ -305,7 +306,7 @@ export interface ChatAppProps {
   readonly rows?: number;
   /** R3 — full-screen app mode: a contained alt-screen layout (fixed header, bounded auto-scroll transcript,
    *  pinned composer + status) instead of native scrollback. Opt-in (`--fullscreen`); default stays scrollback. */
-  readonly fullscreen?: boolean;
+  readonly fullscreen?: boolean; readonly plain?: boolean;
   readonly workspaceRoot?: string;
   readonly env?: NodeJS.ProcessEnv;
   /** Backend slash-command bridge (real registry). Injectable for tests; defaults to the live bridge. */
@@ -421,7 +422,7 @@ function launchTrustAnswerSignal(): { readonly answered: Promise<void>; readonly
   return { answered, answer };
 }
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -1089,12 +1090,12 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     try {
       if (isRawModeSupported) setRawMode(false);
       // Suspend terminal modes before handing the TTY to $VISUAL/$EDITOR so vi/nano does not
-      // drop alt-screen, mouse tracking, or bracketed paste on return.
+      // receive CSI-u/modifyOtherKeys or drop alt-screen, mouse tracking, or bracketed paste on return.
       if (stdout?.isTTY) {
-        stdout.write(BRACKETED_PASTE_DISABLE);
-        stdout.write(MOUSE_DISABLE);
+        disableKeyboardEnhance(stdout);
+        writeTtyControlSequence(stdout, `${BRACKETED_PASTE_DISABLE}${MOUSE_DISABLE}`);
         if (fullscreen) {
-          stdout.write("\x1b[?1049l");
+          writeTtyControlSequence(stdout, "\x1b[?1049l");
         }
       }
       // T7 — hand $EDITOR the LIVE draft with collapsed paste tokens expanded so large pastes can be edited.
@@ -1107,11 +1108,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     } finally {
       if (stdout?.isTTY) {
         if (fullscreen) {
-          stdout.write("\x1b[?1049h");
+          writeTtyControlSequence(stdout, "\x1b[?1049h");
         }
-        stdout.write(BRACKETED_PASTE_ENABLE);
+        writeTtyControlSequence(stdout, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(stdout);
         if (mouseOverlayActiveRef.current) {
-          stdout.write(MOUSE_ENABLE);
+          writeTtyControlSequence(stdout, MOUSE_ENABLE);
         }
       }
       if (isRawModeSupported) setRawMode(true);
@@ -1285,8 +1286,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => {
     const out = process.stdout;
     if (out.isTTY !== true) return;
-    out.write(BRACKETED_PASTE_ENABLE);
-    return () => { out.write(BRACKETED_PASTE_DISABLE); };
+    writeTtyControlSequence(out, BRACKETED_PASTE_ENABLE); enableKeyboardEnhance(out);
+    return () => { disableKeyboardEnhance(out); writeTtyControlSequence(out, BRACKETED_PASTE_DISABLE); };
   }, []);
 
   // Backend slash commands (the ~250 real registry commands) run through the real chat machinery and
@@ -2175,7 +2176,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const restored = composeSteerFlushText({ queued: [draft, ...queued], steers });
     if (restored.length > 0 && restored !== draft) {
       queueMicrotask(() => setInput(restored));
-    }
+    } if (queued.length > 0) { dispatch({ type: "message", message: { id: `queue-returned-${crypto.randomUUID()}`, role: "system", text: `Returned ${queued.length} queued message${queued.length === 1 ? "" : "s"} to the composer draft.` } }); }
   };
   // Phase R — Escape: tracks the last Esc time so a quick double-Esc (when idle) rewinds the previous
   // message into the composer for editing (Claude-Code-style). The Composer reducer treats Esc as a no-op,
@@ -4085,6 +4086,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             contentRef={fsTranscript.contentRef}
             columns={cols}
             {...(verbose ? { outputMax: 1000 } : {})}
+            {...(plain ? { plain: true } : {})}
           />
         </>
       ) : (
@@ -4094,6 +4096,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           columns={cols}
           resetKey={transcriptKey}
           {...(verbose ? { outputMax: 1000 } : {})}
+          {...(plain ? { plain: true } : {})}
           header={brandingHeader}
         />
       )}
@@ -4650,6 +4653,34 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onStrayInput={(text) => setInput((draft) => draft + text)}
           onChoose={(method: AuthMethod) => {
             setAuthOverlayOpen(false);
+            // Enforce managed auth policy (forceLoginMethod, allowedLoginMethods, allowedProviders, forceOrgId).
+            {
+              const loadedManaged = loadManagedSettings(env);
+              if (loadedManaged.failClosed === true) {
+                const refusal = `Login blocked by managed settings: managed settings failed closed (${loadedManaged.errors.join("; ") || "malformed admin file"}).`;
+                dispatch({ type: "system", text: refusal });
+                if (state.onboarding) setOnboardingNotice(refusal);
+                return;
+              }
+              const mappedMethod: ManagedLoginMethod = method === "gateway"
+                ? "gateway"
+                : oauthMethodToVendor(method) !== undefined || method === "claude-code" || method === "reuse"
+                  ? "oauth-browser"
+                  : "api-key";
+              const mappedProvider = oauthMethodToVendor(method) ?? (method === "browser-anthropic" || method === "claude-code" ? "anthropic" : method === "gateway" ? "future-agi" : undefined);
+              const orgId = (env ?? process.env)["OMEGA_ORG_ID"]?.trim();
+              const managedCheck = checkManagedLoginPolicy(loadedManaged.settings, {
+                method: mappedMethod,
+                ...(mappedProvider !== undefined ? { provider: mappedProvider } : {}),
+                ...(orgId !== undefined && orgId.length > 0 ? { orgId } : {})
+              });
+              if (!managedCheck.allowed) {
+                const refusal = `Login blocked by managed settings: ${managedCheck.reason}`;
+                dispatch({ type: "system", text: refusal });
+                if (state.onboarding) setOnboardingNotice(refusal);
+                return;
+              }
+            }
             // Refuse before every action, including the Console and API-key overlay.
             if (controller.signInRefusal !== undefined) {
               const refusal = signInFailureText(controller.signInRefusal, "Signing in is not available in this session.");
@@ -4698,10 +4729,36 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // Open the Anthropic Console's API-keys page, then the masked key overlay for a metered key.
               void Promise.resolve(controller.openAnthropicConsole?.()).then((opened) => {
                 const where = opened?.url ?? "the Anthropic Console";
-                dispatch({ type: "system", text: `opening ${where} in your browser — sign in there, create an API key (metered), then paste it below. A Claude subscription works through your local Claude Code binary: omega code-worker chat --provider claude-code` });
+                dispatch({ type: "system", text: `opening ${where} in your browser — sign in there, create an API key (metered), then paste it below. A Claude subscription works through your local Claude Code binary: omega chat --backend claude-code (or omega code-worker chat --provider claude-code)` });
                 setApiKeyOverlayOpen(true);
               }).catch(() => {
                 reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Opening the Anthropic Console"));
+              });
+            } else if (method === "claude-code") {
+              if (controller.loginClaudeCode === undefined) {
+                reopenAfterFailure("Claude Code sign-in is only available in live local chat. Run `omega login --reuse` in a terminal, then `omega chat --backend claude-code`.");
+                return;
+              }
+              dispatch({ type: "system", text: "checking local Claude Code sign-in status (`claude auth status --json`)…" });
+              void controller.loginClaudeCode().then(async (r) => {
+                const completed = await completeTuiOnboardingAfterProviderAuth(controller, r, state.onboarding);
+                if (completed?.ok) {
+                  dispatch({ type: "onboarding", show: false });
+                  dispatch({ type: "system", text: "✓ setup complete — connected to Claude Code (Claude subscription, no token stored)." });
+                  return;
+                }
+                if (completed !== undefined && !completed.ok) {
+                  dispatch({ type: "system", text: signInFailureText(completed.reason, safeTuiError("TUI-PROVIDER-002", "Provider setup")) });
+                  return;
+                }
+                if (r.ok) {
+                  dispatch({ type: "system", text: "✓ connected to Claude Code (Claude subscription). Switching to claude-code…" });
+                  if (r.vendor !== undefined) { switchModelFromPicker(r.vendor); }
+                  return;
+                }
+                reopenAfterFailure(signInFailureText(r.reason, "Claude Code sign-in check did not complete."));
+              }).catch(() => {
+                reopenAfterFailure(safeTuiError("TUI-AUTH-001", "Checking Claude Code sign-in"));
               });
             } else if (method === "gateway") {
               dispatch({
@@ -4891,6 +4948,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           history={history}
           commands={commandEntries.map((e) => ({ name: e.name, summary: e.summary }))}
           columns={cols}
+          keymap={resolvedKeymap}
           onClose={() => setQuickHelpOpen(false)}
           // The sheet opens only over an EMPTY composer, so what was typed becomes the draft.
           onType={(text) => setInput(text)}
