@@ -38,6 +38,7 @@ import {
 } from "./clth-headless-policy.js";
 import { WorkspaceTransactionManager } from "./workspace-transactions.js";
 import {
+  VERIFIER_SHELL_APPROVAL_TOOL,
   buildContractRepairPrompt,
   runExecutableContractVerification
 } from "./contract-verifier.js";
@@ -6709,8 +6710,7 @@ export class OmegaRuntime {
             return false;
           }
           // Executable Clean-Context Adversarial Contract Verifier (`Contract-Verify-Refine`, CLTH).
-          // Runs in an isolated zero-bias context against the live workspace when a mutating run attempts
-          // to conclude, returning concrete executable counterexamples on contract failure (fail-open on error/timeout).
+          // Fail-open on error/timeout; route any `verify_shell` probe through the runtime approval & policy gates.
           if (
             !fromTool && contractVerifyMaySendBack && !preFinishCheckMaySendBack && contractVerifier !== undefined &&
             runSignal?.aborted !== true &&
@@ -6730,6 +6730,7 @@ export class OmegaRuntime {
               ...(contractVerifier.workspaceRoot !== undefined ? { workspaceRoot: contractVerifier.workspaceRoot } : {}),
               ...(contractVerifier.graderPaths !== undefined ? { graderPaths: contractVerifier.graderPaths } : {}),
               ...(contractVerifier.allowShellProbes !== undefined ? { allowShellProbes: contractVerifier.allowShellProbes } : {}),
+              ...((this.approveTool !== undefined || this.approvalRequired !== undefined || this.preActionAuthorizer !== undefined || (this.syscallTable !== undefined && this.syscallPrincipal !== undefined)) ? { approveShellProbe: (probeCall: ToolCall) => approveVerifierShellProbe({ call: probeCall, context, sessionId, agentId: agent.id, traceId, runId, signal: runSignal, trace: this.trace, resolveApproval: (this.approveTool !== undefined || this.approvalRequired !== undefined) ? () => this.resolveToolApproval(VERIFIER_SHELL_APPROVAL_TOOL, probeCall, context, runSignal) : undefined, preActionAuthorizer: this.preActionAuthorizer, preActionContext: preActionRunContext(messages, toolResults, input), syscallTable: this.syscallTable, syscallPrincipal: this.syscallPrincipal }) } : {}),
               maxTurns: inWrapup ? Math.min(3, contractVerifier.maxTurns ?? 4) : (contractVerifier.maxTurns ?? 4),
               ...(contractVerifier.maxOutputTokens !== undefined ? { maxOutputTokens: contractVerifier.maxOutputTokens } : {}),
               timeoutMs: inWrapup ? Math.min(30_000, contractVerifier.timeoutMs ?? 45_000) : (contractVerifier.timeoutMs ?? 45_000),
@@ -13179,4 +13180,83 @@ function preActionRunContext(
     toolResults: [...toolResults],
     ...(hasPriorHistory ? { hasPriorHistory: true } : {})
   };
+}
+
+/** Route contract-verifier `verify_shell` calls through the runtime's exact approval, pre-action, and syscall gates. */
+async function approveVerifierShellProbe(options: {
+  readonly call: ToolCall;
+  readonly context: RuntimeContext;
+  readonly sessionId: string;
+  readonly agentId: string;
+  readonly traceId: string;
+  readonly runId: string;
+  readonly signal: AbortSignal | undefined;
+  readonly trace: TraceSink;
+  readonly resolveApproval: (() => Promise<ToolApprovalDecision>) | undefined;
+  readonly preActionAuthorizer: OmegaPreActionAuthorizer | undefined;
+  readonly preActionContext: Pick<OmegaPreActionAuthorizationInput, "systemPrompt" | "messages" | "toolResults" | "hasPriorHistory">;
+  readonly syscallTable: SyscallTable | undefined;
+  readonly syscallPrincipal: OmegaPrincipal | undefined;
+}): Promise<ToolApprovalDecision> {
+  let decision: ToolApprovalDecision = { approved: true };
+  if (options.resolveApproval !== undefined) {
+    decision = await promiseWithAbort(
+      options.resolveApproval(),
+      options.signal,
+      () => new Error("Runtime run aborted.")
+    );
+    if (decision.approved !== true) {
+      return decision;
+    }
+  }
+  const editedArgs = ownField(decision, "arguments");
+  const authorizedArgs = editedArgs !== undefined && typeof editedArgs === "object" && editedArgs !== null && !Array.isArray(editedArgs)
+    ? editedArgs
+    : options.call.arguments;
+  if (options.preActionAuthorizer !== undefined) {
+    const preDecision = await authorizeToolCall(options.preActionAuthorizer, {
+      toolName: VERIFIER_SHELL_APPROVAL_TOOL.name,
+      toolCallId: options.call.id,
+      arguments: authorizedArgs,
+      context: options.context,
+      tool: VERIFIER_SHELL_APPROVAL_TOOL,
+      ...options.preActionContext
+    }, options.signal);
+    await options.trace.record(
+      traceEvent(options.traceId, options.runId, "tool.preaction.authorized", {
+        name: VERIFIER_SHELL_APPROVAL_TOOL.name,
+        callId: options.call.id,
+        allowed: preDecision.allowed,
+        ...(preDecision.leaseId !== undefined ? { leaseId: preDecision.leaseId } : {}),
+        ...(preDecision.reason !== undefined ? { reason: preDecision.reason } : {})
+      })
+    );
+    if (!preDecision.allowed) {
+      return { approved: false, reason: preDecision.reason ?? "pre-action authorization denied" };
+    }
+  }
+  if (options.syscallTable !== undefined && options.syscallPrincipal !== undefined) {
+    const sysDecision = await options.syscallTable.authorize(
+      syscallForToolCall({
+        principal: options.syscallPrincipal,
+        toolName: VERIFIER_SHELL_APPROVAL_TOOL.name,
+        callId: options.call.id,
+        taskId: options.sessionId,
+        agentId: options.agentId,
+        ...(VERIFIER_SHELL_APPROVAL_TOOL.annotations !== undefined ? { annotations: VERIFIER_SHELL_APPROVAL_TOOL.annotations } : {})
+      })
+    );
+    await options.trace.record(
+      traceEvent(options.traceId, options.runId, "tool.syscall.authorized", {
+        name: VERIFIER_SHELL_APPROVAL_TOOL.name,
+        callId: options.call.id,
+        decision: sysDecision.decision,
+        ...(sysDecision.unmet !== undefined ? { unmetSurface: sysDecision.unmet.requirement.surface, unmetGrant: sysDecision.unmet.grant } : {})
+      })
+    );
+    if (sysDecision.decision !== "allow") {
+      return { approved: false, reason: `Syscall policy denied shell probe (${sysDecision.decision}).` };
+    }
+  }
+  return decision;
 }

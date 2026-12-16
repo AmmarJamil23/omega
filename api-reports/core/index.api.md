@@ -20997,6 +20997,7 @@ export interface ContractVerificationOutcome {
 // @public (undocumented)
 export interface ContractVerificationRequest {
     readonly allowShellProbes?: boolean;
+    readonly approveShellProbe?: (call: ToolCall) => Promise<ToolApprovalDecision>;
     readonly claimedSummary: string;
     readonly graderPaths?: readonly string[];
     readonly maxOutputTokens?: number;

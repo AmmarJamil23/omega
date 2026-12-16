@@ -220,9 +220,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
       projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stdoutFile", "stderrFile"]),
       description:
         "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. " +
-        "Batch independent shell steps into one compound command and filter verbose logs with head/tail/grep. " +
-        "Default timeoutMs is 60000 (60s): pass a larger timeoutMs (e.g. 300000) or background: true for long builds/tests, " +
-        "and launch persistent background daemons in a detached session (setsid cmd </dev/null >/tmp/svc.log 2>&1 &). Returns exit code, stdout, and stderr.",
+        "Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",
       inputSchema: {
         type: "object",
         properties: {
@@ -285,8 +283,7 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
         });
         return {
           exitCode: r.exitCode,
-          timedOut: r.timedOut,
-          ...(r.timedOut ? { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms. For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000) or background: true.` } : {}),
+          timedOut: r.timedOut, ...(r.timedOut ? { timeoutHint: `Command timed out after ${effectiveTimeoutMs}ms. For slow builds/downloads/runs, re-run with a larger timeoutMs (e.g. 300000) or background: true.` } : {}),
           stdout: stdout.text,
           stderr: stderr.text,
           ...(networkIsolation !== undefined ? { networkIsolation } : {}),
