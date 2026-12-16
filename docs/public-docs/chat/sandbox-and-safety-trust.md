@@ -17,7 +17,7 @@ To save the answer, press Space to tick **remember** before Enter: the choice is
 
 Esc or Ctrl-C decides later: this session runs reduced and nothing is saved, so the next launch asks again.
 
-Typing at the card does not answer it, and the text is not kept: the card says `Typing is paused until you choose.`, moves the highlight to **run reduced** and turns remember off for as long as the card is up.
+Typing at the card does not answer it, and the text is not kept: the card says `Answer the trust check first, then type your message.`, moves the highlight to **run reduced** and turns remember off for as long as the card is up.
 
 Once you have typed, Enter does not answer the card (it says why). Press an arrow key or Tab to hand the keys back without moving the highlight. Enter then answers with remember off.
 

@@ -152,7 +152,7 @@ describe("story: trust short-card", () => {
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
       stdin.write("stop, run the tests first");
       stdin.write("\r");
-      await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/typing is paused/i));
+      await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/Answer the trust check first, then type your message\./));
       expect(lastFrame() ?? "").toMatch(/trust check/i);
       expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).not.toBe("trusted");
       expect(resolveDirectoryTrust({ workspaceRoot: ws, env }).decision).not.toBe("reduced");
