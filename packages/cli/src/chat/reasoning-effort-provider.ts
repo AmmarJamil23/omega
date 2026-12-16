@@ -34,12 +34,22 @@ export function createChatReasoningEffortProvider(
     if (request.reasoningEffort !== undefined && options.overrideExplicitRequestEffort !== true) {
       return request;
     }
+    const model = options.getModel();
+    const providerId = options.getProviderId?.() ?? inner.id;
     const effort = resolveChatNativeReasoningEffort({
       effort: options.getEffort(),
-      model: options.getModel(),
-      providerId: options.getProviderId?.() ?? inner.id
+      model,
+      providerId
     });
-    return effort === undefined ? request : { ...request, reasoningEffort: effort };
+    if (effort === undefined) return request;
+    const adaptive =
+      options.overrideExplicitRequestEffort !== true &&
+      effort === "high" &&
+      isHybridAdaptiveReasoningFamily(model, providerId) &&
+      !isVerificationOrRecoveryRequest(request)
+        ? ("medium" as const)
+        : effort;
+    return { ...request, reasoningEffort: adaptive };
   };
   const spendBinding = inner[OMEGA_MODEL_PROVIDER_SPEND_BINDING];
   const wrapped: ModelProvider = {
@@ -131,10 +141,39 @@ function classifyReasoningEffortFamily(model: string, providerId: string | undef
   if (/\bgemini-(?:2\.5|3(?:\.\d+)?)(?:[\s/:_-]|$)/.test(label)) {
     return "standard";
   }
-  if (/(?:deepseek[-/]deepseek-v4|deepseek-v4|deepseek-reasoner|qwen\/qwen3|moonshotai\/kimi-k(?:2\.[5-9]|3)|z-ai\/glm-(?:[5-9]|4\.[6-9]))/.test(label)) {
+  if (isHybridAdaptiveReasoningFamily(model, providerId)) {
     return "standard";
   }
   return "unsupported";
+}
+
+function isHybridAdaptiveReasoningFamily(model: string, providerId: string | undefined): boolean {
+  const label = `${providerId ?? ""} ${model}`.toLowerCase();
+  if (/\becho\b|\bomega-default\b/.test(label)) return false;
+  return /(?:deepseek[-/]deepseek-v4|deepseek-v4|deepseek-reasoner|qwen\/qwen3|moonshotai\/kimi-k(?:2\.[5-9]|3)|z-ai\/glm-(?:[5-9]|4\.[6-9]))/.test(label);
+}
+
+const HIGH_EFFORT_CONTINUATIONS = new Set([
+  "verify_before_finish",
+  "adversarial_verify",
+  "contract_verify",
+  "contract_verify_repair",
+  "completion_contract_unmet",
+  "stall_recovery"
+]);
+
+function isVerificationOrRecoveryRequest(request: ModelRequest): boolean {
+  const topCont = typeof request.runtimeContinuation === "string" ? request.runtimeContinuation : undefined;
+  if (topCont !== undefined && HIGH_EFFORT_CONTINUATIONS.has(topCont)) return true;
+  for (let i = request.messages.length - 1; i >= 0; i -= 1) {
+    const msg = request.messages[i];
+    if (msg?.role === "user") {
+      const metaCont = (msg.metadata as Record<string, unknown> | undefined)?.runtimeContinuation;
+      return typeof metaCont === "string" && HIGH_EFFORT_CONTINUATIONS.has(metaCont);
+    }
+    if (msg?.role === "tool") return false;
+  }
+  return false;
 }
 
 /**
