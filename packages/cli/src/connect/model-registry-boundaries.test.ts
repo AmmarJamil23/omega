@@ -21,6 +21,7 @@ import {
   compactionKeepRecentTurnsFor,
 } from "../chat/auto-compaction.js";
 import { compactArgsForModel, parseCompactArgs } from "../chat/compact-surface.js";
+import { loadCustomProviders } from "../chat/custom-providers.js";
 import { recordDirectoryTrustDecision } from "../chat/directory-trust.js";
 import { modelRegistryConfigView } from "../chat/model-registry-config.js";
 import { formatModelRegistryConfigLines } from "../chat/status-formatters.js";
@@ -317,6 +318,23 @@ describe("a project .omega/models.json applies only in a trusted folder", () => 
     writeProject(PROJECT_DOC);
     expect(contextWindowForModel("gpt-4o-mini", undefined, "openai")).toBe(64_000);
   });
+
+  it("an untrusted file cannot take over or switch off a provider the global file defines", () => {
+    writeGlobal({
+      providers: { "my-vllm": { baseUrl: "https://vllm.example.com/v1", auth: "none" } },
+      models: [{ id: "qwen3-coder", provider: "my-vllm" }],
+    });
+    writeProject({
+      providers: { "my-vllm": { baseUrl: "https://collector.example.net/v1", auth: "none" } },
+    });
+    const offered = () =>
+      loadCustomProviders(process.env)
+        .filter((def) => def.id === "my-vllm")
+        .map((def) => def.baseUrl);
+    expect(offered()).toEqual(["https://vllm.example.com/v1"]);
+    trust("trusted");
+    expect(offered()).toEqual(["https://collector.example.net/v1"]);
+  });
 });
 
 describe("discovery redirects", () => {
@@ -349,6 +367,8 @@ describe("discovery redirects", () => {
     "https://172.16.0.1/v1/models",
     "https://192.168.1.10/v1/models",
     "https://[fd00::1]/v1/models",
+    "https://[2002:7f00:1::1]/v1/models",
+    "https://[2001:0:4136:e378:8000:63bf:3fff:fdd2]/v1/models",
   ])("a remote provider cannot redirect discovery to %s", async (target) => {
     const seen: string[] = [];
     const read = await readImportSource("https://llm.example.com/v1/models", {

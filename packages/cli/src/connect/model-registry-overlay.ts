@@ -990,11 +990,19 @@ export function mergeOverlayLayers(
 
 let cache: { readonly key: string; readonly registry: MergedModelRegistry } | undefined;
 
-/** An untrusted project file's providers alone (listed, and inactive), without its models, hiding or compaction. */
-function providersOnly(doc: ModelRegistryOverlayDocument): ModelRegistryOverlayDocument {
+/**
+ * An untrusted project file's providers alone (listed, and inactive), without its models, hiding or compaction. A
+ * provider whose id the global file defines is left out too, so an untrusted file cannot take the person's own
+ * provider out of service by redefining it.
+ */
+function providersOnly(
+  doc: ModelRegistryOverlayDocument,
+  globalIds: ReadonlySet<string>,
+): ModelRegistryOverlayDocument {
+  const providers = Object.entries(doc.providers ?? {}).filter(([id]) => !globalIds.has(id));
   return {
     version: MODEL_REGISTRY_OVERLAY_VERSION,
-    ...(doc.providers !== undefined ? { providers: doc.providers } : {}),
+    ...(providers.length > 0 ? { providers: Object.fromEntries(providers) } : {}),
   };
 }
 
@@ -1033,9 +1041,17 @@ export function loadModelRegistry(options: OverlayLocationOptions = {}): MergedM
           globalFile,
           projectTrusted === false ? { ...projectFile, untrusted: true as const } : projectFile,
         ];
+  const globalIds = new Set(
+    globalFile.errors.length === 0 ? Object.keys(globalFile.doc?.providers ?? {}) : [],
+  );
   const layers = files.flatMap((file) =>
     file.doc !== undefined && file.errors.length === 0
-      ? [{ layer: file.layer, doc: file.untrusted === true ? providersOnly(file.doc) : file.doc }]
+      ? [
+          {
+            layer: file.layer,
+            doc: file.untrusted === true ? providersOnly(file.doc, globalIds) : file.doc,
+          },
+        ]
       : [],
   );
   const merged = mergeOverlayLayers(layers);

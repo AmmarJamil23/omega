@@ -485,10 +485,10 @@ const LOCAL_HOST_NAMES: ReadonlySet<string> = new Set([
 
 /**
  * Whether a URL host is this machine or a private network: `localhost`, `*.localhost` and cloud metadata names, an
- * IPv4 address in 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.168/16 or 224/3 and above, and any IPv6
- * address outside 2000::/3 (so ::1, fc00::/7, fe80::/10 and IPv4-mapped forms). The URL parser has already written an
- * IPv4 host in dotted form (`2130706433` and `0x7f.1` become `127.0.0.1`). A DNS name is judged by its spelling; it
- * is not resolved here.
+ * IPv4 address in 0/8, 10/8, 100.64/10, 127/8, 169.254/16, 172.16/12, 192.168/16 or 224/3 and above, any IPv6
+ * address outside 2000::/3 (so ::1, fc00::/7, fe80::/10 and IPv4-mapped forms), and the 6to4 (2002::/16) and Teredo
+ * (2001:0::/32) ranges, which carry an IPv4 address inside. The URL parser has already written an IPv4 host in dotted
+ * form (`2130706433` and `0x7f.1` become `127.0.0.1`). A DNS name is judged by its spelling; it is not resolved here.
  */
 export function isLocalOrPrivateHost(hostname: string): boolean {
   const host = hostname
@@ -497,7 +497,8 @@ export function isLocalOrPrivateHost(hostname: string): boolean {
     .replace(/\.$/, "");
   if (host === "" || LOCAL_HOST_NAMES.has(host) || host.endsWith(".localhost")) return true;
   const family = isIP(host);
-  if (family === 6) return !regExpTest(/^[23][0-9a-f]{3}:/, host);
+  if (family === 6)
+    return !regExpTest(/^[23][0-9a-f]{3}:/, host) || regExpTest(/^(?:2002:|2001:0?:)/, host);
   if (family !== 4) return false;
   const [a = 0, b = 0] = host.split(".").map(Number);
   return (
