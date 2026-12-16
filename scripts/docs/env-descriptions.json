@@ -485,7 +485,7 @@
     },
     "OMEGA_FI_CAPTURE_CONTENT": {
       "group": "Tracing",
-      "description": "`false` (also `0`, `off`, `no`, `disabled`) keeps prompts, answers and tool input and output out of Future AGI traces; structure, timing, models and token counts still go. Content is sent, redacted, by default."
+      "description": "`true` (also `1`, `on`, `yes`, `enabled`) sends prompts, answers and tool input and output, redacted, in Future AGI traces. Unset or any other value sends no content: only structure, timing, models and token counts go."
     },
     "OMEGA_SHELL_CONFINEMENT": {
       "group": "Sandbox and skills",
