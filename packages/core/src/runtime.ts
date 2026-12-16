@@ -13236,6 +13236,7 @@ async function approveVerifierShellProbe(options: {
     }
   }
   if (options.syscallTable !== undefined && options.syscallPrincipal !== undefined) {
+    const verifierAnnotations = ownField(VERIFIER_SHELL_APPROVAL_TOOL, "annotations");
     const sysDecision = await options.syscallTable.authorize(
       syscallForToolCall({
         principal: options.syscallPrincipal,
@@ -13243,7 +13244,7 @@ async function approveVerifierShellProbe(options: {
         callId: options.call.id,
         taskId: options.sessionId,
         agentId: options.agentId,
-        ...(VERIFIER_SHELL_APPROVAL_TOOL.annotations !== undefined ? { annotations: VERIFIER_SHELL_APPROVAL_TOOL.annotations } : {})
+        ...(verifierAnnotations !== undefined ? { annotations: verifierAnnotations } : {})
       })
     );
     await options.trace.record(
