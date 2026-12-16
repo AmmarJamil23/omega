@@ -22,7 +22,7 @@ The most-used Omega CLI commands, package installs, and TypeScript SDK entry poi
 | `omega serve` | Start the HTTP agent server |
 | `omega doctor` | Verify Node, provider keys, sandbox posture, and local setup |
 | `omega memory status` | Inspect the active memory store |
-| `omega deploy --platform --name <name>` | Deploy an agent to the hosted platform |
+| `omega deploy --platform --token-file <path> --name <name>` | Deploy an agent to the hosted platform |
 
 ## TypeScript SDK (`@future-agi/omega-core`)
 
