@@ -18,6 +18,7 @@ Run the multinode reference node as a replica set on Kubernetes, from the manife
 ## When not to use
 
 - **One process is enough.** Run [the CLI in Docker](docker.md) or [host it yourself](self-hosting.md).
+- **One packaged agent with `omega serve`.** Follow [Serve your own agent on Kubernetes](kubernetes-serve.md) instead of the multinode lease plane.
 - **A few processes on one host.** A SQLite lease store does it ([Run several nodes](multinode.md)).
 - **You want the managed Omega server.** These manifests run the reference node, not the server in the Future AGI cloud ([Open core](../concepts/open-core.md)).
 
@@ -350,6 +351,7 @@ The values and their defaults: `examples/multinode/deploy/helm/omega-multinode-n
 ## Related
 
 <!-- cards -->
+- [Serve your own agent on Kubernetes](kubernetes-serve.md): deploy a packaged `omega deploy build` image with a PVC, Secret, and `/health` probes.
 - [Run several nodes with tenant leases](multinode.md): the node, its settings and its failure behaviour.
 - [Run the CLI in Docker](docker.md#the-multinode-image): the node's image.
 - [Lease plane options](multinode-options.md): the lease store, manager and router in your own code.
