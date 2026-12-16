@@ -37245,7 +37245,7 @@ export interface GatewayKeyRateLimits {
     readonly tokensPerMinute?: number | null;
 }
 
-// @public (undocumented)
+// @public
 export function gatewayModel(options?: OmegaGatewayModelOptions): ModelProvider;
 
 // @public
@@ -37287,9 +37287,6 @@ export interface GatewayModelPricing {
     // (undocumented)
     readonly prompt?: number | string;
 }
-
-// @public
-export function gatewayRouteReadsImages(model: string): boolean;
 
 // @public
 export interface GcsClientOptions {
@@ -61509,8 +61506,6 @@ export interface OmegaGatewayModelEnvironment {
     // (undocumented)
     readonly OMEGA_MODEL_BASE_URL?: string;
     // (undocumented)
-    readonly OMEGA_MODEL_CONTEXT_WINDOW?: string;
-    // (undocumented)
     readonly OMEGA_MODEL_PROVIDER_ID?: string;
 }
 
@@ -70395,7 +70390,6 @@ export interface OpenAIAdaptiveProviderOptions {
     readonly fetch?: typeof fetch;
     // (undocumented)
     readonly id: string;
-    readonly limits?: ModelLimits;
     // (undocumented)
     readonly maxOutputTokens?: number;
     // (undocumented)
@@ -70507,8 +70501,6 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     readonly honorsMaxOutputTokens = true;
     // (undocumented)
     readonly id: string;
-    // (undocumented)
-    readonly limits?: ModelLimits;
     // (undocumented)
     readonly requestModel: string;
     // (undocumented)
@@ -73181,7 +73173,6 @@ export type PidAdvisoryKind = "autonomous_execution" | "truncation_break" | "sta
 export class PidBudgetController {
     constructor(options?: PidBudgetControllerOptions);
     consumeFinalVerificationPrompt(_turn: number): string | undefined;
-    hasSufficientDeadlineForFinalVerification(nowMs?: number): boolean;
     hasUnverifiedMutations(): boolean;
     isHeadlessAutonomousMode(): boolean;
     markFinalVerificationCompleted(): void;
@@ -94244,7 +94235,6 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
     readonly id: string;
     readonly include?: readonly ResponsesIncludeValue[];
     readonly keepsTurnHints?: boolean;
-    readonly limits?: ModelLimits;
     readonly maxOutputTokens?: number;
     readonly maxToolCalls?: number;
     readonly mcpApproval?: OpenAIResponsesMcpApprovalHandler;
@@ -94294,7 +94284,6 @@ export class StructuredResponsesProvider implements ModelProvider {
     };
     readonly honorsMaxOutputTokens: boolean;
     get id(): string;
-    readonly limits?: ModelLimits;
     readonly requestModel: string;
     stream(unmaskedRequest: ModelRequest): AsyncIterable<ModelStreamEvent>;
     readonly supports: readonly ["text", "image", "file"];

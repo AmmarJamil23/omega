@@ -3680,7 +3680,7 @@ interface FreshStartReceipt {
     readonly protocol: typeof OMEGA_CONTEXT_EFFECT_EXECUTOR_PROTOCOL;
 }
 
-// @public (undocumented)
+// @public
 export function gatewayModel(options?: OmegaGatewayModelOptions): ModelProvider;
 
 // @public
@@ -5908,8 +5908,6 @@ export interface OmegaGatewayModelEnvironment {
     // (undocumented)
     readonly OMEGA_MODEL_BASE_URL?: string;
     // (undocumented)
-    readonly OMEGA_MODEL_CONTEXT_WINDOW?: string;
-    // (undocumented)
     readonly OMEGA_MODEL_PROVIDER_ID?: string;
 }
 
@@ -7064,7 +7062,6 @@ type PidAdvisoryKind = "autonomous_execution" | "truncation_break" | "stall_reco
 class PidBudgetController {
     constructor(options?: PidBudgetControllerOptions);
     consumeFinalVerificationPrompt(_turn: number): string | undefined;
-    hasSufficientDeadlineForFinalVerification(nowMs?: number): boolean;
     hasUnverifiedMutations(): boolean;
     isHeadlessAutonomousMode(): boolean;
     markFinalVerificationCompleted(): void;
@@ -8606,7 +8603,6 @@ interface StructuredResponsesOptions extends OmegaNativeStructuredOutputOptions 
     readonly id: string;
     readonly include?: readonly ResponsesIncludeValue[];
     readonly keepsTurnHints?: boolean;
-    readonly limits?: ModelLimits;
     readonly maxOutputTokens?: number;
     readonly maxToolCalls?: number;
     readonly mcpApproval?: OpenAIResponsesMcpApprovalHandler;
