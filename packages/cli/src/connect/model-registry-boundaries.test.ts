@@ -5,7 +5,7 @@
  * - A chat session on the gateway, Vertex, echo or an injected provider takes no model entry: neither a bare id that
  *   one custom provider uses nor a `provider/id` spelling. In such a session `/model edit|show|remove` needs the
  *   provider named, and changes nothing until it is.
- * - gateway, vertex, echo and injected are Omega's own chat backends, not provider ids: the file and
+ * - gateway, vertex, echo, injected and claude-code are Omega's own chat backends, not provider ids: the file and
  *   `omega providers add --id` refuse them.
  * - A project `.omega/models.json` applies (models, hidden models, compaction, providers) only in a folder the person
  *   trusted, and trusting or withdrawing trust applies at once.
@@ -192,7 +192,7 @@ describe("a session on the gateway, Vertex, echo or an injected provider takes n
 });
 
 describe("Omega's own chat backends are not provider ids", () => {
-  const RESERVED = ["gateway", "vertex", "echo", "injected"] as const;
+  const RESERVED = ["gateway", "vertex", "echo", "injected", "claude-code"] as const;
 
   it.each(RESERVED)(
     "models.json refuses %s as a custom provider id or as a model's provider",

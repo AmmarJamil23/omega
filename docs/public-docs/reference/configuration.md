@@ -130,7 +130,7 @@ compaction:
 
 | Key | What it holds |
 | --- | --- |
-| `providers.<id>` | `baseUrl` (`https://`, or `http://` to `localhost`, `127.0.0.1` or `::1` only), `auth`, optional `label`, `headers` and `defaultModel`. The id may not be a built-in vendor id, nor `gateway`, `vertex`, `echo` or `injected`, which name Omega's own chat backends. |
+| `providers.<id>` | `baseUrl` (`https://`, or `http://` to `localhost`, `127.0.0.1` or `::1` only), `auth`, optional `label`, `headers` and `defaultModel`. The id may not be a built-in vendor id, nor `gateway`, `vertex`, `echo`, `injected` or `claude-code`, which name Omega's own chat backends. |
 | `providers.<id>.auth` | `{ "env": "NAME" }` (the key stays in that environment variable), `{ "credential": "<account id>" }` (a key in Omega's secret store, written by `omega providers add … --key-stdin`), or `"none"` for a keyless local server. Never the key itself. |
 | `providers.<id>.headers` | Extra request headers. A value is a string or `{ "env": "NAME" }`; a credential header (`Authorization`, `X-Api-Key`, …) or a value shaped like a key must use `{ "env": "NAME" }`. |
 | `models[]` | `id` and `provider` (a built-in vendor such as `openai`, or a provider above), then any of `name`, `contextWindow`, `maxOutputTokens`, `pricing` (`input` and `output` in USD per 1M tokens; absent means "price unknown"), `capabilities` (`tools`, `vision`, `reasoning`: `true` or the effort levels from `none` to `max`, `fast`: `true` or `{ "variant": "<model id>", "tier": "<service tier>" }`), `defaultEffort`, `hidden` and `compaction`. An entry for a catalog model changes only the fields it sets. |

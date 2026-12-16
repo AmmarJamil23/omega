@@ -17,12 +17,12 @@
  * - A provider's base URL is `https://`, or `http://` to a loopback host only (a key never crosses a network in
  *   plain text), and carries no user info.
  * - An overlay cannot redefine a built-in vendor id, and cannot use the name of one of Omega's own chat backends
- *   (gateway, vertex, echo, injected) as a provider id.
+ *   (gateway, vertex, echo, injected, claude-code) as a provider id.
  * - A project overlay takes effect only in a folder the person trusted (`/trust`): its models, hidden models and
  *   compaction are not applied there otherwise, and its providers are listed but stay inactive. A cloned repository
  *   must not be able to point a key at a host of its choosing, nor shrink a session's window or force its folds.
  * - A chat session's lookups are scoped to the provider it runs on; a session on a backend no entry is filed under
- *   (gateway, vertex, echo, injected) takes no model entry at all.
+ *   (gateway, vertex, echo, injected, claude-code) takes no model entry at all.
  *
  * Validation is strict: an unknown key is an error (it is almost always a typo), every error names its path, and a
  * file with any error is not applied (the catalog stands alone) until it is fixed.
@@ -180,8 +180,10 @@ const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
  * serve other providers' models, `echo` is the placeholder with no model (no `--backend`, the keyless fallback), and
  * `injected` is a provider a test or an embedding host passed in. The file and `omega providers add --id` refuse
  * them as provider ids, and a chat session on one takes no model entry (see {@link overlaySessionVendor}).
+ * `claude-code` runs the person's own local Claude Code CLI (`omega chat --backend claude-code`), which picks its
+ * own Anthropic model and window.
  */
-export const RESERVED_BACKEND_NAMES = ["gateway", "vertex", "echo", "injected"] as const;
+export const RESERVED_BACKEND_NAMES = ["gateway", "vertex", "echo", "injected", "claude-code"] as const;
 
 /** Whether a name is one of {@link RESERVED_BACKEND_NAMES} (case and surrounding spaces ignored). */
 export function isReservedBackendName(name: string): boolean {
@@ -1129,7 +1131,7 @@ export function overlayRatesForVendor(
  * With `vendor` given (the provider a session or command runs on), only that provider's entries count: the spec is
  * the id, or the id spelled `vendor/id` or `vendor:id` with that same vendor. An entry with the same id under another
  * provider never applies, so a window set for `local-vllm/gpt-4o-mini` does not reach an OpenAI session. A reserved
- * backend (gateway, vertex, echo, injected) has no entries, so nothing matches under it.
+ * backend (gateway, vertex, echo, injected, claude-code) has no entries, so nothing matches under it.
  *
  * Without `vendor`: `vendor/model`, `vendor:model`, or a bare id that exactly one provider's entries use. A bare id
  * that two or more providers use matches nothing. A publisher path inside the id (`openai/gpt-4o` under OpenRouter)
@@ -1187,7 +1189,7 @@ export function overlayContextWindow(
  * The provider name a chat session's overlay lookups key on. A session always has one, so its lookups never fall
  * back to a bare id that some other provider uses:
  * - the vendor or custom provider it runs on (`openai`, `local-vllm`);
- * - for a session on a reserved backend (gateway, vertex, echo, injected; {@link RESERVED_BACKEND_NAMES}), that
+ * - for a session on a reserved backend (gateway, vertex, echo, injected, claude-code; {@link RESERVED_BACKEND_NAMES}), that
  *   backend's name, under which no entry is filed: such a session takes no model entry, only the overlay-wide
  *   `compaction`;
  * - `echo` when the session names neither a provider nor a backend.

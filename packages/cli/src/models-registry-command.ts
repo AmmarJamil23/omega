@@ -42,6 +42,7 @@ import {
   formatTokenCount,
   isLoopbackHost,
   isReservedBackendName,
+  RESERVED_BACKEND_NAMES,
   loadModelRegistry,
   modelKey,
   openOverlayForEdit,
@@ -80,7 +81,7 @@ export interface ModelRegistryCommandIo {
   /**
    * The provider the chat session runs on, when a TUI `/model edit|show|remove` runs this: a model id that names no
    * provider means that provider's model, and never another provider's. A session on a backend no entry is filed
-   * under (gateway, vertex, echo, injected) must name the provider. Absent for `omega models` in a shell.
+   * under (gateway, vertex, echo, injected, claude-code) must name the provider. Absent for `omega models` in a shell.
    */
   readonly sessionProvider?: string;
 }
@@ -293,7 +294,7 @@ function knownProviderIds(registry: MergedModelRegistry, env: NodeJS.ProcessEnv)
 /**
  * The provider for a model id: `--provider`; in a chat session, the session's provider unless the id names another
  * (`local-vllm/tiny-ctx`), and never another provider's entry picked by a bare id: a session on a backend no entry
- * is filed under (gateway, vertex, echo, injected) or on a provider no entry can name must name the provider. In a
+ * is filed under (gateway, vertex, echo, injected, claude-code) or on a provider no entry can name must name the provider. In a
  * shell: a `provider/id` spelling, the overlay entry, or the one catalog that lists it.
  */
 function resolveProviderFor(
@@ -310,7 +311,7 @@ function resolveProviderFor(
     const provider = given.toLowerCase();
     if (isReservedBackendName(provider)) {
       throw new UsageError(
-        `"${provider}" is reserved for one of Omega's own chat backends (gateway, vertex, echo, injected); pick a provider with --provider.`,
+        `"${provider}" is reserved for one of Omega's own chat backends (${RESERVED_BACKEND_NAMES.join(", ")}); pick a provider with --provider.`,
       );
     }
     if (!knownProviderIds(registry, env).has(provider)) {
@@ -1105,7 +1106,7 @@ async function addProvider(
     throw new UsageError(`"${id}" is a built-in provider id; pick another with --id.`);
   if (isReservedBackendName(id))
     throw new UsageError(
-      `"${id}" is reserved for one of Omega's own chat backends (gateway, vertex, echo, injected); pick another with --id.`,
+      `"${id}" is reserved for one of Omega's own chat backends (${RESERVED_BACKEND_NAMES.join(", ")}); pick another with --id.`,
     );
   if (
     loadCustomProviders(env).some(
