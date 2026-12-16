@@ -353,7 +353,7 @@ Every field, with its default and a tested example, is in [SocietyRuntimeOptions
 
 <details><summary>Source</summary>
 
-`runSociety` (`packages/core/src/society-runtime.ts:2887`), the blocked formation (`packages/core/src/society-runtime.ts:3197-3201`), and its options with their defaults (`packages/core/src/society-runtime.ts:1558-2019`, `:1909-1924`). The peer review rounds (`packages/core/src/society-peer-review.ts:62-119`), `ask_member` (`packages/core/src/society-member-ask.ts:159-259`) and the debate (`packages/core/src/society-runtime.ts:4363-4384`). Termination defaults (`packages/core/src/society-runtime.ts:487-536`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6338-6339`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2530`).
+`runSociety` (`packages/core/src/society-runtime.ts:2888`), the blocked formation (`packages/core/src/society-runtime.ts:3198-3202`), and its options with their defaults (`packages/core/src/society-runtime.ts:1559-2020`, `:1909-1924`). The peer review rounds (`packages/core/src/society-peer-review.ts:62-119`), `ask_member` (`packages/core/src/society-member-ask.ts:159-259`) and the debate (`packages/core/src/society-runtime.ts:4366-4387`). Termination defaults (`packages/core/src/society-runtime.ts:488-537`), and the per-subtask deadline capped by the remaining wall clock (`packages/core/src/society-runtime.ts:6345-6346`). `createMockDecompositionProvider` (`packages/core/src/society-runtime.ts:2531`).
 
 </details>
 
@@ -568,7 +568,7 @@ An elastic crew runs at most `maxMembers` units at once, 8 unless set, and runs 
 
 <details><summary>Source</summary>
 
-`runSocietyTree` and its defaults (`packages/core/src/society-tree.ts:2016-2083`, `:766`, `:1311`), the seed rule (`packages/core/src/society-tree.ts:2205-2222`) and `verifyNode` (`packages/core/src/society-tree.ts:538-555`); a helper's charter has one level of depth less, and none is made at 0 (`packages/core/src/society-tree.ts:1737`, `packages/core/src/society-tree.ts:668-669`). `runElasticSociety`, its limits and its deadline (`packages/core/src/elastic-society.ts:236-372`).
+`runSocietyTree` and its defaults (`packages/core/src/society-tree.ts:2016-2083`, `:766`, `:1311`), the seed rule (`packages/core/src/society-tree.ts:2205-2222`) and `verifyNode` (`packages/core/src/society-tree.ts:538-555`); a helper's charter has one level of depth less, and none is made at 0 (`packages/core/src/society-tree.ts:1737`, `packages/core/src/society-tree.ts:668-669`). `runElasticSociety`, its limits and its deadline (`packages/core/src/elastic-society.ts:241-495`).
 
 </details>
 
@@ -723,7 +723,7 @@ weightedFusion: "Draft B\n---\nDraft A"
 
 <details><summary>Source</summary>
 
-`selectBid`, `consensus` and `weightedFusion` (`packages/core/src/society-runtime.ts:368-481`).
+`selectBid`, `consensus` and `weightedFusion` (`packages/core/src/society-runtime.ts:369-482`).
 
 </details>
 
@@ -904,7 +904,7 @@ Every move is an `omega-society-event/v0` ledger event with a sequence number. F
 The handle (`packages/core/src/harness-os/sdk/define-society.ts:78-196`), the scheduler's moves and refusals (`packages/core/src/harness-os/society/scheduler.ts:409-439`, `:531-811`), the assignment states (`packages/core/src/harness-os/society/assignments.ts:42-49`), and the ledger paths (`packages/core/src/harness-os/runtime/society-file-paths.ts:20-59`) and ledger reads and summaries (`packages/core/src/harness-os/runtime/create-harness-os.ts:651-662`).
 
 
-`packages/core/src/society-runtime.ts:7143-7199`, `packages/core/src/society-runtime.ts:7235-7286`, `packages/core/src/society-run-outcome-events.ts:77-174`, `packages/core/src/agent-society-session.ts:419-454`.
+`packages/core/src/society-runtime.ts:7150-7206`, `packages/core/src/society-runtime.ts:7242-7293`, `packages/core/src/society-run-outcome-events.ts:77-174`, `packages/core/src/agent-society-session.ts:419-454`.
 
 </details>
 
