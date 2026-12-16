@@ -235,48 +235,7 @@ describe("SOTA Chat Parity Fixes", () => {
     expect(loaded.loaded.has("shell_kill")).toBe(true);
   });
 
-  it("applies adaptive medium effort on standard DeepSeek V4 turns while elevating on verification continuations", async () => {
-    const { createChatReasoningEffortProvider } = await import("./reasoning-effort-provider.js");
-    const recorded: Array<string | undefined> = [];
-    const inner: ModelProvider = {
-      id: "deepseek/deepseek-v4.1-flash-1214",
-      supports: ["text"],
-      async generate(req) {
-        recorded.push(req.reasoningEffort);
-        return { content: "ok" };
-      }
-    };
-    const wrapped = createChatReasoningEffortProvider(inner, {
-      getEffort: () => "high",
-      getModel: () => "deepseek/deepseek-v4.1-flash-1214",
-      getProviderId: () => "gateway"
-    });
-    await wrapped.generate({
-      agent: { id: "a", name: "a", instructions: "", model: "deepseek/deepseek-v4.1-flash-1214" },
-      messages: [{ role: "user", content: "solve" }],
-      tools: [],
-      modalities: ["text"]
-    });
-    await wrapped.generate({
-      agent: { id: "a", name: "a", instructions: "", model: "deepseek/deepseek-v4.1-flash-1214" },
-      messages: [
-        { role: "user", content: "solve" },
-        { role: "user", content: "verify", metadata: { runtimeContinuation: "verify_before_finish" } }
-      ],
-      tools: [],
-      modalities: ["text"]
-    });
-    await wrapped.generate({
-      agent: { id: "a", name: "a", instructions: "", model: "deepseek/deepseek-v4.1-flash-1214" },
-      messages: [{ role: "user", content: "solve" }],
-      tools: [],
-      modalities: ["text"],
-      reasoningEffort: "low"
-    });
-    expect(recorded).toEqual(["medium", "high", "low"]);
-  });
-
-  it("elevates pre_finish_verify, pid_final_verify, and completion_contract to high across bounded tool repair turns before returning to medium", async () => {
+  it("keeps adaptive medium effort constant across verification continuations on DeepSeek V4 to preserve KV cache while honoring explicit effort", async () => {
     const { createChatReasoningEffortProvider } = await import("./reasoning-effort-provider.js");
     const recorded: Array<string | undefined> = [];
     const inner: ModelProvider = {
@@ -293,44 +252,30 @@ describe("SOTA Chat Parity Fixes", () => {
       getProviderId: () => "gateway"
     });
     const baseAgent = { id: "a", name: "a", instructions: "", model: "deepseek/deepseek-v4.1-flash-1214" };
-    for (const cont of ["pre_finish_verify", "pid_final_verify", "completion_contract"]) {
+    await wrapped.generate({
+      agent: baseAgent,
+      messages: [{ role: "user", content: "solve" }],
+      tools: [],
+      modalities: ["text"]
+    });
+    for (const cont of ["verify_before_finish", "pre_finish_verify", "pid_final_verify", "completion_contract", "contract_verify"]) {
       await wrapped.generate({
         agent: baseAgent,
         messages: [
           { role: "user", content: "solve" },
-          { role: "user", content: "audit", metadata: { runtimeContinuation: cont } }
+          { role: "user", content: "verify", metadata: { runtimeContinuation: cont } }
         ],
         tools: [],
         modalities: ["text"]
       });
     }
-    // Stays high for up to 2 tool-analysis replies after a verification continuation, then resets to medium.
     await wrapped.generate({
       agent: baseAgent,
-      messages: [
-        { role: "user", content: "solve" },
-        { role: "user", content: "audit", metadata: { runtimeContinuation: "pre_finish_verify" } },
-        { role: "assistant", content: "", toolCalls: [{ id: "t1", name: "shell", arguments: {} }] },
-        { role: "tool", name: "shell", toolCallId: "t1", content: "fail" }
-      ],
+      messages: [{ role: "user", content: "solve" }],
       tools: [],
-      modalities: ["text"]
+      modalities: ["text"],
+      reasoningEffort: "low"
     });
-    await wrapped.generate({
-      agent: baseAgent,
-      messages: [
-        { role: "user", content: "solve" },
-        { role: "user", content: "audit", metadata: { runtimeContinuation: "pre_finish_verify" } },
-        { role: "assistant", content: "", toolCalls: [{ id: "t1", name: "shell", arguments: {} }] },
-        { role: "tool", name: "shell", toolCallId: "t1", content: "fail" },
-        { role: "assistant", content: "", toolCalls: [{ id: "t2", name: "edit_file", arguments: {} }] },
-        { role: "tool", name: "edit_file", toolCallId: "t2", content: "ok" },
-        { role: "assistant", content: "", toolCalls: [{ id: "t3", name: "shell", arguments: {} }] },
-        { role: "tool", name: "shell", toolCallId: "t3", content: "ok" }
-      ],
-      tools: [],
-      modalities: ["text"]
-    });
-    expect(recorded).toEqual(["high", "high", "high", "high", "medium"]);
+    expect(recorded).toEqual(["medium", "medium", "medium", "medium", "medium", "medium", "low"]);
   });
 });

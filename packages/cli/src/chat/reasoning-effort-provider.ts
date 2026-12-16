@@ -45,8 +45,7 @@ export function createChatReasoningEffortProvider(
     const adaptive =
       options.overrideExplicitRequestEffort !== true &&
       effort === "high" &&
-      isHybridAdaptiveReasoningFamily(model, providerId) &&
-      !isVerificationOrRecoveryRequest(request)
+      isHybridAdaptiveReasoningFamily(model, providerId)
         ? ("medium" as const)
         : effort;
     return { ...request, reasoningEffort: adaptive };
@@ -151,40 +150,6 @@ function isHybridAdaptiveReasoningFamily(model: string, providerId: string | und
   const label = `${providerId ?? ""} ${model}`.toLowerCase();
   if (/\becho\b|\bomega-default\b/.test(label)) return false;
   return /(?:deepseek[-/]deepseek-v4|deepseek-v4|deepseek-reasoner|qwen\/qwen3|moonshotai\/kimi-k(?:2\.[5-9]|3)|z-ai\/glm-(?:[5-9]|4\.[6-9]))/.test(label);
-}
-
-const HIGH_EFFORT_CONTINUATIONS = new Set([
-  "verify_before_finish",
-  "adversarial_verify",
-  "contract_verify",
-  "contract_verify_repair",
-  "completion_contract",
-  "completion_contract_unmet",
-  "pre_finish_verify",
-  "pid_final_verify",
-  "stall_recovery"
-]);
-
-function isVerificationOrRecoveryRequest(request: ModelRequest): boolean {
-  const topCont = typeof request.runtimeContinuation === "string" ? request.runtimeContinuation : undefined;
-  if (topCont !== undefined && HIGH_EFFORT_CONTINUATIONS.has(topCont)) return true;
-  let assistantRepliesAfterContinuation = 0;
-  for (let i = request.messages.length - 1; i >= 0; i -= 1) {
-    const msg = request.messages[i];
-    if (msg?.role === "user") {
-      const metaCont = (msg.metadata as Record<string, unknown> | undefined)?.runtimeContinuation;
-      return (
-        typeof metaCont === "string" &&
-        HIGH_EFFORT_CONTINUATIONS.has(metaCont) &&
-        assistantRepliesAfterContinuation <= 2
-      );
-    }
-    if (msg?.role === "assistant") {
-      assistantRepliesAfterContinuation += 1;
-      if (assistantRepliesAfterContinuation > 2) return false;
-    }
-  }
-  return false;
 }
 
 /**

@@ -548,7 +548,7 @@ describe("SOTA Runtime Parity Fixes", () => {
     expect(disabled.messages).toBe(transcript);
   });
 
-  it("runs bounded pre_finish_verify audit when fallback verifyGate clears without nudging on >=8 calls and drops high-reasoning truncation straight to low", async () => {
+  it("keeps single-gate semantics without stacking pre_finish_verify behind verifyGate and keeps first truncation recovery at medium", async () => {
     const requests: ModelRequest[] = [];
     let reqIdx = 0;
     const provider: ModelProvider = {
@@ -611,11 +611,8 @@ describe("SOTA Runtime Parity Fixes", () => {
       }
     );
     expect(out.content).toBe("All cases verified.");
-    expect(requests).toHaveLength(6);
-    expect(requests[3]!.reasoningEffort).toBe("low");
-    const lastUser = requests[5]!.messages.filter((m) => m.role === "user").at(-1);
-    expect((lastUser?.metadata as Record<string, unknown> | undefined)?.runtimeContinuation).toBe("pre_finish_verify");
-    expect(typeof lastUser?.content === "string" && lastUser.content).toContain("independent executed audit");
-    expect(trace.events.some((e) => e.kind === "model.pre_finish_verify.continued")).toBe(true);
+    expect(requests).toHaveLength(5);
+    expect(requests[3]!.reasoningEffort).toBe("medium");
+    expect(trace.events.some((e) => e.kind === "model.pre_finish_verify.continued")).toBe(false);
   });
 });
