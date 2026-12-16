@@ -183,7 +183,13 @@ const RESERVED_KEYS = new Set(["__proto__", "constructor", "prototype"]);
  * `claude-code` runs the person's own local Claude Code CLI (`omega chat --backend claude-code`), which picks its
  * own Anthropic model and window.
  */
-export const RESERVED_BACKEND_NAMES = ["gateway", "vertex", "echo", "injected", "claude-code"] as const;
+export const RESERVED_BACKEND_NAMES = [
+  "gateway",
+  "vertex",
+  "echo",
+  "injected",
+  "claude-code",
+] as const;
 
 /** Whether a name is one of {@link RESERVED_BACKEND_NAMES} (case and surrounding spaces ignored). */
 export function isReservedBackendName(name: string): boolean {
