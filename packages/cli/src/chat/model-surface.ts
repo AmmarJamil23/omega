@@ -330,17 +330,20 @@ function modelCatalogRows(
       entry.backend === "vertex-maas" ||
       entry.kind === "vertex" ||
       entry.credential === "service-account";
+    const isLocalCli = entry.credential === "local-cli";
     const isCustom = entry.kind === "custom";
     const customConfigured = isCustom && (entry.apiKeyEnv ? Boolean(env[entry.apiKeyEnv]?.trim()) : true);
     const loginCommand = isLocal
       ? (entry.keyless === true ? "not required (start the local server)" : "not required")
       : credentialStatus === "gateway"
         ? "omega login --provider future-agi (or set AGENTCC_API_KEY)"
-        : isVertex
-          ? "set OMEGA_VERTEX_CREDS or GOOGLE_APPLICATION_CREDENTIALS to a service-account JSON key file"
-          : isCustom
-            ? (entry.apiKeyEnv ? `set ${entry.apiKeyEnv}` : "configure in ~/.omega/providers.json")
-            : `/login ${entry.backend}`;
+        : isLocalCli
+          ? "omega login --reuse (uses local claude CLI)"
+          : isVertex
+            ? "set OMEGA_VERTEX_CREDS or GOOGLE_APPLICATION_CREDENTIALS to a service-account JSON key file"
+            : isCustom
+              ? (entry.apiKeyEnv ? `set ${entry.apiKeyEnv}` : "configure in ~/.omega/providers.json")
+              : `/login ${entry.backend}`;
     const startCommand = `omega chat --backend ${entry.backend}`;
     const availability: ChatModelCatalogRow["availability"] = current
       ? "current"
