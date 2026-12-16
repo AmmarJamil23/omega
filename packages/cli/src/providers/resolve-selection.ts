@@ -42,6 +42,8 @@ import { readProviderKeyFile } from "../connect/key-file.js";
 import { isConnectVendor, isUnusedClaudeToken } from "../connect/store.js";
 import { OLLAMA_LOCAL_BASE_URL, ollamaHostBaseUrl } from "../connect/ollama-host.js";
 import { anthropicBaseUrlFromEnv } from "../connect/vendor-metadata.js";
+import { createCopilotOAuthFetch, type CopilotGitHubTokenSource } from "../connect/copilot-token-exchange.js";
+import { normalizeEnterpriseHost, resolveOAuthInferenceRoute } from "../connect/providers.js";
 import { OmegaProviderStore } from "./provider-store.js";
 import type { ProviderAccount, ProviderSecretMaterial } from "./account.js";
 import { carryModelProviderDefaults, modelProviderDeclaration } from "@omega/core";
@@ -117,7 +119,7 @@ export async function resolveModelSelection(
     route: withOllamaHost(route, env),
     material: binding.material,
     env,
-    ...(binding.account?.meta?.enterpriseHost !== undefined ? { enterpriseHost: binding.account.meta.enterpriseHost } : {}),
+    ...(binding.account?.meta !== undefined ? { meta: binding.account.meta } : {}),
     ...(verbosity !== undefined ? { verbosity } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
     ...(options.selection.reasoningEffort !== undefined
@@ -362,11 +364,10 @@ function buildTransport(input: {
   readonly route: ResolvedRoute;
   readonly material: ProviderSecretMaterial;
   readonly env?: NodeJS.ProcessEnv;
+  readonly meta?: Readonly<Record<string, string>>;
   readonly fetch?: typeof fetch;
   readonly reasoningEffort?: string;
   readonly verbosity?: ResponsesTextVerbosity;
-  /** GitHub Enterprise host stored with a GitHub Copilot login. */
-  readonly enterpriseHost?: string;
 }): ModelProvider | undefined {
   const { route, material } = input;
   const env = input.env ?? process.env;
@@ -376,20 +377,28 @@ function buildTransport(input: {
   const customOpenAiBase = route.provider.id === "openai" && route.endpoint.id === "api" && env.OPENAI_BASE_URL?.trim()
     ? normalizeOpenAIBaseUrl(env.OPENAI_BASE_URL)
     : undefined;
+  const oauthRoute =
+    material.kind === "oauth" && isConnectVendor(route.provider.id)
+      ? resolveOAuthInferenceRoute(route.provider.id, env, input.meta)
+      : undefined;
+  const mergedDefaultHeaders =
+    route.endpoint.defaultHeaders !== undefined || oauthRoute?.defaultHeaders !== undefined
+      ? { ...(route.endpoint.defaultHeaders ?? {}), ...(oauthRoute?.defaultHeaders ?? {}) }
+      : undefined;
   const common = {
     id,
     model: route.ref.modelId,
-    baseUrl: customOpenAiBase ?? route.endpoint.baseUrl,
+    baseUrl: customOpenAiBase ?? oauthRoute?.baseUrl ?? route.endpoint.baseUrl,
     token,
-    ...(route.endpoint.defaultHeaders !== undefined
-      ? { defaultHeaders: { ...route.endpoint.defaultHeaders } }
-      : {}),
+    ...(mergedDefaultHeaders !== undefined ? { defaultHeaders: mergedDefaultHeaders } : {}),
     ...(input.fetch !== undefined ? { fetch: input.fetch } : {})
   };
 
   // The Copilot chat API refuses the GitHub OAuth token a Copilot login stores: it takes a short-lived Copilot API token
   // exchanged for it, as the Connect route sends (connect/backend.ts). The raw GitHub token only goes to the exchange.
-  const copilotBaseUrl = route.provider.id === "github-copilot" ? copilotChatBaseUrl(input.enterpriseHost, env) ?? common.baseUrl : common.baseUrl;
+  // The GitHub Enterprise host stored with a GitHub Copilot login.
+  const enterpriseHost = input.meta?.["enterpriseHost"];
+  const copilotBaseUrl = route.provider.id === "github-copilot" ? copilotChatBaseUrl(enterpriseHost, env) ?? common.baseUrl : common.baseUrl;
   const copilotOAuth = route.provider.id === "github-copilot" && material.kind === "oauth" && route.transport === "chat-completions"
     ? {
         baseUrl: copilotBaseUrl,
@@ -398,7 +407,7 @@ function buildTransport(input: {
           tokenManager: storedGitHubTokenSource(material),
           baseFetch: input.fetch ?? fetch,
           compatBaseUrl: copilotBaseUrl ?? "",
-          enterpriseHost: input.enterpriseHost,
+          enterpriseHost,
           env
         })
       }
@@ -582,7 +591,3 @@ function withOllamaHost(route: ResolvedRoute, env: NodeJS.ProcessEnv): ResolvedR
   const host = route.provider.id === "ollama" && route.endpoint.baseUrl === OLLAMA_LOCAL_BASE_URL ? ollamaHostBaseUrl(env) : undefined;
   return host === undefined ? route : { ...route, endpoint: { ...route.endpoint, baseUrl: host } };
 }
-
-// The Copilot chat API takes an exchanged Copilot API token, never the stored GitHub token.
-import { createCopilotOAuthFetch, type CopilotGitHubTokenSource } from "../connect/copilot-token-exchange.js";
-import { normalizeEnterpriseHost } from "../connect/providers.js";
