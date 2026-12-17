@@ -1,4 +1,4 @@
-import type { JsonObject, LocalSandbox } from "@omega/core";
+import type { JsonObject, LocalSandbox, RuntimeMiddleware } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { ChatEditDelta } from "./types.js";
 import { stringField } from "./utils.js";
@@ -72,6 +72,8 @@ export async function planFileMoveOverwrite(
 ): Promise<FileMoveOverwritePlan | undefined> {
   const destination = await snapshotFile(sandbox, target.to);
   if (destination.kind === "missing") return undefined;
+  // `a.txt` -> `./a.txt`, or `A.TXT` -> `a.txt` on a case-insensitive disk: nothing else is replaced.
+  if (await sameFile(sandbox, target.from, target.to)) return undefined;
   const source = await snapshotFile(sandbox, target.from);
   const preview = destination.kind === "text" ? { destinationPreview: clipPreview(destination.text) } : {};
   if (destination.kind !== "text" || source.kind !== "text") return { target, ...preview };
@@ -79,6 +81,70 @@ export async function planFileMoveOverwrite(
   const deltas: ChatEditDelta[] = [{ path: target.to, before: destination.text, after: source.text }];
   if (!target.copy) deltas.push({ path: target.from, before: source.text, after: null });
   return { target, ...preview, deltas };
+}
+
+async function sameFile(sandbox: LocalSandbox, from: string, to: string): Promise<boolean> {
+  if (typeof sandbox.realPath !== "function") return false;
+  try {
+    return (await sandbox.realPath(from)) === (await sandbox.realPath(to));
+  } catch {
+    return false;
+  }
+}
+
+export interface PendingFileMoveUndo {
+  readonly plan: FileMoveOverwritePlan;
+  readonly sandbox: LocalSandbox;
+  readonly record: (path: string, before: string | null, after: string | null) => void;
+}
+
+const PENDING_FILE_MOVE_UNDO_MAX = 32;
+const pendingFileMoveUndo = new Map<string, PendingFileMoveUndo>();
+
+/**
+ * Holds an approved overwrite's undo deltas until its call settles: they reach the undo stack only
+ * once `file_move` succeeded and the files show the move happened, so a refused or failed move
+ * leaves no entry for `/undo` or `/redo`.
+ */
+export function holdFileMoveUndo(callId: string, pending: PendingFileMoveUndo): void {
+  pendingFileMoveUndo.delete(callId);
+  pendingFileMoveUndo.set(callId, pending);
+  while (pendingFileMoveUndo.size > PENDING_FILE_MOVE_UNDO_MAX) {
+    const oldest = pendingFileMoveUndo.keys().next().value;
+    if (oldest === undefined) break;
+    pendingFileMoveUndo.delete(oldest);
+  }
+}
+
+/** Settles a held overwrite: records its undo deltas when the call succeeded and the move is on disk. */
+export async function settleFileMoveUndo(callId: string, ok: boolean): Promise<void> {
+  const pending = pendingFileMoveUndo.get(callId);
+  if (pending === undefined) return;
+  pendingFileMoveUndo.delete(callId);
+  const deltas = pending.plan.deltas;
+  if (!ok || deltas === undefined || !(await moveLanded(pending.sandbox, pending.plan.target, deltas))) return;
+  for (const delta of deltas) pending.record(delta.path, delta.before, delta.after);
+}
+
+async function moveLanded(sandbox: LocalSandbox, target: FileMoveOverwriteTarget, deltas: readonly ChatEditDelta[]): Promise<boolean> {
+  const destination = await snapshotFile(sandbox, target.to);
+  if (destination.kind !== "text" || destination.text !== deltas[0]?.after) return false;
+  return target.copy || (await snapshotFile(sandbox, target.from)).kind === "missing";
+}
+
+/** Runtime middleware that settles held overwrite undo snapshots when their `file_move` call returns. */
+export function createFileMoveUndoMiddleware(): RuntimeMiddleware {
+  return {
+    name: "file-move-overwrite-undo",
+    async afterTool(result, context) {
+      try {
+        await settleFileMoveUndo(context.call.id, result.ok);
+      } catch {
+        // Undo bookkeeping must never fail the tool call.
+      }
+      return undefined;
+    }
+  };
 }
 
 /** The card body: what is replaced, its current content, and whether `/undo` can bring it back. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LocalSandbox, ToolApprovalRequest } from "@omega/core";
 import { makeChatApproveTool } from "./approval-gate.js";
-import { FILE_MOVE_UNDO_MAX_BYTES } from "./approval-file-move.js";
+import { createFileMoveUndoMiddleware, FILE_MOVE_UNDO_MAX_BYTES, settleFileMoveUndo } from "./approval-file-move.js";
 import { createEditHistorySlashCommands } from "./edit-history-surface.js";
 import { asBuiltInCall } from "./built-in-request.test-helper.js";
 import type { ChatConfirmRequest, ChatEditDelta } from "./types.js";
@@ -9,7 +9,7 @@ import type { ChatConfirmRequest, ChatEditDelta } from "./types.js";
 type Files = Map<string, Uint8Array>;
 const trusted = (): boolean => true;
 
-function memorySandbox(files: Files, unreadable: ReadonlySet<string> = new Set()): LocalSandbox {
+function memorySandbox(files: Files, unreadable: ReadonlySet<string> = new Set(), realPath?: (path: string) => string): LocalSandbox {
   const text = (path: string): string => {
     const bytes = files.get(path);
     if (bytes === undefined) throw new Error(`ENOENT: ${path}`);
@@ -25,7 +25,8 @@ function memorySandbox(files: Files, unreadable: ReadonlySet<string> = new Set()
       return maxBytes === undefined ? bytes : bytes.subarray(0, maxBytes);
     },
     async writeFile(path: string, content: string) { files.set(path, Buffer.from(content, "utf8")); },
-    async deleteFile(path: string) { files.delete(path); }
+    async deleteFile(path: string) { files.delete(path); },
+    ...(realPath !== undefined ? { async realPath(path: string) { return realPath(path); } } : {})
   } as unknown as LocalSandbox;
 }
 
@@ -35,11 +36,13 @@ const read = (files: Files, path: string): string | undefined => {
   return bytes === undefined ? undefined : Buffer.from(bytes).toString("utf8");
 };
 
+let callSeq = 0;
 function move(args: Record<string, unknown>): ToolApprovalRequest {
+  callSeq += 1;
   return asBuiltInCall({
     id: "approval-file_move",
     toolName: "file_move" as ToolApprovalRequest["toolName"],
-    callId: "call-file_move",
+    callId: `call-file_move-${callSeq}`,
     arguments: args as ToolApprovalRequest["arguments"],
     reason: "test approval"
   });
@@ -69,9 +72,13 @@ describe("file_move overwrite approval", () => {
     const files: Files = new Map([["src.txt", utf8("src content\n")], ["tgt.txt", utf8("target orig\n")]]);
     const { approve, prompts, deltas } = gate(files, true);
 
-    const decision = await approve(move({ from: "src.txt", to: "tgt.txt", overwrite: true }));
+    const request = move({ from: "src.txt", to: "tgt.txt", overwrite: true });
+    const decision = await approve(request);
 
     expect(decision.approved).toBe(true);
+    expect(deltas).toEqual([]);
+    runMove(files, "src.txt", "tgt.txt");
+    await settleFileMoveUndo(request.callId, true);
     expect(prompts).toHaveLength(1);
     const card = prompts[0]!;
     expect(card.command).toBe("move src.txt -> tgt.txt (replaces existing tgt.txt)");
@@ -184,8 +191,11 @@ describe("file_move overwrite approval", () => {
       { confirm: async () => true }, true, memorySandbox(files), false, () => [],
       (path, before, after) => { undoStack.push({ path, before, after }); redoStack.length = 0; }
     );
-    await approve(move({ from: "src.txt", to: "tgt.txt", overwrite: true, copy }));
+    const request = move({ from: "src.txt", to: "tgt.txt", overwrite: true, copy });
+    await approve(request);
     runMove(files, "src.txt", "tgt.txt", copy);
+    await settleFileMoveUndo(request.callId, true);
+    expect(undoStack).toHaveLength(copy ? 1 : 2);
     const [undo, redo] = createEditHistorySlashCommands<unknown>({ io, json: false, sandbox: memorySandbox(files), undoStack, redoStack });
 
     for (const _step of undoStack.slice()) await undo!.run("/undo", undefined);
@@ -195,5 +205,50 @@ describe("file_move overwrite approval", () => {
     for (const _step of redoStack.slice()) await redo!.run("/redo", undefined);
     expect(read(files, "tgt.txt")).toBe("src content\n");
     expect(read(files, "src.txt")).toBe(copy ? "src content\n" : undefined);
+  });
+
+  it("records nothing when the approved move fails or never reached the disk", async () => {
+    const files: Files = new Map([["src.txt", utf8("s")], ["tgt.txt", utf8("t")]]);
+    const { approve, deltas } = gate(files, true);
+    const failed = move({ from: "src.txt", to: "tgt.txt", overwrite: true });
+    await approve(failed);
+    await settleFileMoveUndo(failed.callId, false);
+    // Reported ok, but the files show no move (e.g. another layer refused it): still nothing.
+    const unapplied = move({ from: "src.txt", to: "tgt.txt", overwrite: true });
+    await approve(unapplied);
+    await settleFileMoveUndo(unapplied.callId, true);
+    expect(deltas).toEqual([]);
+    // A held entry is settled once: a replayed result for the same call records nothing more.
+    runMove(files, "src.txt", "tgt.txt");
+    await settleFileMoveUndo(unapplied.callId, true);
+    expect(deltas).toEqual([]);
+  });
+
+  it("settles through the runtime middleware keyed by the call id", async () => {
+    const files: Files = new Map([["src.txt", utf8("s")], ["tgt.txt", utf8("t")]]);
+    const { approve, deltas } = gate(files, true);
+    const request = move({ from: "src.txt", to: "tgt.txt", overwrite: true });
+    await approve(request);
+    runMove(files, "src.txt", "tgt.txt");
+    const middleware = createFileMoveUndoMiddleware();
+    const afterTool = middleware.afterTool as (result: unknown, context: unknown) => Promise<unknown>;
+    await afterTool({ id: request.callId, name: "file_move", ok: true, content: {} }, { call: { id: request.callId, name: "file_move", arguments: {} } });
+    expect(deltas).toEqual([
+      { path: "tgt.txt", before: "t", after: "s" },
+      { path: "src.txt", before: "s", after: null }
+    ]);
+  });
+
+  it("keeps the ordinary move card when source and destination are the same file", async () => {
+    const files: Files = new Map([["a.txt", utf8("a")]]);
+    const prompts: ChatConfirmRequest[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(request); return true; } },
+      true, memorySandbox(files, new Set(), (path) => path.replace(/^\.\//u, "").toLowerCase()), false, () => [],
+      () => undefined
+    );
+    files.set("A.TXT", files.get("a.txt")!);
+    await approve(move({ from: "A.TXT", to: "./a.txt", overwrite: true }));
+    expect(prompts[0]!.factor).not.toBe("file_move_overwrite");
   });
 });

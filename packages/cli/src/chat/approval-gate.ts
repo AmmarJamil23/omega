@@ -44,7 +44,7 @@ import {
 import { ORCHESTRATION_RUN_NOT_FOUND, ORCHESTRATION_RUN_NOT_FOUND_NEXT_STEP, orchestrationJournalPath } from "./orchestration-script-journal.js";
 import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js"; import { currentApprovalOwner, withApprovalOwnerSignal } from "./approval-owner-scope.js";
 import { describeApprovalFactor } from "./approval-risk-gloss.js";
-import { fileMoveOverwriteDetail, fileMoveOverwriteTarget, planFileMoveOverwrite, type FileMoveOverwritePlan } from "./approval-file-move.js";
+import { fileMoveOverwriteDetail, fileMoveOverwriteTarget, holdFileMoveUndo, planFileMoveOverwrite, type FileMoveOverwritePlan } from "./approval-file-move.js";
 import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { ownField, regExpTest } from "../own-fields.js";
 import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
 import { declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "./elicitation.js";
@@ -1250,9 +1250,12 @@ async function approveFileMoveOverwrite(
       ...approvalDeclineMetadata(cause)
     };
   }
-  // Snapshot again now: the files may have changed while the card was open.
+  // Snapshot again now (the files may have changed while the card was open); the deltas reach
+  // `/undo` only after the move succeeds (`settleFileMoveUndo`).
   const current = onEditApplied !== undefined ? await planFileMoveOverwrite(sandbox, plan.target) : undefined;
-  for (const delta of current?.deltas ?? []) onEditApplied?.(delta.path, delta.before, delta.after);
+  if (onEditApplied !== undefined && current?.deltas !== undefined) {
+    holdFileMoveUndo(request.callId, { plan: current, sandbox, record: onEditApplied });
+  }
   return { approved: true, reason: `Overwrite approved: ${verb} ${from} -> ${to}.`, reviewerId: CHAT_CONFIRM_REVIEWER };
 }
 

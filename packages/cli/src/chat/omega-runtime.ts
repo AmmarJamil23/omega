@@ -40,6 +40,7 @@ import {
 } from "@omega/agent-harness/agent";
 import { isConversationalTurn } from "../society/engagement-gate.js";
 import type { ChatCommandIo } from "./types.js";
+import { createFileMoveUndoMiddleware } from "./approval-file-move.js";
 import { hasFlag } from "./utils.js"; import { withGatewayRunBilling } from "./gateway-billed-cost.js"; import { countsAsReadOnlyTool } from "./approval-tool-source.js";
 import { resolveForgeEmbedder } from "../forge-embedder-consent.js";
 import { chatForgeApprovalRequired, chatForgeSandboxOptions, chatForgeStartupNotice } from "./forge-sandbox.js"; import { chatRuntimeApproveTool, type ReducedRunStopLatch } from "./reduced-run-stop.js";
@@ -1240,6 +1241,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     ? (options.rewindCheckpoints ?? createRewindCheckpointStore({ workspaceRoot: forgeWorkspace }))
     : options.rewindCheckpoints;
   const runtimeMiddleware: RuntimeMiddleware[] = [
+    ...(benchmarkAssembly === undefined ? [createFileMoveUndoMiddleware()] : []), // an approved file_move overwrite reaches /undo only once it ran
     ...(options.tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME) ? [createOrchestrationRefusalStopMiddleware()] : []), // a script refused for a reason a retry cannot change ends the repair loop
     ...(forgeWorkspace !== undefined && benchmarkAssembly === undefined
       ? [
