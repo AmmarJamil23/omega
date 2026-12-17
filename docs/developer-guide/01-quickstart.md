@@ -59,8 +59,8 @@ source of truth for those.
 
 <details><summary>Source</summary>
 
-`OmegaApp`: `packages/core/src/framework.ts:1679`. Its public fields:
-`packages/core/src/framework.ts:1698-1708`. The private ones: `packages/core/src/framework.ts:1706-1712`.
+`OmegaApp`: `packages/core/src/framework.ts:1682`. Its public fields:
+`packages/core/src/framework.ts:1701-1711`. The private ones: `packages/core/src/framework.ts:1709-1715`.
 
 </details>
 
@@ -98,14 +98,14 @@ app.run(input)     -> Echo: hello | app.run(id, input) sessionId: s1
 <details><summary>Source</summary>
 
 `runtime.run` takes the agent first (`packages/core/src/runtime.ts:2519`); `app.run` looks the agent up
-and falls back to `defaultAgent` (`packages/core/src/framework.ts:1764-1768`, `packages/core/src/framework.ts:1816-1827`, `packages/core/src/framework.ts:1871-1874`); `runAgent` is
-`packages/core/src/framework.ts:2716`.
+and falls back to `defaultAgent` (`packages/core/src/framework.ts:1767-1771`, `packages/core/src/framework.ts:1819-1830`, `packages/core/src/framework.ts:1874-1877`); `runAgent` is
+`packages/core/src/framework.ts:2719`.
 
 </details>
 
 <details><summary>Source</summary>
 
-`runAgent`: `packages/core/src/framework.ts:1696`.
+`runAgent`: `packages/core/src/framework.ts:1699`.
 
 </details>
 

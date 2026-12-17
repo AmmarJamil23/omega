@@ -984,7 +984,7 @@ Neither is stored. `conversationFactScreenCounts(receipt.rawRecords)` returns th
 
 <details><summary>Source</summary>
 
-`packages/memory/src/ingest/pipeline.ts:1306-1362`, `packages/memory/src/stores/memory-store-write-gate.ts:501-588`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8531`, `packages/core/src/runtime.ts:8555`.
+`packages/memory/src/ingest/pipeline.ts:1306-1362`, `packages/memory/src/stores/memory-store-write-gate.ts:509-596`, `packages/memory/src/ingest/types.ts:308-314`, `packages/core/src/runtime.ts:8531`, `packages/core/src/runtime.ts:8555`.
 
 </details>
 

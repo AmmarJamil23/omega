@@ -20,7 +20,7 @@
       "packages/core/src/harness-os/syscall/table.ts:82": [{ "text": "export function createSyscallTable(options: CreateSyscallTableOptions): SyscallTable {", "sha": "b60e23303e9b" }],
       "packages/core/src/runtime.ts:10044-10047": [{ "text": "return response;", "sha": "7683db8213e9" }],
       "packages/core/src/runtime.ts:10925-10958": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
-      "packages/core/src/runtime.ts:6098-6157": [{ "text": "turn,", "sha": "8dea1feebfa6" }],
+      "packages/core/src/runtime.ts:6106-6165": [{ "text": "if (settlement.decision.status === \"block\") {", "sha": "a50827bc7faa" }],
       "packages/core/src/runtime.ts:7581-7585": [{ "text": "taskId: journalTaskId,", "sha": "496545bc5b7f" }],
       "packages/core/src/runtime.ts:7667": [{ "text": "}", "sha": "d10b36aa74a5" }],
       "packages/core/src/runtime.ts:7707-7755": [{ "text": "journalStepId: existing.stepId,", "sha": "693b49615ac3" }],

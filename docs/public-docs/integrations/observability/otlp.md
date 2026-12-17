@@ -252,7 +252,7 @@ Numeric settings that do not parse or are out of range use their defaults. Each 
 
 <details><summary>Source</summary>
 
-`resolveOtelEgressFromEnv` and its fallbacks (`packages/core/src/otel-egress.ts:1025-1051`, `packages/core/src/otel-egress.ts:1095-1140`); base URL normalization and the trace-specific URL (`packages/core/src/otel-egress.ts:385-388`, `packages/core/src/otel-egress.ts:484-486`).
+`resolveOtelEgressFromEnv` and its fallbacks (`packages/core/src/otel-egress.ts:1025-1051`, `packages/core/src/otel-egress.ts:1095-1144`); base URL normalization and the trace-specific URL (`packages/core/src/otel-egress.ts:385-388`, `packages/core/src/otel-egress.ts:484-486`).
 
 </details>
 

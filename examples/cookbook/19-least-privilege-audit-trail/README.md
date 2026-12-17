@@ -69,7 +69,7 @@ The live run gives the model up to three tool turns (`maxTurns: 3`) and stops at
 
 <details><summary>Source</summary>
 
-Six calls cover up to three tool turns, the final-answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6098-6157`). The key: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:213`. The live guard and early stop: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:228-265`.
+Six calls cover up to three tool turns, the final-answer turn with tools off, and the one extra no-tool turn the runtime allows when a model still asks for a tool on the answer turn (`packages/core/src/runtime.ts:6106-6165`). The key: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:213`. The live guard and early stop: `examples/cookbook/19-least-privilege-audit-trail/index.mjs:228-265`.
 
 </details>
 

@@ -557,7 +557,7 @@ The budget refusals (`packages/core/src/runtime.ts:3196-3220`). The handoff and 
 
 <details><summary>Source</summary>
 
-Fail-soft organs (`packages/core/src/runtime-tool-skill.ts:377-440`, `packages/core/src/runtime-foraging.ts:125-153`); the skeptic, wrapped in its eligibility gate, blocks on error (`packages/agent-harness/src/agent/organs.ts:262-269`); exhaustion (`packages/core/src/runtime.ts:3444-3499`); the `declined` and `abstained` receipts (`packages/core/src/runtime.ts:3282-3294`, `packages/core/src/runtime.ts:3476-3483`); the declared policy wins (`packages/agent-harness/src/agent/organs.ts:292-302`).
+Fail-soft organs (`packages/core/src/runtime-tool-skill.ts:377-440`, `packages/core/src/runtime-foraging.ts:125-153`); the skeptic, wrapped in its eligibility gate, blocks on error (`packages/agent-harness/src/agent/organs.ts:262-269`); exhaustion (`packages/core/src/runtime.ts:3445-3500`); the `declined` and `abstained` receipts (`packages/core/src/runtime.ts:3283-3295`, `packages/core/src/runtime.ts:3477-3484`); the declared policy wins (`packages/agent-harness/src/agent/organs.ts:292-302`).
 
 </details>
 

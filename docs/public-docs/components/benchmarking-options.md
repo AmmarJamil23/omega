@@ -704,7 +704,7 @@ A profile says which benchmark-agent modules run, and with what limits. Start fr
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:676-695`, `packages/core/src/runtime.ts:2644-2648`, `packages/core/src/runtime.ts:4356-4445`, `packages/core/src/runtime.ts:5482-5498`, `packages/core/src/runtime.ts:6446-6498`.
+`packages/agent-harness/src/agent/profiles.ts:246-247`, `packages/agent-harness/src/agent/profiles.ts:412-415`, `packages/agent-harness/src/agent/create-harness-agent.ts:628-644`, `packages/agent-harness/src/agent/create-harness-agent.ts:644`, `packages/agent-harness/src/agent/create-harness-agent.ts:706-709`, `packages/agent-harness/src/agent/create-harness-agent.ts:953-970`, `packages/core/src/runtime.ts:676-695`, `packages/core/src/runtime.ts:2644-2648`, `packages/core/src/runtime.ts:4359-4448`, `packages/core/src/runtime.ts:5482-5498`, `packages/core/src/runtime.ts:6446-6498`.
 
 </details>
 
@@ -1006,7 +1006,7 @@ In `verified` mode one `verifyCommand` checks the whole task at every node, so o
 
 <details><summary>Source</summary>
 
-`packages/agent-harness/src/agent/profiles.ts:205-239`, `packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:91-195`, `packages/agent-harness/src/agent/verified-society.ts:1-20`, `packages/agent-harness/src/agent/verified-society.ts:54-116`. Executor revision requires `peerReviewExecutorRevision`: `packages/core/src/society-runtime.ts:4385-4400`. The harness suppresses peer rounds without it: `packages/agent-harness/src/agent/society.ts:130-134`, `packages/agent-harness/src/agent/society.ts:233`.
+`packages/agent-harness/src/agent/profiles.ts:205-239`, `packages/agent-harness/src/agent/create-harness-agent.ts:792-827`, `packages/agent-harness/src/agent/society.ts:91-195`, `packages/agent-harness/src/agent/verified-society.ts:1-20`, `packages/agent-harness/src/agent/verified-society.ts:54-116`. Executor revision requires `peerReviewExecutorRevision`: `packages/core/src/society-runtime.ts:4398-4413`. The harness suppresses peer rounds without it: `packages/agent-harness/src/agent/society.ts:130-134`, `packages/agent-harness/src/agent/society.ts:233`.
 
 </details>
 
@@ -1259,7 +1259,7 @@ The two values `organs.adversarialVerify` takes when it is on. `isolationUnavail
 
 <details><summary>Source</summary>
 
-The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3632-3640`.
+The settings: `packages/agent-harness/src/agent/profiles.ts:18-122`. How each is wired: `packages/agent-harness/src/agent/organs.ts:139-302`. The skeptic's `eligibility` and `compactVerdict`: `packages/agent-harness/src/agent/profiles.ts:740-771`, `packages/agent-harness/src/agent/organs.ts:318-434`; a skipped answer's `abstained` receipt: `packages/core/src/runtime.ts:3633-3641`.
 
 </details>
 

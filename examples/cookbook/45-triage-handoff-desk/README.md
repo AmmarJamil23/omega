@@ -157,7 +157,7 @@ Billing therefore sees five messages: its own instructions, the customer's quest
 
 <details><summary>Source</summary>
 
-The routing loop: `packages/core/src/framework.ts:1926-2041`. The carried input: `packages/core/src/framework.ts:2016-2027`. `handoffChain`: `packages/core/src/framework.ts:8678-8690`.
+The routing loop: `packages/core/src/framework.ts:1929-2044`. The carried input: `packages/core/src/framework.ts:2019-2030`. `handoffChain`: `packages/core/src/framework.ts:8707-8719`.
 
 </details>
 
@@ -186,7 +186,7 @@ The recipe's `approveEscalation` callback stands in for your approval step: a pe
 
 <details><summary>Source</summary>
 
-The approval check: `packages/core/src/framework.ts:1993-2011` and `packages/core/src/framework.ts:8227-8278`.
+The approval check: `packages/core/src/framework.ts:1996-2014` and `packages/core/src/framework.ts:8256-8307`.
 
 </details>
 
@@ -220,7 +220,7 @@ The approval check: `packages/core/src/framework.ts:1993-2011` and `packages/cor
 
 <details><summary>Source</summary>
 
-Missing tool list means every tool: `packages/core/src/tools.ts:567-583`, unless the app has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/framework.ts:1874`. `tools: []` is closed: `packages/core/src/framework.ts:5178-5199`, `packages/core/src/workflow.ts:2648-2656`. `runJson` routes through the same loop: `packages/core/src/framework.ts:2266`. `runAgent` registers one agent: `packages/core/src/framework.ts:2969-2974`. Unregistered targets: `packages/core/src/framework.ts:1985-1992`.
+Missing tool list means every tool: `packages/core/src/tools.ts:567-583`, unless the app has more than one agent: `packages/core/src/agent-tool-allowlist.ts:31-33`, `packages/core/src/framework.ts:1877`. `tools: []` is closed: `packages/core/src/framework.ts:5207-5228`, `packages/core/src/workflow.ts:2648-2656`. `runJson` routes through the same loop: `packages/core/src/framework.ts:2269`. `runAgent` registers one agent: `packages/core/src/framework.ts:2972-2977`. Unregistered targets: `packages/core/src/framework.ts:1988-1995`.
 
 </details>
 

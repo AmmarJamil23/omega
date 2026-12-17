@@ -494,7 +494,7 @@ export async function docsCrew(team: Team, workspace: string, model: ModelProvid
 
 <details><summary>Source</summary>
 
-Each round calls `decomposeParallel` with the last feedback (`packages/core/src/elastic-society.ts:271-278`). After a failed `verify`, the feedback is the verdict's reason followed by what it observed (`packages/core/src/elastic-society.ts:358-368`).
+Each round calls `decomposeParallel` with the last feedback (`packages/core/src/elastic-society.ts:280-287`). After a failed `verify`, the feedback is the verdict's reason followed by what it observed (`packages/core/src/elastic-society.ts:481-491`).
 
 </details>
 

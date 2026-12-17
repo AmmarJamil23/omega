@@ -136,7 +136,7 @@ export async function runOnHoldout(spec, { trace } = {}) {
 
 <details><summary>Source</summary>
 
-`runAgent` with a ready spec (`packages/core/src/framework.ts:2947-2952`, `packages/core/src/framework.ts:454-456`).
+`runAgent` with a ready spec (`packages/core/src/framework.ts:2950-2955`, `packages/core/src/framework.ts:456-458`).
 
 </details>
 
@@ -170,7 +170,7 @@ Each step is one `omega learning` command with `--json`, run in the work directo
 
 <details><summary>Source</summary>
 
-A failed `tool.finished` becomes a `tool_outcome` signal (`packages/core/src/learning.ts:5737-5748`); the plan's gates (`packages/core/src/learning.ts:6446-6456`); drafting or saving eval suites and packs (`packages/core/src/learning.ts:3386-3399`, `packages/core/src/learning.ts:3460-3467`); applying an approved review (`packages/core/src/learning.ts:4153-4172`, `packages/core/src/learning.ts:4280-4286`).
+A failed `tool.finished` becomes a `tool_outcome` signal (`packages/core/src/learning.ts:5737-5748`); the plan's gates (`packages/core/src/learning.ts:6455-6465`); drafting or saving eval suites and packs (`packages/core/src/learning.ts:3386-3399`, `packages/core/src/learning.ts:3460-3467`); applying an approved review (`packages/core/src/learning.ts:4153-4172`, `packages/core/src/learning.ts:4280-4286`).
 
 </details>
 

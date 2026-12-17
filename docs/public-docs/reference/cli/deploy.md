@@ -1026,7 +1026,7 @@ This is not [`omega deploy runs`](#omega-deploy-runs). That command reads the de
 
 `omega deploy run-history --control-plane <url> --token-file <path> --name <name> [--limit <n>] [--cursor <cursor>] [--all] [--json] [--region <name>]`
 
-The usage line is `packages/cli/src/cli-main.ts:9849`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
+The usage line is `packages/cli/src/cli-main.ts:10034`. The command reads one page per request after looking the deployment up by name (`packages/cli/src/deploy-run-history.ts:87-99`). It needs no `--yes`.
 
 ### Flags
 
@@ -1122,7 +1122,7 @@ Prints a deployment's audit trail from the control plane, oldest first: who crea
 
 `omega deploy events --control-plane <url> --token-file <path> (--name <name> | --id <dep-id>) [--limit <n>] [--json] [--region <name>]`
 
-(`packages/cli/src/cli-main.ts:9848`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
+(`packages/cli/src/cli-main.ts:10033`). Like the other remote verbs it takes the connection flags, and it falls back to the active profile's control plane and token file when no flag, saved target or region selects one (`packages/cli/src/deploy-profile-connection.ts:20-23`).
 
 ### Flags
 
@@ -1228,7 +1228,7 @@ The first command prints the newest ten events of `support-bot`. The second read
 | `--project <dir\|omega.studio.json>`, `-p` | deploy, bundle, local status, teardown and rollback, rotate-token, build, dockerfile | The project (default: this directory). `build` and `dockerfile` also take it as a path, without the flag. |
 | `--local-docker` | deploy, status, teardown, logs, revisions, rollback | Build an image and run it on this machine's Docker; with rollback, serve a recorded revision's image again. |
 | `--control-plane <url>` | deploy and every remote form | The control plane to deploy to or manage a deployment on. |
-| `--platform` | deploy, list, status | Use the Future AGI platform: `--token-file` holds two lines, the API key and the secret key; each request carries the pair to `<origin>/omega/api`, and a 401 is retried once with a one-use assertion instead. Needs `OMEGA_PLATFORM_FA_URL` (no default host). Not with `--control-plane`, `--local-docker` or `--region`. |
+| `--platform` | deploy, list, status, logs, revisions, rollback, teardown | Use the Future AGI platform: `--token-file` holds two lines, the API key and the secret key; each request carries the pair to `<origin>/omega/api`, and a 401 is retried once with a one-use assertion instead. Needs `OMEGA_PLATFORM_FA_URL` (no default host). Not with `--control-plane`, `--local-docker` or `--region`. |
 | `--org <id>`, `--workspace <id>` | with `--platform` | The organization and workspace, sent with the Future AGI key pair only. |
 | `--profile-only <name>` | remote status | Use the named profile’s `controlPlane` and `controlPlaneTokenFile`, ignoring the active profile and implicit target. Cannot be combined with `--control-plane`, `--target`, `--local-docker`, `--region`, `--token-file`, or `OMEGA_CONTROL_PLANE_TOKEN`. |
 | `--region <name>` | deploy and every `--control-plane` form | Deploy to or manage the deployment in this region: the CLI picks that region's control plane from `OMEGA_DEPLOY_REGION_ENDPOINTS`, a JSON map you set of region names to HTTPS control-plane endpoints, and asks the server to confirm the region. A region missing from the map fails before any request. |

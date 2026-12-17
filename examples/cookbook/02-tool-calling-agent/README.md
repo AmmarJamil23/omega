@@ -183,7 +183,7 @@ export async function runPricingAgent({
 
 <details><summary>Source</summary>
 
-The option, its default and the final no-tools turn: `packages/core/src/runtime.ts:1692-1700`, `packages/core/src/runtime.ts:2380`, `packages/core/src/runtime.ts:4521-4523`. A tool call on the final turn is refused once, then the run fails (`packages/core/src/runtime.ts:6106-6119`). Usage is summed per field over the run's model calls (`packages/core/src/runtime.ts:4037-4048`).
+The option, its default and the final no-tools turn: `packages/core/src/runtime.ts:1692-1700`, `packages/core/src/runtime.ts:2380`, `packages/core/src/runtime.ts:4524-4526`. A tool call on the final turn is refused once, then the run fails (`packages/core/src/runtime.ts:6106-6119`). Usage is summed per field over the run's model calls (`packages/core/src/runtime.ts:4038-4049`).
 
 </details>
 
@@ -207,7 +207,7 @@ The option, its default and the final no-tools turn: `packages/core/src/runtime.
 
 <details><summary>Source</summary>
 
-The validator's supported keywords: `packages/core/src/tool-contract.ts:61-69`. The validation option applies to newly created registries (`packages/core/src/runtime.ts:2101-2112`). `createOmega` normalizes the app's tools and adds agent tools to that registry (`packages/core/src/framework.ts:1743`, `packages/core/src/framework.ts:1804-1806`); arrays and live tool sources validate unless `validateToolInput` is `false`, while an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:5458-5470`).
+The validator's supported keywords: `packages/core/src/tool-contract.ts:61-69`. The validation option applies to newly created registries (`packages/core/src/runtime.ts:2101-2112`). `createOmega` normalizes the app's tools and adds agent tools to that registry (`packages/core/src/framework.ts:1746`, `packages/core/src/framework.ts:1807-1809`); arrays and live tool sources validate unless `validateToolInput` is `false`, while an existing `ToolRegistry` keeps its own setting (`packages/core/src/framework.ts:5487-5499`).
 
 </details>
 

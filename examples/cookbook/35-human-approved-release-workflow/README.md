@@ -88,7 +88,7 @@ node packages/cli/dist/index.js workflow evidence <runId> --run-store "$STORE"
 
 <details><summary>Source</summary>
 
-The live model is capped at two calls at `examples/cookbook/35-human-approved-release-workflow/index.mjs:46`. The CLI infers the approval id when a run has exactly one at `packages/cli/src/cli-main.ts:9219-9222`. The server remedy the CLI prints is at `packages/cli/src/omega-server-unreachable.ts:24-26`.
+The live model is capped at two calls at `examples/cookbook/35-human-approved-release-workflow/index.mjs:46`. The CLI infers the approval id when a run has exactly one at `packages/cli/src/cli-main.ts:9404-9407`. The server remedy the CLI prints is at `packages/cli/src/omega-server-unreachable.ts:24-26`.
 
 </details>
 
@@ -161,7 +161,7 @@ The graph is JSON rather than `defineWorkflow` because it has two output nodes a
 
 <details><summary>Source</summary>
 
-`executeApprovalNode` is at `packages/core/src/workflow.ts:3977-4040`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3761-3770`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3873` and `packages/core/src/framework.ts:5735-5737`.
+`executeApprovalNode` is at `packages/core/src/workflow.ts:3977-4040`, and the run's output is chosen by `finalWorkflowOutput` at `packages/core/src/workflow.ts:3761-3770`. `defineWorkflow` picks the first output node at `packages/core/src/framework.ts:3876` and `packages/core/src/framework.ts:5764-5766`.
 
 </details>
 
@@ -291,7 +291,7 @@ The side effect lives in your service, not in the graph. The CLI runs the rest o
 
 <details><summary>Source</summary>
 
-An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:3990-4011`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7614-7692`.
+An approval with `required: false` and no decision takes `approved: true` at `packages/core/src/workflow.ts:3990-4011`. The CLI's provider kinds are at `packages/cli/src/cli-main.ts:7670-7748`.
 
 </details>
 

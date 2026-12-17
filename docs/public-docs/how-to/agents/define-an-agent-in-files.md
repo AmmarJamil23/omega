@@ -162,7 +162,7 @@ The first gate is this page's spec. `contract` passes it under the release polic
 
 <details><summary>Source</summary>
 
-`omega contract` exits 1 when the agent is not runnable under the policy (`packages/cli/src/cli-main.ts:1919`). The release policy allows only `local` and `docker` sandboxes (`packages/core/src/agent-contract.ts:282`).
+`omega contract` exits 1 when the agent is not runnable under the policy (`packages/cli/src/cli-main.ts:1940`). The release policy allows only `local` and `docker` sandboxes (`packages/core/src/agent-contract.ts:282`).
 
 </details>
 
@@ -220,7 +220,7 @@ The project comes from `GOOGLE_CLOUD_PROJECT`, or else from the key file, and th
 
 <details><summary>Source</summary>
 
-Provider selection and id defaults (`packages/cli/src/cli-main.ts:7628-7686`); `omega eval` registers only the selected provider (`packages/cli/src/cli-main.ts:6057-6058`). A case with no judges at either level scores 1 when its run completes and passes the default threshold (`packages/core/src/evals.ts:410`, `packages/core/src/evals.ts:451-453`, `packages/core/src/evals.ts:1470-1473`). The suite and case judge-key checks run before any case (`packages/core/src/evals.ts:345-346`, `packages/core/src/evals.ts:905`, `packages/core/src/evals.ts:935`, `packages/core/src/eval-suite-keys.ts:4-49`).
+Provider selection and id defaults (`packages/cli/src/cli-main.ts:7684-7742`); `omega eval` registers only the selected provider (`packages/cli/src/cli-main.ts:6113-6114`). A case with no judges at either level scores 1 when its run completes and passes the default threshold (`packages/core/src/evals.ts:410`, `packages/core/src/evals.ts:451-453`, `packages/core/src/evals.ts:1470-1473`). The suite and case judge-key checks run before any case (`packages/core/src/evals.ts:345-346`, `packages/core/src/evals.ts:905`, `packages/core/src/evals.ts:935`, `packages/core/src/eval-suite-keys.ts:4-49`).
 
 </details>
 

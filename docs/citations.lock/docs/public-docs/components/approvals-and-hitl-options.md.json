@@ -7,7 +7,7 @@
       "packages/core/src/approval-arguments.ts:54-78": [{ "text": "*/", "sha": "d2af1d0f33bd" }],
       "packages/core/src/approval-arguments.ts:55-97": [{ "text": "export function settleApprovalDecision(", "sha": "f5e885c51eec" }],
       "packages/core/src/harness-os/syscall/capabilities.ts:57-76": [{ "text": "export function syscallForToolCall(input: {", "sha": "bdb88f0042a4" }],
-      "packages/core/src/models.ts:2657-2667": [{ "text": "...(resolvedTool.authorization !== undefined ? { authorization: resolvedTool.authorization } : {}),", "sha": "6af5c3e1a1c3" }],
+      "packages/core/src/models.ts:2664-2674": [{ "text": "...(resolvedTool.authorization !== undefined ? { authorization: resolvedTool.authorization } : {}),", "sha": "6af5c3e1a1c3" }],
       "packages/core/src/permissions.ts:1070-1100": [{ "text": "function grantCoversApproval(grant: PermissionGrantRecord, approval: ToolApprovalRequest, context: RuntimeContext): boolean {", "sha": "9c7b5e10eaf4" }],
       "packages/core/src/permissions.ts:1102-1107": [{ "text": "/** A grant's argument scope. One stored before grants had a scope covers any arguments; an unknown scope is exact. */", "sha": "d7630b9a3355" }],
       "packages/core/src/permissions.ts:1109-1129": [{ "text": "/** Refuses edited arguments that cannot mean anything, or may be Object.prototype's, before the decision records anything; returns them and the scope as declared. */", "sha": "92941f516f82" }],

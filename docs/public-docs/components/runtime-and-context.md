@@ -94,7 +94,7 @@ A run is shaped by options at two levels: the runtime's, set once when you build
 
 <details><summary>Source</summary>
 
-`createOmega` splits its options and builds the runtime (`packages/core/src/framework.ts:1722-1769`); what `app.run` passes to `runtime.run` (`packages/core/src/framework.ts:4631-4661`).
+`createOmega` splits its options and builds the runtime (`packages/core/src/framework.ts:1725-1772`); what `app.run` passes to `runtime.run` (`packages/core/src/framework.ts:4660-4690`).
 
 </details>
 
@@ -179,7 +179,7 @@ written      window seats
 
 <details><summary>Source</summary>
 
-The two context types (`packages/core/src/types.ts:1441-1526`); the automatic session writes copy the run's organization (`packages/core/src/runtime.ts:9310-9323`, `packages/core/src/runtime.ts:9344-9359`); `remember` and `learn` in the runtime (`packages/core/src/runtime.ts:7897-7936`); `learn` returns `undefined` when learning is off (`packages/core/src/learning.ts:1376-1391`).
+The two context types (`packages/core/src/types.ts:1441-1526`); the automatic session writes copy the run's organization (`packages/core/src/runtime.ts:9310-9323`, `packages/core/src/runtime.ts:9344-9359`); `remember` and `learn` in the runtime (`packages/core/src/runtime.ts:7897-7936`); `learn` returns `undefined` when learning is off (`packages/core/src/learning.ts:1381-1396`).
 
 </details>
 
@@ -218,7 +218,7 @@ A session keeps identity, not the conversation. To continue one, pass the earlie
 
 <details><summary>Source</summary>
 
-`OmegaSession` (`packages/core/src/framework.ts:2694-2730`) and how it merges a call's options over its own (`packages/core/src/framework.ts:2803-2821`).
+`OmegaSession` (`packages/core/src/framework.ts:2697-2733`) and how it merges a call's options over its own (`packages/core/src/framework.ts:2806-2824`).
 
 </details>
 
@@ -338,7 +338,7 @@ The other limits:
 
 <details><summary>Source</summary>
 
-The default and the final-response turn (`packages/core/src/runtime.ts:2380`, `packages/core/src/runtime.ts:4515-4524`); the error and its message (`packages/core/src/runtime.ts:906-941`); the `maxToolCalls` value check (`packages/core/src/runtime.ts:2763-2766`), and the calls past the cap, refused without running before the final request (`packages/core/src/runtime.ts:6689-6735`, `packages/core/src/runtime.ts:6801-6849`).
+The default and the final-response turn (`packages/core/src/runtime.ts:2380`, `packages/core/src/runtime.ts:4518-4527`); the error and its message (`packages/core/src/runtime.ts:906-941`); the `maxToolCalls` value check (`packages/core/src/runtime.ts:2763-2766`), and the calls past the cap, refused without running before the final request (`packages/core/src/runtime.ts:6689-6735`, `packages/core/src/runtime.ts:6801-6849`).
 
 </details>
 
@@ -495,7 +495,7 @@ The context types, and every field a tool receives (`packages/core/src/types.ts:
 
 <details><summary>Source</summary>
 
-The contract check and the failed-result rule (`packages/core/src/runtime.ts:2510-2519`); the tool result for a thrown error (`packages/core/src/types.ts:2114-2118`); the final-response error (`packages/core/src/runtime.ts:906-941`); the abort messages (`packages/core/src/runtime.ts:10759-10767`, `packages/core/src/runtime.ts:10836-10867`, `packages/core/src/streaming.ts:380-388`); the vendor error (`packages/core/src/models.ts:1223-1225`), and `createOmega` registering providers as given, with no retry wrapper (`packages/core/src/framework.ts:5444-5456`).
+The contract check and the failed-result rule (`packages/core/src/runtime.ts:2510-2519`); the tool result for a thrown error (`packages/core/src/types.ts:2114-2118`); the final-response error (`packages/core/src/runtime.ts:906-941`); the abort messages (`packages/core/src/runtime.ts:10759-10767`, `packages/core/src/runtime.ts:10836-10867`, `packages/core/src/streaming.ts:380-388`); the vendor error (`packages/core/src/models.ts:1223-1225`), and `createOmega` registering providers as given, with no retry wrapper (`packages/core/src/framework.ts:5473-5485`).
 
 </details>
 

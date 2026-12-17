@@ -684,7 +684,7 @@ Round 2 has one member. Its task carries the reviewer's reason, so the researche
 
 <details><summary>Source</summary>
 
-Each round runs every unit, at most `maxMembers` at once (`packages/core/src/elastic-society.ts:280-292`), with bounded concurrency (`:301`), and calls `verify` after `collaborate` (`:359`). The abort signal is checked at the top of every round (`:255`). The harness writes its state under `rootDir` and the next `start()` on the same path reads it back (`packages/core/src/harness-os/sdk/define-harness.ts:39-40`).
+Each round runs every unit, at most `maxMembers` at once (`packages/core/src/elastic-society.ts:289-301`), with bounded concurrency (`:301`), and calls `verify` after `collaborate` (`:359`). The abort signal is checked at the top of every round (`:255`). The harness writes its state under `rootDir` and the next `start()` on the same path reads it back (`packages/core/src/harness-os/sdk/define-harness.ts:39-40`).
 
 </details>
 

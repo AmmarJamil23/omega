@@ -43,7 +43,7 @@
       "packages/memory/src/ingest/types.ts:308-314": [{ "text": "* nothing here even though it appears in `stages`. A configured but skipped callback appears in neither.", "sha": "dd0030abbc07" }],
       "packages/memory/src/memory-quarantine.ts:1-46": [{ "text": "import type { MemoryRecord } from \"./types.js\";", "sha": "3a21d949a886" }],
       "packages/memory/src/memory-quarantine.ts:34-91": [{ "text": "/** Reserved `MemoryRecord.metadata` key holding the quarantine verdict. */", "sha": "e7dc55b2a82b" }],
-      "packages/memory/src/stores/memory-store-write-gate.ts:501-588": [{ "text": "/**", "sha": "d6332cf9467f" }],
+      "packages/memory/src/stores/memory-store-write-gate.ts:509-596": [{ "text": "/**", "sha": "d6332cf9467f" }],
       "packages/memory/src/stores/memory.ts:12766-12777": [{ "text": "| \"kind_not_requested\"", "sha": "f5a6119b218e" }],
       "packages/memory/src/stores/memory.ts:13683-13785": [{ "text": "largestCluster: clusters.reduce((largest, cluster) => Math.max(largest, cluster.stats.total), 0)", "sha": "e0c44c364e59" }],
       "packages/memory/src/types.ts:31-69": [{ "text": "/**", "sha": "c9a4916f1cf0" }],

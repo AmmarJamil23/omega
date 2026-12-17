@@ -65,7 +65,7 @@ On an edge between two agent nodes of a workflow, or of a team, `requireApproval
 
 <details><summary>Source</summary>
 
-`app.run` asks `approveHandoff` and refuses the route without an approval (`packages/core/src/framework.ts:1977-1995`, `packages/core/src/framework.ts:8174-8225`); the handler's wait follows the run's signal (`packages/core/src/framework.ts:8231-8250`). `app.resumeHandoff` validates the saved record and decision, then runs the target through `handoffResume` (`packages/core/src/framework.ts:2045-2105`); the record is built by `packages/core/src/framework.ts:8731-8769`. The workflow runner keeps the target step parked while approval is pending (`packages/core/src/workflow.ts:2839-2872`) and records `handoff_route_approval` on the delegated task (`packages/core/src/workflow.ts:3104`).
+`app.run` asks `approveHandoff` and refuses the route without an approval (`packages/core/src/framework.ts:1980-1998`, `packages/core/src/framework.ts:8203-8254`); the handler's wait follows the run's signal (`packages/core/src/framework.ts:8260-8279`). `app.resumeHandoff` validates the saved record and decision, then runs the target through `handoffResume` (`packages/core/src/framework.ts:2048-2108`); the record is built by `packages/core/src/framework.ts:8760-8798`. The workflow runner keeps the target step parked while approval is pending (`packages/core/src/workflow.ts:2839-2872`) and records `handoff_route_approval` on the delegated task (`packages/core/src/workflow.ts:3104`).
 
 </details>
 
@@ -159,7 +159,7 @@ The presets, and every field grouped by the judge it feeds, are on [the options 
 
 <details><summary>Source</summary>
 
-`teamProtocol` merges a preset with your fields (`packages/core/src/framework.ts:3157-3168`), and the presets are in `packages/core/src/framework.ts:4886-4964`. `workflowCommunicationOptimizationJudges` maps each group of fields to a judge (`packages/core/src/workflow-optimization.ts:952-1233`). A bundle reads a workflow's stored protocol in `frameworkWorkflowCommunicationProfile` (`packages/core/src/framework.ts:6647-6659`) and adds its judges to the workflow's eval suite (`packages/core/src/framework.ts:3885-3891`, `:6760-6792`).
+`teamProtocol` merges a preset with your fields (`packages/core/src/framework.ts:3160-3171`), and the presets are in `packages/core/src/framework.ts:4915-4993`. `workflowCommunicationOptimizationJudges` maps each group of fields to a judge (`packages/core/src/workflow-optimization.ts:952-1233`). A bundle reads a workflow's stored protocol in `frameworkWorkflowCommunicationProfile` (`packages/core/src/framework.ts:6676-6688`) and adds its judges to the workflow's eval suite (`packages/core/src/framework.ts:3888-3894`, `:6760-6792`).
 
 </details>
 
