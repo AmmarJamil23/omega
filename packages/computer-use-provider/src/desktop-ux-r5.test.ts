@@ -83,9 +83,9 @@ describe("desktop UX round 5 item 4: the container-provider refusal leads with t
 });
 
 describe("desktop UX round 5 item 5: docs", () => {
-  const docs = read("docs/public-docs/integrations/tools/computer-use.md");
-  const start = docs.indexOf("### A desktop over the machine-exec provider");
-  const section = docs.slice(start, docs.indexOf("\n### ", start + 10));
+  const docs = read("docs/public-docs/integrations/tools/computer-use-options.md");
+  const start = docs.indexOf("## A desktop over the machine-exec provider");
+  const section = docs.slice(start, docs.indexOf("\n## ", start + 10));
 
   it("shows catching the typed errors and reading the reason alone", () => {
     expect(section).toContain("ComputerDesktopError");
