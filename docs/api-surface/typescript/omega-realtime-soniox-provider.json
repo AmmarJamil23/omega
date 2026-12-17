@@ -1,6 +1,6 @@
 [
   {"id":"typescript:omega-realtime-soniox-provider/index/DEFAULT_SONIOX_OMNIO_PROVIDER_ID","kind":"variable","signature":"c464a0991dbca1bd","doc":"210d4a38c58e1997","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/realtime-soniox-provider"]},
-  {"id":"typescript:omega-realtime-soniox-provider/index/OmegaRunTracker","kind":"interface","signature":"ed09bda951d1703b","doc":"71efcafa070a66ea","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/realtime-soniox-provider"]},
+  {"id":"typescript:omega-realtime-soniox-provider/index/OmegaRunTracker","kind":"interface","signature":"4cc4ac696b4b897f","doc":"71efcafa070a66ea","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/realtime-soniox-provider"]},
   {"id":"typescript:omega-realtime-soniox-provider/index/OmegaSonioxOmnioConnectOptions","kind":"interface","signature":"8220e4eebf99279f","doc":"522532e2d27b71eb","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/realtime-soniox-provider"]},
   {"id":"typescript:omega-realtime-soniox-provider/index/OmegaSonioxOmnioCreateFields","kind":"interface","signature":"7289386fd8fbb2be","doc":"02b89feeb8d166a9","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/realtime-soniox-provider"]},
   {"id":"typescript:omega-realtime-soniox-provider/index/OmegaSonioxOmnioEnded","kind":"interface","signature":"530218b003bbd993","doc":"e86992fe7331d5ac","documented":true,"deprecated":false,"edition":"oss","importPaths":["@omega/realtime-soniox-provider"]},
