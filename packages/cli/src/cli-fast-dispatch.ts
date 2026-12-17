@@ -275,16 +275,14 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
 
   if (command === "model" || command === "models") {
     const hasSubcommand = rest.some((arg) => !arg.startsWith("-"));
-    if ((command === "model" || !hasSubcommand) && rest.some((arg) => arg === "--help" || arg === "-h") && !rest.includes("--json")) {
+    if (!hasSubcommand && rest.some((arg) => arg === "--help" || arg === "-h") && !rest.includes("--json")) {
       hardenIntrinsicsFast();
-      const [{ modelHelpText }, { wrapHelpText }, { familyHelpFilter, subcommandHelpFilter }] = await Promise.all([
+      const [{ modelHelpText }, { wrapHelpText }, { familyHelpFilter }] = await Promise.all([
         import("./model-help.js"),
         import("./help-public.js"),
         import("./help-family-filter.js"),
       ]);
-      const filter = rest[0] !== undefined && !rest[0].startsWith("-")
-        ? subcommandHelpFilter(command, rest[0])
-        : familyHelpFilter(command);
+      const filter = familyHelpFilter(command);
       const raw = modelHelpText();
       process.stdout.write(wrapHelpText(filter !== undefined ? filter(raw) : raw));
       process.exitCode = 0;
@@ -310,6 +308,10 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
       !rest.includes("--events")
     ) {
       hardenIntrinsicsFast();
+      const { shouldStepAsideForChatFastBoot } = await import("./user-data-migration-probe.js");
+      if (shouldStepAsideForChatFastBoot(rest, process.env, process.cwd())) {
+        return false;
+      }
       const { tryRunFastChatTui } = await import("./chat/tui/fast-boot.js");
       return await tryRunFastChatTui(rest);
     }
