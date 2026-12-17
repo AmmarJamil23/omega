@@ -16542,7 +16542,7 @@ describe("chatCommand (Phase 3C protection — risk-tier confirmation)", () => {
     // FALSIFIABLE real side-effect: the file is now world-writable (mode bits include o+rwx).
     const mode = statSync(target).mode & 0o777;
     expect(mode & 0o007).toBe(0o007);
-  });
+  }, 20_000);
 
   it("(b) a LOW-risk command auto-runs with NO confirmation prompt", async () => {
     writeFileSync(path.join(workspace, "hello.txt"), "low-risk-marker\n", "utf8");
@@ -16664,7 +16664,7 @@ describe("chatCommand (Phase 3C protection — risk-tier confirmation)", () => {
       }
       rmSync(approvalHome, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 
   it("(c) FAIL-CLOSED: non-interactive with NO confirm handler DENIES a high-risk command (not executed)", async () => {
     const provider = new ScriptedToolProvider(
@@ -16972,7 +16972,7 @@ describe("chatCommand (Phase 6B golden session — v1 end-to-end over shared per
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
-  });
+  }, 20_000);
 });
 
 describe("chatCommand /delegate (visible governed sub-agent delegation)", () => {

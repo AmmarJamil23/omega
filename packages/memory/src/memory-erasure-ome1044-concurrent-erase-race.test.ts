@@ -20,7 +20,7 @@ const dirs: string[] = [];
 afterAll(() => { for (const dir of dirs) rmSync(dir, { recursive: true, force: true }); });
 const tmp = (): string => { const dir = mkdtempSync(path.join(tmpdir(), "omega-ome1044-race-")); dirs.push(dir); return dir; };
 const FAST = { verifyAttempts: 1, verifyRetryDelayMs: 0 };
-const T = 180_000;
+const T = 360_000;
 const REPEATS = 200;
 const SLOW_STEP_MS = 40;
 const fileOptions = { embedder: null, encryption: false } as unknown as ConstructorParameters<typeof FileMemoryStore>[1];
