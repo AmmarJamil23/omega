@@ -102,10 +102,6 @@ const BENCH_COMMANDS: ReadonlySet<string> = new Set(["bench", "chat", "code-work
 
 const SKIP_CLI_MAIN = VERSION_ONLY || FAST_HANDLED || (await runAsTelemetryFlusher());
 
-if (!SKIP_CLI_MAIN && isMainModule() && !ownEnv("VITEST") && !ownEnv("NODE_TEST_CONTEXT") && !ownEnv("NODE_ENV")) {
-  process.env.NODE_ENV = "production";
-}
-
 if (!SKIP_CLI_MAIN) {
   const args = process.argv.slice(2);
   const command = args[0] ?? "";

@@ -2042,16 +2042,37 @@ function structuredEditChars(delta: ChatEditDelta): number {
   return (delta.before?.length ?? 0) + delta.after.length;
 }
 
-function pushBoundedStructuredEdit(stack: ChatEditDelta[], delta: ChatEditDelta): void {
+/**
+ * Append a structured edit delta while keeping the stack within its entry and byte caps.
+ * Returns the number of oldest entries trimmed from the front so callers can maintain a monotonic
+ * offset for post-turn background-merge receipts and shell-write undo boundaries.
+ */
+export function pushBoundedStructuredEdit(stack: ChatEditDelta[], delta: ChatEditDelta): number {
+  let trimmed = 0;
   stack.push(delta);
   if (stack.length > MAX_TUI_UNDO_ENTRIES) {
-    stack.splice(0, stack.length - MAX_TUI_UNDO_ENTRIES);
+    const excess = stack.length - MAX_TUI_UNDO_ENTRIES;
+    stack.splice(0, excess);
+    trimmed += excess;
   }
   let totalChars = stack.reduce((sum, item) => sum + structuredEditChars(item), 0);
   while (stack.length > 1 && totalChars > MAX_TUI_STRUCTURED_EDIT_UNDO_CHARS) {
     const dropped = stack.shift();
-    if (dropped !== undefined) totalChars -= structuredEditChars(dropped);
+    if (dropped !== undefined) {
+      totalChars -= structuredEditChars(dropped);
+      trimmed += 1;
+    }
   }
+  return trimmed;
+}
+
+/** Slice entries pushed at or after a monotonic `cursor` even after older entries were trimmed. */
+export function sliceBoundedStructuredEdits(
+  stack: readonly ChatEditDelta[],
+  trimmedCount: number,
+  cursor: number,
+): ChatEditDelta[] {
+  return stack.slice(Math.max(0, cursor - trimmedCount));
 }
 
 /** Internal/member and high-risk validation passes must not auto-promote provisional model copy. */
@@ -4893,6 +4914,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   const redoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = [];
   const structuredEditUndoStack: ChatEditDelta[] = [];
   const structuredEditRedoStack: ChatEditDelta[] = [];
+  let structuredEditUndoTrimmed = 0;
+  const structuredEditUndoCursor = (): number => structuredEditUndoTrimmed + structuredEditUndoStack.length;
   let lastForgottenRecords: MemoryRecord[] = [];
   let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
   let pendingSubmittedTurnRouteText: string | undefined;
@@ -5970,7 +5993,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           provider: startupProvider, workspaceRoot: options.workspaceRoot,
           getProvider: () => committedLiveProvider ?? startupProvider,
           mergeCoordinator: {
-            getEditStackSize: () => structuredEditUndoStack.length,
+            getEditStackSize: structuredEditUndoCursor,
             setPendingBackgroundMerge: (next) => {
               pendingBackgroundMerge = next;
             },
@@ -6678,7 +6701,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           { ...captureIo, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false,
           () => operatorState.approvedCommandPrefixes,
           (editPath, before, after) => {
-            pushBoundedStructuredEdit(structuredEditUndoStack, { path: editPath, before, after });
+            structuredEditUndoTrimmed += pushBoundedStructuredEdit(structuredEditUndoStack, { path: editPath, before, after });
             structuredEditRedoStack.length = 0;
           },
           (prefix) => { if (!operatorState.approvedCommandPrefixes.includes(prefix)) { operatorState.approvedCommandPrefixes.push(prefix); } },
@@ -7698,6 +7721,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           maxRetries: resolveMaxRetries(cfgArgs), learningEnabled: resolveLearningEnabled(cfgArgs),
           rsiEnabled: liveRsiEnabled, flagshipOrgans: omega.flagshipOrgans, forgeEnabled: omega.forgeEnabled, forgeTools: omega.forgeTools,
           preactionDeny: omega.preactionDeny, editUndoStack: structuredEditUndoStack, editRedoStack: structuredEditRedoStack,
+          getEditStackSize: structuredEditUndoCursor,
+          onClearEditUndoStack: () => { structuredEditUndoTrimmed = 0; },
           ...(omega.rewindCheckpoints !== undefined ? { rewindCheckpoints: omega.rewindCheckpoints } : {}),
           onRewind: ({ remainingTurns, filesRestored }) => {
             // SC-001 — pop stale undo entries from rewound turns so subsequent `/undo` operates on
@@ -7955,7 +7980,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             : activeTurnAgentSpec;
           const effectiveMemoryProfile = resolveChatMemoryProfile(ownField(options.io.env ?? process.env, "OMEGA_CHAT_MEMORY_PROFILE"));
           const baseDispatchAgent = dispatchMemoryForTurn(unguardedDispatchAgent, {
-            trivialTurn: isTrivialChatPrompt(turnInquiryText),
+            trivialTurn: isTrivialChatPrompt(turnInquiryText, { hasPriorAssistantTurn: turn > 0 }),
             defaultProfileOff: effectiveMemoryProfile === "off",
             disableAutoWrites: suppressAutomaticConversationWrites,
           });
@@ -9005,7 +9030,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       progressLabelledLen = 0;
       turnDiffs = [];
       turnBaselines = new Map();
-      turnStructuredEditStart = structuredEditUndoStack.length;
+      turnStructuredEditStart = structuredEditUndoCursor();
       turnToolTraceMessages.length = 0;
       turnCommittedToolTraceMessages.length = 0;
       turnToolTraceResults.length = 0;
@@ -9127,7 +9152,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // memory store — so remembered facts (the `remember` tool, prior sessions) would never resurface without
           // this. Prepend relevant workspace facts and this agent's own failed-tool cautions to THIS turn's model input only (transient; the stored
           // user message stays clean). Applies to normal AND society turns. Best-effort — never breaks a turn.
-          turnRecalledFactCount = 0; if (memoryStore !== undefined && !isTrivialChatPrompt(modelInput)) {
+          turnRecalledFactCount = 0; if (memoryStore !== undefined && !isTrivialChatPrompt(modelInput, { hasPriorAssistantTurn: turn > 0 })) {
             try {
               emitLifecycle("memory.recall.start");
               // Best-effort by design, so it is also BOUNDED: a slow memory backend costs this turn
@@ -11679,11 +11704,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (turnDiffs.length > 0) { pushBoundedUndoEntry(undoStack, { turn, diffs: [...turnDiffs] }); redoStack.length = 0; }
           const turnShellWrites = extractShellWrittenFilesFromToolResults(out?.toolResults, options.workspaceRoot);
           if (turnShellWrites.length > 0) {
+            const structuredEnd = structuredEditUndoCursor();
             shellWriteTurns.push({
               turn,
               paths: turnShellWrites,
-              structuredStart: Math.min(turnStructuredEditStart, structuredEditUndoStack.length),
-              structuredEnd: structuredEditUndoStack.length
+              structuredStart: Math.min(turnStructuredEditStart, structuredEnd),
+              structuredEnd
             });
           }
           turnCompleted = true;
@@ -11981,7 +12007,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (turnCompleted && completedBackgroundMerge !== undefined) {
               const mergeRuntime = backgroundRuntime;
               const mergeTurn = turn;
-              const mergeDeltas = structuredEditUndoStack.slice(completedBackgroundMerge.editStackStart);
+              const mergeDeltas = sliceBoundedStructuredEdits(structuredEditUndoStack, structuredEditUndoTrimmed, completedBackgroundMerge.editStackStart);
               postTurnSteps.push({
                 name: "the background-merge receipt",
                 run: async () => {
@@ -13207,10 +13233,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const shellTurn = shellWriteTurns[shellWriteTurns.length - 1];
       let shellNote = "";
       if (shellTurn !== undefined) {
-        const newerStructured = structuredEditUndoStack.length > shellTurn.structuredEnd;
+        const currentStructuredCursor = structuredEditUndoCursor();
+        const newerStructured = currentStructuredCursor > shellTurn.structuredEnd;
         const newestDiffTurn = undoStack[undoStack.length - 1]?.turn ?? 0;
         if (!newerStructured && newestDiffTurn <= shellTurn.turn) {
-          const sameTurnTracked = structuredEditUndoStack.length > shellTurn.structuredStart || newestDiffTurn === shellTurn.turn;
+          const sameTurnTracked = currentStructuredCursor > shellTurn.structuredStart || newestDiffTurn === shellTurn.turn;
           const shown = shellTurn.paths.slice(0, 4).join(", ") + (shellTurn.paths.length > 4 ? `, +${shellTurn.paths.length - 4} more` : "");
           if (!sameTurnTracked) {
             shellWriteTurns.pop();
@@ -13262,7 +13289,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         try {
           const targetAbs = path.resolve(options.workspaceRoot, structured.path);
           writeFileSync(targetAbs, structured.after, "utf8");
-          structuredEditUndoStack.push(structured);
+          structuredEditUndoTrimmed += pushBoundedStructuredEdit(structuredEditUndoStack, structured);
           handlers?.onMessage({ id, role: "system", text: `↪ reapplied ${structured.path}` });
         } catch {
           structuredEditRedoStack.push(structured);

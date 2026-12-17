@@ -16,13 +16,13 @@ import {
   type TraceEvent
 } from "@omega/core";
 import { CHAT_AGENT_ID, chatAgent, chatTools } from "../agent-runtime.js";
-import { compactConversationalSystemPrompt, createDeferredToolsProvider } from "../deferred-tools-provider.js";
+import { CHAT_TOOL_SURFACE_AGENT_ID, compactConversationalSystemPrompt, createDeferredToolsProvider, shapeChatToolSurfaceRequest } from "../deferred-tools-provider.js";
 import { createChatOmegaRuntime } from "../omega-runtime.js";
 import { createTrajectDbBridge } from "../trajectdb-bridge.js";
 import { isTrivialChatPrompt } from "../trivial-turn.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
-import { resolveChatToolSurface, chatToolSurfaceVisibleTools } from "../tool-surface.js";
-import { createLiveTuiController } from "./live-controller.js";
+import { CHAT_CORE_TOOL_NAMES, resolveChatToolSurface, chatToolSurfaceVisibleTools } from "../tool-surface.js";
+import { createLiveTuiController, pushBoundedStructuredEdit, sliceBoundedStructuredEdits } from "./live-controller.js";
 import { applyTuiEvent, initialTuiState, MAX_SETTLED_TOOL_CARD_CHARS } from "./state.js";
 import { buildTranscriptEntries } from "./transcript-source.js";
 import { filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
@@ -373,7 +373,18 @@ describe("live chat assembly regressions", () => {
     };
     const memory = new InMemoryMemoryStore();
     const searchSpy = vi.spyOn(memory, "search");
-    let tuiState = initialTuiState("fixture", ws);
+    let tuiState = initialTuiState({
+      model: "fixture",
+      sandbox: true,
+      turn: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      costUsd: 0,
+      costPriced: false,
+      bgTasks: 0,
+      busy: false,
+      statusLabel: "ready",
+    });
     let settledCount = 0;
     const controller = createLiveTuiController({
       io: {
@@ -389,9 +400,9 @@ describe("live chat assembly regressions", () => {
     createdControllers.push(controller);
     const handlers: TuiEventHandlers = {
       onMessage: (m) => { tuiState = applyTuiEvent(tuiState, { type: "message", message: m }); },
-      onStreamDelta: (delta) => { tuiState = applyTuiEvent(tuiState, { type: "stream.delta", text: delta }); },
-      onStreamEnd: (usage) => {
-        tuiState = applyTuiEvent(tuiState, { type: "stream.end", usage });
+      onStreamDelta: (delta) => { tuiState = applyTuiEvent(tuiState, { type: "streamDelta", text: delta }); },
+      onStreamEnd: () => {
+        tuiState = applyTuiEvent(tuiState, { type: "streamEnd" });
         settledCount += 1;
       },
       onTool: () => {},
@@ -439,5 +450,48 @@ describe("live chat assembly regressions", () => {
     controller.submit("Fix the off-by-one bug in src/range.ts");
     await vi.waitFor(() => expect(settledCount).toBeGreaterThan(beforeCoding), { timeout: 10_000 });
     expect(seen[200]!.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
+    expect(tuiState.streaming).toBe("");
+    expect(tuiState.messages.length).toBeGreaterThan(0);
   }, 120_000);
+
+  it("keeps full core tools and instructions on confirmation replies after an assistant turn", () => {
+    const tools = [...CHAT_CORE_TOOL_NAMES, "deferred_extra"].map((name) => stubTool(name));
+    const surface = resolveChatToolSurface({ env: {}, tools });
+    const req: ModelRequest = {
+      agent: {
+        id: CHAT_TOOL_SURFACE_AGENT_ID,
+        name: CHAT_TOOL_SURFACE_AGENT_ID,
+        model: "fixture",
+        instructions: "Identity\n# How you work\nUse tools carefully.\n# Operating environment\nLinux",
+      },
+      messages: [
+        { role: "system", content: "Identity\n# How you work\nUse tools carefully.\n# Operating environment\nLinux" },
+        { role: "user", content: "Fix the off-by-one bug in src/range.ts" },
+        { role: "assistant", content: "I found the bug in src/range.ts. Want me to apply the fix?" },
+        { role: "user", content: "yes" },
+      ],
+      tools,
+      modalities: ["text"],
+    };
+    const shaped = shapeChatToolSurfaceRequest(req, surface);
+    expect(shaped.tools.map((tool) => tool.name)).toEqual(expect.arrayContaining(["file_read", "edit_file", "grep", "shell", "tool_search"]));
+    expect(String(shaped.messages[0]?.content)).toContain("# How you work");
+  });
+
+  it("preserves background-merge edit slices after the bounded structured undo stack trims past 100 entries", () => {
+    const stack: Array<{ path: string; before: string | null; after: string }> = [];
+    let trimmed = 0;
+    for (let i = 0; i < 100; i += 1) {
+      trimmed += pushBoundedStructuredEdit(stack, { path: `file-${i}.ts`, before: "old", after: "new" });
+    }
+    const editStackStart = trimmed + stack.length;
+    expect(editStackStart).toBe(100);
+    for (let i = 0; i < 3; i += 1) {
+      trimmed += pushBoundedStructuredEdit(stack, { path: `merge-${i}.ts`, before: "before", after: "after" });
+    }
+    expect(stack).toHaveLength(100);
+    expect(trimmed).toBe(3);
+    const mergeDeltas = sliceBoundedStructuredEdits(stack, trimmed, editStackStart);
+    expect(mergeDeltas.map((d) => d.path)).toEqual(["merge-0.ts", "merge-1.ts", "merge-2.ts"]);
+  });
 });

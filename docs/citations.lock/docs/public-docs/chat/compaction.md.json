@@ -9,9 +9,9 @@
       "packages/cli/src/chat/auto-compaction.ts:39-65": [{ "text": "export interface AutoCompactionPressure {", "sha": "0d999fa03a19" }],
       "packages/cli/src/chat/auto-compaction.ts:8-16": [{ "text": "/** Crossing this fill percentage prints the `/compact --dry-run` forecast card once (the default; see thresholds below). */", "sha": "c59c1a1b2bfb" }],
       "packages/cli/src/chat/compact-surface.ts:676-756": [{ "text": "export function buildCompactPrompt(", "sha": "836af471eb00" }],
-      "packages/cli/src/chat/slash-command-composition.ts:1596-1606": [{ "text": "get sessionId() { return liveSessionId(); },", "sha": "268eef8d5d4c" }],
-      "packages/cli/src/chat/slash-command-composition.ts:1598-1751": [{ "text": "usingReadline: input.usingReadline,", "sha": "060d2ce6761f" }],
-      "packages/cli/src/chat/tui/live-controller.ts:3881-3908": [{ "text": "const postTurnFold = createPostTurnFoldTracker();", "sha": "8b5f763b5ddf" }],
+      "packages/cli/src/chat/slash-command-composition.ts:1601-1611": [{ "text": "get sessionId() { return liveSessionId(); },", "sha": "268eef8d5d4c" }],
+      "packages/cli/src/chat/slash-command-composition.ts:1603-1756": [{ "text": "usingReadline: input.usingReadline,", "sha": "060d2ce6761f" }],
+      "packages/cli/src/chat/tui/live-controller.ts:3971-3998": [{ "text": "const postTurnFold = createPostTurnFoldTracker();", "sha": "8b5f763b5ddf" }],
       "packages/core/src/summarizer-transcript-mask.ts:21-49": [{ "text": "const PROTECTED_ROLES: ReadonlySet<unknown> = new Set([\"tool\", \"system\", \"developer\"]);", "sha": "5c1eab116150" }]
     }
   }

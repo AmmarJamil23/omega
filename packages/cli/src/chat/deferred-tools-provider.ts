@@ -288,14 +288,16 @@ export function shapeChatToolSurfaceRequest(request: ModelRequest, surface: Chat
         return true;
       })
     : request.messages;
+  const hasPriorAssistantTurn = request.messages.some((message) => message.role === "assistant");
   const conversationalLean =
     surface.mode === "core" &&
     loaded.size === 0 &&
     !organismRoute &&
     !requestHasToolOrRouteActivity(request) &&
-    // Only greetings, acknowledgments and two-operand arithmetic: a keyword denylist also caught
-    // workspace requests ("Summarize the README", "What is in this project?") and hid their tools.
-    isTrivialChatPrompt(latestUserText(request));
+    // Only greetings, first-turn acknowledgments, and two-operand arithmetic: a keyword denylist
+    // also caught workspace requests ("Summarize the README", "What is in this project?") and
+    // follow-up confirmations ("yes", "ok") after a proposal must keep full tools.
+    isTrivialChatPrompt(latestUserText(request), { hasPriorAssistantTurn });
   // Loaded tools go AFTER the base list, so the base tools' serialized prefix is the same on every
   // request whatever is loaded.
   const baseTools = request.tools.filter((tool) =>
