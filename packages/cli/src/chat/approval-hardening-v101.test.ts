@@ -740,7 +740,11 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       // A variable assignment after a wrapper, and env -S with words after its string.
       "env -- FOO=1 npm init canary-pkg-x",
       "env -i -- CI=1 pnpm create canary-pkg-x",
-      "env -S 'npm init' canary-pkg-x"
+      "env -S 'npm init' canary-pkg-x",
+      // env parses its options again from the -S string, and takes a unique prefix of --split-string.
+      "env -S '-i' npm init canary-pkg-x",
+      "env -S '-u HOME pnpm create' canary-pkg-x",
+      "env --spl 'npm init' canary-pkg-x"
     ]) {
       expect(looksOpaqueOrEgressCapable(command), command).toBe(true);
       const before = prompts.length;

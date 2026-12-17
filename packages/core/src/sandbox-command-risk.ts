@@ -419,57 +419,270 @@ function tokensRunRemoteInitializer(tokens: readonly ShellToken[], depth: number
   return false;
 }
 
+// GNU coreutils env's long options and whether each takes a value. Like getopt_long, env accepts any unique prefix of
+// a name (`--spl` is `--split-string`).
+const ENV_LONG_OPTIONS: ReadonlyMap<string, "none" | "required" | "optional"> = new Map([
+  ["argv0", "required"],
+  ["block-signal", "optional"],
+  ["chdir", "required"],
+  ["debug", "none"],
+  ["default-signal", "optional"],
+  ["help", "none"],
+  ["ignore-environment", "none"],
+  ["ignore-signal", "optional"],
+  ["list-signal-handling", "none"],
+  ["null", "none"],
+  ["split-string", "required"],
+  ["unset", "required"],
+  ["version", "none"]
+]);
+// env's short options: GNU's `-i`, `-0`, `-v` (and space and tab, which GNU accepts as no-op options) take no value;
+// GNU's `-a`, `-C`, `-S`, `-u` and BSD's `-P`, `-L`, `-U` take one, attached or as the next word.
+const ENV_SHORT_FLAGS = "i0v \t";
+const ENV_SHORT_VALUE_OPTIONS = "aCSuPLU";
+
+type EnvOptionScan =
+  | { readonly kind: "program"; readonly index: number }
+  | { readonly kind: "split"; readonly text: string; readonly next: number }
+  | { readonly kind: "uncertain" }
+  | { readonly kind: "none" };
+
+function envLongOption(name: string): string | undefined {
+  if (ENV_LONG_OPTIONS.has(name)) return name;
+  const matches = [...ENV_LONG_OPTIONS.keys()].filter((option) => option.startsWith(name));
+  return matches.length === 1 ? matches[0] : undefined;
+}
+
 /**
- * The simple command `argv` runs a remote initializer, stepping through any number of wrappers (`sudo env nice …`)
- * at the same depth: each step starts the scan further along the argv, so the loop ends.
- * - After a wrapper, a word holding `=` that is not an option sets a variable for the command (`env -- FOO=1 cmd`,
- *   `sudo -u root CI=1 cmd`, `doas FOO=1 cmd`) and is skipped. Where the wrapper would instead run it as a program,
- *   skipping it only rates more lines high.
- * - `env -S STRING ARGS…` runs the words of STRING followed by ARGS as one command, so the scan continues on that
- *   argv, one level deeper (`env -S` inside `env -S` nests).
- * - Under `xargs`, which appends words from its input, an initializer gets an operand anyway.
+ * env's options from `words[start]` on, as env parses them (options stop at the first word that is not one, then
+ * `NAME=value` words set variables). `split` is a `-S`/`--split-string` value: env rebuilds its argv from the
+ * string's words and the words after it, and parses its options again. `uncertain` is an option env does not
+ * know, an ambiguous prefix, or a missing value.
  */
-function argvRunsRemoteInitializer(argv: readonly string[], depth: number): boolean {
-  let words = argv;
-  let start = 0;
-  let level = depth;
-  let afterWrapper = false;
-  let appended = false;
-  while (start < words.length) {
-    const word = words[start] ?? "";
-    if (afterWrapper && !word.startsWith("-") && word.includes("=")) {
-      start += 1;
+function scanEnvOptions(words: readonly string[], start: number): EnvOptionScan {
+  let i = start;
+  while (i < words.length) {
+    const word = words[i] ?? "";
+    if (word === "--") {
+      i += 1;
+      break;
+    }
+    if (word === "-") {
+      i += 1;
       continue;
     }
-    const program = programBasename(word);
-    const args = words.slice(start + 1);
-    if (SHELL_PROGRAMS.has(program)) {
-      const scan = scanShellInvocation(args, 0);
-      const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
-      return script !== undefined && lineRunsRemoteInitializer(script, level + 1);
-    }
-    const wrapper = COMMAND_WRAPPERS[program];
-    if (wrapper !== undefined) {
-      const scan = scanWrapper(wrapper, words, start + 1);
-      afterWrapper = true;
-      appended ||= program === "xargs";
-      if (scan.split !== undefined) {
-        level += 1;
-        if (level > INITIALIZER_SCAN_MAX_DEPTH) return true;
-        words = [...tokenizeSegmentWords(scan.split), ...(scan.program > start ? words.slice(scan.program) : [])];
-        start = 0;
+    if (word.startsWith("--")) {
+      const equals = word.indexOf("=");
+      const name = envLongOption(word.slice(2, equals < 0 ? undefined : equals));
+      if (name === undefined) return { kind: "uncertain" };
+      const takes = ENV_LONG_OPTIONS.get(name);
+      if (takes === "required") {
+        const value = equals >= 0 ? word.slice(equals + 1) : words[i + 1];
+        if (value === undefined) return { kind: "uncertain" };
+        const next = equals >= 0 ? i + 1 : i + 2;
+        if (name === "split-string") return { kind: "split", text: value, next };
+        i = next;
         continue;
       }
-      if (scan.program <= start) return false;
-      start = scan.program;
+      if (takes === "none" && equals >= 0) return { kind: "uncertain" };
+      i += 1;
       continue;
     }
-    const initializers = PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS.get(program);
-    if (initializers === undefined) return false;
-    const runner = findPackageRunnerSubcommand(program, args);
-    return runner !== undefined && initializers.has(runner.word) && (appended || hasInitializerOperand(program, runner.rest));
+    if (word.startsWith("-") && word.length > 1) {
+      let next = i + 1;
+      for (let k = 1; k < word.length; k += 1) {
+        const letter = word[k] ?? "";
+        if (ENV_SHORT_FLAGS.includes(letter)) continue;
+        if (!ENV_SHORT_VALUE_OPTIONS.includes(letter)) return { kind: "uncertain" };
+        const attached = word.slice(k + 1);
+        const value = attached.length > 0 ? attached : words[i + 1];
+        if (value === undefined) return { kind: "uncertain" };
+        if (attached.length === 0) next = i + 2;
+        if (letter === "S") return { kind: "split", text: value, next };
+        break;
+      }
+      i = next;
+      continue;
+    }
+    break;
   }
-  return false;
+  while (i < words.length && (words[i] ?? "").includes("=")) i += 1;
+  return i < words.length ? { kind: "program", index: i } : { kind: "none" };
+}
+
+const ENV_STRING_ESCAPES: Readonly<Record<string, string>> = { f: "\f", n: "\n", r: "\r", t: "\t", v: "\v", "\\": "\\", "'": "'", '"': '"', "#": "#", $: "$" };
+
+/**
+ * The words of an `env -S` string, split as GNU env splits it: whitespace separates words, quotes group, `\_` is a
+ * separator outside quotes (a space inside double quotes), `\c` ends the string, and a `#` at the start of a word
+ * starts a comment. A `${NAME}` expansion stays as written. `resolved` is false where env would refuse the string
+ * (an unknown escape, a bare `$`, an open quote), so the caller fails closed.
+ */
+function splitEnvString(text: string): { readonly words: readonly string[]; readonly resolved: boolean } {
+  const words: string[] = [];
+  let current = "";
+  let inWord = false;
+  let quote: "'" | '"' | undefined;
+  let resolved = true;
+  const endWord = (): void => {
+    if (inWord) words.push(current);
+    current = "";
+    inWord = false;
+  };
+  for (let i = 0; i < text.length; i += 1) {
+    const ch = text[i] ?? "";
+    if (quote === "'") {
+      if (ch === "'") quote = undefined;
+      else if (ch === "\\" && (text[i + 1] === "\\" || text[i + 1] === "'")) {
+        current += text[i + 1];
+        i += 1;
+      } else current += ch;
+      continue;
+    }
+    if (ch === "\\") {
+      const next = text[i + 1];
+      i += 1;
+      if (next === "_") {
+        if (quote === '"') current += " ";
+        else endWord();
+        continue;
+      }
+      if (next === "c" && quote === undefined) break;
+      const escaped = next === undefined ? undefined : ENV_STRING_ESCAPES[next];
+      if (escaped === undefined) resolved = false;
+      current += escaped ?? next ?? "";
+      inWord = true;
+      continue;
+    }
+    if (ch === "$") {
+      const close = text[i + 1] === "{" ? text.indexOf("}", i + 2) : -1;
+      if (close < 0) resolved = false;
+      const end = close < 0 ? i : close;
+      current += text.slice(i, end + 1);
+      inWord = true;
+      i = end;
+      continue;
+    }
+    if (quote === '"') {
+      if (ch === '"') quote = undefined;
+      else current += ch;
+      continue;
+    }
+    if (ch === "'" || ch === '"') {
+      quote = ch;
+      inWord = true;
+      continue;
+    }
+    if (/\s/.test(ch)) {
+      endWord();
+      continue;
+    }
+    if (ch === "#" && !inWord) break;
+    current += ch;
+    inWord = true;
+  }
+  if (quote !== undefined) resolved = false;
+  endWord();
+  return { words, resolved };
+}
+
+/**
+ * The simple command `argv` runs a remote initializer.
+ * - Wrappers are followed at the same depth, however many there are: each step starts further along the argv.
+ * - After a wrapper, a word holding `=` that is not an option sets a variable (`sudo -u root CI=1 cmd`) and is
+ *   skipped. Where the wrapper would instead run it as a program, skipping it only rates more lines high.
+ * - env is read with its own grammar (scanEnvOptions). On `-S STRING`, env rebuilds its argv as `env`, the words of
+ *   STRING, then the words after it, and parses its options again: so does this scan, one level deeper each time.
+ * - Under `xargs`, which appends words from its input, an initializer gets an operand anyway.
+ * - Fails closed: where an option cannot be resolved (unknown, ambiguous, missing its value, an env string env
+ *   would refuse, or an option where the program should be), every later word is tried as the program.
+ */
+function argvRunsRemoteInitializer(argv: readonly string[], depth: number): boolean {
+  return walkForRemoteInitializer(argv, 0, depth, false, false, new Map());
+}
+
+function walkForRemoteInitializer(
+  argv: readonly string[],
+  from: number,
+  depth: number,
+  underXargs: boolean,
+  afterWrapper: boolean,
+  memo: Map<readonly string[], Map<string, boolean>>
+): boolean {
+  const key = `${from}:${depth}:${underXargs ? 1 : 0}:${afterWrapper ? 1 : 0}`;
+  const known = memo.get(argv)?.get(key);
+  if (known !== undefined) return known;
+  let words = argv;
+  let start = from;
+  let level = depth;
+  let wrapped = afterWrapper;
+  let appended = underXargs;
+  // Unresolved option: try every later word of `words` as the program (memoized, so each start is walked once).
+  const anyLaterProgram = (after: number): boolean => {
+    for (let j = after; j < words.length; j += 1) {
+      if (walkForRemoteInitializer(words, j, level, appended, true, memo)) return true;
+    }
+    return false;
+  };
+  const result = ((): boolean => {
+    while (start < words.length) {
+      const word = words[start] ?? "";
+      if (wrapped && !word.startsWith("-") && word.includes("=")) {
+        start += 1;
+        continue;
+      }
+      // An option or an expansion where the program should be is unresolved: options of the shell's `time` keyword
+      // (`time -f %e cmd`, which GNU time would run), env's `--` after its assignments, or `env $OPTS cmd`, where
+      // `$OPTS` may expand to options or to nothing.
+      if (word.startsWith("-") || word.includes("$")) return anyLaterProgram(start + 1);
+      const program = programBasename(word);
+      const args = words.slice(start + 1);
+      if (SHELL_PROGRAMS.has(program)) {
+        const scan = scanShellInvocation(args, 0);
+        const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
+        return script !== undefined && lineRunsRemoteInitializer(script, level + 1);
+      }
+      if (program === "env") {
+        const scan = scanEnvOptions(words, start + 1);
+        if (scan.kind === "none") return false;
+        if (scan.kind === "uncertain") return anyLaterProgram(start + 1);
+        if (scan.kind === "split") {
+          level += 1;
+          if (level > INITIALIZER_SCAN_MAX_DEPTH) return true;
+          const split = splitEnvString(scan.text);
+          words = ["env", ...split.words, ...words.slice(scan.next)];
+          if (!split.resolved) return anyLaterProgram(1);
+          start = 0;
+          continue;
+        }
+        wrapped = true;
+        start = scan.index;
+        continue;
+      }
+      const wrapper = COMMAND_WRAPPERS[program];
+      if (wrapper !== undefined) {
+        const scan = scanWrapper(wrapper, words, start + 1);
+        appended ||= program === "xargs";
+        if (scan.uncertain) return anyLaterProgram(start + 1);
+        if (scan.program <= start) return false;
+        wrapped = true;
+        start = scan.program;
+        continue;
+      }
+      const initializers = PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS.get(program);
+      if (initializers === undefined) return false;
+      const runner = findPackageRunnerSubcommand(program, args);
+      return runner !== undefined && initializers.has(runner.word) && (appended || hasInitializerOperand(program, runner.rest));
+    }
+    return false;
+  })();
+  let byKey = memo.get(argv);
+  if (byKey === undefined) {
+    byKey = new Map();
+    memo.set(argv, byKey);
+  }
+  byKey.set(key, result);
+  return result;
 }
 
 /** The package manager subcommand word (lowercased when it is a runner or initializer) and the words after it. */
