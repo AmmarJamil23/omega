@@ -1239,11 +1239,13 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
   const rewindCheckpoints = forgeWorkspace !== undefined && benchmarkAssembly === undefined
     ? (options.rewindCheckpoints ?? createRewindCheckpointStore({ workspaceRoot: forgeWorkspace }))
     : options.rewindCheckpoints;
-  const untrustedTurnRead = createUntrustedTurnReadTracker(options.tools, {
-    excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
-  });
+  const untrustedTurnRead = options.tools.some((tool) => tool.name === "remember")
+    ? createUntrustedTurnReadTracker(options.tools, {
+        excludedAgentIds: CHAT_INTERNAL_HELPER_AGENT_IDS
+      })
+    : undefined;
   const runtimeMiddleware: RuntimeMiddleware[] = [
-    untrustedTurnRead.middleware,
+    ...(untrustedTurnRead !== undefined ? [untrustedTurnRead.middleware] : []),
     ...(options.tools.some((tool) => tool.name === ORCHESTRATION_SCRIPT_TOOL_NAME) ? [createOrchestrationRefusalStopMiddleware()] : []), // a script refused for a reason a retry cannot change ends the repair loop
     ...(forgeWorkspace !== undefined && benchmarkAssembly === undefined
       ? [
@@ -1301,7 +1303,7 @@ export function createChatOmegaRuntime(options: ChatOmegaRuntimeOptions): ChatOm
     memoryWriteGate: true,
     redactToolResultSecrets: true,
     ...(approvalOptions.approveTool === undefined ? {} : { approveTool: chatRuntimeApproveTool({ ...options, approveTool: forgeWiring?.approveTool(approvalOptions.approveTool) ?? approvalOptions.approveTool }, toolForgeEngine, reducedRunStop) }),
-    ...chatForgeApprovalRequired(firstApprovalRequirement(forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired, rememberSupersessionApprovalRequirement(untrustedTurnRead.hasUntrustedTurnRead)), options.trustAllowsAutoApprovals, toolForgeEngine),
+    ...chatForgeApprovalRequired(untrustedTurnRead !== undefined ? firstApprovalRequirement(forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired, rememberSupersessionApprovalRequirement(untrustedTurnRead.hasUntrustedTurnRead)) : (forgeWiring?.approvalRequired(approvalOptions.approvalRequired) ?? approvalOptions.approvalRequired), options.trustAllowsAutoApprovals, toolForgeEngine),
     trace: options.trace,
     maxTurns: chatMaxTurns,
     ...(options.unboundedTurns === true ? { unboundedTurns: true } : {}),
