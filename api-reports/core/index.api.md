@@ -28,6 +28,8 @@ import { createMemoryScopeRef } from '@omega/memory';
 import { createPromotionDecision } from '@omega/memory';
 import { createTenantScopedMemoryStore } from '@omega/memory';
 import { describeHostedLiveRequirements } from '@omega/memory';
+import { DreamCycleOptions } from '@omega/memory/dreaming';
+import { DreamReceipt } from '@omega/memory/dreaming';
 import { Duplex } from 'node:stream';
 import { FactResolveExtractor } from '@omega/memory/machinery';
 import { fenceUntrustedMemoryData } from '@omega/memory/stores';
@@ -12589,6 +12591,14 @@ export function authorizeSyscallOrThrow(table: SyscallTable, syscall: Syscall): 
 
 // @public
 export function authorizeToolCall(authorizer: OmegaPreActionAuthorizer, input: OmegaPreActionAuthorizationInput, signal?: AbortSignal): Promise<OmegaPreActionDecision>;
+
+// @public
+export interface AutoConsolidateOptions {
+    readonly dreamOptions?: DreamCycleOptions;
+    readonly minIntervalMs?: number;
+    readonly minRecords?: number;
+    readonly nowMs?: () => number;
+}
 
 // @public
 export interface AutoMergingDiagnostic {
@@ -29875,6 +29885,13 @@ export interface DistillFromPeerTraceInput {
     readonly trace: PeerTrace;
 }
 
+// @public (undocumented)
+export function distillLearningSignal(agent: AgentSpec, scope: MemoryScope, signal: LearningSignal, options: {
+    readonly distiller: LearningSignalDistiller;
+    readonly store?: Pick<LearningStore, "storedContent">;
+    readonly writeGate?: MemoryStoreWriteGateOption;
+}): Promise<LearningSignal | undefined>;
+
 // @public
 export function distillLesson(input: DistillLessonInput): MentorshipSkillCandidate | undefined;
 
@@ -42174,6 +42191,9 @@ export function isContainerRuntimeAvailable(config: {
 }): Promise<ContainerRuntimeProbe>;
 
 // @public (undocumented)
+export function isContentFreeToolLesson(signal: Pick<LearningSignal, "kind" | "content">): boolean;
+
+// @public (undocumented)
 export function isCuriosityGoal(value: unknown): value is CuriosityGoal;
 
 // @public
@@ -44104,9 +44124,49 @@ export interface LearningDecision {
 }
 
 // @public (undocumented)
+export interface LearningDistillationInput {
+    // (undocumented)
+    readonly agentId: string;
+    // (undocumented)
+    readonly confidence: number;
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly kind: LearningSignalKind;
+    // (undocumented)
+    readonly metadata?: JsonObject;
+    // (undocumented)
+    readonly scope: MemoryScope;
+    // (undocumented)
+    readonly source?: string;
+    // (undocumented)
+    readonly tags: readonly string[];
+    // (undocumented)
+    readonly taskInput?: string;
+}
+
+// @public (undocumented)
+export interface LearningDistillationResult {
+    // (undocumented)
+    readonly confidence?: number;
+    // (undocumented)
+    readonly content: string;
+    // (undocumented)
+    readonly metadata?: JsonObject;
+    // (undocumented)
+    readonly tags?: readonly string[];
+}
+
+// @public (undocumented)
 export interface LearningEngineOptions {
     // (undocumented)
+    readonly distiller?: LearningSignalDistiller;
+    // (undocumented)
+    readonly skipContentFreeToolSignals?: boolean;
+    // (undocumented)
     readonly store: LearningStore;
+    // (undocumented)
+    readonly writeGate?: MemoryStoreWriteGateOption;
     readonly writeMemory: (record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">) => Promise<MemoryRecord | undefined>;
 }
 
@@ -44467,7 +44527,11 @@ export interface LearningSignal {
     readonly source?: string;
     // (undocumented)
     readonly tags?: string[];
+    readonly taskInput?: string;
 }
+
+// @public (undocumented)
+export type LearningSignalDistiller = (input: LearningDistillationInput) => Promise<LearningDistillationResult | null | undefined> | LearningDistillationResult | null | undefined;
 
 // @public (undocumented)
 export type LearningSignalKind = "user_correction" | "tool_success" | "tool_failure" | "preference" | "fact" | "procedure" | "safety";
@@ -45192,6 +45256,15 @@ export function listBuiltInPromotionRules(): readonly {
     readonly code: string;
     readonly description: string;
 }[];
+
+// @public
+export function listLearnedStandingRules(memory: Pick<MemoryStore, "list">, scopes: readonly MemoryScope[], identity: {
+    readonly agentId?: string;
+    readonly ownerId?: string;
+    readonly orgId?: string;
+    readonly workspaceId?: string;
+    readonly sessionId?: string;
+}, queryText: string): Promise<MemoryRecord[]>;
 
 // @public
 export function listOmegaConnectors(filter?: OmegaConnectorFilter): readonly OmegaConnectorDefinition[];
@@ -48108,6 +48181,9 @@ export const MAX_WORKFLOW_LOOP_PASSES = 1000;
 export function maxMessages(n: number): TerminationCondition;
 
 // @public
+export function maybeRunMemoryConsolidation(memory: MemoryStore, options?: AutoConsolidateOptions): Promise<DreamReceipt | undefined>;
+
+// @public
 export const MCP_MAX_LIST_PAGES = 1000;
 
 // @public
@@ -49870,6 +49946,9 @@ export function mergeOmegaDurableTaskJournalRecord(current: OmegaDurableTaskJour
 
 // @public (undocumented)
 export type MergeReconciliationStatus = "merged" | "partially_merged" | "rejected" | "blocked";
+
+// @public (undocumented)
+export function mergeRepeatSightingMetadata(existing: JsonObject | undefined, incoming: JsonObject | undefined): JsonObject;
 
 // @public
 export function mergeSocietyWorkDirectoryCopies(input: {
@@ -54312,6 +54391,9 @@ export function normalizeInvariantIds(ids: readonly string[]): readonly string[]
 
 // @public (undocumented)
 export function normalizeLearningPolicy(policy?: LearningPolicy): Required<LearningPolicy>;
+
+// @public (undocumented)
+export function normalizeLessonDedupeText(text: string): string;
 
 // @public
 export function normalizeModelUsage(value: unknown): ModelUsage | undefined;
@@ -93388,6 +93470,7 @@ export class SqliteMemoryStore implements MemoryConnector {
     listLinks(): Promise<MemoryLink[]>;
     // (undocumented)
     listOperations(filter?: MemoryOperationFilter): Promise<MemoryOperation[]>;
+    listSessionRecords(sessionId: string, scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]>;
     // (undocumented)
     static open(databasePath: string, options?: SqliteMemoryStoreOptions): Promise<SqliteMemoryStore>;
     // (undocumented)
@@ -94017,6 +94100,9 @@ export interface StandardSchemaParserOptions {
 }
 
 // @public
+export const STANDING_RULE_TAGS: ReadonlySet<string>;
+
+// @public
 export interface StandingDirectiveRuntimeOptions {
     readonly standingDirectives?: boolean;
     readonly standingDirectivesSection?: boolean;
@@ -94024,6 +94110,8 @@ export interface StandingDirectiveRuntimeOptions {
 
 // @public
 export interface StandingDirectivesAssemblyOptions {
+    readonly autoConsolidate?: AutoConsolidateOptions;
+    readonly includeLearnedRules?: boolean;
     readonly standingDirectivesSection?: boolean;
 }
 
