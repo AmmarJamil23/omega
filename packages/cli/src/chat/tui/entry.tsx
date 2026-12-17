@@ -564,6 +564,8 @@ export function shouldOnboard(
   // behavior below, preserving the "greet a brand-new project with setup" intent; `/getstarted` and
   // `--onboarding` always reopen it on demand.)
   if (globalCredentialStored) { return false; }
+  // A saved local Claude Code route uses the user's own `claude` CLI auth (no connect.json secret).
+  if (savedRoute?.backend === "claude-code") { return false; }
   if (!setupCompleted) { return true; }
   // A completed keyless local route does not need an environment credential.
   // Startup still resolves the saved route and reports its own connection failures.
@@ -621,7 +623,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       if (globalCredentialStored) {
         const firstVendor = CONNECT_VENDORS.find((v) => {
           const cred = connectConfig.credentials[v];
-          return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode, { config: connectConfig, meta: cred.meta });
+          return cred !== undefined && !isUnusedClaudeToken(v, cred.authMode);
         });
         if (firstVendor !== undefined) {
           storedDefaultVendor = firstVendor;
@@ -852,7 +854,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       workspaceRoot: path.resolve(workspaceRoot),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
-      ...(io.env !== undefined ? { env: io.env } : {})
+      ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true)
     })),
     { exitOnCtrlC: false }
   );
@@ -874,4 +876,13 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     lifecycle.exitProcess(exitCode);
   }
   return exitCode;
+}
+
+// Imported last (imports are hoisted) so the cited line numbers above keep their place.
+import { launchMotionOverride, type MotionLevel } from "./motion.js";
+
+/** `OMEGA_REDUCED_MOTION=1` or a non-TTY stdout starts the session still (see `launchMotionOverride`). */
+function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { readonly motionOverride?: MotionLevel } {
+  const motionOverride = launchMotionOverride(env, stdoutIsTTY);
+  return motionOverride !== undefined ? { motionOverride } : {};
 }
