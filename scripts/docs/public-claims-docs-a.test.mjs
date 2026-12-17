@@ -424,15 +424,22 @@ test("checkout workspace-resolve preload resolves published @future-agi/omega* n
   assert.match(bad.stderr, /ERR_MODULE_NOT_FOUND/);
 });
 
-test("login docs never list Anthropic as an OAuth or subscription sign-in vendor", () => {
+test("login docs list exactly the registered OAuth vendors and send Claude sign-in through the local Claude Code CLI", () => {
   const text = page("chat/setup-and-login");
   const row = text.split("\n").find((line) => line.startsWith("| `omega login <vendor> --oauth` |"));
   assert.ok(row, "the `omega login <vendor> --oauth` row exists");
-  const vendors = row.match(/supported OAuth vendor \(([^)]*)\)/)?.[1] ?? "";
-  assert.match(vendors, /`openai`/);
-  assert.doesNotMatch(vendors, /anthropic|claude/i);
-  assert.match(row, /`anthropic`, which takes an API key only/);
-  assert.match(text, /Omega does not sign in to Claude plans/);
+  const listed = [...(row.match(/supported OAuth vendor \(([^)]*)\)/)?.[1] ?? "").matchAll(/`([^`]+)`/gu)].map((match) => match[1]);
+  // The direct OAuth vendors are the keys of CONNECT_OAUTH_PROVIDERS, no more and no fewer.
+  const providers = readFileSync(join(root, "packages/cli/src/connect/providers.ts"), "utf8");
+  const start = providers.indexOf("export const CONNECT_OAUTH_PROVIDERS");
+  assert.notEqual(start, -1, "CONNECT_OAUTH_PROVIDERS is declared");
+  const registry = providers.slice(start, providers.indexOf("\n};", start));
+  const registered = [...registry.matchAll(/^ {2}(?:"([a-z0-9-]+)"|([a-z0-9-]+)): \{$/gmu)].map((match) => match[1] ?? match[2]);
+  assert.ok(registered.includes("openai"), "the registry parse found the OpenAI entry");
+  assert.deepEqual([...listed].sort(), [...registered].sort());
+  // Claude Pro/Max sign-in runs the user's own Claude Code CLI; Omega keeps no Claude OAuth token.
+  assert.match(row, /`claude --oauth` delegates to your local Claude Code CLI/);
+  assert.match(text, /Omega never reads or stores a Claude OAuth token/);
 });
 
 test("the coding-agents page calls Omega generally available and names its npm packages", () => {

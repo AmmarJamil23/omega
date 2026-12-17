@@ -11,9 +11,9 @@ The npm coordinate is `@future-agi/omega-studio`. This checkout has no publicati
 
 | Import path | Summary | Source | Built file | Values |
 | --- | --- | --- | --- | --- |
-| `packages/studio/dist/index.js` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 127 |
-| `packages/studio/dist/testing.js` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 12 |
-| `packages/studio/dist/module-scope.js` | Where the code omega runs may come from: one concern, and the one place in the published CLI that loads a module, or starts JavaScript in another thread or process, by a name or path computed at run time. scripts/release/load-sites.mjs reads the built release and refuses any such site outside this module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs) refuses, at run time, any bare name a file of omega's package would resolve outside that package. | `packages/studio/src/module-scope.ts` | `packages/studio/dist/module-scope.js` | 36 |
+| `@omega/studio` | No module comment. | `packages/studio/src/index.ts` | `packages/studio/dist/index.js` | 128 |
+| `@omega/studio/testing` | Internal Studio building blocks for workspace integration tests (agent-server's serve tests), imported as `@omega/studio/testing` instead of reaching into packages/studio/src by relative path. | `packages/studio/src/testing.ts` | `packages/studio/dist/testing.js` | 12 |
+| `@omega/studio/module-scope` | Where the code omega runs may come from: one concern, and the one place in the published CLI that loads a module, or starts JavaScript in another thread or process, by a name or path computed at run time. scripts/release/load-sites.mjs reads the built release and refuses any such site outside this module, so a new caller cannot bypass it; the bundle's guard (packages/cli/scripts/held-name-guard.cjs) refuses, at run time, any bare name a file of omega's package would resolve outside that package. | `packages/studio/src/module-scope.ts` | `packages/studio/dist/module-scope.js` | 38 |
 
 ## `@omega/studio` value exports
 
@@ -78,6 +78,7 @@ The npm coordinate is `@future-agi/omega-studio`. This checkout has no publicati
 | `forkOwnScript` | function | Fork a script of the caller's own package (child_process.fork). | `packages/studio/src/module-scope.ts` |
 | `formatParseReason` | function | "<parser> <reason> at line N column M" (or "... at line N", or "<parser> <reason>"). | `packages/studio/src/project/parse-error.ts` |
 | `holdStudioScheduleStart` | function | Holds what a schedule's start stamps its run with, while the request that starts it (the firing's, on Studio's own port) is in flight: keyed by that request's Idempotency-Key, in this process and for this store only. | `packages/studio/src/threads/run-starter.ts` |
+| `hubNodeCommand` | function | The command that runs `args` with this Node for a verified or downloaded Hub entry root; held paths are refused. | `packages/studio/src/module-scope.ts` |
 | `importUserModule` | function | Import a module the user named (see `userModuleUrl`). | `packages/studio/src/module-scope.ts` |
 | `importedLangGraphAuth` | function | The `auth.path` of the root langgraph.json that executes as Python graphs, or undefined when it declares none (or the file is missing). | `packages/studio/src/project/foreign-sources.ts` |
 | `isShownName` | function | Whether a key or name read from a file may be shown: it has the safe name shape and does not look like a credential. | `packages/studio/src/project/parse-error.ts` |
@@ -164,7 +165,7 @@ The npm coordinate is `@future-agi/omega-studio`. This checkout has no publicati
 | `setSteerWaitMsForTesting` | function | Internal test seam to shorten the queued timeout without touching production defaults. | `packages/studio/src/runs/steer.ts` |
 | `studioChangeHub` | function | The server's one change hub (a reload swaps the project into the same state object, so it keeps its hub). | `packages/studio/src/changes/change-hub.ts` |
 
-## `packages/studio/dist/module-scope.js` value exports
+## `@omega/studio/module-scope` value exports
 
 | Export | Kind | Summary | Declared in |
 | --- | --- | --- | --- |
@@ -179,6 +180,7 @@ The npm coordinate is `@future-agi/omega-studio`. This checkout has no publicati
 | `execOwnShellScript` | function | Run a POSIX shell script of the caller's own package with `sh` (omega update's swap helper); any other file is refused. | `packages/studio/src/module-scope.ts` |
 | `firstOwnFile` | function | The first of `candidates` (relative to the calling module) that exists in the caller's own package. | `packages/studio/src/module-scope.ts` |
 | `forkOwnScript` | function | Fork a script of the caller's own package (child_process.fork). | `packages/studio/src/module-scope.ts` |
+| `hubNodeCommand` | function | The command that runs `args` with this Node for a verified or downloaded Hub entry root; held paths are refused. | `packages/studio/src/module-scope.ts` |
 | `importAdmittedModule` | function | Worker-private: import a module the bootstrap broker admits by location (the protected-imports route). | `packages/studio/src/module-scope.ts` |
 | `importProjectDependency` | function | — | `packages/studio/src/module-scope.ts` |
 | `importProjectDependencyWithAuthority` | function | Worker-private project-core route: the same unchanged G1 checks, only with this worker's bootstrap capability. | `packages/studio/src/module-scope.ts` |
@@ -199,6 +201,7 @@ The npm coordinate is `@future-agi/omega-studio`. This checkout has no publicati
 | `runInCheckoutSync` | function | Run `checkoutCommand` in the checkout and wait for it (throws on a non-zero exit, as execFileSync does). | `packages/studio/src/module-scope.ts` |
 | `runKeptPackageSync` | function | Run `keptPackageCommand` and wait for it: its stdout (throws on a non-zero exit, as execFileSync does). | `packages/studio/src/module-scope.ts` |
 | `runRegistryRollbackNpm` | function | The one npm command `omega update rollback` runs for a registry install: `npm i -g --prefix <prefix> <name>@<version>`, as an argument list with no shell. | `packages/studio/src/module-scope.ts` |
+| `runRegistryUpdateNpm` | function | The one npm command `omega update` runs for a global registry install: `npm i -g --prefix <prefix> <name>@latest`, as an argument list with no shell, with the checks `runRegistryRollbackNpm` makes and the `latest` tag in place of a version. | `packages/studio/src/module-scope.ts` |
 | `spawnInCheckout` | function | Start `checkoutCommand` in the checkout. | `packages/studio/src/module-scope.ts` |
 | `spawnUserShellCommand` | function | Run a capability pack's doctor or eval command through the shell, in the pack's directory, when the user asked for it (`omega capability-packs install --run-doctor/--run-eval`): the command they gave with `--doctor-command`/`--eval-command`, or else omega's default for that kind of pack, which runs the pack's own scripts (`bun run skill:check`, `memory-pack skillpack doctor`, ...). | `packages/studio/src/module-scope.ts` |
 | `startInlineWorker` | function | Start a worker thread on source held in a string (no module file is loaded by name). | `packages/studio/src/module-scope.ts` |

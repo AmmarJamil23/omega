@@ -817,8 +817,8 @@ A provider's `transcribeStream(input)` takes this input: the buffered wrapper's,
 | --- | --- | --- | --- | --- |
 | `audio` | `Uint8Array` \| `ArrayBuffer` \| `Blob` | No | — | — |
 | `audioStream` | `AsyncIterable<OmegaSpeechAudioInput>` | No | — | — |
-| `model` | `string` | No | — | The transcription model for this request. When absent, the provider's `transcribeModel`. |
 | `signal` | `AbortSignal` | No | — | Aborts the request when it fires. |
+| `model` | `string` | No | — | The transcription model for this request. When absent, the provider's `transcribeModel`. |
 | `prompt` | `string` | No | — | Text that guides the transcription, such as names or terms the audio contains. |
 | `filename` | `string` | No | — | The file name sent with the audio; its extension can tell the service the format. The OpenAI-compatible provider uses `audio.wav` when absent. |
 | `mimeType` | `string` | No | — | The audio's media type, used when `audio` is raw bytes. The OpenAI-compatible provider uses `audio/wav` when absent. |

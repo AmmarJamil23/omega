@@ -102,7 +102,7 @@ $ echo "/model" | omega chat --no-tui    # the saved default /model block
     next      : /model <name> | /models --json | /health --json
 ```
 
-`omega login` stores keys in mode-0600 `~/.omega/connect.json` (printing only their last characters) and saves that vendor as your default chat backend in `~/.omega/config.json`. `omega auth status` lists supported vendors. Pass `--backend echo` to stay offline; `/model` resolves the saved default backend without a model turn or network call.
+`omega login` stores keys in mode-0600 `~/.omega/connect.json` (printing only their last characters) and makes that vendor your default chat backend in `~/.omega/config.json`. `omega auth status` lists supported vendors. Pass `--backend echo` to stay offline; `/model` resolves the saved default backend without a model turn or network call.
 
 Typed into a terminal, `omega login anthropic --api-key` asks for the key with a masked prompt instead, which keeps it out of your shell history.
 
@@ -233,11 +233,11 @@ With no `--backend`, the chat decides in this order:
 
 1. The backend saved in `.omega/chat.config.json`, or in `~/.omega/config.json`.
 2. A `--model <provider>/<model>` that names its vendor, resolved through the accounts `omega providers add` stores.
-3. Vertex AI, when the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS` names a readable key. It prints one line on stderr naming the variable and the project it bills.
+3. Vertex AI, when the first non-blank value of `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA` and `GOOGLE_APPLICATION_CREDENTIALS` names a readable key. It prints a stderr line naming the variable and the project it bills.
 4. `gateway`, when `OMEGA_CHAT_LIVE` holds any value. Like `--backend gateway`, it needs `OMEGA_MODEL_BASE_URL`.
 5. The offline `echo` backend. Its replies' first line names the credential it found, or says no model is connected.
 
-Environment API keys cannot select a backend: `OPENAI_API_KEY` alone leaves chat on `echo`. Pass `--backend openai` to select OpenAI.
+Environment API keys cannot select a backend: `OPENAI_API_KEY` alone leaves chat on `echo`; pass `--backend openai` for OpenAI.
 
 Named vendors resolve credentials in order: stored OAuth/subscription token, vendor environment variable, `~/.omega/<vendor>.key`, `omega login` API key, then keyless `ollama`/`lmstudio`. These `/model` launches resolve without model turns or network calls:
 
@@ -308,7 +308,7 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 
 ## Subscriptions and OAuth
 
-Claude Pro/Max subscriptions run through your own unmodified local Claude Code CLI (`--backend claude-code`, verified via `claude auth status --json` and signed in via `claude auth login --claudeai` — Omega never reads or stores a Claude OAuth token). Eight additional vendors support direct OAuth / subscription sign-in through `CONNECT_OAUTH_PROVIDERS` alongside BYOK API keys (33 cloud vendors + local `ollama`/`lmstudio`) and Future AGI AI Gateway. Direct OAuth credentials save mode `0600` in `~/.omega/connect.json`, refresh automatically (before expiry and on HTTP `401`), and never print raw secrets in `omega auth status`.
+Claude Pro/Max subscriptions run through your own unmodified local Claude Code CLI (`--backend claude-code`, checked with `claude auth status --json`, signed in with `claude auth login --claudeai`); Omega never reads or stores a Claude OAuth token. Eight more vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, alongside BYOK API keys (33 cloud vendors and local `ollama`/`lmstudio`) and Future AGI AI Gateway. Direct OAuth credentials are saved mode `0600` in `~/.omega/connect.json`, refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw.
 
 | Vendor | Method & command | Plan / program | Data & terms notes | Headless / SSH / CI | Alternatives |
 | --- | --- | --- | --- | --- | --- |
@@ -329,11 +329,11 @@ Each OAuth vendor shows **only its own** terms notice before sign-in and records
 omega auth login --openai --oauth --device --accept-subscription-terms
 ```
 
-Requesting `--oauth` for an unsupported vendor (e.g. `omega auth login --groq --oauth`) exits `2` before any terms prompt with `OAuth sign-in isn't available for <vendor>; use \`omega login <vendor> --api-key\`.`. Use `omega auth status` to inspect redacted state and `omega auth logout <vendor>` to remove a stored credential; see [`omega login`](../reference/cli/login.md) and [`omega auth`](../reference/cli/auth.md).
+`--oauth` for an unsupported vendor (such as `omega auth login --groq --oauth`) exits `2` before any terms prompt with `OAuth sign-in isn't available for <vendor>; use \`omega login <vendor> --api-key\`.`. `omega auth status` shows redacted state and `omega auth logout <vendor>` removes a stored credential; see [`omega login`](../reference/cli/login.md) and [`omega auth`](../reference/cli/auth.md).
 
-In full-screen chat, `/getstarted` opens the setup wizard and uses the same sign-in menu. `/model <name>` switches model on the current backend. A failed sign-in or setup step shows its reason; in `--demo`, every menu choice refuses before starting a sign-in.
+In full-screen chat, `/getstarted` opens the setup wizard with the same sign-in menu. `/model <name>` switches model on the current backend. A failed sign-in or setup step shows its reason; `--demo` refuses every menu choice before any sign-in.
 
-A turn on a ChatGPT account login (Codex) has no dollar figure in `/cost`, whatever the model: it is `billed by your plan, not per token`. A USD budget cannot count it, and the chat says so ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat); [additional interactive check calls and the `--lean` alternative](index.md#answer-display-and-check-calls)).
+A turn on a ChatGPT account login (Codex) has no dollar figure in `/cost`, whatever the model: it is `billed by your plan, not per token`, so a USD budget cannot count it, as the chat says ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat); [additional interactive check calls and the `--lean` alternative](index.md#answer-display-and-check-calls)).
 
 A Claude subscription works through Claude Code: see [Your Claude subscription through Claude Code](#your-claude-subscription-through-claude-code).
 
@@ -345,7 +345,7 @@ The login methods, the three-way picker and the pairing flow are `packages/cli/s
 
 ## Your Claude subscription through Claude Code
 
-`omega chat --backend claude-code` (for streaming terminal chat) and `omega code-worker chat --provider claude-code` (for coding tasks) both run your own unmodified `claude` CLI under your Claude account. Claude Code contacts Anthropic directly; Omega reads and stores no Claude token. `omega login --reuse`, `omega login claude --oauth`, `omega login claude-code`, and `omega login`'s first choice verify sign-in via `claude auth status --json` (running `claude auth login --claudeai` interactively if needed) and configure `claude-code` as the default backend when none is set.
+`omega chat --backend claude-code` (terminal chat) and `omega code-worker chat --provider claude-code` (coding tasks) run your own unmodified `claude` CLI under your Claude account. Claude Code contacts Anthropic directly; Omega keeps no Claude token. `omega login --reuse`, `omega login claude --oauth`, `omega login claude-code` and `omega login`'s first choice check sign-in with `claude auth status --json` (running `claude auth login --claudeai` if needed) and make `claude-code` the default backend when none is set.
 
 Sign in with `claude`, then allow project-file edits:
 
@@ -371,7 +371,7 @@ Claude Code asks before using some tools, and in this run nobody answers. `--per
 | `acceptEdits` | auto-accept file edit operations | `--allow-accept-edits` |
 | `bypassPermissions` | bypass all permission checks | `--allow-bypass-permissions` |
 
-Mode and opt-in come only from this command line, not the environment, config or profile. Omega passes `--permission-mode` every time and does not pass `--dangerously-skip-permissions`. `plan` and `dontAsk` need no opt-in; `dontAsk` denies tools not pre-approved. Missing or mismatched mode/opt-in and unknown modes are usage errors. `auto` is refused because its classifier approves calls outside Omega's gate.
+Mode and opt-in come only from this command line, never the environment, config or profile. Omega always passes `--permission-mode`, never `--dangerously-skip-permissions`. `plan` and `dontAsk` need no opt-in; `dontAsk` denies tools not pre-approved. Missing or mismatched mode/opt-in and unknown modes are usage errors. `auto` is refused because its classifier approves calls outside Omega's gate.
 
 When Claude Code refuses a tool call, the run is `refused`, not `success`. The command exits 1 and lists each call in the `permission_denials` of Claude Code's result, with the flags of the wider mode it names:
 
@@ -390,7 +390,7 @@ Every `omega code-worker` subcommand but `help`, and every `repl` slash command 
 A refused flag shows only its declared name or position; an unknown `--provider` exits 2 naming the closest names, or listing every name when none is close; an unclosed quote fails the slash command's turn with exit code 2.
 
 > [!NOTE]
-> `omega chat --backend claude-code` and `omega code-worker chat --provider claude-code` run your local `claude` binary without reading or storing credentials. Use `omega login claude` for an Anthropic Console API key; any stored Anthropic OAuth tokens stay quarantined (`omega auth logout --claude-token` removes them).
+> The `claude-code` routes run your local `claude` binary without reading or storing credentials. Use `omega login claude` for an Anthropic Console API key; stored Anthropic OAuth tokens stay quarantined (`omega auth logout --claude-token` removes them).
 
 <details><summary>Source</summary>
 
@@ -400,7 +400,7 @@ The route's flags and their usage errors: `packages/cli/src/code-worker-claude-c
 
 ## Use a model on your machine or your own endpoint
 
-`--backend ollama` and `--backend lmstudio` talk to those servers at their default local ports with no key. For any other OpenAI-compatible server (vLLM, LiteLLM, llama.cpp, a gateway your team runs, or Ollama on another port), use `--backend gateway`:
+`--backend ollama` and `--backend lmstudio` use those servers' default local ports and no key. For any other OpenAI-compatible server (vLLM, LiteLLM, llama.cpp, a gateway your team runs, or Ollama on another port), use `--backend gateway`:
 
 <!-- verified-by: examples/docs/chat/ch1/local-model.test.ts -->
 ```bash
@@ -408,7 +408,7 @@ export OMEGA_MODEL_BASE_URL=http://127.0.0.1:8000/v1 OMEGA_MODEL=qwen3 OMEGA_MOD
 omega chat --backend gateway
 ```
 
-The test runs a scripted model on a loopback port in place of your server, so the chat makes real HTTP requests. Asked to summarize the README, the model called the chat's `file_read` tool, answered. The script prints the turn's tool results and reply, then what the endpoint received:
+The test runs a scripted model on a loopback port in place of your server, so the chat makes real HTTP requests. Asked to summarize the README, the model called `file_read`, then answered. The script prints the turn's tool results and reply, then what the endpoint received:
 
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/chat/ch1/local-model.ts timeout=90 -->
 ```text
@@ -421,13 +421,13 @@ What the endpoint received:
   request 2 carries the tool result: true
 ```
 
-Streaming here describes the provider transport, not a promise that the terminal shows each token: [default local interactive chat waits for its check decision](index.md#answer-display-and-check-calls). The endpoint receives streaming Chat Completions requests with the chat's system prompt and its core tools, and the second request carries the file the tool read. Tools, approvals, memory and sessions work the same on this backend as with a cloud vendor. The model has to support tool calls for the agent to act.
+Streaming is the provider transport; the terminal need not show each token ([default local interactive chat waits for its check decision](index.md#answer-display-and-check-calls)). The endpoint gets streaming Chat Completions requests with the chat's system prompt and core tools, and the second request carries the file the tool read. Tools, approvals, memory and sessions work as with a cloud vendor; the model must support tool calls.
 
-`/cost` gives a turn on this backend a dollar figure only when the endpoint reports each call's cost, as the Future AGI gateway does. The chat asks for it on every request with an `x-agentcc-include-metadata: 1` header. The gateway puts it into a stream's final chunk, as `agentcc_metadata.cost` in US dollars, or into an `x-agentcc-cost` header on a reply that is not streamed.
+`/cost` gives a turn on this backend a dollar figure only when the endpoint reports each call's cost, as the Future AGI gateway does: the chat asks for it with an `x-agentcc-include-metadata: 1` header, and the gateway returns it in US dollars as `agentcc_metadata.cost` in a stream's final chunk, or in an `x-agentcc-cost` header on a reply that is not streamed.
 
-A cost of 0 in a stream's final chunk counts as none, because the gateway writes 0 there for a call it did not price. Other turns show `the gateway reported no cost for this call`, not a price looked up by the model's name ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat); [additional interactive check calls and the `--lean` alternative](index.md#answer-display-and-check-calls)).
+A cost of 0 in a stream's final chunk counts as none: the gateway writes 0 there for a call it did not price. Other turns show `the gateway reported no cost for this call`, not a price looked up by the model's name ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat); [additional interactive check calls and the `--lean` alternative](index.md#answer-display-and-check-calls)).
 
-To keep several endpoints, each with its own id, list them in a custom providers file and name it with `OMEGA_PROVIDERS_FILE`. Each entry's `kind` is `openai-compatible` or `anthropic`. Its `apiKeyEnv` names a variable that must be set, even to a dummy value for a server with no auth:
+To keep several endpoints, each with its own id, list them in a custom providers file named by `OMEGA_PROVIDERS_FILE`. Each entry's `kind` is `openai-compatible` or `anthropic`. Its `apiKeyEnv` names a variable that must be set, even to a dummy value for a server with no auth:
 
 <!-- include: examples/docs/chat/ch1/custom-providers.json#L1-L13 -->
 ```json
@@ -485,7 +485,7 @@ First full-screen launch in an unconfigured project opens six steps: welcome, si
 
 ## Use Vertex AI
 
-`--backend vertex` uses a Google Cloud service-account key file, not login or API-key authentication. Set `OMEGA_VERTEX_CREDS`; set `GOOGLE_CLOUD_PROJECT` only if the file lacks `project_id`. The first nonblank path wins: `OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA`, `GOOGLE_APPLICATION_CREDENTIALS`. Invalid files do not fall through to another account. Chat verification and setup smoke checks use the same order.
+`--backend vertex` authenticates with a Google Cloud service-account key file, not a login or API key. Set `OMEGA_VERTEX_CREDS`, and `GOOGLE_CLOUD_PROJECT` only if the file lacks `project_id`. The first nonblank path wins (`OMEGA_VERTEX_CREDS`, `OMEGA_VERTEX_SA`, `GOOGLE_APPLICATION_CREDENTIALS`); an invalid file does not fall through to another account. Chat verification and setup smoke checks use the same order.
 
 The chat also uses Vertex AI when no backend is named anywhere and one of those variables is set. It says so on stderr, naming the variable and the project it bills, and `--backend echo` keeps it offline:
 
@@ -505,7 +505,7 @@ The notice is `vertexHouseDefaultNotice`, `packages/cli/src/chat/backend-resolut
 
 ## How it behaves under failure
 
-A missing credential does not end the process. The chat opens in setup mode, says what failed and what to set, and does not send any messages before you connect a model and type `/retry-start`. When input ends before the chat starts, as in a script, it exits 1; `/exit` exits 0. Unknown backend and vendor names exit 2. `omega login` refuses an unknown vendor before it writes anything, and a key prompt it cannot show:
+A missing credential does not end the process: the chat opens in setup mode, says what failed and what to set, and sends nothing until you connect a model and type `/retry-start`. When input ends before the chat starts, as in a script, it exits 1; `/exit` exits 0. Unknown backend and vendor names exit 2. `omega login` refuses an unknown vendor before it writes anything, and a key prompt it cannot show:
 
 <!-- verified-by: examples/docs/chat/ch1/setup-failures.test.ts -->
 ```bash
@@ -537,9 +537,9 @@ No API key provided. Pass --key <value> or run interactively.
 (exit 1)
 ```
 
-- **A prompt given as an argument**, as in `omega chat --model openai:gpt-4o-mini "hello"`, gets no setup mode: it is one turn. The chat prints what failed and the fix, says the message was not sent, and exits 1 (2 for an unknown backend).
-- **A wrong key** is not checked at launch. The first message gets the vendor's own error, such as a 401, and `/retry` sends it again after you fix the key.
-- **A prompt given as an argument that fails after the launch**, from a wrong key, a model the server does not have or a server that is down, prints the vendor's error and the fix once, and exits 1. The message is kept in the session, and the output names the command that reopens it with the same `--backend` and `--model`.
+- **A prompt given as an argument**, as in `omega chat --model openai:gpt-4o-mini "hello"`, gets no setup mode: it is one turn, which prints what failed and the fix, says the message was not sent, and exits 1 (2 for an unknown backend).
+- **A wrong key** is not checked at launch: the first message gets the vendor's own error, such as a 401, and `/retry` resends it once the key is fixed.
+- **A prompt given as an argument that fails after the launch**, from a wrong key, a model the server does not have or a server that is down, prints the vendor's error and the fix once and exits 1, keeping the message in the session and naming the command that reopens it with the same `--backend` and `--model`.
 - **A model id the catalog does not know** for that vendor is refused at launch, with `/model` and `omega models` as the fix. A [shorthand](#model-shorthands) is checked as the model it names, and its refusal names both: `model "claude-fable-5-1" is not available on anthropic (the shorthand "fable" names it)`.
 - **A local server that is not running** resolves at launch and fails on the first message with a connection error.
 - **`--backend gateway` without `OMEGA_MODEL_BASE_URL`** opens in setup mode instead of calling a placeholder URL.
@@ -557,7 +557,7 @@ Setup mode and the held message: the `setupRequired` record and the startup bloc
 >
 > - `omega providers add` writes `~/.omega/providers.json` in its own format and replaces a custom providers list kept in the same file.
 >
->   Keep custom providers in another file and name it with `OMEGA_PROVIDERS_FILE`.
+>   Keep custom providers in another file named by `OMEGA_PROVIDERS_FILE`.
 >
 > - LM Studio uses a fixed local port, Ollama `OLLAMA_HOST`; for another LM Studio address use `--backend gateway`.
 >
@@ -569,9 +569,7 @@ Setup mode and the held message: the `setupRequired` record and the startup bloc
 >
 > - `--provider claude-code` is a local code worker, not chat. `omega chat` reaches Claude with an Anthropic API key (`omega login claude`) or Claude Pro/Max OAuth (`omega login claude --oauth`).
 >
->   Tests use a `claude` stand-in emitting Claude Code JSON, including refusals; CI runs no real Claude Code.
->
->   Its mode descriptions and `permission_denials` remain unverified against Claude Code.
+>   Tests use a `claude` stand-in emitting Claude Code JSON, including refusals; CI runs no real Claude Code, so its mode descriptions and `permission_denials` are unverified against it.
 >
 > - `omega login --help` lists Connect vendors, Gateway (`--device`, `--api-key`), and `--provider` (`~/.omega/auth.json`).
 >
