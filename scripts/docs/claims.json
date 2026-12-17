@@ -86,7 +86,7 @@
       "from": "@omega/bench package.json version"
     },
     "version:@omega/bridge-runtime-node": {
-      "value": "1.0.1",
+      "value": "1.4.1",
       "from": "@omega/bridge-runtime-node package.json version"
     },
     "version:@omega/browser-tools-provider": {
@@ -174,7 +174,7 @@
       "from": "@omega/studio package.json version"
     },
     "version:@omega/studio-adapter-bridge": {
-      "value": "1.0.1",
+      "value": "1.4.1",
       "from": "@omega/studio-adapter-bridge package.json version"
     },
     "version:@omega/studio-adapter-omega-agents": {
