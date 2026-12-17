@@ -4944,6 +4944,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : apiKeyOverlayOpen ? (
         <ApiKeyOverlay
           theme={theme}
+          columns={cols}
           {...(apiKeyPick !== undefined ? { vendor: apiKeyPick.vendor } : {})}
           {...(apiKeyPick?.modelId !== undefined ? { switchTo: apiKeyPick.modelId } : {})}
           onCancel={() => {
@@ -5036,6 +5037,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : mcpSecretEnvVar !== undefined ? (
         <McpSecretOverlay
           theme={theme}
+          columns={cols}
           envVarName={mcpSecretEnvVar}
           onCancel={() => setMcpSecretEnvVar(undefined)}
           onSubmit={(value) => {
