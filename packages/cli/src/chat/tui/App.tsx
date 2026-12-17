@@ -4690,6 +4690,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onCommit={activeConfigurator.onCommit}
           onCancel={activeConfigurator.onCancel}
           maxRows={Math.max(5, rows - 10)}
+          columns={cols}
         />
       ) : authOverlayOpen ? (
         <AuthOverlay
