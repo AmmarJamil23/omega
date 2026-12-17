@@ -127,11 +127,35 @@ const PASSIVE_INSPECTION_GIT_SUBCOMMANDS = new Set<string>([
   "status", "diff", "log", "show", "branch", "tag", "rev-parse", "ls-files"
 ]);
 
+/** Read-only check runners (only when paired with no write operators/flags in the command). */
+const PURE_VERIFICATION_RUNNERS = new Set<string>([
+  "pytest", "py.test", "vitest", "jest", "mocha", "ava", "ctest", "gtest",
+  "diff", "cmp", "sha256sum", "md5sum", "shasum", "cksum",
+  "tsc", "mypy", "pyright", "flake8", "eslint"
+]);
+
 function shellCommandHasWriteOperators(command: string): boolean {
-  return /(?:>>?|<<|\btee\b|\brm\b|\bmv\b|\bcp\b|\btouch\b|\bmkdir\b|\bchmod\b|\bchown\b|\bln\b|\bsed\s+-i\b|\bdd\b)/u.test(command);
+  return /(?:>>?|<<|\btee\b|\brm\b|\bmv\b|\bcp\b|\btouch\b|\bmkdir\b|\bchmod\b|\bchown\b|\bchgrp\b|\bln\b|\bsed\s+-i\b|\bperl\b|\bruby\b|\bdd\b|\bpatch\b|\binstall\b|-delete\b|-exec(?:dir)?\b|-fprint)/u.test(command);
 }
 
-function isPurelyInspectionOrVerificationShell(command: string, isSubstantiveVerif: boolean): boolean {
+function isPurelyInspectionOrVerificationStage(stage: string): boolean {
+  const { base, sub } = extractLeadingExecutableAndSub(stage);
+  if (base === "git") return PASSIVE_INSPECTION_GIT_SUBCOMMANDS.has(sub);
+  if (base === "find") return !/\s(?:-(?:delete|exec|execdir|fprint0?|fprintf|fls))\b/u.test(stage);
+  if (base === "cargo") return sub === "test" || sub === "check" || sub === "clippy";
+  if (base === "go") return sub === "test" || sub === "vet";
+  if (base === "npm" || base === "pnpm" || base === "yarn" || base === "bun") {
+    return /^(?:test|lint|typecheck|check|vitest|jest)\b/u.test(sub) ||
+      /^\s*(?:npm|pnpm|yarn|bun)\s+run\s+(?:test|lint|typecheck|check|verify)\b/iu.test(stage);
+  }
+  if (base === "ruff") return sub === "check";
+  if (base === "curl" || base === "wget") {
+    return !/\s(?:-[oOT]|--output|--output-document|--remote-name|--upload-file|-d\b|--data|-X\s*(?:POST|PUT|DELETE|PATCH))\b/u.test(stage);
+  }
+  return PASSIVE_INSPECTION_BASE_COMMANDS.has(base) || PURE_VERIFICATION_RUNNERS.has(base);
+}
+
+function isPurelyInspectionOrVerificationShell(command: string): boolean {
   const trimmed = stripHeredocBodies(command).trim();
   if (trimmed.length === 0) return false;
   if (shellCommandHasWriteOperators(trimmed)) return false;
@@ -140,12 +164,9 @@ function isPurelyInspectionOrVerificationShell(command: string, isSubstantiveVer
     .map((s) => s.trim())
     .filter((s) => s.length > 0 && !s.startsWith("#"));
   if (segments.length === 0) return false;
-  if (isSubstantiveVerif) return true;
   return segments.every((seg) => {
-    const upstream = seg.split("|")[0]?.trim() ?? "";
-    const { base, sub } = extractLeadingExecutableAndSub(upstream);
-    if (base === "git") return PASSIVE_INSPECTION_GIT_SUBCOMMANDS.has(sub);
-    return PASSIVE_INSPECTION_BASE_COMMANDS.has(base);
+    const stages = seg.split("|").map((p) => p.trim()).filter((p) => p.length > 0);
+    return stages.length > 0 && stages.every(isPurelyInspectionOrVerificationStage);
   });
 }
 
@@ -425,7 +446,7 @@ export function extractTurnTelemetryForPid(
       if (!item.isReadOnly) {
         // Pure inspection commands (`ls`, `cat`, `git status`, ...) and non-writing verification checks
         // clear or preserve verification rather than re-dirtying `mutatedSinceLastVerification`.
-        if (!isPurelyInspectionOrVerificationShell(cmdStr, isVerif)) {
+        if (!isPurelyInspectionOrVerificationShell(cmdStr)) {
           mutatedWorkspace = true;
           if (!isVerif) {
             lastMutationAtIndex = i;

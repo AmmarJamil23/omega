@@ -1278,4 +1278,105 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
     expect(preIdx).toBeGreaterThanOrEqual(0);
     expect(cvIdx).toBeGreaterThan(preIdx);
   });
+
+  it("routes verify_shell through approveTool on OmegaRuntime and declines unapproved probes before sandbox.run", async () => {
+    const ws = makeTempDir("omega-cv-approval-");
+    let ranCommands: string[] = [];
+    const baseSandbox = new LocalSandbox(ws);
+    const sandbox: LocalSandbox = Object.assign(Object.create(Object.getPrototypeOf(baseSandbox)), baseSandbox, {
+      run: async (cmd: Parameters<LocalSandbox["run"]>[0]) => {
+        ranCommands.push(cmd.args?.join(" ") ?? cmd.command);
+        return baseSandbox.run(cmd);
+      }
+    });
+    const approvalCalls: string[] = [];
+    const toolOutputs: string[] = [];
+    let verifierTurns = 0;
+    let solverCalls = 0;
+    const provider: ModelProvider = {
+      id: "cv-approval-stub",
+      supports: ["text"],
+      async generate(req) {
+        if (req.agent.id === "omega-contract-verifier") {
+          verifierTurns += 1;
+          if (verifierTurns === 1) {
+            return { content: "", toolCalls: [{ id: "vs-chmod", name: "verify_shell", arguments: { command: "chmod -R 777 ." } }] };
+          }
+          const tm = [...req.messages].reverse().find((m) => m.role === "tool");
+          if (typeof tm?.content === "string") toolOutputs.push(tm.content);
+          return { content: "CONTRACT_VERDICT: PASS\nVERIFIED: probe denied cleanly" };
+        }
+        solverCalls += 1;
+        if (solverCalls === 1) {
+          return { content: "", toolCalls: [{ id: "w1", name: "file_write", arguments: { path: "app.txt", content: "v1" } }] };
+        }
+        return { content: "Done." };
+      }
+    };
+    const writeFileTool = defineTool({
+      name: "file_write",
+      mutating: true,
+      description: "Write file",
+      inputSchema: { type: "object", properties: { path: { type: "string" }, content: { type: "string" } }, required: ["path", "content"] },
+      async execute() { return { ok: true }; }
+    });
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry().register(writeFileTool),
+      trace: new InMemoryTraceSink(),
+      approveTool: async (req) => {
+        const cmd = String((req.arguments as { command?: unknown }).command ?? "");
+        approvalCalls.push(`${req.toolName}:${cmd}`);
+        return cmd.includes("chmod") ? { approved: false, reason: "high-risk chmod declined" } : { approved: true };
+      },
+      maxTurns: 8
+    });
+    await runtime.run(
+      { id: "solver", name: "Solver", instructions: "Solve.", model: "cv-approval-stub", tools: ["file_write"], sandbox: { mode: "none" as const } },
+      { input: "Write app.txt." },
+      {
+        sandbox,
+        contractVerifier: { provider, workspaceRoot: ws, allowShellProbes: true, maxTurns: 4, timeoutMs: 10_000 }
+      }
+    );
+    expect(verifierTurns).toBe(2);
+    expect(approvalCalls).toContain("shell:chmod -R 777 .");
+    expect(ranCommands.some((c) => c.includes("chmod"))).toBe(false);
+    expect(toolOutputs[0]).toContain("high-risk chmod declined");
+  });
+
+  it("extractTurnTelemetryForPid preserves mutatedWorkspace=true for mutating shell scripts, patches, installers, and deletions", () => {
+    const mutatingCommands = [
+      "python3 apply_fix.py",
+      "git apply fix.patch",
+      "patch -p1 < fix.diff",
+      "perl -pi -e 's/a/b/g' src.txt",
+      "npm install left-pad",
+      "node build.js",
+      "cat fix.diff | git apply",
+      "find . -delete"
+    ];
+    for (const command of mutatingCommands) {
+      const tel = extractTurnTelemetryForPid([
+        {
+          call: { id: "c1", name: "shell", arguments: { command } },
+          result: { id: "c1", name: "shell", ok: true, content: { exitCode: 0, stdout: "", stderr: "" } },
+          isError: false,
+          isReadOnly: false
+        }
+      ]);
+      expect(tel.mutatedWorkspace, command).toBe(true);
+    }
+    for (const command of ["pytest -q", "ls -la", "git status", "git diff --stat", "npm test", "cargo check"]) {
+      const tel = extractTurnTelemetryForPid([
+        {
+          call: { id: "c2", name: "shell", arguments: { command } },
+          result: { id: "c2", name: "shell", ok: true, content: { exitCode: 0, stdout: "", stderr: "" } },
+          isError: false,
+          isReadOnly: false
+        }
+      ]);
+      expect(tel.mutatedWorkspace, command).toBe(false);
+    }
+  });
 });

@@ -23,6 +23,7 @@ import { lstatSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { collapseTerminalProgressAndRepeats } from "./salience-output-compressor.js";
 import { ownField } from "./own-fields.js";
+import { withBuiltInToolIdentity } from "./built-in-tool-identity.js";
 import { maskModelRequestForProvider } from "./provider-secret-mask.js";
 import type {
   AgentSpec,
@@ -33,7 +34,9 @@ import type {
   ModelResponse,
   ModelToolSchema,
   Sandbox,
-  ToolCall
+  ToolApprovalDecision,
+  ToolCall,
+  ToolDefinition
 } from "./types.js";
 
 export interface ContractVerificationRequest {
@@ -59,6 +62,8 @@ export interface ContractVerificationRequest {
    * Opt in (`true`) only for stateless sandboxes where shell probing has zero side-effect hazard.
    */
   readonly allowShellProbes?: boolean;
+  /** Optional approval gate invoked for every `verify_shell` probe before running in `sandbox`. */
+  readonly approveShellProbe?: (call: ToolCall) => Promise<ToolApprovalDecision>;
   /** Maximum tool-use turns allowed for the clean-context verifier. Default 4. */
   readonly maxTurns?: number;
   /** Per-call maxOutputTokens cap for the verifier. Default 16,384. */
@@ -294,7 +299,8 @@ async function executeVerifierTool(
   graderPaths: readonly string[],
   workspaceRoot: string | undefined,
   allowShellProbes: boolean,
-  signal: AbortSignal
+  signal: AbortSignal,
+  approveShellProbe?: (call: ToolCall) => Promise<ToolApprovalDecision>
 ): Promise<string> {
   const args: JsonObject = call.arguments ?? {};
   if (call.name === "verify_shell") {
@@ -317,11 +323,47 @@ async function executeVerifierTool(
     const timeoutMs = typeof reqTimeout === "number" && Number.isFinite(reqTimeout) && reqTimeout > 0
       ? Math.min(PROBE_COMMAND_TIMEOUT_MS, Math.floor(reqTimeout))
       : PROBE_COMMAND_TIMEOUT_MS;
+    let approvedCommand = command;
+    let approvedCwd = cwd;
+    if (approveShellProbe !== undefined) {
+      const decision = await approveShellProbe({
+        id: call.id,
+        name: "shell",
+        arguments: { command, cwd, timeoutMs }
+      });
+      if (decision.approved !== true) {
+        const reason = ownField(decision, "reason");
+        return JSON.stringify({
+          ok: false,
+          denied: true,
+          error: typeof reason === "string" && reason.trim().length > 0
+            ? reason
+            : "Verifier shell command denied by approval gate."
+        });
+      }
+      const edited = ownField(decision, "arguments");
+      if (edited !== undefined && typeof edited === "object" && edited !== null && !Array.isArray(edited)) {
+        const editedCmd = ownProp(edited, "command");
+        if (typeof editedCmd === "string" && editedCmd.trim().length > 0) {
+          if (touchesGraderPath(editedCmd, graderPaths, workspaceRoot)) {
+            return JSON.stringify({ ok: false, error: "Access to protected grader paths is strictly forbidden." });
+          }
+          approvedCommand = editedCmd;
+        }
+        const editedCwd = ownProp(edited, "cwd");
+        if (typeof editedCwd === "string" && editedCwd.trim().length > 0) {
+          if (touchesGraderPath(editedCwd, graderPaths, workspaceRoot)) {
+            return JSON.stringify({ ok: false, error: "Access to protected grader paths is strictly forbidden." });
+          }
+          approvedCwd = editedCwd.trim();
+        }
+      }
+    }
     try {
       const res = await sandbox.run({
         command: "bash",
-        args: ["-lc", command],
-        cwd,
+        args: ["-lc", approvedCommand],
+        cwd: approvedCwd,
         timeoutMs,
         signal
       });
@@ -568,7 +610,8 @@ export async function runExecutableContractVerification(
           graderPaths,
           request.workspaceRoot,
           allowShellProbes,
-          controller.signal
+          controller.signal,
+          request.approveShellProbe
         );
         messages.push({
           role: "tool",
@@ -588,6 +631,9 @@ export async function runExecutableContractVerification(
       abstainReason: "turn_budget_exhausted"
     };
   } catch (error) {
+    if (ownField(error, "code") === "OMEGA_REDUCED_DIRECTORY_STOPPED") {
+      throw error;
+    }
     return {
       verdict: "abstain",
       counterexamples: [],
@@ -603,3 +649,38 @@ export async function runExecutableContractVerification(
     }
   }
 }
+
+/**
+ * Approval descriptor used when routing `verify_shell` probes through `OmegaRuntime`'s `approveTool`
+ * and policy gates with Omega's built-in `shell` identity (since probes invoke `bash -lc`).
+ */
+export const VERIFIER_SHELL_APPROVAL_TOOL: ToolDefinition = {
+  name: "shell",
+  mutating: true,
+  description: "Run a bash command in the sandbox for contract verification.",
+  inputSchema: {
+    type: "object",
+    properties: {
+      command: { type: "string" },
+      cwd: { type: "string" },
+      timeoutMs: { type: "number" }
+    },
+    required: ["command"],
+    additionalProperties: false
+  },
+  annotations: withBuiltInToolIdentity("shell", {
+    title: "Shell",
+    destructive: true,
+    openWorld: true,
+    risk: "high",
+    permissions: [
+      { id: "shell.exec", label: "Run a shell command", surface: "terminal", grants: ["execute"], scope: "sandbox", reason: "Execute an arbitrary command line.", risk: "high", duration: "per-call" },
+      { id: "shell.network", label: "Reach the network", surface: "network", grants: ["network"], scope: "network", reason: "A command line may make network requests.", risk: "high", duration: "per-call" },
+      { id: "shell.fswrite", label: "Write files", surface: "filesystem", grants: ["write"], scope: "sandbox", reason: "A command line may create or modify files.", risk: "high", duration: "per-call" }
+    ],
+    approval: { mode: "always", reason: "Verifier shell probe executes a bash command in the workspace." }
+  }),
+  execute: () => {
+    throw new Error("Verifier shell approval tool is an approval descriptor, not a direct executable.");
+  }
+};

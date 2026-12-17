@@ -163,7 +163,7 @@ The test behind this Checkpoint also checks what the model was shown: the three 
 
 <details><summary>Source</summary>
 
-Annotation-based approval can skip the policy check, require a decision for every call, or require one at or above the run's threshold; without an explicit policy, `destructive` or a risk at the threshold requires approval (`packages/core/src/runtime.ts:11000-11019`). The application's `approvalRequired` hook can still require a decision when the annotation check returns none (`packages/core/src/runtime.ts:10037`). The threshold defaults to `high` (`packages/core/src/runtime.ts:2399`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+Annotation-based approval can skip the policy check, require a decision for every call, or require one at or above the run's threshold; without an explicit policy, `destructive` or a risk at the threshold requires approval (`packages/core/src/runtime.ts:10972-10991`). The application's `approvalRequired` hook can still require a decision when the annotation check returns none (`packages/core/src/runtime.ts:10009`). The threshold defaults to `high` (`packages/core/src/runtime.ts:2400`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -253,7 +253,7 @@ The test checks that the model was offered `decision` with exactly the three val
 
 <details><summary>Source</summary>
 
-The runtime validates a call against the tool's input schema before approval and before `execute` (`packages/core/src/runtime.ts:7207-7265`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The runtime validates a call against the tool's input schema before approval and before `execute` (`packages/core/src/runtime.ts:7179-7237`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -419,7 +419,7 @@ The test checks that the run made two model calls before it stopped and one afte
 
 <details><summary>Source</summary>
 
-The runtime builds the approval request with the model's call id and arguments (`packages/core/src/runtime.ts:10146-10154`), and with no handler the decision is a refusal (`packages/core/src/runtime.ts:10224-10240`). When the handler throws, the turn goes to `onToolApprovalPending` before the error propagates (`packages/core/src/runtime.ts:7635-7641`). A resumed run starts from the saved messages (`packages/core/src/runtime.ts:3908-3910`) and skips the model call for the saved turn (`packages/core/src/runtime.ts:5630-5645`). `requestFromToolApproval` queues the request (`packages/core/src/permissions.ts:553-574`). The CLI's list prints no argument values (`packages/cli/src/permissions-command.ts:250-259`), and `--json` adds only their names (`packages/core/src/permissions.ts:852-883`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
+The runtime builds the approval request with the model's call id and arguments (`packages/core/src/runtime.ts:10118-10126`), and with no handler the decision is a refusal (`packages/core/src/runtime.ts:10196-10212`). When the handler throws, the turn goes to `onToolApprovalPending` before the error propagates (`packages/core/src/runtime.ts:7607-7613`). A resumed run starts from the saved messages (`packages/core/src/runtime.ts:3909-3911`) and skips the model call for the saved turn (`packages/core/src/runtime.ts:5629-5644`). `requestFromToolApproval` queues the request (`packages/core/src/permissions.ts:553-574`). The CLI's list prints no argument values (`packages/cli/src/permissions-command.ts:250-259`), and `--json` adds only their names (`packages/core/src/permissions.ts:852-883`). The tests: `examples/docs/tutorials/inbox-assistant/checkpoints.test.ts`.
 
 </details>
 
@@ -427,7 +427,7 @@ Why not let a grant cover the next run, as [Keep approvals across restarts](../h
 
 <details><summary>Source</summary>
 
-A grant with the default `exact` scope covers only a call with its arguments (`packages/core/src/permissions.ts:1820-1827`). Grant durations: a per-call grant needs the same run and call id, and a grant that ends only on revocation covers every call its scope allows (`packages/core/src/permissions.ts:1090-1099`). Every run gets a new id (`packages/core/src/runtime.ts:2750`). A reviewer's `--arguments` are stored as `approvedArguments` (`packages/core/src/permissions.ts:600`), and an approval's `arguments` replace the call's (`packages/core/src/runtime.ts:7717`).
+A grant with the default `exact` scope covers only a call with its arguments (`packages/core/src/permissions.ts:1820-1827`). Grant durations: a per-call grant needs the same run and call id, and a grant that ends only on revocation covers every call its scope allows (`packages/core/src/permissions.ts:1090-1099`). Every run gets a new id (`packages/core/src/runtime.ts:2751`). A reviewer's `--arguments` are stored as `approvedArguments` (`packages/core/src/permissions.ts:600`), and an approval's `arguments` replace the call's (`packages/core/src/runtime.ts:7689`).
 
 </details>
 
@@ -649,13 +649,13 @@ The server is not marked trusted, so its tools arrive graded high risk, and in t
 
 <details><summary>Source</summary>
 
-The CLI bridge starts only servers that could provide a tool the spec names, and preserves its tool allowlist: `packages/cli/src/run-mcp.ts:16-40`, `packages/cli/src/run-mcp.ts:86-135`.
+The CLI bridge starts only servers that could provide a tool the spec names, and preserves its tool allowlist: `packages/cli/src/run-mcp.ts:16-40`, `packages/cli/src/run-mcp.ts:86-136`.
 
 </details>
 
 <details><summary>Source</summary>
 
-Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:137-205`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:420-424`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4401-4444`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1327-1373`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1217-1316`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:664-681`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:193`).
+Why the catalog has no Gmail recipe: `packages/cli/src/chat/connectors.ts:252-261`; the test checks that the command writes exactly the entry above and that the catalog lists none. `omega mcp add`: `packages/cli/src/mcp-command.ts:137-205`. The chat imports a server with its trust setting (`packages/cli/src/chat/mcp-bridge.ts:420-424`), and an untrusted server's tools get risk `high`, `destructive` and `openWorld` (`packages/core/src/mcp.ts:4417-4460`). The chat grades a tool that is not a shell command from those annotations (`packages/cli/src/chat/approval-gate.ts:1327-1373`) and asks before a high-risk call (`packages/cli/src/chat/approval-gate.ts:1217-1316`). `full-access` approves them before that (`packages/cli/src/chat/approval-gate.ts:664-681`), and `/mode full-access` switches to it (`packages/cli/src/chat/command-palette.ts:193`).
 
 </details>
 

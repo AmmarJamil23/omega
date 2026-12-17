@@ -38,6 +38,7 @@ import {
 } from "./clth-headless-policy.js";
 import { WorkspaceTransactionManager } from "./workspace-transactions.js";
 import {
+  VERIFIER_SHELL_APPROVAL_TOOL,
   buildContractRepairPrompt,
   runExecutableContractVerification
 } from "./contract-verifier.js";
@@ -2578,21 +2579,21 @@ export class OmegaRuntime {
     runModelSettings(ownField(options, "modelSettings")); readRunContext(options);
     const remote = remoteAgentRunner(agent);
     return withSandboxCommandApprovalGate(undefined, () => withRuntimeAgentMiddleware(this.callControls.middleware, (agentMiddleware) => remote === undefined // a run opens no gate of an outer run's tool call
-      ? withInvocationTools(this.tools, () => this.blockEditors(agent, input), () =>
-          this.runInvocation(agent, input, options, agentMiddleware, checkedSessionId, checkedCurrentDate))
+      ? ((): Promise<RunOutput> => { let scope: RunScope | undefined; return withInvocationTools(this.tools, () => this.blockEditors(agent, input, () => (scope ??= runScopeChecked(input))), () => // the run's identity is read once: by the editors when they need it, else by runInvocation
+          this.runInvocation(agent, input, options, agentMiddleware, checkedSessionId, checkedCurrentDate, scope)); })()
       : this.runRemote(remote, agent, input, options, agentMiddleware)));
   }
 
-  private blockEditors(agent: AgentSpec, input: RunInput): ToolDefinition[] {
+  private blockEditors(agent: AgentSpec, input: RunInput, runScopeOnce: () => RunScope = () => runScopeChecked(input)): ToolDefinition[] {
     const policy = ownField(agent, "memory");
     const store = this.memory;
     if (!blockMemoryEnabled(policy) || !isMemoryConnector(store)
       || typeof store.updateBlock !== "function" || store instanceof MemorySnapshotBundleStore) return [];
-    const working = effectiveWorkingMemory(policy), orgId = ownField(input, "orgId"); // an editor the tenancy check refuses is not offered
+    const working = effectiveWorkingMemory(policy), runScope = runScopeOnce(), orgId = ownField(runScope, "orgId"); // an editor the tenancy check refuses is not offered
     const editors = [
       // Shared-block editors are an explicit opt-in; `sharedBlockIds` alone grants read access only.
       ...(sharedBlockEditorsEnabled(policy) && blockField<string[]>(policy, "sharedBlockIds")?.length && blockEditsAdmitted(store, orgId, true) ? memoryBlockTools({ store }) : []),
-      ...(working && (working.scope === "session" || ownField(input, "userId")) && blockEditsAdmitted(store, orgId, false) ? [workingMemoryUpdateTool({ store, policy: working })] : [])
+      ...(working && (working.scope === "session" || ownField(runScope, "userId")) && blockEditsAdmitted(store, orgId, false) ? [workingMemoryUpdateTool({ store, policy: working })] : [])
     ];
     const allowed = ownField(agent, "tools"), denied = deniedToolNameSet(agent);
     return editors.filter((tool) => this.tools.get(tool.name) === undefined && !denied.has(tool.name)
@@ -2673,7 +2674,7 @@ export class OmegaRuntime {
 
   private async runInvocation(
     agent: AgentSpec, input: RunInput, options: OmegaRuntimeRunOptions, agentMiddleware: RuntimeCallControls["middleware"],
-    checkedSessionId: ReturnType<typeof runtimeSessionId>, checkedCurrentDate?: string
+    checkedSessionId: ReturnType<typeof runtimeSessionId>, checkedCurrentDate?: string, checkedRunScope?: RunScope
   ): Promise<RunOutput> {
     // A provider may share a response object across concurrent runs with different route schemas.
     const capturedResponseHandoffs: ResponseHandoffCaptures = new WeakMap();
@@ -2802,7 +2803,7 @@ export class OmegaRuntime {
       }
     };
     return runWithActiveEmbeddingRecorder({ record: (event) => activeInputTrace.record(event) }, traceId, runId, async (): Promise<RunOutput> => {
-    const runScope = runScopeChecked(input), explicitSessionId = checkedSessionId, sessionId = explicitSessionId ?? createId("session"); // checked once at the public/internal entry boundary; an id only Object.prototype holds is no id (P-POLL PP-48)
+    const runScope = checkedRunScope ?? runScopeChecked(input), explicitSessionId = checkedSessionId, sessionId = explicitSessionId ?? createId("session"); // checked once at the public/internal entry boundary; an id only Object.prototype holds is no id (P-POLL PP-48)
     const workflowStore = this.workflowStore === undefined ? undefined : bindWorkflowStore(this.workflowStore, runScope);
     const runArtifacts = this.artifactService?.bind({
       appName: this.artifactAppName ?? ownField(agent, "id")!, sessionId,
@@ -6713,8 +6714,7 @@ export class OmegaRuntime {
             return false;
           }
           // Executable Clean-Context Adversarial Contract Verifier (`Contract-Verify-Refine`, CLTH).
-          // Runs in an isolated zero-bias context against the live workspace when a mutating run attempts
-          // to conclude, returning concrete executable counterexamples on contract failure (fail-open on error/timeout).
+          // Fail-open on error/timeout; route any `verify_shell` probe through the runtime approval & policy gates.
           if (
             !fromTool && contractVerifyMaySendBack && !preFinishCheckMaySendBack && contractVerifier !== undefined &&
             runSignal?.aborted !== true &&
@@ -6738,6 +6738,7 @@ export class OmegaRuntime {
               ...(contractVerifier.workspaceRoot !== undefined ? { workspaceRoot: contractVerifier.workspaceRoot } : {}),
               ...(contractVerifier.graderPaths !== undefined ? { graderPaths: contractVerifier.graderPaths } : {}),
               ...(contractVerifier.allowShellProbes !== undefined ? { allowShellProbes: contractVerifier.allowShellProbes } : {}),
+              ...((this.approveTool !== undefined || this.approvalRequired !== undefined || this.preActionAuthorizer !== undefined || (this.syscallTable !== undefined && this.syscallPrincipal !== undefined)) ? { approveShellProbe: (probeCall: ToolCall) => approveVerifierShellProbe({ call: probeCall, context, sessionId, agentId: agent.id, traceId, runId, signal: runSignal, trace: this.trace, resolveApproval: (this.approveTool !== undefined || this.approvalRequired !== undefined) ? () => this.resolveToolApproval(VERIFIER_SHELL_APPROVAL_TOOL, probeCall, context, runSignal) : undefined, preActionAuthorizer: this.preActionAuthorizer, preActionContext: preActionRunContext(messages, toolResults, input), syscallTable: this.syscallTable, syscallPrincipal: this.syscallPrincipal }) } : {}),
               maxTurns: inWrapup ? Math.min(4, contractVerifier.maxTurns ?? 4) : (contractVerifier.maxTurns ?? 4),
               ...(contractVerifier.maxOutputTokens !== undefined ? { maxOutputTokens: contractVerifier.maxOutputTokens } : {}),
               timeoutMs: effectiveVerifyTimeoutMs,
@@ -13208,4 +13209,84 @@ function preActionRunContext(
     toolResults: [...toolResults],
     ...(hasPriorHistory ? { hasPriorHistory: true } : {})
   };
+}
+
+/** Route contract-verifier `verify_shell` calls through the runtime's exact approval, pre-action, and syscall gates. */
+async function approveVerifierShellProbe(options: {
+  readonly call: ToolCall;
+  readonly context: RuntimeContext;
+  readonly sessionId: string;
+  readonly agentId: string;
+  readonly traceId: string;
+  readonly runId: string;
+  readonly signal: AbortSignal | undefined;
+  readonly trace: TraceSink;
+  readonly resolveApproval: (() => Promise<ToolApprovalDecision>) | undefined;
+  readonly preActionAuthorizer: OmegaPreActionAuthorizer | undefined;
+  readonly preActionContext: Pick<OmegaPreActionAuthorizationInput, "systemPrompt" | "messages" | "toolResults" | "hasPriorHistory">;
+  readonly syscallTable: SyscallTable | undefined;
+  readonly syscallPrincipal: OmegaPrincipal | undefined;
+}): Promise<ToolApprovalDecision> {
+  let decision: ToolApprovalDecision = { approved: true };
+  if (options.resolveApproval !== undefined) {
+    decision = await promiseWithAbort(
+      options.resolveApproval(),
+      options.signal,
+      () => new Error("Runtime run aborted.")
+    );
+    if (decision.approved !== true) {
+      return decision;
+    }
+  }
+  const editedArgs = ownField(decision, "arguments");
+  const authorizedArgs = editedArgs !== undefined && typeof editedArgs === "object" && editedArgs !== null && !Array.isArray(editedArgs)
+    ? editedArgs
+    : options.call.arguments;
+  if (options.preActionAuthorizer !== undefined) {
+    const preDecision = await authorizeToolCall(options.preActionAuthorizer, {
+      toolName: VERIFIER_SHELL_APPROVAL_TOOL.name,
+      toolCallId: options.call.id,
+      arguments: authorizedArgs,
+      context: options.context,
+      tool: VERIFIER_SHELL_APPROVAL_TOOL,
+      ...options.preActionContext
+    }, options.signal);
+    await options.trace.record(
+      traceEvent(options.traceId, options.runId, "tool.preaction.authorized", {
+        name: VERIFIER_SHELL_APPROVAL_TOOL.name,
+        callId: options.call.id,
+        allowed: preDecision.allowed,
+        ...(preDecision.leaseId !== undefined ? { leaseId: preDecision.leaseId } : {}),
+        ...(preDecision.reason !== undefined ? { reason: preDecision.reason } : {})
+      })
+    );
+    if (!preDecision.allowed) {
+      return { approved: false, reason: preDecision.reason ?? "pre-action authorization denied" };
+    }
+  }
+  if (options.syscallTable !== undefined && options.syscallPrincipal !== undefined) {
+    const verifierAnnotations = ownField(VERIFIER_SHELL_APPROVAL_TOOL, "annotations");
+    const sysDecision = await options.syscallTable.authorize(
+      syscallForToolCall({
+        principal: options.syscallPrincipal,
+        toolName: VERIFIER_SHELL_APPROVAL_TOOL.name,
+        callId: options.call.id,
+        taskId: options.sessionId,
+        agentId: options.agentId,
+        ...(verifierAnnotations !== undefined ? { annotations: verifierAnnotations } : {})
+      })
+    );
+    await options.trace.record(
+      traceEvent(options.traceId, options.runId, "tool.syscall.authorized", {
+        name: VERIFIER_SHELL_APPROVAL_TOOL.name,
+        callId: options.call.id,
+        decision: sysDecision.decision,
+        ...(sysDecision.unmet !== undefined ? { unmetSurface: sysDecision.unmet.requirement.surface, unmetGrant: sysDecision.unmet.grant } : {})
+      })
+    );
+    if (sysDecision.decision !== "allow") {
+      return { approved: false, reason: `Syscall policy denied shell probe (${sysDecision.decision}).` };
+    }
+  }
+  return decision;
 }

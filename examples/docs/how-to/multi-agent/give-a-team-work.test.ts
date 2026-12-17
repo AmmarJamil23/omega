@@ -223,6 +223,7 @@ test("truncated writing and declined integration keep their text as failed attem
     truncatedTurn,
     truncatedTurn,
     truncatedTurn,
+    truncatedTurn,
     { content: declined, decline: { kind: "classifier_refusal", providerReason: "refusal" } },
   ] });
   const { options } = createExample({ planner, members });
