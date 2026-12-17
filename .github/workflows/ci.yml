@@ -347,6 +347,9 @@ jobs:
           LANGGRAPH_JS_SDK_DIR: ${{ runner.temp }}/langgraph-docs-sdk
         run: pnpm docs:snippets --results "$RUNNER_TEMP/docs-results/snippets.json" --jobs 2
 
+      - name: Check README TypeScript examples
+        run: pnpm docs:readme-examples
+
       # check:guide-examples remains a blocking gate in verify for the same commit.
       - name: Collect the docs test evidence for this commit
         run: node scripts/docs/evidence/collect.mjs --results "$RUNNER_TEMP/docs-results/cookbooks.json" --results "$RUNNER_TEMP/docs-results/snippets.json" --passed-step "check:guide-examples=docs/developer-guide/examples/run-all.mjs,docs/developer-guide/examples/0*.mjs" --out "$RUNNER_TEMP/docs-evidence.json"
