@@ -448,7 +448,7 @@ export function formatTuiMemorySearch(
     const empty = `◇ no memory matched "${query}". /memory lists everything in this project.`;
     return options.jsonRequested === true ? `${empty}\n${TUI_MEMORY_JSON_UNSUPPORTED}` : empty;
   }
-  const lines = [`💭 ${records.length} match${records.length === 1 ? "" : "es"} for "${query}":`];
+  const lines = [`◇ ${records.length} match${records.length === 1 ? "" : "es"} for "${query}":`];
   for (const record of records) {
     lines.push(`  • ${memoryInspectKind(record)} — ${oneLine(record.content, MEMORY_BOARD_PREVIEW_MAX_CHARS)}`);
   }
