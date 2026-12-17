@@ -398,27 +398,29 @@ function buildTransport(input: {
   // exchanged for it, as the Connect route sends (connect/backend.ts). The raw GitHub token only goes to the exchange.
   // The GitHub Enterprise host stored with a GitHub Copilot login.
   const enterpriseHost = input.meta?.["enterpriseHost"];
-  const copilotBaseUrl = route.provider.id === "github-copilot" ? copilotChatBaseUrl(enterpriseHost, env) ?? common.baseUrl : common.baseUrl;
-  const copilotOAuth = route.provider.id === "github-copilot" && material.kind === "oauth" && route.transport === "chat-completions"
-    ? {
-        baseUrl: copilotBaseUrl,
-        token: () => "omega-managed-oauth",
-        fetch: createCopilotOAuthFetch({
-          tokenManager: storedGitHubTokenSource(material),
-          baseFetch: input.fetch ?? fetch,
-          compatBaseUrl: copilotBaseUrl ?? "",
-          enterpriseHost,
-          env
-        })
-      }
-    : undefined;
+  const useCopilotExchange =
+    route.provider.id === "github-copilot" && material.kind === "oauth" && route.transport === "chat-completions";
+  const copilotBaseUrl = useCopilotExchange
+    ? copilotChatBaseUrl(enterpriseHost, env) ?? common.baseUrl
+    : common.baseUrl;
+  const copilotExchangeFetch = useCopilotExchange
+    ? createCopilotOAuthFetch({
+        tokenManager: storedGitHubTokenSource(material),
+        baseFetch: input.fetch ?? fetch,
+        compatBaseUrl: copilotBaseUrl ?? "",
+        enterpriseHost,
+        env
+      })
+    : input.fetch;
 
   switch (route.transport) {
     case "chat-completions":
       // The vendor's `toolChoice: "none"` handling, as on the core `vendor:model` route (Gemini as text, Groq's recovery).
       return withVendorToolChoiceNoneRecovery(route.provider.id, new ChatCompletionsCompatibleProvider({
         ...common,
-        ...(copilotOAuth ?? {}),
+        baseUrl: copilotBaseUrl,
+        token: useCopilotExchange ? () => "omega-managed-oauth" : common.token,
+        ...(copilotExchangeFetch !== undefined ? { fetch: copilotExchangeFetch } : {}),
         ...chatCompletionsTransportFlags(route.capabilities),
         ...vendorToolChoiceNoneOptions(route.provider.id),
         ...(input.reasoningEffort !== undefined && route.capabilities.reasoningEffort.value === "yes"
