@@ -496,7 +496,7 @@
   },
   "counts": {
     "types": 1716,
-    "fields": 13744
+    "fields": 13755
   },
   "types": [
     {
@@ -6734,6 +6734,8 @@
         "extraTools",
         "traceSinks",
         "sandboxFor",
+        "sandboxKind",
+        "sandboxContainerImage",
         "dedicatedTaskContainer",
         "executedVerifierSandboxFor",
         "executedVerificationIsolationPolicy",
@@ -20078,6 +20080,7 @@
         "outputByteLimit",
         "reasoningEffort",
         "thinkingBudget",
+        "speed",
         "metadata",
         "signal",
         {
@@ -20167,6 +20170,11 @@
         },
         {
           "name": "resendGatewayErrorRunBudget",
+          "from": "ModelRetryOptions",
+          "in": "packages/core/src/model-retry.ts"
+        },
+        {
+          "name": "resendInternalServerErrorStatus",
           "from": "ModelRetryOptions",
           "in": "packages/core/src/model-retry.ts"
         },
@@ -26986,6 +26994,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "limits",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "keepsTurnHints",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -27277,6 +27290,11 @@
           "in": "packages/model-response-provider/src/index.ts"
         },
         {
+          "name": "limits",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "keepsTurnHints",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
@@ -27514,6 +27532,11 @@
           "name": "supports",
           "from": "OmegaResponseModelProviderConfig",
           "in": "packages/model-response-provider/src/index.ts"
+        },
+        {
+          "name": "limits",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
         },
         {
           "name": "keepsTurnHints",
@@ -29480,6 +29503,11 @@
         },
         {
           "name": "model",
+          "from": "StructuredResponsesOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "limits",
           "from": "StructuredResponsesOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -37447,6 +37475,7 @@
       "fields": [
         "enabled",
         "queueFilePath",
+        "inMemory",
         "resume",
         "workerId",
         "recordMessages",
@@ -38164,6 +38193,7 @@
         "reasoningSummary",
         "verbosity",
         "maxOutputTokens",
+        "limits",
         "requireStream",
         "toolSearch",
         "serviceTier",
@@ -41134,6 +41164,7 @@
       "fields": [
         "name",
         "rootDir",
+        "sandbox",
         "autonomy",
         "budgetDefaults",
         "now",
