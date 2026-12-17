@@ -638,15 +638,6 @@
         }
       }
     },
-    "@omega/realtime-soniox-provider": {
-      "entries": {
-        ".": {
-          "tier": "experimental",
-          "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim. Ready pages explicitly mark this package experimental.",
-          "docsAllowed": true
-        }
-      }
-    },
     "@omega/robotics-adapter": {
       "entries": {
         ".": {
