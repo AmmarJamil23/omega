@@ -12828,8 +12828,13 @@ async function recordConversationFactScreen(trace: TraceSink, traceId: string, r
 import { isUserTurn } from "./context-dropped-digest.js";
 import { isPinnedSummaryMessage } from "./context-budget.js";
 
-/** The user's own turns of a multi-turn run, keyed by the run's transcript array. */
-const conversationUserTurnsByTranscript = new WeakMap<readonly Message[], readonly Message[]>();
+/** The user's own turns of a multi-turn run, the run's current turn last when it has one, keyed by the run's transcript array. */
+interface ConversationUserTurns {
+  readonly turns: readonly Message[];
+  /** The run's own input, when it is one of the user's turns (the last of `turns`). */
+  readonly current: Message | undefined;
+}
+const conversationUserTurnsByTranscript = new WeakMap<readonly Message[], ConversationUserTurns>();
 
 /**
  * Records the user's own turns of a multi-turn run from its starting transcript `[system, ...history,
@@ -12853,6 +12858,7 @@ function conversationTurnText(content: Message["content"]): string {
 
 function rememberConversationUserTurns(messages: readonly Message[], startingTranscript: boolean): void {
   let turns: Message[];
+  let current: Message | undefined;
   if (startingTranscript) {
     const last = messages.at(-1);
     const lastIsTurn = last !== undefined && isConversationTurn(last);
@@ -12861,60 +12867,69 @@ function rememberConversationUserTurns(messages: readonly Message[], startingTra
       isConversationTurn(message) && (currentText.length === 0 || conversationTurnText(message.content) !== currentText)
     );
     turns = lastIsTurn ? [...prior, last] : prior;
+    current = lastIsTurn ? last : undefined;
   } else {
     turns = messages.slice(1).filter(isConversationTurn);
+    current = turns.at(-1);
   }
   if (turns.length < 2) return;
-  conversationUserTurnsByTranscript.set(messages, turns);
+  conversationUserTurnsByTranscript.set(messages, { turns, current });
 }
 
 /**
- * The context manager's goal anchor for a multi-turn run: the conversation's first request, projected
- * like the run's own goal, so a short follow-up ("Yes, proceed") does not replace the task the
- * conversation is about. Undefined for a single-shot run, which keeps its own input as the goal.
+ * The context manager's goal anchor for a multi-turn run: the run's current turn, projected like the
+ * run's own goal, so a fresh start works on what the user asks now and does not redo an earlier,
+ * finished request. Earlier turns stay in the reseed as context. Undefined for a single-shot run, or
+ * when the current turn has no text, which keeps the run's own goal.
  */
 function conversationAnchorGoal(messages: readonly Message[]): string | undefined {
-  const first = conversationUserTurnsByTranscript.get(messages)?.[0];
-  if (first === undefined) return undefined;
-  const text = conversationTurnText(first.content);
+  const current = conversationUserTurnsByTranscript.get(messages)?.current;
+  if (current === undefined) return undefined;
+  const text = conversationTurnText(current.content);
   return text.trim().length === 0 ? undefined : projectSemanticGoal(text);
 }
 
 const MAX_FRESH_START_CONVERSATION_CHARS = 32_000;
 const MIN_CLIPPED_TURN_CHARS = 64;
 
+/** `text` whole when it fits in `budget`, else clipped head and tail; undefined when too little room is left. */
+function fitConversationTurn(text: string, budget: number): string | undefined {
+  if (text.length <= budget) return text;
+  if (budget < MIN_CLIPPED_TURN_CHARS) return undefined;
+  const clipped = projectSemanticGoal(text, budget);
+  return clipped.trim().length > 0 ? clipped : undefined;
+}
+
 /**
  * What a fresh start keeps of a multi-turn conversation before the brief: the user turns of the
  * history and the run's own input, text only and in order, bounded to 32,000 characters total.
- * The first turn is kept first; older subsequent turns drop first; a single oversized turn clips
- * head and tail via projectSemanticGoal. Empty for a single-shot run.
+ * The last turn (the current request) is kept first, then the first turn, then the turns between,
+ * newest first; an oversized turn clips head and tail via projectSemanticGoal. Empty for a
+ * single-shot run.
  */
 function freshStartConversationTurns(messages: readonly Message[]): Message[] {
-  const texts = (conversationUserTurnsByTranscript.get(messages) ?? [])
+  const texts = (conversationUserTurnsByTranscript.get(messages)?.turns ?? [])
     .map(({ content }) => conversationTurnText(content))
     .filter((text) => text.trim().length > 0);
   if (texts.length === 0) return [];
-  const firstRaw = texts[0]!;
-  const first = firstRaw.length <= MAX_FRESH_START_CONVERSATION_CHARS
-    ? firstRaw
-    : projectSemanticGoal(firstRaw, MAX_FRESH_START_CONVERSATION_CHARS);
-  let remaining = MAX_FRESH_START_CONVERSATION_CHARS - first.length;
-  const tail: string[] = [];
-  for (let index = texts.length - 1; index >= 1 && remaining > 0; index -= 1) {
-    const text = texts[index]!;
-    if (text.length <= remaining) {
-      tail.push(text);
-      remaining -= text.length;
-    } else if (tail.length === 0 && remaining >= MIN_CLIPPED_TURN_CHARS) {
-      const clipped = projectSemanticGoal(text, remaining);
-      if (clipped.trim().length > 0) tail.push(clipped);
-      break;
-    } else {
-      break;
-    }
+  const last = fitConversationTurn(texts.at(-1)!, MAX_FRESH_START_CONVERSATION_CHARS);
+  if (last === undefined) return [];
+  if (texts.length === 1) return [{ role: "user", content: last }];
+  let remaining = MAX_FRESH_START_CONVERSATION_CHARS - last.length;
+  const first = fitConversationTurn(texts[0]!, remaining);
+  if (first !== undefined) remaining -= first.length;
+  const middle: string[] = [];
+  for (let index = texts.length - 2; index >= 1; index -= 1) {
+    const whole = texts[index]!;
+    if (whole.length > remaining && middle.length > 0) break;
+    const text = fitConversationTurn(whole, remaining);
+    if (text === undefined) break;
+    middle.push(text);
+    remaining -= text.length;
+    if (text !== whole) break;
   }
-  tail.reverse();
-  return [first, ...tail].map((content) => ({ role: "user" as const, content }));
+  middle.reverse();
+  return [...(first === undefined ? [] : [first]), ...middle, last].map((content) => ({ role: "user" as const, content }));
 }
 
 function freshStartReseedMessages(messages: readonly Message[], freshStartMessages: readonly Message[]): Message[] {
