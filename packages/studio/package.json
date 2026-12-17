@@ -34,7 +34,7 @@
     "@omega/studio-adapter-omega-agents": "workspace:*",
     "@omega/studio-protocol": "workspace:*",
     "@omega/studio-ui": "workspace:*",
-    "esbuild": "0.25.12",
+    "esbuild": "0.28.2",
     "pg": "^8.23.1"
   },
   "devDependencies": {
