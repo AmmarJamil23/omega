@@ -6,7 +6,7 @@ import {
   snapshotEgressHostEntries,
   type EgressHostSource
 } from "./chat/status-formatters.js";
-import { canFoldDefaultHistory } from "./chat/compact-surface.js";
+import { canFoldDefaultHistory } from "./chat/compact-surface.js"; import { debugReceiptLinesEnabled, verifyTreeReceiptLineForChat, withDebugReceiptFilter } from "./chat/debug-receipt-lines.js";
 import {
   autoCompactOptInFilePath, autoCompactSavedOptIn, chatAutoCompactEnabled, createAutoCompactionMonitor, formatAutoCompactAutoRunIntro,
   formatAutoCompactConsentPrompt, formatAutoCompactFailedNote, formatAutoCompactForecastIntro
@@ -77,7 +77,7 @@ import { checkManagedModePolicy } from "./chat/managed-settings.js";
 import { evaluateChatManagedLaunchPolicy } from "./chat/managed-launch-policy.js";
 import { resolvePermissionProfile, type PermissionProfile } from "./chat/permission-profiles.js";
 import type { ChatSandboxPolicyOptions } from "./chat/sandbox-policy.js";
-import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, DEFAULT_EXIT_FLUSH_TIMEOUT_MS, getTelemetryClient } from "./telemetry/index.js";
+import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient } from "./telemetry/index.js";
 import { createChatAutonomyTools } from "./chat/chat-autonomy-tools.js";
 import { chatOrchestrationScriptsRequested, createChatOrchestrationScriptStudioRecorder, ORCHESTRATION_SCRIPT_TOOL_NAME } from "./chat/orchestration-script-tool.js";
 import type { ChatPendingBackgroundMerge } from "./chat/background-merge-receipt.js";
@@ -781,7 +781,7 @@ async function runChatCommand(
     });
   };
   const reasoningProvider = decorateReasoningProvider(startupProvider);
-  activeProvider = reasoningProvider;
+  activeProvider = reasoningProvider; const showDebugReceiptLines = (): boolean => debugReceiptLinesEnabled({ verbose: operatorState.verboseMode, env: io.env ?? process.env }); if (!json) io = withDebugReceiptFilter(io, showDebugReceiptLines); // OME-2613: receipt lines only under /verbose or OMEGA_DEBUG; --json keeps every field.
   const editUndoStack: ChatEditDelta[] = [];
   const editRedoStack: ChatEditDelta[] = [];
   let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
@@ -2859,7 +2859,7 @@ async function runChatCommand(
       writeOut(io, `${verificationCaveat}\n`);
     }
     if (!json && !oneShot && verifyTreeReceipt !== undefined && verifyTreeReceipt.verdict !== "skipped") {
-      writeOut(io, `  ${verifyTreeReceipt.summaryLine}\n`);
+      const verifyLine = verifyTreeReceiptLineForChat(verifyTreeReceipt, showDebugReceiptLines()); if (verifyLine !== undefined) writeOut(io, `  ${verifyLine}\n`);
     }
     if (!json && !oneShot && capturedEpisode.dreamNotice !== undefined) {
       writeOut(io, `  ${capturedEpisode.dreamNotice}\n`);
@@ -3055,7 +3055,7 @@ async function runChatCommand(
       exit_reason: stopping ? "signal" : oneShotFailed ? "error" : "normal",
       surface: chatTelemetrySurface
     });
-    await chatTelemetry.flush({ timeoutMs: DEFAULT_EXIT_FLUSH_TIMEOUT_MS }).catch(() => undefined);
+    await chatTelemetry.flushDetached().catch(() => undefined);
     await closeScriptApprovals();
     oneShotWorkspaceTransactions?.dispose();
     await toolRuntime.dispose().catch(() => undefined);

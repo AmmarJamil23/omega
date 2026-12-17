@@ -4,7 +4,7 @@ import {
   fastSlashArgChoices,
   modelAwareSlashArgChoices,
 } from "./effort-slash-args.js";
-import { activeSlashArg, filterSlashArgChoices } from "./slash-args.js";
+import { activeSlashArg, filterSlashArgChoices, slashArgSourcesWithOverrides } from "./slash-args.js";
 import { statusEffortTag, statusFastTag } from "./components/StatusBar.js";
 
 const opus55 = {
@@ -52,13 +52,27 @@ describe("the model-aware /effort and /fast menus", () => {
   it("the composer filters the model's own rows by what was typed", () => {
     const typed = activeSlashArg("/effort m")!;
     expect(
-      filterSlashArgChoices(typed, modelAwareSlashArgChoices(opus55)).map((row) => row.value),
+      filterSlashArgChoices(typed, slashArgSourcesWithOverrides(modelAwareSlashArgChoices(opus55), undefined)).map((row) => row.value),
     ).toEqual(["medium", "max"]);
-    const claude46 = modelAwareSlashArgChoices({
-      effort: "high",
-      effortLevels: ["low", "medium", "high", "max"],
-    });
+    const claude46 = slashArgSourcesWithOverrides(
+      modelAwareSlashArgChoices({
+        effort: "high",
+        effortLevels: ["low", "medium", "high", "max"],
+      }),
+      undefined,
+    );
     expect(filterSlashArgChoices(activeSlashArg("/effort x")!, claude46)).toEqual([]);
+  });
+
+  it("the overrides win for /effort and /fast and leave the /model source in place", () => {
+    const modelIds = (command: string) =>
+      command === "/model" ? [{ value: "claude-opus-5-5", summary: "anthropic" }] : undefined;
+    const sources = slashArgSourcesWithOverrides(modelAwareSlashArgChoices(opus55), modelIds)!;
+    expect(sources("/effort")!.map((row) => row.value)).toEqual(["low", "medium", "high", "xhigh", "max", "fast"]);
+    expect(sources("/fast")!.map((row) => row.value)).toEqual(["on", "off", "status"]);
+    expect(sources("/model")!.map((row) => row.value)).toEqual(["claude-opus-5-5"]);
+    expect(sources("/theme")).toBeUndefined();
+    expect(slashArgSourcesWithOverrides({}, modelIds)).toBe(modelIds);
   });
 
   it("/fast says what on and off mean on this route", () => {

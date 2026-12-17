@@ -5995,7 +5995,7 @@ async function worker(args: string[]): Promise<number> {
   const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
   const trace = new InMemoryTraceSink(); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return 1;
   const runtime = new OmegaRuntime({
-    providers: new ProviderRegistry().register(provider.provider),
+    providers: workerProviders(args, provider.provider).reduce((registry, each) => registry.register(each), new ProviderRegistry()), // also under the --model value (worker-provider-alias.ts)
     memory: runMemoryStoreFromArgs(args),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
@@ -8776,7 +8776,7 @@ function printWorkerResult(input: {
     `Stopped: ${input.result.stoppedReason}`,
     `Trace events: ${input.traceEvents}`,
     "",
-    ...input.result.runs.map((record) => `- ${record.id}: ${record.status}${record.error ? ` (${record.error})` : ""}`),
+    ...input.result.runs.map((record) => `- ${record.id}: ${record.status}${record.error ? ` (${record.error})` : ""}`), ...workerMissingProviderHints(input.result.runs, input.providerId),
     "",
     `Exit ${input.verdict.code}: ${input.stale?.cause ?? input.verdict.reason}`, ...(input.stale !== undefined ? [input.stale.hint] : [])
   ];
@@ -11793,7 +11793,9 @@ function installTelemetryCrashHooks(
         surface,
         signal: origin === "unhandledRejection" ? "unhandledRejection" : "uncaughtException"
       });
-      void client.flush({ timeoutMs: telemetryMod.DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
+      // The crash is already on disk (captureCrash persists synchronously). This queues the rest and starts the
+      // flusher when the process lives long enough; otherwise the next command's exit sends it.
+      void client.flushDetached();
     } catch {
       // Never interfere with Node crash reporting.
     }
@@ -11862,7 +11864,7 @@ async function withCliTelemetry(args: string[], fn: () => Promise<void>): Promis
         const action = allowedDeployActions.has(rawAction) ? rawAction : "other";
         telemetry.capture("cli_deploy_action", { action, success: exitCode === 0, exit_code: exitCode });
       }
-      await telemetry.flush({ timeoutMs: telemetryMod.DEFAULT_EXIT_FLUSH_TIMEOUT_MS });
+      await telemetry.flushDetached();
     }
   }
 }
@@ -11901,3 +11903,4 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
   const banner = hostedHelpBanner(canonicalHelpNames(command).family);
   if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }
+import { workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";

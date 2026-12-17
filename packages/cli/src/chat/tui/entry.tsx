@@ -6,7 +6,7 @@ import { stopStartupProgress } from "../../startup-progress.js";
 import { createElement } from "react";
 import { ChatApp } from "./App.js";
 import { TuiCrashBoundary } from "./components/TuiCrashBoundary.js";
-import { DEFAULT_EXIT_FLUSH_TIMEOUT_MS, getTelemetryClient } from "../../telemetry/index.js";
+import { getTelemetryClient } from "../../telemetry/index.js";
 import { formatTuiRenderCrash } from "./turn-error-copy.js";
 import {
   createLiveTuiController,
@@ -564,6 +564,8 @@ export function shouldOnboard(
   // behavior below, preserving the "greet a brand-new project with setup" intent; `/getstarted` and
   // `--onboarding` always reopen it on demand.)
   if (globalCredentialStored) { return false; }
+  // A saved local Claude Code route uses the user's own `claude` CLI auth (no connect.json secret).
+  if (savedRoute?.backend === "claude-code") { return false; }
   if (!setupCompleted) { return true; }
   // A completed keyless local route does not need an environment credential.
   // Startup still resolves the saved route and reports its own connection failures.
@@ -834,10 +836,10 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     // card (and exits non-zero via onCrash) instead of vanishing into a silent exit-0.
     createElement(TuiCrashBoundary, {
       onCrash: (detail, error) => {
-        // Capture scrubbed crash metadata & flush within 500ms without blocking exit.
+        // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
         const telemetry = getTelemetryClient({ env: process.env });
         telemetry.captureCrash("tui_crash", error ?? new Error(detail), { surface: "tui_render" });
-        void telemetry.flush({ timeoutMs: DEFAULT_EXIT_FLUSH_TIMEOUT_MS }).finally(() => {
+        void telemetry.flushDetached().finally(() => {
           // The card is committed by the time this fires; give Ink a tick to flush the frame to the
           // terminal, then take the bounded-exit path with a failure code.
           setTimeout(() => lifecycle.exitProcess(1), 0);
@@ -852,7 +854,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
       workspaceRoot: path.resolve(workspaceRoot),
       ...(fullscreen ? { fullscreen: true } : {}),
       ...(plain ? { plain: true } : {}),
-      ...(io.env !== undefined ? { env: io.env } : {})
+      ...(io.env !== undefined ? { env: io.env } : {}), ...launchMotionProps(io.env ?? process.env, process.stdout.isTTY === true)
     })),
     { exitOnCtrlC: false }
   );
@@ -874,4 +876,13 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
     lifecycle.exitProcess(exitCode);
   }
   return exitCode;
+}
+
+// Imported last (imports are hoisted) so the cited line numbers above keep their place.
+import { launchMotionOverride, type MotionLevel } from "./motion.js";
+
+/** `OMEGA_REDUCED_MOTION=1` or a non-TTY stdout starts the session still (see `launchMotionOverride`). */
+function launchMotionProps(env: NodeJS.ProcessEnv, stdoutIsTTY: boolean): { readonly motionOverride?: MotionLevel } {
+  const motionOverride = launchMotionOverride(env, stdoutIsTTY);
+  return motionOverride !== undefined ? { motionOverride } : {};
 }

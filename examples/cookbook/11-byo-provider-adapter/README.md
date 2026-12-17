@@ -160,7 +160,7 @@ Keep the call ids. The model's call and the tool's result are linked only by `ca
 
 <details><summary>Source</summary>
 
-The request the runtime builds: `packages/core/src/runtime.ts:5248-5277`, with the run's abort signal from `packages/core/src/runtime.ts:5252`.
+The request the runtime builds: `packages/core/src/runtime.ts:5251-5280`, with the run's abort signal from `packages/core/src/runtime.ts:5255`.
 
 </details>
 
@@ -353,7 +353,7 @@ Any failed gate makes the status `failed`. Otherwise any `warning` or `skipped` 
 
 <details><summary>Source</summary>
 
-The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6723-6825`. The single smoke call: `packages/core/src/models.ts:6469`. The challenge: `packages/core/src/models.ts:9595-9625`. The exact match: `packages/core/src/models.ts:9587-9593`. The status rule: `packages/core/src/models.ts:7427-7437`. The redaction: `packages/core/src/models.ts:7449-7466`.
+The adapter's kit: `packages/model-provider-adapter/src/index.ts:206`. The core kit and its gates: `packages/core/src/models.ts:6730-6832`. The single smoke call: `packages/core/src/models.ts:6476`. The challenge: `packages/core/src/models.ts:9603-9633`. The exact match: `packages/core/src/models.ts:9595-9601`. The status rule: `packages/core/src/models.ts:7434-7444`. The redaction: `packages/core/src/models.ts:7456-7473`.
 
 </details>
 
