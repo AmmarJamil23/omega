@@ -3015,14 +3015,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // Every `*.error` lifecycle stage is retained here, in memory, for THIS session. `onLifecycleEvent`
   // is an optional embedding hook (a PTY simulation or the release gate supplies one), so a normal
   // launch used to keep no record at all: a failed turn left only a stable code on screen and nothing
-  // an operator could inspect afterwards. This ring is the always-on record `/debug` reads. Details
-  // are already redacted by `safeTuiLifecycleErrorDetail`, and the ring never leaves the process.
+  // an operator could inspect afterwards. This ring is the always-on record `/debug` reads. Callers pass
+  // `safeTuiLifecycleErrorDetail`; the ring redacts again so a raw detail can never reach `/debug`.
   const recentFailures: TuiRecentFailure[] = [];
   // Keep turn timing controller-owned. Tests and embedding surfaces can subscribe without relying on
   // process-global logging, and an observer must never affect the live session.
   const emitLifecycle = (stage: string, detail?: string): void => {
     if (stage.endsWith(".error")) {
-      recentFailures.push({ atMs: Date.now(), stage, detail: detail ?? "no cause reported" });
+      recentFailures.push({ atMs: Date.now(), stage, detail: detail !== undefined ? redactSensitiveText(detail) : "no cause reported" });
       if (recentFailures.length > TUI_RECENT_FAILURE_LIMIT) recentFailures.shift();
     }
     try {
@@ -8122,7 +8122,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   }).catch((error: unknown) => {
                     // A lost lesson must not break the turn, but it must not be invisible either: `/debug`
                     // reads this ring, so a silently failing write is now discoverable.
-                    emitLifecycle("memory.lesson.error", error instanceof Error ? error.message : String(error));
+                    emitLifecycle("memory.lesson.error", safeTuiLifecycleErrorDetail(error));
                   });
                   if (toolRuntime.mcpToolNames.has(result.name) || disabledMcpToolOffers.has(result.name)) {
                     mcpLessonWrites.add(write);

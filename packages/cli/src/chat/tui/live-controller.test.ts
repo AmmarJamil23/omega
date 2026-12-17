@@ -5629,6 +5629,19 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(detail).not.toContain("/Users/alice");
   });
 
+  it("redacts a dashed key escaped inside a prefixed JSON provider body in lifecycle detail", () => {
+    const key = "sk-" + "proj-" + "Zq8vT3xL".repeat(5); // gitleaks:allow -- fixture
+    const body = JSON.stringify({ error: { message: `Invalid API key:\n${key}` } });
+    const detail = safeTuiLifecycleErrorDetail(new Error(`Model provider gateway failed: 404 ${body}`));
+    expect(detail).not.toContain("Zq8vT3xL".repeat(3).slice(0, 20));
+  });
+
+  it("feeds the /debug failure ring only redacted details", async () => {
+    const controllerSource = await readFile(new URL("./live-controller.ts", import.meta.url), "utf8");
+    expect(controllerSource).toContain('emitLifecycle("memory.lesson.error", safeTuiLifecycleErrorDetail(error))');
+    expect(controllerSource).toContain('detail !== undefined ? redactSensitiveText(detail) : "no cause reported"');
+  });
+
   it("runs a real turn through app.controller.run and streams the reply", async () => {
     const controllerSource = await readFile(new URL("./live-controller.ts", import.meta.url), "utf8");
     expect(controllerSource).toContain("omega.app.controller.run(");
