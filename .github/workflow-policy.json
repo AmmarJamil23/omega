@@ -49,6 +49,7 @@
       "pypiClient": { "name": "pypi-publish", "job": "publish-pypi-client" },
       "ghcr": { "name": "ghcr-publish", "job": "publish-ghcr" },
       "githubRelease": { "name": "github-release", "job": "publish-github-release" },
+      "homebrewTap": { "name": "homebrew-tap", "job": "publish-homebrew-tap" },
       "vscode": { "name": "vscode-publish", "job": "publish-vscode" },
       "privateStaging": { "name": "private-staging", "job": "publish-private-staging" }
     },
