@@ -14,7 +14,8 @@ test("omega serve refuses to start without a bearer token, and each worker misco
   assert.ok(baseUrl.transcript.includes("Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider."));
   const providerId = await main("provider-id");
   assert.deepEqual(providerId.statuses, [0, 2]);
-  assert.ok(providerId.transcript.includes("failed (Agent contract blocked:\n$.model: No provider is registered for model 'digest-model'. Start omega worker with --provider <kind> --model digest-model (or add --provider-id digest-model when its --model already is that model), or queue the run with --backend <vendor> --model <a model this worker serves>.)"));
+  assert.ok(providerId.transcript.includes("failed (Agent contract blocked:\n$.model: No provider is registered for model 'digest-model'. Pass --provider-id digest-model on omega worker, or queue the run with --backend <vendor> --model digest-model.)"));
+  assert.ok(providerId.transcript.includes("Hint: no provider serves model 'digest-model'. Start omega worker with --provider <kind> --model digest-model, or add --provider-id digest-model to serve it with this worker's provider."));
   assert.ok(!providerId.transcript.includes("createOmega") && !providerId.transcript.includes("registry.register"));
   const fixed = await main("fix-provider-id");
   // Same store: queue, fail, corrected worker is idle, resubmit, corrected worker succeeds.

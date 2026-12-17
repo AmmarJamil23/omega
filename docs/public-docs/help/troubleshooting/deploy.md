@@ -51,7 +51,7 @@ Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7635-7644`.
+`packages/cli/src/cli-main.ts:7698-7707`.
 
 </details>
 
@@ -70,13 +70,14 @@ Stopped: max-runs
 Trace events: 5
 
 - durable_run_<id>: failed (Agent contract blocked:
-$.model: No provider is registered for model 'digest-model'. Start omega worker with --provider <kind> --model digest-model (or add --provider-id digest-model when its --model already is that model), or queue the run with --backend <vendor> --model <a model this worker serves>.)
+$.model: No provider is registered for model 'digest-model'. Pass --provider-id digest-model on omega worker, or queue the run with --backend <vendor> --model digest-model.)
+Hint: no provider serves model 'digest-model'. Start omega worker with --provider <kind> --model digest-model, or add --provider-id digest-model to serve it with this worker's provider.
 
 Exit 2: 1 drained run failed: durable_run_<id>
 (exit status 2)
 ```
 
-**Why.** A worker registers its provider under `--provider-id`, `omega-gateway` by default, and, without `--provider-id`, also under the model it runs (`--model`, else `OMEGA_MODEL`). The queued spec's `model` names a model this worker does not run, so the agent contract blocks the run. The run is `failed`, and the worker exits 2.
+**Why.** A worker registers its provider under `--provider-id`, `omega-gateway` by default, and, without `--provider-id`, also under the model it runs (`--model`, else `OMEGA_MODEL`). The queued spec's `model` names a model this worker does not run, so the agent contract blocks the run. The run is `failed`, the worker exits 2, and the `Hint:` line names the flags that serve the model.
 
 **Fix.** A `failed` run is terminal: correcting the worker does not requeue it. Submit a new run with the original spec, input and run store:
 
@@ -106,7 +107,7 @@ Exit 0: Drained 1 run; none failed.
 
 <details><summary>Source</summary>
 
-The provider id (`packages/cli/src/cli-main.ts:7635-7636`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:50-62`).
+The provider id (`packages/cli/src/cli-main.ts:7698-7699`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:50-62`).
 
 </details>
 
@@ -210,7 +211,7 @@ Refusing without acknowledgment. Re-run interactively, pass `--accept-subscripti
 
 <details><summary>Source</summary>
 
-`packages/cli/src/auth-command.ts:821-852`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:64-109`.
+`packages/cli/src/auth-command.ts:982-1013`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:65-111`.
 
 </details>
 

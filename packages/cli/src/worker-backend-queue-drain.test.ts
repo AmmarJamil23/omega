@@ -98,15 +98,47 @@ describe("omega worker drains a run queued with --backend", { timeout: 60_000 },
   }
 
   const queue = (spec: string, store: string, extra: string[] = []) =>
-    runCli(["run", "--spec", spec, "--input", "hi", "--durable", "--queued", "--run-store", store, ...extra]);
+    runCli([
+      "run",
+      "--spec",
+      spec,
+      "--input",
+      "hi",
+      "--durable",
+      "--queued",
+      "--run-store",
+      store,
+      ...extra,
+    ]);
   const drain = (store: string, extra: string[] = []) =>
-    runCli(["worker", "--run-store", store, "--provider", "openrouter", "--model", "openai/gpt-4o-mini", ...extra, "--max-runs", "1"]);
+    runCli([
+      "worker",
+      "--run-store",
+      store,
+      "--provider",
+      "openrouter",
+      "--model",
+      "openai/gpt-4o-mini",
+      ...extra,
+      "--max-runs",
+      "1",
+    ]);
 
   it("serves a run queued with --backend openrouter --model <id> from --provider openrouter --model <id>, with no --provider-id", async () => {
-    await writeFile("agent.json", JSON.stringify({ id: "greeter", name: "Greeter", instructions: "Answer.", model: "echo" }));
-    const queued = await queue("agent.json", "runs.json", ["--backend", "openrouter", "--model", "openai/gpt-4o-mini"]);
+    await writeFile(
+      "agent.json",
+      JSON.stringify({ id: "greeter", name: "Greeter", instructions: "Answer.", model: "echo" }),
+    );
+    const queued = await queue("agent.json", "runs.json", [
+      "--backend",
+      "openrouter",
+      "--model",
+      "openai/gpt-4o-mini",
+    ]);
     expect(queued.code, `stdout=${queued.stdout}\nstderr=${queued.stderr}`).toBe(0);
-    expect((await (await durableRunStoreFromPath("runs.json")).list())[0]!.agent.model).toBe("openai/gpt-4o-mini");
+    expect((await (await durableRunStoreFromPath("runs.json")).list())[0]!.agent.model).toBe(
+      "openai/gpt-4o-mini",
+    );
 
     const calls = stubOpenRouterFetch("drained ok");
     const served = await drain("runs.json");
@@ -121,13 +153,24 @@ describe("omega worker drains a run queued with --backend", { timeout: 60_000 },
   });
 
   it("names --provider-id and --backend, not the SDK calls, when the worker's model does not match the run's", async () => {
-    await writeFile("other.json", JSON.stringify({ id: "other", name: "Other", instructions: "Answer.", model: "openai/gpt-4o" }));
+    await writeFile(
+      "other.json",
+      JSON.stringify({
+        id: "other",
+        name: "Other",
+        instructions: "Answer.",
+        model: "openai/gpt-4o",
+      }),
+    );
     expect((await queue("other.json", "runs.json")).code).toBe(0);
     const calls = stubOpenRouterFetch("never sent");
     const missed = await drain("runs.json");
     expect(missed.code).toBe(2);
     expect(missed.stdout).toContain(
-      "No provider is registered for model 'openai/gpt-4o'. Start omega worker with --provider <kind> --model openai/gpt-4o (or add --provider-id openai/gpt-4o when its --model already is that model), or queue the run with --backend <vendor> --model <a model this worker serves>."
+      "No provider is registered for model 'openai/gpt-4o'. Pass --provider-id openai/gpt-4o on omega worker, or queue the run with --backend <vendor> --model openai/gpt-4o.",
+    );
+    expect(missed.stdout).toContain(
+      "Hint: no provider serves model 'openai/gpt-4o'. Start omega worker with --provider <kind> --model openai/gpt-4o, or add --provider-id openai/gpt-4o to serve it with this worker's provider.",
     );
     expect(missed.stdout).not.toContain("createOmega");
     expect(missed.stdout).not.toContain("registry.register");
@@ -140,19 +183,29 @@ describe("omega worker drains a run queued with --backend", { timeout: 60_000 },
     expect((await queue("other.json", "runs-json.json")).code).toBe(0);
     const asJson = await drain("runs-json.json", ["--json"]);
     expect(asJson.code).toBe(2);
-    expect(asJson.stdout).toContain("--provider-id openai/gpt-4o when its --model already is that model");
+    expect(asJson.stdout).toContain("--provider-id openai/gpt-4o on omega worker");
     expect(asJson.stdout).toContain("--backend <vendor>");
     expect(asJson.stdout).not.toContain("createOmega");
     expect(asJson.stdout).not.toContain("registry.register");
   });
 
   it("with an explicit --provider-id serves that id only, so the --model alias never masks it", async () => {
-    await writeFile("agent.json", JSON.stringify({ id: "greeter", name: "Greeter", instructions: "Answer.", model: "openai/gpt-4o-mini" }));
+    await writeFile(
+      "agent.json",
+      JSON.stringify({
+        id: "greeter",
+        name: "Greeter",
+        instructions: "Answer.",
+        model: "openai/gpt-4o-mini",
+      }),
+    );
     expect((await queue("agent.json", "runs.json")).code).toBe(0);
     const calls = stubOpenRouterFetch("never sent");
     const missed = await drain("runs.json", ["--provider-id", "my-router"]);
     expect(missed.code).toBe(2);
-    expect(missed.stdout).toContain("Start omega worker with --provider <kind> --model openai/gpt-4o-mini");
+    expect(missed.stdout).toContain(
+      "Hint: no provider serves model 'openai/gpt-4o-mini'. Start omega worker with --provider <kind> --model openai/gpt-4o-mini",
+    );
     expect(calls).toHaveLength(0);
 
     expect((await queue("agent.json", "runs2.json")).code).toBe(0);
@@ -162,20 +215,56 @@ describe("omega worker drains a run queued with --backend", { timeout: 60_000 },
   });
 
   it("serves the run under OMEGA_MODEL when the worker takes its model from the environment", async () => {
-    await writeFile("agent.json", JSON.stringify({ id: "greeter", name: "Greeter", instructions: "Answer.", model: "echo" }));
-    expect((await queue("agent.json", "runs.json", ["--backend", "openrouter", "--model", "openai/gpt-4o-mini"])).code).toBe(0);
+    await writeFile(
+      "agent.json",
+      JSON.stringify({ id: "greeter", name: "Greeter", instructions: "Answer.", model: "echo" }),
+    );
+    expect(
+      (
+        await queue("agent.json", "runs.json", [
+          "--backend",
+          "openrouter",
+          "--model",
+          "openai/gpt-4o-mini",
+        ])
+      ).code,
+    ).toBe(0);
     vi.stubEnv("OMEGA_MODEL", "openai/gpt-4o-mini");
     const calls = stubOpenRouterFetch("env ok");
-    const served = await runCli(["worker", "--run-store", "runs.json", "--provider", "openrouter", "--max-runs", "1"]);
+    const served = await runCli([
+      "worker",
+      "--run-store",
+      "runs.json",
+      "--provider",
+      "openrouter",
+      "--max-runs",
+      "1",
+    ]);
     expect(served.code, `stdout=${served.stdout}\nstderr=${served.stderr}`).toBe(0);
     expect(served.stdout).toContain("succeeded");
     expect(calls[0]!.body.model).toBe("openai/gpt-4o-mini");
   });
 
   it("an echo worker gets no alias: a run for a real model still fails instead of being answered by echo", async () => {
-    await writeFile("agent.json", JSON.stringify({ id: "greeter", name: "Greeter", instructions: "Answer.", model: "openai/gpt-4o-mini" }));
+    await writeFile(
+      "agent.json",
+      JSON.stringify({
+        id: "greeter",
+        name: "Greeter",
+        instructions: "Answer.",
+        model: "openai/gpt-4o-mini",
+      }),
+    );
     expect((await queue("agent.json", "runs.json")).code).toBe(0);
-    const missed = await runCli(["worker", "--run-store", "runs.json", "--model", "openai/gpt-4o-mini", "--max-runs", "1"]);
+    const missed = await runCli([
+      "worker",
+      "--run-store",
+      "runs.json",
+      "--model",
+      "openai/gpt-4o-mini",
+      "--max-runs",
+      "1",
+    ]);
     expect(missed.code).toBe(2);
     expect(missed.stdout).toContain("No provider is registered for model 'openai/gpt-4o-mini'.");
   });

@@ -2,4 +2,4 @@
 "@omega/cli": patch
 ---
 
-Fixed: `omega worker --provider <kind> --model <id>` now drains a run queued with `omega run --durable --queued --backend <vendor> --model <id>` without `--provider-id`: with no `--provider-id`, the worker also serves its provider under the model it runs (`--model`, else `OMEGA_MODEL`, and the model its adapter sends). Not for echo. A drained run that no provider serves now prints the worker and queue flags that serve its model (`--model`, `--provider-id` when the worker already runs that model, `--backend`) instead of SDK advice (`providers: [model]`, `registry.register(model)`), in the text and `--json` output of local and `--server` workers.
+Fixed: without `--provider-id`, `omega worker` now also registers its provider under `OMEGA_MODEL` (when `--model` is not passed) and the adapter's `requestModel`, so runs queued with `--backend <vendor> --model <id>` drain cleanly from environment-configured workers too (not for echo). Any remaining SDK missing-provider advice on local or `--server` worker results (text and `--json`) is rewritten to CLI flags.
