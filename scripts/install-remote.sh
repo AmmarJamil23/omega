@@ -74,6 +74,10 @@ Flags:
   --bin-dir <dir>       where to link `omega` (default: ~/.local/bin; or $OMEGA_BIN_DIR)
   --install-dir <dir>   where to place the bundle (default: ~/.local/share/omega; or $OMEGA_INSTALL_DIR)
   -h | --help           show this help
+
+Uninstall (removes the command, its receipts and the install directory; ~/.omega is kept; set
+OMEGA_BIN_DIR and OMEGA_INSTALL_DIR first if you installed with --bin-dir or --install-dir):
+  curl -fsSL https://raw.githubusercontent.com/future-agi/omega/main/install.sh | bash -s -- uninstall
 EOF
   exit 0
 }
