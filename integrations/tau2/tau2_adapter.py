@@ -1320,16 +1320,16 @@ def build_submission_bundle(
         dst = traj_dir / rf.name
         dst.write_bytes(rf.read_bytes())
         dr = DomainResults(
-            pass_1=round(metrics.pass_hat_ks.get(1, 0.0) * 100.0, 2)
+            pass_1=(metrics.pass_hat_ks[1] * 100.0)
             if 1 in metrics.pass_hat_ks
             else None,
-            pass_2=round(metrics.pass_hat_ks.get(2, 0.0) * 100.0, 2)
+            pass_2=(metrics.pass_hat_ks[2] * 100.0)
             if 2 in metrics.pass_hat_ks
             else None,
-            pass_3=round(metrics.pass_hat_ks.get(3, 0.0) * 100.0, 2)
+            pass_3=(metrics.pass_hat_ks[3] * 100.0)
             if 3 in metrics.pass_hat_ks
             else None,
-            pass_4=round(metrics.pass_hat_ks.get(4, 0.0) * 100.0, 2)
+            pass_4=(metrics.pass_hat_ks[4] * 100.0)
             if 4 in metrics.pass_hat_ks
             else None,
             cost=metrics.avg_agent_cost,
