@@ -71,7 +71,7 @@ export interface TrustPromptProps extends WithTheme {
   readonly rows?: number;
   readonly onDecide: (choice: TrustPromptChoice) => void;
   /**
-   * Not called by this card. OME-2700: typing is paused until the user chooses (the card says so), so nothing typed
+   * Not called by this card. typing is paused until the user chooses (the card says so), so nothing typed
    * here reaches the composer. Kept so callers that hand every overlay the same props still compile.
    */
   readonly onStrayInput?: (text: string) => void;
@@ -241,7 +241,7 @@ export function trustRememberLine(state: { readonly remember: boolean; readonly 
     : `[ ] remember (space) — off: this session only; ${nextLaunch}`;
 }
 
-/** OME-2700 — what the card says when the user types before choosing. */
+/** what the card says when the user types before choosing. */
 export const TRUST_TYPING_PAUSED = "Answer the trust check first, then type your message.";
 
 export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, current, now = Date.now, opensOn, saved, inventory, maxInventoryRows }: TrustPromptProps) {
@@ -333,7 +333,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, current,
       selRef.current = next;
       setSel(next);
     } else if (action.kind === "text") {
-      // OME-2700 — the card owns the keyboard until trust is decided, so typing is paused, not kept: nothing reaches
+      // the card owns the keyboard until trust is decided, so typing is paused, not kept: nothing reaches
       // the composer, nothing is half-accepted, and the card says so. Prose still cannot decide or save a choice:
       // the highlight falls back to "run reduced" and remember turns off.
       const spoken = sanitizeStrayPromptText(action.text);
@@ -385,7 +385,7 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, current,
       </Box>
     );
   }
-  // OME-2701 — the standard confirm card: a question, the folder, one line of risk, the choices, the keys.
+  // the standard confirm card: a question, the folder, one line of risk, the choices, the keys.
   const inventoryLines = inventory !== undefined ? trustCardInventoryLines(inventory, width, compact, maxInventoryRows) : [];
   return (
     <Box

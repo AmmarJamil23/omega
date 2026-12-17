@@ -162,7 +162,7 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     expect(existsSync(directoryTrustStorePath(env))).toBe(false);
   });
 
-  // OME-2700 — typing used to be kept out of sight under the card and Enter refused with no visible reason. Now the
+  // typing used to be kept out of sight under the card and Enter refused with no visible reason. Now the
   // card pauses typing, says so, and the composer opens empty once the user chooses.
   it("typing while the card is up is paused with a visible message and never reaches the composer", async () => {
     const { ws, env } = setup();
@@ -183,7 +183,7 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     expect(flat(lastFrame())).not.toContain("list the 2 largest files");
   });
 
-  it("Backspace on the card decides nothing and does not lift the typing pause (OME-2703)", async () => {
+  it("Backspace on the card decides nothing and does not lift the typing pause", async () => {
     const { ws, env } = setup();
     const { controller } = controllerWithTrustSpy();
     const { lastFrame, stdin } = render(
@@ -341,7 +341,7 @@ describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust
       );
       await submitLine(stdin, lastFrame, "/trust");
       await vi.waitFor(() => expect(flat(lastFrame())).toContain("Directory trust check"));
-      // OME-2701 — the saved choice is named once, on the "now" row.
+      // the saved choice is named once, on the "now" row.
       expect(flat(lastFrame())).toContain(`now ${saved} (saved 2026-10-23T10:00:00.000Z)`);
       expect(flat(lastFrame())).not.toContain("asked again next launch");
       await sleep(50);
@@ -625,5 +625,38 @@ describe("ChatApp — /trust over a session that runs reduced opens on 'run redu
     stdin.write("\r");
     await vi.waitFor(() => expect(flat(lastFrame())).toContain(directoryTrustSessionNote("trusted")));
     expect(directoryTrustAllowsRelaxations({ workspaceRoot: ws, env })).toBe(true);
+  });
+
+  it("under full access (--yolo), keeps the full-access warning after the launch card and omits the misleading ask clause", async () => {
+    const { ws, env } = setup();
+    const base = createMockTuiController({ schedule: () => {} });
+    const controller: ChatTuiController = {
+      ...base,
+      permissionMode: () => "full-access",
+      start: async (handlers) => {
+        await base.start(handlers);
+        handlers.onMessage({
+          id: "reduced-trust-startup",
+          role: "system",
+          text: "Directory runs reduced, but full access approves every call, commands and network tools included.",
+        });
+      },
+    };
+    const { stdin, lastFrame } = render(
+      <ChatApp
+        controller={controller}
+        initialStatus={STATUS}
+        workspaceRoot={ws}
+        env={env}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })}
+      />
+    );
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("Trust check: do you trust this folder?"));
+    await sleep(50);
+    stdin.write("\r");
+    await vi.waitFor(() =>
+      expect(flat(lastFrame())).toContain("full access approves every call, commands and network tools included")
+    );
+    expect(flat(lastFrame())).not.toContain("Commands and network tools ask before they run.");
   });
 });

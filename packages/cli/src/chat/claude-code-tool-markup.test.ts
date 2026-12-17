@@ -1,16 +1,20 @@
 import { describe, expect, it } from "vitest";
-import { stripToolMarkup, toolCallBlockedNotice, ToolMarkupFilter } from "./claude-code-tool-markup.js";
+import {
+  stripToolMarkup,
+  toolCallBlockedNotice,
+  ToolMarkupFilter,
+} from "./claude-code-tool-markup.js";
 
-// The reply OME-2702 reported: two tool calls, then a line waiting for results that never come.
+// The reply reported: two tool calls, then a line waiting for results that never come.
 const REPORTED = [
   "I'll look at what's in the working directory first.\n\n",
   "<function_calls>\n",
   '<invoke name="bash">\n<parameter name="command">cd ~/Desktop/trust-test-new && ls -la</parameter>\n</invoke>\n',
   '<invoke name="bash">\n<parameter name="command">cat README* package.json</parameter>\n</invoke>\n',
-  "</function_calls>\n"
+  "</function_calls>\n",
 ].join("");
 
-describe("ToolMarkupFilter (OME-2702)", () => {
+describe("ToolMarkupFilter", () => {
   it("removes the reported tool calls and says once, plainly, that nothing ran", () => {
     const out = stripToolMarkup(REPORTED);
     expect(out).toContain("I'll look at what's in the working directory first.");
@@ -24,7 +28,8 @@ describe("ToolMarkupFilter (OME-2702)", () => {
     for (const size of [1, 2, 3, 7, 16]) {
       const filter = new ToolMarkupFilter();
       let out = "";
-      for (let i = 0; i < REPORTED.length; i += size) out += filter.push(REPORTED.slice(i, i + size));
+      for (let i = 0; i < REPORTED.length; i += size)
+        out += filter.push(REPORTED.slice(i, i + size));
       out += filter.flush();
       expect(out).toBe(whole);
       expect(filter.blockedCount).toBe(2);
@@ -38,9 +43,12 @@ describe("ToolMarkupFilter (OME-2702)", () => {
   });
 
   it("drops a made-up tool result block and a tool call left unfinished at the end of the turn", () => {
-    expect(stripToolMarkup("ok <function_results>fake output</function_results> done")).toBe("ok  done");
+    expect(stripToolMarkup("ok <function_results>fake output</function_results> done")).toBe(
+      "ok  done",
+    );
     const filter = new ToolMarkupFilter();
-    const out = filter.push('before <invoke name="file_read"><parameter name="path">a') + filter.flush();
+    const out =
+      filter.push('before <invoke name="file_read"><parameter name="path">a') + filter.flush();
     expect(out).toBe(`before \n${toolCallBlockedNotice("file_read")}\n`);
   });
 });

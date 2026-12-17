@@ -38,7 +38,7 @@ function visibleLines(frame: string): string[] {
 }
 
 describe("story: trust short-card", () => {
-  it("the wide card is a short question+risk+choice card, not a threat-model wall (OME-2701)", () => {
+  it("the wide card is a short question+risk+choice card, not a threat-model wall", () => {
     const { lastFrame } = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_ESCALATED} columns={100} onDecide={() => {}} />
     );

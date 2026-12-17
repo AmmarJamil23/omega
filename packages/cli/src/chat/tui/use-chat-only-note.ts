@@ -7,7 +7,10 @@ import { CLAUDE_CODE_CHAT_ONLY_NOTE } from "../claude-code-tool-markup.js";
  * `/model`) would leave it promising "runs tools". This adds {@link CLAUDE_CODE_CHAT_ONLY_NOTE} to the transcript
  * once, at the first switch, and never when the box already said it.
  */
-export function useChatOnlyNote(chatOnly: boolean, dispatch: (action: { readonly type: "system"; readonly text: string }) => void): void {
+export function useChatOnlyNote(
+  chatOnly: boolean,
+  dispatch: (action: { readonly type: "system"; readonly text: string }) => void,
+): void {
   const boxSaidIt = useRef(chatOnly);
   const said = useRef(false);
   useEffect(() => {

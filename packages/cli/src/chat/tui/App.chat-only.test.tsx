@@ -29,17 +29,30 @@ const STATUS: TuiStatus = {
   busy: false,
   statusLabel: "ready",
 };
-const flat = (frame: string | undefined): string => (frame ?? "").replace(/[│╭╮╰╯─]/gu, " ").replace(/\s+/gu, " ").trim();
+const flat = (frame: string | undefined): string =>
+  (frame ?? "")
+    .replace(/[│╭╮╰╯─]/gu, " ")
+    .replace(/\s+/gu, " ")
+    .trim();
 const sleep = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 const count = (haystack: string, needle: string): number => haystack.split(needle).length - 1;
 
 /** The mock controller, with a hook to push a status from "the live controller" after start. */
-function controllerWithStatusPush(): { controller: ChatTuiController; push: (status: Partial<TuiStatus>) => void } {
+function controllerWithStatusPush(): {
+  controller: ChatTuiController;
+  push: (status: Partial<TuiStatus>) => void;
+} {
   const base = createMockTuiController({ schedule: () => {} });
   let handlers: TuiEventHandlers | undefined;
   return {
-    controller: { ...base, start(h) { handlers = h; void base.start(h); } },
-    push: (status) => handlers?.onStatus(status)
+    controller: {
+      ...base,
+      start(h) {
+        handlers = h;
+        void base.start(h);
+      },
+    },
+    push: (status) => handlers?.onStatus(status),
   };
 }
 
@@ -54,7 +67,13 @@ describe("claude-code is chat only: the TUI says so", () => {
 
   it("a session that starts on claude-code: the welcome box says chat only, offers no tool examples, and adds no note", async () => {
     const { controller } = controllerWithStatusPush();
-    const { lastFrame } = render(<ChatApp controller={controller} initialStatus={{ ...STATUS, providerId: "claude-code:opus-5-5" }} columns={110} />);
+    const { lastFrame } = render(
+      <ChatApp
+        controller={controller}
+        initialStatus={{ ...STATUS, providerId: "claude-code:opus-5-5" }}
+        columns={110}
+      />,
+    );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await sleep(50);
     const frame = flat(lastFrame());
@@ -66,7 +85,9 @@ describe("claude-code is chat only: the TUI says so", () => {
 
   it("a switch to claude-code after the box was drawn adds the note once, even when the route is reported again", async () => {
     const { controller, push } = controllerWithStatusPush();
-    const { lastFrame } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={140} />);
+    const { lastFrame } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={140} />,
+    );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     expect(flat(lastFrame())).toContain(BRANDING_TAGLINE);
     push({ providerId: "claude-code:opus-5-5" });
@@ -80,7 +101,13 @@ describe("claude-code is chat only: the TUI says so", () => {
 
   it("a session on another backend keeps the full welcome and gets no note (control)", async () => {
     const { controller } = controllerWithStatusPush();
-    const { lastFrame } = render(<ChatApp controller={controller} initialStatus={{ ...STATUS, providerId: "claude-opus-5-5" }} columns={110} />);
+    const { lastFrame } = render(
+      <ChatApp
+        controller={controller}
+        initialStatus={{ ...STATUS, providerId: "claude-opus-5-5" }}
+        columns={110}
+      />,
+    );
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await sleep(50);
     const frame = flat(lastFrame());

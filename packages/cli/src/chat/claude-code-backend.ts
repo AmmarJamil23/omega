@@ -844,7 +844,7 @@ export function createClaudeCodeChatProvider(
       "--model",
       model,
       ...(canResume && resumeSessionId !== undefined ? ["--resume", resumeSessionId] : []),
-      // OME-2702 — say up front that no tool runs here, so the model answers in text instead of writing tool calls.
+      // say up front that no tool runs here, so the model answers in text instead of writing tool calls.
       `--append-system-prompt=${built.systemPrompt !== undefined ? `${built.systemPrompt}\n\n` : ""}${CLAUDE_CODE_NO_TOOLS_NOTE}`,
     ];
 
@@ -873,7 +873,7 @@ export function createClaudeCodeChatProvider(
     let sawStreamDelta = false;
     let needsBlockSeparator = false;
     let assistantFallbackText = "";
-    // OME-2702 — tool-call markup the model writes anyway is removed from what the user sees, with one plain line.
+    // tool-call markup the model writes anyway is removed from what the user sees, with one plain line.
     const toolMarkup = new ToolMarkupFilter();
     let resultEvent: Extract<ParsedClaudeCodeStreamEvent, { readonly kind: "result" }> | undefined;
     let turnSessionId = canResume ? resumeSessionId : undefined;

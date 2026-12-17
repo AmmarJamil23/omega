@@ -440,11 +440,10 @@ describe("ChatApp (Ink integration)", () => {
 
     await vi.waitFor(() => {
       const frame = lastFrame() ?? "";
-      expect(frame).toContain("workflow routing");
-      expect(frame).toContain("full Omega: /workflow organism");
-      expect(frame).toContain("organism full Omega task tree");
-      expect(frame).toContain("continue parked work: /task-tree drive --route elastic");
-      expect(frame).not.toContain("continue parked work: /task-tree drive --route auto");
+      expect(frame).toContain("workflow — how the next task runs");
+      expect(frame).toContain("organism  task plan");
+      expect(frame).toContain("Switch: /workflow <mode>");
+      expect(frame).not.toContain("--json");
     });
   });
 
@@ -1068,7 +1067,8 @@ describe("ChatApp — society mode (Phase F)", () => {
     // is the TUI-native toggle. (Robust input via state-transition waits, not fixed sleeps.)
     await submitSlashLine(stdin, lastFrame, "/society-mode");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("society mode -> ON"));
-    expect(lastFrame() ?? "").toContain("/workflow society proves the fixed-society task-tree lane");
+    expect(lastFrame() ?? "").toContain("Fixed team of specialists");
+    expect(lastFrame() ?? "").toContain("/society-mode off");
     expect(controller.societyMode?.()).toBe(true);
   });
 
@@ -1078,7 +1078,7 @@ describe("ChatApp — society mode (Phase F)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitSlashLine(stdin, lastFrame, "/society-mode auto");
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("society mode -> AUTO"));
-    expect(lastFrame() ?? "").toContain("/workflow elastic uses adaptive task distribution");
+    expect(lastFrame() ?? "").toContain("Automatically chooses direct, fixed team, or adaptive team");
     expect(controller.societyMode?.()).toBe(true); // routing active (gate decides per turn)
   });
 
@@ -1090,9 +1090,8 @@ describe("ChatApp — society mode (Phase F)", () => {
     await submitSlashLine(stdin, lastFrame, "/society-mode elastic");
 
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("society mode -> ELASTIC"));
-    expect(lastFrame() ?? "").toContain("/workflow elastic routes complex work through run_task_tree");
-    expect(lastFrame() ?? "").toContain("/task-tree drive --route elastic");
-    expect(lastFrame() ?? "").not.toContain("/task-tree drive --route auto");
+    expect(lastFrame() ?? "").toContain("Adaptive team sized to each task");
+    expect(lastFrame() ?? "").not.toContain("run_task_tree");
     expect(controller.societyRoutingMode?.()).toBe("elastic");
   });
 
@@ -1111,8 +1110,8 @@ describe("ChatApp — society mode (Phase F)", () => {
 
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("society config"));
     expect(lastFrame() ?? "").toContain("routing: ELASTIC adaptive fork-join lane");
-    expect(lastFrame() ?? "").toContain("full organism routes: /workflow elastic | /workflow society");
-    expect(lastFrame() ?? "").toContain("task distribution: /task-tree run <task> --route elastic");
+    expect(lastFrame() ?? "").toContain("/society-config depth <0-4>");
+    expect(lastFrame() ?? "").toContain("inspect: /agents · /workflow");
   });
 
   it("renders the live society BOARD during a society turn, then settles ONE final answer", async () => {
@@ -2816,7 +2815,7 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
           trustCeremony={ceremony} workspaceRoot={ws} env={env} />
       );
       await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
-      expect(lastFrame() ?? "").toMatch(/Only trust folders you know/); // the risk named (OME-2701: plain words)
+      expect(lastFrame() ?? "").toMatch(/Only trust folders you know/); // the risk named (plain words)
       expect(DIRECTORY_TRUST_TRUSTED_NOTE).toMatch(/Directory trusted/); // copy contract
       // A bare letter is the user talking, never a decision (`consent-gesture.ts`). TUI-B08 (X16): the card
       // opens on "trust this directory" and ONE Enter answers it — for this session only. SAVING it is the
@@ -2846,7 +2845,7 @@ describe("ChatApp — W3-05 directory trust ceremony (seam)", () => {
     }
   });
 
-  // T4b, then OME-2700 — the card once parked typing "for your message" and refused Enter with no reason on screen, so
+  // T4b — the card once parked typing "for your message" and refused Enter with no reason on screen, so
   // a new user's sentence sat behind it and Enter seemed dead. Typing on the card is now paused: the card says so in
   // one line (TRUST_TYPING_PAUSED) and the text goes nowhere, so nothing piles up behind the card. A promise the UI
   // makes in words is a contract; this pins the new one.

@@ -174,7 +174,7 @@ describe("TrustPrompt render", () => {
     const flat = flatten(frame);
     expect(flat).toContain("Enter: trust this directory · ↓ then Enter: run reduced · esc decide later");
     expect(flat).toContain("[ ] remember (space): keep this choice for next time");
-    // OME-2701 — the standard confirm card: no threat-model wall, no log path, no contract version.
+    // the standard confirm card: no threat-model wall, no log path, no contract version.
     expect(flat).not.toMatch(/cannot self-approve|out-of-repo|· v1/);
     // TUI-B08 — the old footer promised an undo that was "delete that file" (which fails every directory closed).
     expect(flat).not.toMatch(/delete that file/);
@@ -295,7 +295,7 @@ describe("TrustPrompt render", () => {
     expect(onDecide).not.toHaveBeenCalled();
   });
 
-  it("Backspace and Delete after typing decide nothing and keep the pause (OME-2700, OME-2703)", async () => {
+  it("Backspace and Delete after typing decide nothing and keep the pause", async () => {
     const onDecide = vi.fn();
     const { stdin, lastFrame } = render(
       <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} onDecide={onDecide} />
@@ -522,7 +522,7 @@ describe("TrustPrompt · one reflex keystroke after typing takes the safe outcom
     }
   });
 
-  // OME-2700 — the card used to promise "your typing is kept", keep it out of sight, then refuse Enter. Typing is now
+  // the card used to promise "your typing is kept", keep it out of sight, then refuse Enter. Typing is now
   // paused: nothing reaches the composer and the card says what to press.
   it("pauses typing until a choice: nothing reaches the composer and the card says what to press", async () => {
     const onStrayInput = vi.fn();
@@ -616,7 +616,7 @@ describe("TrustPrompt · where the card opens (lead rulings 270 and 307)", () =>
             current={`${saved} (saved 2026-10-24T00:00:00.000Z)`} opensOn={trustCardOpensOn({ card: "command", saved, now: verified(saved) })} saved={saved} />
         );
         await sleep(SETTLE);
-        // OME-2701 — the saved choice is named once, on the "now" row; the remember row no longer repeats it.
+        // the saved choice is named once, on the "now" row; the remember row no longer repeats it.
         expect(flatten(lastFrame() ?? "")).not.toContain("asked again next launch");
         expect((lastFrame() ?? "").split("\n").some((line) => line.includes(`now ${saved} (saved 2026-10-24T00:00:00.000Z)`))).toBe(true);
         unmount();

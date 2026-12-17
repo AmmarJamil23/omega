@@ -1,5 +1,5 @@
 /**
- * OME-2702 — the `claude-code` chat backend runs `claude -p` with no tools (`--tools ""`), so a tool call the model
+ * the `claude-code` chat backend runs `claude -p` with no tools (`--tools ""`), so a tool call the model
  * writes is only text: nothing runs and no result comes back. Printed as is, the user saw raw `<invoke name="bash">`
  * markup followed by "waiting for the tool results", which never arrive.
  *
@@ -14,14 +14,16 @@ export const CLAUDE_CODE_NO_TOOLS_NOTE = [
   "Omega's claude-code chat backend cannot run tools: no tool call will run and no tool result will come back.",
   "Do not write tool-call markup such as <invoke> or <function_calls>.",
   "Answer from the conversation alone. If the task needs files read or commands run, say so in one sentence and suggest",
-  "running it as one task with tools: `omega code-worker chat --provider claude-code --task \"<the task>\"`."
+  'running it as one task with tools: `omega code-worker chat --provider claude-code --task "<the task>"`.',
 ].join(" ");
 
 /** The line shown in place of the first tool call in a turn. */
 export function toolCallBlockedNotice(tool: string | undefined): string {
   const what = tool !== undefined ? `\`${tool}\`` : "a tool";
-  return `⚠ The model asked to run ${what}, but the claude-code backend can't run tools, so nothing ran. ` +
-    "To run it with tools, use `omega code-worker chat --provider claude-code --task \"...\"`.";
+  return (
+    `⚠ The model asked to run ${what}, but the claude-code backend can't run tools, so nothing ran. ` +
+    'To run it with tools, use `omega code-worker chat --provider claude-code --task "..."`.'
+  );
 }
 
 /** The shorter line for each later tool call in the same turn. */
@@ -30,9 +32,13 @@ export function toolCallBlockedRepeatNotice(tool: string | undefined): string {
 }
 
 /** Blocks removed whole, open tag to close tag. `invoke` carries the tool name. */
-const BLOCKS: readonly { readonly open: string; readonly close: string; readonly names: boolean }[] = [
+const BLOCKS: readonly {
+  readonly open: string;
+  readonly close: string;
+  readonly names: boolean;
+}[] = [
   { open: "<invoke", close: "</invoke>", names: true },
-  { open: "<function_results", close: "</function_results>", names: false }
+  { open: "<function_results", close: "</function_results>", names: false },
 ];
 /** Wrapper tags removed on their own; the blocks inside them are handled above. */
 const WRAPPERS: readonly string[] = ["<function_calls>", "</function_calls>"];
@@ -80,7 +86,8 @@ export class ToolMarkupFilter {
       if (this.inside !== undefined) {
         const end = this.pending.indexOf(this.inside.close);
         if (end < 0) {
-          if (this.pending.length > MAX_BLOCK_CHARS) this.pending = this.pending.slice(-this.inside.close.length);
+          if (this.pending.length > MAX_BLOCK_CHARS)
+            this.pending = this.pending.slice(-this.inside.close.length);
           return out;
         }
         const block = this.pending.slice(0, end);
@@ -141,7 +148,10 @@ export function stripToolMarkup(text: string): string {
 
 /** True when a session's provider is the claude-code chat backend (`claude-code` or `claude-code:<model>`). */
 export function isClaudeCodeRoute(providerId: string | undefined): boolean {
-  return providerId === CLAUDE_CODE_ROUTE || (providerId !== undefined && providerId.startsWith(`${CLAUDE_CODE_ROUTE}:`));
+  return (
+    providerId === CLAUDE_CODE_ROUTE ||
+    (providerId !== undefined && providerId.startsWith(`${CLAUDE_CODE_ROUTE}:`))
+  );
 }
 const CLAUDE_CODE_ROUTE = "claude-code";
 
@@ -151,4 +161,4 @@ const CLAUDE_CODE_ROUTE = "claude-code";
  */
 export const CLAUDE_CODE_CHAT_ONLY_NOTE =
   "Claude Code (your subscription) is chat only here: it can't run tools or read and edit files in this folder. " +
-  "For a task with tools, run: omega code-worker chat --provider claude-code --task \"<the task>\"";
+  'For a task with tools, run: omega code-worker chat --provider claude-code --task "<the task>"';

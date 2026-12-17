@@ -179,7 +179,7 @@ describe("TrustPrompt — the decision applies the option on screen (ref, not st
     expect(onDecide).toHaveBeenCalledWith({ kind: "decide", decision: "trusted", remember: false });
   });
 
-  it("a paste is paused like typing: nothing reaches the composer, and it never decides (OME-2700)", async () => {
+  it("a paste is paused like typing: nothing reaches the composer, and it never decides", async () => {
     const onDecide = vi.fn();
     const onStrayInput = vi.fn();
     const { stdin } = render(

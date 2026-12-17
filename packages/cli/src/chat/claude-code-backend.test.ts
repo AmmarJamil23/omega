@@ -270,7 +270,7 @@ describe("parseClaudeCodeStreamLine & buildClaudeCodeTurnPrompt", () => {
 });
 
 describe("createClaudeCodeChatProvider & resolveClaudeCodeChatBackend", () => {
-  it("OME-2702: tool-call markup split across stream chunks never reaches the user; one plain line says nothing ran", async () => {
+  it("tool-call markup split across stream chunks never reaches the user; one plain line says nothing ran", async () => {
     const records: FakeChildRecord[] = [];
     const provider = createClaudeCodeChatProvider({
       claudePath: "/usr/local/bin/claude",
