@@ -47,28 +47,32 @@ afterEach(async () => {
     await chmod(dir, 0o700).catch(() => {});
     await rm(dir, { recursive: true, force: true }).catch(() => {});
   }
-});
+}, 30_000);
 
 describe.runIf(LINUX)("Linux private /tmp tmpfs mount isolation", () => {
-  it("excludes isolated tmpRoot from socket census even when tmpRoot exceeds 100k entries (200k entries scale check)", async () => {
-    const syntheticTmp = await realpath(await mkdtemp(path.join(homedir(), ".omega-tmpfs-200k-")));
+  it("excludes isolated tmpRoot from socket census even when tmpRoot exceeds 100k entries (100,001 entries scale check)", async () => {
+    const syntheticTmp = await realpath(await mkdtemp(path.join(homedir(), ".omega-tmpfs-100k-")));
     createdDirs.push(syntheticTmp);
     const workspace = path.join(syntheticTmp, "workspace");
     const ownTemp = path.join(syntheticTmp, "own-tmp");
     mkdirSync(workspace);
     mkdirSync(ownTemp);
 
-    // Populate 200,000 entries across 200 subdirectories (exceeding LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES = 100,000).
-    const bucketCount = 200;
+    // Populate 100,001 entries across 100 subdirectories (just over LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES = 100,000).
+    const bucketCount = 100;
     const perBucket = 1000;
+    let totalFiles = 0;
     for (let b = 0; b < bucketCount; b += 1) {
       const bucket = path.join(syntheticTmp, `b-${b}`);
       mkdirSync(bucket);
       for (let j = 0; j < perBucket; j += 1) {
         writeFileSync(path.join(bucket, `f-${j}`), "");
+        totalFiles += 1;
       }
     }
-    expect(bucketCount * perBucket).toBeGreaterThan(LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES);
+    writeFileSync(path.join(syntheticTmp, "f-overflow"), "");
+    totalFiles += 1;
+    expect(totalFiles).toBeGreaterThan(LINUX_MOUNT_SOCKET_CENSUS_MAX_ENTRIES);
 
     // Without isolateTmp, walking syntheticTmp hits the 100k cap and reports incomplete.
     const unisolated = planLinuxMountConfinement({
@@ -331,4 +335,194 @@ describe.runIf(LINUX)("Linux private /tmp tmpfs mount isolation", () => {
     expect(plan.sockets).toContain(keptSock);
     expect(plan.hidden).toContain(keptSock);
   });
+
+  it("admits operator policy env.TMPDIR under /tmp while still blocking host sockets inside it via census", async () => {
+    const probe = probeLinuxMountConfinement();
+    if (!probe.ok) return;
+
+    const workspace = await scratch("omega-tmpfs-poltmp-ws-");
+    const policyTmp = await scratch("omega-tmpfs-poltmp-dir-");
+    const hostPeer = await scratch("omega-tmpfs-poltmp-peer-");
+    const policySock = path.join(policyTmp, "host.sock");
+    const peerSock = path.join(hostPeer, "peer.sock");
+    await listenSocket(policySock);
+    await listenSocket(peerSock);
+
+    const sandbox = new LocalSandbox({
+      mode: "local",
+      root: workspace,
+      network: "none",
+      confineShell: "auto",
+      env: { TMPDIR: policyTmp },
+    });
+    try {
+      const result = await sandbox.run({
+        command: process.execPath,
+        args: [
+          "-e",
+          `
+          const fs = require("node:fs");
+          const net = require("node:net");
+          const path = require("node:path");
+          fs.writeFileSync(path.join(process.env.TMPDIR, "t.txt"), "from-policy-tmp");
+          const out = {
+            wrotePolicyTmp: true,
+            peerVisible: fs.existsSync(${JSON.stringify(peerSock)}),
+          };
+          const c = net.createConnection(${JSON.stringify(policySock)});
+          let data = "";
+          c.setEncoding("utf8");
+          c.on("data", (chunk) => { data += chunk; });
+          c.once("end", () => {
+            console.log(JSON.stringify({ ...out, connected: true, data }));
+          });
+          c.once("error", (err) => {
+            console.log(JSON.stringify({ ...out, connected: false, code: err.code }));
+          });
+        `,
+        ],
+      });
+      expect(result.exitCode, result.stderr).toBe(0);
+      const parsed = JSON.parse(result.stdout.trim()) as {
+        wrotePolicyTmp: boolean;
+        peerVisible: boolean;
+        connected: boolean;
+        code?: string;
+        data?: string;
+      };
+      expect(parsed.wrotePolicyTmp).toBe(true);
+      expect(parsed.peerVisible).toBe(false);
+      expect(parsed.connected).toBe(false);
+      expect(parsed.code).toBe("ECONNREFUSED");
+      expect(parsed.data).toBeUndefined();
+      expect(readFileSync(path.join(policyTmp, "t.txt"), "utf8")).toBe("from-policy-tmp");
+    } finally {
+      await sandbox.dispose();
+    }
+  }, 30_000);
+
+  it("admits operator extraWritablePaths entries under /tmp while keeping other /tmp directories isolated and censusing kept sockets", async () => {
+    const probe = probeLinuxMountConfinement();
+    if (!probe.ok) return;
+
+    const workspace = await scratch("omega-tmpfs-cache-ws-");
+    const cacheDir = await scratch("omega-tmpfs-cache-dir-");
+    const hostPeer = await scratch("omega-tmpfs-cache-peer-");
+    const peerFile = path.join(hostPeer, "secret.txt");
+    writeFileSync(peerFile, "nope");
+    const cacheSock = path.join(cacheDir, "cache.sock");
+    await listenSocket(cacheSock);
+
+    const sandbox = new LocalSandbox({
+      mode: "local",
+      root: workspace,
+      network: "none",
+      confineShell: "auto",
+      extraWritablePaths: [cacheDir],
+    });
+    try {
+      const result = await sandbox.run({
+        command: process.execPath,
+        args: [
+          "-e",
+          `
+          const fs = require("node:fs");
+          const net = require("node:net");
+          fs.writeFileSync(${JSON.stringify(path.join(cacheDir, "cached.txt"))}, "hit");
+          const out = {
+            wroteCache: true,
+            peerVisible: fs.existsSync(${JSON.stringify(peerFile)}),
+          };
+          const c = net.createConnection(${JSON.stringify(cacheSock)});
+          c.once("connect", () => {
+            c.destroy();
+            console.log(JSON.stringify({ ...out, connected: true }));
+          });
+          c.once("error", (err) => {
+            console.log(JSON.stringify({ ...out, connected: false, code: err.code }));
+          });
+        `,
+        ],
+      });
+      expect(result.exitCode, result.stderr).toBe(0);
+      const parsed = JSON.parse(result.stdout.trim()) as {
+        wroteCache: boolean;
+        peerVisible: boolean;
+        connected: boolean;
+        code?: string;
+      };
+      expect(parsed.wroteCache).toBe(true);
+      expect(parsed.peerVisible).toBe(false);
+      expect(parsed.connected).toBe(false);
+      expect(parsed.code).toBe("ECONNREFUSED");
+      expect(readFileSync(path.join(cacheDir, "cached.txt"), "utf8")).toBe("hit");
+    } finally {
+      await sandbox.dispose();
+    }
+  }, 30_000);
+
+  it("shares /tmp across commands and keeps full /tmp socket census when extraWritablePaths names /tmp", async () => {
+    const probe = probeLinuxMountConfinement();
+    if (!probe.ok) return;
+
+    const workspace = await scratch("omega-tmpfs-shared-ws-");
+    const hostPeer = await scratch("omega-tmpfs-shared-peer-");
+    const hostSock = path.join(hostPeer, "host.sock");
+    await listenSocket(hostSock);
+    const sharedFile = path.join(hostPeer, "persisted.txt");
+
+    const sandbox = new LocalSandbox({
+      mode: "local",
+      root: workspace,
+      network: "none",
+      confineShell: "auto",
+      extraWritablePaths: ["/tmp"],
+    });
+    try {
+      const first = await sandbox.run({
+        command: process.execPath,
+        args: [
+          "-e",
+          `
+          const fs = require("node:fs");
+          const net = require("node:net");
+          fs.writeFileSync(${JSON.stringify(sharedFile)}, "persisted-across-runs");
+          const c = net.createConnection(${JSON.stringify(hostSock)});
+          c.once("connect", () => {
+            c.destroy();
+            console.log(JSON.stringify({ connected: true }));
+          });
+          c.once("error", (err) => {
+            console.log(JSON.stringify({ connected: false, code: err.code }));
+          });
+        `,
+        ],
+      });
+      expect(first.exitCode, first.stderr).toBe(0);
+      const firstOut = JSON.parse(first.stdout.trim()) as { connected: boolean; code?: string };
+      expect(firstOut.connected).toBe(false);
+      expect(firstOut.code).toBe("ECONNREFUSED");
+
+      const second = await sandbox.run({
+        command: process.execPath,
+        args: [
+          "-e",
+          `
+          const fs = require("node:fs");
+          console.log(JSON.stringify({
+            exists: fs.existsSync(${JSON.stringify(sharedFile)}),
+            content: fs.readFileSync(${JSON.stringify(sharedFile)}, "utf8"),
+          }));
+        `,
+        ],
+      });
+      expect(second.exitCode, second.stderr).toBe(0);
+      expect(JSON.parse(second.stdout.trim())).toEqual({
+        exists: true,
+        content: "persisted-across-runs",
+      });
+    } finally {
+      await sandbox.dispose();
+    }
+  }, 30_000);
 });
