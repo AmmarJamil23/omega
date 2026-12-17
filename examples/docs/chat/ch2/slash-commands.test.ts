@@ -245,6 +245,8 @@ test("line mode: /schedule writes the task to the project's schedule file, a bar
 });
 
 const CHAT_PAGES = ["slash-commands.md", "background-tasks.md", "mcp-plugins-and-skills.md", "customize.md"];
+/** Partial names the menu docs show being typed (`/mdl` finds `/model`): queries, not commands. */
+const TYPED_QUERIES = new Set(["/mdl", "/cr", "/mo"]);
 
 test("every slash command these pages name in inline code is a command the chat has", async () => {
   const rows = await registry();
@@ -262,7 +264,11 @@ test("every slash command these pages name in inline code is a command the chat 
     const page = readFileSync(join(REPO, "docs/public-docs/chat", file), "utf8").replace(/```[\s\S]*?```/g, "");
     const named = [...page.matchAll(/`(\/[a-z][a-z0-9_-]*)/g)].map((match) => match[1]!);
     // `/tmp` and `/var/tmp` (background-tasks.md) are folders the confined shell may write, not commands.
-    const unknown = [...new Set(named)].filter((name) => !known.has(name) && !name.startsWith("/path") && name !== "/tmp" && name !== "/var");
+    // `/user:<name>` (slash-commands.md) is the prefix of a project command, not a command itself.
+    const unknown = [...new Set(named)].filter(
+      (name) => !known.has(name) && !name.startsWith("/path") && name !== "/tmp" && name !== "/var" && name !== "/user"
+        && !TYPED_QUERIES.has(name)
+    );
     assert.deepEqual(unknown, [], `${file} names commands the chat does not have`);
   }
 });
