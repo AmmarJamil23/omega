@@ -87,6 +87,8 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("chat/first-touch-hints.ts")]: { writes: ["chat-first-touch-hints.json"] },
   [cli("chat/notify-sinks.ts")]: { writes: ["notify-settings.json"], derived: ["notify-settings.json.corrupt-<time>"] },
   [cli("chat/tui/input-history-store.ts")]: { writes: ["chat-input-history.jsonl"] },
+  // One file per running chat, named by its process id; the chat removes it on exit (omega sessions --live).
+  [cli("chat/live-sessions.ts")]: { writes: ["live-sessions"], derived: ["<pid>.json"] },
   [cli("chat/directory-trust.ts")]: {
     writes: ["directory-trust", "decisions.json", "directory-trust.key"],
     derived: ["decisions.json.lock", "decisions.json.corrupt-<time>"]
@@ -113,6 +115,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
     other: ["config.json", "connect.json", "chat.config.json", "memory.json", "chat-memory.json", "profiles", "brain"]
   },
   [cli("update/registry-rollback.ts")]: { writes: ["registry-install-history.json"] },
+  [cli("telemetry/config.ts")]: { writes: ["telemetry.json"], other: ["config.json", "chat.config.json"] },
   [cli("society/brain-dir.ts")]: { writes: ["brain"] },
   [cli("chat/trajectdb-bridge.ts")]: {
     writes: ["trajectories", "users", "trajectories.jsonl"],

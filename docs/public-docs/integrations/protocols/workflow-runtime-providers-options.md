@@ -274,6 +274,7 @@ What the handler answers. The provider stores it under the job's id for the stat
 | `journal` | [`RuntimeJournalOptions`](../../components/runtime-and-context-options.md#crash-recovery-journal) \| `false` | No | — | The tool journal for `tool` nodes, so a resume does not repeat an effect that already ran. Defaults to the runtime's own `journal`, then the process default (`setDefaultToolJournal`), then a file beside a `FileWorkflowRunStore`; `false` turns it off. |
 | `onEvent` | `OmegaGraphWorkflowRuntimeEventHandler` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `maxCachedRuns` | `number` | No | — | Maximum number of invocations cached in memory (LRU eviction). Default: 512. |
 | `name` | `string` | No | `"Omega graph workflow provider"` | — |
 | `id` | `string` | No | — | — |
 | `tags` | `string[]` | No | — | — |
@@ -320,7 +321,7 @@ The recommended value is 24 hours (`86_400_000`). It is longer than the slowest 
 
 <details><summary>Source</summary>
 
-`packages/workflow-graph-provider/src/index.ts:107-121`, `packages/workflow-graph-provider/src/index.ts:279-294`, `packages/workflow-graph-provider/src/index.ts:334-335`, `packages/workflow-graph-provider/src/index.ts:478-491`, `packages/workflow-graph-provider/src/index.ts:523-539`, `packages/core/src/workflow-graph-fingerprint.ts:28-74`, `packages/core/src/workflow.ts:1044-1046`.
+`packages/workflow-graph-provider/src/index.ts:107-121`, `packages/workflow-graph-provider/src/index.ts:281-296`, `packages/workflow-graph-provider/src/index.ts:336-337`, `packages/workflow-graph-provider/src/index.ts:483-496`, `packages/workflow-graph-provider/src/index.ts:528-544`, `packages/core/src/workflow-graph-fingerprint.ts:28-74`, `packages/core/src/workflow.ts:1044-1046`.
 
 </details>
 
@@ -403,7 +404,7 @@ manifest metadata: nodes 4, owner docs-team
 
 <details><summary>Source</summary>
 
-The graph defaults and the manifest metadata (`packages/workflow-graph-provider/src/index.ts:216-270`); the runtime per job, the event hook and the run store (`packages/workflow-graph-provider/src/index.ts:310-546`, `packages/workflow-graph-provider/src/index.ts:1139-1185`); the run input (`packages/workflow-graph-provider/src/index.ts:1031-1051`).
+The graph defaults and the manifest metadata (`packages/workflow-graph-provider/src/index.ts:218-272`); the runtime per job, the event hook and the run store (`packages/workflow-graph-provider/src/index.ts:312-551`, `packages/workflow-graph-provider/src/index.ts:1144-1190`); the run input (`packages/workflow-graph-provider/src/index.ts:1036-1056`).
 
 </details>
 
@@ -421,7 +422,7 @@ The next `workflow_resume` of that checkpoint applies the recorded decisions. Th
 
 <details><summary>Source</summary>
 
-The approval call (`packages/workflow-graph-provider/src/index.ts:346-390`); the refusal of `workflowApprovals`, and of a `workflowResumes` entry that names an approval step, in a job (`packages/workflow-graph-provider/src/index.ts:394-404`, `packages/workflow-graph-provider/src/approvals.ts:118-174`); the decisions applied on resume (`packages/workflow-graph-provider/src/index.ts:1053-1087`); the recorded decisions and the client (`packages/workflow-graph-provider/src/approvals.ts:189-268`, `packages/workflow-graph-provider/src/approvals.ts:280-305`).
+The approval call (`packages/workflow-graph-provider/src/index.ts:351-395`); the refusal of `workflowApprovals`, and of a `workflowResumes` entry that names an approval step, in a job (`packages/workflow-graph-provider/src/index.ts:399-409`, `packages/workflow-graph-provider/src/approvals.ts:118-174`); the decisions applied on resume (`packages/workflow-graph-provider/src/index.ts:1058-1092`); the recorded decisions and the client (`packages/workflow-graph-provider/src/approvals.ts:189-268`, `packages/workflow-graph-provider/src/approvals.ts:280-305`).
 
 </details>
 
@@ -1384,6 +1385,7 @@ The adapter example [above](#omegaworkflowruntimeadapterconfig) runs the kit wit
 | `journal` | [`RuntimeJournalOptions`](../../components/runtime-and-context-options.md#crash-recovery-journal) \| `false` | No | — | The tool journal for `tool` nodes, so a resume does not repeat an effect that already ran. Defaults to the runtime's own `journal`, then the process default (`setDefaultToolJournal`), then a file beside a `FileWorkflowRunStore`; `false` turns it off. |
 | `onEvent` | `OmegaGraphWorkflowRuntimeEventHandler` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `maxCachedRuns` | `number` | No | — | Maximum number of invocations cached in memory (LRU eviction). Default: 512. |
 | `name` | `string` | No | — | — |
 | `id` | `string` | No | `"omega-local-workflow-provider"` | — |
 | `tags` | `string[]` | No | — | — |
@@ -1415,7 +1417,7 @@ The adapter example [above](#omegaworkflowruntimeadapterconfig) runs the kit wit
 
 <details><summary>Source</summary>
 
-`packages/workflow-graph-provider/src/index.ts:186-194`, `packages/workflow-graph-provider/src/index.ts:279-294`, `packages/workflow-graph-provider/src/index.ts:478-485`, `packages/workflow-graph-provider/src/index.ts:792-799`, `packages/workflow-graph-provider/src/index.ts:825-848`.
+`packages/workflow-graph-provider/src/index.ts:188-196`, `packages/workflow-graph-provider/src/index.ts:281-296`, `packages/workflow-graph-provider/src/index.ts:483-490`, `packages/workflow-graph-provider/src/index.ts:797-804`, `packages/workflow-graph-provider/src/index.ts:830-853`.
 
 </details>
 
@@ -1499,6 +1501,7 @@ graph: passed; resume succeeded
 | `journal` | [`RuntimeJournalOptions`](../../components/runtime-and-context-options.md#crash-recovery-journal) \| `false` | No | — | The tool journal for `tool` nodes, so a resume does not repeat an effect that already ran. Defaults to the runtime's own `journal`, then the process default (`setDefaultToolJournal`), then a file beside a `FileWorkflowRunStore`; `false` turns it off. |
 | `onEvent` | `OmegaGraphWorkflowRuntimeEventHandler` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `maxCachedRuns` | `number` | No | — | Maximum number of invocations cached in memory (LRU eviction). Default: 512. |
 | `name` | `string` | No | — | — |
 | `id` | `string` | No | `"omega-local-workflow-provider"` | — |
 | `tags` | `string[]` | No | — | — |
@@ -1525,7 +1528,7 @@ graph: passed; resume succeeded
 
 <details><summary>Source</summary>
 
-`packages/workflow-graph-provider/src/index.ts:167-177`, `packages/workflow-graph-provider/src/index.ts:279-294`, `packages/workflow-graph-provider/src/index.ts:478-485`, `packages/workflow-graph-provider/src/index.ts:709-760`.
+`packages/workflow-graph-provider/src/index.ts:169-179`, `packages/workflow-graph-provider/src/index.ts:281-296`, `packages/workflow-graph-provider/src/index.ts:483-490`, `packages/workflow-graph-provider/src/index.ts:714-765`.
 
 </details>
 
@@ -1551,6 +1554,7 @@ graph: passed; resume succeeded
 | `journal` | [`RuntimeJournalOptions`](../../components/runtime-and-context-options.md#crash-recovery-journal) \| `false` | No | — | The tool journal for `tool` nodes, so a resume does not repeat an effect that already ran. Defaults to the runtime's own `journal`, then the process default (`setDefaultToolJournal`), then a file beside a `FileWorkflowRunStore`; `false` turns it off. |
 | `onEvent` | `OmegaGraphWorkflowRuntimeEventHandler` | No | — | — |
 | `metadata` | `JsonObject` | No | — | — |
+| `maxCachedRuns` | `number` | No | — | Maximum number of invocations cached in memory (LRU eviction). Default: 512. |
 | `name` | `string` | No | — | — |
 | `id` | `string` | No | `"omega-local-workflow-provider"` | — |
 | `tags` | `string[]` | No | — | — |
@@ -1578,7 +1582,7 @@ graph: passed; resume succeeded
 
 <details><summary>Source</summary>
 
-`packages/workflow-graph-provider/src/index.ts:179-184`, `packages/workflow-graph-provider/src/index.ts:279-294`, `packages/workflow-graph-provider/src/index.ts:334-335`, `packages/workflow-graph-provider/src/index.ts:612-654`.
+`packages/workflow-graph-provider/src/index.ts:181-186`, `packages/workflow-graph-provider/src/index.ts:281-296`, `packages/workflow-graph-provider/src/index.ts:336-337`, `packages/workflow-graph-provider/src/index.ts:617-659`.
 
 </details>
 
@@ -1628,7 +1632,7 @@ session smoke: eval passed true
 
 <details><summary>Source</summary>
 
-The package kits (`packages/workflow-local-provider/src/index.ts:333-385`, `packages/workflow-graph-provider/src/index.ts:784-878`); the smokes (`packages/workflow-local-provider/src/index.ts:277-331`, `packages/workflow-graph-provider/src/index.ts:548-782`); what each kit and smoke adds (`packages/workflow-graph-provider/src/index.ts:993-1029`); the eval's default pass score (`packages/core/src/runtime-session-communication-evals.ts:159`).
+The package kits (`packages/workflow-local-provider/src/index.ts:333-385`, `packages/workflow-graph-provider/src/index.ts:789-883`); the smokes (`packages/workflow-local-provider/src/index.ts:277-331`, `packages/workflow-graph-provider/src/index.ts:553-787`); what each kit and smoke adds (`packages/workflow-graph-provider/src/index.ts:998-1034`); the eval's default pass score (`packages/core/src/runtime-session-communication-evals.ts:159`).
 
 </details>
 

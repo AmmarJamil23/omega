@@ -24,10 +24,15 @@ import { resolveCustomProviderBackend } from "./custom-providers.js";
 import { createGatewayChatProvider, resolveGatewayModelId } from "./gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../gateway-auth-store.js";
 import {
+  CLAUDE_CODE_BACKEND,
+  resolveClaudeCodeChatBackend,
+} from "./claude-code-backend.js";
+import {
   resolveVertexChatBackend,
   vertexCredentialPresent,
 } from "./vertex-backend.js";
 import { resolveVertexServiceAccount } from "../connect/vertex-service-account.js";
+import type { ChatConfig } from "./config.js";
 import type { ChatCommandIo } from "./types.js";
 import { hasFlag, valueAfter } from "./utils.js";
 
@@ -99,8 +104,11 @@ export function formatModelWithoutBackendMessage(model: string): string {
  */
 async function firstStoredVendor(env: NodeJS.ProcessEnv): Promise<ConnectVendor | undefined> {
   try {
-    const { credentials } = await profileConnectStore(env).load();
-    return CONNECT_VENDORS.find((vendor) => credentials[vendor] !== undefined && !isUnusedClaudeToken(vendor, credentials[vendor]?.authMode));
+    const config = await profileConnectStore(env).load();
+    return CONNECT_VENDORS.find((vendor) => {
+      const cred = config.credentials[vendor];
+      return cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode);
+    });
   } catch {
     return undefined;
   }
@@ -220,6 +228,7 @@ function tryCreateOneKeyGatewayProvider(
 export async function resolveChatBackend(
   io: ChatCommandIo,
   args: readonly string[],
+  options?: { readonly config?: ChatConfig },
 ): Promise<ChatBackendResolution> {
   if (io.provider !== undefined) {
     return { ok: true, provider: io.provider };
@@ -259,7 +268,8 @@ export async function resolveChatBackend(
       };
       const model = resolveGatewayModelId(effectiveEnv, requestedModel);
       const maxRetries = resolveExplicitMaxRetries(args);
-      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) }), model };
+      const gatewayContextWindow = options?.config?.gateway?.contextWindow;
+      return { ok: true, provider: createGatewayChatProvider(effectiveEnv, model, { maxRetries, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}), ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}) }), model };
     }
   }
 
@@ -402,11 +412,13 @@ export async function resolveChatBackend(
     // `--model` and OMEGA_MODEL go through the one resolver, so both send the same id, and the header shows it.
     const model = resolveGatewayModelId(effectiveEnv, normalizedRequestedModel);
     const maxRetries = resolveExplicitMaxRetries(args);
+    const gatewayContextWindow = options?.config?.gateway?.contextWindow;
     return {
       ok: true,
       provider: createGatewayChatProvider(effectiveEnv, model, {
         maxRetries,
-        ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
+        ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
+        ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {})
       }),
       model
     }; // priced at what the gateway billed, not by name
@@ -416,6 +428,17 @@ export async function resolveChatBackend(
       env: io.env ?? process.env, totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
       ...(requestedModel !== undefined ? { model: requestedModel } : {}),
       ...(io.fetch !== undefined ? { fetch: io.fetch } : {})
+    });
+    return resolution.ok
+      ? { ok: true, provider: resolution.provider, model: resolution.model }
+      : { ok: false, message: resolution.reason };
+  }
+  if (backendId === CLAUDE_CODE_BACKEND) {
+    const resolution = await resolveClaudeCodeChatBackend({
+      env: io.env ?? process.env,
+      cwd: io.workspace ?? process.cwd(),
+      totalTimeoutMs: clientModelTotalTimeoutMs(undefined, io.env ?? process.env),
+      ...(requestedModel !== undefined ? { model: requestedModel } : {})
     });
     return resolution.ok
       ? { ok: true, provider: resolution.provider, model: resolution.model }
