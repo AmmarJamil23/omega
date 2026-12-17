@@ -149,7 +149,7 @@ Continue to the [Quickstart](quickstart.md).
 <!-- verified-by: scripts/pack-cli.test.mjs -->
 ```text title="pnpm pack:cli --out /tmp/packs (your paths differ)"
 
-> @future-agi/omega-workspace@1.0.1 pack:cli /home/me/omega
+> @future-agi/omega-workspace@1.4.1 pack:cli /home/me/omega
 > node scripts/pack-cli.mjs --out /tmp/packs
 
 pack-cli: step 1/4 (.) pnpm install --frozen-lockfile
@@ -157,8 +157,8 @@ pack-cli: step 2/4 (.) pnpm -r --sort build
 pack-cli: step 3/4 (.) node packages/cli/scripts/bundle.mjs
 pack-cli: step 4/4 (packages/cli/dist-bundle) npm pack --silent --pack-destination /tmp/packs
 pack-cli: the steps' output is in /tmp/packs/pack-cli.log
-CLI tarball: /tmp/packs/omega-cli-1.0.1.tgz
-npm install -g /tmp/packs/omega-cli-1.0.1.tgz
+CLI tarball: /tmp/packs/omega-cli-1.4.1.tgz
+npm install -g /tmp/packs/omega-cli-1.4.1.tgz
 ```
 
 ### One-command install
