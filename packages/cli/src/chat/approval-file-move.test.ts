@@ -9,7 +9,7 @@ import type { ChatConfirmRequest, ChatEditDelta } from "./types.js";
 type Files = Map<string, Uint8Array>;
 const trusted = (): boolean => true;
 
-function memorySandbox(files: Files): LocalSandbox {
+function memorySandbox(files: Files, unreadable: ReadonlySet<string> = new Set()): LocalSandbox {
   const text = (path: string): string => {
     const bytes = files.get(path);
     if (bytes === undefined) throw new Error(`ENOENT: ${path}`);
@@ -19,8 +19,9 @@ function memorySandbox(files: Files): LocalSandbox {
     root: "/workspace/project",
     async readFile(path: string) { return text(path); },
     async readFileBytes(path: string, maxBytes?: number) {
+      if (unreadable.has(path)) throw Object.assign(new Error(`EACCES: permission denied, open '${path}'`), { code: "EACCES" });
       const bytes = files.get(path);
-      if (bytes === undefined) throw new Error(`ENOENT: ${path}`);
+      if (bytes === undefined) throw Object.assign(new Error(`No such file or directory: ${path}`), { code: "ENOENT" });
       return maxBytes === undefined ? bytes : bytes.subarray(0, maxBytes);
     },
     async writeFile(path: string, content: string) { files.set(path, Buffer.from(content, "utf8")); },
@@ -123,6 +124,47 @@ describe("file_move overwrite approval", () => {
       expect(prompts[0]!.detail).toContain("cannot be undone");
       expect(deltas).toEqual([]);
     }
+  });
+
+  it("treats an unreadable destination as replaced, not missing", async () => {
+    const files: Files = new Map([["src.txt", utf8("s")], ["tgt.txt", utf8("t")]]);
+    const prompts: ChatConfirmRequest[] = [];
+    const deltas: ChatEditDelta[] = [];
+    const approve = makeChatApproveTool(
+      { confirm: async (request) => { prompts.push(request); return true; } },
+      true, memorySandbox(files, new Set(["tgt.txt"])), false, () => [],
+      (path, before, after) => { deltas.push({ path, before, after }); }
+    );
+    await approve(move({ from: "src.txt", to: "tgt.txt", overwrite: true }));
+    expect(prompts[0]!.factor).toBe("file_move_overwrite");
+    expect(prompts[0]!.grants).toEqual([]);
+    expect(prompts[0]!.detail).toContain("cannot be undone");
+    expect(deltas).toEqual([]);
+  });
+
+  it("does not record undo when the source is binary, even for a text destination", async () => {
+    const files: Files = new Map([["src.bin", Uint8Array.from([0xff, 0x00])], ["tgt.txt", utf8("target orig\n")]]);
+    const { approve, prompts, deltas } = gate(files, true);
+    await approve(move({ from: "src.bin", to: "tgt.txt", overwrite: true }));
+    expect(prompts[0]!.detail).toContain("target orig");
+    expect(prompts[0]!.detail).toContain("cannot be undone");
+    expect(deltas).toEqual([]);
+  });
+
+  it("shows the replaced file on the line-mode card with once or deny only", async () => {
+    const files: Files = new Map([["src.txt", utf8("s")], ["tgt.txt", utf8("target orig\n")]]);
+    const out: string[] = [];
+    const approve = makeChatApproveTool(
+      { stdout: { write: (value: string) => { out.push(value); return true; } }, readControlLine: async () => "d" },
+      true, memorySandbox(files), false, () => []
+    );
+    const decision = await approve(move({ from: "src.txt", to: "tgt.txt", overwrite: true }));
+    const text = out.join("");
+    expect(decision.approved).toBe(false);
+    expect(text).toContain("| command: move src.txt -> tgt.txt (replaces existing tgt.txt)");
+    expect(text).toContain("tgt.txt already exists and will be replaced.");
+    expect(text).toContain("target orig");
+    expect(text).toContain("| choices: [o] once / [d] deny");
   });
 
   it("fails closed with no way to ask", async () => {

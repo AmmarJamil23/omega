@@ -34,8 +34,10 @@ async function snapshotFile(sandbox: LocalSandbox, filePath: string): Promise<Fi
   let bytes: Uint8Array;
   try {
     bytes = await sandbox.readFileBytes(filePath, FILE_MOVE_UNDO_MAX_BYTES + 1);
-  } catch {
-    return { kind: "missing" };
+  } catch (error) {
+    // Only a path that is not a file means nothing is replaced; any other refusal (permissions,
+    // anti-leak) may still be overwritten by the move, so it gets the strict card.
+    return isNotAFile(error) ? { kind: "missing" } : { kind: "opaque" };
   }
   if (bytes.byteLength > FILE_MOVE_UNDO_MAX_BYTES) return { kind: "opaque" };
   try {
@@ -44,6 +46,12 @@ async function snapshotFile(sandbox: LocalSandbox, filePath: string): Promise<Fi
   } catch {
     return { kind: "opaque" };
   }
+}
+
+function isNotAFile(error: unknown): boolean {
+  const code = error instanceof Error ? ownField(error, "code") : undefined;
+  if (code === "ENOENT" || code === "ENOTDIR" || code === "EISDIR") return true;
+  return error instanceof Error && error.message.startsWith("No such file or directory");
 }
 
 export interface FileMoveOverwritePlan {
@@ -79,7 +87,7 @@ export function fileMoveOverwriteDetail(plan: FileMoveOverwritePlan, undoAvailab
   const lines = [`${to} already exists and will be replaced.`];
   lines.push(plan.destinationPreview !== undefined
     ? `current content of ${to}:\n${plan.destinationPreview}`
-    : `${to} is binary or larger than ${FILE_MOVE_UNDO_MAX_BYTES / (1024 * 1024)} MiB; its content is not shown.`);
+    : `${to} is binary, unreadable or larger than ${FILE_MOVE_UNDO_MAX_BYTES / (1024 * 1024)} MiB; its content is not shown.`);
   lines.push(undoAvailable && plan.deltas !== undefined
     ? (copy ? `/undo restores ${to}.` : `/undo restores the source, then /undo again restores ${to}.`)
     : `This cannot be undone: the replaced content of ${to} is lost.`);
