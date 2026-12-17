@@ -625,7 +625,7 @@ describe("agent mailbox file persistence", () => {
     expect(snap.summary.pendingCount).toBe(1);
   }, 60_000);
 
-  it("retries acknowledgeDelivery with bounded jitter on transient lock timeout, stays idempotent, and rethrows when budget exhausted", async () => {
+  it("retries acknowledgeDelivery with bounded jitter on transient lock timeout, replaces repeated holder acks like InMemoryAgentMailboxStore, and rethrows when budget exhausted", async () => {
     const prevTimeout = process.env.OMEGA_FILE_STORE_LOCK_TIMEOUT_MS;
     process.env.OMEGA_FILE_STORE_LOCK_TIMEOUT_MS = "120";
     try {
@@ -656,20 +656,55 @@ describe("agent mailbox file persistence", () => {
         by: workers[0]!,
         status: "handled",
         at: at(11),
-        summary: "recovered",
+        summary: "summary v1",
+        evidenceRefs: ["ref-1"],
       });
       expect(acked.status).toBe("acknowledged");
+      expect(acked.acknowledgement?.summary).toBe("summary v1");
+      expect(acked.evidenceRefs).toEqual(["ref-1"]);
 
-      // Idempotent retry returns the same acknowledged delivery for matching by/status.
-      const idempotent = await new FileAgentMailboxStore(file).acknowledgeDelivery(sent.id, {
+      // A second acknowledgement from the same holder with the same status updates summary/at and appends refs.
+      const secondFile = await new FileAgentMailboxStore(file).acknowledgeDelivery(sent.id, {
         by: workers[0]!,
         status: "handled",
         at: at(12),
-        summary: "duplicate-retry",
+        summary: "summary v2",
+        evidenceRefs: ["ref-2"],
       });
-      expect(idempotent.id).toBe(acked.id);
-      expect(idempotent.status).toBe("acknowledged");
-      expect(idempotent.acknowledgement?.at).toBe(at(11));
+      expect(secondFile.id).toBe(acked.id);
+      expect(secondFile.status).toBe("acknowledged");
+      expect(secondFile.acknowledgement?.at).toBe(at(12));
+      expect(secondFile.updatedAt).toBe(at(12));
+      expect(secondFile.acknowledgement?.summary).toBe("summary v2");
+      expect(secondFile.evidenceRefs).toEqual(["ref-1", "ref-2"]);
+
+      // Parity check: InMemoryAgentMailboxStore produces the same summary, timestamp, and accumulated refs.
+      const memory = new InMemoryAgentMailboxStore();
+      await open(memory, "s-retry");
+      const memSent = await send(memory, 1, {}, "s-retry");
+      await memory.claimNextDelivery({ sessionId: "s-retry" }, workers[0]!, {
+        now: at(10),
+        leaseMs: 60_000,
+      });
+      await memory.acknowledgeDelivery(memSent.id, {
+        by: workers[0]!,
+        status: "handled",
+        at: at(11),
+        summary: "summary v1",
+        evidenceRefs: ["ref-1"],
+      });
+      const secondMem = await memory.acknowledgeDelivery(memSent.id, {
+        by: workers[0]!,
+        status: "handled",
+        at: at(12),
+        summary: "summary v2",
+        evidenceRefs: ["ref-2"],
+      });
+      expect(secondMem.status).toBe("acknowledged");
+      expect(secondMem.acknowledgement?.at).toBe(at(12));
+      expect(secondMem.updatedAt).toBe(at(12));
+      expect(secondMem.acknowledgement?.summary).toBe("summary v2");
+      expect(secondMem.evidenceRefs).toEqual(["ref-1", "ref-2"]);
 
       // Permanently held lock exhausts retries and preserves the original lock timeout error semantics.
       const sent2 = await send(store, 2, {}, "s-retry");

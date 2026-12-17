@@ -16,7 +16,6 @@ import {
   findArchivedDeliveryInStore,
   getMailboxCacheState,
   hasArchiveData,
-  isActiveDeliveryStatus,
   mayContainArchivedDelivery,
   persistMailboxMutations,
   readArchivedDeliveriesForStore,
@@ -622,19 +621,6 @@ export class FileAgentMailboxStore implements AgentMailboxStore {
         return await this.withLockedState(async (state) => {
           const current = await this.requireDeliveryWithArchive(state, id);
           assertAgentMailboxAcknowledgementAuthorized(current, acknowledgement, options);
-          const ackStatus = ownField(acknowledgement, "status") ?? acknowledgement.status;
-          const targetStatus = deliveryStatusFromAcknowledgement(ackStatus);
-          const currentAckStatus = current.acknowledgement !== undefined
-            ? ownField(current.acknowledgement, "status") ?? current.acknowledgement.status
-            : undefined;
-          if (
-            !isActiveDeliveryStatus(current.status) &&
-            current.status === targetStatus &&
-            current.acknowledgement?.by.id === acknowledgement.by.id &&
-            currentAckStatus === ackStatus
-          ) {
-            return current;
-          }
           const acknowledged = acknowledgeAgentMailboxDelivery(
             options.takeover === undefined ? current : applyAgentMailboxClaimTakeover(current, acknowledgement, options.takeover),
             acknowledgement
