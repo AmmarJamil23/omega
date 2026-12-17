@@ -23,14 +23,17 @@ function deferredStore() {
       // The statement runs when it is sent (one connection runs statements in order); only the answer waits.
       const renewed = base.renew(input);
       return new Promise((resolve) => {
-        pending.push({ tenantId: input.tenantId, answer: (mode) => resolve(mode === "refuse" ? undefined : renewed) });
+        pending.push({
+          tenantId: input.tenantId,
+          answer: (mode) => resolve(mode === "refuse" ? undefined : renewed),
+        });
       });
     },
     release: (input) => base.release(input),
     read: (tenantId) => base.read(tenantId),
     appendFenced: (input) => base.appendFenced(input),
     readFenced: (tenantId, afterSeq) => base.readFenced(tenantId, afterSeq),
-    close: () => base.close()
+    close: () => base.close(),
   };
   return { store, counts, pending, base };
 }
@@ -51,7 +54,13 @@ describe("tenant lease heartbeat on a store with renewAsync", () => {
 
   it("renews through renewAsync, skips a tick while renewals are out, and extends the lease when answered", async () => {
     const { store, counts, pending } = deferredStore();
-    const manager = createTenantLeaseManager({ store, ownerId: "server-a", ttlMs: 3_000, renewIntervalMs: 1_000, clock: () => now });
+    const manager = createTenantLeaseManager({
+      store,
+      ownerId: "server-a",
+      ttlMs: 3_000,
+      renewIntervalMs: 1_000,
+      clock: () => now,
+    });
     manager.acquire("t1");
     const first = manager.held()[0]!.expiresAtMs;
     manager.startHeartbeat();
@@ -72,7 +81,13 @@ describe("tenant lease heartbeat on a store with renewAsync", () => {
 
   it("a tenant released while an earlier tenant's renewal is out is not renewed with its old token", async () => {
     const { store, counts, pending, base } = deferredStore();
-    const manager = createTenantLeaseManager({ store, ownerId: "server-a", ttlMs: 3_000, renewIntervalMs: 1_000, clock: () => now });
+    const manager = createTenantLeaseManager({
+      store,
+      ownerId: "server-a",
+      ttlMs: 3_000,
+      renewIntervalMs: 1_000,
+      clock: () => now,
+    });
     manager.acquire("t-first");
     manager.acquire("t-second");
     manager.startHeartbeat();
@@ -96,7 +111,7 @@ describe("tenant lease heartbeat on a store with renewAsync", () => {
       ttlMs: 3_000,
       renewIntervalMs: 1_000,
       clock: () => now,
-      onFenced: (tenantId, reason) => lost.push([tenantId, reason])
+      onFenced: (tenantId, reason) => lost.push([tenantId, reason]),
     });
     manager.acquire("t-released");
     manager.acquire("t-refused");
@@ -115,7 +130,7 @@ describe("tenant lease heartbeat on a store with renewAsync", () => {
     expect(manager.isHeld("t-refused")).toBe(false);
     expect(lost).toEqual([
       ["t-released", "released"],
-      ["t-refused", "renew_refused"]
+      ["t-refused", "renew_refused"],
     ]);
     manager.stopHeartbeat();
   });

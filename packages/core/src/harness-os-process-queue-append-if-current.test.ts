@@ -9,7 +9,7 @@ import {
   WorkQueueError,
   createWorkQueue,
   type WorkQueueEvent,
-  type WorkQueueEventStore
+  type WorkQueueEventStore,
 } from "./harness-os/process-queue/index.js";
 
 function sharedLog() {
@@ -39,9 +39,9 @@ function sharedLog() {
             if (newer.length > 0) return { appended: false as const, newer };
             rows.push(event);
             return { appended: true as const };
-          }
+          },
         }
-      : {})
+      : {}),
   });
   const reset = () => {
     calls.load = 0;
@@ -59,7 +59,7 @@ function queueOn(store: WorkQueueEventStore, prefix: string) {
     eventStore: store,
     leaseVisibilityMs: 30_000,
     mintItemId: () => `${prefix}item-${(itemN += 1)}`,
-    mintLeaseId: () => `${prefix}lease-${(leaseN += 1)}`
+    mintLeaseId: () => `${prefix}lease-${(leaseN += 1)}`,
   });
 }
 
@@ -75,7 +75,12 @@ describe("work queue on a store with appendIfCurrent", () => {
     queue.renewLease(leased.leaseId, { now: 3 });
     queue.complete(leased.leaseId, { now: 4 });
     expect(log.calls).toEqual({ load: 0, loadAfter: 0, append: 0, appendIfCurrent: 4 });
-    expect(log.rows.map((event) => event.type)).toEqual(["enqueued", "leased", "lease_renewed", "completed"]);
+    expect(log.rows.map((event) => event.type)).toEqual([
+      "enqueued",
+      "leased",
+      "lease_renewed",
+      "completed",
+    ]);
   });
 
   it("a store without appendIfCurrent keeps reading before each write", () => {
@@ -151,7 +156,7 @@ describe("work queue on a store with appendIfCurrent", () => {
       appendIfCurrent: (event, expectedLastSeq) => {
         if (fail) throw new Error("database is down");
         return store.appendIfCurrent!(event, expectedLastSeq);
-      }
+      },
     };
     const queue = queueOn(failing, "a-");
     fail = true;
