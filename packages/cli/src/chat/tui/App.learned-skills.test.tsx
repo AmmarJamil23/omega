@@ -63,7 +63,7 @@ const ROW = "  • release-notes — Draft release notes from merged pull reques
 
 describe("SW-TOOLS-11: the full-screen /skills lists learned skills", () => {
   it("shows each loaded learned skill marked LEARNED with its admission and source", async () => {
-    const controller = controllerWith(["📘 Learned skills loaded this session (1; the model reads one with load_skill; none grants a permission):", ROW]);
+    const controller = controllerWith(["◇ Learned skills loaded this session (1; the model reads one with load_skill; none grants a permission):", ROW]);
     const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={240} />);
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
     await submitLine(stdin, lastFrame, "/skills");
