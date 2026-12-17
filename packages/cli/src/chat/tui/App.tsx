@@ -14,7 +14,7 @@ import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { STREAM_REVEAL_CADENCE_MS } from "./stream-reveal.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
 import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
-import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
+import { Composer, type ComposerHistoryRecall, type ComposerSubmitOptions } from "./components/Composer.js";
 import { QuickHelp } from "./components/QuickHelp.js";
 import { StatusBar } from "./components/StatusBar.js";
 import { GatewayStatusHeader } from "./components/GatewayStatusHeader.js";
@@ -223,7 +223,7 @@ import {
   tuiSteerOf,
   type TuiSteerController,
 } from "../steer-delivery.js";
-import { collapsePaste, expandPastePlaceholders, type CollapsedPaste } from "./paste-collapse.js";
+import { collapsePaste, expandPastePlaceholders, pastePlaceholderSpans, type CollapsedPaste } from "./paste-collapse.js";
 import { deliverClipboardText } from "../clipboard-delivery.js";
 import { useLiveState } from "./live-state.js";
 import {
@@ -608,6 +608,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // `rememberInputLine`), keyed by the exact line. ↑/⌃R/double-Esc give back the short token, so the
   // payload must come back with it or "sent in full" would be a lie on the second send.
   const recalledPastesRef = useRef(new Map<string, readonly CollapsedPaste[]>());
+  // The live draft's paste ledger, saved when ↑ first leaves the draft and put back when ↓ returns to
+  // it: a recall reorders the ledger, and same-size pastes share a token, so without this the draft's
+  // own paste could be sent as a recalled line's payload.
+  const parkedPastesRef = useRef<readonly CollapsedPaste[] | undefined>(undefined);
   /**
    * Remember one line in the ↑ history and the durable store, and return what it stands for with every
    * paste token expanded. In THIS session the line is remembered as it was on screen: a big paste
@@ -639,6 +643,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     const draft = liveInput();
     if (draft.trim().length > 0) rememberInputLine(draft);
     composerDraft.clear();
+  };
+  /**
+   * A line put back without a history move (⌃Z after an idle clear emptied the ledger) gets its
+   * remembered payloads only for tokens the ledger no longer covers: a token the ledger still covers
+   * belongs to the live draft, and same-size pastes share a token.
+   */
+  const restoreUncoveredPastes = (line: string): void => {
+    const ledger = composerDraft.pastes();
+    const uncovered = pastePlaceholderSpans(line).some((span, _i, spans) =>
+      ledger.filter((entry) => entry.placeholder === span.token).length < spans.filter((other) => other.token === span.token).length);
+    if (uncovered) restoreRecalledPastes(line);
   };
   /** A recalled line's paste payloads go back in the ledger, so its tokens expand when it is sent. */
   const restoreRecalledPastes = (line: string): void => {
@@ -5042,8 +5057,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               setSlashAnswer({ ...live, draft: next });
             } else {
               composerDraft.edit(next);
-              // ↑ / ⌃R recall paste payloads along with the line that contained their tokens.
-              restoreRecalledPastes(liveInput());
+              restoreUncoveredPastes(next);
             }
           }}
           onSubmit={slashQuestion === undefined ? submit : (text) => submitSlashAnswer(slashQuestion.id, text)}
@@ -5055,7 +5069,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
             onQuickHelp: () => setQuickHelpOpen(true),
             onPasteCollapsed: (paste: CollapsedPaste) => {
-              if (liveSlashAnswer() === undefined) composerDraft.setPastes([...composerDraft.pastes(), paste].slice(-PASTE_LEDGER_MAX));
+              if (liveSlashAnswer() !== undefined) return;
+              composerDraft.setPastes([...composerDraft.pastes(), paste].slice(-PASTE_LEDGER_MAX));
+            },
+            // ↑ / ⌃R recall paste payloads along with the line that contained their tokens.
+            onHistoryRecall: (recall: ComposerHistoryRecall) => {
+              if (liveSlashAnswer() !== undefined) return;
+              if (recall.kind === "draft") {
+                if (parkedPastesRef.current !== undefined) composerDraft.setPastes(parkedPastesRef.current);
+                parkedPastesRef.current = undefined;
+                return;
+              }
+              if (recall.fromDraft) parkedPastesRef.current = composerDraft.pastes();
+              restoreRecalledPastes(recall.line);
             }
           } : {})}
           readClipboard={readClipboard}

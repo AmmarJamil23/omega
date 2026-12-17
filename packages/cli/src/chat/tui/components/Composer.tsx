@@ -382,6 +382,12 @@ export interface ComposerProps extends WithTheme {
    */
   readonly onPasteCollapsed?: (paste: CollapsedPaste) => void;
   /**
+   * A history move put a line in the composer: ↑/↓ or a ⌃R accept landed on a history `entry`, or ↓
+   * walked back to the parked `draft`. Fired after `onChange`. Only these are recalls; an edit that
+   * happens to produce a remembered line is not.
+   */
+  readonly onHistoryRecall?: (recall: ComposerHistoryRecall) => void;
+  /**
    * W2-13 — a bare `?` typed into an EMPTY composer pops the state-aware quick-help sheet. Only an
    * empty buffer triggers it (a `?` mid-text is left untouched); absent ⇒ `?` types verbatim.
    */
@@ -399,6 +405,10 @@ export interface ComposerProps extends WithTheme {
    */
   readonly messageDraft?: string;
 }
+
+export type ComposerHistoryRecall =
+  | { readonly kind: "entry"; readonly line: string; readonly fromDraft: boolean }
+  | { readonly kind: "draft"; readonly line: string };
 
 const DEFAULT_SEARCH_BINDING: KeyBindingSpec = { ctrl: true, meta: false, input: "r" };
 const DEFAULT_CLIPBOARD_BINDING: KeyBindingSpec = { ctrl: true, meta: false, input: "v" };
@@ -882,6 +892,7 @@ export function Composer({
   historySearchBinding = DEFAULT_SEARCH_BINDING,
   clipboardBinding = DEFAULT_CLIPBOARD_BINDING,
   onPasteCollapsed,
+  onHistoryRecall,
   onQuickHelp,
   onEscapeConsumed,
   messageDraft,
@@ -1210,10 +1221,11 @@ export function Composer({
         : "⌃V — nothing to paste (the clipboard is empty or unreadable here)");
       return;
     }
+    // W1-13 — the payload reaches App's ledger BEFORE the token lands in the draft (as for a terminal paste).
+    if (collapsed !== undefined) { onPasteCollapsed?.(collapsed); }
     const next = value.slice(0, curCursor) + insert + value.slice(curCursor);
     emitChange(next);
     setCursor(curCursor + insert.length);
-    if (collapsed !== undefined) { onPasteCollapsed?.(collapsed); }
   };
 
   const handleChunk = (input: string, key: InputKey, forcePaste = false): void => {
@@ -1238,6 +1250,7 @@ export function Composer({
         setHistorySearch(undefined);
         emitChange(action.value);
         setCursor(action.value.length);
+        onHistoryRecall?.({ kind: "entry", line: action.value, fromDraft: historyIndex === 0 });
       }
       return;
     }
@@ -1651,6 +1664,11 @@ export function Composer({
     // W5-01 — record the parking LAST: `emitChange` above clears it (any non-history edit ends the
     // parking), so writing it earlier would be undone by the very history move that set it.
     draftRef.current = { ...draftRef.current, draft: result.draft };
+    if ((key.upArrow || key.downArrow) && result.historyIndex !== historyIndex) {
+      onHistoryRecall?.(result.historyIndex > 0
+        ? { kind: "entry", line: result.value, fromDraft: historyIndex === 0 }
+        : { kind: "draft", line: result.value });
+    }
   };
 
   // ── T2/T3 · TERMINAL INPUT DECODING ─────────────────────────────────────────────────────────────
