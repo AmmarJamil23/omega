@@ -8,6 +8,7 @@ import {
 import type { ChatConfirmRequest, ChatCommandIo } from "./types.js";
 import { createChatActivityIndicator } from "./activity-indicator.js";
 import { writeOut } from "./utils.js";
+import { quickShellDisplayText } from "./quick-shell-output.js";
 import {
   buildK1Display, createK1Identity, k1OriginalRedactions,
   type K1ByteDomain, type K1FieldInput, type K1Part, type K1Requirement, type K1Section
@@ -334,8 +335,8 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
       return;
     }
     writeOut(input.io, `\n  \u250c\u2500 ! $ ${cmd}\n`);
-    const out = (result.stdout ?? "").replace(/\n$/, "");
-    const err = (result.stderr ?? "").replace(/\n$/, "");
+    const out = quickShellDisplayText((result.stdout ?? "").replace(/\n$/, ""));
+    const err = quickShellDisplayText((result.stderr ?? "").replace(/\n$/, ""));
     if (out.length > 0) {
       writeOut(input.io, `  \u2502 ${out.split("\n").join("\n  \u2502 ")}\n`);
     }
