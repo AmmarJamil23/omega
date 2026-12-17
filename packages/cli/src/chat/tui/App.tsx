@@ -3442,8 +3442,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({
           type: "system",
           text: [skills.length === 0
-            ? "🔧 No custom tools listed. This view shows stored tool entries; /forge shows the current tool-building settings."
-            : `🔧 Stored custom tools (${skills.length}, listed now):\n${skills.map((s) => `  • ${s.name} — ${s.description}`).join("\n")}`, ...learned].join("\n")
+            ? "◇ No custom tools listed. This view shows stored tool entries; /forge shows the current tool-building settings."
+            : `◇ Stored custom tools (${skills.length}, listed now):\n${skills.map((s) => `  • ${s.name} — ${s.description}`).join("\n")}`, ...learned].join("\n")
         });
       },
       societyMemberCopies: (on) => { dispatch({ type: "localEcho", text: line }); const applied = controller.setSocietyMemberCopies?.(on); dispatch({ type: "system", text: applied !== undefined ? renderSocietyMemberCopiesSetReceipt(applied) : "society config isn't available in this session." }); }, societyConfig: (verb, value) => {

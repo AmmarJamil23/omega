@@ -72,6 +72,7 @@ describe("SW-TOOLS-11: the full-screen /skills lists learned skills", () => {
     expect(frame).toContain("applied (review learnrev_1 by support-lead)");
     expect(frame).toContain(".omega/learning-skills.json (learnskill_1)");
     expect(frame).toContain("No custom tools listed.");
+    expect(frame).toContain("◇ No custom tools listed.");
     expect(frame).not.toContain("more capable the more you use it");
   });
 });
