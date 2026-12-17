@@ -192,7 +192,7 @@ test("a recorded run without its date stops the generator", async () => {
   await assert.rejects(generate(root, core), /together needs checkedAt/);
 });
 
-test("ai21 and perplexity emit text-only streaming snippets and localai pins its image tag", async () => {
+test("ai21 and perplexity emit text-only streaming snippets and localai uses the recorded image tag", async () => {
   const { outputs } = await generate(REPO_ROOT, core);
   for (const slug of ["ai21", "perplexity"]) {
     const snippet = outputs.find((output) => output.path.endsWith(`/live/${slug}.ts`)).content;
@@ -201,5 +201,5 @@ test("ai21 and perplexity emit text-only streaming snippets and localai pins its
     assert.match(page, /> \[!NOTE\]/, `${slug} page must carry a minimal-example note`);
   }
   const localai = pageOf(outputs, "localai");
-  assert.match(localai, /localai\/localai:v2\.26\.0-aio-cpu/);
+  assert.match(localai, /localai\/localai:latest/);
 });

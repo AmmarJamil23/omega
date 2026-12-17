@@ -40,7 +40,7 @@ Not run by CI:
 
 <!-- verified-by: examples/docs/integrations/models/live/localai.live.test.ts -->
 ```text
-docker run -p 8080:8080 localai/localai:v2.26.0-aio-cpu run qwen3-0.6b
+docker run -p 8080:8080 localai/localai:latest run qwen3-0.6b
 ```
 
 The command comes from [LocalAI's docs](https://localai.io/basics/getting_started/); this one was run when this was written.
@@ -104,7 +104,7 @@ node --import tsx examples/docs/integrations/models/live/localai.ts
 
 `examples/docs/integrations/models/live/localai.live.test.ts` runs the same agent through `liveModelMatrix`. It runs when a server answers at the URL and has the model, and is skipped by name otherwise.
 
-**Status:** live. On 2026-10-08 a review run started `docker run -p 8080:8080 localai/localai:latest run qwen3-0.6b` (Docker on CPU; the setup command above pins `localai/localai:v2.26.0-aio-cpu` for reproducible runs), and the page's `chatCompletionsModel` agent called the tool and answered `The sum of 27 and 15 is 42.` (610 total tokens). The container and image were removed afterwards. The command with `qwen2.5-0.5b-instruct` did not work: that name is not in the gallery.
+**Status:** live. On 2026-10-08 a review run started `docker run -p 8080:8080 localai/localai:latest run qwen3-0.6b` (Docker on CPU), and the page's `chatCompletionsModel` agent called the tool and answered `The sum of 27 and 15 is 42.` (610 total tokens). The container and image were removed afterwards. The command with `qwen2.5-0.5b-instruct` did not work: that name is not in the gallery.
 
 Not run by CI:
 
