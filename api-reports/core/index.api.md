@@ -29885,7 +29885,7 @@ export interface DistillFromPeerTraceInput {
     readonly trace: PeerTrace;
 }
 
-// @public (undocumented)
+// @public
 export function distillLearningSignal(agent: AgentSpec, scope: MemoryScope, signal: LearningSignal, options: {
     readonly distiller: LearningSignalDistiller;
     readonly store?: Pick<LearningStore, "storedContent">;
@@ -42190,7 +42190,7 @@ export function isContainerRuntimeAvailable(config: {
     readonly timeoutMs?: number;
 }): Promise<ContainerRuntimeProbe>;
 
-// @public (undocumented)
+// @public
 export function isContentFreeToolLesson(signal: Pick<LearningSignal, "kind" | "content">): boolean;
 
 // @public (undocumented)
@@ -44123,7 +44123,7 @@ export interface LearningDecision {
     readonly selectedTeacher?: MentorshipTeacher;
 }
 
-// @public (undocumented)
+// @public
 export interface LearningDistillationInput {
     // (undocumented)
     readonly agentId: string;
@@ -44145,7 +44145,7 @@ export interface LearningDistillationInput {
     readonly taskInput?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface LearningDistillationResult {
     // (undocumented)
     readonly confidence?: number;
@@ -44530,7 +44530,7 @@ export interface LearningSignal {
     readonly taskInput?: string;
 }
 
-// @public (undocumented)
+// @public
 export type LearningSignalDistiller = (input: LearningDistillationInput) => Promise<LearningDistillationResult | null | undefined> | LearningDistillationResult | null | undefined;
 
 // @public (undocumented)
@@ -49947,7 +49947,7 @@ export function mergeOmegaDurableTaskJournalRecord(current: OmegaDurableTaskJour
 // @public (undocumented)
 export type MergeReconciliationStatus = "merged" | "partially_merged" | "rejected" | "blocked";
 
-// @public (undocumented)
+// @public
 export function mergeRepeatSightingMetadata(existing: JsonObject | undefined, incoming: JsonObject | undefined): JsonObject;
 
 // @public
@@ -54392,7 +54392,7 @@ export function normalizeInvariantIds(ids: readonly string[]): readonly string[]
 // @public (undocumented)
 export function normalizeLearningPolicy(policy?: LearningPolicy): Required<LearningPolicy>;
 
-// @public (undocumented)
+// @public
 export function normalizeLessonDedupeText(text: string): string;
 
 // @public
@@ -90572,7 +90572,7 @@ export type SocietyExecutorAskMember = (memberId: string, question: string, cont
 // @public
 export function societyExecutorAskNote(context: SocietyExecutorAskContext, offered: boolean, notOfferedWhy?: string): string;
 
-// @public (undocumented)
+// @public
 export interface SocietyFiles {
     // (undocumented)
     readonly ledgerPath: string;

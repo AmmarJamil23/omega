@@ -184,7 +184,7 @@ export class FileLearningStore implements LearningStore {
     });
   }
 }
-
+/** What a {@link LearningSignalDistiller} receives: the signal's content, tags and metadata after the write screen, and its screened task input when there is one. */
 export interface LearningDistillationInput {
   readonly agentId: string;
   readonly scope: MemoryScope;
@@ -196,14 +196,14 @@ export interface LearningDistillationInput {
   readonly taskInput?: string;
   readonly metadata?: JsonObject;
 }
-
+/** A distiller's rewrite of a signal: new content, and optionally its confidence (clamped to 0..1), tags and extra metadata. */
 export interface LearningDistillationResult {
   readonly content: string;
   readonly confidence?: number;
   readonly tags?: readonly string[];
   readonly metadata?: JsonObject;
 }
-
+/** Rewrites a learning signal before it is stored; returning `null`, `undefined` or empty content drops the signal. */
 export type LearningSignalDistiller = (
   input: LearningDistillationInput
 ) => Promise<LearningDistillationResult | null | undefined> | LearningDistillationResult | null | undefined;
@@ -224,7 +224,7 @@ export interface LearningEngineOptions {
 }
 
 const TRAILING_LESSON_PUNCTUATION = ".!?;:,";
-
+/** The text two lessons are compared by for repeat sightings: trimmed, lowercased, whitespace collapsed and trailing punctuation dropped. */
 export function normalizeLessonDedupeText(text: string): string {
   const collapsed = text.trim().toLowerCase().replace(/\s+/gu, " ");
   let end = collapsed.length;
@@ -233,7 +233,7 @@ export function normalizeLessonDedupeText(text: string): string {
   }
   return collapsed.slice(0, end).trimEnd();
 }
-
+/** Whether a `tool_success` signal says only "tool <name> succeeded for arguments linked to call <id>", with nothing to learn. */
 export function isContentFreeToolLesson(signal: Pick<LearningSignal, "kind" | "content">): boolean {
   if (signal.kind !== "tool_success") return false;
   const trimmed = signal.content.trim();
@@ -252,7 +252,7 @@ export function isContentFreeToolLesson(signal: Pick<LearningSignal, "kind" | "c
     parts[8] !== ""
   );
 }
-
+/** Merges a repeat sighting's metadata into the stored lesson's. A valid incoming `trendGroupKey` replaces the old one; incoming metadata without one, or with an error-derived one, clears the trend keys. */
 export function mergeRepeatSightingMetadata(
   existing: JsonObject | undefined,
   incoming: JsonObject | undefined
@@ -291,7 +291,7 @@ export function mergeRepeatSightingMetadata(
   }
   return merged;
 }
-
+/** Runs `options.distiller` on a signal after the write screen; resolves the rewritten signal, or `undefined` when the store, the screen or the distiller drops it. */
 export async function distillLearningSignal(
   agent: AgentSpec,
   scope: MemoryScope,

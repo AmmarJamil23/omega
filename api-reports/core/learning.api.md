@@ -948,7 +948,7 @@ export function createTraceLearningTrend(events: readonly TraceEvent[], options?
 // @public (undocumented)
 export function createTraceTrendRemediationPlan(trend: TraceLearningTrend, options?: TraceTrendRemediationPlanOptions): TraceTrendRemediationPlan;
 
-// @public (undocumented)
+// @public
 export function distillLearningSignal(agent: AgentSpec, scope: MemoryScope, signal: LearningSignal, options: {
     readonly distiller: LearningSignalDistiller;
     readonly store?: Pick<LearningStore, "storedContent">;
@@ -1407,7 +1407,7 @@ export class InMemoryLearningStore implements LearningStore {
     update(item: LearningItem): Promise<LearningItem>;
 }
 
-// @public (undocumented)
+// @public
 export function isContentFreeToolLesson(signal: Pick<LearningSignal, "kind" | "content">): boolean;
 
 // @public (undocumented)
@@ -1808,7 +1808,7 @@ export interface LearningArtifactReviewStore {
 // @public (undocumented)
 export type LearningArtifactRisk = "low" | "medium" | "high";
 
-// @public (undocumented)
+// @public
 export interface LearningDistillationInput {
     // (undocumented)
     readonly agentId: string;
@@ -1830,7 +1830,7 @@ export interface LearningDistillationInput {
     readonly taskInput?: string;
 }
 
-// @public (undocumented)
+// @public
 export interface LearningDistillationResult {
     // (undocumented)
     readonly confidence?: number;
@@ -2168,7 +2168,7 @@ interface LearningSignal {
     readonly taskInput?: string;
 }
 
-// @public (undocumented)
+// @public
 export type LearningSignalDistiller = (input: LearningDistillationInput) => Promise<LearningDistillationResult | null | undefined> | LearningDistillationResult | null | undefined;
 
 // @public (undocumented)
@@ -2396,7 +2396,7 @@ export function lifelongLearningArchitectureToJson(architecture?: LifelongLearni
 // @public (undocumented)
 export function materializeLearningArtifactPlan(plan: LearningArtifactPlan, options?: LearningArtifactMaterializationOptions): Promise<LearningArtifactMaterialization>;
 
-// @public (undocumented)
+// @public
 export function mergeRepeatSightingMetadata(existing: JsonObject | undefined, incoming: JsonObject | undefined): JsonObject;
 
 // @public
@@ -2486,7 +2486,7 @@ interface ModelUsage {
 // @public (undocumented)
 export function normalizeLearningPolicy(policy?: LearningPolicy): Required<LearningPolicy>;
 
-// @public (undocumented)
+// @public
 export function normalizeLessonDedupeText(text: string): string;
 
 // @public (undocumented)

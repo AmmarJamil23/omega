@@ -4,7 +4,7 @@ import path from "node:path";
 import type { SocietySchedulerSnapshot } from "../../harness-os-society-scheduler.js";
 import { readJsonSync } from "./persistence.js";
 import { readSocietyLedger } from "./society-persistence.js";
-
+/** The two files a file-backed society keeps: its JSONL ledger and its JSON snapshot. */
 export interface SocietyFiles {
   readonly ledgerPath: string;
   readonly snapshotPath: string;
