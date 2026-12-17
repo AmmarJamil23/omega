@@ -119,8 +119,8 @@ export function checkout(order: Order, journal: OmegaDurableTaskJournalStore, ta
 
 | File journal retention option | Default | Behavior |
 | --- | --- | --- |
-| `maxTerminalRecords` | `4096` | Completed-epoch records kept before a save prunes older ones; pass `Infinity` to turn automatic pruning off. |
-| `minTerminalRecordAgeMs` | `86400000` (24 h) | Minimum age before a completed epoch (every step `succeeded` or `compensated`) may be pruned; epochs with any `started` or `failed` step are never pruned automatically. |
+| `maxTerminalRecords` | `Infinity` (off) | Opt-in cap on completed-epoch records kept before a save prunes older ones. When explicitly set to a finite cap, an epoch paused at a step boundary or waiting on tool approval without a pending (`started` or `failed`) record looks completed and can be evicted once newer finished epochs exceed the cap. |
+| `minTerminalRecordAgeMs` | `86400000` (24 h) | Minimum age before a completed epoch (every step `succeeded` or `compensated`) may be pruned when a finite `maxTerminalRecords` cap is configured; epochs with any `started` or `failed` step are never pruned automatically. |
 
 <details><summary>Source</summary>
 

@@ -2,10 +2,12 @@ import { appendFile, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { runOmegaDurableTaskEpoch } from "./durable-task.js";
 import {
   FileOmegaDurableTaskJournalStore,
   createOmegaDurableTaskJournalRecord
 } from "./durable-task-journal-store.js";
+import { DurableRunPausedError, withDurableRunPauseProbe } from "./runs-pause.js";
 
 const dirs: string[] = [];
 afterEach(async () => {
@@ -242,6 +244,91 @@ describe("FileOmegaDurableTaskJournalStore — append-only JSONL, legacy migrati
     const doneKeys = (await reopened.list({ taskId: "order-done" })).map((record) => record.idempotencyKey);
     expect(doneKeys.length).toBeLessThan(3);
   });
+  it("keeps records of an epoch paused at a step boundary across 4,200 newer finished epochs under default options", async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-paused-default-"));
+    dirs.push(dir);
+    const file = path.join(dir, "journal.json");
+    const store = new FileOmegaDurableTaskJournalStore(file);
+    const threeDaysAgo = new Date(Date.now() - 3 * 24 * 60 * 60 * 1000).toISOString();
+    const twoDaysAgo = new Date(Date.now() - 2 * 24 * 60 * 60 * 1000).toISOString();
+
+    let chargeRuns = 0;
+    let shipRuns = 0;
+    const steps = [
+      {
+        stepId: "charge",
+        stepKind: "activity" as const,
+        input: { orderId: "order-paused" },
+        handler: async () => {
+          chargeRuns += 1;
+          return { charged: true, attempt: chargeRuns };
+        }
+      },
+      {
+        stepId: "ship",
+        stepKind: "activity" as const,
+        input: { orderId: "order-paused" },
+        handler: async () => {
+          shipRuns += 1;
+          return { shipped: true, attempt: shipRuns };
+        }
+      }
+    ];
+
+    let probeCalls = 0;
+    const probe = {
+      fired: false,
+      check: async () => {
+        probeCalls += 1;
+        return probeCalls > 1;
+      }
+    };
+
+    await expect(
+      withDurableRunPauseProbe(probe, () =>
+        runOmegaDurableTaskEpoch({
+          taskId: "order-paused",
+          epochId: "e1",
+          journal: store,
+          at: threeDaysAgo,
+          steps
+        })
+      )
+    ).rejects.toThrow(DurableRunPausedError);
+    expect(probe.fired).toBe(true);
+    expect(chargeRuns).toBe(1);
+    expect(shipRuns).toBe(0);
+
+    for (let i = 0; i < 4200; i += 1) {
+      await store.save({
+        taskId: `other-order-${i}`,
+        epochId: "e1",
+        stepId: "done",
+        idempotencyKey: `other-order-${i}:done`,
+        stepKind: "activity",
+        status: "succeeded",
+        result: { ok: true },
+        createdAt: twoDaysAgo,
+        updatedAt: twoDaysAgo
+      });
+    }
+
+    const pausedBeforeResume = await new FileOmegaDurableTaskJournalStore(file).list({ taskId: "order-paused" });
+    expect(pausedBeforeResume).toHaveLength(1);
+    expect(pausedBeforeResume[0]?.stepId).toBe("charge");
+
+    const resumed = await runOmegaDurableTaskEpoch({
+      taskId: "order-paused",
+      epochId: "e1",
+      journal: store,
+      steps
+    });
+    expect(chargeRuns).toBe(1);
+    expect(shipRuns).toBe(1);
+    expect(resumed.steps.find((step) => step.stepId === "charge")?.replayed).toBe(true);
+    expect(resumed.steps.find((step) => step.stepId === "ship")?.replayed).toBe(false);
+  }, 30_000);
+
   it("disables automatic pruning when maxTerminalRecords is Infinity", async () => {
     const dir = await mkdtemp(path.join(tmpdir(), "omega-journal-infinity-"));
     dirs.push(dir);

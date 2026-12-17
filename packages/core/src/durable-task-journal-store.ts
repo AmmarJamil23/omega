@@ -234,8 +234,8 @@ function parseFastJournalRecord(item: unknown): OmegaDurableTaskJournalRecord | 
 
 export interface FileOmegaDurableTaskJournalStoreOptions {
   /**
-   * Number of completed-epoch (`succeeded`/`compensated`) records above which the oldest ones become eligible for
-   * automatic pruning. Pass `Infinity` to disable automatic pruning. Default: 4096.
+   * Opt-in cap on completed-epoch (`succeeded`/`compensated`) records before a save prunes older ones. Default: `Infinity`
+   * (disabled). Under a finite cap, epochs paused at a step boundary or waiting on approval without a pending record can be evicted.
    */
   readonly maxTerminalRecords?: number;
   /**
@@ -247,15 +247,15 @@ export interface FileOmegaDurableTaskJournalStoreOptions {
   readonly autoCompactDeadLines?: number;
 }
 
-const DEFAULT_MAX_TERMINAL_JOURNAL_RECORDS = 4096;
+const DEFAULT_MAX_TERMINAL_JOURNAL_RECORDS = Number.POSITIVE_INFINITY;
 const DEFAULT_AUTO_COMPACT_DEAD_LINES = 1024;
 const DEFAULT_MIN_TERMINAL_JOURNAL_RECORD_AGE_MS = 24 * 60 * 60 * 1000;
 
 /**
  * Append-only JSONL journal store with an in-memory index and incremental tail sync.
  * Transparently reads and migrates legacy v1 JSON (`{ version: 1, records: [...] }`) files on first write.
- * Once more than `maxTerminalRecords` terminal records are held, a save prunes the oldest ones older than
- * `minTerminalRecordAgeMs`; every `autoCompactDeadLines` superseded lines, a save rewrites the file whole.
+ * When `maxTerminalRecords` is a finite cap and more terminal records are held, a save prunes the oldest completed-epoch
+ * records older than `minTerminalRecordAgeMs`; every `autoCompactDeadLines` superseded lines, a save rewrites the file whole.
  */
 export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournalStore {
   private readonly records = new Map<string, OmegaDurableTaskJournalRecord>();
