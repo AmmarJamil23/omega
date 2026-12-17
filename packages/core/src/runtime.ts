@@ -12877,17 +12877,26 @@ function rememberConversationUserTurns(messages: readonly Message[], startingTra
 }
 
 /**
- * The context manager's goal anchor for a multi-turn run: the run's current turn, projected like the
- * run's own goal, so a fresh start works on what the user asks now and does not redo an earlier,
- * finished request. Earlier turns stay in the reseed as context. Undefined for a single-shot run, or
- * when the current turn has no text, which keeps the run's own goal.
+ * The goal anchor of a multi-turn run, for the context manager, the fresh-start brief and the contract
+ * verifier: the run's current turn as the goal, then the conversation's first request as context. A
+ * fresh start works on what the user asks now, and a short follow-up ("Yes, proceed") keeps the task it
+ * refers to. The first request alone when the current turn has no text. Undefined for a single-shot run,
+ * which keeps its own input as the goal.
  */
 function conversationAnchorGoal(messages: readonly Message[]): string | undefined {
-  const current = conversationUserTurnsByTranscript.get(messages)?.current;
-  if (current === undefined) return undefined;
-  const text = conversationTurnText(current.content);
-  return text.trim().length === 0 ? undefined : projectSemanticGoal(text);
+  const recorded = conversationUserTurnsByTranscript.get(messages);
+  if (recorded === undefined) return undefined;
+  const first = conversationTurnText(recorded.turns[0]!.content);
+  const current = recorded.current === undefined ? "" : conversationTurnText(recorded.current.content);
+  const hasFirst = first.trim().length > 0;
+  if (current.trim().length === 0) return hasFirst ? projectSemanticGoal(first) : undefined;
+  const goal = projectSemanticGoal(current);
+  if (!hasFirst || recorded.current === recorded.turns[0]) return goal;
+  return `${goal}\n${CONVERSATION_CONTEXT_PREFIX}${projectSemanticGoal(first)}`;
 }
+
+/** Marks the first request in a multi-turn goal anchor as context for the current turn above it. */
+const CONVERSATION_CONTEXT_PREFIX = "[CONVERSATION CONTEXT] This conversation began with the request: ";
 
 const MAX_FRESH_START_CONVERSATION_CHARS = 32_000;
 const MIN_CLIPPED_TURN_CHARS = 64;
