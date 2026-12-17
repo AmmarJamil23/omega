@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5006,
+    "filesScanned": 5007,
     "variables": 619,
     "documented": 519,
     "undocumented": 100,
@@ -1370,7 +1370,7 @@
         "packages/sandbox-hosted-provider/src/daytona.ts:98"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:762"
+        "packages/cli/src/sandbox-command.ts:809"
       ],
       "literals": []
     },
@@ -1489,7 +1489,7 @@
         "packages/sandbox-hosted-provider/src/e2b.ts:75"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:758"
+        "packages/cli/src/sandbox-command.ts:805"
       ],
       "literals": []
     },
@@ -3604,7 +3604,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/agent-server/src/serve/agent-server.ts:235"
+        "packages/agent-server/src/serve/agent-server.ts:237"
       ],
       "literals": []
     },
@@ -5437,7 +5437,7 @@
       ],
       "named": [
         "packages/cli/src/chat/auth-surface.ts:124",
-        "packages/cli/src/sandbox-command.ts:771"
+        "packages/cli/src/sandbox-command.ts:818"
       ],
       "literals": []
     },
@@ -6239,8 +6239,8 @@
         "packages/sandbox-hosted-provider/src/omega.ts:513"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:707",
-        "packages/cli/src/sandbox-command.ts:764"
+        "packages/cli/src/sandbox-command.ts:754",
+        "packages/cli/src/sandbox-command.ts:811"
       ],
       "literals": []
     },
@@ -6401,7 +6401,7 @@
         "packages/agent-server"
       ],
       "reads": [
-        "packages/agent-server/src/serve/agent-server.ts:221"
+        "packages/agent-server/src/serve/agent-server.ts:223"
       ],
       "named": [],
       "literals": []
@@ -6428,7 +6428,7 @@
         "packages/agent-server/src/deploy/local-docker.ts:2442"
       ],
       "named": [
-        "packages/agent-server/src/serve/agent-server.ts:237"
+        "packages/agent-server/src/serve/agent-server.ts:239"
       ],
       "literals": []
     },
@@ -8319,7 +8319,7 @@
         "packages/sandbox-hosted-provider/src/omega.ts:526"
       ],
       "named": [
-        "packages/cli/src/sandbox-command.ts:770"
+        "packages/cli/src/sandbox-command.ts:817"
       ],
       "literals": []
     },

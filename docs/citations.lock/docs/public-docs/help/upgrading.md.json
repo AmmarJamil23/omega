@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/help/upgrading.md": {
       "install.sh:1-12": [{ "text": "#!/usr/bin/env bash", "sha": "3180f9d2c960" }],
-      "packages/agent-server/src/serve/agent-server.ts:317": [{ "text": "const studioPage = !uiDisabled && (studioOption ?? (!noStudioEnv && !openAddress));", "sha": "d9e833e9af58" }],
+      "packages/agent-server/src/serve/agent-server.ts:319": [{ "text": "const studioPage = !uiDisabled && (studioOption ?? (!noStudioEnv && !openAddress));", "sha": "d9e833e9af58" }],
       "packages/agent-server/src/serve/mounts/channels-telegram.ts:642-645": [{ "text": "// One conversation per DM chat (and topic), and per member in a group or channel. A DM keeps its pre-member key.", "sha": "d7a43e7abffc" }],
       "packages/cli/scripts/apply-bundle-swap.sh:169-196": [{ "text": "KEEP_FAILURE=\"\"", "sha": "53fd907be770" }],
       "packages/cli/src/auth-claude-routes.ts:204-233": [{ "text": "/** The command that removes only a Claude subscription token an earlier version stored. */", "sha": "6aaaff0f661c" }],
@@ -16,11 +16,11 @@
       "packages/cli/src/chat-command/provider-flag-refusal.ts:37-75": [{ "text": "/** The refusal of a `--provider` given to `omega chat`: the backend it meant, or the closest ones. */", "sha": "2472aa49ac42" }],
       "packages/cli/src/chat-command/unknown-backend-refusal.ts:22-60": [{ "text": "/**", "sha": "2423a4d40b87" }],
       "packages/cli/src/chat/agent-runtime.ts:906-921": [{ "text": "function rememberMemberInstructionRenderer(", "sha": "ed8022271746" }],
-      "packages/cli/src/chat/approval-gate.ts:2460-2484": [{ "text": "/**", "sha": "0256a90cc946" }],
+      "packages/cli/src/chat/approval-gate.ts:2471-2495": [{ "text": "/**", "sha": "0256a90cc946" }],
       "packages/cli/src/chat/approval-gate.ts:527-538": [{ "text": "export function planModeRefuses(request: Pick<ToolApprovalRequest, \"toolName\" | \"annotations\">): boolean {", "sha": "2c8ba8737d93" }],
       "packages/cli/src/chat/backend-resolution.ts:117-119": [{ "text": "/** The refusal for the gateway backend (`--backend gateway`, or OMEGA_CHAT_LIVE with no backend) when no endpoint is set. */", "sha": "a2f32cf68a01" }],
       "packages/cli/src/chat/backend-resolution.ts:360-369": [{ "text": "// and nothing else.", "sha": "2d13bac75e0e" }],
-      "packages/cli/src/chat/command-palette.ts:3387-3403": [{ "text": "if (options.json === true) {", "sha": "6206f8261371" }],
+      "packages/cli/src/chat/command-palette.ts:3415-3431": [{ "text": "if (options.json === true) {", "sha": "6206f8261371" }],
       "packages/cli/src/chat/component-release.ts:929-946": [{ "text": "{", "sha": "2c9fdf044810" }],
       "packages/cli/src/chat/external-platform-surface.ts:1807-1815": [{ "text": "function externalPlatformBackendBoundary(spec: ExternalPlatformCommandSpec | undefined): ExternalPlatformBackendBoundary {", "sha": "238b83d0db46" }],
       "packages/cli/src/chat/forge-surface.ts:93-95": [{ "text": "const status = input.forgeEnabled ? chatForgeStatusOf(input.app?.runtime?.toolForgeEngine) : undefined;", "sha": "4c01ef7bf222" }],

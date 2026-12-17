@@ -17,7 +17,7 @@ Programmatic options and configuration exclusivity: `packages/agent-server/src/s
 
 <details><summary>Source</summary>
 
-Required options: `packages/agent-server/src/serve/agent-server.ts:76-94`; hook admission: `packages/agent-server/src/serve/front-server.ts:508-515`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:587-597`; `packages/agent-server/src/serve/auth/actions.ts:649-657`.
+Required options: `packages/agent-server/src/serve/agent-server.ts:76-96`; hook admission: `packages/agent-server/src/serve/front-server.ts:508-515`; policy selection and default authorization: `packages/agent-server/src/serve/auth/actions.ts:587-597`; `packages/agent-server/src/serve/auth/actions.ts:649-657`.
 
 </details>
 
