@@ -116,6 +116,14 @@ describe("AuthOverlay (render + keystrokes)", () => {
     stdin.write("1");
     await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("claude-code"));
   });
+
+  it("routes a provider key that arrives immediately after the OAuth choice", async () => {
+    const onChoose = vi.fn();
+    const { stdin } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} />);
+    stdin.write("2");
+    stdin.write("2");
+    await vi.waitFor(() => expect(onChoose).toHaveBeenCalledWith("oauth-openai"));
+  });
   it("Esc cancels without choosing", async () => {
     const onChoose = vi.fn();
     const onCancel = vi.fn();

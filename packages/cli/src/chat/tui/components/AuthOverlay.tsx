@@ -1,4 +1,4 @@
-import { Box, Text, useInput } from "ink";
+import { Box, Text, useInput, type Key } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { sanitizeStrayPromptText } from "../terminal-input.js";
@@ -186,14 +186,22 @@ export function AuthOverlay({
   const [sel, setSel] = useState(0);
   const [typed, setTypedState] = useState(false);
   const [refused, setRefused] = useState(false);
-  // Read through a ref: the stray letters and the Enter behind them can land inside one commit.
+  // Read through refs: burst input can arrive before Ink commits the menu state change.
+  const stepRef = useRef<"main" | "oauth-providers">(initialStep);
+  const selRef = useRef(0);
   const typedRef = useRef(false);
+  const handleKey = useRef<(ch: string, key: Key) => void>(() => undefined);
   const setTyped = (value: boolean): void => { typedRef.current = value; setTypedState(value); };
   const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
-  useInput((ch, key) => {
-    const action = authOverlayAction(ch, key, sel, methods.length, methods, typedRef.current);
+  useInput((ch, key) => { handleKey.current(ch, key); });
+  handleKey.current = (ch, key) => {
+    const activeStep = stepRef.current;
+    const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
+    const action = authOverlayAction(ch, key, selRef.current, activeMethods.length, activeMethods, typedRef.current);
     if (action.kind === "choose") {
       if (action.method === "oauth") {
+        stepRef.current = "oauth-providers";
+        selRef.current = 0;
         setStep("oauth-providers");
         setSel(0);
         setTyped(false);
@@ -205,9 +213,13 @@ export function AuthOverlay({
       // Navigating is an unambiguous act of choosing, so it re-arms the digit and Enter keys.
       setTyped(false);
       setRefused(false);
-      setSel((s) => Math.min(Math.max(0, s + action.delta), methods.length - 1));
+      const next = Math.min(Math.max(0, selRef.current + action.delta), activeMethods.length - 1);
+      selRef.current = next;
+      setSel(next);
     } else if (action.kind === "cancel") {
-      if (step === "oauth-providers") {
+      if (activeStep === "oauth-providers") {
+        stepRef.current = "main";
+        selRef.current = 0;
         setStep("main");
         setSel(0);
         setTyped(false);
@@ -221,7 +233,7 @@ export function AuthOverlay({
     } else if (action.kind === "refuse") {
       setRefused(true);
     }
-  });
+  };
   const selected = methods[sel] ?? methods[0]!;
   const selectedVendor = step === "oauth-providers" ? oauthMethodToVendor(selected.method) : undefined;
   const availableMethodsLine =
