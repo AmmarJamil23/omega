@@ -496,7 +496,7 @@
   },
   "counts": {
     "types": 1716,
-    "fields": 13742
+    "fields": 13744
   },
   "types": [
     {
@@ -6734,6 +6734,8 @@
         "extraTools",
         "traceSinks",
         "sandboxFor",
+        "sandboxKind",
+        "sandboxContainerImage",
         "dedicatedTaskContainer",
         "executedVerifierSandboxFor",
         "executedVerificationIsolationPolicy",
@@ -20078,6 +20080,7 @@
         "outputByteLimit",
         "reasoningEffort",
         "thinkingBudget",
+        "speed",
         "metadata",
         "signal",
         {
@@ -20167,6 +20170,11 @@
         },
         {
           "name": "resendGatewayErrorRunBudget",
+          "from": "ModelRetryOptions",
+          "in": "packages/core/src/model-retry.ts"
+        },
+        {
+          "name": "resendInternalServerErrorStatus",
           "from": "ModelRetryOptions",
           "in": "packages/core/src/model-retry.ts"
         },
@@ -37422,6 +37430,7 @@
       "fields": [
         "enabled",
         "queueFilePath",
+        "inMemory",
         "resume",
         "workerId",
         "recordMessages",
@@ -39102,7 +39111,6 @@
       "reachedFrom": "TenantLeasePostgresStoreOptions.client (documented by a fields region)",
       "fields": [
         "query",
-        "queryAsync",
         "close"
       ]
     },
@@ -39117,8 +39125,7 @@
         "client",
         "schema",
         "tablePrefix",
-        "psqlCommand",
-        "queryTimeoutMs"
+        "psqlCommand"
       ]
     },
     {
@@ -41111,6 +41118,7 @@
       "fields": [
         "name",
         "rootDir",
+        "sandbox",
         "autonomy",
         "budgetDefaults",
         "now",
@@ -41167,8 +41175,7 @@
         "client",
         "schema",
         "table",
-        "psqlCommand",
-        "queryTimeoutMs"
+        "psqlCommand"
       ]
     },
     {
