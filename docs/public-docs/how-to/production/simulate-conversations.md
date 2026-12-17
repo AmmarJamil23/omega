@@ -170,7 +170,7 @@ With no provider flags, `omega simulate` runs on the built-in `echo` model, and 
 
 <details><summary>Source</summary>
 
-`app.simulate` takes a `SimulationScenario` or the shorthand form: `packages/core/src/framework.ts:1141`, `packages/core/src/framework.ts:2486-2490`. A plan's `simulationScenarios` are files, read relative to the plan: `packages/cli/src/cli-main.ts:6231-6233`, and every candidate plays them: `packages/core/src/optimization.ts:196-199`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7635-7639`.
+`app.simulate` takes a `SimulationScenario` or the shorthand form: `packages/core/src/framework.ts:1143`, `packages/core/src/framework.ts:2489-2493`. A plan's `simulationScenarios` are files, read relative to the plan: `packages/cli/src/cli-main.ts:6231-6233`, and every candidate plays them: `packages/core/src/optimization.ts:196-199`. The CLI's default provider is `echo`: `packages/cli/src/cli-main.ts:7635-7639`.
 
 </details>
 
