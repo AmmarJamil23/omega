@@ -3335,28 +3335,28 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (opts?.undo === true) {
           const undoFn = controller.undoForgetUserFact?.();
           if (undoFn === undefined) {
-            dispatch({ type: "system", text: "🗑  nothing to undo from /forget." });
+            dispatch({ type: "system", text: "◇  nothing to undo from /forget." });
             return;
           }
           void undoFn.then((restored) => {
             dispatch({
               type: "system",
               text: restored.length === 0
-                ? "🗑  nothing to undo from /forget."
+                ? "◇  nothing to undo from /forget."
                 : `↩  restored ${restored.length} forgotten fact${restored.length === 1 ? "" : "s"}:\n${restored.map((r) => `  • ${r.content}`).join("\n")}`
             });
-          }).catch(() => dispatch({ type: "system", text: "🗑  could not restore forgotten memory." }));
+          }).catch(() => dispatch({ type: "system", text: "◇  could not restore forgotten memory." }));
           return;
         }
         if (opts?.cancel === true) {
           pendingForgetQueryRef.current = null;
-          dispatch({ type: "system", text: "🗑  cancelled /forget; nothing was erased." });
+          dispatch({ type: "system", text: "◇  cancelled /forget; nothing was erased." });
           return;
         }
         const runForget = (targetQuery: string) => {
           const fn = controller.forgetUserFact?.(targetQuery);
           if (fn === undefined) {
-            dispatch({ type: "system", text: "🗑  memory isn't available in this session." });
+          dispatch({ type: "system", text: "◇  memory isn't available in this session." });
             return;
           }
           void fn.then((gone) => {
@@ -3366,15 +3366,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             dispatch({
               type: "system",
               text: gone.length === 0
-                ? `🗑  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
-                : `🗑  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${undoHint}`
+                ? `◇  nothing remembered matched "${targetQuery}" — /memory to see what I remember.`
+                : `◇  forgot ${gone.length} thing${gone.length === 1 ? "" : "s"}:${confirmed.length > 0 ? `\n erased + re-read-confirmed absent:\n${confirmed.map(item).join("\n")}` : ""}${unconfirmed.length > 0 ? `\n erased, not confirmed:\n${unconfirmed.map(item).join("\n")}` : ""}${undoHint}`
             });
-          }).catch(() => dispatch({ type: "system", text: "🗑  could not read memory; nothing was forgotten" }));
+          }).catch(() => dispatch({ type: "system", text: "◇  could not read memory; nothing was forgotten" }));
         };
         if (opts?.confirm === true) {
           const pending = pendingForgetQueryRef.current;
           if (pending === null) {
-            dispatch({ type: "system", text: "🗑  no pending /forget to confirm. Run /forget <what> first." });
+            dispatch({ type: "system", text: "◇  no pending /forget to confirm. Run /forget <what> first." });
             return;
           }
           pendingForgetQueryRef.current = null;
@@ -3382,7 +3382,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         if (query === undefined || query.trim().length === 0) {
-          dispatch({ type: "system", text: "🗑  /forget <what> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches before erasing. Use /memory to see what I remember." });
+          dispatch({ type: "system", text: "◇  /forget <what> [--yes] | /forget confirm | /forget cancel | /forget undo — previews exact /recall matches before erasing. Use /memory to see what I remember." });
           return;
         }
         if (opts?.yes === true || controller.previewForgetUserFact === undefined) {
@@ -3392,16 +3392,16 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         void controller.previewForgetUserFact(query).then((targets) => {
           if (targets.length === 0) {
-            dispatch({ type: "system", text: `🗑  nothing remembered matched "${query}" — /memory to see what I remember.` });
+            dispatch({ type: "system", text: `◇  nothing remembered matched "${query}" — /memory to see what I remember.` });
             return;
           }
           pendingForgetQueryRef.current = query;
           const items = targets.map((t) => `  • ${t.content}${t.derived ? " [derived]" : ""}`).join("\n");
           dispatch({
             type: "system",
-            text: `🗑  preview — ${targets.length} match${targets.length === 1 ? "" : "es"} (nothing erased yet):\n${items}\n  Confirm with /forget confirm or /forget ${query} --yes, or /forget cancel to abort.`
+            text: `◇  preview — ${targets.length} match${targets.length === 1 ? "" : "es"} (nothing erased yet):\n${items}\n  Confirm with /forget confirm or /forget ${query} --yes, or /forget cancel to abort.`
           });
-        }).catch(() => dispatch({ type: "system", text: "🗑  could not read memory; nothing was forgotten" }));
+        }).catch(() => dispatch({ type: "system", text: "◇  could not read memory; nothing was forgotten" }));
       },
       remember: (fact: string) => {
         // D4 — `/remember <fact>` durably persists a user-fact and CONFIRMS the write by reading it back,
