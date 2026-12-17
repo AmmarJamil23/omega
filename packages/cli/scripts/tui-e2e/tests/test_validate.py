@@ -8,7 +8,7 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
 from validate import MILESTONE_COUNT, clean_stream, receipt, redact, validate_stream  # noqa: E402
-from drive import terminal_frames  # noqa: E402
+from drive import committed_terminal_latest_contains, terminal_frames  # noqa: E402
 
 
 class ValidatorTests(unittest.TestCase):
@@ -34,3 +34,8 @@ class ValidatorTests(unittest.TestCase):
         frames = terminal_frames("\x1b[>4;1mOMEGA\x1b[0m", 4, 20)
         self.assertTrue(frames)
         self.assertIn("OMEGA", "\n".join(frames[-1]))
+
+    def test_latest_frame_wait_does_not_match_stale_history(self) -> None:
+        captured = bytearray(b"\x1b[?2026l\x1b[2J\x1b[HOLD\x1b[?2026h\x1b[?2026l\x1b[2J\x1b[HNEW\x1b[?2026h\x1b[?2026l")
+        self.assertTrue(committed_terminal_latest_contains(captured, b"NEW", 4, 20))
+        self.assertFalse(committed_terminal_latest_contains(captured, b"OLD", 4, 20))
