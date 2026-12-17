@@ -704,10 +704,7 @@ export class LocalSandbox implements Sandbox {
       ...(this.tempDirectory.mode !== "shared"
         ? {
             isolateTmp: true,
-            tmpKeep: [
-              ...(this.currentTempDirectory !== undefined ? [this.currentTempDirectory] : []),
-              ...(typeof commandEnvironment?.["TMPDIR"] === "string" && commandEnvironment["TMPDIR"].length > 0 ? [commandEnvironment["TMPDIR"]] : [])
-            ],
+            tmpKeep: this.currentTempDirectory !== undefined ? [this.currentTempDirectory] : [],
             socketCensusRoots: LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS
           }
         : {

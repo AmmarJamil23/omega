@@ -260,4 +260,75 @@ describe.runIf(LINUX)("Linux private /tmp tmpfs mount isolation", () => {
       await sandbox.dispose();
     }
   }, 30_000);
+
+  it("blocks host /tmp Unix socket access even when caller supplies env.TMPDIR pointing at the host socket directory", async () => {
+    const probe = probeLinuxMountConfinement();
+    if (!probe.ok) return;
+
+    const workspace = await scratch("omega-tmpfs-tmpdir-ws-");
+    const hostPeer = await scratch("omega-tmpfs-tmpdir-host-");
+    const hostSock = path.join(hostPeer, "host.sock");
+    await listenSocket(hostSock);
+
+    const sandbox = new LocalSandbox({
+      mode: "local",
+      root: workspace,
+      network: "none",
+      confineShell: "auto",
+    });
+    try {
+      const result = await sandbox.run({
+        command: process.execPath,
+        args: [
+          "-e",
+          `
+          const net = require("node:net");
+          const c = net.createConnection(${JSON.stringify(hostSock)});
+          let data = "";
+          c.setEncoding("utf8");
+          c.on("data", (chunk) => { data += chunk; });
+          c.once("end", () => {
+            console.log(JSON.stringify({ connected: true, data }));
+          });
+          c.once("error", (err) => {
+            console.log(JSON.stringify({ connected: false, code: err.code }));
+          });
+        `,
+        ],
+        env: { TMPDIR: hostPeer },
+      });
+      expect(result.exitCode, result.stderr).toBe(0);
+      const parsed = JSON.parse(result.stdout.trim()) as {
+        connected: boolean;
+        code?: string;
+        data?: string;
+      };
+      expect(parsed.connected).toBe(false);
+      expect(["ENOENT", "ECONNREFUSED"]).toContain(parsed.code);
+      expect(parsed.data).toBeUndefined();
+    } finally {
+      await sandbox.dispose();
+    }
+  }, 30_000);
+
+  it("still censuses and hides sockets inside any kept non-workspace directory passed via tmpKeep", async () => {
+    const syntheticTmp = await scratch("omega-tmpfs-kept-census-");
+    const workspace = path.join(syntheticTmp, "ws");
+    const keptDir = path.join(syntheticTmp, "kept-with-sock");
+    mkdirSync(workspace);
+    mkdirSync(keptDir);
+    const keptSock = path.join(keptDir, "host.sock");
+    await listenSocket(keptSock);
+
+    const plan = planLinuxMountConfinement({
+      root: workspace,
+      isolateTmp: true,
+      tmpRoot: syntheticTmp,
+      tmpKeep: [keptDir],
+      socketCensusRoots: [syntheticTmp],
+    });
+    expect(plan.socketCensusComplete).toBe(true);
+    expect(plan.sockets).toContain(keptSock);
+    expect(plan.hidden).toContain(keptSock);
+  });
 });

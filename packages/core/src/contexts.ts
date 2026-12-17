@@ -1,4 +1,5 @@
-import { blockOrganization } from "./memory-block-tenancy.js"; import { listLearnedStandingRules, maybeRunMemoryConsolidation, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
+import { blockOrganization } from "./memory-block-tenancy.js";
+import { listLearnedStandingRules, maybeRunMemoryConsolidation, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
 import { effectiveWorkingMemory, isManagedWorkingBlock, resolveWorkingMemory } from "./memory-block-tools.js";
 import { createHash } from "node:crypto"; import { contextRepairPolicyScope } from "./context-repair-policy-scope.js";
 import { readFileSync, statSync } from "node:fs";

@@ -1592,6 +1592,7 @@ export class ContinualLearningEngine {
     const promotionBlocked = isPromotionBlocked(signal.metadata);
     const reviewRequired = isReviewRequired(policy, signal);
     const status = policy.mode === "automatic" && !promotionBlocked && !reviewRequired ? "approved" : "candidate";
+    const incomingTags = signal.tags ?? [signal.kind];
     const incomingMetadata: JsonObject = {
       ...(signal.metadata ?? {}),
       kind: signal.kind,
@@ -1604,8 +1605,25 @@ export class ContinualLearningEngine {
       return undefined;
     }
     const normalizedIncoming = normalizeLessonDedupeText(stored ?? signal.content);
+    const incomingTagSet = new Set(incomingTags);
+    const hasSameTags = (existingTags: readonly string[]): boolean => {
+      const existingTagSet = new Set(existingTags);
+      if (existingTagSet.size !== incomingTagSet.size) return false;
+      for (const tag of incomingTagSet) {
+        if (!existingTagSet.has(tag)) return false;
+      }
+      return true;
+    };
+    const existingIsPromotionBlocked = (existing: LearningItem): boolean =>
+      isPromotionBlocked(existing.metadata) || existing.metadata?.promotionBlocked === true;
+    const existingIsReviewRequired = (existing: LearningItem): boolean =>
+      existing.metadata?.reviewRequired === true ||
+      existing.tags.some((tag) => policy.reviewRequiredFor.includes(tag));
     const matchesExisting = (existing: LearningItem): boolean => {
       if (existing.scope !== scope) return false;
+      const existingKind = typeof existing.metadata?.kind === "string" ? existing.metadata.kind : undefined;
+      if (existingKind !== undefined && existingKind !== signal.kind) return false;
+      if (!hasSameTags(existing.tags)) return false;
       if (existing.content === signal.content || (stored !== undefined && existing.content === stored)) return true;
       return normalizedIncoming.length > 0 && normalizeLessonDedupeText(existing.content) === normalizedIncoming;
     };
@@ -1622,35 +1640,82 @@ export class ContinualLearningEngine {
         return raw;
       }
     };
+    const mergeRepeatMetadataPreservingGates = (existing: LearningItem): JsonObject => {
+      const merged: Record<string, JsonValue> = {
+        ...mergeRepeatSightingMetadata(existing.metadata, screenIncomingForRepeat(incomingMetadata))
+      };
+      if (existing.metadata !== undefined) {
+        for (const flag of ["noPromote", "omegaNoPromote", "benchmarkPrivate", "containsTaskPrivateData", "promotionBlocked", "reviewRequired"] as const) {
+          if (existing.metadata[flag] === true) merged[flag] = true;
+        }
+        if (existing.metadata["promotionAllowed"] === false) merged["promotionAllowed"] = false;
+      }
+      return merged;
+    };
+    const existingItems = await this.options.store.list(agent.id);
     if (status === "approved" && policy.promoteAfter > 1) {
-      const pending = (await this.options.store.list(agent.id)).find((existing) =>
-        existing.status === "approved" && matchesExisting(existing));
+      const pending = existingItems.find((existing) =>
+        existing.status === "approved" &&
+        matchesExisting(existing) &&
+        !existingIsPromotionBlocked(existing) &&
+        !existingIsReviewRequired(existing));
+      if (pending === undefined) {
+        const gatedExisting = existingItems.find((existing) =>
+          existing.status !== "rejected" &&
+          matchesExisting(existing) &&
+          (existingIsPromotionBlocked(existing) || existingIsReviewRequired(existing)));
+        if (gatedExisting !== undefined) {
+          return this.options.store.update({
+            ...gatedExisting,
+            confidence: Math.max(gatedExisting.confidence, signal.confidence),
+            evidenceCount: gatedExisting.evidenceCount + 1,
+            metadata: mergeRepeatMetadataPreservingGates(gatedExisting)
+          }).catch(skipRefusedMemoryWrite);
+        }
+      }
       const counted = pending === undefined
         ? undefined
         : await this.options.store.update({
             ...pending,
             confidence: Math.max(pending.confidence, signal.confidence),
             evidenceCount: pending.evidenceCount + 1,
-            metadata: mergeRepeatSightingMetadata(pending.metadata, screenIncomingForRepeat(incomingMetadata))
+            metadata: mergeRepeatMetadataPreservingGates(pending)
           }).catch(skipRefusedMemoryWrite);
       const item = counted ?? await this.options.store.capture({
         agentId: agent.id, scope, status, content: signal.content, confidence: signal.confidence, evidenceCount: 1,
-        tags: signal.tags ?? [signal.kind], metadata: incomingMetadata
+        tags: incomingTags, metadata: incomingMetadata
       }).catch(skipRefusedMemoryWrite);
       if (item === undefined) return undefined;
-      return item.evidenceCount >= policy.promoteAfter ? this.promote(agent, item) : item;
+      if (item.evidenceCount >= policy.promoteAfter && !existingIsPromotionBlocked(item) && !existingIsReviewRequired(item)) {
+        return this.promote(agent, item);
+      }
+      return item;
     }
-    const existingDuplicate = (await this.options.store.list(agent.id)).find((existing) =>
-      existing.status !== "rejected" && matchesExisting(existing));
+    const exactGateMatch = existingItems.find((existing) =>
+      existing.status !== "rejected" &&
+      matchesExisting(existing) &&
+      existingIsPromotionBlocked(existing) === promotionBlocked &&
+      existingIsReviewRequired(existing) === reviewRequired);
+    const gatedFallbackMatch = exactGateMatch === undefined && !promotionBlocked && !reviewRequired
+      ? existingItems.find((existing) =>
+          existing.status !== "rejected" &&
+          matchesExisting(existing) &&
+          (existingIsPromotionBlocked(existing) || existingIsReviewRequired(existing)))
+      : undefined;
+    const existingDuplicate = exactGateMatch ?? gatedFallbackMatch;
     if (existingDuplicate !== undefined) {
       const updated = await this.options.store.update({
         ...existingDuplicate,
         confidence: Math.max(existingDuplicate.confidence, signal.confidence),
         evidenceCount: existingDuplicate.evidenceCount + 1,
-        metadata: mergeRepeatSightingMetadata(existingDuplicate.metadata, screenIncomingForRepeat(incomingMetadata))
+        metadata: mergeRepeatMetadataPreservingGates(existingDuplicate)
       }).catch(skipRefusedMemoryWrite);
       if (updated === undefined) return undefined;
-      if (updated.status !== "promoted" && policy.mode === "automatic" && !promotionBlocked && !reviewRequired) {
+      const targetPromotionBlocked =
+        promotionBlocked || existingIsPromotionBlocked(existingDuplicate) || existingIsPromotionBlocked(updated);
+      const targetReviewRequired =
+        reviewRequired || existingIsReviewRequired(existingDuplicate) || existingIsReviewRequired(updated);
+      if (updated.status !== "promoted" && policy.mode === "automatic" && !targetPromotionBlocked && !targetReviewRequired) {
         return this.promote(agent, updated);
       }
       return updated;
@@ -1662,7 +1727,7 @@ export class ContinualLearningEngine {
       content: signal.content,
       confidence: signal.confidence,
       evidenceCount: 1,
-      tags: signal.tags ?? [signal.kind],
+      tags: incomingTags,
       metadata: incomingMetadata
     }).catch(skipRefusedMemoryWrite);
     if (item === undefined) return undefined;

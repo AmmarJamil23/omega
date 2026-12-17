@@ -59,7 +59,9 @@ export async function listLearnedStandingRules(
 
 /**
  * Run a bounded, non-destructive DreamingEngine consolidation cycle when a store meets the configured
- * record-count threshold and cooldown interval. Returns the DreamReceipt when a cycle ran, else `undefined`.
+ * record-count threshold and cooldown interval. Counts records across the store via an unscoped
+ * `memory.list()` (spanning all tenants in that store); callers in multi-tenant environments should
+ * only opt in on tenant-scoped stores. Returns the DreamReceipt when a cycle ran, else `undefined`.
  */
 export async function maybeRunMemoryConsolidation(
   memory: MemoryStore,

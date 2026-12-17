@@ -427,10 +427,13 @@ export function planLinuxMountConfinement(input: LinuxMountPlanInput): LinuxMoun
   if (input.socketCensusRoots !== undefined) {
     const censusRoots = tmpIsolation === undefined
       ? input.socketCensusRoots
-      : input.socketCensusRoots.filter((candidate) => {
-          const resolved = realpathOrUndefined(candidate);
-          return resolved === undefined || !contains(tmpIsolation.root, resolved);
-        });
+      : [
+          ...input.socketCensusRoots.filter((candidate) => {
+            const resolved = realpathOrUndefined(candidate);
+            return resolved === undefined || !contains(tmpIsolation.root, resolved);
+          }),
+          ...tmpIsolation.keep.filter((kp) => kp !== root && !contains(root, kp))
+        ];
     const census = socketCensus(censusRoots, root, skipped);
     socketCensusComplete = census.complete;
     for (const socket of census.found) {

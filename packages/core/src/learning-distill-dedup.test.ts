@@ -274,4 +274,77 @@ describe("ContinualLearningEngine distillation, normalized dedup, write-gate scr
     expect(restored.trendGroupKey).toBe("eval:a");
     expect(restored.trendGroupLabel).toBe("New Label");
   });
+
+  it("does not throw or promote on a clean repeat sighting of a non-promotable lesson", async () => {
+    const store = new InMemoryLearningStore();
+    const writer = makeMemoryWriter();
+    const engine = new ContinualLearningEngine({
+      store,
+      writeMemory: writer.writeMemory,
+    });
+    const agent = makeAgent({ mode: "automatic", promoteAfter: 1 });
+
+    const first = await engine.captureSignal(agent, {
+      kind: "fact",
+      content: "Keep customer account tokens out of shared logs.",
+      confidence: 0.85,
+      metadata: { containsTaskPrivateData: true },
+    });
+    expect(first?.status).toBe("candidate");
+    expect(first?.evidenceCount).toBe(1);
+    expect(first?.metadata?.containsTaskPrivateData).toBe(true);
+    expect(first?.metadata?.promotionBlocked).toBe(true);
+    expect(writer.records).toHaveLength(0);
+
+    // Clean repeat sighting (no non-promotable flag) must NOT throw "marked non-promotable"
+    // and must keep the lesson non-promotable instead of auto-promoting it.
+    const repeat = await engine.captureSignal(agent, {
+      kind: "fact",
+      content: "  keep customer account tokens out of shared logs! ",
+      confidence: 0.92,
+    });
+    expect(repeat?.id).toBe(first?.id);
+    expect(repeat?.status).toBe("candidate");
+    expect(repeat?.evidenceCount).toBe(2);
+    expect(repeat?.confidence).toBe(0.92);
+    expect(repeat?.metadata?.containsTaskPrivateData).toBe(true);
+    expect(repeat?.metadata?.promotionBlocked).toBe(true);
+    expect(writer.records).toHaveLength(0);
+    expect(await store.list(agent.id)).toHaveLength(1);
+  });
+
+  it("keeps a reviewRequired candidate in the review queue on a clean repeat sighting", async () => {
+    const store = new InMemoryLearningStore();
+    const writer = makeMemoryWriter();
+    const engine = new ContinualLearningEngine({
+      store,
+      writeMemory: writer.writeMemory,
+    });
+    const agent = makeAgent({ mode: "automatic", promoteAfter: 1 });
+
+    const first = await engine.captureSignal(agent, {
+      kind: "fact",
+      content: "Verify billing refund caps before issuing credits.",
+      confidence: 0.8,
+      metadata: { reviewRequired: true },
+    });
+    expect(first?.status).toBe("candidate");
+    expect(first?.evidenceCount).toBe(1);
+    expect(first?.metadata?.reviewRequired).toBe(true);
+    expect(writer.records).toHaveLength(0);
+
+    // Clean repeat sighting must count evidence while keeping the lesson queued for review.
+    const repeat = await engine.captureSignal(agent, {
+      kind: "fact",
+      content: "VERIFY billing refund caps before issuing credits...",
+      confidence: 0.9,
+    });
+    expect(repeat?.id).toBe(first?.id);
+    expect(repeat?.status).toBe("candidate");
+    expect(repeat?.evidenceCount).toBe(2);
+    expect(repeat?.confidence).toBe(0.9);
+    expect(repeat?.metadata?.reviewRequired).toBe(true);
+    expect(writer.records).toHaveLength(0);
+    expect(await store.list(agent.id)).toHaveLength(1);
+  });
 });
