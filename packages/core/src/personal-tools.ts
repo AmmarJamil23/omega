@@ -70,8 +70,8 @@ export interface BuiltInPersonalToolFilter {
 
 export interface CorePersonalToolOptions {
   /**
-   * Characters of `terminal_exec` stdout (default 25000) and stderr (default 15000) returned inline; 80% of each is
-   * the head, so the defaults keep the first 20,000 and 12,000 characters. An output over its cap comes back as its
+   * Characters of `terminal_exec` stdout (default 10000) and stderr (default 4000) returned inline; 60% of each is
+   * the head, so the defaults keep the first 6,000 and 2,400 characters. An output over its cap comes back as its
    * head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else
    * `.tool-output/` at the root) for the model to read.
    */

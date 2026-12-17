@@ -36,7 +36,7 @@ import type { JsonObject, JsonValue, SandboxRunCommand, ToolApprovalPolicy, Tool
 export interface BaselineBashToolOptions {
   /**
    * Cap on returned characters: grep matches and fetch_url bodies (default 20000), and each shell stream (default
-   * 25000, shown as a 20,000-character head and a 5,000-character tail). A shell stream over its cap comes back as its
+   * 10000, shown as a 6,000-character head and a 4,000-character tail). A shell stream over its cap comes back as its
    * head and tail after a notice, and the full output is saved (in the sandbox's `toolOutputDir`, else `.tool-output/`
    * at the root) for the model to read.
    */
