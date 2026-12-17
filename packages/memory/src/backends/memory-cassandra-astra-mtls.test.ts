@@ -556,4 +556,60 @@ describe("DataStax Astra secureConnectBundle mTLS metadata + SNI host_id routing
       metaServer.close();
     }
   });
+
+  it("rejects zip bundles exceeding 64 entries, oversized stored entries, or duplicate wanted names", async () => {
+    const dir = mkdtempSync(path.join(tmpdir(), "omega-astra-mtls-zipcap-"));
+    tempDirs.push(dir);
+
+    const tooManyPath = path.join(dir, "too-many.zip");
+    const manyEntries = Array.from({ length: 65 }, (_, i) => ({
+      name: `extra-${i}.txt`,
+      data: Buffer.from("x", "utf8"),
+      deflate: false,
+    }));
+    writeFileSync(tooManyPath, buildZipBuffer(manyEntries));
+    const tooManyClient = createCassandraCqlClient({ secureConnectBundle: tooManyPath });
+    await expect(tooManyClient.execute("SELECT now() FROM system.local")).rejects.toThrow(
+      /exceeds 64 entries/i,
+    );
+
+    const oversizedStoredPath = path.join(dir, "oversized-stored.zip");
+    writeFileSync(
+      oversizedStoredPath,
+      buildZipBuffer([
+        { name: "config.json", data: Buffer.alloc(1024 * 1024 + 1, 0x61), deflate: false },
+        { name: "ca.crt", data: Buffer.from("ca"), deflate: false },
+        { name: "cert", data: Buffer.from("cert"), deflate: false },
+        { name: "key", data: Buffer.from("key"), deflate: false },
+      ]),
+    );
+    const oversizedClient = createCassandraCqlClient({ secureConnectBundle: oversizedStoredPath });
+    await expect(oversizedClient.execute("SELECT now() FROM system.local")).rejects.toThrow(
+      /exceeds 1048576 bytes/i,
+    );
+
+    const duplicatePath = path.join(dir, "duplicate-wanted.zip");
+    writeFileSync(
+      duplicatePath,
+      buildZipBuffer([
+        {
+          name: "a/config.json",
+          data: Buffer.from('{"host":"localhost","port":29043}'),
+          deflate: false,
+        },
+        {
+          name: "b/config.json",
+          data: Buffer.from('{"host":"localhost","port":29043}'),
+          deflate: false,
+        },
+        { name: "ca.crt", data: Buffer.from("ca"), deflate: false },
+        { name: "cert", data: Buffer.from("cert"), deflate: false },
+        { name: "key", data: Buffer.from("key"), deflate: false },
+      ]),
+    );
+    const duplicateClient = createCassandraCqlClient({ secureConnectBundle: duplicatePath });
+    await expect(duplicateClient.execute("SELECT now() FROM system.local")).rejects.toThrow(
+      /duplicate secureConnectBundle zip entry/i,
+    );
+  });
 });

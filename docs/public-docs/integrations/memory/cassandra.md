@@ -513,7 +513,7 @@ Both come with the shared store options. This store serves its own vectors, so i
 
 <details><summary>Source</summary>
 
-The options are `packages/memory/src/backends/memory-cassandra.ts:79-114`; the keyspace rule and the constructor are `packages/memory/src/backends/memory-cassandra.ts:119` and `packages/memory/src/backends/memory-cassandra.ts:155-181`. The result shape is `CqlResult` (`packages/memory/src/backends/memory-cassandra-frames.ts:262-264`), which the store reads by position and treats as empty unless it holds rows (`packages/memory/src/backends/memory-cassandra.ts:406-409`). The client options and the authentication exchange are `packages/memory/src/backends/memory-cassandra-client.ts:60-381` and `packages/memory/src/backends/memory-cassandra-client.ts:473-525`. `indexVectors` is `packages/memory/src/backends/memory-cassandra.ts:435-474`.
+The options are `packages/memory/src/backends/memory-cassandra.ts:79-114`; the keyspace rule and the constructor are `packages/memory/src/backends/memory-cassandra.ts:119` and `packages/memory/src/backends/memory-cassandra.ts:155-181`. The result shape is `CqlResult` (`packages/memory/src/backends/memory-cassandra-frames.ts:262-264`), which the store reads by position and treats as empty unless it holds rows (`packages/memory/src/backends/memory-cassandra.ts:406-409`). The client options and the authentication exchange are `packages/memory/src/backends/memory-cassandra-client.ts:60-400` and `packages/memory/src/backends/memory-cassandra-client.ts:492-544`. `indexVectors` is `packages/memory/src/backends/memory-cassandra.ts:435-474`.
 
 </details>
 

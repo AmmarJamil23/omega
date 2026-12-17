@@ -129,6 +129,8 @@ interface AstraResolvedEndpoint {
 }
 
 const ASTRA_BUNDLE_MAX_ENTRY_BYTES = 1024 * 1024;
+const ASTRA_BUNDLE_MAX_ENTRIES = 64;
+const ASTRA_BUNDLE_WANTED_FILES = new Set(["config.json", "ca.crt", "cert", "key"]);
 const ASTRA_METADATA_TIMEOUT_MS = 15_000;
 const ASTRA_METADATA_MAX_BYTES = 1024 * 1024;
 
@@ -147,6 +149,11 @@ function readZipEntries(zipBytes: Buffer): Map<string, Buffer> {
   }
   const cdOffset = zipBytes.readUInt32LE(eocdOffset + 16);
   const cdCount = zipBytes.readUInt16LE(eocdOffset + 10);
+  if (cdCount > ASTRA_BUNDLE_MAX_ENTRIES) {
+    throw new Error(
+      `cassandra: secureConnectBundle zip archive exceeds ${ASTRA_BUNDLE_MAX_ENTRIES} entries`,
+    );
+  }
   let cursor = cdOffset;
   for (let n = 0; n < cdCount; n += 1) {
     if (cursor + 46 > zipBytes.length || zipBytes.readUInt32LE(cursor) !== 0x02014b50) break;
@@ -160,6 +167,13 @@ function readZipEntries(zipBytes: Buffer): Map<string, Buffer> {
     const name = zipBytes.subarray(cursor + 46, cursor + 46 + nameLen).toString("utf8");
     cursor += 46 + nameLen + extraLen + commentLen;
     if (name.endsWith("/")) continue;
+    const baseName = path.posix.basename(name);
+    if (!ASTRA_BUNDLE_WANTED_FILES.has(baseName)) continue;
+    if (entries.has(baseName)) {
+      throw new Error(
+        `cassandra: duplicate secureConnectBundle zip entry ${JSON.stringify(baseName)}`,
+      );
+    }
     if (localOffset + 30 > zipBytes.length || zipBytes.readUInt32LE(localOffset) !== 0x04034b50) {
       throw new Error(
         `cassandra: invalid secureConnectBundle zip entry header for ${JSON.stringify(name)}`,
@@ -171,6 +185,11 @@ function readZipEntries(zipBytes: Buffer): Map<string, Buffer> {
     if (dataStart + compSize > zipBytes.length) {
       throw new Error(`cassandra: truncated secureConnectBundle zip entry ${JSON.stringify(name)}`);
     }
+    if (method === 0 && compSize > ASTRA_BUNDLE_MAX_ENTRY_BYTES) {
+      throw new Error(
+        `cassandra: secureConnectBundle zip entry ${JSON.stringify(baseName)} exceeds ${ASTRA_BUNDLE_MAX_ENTRY_BYTES} bytes`,
+      );
+    }
     const slice = zipBytes.subarray(dataStart, dataStart + compSize);
     const data =
       method === 0
@@ -179,7 +198,7 @@ function readZipEntries(zipBytes: Buffer): Map<string, Buffer> {
           ? inflateRawSync(slice, { maxOutputLength: ASTRA_BUNDLE_MAX_ENTRY_BYTES })
           : undefined;
     if (data !== undefined) {
-      entries.set(path.posix.basename(name), data);
+      entries.set(baseName, data);
     }
   }
   return entries;
