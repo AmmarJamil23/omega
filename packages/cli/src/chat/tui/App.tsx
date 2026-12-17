@@ -3409,18 +3409,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         dispatch({ type: "localEcho", text: line });
         const fn = controller.rememberUserFact?.(fact);
         if (fn === undefined) {
-          dispatch({ type: "system", text: "🧠 memory isn't available in this session." });
+          dispatch({ type: "system", text: "◇ memory isn't available in this session." });
           return;
         }
         void fn.then((res) => {
           dispatch({
             type: "system",
             text: res.ok
-              ? `🧠 remembered: “${res.content}” — governed + scoped to this project. Use /memory to see everything, /forget to erase (with proof).` +
+              ? `◇ remembered: “${res.content}” — governed + scoped to this project. Use /memory to see everything, /forget to erase (with proof).` +
                 (res.masked !== undefined ? `\nmemory: masked ${res.masked.kinds.join(", ")} in saved fact. ${res.masked.optIn}` : "")
-              : "🧠 couldn't save that just now — the write wasn't confirmed in the store. Nothing was stored; please try again.",
+              : "◇ couldn't save that just now — the write wasn't confirmed in the store. Nothing was stored; please try again.",
           });
-        }).catch(() => dispatch({ type: "system", text: "🧠 couldn't save that just now." }));
+        }).catch(() => dispatch({ type: "system", text: "◇ couldn't save that just now." }));
       },
       correction: (command, prompt) => {
         dispatch({ type: "localEcho", text: line });
