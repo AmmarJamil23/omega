@@ -238,6 +238,23 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(DRAFT));
   });
 
+  it("⌃Z after clearing a big paste brings back its token and still sends the payload", async () => {
+    const { controller, submitted } = recordingController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("C".repeat(900));
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(TOKEN_900));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write(CTRL_C);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    stdin.write(CTRL_Z);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(TOKEN_900));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toHaveLength(1));
+    expect(submitted[0]).toBe("C".repeat(900));
+  });
+
   it("an empty prompt keeps the double press: the first Ctrl-C hints, the second exits", async () => {
     const { controller } = recordingController();
     const stop = vi.fn();
