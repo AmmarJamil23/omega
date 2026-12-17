@@ -28,22 +28,10 @@ import { filterPathsByGlob, ripgrepFileListArgs } from "./file-glob.js";
 import { buildGrepArgs, type GrepOutputMode, type GrepToolRequest } from "./file-grep-args.js";
 import { detectShellNetworkIsolation } from "./network-isolation.js";
 import { createFetchUrlTool, type FetchUrlAllowOptions, type FetchUrlResolver } from "./fetch-url-tool.js";
+import { withoutEvidenceFields } from "./tool-evidence-projection.js";
 import { guardBaselineBashTools } from "./baseline-bash-permission-guard.js";
 import type { PermissionController, ToolPermissionEnforcementOptions } from "./permissions.js";
 import type { JsonObject, JsonValue, SandboxRunCommand, ToolApprovalPolicy, ToolDefinition, ToolExecutionContext } from "./types.js";
-
-function formatShellResultForModel(output: JsonValue): JsonValue {
-  if (typeof output !== "object" || output === null || Array.isArray(output)) return output;
-  const record = output as Record<string, JsonValue>;
-  if (typeof record.exitCode !== "number") return output;
-  const header = record.timedOut === true ? `exitCode=${record.exitCode} timedOut=true` : `exitCode=${record.exitCode}`;
-  const parts: string[] = [header];
-  if (typeof record.stdout === "string" && record.stdout.length > 0) parts.push(record.stdout);
-  if (typeof record.stderr === "string" && record.stderr.length > 0) parts.push(`[stderr]\n${record.stderr}`);
-  if (typeof record.timeoutHint === "string" && record.timeoutHint.length > 0) parts.push(`[timeout]\n${record.timeoutHint}`);
-  if (typeof record.networkIsolation === "string" && record.networkIsolation.length > 0) parts.push(`[network]\n${record.networkIsolation}`);
-  return parts.join("\n");
-}
 
 export interface BaselineBashToolOptions {
   /**
@@ -228,8 +216,8 @@ export function createBaselineBashTools(options: BaselineBashToolOptions = {}): 
   const tools: ToolDefinition[] = [
     defineTool({
       name: "shell", mutating: true,
-      // Render compact plain text for the model without duplicating evidence.commandLine or JSON-escaping output.
-      projectResultForModel: formatShellResultForModel,
+      // evidence.stdoutPreview is the head of `stdout`, already in the result; the saved-file paths are in its notice.
+      projectResultForModel: withoutEvidenceFields(["stdoutPreview", "stdoutFile", "stderrFile"]),
       description:
         "Run a full bash command line in the sandbox — supports pipes |, globs *, redirection >, and chaining &&. " +
         "Use this (not terminal_exec) when you need shell features. Returns exit code, stdout, and stderr.",

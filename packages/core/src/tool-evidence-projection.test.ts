@@ -120,13 +120,55 @@ describe("receipt-only evidence stays out of the model's context", () => {
       expect(write.evidence).not.toHaveProperty("contentPreview");
       expect(read).toMatchObject({ content: "first line\nsecond line\n", evidence: { path: "notes.txt" } });
       expect(read.evidence).not.toHaveProperty("contentPreview");
-      expect(run).toBe("exitCode=0\nout-text");
+      expect(run).toMatchObject({ stdout: "out-text", evidence: { commandLine: ["bash", "-c", "printf 'out-text'"] } });
+      expect(run.evidence).not.toHaveProperty("stdoutPreview");
 
       const kept = output.toolResults.map((result) => (result.content as JsonObject).evidence as JsonObject);
       expect(String(kept[0]?.diff)).toContain("+a line of the memorandum");
       expect(kept[0]?.contentPreview).toBeDefined();
       expect(kept[1]?.contentPreview).toBe("first line\nsecond line\n");
       expect(kept[2]?.stdoutPreview).toBe("out-text");
+    } finally {
+      await rm(root, { recursive: true, force: true });
+    }
+  });
+
+  it("shell renders compact plain text only when rawStringToolResults is enabled, keeping structured ToolResult intact", async () => {
+    const root = await mkdtemp(path.join(tmpdir(), "omega-shell-raw-projection-"));
+    try {
+      const provider = new ScriptedProvider([
+        { id: "run-1", name: "shell", arguments: { command: "printf 'out-text'; printf 'err-text' >&2" } }
+      ]);
+      const shell = createBaselineBashTools({ loginShell: false }).find((tool) => tool.name === "shell")!;
+      const runtime = new OmegaRuntime({
+        providers: new ProviderRegistry().register(provider),
+        tools: new ToolRegistry().register(shell),
+        sandboxFactory: () => new LocalSandbox(root),
+        approveTool: async () => ({ approved: true, reason: "test approves every call" })
+      });
+      const output = await runtime.run(
+        {
+          id: "shell-raw-projection-agent",
+          name: "Shell raw projection agent",
+          instructions: "Run shell, then answer.",
+          model: provider.id,
+          tools: ["shell"],
+          sandbox: { mode: "local", root }
+        },
+        { input: "Run shell.", sessionId: "shell-raw-projection-session" },
+        { rawStringToolResults: true }
+      );
+
+      const toolMessages = (provider.requests.at(-1)?.messages ?? [])
+        .filter((message) => message.role === "tool")
+        .map((message) => String(message.content));
+      expect(toolMessages).toEqual(["exitCode=0\nout-text\n[stderr]\nerr-text"]);
+      expect(output.toolResults[0]?.content).toMatchObject({
+        exitCode: 0,
+        stdout: "out-text",
+        stderr: "err-text",
+        evidence: { stdoutPreview: "out-text" }
+      });
     } finally {
       await rm(root, { recursive: true, force: true });
     }

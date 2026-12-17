@@ -7717,7 +7717,7 @@ export class OmegaRuntime {
                 );
                 let modelBoundPayload = heldMetadataField(existing, "reviewerResponded") === true
                   ? await this.screenModelBoundToolResult(replayedContent as JsonValue, call, traceId, runId)
-                  : await this.modelBoundToolResult(toolDefinition, replayedContent as JsonValue, call, traceId, runId, context);
+                  : await this.modelBoundToolResult(toolDefinition, replayedContent as JsonValue, call, traceId, runId, context, ownField(options, "rawStringToolResults") === true);
                 if (heldMetadataField(existing, "reviewerResponded") !== true) { // a reviewer's response is human-authored, not tool output
                   const replayGuard = await guardTool("tool_result", modelBoundPayload, call);
                   throwIfRuntimeAborted(runSignal);
@@ -8578,7 +8578,7 @@ export class OmegaRuntime {
           let modelBoundPayload: JsonValue = result.ok
             ? heldMetadataField(result, "repeatSuppressed") === true
               ? result.content
-              : await this.modelBoundToolResult(toolDefinition, result.content, call, traceId, runId, context)
+              : await this.modelBoundToolResult(toolDefinition, result.content, call, traceId, runId, context, ownField(options, "rawStringToolResults") === true)
             : await this.screenModelBoundToolResult(await traceUntrustedScreen(this.trace, projectToolErrorForModel(toolDefinition, result), call, false, traceId, runId), call, traceId, runId); // the error a screened tool threw is screened as its results are
           // Guardrail `tool_result` stage: reads exactly what the model would read (after the projection and the secret screen).
           const resultGuard = await guardTool("tool_result", modelBoundPayload, call);
@@ -10362,9 +10362,10 @@ export class OmegaRuntime {
     traceId: string,
     runId: string,
     /** The run's context object: a flagged result taints it (run-injection-taint.ts). */
-    context: RuntimeContext
+    context: RuntimeContext,
+    rawStringToolResults = false
   ): Promise<JsonValue> {
-    const projection = projectToolResultForModel(tool, output, { screenUntrusted: this.screenUntrustedToolResults });
+    const projection = projectToolResultForModel(tool, output, { screenUntrusted: this.screenUntrustedToolResults, rawStringToolResults });
     if (projection.projectionError !== undefined) {
       await this.trace.record(traceEvent(traceId, runId, "tool.projection_failed", {
         name: call.name,
