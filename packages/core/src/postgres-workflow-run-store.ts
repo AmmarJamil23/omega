@@ -85,9 +85,14 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
       throw new RangeError("Invalid PostgreSQL schema or table name");
     }
     this.table = `"${schema}"."${table}"`;
-    this.checkpointsTable = `"${schema}"."${table}_checkpoints"`;
+    const tableHash = createHash("sha256").update(table).digest("hex").slice(0, 16);
+    // Keep the checkpoint table identifier within PostgreSQL's 63-byte NAMEDATALEN limit so a long table name never truncates onto itself.
+    const checkpointsTableName = `${table}_checkpoints`.length <= 63
+      ? `${table}_checkpoints`
+      : `${table.slice(0, 34)}_${tableHash}_checkpoints`;
+    this.checkpointsTable = `"${schema}"."${checkpointsTableName}"`;
     // Keep index identifiers bounded without truncating away a long table name's distinguishing suffix.
-    const suffix = `${table.slice(0, 20)}_${createHash("sha256").update(table).digest("hex").slice(0, 16)}`;
+    const suffix = `${table.slice(0, 20)}_${tableHash}`;
     this.index = `"${suffix}_status_created_idx"`;
     this.threadIndex = `"${suffix}_thread_created_idx"`;
     this.resumedCheckpointIndex = `"${suffix}_resumed_cp_idx"`;
@@ -143,10 +148,13 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
     }
     return this.threadReady;
   }
-  private execute<T>(name: Operation, operation: (client: PostgresQueryable) => Promise<T>, thread = false): Promise<T> {
+  private execute<T>(
+    name: Operation, operation: (client: PostgresQueryable) => Promise<T>, thread = false, checkpoints = false
+  ): Promise<T> {
     const run = async () => {
       await this.initialize();
       if (thread) await this.initializeThread();
+      if (checkpoints) await this.initializeCheckpoints();
       return operation(this.queries(name));
     };
     if (this.options.connect) return run();
@@ -157,20 +165,22 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
   }
   private transaction<T>(
     name: "save" | "saveIf" | "saveIfOwned", id: string, operation: (client: PostgresQueryable) => Promise<T>,
-    beforeLock?: (client: PostgresQueryable) => Promise<void>
+    beforeLock?: (client: PostgresQueryable) => Promise<void>, checkpoints = false
   ): Promise<T> {
     return this.inTransaction(name, false, async (client) => {
       // An ownership check takes its own locks first, ahead of this run's per-id lock.
       await beforeLock?.(client);
       await this.lockRun(client, id);
       return operation(client);
-    });
+    }, checkpoints);
   }
   private lockRun(client: PostgresQueryable, id: string): Promise<unknown> {
     return client.query("SELECT pg_advisory_xact_lock(hashtext($1))", [`omega:workflow-run:${id}`]);
   }
   /** Runs body between BEGIN and COMMIT on one connection (the pool's, when connect is set). */
-  private inTransaction<T>(name: Operation, thread: boolean, body: (client: PostgresQueryable) => Promise<T>): Promise<T> {
+  private inTransaction<T>(
+    name: Operation, thread: boolean, body: (client: PostgresQueryable) => Promise<T>, checkpoints = false
+  ): Promise<T> {
     return this.execute(name, async (baseClient) => {
       const connection = await database(name, () => this.options.connect?.());
       const client = connection ? this.queries(name, connection) : baseClient;
@@ -187,7 +197,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
       } finally {
         try { await database(name, () => connection?.release()); } catch (error) { if (!failed) throw error; }
       }
-    }, thread);
+    }, thread, checkpoints);
   }
   /** Takes the per-run lock of every run in the thread, in id order, so saves of those runs wait for the caller. */
   private async lockThread(client: PostgresQueryable, threadId: string): Promise<void> {
@@ -196,8 +206,9 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
   }
   private async hydrateRecord(client: PostgresQueryable, rawRecord: unknown): Promise<WorkflowRunRecord | undefined> {
     if (!isWorkflowRunRecord(rawRecord)) return undefined;
-    const record = normalizeWorkflowRunRecord(rawRecord);
-    if (!deltaMarked(rawRecord)) return record;
+    const marked = deltaMarked(rawRecord);
+    const record = normalizeWorkflowRunRecord(marked ? stripDeltaMarker(rawRecord) : rawRecord);
+    if (!marked) return record;
     const { rows } = await client.query(
       `SELECT payload FROM ${this.checkpointsTable} WHERE run_id = $1 ORDER BY seq ASC`,
       [record.id]
@@ -241,13 +252,10 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
    * Whether the checkpoint sidecar table can be written. With createTable false the table is the caller's to create;
    * when it is missing, appends fall back to a whole-record save so existing schemas keep working.
    */
-  private async checkpointsTableAvailable(): Promise<boolean> {
-    if (this.options.createTable !== false) {
-      await this.initializeCheckpoints();
-      return true;
-    }
+  private async checkpointsTableAvailable(client: PostgresQueryable): Promise<boolean> {
+    if (this.options.createTable !== false) return true;
     if (this.checkpointsTableExists === true) return true;
-    const { rows } = await this.queries("initialize").query("SELECT to_regclass($1) IS NOT NULL AS present", [this.checkpointsTable]);
+    const { rows } = await client.query("SELECT to_regclass($1) IS NOT NULL AS present", [this.checkpointsTable]);
     this.checkpointsTableExists = rows[0]?.present === true;
     return this.checkpointsTableExists;
   }
@@ -271,17 +279,15 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
 
   async appendCheckpoint(entry: WorkflowRunCheckpointAppend): Promise<WorkflowRunRecord> {
     assertSerializableWorkflowReducers(entry.workflow);
-    if (!(await this.checkpointsTableAvailable())) {
-      return this.transaction("save", entry.runId, async (client) => {
+    return this.transaction("save", entry.runId, async (client) => {
+      if (!(await this.checkpointsTableAvailable(client))) {
         const existing = await this.read(client, entry.runId);
         const next = applyCheckpointAppendToRecord(existing, { ...entry, createdAt: entry.createdAt ?? existing?.createdAt ?? nowIso() });
         return this.write(client, {
           workflow: next.workflow, input: next.input, run: next.run, streamEvents: next.streamEvents, createdAt: next.createdAt,
           ...(next.metadata !== undefined ? { metadata: next.metadata } : {})
         });
-      });
-    }
-    return this.transaction("save", entry.runId, async (client) => {
+      }
       const createdAt = entry.createdAt ?? nowIso();
       const { rows: headRows } = await client.query(
         `SELECT (record->>'__omegaDeltaCheckpoints') = 'true' AS marked FROM ${this.table} WHERE id = $1`,
@@ -355,7 +361,7 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
         return applyCheckpointAppendToRecord(undefined, { ...entry, createdAt });
       }
       return hydrated;
-    });
+    }, undefined, true);
   }
 
   async save(input: WorkflowRunCreate): Promise<WorkflowRunRecord> {
@@ -528,4 +534,9 @@ export class PostgresWorkflowRunStore implements WorkflowRunStore {
 function deltaMarked(rawRecord: unknown): boolean {
   return typeof rawRecord === "object" && rawRecord !== null && Object.hasOwn(rawRecord, "__omegaDeltaCheckpoints")
     && (rawRecord as Record<string, unknown>).__omegaDeltaCheckpoints === true;
+}
+function stripDeltaMarker(rawRecord: WorkflowRunRecord): WorkflowRunRecord {
+  const copy = { ...(rawRecord as unknown as Record<string, unknown>) };
+  delete copy.__omegaDeltaCheckpoints;
+  return copy as unknown as WorkflowRunRecord;
 }

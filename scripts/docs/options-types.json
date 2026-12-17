@@ -495,8 +495,8 @@
     ]
   },
   "counts": {
-    "types": 1716,
-    "fields": 13744
+    "types": 1717,
+    "fields": 13747
   },
   "types": [
     {
@@ -11469,6 +11469,18 @@
           "from": "MemoryStoreMutationOptions",
           "in": "packages/memory/src/stores/memory.ts"
         }
+      ]
+    },
+    {
+      "id": "FileOmegaDurableTaskJournalStoreOptions",
+      "name": "FileOmegaDurableTaskJournalStoreOptions",
+      "module": "@omega/core",
+      "declaredIn": "packages/core/src/durable-task-journal-store.ts",
+      "reachedFrom": "FileOmegaDurableTaskJournalStore(options) (@omega/core API imported by a docs example)",
+      "fields": [
+        "maxTerminalRecords",
+        "minTerminalRecordAgeMs",
+        "autoCompactDeadLines"
       ]
     },
     {

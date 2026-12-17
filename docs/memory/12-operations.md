@@ -523,7 +523,7 @@ the CLI: the snapshot bundle and the portable bundle.
 
 <details><summary>Source</summary>
 
-`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1298-1307`.
+`omega memory export` is `memoryExport` at `packages/cli/src/memory-portable-command.ts:67`, and `omega memory import` is the function after it. `omega memory snapshot restore` calls `store.restoreSnapshot` at `packages/cli/src/memory-command.ts:1427-1436`.
 
 </details>
 
@@ -749,7 +749,7 @@ key to stdout (one line). On restore, either place the backed-up `<store>.key`
 
 <details><summary>Source</summary>
 
-`omega memory`'s default store: `packages/cli/src/memory-command.ts:141`. `omega chat`'s store: `packages/cli/src/chat/agent-runtime.ts:907-912`. Consolidation receipts: `packages/cli/src/memory-command.ts:142`. Consolidation rollbacks: `packages/cli/src/memory-command.ts:143`.
+`omega memory`'s default store: `packages/cli/src/memory-command.ts:148`. `omega chat`'s store: `packages/cli/src/chat/agent-runtime.ts:907-912`. Consolidation receipts: `packages/cli/src/memory-command.ts:149`. Consolidation rollbacks: `packages/cli/src/memory-command.ts:150`.
 
 </details>
 
@@ -860,7 +860,7 @@ things and by TTLs the writer chose to set. §12.6 is what that costs.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:917-949`, `packages/cli/src/memory-command.ts:959-971`.
+`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:1046-1078`, `packages/cli/src/memory-command.ts:1088-1100`.
 
 </details>
 
@@ -1265,7 +1265,7 @@ or graph option, so it has no embedding, graph or gist leg; `SqliteVectorMemoryS
 
 <details><summary>Source</summary>
 
-`SqliteMemoryStore`: `packages/core/src/sqlite.ts:239`. `open`: `packages/core/src/sqlite.ts:246-249`. `search`: `packages/core/src/sqlite.ts:267-279`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3135-3162`. `memorySearchSql`: `packages/core/src/sqlite.ts:3123-3197`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
+`SqliteMemoryStore`: `packages/core/src/sqlite.ts:239`. `open`: `packages/core/src/sqlite.ts:246-249`. `search`: `packages/core/src/sqlite.ts:267-279`. `memoryCandidateRows`: `packages/core/src/sqlite.ts:3138-3165`. `memorySearchSql`: `packages/core/src/sqlite.ts:3126-3200`. `SqliteMemoryStoreOptions`: `packages/core/src/sqlite-memory-legs.ts:19-42`. `searchSqliteMemory`: `packages/core/src/sqlite-memory-legs.ts:75-89`. `SqliteVectorMemoryStore`: `packages/memory/src/backends/memory-sqlite-vector.ts:151`.
 
 </details>
 
@@ -1759,7 +1759,7 @@ the one most likely to surprise you.
 
 <details><summary>Source</summary>
 
-`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:959-971`.
+`packages/memory/src/stores/memory.ts:12682-12684`, `packages/cli/src/memory-command.ts:1088-1100`.
 
 </details>
 

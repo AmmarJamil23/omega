@@ -1720,7 +1720,10 @@ export class SqliteOmegaDurableTaskJournalStore implements OmegaDurableTaskJourn
  *
  * Workflow run payloads are kept whole so resume/evidence semantics stay shared
  * with `workflow-runs.ts`; indexed columns make run history, approval queues,
- * and hosted workflow inspection durable across process restarts.
+ * and hosted workflow inspection durable across process restarts. Appended
+ * checkpoints live in `omega_workflow_run_checkpoints`; direct SQL updates or
+ * deletes on `omega_workflow_runs` that bypass this store must clear matching
+ * rows in `omega_workflow_run_checkpoints` too.
  */
 export class SqliteWorkflowRunStore implements WorkflowRunStore {
   private inTransaction = false;

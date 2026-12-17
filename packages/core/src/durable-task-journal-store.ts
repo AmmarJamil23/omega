@@ -234,13 +234,13 @@ function parseFastJournalRecord(item: unknown): OmegaDurableTaskJournalRecord | 
 
 export interface FileOmegaDurableTaskJournalStoreOptions {
   /**
-   * Number of terminal (`succeeded`/`failed`/`compensated`) records above which the oldest ones become eligible for
-   * pruning. Default: 4096.
+   * Number of completed-epoch (`succeeded`/`compensated`) records above which the oldest ones become eligible for
+   * automatic pruning. Pass `Infinity` to disable automatic pruning. Default: 4096.
    */
   readonly maxTerminalRecords?: number;
   /**
-   * Minimum age, by `updatedAt`, before a terminal record may be pruned automatically, so a run that crashed or is
-   * waiting still finds the results of the calls it already made when it resumes. Default: 24 hours.
+   * Minimum age, by `updatedAt`, before a record from a completed epoch may be pruned automatically, so a run that
+   * crashed or is waiting still finds the results of the calls it already made when it resumes. Default: 24 hours.
    */
   readonly minTerminalRecordAgeMs?: number;
   /** Number of overwritten/superseded append lines before compacting the JSONL file. Default: 1024. */
@@ -274,9 +274,11 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
 
   /** @param filePath the journal file; its directory is created on the first save. */
   constructor(private readonly filePath: string, options: FileOmegaDurableTaskJournalStoreOptions = {}) {
-    this.maxTerminalRecords = typeof options.maxTerminalRecords === "number" && Number.isFinite(options.maxTerminalRecords) && options.maxTerminalRecords > 0
-      ? Math.floor(options.maxTerminalRecords)
-      : DEFAULT_MAX_TERMINAL_JOURNAL_RECORDS;
+    this.maxTerminalRecords = options.maxTerminalRecords === Number.POSITIVE_INFINITY
+      ? Number.POSITIVE_INFINITY
+      : typeof options.maxTerminalRecords === "number" && Number.isFinite(options.maxTerminalRecords) && options.maxTerminalRecords > 0
+        ? Math.floor(options.maxTerminalRecords)
+        : DEFAULT_MAX_TERMINAL_JOURNAL_RECORDS;
     this.autoCompactDeadLines = typeof options.autoCompactDeadLines === "number" && Number.isFinite(options.autoCompactDeadLines) && options.autoCompactDeadLines > 0
       ? Math.floor(options.autoCompactDeadLines)
       : DEFAULT_AUTO_COMPACT_DEAD_LINES;
@@ -524,24 +526,33 @@ export class FileOmegaDurableTaskJournalStore implements OmegaDurableTaskJournal
     this.deadLinesSinceCompact = 0;
   }
 
-  /** Drops the oldest terminal records older than the minimum age until the cap's three quarters remain; returns the count. */
+  /**
+   * Drops the oldest records of completed epochs (every step `succeeded` or `compensated`) older than the minimum age
+   * until three quarters of the cap remain; epochs with any `started` or `failed` step are kept intact.
+   */
   private evictExcessTerminalUnlocked(): number {
-    const eligible: OmegaDurableTaskJournalRecord[] = [];
-    let terminalCount = 0;
-    const cutoff = Date.now() - this.minTerminalRecordAgeMs;
+    const epochKey = (record: OmegaDurableTaskJournalRecord): string =>
+      `${JSON.stringify(record.taskId)}\0${JSON.stringify(record.epochId)}`;
+    const incompleteEpochs = new Set<string>();
     for (const record of this.records.values()) {
-      if (record.status === "succeeded" || record.status === "failed" || record.status === "compensated") {
-        terminalCount += 1;
-        // A paused or suspended step is claimed again on resume: automatic pruning never drops it.
-        if (record.status === "failed" && (record.metadata?.workflowToolNodePause === true || isSuspendedToolCall(record.metadata))) continue;
-        const updated = Date.parse(record.updatedAt);
-        if (Number.isFinite(updated) && updated <= cutoff) eligible.push(record);
+      if (record.status !== "succeeded" && record.status !== "compensated") {
+        incompleteEpochs.add(epochKey(record));
       }
     }
-    if (terminalCount <= this.maxTerminalRecords || eligible.length === 0) return 0;
+    const eligible: OmegaDurableTaskJournalRecord[] = [];
+    let completedCount = 0;
+    const cutoff = Date.now() - this.minTerminalRecordAgeMs;
+    for (const record of this.records.values()) {
+      if (record.status !== "succeeded" && record.status !== "compensated") continue;
+      if (incompleteEpochs.has(epochKey(record))) continue;
+      completedCount += 1;
+      const updated = Date.parse(record.updatedAt);
+      if (Number.isFinite(updated) && updated <= cutoff) eligible.push(record);
+    }
+    if (completedCount <= this.maxTerminalRecords || eligible.length === 0) return 0;
     eligible.sort((a, b) => a.updatedAt.localeCompare(b.updatedAt) || a.idempotencyKey.localeCompare(b.idempotencyKey));
     const targetKeep = Math.max(1, Math.floor(this.maxTerminalRecords * 0.75));
-    const toRemove = Math.min(eligible.length, terminalCount - targetKeep);
+    const toRemove = Math.min(eligible.length, completedCount - targetKeep);
     for (let index = 0; index < toRemove; index += 1) {
       this.records.delete(eligible[index]!.idempotencyKey);
     }

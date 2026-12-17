@@ -319,5 +319,96 @@ describe.skipIf(!process.env.OMEGA_TEST_PGLITE)(
         expect(rows[0]?.absent).toBe(true);
       });
     }, 60_000);
+    it("bounds the checkpoint table name for 63-character run tables across append, save, delete and prune", async () => {
+      await withDatabase(async (client) => {
+        const app = createOmega({ tools: [emit] });
+        const longTable = "w".repeat(63);
+        const store = new PostgresWorkflowRunStore({ client, table: longTable });
+        const checkpointer = createWorkflowCheckpointer({ store });
+        const run = await app.runWorkflow(linear(3), "go", {
+          threadId: "long-table-thread",
+          maxSupersteps: 20,
+          checkpointer,
+        });
+        expect(run.status).toBe("succeeded");
+        const loaded = await store.get(run.id);
+        expect(loaded?.status).toBe("succeeded");
+        expect(loaded!.run.checkpoints.length).toBeGreaterThanOrEqual(4);
+        const pruned = await store.pruneThread("long-table-thread", { keep: 1 });
+        expect(pruned).toBeGreaterThan(0);
+        expect((await store.get(run.id))?.run.checkpoints).toHaveLength(1);
+        const deleted = await store.deleteByThread("long-table-thread");
+        expect(deleted).toEqual({ runs: 1, checkpoints: 1 });
+        expect(await store.get(run.id)).toBeUndefined();
+      });
+    }, 60_000);
+    it("queues checkpoint table DDL outside an open single-connection transaction that rolls back", async () => {
+      await withDatabase(async (client) => {
+        const app = createOmega({ tools: [emit] });
+        const seedStore = new PostgresWorkflowRunStore({ client, table: "seed_ddl_runs" });
+        const sample = await app.runWorkflow(linear(2), "go", {
+          maxSupersteps: 10,
+          checkpointer: createWorkflowCheckpointer({ store: seedStore }),
+        });
+        const sampleRecord = (await seedStore.get(sample.id))!;
+        const store = new PostgresWorkflowRunStore({ client, table: "queued_ddl_runs" });
+        let releaseSaveIf!: () => void;
+        const holdSaveIf = new Promise<void>((resolve) => {
+          releaseSaveIf = resolve;
+        });
+        let enteredSaveIf!: () => void;
+        const saveIfEntered = new Promise<void>((resolve) => {
+          enteredSaveIf = resolve;
+        });
+        const failingSave = store.saveIf("other-run", async () => {
+          enteredSaveIf();
+          await holdSaveIf;
+          throw new Error("intentional rollback");
+        });
+        await saveIfEntered;
+        const appendedPromise = store.appendCheckpoint({
+          workflow: sampleRecord.workflow,
+          input: sampleRecord.input,
+          runId: "r-queued",
+          workflowId: sampleRecord.workflowId,
+          traceId: sampleRecord.traceId,
+          status: "running",
+          startedAt: sampleRecord.startedAt,
+          endedAt: sampleRecord.endedAt,
+          supersteps: 1,
+          checkpoint: sampleRecord.run.checkpoints[0]!,
+          isFirst: true,
+        });
+        releaseSaveIf();
+        await expect(failingSave).rejects.toThrow("intentional rollback");
+        const appended = await appendedPromise;
+        expect(appended.run.checkpoints).toHaveLength(1);
+        await store.save({
+          workflow: sampleRecord.workflow,
+          input: sampleRecord.input,
+          run: { ...sampleRecord.run, id: "r-plain" },
+        });
+        expect((await store.get("r-plain"))?.id).toBe("r-plain");
+      });
+    }, 60_000);
+    it("strips the internal delta marker even when a marked header has zero checkpoint rows", async () => {
+      await withDatabase(async (client) => {
+        const app = createOmega({ tools: [emit] });
+        const store = new PostgresWorkflowRunStore({ client, table: "marker_runs" });
+        const run = await app.runWorkflow(linear(2), "go", {
+          maxSupersteps: 10,
+          checkpointer: createWorkflowCheckpointer({ store }),
+        });
+        const saved = (await store.get(run.id))!;
+        await client.query(
+          `UPDATE "public"."marker_runs" SET record = record || '{"__omegaDeltaCheckpoints": true}'::jsonb WHERE id = $1`,
+          [run.id],
+        );
+        const loaded = (await store.get(run.id)) as unknown as Record<string, unknown>;
+        expect(loaded).toBeDefined();
+        expect(Object.hasOwn(loaded, "__omegaDeltaCheckpoints")).toBe(false);
+        expect(saved.id).toBe(run.id);
+      });
+    }, 60_000);
   },
 );
