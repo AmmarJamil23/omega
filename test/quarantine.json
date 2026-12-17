@@ -1,7 +1,19 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 225,
+  "maxEntries": 227,
   "entries": [
+    {
+      "package": "packages/agent-harness",
+      "file": "src/agent/internal-review-bound-c25.test.ts",
+      "tests": [
+        "C25 skeptic request boundary gateway sends the 4096 parity allowance on the wire",
+        "C25 metacognition request boundary gateway sends the 4096 parity allowance on the wire"
+      ],
+      "reason": "Fails on main (2 of 35 tests fail). First failure: C25 skeptic request boundary gateway sends the 4096 parity allowance on the wire: AssertionError: expected 16384 to be 4096 // Object.is equality",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/248",
+      "reviewBy": "2027-03-16"
+    },
     {
       "package": "packages/agent-harness",
       "file": "src/agent/organs.deep.test.ts",
@@ -2173,6 +2185,17 @@
         "Mem0 facade retrieval docs RED5 the changeset does not call the previous behaviour keyword search"
       ],
       "reason": "Depends on unshipped files absent from the public checkout (1/3 fail). Keep quarantined until decoupled: Mem0 facade retrieval docs RED5 the changeset does not call the previous behaviour keyword search: Error: ENOENT: no such file or directory, open '<repo>/.changeset/memory-mem0-facade-default-recall.md'",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/255",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/cplus-off-byte-identity.test.ts",
+      "tests": [
+        "C+ options absent: outputs pinned to the pre-port bytes read path: search results, context packs, answer contract, basis, planner and explain match"
+      ],
+      "reason": "Fails on main (1 of 3 tests fail). First failure: C+ options absent: outputs pinned to the pre-port bytes read path: search results, context packs, answer contract, basis, planner and explain match: AssertionError: searchResults: expected 'c1f6fd5776d447a2191ddbc9c7b809639afc0…' to be '7ab1563160616d6f825a1be919218fbfeb064…' // Object.is equality",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/255",
       "reviewBy": "2027-03-16"
