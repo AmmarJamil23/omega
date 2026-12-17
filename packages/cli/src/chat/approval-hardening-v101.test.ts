@@ -718,6 +718,7 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       "npm create -y && echo ok",
       "npm init --init-author-name 'Jane Doe' -y",
       "pnpm create",
+      "pnpm create && echo ok",
       "yarn create",
       "bun create"
     ]) {

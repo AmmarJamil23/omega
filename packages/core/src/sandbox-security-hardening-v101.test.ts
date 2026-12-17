@@ -523,6 +523,8 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "pnpm create canary-pkg-x",
       // pnpm takes the first word after create as the package, even one shaped like an option.
       "pnpm create --silent",
+      "pnpm create -y",
+      "pnpm --dir app create --silent",
       "pnpm --dir app create canary-pkg-x",
       "yarn create canary-pkg-x",
       // yarn and bun options never take a value, so `true`/`false` after one is the package.
@@ -560,8 +562,13 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "npm init -y && npm i -D typescript",
       "npm init -y\nnpm pkg set type=module",
       "npm init -y | cat",
+      "npm init -y;echo ok",
+      "npm init -y & echo ok",
+      "npm init -y > /dev/null 2>&1 && echo ok",
       "echo npm init canary-pkg-x",
       "pnpm create",
+      "pnpm create && echo ok",
+      "pnpm create > /dev/null",
       "yarn create",
       "yarn create --verbose",
       "bun create",
