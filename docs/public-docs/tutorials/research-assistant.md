@@ -154,7 +154,7 @@ The model asked for both searches in one turn. They are read-only, so with `tool
 
 <details><summary>Source</summary>
 
-`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:983-994`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1395-1411`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:472-477`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8345-8362`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2410`).
+`web_search` is annotated `readOnly: true` and `risk: "low"` (`packages/core/src/web-research.ts:983-994`). `web_fetch` is annotated `readOnly: false` because it writes an artifact, and its description tells the model to treat snippets as routing metadata (`packages/core/src/web-research.ts:1395-1411`). The default HTTP reader resolves every hop and refuses non-public addresses (`packages/core/src/web-research.ts:472-477`). A call runs alone unless its tool is `readOnly` and needs no approval (`packages/core/src/runtime.ts:8360-8377`); `toolConcurrency` defaults to 1 (`packages/core/src/runtime.ts:2410`).
 
 </details>
 
@@ -260,7 +260,7 @@ Each researcher is its own agent run, with its part in its instructions and the 
 
 <details><summary>Source</summary>
 
-`runWorkflow` runs with the tools of the workflow's agents, registers on the app the names it lacks, and throws on a different tool under a name from the app's `tools` or an agent's (`packages/core/src/framework.ts:2394-2396`, `packages/core/src/framework.ts:2082-2097`). A node with several incoming edges receives `{ inputs: [...] }` in edge order (`packages/core/src/workflow.ts:3609-3640`).
+`runWorkflow` runs with the tools of the workflow's agents, registers on the app the names it lacks, and throws on a different tool under a name from the app's `tools` or an agent's (`packages/core/src/framework.ts:2395-2397`, `packages/core/src/framework.ts:2083-2098`). A node with several incoming edges receives `{ inputs: [...] }` in edge order (`packages/core/src/workflow.ts:3609-3640`).
 
 </details>
 
@@ -413,7 +413,7 @@ The tier is worked out from the log's events each time you ask for it, so nothin
 
 <details><summary>Source</summary>
 
-The tier is derived from the log's `promote` events (`packages/memory/src/event-log/event-log.ts:368-374`), and a translator view skips unpromoted claims and keeps each entry's `text` and `data` (`packages/memory/src/event-log/translator.ts:141-146`, `packages/memory/src/event-log/translator.ts:153-164`). The log checks a `promote` event's decision (`packages/memory/src/event-log/event-log.ts:582-596`). The rules that reject a failed receipt and a self-graded pass are in `packages/core/src/harness-os/promotion/rules.ts:176-185` and `packages/core/src/harness-os/promotion/rules.ts:344-357`. A tool's `context.agent` is the running agent's spec (`packages/core/src/types.ts:1681-1682`).
+The tier is derived from the log's `promote` events (`packages/memory/src/event-log/event-log.ts:368-374`), and a translator view skips unpromoted claims and keeps each entry's `text` and `data` (`packages/memory/src/event-log/translator.ts:141-146`, `packages/memory/src/event-log/translator.ts:153-164`). The log checks a `promote` event's decision (`packages/memory/src/event-log/event-log.ts:582-596`). The rules that reject a failed receipt and a self-graded pass are in `packages/core/src/harness-os/promotion/rules.ts:176-185` and `packages/core/src/harness-os/promotion/rules.ts:344-357`. A tool's `context.agent` is the running agent's spec (`packages/core/src/types.ts:1689-1690`).
 
 </details>
 

@@ -7,6 +7,25 @@ import { formatChatModelLabel, requestedModelName } from "../../session-model-la
 import { formatCreditBalanceChip, formatToolCountChip } from "./GatewayStatusHeader.js";
 import type { TuiStatus, WithTheme } from "../types.js";
 
+/**
+ * The effort tag beside the model: the level in use, shown only when the model takes levels and the level is
+ * not the calm default (`medium`) — the line stays essential-only. Exported for tests.
+ */
+export function statusEffortTag(status: Pick<TuiStatus, "effort" | "effortLevels" | "effortModelDecides">): string | undefined {
+  if (status.effortLevels === undefined || status.effortLevels.length === 0 || status.effortModelDecides === true) return undefined;
+  const effort = (status.effort ?? "").trim().toLowerCase();
+  if (effort.length === 0 || effort === "medium" || !status.effortLevels.includes(effort)) return undefined;
+  return effort;
+}
+
+/**
+ * The fast-tier tag: `» fast` while the route's fast tier is on. Words, not colour alone, so it reads under
+ * NO_COLOR and in a monochrome skin. Exported for tests.
+ */
+export function statusFastTag(status: Pick<TuiStatus, "fast">): string | undefined {
+  return status.fast?.on === true ? "» fast" : undefined;
+}
+
 /** Spinner cadence (ms). Fast enough to read as motion, slow enough to spare re-renders. */
 const SPINNER_TICK_MS = 90;
 
@@ -162,9 +181,9 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
         </>
       ) : null}
 
-      {/* Model — compact name only. "no model — /login" appears ONLY for the keyless fallback. */}
+      {/* Model — compact name only. With no model bound (the keyless fallback) it says how to connect one. */}
       {status.keylessFallback === true ? (
-        <Text color={theme.warn}>{"no model — /login"}</Text>
+        <Text color={theme.warn}>{"no model — /login to connect a model"}</Text>
       ) : (
         <Text color={theme.text} bold>{model}</Text>
       )}
@@ -219,6 +238,21 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
         </>
       ) : null}
 
+      {/* Model-aware effort (only off the calm default) and the fast tier while it is on: what the next turn
+          is billed and paced at. After the full-access tag, so a narrow terminal truncates these before it. */}
+      {status.keylessFallback !== true && statusEffortTag(status) !== undefined ? (
+        <>
+          <Sep color={theme.muted} />
+          <Text color={theme.muted}>{statusEffortTag(status)}</Text>
+        </>
+      ) : null}
+      {status.keylessFallback !== true && statusFastTag(status) !== undefined ? (
+        <>
+          <Sep color={theme.muted} />
+          <Text color={theme.accentBright} bold>{statusFastTag(status)}</Text>
+        </>
+      ) : null}
+
       {/* Context — a LABELLED percentage, pressure-colored (green/amber/rose). No bar. WOW-4: the bare
           number read as "5%" of nothing on a first run; every comparable CLI names this figure
           ("context: 0%" / "ctx --"). Three extra cells buy a first-time reader the meaning. */}
@@ -227,6 +261,9 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
           <Sep color={theme.muted} />
           <Text color={theme.muted}>{"ctx "}</Text>
           <Text color={ctxColor(pct, theme)}>{`${pct}%`}</Text>
+          {/* Usage against the window the model really has (its catalog or model-registry-overlay size); the tail is
+              what a narrow terminal truncates first. */}
+          <Text color={theme.muted}>{` ${contextUsageTail(status.contextUsed!, status.contextMax!)}`}</Text>
         </>
       ) : null}
       {showSettle ? (
@@ -238,6 +275,11 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
       </Text>
     </Box>
   );
+}
+
+/** `(42k / 200k)`: the context the next call carries against the model's window, as the status bar shows it. */
+export function contextUsageTail(used: number, max: number): string {
+  return `(${fmtTokens(used)} / ${fmtTokens(max)})`;
 }
 
 /**
