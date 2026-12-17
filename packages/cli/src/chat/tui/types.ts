@@ -283,6 +283,14 @@ export type TuiApprovalDecision = "once" | "session" | "always" | "deny";
 export type TuiSocietyRoutingMode = "off" | "on" | "auto" | "elastic";
 
 /** Terminal cleanup either completed, or timed out while ownership remains available for retry. */
+/** Whether this session's transcript writes have landed: what the exit line may claim. */
+export interface TuiTranscriptDurability {
+  /** Writes queued or still running. */
+  readonly pendingWrites: number;
+  /** The most recent write to finish did not reach the session store. */
+  readonly lastWriteFailed: boolean;
+}
+
 export type TuiShutdownResult =
   | { readonly ok: true }
   | {
@@ -637,6 +645,8 @@ export interface ChatTuiController {
    * Older/demo/managed controllers may omit it when they have no local async resources to drain.
    */
   shutdown?(): Promise<TuiShutdownResult>;
+  /** Transcript write state for the exit line. Controllers that persist nothing locally omit it. */
+  transcriptDurability?(): TuiTranscriptDurability;
   stop(): void;
 }
 

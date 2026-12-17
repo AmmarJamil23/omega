@@ -2414,6 +2414,22 @@ describe("ChatApp — exit epilogue truthfulness (finding 32)", () => {
     );
   });
 
+  it("says 'not saved' when the last transcript write did not land", async () => {
+    bindLiveChatSession({}, { sessionId: "chat-epilogue-unsaved", recordId: "rec-epilogue-unsaved" });
+    const controller = Object.assign(createExitProbeController(), {
+      transcriptDurability: () => ({ pendingWrites: 0, lastWriteFailed: true }),
+    });
+    const { frames } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={100} />);
+    await tick();
+    controller.fire((h) => h.onMessage({ id: "u1", role: "user", text: "a turn whose write failed" }));
+    await tick();
+    controller.fire((h) => h.onExit());
+    await vi.waitFor(() =>
+      expect(frames.join("\n")).toContain("session not saved — the last turn could not be written to the session store")
+    );
+    expect(frames.join("\n")).not.toContain("session saved —");
+  });
+
   it("stays silent on a zero-turn exit — slash echoes are not saved turns (line-mode parity)", async () => {
     bindLiveChatSession({}, { sessionId: "chat-epilogue-empty", recordId: "rec-epilogue-empty" });
     const controller = createExitProbeController();
