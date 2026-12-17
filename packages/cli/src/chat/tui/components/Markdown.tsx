@@ -4,6 +4,7 @@ import type { WithTheme } from "../types.js";
 import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link } from "../markdown-format.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
+import { expandTabs } from "../tab-expand.js";
 
 export interface MarkdownProps extends WithTheme {
   /** Markdown source. Rendered pragmatically: headings, bold/italic/code, fenced blocks, lists, quotes. */
@@ -200,7 +201,8 @@ export function Markdown({ theme, text, columns }: MarkdownProps) {
   const cols = Math.max(20, columns ?? stdout?.columns ?? 80);
   const blockWidth = Math.max(24, cols - 2);
   // W2-14: a whole-message ```md wrapper renders as markdown, not one giant code block.
-  const lines = unwrapMarkdownFence(fenceBareJson(text)).split("\n");
+  // Tabs are expanded up front: Ink measures a raw tab as 0 cells, so it would break borders and tables.
+  const lines = expandTabs(unwrapMarkdownFence(fenceBareJson(text))).split("\n");
   const rows: ReactNode[] = [];
   let i = 0;
 

@@ -1686,3 +1686,23 @@ describe("Composer — mid-line cursor fallback when ANSI styling is disabled (O
     }
   });
 });
+
+describe("Composer tabs (a tab must not corrupt the box border)", () => {
+  it("measures a tab as a fixed number of cells when wrapping", () => {
+    // x(1) + tab(4) + "jun"(3) fills 8 cells; "k" wraps.
+    expect(composerVisualLines("x\tjunk", 0, 8).map((l) => l.text)).toEqual(["x\tjun", "k"]);
+  });
+
+  it("draws a tab as spaces so every box row keeps the same width", () => {
+    const { lastFrame, unmount } = render(
+      <Composer theme={plainTuiTheme} value={"x\tjunk"} onChange={() => {}} onSubmit={() => {}} columns={30} />
+    );
+    const frame = lastFrame() ?? "";
+    expect(frame).not.toContain("\t");
+    expect(frame).toContain("x    junk");
+    const boxRows = frame.split("\n").filter((row) => /[╭╰│]/.test(row));
+    expect(boxRows.length).toBeGreaterThanOrEqual(3);
+    for (const row of boxRows) expect(row.trimEnd().length).toBe(30);
+    unmount();
+  });
+});
