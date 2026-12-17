@@ -693,6 +693,10 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       "yarn create canary-pkg-x",
       "bun create canary-pkg-x",
       "bun c canary-pkg-x",
+      "npm init --init-type canary-pkg-x",
+      "pnpm create --silent",
+      "yarn create --verbose true",
+      "bun create --force false",
       "pnpm dlx canary-pkg-x",
       "yarn dlx canary-pkg-x"
     ]) {
@@ -702,7 +706,20 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       expect(decision.approved, `expected refusal for: ${command}`).toBe(false);
       expect(prompts.length, `expected an approval card for: ${command}`).toBe(before + 1);
     }
-    for (const command of ["npm init", "npm init -y", "npm init --yes", "npm create -y", "pnpm create", "yarn create", "bun create"]) {
+    for (const command of [
+      "npm init",
+      "npm init -y",
+      "npm init --yes",
+      "npm create -y",
+      "npm init -y && echo ok",
+      "npm init -y || true",
+      "npm create -y && echo ok",
+      "npm init --init-author-name 'Jane Doe' -y",
+      "pnpm create",
+      "pnpm create && echo ok",
+      "yarn create",
+      "bun create"
+    ]) {
       expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
       const before = prompts.length;
       const decision = await approve(approval("shell", { command }));

@@ -39,6 +39,7 @@ import {
   type OmegaWorkerCommandApproval,
   type OmegaWorkerCommandApprovalPolicy
 } from "./worker-command-approval.js";
+import { splitOmegaShellCommandWordSegments } from "./worker-command-segments.js";
 
 const RISK_ORDER: Readonly<Record<OmegaCommandRiskLevel, number>> = {
   low: 0,
@@ -96,15 +97,17 @@ const SEGMENT_WRAPPERS = new Map<string, { readonly valueFlags: ReadonlySet<stri
 const ENV_ASSIGNMENT_RE = /^[A-Za-z_][A-Za-z0-9_]*=/;
 
 /** Tokenize a single shell command segment conservatively (preserving quoted substrings). */
-function tokenizeSegmentWords(segment: string): string[] {
+function tokenizeSegmentWords(segment: string, stopAtControlOperators = false): string[] {
   const words: string[] = [];
   let current = "";
+  let hasToken = false;
   let quote: "'" | '"' | undefined;
   let escape = false;
   for (let i = 0; i < segment.length; i += 1) {
     const ch = segment[i]!;
     if (escape) {
       current += ch;
+      hasToken = true;
       escape = false;
       continue;
     }
@@ -125,18 +128,34 @@ function tokenizeSegmentWords(segment: string): string[] {
     }
     if (ch === "'" || ch === '"') {
       quote = ch;
+      hasToken = true;
       continue;
     }
+    if (stopAtControlOperators) {
+      if (ch === ";" || ch === "|") break;
+      if (ch === "&") {
+        const prev = i > 0 ? segment[i - 1] : undefined;
+        const next = segment[i + 1];
+        if (prev !== ">" && prev !== "<" && next !== ">") break;
+      }
+      if (ch === "\n" || ch === "\r") {
+        if (words.length > 0 || hasToken) break;
+        continue;
+      }
+      if (ch === "#" && !hasToken) break;
+    }
     if (/\s/.test(ch)) {
-      if (current.length > 0) {
+      if (hasToken) {
         words.push(current);
         current = "";
+        hasToken = false;
       }
       continue;
     }
     current += ch;
+    hasToken = true;
   }
-  if (current.length > 0) words.push(current);
+  if (hasToken) words.push(current);
   return words;
 }
 
@@ -331,8 +350,10 @@ const PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<st
 ]);
 
 // `npm init` options that take a value: the word after one is that value, not the initializer operand.
+// `--init-type` is intentionally omitted: npm does not define it as a config option, so `npm init --init-type <pkg>`
+// treats `<pkg>` as the positional initializer operand (`create-<pkg>`).
 const INITIALIZER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ["npm", new Set(["--init-author-name", "--init-author-email", "--init-author-url", "--init-license", "--init-module", "--init-type", "--init-version", "--scope"])]
+  ["npm", new Set(["--init-author-name", "--init-author-email", "--init-author-url", "--init-license", "--init-module", "--init-version", "--scope"])]
 ]);
 
 // A shell redirection word (`>`, `2>&1`, `>>log`, `&>`); with nothing attached, its target is the next word.
@@ -340,24 +361,37 @@ const SHELL_REDIRECTION_WORD_RE = /^(?:\d+|&)?(?:>>|<<<|<<|>&|<&|>|<)(.*)$/;
 
 /**
  * True when the words after an initializer subcommand hold a package operand: a word that is not an option,
- * an option's value, an explicit boolean after an option (`--yes true`) or a redirection. After `--` every
- * word is an operand. An unknown option is taken as boolean, so the word after it counts (fails closed).
+ * an option's value, an explicit npm boolean after an option (`--yes true`), or a redirection. In pnpm, any
+ * non-redirection word after `pnpm create` is the package operand (even flag-shaped words like `--silent`).
+ * After `--`, every non-redirection word is an operand. An unknown option is taken as boolean, so the word
+ * after it counts (fails closed).
  */
 function hasInitializerOperand(program: string, rest: readonly string[]): boolean {
   const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
   const initializerValueFlags = INITIALIZER_VALUE_FLAGS.get(program);
+  let afterDoubleDash = false;
   for (let i = 0; i < rest.length; i += 1) {
     const token = rest[i] ?? "";
-    if (token === "--") return i + 1 < rest.length;
     const redirection = SHELL_REDIRECTION_WORD_RE.exec(token);
     if (redirection !== null) {
       if (redirection[1] === "") i += 1;
       continue;
     }
-    if (token.startsWith("-") && token.length > 1) {
+    if (program === "pnpm") return true;
+    if (!afterDoubleDash && token === "--") {
+      afterDoubleDash = true;
+      continue;
+    }
+    if (!afterDoubleDash && token.startsWith("-") && token.length > 1) {
       if (token.includes("=")) continue;
       const next = rest[i + 1];
-      if (valueFlags?.has(token) || initializerValueFlags?.has(token) || next === "true" || next === "false") i += 1;
+      if (
+        valueFlags?.has(token) ||
+        initializerValueFlags?.has(token) ||
+        (program === "npm" && (next === "true" || next === "false"))
+      ) {
+        i += 1;
+      }
       continue;
     }
     return true;
@@ -471,7 +505,7 @@ export function hasPipedCodeReadingInterpreter(command: string): boolean {
   return false;
 }
 
-function classifySingleSegment(segment: string): SegmentRiskHit[] {
+function classifySingleSegment(segment: string, preTokenizedWords?: readonly string[]): SegmentRiskHit[] {
   const hits: SegmentRiskHit[] = [];
   if (OMEGA_VAULT_COMMAND_PATTERN.test(segment)) {
     hits.push({ level: "high", factor: "omega_credential_vault" });
@@ -484,7 +518,7 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "opaque_or_egress_shape" });
   }
 
-  const words = tokenizeSegmentWords(segment);
+  const words = preTokenizedWords ?? tokenizeSegmentWords(segment, true);
   const effective = peelToEffectiveProgram(words);
   if (effective === undefined) return hits;
 
@@ -634,8 +668,9 @@ export interface HardenedCommandRiskInput {
 export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): OmegaCommandRiskAssessment {
   const command = input.command;
   const stdin = ownField(input, "stdin");
-  const segments = splitOmegaShellCommandSegments(command);
-  const candidates = [...new Set([command, ...segments.all])];
+  const wordSegments = splitOmegaShellCommandWordSegments(command);
+  const segmentTexts = [...new Set(wordSegments.map((segment) => segment.text))];
+  const candidates = [...new Set([command, ...segmentTexts])];
 
   let level: OmegaCommandRiskLevel = "low";
   const factorSet = new Set<string>();
@@ -647,7 +682,12 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
   for (const candidate of candidates) {
     const base = classifyOmegaCommandRisk(candidate);
     for (const factor of base.factors) raise(base.level, factor);
-    for (const hit of classifySingleSegment(candidate)) {
+  }
+  for (const hit of classifySingleSegment(command)) {
+    raise(hit.level, hit.factor);
+  }
+  for (const segment of wordSegments) {
+    for (const hit of classifySingleSegment(segment.text, segment.words)) {
       raise(hit.level, hit.factor);
     }
   }
