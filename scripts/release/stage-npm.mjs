@@ -88,6 +88,20 @@ function workspaceDirOf(repoRoot, workspaceName) {
 }
 
 /**
+ * The staged `exports` map: every condition object that names an `import` target and no `default` gains
+ * `default` pointing at the same file. The workspace manifests declare `import` only, which no condition
+ * matches when a typeless (CommonJS) project loads the package, as `npx tsx file.ts` does after a plain
+ * `npm init -y`; Node 22.18+ then loads the ES module through `require`.
+ */
+export function ensureDefaultExportConditions(exportsMap) {
+  if (!exportsMap || typeof exportsMap !== "object" || Array.isArray(exportsMap)) return exportsMap;
+  const out = {};
+  for (const [key, value] of Object.entries(exportsMap)) out[key] = ensureDefaultExportConditions(value);
+  if (typeof out.import === "string" && out.default === undefined && out.require === undefined) out.default = out.import;
+  return out;
+}
+
+/**
  * homepage, bugs and repository, from release/distribution.json `links` only. A workspace manifest's
  * own fields are never copied: they name the internal repository, which a reader cannot open.
  * `repository` and `bugs` are omitted until the config names a public repository and tracker.
@@ -250,7 +264,7 @@ export async function stageLibrary(dist, { repoRoot, workspaceName, version, out
     type: manifest.type,
     ...(manifest.main ? { main: manifest.main } : {}),
     ...(manifest.types ? { types: manifest.types } : {}),
-    ...(manifest.exports ? { exports: manifest.exports } : {}),
+    ...(manifest.exports ? { exports: ensureDefaultExportConditions(manifest.exports) } : {}),
     ...(manifest.bin ? { bin: manifest.bin } : {}),
     ...(manifest.sideEffects !== undefined ? { sideEffects: manifest.sideEffects } : {}),
     files: [...new Set([...whitelist, "README.md", "LICENSE"])],

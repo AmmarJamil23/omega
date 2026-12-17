@@ -182,7 +182,20 @@ What the script installs and where: `install.sh:1-12`. Its Node and pnpm checks:
 
 ### Your own agent file (npm or source checkout)
 
-In standalone projects, install `@future-agi/omega-core`, `@future-agi/omega-sdk`, and `@future-agi/omega-memory` from npm. Inside a built checkout (`https://github.com/future-agi/omega`), run examples with `node --import tsx --import ./examples/docs/_shared/preload.ts` (resolves both `@future-agi/omega*` and `@omega/*`) or import `<checkout>/packages/core/dist/index.js` by path.
+In standalone projects, install `@future-agi/omega-core`, `@future-agi/omega-sdk`, and `@future-agi/omega-memory` from npm. Set `"type": "module"` in a new project, then run the file with `npx tsx` or, on Node 22.18+, plain `node`:
+
+<!-- verified-by: scripts/release/stage-npm.test.mjs -->
+```bash
+mkdir my-agent && cd my-agent
+npm init -y
+npm pkg set type=module   # needed for plain `node agent.ts`; see below for tsx
+npm install @future-agi/omega-core @future-agi/omega-sdk @future-agi/omega-memory
+npx tsx agent.ts          # or: node agent.ts
+```
+
+When `npm view @future-agi/omega-core exports` shows a `default` condition next to `import` (the release staging adds it to every package), `npx tsx agent.ts` and `node --import tsx agent.ts` also run in a project without `"type": "module"`. When it shows `import` only (releases up to 1.5.0), keep the `npm pkg set type=module` step.
+
+Inside a built checkout (`https://github.com/future-agi/omega`), run examples with `node --import tsx --import ./examples/docs/_shared/preload.ts` (resolves both `@future-agi/omega*` and `@omega/*`) or import `<checkout>/packages/core/dist/index.js` by path.
 
 ## State, credentials and network
 

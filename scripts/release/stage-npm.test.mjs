@@ -1,12 +1,12 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
+import { execFileSync, spawnSync } from "node:child_process";
 import { existsSync } from "node:fs";
-import { mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readFile, readdir, rm, stat, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { REPO_ROOT, loadDistribution as load } from "./coordinates.mjs";
-import { HELD_NAME_WARNING, NODE_ENGINES, NODE_TYPE_STRIPPING, filesExclusion, linkFields, lintStagedText, stageCli, stageLibrary, stagedReadme, stagedRuntimeLoads } from "./stage-npm.mjs";
+import { HELD_NAME_WARNING, NODE_ENGINES, NODE_TYPE_STRIPPING, ensureDefaultExportConditions, filesExclusion, linkFields, lintStagedText, stageCli, stageLibrary, stagedReadme, stagedRuntimeLoads } from "./stage-npm.mjs";
 
 const dist = load();
 
@@ -221,4 +221,80 @@ test("the staged @omega/bench leaves out the memory DEV loop, and its run-time l
 test("the engines.node every staged package declares is the support matrix floor", async () => {
   const matrix = JSON.parse(await readFile(path.join(REPO_ROOT, "release", "support-matrix.json"), "utf8"));
   assert.equal(NODE_ENGINES, `>=${matrix.node.floor}`);
+});
+
+test("a staged export entry that names only import also gets a default condition, and nothing else changes", () => {
+  assert.deepEqual(
+    ensureDefaultExportConditions({
+      ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+      "./own": { types: "./dist/own.d.ts", import: "./dist/own.js", default: "./dist/own.cjs" },
+      "./dual": { import: "./dist/dual.js", require: "./dist/dual.cjs" },
+      "./nested": { node: { types: "./dist/n.d.ts", import: "./dist/n.js" } },
+      "./plain": "./dist/plain.js"
+    }),
+    {
+      ".": { types: "./dist/index.d.ts", import: "./dist/index.js", default: "./dist/index.js" },
+      "./own": { types: "./dist/own.d.ts", import: "./dist/own.js", default: "./dist/own.cjs" },
+      "./dual": { import: "./dist/dual.js", require: "./dist/dual.cjs" },
+      "./nested": { node: { types: "./dist/n.d.ts", import: "./dist/n.js", default: "./dist/n.js" } },
+      "./plain": "./dist/plain.js"
+    }
+  );
+  assert.equal(ensureDefaultExportConditions("./dist/index.js"), "./dist/index.js");
+  assert.equal(Object.keys(ensureDefaultExportConditions({ ".": { types: "t", import: "i" } })["."]).at(-1), "default", "default is the last condition, so types and import keep their priority");
+});
+
+// A typeless project (`npm init -y`, no "type": "module") loads a .ts file as CommonJS under tsx, where
+// the `import` condition never matches; without `default` the import fails with ERR_PACKAGE_PATH_NOT_EXPORTED.
+function cjsMatches(entry) {
+  if (typeof entry === "string") return true;
+  if (!entry || typeof entry !== "object") return false;
+  return ["default", "require", "node"].some((condition) => condition in entry && cjsMatches(entry[condition]));
+}
+
+test("every export entry of every shipped library matches in a CommonJS project once staged", async () => {
+  let entries = 0;
+  for (const workspaceName of dist.ship.libraries) {
+    const manifest = JSON.parse(await readFile(path.join(REPO_ROOT, "packages", workspaceName.split("/")[1], "package.json"), "utf8"));
+    const staged = ensureDefaultExportConditions(manifest.exports ?? {});
+    for (const [subpath, entry] of Object.entries(staged)) {
+      entries += 1;
+      assert.ok(cjsMatches(entry), `${workspaceName} exports["${subpath}"] has no condition a CommonJS project matches: ${JSON.stringify(entry)}`);
+    }
+  }
+  assert.ok(entries > dist.ship.libraries.length, "the shipped libraries declare export entries");
+});
+
+test("staged core and memory load through npx tsx and node --import tsx in a project with no type field", async () => {
+  for (const name of ["memory", "core"]) {
+    if (!existsSync(path.join(REPO_ROOT, "packages", name, "dist", "index.js"))) {
+      execFileSync("pnpm", ["--filter", "@omega/core...", "-r", "--sort", "build"], { cwd: REPO_ROOT, stdio: "inherit" });
+      break;
+    }
+  }
+  await withTemp(async (root) => {
+    const stageRoot = path.join(root, "staged");
+    const project = path.join(root, "project");
+    const modules = path.join(project, "node_modules");
+    await write(path.join(project, "package.json"), `${JSON.stringify({ name: "typeless", version: "1.0.0", main: "index.js", license: "ISC" }, null, 2)}\n`);
+    for (const name of ["memory", "core"]) {
+      const result = await stageLibrary(dist, { repoRoot: REPO_ROOT, workspaceName: `@omega/${name}`, version: "1.0.1", outDir: stageRoot, publicRegistry: true });
+      const manifest = JSON.parse(await readFile(path.join(result.stageDir, "package.json"), "utf8"));
+      for (const [subpath, entry] of Object.entries(manifest.exports)) assert.equal(entry.default, entry.import, `${result.published} exports["${subpath}"]`);
+      await cp(result.stageDir, path.join(modules, ...result.published.split("/")), { recursive: true });
+    }
+    await symlink(path.join(REPO_ROOT, "node_modules", "tsx"), path.join(modules, "tsx"), "dir");
+    await write(path.join(project, "crew.ts"), [
+      'import { InMemoryMemoryStore, agent, defineCrew } from "@future-agi/omega-core";',
+      'import { InMemoryMemoryStore as Store } from "@future-agi/omega-memory";',
+      'const label: string = "TYPELESS_OK";',
+      "console.log(label, typeof agent, typeof defineCrew, new InMemoryMemoryStore() instanceof Store);",
+      ""
+    ].join("\n"));
+    for (const argv of [[path.join(REPO_ROOT, "node_modules", ".bin", "tsx"), "crew.ts"], [process.execPath, "--import", "tsx", "crew.ts"]]) {
+      const run = spawnSync(argv[0], argv.slice(1), { cwd: project, encoding: "utf8" });
+      assert.equal(run.status, 0, `${argv.slice(1).join(" ")} failed:\n${run.stderr}`);
+      assert.match(run.stdout, /^TYPELESS_OK function function true$/m);
+    }
+  });
 });
