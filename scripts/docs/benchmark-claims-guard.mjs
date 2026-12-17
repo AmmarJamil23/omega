@@ -128,9 +128,11 @@ export function validateReadmeBenchmarkClaims(markdown) {
     }
   }
 
-  // TrajectDB is closed-source private beta: it must not be presented as part of
-  // the open-source runtime, and its headline must be the typical-workload
-  // median, never the needle-query Cold P95 tail (OME-2547).
+  // TrajectDB is a separate Apache-2.0 project in its own repository
+  // (future-agi/trajectdb); Omega ships a client for it. It must not be
+  // presented as part of the open-source Omega runtime in this repository, and
+  // its headline must be the typical-workload median, never the needle-query
+  // Cold P95 tail.
   for (let i = 0; i < lines.length; i += 1) {
     const line = lines[i];
     if (!/TrajectDB/.test(line)) continue;
@@ -144,7 +146,7 @@ export function validateReadmeBenchmarkClaims(markdown) {
       errors.push(`README.md:${i + 1} gives a TrajectDB speedup without naming its v1.4.0 parity cohort`);
     }
     if (/open-source Omega runtime[^.]*TrajectDB/i.test(line)) {
-      errors.push(`README.md:${i + 1} presents closed-source TrajectDB as part of the open-source runtime`);
+      errors.push(`README.md:${i + 1} presents TrajectDB as part of the open-source Omega runtime (it is a separate Apache-2.0 project in its own repository; Omega ships a client)`);
     }
   }
 
