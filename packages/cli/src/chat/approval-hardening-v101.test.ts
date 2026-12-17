@@ -731,5 +731,18 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
     for (const command of ["npm install create-vite", "npm run init-db", "pnpm add create-vite", "bun run c.ts"]) {
       expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
     }
+    // Behind any number of wrappers.
+    for (const command of [
+      `${Array(9).fill("nice").join(" ")} npm init canary-pkg-x`,
+      `${Array(9).fill("env").join(" ")} npm create canary-pkg-x`,
+      `${Array(20).fill("command").join(" ")} pnpm create canary-pkg-x`,
+      `${Array(9).fill("nice").join(" ")} bun create canary-pkg-x`
+    ]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(true);
+      const before = prompts.length;
+      const decision = await approve(approval("shell", { command }));
+      expect(decision.approved, `expected refusal for: ${command}`).toBe(false);
+      expect(prompts.length, `expected an approval card for: ${command}`).toBe(before + 1);
+    }
   });
 });

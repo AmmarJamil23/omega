@@ -493,6 +493,44 @@ describe("C0749: remote-code execution and network-egress risk classification up
     }
   });
 
+  it("rates an initializer behind any number of wrappers as a remote package runner, and fails closed past the nesting cap", () => {
+    const repeat = (word: string, count: number): string => Array(count).fill(word).join(" ");
+    const nest = (inner: string, levels: number): string => {
+      let line = inner;
+      for (let i = 0; i < levels; i += 1) line = `echo $(${line})`;
+      return line;
+    };
+    // Wrappers only shorten the command, so the scan follows every one of them.
+    for (const command of [
+      `${repeat("nice", 9)} npm init canary-pkg-x`,
+      `${repeat("env", 9)} npm init canary-pkg-x`,
+      `${repeat("command", 20)} npm init canary-pkg-x`,
+      `${repeat("nice", 9)} npm create canary-pkg-x`,
+      `${repeat("env", 9)} pnpm create canary-pkg-x`,
+      `${repeat("command", 20)} bun create canary-pkg-x`,
+      `${repeat("nice", 9)} xargs npm init < initializers.txt`,
+      // Ten wrappers, sudo first: remote code, not only privilege escalation.
+      "sudo env CI=1 nice -n 5 timeout 60 nohup time stdbuf -oL command setsid caffeinate npm init canary-pkg-x",
+      // Nine levels of command substitution: past the cap the scan fails closed.
+      nest("npm init canary-pkg-x", 9)
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("remote_code_execution");
+    }
+    expect(classifyHardenedCommandRisk({
+      command: "sudo env CI=1 nice -n 5 timeout 60 nohup time stdbuf -oL command setsid caffeinate npm init canary-pkg-x"
+    }).factors).toContain("privilege_escalation");
+    for (const command of [
+      `${repeat("nice", 9)} npm init -y`,
+      `${repeat("command", 20)} npm init --yes`,
+      `${repeat("env", 9)} pnpm create`,
+      nest("npm init -y", 3)
+    ]) {
+      expect(classifyHardenedCommandRisk({ command }).factors, command).not.toContain("remote_code_execution");
+    }
+  });
+
   it("rates an initializer given a package operand as a remote package runner, and a bare init as local", () => {
     // `npm init <pkg>` runs `npm exec create-<pkg>`. npm resolves `create`, `innit` and their unique
     // prefixes to `init`; bun takes `c` for `create`.

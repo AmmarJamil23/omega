@@ -379,6 +379,8 @@ function hasInitializerOperand(program: string, rest: readonly string[]): boolea
   return false;
 }
 
+// How deep the initializer scan follows nested shells (`bash -c`, `env -S`) and substitutions (`$(…)`, `<(…)`).
+// Past it the scan fails closed (rated a remote initializer). Wrappers do not count: each one only shortens the argv.
 const INITIALIZER_SCAN_MAX_DEPTH = 8;
 
 /** A shell word as text: its literal text, or `$NAME` / `$(…)` for an expansion (never an option, so an operand). */
@@ -396,11 +398,11 @@ function shellWordText(word: ShellWord): string {
  * redirections are not words.
  */
 function lineRunsRemoteInitializer(line: string, depth: number): boolean {
-  return depth <= INITIALIZER_SCAN_MAX_DEPTH && tokensRunRemoteInitializer(lexShellLine(line).tokens, depth);
+  return depth > INITIALIZER_SCAN_MAX_DEPTH || tokensRunRemoteInitializer(lexShellLine(line).tokens, depth);
 }
 
 function tokensRunRemoteInitializer(tokens: readonly ShellToken[], depth: number): boolean {
-  if (depth > INITIALIZER_SCAN_MAX_DEPTH) return false;
+  if (depth > INITIALIZER_SCAN_MAX_DEPTH) return true;
   for (const event of parseShellEvents(tokens)) {
     const words = event.kind === "command" ? [...event.assignments, ...event.words] : "words" in event ? (event.words ?? []) : [];
     for (const word of words) {
@@ -417,26 +419,37 @@ function tokensRunRemoteInitializer(tokens: readonly ShellToken[], depth: number
   return false;
 }
 
-/** `appended`: under `xargs`, which appends words from its input, so an initializer gets an operand anyway. */
-function argvRunsRemoteInitializer(argv: readonly string[], depth: number, appended = false): boolean {
-  if (depth > INITIALIZER_SCAN_MAX_DEPTH || argv.length === 0) return false;
-  const program = programBasename(argv[0] ?? "");
-  const args = argv.slice(1);
-  if (SHELL_PROGRAMS.has(program)) {
-    const scan = scanShellInvocation(args, 0);
-    const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
-    return script !== undefined && lineRunsRemoteInitializer(script, depth + 1);
+/**
+ * The simple command `argv` runs a remote initializer, stepping through any number of wrappers (`sudo env nice …`)
+ * at the same depth: each step starts the scan further along the argv, so the loop ends. Under `xargs`, which
+ * appends words from its input, an initializer gets an operand anyway.
+ */
+function argvRunsRemoteInitializer(argv: readonly string[], depth: number): boolean {
+  let start = 0;
+  let appended = false;
+  while (start < argv.length) {
+    const program = programBasename(argv[start] ?? "");
+    const args = argv.slice(start + 1);
+    if (SHELL_PROGRAMS.has(program)) {
+      const scan = scanShellInvocation(args, 0);
+      const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
+      return script !== undefined && lineRunsRemoteInitializer(script, depth + 1);
+    }
+    const wrapper = COMMAND_WRAPPERS[program];
+    if (wrapper !== undefined) {
+      const scan = scanWrapper(wrapper, argv, start + 1);
+      if (scan.split !== undefined && lineRunsRemoteInitializer(scan.split, depth + 1)) return true;
+      if (scan.program <= start) return false;
+      appended ||= program === "xargs";
+      start = scan.program;
+      continue;
+    }
+    const initializers = PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS.get(program);
+    if (initializers === undefined) return false;
+    const runner = findPackageRunnerSubcommand(program, args);
+    return runner !== undefined && initializers.has(runner.word) && (appended || hasInitializerOperand(program, runner.rest));
   }
-  const wrapper = COMMAND_WRAPPERS[program];
-  if (wrapper !== undefined) {
-    const scan = scanWrapper(wrapper, argv, 1);
-    if (scan.split !== undefined && lineRunsRemoteInitializer(scan.split, depth + 1)) return true;
-    return scan.program > 0 && argvRunsRemoteInitializer(argv.slice(scan.program), depth + 1, appended || program === "xargs");
-  }
-  const initializers = PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS.get(program);
-  if (initializers === undefined) return false;
-  const runner = findPackageRunnerSubcommand(program, args);
-  return runner !== undefined && initializers.has(runner.word) && (appended || hasInitializerOperand(program, runner.rest));
+  return false;
 }
 
 /** The package manager subcommand word (lowercased when it is a runner or initializer) and the words after it. */
