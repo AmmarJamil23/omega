@@ -137,7 +137,7 @@
       "packages/core/src/runtime.ts:906-941": [{ "text": "return undefined;", "sha": "85d9dba17875" }],
       "packages/core/src/runtime.ts:9429": [{ "text": "mobilized: observed.policy.mobilized", "sha": "1f06409385e1" }],
       "packages/core/src/runtime.ts:9584-9587": [{ "text": "if (outputGuard.content !== answered) {", "sha": "8cc661ad935b" }],
-      "packages/core/src/runtime.ts:9692-9694": [{ "text": "// stores nothing, whatever its write flags say.", "sha": "1e6bf05bfd23" }],
+      "packages/core/src/runtime.ts:9692-9694": [{ "text": "// stores nothing, whatever its write flags say.", "sha": "4ec0c78b6e9e" }],
       "packages/core/src/runtime.ts:9905-9941": [{ "text": "} catch { /* Terminal telemetry is best-effort; preserve the primary failure, including undefined. */ }", "sha": "7e0042faeaf7" }],
       "packages/core/src/spend-budget.ts:1005-1025": [{ "text": "/** The route's effective price, or undefined when a paid (or undeclared) provider has no valid entry. */", "sha": "9cb5ce2c8b3c" }],
       "packages/core/src/spend-budget.ts:1074-1081": [{ "text": "const mapPhysical = physicalProviderMap(provider);", "sha": "9bbe7cb8b881" }],

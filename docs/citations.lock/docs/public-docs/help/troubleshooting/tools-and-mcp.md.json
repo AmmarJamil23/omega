@@ -5,10 +5,10 @@
     "docs/public-docs/help/troubleshooting/tools-and-mcp.md": {
       "packages/cli/src/chat/capability-surface.ts:1131-1142": [{ "text": "// W1-08 — only `reconnect` still routes through the guidance receipt (enable/disable execute for", "sha": "b3e9d61846ed" }],
       "packages/cli/src/chat/config.ts:633-651": [{ "text": "// SECURITY FLOOR (S0): MCP servers are spawned as local processes with the user's privileges on chat", "sha": "4be59bc63141" }],
-      "packages/cli/src/chat/mcp-bridge.ts:116-147": [{ "text": "", "sha": "2236fff57048" }],
+      "packages/cli/src/chat/mcp-bridge.ts:116-147": [{ "text": "", "sha": "d893ad92c9f1" }],
       "packages/cli/src/chat/mcp-bridge.ts:210-217": [{ "text": "return {", "sha": "3a62ee2eac69" }],
       "packages/cli/src/chat/mcp-bridge.ts:229-246": [{ "text": ");", "sha": "d138f93e2f59" }],
-      "packages/cli/src/chat/mcp-bridge.ts:480-483": [{ "text": "throw error;", "sha": "6e5ea029e3dd" }],
+      "packages/cli/src/chat/mcp-bridge.ts:480-483": [{ "text": "throw error;", "sha": "5c81a6adcf2b" }],
       "packages/cli/src/chat/mcp-bridge.ts:95-112": [{ "text": "", "sha": "0d6282e2071c" }, { "text": "", "sha": "0d6282e2071c" }],
       "packages/cli/src/chat/mcp-probe.ts:192-197": [{ "text": "/** `connected (312ms) · 12 tools` — the shared probe status fragment. */", "sha": "d4a127ea6163" }],
       "packages/cli/src/chat/mcp-probe.ts:247-275": [{ "text": "/** Human report for `omega mcp test <name>` — transport / auth / latency / tool count. */", "sha": "db47d3ace618" }],
