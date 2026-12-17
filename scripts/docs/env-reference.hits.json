@@ -3,14 +3,14 @@
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
     "filesScanned": 4981,
-    "variables": 615,
+    "variables": 618,
     "documented": 519,
-    "undocumented": 96,
+    "undocumented": 99,
     "namedOnly": 272,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 126,
-    "readSites": 626,
+    "readSites": 632,
     "namedSites": 800
   },
   "describedButNotFound": [
@@ -98,7 +98,7 @@
       "packages/cli/src/output-mask-stream.ts:2139"
     ],
     "OMEGA_CONTEXT_WINDOW_EXCEEDED": [
-      "packages/core/src/runtime.ts:965"
+      "packages/core/src/runtime.ts:966"
     ],
     "OMEGA_CREDENTIAL_CUSTODY_REFUSED": [
       "packages/core/src/credential-custody-contracts.ts:166",
@@ -127,7 +127,7 @@
     ],
     "OMEGA_FINAL_RESPONSE_REQUIRED": [
       "packages/core/src/agent-memory-recall-base.fixture.ts:540",
-      "packages/core/src/runtime.ts:928"
+      "packages/core/src/runtime.ts:929"
     ],
     "OMEGA_FIXED_SOCIETY_CLASSIC_NEEDLE": [
       "packages/cli/src/chat/organism-acceptance-fixtures/provider.ts:252"
@@ -183,7 +183,7 @@
       "packages/studio/src/worker/spawn.ts:34"
     ],
     "OMEGA_MCP_CALL_DENIED": [
-      "packages/core/src/runtime.ts:11259"
+      "packages/core/src/runtime.ts:11345"
     ],
     "OMEGA_MCP_HOST_PROCESS": [
       "packages/agent-harness/src/agents/mcp.ts:77"
@@ -218,7 +218,7 @@
       "packages/core/src/handoff-route-budget.ts:183",
       "packages/core/src/runtime-middleware.ts:283",
       "packages/core/src/runtime-middleware.ts:316",
-      "packages/core/src/runtime.ts:4637"
+      "packages/core/src/runtime.ts:4640"
     ],
     "OMEGA_MODEL_FETCH_TEST_STAND_IN": [
       "packages/core/src/model-http-fetch.ts:50"
@@ -248,7 +248,7 @@
       "packages/cli/src/output-mask-stream.ts:2129"
     ],
     "OMEGA_PAUSE_TURN_LIMIT": [
-      "packages/core/src/runtime.ts:995"
+      "packages/core/src/runtime.ts:996"
     ],
     "OMEGA_PROCESS_CLAIM_BUSY": [
       "packages/core/src/process-claim.ts:48"
@@ -270,7 +270,8 @@
       "packages/core/src/spec-grounded-verify.ts:1468"
     ],
     "OMEGA_REDUCED_DIRECTORY_STOPPED": [
-      "packages/cli/src/chat/reduced-run-stop.ts:24"
+      "packages/cli/src/chat/reduced-run-stop.ts:24",
+      "packages/core/src/contract-verifier.ts:634"
     ],
     "OMEGA_REMOTE_SANDBOX_FIELD_IGNORED": [
       "packages/core/src/sandbox-remote.ts:304"
@@ -487,7 +488,7 @@
       "packages/agent-harness/src/agent/create-harness-agent.ts:988",
       "packages/core/src/runtime-middleware.ts:283",
       "packages/core/src/runtime-middleware.ts:314",
-      "packages/core/src/runtime.ts:4576"
+      "packages/core/src/runtime.ts:4579"
     ],
     "OMEGA_UNDERSTANDING_NO_OUTPUT": [
       "packages/core/src/understand-first.ts:330"
@@ -506,7 +507,7 @@
       "packages/core/src/workflow-tool-node-journal.ts:60"
     ],
     "OMEGA_WRAP_MODEL_CALL_IN_FLIGHT": [
-      "packages/core/src/runtime.ts:5939"
+      "packages/core/src/runtime.ts:5958"
     ],
     "PPLX_API_KEY": [
       "packages/core/src/model-registry/models-dev-routes.ts:35"
@@ -2828,8 +2829,8 @@
         "packages/sandbox-hosted-provider/src/omega.ts:513"
       ],
       "named": [
-        "packages/cli/src/chat-command.ts:849",
-        "packages/cli/src/chat-command.ts:2816",
+        "packages/cli/src/chat-command.ts:857",
+        "packages/cli/src/chat-command.ts:2827",
         "packages/cli/src/chat/managed-settings.ts:855",
         "packages/sandbox-hosted-provider/src/omega.ts:42"
       ],
@@ -3053,8 +3054,8 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/tool-surface.ts:169",
-        "packages/cli/src/chat/tool-surface.ts:197"
+        "packages/cli/src/chat/tool-surface.ts:171",
+        "packages/cli/src/chat/tool-surface.ts:199"
       ],
       "named": [
         "packages/cli/src/chat/tool-surface.ts:18"
@@ -3400,11 +3401,24 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat/headless-contract-verifier.ts:34"
+        "packages/cli/src/chat/headless-contract-verifier.ts:36",
+        "packages/cli/src/chat/headless-contract-verifier.ts:60"
       ],
       "named": [
-        "packages/cli/src/chat/headless-contract-verifier.ts:14"
+        "packages/cli/src/chat/headless-contract-verifier.ts:16"
       ],
+      "literals": []
+    },
+    "OMEGA_CONTRACT_VERIFIER_EXEC": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/headless-contract-verifier.ts:88"
+      ],
+      "named": [],
       "literals": []
     },
     "OMEGA_CONTROL_PLANE_TOKEN": {
@@ -3541,6 +3555,18 @@
         "packages/cli/src/connect/vendor-metadata.ts:81",
         "packages/core/src/model-registry/builtin-providers.ts:84"
       ],
+      "literals": []
+    },
+    "OMEGA_DEEP_VERIFY": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/chat/verify-tree.ts:321"
+      ],
+      "named": [],
       "literals": []
     },
     "OMEGA_DEPLOYMENT_STOPPED": {
@@ -4292,7 +4318,7 @@
         "packages/agent-server/src/acp-server.ts:253",
         "packages/agent-server/src/deploy/local-revision-mac.ts:63",
         "packages/agent-server/src/deploy/local-revision-mac.ts:232",
-        "packages/cli/src/chat-command.ts:1346",
+        "packages/cli/src/chat-command.ts:1354",
         "packages/cli/src/chat/approval-gate.ts:1644",
         "packages/cli/src/chat/sandbox-policy.ts:54",
         "packages/cli/src/chat/skill-files.ts:161",
@@ -4435,6 +4461,19 @@
       "named": [
         "packages/cli/src/interrupts-command.ts:279"
       ],
+      "literals": []
+    },
+    "OMEGA_KEEP_CONTAINER_SERVICES": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/core"
+      ],
+      "reads": [
+        "packages/core/src/sandbox-orphan-reap.ts:18",
+        "packages/core/src/shell-background-jobs.ts:25"
+      ],
+      "named": [],
       "literals": []
     },
     "OMEGA_LAYOUT_H_CHILD_IDENTITY": {
@@ -5815,7 +5854,7 @@
         "@omega/cli"
       ],
       "reads": [
-        "packages/cli/src/chat-command.ts:876",
+        "packages/cli/src/chat-command.ts:884",
         "packages/cli/src/cli-main.ts:1591"
       ],
       "named": [],
@@ -7721,8 +7760,8 @@
         "packages/core/src/trajectdb-client.ts:642"
       ],
       "named": [
-        "packages/cli/src/chat-command.ts:1354",
-        "packages/cli/src/chat-command.ts:1370",
+        "packages/cli/src/chat-command.ts:1362",
+        "packages/cli/src/chat-command.ts:1378",
         "packages/core/src/default-trace-sink.ts:122"
       ],
       "literals": []
@@ -8202,10 +8241,12 @@
       "group": "Undocumented",
       "documented": false,
       "packages": [
-        "@omega/cli"
+        "@omega/cli",
+        "@omega/core"
       ],
       "reads": [
-        "packages/cli/src/chat/clth-fusion-runner.ts:86"
+        "packages/cli/src/chat/clth-fusion-runner.ts:86",
+        "packages/core/src/pid-budget-controller.ts:201"
       ],
       "named": [],
       "literals": []

@@ -6788,6 +6788,7 @@ export class OmegaRuntime {
                     }
                   } catch {
                     preRepairCheckpointId = undefined;
+                    lastContractPreRepairCheckpointId = undefined;
                   }
                 }
               }
