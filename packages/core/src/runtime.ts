@@ -8315,7 +8315,7 @@ export class OmegaRuntime {
             let retryingAfterTool = false;
             let toolFailureRaised = false;
             const enterToolExecutionBody = async (): Promise<boolean> => {
-              if (toolFailureRaised || raisedToolFailure !== undefined) return false;
+              if (toolFailureRaised) return false;
               if (!executionBodyEntered) {
                 executionBodyEntered = true;
                 await invokeLifecycleHook(
@@ -8329,7 +8329,7 @@ export class OmegaRuntime {
               // yielding must still stop before the actual tool body.
               if (retryingAfterTool) throwIfRuntimeAborted(runSignal);
               else await assertPreExecutionNotAborted();
-              return !toolFailureRaised && raisedToolFailure === undefined;
+              return !toolFailureRaised;
             };
             const executionStartedAt = performance.now();
             const retryAttempts: JsonObject[] = [];
@@ -8491,7 +8491,7 @@ export class OmegaRuntime {
                 try { own = structuredClone(snapshot); } catch { return notCopyable(); }
                 // A hook may hold `next` past an abort of the run; the tool does not run then.
                 throwIfRuntimeAborted(runSignal);
-                if (toolFailureRaised || raisedToolFailure !== undefined) return settledBeforeExecution();
+                if (toolFailureRaised) return settledBeforeExecution();
                 return run(own);
               });
             const executeToolChecked = async (runArguments: JsonObject): Promise<ToolResult> => {
@@ -8518,7 +8518,7 @@ export class OmegaRuntime {
             // them again, so every hook that could refuse the first execution sees each repeat.
             const executeToolWrapped = (): Promise<ToolResult> => hasRuntimeMiddlewareHook(this.callControls.middleware, "wrapToolCall")
               ? applyWrapToolMiddleware(this.callControls.middleware, runCall, middlewareContext(turn), async (wrappedCall) => {
-                if (toolFailureRaised || raisedToolFailure !== undefined) return settledBeforeExecution();
+                if (toolFailureRaised) return settledBeforeExecution();
                 executionRequested = true;
                 // Copied before any await: a hook that changes the object it passed after calling `next` changes neither what
                 // is checked below nor what the tool runs with.
@@ -8531,7 +8531,7 @@ export class OmegaRuntime {
                 if ("refused" in checked) return checked.refused;
                 // A hook may hold `next` past an abort of the run; the tool does not run then.
                 throwIfRuntimeAborted(runSignal);
-                if (toolFailureRaised || raisedToolFailure !== undefined) return settledBeforeExecution();
+                if (toolFailureRaised) return settledBeforeExecution();
                 return executeToolChecked(checked.runArguments);
               })
               : executeToolChecked(runCall.arguments);

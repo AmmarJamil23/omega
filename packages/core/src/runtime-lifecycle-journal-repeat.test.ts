@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { OmegaRuntime } from "./runtime.js";
+import { OmegaRuntime, type RuntimePendingToolTurn } from "./runtime.js";
+import { ToolSuspension, suspendableTool } from "./tool-suspension.js";
 import { ProviderRegistry } from "./models.js";
 import { ToolRegistry, defineTool } from "./tools.js";
 import { InMemoryTraceSink } from "./tracing.js";
@@ -893,5 +894,137 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
 
     await expect(rt2.run(agent, { input: "go" })).rejects.toThrow(/indeterminate/i);
     expect(executed).toBe(1);
+  });
+
+  it("keeps a concurrent read-only sibling settling cleanly when another call raises ToolSuspension during onToolExecutionStarted", async () => {
+    const journal = createMemoryJournal();
+    let fetchExecuted = 0;
+    let lookupResumed = 0;
+
+    let markFetchHookReached!: () => void;
+    const fetchHookReached = new Promise<void>((resolve) => {
+      markFetchHookReached = resolve;
+    });
+    let releaseFetchHook!: () => void;
+    const fetchHookGate = new Promise<void>((resolve) => {
+      releaseFetchHook = resolve;
+    });
+    let markLookupSuspended!: () => void;
+    const lookupSuspended = new Promise<void>((resolve) => {
+      markLookupSuspended = resolve;
+    });
+
+    const makeTools = () =>
+      new ToolRegistry()
+        .register(
+          defineTool({
+            name: "fetch",
+            description: "Read-only sibling fetch.",
+            inputSchema: {
+              type: "object",
+              properties: { id: { type: "string" } },
+              required: ["id"],
+              additionalProperties: false,
+            },
+            annotations: { readOnly: true, risk: "low" },
+            async execute() {
+              fetchExecuted += 1;
+              return { fetched: true };
+            },
+          }),
+        )
+        .register(
+          suspendableTool(
+            defineTool({
+              name: "lookup",
+              description: "Read-only suspendable lookup.",
+              inputSchema: {
+                type: "object",
+                properties: { query: { type: "string" } },
+                required: ["query"],
+                additionalProperties: false,
+              },
+              annotations: { readOnly: true, risk: "low" },
+              async execute(_args, ctx) {
+                if (ctx.suspended === undefined) {
+                  throw new ToolSuspension({ step: "paused" }, new Error("Waiting for input."));
+                }
+                lookupResumed += 1;
+                return { found: true };
+              },
+            }),
+          ),
+        );
+
+    const agent: AgentSpec = {
+      id: "a-parallel-suspend",
+      name: "A-Parallel-Suspend",
+      instructions: "Help.",
+      model: "test-model",
+      tools: ["fetch", "lookup"],
+      sandbox: { mode: "none" },
+    };
+
+    const parallelToolCalls = [
+      { id: "c-fetch", name: "fetch", arguments: { id: "1" } },
+      { id: "c-lookup", name: "lookup", arguments: { query: "status" } },
+    ];
+
+    let savedTurn: RuntimePendingToolTurn | undefined;
+    const rt1 = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scripted([{ content: "", toolCalls: parallelToolCalls }, { content: "done" }]),
+      ),
+      tools: makeTools(),
+      trace: new InMemoryTraceSink(),
+      streaming: "off",
+      toolConcurrency: 2,
+      journal: { store: journal, runId: "run-parallel-suspend" },
+    });
+
+    const run1 = rt1.run(
+      agent,
+      { input: "go" },
+      {
+        onToolExecutionStarted: async (call) => {
+          if (call.name === "fetch") {
+            markFetchHookReached();
+            await fetchHookGate;
+          }
+        },
+        onToolApprovalPending: ({ index, messages }) => {
+          savedTurn = JSON.parse(JSON.stringify({ index, messages })) as RuntimePendingToolTurn;
+          markLookupSuspended();
+        },
+      },
+    );
+
+    await Promise.all([fetchHookReached, lookupSuspended]);
+    // Yield microtasks so lookup's raiseToolFailure sets raisedToolFailure before fetch's hook finishes.
+    for (let i = 0; i < 5; i += 1) await Promise.resolve();
+    releaseFetchHook();
+
+    await expect(run1).rejects.toThrow("Waiting for input.");
+    expect(savedTurn).toBeDefined();
+    expect(fetchExecuted).toBe(1);
+
+    const fetchEntry = [...journal.entries.values()].find(
+      (entry) => (entry.input as JsonObject | undefined)?.name === "fetch",
+    );
+    expect(fetchEntry?.status).toBe("succeeded");
+
+    const rt2 = new OmegaRuntime({
+      providers: new ProviderRegistry().register(scripted([{ content: "done" }])),
+      tools: makeTools(),
+      trace: new InMemoryTraceSink(),
+      streaming: "off",
+      toolConcurrency: 2,
+      journal: { store: journal, runId: "run-parallel-suspend" },
+    });
+
+    const resumed = await rt2.run(agent, { input: "go" }, { pendingToolTurn: savedTurn! });
+    expect(resumed.content).toBe("done");
+    expect(fetchExecuted).toBe(1);
+    expect(lookupResumed).toBe(1);
   });
 });

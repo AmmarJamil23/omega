@@ -26,7 +26,7 @@
       "packages/core/src/runtime.ts:5054-5058": [{ "text": ": undefined;", "sha": "aef9a6520e59" }],
       "packages/core/src/runtime.ts:7151-7175": [{ "text": "})", "sha": "299ed257fce0" }],
       "packages/core/src/runtime.ts:7179": [{ "text": "name: result.name,", "sha": "fcd9db328d32" }],
-      "packages/core/src/runtime.ts:8516-8541": [{ "text": "};", "sha": "dbc13a2e690d" }],
+      "packages/core/src/runtime.ts:8516-8541": [{ "text": "};", "sha": "9996f26c0872" }],
       "packages/core/src/runtime.ts:8548-8562": [{ "text": "options.onToolExecutionSettled === undefined", "sha": "a18fa10479ad" }],
       "packages/core/src/runtime.ts:8571-8601": [{ "text": "// A retry that suspends is journaled and checkpointed like the first execution (re-lens #4992 C-4), and the", "sha": "01cae240c2a4" }],
       "packages/core/src/runtime.ts:8656-8659": [{ "text": "// When the tool returns a repairable failure (ok:false), surface the error in the", "sha": "ae2b05d3aafa" }],
