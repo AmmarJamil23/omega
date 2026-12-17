@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/models/google-gemini.md": {
       "packages/core/src/models.ts:1262-1264": [{ "text": "const fn = toolCall.function as JsonObject | undefined;", "sha": "0c3b15058f8f" }],
-      "packages/core/src/models.ts:1556-1611": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "057e3f25a266" }],
+      "packages/core/src/models.ts:1556-1611": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "edc1601658f3" }],
       "packages/core/src/models.ts:6841-6842": [{ "text": "];", "sha": "4ad06d554d5e" }],
       "packages/core/src/models.ts:695-944": [{ "text": "export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredOutputOptions, ChatCompletionsRouteOptions {", "sha": "be5fb003d9a9" }],
       "packages/core/src/models.ts:7073-7090": [{ "text": "* only for a model string with a colon, so `runAgent` with `model: \"gpt-4o-mini\"` and no `providers`", "sha": "be58a0372c29" }],

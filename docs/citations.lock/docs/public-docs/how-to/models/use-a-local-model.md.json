@@ -11,7 +11,7 @@
       "packages/core/src/models.ts:1183-1188": [{ "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af5c84e3f588" }, { "text": "get toolResultMedia(): readonly [\"image\"] | undefined {", "sha": "af5c84e3f588" }],
       "packages/core/src/models.ts:1339-1341": [{ "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "02c425442452" }],
       "packages/core/src/models.ts:1599": [{ "text": "...chatCompletionsSampling(request),", "sha": "1de82240921e" }],
-      "packages/core/src/models.ts:1600-1610": [{ "text": "...chatCompletionsLogprobOptions(request),", "sha": "aa5581c2ea27" }],
+      "packages/core/src/models.ts:1600-1610": [{ "text": "...chatCompletionsLogprobOptions(request),", "sha": "cda404f1cb73" }],
       "packages/core/src/models.ts:294-302": [{ "text": "/**", "sha": "81d986e1921c" }],
       "packages/core/src/models.ts:6839-6849": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:7059-7072": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],

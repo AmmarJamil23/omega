@@ -35,7 +35,7 @@
       "packages/core/src/models.ts:1235-1289": [{ "text": "}", "sha": "f49de55164ad" }],
       "packages/core/src/models.ts:1246-1252": [{ "text": "const refusal = typeof message?.refusal === \"string\" ? message.refusal : undefined;", "sha": "842a20e97e1d" }, { "text": "const refusal = typeof message?.refusal === \"string\" ? message.refusal : undefined;", "sha": "842a20e97e1d" }],
       "packages/core/src/models.ts:1339-1341": [{ "text": "const gatewayEvidence = oneKeyGatewayEvidenceOf(response);", "sha": "02c425442452" }],
-      "packages/core/src/models.ts:1556-1611": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "057e3f25a266" }],
+      "packages/core/src/models.ts:1556-1611": [{ "text": "// `reasoning_effort` field is omitted below — which on Vertex leaves Gemini's default thinking on.", "sha": "edc1601658f3" }],
       "packages/core/src/models.ts:302": [{ "text": "export const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 300_000;", "sha": "46fbb7354305" }, { "text": "export const DEFAULT_MODEL_REQUEST_TIMEOUT_MS = 300_000;", "sha": "46fbb7354305" }],
       "packages/core/src/models.ts:6869-6965": [{ "text": ")) as OmegaEvidenceProofReceipt;", "sha": "cb43349721b5" }],
       "packages/core/src/models.ts:7009": [{ "text": "* `cohere:` (`response_format` with a `json_schema`) send nothing for the schema when this is absent or", "sha": "4c1a4f29c769" }],

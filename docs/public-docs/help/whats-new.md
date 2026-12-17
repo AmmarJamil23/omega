@@ -177,7 +177,7 @@ Keywords the API refuses are left out of the copy sent on the wire. Left out: `m
 Source:
 
 - `packages/core/src/structured-output-native.ts:125-134`
-- `packages/core/src/structured-output-native-fallback.ts:101-131`
+- `packages/core/src/structured-output-native-fallback.ts:102-132`
 - `packages/core/src/models.ts:4513-4513`
 
 </details>

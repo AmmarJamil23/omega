@@ -7,7 +7,7 @@
       "packages/core/src/framework.ts:2963-2967": [{ "text": "*/", "sha": "c8ccdbd4c28b" }],
       "packages/core/src/model-list-prices.ts:119-126": [{ "text": "entry([\"vertex:gemini-3.5-flash\", \"vertex:gemini-3.5-flash@global\"],", "sha": "b4450ba497f4" }],
       "packages/core/src/model-spec-routes.ts:33-98": [{ "text": "/** `ollama:<model>`: Ollama's native `/api/chat` on `OLLAMA_HOST` (default `http://localhost:11434`); `OLLAMA_API_KEY` for ollama.com. */", "sha": "afb50183e68a" }],
-      "packages/core/src/models.ts:1117-4597": [{ "text": "}", "sha": "c04e531f4faa" }],
+      "packages/core/src/models.ts:1117-4597": [{ "text": "}", "sha": "d1e753185479" }],
       "packages/core/src/models.ts:6839-6849": [{ "text": "modelProviderChallengeGate(smoke),", "sha": "ebe012667d7b" }],
       "packages/core/src/models.ts:6894-6895": [{ "text": "proofReceiptSubject: proofReceipt.subject.kind,", "sha": "73874ac30966" }],
       "packages/core/src/models.ts:7059-7072": [{ "text": "/** Throws a value-free `TypeError` naming the first Responses-only option set, for a route that is not the OpenAI Responses route. */", "sha": "79e3186e2fed" }],
