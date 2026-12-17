@@ -496,7 +496,7 @@
   },
   "counts": {
     "types": 1716,
-    "fields": 13744
+    "fields": 13745
   },
   "types": [
     {
@@ -4071,7 +4071,8 @@
         "port",
         "username",
         "password",
-        "tls"
+        "tls",
+        "secureConnectBundle"
       ]
     },
     {
