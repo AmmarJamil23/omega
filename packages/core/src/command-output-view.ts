@@ -11,7 +11,7 @@
 
 /**
  * Characters of a `shell` or `terminal_exec` output shown inline by default. With {@link COMMAND_OUTPUT_HEAD_SHARE}
- * the head is 20,000 characters, where both tools used to cut, and the tail adds 5,000.
+ * the head is 6,000 characters and the tail is 4,000.
  */
 export const COMMAND_OUTPUT_DEFAULT_CHARS = 10_000;
 /** Default inline budget for command stderr (full output is saved to `.tool-output/`). */

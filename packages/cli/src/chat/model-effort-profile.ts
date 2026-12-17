@@ -397,7 +397,7 @@ export function chatModelEffortProfile(route: ChatEffortRoute): ChatModelEffortP
   return fast === undefined ? profile : { ...profile, fast };
 }
 
-/** The profile from the model's family (and the Codex catalog on the ChatGPT-account backend). */
+/** Built-in effort profile for gateway/hybrid reasoning families; stays unset until the operator chooses a level. */
 function gatewayReasoningProfile(route: ChatEffortRoute, label: string): ChatModelEffortProfile | undefined {
   if (!/(?:deepseek[-/]deepseek-v4|deepseek-v4|deepseek-reasoner|qwen\/qwen3|moonshotai\/kimi-k(?:2\.[5-9]|3)|z-ai\/glm-(?:[5-9]|4\.[6-9]))/.test(label)) {
     return undefined;
@@ -413,12 +413,13 @@ function gatewayReasoningProfile(route: ChatEffortRoute, label: string): ChatMod
     model: route.model,
     levels: BASIC,
     modelDefault: "high",
-    sendsWhenUnset: true,
+    sendsWhenUnset: false,
     family,
     source: "builtin"
   };
 }
 
+/** The profile from the model's family (and the Codex catalog on the ChatGPT-account backend). */
 function levelsProfile(route: ChatEffortRoute, label: string): ChatModelEffortProfile {
   if (/\bclaude\b/.test(label)) return claudeProfile(route, label);
   const openAi = openAiProfile(route, label);
