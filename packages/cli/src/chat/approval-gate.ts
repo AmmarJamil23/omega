@@ -2917,19 +2917,36 @@ export function createUntrustedTurnReadTracker(
   for (const tool of tools) {
     toolByName.set(tool.name, tool);
   }
+  const activeToolRootRun = new AsyncLocalStorage<string>();
   const taintedRuns = new Set<string>();
-  let currentRunId: string | undefined;
+  const activeRunStack: string[] = [];
+  let orphanTaintedRunId: string | undefined;
   let manualTaint = false;
   const isExcluded = (agentId: string): boolean => options.excludedAgentIds?.has(agentId) === true;
+  const outermostRunId = (): string | undefined =>
+    activeToolRootRun.getStore() ?? activeRunStack[0] ?? orphanTaintedRunId;
 
   const middleware: RuntimeMiddleware = {
     name: "chat-untrusted-turn-read-tracker",
     beforeAgent({ agentId, context }) {
       if (isExcluded(agentId)) return undefined;
-      currentRunId = context.runId;
-      taintedRuns.delete(context.runId);
-      manualTaint = false;
+      const enclosingRoot = activeToolRootRun.getStore();
+      if (enclosingRoot === undefined) {
+        activeRunStack.length = 0;
+        taintedRuns.clear();
+        orphanTaintedRunId = undefined;
+        manualTaint = false;
+        activeRunStack.push(context.runId);
+      } else {
+        if (!activeRunStack.includes(enclosingRoot)) activeRunStack.unshift(enclosingRoot);
+        activeRunStack.push(context.runId);
+      }
       return undefined;
+    },
+    wrapToolCall(_call, next, context) {
+      if (isExcluded(context.agent.id)) return next();
+      const rootRunId = activeToolRootRun.getStore() ?? activeRunStack[0] ?? context.runId;
+      return activeToolRootRun.run(rootRunId, next);
     },
     afterTool(result, context) {
       if (isExcluded(context.agent.id)) return undefined;
@@ -2938,28 +2955,50 @@ export function createUntrustedTurnReadTracker(
         result.metadata !== undefined && ownField(result.metadata, "untrustedContent") !== undefined;
       if (hasUntrustedMetadata || isUntrustedTurnReadTool(tool, result.name)) {
         taintedRuns.add(context.runId);
-        currentRunId = context.runId;
+        const enclosingRoot = activeToolRootRun.getStore();
+        if (enclosingRoot !== undefined) taintedRuns.add(enclosingRoot);
+        const outer = activeRunStack[0];
+        if (outer !== undefined) {
+          taintedRuns.add(outer);
+        } else {
+          orphanTaintedRunId = context.runId;
+        }
       }
       return undefined;
     },
     afterAgent({ agentId, context }) {
       if (isExcluded(agentId)) return undefined;
       taintedRuns.delete(context.runId);
-      if (currentRunId === context.runId) currentRunId = undefined;
-      manualTaint = false;
+      if (orphanTaintedRunId === context.runId) orphanTaintedRunId = undefined;
+      const idx = activeRunStack.lastIndexOf(context.runId);
+      if (idx === 0) {
+        activeRunStack.length = 0;
+        taintedRuns.clear();
+        manualTaint = false;
+      } else if (idx > 0) {
+        activeRunStack.splice(idx, 1);
+      }
+      if (activeRunStack.length === 0 && activeToolRootRun.getStore() === undefined) {
+        manualTaint = false;
+      }
       return undefined;
     }
   };
 
   return {
-    hasUntrustedTurnRead: () => manualTaint || (currentRunId !== undefined && taintedRuns.has(currentRunId)),
+    hasUntrustedTurnRead: () => {
+      if (manualTaint) return true;
+      const root = outermostRunId();
+      return root !== undefined && taintedRuns.has(root);
+    },
     middleware,
     markUntrustedRead: () => {
       manualTaint = true;
     },
     reset: () => {
       taintedRuns.clear();
-      currentRunId = undefined;
+      activeRunStack.length = 0;
+      orphanTaintedRunId = undefined;
       manualTaint = false;
     }
   };

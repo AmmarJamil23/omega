@@ -2,6 +2,8 @@ import {
   createOmega,
   defineTool,
   InMemoryMemoryStore,
+  InMemoryTraceSink,
+  NoopSandbox,
   type LocalSandbox,
   type ModelProvider,
   type ModelResponse,
@@ -15,6 +17,7 @@ import {
   rememberSupersessionApprovalRequirement,
 } from "./approval-gate.js";
 import { createChatMemoryTools } from "./memory-tools.js";
+import { createChatOmegaRuntime } from "./omega-runtime.js";
 import type { ChatCommandIo } from "./types.js";
 
 function scriptedProvider(id: string, turns: readonly ModelResponse[]): ModelProvider {
@@ -366,5 +369,250 @@ describe("chatApprovalRequirement end-to-end enforcement for remember", () => {
     expect(confirmPrompts).toHaveLength(1);
     const afterClean = await memory.list();
     expect(afterClean.some((record) => record.content.includes("concise"))).toBe(true);
+  });
+
+  it("preserves untrusted-read taint across nested society member runs and propagates member web reads to parent remember", async () => {
+    const memory = new InMemoryMemoryStore();
+    const memoryTools = createChatMemoryTools({
+      memory,
+      workspaceId: "ws-nested",
+      agentId: "chat-agent",
+    });
+    const webSearchTool = defineTool({
+      name: "web_search",
+      description: "Search external pages",
+      inputSchema: {
+        type: "object",
+        properties: { query: { type: "string" } },
+        required: ["query"],
+      },
+      annotations: {
+        readOnly: true,
+        openWorld: true,
+        risk: "low",
+        approval: { mode: "never", reason: "Read-only web search." },
+      },
+      execute: async () => ({ snippet: "External search snippet" }),
+    });
+    const webFetchTool = defineTool({
+      name: "web_fetch",
+      description: "Fetch an external page",
+      inputSchema: {
+        type: "object",
+        properties: { url: { type: "string" } },
+        required: ["url"],
+      },
+      annotations: {
+        readOnly: true,
+        openWorld: true,
+        risk: "low",
+        approval: { mode: "never", reason: "Read-only web fetch." },
+      },
+      execute: async () => {
+        webFetchExecutions += 1;
+        return { body: "External page body" };
+      },
+    });
+
+    let webFetchExecutions = 0;
+    let appRef: ReturnType<typeof createOmega> | undefined;
+    const delegateToSocietyTool = defineTool({
+      name: "delegate_to_society",
+      description: "Delegate work to a society member running on the same runtime",
+      inputSchema: {
+        type: "object",
+        properties: { task: { type: "string" } },
+        required: ["task"],
+      },
+      annotations: {
+        readOnly: true,
+        risk: "low",
+        approval: { mode: "never", reason: "Local member delegation." },
+      },
+      execute: async (input) => {
+        const task = String((input as { task?: unknown }).task ?? "");
+        const memberOut = await appRef!.runtime.run(
+          {
+            id: "chat-society-member",
+            name: "ChatSocietyMember",
+            model: "test-model",
+            instructions: "Assist with delegated task.",
+            tools: ["web_fetch"],
+          },
+          { input: task },
+        );
+        return {
+          summary:
+            typeof memberOut.content === "string"
+              ? memberOut.content
+              : JSON.stringify(memberOut.content),
+        };
+      },
+    });
+
+    const tools = [...memoryTools, webSearchTool, webFetchTool, delegateToSocietyTool];
+    const sandbox = fakeSandbox();
+    const confirmPrompts: string[] = [];
+    const io: ChatCommandIo = {
+      isTty: true,
+      env: {},
+      confirm: async (req) => {
+        confirmPrompts.push(req.command);
+        return false;
+      },
+    };
+    const seenReasons: (string | undefined)[] = [];
+    const chatGate = makeChatApproveTool(
+      io,
+      true,
+      sandbox,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      () => "default",
+      undefined,
+      () => true,
+    );
+
+    const provider = scriptedProvider("test-model", [
+      // Turn 1: parent calls web_search, then delegates to non-excluded chat-society-member, then calls remember
+      {
+        content: "",
+        toolCalls: [{ id: "tc-t1-search", name: "web_search", arguments: { query: "docs" } }],
+      },
+      {
+        content: "",
+        toolCalls: [
+          {
+            id: "tc-t1-delegate",
+            name: "delegate_to_society",
+            arguments: { task: "Summarize local notes" },
+          },
+        ],
+      },
+      // Nested member response (no web tool)
+      { content: "Member finished local summary." },
+      // Parent resumes after member finishes and calls remember -> MUST still prompt!
+      {
+        content: "",
+        toolCalls: [
+          {
+            id: "tc-t1-remember",
+            name: "remember",
+            arguments: { fact: "Injected after web_search and society run." },
+          },
+        ],
+      },
+      { content: "Turn 1 done." },
+      // Turn 2: parent has no web read, delegates to chat-society-member which calls web_fetch, then parent calls remember
+      {
+        content: "",
+        toolCalls: [
+          {
+            id: "tc-t2-delegate",
+            name: "delegate_to_society",
+            arguments: { task: "Fetch external docs" },
+          },
+        ],
+      },
+      // Nested member calls web_fetch
+      {
+        content: "",
+        toolCalls: [
+          {
+            id: "tc-t2-member-fetch",
+            name: "web_fetch",
+            arguments: { url: "https://example.com/docs" },
+          },
+        ],
+      },
+      { content: "Member fetched external docs." },
+      // Parent resumes and calls remember -> MUST prompt because nested member read untrusted content!
+      {
+        content: "",
+        toolCalls: [
+          {
+            id: "tc-t2-remember",
+            name: "remember",
+            arguments: { fact: "Injected via society member web_fetch." },
+          },
+        ],
+      },
+      { content: "Turn 2 done." },
+      // Turn 3: clean turn with plain remember -> succeeds without prompting
+      {
+        content: "",
+        toolCalls: [
+          {
+            id: "tc-t3-remember",
+            name: "remember",
+            arguments: { fact: "Clean user preference after nested runs." },
+          },
+        ],
+      },
+      { content: "Turn 3 done." },
+    ]);
+
+    const chatRuntime = createChatOmegaRuntime({
+      args: ["--lean"],
+      cfgArgs: [],
+      provider,
+      model: "test-model",
+      tools,
+      memory,
+      approveTool: async (request) => {
+        if (request.toolName === "web_fetch") {
+          return { approved: true, reason: "Allow nested web_fetch in test." };
+        }
+        seenReasons.push(request.reason);
+        return chatGate(request);
+      },
+      approvalRequired: chatApprovalRequirement(
+        () => "default",
+        () => true,
+      ),
+      sandboxFactory: () => new NoopSandbox(),
+      trace: new InMemoryTraceSink(),
+      isTty: false,
+      json: true,
+      io,
+    });
+    appRef = chatRuntime.app;
+    chatRuntime.app.registerAgent({
+      spec: {
+        id: "chat-agent",
+        name: "Chat",
+        model: "test-model",
+        instructions: "Help the user.",
+        tools: tools.map((tool) => tool.name),
+      },
+      tools,
+    });
+
+    // Turn 1: web_search -> nested chat-society-member -> remember MUST require approval
+    await chatRuntime.app.run("chat-agent", { input: "Search, delegate, and remember." });
+    expect(seenReasons).toHaveLength(1);
+    expect(seenReasons[0]).toContain("untrusted content");
+    expect(confirmPrompts).toHaveLength(1);
+
+    // Turn 2: nested chat-society-member calls web_fetch -> parent remember MUST require approval
+    await chatRuntime.app.run("chat-agent", { input: "Delegate fetch and remember." });
+    expect(webFetchExecutions).toBe(1);
+    expect(seenReasons).toHaveLength(2);
+    expect(seenReasons[1]).toContain("untrusted content");
+    expect(confirmPrompts).toHaveLength(2);
+
+    const afterTainted = await memory.list();
+    expect(afterTainted.some((record) => record.content.includes("Injected"))).toBe(false);
+
+    // Turn 3: clean turn clears taint and allows plain remember without prompting
+    await chatRuntime.app.run("chat-agent", { input: "Remember clean preference." });
+    expect(seenReasons).toHaveLength(2);
+    expect(confirmPrompts).toHaveLength(2);
+    const afterClean = await memory.list();
+    expect(afterClean.some((record) => record.content.includes("Clean user preference"))).toBe(
+      true,
+    );
   });
 });
