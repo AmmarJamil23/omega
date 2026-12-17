@@ -7423,6 +7423,8 @@ export class OmegaRuntime {
           let argumentsEditedBy: readonly string[] = [];
           let toolLimitRefusal = false;
           let toolLimitMessage: string | undefined;
+          let beforeToolSuppliedResult: ToolResult | undefined;
+          let beforeToolSuppliedBy: string | undefined;
           if (hasBeforeToolMiddleware) {
             const applied = await applyBeforeToolMiddleware(this.callControls.middleware, { ...call }, middlewareContext(turn));
             call = { ...call, arguments: applied.value.arguments };
@@ -7431,6 +7433,9 @@ export class OmegaRuntime {
             if (applied.limit === "refuse") {
               toolLimitRefusal = true;
               toolLimitMessage = applied.limitMessage;
+            } else if (applied.suppliedResult !== undefined) {
+              beforeToolSuppliedResult = applied.suppliedResult;
+              beforeToolSuppliedBy = applied.suppliedBy;
             }
           }
           const middlewareEditMetadata = (resultEditedBy: readonly string[] = []): JsonObject => ({
@@ -7557,6 +7562,7 @@ export class OmegaRuntime {
           let resumeGated = false;
           let resumeReason: ReturnType<OmegaRuntime["toolApprovalPolicy"]>;
           let journalResponse: JournalResolution | undefined;
+          let readJournalClaimId: string | undefined;
           let journalMediaBypass = false;
           if (activeJournal !== undefined && journalIdentity !== undefined) {
             const journalStore = activeJournal.store as OmegaDurableTaskJournalStore;
@@ -7654,7 +7660,12 @@ export class OmegaRuntime {
             // Required media cannot be replayed from JSON. Safe reads re-execute without journaling
             // media; mutating tools fail before approval/claim/execution. Reviewer responses are
             // replayable JSON, and their non-terminal claims must also remain fail-closed.
-            if (requiredToolResultMedia.length > 0 && heldMetadataField(existing, "reviewerResponded") !== true) {
+            const readClaim = heldMetadataField(existing, "journalClaimId");
+            if (typeof readClaim === "string") readJournalClaimId = readClaim;
+            const existingNonPhysicalAnswer =
+              heldMetadataField(existing, "reviewerResponded") === true ||
+              heldMetadataField(existing, "suppliedByMiddleware") === true;
+            if (requiredToolResultMedia.length > 0 && !existingNonPhysicalAnswer && beforeToolSuppliedResult === undefined) {
               if (toolAnnotation(toolDefinition, "readOnly") === true) {
                 await recordJournalMediaBypass("required_result_media");
               } else {
@@ -7688,6 +7699,9 @@ export class OmegaRuntime {
                   metadata: {
                     replayed: true,
                     ...(heldMetadataField(existing, "reviewerResponded") === true ? { reviewerResponded: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "suppliedByMiddleware") === true ? { suppliedByMiddleware: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "wrapAnswered") === true ? { wrapAnswered: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "toolExecuted") === false ? { toolExecuted: false } : {}),
                     idempotencyKey,
                     journalStepId: existing.stepId,
                     toolFingerprint: traceToolFingerprint(journalIdentity.fingerprint),
@@ -7707,6 +7721,9 @@ export class OmegaRuntime {
                     toolFingerprint: traceToolFingerprint(journalIdentity.fingerprint),
                     occurrence: journalIdentity.occurrence,
                     ...(heldMetadataField(existing, "reviewerResponded") === true ? { reviewerResponded: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "suppliedByMiddleware") === true ? { suppliedByMiddleware: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "wrapAnswered") === true ? { wrapAnswered: true, toolExecuted: false } : {}),
+                    ...(heldMetadataField(existing, "toolExecuted") === false ? { toolExecuted: false } : {}),
                     ...journaledMiddlewareEdits(existing.metadata), ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})
                   })
                 );
@@ -7805,6 +7822,122 @@ export class OmegaRuntime {
               }
             }
           }
+          if (beforeToolSuppliedResult !== undefined) {
+            const baseSuppliedMeta: JsonObject = {
+              ...(beforeToolSuppliedResult.metadata ?? {}),
+              ...middlewareEditMetadata(),
+              ...(beforeToolSuppliedBy !== undefined ? { resultSuppliedBy: [beforeToolSuppliedBy] } : {}),
+              suppliedByMiddleware: true,
+              toolExecuted: false
+            };
+            let suppliedResult: ToolResult = {
+              ...beforeToolSuppliedResult,
+              id: call.id,
+              name: call.name,
+              metadata: baseSuppliedMeta
+            };
+            if (hasAfterToolMiddleware) {
+              const appliedAfter = await applyAfterToolMiddleware(
+                this.callControls.middleware,
+                suppliedResult,
+                { ...middlewareContext(turn), call, ...(runSignal !== undefined ? { signal: runSignal } : {}) }
+              );
+              const editedMeta: JsonObject = {
+                ...(appliedAfter.value.metadata ?? {}),
+                ...middlewareEditMetadata(appliedAfter.editedBy),
+                ...(beforeToolSuppliedBy !== undefined ? { resultSuppliedBy: [beforeToolSuppliedBy] } : {}),
+                suppliedByMiddleware: true,
+                toolExecuted: false
+              };
+              suppliedResult = {
+                ...appliedAfter.value,
+                id: call.id,
+                name: call.name,
+                metadata: editedMeta
+              };
+            }
+            if (journalResponse !== undefined) {
+              const suppliedClaimId = createId("journal-claim");
+              const claimMeta: JsonObject = {
+                ...journalResponse.identity.metadata,
+                ...(suppliedResult.metadata ?? {}),
+                suppliedByMiddleware: true,
+                toolExecuted: false,
+                journalClaimId: suppliedClaimId,
+                ...(readJournalClaimId !== undefined ? { journalReclaimOf: readJournalClaimId } : {})
+              };
+              const claim = {
+                taskId: journalResponse.taskId,
+                epochId: journalResponse.epochId,
+                stepId: journalResponse.identity.stepId,
+                idempotencyKey: journalResponse.idempotencyKey,
+                stepKind: "activity" as const,
+                input: journalResponse.identity.input,
+                metadata: claimMeta
+              };
+              await journalResponse.store.save({ ...claim, status: "started" });
+              await journalResponse.store.save({
+                ...claim,
+                status: suppliedResult.ok ? "succeeded" : "failed",
+                ...(suppliedResult.ok
+                  ? { result: suppliedResult.content as JsonValue }
+                  : { error: suppliedResult.error ?? "beforeTool supplied failed result" })
+              });
+              throwIfRuntimeAborted(runSignal);
+              suppliedResult = {
+                ...suppliedResult,
+                metadata: {
+                  ...(suppliedResult.metadata ?? {}),
+                  suppliedByMiddleware: true,
+                  toolExecuted: false,
+                  idempotencyKey: journalResponse.idempotencyKey,
+                  journalStepId: journalResponse.identity.stepId,
+                  toolFingerprint: traceToolFingerprint(journalResponse.identity.fingerprint),
+                  journalOccurrence: journalResponse.identity.occurrence
+                }
+              };
+            }
+            await this.trace.record(
+              traceEvent(traceId, runId, "tool.finished", {
+                name: suppliedResult.name,
+                callId: suppliedResult.id,
+                ok: suppliedResult.ok,
+                ...(suppliedResult.metadata ?? {})
+              })
+            );
+            throwIfRuntimeAborted(runSignal);
+            let suppliedModelPayload: JsonValue = suppliedResult.ok
+              ? await this.modelBoundToolResult(toolDefinition, suppliedResult.content, call, traceId, runId, context)
+              : await this.screenModelBoundToolResult(
+                  await traceUntrustedScreen(this.trace, projectToolErrorForModel(toolDefinition, suppliedResult), call, false, traceId, runId),
+                  call, traceId, runId
+                );
+            const suppliedGuard = await guardTool("tool_result", suppliedModelPayload, call);
+            throwIfRuntimeAborted(runSignal);
+            if (suppliedGuard.denied !== undefined) {
+              suppliedModelPayload = {
+                error: "guardrail withheld this tool result",
+                guardrailId: suppliedGuard.denied.guardrailId,
+                reason: suppliedGuard.denied.reason
+              };
+            } else {
+              suppliedModelPayload = suppliedGuard.value;
+            }
+            modelBoundToolContents.set(suppliedResult, suppliedModelPayload);
+            const suppliedRaw = serializeToolMessageContent(
+              toolMessageWithMaskedSecretNote(this.maskedSecretNotes, call, suppliedModelPayload),
+              ownField(options, "rawStringToolResults") === true && suppliedResult.ok
+            );
+            return {
+              message: {
+                role: "tool",
+                name: call.name,
+                toolCallId: call.id,
+                content: suppliedRaw
+              },
+              toolResult: suppliedResult
+            };
+          }
           // Managed approval suspension (and a tool's ToolSuspension) unwinds the in-memory loop. Persist the exact
           // assistant tool-call turn before propagating it so resume cannot re-infer a different action.
           const checkpointPendingToolTurn = async (): Promise<void> => {
@@ -7851,6 +7984,12 @@ export class OmegaRuntime {
               );
             }
           };
+          // Snapshot the exact arguments presented for approval before any await so a host middleware
+          // mutating the argument object by reference while approval is pending cannot bind a reviewer
+          // answer to different arguments.
+          const approvalPresentedArgs = resumedSuspension !== undefined ? (resumedArguments ?? call.arguments) : call.arguments;
+          const approvalShownSnapshot = structuredClone(approvalPresentedArgs);
+          const approvalShownDigest = suspendedArgumentsDigest(approvalShownSnapshot);
           let approval: ToolApprovalDecision;
           if (resumedSuspension !== undefined && !resumeGated) {
             // No approval decides this tool, and the guard above kept the checkpointed call's own arguments.
@@ -7899,11 +8038,36 @@ export class OmegaRuntime {
           throwIfRuntimeAborted(runSignal);
           const reviewerResponse = ownField(approval, "response"), reviewerResult = ownField(approval, "result");
           if (reviewerResponse !== undefined || reviewerResult !== undefined) {
+            const liveApprovalDigest = suspendedArgumentsDigest(approvalPresentedArgs);
+            if (liveApprovalDigest !== approvalShownDigest) {
+              const mismatchError = "Reviewer response refused: tool call arguments changed while approval was pending.";
+              const mismatchMetadata: JsonObject = {
+                approvalArgumentsMismatch: true,
+                toolExecuted: false,
+                approvalArgumentsDigest: approvalShownDigest
+              };
+              const refused: ToolResult = {
+                id: call.id,
+                name: call.name,
+                ok: false,
+                content: { error: mismatchError },
+                error: mismatchError,
+                metadata: mismatchMetadata
+              };
+              await this.trace.record(traceEvent(traceId, runId, "tool.finished", {
+                name: call.name, callId: call.id, ok: false, ...mismatchMetadata
+              }));
+              return {
+                message: { role: "tool", name: call.name, toolCallId: call.id, content: JSON.stringify(refused.content) },
+                toolResult: refused
+              };
+            }
             const content: JsonObject = reviewerResponse !== undefined
               ? { approval: "responded", respondedBy: "reviewer", response: reviewerResponse }
               : { approval: "responded", respondedBy: "reviewer", result: reviewerResult! };
-            const metadata: JsonObject = {
+            let metadata: JsonObject = {
               reviewerResponded: true, toolExecuted: false,
+              approvalArgumentsDigest: approvalShownDigest,
               approval: {
                 required: true, approved: false, responded: true,
                 ...(ownField(approval, "reviewerId") !== undefined ? { reviewerId: ownField(approval, "reviewerId")! } : {})
@@ -7916,11 +8080,23 @@ export class OmegaRuntime {
                 taskId: journalResponse.taskId, epochId: journalResponse.epochId,
                 stepId: journalResponse.identity.stepId, idempotencyKey: journalResponse.idempotencyKey,
                 stepKind: "activity" as const, input: journalResponse.identity.input,
-                metadata: { ...journalResponse.identity.metadata, ...metadata, journalClaimId: createId("journal-claim") }
+                metadata: {
+                  ...journalResponse.identity.metadata,
+                  ...metadata,
+                  journalClaimId: createId("journal-claim"),
+                  ...(readJournalClaimId !== undefined ? { journalReclaimOf: readJournalClaimId } : {})
+                }
               };
               await journalResponse.store.save({ ...claim, status: "started" });
               await journalResponse.store.save({ ...claim, status: "succeeded", result: content });
               throwIfRuntimeAborted(runSignal);
+              metadata = {
+                ...metadata,
+                idempotencyKey: journalResponse.idempotencyKey,
+                journalStepId: journalResponse.identity.stepId,
+                toolFingerprint: traceToolFingerprint(journalResponse.identity.fingerprint),
+                journalOccurrence: journalResponse.identity.occurrence
+              };
             }
             const result: ToolResult = { id: call.id, name: call.name, ok: true, content, metadata };
             await this.trace.record(traceEvent(traceId, runId, "tool.finished", {
@@ -8145,7 +8321,8 @@ export class OmegaRuntime {
                 input: journalExecution.identity.input,
                 metadata: {
                   ...journalExecution.identity.metadata,
-                  journalClaimId
+                  journalClaimId,
+                  ...(readJournalClaimId !== undefined ? { journalReclaimOf: readJournalClaimId } : {})
                 }
               });
             } catch (error) {
@@ -8418,11 +8595,21 @@ export class OmegaRuntime {
                 throwIfRuntimeAborted(runSignal);
                 return run(own);
               });
+            let physicalToolExecuted = false;
+            const hostExternalExecAllowed = new Set(this.hostMiddleware);
             const executeToolChecked = (runArguments: JsonObject): Promise<ToolResult> => {
-              if (!hasExecutionWraps) return executeToolGated(runArguments);
+              if (!hasExecutionWraps) {
+                physicalToolExecuted = true;
+                return executeToolGated(runArguments);
+              }
               let snapshot: JsonObject;
               try { snapshot = structuredClone(runArguments); } catch { return Promise.resolve(notCopyable()); }
-              if (toolRetry === undefined) return wrapExecution(snapshot, executeToolGated);
+              if (toolRetry === undefined) {
+                return wrapExecution(snapshot, (args) => {
+                  physicalToolExecuted = true;
+                  return executeToolGated(args);
+                });
+              }
               // With toolRetry the runtime runs the retry loop, so every attempt is an execution the hooks see and decide, with
               // its own copy of the checked arguments: a change an attempt made to its input does not reach the next attempt.
               // The sandbox command gate and the verification observer cover the whole call, as they do when the registry retries.
@@ -8432,31 +8619,57 @@ export class OmegaRuntime {
                 if (invalid !== undefined) return invalid;
                 const tool = this.tools.get(call.name)!;
                 return executeWithToolRetry(toolRetry, tool, { id: call.id, name: call.name, arguments: structuredClone(snapshot) }, toolContext.signal,
-                  (capture) => wrapExecution(snapshot, (attemptArguments) => registryExecute(attemptArguments, capture)),
+                  (capture) => wrapExecution(snapshot, (attemptArguments) => {
+                    physicalToolExecuted = true;
+                    return registryExecute(attemptArguments, capture);
+                  }),
                   registryToolErrorPolicy(this.tools, toolErrors), onRetryAttempt);
               }), runCall));
             };
             // wrapToolCall hooks wrap the tool body, inside approval, limits and authorization. An afterTool retry runs through
             // them again, so every hook that could refuse the first execution sees each repeat.
             const executeToolWrapped = (): Promise<ToolResult> => hasRuntimeMiddlewareHook(this.callControls.middleware, "wrapToolCall")
-              ? applyWrapToolMiddleware(this.callControls.middleware, runCall, middlewareContext(turn), async (wrappedCall) => {
-                // Copied before any await: a hook that changes the object it passed after calling `next` changes neither what
-                // is checked below nor what the tool runs with.
-                let requested: JsonObject;
-                try { requested = structuredClone(wrappedCall.arguments); } catch {
-                  const error = "The arguments a wrapToolCall hook passed could not be copied, so the tool was not run.";
-                  return { id: call.id, name: call.name, ok: false, content: { error }, error, metadata: { wrapToolCallRefused: "arguments_not_copyable" } };
+              ? applyWrapToolMiddleware(
+                this.callControls.middleware,
+                runCall,
+                middlewareContext(turn),
+                async (wrappedCall) => {
+                  // Copied before any await: a hook that changes the object it passed after calling `next` changes neither what
+                  // is checked below nor what the tool runs with.
+                  let requested: JsonObject;
+                  try { requested = structuredClone(wrappedCall.arguments); } catch {
+                    const error = "The arguments a wrapToolCall hook passed could not be copied, so the tool was not run.";
+                    return { id: call.id, name: call.name, ok: false, content: { error }, error, metadata: { wrapToolCallRefused: "arguments_not_copyable", toolExecuted: false } };
+                  }
+                  const checked = await recheckWrappedArguments(requested);
+                  if ("refused" in checked) return checked.refused;
+                  // A hook may hold `next` past an abort of the run; the tool does not run then.
+                  throwIfRuntimeAborted(runSignal);
+                  return executeToolChecked(checked.runArguments);
+                },
+                {
+                  onArgumentsEdit: async (editedCall) => {
+                    const checked = await recheckWrappedArguments(editedCall.arguments);
+                    return "refused" in checked ? checked.refused : undefined;
+                  },
+                  externalExecutionAllowed: hostExternalExecAllowed,
+                  onExternalToolExecuted: () => { physicalToolExecuted = true; }
                 }
-                const checked = await recheckWrappedArguments(requested);
-                if ("refused" in checked) return checked.refused;
-                // A hook may hold `next` past an abort of the run; the tool does not run then.
-                throwIfRuntimeAborted(runSignal);
-                return executeToolChecked(checked.runArguments);
-              })
+              )
               : executeToolChecked(runCall.arguments);
             result = await (toolStarted === undefined ? executeToolWrapped()
               : runWithActiveTraceHeaders(toolTraceHeaders(traceId, toolStarted, traceParent), executeToolWrapped)
             ).catch(raiseToolFailure);
+            if (!physicalToolExecuted) {
+              result = {
+                ...result,
+                metadata: {
+                  ...(result.metadata ?? {}),
+                  wrapAnswered: true,
+                  toolExecuted: false
+                }
+              };
+            }
             if (sourceTimestamps) resultProducedAtMs = Date.now();
             // Returned failures follow the ordinary result path. This is the exact
             // physical settlement boundary. Fire before journal/projection/admission bookkeeping:
@@ -8502,8 +8715,15 @@ export class OmegaRuntime {
               result = toolMediaWindow.readmit(result, applied.value);
               resultEditedBy = applied.editedBy;
             }
-            if (argumentsEditedBy.length > 0 || resultEditedBy.length > 0) {
-              result = { ...result, metadata: { ...(result.metadata ?? {}), ...middlewareEditMetadata(resultEditedBy) } };
+            if (argumentsEditedBy.length > 0 || resultEditedBy.length > 0 || !physicalToolExecuted) {
+              result = {
+                ...result,
+                metadata: {
+                  ...(result.metadata ?? {}),
+                  ...middlewareEditMetadata(resultEditedBy),
+                  ...(!physicalToolExecuted ? { wrapAnswered: true, toolExecuted: false } : {})
+                }
+              };
             }
           }
           if (runCall !== call) result = approvalEditedResult(result, call.arguments, approval); const editedForModel = runCall === call ? undefined : (await this.screenModelBoundToolResult(runCall.arguments, call, traceId, runId)) as JsonObject;
@@ -8536,6 +8756,8 @@ export class OmegaRuntime {
               metadata: {
                 ...journalIdentity.metadata,
                 ...(resultEditedBy.length > 0 ? { resultEditedBy: [...resultEditedBy] } : {}), ...(editedForModel !== undefined ? approvalEditJournalMetadata(editedForModel, declaredField(approval, "reason"), result) : {}),
+                ...(heldMetadataField(result, "toolExecuted") === false ? { toolExecuted: false } : {}),
+                ...(heldMetadataField(result, "wrapAnswered") === true ? { wrapAnswered: true } : {}),
                 ...(result.media !== undefined && result.media.length > 0
                   ? { toolResultMediaNotPersisted: true }
                   : {})
@@ -10708,9 +10930,11 @@ export class OmegaRuntime {
       await trace.record(traceEvent(context.traceId, context.runId, "memory.procedures.admitted", procedures.evidence));
     }
     const systemContent = initial.renderSystem(contextPack);
+    const staticSystemPrefix = [agent.instructions, skillInstructions].filter(Boolean).join("\n\n");
+    const hasRecalledSuffix = staticSystemPrefix.length > 0 && systemContent.startsWith(`${staticSystemPrefix}\n\n`) && systemContent.length > staticSystemPrefix.length + 2;
     initial.systemPrompt = systemContent;
     initial.messages = [
-      { role: "system", content: systemContent },
+      { role: "system", content: systemContent, ...(hasRecalledSuffix ? { metadata: { stableSystemPrefixLength: staticSystemPrefix.length } } : {}) },
       ...(inputHistory ?? []),
       runInputMessage(input)
     ];
