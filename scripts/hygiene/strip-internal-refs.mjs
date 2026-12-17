@@ -135,11 +135,124 @@ export function planPathRenames(trackedFiles) {
   return renames;
 }
 
+const TRACKER_ID_CAPTURE = new RegExp(`\\b${TRACKER_PREFIX}(\\d{2,}[A-Za-z]?)\\b`, "g");
+const LOWER_TRACKER_PREFIX = "ome" + "-";
+const NEUTRAL_TOKEN_UPPER = "REF-";
+const NEUTRAL_TOKEN_LOWER = "ref-";
+const TEST_TITLE_LINE_RE = /^\s*(?:describe|it|test|suite|context)(?:\.[A-Za-z]+)*\s*\(/;
+const COMMENT_OR_DOCSTRING_LINE_RE = /^\s*(?:\/\/|\/\*|\*|#|"""|''')/;
+const METADATA_OR_LOG_LINE_RE =
+  /^\s*(?:"(?:reviewed|accepted|reason|tracking|note|description)"\s*:|console\.)/;
+const QUOTED_LITERAL_RE = /"(?:\\.|[^"\\])*"|'(?:\\.|[^'\\])*'|`(?:\\.|[^`\\])*`/g;
+const PROSE_PREFIX_AFTER_ID_RE = new RegExp(
+  `^\\s*${TRACKER_ID_CORE}(?:\\s*[:;\\u2014\\u2013-]|\\s+round\\b|\\s+r\\d)`,
+);
+const WHOLE_QUOTED_ID_RE = new RegExp(`^\\s*${TRACKER_ID_CORE}\\s*$`);
+const PAREN_WRAPPED_ID_RE = new RegExp(`\\([^)]*\\b${TRACKER_ID_CORE}\\b[^)]*\\)`);
+const BRACKET_WRAPPED_ID_RE = new RegExp(`\\[[^\\]]*\\b${TRACKER_ID_CORE}\\b[^\\]]*\\]`);
+const DATA_PROP_VALUE_PREFIX_RE =
+  /(?:^|[{,\s])(?:id|name|label|title|key|token|value|input|query|text|code|slug)\s*:\s*$/;
+
+/**
+ * Inside non-title code string literals, replace tracker ids with a neutral token (`REF-<n>`,
+ * plus matching lowercase `ref-<n>` when paired on the same line) so data fixtures (empty-name
+ * refusal, paired query/expected tokens, device labels) never silently break on `--write`.
+ */
+function substituteNonTitleStringLiterals(line) {
+  if (
+    COMMENT_OR_DOCSTRING_LINE_RE.test(line) ||
+    TEST_TITLE_LINE_RE.test(line) ||
+    METADATA_OR_LOG_LINE_RE.test(line)
+  ) {
+    return line;
+  }
+
+  // Find the start of any trailing // comment outside quotes so comments still strip cleanly.
+  let codeEnd = line.length;
+  let quote = null;
+  let escaped = false;
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i];
+    if (escaped) {
+      escaped = false;
+      continue;
+    }
+    if (quote !== null) {
+      if (ch === "\\") escaped = true;
+      else if (ch === quote) quote = null;
+      continue;
+    }
+    if (ch === '"' || ch === "'" || ch === "`") {
+      quote = ch;
+      continue;
+    }
+    if (ch === "/" && line[i + 1] === "/") {
+      codeEnd = i;
+      break;
+    }
+  }
+
+  const codePart = line.slice(0, codeEnd);
+  const commentPart = line.slice(codeEnd);
+  if (!TRACKER_ID_TEST.test(codePart)) return line;
+
+  const pairedLowerNumbers = new Set();
+  const replacedCode = codePart.replace(QUOTED_LITERAL_RE, (literal, offset) => {
+    if (!TRACKER_ID_TEST.test(literal)) return literal;
+    const inner = literal.slice(1, -1);
+    const quoteChar = literal[0];
+    // Skip parenthesized/bracketed annotations and colon-prefixed prose inside assertion messages.
+    if (
+      PAREN_WRAPPED_ID_RE.test(inner) ||
+      BRACKET_WRAPPED_ID_RE.test(inner) ||
+      PROSE_PREFIX_AFTER_ID_RE.test(inner)
+    ) {
+      return literal;
+    }
+    const before = codePart.slice(0, offset);
+    const isWholeId = WHOLE_QUOTED_ID_RE.test(inner);
+    const isDataPropValue = DATA_PROP_VALUE_PREFIX_RE.test(before);
+    let hasPairedLower = false;
+    TRACKER_ID_CAPTURE.lastIndex = 0;
+    let m;
+    while ((m = TRACKER_ID_CAPTURE.exec(inner)) !== null) {
+      const lowerNeedle = `${LOWER_TRACKER_PREFIX}${m[1].toLowerCase()}`;
+      if (codePart.includes(lowerNeedle)) {
+        hasPairedLower = true;
+        pairedLowerNumbers.add(m[1].toLowerCase());
+      }
+    }
+    if (!isWholeId && !isDataPropValue && !hasPairedLower) {
+      return literal;
+    }
+    const updatedInner = inner.replace(
+      TRACKER_ID_CAPTURE,
+      (_full, num) => `${NEUTRAL_TOKEN_UPPER}${num}`,
+    );
+    return `${quoteChar}${updatedInner}${quoteChar}`;
+  });
+
+  if (pairedLowerNumbers.size === 0) {
+    return replacedCode + commentPart;
+  }
+
+  // Rewrite matching lowercase expectation tokens in the same statement.
+  let syncedCode = replacedCode;
+  for (const num of pairedLowerNumbers) {
+    const lowerRe = new RegExp(`\\b${LOWER_TRACKER_PREFIX}${escapeRegExp(num)}\\b`, "g");
+    syncedCode = syncedCode.replace(lowerRe, `${NEUTRAL_TOKEN_LOWER}${num}`);
+  }
+  return syncedCode + commentPart;
+}
+
 /**
  * Strip internal tracker ids from a single line without changing line count or touching
  * unrelated syntax on the same line.
  */
 export function stripTrackerIdsFromLine(line) {
+  if (!TRACKER_ID_TEST.test(line)) return line;
+
+  line = substituteNonTitleStringLiterals(line);
   if (!TRACKER_ID_TEST.test(line)) return line;
 
   let next = line;

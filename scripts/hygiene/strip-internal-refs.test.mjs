@@ -146,3 +146,121 @@ test("runStripInternalRefs --check fails before --write and passes after on a te
     rmSync(repo, { recursive: true, force: true });
   }
 });
+
+test("stripTrackerIdsFromLine substitutes neutral tokens in non-title data string literals", () => {
+  // Paired uppercase input + lowercase expectation (recall-fact-slots shape).
+  assert.equal(
+    stripTrackerIdsFromLine(
+      `expect(rareQueryTokens("Status of ${OME}2453 and order 123456")).toEqual(["${OME_LOWER}-2453", "123456"]);`,
+    ),
+    `expect(rareQueryTokens("Status of REF-2453 and order 123456")).toEqual(["ref-2453", "123456"]);`,
+  );
+  // Whole-quoted id and property-value labels (model-wire-own-fields & cplus-flip-gates shapes).
+  assert.equal(
+    stripTrackerIdsFromLine(
+      `    agent: { id: "sample", name: "${OME}271", model: "cohere:command-a-03-2025" },`,
+    ),
+    `    agent: { id: "sample", name: "REF-271", model: "cohere:command-a-03-2025" },`,
+  );
+  assert.equal(
+    stripTrackerIdsFromLine(
+      `  const track = new FakeTrack({ id: "audio", label: "${OME}271 microphone" });`,
+    ),
+    `  const track = new FakeTrack({ id: "audio", label: "REF-271 microphone" });`,
+  );
+  assert.equal(
+    stripTrackerIdsFromLine(`    name: "${OME}1378 Agent",`),
+    `    name: "REF-1378 Agent",`,
+  );
+  // Parenthesized annotations and prose prefixes in assertion messages still strip cleanly.
+  assert.equal(
+    stripTrackerIdsFromLine(`expect(result, "fixture (${OME}1045)").toEqual([]);`),
+    `expect(result, "fixture").toEqual([]);`,
+  );
+});
+
+test("reFingerprintGitleaksBaseline remaps renamed file entries 1-to-1 by secret digest", async () => {
+  const { chmodSync } = await import("node:fs");
+  const { createHash } = await import("node:crypto");
+  const { fingerprintOf } = await import("../ci/security/fingerprint.mjs");
+  const { reFingerprintGitleaksBaseline } = await import("./regenerate-internal-ref-strip.mjs");
+
+  const root = mkdtempSync(join(tmpdir(), "omega-refp-test-"));
+  try {
+    const oldRel = `packages/cli/src/${RL_LOWER}1906-boundaries.test.ts`;
+    const newRel = "packages/cli/src/boundaries.test.ts";
+    mkdirSync(join(root, "packages/cli/src"), { recursive: true });
+    mkdirSync(join(root, "scripts/ci/security"), { recursive: true });
+    writeFileSync(join(root, newRel), "export const fixture = 1;\n", "utf8");
+    writeFileSync(join(root, "scripts/ci/security/gitleaks.toml"), "", "utf8");
+
+    const secretA = "SyntheticAlphaToken1234";
+    const secretB = "SYNTHETIC_BETA_ENV_KEY";
+    const sha = (s) => createHash("sha256").update(s, "utf8").digest("hex");
+    const oldFpA = fingerprintOf(`generic-api-key:${oldRel}:${sha(secretA)}`);
+    const newFpA = fingerprintOf(`generic-api-key:${newRel}:${sha(secretA)}`);
+    const oldFpB = fingerprintOf(`generic-api-key:${oldRel}:${sha(secretB)}`);
+    const newFpB = fingerprintOf(`generic-api-key:${newRel}:${sha(secretB)}`);
+    const untouchedFp = fingerprintOf("generic-api-key:other.ts:" + sha("OtherSecret9999"));
+
+    const baselinePath = join(root, "scripts/ci/security/baseline.json");
+    writeFileSync(
+      baselinePath,
+      JSON.stringify(
+        {
+          entries: [
+            {
+              tool: "gitleaks",
+              fingerprint: oldFpA,
+              rule: "generic-api-key",
+              file: newRel,
+              reason: "token A",
+            },
+            {
+              tool: "gitleaks",
+              fingerprint: oldFpB,
+              rule: "generic-api-key",
+              file: oldRel,
+              reason: "env B",
+            },
+            {
+              tool: "gitleaks",
+              fingerprint: untouchedFp,
+              rule: "generic-api-key",
+              file: "other.ts",
+              reason: "keep",
+            },
+          ],
+        },
+        null,
+        2,
+      ) + "\n",
+    );
+
+    const fakeGitleaks = join(root, "fake-gitleaks.mjs");
+    writeFileSync(
+      fakeGitleaks,
+      `#!/usr/bin/env node\nconsole.log(JSON.stringify([\n  { RuleID: "generic-api-key", Secret: ${JSON.stringify(secretA)} },\n  { RuleID: "generic-api-key", Secret: ${JSON.stringify(secretB)} }\n]));\nprocess.exit(1);\n`,
+      "utf8",
+    );
+    chmodSync(fakeGitleaks, 0o755);
+
+    const res = reFingerprintGitleaksBaseline({
+      repositoryRoot: root,
+      renames: new Map([[oldRel, newRel]]),
+      gitleaksBin: fakeGitleaks,
+      baselinePath,
+      configPath: join(root, "scripts/ci/security/gitleaks.toml"),
+      write: true,
+    });
+    assert.equal(res.updatedCount, 2);
+    const updated = JSON.parse(readFileSync(baselinePath, "utf8"));
+    assert.equal(updated.entries[0].fingerprint, newFpA);
+    assert.equal(updated.entries[0].file, newRel);
+    assert.equal(updated.entries[1].fingerprint, newFpB);
+    assert.equal(updated.entries[1].file, newRel);
+    assert.equal(updated.entries[2].fingerprint, untouchedFp);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

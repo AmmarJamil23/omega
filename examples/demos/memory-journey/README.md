@@ -18,7 +18,7 @@ OMEGA_MODEL_BASE_URL=https://api.example.com/v1 OMEGA_MODEL_API_KEY="$YOUR_API_K
 node examples/demos/memory-journey/check-cast.mjs .omega/demo/memory-journey.cast
 ```
 
-The live run reads the OpenAI-compatible endpoint from `OMEGA_MODEL_BASE_URL` (or `OMEGA_MODEL_RELAY_URL`), and its key, if it needs one, from `OMEGA_MODEL_API_KEY` (or `OMEGA_MODEL_RELAY_API_KEY` / `OMEGA_MODEL_RELAY_TOKEN`); the key counts as a leak if it reaches the screen. The model id comes from `--model`, else from `OMEGA_DEMO_MODEL`. Chat runs with `--backend gateway`, and the model id reaches the wire through `OMEGA_MODEL`. The driver does not print the endpoint or the key.
+The live run reads the OpenAI-compatible endpoint from `OMEGA_MODEL_RELAY_URL` (or `OMEGA_MODEL_BASE_URL`), and its key, if it needs one, from `OMEGA_MODEL_RELAY_API_KEY`, else `OMEGA_MODEL_RELAY_TOKEN`, else `OMEGA_MODEL_API_KEY`; the key counts as a leak if it reaches the screen. The model id comes from `--model`, else from `OMEGA_DEMO_MODEL`. Chat runs with `--backend gateway`, and the model id reaches the wire through `OMEGA_MODEL`. The driver does not print the endpoint or the key.
 
 ## The keyless rehearsal
 

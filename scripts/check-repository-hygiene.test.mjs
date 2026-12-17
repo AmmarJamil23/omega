@@ -953,18 +953,32 @@ test("checker passes a clean public tree and fails it on one personal path", (t)
   assert.match(dirty.stderr, /- notes\.md:1: matches .*\[personal-path\]/);
   assert.equal(dirty.stderr.trim().split("\n").length, 2, dirty.stderr);
 
-  // Injected tracker id and tracker-named path both fail the gate and pass once cleaned.
-  write("notes.md", "tracked regression (" + "OME" + "-1234)\n");
+  // Injected tracker id, ruling reference, and tracker-named paths (ome/rl) fail the gate and pass once cleaned.
+  write(
+    "notes.md",
+    [
+      "tracked regression (" + "OME" + "-1234)",
+      "kept per owner " + "ruling: names only",
+      "timeout exception (RL " + "ruling, fix set 7)",
+      "",
+    ].join("\n"),
+  );
   const badPath = "packages/demo/src/feature-" + "ome" + "1234.test.ts";
+  const badRlPath = "packages/demo/src/" + "rl" + "2203-boot.test.ts";
   write(badPath, "export const ok = true;\n");
-  execFileSync("git", ["add", "notes.md", badPath], { cwd: repositoryRoot });
+  write(badRlPath, "export const boot = true;\n");
+  execFileSync("git", ["add", "notes.md", badPath, badRlPath], { cwd: repositoryRoot });
   const trackerDirty = run();
   assert.equal(trackerDirty.status, 1);
   assert.match(trackerDirty.stderr, /- notes\.md:1: matches .*\[program-ruling-id\].*\[internal-identifier\]/);
+  assert.match(trackerDirty.stderr, /- notes\.md:2: matches .*\[program-ruling-id\].*\[internal-identifier\]/);
+  assert.match(trackerDirty.stderr, /- notes\.md:3: matches .*\[program-ruling-id\].*\[internal-identifier\]/);
   assert.match(trackerDirty.stderr, new RegExp(`- ${badPath}: .*\\[internal-tracker-path\\]`));
+  assert.match(trackerDirty.stderr, new RegExp(`- ${badRlPath}: .*\\[internal-tracker-path\\]`));
 
   write("notes.md", "tracked regression\n");
   execFileSync("git", ["mv", badPath, "packages/demo/src/feature.test.ts"], { cwd: repositoryRoot });
+  execFileSync("git", ["mv", badRlPath, "packages/demo/src/boot.test.ts"], { cwd: repositoryRoot });
   execFileSync("git", ["add", "notes.md"], { cwd: repositoryRoot });
   const cleaned = run();
   assert.equal(cleaned.stderr, "");

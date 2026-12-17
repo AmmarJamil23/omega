@@ -1234,7 +1234,7 @@
     },
     {
       "tool": "gitleaks",
-      "fingerprint": "1507a0e7e8f8f800e19738756d7b446d6521e46763c213ee221b6ef4c15e53d3",
+      "fingerprint": "02150311e645a099e07a39cf09e4f133f0265099fffe0fc22785ee3dc93ec0cd",
       "rule": "generic-api-key",
       "file": "packages/cli/src/chat/chat-regexp-boundaries.test.ts",
       "kind": "false-positive",
@@ -1405,7 +1405,7 @@
     },
     {
       "tool": "gitleaks",
-      "fingerprint": "a9b9a0afbb321f818f0e608c0eb90fb84ebd43dc5d8e5c2042a3f306d652d6de",
+      "fingerprint": "aea57fb01e1c7aa7c1cfe8f9ab610011cc2356e2f5902dbdd05283d396103dac",
       "rule": "generic-api-key",
       "file": "packages/cli/src/regexp-boundaries.test.ts",
       "kind": "false-positive",
@@ -1414,7 +1414,7 @@
     },
     {
       "tool": "gitleaks",
-      "fingerprint": "1d61c98be4b62886d0c05f282bc2a69d39202f3a775c006b90cb31858c5a4dc8",
+      "fingerprint": "28ca0b5d271dd18ecf857fd620de4381183aae33b117f7dd0d6f07398e40de69",
       "rule": "generic-api-key",
       "file": "packages/cli/src/regexp-boundaries.test.ts",
       "kind": "false-positive",
