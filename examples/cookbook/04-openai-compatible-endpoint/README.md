@@ -244,7 +244,7 @@ The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:
 
 <details><summary>Source</summary>
 
-The zero-config vendors: `packages/core/src/models.ts:9848`, with the native-protocol ones from `packages/core/src/native-protocol-routes.ts:32-43`. The provider declares `billing: "paid"` (`packages/core/src/models.ts:1069-1070`), and the budget refuses an unpriced paid provider (`packages/core/src/spend-budget.ts:1017-1024`). The default deadline: `packages/core/src/models.ts:294-302`.
+The zero-config vendors: `packages/core/src/models.ts:9881`, with the native-protocol ones from `packages/core/src/native-protocol-routes.ts:32-43`. The provider declares `billing: "paid"` (`packages/core/src/models.ts:1069-1070`), and the budget refuses an unpriced paid provider (`packages/core/src/spend-budget.ts:1017-1024`). The default deadline: `packages/core/src/models.ts:294-302`.
 
 </details>
 

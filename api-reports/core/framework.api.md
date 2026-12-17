@@ -4718,6 +4718,11 @@ interface ModelRetryOptions {
     readonly connectionBackoff?: ModelConnectionBackoffOptions;
 }
 
+// @public (undocumented)
+interface ModelRetryOptions {
+    readonly resendStreamCutAfterOutput?: boolean;
+}
+
 // @public
 interface ModelRouteIdentity {
     readonly accountId?: string;
@@ -7897,6 +7902,7 @@ interface RuntimeModelRetryOptions {
     readonly maxDelayMs?: number;
     readonly maxRetries?: number;
     readonly random?: () => number;
+    readonly resendStreamCutAfterOutput?: boolean;
     readonly sleep?: (ms: number) => Promise<void>;
 }
 

@@ -186,7 +186,7 @@
       "packages/core/src/model-http-fetch.ts:277-293": [{ "text": "get(target, prop) {", "sha": "8c810fba8a92" }],
       "packages/core/src/model-http-fetch.ts:42-275": [{ "text": "/** The default idle limit: far above a long silent model call, low enough that a dead connection still ends. */", "sha": "a2994cc30ccc" }],
       "packages/core/src/model-retry.ts:246-319": [{ "text": "return (provider as { [RETRY_INNER]?: unknown })[RETRY_INNER] !== undefined;", "sha": "6a2520b6f598" }],
-      "packages/core/src/model-stream-integrity.ts:22-57": [{ "text": "/** The `code` of {@link ModelStreamInterruptedError}. */", "sha": "fbde9100c45f" }],
+      "packages/core/src/model-stream-integrity.ts:22-87": [{ "text": "/** The `code` of {@link ModelStreamInterruptedError}. */", "sha": "db1a5c4527e4" }],
       "packages/core/src/models.ts:3298-3303": [{ "text": "if (chain === undefined) return undefined;", "sha": "b43fbb9145b0" }],
       "packages/core/src/models.ts:4658-4661": [{ "text": "return [...new Set([", "sha": "84f0a7f50215" }],
       "packages/core/src/models.ts:5026-5055": [{ "text": "", "sha": "e44f8f868c9b" }],
