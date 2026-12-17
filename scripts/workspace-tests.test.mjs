@@ -10,6 +10,7 @@ import {
   SHARDS,
   findUnexpectedPasses,
   parseArgs,
+  partitionEnforcedEntries,
   testArgs,
   testedPackages,
 } from "./workspace-tests.mjs";
@@ -150,5 +151,70 @@ test("findUnexpectedPasses flags passing whole files, all-skipped whole files, p
     "packages/core/src/partial.test.ts > suite now-passing-test",
     "packages/core/src/partial.test.ts > suite vanished-test: test name missing from report",
     "packages/core/src/absent.test.ts: missing from Vitest JSON report",
+  ]);
+});
+
+test("partitionEnforcedEntries and findUnexpectedPasses exempt flaky entries from --fail-on-pass", () => {
+  const entries = [
+    { package: "packages/studio", file: "src/still-failing.test.ts" },
+    { package: "packages/studio", file: "src/now-passing.test.ts" },
+    {
+      package: "packages/studio",
+      file: "src/intermittent-file.test.ts",
+      environments: ["github-actions"],
+      flaky: true,
+    },
+    {
+      package: "packages/studio",
+      file: "src/intermittent-test.test.ts",
+      tests: ["C-FD intermittent case"],
+      environments: ["github-actions"],
+      flaky: true,
+    },
+    {
+      package: "packages/studio",
+      file: "src/intermittent-excluded.test.ts",
+      flaky: true,
+    },
+  ];
+  const { enforced, flaky } = partitionEnforcedEntries(entries);
+  assert.deepEqual(
+    enforced.map((entry) => entry.file),
+    ["src/still-failing.test.ts", "src/now-passing.test.ts"],
+  );
+  assert.deepEqual(
+    flaky.map((entry) => entry.file),
+    [
+      "src/intermittent-file.test.ts",
+      "src/intermittent-test.test.ts",
+      "src/intermittent-excluded.test.ts",
+    ],
+  );
+  const report = {
+    testResults: [
+      {
+        name: resolve(ROOT, "packages/studio/src/still-failing.test.ts"),
+        status: "failed",
+        assertionResults: [{ fullName: "x", status: "failed" }],
+      },
+      {
+        name: resolve(ROOT, "packages/studio/src/now-passing.test.ts"),
+        status: "passed",
+        assertionResults: [{ fullName: "a", status: "passed" }],
+      },
+      {
+        name: resolve(ROOT, "packages/studio/src/intermittent-file.test.ts"),
+        status: "passed",
+        assertionResults: [{ fullName: "b", status: "passed" }],
+      },
+      {
+        name: resolve(ROOT, "packages/studio/src/intermittent-test.test.ts"),
+        status: "passed",
+        assertionResults: [{ fullName: "C-FD intermittent case", status: "passed" }],
+      },
+    ],
+  };
+  assert.deepEqual(findUnexpectedPasses(entries, report, ROOT), [
+    "packages/studio/src/now-passing.test.ts (1 passing tests)",
   ]);
 });

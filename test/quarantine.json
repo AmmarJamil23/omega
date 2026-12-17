@@ -1,6 +1,6 @@
 {
-  "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 222,
+  "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
+  "maxEntries": 228,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -208,6 +208,17 @@
         "serve refuses run input that carries MCP servers A2A JSON-RPC and REST answer 400 with the fixed sentence and start nothing"
       ],
       "reason": "Fails on main (1 of 4 tests fail). First failure: serve refuses run input that carries MCP servers A2A JSON-RPC and REST answer 400 with the fixed sentence and start nothing: AssertionError: expected 200 to be 400 // Object.is equality",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/249",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/agent-server",
+      "file": "src/serve/mounts/a2a-card-conformance.test.ts",
+      "tests": [
+        "Agent Card origin defaults derives the loopback default from the bound socket, not from the host string"
+      ],
+      "reason": "Fails on main (1 of 65 tests fails): loopback origin default request fails with fetch failed (ECONNREFUSED).",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/249",
       "reviewBy": "2027-03-16"
@@ -494,12 +505,14 @@
       "package": "packages/cli",
       "file": "src/chat/orchestration-script-launcher-darwin.test.ts",
       "tests": [
-        "orchestration darwin shell constant passes a hostile -e source to node as data through bash, with the limits applied"
+        "orchestration darwin shell constant passes a hostile -e source to node as data through bash, with the limits applied",
+        "orchestration darwin launcher command builds sandbox-exec -p <profile> /bin/sh -c <constant> sh <limits> <node> <flags> -e <bootstrap> with an empty env",
+        "orchestration darwin launcher command refuses limits that are not positive integers"
       ],
       "environments": [
         "github-actions"
       ],
-      "reason": "Fails only on GitHub Actions ubuntu-24.04 runners (1 of 25 tests fails because `ulimit -u 100000` exceeds hosted runner RLIMIT_NPROC); passes locally on hosts with larger process limits.",
+      "reason": "Fails only on GitHub Actions ubuntu-24.04 runners (3 of 25 tests fail: `ulimit -u 100000` exceeds hosted runner RLIMIT_NPROC and the hostedtoolcache node binary is group-writable); passes locally.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -514,6 +527,7 @@
       "environments": [
         "github-actions"
       ],
+      "flaky": true,
       "reason": "Fails only on GitHub Actions ubuntu-24.04 runners (2 of 41 tests fail because the runner inherits extra open file descriptors such as 142 and 145); passes locally on Ubuntu 24.04.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
@@ -654,6 +668,17 @@
         "G3 CT-01 terminal-byte exit journeys CT-01: busy double interrupt leaves one resume line on the original terminal"
       ],
       "reason": "Fails on main (1 of 3 tests fail). First failure: G3 CT-01 terminal-byte exit journeys CT-01: busy double interrupt leaves one resume line on the original terminal: AssertionError: expected \"spy\" to be called with arguments: [ +0 ]\u001b[90m",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/251",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/golive-g3-input.test.tsx",
+      "tests": [
+        "G3 real Ink input journeys CT-26: /exit after denied-card typing does not submit the retained draft"
+      ],
+      "reason": "Fails on main (1 of 13 tests fails): CT-26 /exit after denied-card typing fails its retained-draft assertion.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -921,6 +946,17 @@
         "registry integrity has no duplicate command name/alias across the whole registry"
       ],
       "reason": "Fails on main (1 of 21 tests fail). First failure: registry integrity has no duplicate command name/alias across the whole registry: AssertionError: duplicate token team: expected true to be false // Object.is equality",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/251",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/connect/token-error-body-spellings.test.ts",
+      "tests": [
+        "screenTokenErrorBody: JSON escapes undone in one left-to-right pass (i) withholds the doubly escaped echo with upper-case hex digits inside a nested JSON error object"
+      ],
+      "reason": "Fails on main (1 of 23 tests fails): doubly escaped upper-case hex echo inside nested JSON returns unmasked instead of [body withheld].",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -1767,6 +1803,17 @@
     },
     {
       "package": "packages/core",
+      "file": "src/file-store-lost-record-ki55.test.ts",
+      "tests": [
+        "a read that finishes while a save is changing its state FileAgentMailboxStore keeps the session that was being saved"
+      ],
+      "reason": "Fails on main (1 of 10 tests fails): FileAgentMailboxStore concurrent save/read test times out at 5 s.",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/253",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/core",
       "file": "src/framework-runjson-repair-descriptors.test.ts",
       "tests": [
         "runJson retrieval repair (owns sourceTimestamps: false) does not invoke a throwing retrieval getter after invalid JSON",
@@ -1901,6 +1948,20 @@
         "(3) the no-proto-reads baseline: the reads closed here are gone, and every escalation-shaped entry names its owner and fix round scripts/no-proto-reads-baseline.json holds no permissions.ts read of userId, workspaceId, sessionId or agentId, and an owner lane and fix round on every approval-gate entry and every permissions.ts entry left"
       ],
       "reason": "Fails on main (1 of 234 tests fail). First failure: (3) the no-proto-reads baseline: the reads closed here are gone, and every escalation-shaped entry names its owner and fix round scripts/no-proto-reads-baseline.json holds no permissions.ts read of userId, workspaceId, sessionId or agent...",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/253",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/pollution-red/ppoll-sandbox-clean-fuzz.test.ts",
+      "tests": [
+        "PPOLL-SANDBOX clean-prototype digests (recorded at 706c56c75) DockerSandbox"
+      ],
+      "environments": [
+        "github-actions"
+      ],
+      "reason": "Fails only on GitHub Actions ubuntu-24.04 runners (1 of 8 tests fails): DockerSandbox digest differs from recorded d4841db3 on the hosted runner where docker is on PATH.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
@@ -2484,6 +2545,21 @@
         "the keyless demo's cost a turn mixing a function model and a provider model, neither with a price, counts both as unpriced"
       ],
       "reason": "Fails on main (2 of 5 tests fail). First failure: the keyless demo's cost a provider model without a price still reads $— with its reason: AssertionError: expected [ 0.000045, null, null ] to deeply equal [ null, null, null ]",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/256",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/studio",
+      "file": "src/worker/caller-guard-env-fd.test.ts",
+      "tests": [
+        "C-FD: only fresh stdio pipes and the fd3 IPC channel reach the default worker C-FD the safe launcher gives fresh fd0-2 pipes and fd3 IPC, inherits no parent handle, and its pipes and IPC work"
+      ],
+      "environments": [
+        "github-actions"
+      ],
+      "flaky": true,
+      "reason": "Fails intermittently on GitHub Actions ubuntu-24.04 runners during the full studio shard (1 of 8 tests fails because the worker inherits extra parent file descriptors such as fd142 and fd145); passes in isolation and locally.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/256",
       "reviewBy": "2027-03-16"

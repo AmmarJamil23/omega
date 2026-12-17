@@ -10,6 +10,7 @@ export interface QuarantineEntry {
   readonly tests?: readonly string[];
   readonly platforms?: readonly NodeJS.Platform[];
   readonly environments?: readonly QuarantineEnvironment[];
+  readonly flaky?: boolean;
 }
 export declare const REPO_ROOT: string;
 export declare const QUARANTINE_PATH: string;

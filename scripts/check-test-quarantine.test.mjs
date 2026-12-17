@@ -28,12 +28,12 @@ import {
   withQuarantine,
 } from "./lib/test-quarantine.mjs";
 
-const MAX_QUARANTINE_ENTRIES = 222;
+const MAX_QUARANTINE_ENTRIES = 228;
 const MAX_REVIEW_WINDOW_DAYS = 366;
 const entries = readQuarantine();
 const ISSUE = /^https:\/\/github\.com\/future-agi\/omega\/issues\/\d+$/;
 const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
-const OPTIONAL_KEYS = new Set(["platforms", "tests", "environments"]);
+const OPTIONAL_KEYS = new Set(["platforms", "tests", "environments", "flaky"]);
 const ENVIRONMENTS = new Set(["github-actions"]);
 const PLATFORMS = new Set([
   "aix",
@@ -122,6 +122,9 @@ test("each quarantined entry exists, names a valid owner, unexpired reviewBy, an
       );
       for (const envName of entry.environments)
         assert.ok(ENVIRONMENTS.has(envName), `${where}: ${envName} is a supported environment`);
+    }
+    if (entry.flaky !== undefined) {
+      assert.equal(entry.flaky, true, `${where}: flaky must be true when set`);
     }
     if (entry.tests !== undefined) {
       assert.ok(

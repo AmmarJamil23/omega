@@ -26,7 +26,7 @@ const VITEST_DEFAULT_EXCLUDE = [
   "**/{karma,rollup,webpack,vite,vitest,jest,ava,babel,nyc,cypress,tsup,build,eslint,prettier}.config.*",
 ];
 
-/** The quarantine entries: `{ package, file, reason, owner, issue, reviewBy?, tests?, platforms?, environments? }`. */
+/** The quarantine entries: `{ package, file, reason, owner, issue, reviewBy?, tests?, platforms?, environments?, flaky? }`. */
 export function readQuarantine(path = QUARANTINE_PATH) {
   const data = JSON.parse(readFileSync(path, "utf8"));
   if (!Array.isArray(data?.entries)) throw new Error(`${path}: "entries" must be an array`);

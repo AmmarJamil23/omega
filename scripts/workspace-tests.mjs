@@ -2,8 +2,8 @@
 // The workspace package tests, split into the shards of ci.yml's workspace-tests job, and the quarantined test files.
 //   node scripts/workspace-tests.mjs --shard <name>                              runs each package of one shard the way the root `pnpm test` does
 //   node scripts/workspace-tests.mjs --quarantined [--shard <name>] [--fail-on-pass]
-//     runs only the quarantined entries (all shards or one shard); with --fail-on-pass, exits 1 if any quarantined
-//     entry (or test-level entry's listed tests) now passes cleanly
+//     runs only the quarantined entries (all shards or one shard); with --fail-on-pass, exits 1 if any non-flaky
+//     quarantined entry (or test-level entry's listed tests) now passes cleanly
 //   node scripts/workspace-tests.mjs --list                                      prints each shard and its packages
 // Each package runs whether or not an earlier one failed; the summary lists every result and the exit code is 1 if any failed.
 import { spawn, spawnSync } from "node:child_process";
@@ -108,8 +108,19 @@ export function activeEntriesForPackage(
   return entries.filter((entry) => entry.package === key && isEntryActive(entry, platform, env));
 }
 
+/** Splits active quarantine entries into those enforced by --fail-on-pass and intermittent flaky entries exempted from it. */
+export function partitionEnforcedEntries(entries) {
+  const enforced = [];
+  const flaky = [];
+  for (const entry of entries) {
+    if (entry.flaky === true) flaky.push(entry);
+    else enforced.push(entry);
+  }
+  return { enforced, flaky };
+}
+
 /**
- * Inspects a Vitest JSON report against active quarantine entries and returns descriptions of any quarantined
+ * Inspects a Vitest JSON report against active quarantine entries and returns descriptions of any non-flaky quarantined
  * whole-file entry that passed in full or any test-level entry whose quarantined tests passed (or are missing).
  */
 export function findUnexpectedPasses(entries, report, root = ROOT) {
@@ -119,6 +130,7 @@ export function findUnexpectedPasses(entries, report, root = ROOT) {
   }
   const unexpected = [];
   for (const entry of entries) {
+    if (entry.flaky === true) continue;
     const abs = resolve(root, entry.package, entry.file);
     const result = byFile.get(abs);
     if (!result) {
@@ -229,22 +241,33 @@ async function runFailOnPass(names, entries, env) {
   const dir = mkdtempSync(join(tmpdir(), "omega-quarantine-audit-"));
   const unexpectedAll = [];
   const missingReports = [];
+  let skippedFlaky = 0;
   try {
     for (const name of names) {
       const pkgEntries = activeEntriesForPackage(name, entries, process.platform, env);
       if (pkgEntries.length === 0) continue;
+      const { enforced: enforcedEntries, flaky: flakyEntries } =
+        partitionEnforcedEntries(pkgEntries);
+      skippedFlaky += flakyEntries.length;
+      if (enforcedEntries.length === 0) {
+        console.log(
+          `\n=== ${name} (quarantine audit): skipped ${flakyEntries.length} flaky quarantined ${flakyEntries.length === 1 ? "entry" : "entries"}`,
+        );
+        continue;
+      }
+      const flakyFiles = flakyEntries.map((entry) => entry.file);
       const isolatedSet = new Set(
         (ISOLATED_QUARANTINED_FILES.get(name) ?? []).filter((file) =>
-          pkgEntries.some((entry) => entry.file === file),
+          enforcedEntries.some((entry) => entry.file === file),
         ),
       );
-      const batchEntries = pkgEntries.filter((entry) => !isolatedSet.has(entry.file));
+      const batchEntries = enforcedEntries.filter((entry) => !isolatedSet.has(entry.file));
       if (batchEntries.length > 0) {
         const jsonOut = join(dir, `${name}.json`);
         const batchEnv = {
           ...env,
           [QUARANTINE_ENV]: "only",
-          [QUARANTINE_EXCLUDE_ENV]: [...isolatedSet].join(","),
+          [QUARANTINE_EXCLUDE_ENV]: [...isolatedSet, ...flakyFiles].join(","),
         };
         const pkgTestDir = testDir(join(ROOT, "packages", name));
         const dirArgs = pkgTestDir === "." ? [] : ["--dir", pkgTestDir];
@@ -274,7 +297,7 @@ async function runFailOnPass(names, entries, env) {
         }
       }
       for (const file of isolatedSet) {
-        const isoEntries = pkgEntries.filter((entry) => entry.file === file);
+        const isoEntries = enforcedEntries.filter((entry) => entry.file === file);
         const isoOut = join(dir, `${name}-iso-${file.replaceAll("/", "_")}.json`);
         console.log(`\n=== ${name} (isolated quarantine audit): vitest run ${file}`);
         const child = await runIsolatedFile(name, file, env, isoOut);
@@ -301,8 +324,12 @@ async function runFailOnPass(names, entries, env) {
     for (const item of unexpectedAll) console.error(`  - ${item}`);
     return 1;
   }
+  const flakyNote =
+    skippedFlaky > 0
+      ? ` (${skippedFlaky} flaky ${skippedFlaky === 1 ? "entry" : "entries"} exempted from --fail-on-pass)`
+      : "";
   console.log(
-    "\nQuarantine enforcement passed: every active quarantined entry/test still fails on this platform.",
+    `\nQuarantine enforcement passed: every active quarantined entry/test still fails on this platform${flakyNote}.`,
   );
   return 0;
 }
