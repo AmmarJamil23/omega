@@ -191,4 +191,80 @@ describe("SOTA Chat Parity Fixes", () => {
     }
     expect(ts!.recall({ candidateTools: ["shell"], turn: 7 }).hint).toBeUndefined();
   });
+
+  it("resolves reasoning effort for DeepSeek V4+ models and keeps shell_output and shell_kill statically visible from Turn 1", async () => {
+    const { resolveChatNativeReasoningEffort } = await import("./reasoning-effort-provider.js");
+    expect(resolveChatNativeReasoningEffort({ effort: "high", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBe("high");
+    expect(resolveChatNativeReasoningEffort({ effort: "medium", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBe("medium");
+    expect(resolveChatNativeReasoningEffort({ effort: "xhigh", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBe("high");
+
+    const tools = [
+      { name: "shell", description: "shell", inputSchema: { type: "object" as const } },
+      { name: "shell_output", description: "out", inputSchema: { type: "object" as const } },
+      { name: "shell_kill", description: "kill", inputSchema: { type: "object" as const } }
+    ];
+    const surface = resolveChatToolSurface({ env: {}, tools, oneShot: true });
+    expect(surface.deferred.has("shell_output")).toBe(false);
+    expect(surface.deferred.has("shell_kill")).toBe(false);
+  });
+
+  it("keeps requested high effort constant across all turns without silent downgrade while preserving explicit step-down", async () => {
+    const recorded: Array<string | undefined> = [];
+    const inner: ModelProvider = {
+      id: "deepseek/deepseek-v4.1-flash-1214",
+      supports: ["text"],
+      async generate(req) {
+        recorded.push(req.reasoningEffort);
+        return { content: "ok" };
+      }
+    };
+    const wrapped = createChatReasoningEffortProvider(inner, {
+      getEffort: () => "high",
+      getModel: () => "deepseek/deepseek-v4.1-flash-1214",
+      getProviderId: () => "gateway"
+    });
+    const baseAgent = { id: "a", name: "a", instructions: "", model: "deepseek/deepseek-v4.1-flash-1214" };
+    const verifierAgent = { id: "omega-contract-verifier", name: "OmegaContractVerifier", instructions: "", model: "deepseek/deepseek-v4.1-flash-1214" };
+    await wrapped.generate({
+      agent: baseAgent,
+      messages: [{ role: "user", content: "solve" }],
+      tools: [],
+      modalities: ["text"]
+    });
+    for (const cont of ["pre_finish_verify", "pid_final_verify", "verify_before_finish", "contract_verify"]) {
+      await wrapped.generate({
+        agent: baseAgent,
+        messages: [
+          { role: "user", content: "solve" },
+          { role: "user", content: "verify", metadata: { runtimeContinuation: cont } }
+        ],
+        tools: [],
+        modalities: ["text"]
+      });
+    }
+    await wrapped.generate({
+      agent: verifierAgent,
+      messages: [{ role: "user", content: "audit" }],
+      tools: [],
+      modalities: ["text"]
+    });
+    await wrapped.generate({
+      agent: verifierAgent,
+      messages: [
+        { role: "user", content: "audit" },
+        { role: "assistant", content: "", toolCalls: [{ id: "p1", name: "verify_shell", arguments: {} }] },
+        { role: "tool", name: "verify_shell", toolCallId: "p1", content: "ok" }
+      ],
+      tools: [],
+      modalities: ["text"]
+    });
+    await wrapped.generate({
+      agent: baseAgent,
+      messages: [{ role: "user", content: "solve" }],
+      tools: [],
+      modalities: ["text"],
+      reasoningEffort: "low"
+    });
+    expect(recorded).toEqual(["high", "high", "high", "high", "high", "high", "high", "low"]);
+  });
 });

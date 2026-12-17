@@ -547,4 +547,99 @@ describe("SOTA Runtime Parity Fixes", () => {
     expect(disabled.trim).toBeUndefined();
     expect(disabled.messages).toBe(transcript);
   });
+
+  it("runs one in-context pre_finish_verify when verifyGate falls back without contractVerifier", async () => {
+    const requests: ModelRequest[] = [];
+    let reqIdx = 0;
+    const provider: ModelProvider = {
+      id: "pre-finish-gate-fallback",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        requests.push({ ...req, messages: [...req.messages] });
+        const idx = reqIdx++;
+        if (idx === 0) return { content: "", toolCalls: [{ id: "w1", name: "file_write", arguments: { path: "app.py", content: "x=1" } }] };
+        if (idx === 1) {
+          return {
+            content: "",
+            toolCalls: Array.from({ length: 7 }, (_, j) => ({ id: `s${j}`, name: "shell", arguments: { command: `python3 app.py --case ${j}` } }))
+          };
+        }
+        if (idx === 2) {
+          return { content: "", toolCalls: [{ id: "s_rec", name: "shell", arguments: { command: "python3 app.py --verify" } }] };
+        }
+        return { content: "All cases verified." };
+      }
+    };
+    const writeTool: ToolDefinition = {
+      name: "file_write",
+      mutating: true,
+      description: "Write file",
+      inputSchema: { type: "object" },
+      async execute() { return { ok: true }; }
+    };
+    const shellTool: ToolDefinition = {
+      name: "shell",
+      mutating: true,
+      description: "Run shell",
+      inputSchema: { type: "object" },
+      async execute() { return { exitCode: 0, stdout: "ok", stderr: "" }; }
+    };
+    const trace = new InMemoryTraceSink();
+    const agent = simpleAgent("pf-agent", provider.id, ["file_write", "shell"]);
+    const omega = createOmega({
+      providers: [provider],
+      tools: [writeTool, shellTool],
+      trace,
+      maxTurns: 10
+    });
+    const out = await omega.runtime.run(
+      agent,
+      { input: "Build app.py and check edge cases", sessionId: "pf-gate-fallback" },
+      {
+        verifyGate: {
+          entryPointsFound: () => false,
+          invokesEntryPoint: () => false,
+          graderPathsAbsent: () => true,
+          testsRan: () => false
+        }
+      }
+    );
+    expect(out.content).toBe("All cases verified.");
+    expect(requests).toHaveLength(5);
+    expect(trace.events.filter((e) => e.kind === "model.pre_finish_verify.continued")).toHaveLength(1);
+  });
+
+  it("keeps messages[0] byte-immutable on Turn 0 when injecting modelCallBudget opening guidance", async () => {
+    const seenSystemZero: string[] = [];
+    let idx = 0;
+    const provider: ModelProvider = {
+      id: "immutable-sys0",
+      supports: ["text"],
+      async generate(req: ModelRequest): Promise<ModelResponse> {
+        seenSystemZero.push(String(req.messages[0]?.content ?? ""));
+        idx += 1;
+        if (idx === 1) return { content: "", toolCalls: [{ id: "t1", name: "shell", arguments: { command: "echo hi" } }] };
+        return { content: "done" };
+      }
+    };
+    const shellTool: ToolDefinition = {
+      name: "shell",
+      description: "Run shell",
+      inputSchema: { type: "object" },
+      async execute() { return { exitCode: 0, stdout: "hi", stderr: "" }; }
+    };
+    const omega = createOmega({
+      providers: [provider],
+      tools: [shellTool],
+      maxTurns: 20,
+      maxModelCalls: 10
+    });
+    const out = await omega.runtime.run(
+      simpleAgent("sys0-agent", provider.id, ["shell"]),
+      { input: "Run echo hi", sessionId: "sys0-immutable" }
+    );
+    expect(out.content).toBe("done");
+    expect(seenSystemZero).toHaveLength(2);
+    expect(seenSystemZero[0]).toBe(seenSystemZero[1]);
+  });
 });

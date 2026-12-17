@@ -5288,23 +5288,12 @@ export class OmegaRuntime {
         if (modelCallBudgetContent.length > 0 && modelCallBudget !== undefined) {
           if (modelCallBudget.markMidpointSent) modelCallBudgetMidpointSent = true;
           if (modelCallBudget.markLowBudgetSent) modelCallBudgetLowSent = true;
-          if (
-            modelCallBudget.phase === "opening" &&
-            turnMessages.length > 0 &&
-            turnMessages[0]!.role === "system" &&
-            typeof turnMessages[0]!.content === "string"
-          ) {
-            const [firstSystem, ...restMessages] = turnMessages;
-            turnMessages = [
-              { ...firstSystem!, content: `${firstSystem!.content}\n\n${modelCallBudgetContent}` },
-              ...restMessages
-            ];
-          } else {
-            turnMessages = [...turnMessages, {
-              role: "system" as const,
-              content: modelCallBudgetContent
-            }];
-          }
+          // Append as a suffix system turn hint rather than mutating turnMessages[0] so the
+          // leading system prompt prefix stays byte-immutable for provider KV prompt caching.
+          turnMessages = [...turnMessages, {
+            role: "system" as const,
+            content: modelCallBudgetContent
+          }];
           await inputTrace.record(traceEvent(traceId, runId, "runtime.budget_warning", {
             turn,
             phase: modelCallBudget.phase ?? "budget",
@@ -5674,10 +5663,11 @@ export class OmegaRuntime {
           preFinishCheckEnabled &&
           !preFinishCheckTriggered &&
           !pidFinalVerifyMaySendBack &&
+          !verifyGateMaySendBack &&
           contractVerifier === undefined &&
           completionGate === undefined &&
           completionAuditPending.length === 0 &&
-          (verifyGate === undefined || !verifyGateNeeded) &&
+          (verifyGate === undefined || (verifyGateFallbackUsed && verifyGateNudges === 0)) &&
           verifyBeforeFinishMax === 0 &&
           activeAdversarialVerify === undefined &&
           !finalizationOnly && !finalizationPending && !finalizationAttempted &&

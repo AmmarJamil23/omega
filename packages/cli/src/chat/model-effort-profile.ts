@@ -398,12 +398,35 @@ export function chatModelEffortProfile(route: ChatEffortRoute): ChatModelEffortP
 }
 
 /** The profile from the model's family (and the Codex catalog on the ChatGPT-account backend). */
+function gatewayReasoningProfile(route: ChatEffortRoute, label: string): ChatModelEffortProfile | undefined {
+  if (!/(?:deepseek[-/]deepseek-v4|deepseek-v4|deepseek-reasoner|qwen\/qwen3|moonshotai\/kimi-k(?:2\.[5-9]|3)|z-ai\/glm-(?:[5-9]|4\.[6-9]))/.test(label)) {
+    return undefined;
+  }
+  const family = /deepseek/.test(label)
+    ? "DeepSeek"
+    : /qwen/.test(label)
+      ? "Qwen"
+      : /kimi/.test(label)
+        ? "Kimi"
+        : "GLM";
+  return {
+    model: route.model,
+    levels: BASIC,
+    modelDefault: "high",
+    sendsWhenUnset: true,
+    family,
+    source: "builtin"
+  };
+}
+
 function levelsProfile(route: ChatEffortRoute, label: string): ChatModelEffortProfile {
   if (/\bclaude\b/.test(label)) return claudeProfile(route, label);
   const openAi = openAiProfile(route, label);
   if (openAi !== undefined) return openAi;
   const gemini = geminiProfile(route, label);
   if (gemini !== undefined) return gemini;
+  const gatewayReasoning = gatewayReasoningProfile(route, label);
+  if (gatewayReasoning !== undefined) return gatewayReasoning;
   return noLevels(route.model, "model", `${route.model} takes no reasoning-effort setting`);
 }
 
