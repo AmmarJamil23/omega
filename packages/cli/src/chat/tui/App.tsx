@@ -3317,8 +3317,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           dispatch({
             type: "system",
             text: needle.length === 0
-              ? "💭 /recall <query> searches project memory. Example: /recall payment"
-              : `💭 /recall searches project memory. This session has no search hook — try /memory search ${needle} in line-mode.`
+              ? "◇ /recall <query> searches project memory. Example: /recall payment"
+              : `◇ /recall searches project memory. This session has no search hook — try /memory search ${needle} in line-mode.`
           });
           return;
         }
@@ -3327,7 +3327,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             type: "system",
             text: jsonRequested ? `${text}\n${TUI_MEMORY_JSON_UNSUPPORTED}` : text
           });
-        }).catch(() => dispatch({ type: "system", text: "💭 couldn't search memory just now." }));
+        }).catch(() => dispatch({ type: "system", text: "◇ couldn't search memory just now." }));
       },
       forget: (query, opts) => {
         // R15 — preview & confirm before erasing, --yes for scripts, and /forget undo.
