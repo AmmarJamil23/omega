@@ -1,4 +1,4 @@
-import { readTuiExitEpilogue } from "./exit-epilogue.js";
+import { readTuiExitEpilogue, type TuiExitEpilogue } from "./exit-epilogue.js";
 import { writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
 import { render } from "ink";
@@ -384,6 +384,8 @@ export interface TuiLifecycleCleanupOptions {
   readonly freezeRenderer?: () => void;
   /** Print terminal-owned output after restoration, never through a live Ink renderer. */
   readonly afterRestore?: () => void;
+  /** Print output that depends on shutdown's writes, once bounded shutdown has finished. */
+  readonly afterShutdown?: () => void;
   /** Also disable mouse reporting and bracketed paste ({@link TUI_INPUT_MODES_RESTORE}); set on a real TTY. */
   readonly restoreInputModes?: boolean; readonly restoreKeyboardEnhance?: () => boolean;
   readonly process?: TuiLifecycleProcess;
@@ -464,6 +466,7 @@ export function installTuiLifecycleCleanup(options: TuiLifecycleCleanupOptions):
     const requestedTimeout = options.shutdownTimeoutMs ?? TUI_SHUTDOWN_TIMEOUT_MS;
     const timeoutMs = Number.isFinite(requestedTimeout) ? Math.max(0, requestedTimeout) : TUI_SHUTDOWN_TIMEOUT_MS;
     void awaitBounded(shutdown(), timeoutMs).then(() => {
+      try { options.afterShutdown?.(); } catch { /* a detached terminal must not prevent exit */ }
       dispose();
       (options.terminate ?? ((exitCode: number) => process.exit(exitCode)))(code);
     });
@@ -804,14 +807,18 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   setTuiStdoutNonBlocking(out);
   const originalStop = controller.stop.bind(controller);
   let unmountRenderer: (() => void) | undefined;
-  let exitText = "";
+  let exitEpilogue: TuiExitEpilogue = { text: "" };
   const lifecycle = installTuiLifecycleCleanup({
     controller: { stop: originalStop, ...(controller.shutdown !== undefined ? { shutdown: controller.shutdown.bind(controller) } : {}) },
     freezeRenderer: () => {
-      exitText = readTuiExitEpilogue(controller);
+      exitEpilogue = readTuiExitEpilogue(controller);
       unmountRenderer?.();
     },
-    afterRestore: () => { if (exitText.length > 0) out.write(exitText); },
+    afterRestore: () => { if (exitEpilogue.text.length > 0) out.write(exitEpilogue.text); },
+    afterShutdown: () => {
+      const text = exitEpilogue.afterShutdown?.() ?? "";
+      if (text.length > 0) out.write(text);
+    },
     output: out,
     input: process.stdin,
     alternateScreen: altScreen,

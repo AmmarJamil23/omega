@@ -389,6 +389,7 @@ describe("TUI terminal lifecycle cleanup", () => {
     readonly freezeRenderer?: () => void;
     readonly restoreInputModes?: boolean;
     readonly restoreKeyboardEnhance?: () => boolean;
+    readonly afterShutdown?: () => void;
   } = {}) {
     const listeners = new Map<string, () => void>();
     const removed: string[] = [];
@@ -421,7 +422,8 @@ describe("TUI terminal lifecycle cleanup", () => {
       ...(options.freezeRenderer !== undefined ? { freezeRenderer: options.freezeRenderer } : {}),
       ...(options.shutdownTimeoutMs !== undefined ? { shutdownTimeoutMs: options.shutdownTimeoutMs } : {}),
       ...(options.restoreInputModes !== undefined ? { restoreInputModes: options.restoreInputModes } : {}),
-      ...(options.restoreKeyboardEnhance !== undefined ? { restoreKeyboardEnhance: options.restoreKeyboardEnhance } : {})
+      ...(options.restoreKeyboardEnhance !== undefined ? { restoreKeyboardEnhance: options.restoreKeyboardEnhance } : {}),
+      ...(options.afterShutdown !== undefined ? { afterShutdown: options.afterShutdown } : {})
     });
     return {
       cleanup,
@@ -617,6 +619,21 @@ describe("TUI terminal lifecycle cleanup", () => {
     fixture.cleanup.exitProcess(0);
     expect(fixture.writes).toEqual(["\x1b[?1049l"]);
     await vi.waitFor(() => expect(fixture.exits).toEqual([0]));
+  });
+
+  it("/exit prints shutdown-dependent output only after shutdown drained, before terminating", async () => {
+    const order: string[] = [];
+    let release!: () => void;
+    const fixture = lifecycleFixture({
+      shutdown: () => new Promise<void>((resolve) => { release = () => { order.push("shutdown"); resolve(); }; }),
+      afterShutdown: () => { order.push("after-shutdown"); }
+    });
+    fixture.cleanup.exitProcess(0);
+    await Promise.resolve();
+    expect(order).toEqual([]);
+    release();
+    await vi.waitFor(() => expect(fixture.exits).toEqual([0]));
+    expect(order).toEqual(["shutdown", "after-shutdown"]);
   });
 
   it("setTuiStdoutNonBlocking is a no-throw best-effort (missing handle returns false)", () => {

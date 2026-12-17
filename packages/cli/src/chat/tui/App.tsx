@@ -2,7 +2,7 @@ import { useComposerDraft } from "./composer-draft.js";
 import { getProviderCredential } from "../../auth/keyring.js";
 import { resolveVendorArgument, unknownVendorMessage } from "../../connect/vendor-argument.js";
 import { offlineSlashRefusal } from "./backend-bridge.js";
-import { registerTuiExitEpilogue } from "./exit-epilogue.js";
+import { registerTuiExitEpilogue, type TuiExitEpilogue } from "./exit-epilogue.js";
 import { Box, Text, useApp, useInput, useStdin, useStdout } from "ink";
 import { lazy, Suspense, useEffect, useMemo, useReducer, useRef, useState } from "react";
 import { detectReusableLogins as probeReusableLogins, reusableLoginOffer, type ReusableLoginVendor } from "../reusable-login.js";
@@ -1491,8 +1491,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   }, [controller]);
 
   // Read the epilogue before unmount; entry prints it after restoring the main screen.
-  const exitEpilogue = (): readonly string[] => {
+  const exitEpilogue = (): TuiExitEpilogue => {
     const parts: string[] = [];
+    let saveLine: (() => string) | undefined;
       // W1-12 — exit epilogue: a paste-ready resume hint for the saved LIVE session (post-/resume·
       // /fork switch truth). Printed only when a real backend session was bound this process
       // (never for --demo/mock runs) AND a durable record with at least one saved turn exists —
@@ -1527,22 +1528,31 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (exitStats !== undefined) { parts.push(`${exitStats}\n`); }
         }
         if (durable && hasSavedTurn) {
-          parts.push(`session saved — resume: omega chat --continue (or --session ${liveSession.sessionId})\n`);
+          // Decided after shutdown: `/exit` mid-turn queues that turn's write, and only a write that
+          // landed makes "saved" true.
+          const sessionId = liveSession.sessionId;
+          saveLine = () => {
+            const writes = controller.transcriptDurability?.();
+            return writes !== undefined && (writes.pendingWrites > 0 || writes.lastWriteFailed)
+              ? "session not saved — the last turn could not be written to the session store\n"
+              : `session saved — resume: omega chat --continue (or --session ${sessionId})\n`;
+          };
         } else if (!durable && hasSavedTurn) {
           parts.push("session not saved — the session store was unavailable this run, so there is nothing to resume\n");
         }
         // Zero turns: stay silent (line-mode parity) — nothing durable worth resuming, no claim to make.
       }
-    return parts;
+    return { text: parts.join(""), ...(saveLine !== undefined ? { afterShutdown: saveLine } : {}) };
   };
   const exitEpilogueRef = useRef(exitEpilogue);
   exitEpilogueRef.current = exitEpilogue;
-  useEffect(() => registerTuiExitEpilogue(controller, () => exitEpilogueRef.current().join("")), [controller]);
+  useEffect(() => registerTuiExitEpilogue(controller, () => exitEpilogueRef.current()), [controller]);
 
   // Standalone renderers (without entry's terminal owner) retain the ordinary Ink exit path.
   useEffect(() => {
     if (state.exited) {
-      for (const text of exitEpilogueRef.current()) stdout?.write(text);
+      const epilogue = exitEpilogueRef.current();
+      for (const text of [epilogue.text, epilogue.afterShutdown?.() ?? ""]) { if (text.length > 0) stdout?.write(text); }
       exit();
     }
   }, [state.exited, exit]);

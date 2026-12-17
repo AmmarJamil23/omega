@@ -632,6 +632,7 @@ import {
   persistTaskTreeReceipts,
   persistTranscriptToRecord,
   persistWorkflowReceipt,
+  type TranscriptPersistResult,
   resolveSessionStorePath,
   restorePinnedContexts,
   restoreRealtimeAttachment,
@@ -674,9 +675,13 @@ import type {
   TuiOnboardingCompletion,
   TuiShutdownResult,
   TuiSocietyRoutingMode,
-  TuiStatus
+  TuiStatus,
+  TuiTranscriptDurability
 } from "./types.js";
 import { safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText } from "./error-safety.js";
+
+/** Marker after a partial reply the session ended on (`/exit` while the turn was still running). */
+const EXIT_CUT_OFF_MARKER = "[the assistant reply above was cut off — the chat session ended before it finished]";
 import { applyTuiDisplayPreferences } from "./display-preferences.js";
 import { evidenceDiff, previewToolResult } from "./tool-output-preview.js";
 import { approvalFromLocalGate } from "./components/approval-default-tier.js";
@@ -3849,6 +3854,25 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // settle frame; this lane keeps each turn's writes landing in order, behind the previous turn's,
   // and lets the fold wait for them so its own folded transcript write is the last word.
   const postTurnWork = createSerialLane();
+  // What the exit line may claim: a transcript write counts as pending from the moment it is
+  // queued, and the last one to finish decides whether the session copy is current.
+  const transcriptWrites = { pending: 0, lastFailed: false };
+  const trackTranscriptWrite = (store: DurableRunStore, recordId: string, snapshot: readonly Message[]): (() => Promise<TranscriptPersistResult>) => {
+    transcriptWrites.pending += 1;
+    let settled = false;
+    return async () => {
+      try {
+        const result = await persistTranscriptToRecord(store, recordId, snapshot);
+        transcriptWrites.lastFailed = !result.saved;
+        return result;
+      } catch (error) {
+        transcriptWrites.lastFailed = true;
+        throw error;
+      } finally {
+        if (!settled) { settled = true; transcriptWrites.pending -= 1; }
+      }
+    };
+  };
   // The post-turn stage's own `/compact` runs (the 70% forecast's dry-run, the 90% fold) go through
   // the same cancellable dispatch a typed command gets: their own output scope, and a ticket that
   // interrupt() and stop() abort, so Esc reaches the fold's summary call. They never hold the busy
@@ -4671,6 +4695,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // drives the register/deliver/flush lifecycle at the runtime-loop io seam.
   const steerRegistry = createSteerRegistry();
   let turnAcc = "";
+  // The in-flight turn already pushed its accepted answer into `history`: stop() must not salvage
+  // `turnAcc` as a cut-off partial on top of it.
+  let activeTurnAnswerCommitted = false;
   // A candidate-resolution envelope is runtime evidence, not assistant prose. Once the society
   // boundary arms it, retain a marker-length tail so a provider cannot expose the envelope merely
   // by splitting the marker across stream chunks. The settled RunOutput still carries the complete
@@ -8759,6 +8786,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const turnStartedAtMs = Date.now();
       refreshSleepInhibitor(); // W4-09 — hold the machine awake for the duration of this turn
       turnAcc = "";
+      activeTurnAnswerCommitted = false;
       candidateResolutionStreamBoundaryActive = false;
       candidateResolutionStreamTail = "";
       candidateResolutionStreamHidden = false;
@@ -9423,6 +9451,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               h.onMessage({ id: `a-final-${turn}-${createIdentifierSuffix()}`, role: "assistant", text: presented });
               history.push({ role: "assistant", content: presented });
               turnAnswerCommitted = true;
+              activeTurnAnswerCommitted = true;
               lastAssistantMessage = presented;
               showEvidence(presented, memberToolResults);
               turn += 1;
@@ -11314,6 +11343,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // the model's answer, while the workflow receipt retains the structured outcome.
             history.push({ role: "assistant", content: finalText });
             turnAnswerCommitted = true;
+            activeTurnAnswerCommitted = true;
             lastAssistantMessage = finalText;
             // Replace the live stream buffer with the accepted runtime output. `onMessage` clears any
             // unresolved pre-tool stream in the reducer, and the following `onStreamEnd` therefore
@@ -11725,10 +11755,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // The record THIS turn ran in, resolved now: the write lands after the frame, and a
               // `/resume` or `/fork` made meanwhile must not receive this conversation.
               const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
-              const checkpointHistory = [...history];
+              const writeCheckpoint = trackTranscriptWrite(checkpointStore, checkpointRecordId, [...history]);
               postTurnSteps.push({
                 name: "the transcript checkpoint",
-                run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory); assertControllerHeldAdmission(); },
+                run: async () => { await writeCheckpoint(); assertControllerHeldAdmission(); },
               });
             }
             if (
@@ -12432,8 +12462,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         // shutdown() waits for the lane.
         const interruptStore = sessionStore;
         const interruptRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
-        const interruptHistory = [...history];
-        void postTurnWork.run(() => persistTranscriptToRecord(interruptStore, interruptRecordId, interruptHistory));
+        void postTurnWork.run(trackTranscriptWrite(interruptStore, interruptRecordId, [...history]));
       }
       // Finding 3 — DISOWN the in-flight turn: its late-settling finally must not finalize a
       // successor's stream, post its abort error, flip the HUD back to "ready", or emit the settle
@@ -13470,6 +13499,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       settleOutstandingForegroundToolCalls(
         "Tool was cancelled because the chat session stopped.",
       );
+      // `/exit` mid-turn: checkpoint the turn as interrupt() does, while it still owns the epoch —
+      // its own finally stands down below, and shutdown() waits for this write.
+      if (modelTurnActive) {
+        const exitSafeAssistantText = candidateResolutionStreamBoundaryActive || activeTurnAnswerCommitted ? "" : turnAcc;
+        if (exitSafeAssistantText.length > 0) {
+          history.push({ role: "assistant", content: exitSafeAssistantText });
+          history.push({ role: "system", content: EXIT_CUT_OFF_MARKER });
+          lastAssistantMessage = exitSafeAssistantText;
+        }
+        if (sessionStore !== undefined && sessionRecordId !== undefined) {
+          void postTurnWork.run(trackTranscriptWrite(sessionStore, resolveLiveChatSessionRecordId(sessionStore, sessionRecordId), [...history]));
+        }
+      }
       // Disown the in-flight turn immediately so late stream/tool events cannot keep Ink alive after
       // `/exit`. interrupt() already does this; stop() used to leave ownsTurn() true until abort settled.
       turnEpoch += 1;
@@ -13498,6 +13540,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (schedulerTimer !== undefined) { clearInterval(schedulerTimer); schedulerTimer = undefined; }
       if (elicitationPollTimer !== undefined) { clearInterval(elicitationPollTimer); elicitationPollTimer = undefined; }
       handlers?.onExit();
+    },
+
+    transcriptDurability(): TuiTranscriptDurability {
+      return { pendingWrites: transcriptWrites.pending, lastWriteFailed: transcriptWrites.lastFailed };
     },
 
     shutdown() {
