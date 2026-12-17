@@ -429,6 +429,9 @@ export const HELD_SCOPE = "@omega/";
 export function holdStudioScheduleStart(store: object, idempotencyKey: string, schedule: StudioRunStarterSchedule): () => void;
 
 // @public
+export function hubNodeCommand(hubRoot: string, args: readonly string[]): ProcessCommand;
+
+// @public
 export function importedLangGraphAuth(location: string, trustedRoot?: string): LangGraphAuthSelection | undefined;
 
 // @public (undocumented)
@@ -1768,6 +1771,13 @@ export function runKeptPackageSync(anchor: string | URL, dir: string, args: read
 
 // @public
 export function runRegistryRollbackNpm(prefix: string, packageName: string, version: string, options?: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">): {
+    readonly status: number | null;
+    readonly stderr: string;
+    readonly errorCode?: string;
+};
+
+// @public
+export function runRegistryUpdateNpm(prefix: string, packageName: string, options?: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">): {
     readonly status: number | null;
     readonly stderr: string;
     readonly errorCode?: string;

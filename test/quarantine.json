@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 228,
+  "maxEntries": 227,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -1771,17 +1771,6 @@
         "selector failure provenance on Route B SECURITY-03: deadline zero settlement survives a shared overrun across 3 adjacent ledgers"
       ],
       "reason": "Fails on main (2 of 23 tests fail). First failure: selector failure provenance on Route B SECURITY-03: deadline zero settlement survives a shared overrun across 2 adjacent ledgers: AssertionError: expected [ { …(3) } ] to have a length of +0 but got 1",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/c26-onekey-replay-gate-census.test.ts",
-      "tests": [
-        "one-key shared replay-gate AST census enumerates all package production TypeScript catches and sends; unknown sites fail closed"
-      ],
-      "reason": "Fails on main (1 of 41 tests fail). First failure: one-key shared replay-gate AST census enumerates all package production TypeScript catches and sends; unknown sites fail closed: Error: RULE_GAP: new/changed continuation surface requires an AST inventory and shared-gate review",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"

@@ -52,6 +52,9 @@ export function forkOwnScript(anchor: string | URL, script: string, args: readon
 export const HELD_SCOPE = "@omega/";
 
 // @public
+export function hubNodeCommand(hubRoot: string, args: readonly string[]): ProcessCommand;
+
+// @public
 export function importAdmittedModule(capability: BootstrapCapability, url: string): Promise<Readonly<Record<string, unknown>>>;
 
 // @public (undocumented)
@@ -156,6 +159,13 @@ export function runKeptPackageSync(anchor: string | URL, dir: string, args: read
 
 // @public
 export function runRegistryRollbackNpm(prefix: string, packageName: string, version: string, options?: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">): {
+    readonly status: number | null;
+    readonly stderr: string;
+    readonly errorCode?: string;
+};
+
+// @public
+export function runRegistryUpdateNpm(prefix: string, packageName: string, options?: Omit<SpawnSyncOptions, "shell" | "cwd" | "encoding">): {
     readonly status: number | null;
     readonly stderr: string;
     readonly errorCode?: string;

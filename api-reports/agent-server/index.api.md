@@ -127,6 +127,7 @@ export interface AgentServerOptions {
     readonly storePath: string;
     readonly storePolicy?: ServeStorePolicy;
     readonly studio?: boolean;
+    readonly suppressRelativeA2aWarning?: boolean;
     readonly teams?: TeamsChannelConfig | readonly TeamsChannelConfig[];
     readonly telegram?: TelegramChannelConfig | readonly TelegramChannelConfig[];
     readonly threadTtl?: ThreadTtlTiming;
@@ -1904,9 +1905,11 @@ export function gzipDeterministic(data: Buffer): Buffer;
 
 // @public (undocumented)
 export class HealthWaitError extends Error {
-    constructor(message: string, last: string);
+    constructor(message: string, last: string, terminalEntryDiagnostics?: NonNullable<ServeHealthBody["entryDiagnostics"]> | undefined);
     // (undocumented)
     readonly last: string;
+    // (undocumented)
+    readonly terminalEntryDiagnostics?: NonNullable<ServeHealthBody["entryDiagnostics"]> | undefined;
 }
 
 // @public (undocumented)
@@ -2181,6 +2184,12 @@ export interface LocalDeploymentListing {
     readonly liveRevision: number | null;
     // (undocumented)
     readonly name: string;
+    readonly pendingCutover?: {
+        readonly fromRevision: number;
+        readonly toRevision: number;
+        readonly candidateHealth: "healthy" | "unhealthy" | "starting" | "none";
+        readonly recoveryCommand: string;
+    };
     // (undocumented)
     readonly port: number | null;
     // (undocumented)
