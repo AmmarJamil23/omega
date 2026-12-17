@@ -3,10 +3,10 @@
   "cli": "packages/cli/dist/index.js",
   "heuristic": "A family's `--help` counts as EXECUTED when it creates files in its scratch working directory or scratch HOME, or does not exit within the timeout. Other signals (non-zero exit, printing the whole reference, never naming the command, a line over the help line limit) are listed per family. The page shows each public family's slice of `help --all`, and one sentence for each internal family.",
   "counts": {
-    "families": 92,
-    "publicFamilies": 92,
+    "families": 93,
+    "publicFamilies": 93,
     "internalFamilies": 0,
-    "familiesWithAliases": 31,
+    "familiesWithAliases": 30,
     "eeLabelledFamilies": 9,
     "eeWholeFamilies": 4,
     "interactiveListedNotRun": 2,
@@ -25,6 +25,18 @@
   "families": [
     {
       "family": "agents",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
+      "family": "telemetry",
       "executed": false,
       "status": 0,
       "signal": null,
@@ -298,8 +310,6 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [
-        "omega model add <id> [--provider <vendor>] [--label <name>] [--base-url <url>] [--api-key-env <ENV>] [--protocol openai-compatible|responses-compatible|anthropic] [--context-window <n>] [--max-output <n>] [--input-price <usd>] [--output-price <usd>] [--tools on|off] [--vision on|off] [--reasoning on|off] [--streaming on|off] [--alias <name>] [--global|--project] [--json]",
-        "omega model edit <id> [--provider <vendor>] [--label <name>] [--base-url <url>] [--api-key-env <ENV>] [--protocol openai-compatible|responses-compatible|anthropic] [--context-window <n>] [--max-output <n>] [--input-price <usd>] [--output-price <usd>] [--tools on|off] [--vision on|off] [--reasoning on|off] [--streaming on|off] [--alias <name>] [--hidden on|off] [--global|--project] [--json]",
         "omega model smoke [echo|chat-completions-compatible|responses-compatible] [--env-file path] [--base-url url] [--model model] [--api-key-env OMEGA_MODEL_API_KEY] [--no-challenge] [--out proof.json] [--json]",
         "omega model smoke-suite [--config live-smoke.json|chat-completions-compatible] [--env-file path] [--base-url url] [--model model] [--api-key-env OMEGA_MODEL_API_KEY] [--out live-smoke.receipt.json] [--suite-out live-smoke.suite.json] [--proof-store .omega/proof-receipts.json|--save-proof] [--require-live] [--json]",
         "omega model conformance [echo|chat-completions-compatible|responses-compatible] [--env-file path] [--base-url url] [--model model] [--api-key-env OMEGA_MODEL_API_KEY] [--required-modality text] [--require-live] [--out kit.json] [--report-out report.json] [--release-evidence-out release.json] [--proof-out proof.json] [--proof-store .omega/proof-receipts.json] [--allow-warning-receipt] [--json]",
@@ -582,6 +592,18 @@
       "skipped": "interactive (not run)"
     },
     {
+      "family": "sessions",
+      "executed": false,
+      "status": 0,
+      "signal": null,
+      "createdInCwd": [],
+      "createdInHome": [],
+      "signals": [],
+      "pageSource": "omega help --all",
+      "expandedUsage": [],
+      "collapsedUsage": []
+    },
+    {
       "family": "gateway",
       "executed": false,
       "status": 0,
@@ -619,18 +641,6 @@
     },
     {
       "family": "migrate",
-      "executed": false,
-      "status": 0,
-      "signal": null,
-      "createdInCwd": [],
-      "createdInHome": [],
-      "signals": [],
-      "pageSource": "omega help --all",
-      "expandedUsage": [],
-      "collapsedUsage": []
-    },
-    {
-      "family": "features",
       "executed": false,
       "status": 0,
       "signal": null,
@@ -1449,14 +1459,6 @@
         },
         {
           "line": "omega bench score-loop-dispatch score-loop.json [options]",
-          "reason": "no usage entry of the family's --help has this synopsis"
-        },
-        {
-          "line": "omega bench schedule-plan --schedule-id nightly-public-subset --preset public-subset --agent omega-terminal-agent --model futureagi/omega-terminal [options]",
-          "reason": "no usage entry of the family's --help has this synopsis"
-        },
-        {
-          "line": "omega bench schedule-run --schedule-id nightly-public-subset --preset public-subset --agent omega-terminal-agent --model futureagi/omega-terminal [options]",
           "reason": "no usage entry of the family's --help has this synopsis"
         },
         {

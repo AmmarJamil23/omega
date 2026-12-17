@@ -1,4 +1,5 @@
 import { resolveOneKeyGateway, resolveVertexCredentialsPath, VERTEX_CREDENTIAL_ENV_KEYS } from "@omega/core";
+import { findClaudeCodeBinary } from "@omega/code-worker-adapter";
 import { gatewayCompletionsBaseUrl } from "../gateway-auth-store.js";
 import { CONNECT_VENDORS, VENDOR_PROFILES } from "../connect/backend.js";
 import type { ConnectVendor } from "../connect/store.js";
@@ -51,6 +52,9 @@ export function chatProviderSetupDetail(backend: string, model: string): string 
   }
   if (entry?.credential === "service-account") {
     return `${entry.backend} / ${model}; ${entry.label}${entry.apiKeyEnv !== undefined ? ` via ${entry.apiKeyEnv}` : ""}`;
+  }
+  if (entry?.credential === "local-cli") {
+    return `${entry.backend} / ${model}; ${entry.label} via local \`claude\` CLI (no token stored by Omega)`;
   }
   return `${backend} / ${model}`;
 }
@@ -112,6 +116,21 @@ export function chatProviderCredentialCheck(
         : `${entry.backend} credentials are managed by gateway runtime env`
     };
   }
+  if (entry?.credential === "local-cli") {
+    const found = findClaudeCodeBinary({ env: env ?? process.env });
+    return found.ok
+      ? {
+          level: "recommended",
+          ok: true,
+          detail: `local claude CLI found (${found.path}); uses your Claude Code sign-in`
+        }
+      : {
+          level: "recommended",
+          ok: false,
+          detail: found.reason,
+          next: "install Claude Code and run `omega login --reuse`"
+        };
+  }
   if (
     (entry?.credential === "omega-connect" || entry?.credential === "service-account") &&
     entry.apiKeyEnv !== undefined
@@ -165,6 +184,21 @@ export function chatProviderSmokeCredentialCheck(
         ? `${entry.backend} credentials are managed by gateway runtime env (${entry.apiKeyEnv} optional)`
         : `${entry.backend} credentials are managed by gateway runtime env`
     };
+  }
+  if (entry?.credential === "local-cli") {
+    const found = findClaudeCodeBinary({ env: env ?? process.env });
+    return found.ok
+      ? {
+          level: "required",
+          ok: true,
+          detail: `local claude CLI found (${found.path}); uses your Claude Code sign-in`
+        }
+      : {
+          level: "required",
+          ok: false,
+          detail: found.reason,
+          next: "install Claude Code and run `omega login --reuse`"
+        };
   }
   if (
     (entry?.credential === "omega-connect" || entry?.credential === "service-account") &&

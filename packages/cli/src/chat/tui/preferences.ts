@@ -47,6 +47,11 @@ export interface TuiPreferences {
   /** Rotating footer tips strip in interactive chat (default true). */
   readonly tips?: boolean;
   /**
+   * Keep the terminal's own (hardware) cursor visible at the composer's insertion point, so screen
+   * magnifiers and readers that follow the cursor can track typing. `/access on` turns it on.
+   */
+  readonly hardwareCursor?: boolean;
+  /**
    * W2-11 — measured terminal background per terminal profile (`TERM_PROGRAM`/`TERM` key): the
    * `auto` theme's persisted OSC-11 detection cache, so later launches seed instantly without a
    * raw-tty round-trip. Written via load-merge-save (terminal-background.ts) — a save replaces the
@@ -87,7 +92,7 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   const input = raw as Record<string, unknown>;
   const out: {
     theme?: string; skin?: string; indicator?: string; vim?: boolean; verbose?: boolean; motion?: string; progressGrouping?: boolean; tips?: boolean;
-    backgrounds?: Record<string, "light" | "dark">;
+    hardwareCursor?: boolean; backgrounds?: Record<string, "light" | "dark">;
   } = {};
   if (typeof input.theme === "string" && TUI_THEME_NAMES.includes(input.theme.toLowerCase())) {
     out.theme = input.theme.toLowerCase();
@@ -112,6 +117,9 @@ export function sanitizeTuiPreferences(raw: unknown): TuiPreferences {
   }
   if (typeof input.tips === "boolean") {
     out.tips = input.tips;
+  }
+  if (typeof input.hardwareCursor === "boolean") {
+    out.hardwareCursor = input.hardwareCursor;
   }
   // W2-11 — per-terminal-profile background cache: keep only "light"/"dark" values under non-empty
   // profile keys; anything else (garbage values, wrong shapes) is dropped, never round-tripped.
@@ -200,6 +208,8 @@ export interface SeededTuiAppearance {
   readonly motionLevel: MotionLevel;
   readonly progressGrouping: boolean;
   readonly tips: boolean;
+  /** Whether the hardware cursor is kept visible at the composer's insertion point (default off). */
+  readonly hardwareCursor: boolean;
 }
 
 /**
@@ -241,6 +251,7 @@ export function seedTuiAppearance(
     motionLevel: sane.motion !== undefined ? resolveMotionLevel(sane.motion) : DEFAULT_MOTION_LEVEL,
     progressGrouping: sane.progressGrouping !== false,
     tips: sane.tips !== false,
+    hardwareCursor: sane.hardwareCursor === true,
   };
 }
 

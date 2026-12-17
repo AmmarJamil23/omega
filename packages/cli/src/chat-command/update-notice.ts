@@ -8,9 +8,22 @@ function userTelemetryEnabledForNotice(env: NodeJS.ProcessEnv): boolean {
   const file = path.join(connectHomeDir(env), "config.json");
   if (!existsSync(file)) return true;
   try {
-    const parsed = JSON.parse(readFileSync(file, "utf8")) as { telemetry?: unknown; features?: { telemetry?: unknown } };
-    if (typeof parsed.features?.telemetry === "boolean") return parsed.features.telemetry;
-    if (typeof parsed.telemetry === "boolean") return parsed.telemetry;
+    const parsed = JSON.parse(readFileSync(file, "utf8")) as {
+      chat?: { telemetry?: unknown };
+      features?: { telemetry?: unknown };
+      telemetry?: unknown;
+    };
+    if (parsed !== null && typeof parsed === "object") {
+      if (Object.hasOwn(parsed, "features") && parsed.features !== null && typeof parsed.features === "object" && Object.hasOwn(parsed.features, "telemetry") && typeof parsed.features.telemetry === "boolean") {
+        return parsed.features.telemetry;
+      }
+      if (Object.hasOwn(parsed, "chat") && parsed.chat !== null && typeof parsed.chat === "object" && Object.hasOwn(parsed.chat, "telemetry") && typeof parsed.chat.telemetry === "boolean") {
+        return parsed.chat.telemetry;
+      }
+      if (Object.hasOwn(parsed, "telemetry") && typeof parsed.telemetry === "boolean") {
+        return parsed.telemetry;
+      }
+    }
   } catch { /* keep default */ }
   return true;
 }

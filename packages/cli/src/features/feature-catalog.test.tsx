@@ -50,15 +50,16 @@ describe("Omega feature catalog & live /features editor", () => {
     const initial = listFeatures({ env, workspaceRoot: workspace });
     expect(initial.some((f) => f.key === "tips" && f.value === true)).toBe(true);
     expect(initial.some((f) => f.key === "progress-grouping" && f.value === true)).toBe(true);
-    expect(initial.some((f) => f.key === "streaming" && f.value === true)).toBe(true);
+    expect(initial.some((f) => f.key === "telemetry" && f.value === true)).toBe(true);
+    expect(initial.some((f) => (f.key as string) === "streaming" || (f.key as string) === "auto-model")).toBe(false);
 
-    const setRes = setFeature("streaming", "off", {
+    const setRes = setFeature("telemetry", "off", {
       scope: "global",
       env,
       workspaceRoot: workspace,
     });
     expect(setRes.ok).toBe(true);
-    expect(getFeature("streaming", { env, workspaceRoot: workspace })?.value).toBe(false);
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(false);
 
     const aliasRes = runFeaturesCommand(["set", "grouping", "off"], {
       env,
@@ -67,9 +68,9 @@ describe("Omega feature catalog & live /features editor", () => {
     expect(aliasRes.ok).toBe(true);
     expect(getFeature("progress-grouping", { env, workspaceRoot: workspace })?.value).toBe(false);
 
-    const resetRes = resetFeature("streaming", { scope: "global", env, workspaceRoot: workspace });
+    const resetRes = resetFeature("telemetry", { scope: "global", env, workspaceRoot: workspace });
     expect(resetRes.ok).toBe(true);
-    expect(getFeature("streaming", { env, workspaceRoot: workspace })?.value).toBe(true);
+    expect(getFeature("telemetry", { env, workspaceRoot: workspace })?.value).toBe(true);
   });
 
   it("hot-reloads /features set tips off inside a live ChatApp session without restart", async () => {

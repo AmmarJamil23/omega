@@ -18,21 +18,26 @@ import {
   type ResolveCustomProviderBackendOptions,
 } from "../custom-providers.js";
 import {
+  CLAUDE_CODE_BACKEND,
+  resolveClaudeCodeChatBackend,
+  type ClaudeCodeChatBackendResolution,
+  type ResolveClaudeCodeChatBackendOptions,
+} from "../claude-code-backend.js";
+import {
   resolveVertexChatBackend,
   type ResolveVertexChatBackendOptions,
   type VertexChatBackendResolution,
 } from "../vertex-backend.js";
+import { loadChatConfig } from "../config.js";
 import { createGatewayChatProvider, resolveGatewayModelId } from "../gateway-billed-cost.js";
 import { gatewayCompletionsBaseUrl, loadGatewayAuth } from "../../gateway-auth-store.js";
-import { findUserModelEntry } from "../../models/user-model-catalog.js";
-import { applyUserModelMetadata, buildUserModelProvider } from "../../models/custom-endpoint-provider.js";
 
 export interface TuiResolvedProviderRebind {
   readonly vendor: string;
   readonly model: string;
   readonly providerId: string;
   readonly provider: ModelProvider;
-  readonly source: "connect" | "custom" | "vertex" | "builtin";
+  readonly source: "connect" | "custom" | "vertex" | "claude-code" | "builtin";
 }
 
 export type TuiProviderRebindResolution =
@@ -42,13 +47,15 @@ export type TuiProviderRebindResolution =
 export interface ResolveTuiConnectProviderRebindOptions {
   readonly vendor: string;
   readonly model: string;
-  readonly env?: NodeJS.ProcessEnv;
   readonly workspaceRoot?: string;
+  readonly env?: NodeJS.ProcessEnv;
   readonly fetch?: typeof fetch;
   readonly readCustomProviders?: (path: string) => string;
   readonly resolveBackend?: (options: ResolveConnectBackendOptions) => Promise<ConnectBackendResolution>;
   readonly resolveCustomBackend?: (options: ResolveCustomProviderBackendOptions) => Promise<CustomProviderBackendResolution>;
   readonly resolveVertexBackend?: (options: ResolveVertexChatBackendOptions) => Promise<VertexChatBackendResolution>;
+  readonly resolveClaudeCodeBackend?: (options: ResolveClaudeCodeChatBackendOptions) => Promise<ClaudeCodeChatBackendResolution>;
+  readonly cwd?: string;
 }
 
 export interface ApplyTuiProviderRebindOptions {
@@ -87,6 +94,11 @@ export function isTuiConnectVendor(vendor: string): vendor is ConnectVendor {
  */
 export function isTuiVertexBackend(vendor: string): boolean {
   return vendor === "vertex";
+}
+
+export function isTuiClaudeCodeBackend(vendor: string): boolean {
+  const normalized = vendor.trim().toLowerCase();
+  return normalized === CLAUDE_CODE_BACKEND || normalized === "claude-sub" || normalized === "claude-subscription";
 }
 
 export async function resolveTuiConnectProviderRebind(
@@ -144,7 +156,31 @@ export async function resolveTuiVertexProviderRebind(
   };
 }
 
-async function resolveTuiProviderRebindInner(
+export async function resolveTuiClaudeCodeProviderRebind(
+  options: ResolveTuiConnectProviderRebindOptions,
+): Promise<TuiProviderRebindResolution> {
+  const resolveClaudeCodeBackend = options.resolveClaudeCodeBackend ?? resolveClaudeCodeChatBackend;
+  const resolved = await resolveClaudeCodeBackend({
+    model: options.model,
+    env: options.env ?? process.env,
+    ...(options.cwd !== undefined ? { cwd: options.cwd } : {}),
+  });
+  if (!resolved.ok) {
+    return { ok: false, reason: resolved.reason };
+  }
+  return {
+    ok: true,
+    rebind: {
+      vendor: CLAUDE_CODE_BACKEND,
+      model: resolved.model,
+      providerId: resolved.provider.id,
+      provider: resolved.provider,
+      source: "claude-code",
+    },
+  };
+}
+
+export async function resolveTuiProviderRebind(
   options: ResolveTuiConnectProviderRebindOptions,
 ): Promise<TuiProviderRebindResolution> {
   if (options.vendor === "echo") {
@@ -166,8 +202,13 @@ async function resolveTuiProviderRebindInner(
         }
       : gatewayEnv;
     const resolvedModel = resolveGatewayModelId(effectiveEnv, options.model.trim().replace(/^gateway[/:]/iu, ""));
+    const gatewayContextWindow =
+      options.workspaceRoot !== undefined || gatewayEnv.OMEGA_HOME !== undefined || gatewayEnv.HOME !== undefined
+        ? loadChatConfig(options.workspaceRoot ?? process.cwd(), gatewayEnv).gateway?.contextWindow
+        : undefined;
     const provider = createGatewayChatProvider(effectiveEnv, resolvedModel, {
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+      ...(gatewayContextWindow !== undefined ? { contextWindow: gatewayContextWindow } : {}),
     });
     return { ok: true, rebind: { vendor: "gateway", model: resolvedModel, providerId: provider.id, provider, source: "builtin" } };
   }
@@ -177,12 +218,14 @@ async function resolveTuiProviderRebindInner(
   if (isTuiVertexBackend(options.vendor)) {
     return await resolveTuiVertexProviderRebind(options);
   }
+  if (isTuiClaudeCodeBackend(options.vendor)) {
+    return await resolveTuiClaudeCodeProviderRebind(options);
+  }
   const resolveCustomBackend = options.resolveCustomBackend ?? resolveCustomProviderBackend;
   const resolved = await resolveCustomBackend({
     vendor: options.vendor,
     model: options.model,
     ...(options.env !== undefined ? { env: options.env } : {}),
-    ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {}),
     ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
     ...(options.readCustomProviders !== undefined ? { read: options.readCustomProviders } : {}),
   });
@@ -197,54 +240,6 @@ async function resolveTuiProviderRebindInner(
       providerId: resolved.provider.id,
       provider: resolved.provider,
       source: "custom",
-    },
-  };
-}
-
-export async function resolveTuiProviderRebind(
-  options: ResolveTuiConnectProviderRebindOptions,
-): Promise<TuiProviderRebindResolution> {
-  const env = options.env ?? process.env;
-  const userEntry =
-    options.model.trim().length > 0
-      ? findUserModelEntry(options.model, options.vendor, { env, ...(options.workspaceRoot !== undefined ? { workspaceRoot: options.workspaceRoot } : {}) })
-      : undefined;
-  if (
-    userEntry !== undefined &&
-    (userEntry.baseUrl !== undefined || userEntry.apiKeyEnv !== undefined || userEntry.protocol !== undefined)
-  ) {
-    const built = await buildUserModelProvider({
-      entry: userEntry,
-      env,
-      ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
-    });
-    if (!built.ok) {
-      return { ok: false, reason: built.reason };
-    }
-    return {
-      ok: true,
-      rebind: {
-        vendor: options.vendor,
-        model: built.model,
-        providerId: built.provider.id,
-        provider: built.provider,
-        source: isTuiConnectVendor(options.vendor)
-          ? "connect"
-          : isTuiVertexBackend(options.vendor)
-            ? "vertex"
-            : "custom",
-      },
-    };
-  }
-  const inner = await resolveTuiProviderRebindInner(options);
-  if (!inner.ok || userEntry === undefined) {
-    return inner;
-  }
-  return {
-    ok: true,
-    rebind: {
-      ...inner.rebind,
-      provider: applyUserModelMetadata(inner.rebind.provider, userEntry),
     },
   };
 }

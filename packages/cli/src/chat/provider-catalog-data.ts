@@ -8,14 +8,16 @@ import type { ConnectVendor } from "../connect/store.js";
 const VERTEX_DEFAULT_MODEL_LITERAL = "gemini-3.5-flash";
 const VERTEX_MODEL_ENV_LITERAL = "OMEGA_AGENT_LOOP_MODEL";
 const VERTEX_CREDENTIALS_ENV_LITERAL = "GOOGLE_APPLICATION_CREDENTIALS";
+const CLAUDE_CODE_BACKEND_LITERAL = "claude-code" as const;
+const CLAUDE_CODE_DEFAULT_MODEL_LITERAL = "claude-opus-5-5";
 
-export type ChatProviderCredentialMode = "none" | "gateway" | "omega-connect" | "service-account";
+export type ChatProviderCredentialMode = "none" | "gateway" | "omega-connect" | "service-account" | "local-cli";
 
 export interface ChatProviderCatalogEntry {
   readonly backend: string;
   readonly label: string;
   readonly defaultModel: string;
-  readonly kind: "echo" | "gateway" | "vertex" | VendorProfile["kind"];
+  readonly kind: "echo" | "gateway" | "vertex" | "claude-code" | VendorProfile["kind"];
   readonly aliases: readonly string[];
   readonly credential: ChatProviderCredentialMode;
   readonly vendor?: ConnectVendor;
@@ -52,6 +54,16 @@ const LOCAL_PROVIDER_CATALOG: readonly ChatProviderCatalogEntry[] = [
     credential: "service-account",
     modelEnv: VERTEX_MODEL_ENV_LITERAL,
     apiKeyEnv: VERTEX_CREDENTIALS_ENV_LITERAL,
+  },
+  {
+    // Local Claude Code CLI (`claude -p --output-format stream-json`): uses the user's own Claude
+    // subscription directly through the unmodified Claude Code binary, reading or storing no token.
+    backend: CLAUDE_CODE_BACKEND_LITERAL,
+    label: "Claude Code (local CLI, Claude subscription)",
+    defaultModel: CLAUDE_CODE_DEFAULT_MODEL_LITERAL,
+    kind: "claude-code",
+    aliases: ["claude-sub", "claude-subscription"],
+    credential: "local-cli",
   },
 ];
 

@@ -12,7 +12,7 @@ export const CURATED_OMEGA_TIPS: readonly FooterTip[] = [
   },
   {
     id: "features-toggle",
-    text: "Run /features to view or toggle streaming, tips, progress grouping, vim, and defaults",
+    text: "Run /features to view or toggle telemetry, tips, progress grouping, vim, and defaults",
     commands: ["/features"],
   },
   {

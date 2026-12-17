@@ -12,8 +12,6 @@ import { ensureOmegaDirGitignoreFor } from "../chat/omega-dir-gitignore.js";
 import { connectHomeDir } from "../connect/store.js";
 
 export type FeatureKey =
-  | "auto-model"
-  | "streaming"
   | "telemetry"
   | "memory"
   | "thinking"
@@ -69,28 +67,6 @@ export interface FeatureErrorResult {
 }
 
 export const OMEGA_FEATURES: readonly FeatureDefinition[] = [
-  {
-    key: "auto-model",
-    aliases: ["autoModel", "automodel"],
-    label: "Auto Model Routing",
-    description: "Automatic model routing, shorthand resolution, and provider fallback",
-    valueType: "boolean",
-    values: ["on", "off"],
-    defaultValue: true,
-    storage: "chat-config",
-    configPath: "autoModel",
-  },
-  {
-    key: "streaming",
-    aliases: ["stream"],
-    label: "Live Streaming",
-    description: "Stream model tokens incrementally as they arrive",
-    valueType: "boolean",
-    values: ["on", "off"],
-    defaultValue: true,
-    storage: "chat-config",
-    configPath: "streaming",
-  },
   {
     key: "telemetry",
     aliases: ["diagnostics"],
@@ -336,11 +312,15 @@ function unwrapChatSection(raw: Record<string, unknown>): Record<string, unknown
   return raw;
 }
 
+const FORBIDDEN_NESTED_KEYS: ReadonlySet<string> = new Set(["__proto__", "prototype", "constructor"]);
+
 function readNestedKey(obj: Record<string, unknown>, dottedPath: string): unknown {
   const parts = dottedPath.split(".");
   let cursor: unknown = obj;
   for (const part of parts) {
+    if (FORBIDDEN_NESTED_KEYS.has(part)) return undefined;
     if (cursor === null || typeof cursor !== "object" || Array.isArray(cursor)) return undefined;
+    if (!Object.hasOwn(cursor, part)) return undefined;
     cursor = (cursor as Record<string, unknown>)[part];
   }
   return cursor;
@@ -348,20 +328,28 @@ function readNestedKey(obj: Record<string, unknown>, dottedPath: string): unknow
 
 function writeNestedKey(obj: Record<string, unknown>, dottedPath: string, value: unknown): void {
   const parts = dottedPath.split(".");
+  if (parts.some((part) => FORBIDDEN_NESTED_KEYS.has(part))) {
+    throw new Error(`Refusing unsafe config path "${dottedPath}".`);
+  }
   let cursor = obj;
   for (let i = 0; i < parts.length - 1; i += 1) {
     const key = parts[i]!;
-    const existing = cursor[key];
+    const existing = Object.hasOwn(cursor, key) ? cursor[key] : undefined;
     if (existing === null || typeof existing !== "object" || Array.isArray(existing)) {
-      cursor[key] = {};
+      const branch = Object.create(null) as Record<string, unknown>;
+      Object.defineProperty(cursor, key, { value: branch, enumerable: true, writable: true, configurable: true });
+      cursor = branch;
+    } else {
+      cursor = existing as Record<string, unknown>;
     }
-    cursor = cursor[key] as Record<string, unknown>;
   }
   const leaf = parts[parts.length - 1]!;
   if (value === undefined) {
-    delete cursor[leaf];
+    if (Object.hasOwn(cursor, leaf)) {
+      delete cursor[leaf];
+    }
   } else {
-    cursor[leaf] = value;
+    Object.defineProperty(cursor, leaf, { value, enumerable: true, writable: true, configurable: true });
   }
 }
 
@@ -445,13 +433,14 @@ export function listFeatures(options: FeatureIoOptions = {}): readonly FeatureSn
   return OMEGA_FEATURES.map((def) => {
     if (def.storage === "tui-prefs") {
       const val = normalizeFeatureValue(def, readNestedKey(prefsRaw, def.configPath));
+      const implicitCompactDefault = def.key === "compact" && val === undefined && existsSync(prefsFile);
       return {
         key: def.key,
         label: def.label,
         description: def.description,
-        value: val !== undefined ? val : def.defaultValue,
+        value: val !== undefined ? val : implicitCompactDefault ? true : def.defaultValue,
         defaultValue: def.defaultValue,
-        source: val !== undefined ? "prefs" : "default",
+        source: val !== undefined || implicitCompactDefault ? "prefs" : "default",
         allowedValues: def.values,
         aliases: def.aliases,
         storageFile: prefsFile,

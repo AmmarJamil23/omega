@@ -2,7 +2,6 @@ import { canonicalizeModelAlias, modelAliasNames } from "../../connect/model-ali
 import { vendorForBackend } from "../../connect/vendor-metadata.js";
 import { isConnectVendor } from "../../connect/store.js";
 import { modelsForVendor } from "./model-catalog.js";
-import { findUserModelEntry } from "../../models/user-model-catalog.js";
 import type { TuiModelOption } from "./types.js";
 
 /**
@@ -48,7 +47,10 @@ export function resolveTypedModelTarget(
   }
   const head = tokens[0]!;
   if (head.toLowerCase() === "echo" && tokens.length === 1) return { kind: "switch", vendor: "echo" };
-  const vendor = options.find((option) => option.vendor.toLowerCase() === head.toLowerCase());
+  const headLower = head.toLowerCase();
+  const normalizedHead =
+    headLower === "claude-sub" || headLower === "claude-subscription" ? "claude-code" : headLower;
+  const vendor = options.find((option) => option.vendor.toLowerCase() === normalizedHead);
   if (vendor !== undefined) {
     return tokens.length > 1
       ? { kind: "switch", vendor: vendor.vendor, modelId: tokens[1]! }
@@ -63,10 +65,14 @@ export function resolveTypedModelTarget(
       const prefix = head.slice(0, sepIndex).trim();
       const modelId = head.slice(sepIndex + 1).trim();
       if (modelId.length > 0) {
-        const canonicalPrefix = vendorForBackend(prefix) ?? prefix.toLowerCase();
+        const prefixLower = prefix.toLowerCase();
+        const canonicalPrefix =
+          prefixLower === "claude-sub" || prefixLower === "claude-subscription"
+            ? "claude-code"
+            : (vendorForBackend(prefix) ?? prefixLower);
         const slashVendor = options.find(
           (option) =>
-            option.vendor.toLowerCase() === prefix.toLowerCase() ||
+            option.vendor.toLowerCase() === prefixLower ||
             option.vendor.toLowerCase() === canonicalPrefix.toLowerCase()
         );
         if (slashVendor !== undefined) {
@@ -87,7 +93,12 @@ export function resolveTypedModelTarget(
     if (gatewayOption !== undefined && slashMatch === undefined) {
       return { kind: "switch", vendor: gatewayOption.vendor, modelId: head };
     }
-    const ranked = [...options].sort((a, b) => Number(b.configured) - Number(a.configured));
+    const activeLower = activeVendor?.toLowerCase();
+    const ranked = [...options].sort(
+      (a, b) =>
+        Number(b.vendor.toLowerCase() === activeLower) - Number(a.vendor.toLowerCase() === activeLower) ||
+        Number(b.configured) - Number(a.configured)
+    );
     for (const option of ranked) {
       const listed = [option.defaultModel, ...vendorModels(option)].find((id) => id.toLowerCase() === needle);
       if (listed !== undefined) {
@@ -96,10 +107,6 @@ export function resolveTypedModelTarget(
     }
     if (slashMatch !== undefined) {
       return slashMatch;
-    }
-    const userHit = findUserModelEntry(head, activeVendor) ?? findUserModelEntry(head);
-    if (userHit !== undefined && userHit.hidden !== true) {
-      return { kind: "switch", vendor: userHit.provider, modelId: userHit.id };
     }
     const shorthand = activeVendorShorthand(head, options, activeVendor);
     if (shorthand !== undefined) {
@@ -127,8 +134,9 @@ function activeVendorShorthand(
     return undefined;
   }
   const vendor = options.find((option) => option.vendor.toLowerCase() === activeVendor.toLowerCase())?.vendor ?? activeVendor;
-  if (!isConnectVendor(vendor) || !modelAliasNames(vendor).includes(name.trim().toLowerCase())) {
+  const aliasVendor = vendor === "claude-code" ? "anthropic" : vendor;
+  if (!isConnectVendor(aliasVendor) || !modelAliasNames(aliasVendor).includes(name.trim().toLowerCase())) {
     return undefined;
   }
-  return { kind: "switch", vendor, modelId: canonicalizeModelAlias(vendor, name) };
+  return { kind: "switch", vendor, modelId: canonicalizeModelAlias(aliasVendor, name) };
 }

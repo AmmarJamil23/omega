@@ -73,6 +73,22 @@ function readJsonSafe(file: string): Record<string, unknown> | undefined {
   }
 }
 
+function hasManagedSettingsPresent(env: NodeJS.ProcessEnv): boolean {
+  if (Object.hasOwn(env, "OMEGA_MANAGED_SETTINGS_PATH") && (env["OMEGA_MANAGED_SETTINGS_PATH"]?.trim().length ?? 0) > 0) {
+    return true;
+  }
+  if (Object.hasOwn(env, "OMEGA_MANAGED_POLICY_CACHE_PATH") && (env["OMEGA_MANAGED_POLICY_CACHE_PATH"]?.trim().length ?? 0) > 0) {
+    return true;
+  }
+  const sysPath =
+    process.platform === "darwin"
+      ? "/Library/Application Support/Omega/managed-settings.json"
+      : process.platform === "win32"
+        ? path.join(env["ProgramData"] ?? "C:\\ProgramData", "Omega", "managed-settings.json")
+        : "/etc/omega/managed-settings.json";
+  return existsSync(sysPath);
+}
+
 function resolveHomeDir(env: NodeJS.ProcessEnv): string {
   const override = env["OMEGA_HOME"]?.trim() || env["HOME"]?.trim();
   return override && override.length > 0 ? override : os.homedir();
@@ -391,6 +407,12 @@ export async function tryRunFastChatTui(rawArgs: readonly string[]): Promise<boo
   const unknownFlags = unknownChatTuiFlags(rawArgs, process.env);
   if (unknownFlags.includes("--provider")) return false;
 
+  // Step aside when managed settings apply so the full managed launch preflight can refuse
+  // blocked `--model` or `--full-access` before Ink mounts (zero-core fast check).
+  if (hasManagedSettingsPresent(process.env)) {
+    return false;
+  }
+
   const refusal = chatLaunchError(rawArgs, process.env);
   if (refusal !== undefined) {
     if (refusal.exitCode === 2 && refusal.stdout !== true) process.stderr.write(refusal.message);
@@ -446,6 +468,7 @@ export async function tryRunFastChatTui(rawArgs: readonly string[]): Promise<boo
       onReadyBind: (prep) => {
         preparedRef = prep;
         prep.bindUnmount(unmount);
+        prep.openTerminalTitle();
       },
       onAbortEarly: abortEarly,
     }),
