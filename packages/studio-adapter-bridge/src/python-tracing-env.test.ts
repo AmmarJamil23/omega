@@ -2,7 +2,11 @@ import { readFile } from "node:fs/promises";
 import { describe, expect, it } from "vitest";
 import { bridgeEnvironment, bridgeVariableProblem } from "./process.js";
 
-const names = ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS", "OTEL_PYTHON_PYDANTIC_AI_INSTRUMENTATION_ENABLED"];
+const names = [
+  "OTEL_EXPORTER_OTLP_ENDPOINT",
+  "OTEL_EXPORTER_OTLP_HEADERS",
+  "OTEL_PYTHON_PYDANTIC_AI_INSTRUMENTATION_ENABLED",
+];
 
 describe("Pydantic OTLP environment boundary", () => {
   it("forwards endpoint, headers and opt-out only by explicit name", () => {
