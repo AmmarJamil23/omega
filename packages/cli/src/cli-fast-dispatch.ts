@@ -274,7 +274,8 @@ export async function tryRunFastCommand(args: readonly string[]): Promise<boolea
   }
 
   if (command === "model" || command === "models") {
-    if (rest.some((arg) => arg === "--help" || arg === "-h") && !rest.includes("--json")) {
+    const hasSubcommand = rest.some((arg) => !arg.startsWith("-"));
+    if ((command === "model" || !hasSubcommand) && rest.some((arg) => arg === "--help" || arg === "-h") && !rest.includes("--json")) {
       hardenIntrinsicsFast();
       const [{ modelHelpText }, { wrapHelpText }, { familyHelpFilter, subcommandHelpFilter }] = await Promise.all([
         import("./model-help.js"),

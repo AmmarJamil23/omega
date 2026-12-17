@@ -2,7 +2,9 @@ import { mkdtempSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
+import { chatProviderCatalogEntryForBackend } from "../chat/provider-catalog-data.js";
 import { ChatApp } from "../chat/tui/App.js";
+import { VERTEX_DEFAULT_MODEL } from "../chat/vertex-backend.js";
 import { createTrackedInkRenderer } from "../chat/tui/ink-test-renderer.test-helper.js";
 import { createMockTuiController } from "../chat/tui/mock-controller.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "../chat/tui/preferences.js";
@@ -115,5 +117,11 @@ describe("Omega feature catalog & live /features editor", () => {
     view.stdin.write("\r");
     await new Promise((r) => setTimeout(r, 80));
     expect(view.lastFrame() ?? "").toContain("tip ·");
+  });
+});
+
+describe("provider-catalog-data default model parity", () => {
+  it("keeps Vertex default model aligned with vertex-backend.ts", () => {
+    expect(chatProviderCatalogEntryForBackend("vertex")?.defaultModel).toBe(VERTEX_DEFAULT_MODEL);
   });
 });

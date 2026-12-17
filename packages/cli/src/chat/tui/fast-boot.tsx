@@ -3,13 +3,12 @@ import os from "node:os";
 import path from "node:path";
 import { createElement, useEffect, useRef, useState } from "react";
 import { Box, render, Text, useInput, useStdout } from "ink";
+import { markBinOwnsProcess } from "../../bin-process.js";
 import { stopStartupProgress } from "../../startup-progress.js";
-import {
-  chatLaunchError,
-  shouldRouteToChatTui,
-  unknownChatTuiFlags,
-} from "../../chat-command/tui-routing.js";
+import { chatLaunchError, shouldRouteToChatTui } from "../../chat-command/tui-routing.js";
 import { chatPromptArgument, expandBackendModelArgument } from "../../chat-command/launch-args.js";
+import { maybeShowChatUpdateNotice } from "../../chat-command/update-notice.js";
+import { chatProviderCatalogEntryForBackend } from "../provider-catalog-data.js";
 import { DEFAULT_MODELS } from "../../connect/vendor-metadata.js";
 import type { ConnectVendor } from "../../connect/store.js";
 import { useComposerDraft } from "./composer-draft.js";
@@ -197,30 +196,134 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
   };
 }
 
-function hasFastBootUnsupportedFlags(args: readonly string[]): boolean {
-  for (const tok of args) {
-    const flag = tok.includes("=") ? tok.slice(0, tok.indexOf("=")) : tok;
-    if (
-      flag === "--continue" ||
-      flag === "--session" ||
-      flag === "--workspace-remote" ||
-      flag === "--remote" ||
-      flag === "--managed-agent-tui" ||
-      flag === "--permission-profile" ||
-      flag === "--trust-directory" ||
-      flag === "--verify-tree" ||
-      flag === "--verify-gate" ||
-      flag === "--workspace-server" ||
-      flag === "--workspace-server-url" ||
-      flag === "--spend-default-ceiling" ||
-      flag === "--spend-max-tokens" ||
-      flag === "--spend-max-usd" ||
-      flag === "--spend-warn"
-    ) {
-      return true;
+/** Value flags that fast-boot handles directly; every other value flag steps aside to `chatCommand`. */
+export const FAST_BOOT_ALLOWED_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  "--backend",
+  "--model",
+  "--workspace",
+]);
+
+/** Boolean flags that fast-boot handles directly; every other flag steps aside to `chatCommand`. */
+export const FAST_BOOT_ALLOWED_BOOL_FLAGS: ReadonlySet<string> = new Set([
+  "--tui",
+  "--demo",
+  "--fullscreen",
+  "--plain",
+  "--onboarding",
+  "--getstarted",
+  "--no-onboarding",
+]);
+
+/**
+ * Strict flag allowlist for fast-boot: returns `true` only when every argv token is a flag
+ * fast-boot explicitly supports (with a non-empty, non-flag value for value flags). Any other
+ * flag (such as `--worktree`, `--max-budget-usd`, `--spend-*`, `--verify-*`, `--continue`,
+ * `--permission-profile`, unknown typos, positional prompts, or future `chatCommand` flags)
+ * returns `false` so `chatCommand` runs its full pre-launch validation and setup before any UI.
+ */
+export function hasOnlyFastBootAllowedArgs(args: readonly string[]): boolean {
+  for (let i = 0; i < args.length; i += 1) {
+    const tok = args[i]!;
+    if (!tok.startsWith("--") || tok === "--") {
+      return false;
+    }
+    const eq = tok.indexOf("=");
+    if (eq >= 0) {
+      const flag = tok.slice(0, eq);
+      const val = tok.slice(eq + 1);
+      if (!FAST_BOOT_ALLOWED_VALUE_FLAGS.has(flag) || val.length === 0) {
+        return false;
+      }
+      continue;
+    }
+    if (FAST_BOOT_ALLOWED_BOOL_FLAGS.has(tok)) {
+      continue;
+    }
+    if (FAST_BOOT_ALLOWED_VALUE_FLAGS.has(tok)) {
+      const next = args[i + 1];
+      if (next === undefined || next.length === 0 || next.startsWith("-")) {
+        return false;
+      }
+      i += 1;
+      continue;
+    }
+    return false;
+  }
+  return true;
+}
+
+function readConfiguredBackend(raw: Record<string, unknown> | undefined): string | undefined {
+  if (raw === undefined) return undefined;
+  const chatSection =
+    Object.hasOwn(raw, "chat") &&
+    typeof raw["chat"] === "object" &&
+    raw["chat"] !== null &&
+    !Array.isArray(raw["chat"])
+      ? (raw["chat"] as Record<string, unknown>)
+      : undefined;
+  const candidate =
+    chatSection !== undefined &&
+    Object.hasOwn(chatSection, "backend") &&
+    typeof chatSection["backend"] === "string"
+      ? chatSection["backend"]
+      : Object.hasOwn(raw, "backend") && typeof raw["backend"] === "string"
+        ? raw["backend"]
+        : undefined;
+  const trimmed = candidate?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : undefined;
+}
+
+/**
+ * Verify that any explicit `--backend` (or saved chat-config backend) is a built-in catalog
+ * backend without loading `@omega/core`. Unknown names (e.g. `--backend nosuchvendor`), custom
+ * providers from `OMEGA_PROVIDERS_FILE`, and canonical `<backend>/<model>` forms return `false`
+ * so `chatCommand` runs `refuseUnknownChatBackend` before painting any UI.
+ */
+function hasFastBootKnownBackend(args: readonly string[], env: NodeJS.ProcessEnv): boolean {
+  if (args.includes("--demo")) return true;
+  let explicitBackend: string | undefined;
+  for (let i = 0; i < args.length; i += 1) {
+    const tok = args[i]!;
+    if (tok === "--backend") {
+      const val = args[i + 1];
+      if (val === undefined || val.trim().length === 0 || val.startsWith("-")) return false;
+      if (chatProviderCatalogEntryForBackend(val) === undefined) return false;
+      explicitBackend = val;
+      i += 1;
+      continue;
+    }
+    if (tok.startsWith("--backend=")) {
+      const val = tok.slice("--backend=".length);
+      if (val.trim().length === 0 || chatProviderCatalogEntryForBackend(val) === undefined)
+        return false;
+      explicitBackend = val;
     }
   }
-  return false;
+  if (explicitBackend !== undefined) return true;
+  const workspaceRoot = path.resolve(ownFlagValue(args, "--workspace") ?? process.cwd());
+  const projectCfg = readJsonSafe(path.join(workspaceRoot, ".omega", "chat.config.json"));
+  const globalCfg = readJsonSafe(path.join(resolveOmegaDir(env), "config.json"));
+  const savedBackend = readConfiguredBackend(projectCfg) ?? readConfiguredBackend(globalCfg);
+  if (
+    savedBackend !== undefined &&
+    chatProviderCatalogEntryForBackend(savedBackend) === undefined
+  ) {
+    return false;
+  }
+  return true;
+}
+
+/** Optional runtime seams for deterministic unit tests of {@link tryRunFastChatTui}. */
+export interface FastBootRuntimeHooks {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly stdinIsTty?: boolean;
+  readonly markOwnsProcess?: () => void;
+  readonly startUpdateNotice?: (
+    args: readonly string[],
+    workspaceRoot: string,
+    env: NodeJS.ProcessEnv,
+  ) => void;
+  readonly renderBoot?: (args: readonly string[], seed: FastBootSeed) => Promise<number>;
 }
 
 function BootableChatRoot({
@@ -407,21 +510,23 @@ function BootableChatRoot({
  * `<Composer>` accepting keystrokes while `@omega/core` & the backend controller hydrate in the background.
  * Returns `true` when handled (setting `process.exitCode`), or `false` to fall back to `cli-main.js`.
  */
-export async function tryRunFastChatTui(rawArgs: readonly string[]): Promise<boolean> {
+export async function tryRunFastChatTui(
+  rawArgs: readonly string[],
+  hooks?: FastBootRuntimeHooks,
+): Promise<boolean> {
+  const env = hooks?.env ?? process.env;
+  const stdinIsTty = hooks?.stdinIsTty ?? process.stdin.isTTY === true;
   if (rawArgs.includes("--help") || rawArgs.includes("-h")) return false;
-  if (!shouldRouteToChatTui(rawArgs, {})) return false;
-  if (hasFastBootUnsupportedFlags(rawArgs)) return false;
-
-  const unknownFlags = unknownChatTuiFlags(rawArgs, process.env);
-  if (unknownFlags.includes("--provider")) return false;
+  if (!shouldRouteToChatTui(rawArgs, {}, stdinIsTty)) return false;
+  if (!hasOnlyFastBootAllowedArgs(rawArgs)) return false;
 
   // Step aside when managed settings apply so the full managed launch preflight can refuse
   // blocked `--model` or `--full-access` before Ink mounts (zero-core fast check).
-  if (hasManagedSettingsPresent(process.env)) {
+  if (hasManagedSettingsPresent(env)) {
     return false;
   }
 
-  const refusal = chatLaunchError(rawArgs, process.env);
+  const refusal = chatLaunchError(rawArgs, env);
   if (refusal !== undefined) {
     if (refusal.exitCode === 2 && refusal.stdout !== true) process.stderr.write(refusal.message);
     else process.stdout.write(refusal.message);
@@ -433,8 +538,24 @@ export async function tryRunFastChatTui(rawArgs: readonly string[]): Promise<boo
   if (chatPromptArgument(expandedArgs) !== undefined) {
     return false;
   }
+  if (!hasFastBootKnownBackend(expandedArgs, env)) {
+    return false;
+  }
 
-  const seed = readFastBootSeed(expandedArgs, process.env);
+  // The fast path IS the bin: claim process ownership so `/cd` relaunch and `omega sessions --live`
+  // behave identically to `chatCommand`, and kick off the non-blocking update check.
+  (hooks?.markOwnsProcess ?? markBinOwnsProcess)();
+
+  const seed = readFastBootSeed(expandedArgs, env);
+  if (hooks?.startUpdateNotice !== undefined) {
+    hooks.startUpdateNotice(expandedArgs, seed.workspaceRoot, env);
+  } else {
+    void maybeShowChatUpdateNotice(expandedArgs, { workspace: seed.workspaceRoot, env });
+  }
+  if (hooks?.renderBoot !== undefined) {
+    process.exitCode = await hooks.renderBoot(expandedArgs, seed);
+    return true;
+  }
   const out = process.stdout;
   const altScreen = seed.fullscreen && out.isTTY === true;
   if (altScreen) {

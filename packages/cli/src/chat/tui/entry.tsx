@@ -852,6 +852,8 @@ export async function prepareChatTuiLaunch(
   controller.stop = () => {
     if (exitArmed) return;
     exitArmed = true;
+    // Stop rendering before controller callbacks can schedule another frame, then restore and
+    // print the saved-session epilogue. Bounded shutdown still defeats a stuck model socket.
     lifecycle.exitProcess(0);
   };
 
@@ -910,6 +912,8 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   try {
     await waitUntilExit();
   } catch (error) {
+    // Ink rejects waitUntilExit on a render error that escaped the boundary (e.g. thrown outside the
+    // tree). A crashed UI must never read as a clean exit: say what happened and exit non-zero.
     exitCode = 1;
     try {
       process.stderr.write(`${formatTuiRenderCrash(error)}\n`);
