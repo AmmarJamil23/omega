@@ -12,9 +12,11 @@ import {
   ToolRegistry,
   tool,
 } from "./index.js";
+import { trackModelFetch } from "./model-no-send.js";
+import { withStreamCutResendRun } from "./model-stream-cut-resend.js";
 import { collectModelStream } from "./streaming.js";
 import { createVertexGeminiStreamingProvider } from "./vertex-gemini-stream.js";
-import type { ModelRequest, ModelStreamEvent } from "./types.js";
+import type { ModelProvider, ModelRequest, ModelStreamEvent } from "./types.js";
 
 const request = {
   messages: [{ role: "user", content: "hi" }],
@@ -530,6 +532,7 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     expect(offRun.getCalls()).toBe(1);
 
     const onRun = makeRuntime(true);
+    const runtimeEvents: ModelStreamEvent[] = [];
     const out = await onRun.runtime.run(
       {
         id: "a",
@@ -540,8 +543,473 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
         sandbox: { mode: "none" },
       },
       { input: "hi" },
+      {
+        onModelStreamEvent: (ev) => {
+          runtimeEvents.push(ev);
+        },
+      },
     );
     expect(out.content).toBe("recovered");
     expect(onRun.getCalls()).toBe(2);
+    expect(
+      runtimeEvents.some(
+        (ev) =>
+          ev.kind === "model.stream.retracted" &&
+          ev.metadata?.reason === "stream_cut_after_output" &&
+          ev.metadata?.resent_after_output_cut === true,
+      ),
+    ).toBe(true);
+  });
+
+  it("postOutputCutGrant vetoes Responses mcpServers, :online models, and unreadable-body providers even when resendStreamCutAfterOutput is true", async () => {
+    const cutErr = () =>
+      new TypeError("terminated", {
+        cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+      });
+
+    const mcpFrames = [
+      `data: ${JSON.stringify({ type: "response.output_item.done", item: { type: "mcp_call", id: "mc_1", server_label: "tickets", name: "create_ticket", arguments: "{}", output: "ok" } })}\n\n`,
+      `data: ${JSON.stringify({ type: "response.output_text.delta", delta: "Created ticket" })}\n\n`,
+    ].join("");
+    const mcpOk = [
+      `data: ${JSON.stringify({ type: "response.output_text.delta", delta: "recovered" })}\n\n`,
+      `data: ${JSON.stringify({ type: "response.completed", response: { id: "resp_ok", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "recovered" }] }] } })}\n\n`,
+    ].join("");
+
+    let mcpCalls = 0;
+    const mcpProvider = createRetryingModelProvider(
+      structuredResponsesModel({
+        id: "resp-mcp",
+        baseUrl: "http://127.0.0.1:9/v1",
+        model: "gpt-4.1",
+        apiKey: "k",
+        mcpServers: [
+          {
+            label: "tickets",
+            url: "https://mcp.example.test/sse",
+            requireApproval: "never",
+          },
+        ],
+        fetch: (async () =>
+          ++mcpCalls === 1
+            ? cutStream(mcpFrames, cutErr)
+            : new Response(mcpOk, {
+                status: 200,
+                headers: { "content-type": "text/event-stream" },
+              })) as unknown as typeof fetch,
+      }),
+      { maxRetries: 2, baseDelayMs: 0, sleep: async () => {}, resendStreamCutAfterOutput: true },
+    );
+    const mcpCaught = await collectModelStream(mcpProvider.stream!(request)).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(mcpCaught).toBeInstanceOf(ModelStreamInterruptedError);
+    expect(mcpCalls).toBe(1);
+
+    let onlineCalls = 0;
+    const onlineProvider = createRetryingModelProvider(
+      chatCompletionsModel({
+        id: "chat-online",
+        baseUrl: "http://127.0.0.1:9/v1",
+        model: "openai/gpt-4o:online",
+        apiKey: "k",
+        fetch: (async () =>
+          ++onlineCalls === 1
+            ? cutStream(chatFrame("partial"), cutErr)
+            : new Response(chatOk, {
+                status: 200,
+                headers: { "content-type": "text/event-stream" },
+              })) as unknown as typeof fetch,
+      }),
+      { maxRetries: 2, baseDelayMs: 0, sleep: async () => {}, resendStreamCutAfterOutput: true },
+    );
+    const onlineCaught = await collectModelStream(onlineProvider.stream!(request)).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(onlineCaught).toBeInstanceOf(ModelStreamInterruptedError);
+    expect(onlineCalls).toBe(1);
+
+    let unreadableCalls = 0;
+    const customProvider: ModelProvider = {
+      id: "custom-unreadable",
+      supports: ["text"],
+      async generate() {
+        return { content: "ok" };
+      },
+      async *stream() {
+        unreadableCalls += 1;
+        yield { kind: "model.stream.delta", content: "partial" };
+        throw new ModelStreamInterruptedError(
+          "custom-unreadable",
+          "custom",
+          "completed",
+          undefined,
+          {
+            eventsReceived: 1,
+            bytesReceived: 7,
+            transportCut: true,
+            cause: cutErr(),
+          },
+        );
+      },
+    };
+    const unreadableRetrying = createRetryingModelProvider(customProvider, {
+      maxRetries: 2,
+      baseDelayMs: 0,
+      sleep: async () => {},
+      resendStreamCutAfterOutput: true,
+    });
+    const unreadableCaught = await collectModelStream(unreadableRetrying.stream!(request)).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(unreadableCaught).toBeInstanceOf(ModelStreamInterruptedError);
+    expect(unreadableCalls).toBe(1);
+
+    let approvalCalls = 0;
+    const trackedApprovalFetch = trackModelFetch(
+      (async () =>
+        new Response("", {
+          status: 200,
+          headers: { "content-type": "text/event-stream" },
+        })) as unknown as typeof fetch,
+    );
+    const approvalProvider: ModelProvider = {
+      id: "approval-grant",
+      supports: ["text"],
+      async generate() {
+        return { content: "ok" };
+      },
+      async *stream() {
+        approvalCalls += 1;
+        await trackedApprovalFetch("http://127.0.0.1:9/v1/responses", {
+          method: "POST",
+          body: JSON.stringify({
+            model: "gpt-4.1",
+            input: [{ type: "mcp_approval_response", approval_request_id: "apr_1", approve: true }],
+          }),
+        });
+        yield { kind: "model.stream.delta", content: "partial" };
+        throw new ModelStreamInterruptedError(
+          "approval-grant",
+          "responses",
+          "response.completed",
+          undefined,
+          {
+            eventsReceived: 1,
+            bytesReceived: 7,
+            transportCut: true,
+            cause: cutErr(),
+          },
+        );
+      },
+    };
+    const approvalRetrying = createRetryingModelProvider(approvalProvider, {
+      maxRetries: 2,
+      baseDelayMs: 0,
+      sleep: async () => {},
+      resendStreamCutAfterOutput: true,
+    });
+    const approvalCaught = await collectModelStream(approvalRetrying.stream!(request)).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(approvalCaught).toBeInstanceOf(ModelStreamInterruptedError);
+    expect(approvalCalls).toBe(1);
+  });
+
+  it("before-output typed cut does not take postOutputCutGrant or bypass before-output caps", async () => {
+    const cutErr = () =>
+      new TypeError("terminated", {
+        cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+      });
+    const roleOnlyFrame = `data: ${JSON.stringify({
+      id: "c",
+      object: "chat.completion.chunk",
+      created: 0,
+      model: "m",
+      choices: [{ index: 0, delta: { role: "assistant" }, finish_reason: null }],
+    })}\n\n`;
+
+    // With resendStreamCutBeforeOutput off (default) and resendStreamCutAfterOutput on,
+    // a cut after only a non-output role frame must NOT retry via postOutputCutGrant.
+    let callsNoBeforeOptIn = 0;
+    const noBeforeProvider = createRetryingModelProvider(
+      chatCompletionsModel({
+        id: "before-cut-off",
+        baseUrl: "http://127.0.0.1:9/v1",
+        model: "m",
+        apiKey: "k",
+        fetch: (async () => {
+          callsNoBeforeOptIn += 1;
+          return cutStream(roleOnlyFrame, cutErr);
+        }) as unknown as typeof fetch,
+      }),
+      {
+        maxRetries: 3,
+        baseDelayMs: 0,
+        sleep: async () => {},
+        resendStreamCutAfterOutput: true,
+      },
+    );
+    const noBeforeCaught = await collectModelStream(noBeforeProvider.stream!(request)).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(noBeforeCaught).toBeInstanceOf(ModelStreamInterruptedError);
+    expect(callsNoBeforeOptIn).toBe(1);
+
+    // With both resendStreamCutBeforeOutput and resendStreamCutAfterOutput enabled,
+    // a before-output cut must still honor STREAM_CUT_RESENDS_PER_CALL (3 resends => 4 sends total, not maxRetries+1 = 7).
+    let callsWithBefore = 0;
+    const withBeforeProvider = createRetryingModelProvider(
+      chatCompletionsModel({
+        id: "before-cut-capped",
+        baseUrl: "http://127.0.0.1:9/v1",
+        model: "m",
+        apiKey: "k",
+        fetch: (async () => {
+          callsWithBefore += 1;
+          return cutStream(roleOnlyFrame, cutErr);
+        }) as unknown as typeof fetch,
+      }),
+      {
+        maxRetries: 6,
+        baseDelayMs: 0,
+        sleep: async () => {},
+        resendStreamCutBeforeOutput: true,
+        resendStreamCutAfterOutput: true,
+      },
+    );
+    const withBeforeCaught = await collectModelStream(withBeforeProvider.stream!(request)).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(withBeforeCaught).toBeInstanceOf(ModelStreamInterruptedError);
+    expect(callsWithBefore).toBe(4);
+
+    // And inside a run scope with resendStreamCutRunBudget: 1, before-output cuts stop at 1 resend (2 sends total).
+    let callsRunBudget = 0;
+    const runBudgetProvider = createRetryingModelProvider(
+      chatCompletionsModel({
+        id: "before-cut-run-budget",
+        baseUrl: "http://127.0.0.1:9/v1",
+        model: "m",
+        apiKey: "k",
+        fetch: (async () => {
+          callsRunBudget += 1;
+          return cutStream(roleOnlyFrame, cutErr);
+        }) as unknown as typeof fetch,
+      }),
+      {
+        maxRetries: 6,
+        baseDelayMs: 0,
+        sleep: async () => {},
+        resendStreamCutBeforeOutput: true,
+        resendStreamCutAfterOutput: true,
+        resendStreamCutRunBudget: 1,
+      },
+    );
+    const runBudgetCaught = await collectModelStream(
+      withStreamCutResendRun({ runId: "run-budget-1" }, () => runBudgetProvider.stream!(request)),
+    ).then(
+      () => undefined,
+      (e: unknown) => e,
+    );
+    expect(runBudgetCaught).toBeInstanceOf(ModelStreamInterruptedError);
+    expect(callsRunBudget).toBe(2);
+  });
+
+  it("OmegaRuntime canRetryRuntimeStreamError vetoes mcpServers, :online models, idempotent: false, and unreadable bodies", async () => {
+    const cutErr = () =>
+      new TypeError("terminated", {
+        cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
+      });
+
+    const mcpFrames = [
+      `data: ${JSON.stringify({ type: "response.output_item.done", item: { type: "mcp_call", id: "mc_1", server_label: "tickets", name: "create_ticket", arguments: "{}", output: "ok" } })}\n\n`,
+      `data: ${JSON.stringify({ type: "response.output_text.delta", delta: "Created ticket" })}\n\n`,
+    ].join("");
+    const mcpOk = [
+      `data: ${JSON.stringify({ type: "response.output_text.delta", delta: "recovered" })}\n\n`,
+      `data: ${JSON.stringify({ type: "response.completed", response: { id: "resp_ok", output: [{ type: "message", role: "assistant", content: [{ type: "output_text", text: "recovered" }] }] } })}\n\n`,
+    ].join("");
+
+    // 1. Responses + mcpServers
+    let mcpCalls = 0;
+    const mcpProvider = structuredResponsesModel({
+      id: "rt-mcp",
+      baseUrl: "http://127.0.0.1:9/v1",
+      model: "gpt-4.1",
+      apiKey: "k",
+      mcpServers: [
+        {
+          label: "tickets",
+          url: "https://mcp.example.test/sse",
+          requireApproval: "never",
+        },
+      ],
+      fetch: (async () =>
+        ++mcpCalls === 1
+          ? cutStream(mcpFrames, cutErr)
+          : new Response(mcpOk, {
+              status: 200,
+              headers: { "content-type": "text/event-stream" },
+            })) as unknown as typeof fetch,
+    });
+    const mcpRuntime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(mcpProvider),
+      streaming: "required",
+      modelRetry: {
+        enabled: true,
+        maxRetries: 2,
+        baseDelayMs: 0,
+        sleep: async () => {},
+        resendStreamCutAfterOutput: true,
+      },
+    });
+    await expect(
+      mcpRuntime.run(
+        {
+          id: "a",
+          name: "A",
+          model: "rt-mcp",
+          instructions: "Go",
+          tools: [],
+          sandbox: { mode: "none" },
+        },
+        { input: "create ticket" },
+      ),
+    ).rejects.toBeInstanceOf(ModelStreamInterruptedError);
+    expect(mcpCalls).toBe(1);
+
+    // 2. :online model
+    let onlineCalls = 0;
+    const onlineProvider = chatCompletionsModel({
+      id: "rt-online",
+      baseUrl: "http://127.0.0.1:9/v1",
+      model: "openai/gpt-4o:online",
+      apiKey: "k",
+      fetch: (async () =>
+        ++onlineCalls === 1
+          ? cutStream(chatFrame("partial"), cutErr)
+          : new Response(chatOk, {
+              status: 200,
+              headers: { "content-type": "text/event-stream" },
+            })) as unknown as typeof fetch,
+    });
+    const onlineRuntime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(onlineProvider),
+      streaming: "required",
+      modelRetry: {
+        enabled: true,
+        maxRetries: 2,
+        baseDelayMs: 0,
+        sleep: async () => {},
+        resendStreamCutAfterOutput: true,
+      },
+    });
+    await expect(
+      onlineRuntime.run(
+        {
+          id: "a",
+          name: "A",
+          model: "rt-online",
+          instructions: "Go",
+          tools: [],
+          sandbox: { mode: "none" },
+        },
+        { input: "search news" },
+      ),
+    ).rejects.toBeInstanceOf(ModelStreamInterruptedError);
+    expect(onlineCalls).toBe(1);
+
+    // 3. metadata.idempotent: false
+    let nonIdempotentCalls = 0;
+    const nonIdempotentProvider = chatCompletionsModel({
+      id: "rt-non-idempotent",
+      baseUrl: "http://127.0.0.1:9/v1",
+      model: "m",
+      apiKey: "k",
+      fetch: (async () =>
+        ++nonIdempotentCalls === 1
+          ? cutStream(chatFrame("partial"), cutErr)
+          : new Response(chatOk, {
+              status: 200,
+              headers: { "content-type": "text/event-stream" },
+            })) as unknown as typeof fetch,
+    });
+    const nonIdempotentRuntime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(nonIdempotentProvider),
+      streaming: "required",
+      modelRetry: {
+        enabled: true,
+        maxRetries: 2,
+        baseDelayMs: 0,
+        sleep: async () => {},
+        resendStreamCutAfterOutput: true,
+      },
+    });
+    await expect(
+      nonIdempotentRuntime.run(
+        {
+          id: "a",
+          name: "A",
+          model: "rt-non-idempotent",
+          instructions: "Go",
+          tools: [],
+          sandbox: { mode: "none" },
+        },
+        { input: "charge card", metadata: { idempotent: false } },
+      ),
+    ).rejects.toBeInstanceOf(ModelStreamInterruptedError);
+    expect(nonIdempotentCalls).toBe(1);
+
+    // 4. Unreadable body (custom provider without tracked fetch)
+    let customCalls = 0;
+    const customProvider: ModelProvider = {
+      id: "rt-custom",
+      supports: ["text"],
+      async generate() {
+        return { content: "ok" };
+      },
+      async *stream() {
+        customCalls += 1;
+        yield { kind: "model.stream.delta", content: "partial" };
+        throw new ModelStreamInterruptedError("rt-custom", "custom", "completed", undefined, {
+          eventsReceived: 1,
+          bytesReceived: 7,
+          transportCut: true,
+          cause: cutErr(),
+        });
+      },
+    };
+    const customRuntime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(customProvider),
+      streaming: "required",
+      modelRetry: {
+        enabled: true,
+        maxRetries: 2,
+        baseDelayMs: 0,
+        sleep: async () => {},
+        resendStreamCutAfterOutput: true,
+      },
+    });
+    await expect(
+      customRuntime.run(
+        {
+          id: "a",
+          name: "A",
+          model: "rt-custom",
+          instructions: "Go",
+          tools: [],
+          sandbox: { mode: "none" },
+        },
+        { input: "hi" },
+      ),
+    ).rejects.toBeInstanceOf(ModelStreamInterruptedError);
+    expect(customCalls).toBe(1);
   });
 });

@@ -130,7 +130,7 @@
       "packages/core/src/runtime.ts:5252-5284": [{ "text": "if (toolGuidanceContent.length > 0 && toolGuidanceSignal !== undefined) {", "sha": "896196adf074" }],
       "packages/core/src/runtime.ts:5255": [{ "text": "content: toolGuidanceContent", "sha": "25f92c8848af" }],
       "packages/core/src/runtime.ts:5258-5262": [{ "text": "turn,", "sha": "e504f7bf3d7e" }],
-      "packages/core/src/runtime.ts:5900-5930": [{ "text": "} catch (error) {", "sha": "fde0b9703bcd" }],
+      "packages/core/src/runtime.ts:5900-5930": [{ "text": "} catch (error) {", "sha": "b6f30c9170d3" }],
       "packages/core/src/runtime.ts:6180-6206": [{ "text": "await retractProvisionalStream(\"middleware_end\", \"unavailable\");", "sha": "410eb9dcdc4c" }],
       "packages/core/src/runtime.ts:6277-6361": [{ "text": "finalizationOnly = true;", "sha": "a118b2072565" }],
       "packages/core/src/runtime.ts:6316-6326": [{ "text": "const result: ToolResult = {", "sha": "2f41d2209d97" }],

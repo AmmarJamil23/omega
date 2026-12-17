@@ -28,7 +28,7 @@
       "packages/core/src/permissions.ts:779-836": [{ "text": "/**", "sha": "833fda1ad218" }],
       "packages/core/src/permissions.ts:796-806": [{ "text": "if (grant) {", "sha": "06061e2a9a70" }],
       "packages/core/src/permissions.ts:963-967": [{ "text": "argumentScope,", "sha": "7da9d8d43647" }],
-      "packages/core/src/runtime.ts:10044-10225": [{ "text": "return response;", "sha": "800a104b1efb" }],
+      "packages/core/src/runtime.ts:10044-10225": [{ "text": "return response;", "sha": "a37b56062a18" }],
       "packages/core/src/runtime.ts:10085-10093": [{ "text": "// Only newly received output counts, never lifecycle, usage or terminal summaries.", "sha": "f94fc0184aa5" }],
       "packages/core/src/runtime.ts:10191-10195": [{ "text": "}", "sha": "f0b083fe0cd4" }],
       "packages/core/src/runtime.ts:10980-10990": [{ "text": "try {", "sha": "a3ef0622cb8d" }],

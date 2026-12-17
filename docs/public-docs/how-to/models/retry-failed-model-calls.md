@@ -174,7 +174,7 @@ For a time budget, jitter, connection-failure rules and the live-test record, se
 
 <details><summary>Source</summary>
 
-The schedule options and their defaults, `jitter`, `random`, `sleep`, `onRetry` and `onRetryResume`: `packages/core/src/model-retry.ts:98-149`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:343-346`. `onRetryResume` runs after the wait, which rejects when the request is aborted (`packages/core/src/model-retry.ts:390-398`, `packages/core/src/model-retry.ts:706-723`).
+The schedule options and their defaults, `jitter`, `random`, `sleep`, `onRetry` and `onRetryResume`: `packages/core/src/model-retry.ts:98-149`. Jitter validation and the default random source: `packages/core/src/model-retry.ts:343-346`. `onRetryResume` runs after the wait, which rejects when the request is aborted (`packages/core/src/model-retry.ts:390-398`, `packages/core/src/model-retry.ts:707-724`).
 
 </details>
 

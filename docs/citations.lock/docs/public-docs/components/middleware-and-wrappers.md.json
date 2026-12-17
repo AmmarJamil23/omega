@@ -11,7 +11,7 @@
       "packages/core/src/framework.ts:4443-4512": [{ "text": "while (pending.length > 0 && seen.size < 16) {", "sha": "a882c0f95730" }],
       "packages/core/src/framework.ts:4488-4511": [{ "text": "const routes = normalizeModelRouterRoutes(options.providers);", "sha": "0613d772d2ba" }],
       "packages/core/src/model-provider-declaration.ts:48-68": [{ "text": "/**", "sha": "ad987f3a3e49" }],
-      "packages/core/src/model-retry.ts:362-561": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "5c1577e5263e" }],
+      "packages/core/src/model-retry.ts:362-561": [{ "text": "export function createRetryingModelProvider(given: ModelProvider, options: ModelRetryOptions = {}): ModelProvider {", "sha": "f45b3fdfd096" }],
       "packages/core/src/model-retry.ts:369-371": [{ "text": "const previous = inheritedThroughPlainLayers<{ inner: ModelProvider; replaySafe?: ModelRetryOptions[\"isAdditionalReplaySafe\"]; resendStreamCut?: boolean;", "sha": "b123009475aa" }],
       "packages/core/src/model-retry.ts:385-410": [{ "text": "throw new TypeError(\"Model retry resendStreamCutRunBudget must be a non-negative integer.\");", "sha": "ecce068c2086" }],
       "packages/core/src/model-retry.ts:443-457": [{ "text": "const wrapped: ModelProvider = {", "sha": "105d42657af5" }],

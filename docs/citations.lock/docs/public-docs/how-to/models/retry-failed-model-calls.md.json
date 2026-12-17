@@ -19,7 +19,7 @@
       "packages/core/src/model-retry.ts:498-500": [{ "text": "} finally {", "sha": "ff89b9e3fcaa" }],
       "packages/core/src/model-retry.ts:506-559": [{ "text": "if (inner.stream !== undefined) {", "sha": "f54117a4e942" }],
       "packages/core/src/model-retry.ts:523-529": [{ "text": "let suppressPrefix = replacingReasoning;", "sha": "5dd77ef5aa96" }],
-      "packages/core/src/model-retry.ts:706-723": [{ "text": "if (code !== undefined) return RETRYABLE_NETWORK_CODES.has(code) || RETRYABLE_HTTP2_CODES.has(code) || code === \"ERR_STREAM_PREMATURE_CLOSE\";", "sha": "91eb10c12498" }],
+      "packages/core/src/model-retry.ts:707-724": [{ "text": "if (code !== undefined) return RETRYABLE_NETWORK_CODES.has(code) || RETRYABLE_HTTP2_CODES.has(code) || code === \"ERR_STREAM_PREMATURE_CLOSE\";", "sha": "91eb10c12498" }],
       "packages/core/src/model-retry.ts:98-149": [{ "text": "* @default 3", "sha": "13c33f57c8cf" }]
     }
   }

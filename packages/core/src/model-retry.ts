@@ -21,7 +21,7 @@ import { inheritedThroughPlainLayers, retryPhysicalMaps } from "./model-provider
 import { isModelStreamInterruptedError, ModelStreamInterruptedError } from "./model-stream-integrity.js";
 import { MODEL_STREAM_STALL_RETRY_STATUS, MODEL_STREAM_STALLED_ERROR_CODE, ModelStreamStalledError, modelStreamStalledErrorOf, notifyModelStreamStallRetry } from "./model-stream-stall.js";
 import { modelRequestDispatchState } from "./model-provider-http-error.js";
-import { createModelNoSendAttempt } from "./model-no-send.js";
+import { createModelNoSendAttempt, isModelResendVetoed } from "./model-no-send.js";
 import { ownField } from "./own-fields.js";
 import { createOneKeyGatewayReplayScope, isOneKeyReplayForbidden } from "./one-key-gateway-evidence.js";
 
@@ -480,7 +480,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           const stalled = isProviderMaskRefusal(error) || request.signal?.aborted === true || isOneKeyReplayForbidden(error) ||
             errorChain(error).some((entry) => property(entry, "replaySafe") === false) || isModelTransportFinal(error) ? undefined : modelStreamStalledErrorOf(error);
           if (stalled !== undefined && stalled.phase === "first-byte" && stalled.attempts < 2) {
-            if (stallResendVetoed(noSend, callerRequest)) throw markModelTransportFinal(error);
+            if (isModelResendVetoed(noSend, callerRequest)) throw markModelTransportFinal(error);
             if (stallRetried) {
               throw markModelTransportFinal(new ModelStreamStalledError({ phase: stalled.phase, afterMs: stalled.afterMs, providerId: stalled.providerId ?? inner.id, attempts: 2 }));
             }
@@ -563,7 +563,7 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           // already made by an inner layer (its own retry spent, `attempts` at 2).
           const stalled = yieldingToConsumer || isProviderMaskRefusal(error) || request.signal?.aborted === true || isOneKeyReplayForbidden(error) ||
             errorChain(error).some((entry) => property(entry, "replaySafe") === false) || isModelTransportFinal(error) ? undefined : modelStreamStalledErrorOf(error);
-          if (stalled !== undefined && stalled.attempts < 2) { if (stallResendVetoed(noSend, callerRequest)) throw markModelTransportFinal(error);
+          if (stalled !== undefined && stalled.attempts < 2) { if (isModelResendVetoed(noSend, callerRequest)) throw markModelTransportFinal(error);
             if (stallRetried) {
               throw markModelTransportFinal(new ModelStreamStalledError({ phase: stalled.phase, afterMs: stalled.afterMs, providerId: stalled.providerId ?? inner.id, attempts: 2 }));
             }
@@ -595,15 +595,16 @@ export function createRetryingModelProvider(given: ModelProvider, options: Model
           // Once an attempt of this call produced model output, the call gets no more before-output stream-cut resends.
           if (cutChain !== undefined && (output !== "none" || cutOutput)) cutChain.output = true;
           const postOutputCutGrant = resendStreamCutAfterOutput
+            && (output !== "none" || cutOutput)
             && isModelStreamInterruptedError(error)
             && property(error, "transportCut") === true
-            && !isMarkedNonIdempotent(callerRequest)
+            && !isModelResendVetoed(noSend, callerRequest)
             && !errorChain(error).some((entry) => property(entry, "replaySafe") === false)
             && !isOneKeyReplayForbidden(error)
             && modelRequestDispatchState(error) !== true
             && modelRequestDispatchState(error) !== "unknown";
           const cutGrant = resendStreamCut && output === "none" && !cutOutput && cutChain !== undefined && !cutChain.output &&
-            cutChain.resends < STREAM_CUT_RESENDS_PER_CALL && !isMarkedNonIdempotent(callerRequest) && noSend?.sentProviderSideTools() === false;
+            cutChain.resends < STREAM_CUT_RESENDS_PER_CALL && !isModelResendVetoed(noSend, callerRequest);
           let granted: boolean | "cut" | "gateway" = false;
           if (yieldingToConsumer || isProviderMaskRefusal(error) || request.signal?.aborted === true || replacingReasoning ||
               (output === "committed" && !postOutputCutGrant) ||
@@ -744,11 +745,6 @@ function rawCarriesUsage(raw: unknown): boolean {
 /** A Chat Completions frame with no model output: no content, reasoning, tool call, finish reason or usage (a role-only frame). */
 function isEmptyChatFrame(raw: unknown, api: unknown): boolean {
   return api === "chat.completions" && !rawCarriesUsage(raw) && !rawContainsToolCall(raw) && chatFrameProgress(raw) === undefined;
-}
-
-/** A request the caller marked non-idempotent (`metadata.idempotent: false`): the stream-cut resend is not used for it. */
-function isMarkedNonIdempotent(request: ModelRequest): boolean {
-  return field(field(request, "metadata"), "idempotent") === false;
 }
 
 /** Some adapters accumulate a tool start until arguments or completion. The raw frame is already a barrier. */
@@ -1317,16 +1313,7 @@ function transportCauseOf(error: unknown): string {
 }
 import { reportGenerateResend, type GenerateResendTraceEvent } from "./model-gateway-error-resend.js";
 
-// The stream-stall resend's guards and wait.
-/**
- * True when a stalled stream must not be sent again: its request body carries a provider-executed tool or grants a
- * remote MCP approval, or was not seen (an attempt that cannot tell counts as carrying them), or the caller marked the
- * request non-idempotent. The same vetoes the stream-cut grant and the gateway-status grant for 502 and 504 apply.
- */
-function stallResendVetoed(attempt: GatewayErrorAttempt | undefined, request: ModelRequest): boolean {
-  return attempt?.sentProviderSideTools?.() !== false || attempt.sentApprovalGrant?.() !== false || isMarkedNonIdempotent(request);
-}
-
+// The stream-stall resend's wait.
 /** The stream-stall resend's wait: the first connection-class floor plus up to half of it, clamped to `maxDelayMs` and the remaining budget. */
 function stallFloorWaitMs(backoff: ConnectionBackoff | undefined, maxDelayMs: number, remaining: number | undefined, random: () => number): number {
   return connectionWaitMs({ connectionClass: "cut", n: 0, floorMs: backoff?.floorMs ?? DEFAULT_CONNECTION_FLOOR_MS }, maxDelayMs, remaining, random);
