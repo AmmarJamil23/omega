@@ -43,7 +43,7 @@ Agent guardrail checks are attached separately from the spec (`packages/core/src
 
 <details><summary>Source</summary>
 
-`omega run` passes the policy file as the runtime's `routePolicyStore` (`packages/cli/src/cli-main.ts:1495`, `packages/cli/src/run-route-policy.ts:4-8`). The runtime applies the newest promoted policy only when it has one (`packages/core/src/runtime.ts:2476-2508`).
+`omega run` passes the policy file as the runtime's `routePolicyStore` (`packages/cli/src/cli-main.ts:1507`, `packages/cli/src/run-route-policy.ts:4-8`). The runtime applies the newest promoted policy only when it has one (`packages/core/src/runtime.ts:2476-2508`).
 
 </details>
 
@@ -137,7 +137,7 @@ A successful result goes into the tool message as it is, after the tool's projec
 
 <details><summary>Source</summary>
 
-Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:629-647`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-195`), called from `packages/cli/src/cli-main.ts:1503` and `packages/cli/src/cli-main.ts:5883`.
+Project-scope servers are dropped at load (`packages/cli/src/chat/config.ts:629-647`). The bridge: `runMcpMode`, `missingTools`, `bridgeRunMcpServers` and `bridgeWorkerMcpServers` (`packages/cli/src/run-mcp.ts:16-195`), called from `packages/cli/src/cli-main.ts:1515` and `packages/cli/src/cli-main.ts:5895`.
 
 </details>
 
@@ -214,7 +214,7 @@ Set up Docker first on Linux for the orchestration script child. Bubblewrap need
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:18-27` states what `LocalSandbox` confines. The home directory's credential stores: `SANDBOX_DEFAULT_HOME_SECRET_PATHS` in `packages/core/src/sandbox-shell-confinement.ts`. Kernel confinement exists only on macOS (`packages/core/src/sandbox-shell-confinement.ts:447-498`), and its writable roots hold the scratch directories the sandbox passes (`packages/core/src/sandbox-shell-confinement.ts:511-515`, `packages/core/src/sandbox.ts:611-615`). The Linux mount namespace's plan (`packages/core/src/sandbox-linux-mount-confinement.ts:298-431`) and setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1025-1091`).
+`packages/core/src/sandbox.ts:18-27` states what `LocalSandbox` confines. The home directory's credential stores: `SANDBOX_DEFAULT_HOME_SECRET_PATHS` in `packages/core/src/sandbox-shell-confinement.ts`. Kernel confinement exists only on macOS (`packages/core/src/sandbox-shell-confinement.ts:447-498`), and its writable roots hold the scratch directories the sandbox passes (`packages/core/src/sandbox-shell-confinement.ts:511-515`, `packages/core/src/sandbox.ts:612-616`). The Linux mount namespace's plan (`packages/core/src/sandbox-linux-mount-confinement.ts:298-431`) and setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1025-1091`).
 
 </details>
 
@@ -239,7 +239,7 @@ See [Sandbox options](../components/sandbox-options.md#image-and-network).
 
 <details><summary>Source</summary>
 
-The local plan per host (`packages/core/src/sandbox-network-confinement.ts:209-282`), the fix (`packages/core/src/sandbox-network-fix.ts:48-225`) and the refusal in `run` (`packages/core/src/sandbox.ts:856-859`). The host check `omega init` and chat use: `packages/core/src/sandbox-network-host.ts:229-285` and `packages/cli/src/init-sandbox-host.ts:43-94`; Docker's `userns-remap` and rootless check: `packages/core/src/sandbox-network-host.ts:154-209`. The templates' choice: `packages/core/src/builder.ts:557-566` and `packages/core/src/connectors.ts:1229-1233`; the first-run posture: `packages/core/src/builder.ts:2569-2615`. The Docker sandbox passes `--network` (`packages/core/src/sandbox.ts:2034-2035`), with `none` for `"none"` and `bridge` otherwise, and its constructor refuses `"egress"`. The managed-provider mapping is the managed sandbox provider's `src/register.ts`.
+The local plan per host (`packages/core/src/sandbox-network-confinement.ts:209-282`), the fix (`packages/core/src/sandbox-network-fix.ts:48-225`) and the refusal in `run` (`packages/core/src/sandbox.ts:857-860`). The host check `omega init` and chat use: `packages/core/src/sandbox-network-host.ts:229-285` and `packages/cli/src/init-sandbox-host.ts:43-94`; Docker's `userns-remap` and rootless check: `packages/core/src/sandbox-network-host.ts:154-209`. The templates' choice: `packages/core/src/builder.ts:557-566` and `packages/core/src/connectors.ts:1229-1233`; the first-run posture: `packages/core/src/builder.ts:2569-2615`. The Docker sandbox passes `--network` (`packages/core/src/sandbox.ts:2037-2038`), with `none` for `"none"` and `bridge` otherwise, and its constructor refuses `"egress"`. The managed-provider mapping is the managed sandbox provider's `src/register.ts`.
 
 </details>
 
@@ -249,7 +249,7 @@ The local plan per host (`packages/core/src/sandbox-network-confinement.ts:209-2
 
 <details><summary>Source</summary>
 
-`packages/core/src/sandbox.ts:1639-1674`.
+`packages/core/src/sandbox.ts:1640-1675`.
 
 </details>
 
@@ -260,7 +260,7 @@ With `antiLeak` `forbiddenPaths` that include `.git`, as the chat sandbox policy
 
 <details><summary>Source</summary>
 
-The refusal before the command: `packages/core/src/shell-line-git-writes.ts:5-9`. Protected paths are fingerprinted before the command and compared after it (`packages/core/src/sandbox.ts:1799-1805`). The read-only bind, with its device/inode and mountinfo checks, is the setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1025-1044`).
+The refusal before the command: `packages/core/src/shell-line-git-writes.ts:5-9`. Protected paths are fingerprinted before the command and compared after it (`packages/core/src/sandbox.ts:1802-1808`). The read-only bind, with its device/inode and mountinfo checks, is the setup script (`packages/core/src/sandbox-linux-mount-confinement.ts:1025-1044`).
 
 </details>
 
@@ -558,7 +558,7 @@ The sweep resumes each due run under a claim (`packages/core/src/workflow-expiry
 
 <details><summary>Source</summary>
 
-The CLI user and the `approvers` check, made before the run is claimed: `packages/cli/src/workflow-approver-identity.ts:53-81`, `packages/cli/src/cli-main.ts:5071-5098`. The CLI's default run store is the file `.omega/workflow-runs.json`: `packages/cli/src/workflow-run-store-path.ts:14`.
+The CLI user and the `approvers` check, made before the run is claimed: `packages/cli/src/workflow-approver-identity.ts:53-81`, `packages/cli/src/cli-main.ts:5083-5110`. The CLI's default run store is the file `.omega/workflow-runs.json`: `packages/cli/src/workflow-run-store-path.ts:14`.
 
 </details>
 

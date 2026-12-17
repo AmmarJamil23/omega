@@ -144,7 +144,7 @@ Omega's provider catalog records Ollama at `http://localhost:11434/v1` and LM St
 
 <details><summary>Source</summary>
 
-`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:189-210`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:361-372`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:348-360`. The provider class each live prefix builds: `packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7091-7127` and `packages/core/src/testing/live-model.ts:144-151`.
+`createVertexGeminiProvider` builds a `ChatCompletionsCompatibleProvider` on Vertex AI's `openapi` endpoint with a token source (`packages/core/src/vertex-auth.ts:189-210`). The environment variables: `packages/model-chat-provider/src/index.ts:117-128` and `packages/cli/src/chat/backend-resolution.ts:363-374`. The catalog entries: `packages/core/src/model-registry/builtin-providers.ts:348-360`. The provider class each live prefix builds: `packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7091-7127` and `packages/core/src/testing/live-model.ts:144-151`.
 
 </details>
 
@@ -216,7 +216,7 @@ The report's `Provider:` line names the endpoint kind, the model and the id: `Pr
 
 <details><summary>Source</summary>
 
-The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7699-7712`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:116-119`, `packages/cli/src/chat/backend-resolution.ts:361-372`.
+The provider id default and the `Provider:` line: `packages/cli/src/cli-main.ts:7711-7724`. The gateway backend refuses without an endpoint: `packages/cli/src/chat/backend-resolution.ts:116-119`, `packages/cli/src/chat/backend-resolution.ts:363-374`.
 
 </details>
 

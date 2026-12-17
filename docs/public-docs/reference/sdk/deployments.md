@@ -149,7 +149,7 @@ The constructor timeout applies separately to the create upload and each status 
 
 All implementation citations below refer to the current release source tree. They establish source behavior, not execution of these examples.
 
-[^exports]: Source: `packages/sdk/src/index.ts:351-352`; `packages/sdk/src/deployments.ts:2-11`; `packages/sdk/package.json:2-4`; `packages/sdk/package.json:16-20`; `packages/agent-server/package.json:2-17`.
+[^exports]: Source: `packages/sdk/src/index.ts:351-352`; `packages/sdk/src/deployments.ts:2-11`; `packages/sdk/package.json:2-4`; `packages/sdk/package.json:16-20`; `packages/agent-server/package.json:2-20`.
 
 [^runtime]: Source: `packages/sdk/src/index.ts:97-100`; `packages/sdk/src/index.ts:351-352`; `docs/public-docs/deploy/connect-to-a-deployment.md:22-38`; `docs/public-docs/deploy/connect-to-a-deployment.md:111-133`.
 

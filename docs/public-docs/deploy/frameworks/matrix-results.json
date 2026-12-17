@@ -41,7 +41,7 @@
       "liveStatus": "Not yet",
       "liveVerified": false,
       "modelCalls": 0,
-      "reason": "Runtime check only covers saved Flow state; deployment-level live check not established."
+      "reason": "Verified in local Docker and runtime-child checks; hosted/matrix deployment-level live run not yet recorded."
     },
     {
       "id": "pydantic-ai",
@@ -87,6 +87,33 @@
       "liveVerified": false,
       "modelCalls": 0,
       "reason": "Bounded runtime-child checks use a model stand-in; no live --local-docker deployment run recorded."
+    },
+    {
+      "id": "vercel-ai-sdk",
+      "name": "Vercel AI SDK",
+      "initTemplate": null,
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Verified in local Docker; automated matrix deployment-level live run not yet recorded."
+    },
+    {
+      "id": "mastra",
+      "name": "Mastra",
+      "initTemplate": null,
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Verified in local Docker; automated matrix deployment-level live run not yet recorded."
+    },
+    {
+      "id": "llamaindex",
+      "name": "LlamaIndex",
+      "initTemplate": null,
+      "liveStatus": "Not yet",
+      "liveVerified": false,
+      "modelCalls": 0,
+      "reason": "Custom bridge only (no built-in adapter); no automated live deployment run recorded."
     }
   ]
 }

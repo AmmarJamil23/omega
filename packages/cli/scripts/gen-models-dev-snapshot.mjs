@@ -10,7 +10,7 @@
  *
  * The optional date arg stamps `MODELS_DEV_SNAPSHOT_GENERATED_AT` (defaults to today, UTC).
  */
-import { writeFileSync } from "node:fs";
+import { readFileSync, writeFileSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
 
@@ -40,6 +40,10 @@ const VENDOR_MAP = {
 
 const here = path.dirname(fileURLToPath(import.meta.url));
 const outFile = path.join(here, "..", "src", "connect", "models-dev-snapshot.ts");
+const vendorMetaSrc = readFileSync(path.join(here, "..", "src", "connect", "vendor-metadata.ts"), "utf8");
+const vendorDefaults = Object.fromEntries(
+  [...vendorMetaSrc.matchAll(/^\s{2}([a-z0-9_]+):\s*\{[\s\S]*?defaultModel:\s*"([^"]+)"/gm)].map((m) => [m[1], m[2]])
+);
 
 const generatedAt = process.argv[2] ?? new Date().toISOString().slice(0, 10);
 
@@ -59,15 +63,19 @@ for (const [vendor, providerId] of Object.entries(VENDOR_MAP)) {
     const flagship = /claude-(?:opus|sonnet|haiku)-4|gpt-5|o3|o4|gemini-2\.5|gemini-3|deepseek/u.test(lower) ? 1 : 0;
     return [flagship, release, id];
   };
-  const ids = Object.keys(models)
+  const sorted = Object.keys(models)
     .sort((a, b) => {
       const ra = rankModel(a);
       const rb = rankModel(b);
       if (ra[0] !== rb[0]) return rb[0] - ra[0];
       if (ra[1] !== rb[1]) return rb[1].localeCompare(ra[1]);
       return a.localeCompare(b);
-    })
-    .slice(0, CAP);
+    });
+  const ids = sorted.slice(0, CAP);
+  const pinnedDefault = vendorDefaults[vendor];
+  if (pinnedDefault && !ids.includes(pinnedDefault)) {
+    ids.push(pinnedDefault);
+  }
   const rates = {};
   for (const id of ids) {
     const cost = models[id]?.cost ?? {};

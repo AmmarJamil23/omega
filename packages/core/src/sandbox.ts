@@ -310,7 +310,7 @@ export interface SandboxAntiLeakPolicy {
    */
   readonly forbiddenCommandTokens?: readonly string[];
   /**
-   * Exact protected-path entries to omit from the before/after command mutation
+   * Protected-path entries (and their subtrees) to omit from the before/after command mutation
    * fingerprint. Direct sandbox operations, command-token checks, and resolved
    * command-path checks still deny these paths.
    *

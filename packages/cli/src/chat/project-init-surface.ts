@@ -273,9 +273,11 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
       // Absent or unreadable; skip.
     }
   };
+  let cachedAgentsContent: string | undefined;
   const readInstructionSignal = async (name: string): Promise<void> => {
     try {
       const raw = await input.sandbox.readFile(name);
+      if (name === "AGENTS.md") cachedAgentsContent = raw;
       const normalized = raw.replace(/\s+/g, " ").trim();
       if (normalized.length === 0) {
         return;
@@ -300,6 +302,8 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
       await readManifest(manifest, 8);
     }
   }
+  // Persisted summaries can be recalled into later turns, so instruction excerpts need the same
+  // gate as the session's instruction loader. Keep the names-only scan above independent of trust.
   const trustAllowsFileInstructions = input.getTrustAllowsFileInstructions?.() === true;
   if (trustAllowsFileInstructions) {
     for (const instructionFile of PROJECT_INIT_INSTRUCTION_FILES) {
@@ -313,7 +317,7 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
     (signals.length > 0 ? ` Signals \u2014 ${signals.join(" | ")}` : "");
 
   const memoryWrite = await writeProjectInitMemory(input, summary);
-  const existingAgentsContent = await readExistingAgentsMd(input.sandbox, entries);
+  const agentsExistedBefore = entries.includes("AGENTS.md");
   const proposedAgentsMd = generateAgentsMdFromScan({
     projectId: input.projectId,
     dirs,
@@ -323,7 +327,8 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
   });
   const agentsOutcome = await maybeOfferOrWriteAgentsMd(input, {
     proposedContent: proposedAgentsMd,
-    existingContent: existingAgentsContent,
+    existedBefore: agentsExistedBefore,
+    existingContent: trustAllowsFileInstructions ? cachedAgentsContent : undefined,
   });
 
   if ((agentsOutcome.status === "created" || agentsOutcome.status === "overwritten") && trustAllowsFileInstructions) {
@@ -389,20 +394,6 @@ export async function handleProjectInitCommand(input: ProjectInitSlashCommandInp
   );
 }
 
-async function readExistingAgentsMd(
-  sandbox: ProjectInitSandbox,
-  entries: readonly string[]
-): Promise<string | undefined> {
-  if (!entries.includes("AGENTS.md")) {
-    return undefined;
-  }
-  try {
-    return await sandbox.readFile("AGENTS.md");
-  } catch {
-    return "";
-  }
-}
-
 async function askAgentsConfirm(
   input: ProjectInitSlashCommandInput,
   request: ProjectInitAgentsConfirmRequest
@@ -430,10 +421,11 @@ async function maybeOfferOrWriteAgentsMd(
   input: ProjectInitSlashCommandInput,
   params: {
     readonly proposedContent: string;
+    readonly existedBefore: boolean;
     readonly existingContent: string | undefined;
   }
 ): Promise<ChatProjectInitAgentsOutcome> {
-  const existedBefore = params.existingContent !== undefined;
+  const { existedBefore } = params;
   if (input.sandbox.writeFile === undefined) {
     return {
       path: "AGENTS.md",
@@ -459,7 +451,7 @@ async function maybeOfferOrWriteAgentsMd(
         path: "AGENTS.md",
         overwrite: true,
         proposedContent: params.proposedContent,
-        existingContent: params.existingContent,
+        ...(params.existingContent !== undefined ? { existingContent: params.existingContent } : {}),
       });
       if (approved !== true) {
         return {

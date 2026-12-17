@@ -464,7 +464,15 @@ export async function resolveChatBackend(
           if (autoResolution.ok) {
             return { ok: true, provider: autoResolution.provider, model: autoResolution.model };
           }
+          return {
+            ok: false,
+            message: `--model auto could not use configured vendor "${autoVendor}": ${autoResolution.reason}`
+          };
         }
+        return {
+          ok: false,
+          message: "--model auto requires a configured vendor, and none is connected. Run `omega login <vendor> --api-key` (or set a provider API key env var), or omit --model to use the offline echo fallback."
+        };
       }
       // A model the operator NAMED never runs on echo: with no backend to send it to, `--model gpt-4o-mini`
       // answered "Echo: …" and exited 0, so a script could not tell it had not reached a model.
