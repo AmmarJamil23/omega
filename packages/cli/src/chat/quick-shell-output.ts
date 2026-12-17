@@ -8,7 +8,7 @@
 import {
   collapseTerminalProgressAndRepeats,
   resolveCarriageReturnFrames,
-  viewCommandOutput
+  viewCommandOutput,
 } from "@omega/core";
 
 /** Leading lines of a `!` output kept for display. */
@@ -23,13 +23,14 @@ export function quickShellDisplayText(raw: string): string {
   const { text } = resolveCarriageReturnFrames(raw);
   const lines = text.split("\n");
   const kept = QUICK_SHELL_HEAD_LINES + QUICK_SHELL_TAIL_LINES;
-  const bounded = lines.length <= kept
-    ? text
-    : [
-        collapse(lines.slice(0, QUICK_SHELL_HEAD_LINES).join("\n")),
-        `[… ${lines.length - kept} lines hidden …]`,
-        collapse(lines.slice(-QUICK_SHELL_TAIL_LINES).join("\n"))
-      ].join("\n");
+  const bounded =
+    lines.length <= kept
+      ? text
+      : [
+          collapse(lines.slice(0, QUICK_SHELL_HEAD_LINES).join("\n")),
+          `[… ${lines.length - kept} lines hidden …]`,
+          collapse(lines.slice(-QUICK_SHELL_TAIL_LINES).join("\n")),
+        ].join("\n");
   const view = viewCommandOutput(bounded, QUICK_SHELL_DISPLAY_CHARS);
   if (view === undefined) return bounded;
   const head = view.head.endsWith("\n") || view.head.length === 0 ? view.head : `${view.head}\n`;

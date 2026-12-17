@@ -5,7 +5,15 @@
  * so this spawns real writers released together at a barrier.
  */
 import { spawn } from "node:child_process";
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
+import {
+  existsSync,
+  mkdtempSync,
+  readdirSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
@@ -46,7 +54,10 @@ afterEach(() => {
   for (const dir of scratch.splice(0)) rmSync(dir, { recursive: true, force: true });
 });
 
-function runWriter(script: string, env: Record<string, string>): Promise<{ code: number | null; stderr: string }> {
+function runWriter(
+  script: string,
+  env: Record<string, string>,
+): Promise<{ code: number | null; stderr: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn(process.execPath, ["--import", "tsx", script], {
       cwd: PACKAGE_ROOT,
@@ -88,7 +99,10 @@ describe("input history store under concurrent chat sessions", () => {
       ),
     );
     const deadline = Date.now() + 90_000;
-    while (Date.now() < deadline && !Array.from({ length: WRITERS }, (_, w) => existsSync(ready(w))).every(Boolean)) {
+    while (
+      Date.now() < deadline &&
+      !Array.from({ length: WRITERS }, (_, w) => existsSync(ready(w))).every(Boolean)
+    ) {
       await new Promise((resolve) => setTimeout(resolve, 20));
     }
     writeFileSync(go, "");

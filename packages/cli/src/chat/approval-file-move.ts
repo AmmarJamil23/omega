@@ -19,7 +19,8 @@ export function fileMoveOverwriteTarget(args: JsonObject): FileMoveOverwriteTarg
   if (ownField(args, "overwrite") !== true) return undefined;
   const from = stringField(args, "from");
   const to = stringField(args, "to");
-  if (from === undefined || to === undefined || from.length === 0 || to.length === 0) return undefined;
+  if (from === undefined || to === undefined || from.length === 0 || to.length === 0)
+    return undefined;
   return { from, to, copy: ownField(args, "copy") === true };
 }
 
@@ -42,7 +43,9 @@ async function snapshotFile(sandbox: LocalSandbox, filePath: string): Promise<Fi
   if (bytes.byteLength > FILE_MOVE_UNDO_MAX_BYTES) return { kind: "opaque" };
   try {
     const text = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes);
-    return Buffer.from(text, "utf8").equals(Buffer.from(bytes)) ? { kind: "text", text } : { kind: "opaque" };
+    return Buffer.from(text, "utf8").equals(Buffer.from(bytes))
+      ? { kind: "text", text }
+      : { kind: "opaque" };
   } catch {
     return { kind: "opaque" };
   }
@@ -68,17 +71,20 @@ export interface FileMoveOverwritePlan {
  */
 export async function planFileMoveOverwrite(
   sandbox: LocalSandbox,
-  target: FileMoveOverwriteTarget
+  target: FileMoveOverwriteTarget,
 ): Promise<FileMoveOverwritePlan | undefined> {
   const destination = await snapshotFile(sandbox, target.to);
   if (destination.kind === "missing") return undefined;
   // `a.txt` -> `./a.txt`, or `A.TXT` -> `a.txt` on a case-insensitive disk: nothing else is replaced.
   if (await sameFile(sandbox, target.from, target.to)) return undefined;
   const source = await snapshotFile(sandbox, target.from);
-  const preview = destination.kind === "text" ? { destinationPreview: clipPreview(destination.text) } : {};
+  const preview =
+    destination.kind === "text" ? { destinationPreview: clipPreview(destination.text) } : {};
   if (destination.kind !== "text" || source.kind !== "text") return { target, ...preview };
   // `/undo` pops newest first: the source comes back before the replaced destination, so no step loses data.
-  const deltas: ChatEditDelta[] = [{ path: target.to, before: destination.text, after: source.text }];
+  const deltas: ChatEditDelta[] = [
+    { path: target.to, before: destination.text, after: source.text },
+  ];
   if (!target.copy) deltas.push({ path: target.from, before: source.text, after: null });
   return { target, ...preview, deltas };
 }
@@ -122,11 +128,20 @@ export async function settleFileMoveUndo(callId: string, ok: boolean): Promise<v
   if (pending === undefined) return;
   pendingFileMoveUndo.delete(callId);
   const deltas = pending.plan.deltas;
-  if (!ok || deltas === undefined || !(await moveLanded(pending.sandbox, pending.plan.target, deltas))) return;
+  if (
+    !ok ||
+    deltas === undefined ||
+    !(await moveLanded(pending.sandbox, pending.plan.target, deltas))
+  )
+    return;
   for (const delta of deltas) pending.record(delta.path, delta.before, delta.after);
 }
 
-async function moveLanded(sandbox: LocalSandbox, target: FileMoveOverwriteTarget, deltas: readonly ChatEditDelta[]): Promise<boolean> {
+async function moveLanded(
+  sandbox: LocalSandbox,
+  target: FileMoveOverwriteTarget,
+  deltas: readonly ChatEditDelta[],
+): Promise<boolean> {
   const destination = await snapshotFile(sandbox, target.to);
   if (destination.kind !== "text" || destination.text !== deltas[0]?.after) return false;
   return target.copy || (await snapshotFile(sandbox, target.from)).kind === "missing";
@@ -143,20 +158,29 @@ export function createFileMoveUndoMiddleware(): RuntimeMiddleware {
         // Undo bookkeeping must never fail the tool call.
       }
       return undefined;
-    }
+    },
   };
 }
 
 /** The card body: what is replaced, its current content, and whether `/undo` can bring it back. */
-export function fileMoveOverwriteDetail(plan: FileMoveOverwritePlan, undoAvailable: boolean): string {
+export function fileMoveOverwriteDetail(
+  plan: FileMoveOverwritePlan,
+  undoAvailable: boolean,
+): string {
   const { to, copy } = plan.target;
   const lines = [`${to} already exists and will be replaced.`];
-  lines.push(plan.destinationPreview !== undefined
-    ? `current content of ${to}:\n${plan.destinationPreview}`
-    : `${to} is binary, unreadable or larger than ${FILE_MOVE_UNDO_MAX_BYTES / (1024 * 1024)} MiB; its content is not shown.`);
-  lines.push(undoAvailable && plan.deltas !== undefined
-    ? (copy ? `/undo restores ${to}.` : `/undo restores the source, then /undo again restores ${to}.`)
-    : `This cannot be undone: the replaced content of ${to} is lost.`);
+  lines.push(
+    plan.destinationPreview !== undefined
+      ? `current content of ${to}:\n${plan.destinationPreview}`
+      : `${to} is binary, unreadable or larger than ${FILE_MOVE_UNDO_MAX_BYTES / (1024 * 1024)} MiB; its content is not shown.`,
+  );
+  lines.push(
+    undoAvailable && plan.deltas !== undefined
+      ? copy
+        ? `/undo restores ${to}.`
+        : `/undo restores the source, then /undo again restores ${to}.`
+      : `This cannot be undone: the replaced content of ${to} is lost.`,
+  );
   return lines.join("\n");
 }
 
