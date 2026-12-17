@@ -125,7 +125,7 @@ Masking is by shape and by name, so it has a limit. It catches known key shapes 
 
 The assigned-value detector and its entropy rules are in `packages/memory/src/guards/secret-scan.ts`.
 
-A successful result goes into the tool message as it is, after the tool's projection (`packages/core/src/runtime.ts:8269-8273`, `packages/core/src/runtime.ts:7704-7707`).
+A successful result goes into the tool message as it is, after the tool's projection (`packages/core/src/runtime.ts:8288-8292`, `packages/core/src/runtime.ts:7719-7722`).
 
 </details>
 
@@ -171,7 +171,7 @@ An `approveTool` handler can answer a gated call without running the tool: it re
 
 <details><summary>Source</summary>
 
-`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:7597-7634`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10139-10140`).
+`response` and `result` answer the call and the tool does not run (`packages/core/src/runtime.ts:7597-7634`). The 16 KiB, `arguments` and `outputSchema` checks are in `packages/core/src/approval-arguments.ts:90-96` and `packages/core/src/approval-arguments.ts:277-286`. A remote MCP call drops them (`packages/core/src/runtime.ts:10210-10211`).
 
 </details>
 
@@ -536,7 +536,7 @@ Nothing rewrites stored records. To make such a record follow its owner, write i
 
 <details><summary>Source</summary>
 
-The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9306-9320`, `packages/core/src/runtime.ts:9341-9356`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13012-13025`).
+The automatic writes of a run with a `userId` name the run's session only at `session` scope and keep it in `metadata.sessionId` otherwise (`packages/core/src/runtime.ts:9377-9391`, `packages/core/src/runtime.ts:9412-9427`). A record and a query that both name a session and differ are withheld by `session_mismatch` (`packages/memory/src/stores/memory.ts:13012-13025`).
 
 </details>
 

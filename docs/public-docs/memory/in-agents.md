@@ -133,7 +133,7 @@ Set a policy as `memory` on `agent()` or on an `AgentSpec`. `agent()` also takes
 
 <details><summary>Source</summary>
 
-`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2561-2563`, `packages/core/src/runtime.ts:2598-2600`, `packages/core/src/runtime.ts:5054-5058`, `packages/core/src/runtime.ts:9858-9868`, `packages/core/src/runtime.ts:8481-8494`, `packages/core/src/runtime.ts:8502-8530`.
+`packages/memory/src/types.ts:208-222`, `packages/core/src/runtime.ts:2561-2563`, `packages/core/src/runtime.ts:2598-2600`, `packages/core/src/runtime.ts:5054-5058`, `packages/core/src/runtime.ts:9929-9939`, `packages/core/src/runtime.ts:8548-8562`, `packages/core/src/runtime.ts:8571-8601`.
 
 </details>
 

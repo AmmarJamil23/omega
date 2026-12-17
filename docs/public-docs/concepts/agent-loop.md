@@ -147,7 +147,7 @@ The example above replays recorded replies. `examples/docs/concepts/a/concepts.l
 
 <details><summary>Source</summary>
 
-Every call in a tool-bearing reply is dispatched (`packages/core/src/runtime.ts:8389-8426`). `maxToolCalls` is an option of `OmegaRuntimeRunOptions` (`packages/core/src/runtime.ts:1464-1469`). Memory is recalled only while the first messages are built (`packages/core/src/runtime.ts:10244-10265`).
+Every call in a tool-bearing reply is dispatched (`packages/core/src/runtime.ts:8445-8482`). `maxToolCalls` is an option of `OmegaRuntimeRunOptions` (`packages/core/src/runtime.ts:1464-1469`). Memory is recalled only while the first messages are built (`packages/core/src/runtime.ts:10315-10336`).
 
 </details>
 

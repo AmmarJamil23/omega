@@ -168,7 +168,7 @@ The user's question stays the only user message, which is why the scripted turn 
 
 <details><summary>Source</summary>
 
-The system message: `packages/core/src/runtime.ts:10356-10362`. The rendered block: `packages/memory/src/stores/memory.ts:5530-5555`.
+The system message: `packages/core/src/runtime.ts:10427-10433`. The rendered block: `packages/memory/src/stores/memory.ts:5530-5555`.
 
 </details>
 
