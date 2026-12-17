@@ -210,8 +210,11 @@ describe("auth refusals go to standard error, never standard output", () => {
     expectErrOnly(await refusal(["login", "--openai", "--oauth"]), /Refusing without acknowledgment/);
   });
 
-  it("the Anthropic Console sign-in without a terminal", async () => {
-    expectErrOnly(await refusal(["login", "--anthropic", "--oauth"]), /Signing in to the Anthropic Console needs a terminal/);
+  it("the Anthropic OAuth route without Claude Code installed", async () => {
+    expectErrOnly(
+      await refusal(["login", "--anthropic", "--oauth"], { locateClaudeCode: () => ({ ok: false, reason: "Claude Code (`claude`) was not found on PATH." }) }),
+      /Claude Code \(`claude`\) was not found/
+    );
   });
 
   it("a reuse that finds no credential", async () => {
