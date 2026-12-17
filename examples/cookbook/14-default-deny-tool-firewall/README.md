@@ -122,7 +122,7 @@ export function createSupportTools(actions = []) {
 
 <details><summary>Source</summary>
 
-A tool with no annotations needs no approval unless the runtime sets `unannotatedTools: "ask"` (`packages/core/src/runtime.ts:10985-10990`). The authorizer is asked for every call that reaches it, annotated or not (`packages/core/src/runtime.ts:7684-7693`).
+A tool with no annotations needs no approval unless the runtime sets `unannotatedTools: "ask"` (`packages/core/src/runtime.ts:11003-11008`). The authorizer is asked for every call that reaches it, annotated or not (`packages/core/src/runtime.ts:7684-7693`).
 
 </details>
 

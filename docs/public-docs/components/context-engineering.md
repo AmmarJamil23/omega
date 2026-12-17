@@ -1095,7 +1095,7 @@ Other one-turn messages come only from features you turn on, such as the context
 
 <details><summary>Source</summary>
 
-The system prompt joins the instructions, the skill instructions and the rendered context pack, and the messages follow it (`packages/core/src/runtime.ts:9532-9548`). The `[BUDGET]` message is built and appended in `packages/core/src/runtime.ts:4525-4529` and `packages/core/src/runtime.ts:4706-4712`, with `maxTurns` 8 by default (`packages/core/src/runtime.ts:2258`). The final-response instruction is `packages/core/src/runtime.ts:876-877`, appended in `packages/core/src/runtime.ts:4684-4695`. The approval-boundary message is pushed to the transcript in `packages/core/src/runtime.ts:7681-7683`.
+The system prompt joins the instructions, the skill instructions and the rendered context pack, and the messages follow it (`packages/core/src/runtime.ts:9550-9566`). The `[BUDGET]` message is built and appended in `packages/core/src/runtime.ts:4525-4529` and `packages/core/src/runtime.ts:4706-4712`, with `maxTurns` 8 by default (`packages/core/src/runtime.ts:2258`). The final-response instruction is `packages/core/src/runtime.ts:876-877`, appended in `packages/core/src/runtime.ts:4684-4695`. The approval-boundary message is pushed to the transcript in `packages/core/src/runtime.ts:7681-7683`.
 
 </details>
 
@@ -1508,7 +1508,7 @@ A running `omega serve`, `omega chat` session or `omega worker --watch` applies 
 
 <details><summary>Source</summary>
 
-The runtime reads the store before each run's context assembly and records the citation (`packages/core/src/runtime.ts:9432-9465`, `packages/core/src/contexts.ts:4198-4231`). The policy chosen (`packages/core/src/contexts.ts:4051-4082`) and the context it pins (`packages/core/src/contexts.ts:4099-4179`). The binding, the quarantine and the run's org and user (`packages/core/src/contexts.ts:4356-4404`); the cross-user opt-in and the retire receipt (`packages/core/src/contexts.ts:4471-4529`, `packages/core/src/contexts.ts:4570-4594`). The CLI's stores (`packages/cli/src/run-context-repair-policies.ts:55-70`), a context store without a policy store (`packages/cli/src/run-context-repair-policies.ts:147-155`), and `omega serve`'s worker (`packages/studio/src/worker/exec.ts:88-91`). A file store reads its file again when it changed (`packages/core/src/contexts.ts:1947-1970`, `packages/core/src/contexts.ts:4685-4708`).
+The runtime reads the store before each run's context assembly and records the citation (`packages/core/src/runtime.ts:9450-9483`, `packages/core/src/contexts.ts:4198-4231`). The policy chosen (`packages/core/src/contexts.ts:4051-4082`) and the context it pins (`packages/core/src/contexts.ts:4099-4179`). The binding, the quarantine and the run's org and user (`packages/core/src/contexts.ts:4356-4404`); the cross-user opt-in and the retire receipt (`packages/core/src/contexts.ts:4471-4529`, `packages/core/src/contexts.ts:4570-4594`). The CLI's stores (`packages/cli/src/run-context-repair-policies.ts:55-70`), a context store without a policy store (`packages/cli/src/run-context-repair-policies.ts:147-155`), and `omega serve`'s worker (`packages/studio/src/worker/exec.ts:88-91`). A file store reads its file again when it changed (`packages/core/src/contexts.ts:1947-1970`, `packages/core/src/contexts.ts:4685-4708`).
 
 </details>
 

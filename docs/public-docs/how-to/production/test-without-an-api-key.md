@@ -242,7 +242,7 @@ An app looks a provider up by the agent's `model`: `packages/core/src/models.ts:
 
 <details><summary>Source</summary>
 
-The runtime streams only from a provider that has `stream()`, and `streaming: "required"` refuses one without it: `packages/core/src/runtime.ts:9749-9751`. The check's tests run the desk with it: without `stream` the scripted model is not called, and with `stream: true` the run answers.
+The runtime streams only from a provider that has `stream()`, and `streaming: "required"` refuses one without it: `packages/core/src/runtime.ts:9767-9769`. The check's tests run the desk with it: without `stream` the scripted model is not called, and with `stream: true` the run answers.
 
 </details>
 

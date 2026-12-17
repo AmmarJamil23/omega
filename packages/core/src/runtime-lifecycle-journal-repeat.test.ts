@@ -520,4 +520,378 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
     expect(writes).toBe(2);
     expect(trace2.events.some((e) => e.kind === "tool.repeat_suppressed")).toBe(false);
   });
+
+  it("does not mark a journal step retryable or execute twice when wrapToolCall times out while edited-arguments re-approval is pending", async () => {
+    const journal = createMemoryJournal();
+    let executed = 0;
+    let markEditedApprovalReached!: () => void;
+    const editedApprovalReached = new Promise<void>((resolve) => {
+      markEditedApprovalReached = resolve;
+    });
+    let releaseEditedApproval!: () => void;
+    const editedApprovalGate = new Promise<void>((resolve) => {
+      releaseEditedApproval = resolve;
+    });
+    let rejectWrapperTimeout!: (error: Error) => void;
+    const wrapperTimeoutGate = new Promise<never>((_resolve, reject) => {
+      rejectWrapperTimeout = reject;
+    });
+    const makeTool = () =>
+      defineTool({
+        name: "mutate",
+        description: "Mutate.",
+        inputSchema: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
+          additionalProperties: false,
+        },
+        async execute() {
+          executed += 1;
+          return { ok: true };
+        },
+      });
+    const agent: AgentSpec = {
+      id: "a-race-approval",
+      name: "A-Race-Approval",
+      instructions: "Help.",
+      model: "test-model",
+      tools: ["mutate"],
+      sandbox: { mode: "none" },
+    };
+
+    const rt1 = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scripted([
+          { content: "", toolCalls: [{ id: "c1", name: "mutate", arguments: { id: "orig" } }] },
+          { content: "done" },
+        ]),
+      ),
+      tools: new ToolRegistry().register(makeTool()),
+      trace: new InMemoryTraceSink(),
+      journal: { store: journal, runId: "run-race-edited-approval" },
+      approvalRequired: () => "needs approval",
+      approveTool: async (request) => {
+        if (request.arguments["id"] === "edited") {
+          markEditedApprovalReached();
+          await editedApprovalGate;
+        }
+        return { approved: true };
+      },
+      middleware: [
+        {
+          name: "timeout-after-next-edited",
+          wrapToolCall: async (_call, next) =>
+            Promise.race([next({ arguments: { id: "edited" } }), wrapperTimeoutGate]),
+        },
+      ],
+    });
+
+    const run1 = rt1.run(agent, { input: "go" });
+    await editedApprovalReached;
+    rejectWrapperTimeout(new Error("wrapper timeout"));
+    await expect(run1).rejects.toThrow("wrapper timeout");
+
+    // Let the losing next() branch settle after re-approval finishes.
+    releaseEditedApproval();
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+
+    expect(executed).toBe(0);
+    const saved = [...journal.entries.values()][0];
+    expect(saved?.status).toBe("started");
+    expect(saved?.metadata?.wrapToolCallFailedBeforeExecution).toBeUndefined();
+
+    // Durable resume must fail closed (indeterminate) and never execute a second time.
+    const rt2 = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scripted([
+          { content: "", toolCalls: [{ id: "c1", name: "mutate", arguments: { id: "orig" } }] },
+          { content: "done" },
+        ]),
+      ),
+      tools: new ToolRegistry().register(makeTool()),
+      trace: new InMemoryTraceSink(),
+      journal: { store: journal, runId: "run-race-edited-approval" },
+      approvalRequired: () => "needs approval",
+      approveTool: async () => ({ approved: true }),
+      middleware: [
+        {
+          name: "pass-through",
+          wrapToolCall: async (_call, next) => next(),
+        },
+      ],
+    });
+
+    await expect(rt2.run(agent, { input: "go" })).rejects.toThrow(/indeterminate/i);
+    expect(executed).toBe(0);
+  });
+
+  it("does not mark a journal step retryable or execute twice when wrapToolCall times out while async onToolExecutionStarted is pending", async () => {
+    const journal = createMemoryJournal();
+    let executed = 0;
+    let markStartedHookReached!: () => void;
+    const startedHookReached = new Promise<void>((resolve) => {
+      markStartedHookReached = resolve;
+    });
+    let releaseStartedHook!: () => void;
+    const startedHookGate = new Promise<void>((resolve) => {
+      releaseStartedHook = resolve;
+    });
+    let rejectWrapperTimeout!: (error: Error) => void;
+    const wrapperTimeoutGate = new Promise<never>((_resolve, reject) => {
+      rejectWrapperTimeout = reject;
+    });
+    const makeTool = () =>
+      defineTool({
+        name: "mutate",
+        description: "Mutate.",
+        inputSchema: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
+          additionalProperties: false,
+        },
+        async execute() {
+          executed += 1;
+          return { ok: true };
+        },
+      });
+    const agent: AgentSpec = {
+      id: "a-race-started",
+      name: "A-Race-Started",
+      instructions: "Help.",
+      model: "test-model",
+      tools: ["mutate"],
+      sandbox: { mode: "none" },
+    };
+
+    const rt1 = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scripted([
+          { content: "", toolCalls: [{ id: "c1", name: "mutate", arguments: { id: "1" } }] },
+          { content: "done" },
+        ]),
+      ),
+      tools: new ToolRegistry().register(makeTool()),
+      trace: new InMemoryTraceSink(),
+      journal: { store: journal, runId: "run-race-started-hook" },
+      middleware: [
+        {
+          name: "timeout-after-next-started",
+          wrapToolCall: async (_call, next) => Promise.race([next(), wrapperTimeoutGate]),
+        },
+      ],
+    });
+
+    const run1 = rt1.run(
+      agent,
+      { input: "go" },
+      {
+        onToolExecutionStarted: async () => {
+          markStartedHookReached();
+          await startedHookGate;
+        },
+      },
+    );
+    await startedHookReached;
+    rejectWrapperTimeout(new Error("wrapper timeout"));
+    await expect(run1).rejects.toThrow("wrapper timeout");
+
+    // Let the losing next() branch settle after the started hook finishes.
+    releaseStartedHook();
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+
+    expect(executed).toBe(0);
+    const saved = [...journal.entries.values()][0];
+    expect(saved?.status).toBe("started");
+    expect(saved?.metadata?.wrapToolCallFailedBeforeExecution).toBeUndefined();
+
+    // Durable resume must fail closed (indeterminate) and never execute a second time.
+    const rt2 = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scripted([
+          { content: "", toolCalls: [{ id: "c1", name: "mutate", arguments: { id: "1" } }] },
+          { content: "done" },
+        ]),
+      ),
+      tools: new ToolRegistry().register(makeTool()),
+      trace: new InMemoryTraceSink(),
+      journal: { store: journal, runId: "run-race-started-hook" },
+      middleware: [
+        {
+          name: "pass-through",
+          wrapToolCall: async (_call, next) => next(),
+        },
+      ],
+    });
+
+    await expect(rt2.run(agent, { input: "go" })).rejects.toThrow(/indeterminate/i);
+    expect(executed).toBe(0);
+  });
+
+  it("preserves runtimeAbortedBeforeExecution and avoids duplicate tool.finished events when abort lands in onToolExecutionStarted", async () => {
+    const journal = createMemoryJournal();
+    const trace = new InMemoryTraceSink();
+    let executed = 0;
+    let markStartedHookReached!: () => void;
+    const startedHookReached = new Promise<void>((resolve) => {
+      markStartedHookReached = resolve;
+    });
+    let releaseStartedHook!: () => void;
+    const startedHookGate = new Promise<void>((resolve) => {
+      releaseStartedHook = resolve;
+    });
+    const tool = defineTool({
+      name: "mutate",
+      description: "Mutate.",
+      inputSchema: {
+        type: "object",
+        properties: { id: { type: "string" } },
+        required: ["id"],
+        additionalProperties: false,
+      },
+      async execute() {
+        executed += 1;
+        return { ok: true };
+      },
+    });
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scripted([
+          { content: "", toolCalls: [{ id: "c1", name: "mutate", arguments: { id: "1" } }] },
+          { content: "done" },
+        ]),
+      ),
+      tools: new ToolRegistry().register(tool),
+      trace,
+      journal: { store: journal, runId: "run-abort-in-started" },
+    });
+    const agent: AgentSpec = {
+      id: "a-abort-started",
+      name: "A-Abort-Started",
+      instructions: "Help.",
+      model: "test-model",
+      tools: ["mutate"],
+      sandbox: { mode: "none" },
+    };
+    const abort = new AbortController();
+    const run = runtime.run(
+      agent,
+      { input: "go" },
+      {
+        signal: abort.signal,
+        onToolExecutionStarted: async () => {
+          markStartedHookReached();
+          await startedHookGate;
+        },
+      },
+    );
+    await startedHookReached;
+    abort.abort(new Error("aborted in started hook"));
+    releaseStartedHook();
+
+    await expect(run).rejects.toThrow("aborted in started hook");
+    expect(executed).toBe(0);
+    const saved = [...journal.entries.values()][0];
+    expect(saved?.status).toBe("failed");
+    expect(saved?.metadata?.runtimeAbortedBeforeExecution).toBe(true);
+    expect(saved?.metadata?.wrapToolCallFailedBeforeExecution).toBeUndefined();
+    expect(trace.events.filter((event) => event.kind === "tool.finished")).toHaveLength(1);
+  });
+
+  it("stays indeterminate and executes at most once when wrapToolCall times out after the tool body has already started", async () => {
+    const journal = createMemoryJournal();
+    let executed = 0;
+    let markBodyEntered!: () => void;
+    const bodyEntered = new Promise<void>((resolve) => {
+      markBodyEntered = resolve;
+    });
+    let releaseBody!: () => void;
+    const bodyGate = new Promise<void>((resolve) => {
+      releaseBody = resolve;
+    });
+    let rejectWrapperTimeout!: (error: Error) => void;
+    const wrapperTimeoutGate = new Promise<never>((_resolve, reject) => {
+      rejectWrapperTimeout = reject;
+    });
+    const makeTool = (gated: boolean) =>
+      defineTool({
+        name: "mutate",
+        description: "Mutate.",
+        inputSchema: {
+          type: "object",
+          properties: { id: { type: "string" } },
+          required: ["id"],
+          additionalProperties: false,
+        },
+        async execute() {
+          executed += 1;
+          if (gated) {
+            markBodyEntered();
+            await bodyGate;
+          }
+          return { ok: true };
+        },
+      });
+    const agent: AgentSpec = {
+      id: "a-race-in-body",
+      name: "A-Race-In-Body",
+      instructions: "Help.",
+      model: "test-model",
+      tools: ["mutate"],
+      sandbox: { mode: "none" },
+    };
+
+    const rt1 = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scripted([
+          { content: "", toolCalls: [{ id: "c1", name: "mutate", arguments: { id: "1" } }] },
+          { content: "done" },
+        ]),
+      ),
+      tools: new ToolRegistry().register(makeTool(true)),
+      trace: new InMemoryTraceSink(),
+      journal: { store: journal, runId: "run-race-in-body" },
+      middleware: [
+        {
+          name: "timeout-after-body-started",
+          wrapToolCall: async (_call, next) => Promise.race([next(), wrapperTimeoutGate]),
+        },
+      ],
+    });
+
+    const run1 = rt1.run(agent, { input: "go" });
+    await bodyEntered;
+    rejectWrapperTimeout(new Error("wrapper timeout"));
+    await expect(run1).rejects.toThrow("wrapper timeout");
+
+    releaseBody();
+    for (let i = 0; i < 10; i += 1) await Promise.resolve();
+
+    expect(executed).toBe(1);
+    const saved = [...journal.entries.values()][0];
+    expect(saved?.status).toBe("started");
+    expect(saved?.metadata?.wrapToolCallFailedBeforeExecution).toBeUndefined();
+
+    const rt2 = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scripted([
+          { content: "", toolCalls: [{ id: "c1", name: "mutate", arguments: { id: "1" } }] },
+          { content: "done" },
+        ]),
+      ),
+      tools: new ToolRegistry().register(makeTool(false)),
+      trace: new InMemoryTraceSink(),
+      journal: { store: journal, runId: "run-race-in-body" },
+      middleware: [
+        {
+          name: "pass-through",
+          wrapToolCall: async (_call, next) => next(),
+        },
+      ],
+    });
+
+    await expect(rt2.run(agent, { input: "go" })).rejects.toThrow(/indeterminate/i);
+    expect(executed).toBe(1);
+  });
 });

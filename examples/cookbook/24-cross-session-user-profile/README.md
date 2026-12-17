@@ -123,7 +123,7 @@ export async function ask({ store, model, userId, sessionId, question, tools }) 
 
 <details><summary>Source</summary>
 
-The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:11486-11498`. The `personal` preset: `packages/core/src/framework.ts:7653-7655`.
+The automatic write scope is chosen by `automaticConversationWriteScope`, which tries `session` first: `packages/core/src/runtime.ts:11504-11516`. The `personal` preset: `packages/core/src/framework.ts:7653-7655`.
 
 </details>
 
@@ -155,7 +155,7 @@ The runtime appends the recalled records to the system message, one line each, s
 
 <details><summary>Source</summary>
 
-The system message and the rendered line: `packages/core/src/runtime.ts:10383-10389`, `packages/memory/src/stores/memory.ts:4797-4806`.
+The system message and the rendered line: `packages/core/src/runtime.ts:10401-10407`, `packages/memory/src/stores/memory.ts:4797-4806`.
 
 </details>
 

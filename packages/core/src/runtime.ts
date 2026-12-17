@@ -8311,8 +8311,11 @@ export class OmegaRuntime {
             // this hook for honest running-time measurement, so pre-action waits, blocked/replayed
             // calls, and wrapToolCall short-circuits that never reach the tool body must never fire it.
             let executionBodyEntered = false;
-            let toolBodyInvoked = false;
-            const enterToolExecutionBody = async (): Promise<void> => {
+            let executionRequested = false;
+            let retryingAfterTool = false;
+            let toolFailureRaised = false;
+            const enterToolExecutionBody = async (): Promise<boolean> => {
+              if (toolFailureRaised || raisedToolFailure !== undefined) return false;
               if (!executionBodyEntered) {
                 executionBodyEntered = true;
                 await invokeLifecycleHook(
@@ -8324,8 +8327,9 @@ export class OmegaRuntime {
               }
               // A host lifecycle projection is awaitable. Cancellation while that observer is
               // yielding must still stop before the actual tool body.
-              await assertPreExecutionNotAborted();
-              toolBodyInvoked = true;
+              if (retryingAfterTool) throwIfRuntimeAborted(runSignal);
+              else await assertPreExecutionNotAborted();
+              return !toolFailureRaised && raisedToolFailure === undefined;
             };
             const executionStartedAt = performance.now();
             const retryAttempts: JsonObject[] = [];
@@ -8356,7 +8360,9 @@ export class OmegaRuntime {
             // the ids the exporters send, and the caller's tracestate and sampled flag when the run joined one.
             // A raised execution, first or an afterTool retry's, settles here: a ToolSuspension is journaled and checkpointed.
             const raiseToolFailure = async (error: unknown): Promise<never> => {
-              if (isToolSuspension(error)) {
+              toolFailureRaised = true;
+              let wasToolSuspension = false;
+              if (isToolSuspension(error)) { wasToolSuspension = true;
                 const suspension = error;
                 // Only a journaled call of a tool that declared it may suspend can be continued later; otherwise the pause is an
                 // ordinary failure.
@@ -8383,7 +8389,7 @@ export class OmegaRuntime {
                   } catch (bookkeeping) { error = bookkeeping; }
                 }
               }
-              if (!toolBodyInvoked && !isToolSuspension(error) && journalExecution !== undefined && journalClaimId !== undefined) {
+              if (!executionRequested && !wasToolSuspension && !abortedPreExecutionStartSettled && journalExecution !== undefined && journalClaimId !== undefined) {
                 try {
                   await journalExecution.store.save({
                     taskId: journalExecution.taskId,
@@ -8414,11 +8420,13 @@ export class OmegaRuntime {
                 await invokeLifecycleHook("settled", options.onToolExecutionSettled === undefined
                   ? undefined : () => options.onToolExecutionSettled!(failedResult, { ...context, turn, call: runCall }));
               }
-              try {
-                await this.trace.record(traceEvent(traceId, runId, "tool.finished", {
-                  name: call.name, callId: call.id, ok: false, error: errorText, ...failedResult.metadata
-                }));
-              } catch { /* The original tool error remains authoritative when a trace sink fails. */ }
+              if (!abortedPreExecutionStartSettled) {
+                try {
+                  await this.trace.record(traceEvent(traceId, runId, "tool.finished", {
+                    name: call.name, callId: call.id, ok: false, error: errorText, ...failedResult.metadata
+                  }));
+                } catch { /* The original tool error remains authoritative when a trace sink fails. */ }
+              }
               throw failure.error;
             };
             // Arguments a wrapToolCall passes to `next` that differ from the ones the call was approved, guarded and authorized with
@@ -8473,16 +8481,22 @@ export class OmegaRuntime {
               const error = "The tool's arguments could not be copied for the wrapToolExecution hooks, so the tool was not run.";
               return { id: call.id, name: call.name, ok: false, content: { error }, error, metadata: { wrapToolExecutionRefused: "arguments_not_copyable" } };
             };
+            const settledBeforeExecution = (): ToolResult => {
+              const error = "Tool call already failed before execution.";
+              return { id: call.id, name: call.name, ok: false, content: { error }, error };
+            };
             const wrapExecution = (snapshot: JsonObject, run: (runArguments: JsonObject) => Promise<ToolResult>): Promise<ToolResult> =>
               applyWrapToolExecutionMiddleware(this.callControls.middleware, { id: call.id, name: call.name, arguments: snapshot }, { ...middlewareContext(turn), ...(toolDefinition !== undefined ? { tool: toolDefinition } : {}) }, async () => {
                 let own: JsonObject;
                 try { own = structuredClone(snapshot); } catch { return notCopyable(); }
                 // A hook may hold `next` past an abort of the run; the tool does not run then.
                 throwIfRuntimeAborted(runSignal);
+                if (toolFailureRaised || raisedToolFailure !== undefined) return settledBeforeExecution();
                 return run(own);
               });
             const executeToolChecked = async (runArguments: JsonObject): Promise<ToolResult> => {
-              await enterToolExecutionBody();
+              executionRequested = true;
+              if (!(await enterToolExecutionBody())) return settledBeforeExecution();
               if (!hasExecutionWraps) return executeToolGated(runArguments);
               let snapshot: JsonObject;
               try { snapshot = structuredClone(runArguments); } catch { return Promise.resolve(notCopyable()); }
@@ -8504,6 +8518,8 @@ export class OmegaRuntime {
             // them again, so every hook that could refuse the first execution sees each repeat.
             const executeToolWrapped = (): Promise<ToolResult> => hasRuntimeMiddlewareHook(this.callControls.middleware, "wrapToolCall")
               ? applyWrapToolMiddleware(this.callControls.middleware, runCall, middlewareContext(turn), async (wrappedCall) => {
+                if (toolFailureRaised || raisedToolFailure !== undefined) return settledBeforeExecution();
+                executionRequested = true;
                 // Copied before any await: a hook that changes the object it passed after calling `next` changes neither what
                 // is checked below nor what the tool runs with.
                 let requested: JsonObject;
@@ -8515,6 +8531,7 @@ export class OmegaRuntime {
                 if ("refused" in checked) return checked.refused;
                 // A hook may hold `next` past an abort of the run; the tool does not run then.
                 throwIfRuntimeAborted(runSignal);
+                if (toolFailureRaised || raisedToolFailure !== undefined) return settledBeforeExecution();
                 return executeToolChecked(checked.runArguments);
               })
               : executeToolChecked(runCall.arguments);
@@ -8549,7 +8566,8 @@ export class OmegaRuntime {
                     throwIfRuntimeAborted(runSignal);
                     if (this.tools.get(call.name) !== toolDefinition || (toolAnnotation(toolDefinition, "readOnly") !== true && toolAnnotation(toolDefinition, "idempotent") !== true)) throw new Error("Tool changed during retry");
                     executionBodyEntered = false;
-                    toolBodyInvoked = false;
+                    executionRequested = false;
+                    retryingAfterTool = true;
                     // A retry that suspends is journaled and checkpointed like the first execution (re-lens #4992 C-4), and the
                     // call raises it whatever the middleware does with the error. Other retry errors reach the middleware as before.
                     const retried = await (toolStarted === undefined ? executeToolWrapped()
