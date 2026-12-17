@@ -5995,7 +5995,7 @@ async function worker(args: string[]): Promise<number> {
   const runStorePath = valueAfter(args, "--run-store") ?? ".omega/runs.json";
   const trace = new InMemoryTraceSink(); const repairPolicies = selectRunContextRepairPolicies(args); if (repairPolicies === null) return 1;
   const runtime = new OmegaRuntime({
-    providers: workerProviderRegistry(args, provider.provider),
+    providers: workerProviders(args, provider.provider).reduce((registry, each) => registry.register(each), new ProviderRegistry()), // also under the --model value (worker-provider-alias.ts)
     memory: runMemoryStoreFromArgs(args),
     trace: teeWithDefaultTraceEgress(trace),
     ...capabilities, ...runContextRepairPolicyOptions(repairPolicies, args),
@@ -8776,7 +8776,7 @@ function printWorkerResult(input: {
     `Stopped: ${input.result.stoppedReason}`,
     `Trace events: ${input.traceEvents}`,
     "",
-    ...input.result.runs.map((record) => `- ${record.id}: ${record.status}${record.error ? ` (${record.error})` : ""}`),
+    ...input.result.runs.map((record) => `- ${record.id}: ${record.status}${record.error ? ` (${record.error})` : ""}`), ...workerMissingProviderHints(input.result.runs, input.providerId),
     "",
     `Exit ${input.verdict.code}: ${input.stale?.cause ?? input.verdict.reason}`, ...(input.stale !== undefined ? [input.stale.hint] : [])
   ];
@@ -11903,28 +11903,4 @@ async function writeHostedHelpBanner(command: string, args: readonly string[]): 
   const banner = hostedHelpBanner(canonicalHelpNames(command).family);
   if (banner !== undefined) process.stdout.write(`${banner}\n\n`);
 }
-
-// Worker provider alias helper & imports placed last so cited line numbers above stay unchanged.
-import { CLI_VENDOR_PROVIDER_KINDS, DEFAULT_CLI_VERTEX_MODEL, withProviderId } from "./cli-model-providers.js";
-
-function workerProviderRegistry(
-  args: string[],
-  primary: ModelProvider,
-  env: Readonly<Record<string, string | undefined>> = process.env
-): ProviderRegistry {
-  const registry = new ProviderRegistry().register(primary);
-  if (valueAfter(args, "--provider-id") !== undefined) return registry;
-  const providerKind = valueAfter(args, "--provider");
-  // Chat-completions / anthropic / echo use explicit ids (`omega-gateway`, `omega-anthropic`, `echo`)
-  // unless overridden by `--provider-id`. Only vendor/vertex providers prefix `primary.id` (`vendor:model`),
-  // so register the bare `--model` alias too for runs queued with `--backend <vendor> --model <model>`.
-  if (providerKind !== "vertex" && !(CLI_VENDOR_PROVIDER_KINDS as readonly string[]).includes(providerKind ?? "")) {
-    return registry;
-  }
-  const model = valueAfter(args, "--model") ?? env.OMEGA_MODEL ?? (providerKind === "vertex" ? DEFAULT_CLI_VERTEX_MODEL : undefined);
-  const normalized = model?.trim();
-  if (normalized && !registry.has(normalized)) {
-    registry.register(withProviderId(primary, normalized).provider);
-  }
-  return registry;
-}
+import { workerMissingProviderHints, workerProviders } from "./worker-provider-alias.js";
