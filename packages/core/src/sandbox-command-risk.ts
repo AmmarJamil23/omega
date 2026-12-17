@@ -319,14 +319,68 @@ const PACKAGE_RUNNER_REMOTE_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<string>
   ["bun", new Set(["x"])]
 ]);
 
-function findPackageRunnerSubcommand(program: string, args: readonly string[]): string | undefined {
+// Initializers: given a package operand they fetch and run a remote package (`npm init <pkg>` is
+// `npm exec create-<pkg>`; pnpm, yarn and bun `create <pkg>` likewise). npm's command table
+// (lib/utils/cmd-list.js) resolves `create`, `innit` and each unique prefix listed here to `init`; bun
+// takes `c` for `create`. With no operand (`npm init`, `npm init -y`) they only write a local package.json.
+const PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["npm", new Set(["init", "ini", "innit", "inni", "inn", "create", "creat", "crea", "cre", "cr"])],
+  ["pnpm", new Set(["create"])],
+  ["yarn", new Set(["create"])],
+  ["bun", new Set(["create", "c"])]
+]);
+
+// `npm init` options that take a value: the word after one is that value, not the initializer operand.
+const INITIALIZER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["npm", new Set(["--init-author-name", "--init-author-email", "--init-author-url", "--init-license", "--init-module", "--init-type", "--init-version", "--scope"])]
+]);
+
+// A shell redirection word (`>`, `2>&1`, `>>log`, `&>`); with nothing attached, its target is the next word.
+const SHELL_REDIRECTION_WORD_RE = /^(?:\d+|&)?(?:>>|<<<|<<|>&|<&|>|<)(.*)$/;
+
+/**
+ * True when the words after an initializer subcommand hold a package operand: a word that is not an option,
+ * an option's value, an explicit boolean after an option (`--yes true`) or a redirection. After `--` every
+ * word is an operand. An unknown option is taken as boolean, so the word after it counts (fails closed).
+ */
+function hasInitializerOperand(program: string, rest: readonly string[]): boolean {
+  const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
+  const initializerValueFlags = INITIALIZER_VALUE_FLAGS.get(program);
+  for (let i = 0; i < rest.length; i += 1) {
+    const token = rest[i] ?? "";
+    if (token === "--") return i + 1 < rest.length;
+    const redirection = SHELL_REDIRECTION_WORD_RE.exec(token);
+    if (redirection !== null) {
+      if (redirection[1] === "") i += 1;
+      continue;
+    }
+    if (token.startsWith("-") && token.length > 1) {
+      if (token.includes("=")) continue;
+      const next = rest[i + 1];
+      if (valueFlags?.has(token) || initializerValueFlags?.has(token) || next === "true" || next === "false") i += 1;
+      continue;
+    }
+    return true;
+  }
+  return false;
+}
+
+/** The package manager subcommand word (lowercased when it is a runner or initializer) and the words after it. */
+function findPackageRunnerSubcommand(
+  program: string,
+  args: readonly string[]
+): { readonly word: string; readonly rest: readonly string[] } | undefined {
   const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
   const remoteSubcommands = PACKAGE_RUNNER_REMOTE_SUBCOMMANDS.get(program);
+  const initializerSubcommands = PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS.get(program);
   let i = 0;
   let expectingPossibleFlagValue = false;
   while (i < args.length) {
     const token = args[i] ?? "";
-    if (token === "--") return args[i + 1];
+    if (token === "--") {
+      const word = args[i + 1];
+      return word === undefined ? undefined : { word, rest: args.slice(i + 2) };
+    }
     if (token.startsWith("-")) {
       if (!token.includes("=") && valueFlags?.has(token) && i + 1 < args.length) {
         expectingPossibleFlagValue = false;
@@ -338,15 +392,15 @@ function findPackageRunnerSubcommand(program: string, args: readonly string[]): 
       continue;
     }
     const lower = token.toLowerCase();
-    if (remoteSubcommands?.has(lower)) {
-      return lower;
+    if (remoteSubcommands?.has(lower) || initializerSubcommands?.has(lower)) {
+      return { word: lower, rest: args.slice(i + 1) };
     }
     if (expectingPossibleFlagValue) {
       expectingPossibleFlagValue = false;
       i += 1;
       continue;
     }
-    return token;
+    return { word: token, rest: args.slice(i + 1) };
   }
   return undefined;
 }
@@ -443,11 +497,13 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "opaque_or_egress_shape" });
   }
 
-  // C0749: remote-code package runners (`npx`, `bunx`, `uvx`, `pnpm dlx`/`exec`, `yarn dlx`, `npm exec`/`exe`/`x`, `pipx`, `uv tool run`, remote `go run`).
-  const runnerSub =
+  // C0749: remote-code package runners (`npx`, `bunx`, `uvx`, `pnpm dlx`/`exec`, `yarn dlx`, `npm exec`/`exe`/`x`, `pipx`, `uv tool run`, remote `go run`)
+  // and initializers given a package operand (`npm init`/`create <pkg>`, `pnpm`/`yarn`/`bun create <pkg>`).
+  const runner =
     program === "pnpm" || program === "yarn" || program === "npm" || program === "bun"
       ? findPackageRunnerSubcommand(program, args)
       : undefined;
+  const runnerSub = runner?.word;
   if (REMOTE_PACKAGE_RUNNERS.has(program)) {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "pnpm" && (runnerSub === "dlx" || runnerSub === "exec")) {
@@ -457,6 +513,12 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
   } else if (program === "npm" && (runnerSub === "exec" || runnerSub === "exe" || runnerSub === "x")) {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "bun" && runnerSub === "x") {
+    hits.push({ level: "high", factor: "remote_code_execution" });
+  } else if (
+    runner !== undefined &&
+    PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS.get(program)?.has(runner.word) &&
+    hasInitializerOperand(program, runner.rest)
+  ) {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "pipx") {
     hits.push({ level: "high", factor: "remote_code_execution" });

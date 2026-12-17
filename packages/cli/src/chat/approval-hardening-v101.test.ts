@@ -665,4 +665,52 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
     }
   });
+
+  it("asks before an initializer runs a package in a trusted directory, and lets a bare init run", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const ws = makeTempDir("omega-gate-initializer-");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
+    const approve = makeChatApproveTool(
+      { confirm: async (req) => { prompts.push(req); return false; }, workspace: ws },
+      false,
+      sandbox,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    for (const command of [
+      "npm init canary-pkg-x",
+      "npm create canary-pkg-x",
+      "npm innit canary-pkg-x",
+      "npm cr canary-pkg-x",
+      "npm --yes init canary-pkg-x",
+      "pnpm create canary-pkg-x",
+      "yarn create canary-pkg-x",
+      "bun create canary-pkg-x",
+      "bun c canary-pkg-x",
+      "pnpm dlx canary-pkg-x",
+      "yarn dlx canary-pkg-x"
+    ]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(true);
+      const before = prompts.length;
+      const decision = await approve(approval("shell", { command }));
+      expect(decision.approved, `expected refusal for: ${command}`).toBe(false);
+      expect(prompts.length, `expected an approval card for: ${command}`).toBe(before + 1);
+    }
+    for (const command of ["npm init", "npm init -y", "npm init --yes", "npm create -y", "pnpm create", "yarn create", "bun create"]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
+      const before = prompts.length;
+      const decision = await approve(approval("shell", { command }));
+      expect(decision.approved, `expected a bare init to run: ${command}`).toBe(true);
+      expect(prompts.length, `expected no card for: ${command}`).toBe(before);
+    }
+    for (const command of ["npm install create-vite", "npm run init-db", "pnpm add create-vite", "bun run c.ts"]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
+    }
+  });
 });

@@ -492,4 +492,56 @@ describe("C0749: remote-code execution and network-egress risk classification up
       expect(classifyHardenedCommandRisk({ command }).factors, command).not.toContain("remote_code_execution");
     }
   });
+
+  it("rates an initializer given a package operand as a remote package runner, and a bare init as local", () => {
+    // `npm init <pkg>` runs `npm exec create-<pkg>`. npm resolves `create`, `innit` and their unique
+    // prefixes to `init`; bun takes `c` for `create`.
+    for (const command of [
+      "npm init canary-pkg-x",
+      "npm init @canary-scope",
+      "npm create canary-pkg-x",
+      "npm innit canary-pkg-x",
+      "npm ini canary-pkg-x",
+      "npm cr canary-pkg-x",
+      "npm init -y canary-pkg-x",
+      "npm --yes init canary-pkg-x",
+      "npm init --yes true canary-pkg-x",
+      "npm init -w packages/a canary-pkg-x",
+      "npm init -- canary-pkg-x",
+      "npm init canary-pkg-x > init.log",
+      "pnpm create canary-pkg-x",
+      "pnpm --dir app create canary-pkg-x",
+      "yarn create canary-pkg-x",
+      "bun create canary-pkg-x",
+      "bun c canary-pkg-x",
+      "pnpm dlx canary-pkg-x",
+      "yarn dlx canary-pkg-x"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("remote_code_execution");
+    }
+    // No package operand: a local package.json (or the tool's own help), never a remote package.
+    for (const command of [
+      "npm init",
+      "npm init -y",
+      "npm init --yes",
+      "npm init --yes true",
+      "npm create -y",
+      "npm init -w packages/a",
+      "npm init --scope @canary-scope -y",
+      "npm init --init-author-name Canary -y",
+      "npm init -y > /dev/null 2>&1",
+      "pnpm create",
+      "yarn create",
+      "bun create",
+      "pnpm init",
+      "bun init",
+      "npm install create-vite",
+      "npm run init-db",
+      "bun run c.ts"
+    ]) {
+      expect(classifyHardenedCommandRisk({ command }).factors, command).not.toContain("remote_code_execution");
+    }
+  });
 });
