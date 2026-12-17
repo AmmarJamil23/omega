@@ -2892,7 +2892,8 @@ const UNTRUSTED_READ_TOOL_NAMES = new Set([
   "extract_spreadsheet",
   "view_image",
   "grep",
-  "file_grep",
+  "file_search",
+  "shell_output",
 ]);
 
 /**
