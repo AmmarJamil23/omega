@@ -1,11 +1,18 @@
 // ci.yml's workspace-tests job runs every workspace package's tests, in the shards scripts/workspace-tests.mjs names, as an
-// independent blocking job: no `needs`, no `if`, so a red check earlier in verify cannot hide a failing test.
+// independent blocking job (no `needs`, no `if`, so a red check earlier in verify cannot hide a failing test) and
+// enforces the quarantine list in CI by running --quarantined --shard "$SHARD" --fail-on-pass.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, resolve } from "node:path";
 import { test } from "node:test";
 import { fileURLToPath } from "node:url";
-import { SHARDS, testArgs, testedPackages } from "./workspace-tests.mjs";
+import {
+  SHARDS,
+  findUnexpectedPasses,
+  parseArgs,
+  testArgs,
+  testedPackages,
+} from "./workspace-tests.mjs";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
 const CI = readFileSync(join(ROOT, ".github/workflows/ci.yml"), "utf8");
@@ -41,7 +48,7 @@ test("the shards pass the same arguments as the root pnpm test", () => {
   assert.deepEqual(testArgs("hub"), []);
 });
 
-test("ci.yml runs each shard in the workspace-tests job, independent of verify and required", () => {
+test("ci.yml runs each shard and enforces quarantine --fail-on-pass in workspace-tests", () => {
   const source = job("workspace-tests");
   assert.ok(source, "ci.yml has a workspace-tests job");
   assert.doesNotMatch(source, /^ {4}(?:needs|if|continue-on-error):/m);
@@ -61,8 +68,16 @@ test("ci.yml runs each shard in the workspace-tests job, independent of verify a
     source,
     /^ {10}SHARD: \$\{\{ matrix\.shard \}\}\n {8}run: node scripts\/workspace-tests\.mjs --shard "\$SHARD"$/m,
   );
+  assert.match(
+    source,
+    /^ {10}SHARD: \$\{\{ matrix\.shard \}\}\n {8}run: node scripts\/workspace-tests\.mjs --quarantined --shard "\$SHARD" --fail-on-pass$/m,
+  );
   assert.ok(
     source.indexOf("run: pnpm build") < source.indexOf("run: node scripts/workspace-tests.mjs"),
+  );
+  assert.ok(
+    source.indexOf('--shard "$SHARD"') <
+      source.indexOf('--quarantined --shard "$SHARD" --fail-on-pass'),
   );
   assert.ok(
     POLICY.requiredChecks["ci.yml"].includes("workspace-tests"),
@@ -73,4 +88,67 @@ test("ci.yml runs each shard in the workspace-tests job, independent of verify a
 test("pnpm test:quarantined runs the quarantined files", () => {
   const scripts = JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).scripts;
   assert.equal(scripts["test:quarantined"], "node scripts/workspace-tests.mjs --quarantined");
+});
+
+test("parseArgs parses shard, quarantined, fail-on-pass, list, and invalid arguments", () => {
+  assert.deepEqual(parseArgs(["--shard", "core"]), {
+    mode: "shard",
+    shard: "core",
+    failOnPass: false,
+  });
+  assert.deepEqual(parseArgs(["--quarantined", "--shard", "cli", "--fail-on-pass"]), {
+    mode: "quarantined",
+    shard: "cli",
+    failOnPass: true,
+  });
+  assert.deepEqual(parseArgs(["--list"]), { mode: "list", shard: null, failOnPass: false });
+  assert.equal(parseArgs(["--bogus"]).mode, "invalid");
+});
+
+test("findUnexpectedPasses flags passing whole files, all-skipped whole files, passing listed tests, and missing entries", () => {
+  const entries = [
+    { package: "packages/core", file: "src/still-failing.test.ts" },
+    { package: "packages/core", file: "src/now-passing.test.ts" },
+    { package: "packages/core", file: "src/all-skipped.test.ts" },
+    {
+      package: "packages/core",
+      file: "src/partial.test.ts",
+      tests: ["suite failing-test", "suite now-passing-test", "suite vanished-test"],
+    },
+    { package: "packages/core", file: "src/absent.test.ts" },
+  ];
+  const report = {
+    testResults: [
+      {
+        name: resolve(ROOT, "packages/core/src/still-failing.test.ts"),
+        status: "failed",
+        assertionResults: [{ fullName: "x", status: "failed" }],
+      },
+      {
+        name: resolve(ROOT, "packages/core/src/now-passing.test.ts"),
+        status: "passed",
+        assertionResults: [{ fullName: "a", status: "passed" }],
+      },
+      {
+        name: resolve(ROOT, "packages/core/src/all-skipped.test.ts"),
+        status: "passed",
+        assertionResults: [{ fullName: "s", status: "skipped" }],
+      },
+      {
+        name: resolve(ROOT, "packages/core/src/partial.test.ts"),
+        status: "failed",
+        assertionResults: [
+          { fullName: "suite failing-test", status: "failed" },
+          { fullName: "suite now-passing-test", status: "passed" },
+        ],
+      },
+    ],
+  };
+  assert.deepEqual(findUnexpectedPasses(entries, report, ROOT), [
+    "packages/core/src/now-passing.test.ts (1 passing tests)",
+    "packages/core/src/all-skipped.test.ts (1 passing tests)",
+    "packages/core/src/partial.test.ts > suite now-passing-test",
+    "packages/core/src/partial.test.ts > suite vanished-test: test name missing from report",
+    "packages/core/src/absent.test.ts: missing from Vitest JSON report",
+  ]);
 });

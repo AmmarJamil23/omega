@@ -940,3 +940,11 @@ jobs:
           ASGI_NOUVICORN_VENV: ${{ runner.temp }}/python-fixtures/asgi-nouvicorn
           SHARD: ${{ matrix.shard }}
         run: node scripts/workspace-tests.mjs --shard "$SHARD"
+
+      - name: Enforce workspace quarantine (fail if a quarantined entry passes)
+        env:
+          NODE_OPTIONS: --max-old-space-size=6144
+          ASGI_TEST_VENV: ${{ runner.temp }}/python-fixtures/asgi
+          ASGI_NOUVICORN_VENV: ${{ runner.temp }}/python-fixtures/asgi-nouvicorn
+          SHARD: ${{ matrix.shard }}
+        run: node scripts/workspace-tests.mjs --quarantined --shard "$SHARD" --fail-on-pass

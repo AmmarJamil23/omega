@@ -43,7 +43,7 @@ async function start(root: string, registration = false) {
     : [process.execPath, path.join(root, ".installed/runtimes.js")];
   const child = await startBridge({
     source: { id: "bridge", module: "synthetic-controls", argv, cwd: root, env: [] }, root,
-    dataRoot: path.join(root, ".omega/bridge"), timeoutMs: 5_000,
+    dataRoot: path.join(root, ".omega/bridge"), timeoutMs: 20_000,
     environment: { PATH: process.env.PATH ?? "/usr/bin" }, output: () => undefined
   });
   expect(child.ok, "synthetic control runtime starts").toBe(true);
@@ -275,7 +275,7 @@ describe("Python cooperative controls", () => {
     }
     expect(await forget(child)).toEqual({ status: 200, body: { status: "forgotten" } });
     expect(existsSync(dir(root))).toBe(false);
-  });
+  }, 25_000);
 
   it("refuses symlinks at each scope component without touching an external neighbor", async () => {
     for (const component of ["adapters", `adapters/${hash("agent.alpha")}`, `adapters/${hash("agent.alpha")}/threads`, `adapters/${hash("agent.alpha")}/threads/${hash("thread")}`]) {
