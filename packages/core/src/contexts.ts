@@ -1,4 +1,5 @@
 import { blockOrganization } from "./memory-block-tenancy.js";
+import { listLearnedStandingRules, maybeRunMemoryConsolidation, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";
 import { effectiveWorkingMemory, isManagedWorkingBlock, resolveWorkingMemory } from "./memory-block-tools.js";
 import { createHash } from "node:crypto"; import { contextRepairPolicyScope } from "./context-repair-policy-scope.js";
 import { readFileSync, statSync } from "node:fs";
@@ -5193,6 +5194,10 @@ export interface StandingDirectivesAssemblyOptions {
    * @default false
    */
   readonly standingDirectivesSection?: boolean;
+  /** Surface admitted learned/standing rules even when the turn text has zero keyword overlap. @default false */
+  readonly includeLearnedRules?: boolean;
+  /** Opt-in bounded consolidation trigger when the store meets the threshold and cooldown. */
+  readonly autoConsolidate?: AutoConsolidateOptions;
 }
 
 /**
@@ -5202,13 +5207,51 @@ export interface StandingDirectivesAssemblyOptions {
  * cannot list them gives no section, as a failed recall gives no evidence.
  */
 async function standingDirectivesForRequest(request: ContextAssemblyRequest, scopes: readonly MemoryRecord["scope"][], query: string): Promise<readonly MemoryRecord[] | undefined> {
-  if (request.options === undefined || ownDataValue(request.options, "standingDirectivesSection") !== true) return undefined;
+  const autoConsolidate = request.options === undefined ? undefined : ownDataValue(request.options, "autoConsolidate") as AutoConsolidateOptions | undefined;
+  if (autoConsolidate !== undefined && autoConsolidate !== null && typeof autoConsolidate === "object") {
+    try {
+      await maybeRunMemoryConsolidation(request.memory, autoConsolidate);
+    } catch {
+      /* fail soft so consolidation never blocks recall */
+    } finally {
+      ownField(request.input, "signal")?.throwIfAborted();
+    }
+  }
+  const wantDirectives = request.options !== undefined && ownDataValue(request.options, "standingDirectivesSection") === true;
+  const wantLearnedRules = request.options !== undefined && ownDataValue(request.options, "includeLearnedRules") === true;
+  if (!wantDirectives && !wantLearnedRules) return undefined;
   const ownerId = ownField(request.input, "userId"), orgId = ownField(request.input, "orgId"), workspaceId = ownField(request.input, "workspaceId");
-  if (typeof ownerId !== "string" || ownerId.length === 0) return undefined;
-  const owner = { ownerId, ...(orgId !== undefined ? { orgId } : {}), ...(workspaceId !== undefined ? { workspaceId } : {}) };
+  const hasOwner = typeof ownerId === "string" && ownerId.length > 0;
+  const baseIdentity = {
+    ...(hasOwner ? { ownerId } : {}),
+    ...(orgId !== undefined ? { orgId } : {}),
+    ...(workspaceId !== undefined ? { workspaceId } : {}),
+    agentId: request.agent.id,
+    ...(request.context.sessionId !== undefined ? { sessionId: request.context.sessionId } : {})
+  };
   try {
-    const listed = await listStandingDirectiveRecords(request.memory, scopes, { ...owner, agentId: request.agent.id, sessionId: request.context.sessionId });
-    return liveStandingDirectives(admittedMemoryRecords(listed, { text: query, scopes: [...scopes], ...owner, agentId: request.agent.id, sessionId: request.context.sessionId }));
+    const combined: MemoryRecord[] = [];
+    const seen = new Set<string>();
+    if (wantDirectives && hasOwner) {
+      const owner = { ownerId, ...(orgId !== undefined ? { orgId } : {}), ...(workspaceId !== undefined ? { workspaceId } : {}) };
+      const listed = await listStandingDirectiveRecords(request.memory, scopes, { ...owner, agentId: request.agent.id, sessionId: request.context.sessionId });
+      for (const rec of liveStandingDirectives(admittedMemoryRecords(listed, { text: query, scopes: [...scopes], ...owner, agentId: request.agent.id, sessionId: request.context.sessionId }))) {
+        if (!seen.has(rec.id)) {
+          seen.add(rec.id);
+          combined.push(rec);
+        }
+      }
+    }
+    if (wantLearnedRules) {
+      const learned = await listLearnedStandingRules(request.memory, scopes, baseIdentity, query);
+      for (const rec of learned) {
+        if (!seen.has(rec.id)) {
+          seen.add(rec.id);
+          combined.push(rec);
+        }
+      }
+    }
+    return combined.length > 0 ? combined : undefined;
   } catch {
     return undefined;
   } finally {
@@ -6794,3 +6837,5 @@ function shouldSkipOpenBookNoSupportContract(
   if (explicitAnswerArm) return false;
   return gateFor(pack.entries) === "grounded-no-support" && !isExplicitMemoryRecallQuestion(subject);
 }
+
+export { listLearnedStandingRules, maybeRunMemoryConsolidation, STANDING_RULE_TAGS, type AutoConsolidateOptions } from "./standing-rules-consolidation.js";

@@ -128,6 +128,7 @@ import {
   LINUX_COMMAND_ENV_RESTORE_SCRIPT,
   LINUX_MOUNT_HOST_SOCKET_PATHS,
   LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL,
+  LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS,
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
   hostLinuxAbstractRuntimeSocketRefusal,
   linuxMountCommand,
@@ -460,7 +461,12 @@ export type LocalSandboxPolicy = SandboxPolicy & {
    * The private directory is made in the OS temp directory (`os.tmpdir()` when the sandbox is built),
    * outside the root, the first time a command needs it. `dispose()` deletes it, and so does the
    * process when it exits. A variable that `env`, `secretEnv` or the command's own `env` sets keeps
-   * that value. On Linux, a command with no `XDG_RUNTIME_DIR` and no `/run/user/<uid>` keeps the host's
+   * that value. On Linux with mount confinement active, `"private"` isolates `/tmp` behind a fresh
+   * private tmpfs that keeps only the workspace, the sandbox's own temp directory, and
+   * operator-configured `env.TMPDIR` or `extraWritablePaths` entries under `/tmp` (with kept
+   * non-workspace directories still censused for host Unix sockets), unless `extraWritablePaths` names
+   * `/tmp` itself, which shares `/tmp` with a full socket census. Without Linux mount confinement (or
+   * under `"shared"`), a command with no `XDG_RUNTIME_DIR` and no `/run/user/<uid>` keeps the host's
    * variables, and a command that names `/tmp` itself still shares it with every other process (and is
    * refused under confinement); see {@link LocalSandbox.describeTempDirectory}.
    *
@@ -606,7 +612,10 @@ export class LocalSandbox implements Sandbox {
   /**
    * The confinement input for a command whose private temp directory is `directory`. `"shared"` keeps
    * the host's shared scratch directories writable, as before `tempDirectory` existed; `"private"`
-   * admits the sandbox's own directory (and a `TMPDIR` the policy's `env` names) instead.
+   * admits the sandbox's own directory and a `TMPDIR` configured in the policy's `env` instead (under
+   * Linux mount confinement, those operator-configured paths under `/tmp` plus `extraWritablePaths`
+   * entries under `/tmp` are bind-mounted into the private `/tmp` tmpfs and censused for host sockets;
+   * per-command `env.TMPDIR` overrides are never bind-mounted).
    */
   private shellConfinementInputFor(directory: string | undefined): SandboxShellConfinementInput {
     if (this.tempDirectory.mode === "shared") return this.shellConfinementInput;
@@ -689,6 +698,43 @@ export class LocalSandbox implements Sandbox {
     const gate = linuxMountGate(confineShell, hasProtectedPaths);
     if (!gate.active) return undefined;
     if (gate.unrecognised) warnUnrecognisedLinuxMountGate();
+    const tryRealpath = (target: string): string | undefined => {
+      try {
+        return realpathSync(target);
+      } catch {
+        return undefined;
+      }
+    };
+    const tmpRoot = tryRealpath("/tmp") ?? "/tmp";
+    const isTmpRootPath = (candidate: string): boolean => {
+      if (candidate.length === 0) return false;
+      const normalized = path.resolve(candidate);
+      if (normalized === "/tmp" || normalized === tmpRoot) return true;
+      const resolved = tryRealpath(candidate);
+      return resolved === "/tmp" || resolved === tmpRoot;
+    };
+    const isUnderTmpRoot = (candidate: string): boolean => {
+      if (candidate.length === 0) return false;
+      const resolved = tryRealpath(candidate);
+      if (resolved !== undefined) {
+        return resolved !== tmpRoot && resolved.startsWith(`${tmpRoot}/`);
+      }
+      const normalized = path.resolve(candidate);
+      return normalized !== "/tmp" && normalized.startsWith("/tmp/");
+    };
+    const extraWritablePaths = ownField(this.policy, "extraWritablePaths") ?? [];
+    const sharesHostTmp =
+      this.tempDirectory.mode === "shared" ||
+      extraWritablePaths.some((entry) => typeof entry === "string" && isTmpRootPath(entry));
+    const policyTmpDir = ownFieldOf(ownField(this.policy, "env"), "TMPDIR");
+    const tmpKeep: string[] = [];
+    if (!sharesHostTmp) {
+      if (this.currentTempDirectory !== undefined) tmpKeep.push(this.currentTempDirectory);
+      if (typeof policyTmpDir === "string" && isUnderTmpRoot(policyTmpDir)) tmpKeep.push(policyTmpDir);
+      for (const entry of extraWritablePaths) {
+        if (typeof entry === "string" && isUnderTmpRoot(entry)) tmpKeep.push(entry);
+      }
+    }
     const plan = planLinuxMountConfinement({
       root: this.root,
       // Without the id-map helpers a risky group refuses the command under "required" and runs it watched otherwise
@@ -698,8 +744,19 @@ export class LocalSandbox implements Sandbox {
       ...(ownFieldOf(this.antiLeak, "readOnlyPaths") !== undefined ? { readOnlyPaths: ownFieldOf(this.antiLeak, "readOnlyPaths")! } : {}),
       hideHomeSecrets: true,
       hostSocketPaths: LINUX_MOUNT_HOST_SOCKET_PATHS,
-      // Every socket under /run, /var/run and /tmp, whatever its name.
-      socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
+      // Isolate /tmp behind a private tmpfs whenever the sandbox uses a private temp dir and
+      // extraWritablePaths does not name /tmp itself. Operator-configured paths under /tmp
+      // (policy.env.TMPDIR and extraWritablePaths entries) are kept and re-censused for sockets;
+      // per-command env overrides are never added to tmpKeep.
+      ...(!sharesHostTmp
+        ? {
+            isolateTmp: true,
+            tmpKeep,
+            socketCensusRoots: LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS
+          }
+        : {
+            socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
+          }),
       // Resolved now, at spawn, from the host's environment and the command's own.
       runtimeSockets: { environments: commandEnvironment === undefined ? [process.env] : [process.env, commandEnvironment], ...(process.getuid === undefined ? {} : { uid: process.getuid() }) },
       // The caller's groups, and whether newuidmap/newgidmap can make a namespace whose command drops them.
@@ -945,7 +1002,7 @@ export class LocalSandbox implements Sandbox {
       : { command, args };
     const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
     const mount = this.linuxMount(env);
-    const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0) ? { plan: mount.plan, tools: mount.tools } : undefined;
+    const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0 || mount.plan.tmpIsolation !== undefined) ? { plan: mount.plan, tools: mount.tools } : undefined;
     if (mountPlan !== undefined && mountPlan.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
     if (this.network.mechanism === "linux-network-namespace" && namespace !== undefined) {
       // Nothing but the network namespace to add: exactly the plain namespace command (network `none`, or `egress` never gets here).
