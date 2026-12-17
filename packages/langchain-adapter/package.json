@@ -37,5 +37,17 @@
     "@langchain/langgraph": {
       "optional": true
     }
-  }
+  },
+  "keywords": [
+    "omega",
+    "future-agi",
+    "ai-agents",
+    "agent-framework",
+    "langchain",
+    "langgraph",
+    "tools",
+    "adapter",
+    "interop",
+    "typescript"
+  ]
 }

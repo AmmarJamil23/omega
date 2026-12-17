@@ -620,6 +620,7 @@ import('./omega.mjs').catch((error) => {
     version: releaseVersion,
     type: 'module',
     description: cliPkg.description,
+    ...(Array.isArray(cliPkg.keywords) && cliPkg.keywords.length > 0 ? { keywords: cliPkg.keywords } : {}),
     bin: { omega: `./${launcherName}` },
     files: [
       launcherName,

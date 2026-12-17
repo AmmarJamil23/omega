@@ -34,7 +34,13 @@
       "@omega/workflow-local-provider",
       "@omega/workflow-graph-provider",
       "@omega/studio-adapter-omega-agents",
-      "@omega/langchain-adapter"
+      "@omega/langchain-adapter",
+      "@omega/computer-use-provider",
+      "@omega/hub",
+      "@omega/bridge-runtime-node",
+      "@omega/studio-adapter-bridge",
+      "@omega/studio",
+      "@omega/agent-server"
     ]
   },
   "deprecation": {
