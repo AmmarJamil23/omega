@@ -23,7 +23,11 @@ import { fileURLToPath } from "node:url";
 import { parseFlags } from "./lib.mjs";
 
 /** The workflows (by `name:`) that must be green on a release commit. Each runs on every push to main. */
-export const REQUIRED_WORKFLOWS = Object.freeze(["Omega OSS CI", "Version policy", "Repository hygiene"]);
+export const REQUIRED_WORKFLOWS = Object.freeze([
+  "Omega OSS CI",
+  "Version policy",
+  "Repository hygiene",
+]);
 const PULL_REQUEST_EVENTS = new Set(["pull_request", "pull_request_target"]);
 const VERSION = /^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/;
 const REQUEST_TIMEOUT_MS = 30_000;
@@ -46,16 +50,24 @@ export function requiresGreenCi(version) {
  * not finished yet).
  */
 export function judgeRuns(runs, required = REQUIRED_WORKFLOWS, repository = undefined) {
-  if (!Array.isArray(runs)) return { state: "red", problems: ["GitHub returned no workflow run list for the commit"] };
+  if (!Array.isArray(runs))
+    return { state: "red", problems: ["GitHub returned no workflow run list for the commit"] };
   const problems = [];
   let red = false;
   // Only this repository's own runs count: a pull request (from a fork, say) can run a workflow of the
   // same name on the same commit with its own definition, so its result proves nothing about main.
-  const own = runs.filter((run) => !PULL_REQUEST_EVENTS.has(run?.event) && (repository === undefined || run?.head_repository?.full_name === repository));
+  const own = runs.filter(
+    (run) =>
+      !PULL_REQUEST_EVENTS.has(run?.event) &&
+      (repository === undefined || run?.head_repository?.full_name === repository),
+  );
   for (const name of required) {
     const newest = own
       .filter((run) => run?.name === name)
-      .sort((a, b) => String(b.created_at).localeCompare(String(a.created_at)) || (b.id ?? 0) - (a.id ?? 0))[0];
+      .sort(
+        (a, b) =>
+          String(b.created_at).localeCompare(String(a.created_at)) || (b.id ?? 0) - (a.id ?? 0),
+      )[0];
     if (!newest) {
       // Not red yet: a run is queued a few seconds after the push that the release started with.
       problems.push(`${name} has no run on this commit`);
@@ -63,7 +75,9 @@ export function judgeRuns(runs, required = REQUIRED_WORKFLOWS, repository = unde
       problems.push(`${name} run ${newest.id} is ${newest.status ?? "not completed"}`);
     } else if (newest.conclusion !== "success") {
       red = true;
-      problems.push(`${name} run ${newest.id} concluded ${newest.conclusion ?? "without a conclusion"} (${newest.html_url ?? "no url"})`);
+      problems.push(
+        `${name} run ${newest.id} concluded ${newest.conclusion ?? "without a conclusion"} (${newest.html_url ?? "no url"})`,
+      );
     }
   }
   return { state: problems.length === 0 ? "green" : red ? "red" : "pending", problems };
@@ -75,10 +89,18 @@ export async function listRuns({ sha, env, fetchImpl = fetch, timeoutMs = REQUES
   const runs = [];
   for (let page = 1; page <= 10; page += 1) {
     const path = `/repos/${env.GITHUB_REPOSITORY}/actions/runs?head_sha=${encodeURIComponent(sha)}&per_page=100&page=${page}`;
-    const response = await fetchImpl(`${api}${path}`, { headers: { authorization: `Bearer ${env.GH_TOKEN}`, accept: "application/vnd.github+json", "x-github-api-version": "2022-11-28" }, signal: AbortSignal.timeout(timeoutMs) });
+    const response = await fetchImpl(`${api}${path}`, {
+      headers: {
+        authorization: `Bearer ${env.GH_TOKEN}`,
+        accept: "application/vnd.github+json",
+        "x-github-api-version": "2022-11-28",
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    });
     if (!response.ok) throw new Error(`GET ${path} answered ${response.status}`);
     const body = await response.json();
-    if (!Array.isArray(body?.workflow_runs)) throw new Error(`GET ${path} returned no workflow_runs`);
+    if (!Array.isArray(body?.workflow_runs))
+      throw new Error(`GET ${path} returned no workflow_runs`);
     runs.push(...body.workflow_runs);
     if (body.workflow_runs.length < 100) break;
   }
@@ -86,17 +108,43 @@ export async function listRuns({ sha, env, fetchImpl = fetch, timeoutMs = REQUES
 }
 
 /** Poll until the required workflows are green, red, or the wait is over. */
-export async function verifyGreenChecks({ sha, env, waitMinutes = 0, fetchImpl = fetch, sleep = (ms) => new Promise((done) => setTimeout(done, ms)), pollMs = 60_000, now = () => Date.now(), log = () => {} }) {
-  const missing = [["GH_TOKEN", env.GH_TOKEN], ["GITHUB_REPOSITORY", env.GITHUB_REPOSITORY]].filter(([, value]) => !value).map(([name]) => name);
-  if (missing.length > 0) return { ok: false, problems: [`${missing.join(", ")} is not set, so the commit's CI cannot be read from GitHub`] };
-  if (!/^[0-9a-f]{40}$/i.test(String(sha ?? ""))) return { ok: false, problems: [`--sha ${sha} is not a full 40-character commit id`] };
+export async function verifyGreenChecks({
+  sha,
+  env,
+  waitMinutes = 0,
+  fetchImpl = fetch,
+  sleep = (ms) => new Promise((done) => setTimeout(done, ms)),
+  pollMs = 60_000,
+  now = () => Date.now(),
+  log = () => {},
+}) {
+  const missing = [
+    ["GH_TOKEN", env.GH_TOKEN],
+    ["GITHUB_REPOSITORY", env.GITHUB_REPOSITORY],
+  ]
+    .filter(([, value]) => !value)
+    .map(([name]) => name);
+  if (missing.length > 0)
+    return {
+      ok: false,
+      problems: [`${missing.join(", ")} is not set, so the commit's CI cannot be read from GitHub`],
+    };
+  if (!/^[0-9a-f]{40}$/i.test(String(sha ?? "")))
+    return { ok: false, problems: [`--sha ${sha} is not a full 40-character commit id`] };
   const deadline = now() + Math.max(0, waitMinutes) * 60_000;
   for (;;) {
     let verdict;
     try {
-      verdict = judgeRuns(await listRuns({ sha, env, fetchImpl }), REQUIRED_WORKFLOWS, env.GITHUB_REPOSITORY);
+      verdict = judgeRuns(
+        await listRuns({ sha, env, fetchImpl }),
+        REQUIRED_WORKFLOWS,
+        env.GITHUB_REPOSITORY,
+      );
     } catch (error) {
-      return { ok: false, problems: [`could not read the commit's CI from GitHub: ${error.message}`] };
+      return {
+        ok: false,
+        problems: [`could not read the commit's CI from GitHub: ${error.message}`],
+      };
     }
     if (verdict.state === "green") return { ok: true, problems: [] };
     if (verdict.state === "red" || now() + pollMs > deadline) {
@@ -120,10 +168,18 @@ export async function gateRelease({ version, waitMinutes = 0, ...options }) {
   try {
     result = await verifyGreenChecks({ ...options, waitMinutes: enforced ? waitMinutes : 0 });
   } catch (error) {
-    result = { ok: false, problems: [`could not read the commit's CI from GitHub: ${error?.message ?? error}`] };
+    result = {
+      ok: false,
+      problems: [`could not read the commit's CI from GitHub: ${error?.message ?? error}`],
+    };
   }
   if (enforced) return { enforced, ok: result.ok, green: result.ok, problems: result.problems };
-  return { enforced, ok: true, green: result.ok, problems: result.problems.filter((problem) => problem !== NOT_FINISHED) };
+  return {
+    enforced,
+    ok: true,
+    green: result.ok,
+    problems: result.problems.filter((problem) => problem !== NOT_FINISHED),
+  };
 }
 
 async function main() {
@@ -135,27 +191,46 @@ async function main() {
     process.exit(2);
   }
   if (!VERSION.test(flags.version)) {
-    console.error(`verify-green-checks: --version ${JSON.stringify(flags.version)} is not x.y.z or x.y.z-<pre>`);
+    console.error(
+      `verify-green-checks: --version ${JSON.stringify(flags.version)} is not x.y.z or x.y.z-<pre>`,
+    );
     process.exit(2);
   }
   const waitMinutes = flags["wait-minutes"] === undefined ? 0 : Number(flags["wait-minutes"]);
   if (!Number.isFinite(waitMinutes) || waitMinutes < 0) {
-    console.error(`verify-green-checks: --wait-minutes ${flags["wait-minutes"]} is not a number of minutes`);
+    console.error(
+      `verify-green-checks: --wait-minutes ${flags["wait-minutes"]} is not a number of minutes`,
+    );
     process.exit(2);
   }
-  const result = await gateRelease({ sha: flags.sha, version: flags.version, env: process.env, waitMinutes, log: (line) => console.log(`verify-green-checks: ${line}`) });
+  const result = await gateRelease({
+    sha: flags.sha,
+    version: flags.version,
+    env: process.env,
+    waitMinutes,
+    log: (line) => console.log(`verify-green-checks: ${line}`),
+  });
   if (result.green) {
     console.log(`verify-green-checks: ${REQUIRED_WORKFLOWS.join(", ")} are green on ${flags.sha}`);
     return;
   }
   if (!result.enforced) {
     // Report-only: a 1.x minor or patch publishes whatever the commit's CI shows; the warnings record it.
-    const escape = (text) => String(text).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
-    for (const problem of result.problems) console.log(`::warning title=Release commit CI is not green::${escape(`v${flags.version} is not a new major, so this is reported, not refused: ${problem}`)}`);
-    console.log(`verify-green-checks: v${flags.version} may publish (only a new major N.0.0 needs green CI on its commit)`);
+    const escape = (text) =>
+      String(text).replace(/%/g, "%25").replace(/\r/g, "%0D").replace(/\n/g, "%0A");
+    for (const problem of result.problems)
+      console.log(
+        `::warning title=Release commit CI is not green::${escape(`v${flags.version} is not a new major, so this is reported, not refused: ${problem}`)}`,
+      );
+    console.log(
+      `verify-green-checks: v${flags.version} may publish (only a new major N.0.0 needs green CI on its commit)`,
+    );
     return;
   }
-  for (const problem of result.problems) console.error(`verify-green-checks: refused: v${flags.version} opens a new major, which publishes only from a commit whose required CI is green: ${problem}`);
+  for (const problem of result.problems)
+    console.error(
+      `verify-green-checks: refused: v${flags.version} opens a new major, which publishes only from a commit whose required CI is green: ${problem}`,
+    );
   process.exit(1);
 }
 
