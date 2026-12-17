@@ -339,7 +339,7 @@ The `--backend` value is not a vendor, an alias, a built-in (`echo`, `gateway`, 
 
 <details><summary>Source</summary>
 
-The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:15-71`; exit code 2: `packages/cli/src/cli-main.ts:1448-1449`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:160-162`.
+The refusal, before any key is read: `packages/cli/src/backend-provider.ts:49-55`; the names it knows and the closest: `packages/cli/src/backend-name-refusal.ts:15-71`; exit code 2: `packages/cli/src/cli-main.ts:1460-1461`. The custom providers file: `packages/cli/src/chat/custom-providers/path.ts:4-10`. Omega's own route for a known vendor: `packages/cli/src/run-spec-file.ts:160-162`.
 
 </details>
 
@@ -368,7 +368,7 @@ ran helper (agent.json, model echo) · to run it in Studio and see each step: om
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:1438-1454`.
+`packages/cli/src/cli-main.ts:1450-1466`.
 
 </details>
 
