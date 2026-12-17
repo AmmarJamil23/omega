@@ -85,6 +85,18 @@ describe("interactive line source (real PTY)", () => {
     expect(run.transcript).toContain("Echo: keep me");
   }, 150_000);
 
+  it("Ctrl-C stops a running ! command and keeps the chat open", () => {
+    const run = drive([
+      ["wait", "complete", 60], ["sleep", 1.5],
+      ["send", "! sleep 30\r"], ["wait", "running sleep 30", 20], ["sleep", 1],
+      ["send", "\u0003"], ["sleep", 1],
+      ["send", "still here\r"], ["wait", "Echo: still here", 20],
+      ["send", "/exit\r"], ["wait", "ended", 20]
+    ]);
+    expect(run.failedWait).toBeNull();
+    expect(run.transcript).not.toContain("exit 0");
+  }, 150_000);
+
   it("an undecided folder asks for trust before the first prompt and, left undecided, runs the line source reduced", () => {
     const run = drive([
       ["wait", "Trust this folder?", 60], ["sleep", 0.5],
