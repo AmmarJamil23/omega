@@ -13,6 +13,7 @@
  * `OmegaSpendBudgetExceededError` the caller can catch and surface as a budget error.
  */
 
+import { AsyncLocalStorage } from "node:async_hooks";
 import { forwardedCountTokens } from "./model-token-count.js";
 import {
   OMEGA_MODEL_PROVIDER_SPEND_BINDING,
@@ -1667,7 +1668,6 @@ function withCacheWriteRate(price: OmegaModelPrice | undefined, cacheWriteTtl: "
 }
 
 
-import { AsyncLocalStorage } from "node:async_hooks";
 
 const scopedSpendLedgerStorage = new AsyncLocalStorage<OmegaSpendBudgetLedger>();
 

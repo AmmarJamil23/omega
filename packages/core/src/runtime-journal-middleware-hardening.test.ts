@@ -545,7 +545,7 @@ describe("durable journal claim takeover protection", () => {
       taskId: "task-1",
       epochId: "epoch-1",
       stepId: "step-1",
-      idempotencyKey: "dtsk-0123456789abcdef01234567",
+      idempotencyKey: "dtsk-000000000000000000000000",
       stepKind: "activity" as const,
       input: { cmd: "echo ok" },
     };
@@ -923,7 +923,7 @@ describe("managed agent-loop evidence for supplied and wrap-answered results", (
   it("deduplicates supplied steps on resume so step and turnSpend are committed once", async () => {
     const committed: TaskStepResult[] = [];
     const { ctx } = makeCtx(committed);
-    const idempotencyKey = "dtsk-0123456789abcdef01234567";
+    const idempotencyKey = "dtsk-000000000000000000000000";
     const suppliedResult: ToolResult = {
       id: "call-sup",
       name: "lookup",

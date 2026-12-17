@@ -2644,7 +2644,7 @@ export class AgentWorkflowRunner {
     if (node.kind === "agent") {
       // A matched route's context lease cuts the shared memory blocks the step reads to the ones it lends.
       const agent = leasedRunSpec(multiAgentRunSpec(this.resolveAgent(node), this.agents.size > 1 || runsSeveralAgents(this.agents.keys(), workflow)), routeLimits);
-      const stepHistory = resolveWorkflowAgentHistory(node, this.runtime.providers.get(agent.model));
+      const stepHistory = resolveWorkflowAgentHistory(node, this.runtime.providers.has(agent.model) ? this.runtime.providers.get(agent.model) : undefined);
       const baseRunInput = toRunInput(nodeInput, input, compiledAgentFlows.has(workflow));
       const runInput = stepHistory === undefined ? baseRunInput : { ...baseRunInput, history: stepHistory };
       // An explicit `tools: []` means "no tools" here too, as it does on the app.run paths. Without the
