@@ -667,7 +667,7 @@ Rows marked "Runs your agent" or "Grades" run an agent or judge its results. Ben
 
 <details><summary>Source</summary>
 
-`packages/bench/src/index.ts:1-67`, `packages/bench/package.json:15-19`, `packages/bench/src/official-harbor-runtime-capability.ts:105-164`.
+`packages/bench/src/index.ts:1-67`, `packages/bench/package.json:19-23`, `packages/bench/src/official-harbor-runtime-capability.ts:105-164`.
 
 </details>
 
@@ -1216,7 +1216,7 @@ The stages (`packages/bench/src/official-campaign-plan.ts:25`, `packages/bench/s
 
 <details><summary>Source</summary>
 
-`packages/bench/package.json:1-5`, `release/distribution.json:32`, `scripts/release/coordinates.mjs:178-182`, `packages/core/src/sandbox.ts:34-41`, `packages/bench/src/official-results.ts:2689-2698`, `packages/bench/src/score-loop.ts:1361-1368`, `packages/cli/src/model-resolver.ts:68-107`, `packages/core/src/held-out-answer-verifier.ts:115-131`.
+`packages/bench/package.json:1-5`, `release/distribution.json:33`, `scripts/release/coordinates.mjs:187-191`, `packages/core/src/sandbox.ts:34-41`, `packages/bench/src/official-results.ts:2689-2698`, `packages/bench/src/score-loop.ts:1361-1368`, `packages/cli/src/model-resolver.ts:68-107`, `packages/core/src/held-out-answer-verifier.ts:115-131`.
 
 </details>
 

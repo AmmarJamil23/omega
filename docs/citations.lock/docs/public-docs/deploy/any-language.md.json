@@ -19,7 +19,7 @@
       "packages/studio-adapter-bridge/fixtures/pydantic-ai/agent.py:1-8": [{ "text": "\"\"\"A support agent written with Pydantic AI, as its own docs write one. Nothing here knows about Omega.\"\"\"", "sha": "d5973259ac12" }],
       "packages/studio-adapter-bridge/fixtures/pydantic-ai/omega.studio.json:1-12": [{ "text": "{", "sha": "79923fdcd2f9" }],
       "packages/studio-adapter-bridge/fixtures/pydantic-ai/server.py:8-51": [{ "text": "AGENTS, FAILED = {}, {}", "sha": "e43437bf3f06" }],
-      "packages/studio-adapter-bridge/package.json:13-15": [{ "text": "\"files\": [\"dist\"],", "sha": "5b11b4c84baf" }],
+      "packages/studio-adapter-bridge/package.json:22-31": [{ "text": "\"files\": [", "sha": "530d4f2ada78" }],
       "packages/studio-adapter-bridge/src/client.ts:104-577": [{ "text": "private url(route: string): string {", "sha": "2e33c0a6bbcd" }],
       "packages/studio-adapter-bridge/src/client.ts:603-642": [{ "text": "/** Parses a text/event-stream (comments and `id:`/`retry:` fields are skipped); `activity` runs on every chunk of bytes. */", "sha": "c273ead3a34c" }],
       "packages/studio-adapter-bridge/src/events.ts:195-268": [{ "text": "const metadata = Object.hasOwn(options, \"metadata\") ? options.metadata : undefined;", "sha": "dc83618a7c56" }],

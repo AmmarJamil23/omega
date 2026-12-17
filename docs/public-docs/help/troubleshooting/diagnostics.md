@@ -61,7 +61,7 @@ Each row reads: status, check, what it measured, and the command that fixes it w
 
 <details><summary>Source</summary>
 
-The checks and their order: `packages/cli/src/doctor/checks.ts:54-65`, `packages/cli/src/doctor/checks.ts:75-312`, `packages/cli/src/doctor/checks.ts:341-356`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:96-99`, `packages/cli/src/doctor/checks.ts:139-154`). The exit status: `packages/cli/src/doctor/doctor-command.ts:192-204`, `packages/cli/src/doctor/doctor-command.ts:228-231`, `packages/cli/src/doctor/doctor-command.ts:250-254`.
+The checks and their order: `packages/cli/src/doctor/checks.ts:54-65`, `packages/cli/src/doctor/checks.ts:75-312`, `packages/cli/src/doctor/checks.ts:341-356`. The connected vendors include those stored in `~/.omega/connect.json` and those with a recognized non-empty API-key environment variable; environment-only vendors are shown as not stored (`packages/cli/src/doctor/doctor-command.ts:96-99`, `packages/cli/src/doctor/checks.ts:139-154`). The exit status: `packages/cli/src/doctor/doctor-command.ts:192-204`, `packages/cli/src/doctor/doctor-command.ts:229-235`, `packages/cli/src/doctor/doctor-command.ts:254-258`.
 
 </details>
 
@@ -185,7 +185,7 @@ It lists every vendor the CLI can sign in to. A stored key shows only its last 4
 
 <details><summary>Source</summary>
 
-The listing is `packages/cli/src/auth-command.ts:613-632`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1413-1476`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7089-7090`).
+The listing is `packages/cli/src/auth-command.ts:613-632`, and the preview `packages/cli/src/connect/redacted-secret.ts:63-69`. The CLI resolves a backend's key from this store, the variable or a key file (`packages/cli/src/connect/backend.ts:1417-1480`). `createProviderFromModel` reads only `apiKey` or the variable (`packages/core/src/models.ts:7089-7090`).
 
 </details>
 
@@ -207,7 +207,7 @@ It runs the same resolver as `omega chat --model <provider>/<model>`, without se
 
 <details><summary>Source</summary>
 
-`packages/cli/src/providers/providers-command.ts:424-515`, `packages/cli/src/providers/resolve-selection.ts:64`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:502-511`.
+`packages/cli/src/providers/providers-command.ts:424-515`, `packages/cli/src/providers/resolve-selection.ts:65`. `omega chat --model` calls the same `resolveModelSelection`: `packages/cli/src/chat/backend-resolution.ts:502-511`.
 
 </details>
 

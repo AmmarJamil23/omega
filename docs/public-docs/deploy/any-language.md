@@ -275,7 +275,7 @@ Earlier recorded served acceptance for this runtime established a ready `agent` 
 <details>
 <summary>Source</summary>
 
-- Launcher environment, interpreter and child lifecycle; bundled Python runtime: `packages/studio-adapter-bridge/src/runtimes.ts:9-29`; `packages/studio-adapter-bridge/package.json:13-15`.
+- Launcher environment, interpreter and child lifecycle; bundled Python runtime: `packages/studio-adapter-bridge/src/runtimes.ts:9-29`; `packages/studio-adapter-bridge/package.json:22-31`.
 - Environment cleanup, explicit entry and import failure: `sdks/python/omega_bridge/bootstrap.py:114-145`.
 - Request validation, awaitable results and terminal frames: `sdks/python/omega_bridge/bootstrap.py:211-256`; `sdks/python/omega_bridge/bootstrap.py:376-481`.
 - Transport readiness and authentication: `sdks/python/omega_bridge/bootstrap.py:488-546`.

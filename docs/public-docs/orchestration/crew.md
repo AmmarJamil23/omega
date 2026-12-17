@@ -29,7 +29,6 @@ The smallest crew has a researcher and a writer. The research output reaches the
 
 <!-- include: examples/docs/orchestration/crew/crew.ts#L5-L35 -->
 ```ts
-import { pathToFileURL } from "node:url";
 import { agent, createOmega, createProviderFromModel, defineCrew } from "@future-agi/omega-core";
 
 export async function main() {
@@ -60,16 +59,6 @@ export async function main() {
     ],
   });
   return crew.kickoff({ topic: "tides", audience: "children" }); // (3)
-}
-
-if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  main()
-    .then((result) => console.log(JSON.stringify(result, null, 2)))
-    .catch((error) => {
-      const root = error instanceof Error && error.cause instanceof Error ? error.cause : error;
-      console.error(root instanceof Error ? `${root.name}: ${root.message}` : String(root));
-      process.exitCode = 1;
-    });
 }
 ```
 
