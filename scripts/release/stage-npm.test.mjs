@@ -222,3 +222,74 @@ test("the engines.node every staged package declares is the support matrix floor
   const matrix = JSON.parse(await readFile(path.join(REPO_ROOT, "release", "support-matrix.json"), "utf8"));
   assert.equal(NODE_ENGINES, `>=${matrix.node.floor}`);
 });
+
+test("staged packages expose a default export condition alongside import and load via tsx and node --import tsx in a default CommonJS npm project", async () => {
+  const { cpSync, mkdirSync, mkdtempSync, rmSync, symlinkSync, writeFileSync } = await import("node:fs");
+  const { spawnSync } = await import("node:child_process");
+  const { tmpdir } = await import("node:os");
+  const { REPO_ROOT, loadDistribution } = await import("./coordinates.mjs");
+  const { ensureDefaultExportConditions } = await import("./stage-npm.mjs");
+  const dist = loadDistribution();
+
+  assert.deepEqual(
+    ensureDefaultExportConditions({
+      ".": { types: "./dist/index.d.ts", import: "./dist/index.js" },
+      "./sub": { types: "./dist/sub.d.ts", import: "./dist/sub.js", default: "./dist/custom.js" }
+    }),
+    {
+      ".": { types: "./dist/index.d.ts", import: "./dist/index.js", default: "./dist/index.js" },
+      "./sub": { types: "./dist/sub.d.ts", import: "./dist/sub.js", default: "./dist/custom.js" }
+    }
+  );
+
+  // The source manifests keep exactly one JS condition (packages/core/src/publish-metadata.test.ts);
+  // staging adds `default` beside `import` for every shipped library.
+  // Live check: stage core, memory, and langchain-adapter into a clean npm init -y project (no "type": "module").
+  const root = mkdtempSync(path.join(tmpdir(), "omega-stage-tsx-cjs-"));
+  try {
+    const stageRoot = path.join(root, "staged");
+    await stageLibrary(dist, { repoRoot: REPO_ROOT, workspaceName: "@omega/memory", version: "1.0.1", outDir: stageRoot, publicRegistry: true });
+    await stageLibrary(dist, { repoRoot: REPO_ROOT, workspaceName: "@omega/core", version: "1.0.1", outDir: stageRoot, publicRegistry: true });
+    await stageLibrary(dist, { repoRoot: REPO_ROOT, workspaceName: "@omega/langchain-adapter", version: "1.0.1", outDir: stageRoot, publicRegistry: true });
+    for (const dir of ["memory", "core", "langchain-adapter"]) {
+      const staged = JSON.parse(await readFile(path.join(stageRoot, dir, "package.json"), "utf8"));
+      for (const [subpath, cond] of Object.entries(staged.exports ?? {})) {
+        if (cond && typeof cond === "object" && typeof cond.import === "string") {
+          assert.equal(cond.default, cond.import, `staged ${dir} exports[${subpath}] must include default alongside import`);
+        }
+      }
+    }
+
+    const proj = path.join(root, "proj");
+    mkdirSync(path.join(proj, "node_modules", "@future-agi"), { recursive: true });
+    writeFileSync(path.join(proj, "package.json"), JSON.stringify({ name: "cjs-consumer", version: "1.0.0" }, null, 2));
+    cpSync(path.join(stageRoot, "memory"), path.join(proj, "node_modules", "@future-agi", "omega-memory"), { recursive: true });
+    cpSync(path.join(stageRoot, "core"), path.join(proj, "node_modules", "@future-agi", "omega-core"), { recursive: true });
+    cpSync(path.join(stageRoot, "langchain-adapter"), path.join(proj, "node_modules", "@future-agi", "omega-langchain-adapter"), { recursive: true });
+    symlinkSync(path.join(REPO_ROOT, "node_modules", "zod"), path.join(proj, "node_modules", "zod"));
+    symlinkSync(path.join(REPO_ROOT, "node_modules", "tsx"), path.join(proj, "node_modules", "tsx"));
+
+    writeFileSync(path.join(proj, "smoke.ts"), [
+      'import { InMemoryMemoryStore, agent, defineCrew } from "@future-agi/omega-core";',
+      'import { toLangGraphStore } from "@future-agi/omega-langchain-adapter";',
+      'async function run() {',
+      '  const store = toLangGraphStore(new InMemoryMemoryStore());',
+      '  await store.put(["memories", "user-1"], "diet", { text: "vegetarian" });',
+      '  const hits = await store.search(["memories", "user-1"], { query: "vegetarian", limit: 1 });',
+      '  console.log("CJS_TSX_OK", typeof agent, typeof defineCrew, hits[0]?.key);',
+      '}',
+      'run().catch((err) => { console.error(err); process.exit(1); });'
+    ].join("\n") + "\n");
+
+    const tsxBin = path.join(REPO_ROOT, "node_modules", ".bin", "tsx");
+    const r1 = spawnSync(tsxBin, ["smoke.ts"], { cwd: proj, encoding: "utf8" });
+    assert.equal(r1.status, 0, `tsx smoke.ts failed: ${r1.stderr}`);
+    assert.match(r1.stdout, /CJS_TSX_OK function function diet/);
+
+    const r2 = spawnSync(process.execPath, ["--import", "tsx", "smoke.ts"], { cwd: proj, encoding: "utf8" });
+    assert.equal(r2.status, 0, `node --import tsx smoke.ts failed: ${r2.stderr}`);
+    assert.match(r2.stdout, /CJS_TSX_OK function function diet/);
+  } finally {
+    rmSync(root, { recursive: true, force: true });
+  }
+});

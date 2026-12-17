@@ -299,6 +299,16 @@ On a real backend, `omega chat` connects to <!-- n: connect-vendors -->33<!-- /n
 >
 > **Offline preload:** `./examples/docs/_shared/preload.ts` is for the keyless proofs and docs tests only. It blocks the network, so a run that needs a real model fails with `NetworkBlockedError`.
 
+Run either example in a fresh standalone project:
+
+<!-- verified-by: scripts/check-readme-ts-examples.test.mjs -->
+```bash
+mkdir my-omega-app && cd my-omega-app
+npm init -y && npm pkg set type=module
+npm install @future-agi/omega-core
+OPENAI_API_KEY=<your-key> node crew.ts                 # Node 22.18+ strips TypeScript types natively (or: npx tsx crew.ts)
+```
+
 ### 1. Run a multi-agent team (`defineCrew`)
 
 Define specialist agents once, connect their tasks through `context`, and kick off the team with a single call ([full file](examples/docs/orchestration/crew/crew.ts)):

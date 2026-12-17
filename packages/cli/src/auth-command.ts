@@ -919,6 +919,13 @@ async function storeApiKey(
     return 1;
   }
 
+  const verification = await verifyVendorApiKey(vendor, key, { env, ...(io.fetch !== undefined ? { fetch: io.fetch } : {}) });
+  if (verification.status === "rejected") {
+    const detail = verification.reason !== undefined ? `: ${maskEchoedSpan(verification.reason)}` : "";
+    writeErr(io, `Rejected ${vendor} API key (HTTP ${verification.httpStatus}${detail}); nothing stored.\n`);
+    return 1;
+  }
+
   const credential: ConnectCredential = {
     vendor,
     authMode: "apiKey",
@@ -938,7 +945,6 @@ async function storeApiKey(
       `${overToken === "replaced" ? "; it replaced the Claude subscription token" : ""}.\n`
   );
 
-  // Validation: build the backend to confirm it resolves (construction only — no network call).
   const resolved = await resolveConnectBackend({ vendor, store, env });
   const replaceQuarantinedAnthropic =
     vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
@@ -948,7 +954,14 @@ async function storeApiKey(
     resolved.ok ? resolved.model : defaultModelForVendor(vendor, "apiKey"),
     { onlyIfUnset: !setDefault, ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {}) }
   );
-  writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
+  if (verification.status === "offline") {
+    writeOut(io, `Note: could not verify ${vendor} API key (offline: ${verification.reason}); key saved unverified. Run \`omega doctor --online\` once online.\n`);
+  } else {
+    writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
+    if (verification.status === "verified") {
+      writeOut(io, `API key verified with ${vendor}.\n`);
+    }
+  }
   if (!defaultUpdated && !setDefault) {
     writeOut(io, `Global default backend unchanged (pass --default to make ${vendor} the default).\n`);
   }
@@ -1522,3 +1535,5 @@ function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthL
   }
   return { kind: "error" };
 }
+
+import { verifyVendorApiKey } from "./providers/live-key-check.js";

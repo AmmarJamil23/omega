@@ -5271,6 +5271,7 @@
         "packages/cli/src/init-command.ts:1455",
         "packages/cli/src/memory-embedder-selection.ts:143",
         "packages/cli/src/model-resolver.ts:261",
+        "packages/cli/src/providers/live-key-check.ts:214",
         "packages/cli/src/telemetry/config.ts:244",
         "packages/cli/src/update/auto-update.ts:58"
       ],
@@ -6007,7 +6008,7 @@
         "packages/cli/src/chat/orchestration-script-studio-recorder.ts:139"
       ],
       "named": [
-        "packages/cli/src/doctor/doctor-command.ts:314",
+        "packages/cli/src/doctor/doctor-command.ts:320",
         "packages/cli/src/prompt-remote.ts:350",
         "packages/cli/src/runs-compare.ts:240",
         "packages/cli/src/runs-cost.ts:282",
@@ -8453,7 +8454,25 @@
         "packages/core/src/models.ts:7177"
       ],
       "named": [],
-      "literals": []
+      "literals": [
+        "packages/cli/src/providers/live-key-check.ts:179"
+      ]
+    },
+    "OPENCODE_API_KEY": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/connect/vendor-metadata.ts:322",
+        "packages/core/src/model-registry/builtin-providers.ts:343"
+      ],
+      "literals": [
+        "packages/cli/src/startup-fast-path.ts:84"
+      ]
     },
     "OPENCODE_API_KEY": {
       "group": "Undocumented",

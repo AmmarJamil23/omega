@@ -129,7 +129,7 @@ function describeAgo(ms: number): string {
 // ── model (derived from VENDOR_PROFILES, never restated) ───────────────────────────────────────
 
 /** The vendors whose keys `omega provider check --live` checks with the vendor. */
-const LIVE_CHECK_VENDORS: readonly string[] = ["anthropic", "openai"];
+const LIVE_CHECK_VENDORS: readonly string[] = ["anthropic", "openai", "openrouter"];
 
 /**
  * Is at least one AI provider's key found? The doctor reads the saved keys and the API-key variables and sends nothing,

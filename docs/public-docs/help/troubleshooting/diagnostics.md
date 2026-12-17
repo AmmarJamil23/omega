@@ -121,7 +121,6 @@ $ omega doctor --fix
   …
   ✓ fixed: point the chat default at anthropic (currently claude-sonnet-4-6) in project config ./.omega/chat.config.json → wrote anthropic/claude-sonnet-4-6 (backed up to ./.omega/chat.config.json.bak)
   …
-  ✓ all good
 
 $ cat .omega/chat.config.json
 {
@@ -138,7 +137,7 @@ $ cat .omega/chat.config.json
 
 <details><summary>Source</summary>
 
-`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:611-619`). The check and the repair: `packages/cli/src/doctor/checks.ts:166-190`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:211-225`.
+`echo` answers `Echo: ` and your last message (`packages/core/src/models.ts:611-619`). The check and the repair: `packages/cli/src/doctor/checks.ts:166-190`, `packages/cli/src/doctor/fixes.ts:31-51`, `packages/cli/src/doctor/doctor-command.ts:211-226`.
 
 </details>
 
@@ -164,7 +163,7 @@ Each check also carries `label`, `measured`, `expected` and, where one exists, `
 
 <details><summary>Source</summary>
 
-`packages/cli/src/doctor/doctor-command.ts:155-163`, `packages/cli/src/doctor/doctor-command.ts:228-231`, `packages/cli/src/doctor/checks.ts:37-51`. The credentials check reads only vendor names, from the connect store and from API-key environment variables (`packages/cli/src/doctor/doctor-command.ts:96-98`, `packages/cli/src/doctor/checks.ts:139-154`).
+`packages/cli/src/doctor/doctor-command.ts:155-163`, `packages/cli/src/doctor/doctor-command.ts:229-235`, `packages/cli/src/doctor/checks.ts:37-51`. The credentials check reads only vendor names, from the connect store and from API-key environment variables (`packages/cli/src/doctor/doctor-command.ts:96-98`, `packages/cli/src/doctor/checks.ts:139-154`).
 
 </details>
 

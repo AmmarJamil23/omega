@@ -56,7 +56,7 @@ An item is also held to the tier of every entry point that exposes it. `@omega/s
 <!-- output-of: node scripts/version-policy/stability-summary.mjs --totals -->
 ```text
 stable entry points: @omega/sdk
-evolving entry points: @omega/memory, @omega/memory/eval, @omega/core, @omega/core/evolution, @omega/core/harness-os-memory-event-log, @omega/core/harness-os-sandbox-docker, @omega/core/harness-os-managed-agents, @omega/core/realtime-replay, @omega/core/testing, @omega/studio-protocol, @omega/studio-protocol/client, @omega/studio-protocol/zone, @omega/studio-protocol/testing, @omega/studio-ui, @omega/gateway
+evolving entry points: @omega/memory, @omega/memory/eval, @omega/core, @omega/core/evolution, @omega/core/harness-os-memory-event-log, @omega/core/harness-os-sandbox-docker, @omega/core/harness-os-managed-agents, @omega/core/realtime-replay, @omega/core/testing, @omega/studio-protocol, @omega/studio-protocol/client, @omega/studio-protocol/zone, @omega/studio-protocol/testing, @omega/studio-ui, @omega/gateway, @omega/langchain-adapter
 experimental entry points: 130
 @omega/core exports 12246 names; 1141 of them are stable through the SDK
 exported names in all reports: 1952 stable, 19723 evolving, 6082 experimental
@@ -79,7 +79,7 @@ Every tier, with the reason for it: `release/export-stability.json:1-27`. The fl
 
 <details><summary>Source</summary>
 
-The window: `release/version-policy.json:39-43`. The dry-run's check: `scripts/version-policy/release-plan.mjs:238-242`.
+The window: `release/version-policy.json:40-44`. The dry-run's check: `scripts/version-policy/release-plan.mjs:238-242`.
 
 </details>
 
@@ -93,7 +93,7 @@ Report a vulnerability as [SECURITY.md](../../../SECURITY.md) describes.
 
 <details><summary>Source</summary>
 
-The window: `release/version-policy.json:44-47`. How each line's end date follows from the releases: `scripts/version-policy/lib/release-history.mjs:118-136`. What the dry-run's `--line` checks: `scripts/version-policy/release-plan.mjs:134-141`. How a maintenance branch reads the release record and what its release commit already shipped: `scripts/version-policy/lib/release-line.mjs:1-17`.
+The window: `release/version-policy.json:45-48`. How each line's end date follows from the releases: `scripts/version-policy/lib/release-history.mjs:118-136`. What the dry-run's `--line` checks: `scripts/version-policy/release-plan.mjs:134-141`. How a maintenance branch reads the release record and what its release commit already shipped: `scripts/version-policy/lib/release-line.mjs:1-17`.
 
 </details>
 

@@ -80,7 +80,7 @@ export const SECTIONS = [
         says: "omega deploy needs a target",
         note: "Choose `--local-docker` or `--control-plane <url> --token-file <path>` (`packages/cli/src/deploy-command.ts:265`)."
       },
-      { args: ["doctor"], expect: 0, says: "omega doctor", note: "Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:254`). In the scratch HOME the one warning is `credentials: none connected`." }
+      { args: ["doctor"], expect: 0, says: "omega doctor", note: "Exits 1 only when a check fails; warnings still exit 0 (`packages/cli/src/doctor/doctor-command.ts:258`). In the scratch HOME the one warning is `credentials: none connected`." }
     ]
   },
   {
@@ -121,7 +121,7 @@ export const SECTIONS = [
       {
         args: ["eval", "--spec", "agent/omega.agent.json", "--suite", "missing.eval.json", "--fail-on-regression"],
         expect: 2,
-        says: "ENOENT: no such file or directory, open 'missing.eval.json'",
+        says: "suite file not found: missing.eval.json",
         note: "With `--fail-on-regression`, a suite file that cannot be read is a configuration error and exits 2. Without the flag, the same command exits 1."
       },
       {

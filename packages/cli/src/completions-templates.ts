@@ -125,6 +125,7 @@ export const COMPLETION_SPEC: CompletionSpec = {
     ] },
     { name: "doctor", summary: "diagnose your environment", flags: [
       { name: "--fix", summary: "apply safe fixes" },
+      { name: "--online", summary: "verify configured provider API keys online" },
       { name: "--server", summary: "check a Studio server instead of this machine" },
       { name: "--token-file", summary: "file holding the server's bearer token" },
       { name: "--timeout", summary: "seconds for the reachability check, then for the route probes" },

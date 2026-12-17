@@ -9970,7 +9970,7 @@ Commands:
   omega login <vendor> --api-key [--key <value>]  store a model API key (vendors: ${vendorListText()}; ${localServerNote()})
   omega auth status                               show configured model credentials without printing secrets
   omega chat [--backend <vendor>] [--model <id>]  start the terminal chat experience
-  omega doctor [--fix] [--json]                   diagnose your setup, and repair what is safely fixable\n  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix\n  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
+  omega doctor [--fix] [--online] [--json]        diagnose your setup, verify keys online, and repair what is safely fixable\n  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix\n  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves
   omega update [--check] [--yes]                  update this CLI in place (also: omega upgrade)
   omega update rollback                           put back the version the last update replaced
 

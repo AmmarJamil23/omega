@@ -716,6 +716,14 @@
           "note": "First staged release of this entry point; importability is not a stability or live-provider qualification claim."
         }
       }
+    },
+    "@omega/langchain-adapter": {
+      "entries": {
+        ".": {
+          "tier": "evolving",
+          "note": "LangChain tool, chat model, and retriever wrappers and the LangGraph store adapter."
+        }
+      }
     }
   }
 }

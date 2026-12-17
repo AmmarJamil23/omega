@@ -254,7 +254,7 @@ The test checks that the fork made one model request, for the joke, with the new
 
 ## Long-term memory: the store
 
-A LangGraph graph reads and writes long-term memory through its `store`, and LangMem's `manage_memory` and `search_memory` tools use the same object. To bring that memory to Omega before you port the graph, wrap an Omega memory store with `toLangGraphStore` from `@omega/langchain-adapter` and pass the result to `compile`:
+A LangGraph graph reads and writes long-term memory through its `store`, and LangMem's `manage_memory` and `search_memory` tools use the same object. To bring that memory to Omega before you port the graph, install `@future-agi/omega-langchain-adapter` (`npm install @future-agi/omega-core @future-agi/omega-langchain-adapter`), wrap an Omega memory store with `toLangGraphStore`, and pass the result to `compile`:
 
 <!-- include: examples/docs/get-started/migrate/mg1/langgraph/long-term-store.ts#L3-L16 -->
 ```ts

@@ -45,7 +45,7 @@ echo "/model" | omega chat --no-tui
 ```text
 $ omega login anthropic --api-key --key "$ANTHROPIC_API_KEY"
 Stored anthropic API key (secret(anthropic-apiKey:…<last 4>)) in ~/.omega/connect.json.
-Backend ready: anthropic (claude-opus-5-5).
+Note: could not verify anthropic API key (offline: OMEGA_OFFLINE=1); key saved unverified. Run `omega doctor --online` once online.
 
 $ omega auth status
 omega auth · store: ~/.omega/connect.json

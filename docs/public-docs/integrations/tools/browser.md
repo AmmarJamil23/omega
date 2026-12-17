@@ -77,7 +77,7 @@ Build the checkout, then install Playwright's Chromium once per machine (Linux: 
 pnpm --filter ./packages/browser-tools-provider exec playwright install chromium
 ```
 
-Without it, the provider launches an installed Chrome, Chromium or Edge; with neither, the first page call fails with `Executable doesn't exist`. `launchOptions.executablePath` or `launchOptions.channel` picks the browser.
+Otherwise Omega tries Chrome/Edge (`launchOptions.executablePath`/`channel`). On Linux, `Target page, context or browser has been closed` (`libnspr4.so`) means run `sudo pnpm --filter ./packages/browser-tools-provider exec playwright install-deps chromium`.
 
 | Linux symptom | Fix |
 | --- | --- |

@@ -358,7 +358,17 @@ jobs:
           actual = meta["project"]["version"]
           if actual != expected_pep440:
               raise SystemExit(f"pyproject.toml version {actual!r} != release version {expected_pep440!r}")
-          print(f"verified omega-client=={actual}")
+          classifiers = meta["project"].get("classifiers", [])
+          if "Development Status :: 4 - Beta" in classifiers:
+              raise SystemExit("pyproject.toml still carries a Beta classifier")
+          readme = Path("sdks/python/omega_client/README.md").read_text(encoding="utf-8")
+          bad_links = [
+              href for href in re.findall(r"\[[^\]]+\]\(([^)]+)\)", readme)
+              if not href.startswith(("https://", "http://", "#", "mailto:"))
+          ]
+          if bad_links:
+              raise SystemExit(f"PyPI README contains relative links that break on pypi.org: {bad_links}")
+          print(f"verified omega-client=={actual} (metadata and PyPI links)")
           PY
 
       - name: Mint short-lived PyPI OIDC token and upload

@@ -800,7 +800,6 @@
     },
     "docs/public-docs/get-started/installation.md": {
       "untested-code/untested-command": {
-        "text: ./install.sh                      # install": 1,
         "text: git clone https://github.com/future-agi/omega.git": 1
       }
     },

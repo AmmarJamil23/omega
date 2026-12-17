@@ -49,7 +49,7 @@
   },
   "doctor --help": {
     "status": 0,
-    "stdout": "omega doctor\n\n  omega doctor [--fix] [--json]                   diagnose your setup, and repair what is safely fixable\n  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix\n  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves\n\nEvery public command: omega help --all\n"
+    "stdout": "omega doctor\n\n  omega doctor [--fix] [--online] [--json]        diagnose your setup, verify keys online, and repair what is safely fixable\n  omega doctor sandbox [--json]                   this host's sandbox: the probe, what it affects, and each fix\n  omega doctor --server <url> [--token-file <path>] [--timeout <seconds>] [--json]  check a Studio server and list the route families it serves\n\nEvery public command: omega help --all\n"
   },
   "telemetry --help": {
     "status": 0,

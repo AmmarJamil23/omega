@@ -46,7 +46,8 @@
       "@omega/workflow-runtime-adapter",
       "@omega/workflow-local-provider",
       "@omega/workflow-graph-provider",
-      "@omega/studio-adapter-omega-agents"
+      "@omega/studio-adapter-omega-agents",
+      "@omega/langchain-adapter"
     ]
   },
   "thirdPartyHeld": {
