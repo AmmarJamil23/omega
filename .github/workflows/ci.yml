@@ -872,9 +872,9 @@ jobs:
           HOME="$CLEAN_HOME" OMEGA_HOME="$CLEAN_HOME/.omega" node "$BIN" --version
           (cd "$CLEAN_PROJ" && HOME="$CLEAN_HOME" OMEGA_HOME="$CLEAN_HOME/.omega" node "$BIN" init smoke-agent --model echo --json)
 
-      - name: Smoke-test packed CLI deploying studio.mdx Tab 1 project to local Docker
+      - name: Run per-starter release gate in local Docker (first request and second revision)
         run: |
-          node scripts/release/studio-tab1-docker-smoke.mjs --release "$RUNNER_TEMP/release-dry-run" --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/studio-tab1-smoke"
+          node scripts/release/starter-release-gate.mjs --release "$RUNNER_TEMP/release-dry-run" --bundle packages/cli/dist-bundle --work "$RUNNER_TEMP/starter-release-gate"
           node scripts/check-docker-residue.mjs --ci
 
       - name: Keep the installer proof receipt of this run
