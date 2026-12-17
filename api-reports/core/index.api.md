@@ -90490,6 +90490,17 @@ export type SocietyExecutorAskMember = (memberId: string, question: string, cont
 // @public
 export function societyExecutorAskNote(context: SocietyExecutorAskContext, offered: boolean, notOfferedWhy?: string): string;
 
+// @public (undocumented)
+export interface SocietyFiles {
+    // (undocumented)
+    readonly ledgerPath: string;
+    // (undocumented)
+    readonly snapshotPath: string;
+}
+
+// @public
+export function societyFiles(rootDir: string, societyId: string): SocietyFiles;
+
 // @public
 export function societyFitness(society: Society, roundOutcomes: readonly MemberRoundOutcome[], priorFitness?: number): SocietyFitnessReport;
 
