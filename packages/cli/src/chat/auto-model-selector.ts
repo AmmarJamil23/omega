@@ -1,4 +1,5 @@
-import { VENDOR_PROFILES, isCodexBackend } from "../connect/backend.js";
+import { VENDOR_PROFILES, isCodexBackend, vendorForBackend } from "../connect/backend.js";
+import { rememberedLocalServerModels } from "../connect/local-server-probe.js";
 import { codexSupportedModels } from "../connect/codex-models.js";
 import { canonicalizeModelAlias, modelAliasNames } from "../connect/model-aliases.js";
 import { catalogModelIdsForVendor } from "../connect/models-dev.js";
@@ -217,12 +218,15 @@ export function selectAutoModelForTurn(input: {
   const configuredNonEcho = input.candidates.filter(
     (c) => c.configured && c.vendor.trim().toLowerCase() !== "echo",
   );
+  const normalizedPin = input.pinnedVendor?.trim();
   const pool = (() => {
-    if (input.pinnedVendor !== undefined && input.pinnedVendor !== "auto") {
-      const pinnedMatches = configuredNonEcho.filter(
-        (c) => c.vendor.toLowerCase() === input.pinnedVendor!.toLowerCase(),
-      );
-      if (pinnedMatches.length > 0) return pinnedMatches;
+    if (
+      normalizedPin !== undefined &&
+      normalizedPin.length > 0 &&
+      normalizedPin.toLowerCase() !== "auto"
+    ) {
+      const resolvedPin = (vendorForBackend(normalizedPin) ?? normalizedPin).toLowerCase();
+      return configuredNonEcho.filter((c) => c.vendor.toLowerCase() === resolvedPin);
     }
     return configuredNonEcho;
   })();
@@ -269,6 +273,58 @@ export function selectAutoModelForTurn(input: {
     reason: classification.reason,
     switched,
   };
+}
+
+/**
+ * Build per-turn auto-model candidates for line-mode chat. Keyless local servers (Ollama, LM Studio)
+ * only count as configured when they are the active/pinned backend or have been probed with installed
+ * models, matching the TUI picker behavior.
+ */
+export function buildLineModeAutoModelCandidates(input: {
+  readonly storeCreds: Record<string, { readonly authMode?: "oauth" | "apiKey" } | undefined>;
+  readonly env: NodeJS.ProcessEnv;
+  readonly activeVendor?: string;
+  readonly pinnedVendor?: string;
+  readonly isUnusedClaudeToken: (vendor: ConnectVendor, authMode?: "oauth" | "apiKey") => boolean;
+  readonly catalogModelsForVendor: (
+    vendor: string,
+    authMode?: "oauth" | "apiKey",
+  ) => readonly string[];
+}): readonly AutoModelCandidate[] {
+  const pinnedRaw = input.pinnedVendor?.trim();
+  const resolvedPinned =
+    pinnedRaw !== undefined && pinnedRaw.length > 0 && pinnedRaw.toLowerCase() !== "auto"
+      ? (vendorForBackend(pinnedRaw) ?? pinnedRaw).toLowerCase()
+      : undefined;
+  const activeRaw = input.activeVendor?.trim();
+  const resolvedActive =
+    activeRaw !== undefined && activeRaw.length > 0
+      ? (vendorForBackend(activeRaw) ?? activeRaw).toLowerCase()
+      : undefined;
+  return (Object.keys(VENDOR_PROFILES) as ConnectVendor[]).map((vendor) => {
+    const profile = VENDOR_PROFILES[vendor];
+    const cred = Object.hasOwn(input.storeCreds, vendor) ? input.storeCreds[vendor] : undefined;
+    const hasCred = cred !== undefined && !input.isUnusedClaudeToken(vendor, cred.authMode);
+    const hasEnv = Boolean(profile.apiKeyEnv && input.env[profile.apiKeyEnv]?.trim());
+    const probedLocalModels =
+      profile.keyless === true
+        ? rememberedLocalServerModels(vendor, profile.defaultModel)
+        : undefined;
+    const isCurrentOrPinnedKeyless =
+      profile.keyless === true &&
+      (resolvedActive === vendor.toLowerCase() || resolvedPinned === vendor.toLowerCase());
+    const configured =
+      hasCred ||
+      hasEnv ||
+      (profile.keyless === true && (isCurrentOrPinnedKeyless || probedLocalModels !== undefined));
+    return {
+      vendor,
+      configured,
+      defaultModel: probedLocalModels?.[0] ?? profile.defaultModel,
+      ...(cred?.authMode !== undefined ? { authMode: cred.authMode } : {}),
+      models: probedLocalModels ?? input.catalogModelsForVendor(vendor, cred?.authMode),
+    };
+  });
 }
 
 export function formatAutoModelTurnReceipt(selection: AutoModelTurnSelection): string {

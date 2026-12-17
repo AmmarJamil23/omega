@@ -91,4 +91,43 @@ describe("auto-model-selector (item 3)", () => {
     expect(echoPick.switched).toBe(false);
     expect(echoPick.reason).toContain("kept active model");
   });
+
+  it("does not widen to other configured vendors when pinnedVendor is outside the auto candidates", () => {
+    for (const pinned of ["gateway", "echo", "claude-code", "custom-provider"] as const) {
+      const pick = selectAutoModelForTurn({
+        prompt: "hi",
+        candidates: configuredCandidates,
+        currentVendor: pinned,
+        currentModel: "stub-model",
+        pinnedVendor: pinned,
+      });
+      expect(pick.vendor).toBe(pinned);
+      expect(pick.model).toBe("stub-model");
+      expect(pick.switched).toBe(false);
+      expect(pick.reason).toContain("kept active model");
+    }
+  });
+
+  it("resolves vendor aliases before applying pinnedVendor without widening when unconfigured", () => {
+    const pinnedAnthropic = selectAutoModelForTurn({
+      prompt: "hi",
+      candidates: configuredCandidates,
+      currentVendor: "anthropic",
+      currentModel: "claude-opus-4-6",
+      pinnedVendor: "claude",
+    });
+    expect(pinnedAnthropic.vendor).toBe("anthropic");
+    expect(pinnedAnthropic.model).toMatch(/haiku/);
+
+    const unconfiguredPin = selectAutoModelForTurn({
+      prompt: "hi",
+      candidates: configuredCandidates.filter((c) => c.vendor !== "anthropic"),
+      currentVendor: "openai",
+      currentModel: "gpt-5-mini",
+      pinnedVendor: "claude",
+    });
+    expect(unconfiguredPin.vendor).toBe("openai");
+    expect(unconfiguredPin.model).toBe("gpt-5-mini");
+    expect(unconfiguredPin.switched).toBe(false);
+  });
 });

@@ -259,7 +259,7 @@
       "packages/cli/src/output-mask-stream.ts:2129"
     ],
     "OMEGA_OUTPUT_SCHEMA_MISMATCH": [
-      "packages/cli/src/chat-command.ts:3012"
+      "packages/cli/src/chat-command.ts:3006"
     ],
     "OMEGA_PAUSE_TURN_LIMIT": [
       "packages/core/src/runtime.ts:995"
@@ -2872,7 +2872,7 @@
       ],
       "named": [
         "packages/cli/src/chat-command.ts:932",
-        "packages/cli/src/chat-command.ts:3068",
+        "packages/cli/src/chat-command.ts:3062",
         "packages/cli/src/chat/managed-settings.ts:855",
         "packages/sandbox-hosted-provider/src/omega.ts:42"
       ],

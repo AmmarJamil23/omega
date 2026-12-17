@@ -266,7 +266,7 @@ import {
 } from "./chat/setup-surface.js";
 import { chatNetworkNoneHost, chatOwnShell, chatSessionSandboxStartLine } from "./chat/sandbox-policy.js";
 import { chatProviderBackendId } from "./chat/provider-catalog.js";
-import { formatAutoModelTurnReceipt, selectAutoModelForTurn } from "./chat/auto-model-selector.js";
+import { buildLineModeAutoModelCandidates, formatAutoModelTurnReceipt, selectAutoModelForTurn } from "./chat/auto-model-selector.js";
 import { catalogModelsForVendor } from "./chat/tui/model-catalog.js";
 import { resolveConnectBackend, VENDOR_PROFILES } from "./connect/backend.js";
 import { clientModelTotalTimeoutMs } from "./model-total-timeout.js";
@@ -2396,19 +2396,13 @@ async function runChatCommand(
     if (autoModelMode) {
       const env = io.env ?? process.env;
       const storeCreds = await profileConnectStore(env).load().then((d) => d.credentials).catch(() => ({} as Record<string, { readonly authMode?: "oauth" | "apiKey" } | undefined>));
-      const lineCandidates = (Object.keys(VENDOR_PROFILES) as ConnectVendor[]).map((vendor) => {
-        const profile = VENDOR_PROFILES[vendor];
-        const cred = Object.hasOwn(storeCreds, vendor) ? storeCreds[vendor] : undefined;
-        const hasCred = cred !== undefined && !isUnusedClaudeToken(vendor, cred.authMode);
-        const hasEnv = Boolean(profile.apiKeyEnv && env[profile.apiKeyEnv]?.trim());
-        const configured = hasCred || hasEnv || profile.keyless === true;
-        return {
-          vendor,
-          configured,
-          defaultModel: profile.defaultModel,
-          ...(cred?.authMode !== undefined ? { authMode: cred.authMode } : {}),
-          models: catalogModelsForVendor(vendor, cred?.authMode),
-        };
+      const lineCandidates = buildLineModeAutoModelCandidates({
+        storeCreds,
+        env,
+        activeVendor: chatVendor ?? activeProviderId,
+        ...(startup.runtime.requestedBackend !== undefined ? { pinnedVendor: startup.runtime.requestedBackend } : {}),
+        isUnusedClaudeToken,
+        catalogModelsForVendor,
       });
       const autoPick = selectAutoModelForTurn({
         prompt: slashTurnInput === undefined ? prompt : line,

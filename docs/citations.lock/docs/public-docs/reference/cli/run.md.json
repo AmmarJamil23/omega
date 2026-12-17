@@ -9,7 +9,7 @@
       "packages/cli/src/chat-command.ts:1050-1056": [{ "text": "// From here to the loop's own try, a throw in setup removes the listeners and stops the MCP children,", "sha": "184945797dc6" }],
       "packages/cli/src/chat-command.ts:2343-2345": [{ "text": "model,", "sha": "d73a63a2ddaf" }],
       "packages/cli/src/chat-command.ts:2362": [{ "text": "const maxAttempts = maxRetries + 1;", "sha": "93c1afc2c1ae" }],
-      "packages/cli/src/chat-command.ts:3029-3047": [{ "text": "io: legacyRecordIo,", "sha": "8814ea3f2948" }],
+      "packages/cli/src/chat-command.ts:3023-3041": [{ "text": "io: legacyRecordIo,", "sha": "8814ea3f2948" }],
       "packages/cli/src/chat-command.ts:495": [{ "text": "writeOut(io, chatHelpText());", "sha": "d264d808c071" }],
       "packages/cli/src/chat-command.ts:888-890": [{ "text": "getSocietyMemberCopies: () => resolveSocietyMemberCopiesFromArgs(cfgArgs) ? { memberCopies: true, workspaceRoot, confirmMemberCopies: (request) => requestChatConfirmation(promptIo, isTty, request) } : undefined,", "sha": "baab62e4329a" }],
       "packages/cli/src/chat-command.ts:982-1025": [{ "text": "// Outside the promise: a write that throws reaches the caller as an unwrapped write does.", "sha": "44aa18e7070e" }],
