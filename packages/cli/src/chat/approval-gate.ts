@@ -44,6 +44,7 @@ import {
 import { ORCHESTRATION_RUN_NOT_FOUND, ORCHESTRATION_RUN_NOT_FOUND_NEXT_STEP, orchestrationJournalPath } from "./orchestration-script-journal.js";
 import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js"; import { currentApprovalOwner, withApprovalOwnerSignal } from "./approval-owner-scope.js";
 import { describeApprovalFactor } from "./approval-risk-gloss.js";
+import { fileMoveOverwriteDetail, fileMoveOverwriteTarget, planFileMoveOverwrite, type FileMoveOverwritePlan } from "./approval-file-move.js";
 import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { ownField, regExpTest } from "../own-fields.js";
 import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
 import { declineElicitation, cancelElicitation, type ElicitationRequest, type ElicitationResult } from "./elicitation.js";
@@ -565,7 +566,7 @@ function makeChatApproveToolBase(
   sandbox: LocalSandbox,
   json: boolean,
   foregroundPrefixes: () => readonly string[],
-  recordForegroundEdit?: (path: string, before: string | null, after: string) => void,
+  recordForegroundEdit?: (path: string, before: string | null, after: string | null) => void,
   addForegroundPrefix?: (prefix: string) => void,
   permissionMode?: () => ChatPermissionMode,
   /**
@@ -743,6 +744,13 @@ function makeChatApproveToolBase(
           reviewerId: CHAT_CONFIRM_REVIEWER,
           ...approvalDeclineMetadata(cause)
         };
+    }
+    // A move or copy that replaces an existing file destroys it like a delete: the card names and shows
+    // the file, offers once or deny only (no remembered grant skips it), and `/undo` gets a snapshot.
+    const moveOverwrite = builtIn === "file_move" ? fileMoveOverwriteTarget(request.arguments) : undefined;
+    const moveOverwritePlan = moveOverwrite !== undefined ? await planFileMoveOverwrite(sandbox, moveOverwrite) : undefined;
+    if (moveOverwritePlan !== undefined) {
+      return approveFileMoveOverwrite(request, io, isTty, sandbox, moveOverwritePlan, onEditApplied);
     }
     // X5: a file_write is diff-reviewed (apply/reject) in an interactive session; non-interactively it
     // requires an explicit confirmation handler and otherwise fails closed.
@@ -1212,6 +1220,40 @@ async function approveTerminalCommand(
     reviewerId: CHAT_CONFIRM_REVIEWER,
     ...approvalDeclineMetadata(cause)
   };
+}
+
+async function approveFileMoveOverwrite(
+  request: ToolApprovalRequest,
+  io: ChatCommandIo,
+  isTty: boolean,
+  sandbox: LocalSandbox,
+  plan: FileMoveOverwritePlan,
+  onEditApplied?: (path: string, before: string | null, after: string | null) => void
+): Promise<ToolApprovalDecision> {
+  const { from, to, copy } = plan.target;
+  const verb = copy ? "copy" : "move";
+  const confirmRequest: ChatConfirmRequest = {
+    command: `${verb} ${from} -> ${to} (replaces existing ${to})`,
+    detail: fileMoveOverwriteDetail(plan, onEditApplied !== undefined),
+    ...(hasHiddenApprovalText([from, to, plan.destinationPreview]) ? { hasHiddenControlCharacters: true } : {}),
+    risk: "high",
+    factor: "file_move_overwrite",
+    tool: "file_move",
+    grants: []
+  };
+  const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, confirmRequest);
+  if (!approved) {
+    return {
+      approved: false,
+      reason: approvalDeclineReason(`the ${verb} over ${to}`, cause, `Overwrite declined: ${to} was not replaced.`),
+      reviewerId: CHAT_CONFIRM_REVIEWER,
+      ...approvalDeclineMetadata(cause)
+    };
+  }
+  // Snapshot again now: the files may have changed while the card was open.
+  const current = onEditApplied !== undefined ? await planFileMoveOverwrite(sandbox, plan.target) : undefined;
+  for (const delta of current?.deltas ?? []) onEditApplied?.(delta.path, delta.before, delta.after);
+  return { approved: true, reason: `Overwrite approved: ${verb} ${from} -> ${to}.`, reviewerId: CHAT_CONFIRM_REVIEWER };
 }
 
 async function approveNonShellTool(

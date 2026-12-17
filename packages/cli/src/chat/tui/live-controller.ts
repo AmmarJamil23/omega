@@ -12954,7 +12954,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       if (structured !== undefined) {
         try {
           const targetAbs = path.resolve(options.workspaceRoot, structured.path);
-          writeFileSync(targetAbs, structured.after, "utf8");
+          if (structured.after === null) rmSync(targetAbs, { force: true });
+          else writeFileSync(targetAbs, structured.after, "utf8");
           structuredEditUndoStack.push(structured);
           handlers?.onMessage({ id, role: "system", text: `↪ reapplied ${structured.path}` });
         } catch {

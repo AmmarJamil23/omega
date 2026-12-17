@@ -194,7 +194,7 @@ describe("chat approval gate", () => {
   });
 
   it("records the undo entry for an APPROVED file_write, unchanged", async () => {
-    const edits: Array<{ path: string; before: string | null; after: string }> = [];
+    const edits: Array<{ path: string; before: string | null; after: string | null }> = [];
     const approve = makeChatApproveTool(
       { confirm: async () => true },
       false,
@@ -826,7 +826,7 @@ describe("chat approval gate", () => {
   });
 
   it.each([[false, "non-interactive"], [true, "JSON"]] as const)("fails closed for file_write without explicit confirmation (tty: %s)", async (isTty, surface) => {
-    const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string }> = [];
+    const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string | null }> = [];
     const readControlLine = vi.fn(async () => "yes");
     const approve = makeChatApproveTool(
       { readControlLine },
@@ -852,7 +852,7 @@ describe("chat approval gate", () => {
 
   it("applies non-interactive file_write only after explicit confirmation and records edit deltas", async () => {
     const prompts: ChatConfirmRequest[] = [];
-    const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string }> = [];
+    const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string | null }> = [];
     const approve = makeChatApproveTool(
       { confirm: async (request) => { prompts.push(promptOf(request)); return true; } },
       false,
