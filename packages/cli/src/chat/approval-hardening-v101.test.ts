@@ -615,6 +615,11 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       "bun --cwd app x canary-pkg-x",
       "pnpm --filter web dlx canary-pkg-x",
       "yarn --silent dlx canary-pkg-x",
+      "npm --otp test exec canary-pkg-x",
+      "npm -L project exec canary-pkg-x",
+      "npm --reg test exec canary-pkg-x",
+      "npm --no-otp abc exec canary-pkg-x",
+      "npm --yes true exec canary-pkg-x",
       "cd app && npm exec canary-pkg-x"
     ]) {
       expect(looksOpaqueOrEgressCapable(command), command).toBe(true);

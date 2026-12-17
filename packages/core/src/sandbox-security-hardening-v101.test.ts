@@ -457,7 +457,15 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "npm --registry=http://127.0.0.1:4873 exec -- canary-pkg-x",
       "yarn --silent dlx canary-pkg-x",
       "bun x canary-pkg-x",
-      "pnpx canary-pkg-x"
+      "pnpx canary-pkg-x",
+      "npm --otp test exec canary-pkg-x",
+      "npm -L project exec canary-pkg-x",
+      "npm --reg test exec canary-pkg-x",
+      "npm --no-otp abc exec canary-pkg-x",
+      "npm --yes true exec canary-pkg-x",
+      "pnpm --custom-flag value dlx canary-pkg-x",
+      "yarn --custom-flag value dlx canary-pkg-x",
+      "bun --custom-flag value x canary-pkg-x"
     ];
     for (const command of cases) {
       const risk = classifyHardenedCommandRisk({ command });
