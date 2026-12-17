@@ -1,16 +1,18 @@
 // A dream rollback restores the pre-dream state, but never a record the user erased after the dream; and the receipt
 // file, which holds the pre-dream records, is sealed under a key derived from the memory store's own data key.
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { verifiablyDeleteMemory } from "../memory-deletion.js";
 import { recordOperationalLesson } from "../memory-operational-lessons.js";
 import { createTenantScopedMemoryStore } from "../memory-tenant-scoped-store.js";
+import { MemoryFileKeyError } from "../stores/memory-file-encryption.js";
 import { FileMemoryStore, InMemoryMemoryStore, type MemoryConnector } from "../stores/memory.js";
 import { MEMORY_RETENTION_CLASS_METADATA_KEY } from "../temporal/types.js";
 import {
   DreamingEngine,
+  runDreamCycle,
   FileDreamReceiptStore,
   InMemoryDreamReceiptStore,
   OMEGA_MEMORY_DREAMING_PROTOCOL,
@@ -868,5 +870,151 @@ describe("erasure count resets and tenant-scoped dream purges", () => {
       (await handle3.list(undefined, { allTenants: true })).some((r) => r.id === expired.record.id),
     ).toBe(false);
     expect(await handle3.erasedIds()).toContain(expired.record.id);
+  });
+});
+
+describe("dream receipt scrub ordering and scrubber lifecycle", () => {
+  it("finishes store op-log redaction and read-log erasure before failing on a damaged clear-text receipt file", async () => {
+    const dir = await makeTempDir();
+    const storeFile = path.join(dir, "memory.json");
+    const store = new FileMemoryStore(storeFile, { encryption: false });
+    const { secretId } = await seed(store);
+    await store.get(secretId); // record in read log
+    const readLogBefore = await readFile(`${storeFile}.reads.jsonl`, "utf8");
+    expect(readLogBefore).toContain(secretId);
+
+    await new DreamingEngine({ store }).runDreamCycle({
+      now: () => dreamIso,
+      decayConfig: { maxUnusedDays: 14 },
+    });
+    await writeFile(`${storeFile}.dreams.json`, "{corrupted json", "utf8");
+
+    let caught: unknown;
+    try {
+      await verifiablyDeleteMemory(store, secretId, { verifyAttempts: 1, verifyRetryDelayMs: 0 });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).name).toBe("DreamReceiptScrubError");
+    expect((caught as { code?: unknown }).code).toBe("MEMORY_DREAM_RECEIPT_SCRUB_FAILED");
+    expect((caught as { cause?: unknown }).cause).toBeInstanceOf(SyntaxError);
+
+    expect(await store.get(secretId)).toBeUndefined();
+    const storeRaw = await readFile(storeFile, "utf8");
+    expect(storeRaw).not.toContain(SECRET);
+    const readLogAfter = await readFile(`${storeFile}.reads.jsonl`, "utf8");
+    expect(readLogAfter).not.toContain(secretId);
+  });
+
+  it("finishes store op-log redaction before failing on a receipt file sealed under a different key", async () => {
+    const dir = await makeTempDir();
+    const storeFile = path.join(dir, "memory.json");
+    const store = new FileMemoryStore(storeFile);
+    const { secretId } = await seed(store);
+    await new DreamingEngine({ store }).runDreamCycle({
+      now: () => dreamIso,
+      decayConfig: { maxUnusedDays: 14 },
+    });
+
+    await rm(`${storeFile}.dreams.json`);
+    const otherFile = path.join(dir, "other.json");
+    const other = new FileMemoryStore(otherFile);
+    await seed(other);
+    await new DreamingEngine({
+      store: other,
+      receiptStore: new FileDreamReceiptStore(`${storeFile}.dreams.json`, { keyStore: other }),
+    }).runDreamCycle({ now: () => dreamIso, decayConfig: { maxUnusedDays: 14 } });
+
+    let caught: unknown;
+    try {
+      await verifiablyDeleteMemory(store, secretId, { verifyAttempts: 1, verifyRetryDelayMs: 0 });
+    } catch (error) {
+      caught = error;
+    }
+    expect(caught).toBeInstanceOf(Error);
+    expect((caught as Error).name).toBe("DreamReceiptScrubError");
+    expect((caught as { code?: unknown }).code).toBe("MEMORY_DREAM_RECEIPT_SCRUB_FAILED");
+    expect((caught as { cause?: unknown }).cause).toBeInstanceOf(MemoryFileKeyError);
+    expect((caught as { cause?: MemoryFileKeyError }).cause?.code).toBe("key_mismatch");
+    expect(JSON.stringify(await store.listOperations())).not.toContain(SECRET);
+  });
+
+  it("erases the read log before failing on direct delete with a damaged receipt file", async () => {
+    const dir = await makeTempDir();
+    const storeFile = path.join(dir, "memory.json");
+    const store = new FileMemoryStore(storeFile, { encryption: false });
+    const { secretId } = await seed(store);
+    await store.get(secretId);
+    await writeFile(`${storeFile}.dreams.json`, "{not-json", "utf8");
+
+    await expect(store.delete(secretId, { redactContent: true })).rejects.toMatchObject({
+      name: "DreamReceiptScrubError",
+      code: "MEMORY_DREAM_RECEIPT_SCRUB_FAILED",
+    });
+    const readLogAfter = await readFile(`${storeFile}.reads.jsonl`, "utf8");
+    expect(readLogAfter).not.toContain(secretId);
+  });
+
+  it("does not accumulate listeners or path map entries across many DreamingEngine instances", async () => {
+    const mem = new InMemoryMemoryStore();
+    await seed(mem);
+    const listenerSym = Symbol.for("omega.memory.erasureListeners");
+    for (let i = 0; i < 60; i++) {
+      const engine = new DreamingEngine({ store: mem });
+      await engine.runDreamCycle({ now: () => dreamIso, dryRun: true });
+      const listeners = (mem as unknown as Record<symbol, Set<unknown> | undefined>)[listenerSym];
+      expect(listeners?.size ?? 0).toBeLessThanOrEqual(1);
+      engine.dispose();
+    }
+    const afterDispose = (mem as unknown as Record<symbol, Set<unknown> | undefined>)[listenerSym];
+    expect(afterDispose?.size ?? 0).toBe(0);
+
+    const dir = await makeTempDir();
+    const storeFile = path.join(dir, "memory.json");
+    const fileStore = new FileMemoryStore(storeFile, { encryption: false });
+    await seed(fileStore);
+    const pathSym = Symbol.for("omega.memory.pathReceiptScrubbers");
+    const stateDir = path.join(dir, "custom-state");
+    for (let i = 0; i < 60; i++) {
+      new DreamingEngine({ store: fileStore });
+      new DreamingEngine({
+        store: fileStore,
+        receiptStore: new FileDreamReceiptStore(path.join(stateDir, "memory-dreams.json"), {
+          keyStore: fileStore,
+        }),
+      });
+    }
+    const fileListeners = (fileStore as unknown as Record<symbol, Set<unknown> | undefined>)[
+      listenerSym
+    ];
+    expect(fileListeners?.size ?? 0).toBe(0);
+    const pathMap = (
+      globalThis as unknown as Record<symbol, Map<string, Set<unknown>> | undefined>
+    )[pathSym];
+    const entries = pathMap?.get(path.resolve(storeFile));
+    expect(entries?.size).toBe(1);
+  });
+
+  it("functional runDreamCycle disposes owned in-memory store listeners while still scrubbing caller-supplied receiptStore", async () => {
+    const mem = new InMemoryMemoryStore();
+    const { secretId } = await seed(mem);
+    const listenerSym = Symbol.for("omega.memory.erasureListeners");
+    for (let i = 0; i < 60; i++) {
+      await runDreamCycle(mem, { now: () => dreamIso, dryRun: true });
+    }
+    expect(
+      (mem as unknown as Record<symbol, Set<unknown> | undefined>)[listenerSym]?.size ?? 0,
+    ).toBe(0);
+
+    const receipts = new InMemoryDreamReceiptStore();
+    const receipt = await runDreamCycle(mem, {
+      now: () => dreamIso,
+      receiptStore: receipts,
+      decayConfig: { maxUnusedDays: 14 },
+    });
+    await verifiablyDeleteMemory(mem, secretId, FAST);
+    const stored = await receipts.get(receipt.dreamId);
+    expect(JSON.stringify(stored)).not.toContain(SECRET);
   });
 });

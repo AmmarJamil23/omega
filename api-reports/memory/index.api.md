@@ -4729,6 +4729,7 @@ export interface DreamFlaggedConflict {
 export class DreamingEngine {
     constructor(options: DreamingEngineOptions);
     activeDreamId(): string | undefined;
+    dispose(): void;
     getReceipt(dreamId: string): Promise<DreamReceipt | undefined>;
     history(options?: {
         readonly limit?: number;
@@ -7538,6 +7539,9 @@ export function isSealedMemoryFile(raw: string): boolean;
 
 // @public
 export function isSessionDigestQuestion(text: string): boolean;
+
+// @internal
+export function isSessionPerQueryClient(client: PgVectorQueryClient): boolean;
 
 // @public
 export function isTemporalOrUpdateQuery(query: string): boolean;

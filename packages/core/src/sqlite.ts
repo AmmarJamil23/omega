@@ -4116,30 +4116,50 @@ function forgetSqliteErasureCounts(db: SqliteDatabase, ids: readonly string[]): 
   for (const id of ids) del.run(id);
 }
 
-/** Notify store, path, and receipt-file erasure listeners sequentially after a SQLite erasure commits. */
+/** Notify store, path, and receipt-file erasure listeners sequentially (deferred until enclosing erase finishes). */
 async function notifySqliteErasureListeners(store: object, id: string, dbPath: string | undefined): Promise<void> {
-  const storeListeners = (store as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.erasureListeners")];
-  if (storeListeners instanceof Set) {
-    for (const listener of storeListeners) {
-      if (typeof listener === "function") await (listener as (erasedId: string) => unknown)(id);
-    }
-  }
-  if (dbPath !== undefined) {
-    const resolved = path.resolve(dbPath);
-    const pathMap = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.pathReceiptScrubbers")];
-    if (pathMap instanceof Map) {
-      const pathListeners = pathMap.get(resolved);
-      if (pathListeners instanceof Set) {
-        for (const listener of pathListeners) {
-          if (typeof listener === "function") await (listener as (erasedId: string) => unknown)(id);
+  const run = async (): Promise<void> => {
+    const errors: unknown[] = [];
+    const storeListeners = (store as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.erasureListeners")];
+    if (storeListeners instanceof Set) {
+      for (const listener of [...storeListeners]) {
+        if (typeof listener === "function") {
+          try { await (listener as (erasedId: string) => unknown)(id); } catch (error) { errors.push(error); }
         }
       }
     }
-    const fileScrubbers = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.fileErasureScrubbers")];
-    if (fileScrubbers instanceof Set) {
-      for (const scrubber of fileScrubbers) {
-        if (typeof scrubber === "function") await (scrubber as (storePath: string, erasedId: string, receiptKeyStore?: object) => unknown)(resolved, id, store);
+    if (dbPath !== undefined) {
+      const resolved = path.resolve(dbPath);
+      const pathMap = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.pathReceiptScrubbers")];
+      if (pathMap instanceof Map) {
+        const pathListeners = pathMap.get(resolved);
+        if (pathListeners instanceof Set) {
+          for (const listener of [...pathListeners]) {
+            if (typeof listener === "function") {
+              try { await (listener as (erasedId: string) => unknown)(id); } catch (error) { errors.push(error); }
+            }
+          }
+        }
+      }
+      const fileScrubbers = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.fileErasureScrubbers")];
+      if (fileScrubbers instanceof Set) {
+        for (const scrubber of [...fileScrubbers]) {
+          if (typeof scrubber === "function") {
+            try { await (scrubber as (storePath: string, erasedId: string, receiptKeyStore?: object) => unknown)(resolved, id, store); } catch (error) { errors.push(error); }
+          }
+        }
       }
     }
-  }
+    if (errors.length > 0) {
+      const flat = errors.flatMap((err) => (err instanceof AggregateError ? err.errors : [err]));
+      const detail = flat.map((err) => (err instanceof Error ? err.message : String(err))).join("; ");
+      const out = new Error(`Failed to scrub erased record from dream receipt(s) after completing the store erase: ${detail}`, { cause: flat[0] });
+      out.name = "DreamReceiptScrubError";
+      Object.assign(out, { code: "MEMORY_DREAM_RECEIPT_SCRUB_FAILED", errors: flat });
+      throw out;
+    }
+  };
+  const enqueue = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.enqueueDeferredErasureScrub")];
+  if (typeof enqueue === "function" && (enqueue as (task: () => Promise<void>) => boolean)(run)) return;
+  await run();
 }

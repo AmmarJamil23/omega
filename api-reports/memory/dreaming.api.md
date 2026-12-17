@@ -273,6 +273,7 @@ export interface DreamFlaggedConflict {
 export class DreamingEngine {
     constructor(options: DreamingEngineOptions);
     activeDreamId(): string | undefined;
+    dispose(): void;
     getReceipt(dreamId: string): Promise<DreamReceipt | undefined>;
     history(options?: {
         readonly limit?: number;

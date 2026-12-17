@@ -567,7 +567,76 @@ function storeBackingPath(store: MemoryStore): string | undefined {
   return typeof filePath === "string" && filePath.trim().length > 0 ? path.resolve(filePath) : undefined;
 }
 
-function registerStoreErasureListener(target: object, listener: (erasedId: string) => Promise<void>): void {
+interface StoreScrubRegistry {
+  readonly receiptPaths: Set<string>;
+  readonly memoryStores: Set<WeakRef<DreamReceiptStore>>;
+  readonly refByStore: WeakMap<DreamReceiptStore, WeakRef<DreamReceiptStore>>;
+  readonly listener: (erasedId: string) => Promise<void>;
+}
+
+const storeScrubRegistries = new WeakMap<object, StoreScrubRegistry>();
+
+const memoryReceiptFinalizer = new FinalizationRegistry<{
+  readonly targetRef: WeakRef<object>;
+  readonly ref: WeakRef<DreamReceiptStore>;
+}>(({ targetRef, ref }) => {
+  const target = targetRef.deref();
+  if (target === undefined) return;
+  const registry = storeScrubRegistries.get(target);
+  if (registry === undefined) return;
+  registry.memoryStores.delete(ref);
+  cleanupStoreScrubRegistryIfEmpty(target, registry);
+});
+
+function cleanupStoreScrubRegistryIfEmpty(target: object, registry: StoreScrubRegistry): void {
+  if (registry.receiptPaths.size > 0 || registry.memoryStores.size > 0) return;
+  storeScrubRegistries.delete(target);
+  const set = (target as unknown as Record<symbol, unknown>)[MEMORY_ERASURE_LISTENERS_SYMBOL];
+  if (set instanceof Set) set.delete(registry.listener);
+}
+
+function getOrCreateStoreScrubRegistry(target: object): StoreScrubRegistry {
+  let registry = storeScrubRegistries.get(target);
+  if (registry !== undefined) return registry;
+  const targetRef = new WeakRef(target);
+  const receiptPaths = new Set<string>();
+  const memoryStores = new Set<WeakRef<DreamReceiptStore>>();
+  const refByStore = new WeakMap<DreamReceiptStore, WeakRef<DreamReceiptStore>>();
+  const listener = async (erasedId: string): Promise<void> => {
+    const errors: unknown[] = [];
+    for (const ref of [...memoryStores]) {
+      const storeInstance = ref.deref();
+      if (storeInstance === undefined) {
+        memoryStores.delete(ref);
+        continue;
+      }
+      try {
+        await scrubReceiptStoreForErasedId(storeInstance, erasedId);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    const keyStore = targetRef.deref();
+    for (const receiptPath of [...receiptPaths]) {
+      try {
+        await scrubReceiptFileIfPresent(receiptPath, erasedId, keyStore);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (keyStore !== undefined && registry !== undefined) {
+      cleanupStoreScrubRegistryIfEmpty(keyStore, registry);
+    }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) {
+      throw new AggregateError(
+        errors,
+        errors.map((err) => (err instanceof Error ? err.message : String(err))).join("; ")
+      );
+    }
+  };
+  registry = { receiptPaths, memoryStores, refByStore, listener };
+  storeScrubRegistries.set(target, registry);
   const rec = target as unknown as Record<symbol, unknown>;
   let set = rec[MEMORY_ERASURE_LISTENERS_SYMBOL];
   if (!(set instanceof Set)) {
@@ -575,23 +644,64 @@ function registerStoreErasureListener(target: object, listener: (erasedId: strin
     Object.defineProperty(target, MEMORY_ERASURE_LISTENERS_SYMBOL, { value: set });
   }
   (set as Set<(erasedId: string) => Promise<void>>).add(listener);
+  return registry;
 }
 
-function registerPathReceiptScrubber(storePath: string, listener: (erasedId: string) => Promise<void>): void {
-  const resolved = path.resolve(storePath);
+function registerMemoryReceiptStore(target: object, receiptStore: DreamReceiptStore): void {
+  const registry = getOrCreateStoreScrubRegistry(target);
+  if (registry.refByStore.has(receiptStore)) return;
+  const ref = new WeakRef(receiptStore);
+  registry.refByStore.set(receiptStore, ref);
+  registry.memoryStores.add(ref);
+  memoryReceiptFinalizer.register(receiptStore, { targetRef: new WeakRef(target), ref }, ref);
+}
+
+function unregisterMemoryReceiptStore(target: object, receiptStore: DreamReceiptStore): void {
+  const registry = storeScrubRegistries.get(target);
+  if (registry === undefined) return;
+  const ref = registry.refByStore.get(receiptStore);
+  if (ref === undefined) return;
+  registry.refByStore.delete(receiptStore);
+  registry.memoryStores.delete(ref);
+  memoryReceiptFinalizer.unregister(ref);
+  cleanupStoreScrubRegistryIfEmpty(target, registry);
+}
+
+function registerStoreReceiptFilePath(target: object, receiptPath: string): void {
+  const registry = getOrCreateStoreScrubRegistry(target);
+  registry.receiptPaths.add(path.resolve(receiptPath));
+}
+
+/** Record a non-default receipt file path (string only, no strong ref to any engine or store) beside its store path. */
+function registerPathReceiptFile(storePath: string, receiptPath: string): void {
+  const resolvedStore = path.resolve(storePath);
+  const resolvedReceipt = path.resolve(receiptPath);
+  if (resolvedReceipt === `${resolvedStore}.dreams.json`) return;
   const g = globalThis as unknown as Record<symbol, unknown>;
   let map = g[MEMORY_PATH_RECEIPT_SCRUBBERS_SYMBOL];
   if (!(map instanceof Map)) {
-    map = new Map<string, Set<(erasedId: string) => Promise<void>>>();
+    map = new Map<string, Set<string>>();
     Object.defineProperty(globalThis, MEMORY_PATH_RECEIPT_SCRUBBERS_SYMBOL, { value: map });
   }
-  const typedMap = map as Map<string, Set<(erasedId: string) => Promise<void>>>;
-  let set = typedMap.get(resolved);
+  const typedMap = map as Map<string, Set<string>>;
+  let set = typedMap.get(resolvedStore);
   if (set === undefined) {
     set = new Set();
-    typedMap.set(resolved, set);
+    typedMap.set(resolvedStore, set);
   }
-  set.add(listener);
+  set.add(resolvedReceipt);
+}
+
+async function scrubReceiptFileIfPresent(receiptPath: string, erasedId: string, keyStore?: object): Promise<void> {
+  try {
+    await stat(receiptPath);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException | undefined)?.code;
+    if (code === "ENOENT") return;
+    throw error;
+  }
+  const receiptStore = new FileDreamReceiptStore(receiptPath, keyStore !== undefined ? { keyStore } : {});
+  await scrubReceiptStoreForErasedId(receiptStore, erasedId);
 }
 
 function registerGlobalFileErasureScrubber(): void {
@@ -608,14 +718,31 @@ function registerGlobalFileErasureScrubber(): void {
   typedSet.add(async (storeFilePath: string, erasedId: string, keyStore?: object): Promise<void> => {
     const resolved = path.resolve(storeFilePath);
     if (resolved === ":memory:") return;
-    const receiptPath = `${resolved}.dreams.json`;
-    try {
-      await stat(receiptPath);
-    } catch {
-      return;
+    const candidates = new Set<string>([`${resolved}.dreams.json`]);
+    const pathMap = g[MEMORY_PATH_RECEIPT_SCRUBBERS_SYMBOL];
+    if (pathMap instanceof Map) {
+      const extra = pathMap.get(resolved);
+      if (extra instanceof Set) {
+        for (const entry of extra) {
+          if (typeof entry === "string" && entry.length > 0) candidates.add(entry);
+        }
+      }
     }
-    const receiptStore = new FileDreamReceiptStore(receiptPath, keyStore !== undefined ? { keyStore } : {});
-    await scrubReceiptStoreForErasedId(receiptStore, erasedId);
+    const errors: unknown[] = [];
+    for (const receiptPath of candidates) {
+      try {
+        await scrubReceiptFileIfPresent(receiptPath, erasedId, keyStore);
+      } catch (error) {
+        errors.push(error);
+      }
+    }
+    if (errors.length === 1) throw errors[0];
+    if (errors.length > 1) {
+      throw new AggregateError(
+        errors,
+        errors.map((err) => (err instanceof Error ? err.message : String(err))).join("; ")
+      );
+    }
   });
 }
 
@@ -1113,6 +1240,7 @@ export class DreamingEngine {
   readonly receiptStore: DreamReceiptStore;
   readonly storeFilePath?: string;
   readonly stateDir?: string;
+  private ownedInMemoryReceiptStore: DreamReceiptStore | undefined;
 
   constructor(options: DreamingEngineOptions) {
     this.store = options.store;
@@ -1130,14 +1258,33 @@ export class DreamingEngine {
     } else if (this.stateDir !== undefined) {
       this.receiptStore = new FileDreamReceiptStore(path.join(this.stateDir, "memory-dreams.json"), { keyStore: this.store });
     } else {
-      this.receiptStore = new InMemoryDreamReceiptStore();
+      const created = new InMemoryDreamReceiptStore();
+      this.receiptStore = created;
+      this.ownedInMemoryReceiptStore = created;
     }
-    const scrubListener = (erasedId: string): Promise<void> => scrubReceiptStoreForErasedId(this.receiptStore, erasedId);
-    registerStoreErasureListener(this.store, scrubListener);
     const backing = memoryErasedDigestBacking(this.store);
-    if (backing !== this.store) registerStoreErasureListener(backing, scrubListener);
     const backingPath = this.storeFilePath ?? storeBackingPath(this.store);
-    if (backingPath !== undefined) registerPathReceiptScrubber(backingPath, scrubListener);
+    if (this.receiptStore instanceof FileDreamReceiptStore) {
+      if (backingPath !== undefined) {
+        registerPathReceiptFile(backingPath, this.receiptStore.filePath);
+      } else {
+        registerStoreReceiptFilePath(this.store, this.receiptStore.filePath);
+        if (backing !== this.store) registerStoreReceiptFilePath(backing, this.receiptStore.filePath);
+      }
+    } else {
+      registerMemoryReceiptStore(this.store, this.receiptStore);
+      if (backing !== this.store) registerMemoryReceiptStore(backing, this.receiptStore);
+    }
+  }
+
+  /** Detach this engine's owned in-memory receipt scrubber from its store (idempotent). */
+  dispose(): void {
+    const owned = this.ownedInMemoryReceiptStore;
+    if (owned === undefined) return;
+    this.ownedInMemoryReceiptStore = undefined;
+    unregisterMemoryReceiptStore(this.store, owned);
+    const backing = memoryErasedDigestBacking(this.store);
+    if (backing !== this.store) unregisterMemoryReceiptStore(backing, owned);
   }
 
   /** Return the active dream id if a cycle is currently running on this store. */
@@ -2773,7 +2920,11 @@ export async function runDreamCycle(
     ...(options.storeFilePath !== undefined ? { storeFilePath: options.storeFilePath } : {}),
     ...(options.stateDir !== undefined ? { stateDir: options.stateDir } : {})
   });
-  return engine.runDreamCycle(options);
+  try {
+    return await engine.runDreamCycle(options);
+  } finally {
+    engine.dispose();
+  }
 }
 
 /** Convenience functional entry point to roll back a dream cycle by id. */
@@ -2794,5 +2945,9 @@ export async function rollbackDreamCycle(
     ...(options.storeFilePath !== undefined ? { storeFilePath: options.storeFilePath } : {}),
     ...(options.stateDir !== undefined ? { stateDir: options.stateDir } : {})
   });
-  return engine.rollbackDreamCycle(dreamId, options);
+  try {
+    return await engine.rollbackDreamCycle(dreamId, options);
+  } finally {
+    engine.dispose();
+  }
 }

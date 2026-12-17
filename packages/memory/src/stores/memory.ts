@@ -4441,7 +4441,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
       });
     }, writeOptions);
     // Adoption invalidates indexes before any delayed continuation can evict a replacement.
-    if (redactContent && this.erased.has(id)) { forgetErasedRollbackRecord(this, id); if (erasedHere) await notifyMemoryErasureListeners(this, id, this.filePath, this); } if (deleted) await this.readLog?.erase(new Set([id])); // after the publish: the rollback before-images go, listeners scrub dream receipts, and an erased record leaves the read log too
+    if (redactContent && this.erased.has(id)) forgetErasedRollbackRecord(this, id); if (deleted) await this.readLog?.erase(new Set([id])); if (redactContent && this.erased.has(id) && erasedHere) await notifyMemoryErasureListeners(this, id, this.filePath, this); // after the publish: rollback before-images and read log go first, then listeners scrub dream receipts
     return deleted;
   }
 
@@ -18355,37 +18355,70 @@ function readErasedCounts(raw: unknown): Map<string, number> {
   return counts;
 }
 
-/** Notify registered store, path, and receipt-file erasure scrubbers sequentially after a redacting erase commits. */
+function wrapMemoryReceiptScrubErrors(errors: readonly unknown[]): Error {
+  const flat: unknown[] = [];
+  for (const err of errors) {
+    if (err instanceof Error && err.name === "DreamReceiptScrubError" && Array.isArray((err as { errors?: unknown }).errors)) {
+      flat.push(...((err as unknown as { errors: readonly unknown[] }).errors));
+    } else if (err instanceof AggregateError) {
+      flat.push(...err.errors);
+    } else {
+      flat.push(err);
+    }
+  }
+  const detail = flat.map((err) => (err instanceof Error ? err.message : String(err))).join("; ");
+  const out = new Error(`Failed to scrub erased record from dream receipt(s) after completing the store erase: ${detail}`, { cause: flat[0] });
+  out.name = "DreamReceiptScrubError";
+  Object.assign(out, { code: "MEMORY_DREAM_RECEIPT_SCRUB_FAILED", errors: flat });
+  return out;
+}
+
+/** Notify registered store, path, and receipt-file erasure scrubbers sequentially (deferred until enclosing erase finishes). */
 async function notifyMemoryErasureListeners(
   store: object,
   id: string,
   filePath?: string,
   keyStore?: object
 ): Promise<void> {
-  const storeListeners = (store as unknown as Record<symbol, unknown>)[MEMORY_ERASURE_LISTENERS_SYMBOL];
-  if (storeListeners instanceof Set) {
-    for (const listener of storeListeners) {
-      if (typeof listener === "function") await (listener as (erasedId: string) => unknown)(id);
-    }
-  }
-  if (filePath !== undefined) {
-    const resolved = path.resolve(filePath);
-    const pathMap = (globalThis as unknown as Record<symbol, unknown>)[MEMORY_PATH_RECEIPT_SCRUBBERS_SYMBOL];
-    if (pathMap instanceof Map) {
-      const pathListeners = pathMap.get(resolved);
-      if (pathListeners instanceof Set) {
-        for (const listener of pathListeners) {
-          if (typeof listener === "function") await (listener as (erasedId: string) => unknown)(id);
+  const run = async (): Promise<void> => {
+    const errors: unknown[] = [];
+    const storeListeners = (store as unknown as Record<symbol, unknown>)[MEMORY_ERASURE_LISTENERS_SYMBOL];
+    if (storeListeners instanceof Set) {
+      for (const listener of [...storeListeners]) {
+        if (typeof listener === "function") {
+          try { await (listener as (erasedId: string) => unknown)(id); } catch (error) { errors.push(error); }
         }
       }
     }
-    const fileScrubbers = (globalThis as unknown as Record<symbol, unknown>)[MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL];
-    if (fileScrubbers instanceof Set) {
-      for (const scrubber of fileScrubbers) {
-        if (typeof scrubber === "function") {
-          await (scrubber as (storePath: string, erasedId: string, receiptKeyStore?: object) => unknown)(resolved, id, keyStore ?? store);
+    if (filePath !== undefined) {
+      const resolved = path.resolve(filePath);
+      const pathMap = (globalThis as unknown as Record<symbol, unknown>)[MEMORY_PATH_RECEIPT_SCRUBBERS_SYMBOL];
+      if (pathMap instanceof Map) {
+        const pathListeners = pathMap.get(resolved);
+        if (pathListeners instanceof Set) {
+          for (const listener of [...pathListeners]) {
+            if (typeof listener === "function") {
+              try { await (listener as (erasedId: string) => unknown)(id); } catch (error) { errors.push(error); }
+            }
+          }
+        }
+      }
+      const fileScrubbers = (globalThis as unknown as Record<symbol, unknown>)[MEMORY_FILE_ERASURE_SCRUBBERS_SYMBOL];
+      if (fileScrubbers instanceof Set) {
+        for (const scrubber of [...fileScrubbers]) {
+          if (typeof scrubber === "function") {
+            try {
+              await (scrubber as (storePath: string, erasedId: string, receiptKeyStore?: object) => unknown)(resolved, id, keyStore ?? store);
+            } catch (error) {
+              errors.push(error);
+            }
+          }
         }
       }
     }
-  }
+    if (errors.length > 0) throw wrapMemoryReceiptScrubErrors(errors);
+  };
+  const enqueue = (globalThis as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.enqueueDeferredErasureScrub")];
+  if (typeof enqueue === "function" && (enqueue as (task: () => Promise<void>) => boolean)(run)) return;
+  await run();
 }
