@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 227,
+  "maxEntries": 225,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -783,18 +783,6 @@
         "modelRowsForVendor (cost column from the operator's meter — W3-10) now prices a models.dev-listed model the vendor list prices don't cover (cost guard fires across vendors)"
       ],
       "reason": "Fails on main (1 of 18 tests fail). First failure: modelRowsForVendor (cost column from the operator's meter — W3-10) now prices a models.dev-listed model the vendor list prices don't cover (cost guard fires across vendors): AssertionError: expected false to be true // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/chat/tui/motion-lint.test.ts",
-      "tests": [
-        "motion lint (W2-12) — motion.ts is the single animation-timer owner every raw setInterval/setTimeout lives in motion.ts or an allowlisted (justified) file",
-        "motion lint (W2-12) — motion.ts is the single animation-timer owner the motion-routed animation components arm NO raw timer (they go through subscribeMotion)"
-      ],
-      "reason": "Fails on main (2 of 3 tests fail). First failure: motion lint (W2-12) — motion.ts is the single animation-timer owner every raw setInterval/setTimeout lives in motion.ts or an allowlisted (justified) file: AssertionError: New raw animation timer(s) found in src/chat/tui. Route the anima...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -2164,23 +2152,6 @@
         "trimMessages keeps reasoning_details on the calls it returns, and adds no empty reasoningContent"
       ],
       "reason": "Fails on main (2 of 120 tests fail). First failure: trimMessages counts replayed OpenRouter reasoning_details like the repository estimator: TypeError: meta.reasoningDetails is not iterable",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/untrusted-tool-result-screen-base-floor.test.ts",
-      "tests": [
-        "the frozen c24b2111 read returns c24b2111's real spans (differential against the recorded fixture) adversary run c seed 82 (1500 cases): every chunk digest matches",
-        "the frozen c24b2111 read returns c24b2111's real spans (differential against the recorded fixture) adversary run c seed 7 (1500 cases): every chunk digest matches",
-        "the frozen c24b2111 read returns c24b2111's real spans (differential against the recorded fixture) adversary run c seed 1234 (1500 cases): every chunk digest matches",
-        "the frozen c24b2111 read returns c24b2111's real spans (differential against the recorded fixture) adversary run x seed 82 (1500 cases): every chunk digest matches",
-        "the frozen c24b2111 read returns c24b2111's real spans (differential against the recorded fixture) adversary run x seed 7 (1500 cases): every chunk digest matches",
-        "the frozen c24b2111 read returns c24b2111's real spans (differential against the recorded fixture) adversary run x seed 1234 (1500 cases): every chunk digest matches",
-        "the frozen c24b2111 read returns c24b2111's real spans (differential against the recorded fixture) fuzz set seed 8207 (4000 cases): every chunk digest matches"
-      ],
-      "reason": "Fails on main (7 of 29 tests fail). First failure: the frozen c24b2111 read returns c24b2111's real spans (differential against the recorded fixture) adversary run c seed 82 (1500 cases): every chunk digest matches: AssertionError: c-82: chunks whose spans differ from c24b2111's: expecte...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
