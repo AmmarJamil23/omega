@@ -28,7 +28,7 @@
     "Web search": "Read by core's default web-search tool (`createDefaultWebSearchTool` and `resolveDefaultWebSearchPort`, `packages/core/src/web-search-providers.ts`) and by the chat's platform tools. With no key set, search falls back to a keyless provider, so these are optional. Every provider, the keyless fallback included, sends your queries to its vendor over the network.",
     "Chat and the terminal CLI": "Behaviour switches for `omega chat` and the other interactive CLI surfaces. Several are opt-in experiments that default to off. The full-screen chat itself is not documented here.",
     "Code worker": "Model and credential settings for `omega code-worker` and the local code-worker chat runtime (`packages/cli/src/code-worker-provider-setup.ts`). The matching command-line flag wins over each variable.",
-    "Benchmarks and Terminal-Bench (internal)": "Used by Omega's own benchmark tooling: the Terminal-Bench official-run bridge, the Harbor runtime and a few live proof scripts. You do not need any of them to build, run or evaluate agents. The `OMEGA_TB_*` names that are \"named only\" are keys you put in an official run's agent environment (`--agent-env NAME=value`); the CLI passes each value to the bridge agent as the matching `omega_*` agent argument unless that argument is already set (`packages/cli/src/bench-official-command.ts:1759`).\n\nHarbor exits 2 if a route switch has an invalid value or if inputs for the same switch disagree. See [Harbor route switches](./exit-codes.md#harbor-route-switches) for the error codes.",
+    "Benchmarks and Terminal-Bench (internal)": "Used by Omega's own benchmark tooling: the Terminal-Bench official-run bridge, the Harbor runtime and a few live proof scripts. You do not need any of them to build, run or evaluate agents. The `OMEGA_TB_*` names that are \"named only\" are keys you put in an official run's agent environment (`--agent-env NAME=value`); the CLI passes each value to the bridge agent as the matching `omega_*` agent argument unless that argument is already set (`packages/cli/src/bench-official-command.ts:1790`).\n\nHarbor exits 2 if a route switch has an invalid value or if inputs for the same switch disagree. See [Harbor route switches](./exit-codes.md#harbor-route-switches) for the error codes.",
     "Terminal-UI benchmark isolation (internal)": "Set by the terminal-UI benchmark harness, not by hand. `OMEGA_TUI_SIM_HARD_ISOLATION=1` makes chat run its tools inside a pinned Docker container; the other variables pin that container and are checked against it (`packages/cli/src/chat/tool-runtime.ts:129`).",
     "Internal names (not settings)": "The scan finds these names, but they are not configuration. Omega sets them itself for a child process, or uses them as fixture values in its conformance suites. Setting them yourself has no useful effect.",
     "Live test runs": "Read by `@omega/core/testing`: `liveOrScripted` returns its scripted model unless `OMEGA_LIVE_MODEL` (or `OMEGA_LIVE_VERTEX=1`) names a real one, which it builds with `createLiveModel` behind `withCallBudget`. Most cookbook recipes get their model this way. Delete the names in `LIVE_ENV_VARS` and a run is keyless. `liveModelMatrix` reads `OMEGA_LIVE_VENDORS`, `OMEGA_LIVE_MATRIX`, `OMEGA_TEST_OLLAMA_URL` and `OMEGA_LIVE_MODEL_<VENDOR>`, such as `OMEGA_LIVE_MODEL_OPENAI=gpt-4.1-nano` or `OMEGA_LIVE_MODEL_SAP_AI_CORE` (the vendor upper-cased, `-` as `_`), which names the model one vendor of the matrix runs on.",
@@ -1609,7 +1609,7 @@
     },
     "AIMLAPI_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the AI/ML API key for `omega chat --backend aimlapi` and `aimlapi:<model>` model specs (`packages/cli/src/connect/backend.ts:294`, `packages/cli/src/connect/backend.ts:1217`, `packages/core/src/model-registry/builtin-providers.ts:266`)."
+      "description": "Supplies the AI/ML API key for `omega chat --backend aimlapi` and `aimlapi:<model>` model specs (`packages/cli/src/connect/backend.ts:294`, `packages/cli/src/connect/backend.ts:1219`, `packages/core/src/model-registry/builtin-providers.ts:266`)."
     },
     "ATLASSIAN_API_KEY": {
       "group": "Integrations",
@@ -1633,7 +1633,7 @@
     },
     "DEEPINFRA_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the DeepInfra API key for `omega chat --backend deepinfra` and `deepinfra:<model>` model specs (`packages/cli/src/connect/backend.ts:276`, `packages/cli/src/connect/backend.ts:1217`, `packages/core/src/model-registry/builtin-providers.ts:243`)."
+      "description": "Supplies the DeepInfra API key for `omega chat --backend deepinfra` and `deepinfra:<model>` model specs (`packages/cli/src/connect/backend.ts:276`, `packages/cli/src/connect/backend.ts:1219`, `packages/core/src/model-registry/builtin-providers.ts:243`)."
     },
     "EASYPOST_API_KEY": {
       "group": "Integrations",
@@ -1793,7 +1793,7 @@
     },
     "AI21_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the AI21 Labs API key for `omega chat --backend ai21` (`packages/cli/src/connect/backend.ts:251`, `packages/cli/src/connect/backend.ts:1217`)."
+      "description": "Supplies the AI21 Labs API key for `omega chat --backend ai21` (`packages/cli/src/connect/backend.ts:251`, `packages/cli/src/connect/backend.ts:1219`)."
     },
     "ASSEMBLYAI_API_KEY": {
       "group": "Integrations",
@@ -1801,7 +1801,7 @@
     },
     "BASETEN_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the Baseten API key for `omega chat --backend baseten` (`packages/cli/src/connect/backend.ts:226`, `packages/cli/src/connect/backend.ts:1217`); the Baseten MCP connector also uses it as a bearer token and calls for a key with management permissions (`packages/cli/src/chat/connector-recipes.generated.ts:254`)."
+      "description": "Supplies the Baseten API key for `omega chat --backend baseten` (`packages/cli/src/connect/backend.ts:226`, `packages/cli/src/connect/backend.ts:1219`); the Baseten MCP connector also uses it as a bearer token and calls for a key with management permissions (`packages/cli/src/chat/connector-recipes.generated.ts:254`)."
     },
     "BREX_API_KEY": {
       "group": "Integrations",
@@ -1813,7 +1813,7 @@
     },
     "CLOVASTUDIO_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the Naver CLOVA Studio API key for `omega chat --backend clova` (`packages/cli/src/connect/backend.ts:303`, `packages/cli/src/connect/backend.ts:1217`)."
+      "description": "Supplies the Naver CLOVA Studio API key for `omega chat --backend clova` (`packages/cli/src/connect/backend.ts:303`, `packages/cli/src/connect/backend.ts:1219`)."
     },
     "CRONITOR_API_KEY": {
       "group": "Integrations",
@@ -1821,7 +1821,7 @@
     },
     "DOUBLEWORD_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the Doubleword API key for `omega chat --backend doubleword` (`packages/cli/src/connect/backend.ts:336`, `packages/cli/src/connect/backend.ts:1217`)."
+      "description": "Supplies the Doubleword API key for `omega chat --backend doubleword` (`packages/cli/src/connect/backend.ts:336`, `packages/cli/src/connect/backend.ts:1219`)."
     },
     "FIVETRAN_API_KEY": {
       "group": "Integrations",
@@ -1841,7 +1841,7 @@
     },
     "NEBIUS_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the Nebius Token Factory API key for `omega chat --backend nebius` (`packages/cli/src/connect/backend.ts:234`, `packages/cli/src/connect/backend.ts:1217`)."
+      "description": "Supplies the Nebius Token Factory API key for `omega chat --backend nebius` (`packages/cli/src/connect/backend.ts:234`, `packages/cli/src/connect/backend.ts:1219`)."
     },
     "ORB_API_KEY": {
       "group": "Integrations",
@@ -1861,11 +1861,11 @@
     },
     "SARVAM_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the Sarvam AI API key for `omega chat --backend sarvam` (`packages/cli/src/connect/backend.ts:268`, `packages/cli/src/connect/backend.ts:1217`)."
+      "description": "Supplies the Sarvam AI API key for `omega chat --backend sarvam` (`packages/cli/src/connect/backend.ts:268`, `packages/cli/src/connect/backend.ts:1219`)."
     },
     "SILICONFLOW_API_KEY": {
       "group": "Model endpoints",
-      "description": "Supplies the SiliconFlow API key for `omega chat --backend siliconflow` (`packages/cli/src/connect/backend.ts:260`, `packages/cli/src/connect/backend.ts:1217`)."
+      "description": "Supplies the SiliconFlow API key for `omega chat --backend siliconflow` (`packages/cli/src/connect/backend.ts:260`, `packages/cli/src/connect/backend.ts:1219`)."
     },
     "TEAMWORK_COM_API_KEY": {
       "group": "Integrations",
@@ -1949,7 +1949,7 @@
     },
     "OMEGA_A2A_EXTENSIONS": {
       "group": "Integrations",
-      "description": "JSON array of extensions the A2A agent card advertises, each with a unique absolute `uri` and optional `description` (string), `required` (boolean) and `params` (object). Without an explicit `a2aExtensions` option, an unset or blank value advertises none and malformed input stops server startup (`packages/agent-server/src/serve/front-server.ts:242-244`, `packages/agent-server/src/serve/mounts/a2a-card.ts:135-152`)."
+      "description": "JSON array of extensions the A2A agent card advertises, each with a unique absolute `uri` and optional `description` (string), `required` (boolean) and `params` (object). Without an explicit `a2aExtensions` option, an unset or blank value advertises none and malformed input stops server startup (`packages/agent-server/src/serve/front-server.ts:242-244`, `packages/agent-server/src/serve/mounts/a2a-card.ts:291-308`)."
     },
     "OMEGA_AUTH_PYTHON": {
       "group": "Stores and paths",
