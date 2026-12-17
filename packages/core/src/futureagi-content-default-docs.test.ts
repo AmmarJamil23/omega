@@ -34,7 +34,10 @@ function unreleased(changelog: string): string {
 /** Help/upgrading without its dated sections for releases before the change, which keep their history. */
 function upgradingOutsideHistory(page: string): string {
   let text = page;
-  for (const heading of ["### FutureAgiTraceExporter sends Future AGI's request\n", "### Runs trace to Future AGI when its keys are set\n"]) {
+  for (const heading of [
+    "### FutureAgiTraceExporter sends Future AGI's request\n",
+    "### Runs trace to Future AGI when its keys are set\n",
+  ]) {
     const start = text.indexOf(heading);
     if (start < 0) continue;
     const end = text.indexOf("\n### ", start + heading.length);
@@ -51,7 +54,7 @@ const DEFAULT_ON_CLAIMS = [
   /on by default; `OMEGA_FI_CAPTURE_CONTENT=false`/i,
   /unless `(?:OMEGA_FI_CAPTURE_CONTENT=false|captureContent` is `false)`/i,
   /`OMEGA_FI_CAPTURE_CONTENT=false` (?:keeps|sends|to omit)/i,
-  /Future AGI tracing sends content(?! when `OMEGA_FI_CAPTURE_CONTENT=true`)/i
+  /Future AGI tracing sends content(?! when `OMEGA_FI_CAPTURE_CONTENT=true`)/i,
 ];
 
 describe("Future AGI content capture default", () => {
@@ -62,14 +65,22 @@ describe("Future AGI content capture default", () => {
 
   it("is documented as off, with OMEGA_FI_CAPTURE_CONTENT=true as the opt-in", () => {
     const page = read("docs/public-docs/integrations/observability/futureagi.md");
-    expect(page).toContain("| Prompts, answers and tool input and output | yes | Off by default:");
-    expect(page).toContain("| `OMEGA_FI_CAPTURE_CONTENT` | `true`, `1`, `on`, `yes` or `enabled` sends prompts, answers and tool payloads, redacted | no content is sent |");
-    expect(read("docs/public-docs/reference/env.md")).toMatch(/\| `OMEGA_FI_CAPTURE_CONTENT` \| `true` .*Unset or any other value sends no content/);
+    expect(page).toContain(
+      "| Prompts, answers and tool input and output | opt-in | Off by default;",
+    );
+    expect(page).toContain(
+      "| `OMEGA_FI_CAPTURE_CONTENT` | `true`, `1`, `on`, `yes` or `enabled` sends prompts, answers and tool payloads (redacted) | off (structure, timing, names, token counts and ids only) |",
+    );
+    expect(read("docs/public-docs/reference/env.md")).toMatch(
+      /\| `OMEGA_FI_CAPTURE_CONTENT` \| `true` .*Off by default: when unset or any other value,/,
+    );
   });
 
   it("tells upgraders from 1.0.x in the Unreleased notes and help/upgrading", () => {
     const notes = unreleased(read("CHANGELOG.md"));
-    expect(notes).toMatch(/Future AGI tracing sends no prompts.*unless `OMEGA_FI_CAPTURE_CONTENT=true`.*Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true`/);
+    expect(notes).toMatch(
+      /Future AGI tracing sends no prompts.*unless `OMEGA_FI_CAPTURE_CONTENT=true`.*Upgrade: set `OMEGA_FI_CAPTURE_CONTENT=true`/,
+    );
     const upgrading = read("docs/public-docs/help/upgrading.md");
     expect(upgrading).toContain("### Future AGI traces carry no content unless you turn it on\n");
     expect(upgrading).toContain("(#future-agi-traces-carry-no-content-unless-you-turn-it-on)");
@@ -79,10 +90,13 @@ describe("Future AGI content capture default", () => {
     const pages = [...markdownFiles("docs/public-docs"), "README.md"];
     const claims: string[] = [];
     for (const path of pages) {
-      const text = path.endsWith("help/upgrading.md") ? upgradingOutsideHistory(read(path)) : read(path);
+      const text = path.endsWith("help/upgrading.md")
+        ? upgradingOutsideHistory(read(path))
+        : read(path);
       for (const line of text.split("\n")) {
         if (!/Future AGI|OMEGA_FI_CAPTURE_CONTENT|captureContent/.test(line)) continue;
-        if (DEFAULT_ON_CLAIMS.some((claim) => claim.test(line))) claims.push(`${relative(REPO, join(REPO, path))}: ${line.slice(0, 160)}`);
+        if (DEFAULT_ON_CLAIMS.some((claim) => claim.test(line)))
+          claims.push(`${relative(REPO, join(REPO, path))}: ${line.slice(0, 160)}`);
       }
     }
     expect(claims).toEqual([]);
