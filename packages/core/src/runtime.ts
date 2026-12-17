@@ -4581,40 +4581,6 @@ export class OmegaRuntime {
       };
       let finalizationToolCallRetryAttempted = false;
       let admittedToolCalls = 0; const writeRepeatResults = new Map<string, string>(); // repeatPolicy on a write tool with its idempotency key argument (tool-guards.ts): call key → the id of the call that succeeded; kept for the whole run
-      if (activeJournal !== undefined && messages.length > 0) {
-        const priorToolReplies = new Map<string, string>();
-        for (const msg of messages) {
-          if (msg.role === "tool" && typeof msg.toolCallId === "string" && typeof msg.content === "string") {
-            priorToolReplies.set(msg.toolCallId, msg.content);
-          }
-        }
-        const dedupeMutations = ownField(options, "dedupeIdenticalMutations") === true;
-        for (const msg of messages) {
-          if (msg.role !== "assistant" || !Array.isArray(msg.toolCalls)) continue;
-          for (const priorCall of msg.toolCalls) {
-            const replyRaw = priorToolReplies.get(priorCall.id);
-            if (replyRaw === undefined) continue;
-            const priorDef = this.tools.get(priorCall.name);
-            if (priorDef === undefined || toolAnnotation(priorDef, "readOnly") === true) continue;
-            const priorWriteArg = writeRepeatCallKeyArgument(priorDef, priorCall.arguments);
-            const priorKey = priorWriteArg !== undefined
-              ? repeatGuardCallKey(priorCall.name, priorCall.arguments)
-              : dedupeMutations ? identicalMutationKey(priorDef, priorCall.arguments) : undefined;
-            if (priorKey === undefined) continue;
-            let priorSucceeded = true;
-            try {
-              const parsed = JSON.parse(replyRaw) as unknown;
-              if (parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)) {
-                const obj = parsed as Record<string, unknown>;
-                if (obj.ok === false || typeof obj.error === "string" || obj.approval === "responded") {
-                  priorSucceeded = false;
-                }
-              }
-            } catch { /* non-JSON tool reply; treat as succeeded */ }
-            if (priorSucceeded) writeRepeatResults.set(priorKey, priorCall.id);
-          }
-        }
-      }
       let initialToolChoicePending = options.initialToolChoice !== undefined;
       // The agent's own effort: the run's modelSettings wins over it, and it wins over the provider's.
       const agentReasoningEffort = ((effort: unknown) => typeof effort === "string" && effort !== "" ? effort : undefined)(ownField(agent, "reasoningEffort"));

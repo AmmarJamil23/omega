@@ -379,4 +379,145 @@ describe("runtime lifecycle, journal retry, and repeat-guard hardening", () => {
     expect(trace2.events.some((e) => e.kind === "tool.repeat_suppressed")).toBe(false);
     expect(reads).toBeGreaterThanOrEqual(2);
   });
+
+  it("does not suppress an approved write on a later turn when the earlier turn declined approval under a journal", async () => {
+    const journal = createMemoryJournal();
+    let writes = 0;
+    const writeTool = defineTool({
+      name: "post_note",
+      description: "Post a note with an idempotency key.",
+      inputSchema: {
+        type: "object",
+        properties: { key: { type: "string" }, body: { type: "string" } },
+        required: ["key", "body"],
+        additionalProperties: false,
+      },
+      annotations: {
+        approval: { mode: "always" },
+        repeatPolicy: "reuse-until-mutation",
+        idempotencyKeyArgument: "key",
+      },
+      async execute() {
+        writes += 1;
+        return { posted: true, count: writes };
+      },
+    });
+    const agent: AgentSpec = {
+      id: "a5",
+      name: "A5",
+      instructions: "Help.",
+      model: "test-model",
+      tools: ["post_note"],
+      sandbox: { mode: "none" },
+    };
+
+    const rt1 = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scripted([
+          {
+            content: "",
+            toolCalls: [{ id: "w1", name: "post_note", arguments: { key: "k-1", body: "hello" } }],
+          },
+          { content: "turn1-declined" },
+        ]),
+      ),
+      tools: new ToolRegistry().register(writeTool),
+      trace: new InMemoryTraceSink(),
+      approveTool: async () => ({ approved: false, reason: "not yet" }),
+      journal: { store: journal, runId: "run-declined-1" },
+    });
+    const out1 = await rt1.run(agent, { input: "post once" });
+    expect(out1.content).toBe("turn1-declined");
+    expect(writes).toBe(0);
+
+    const trace2 = new InMemoryTraceSink();
+    const rt2 = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scripted([
+          {
+            content: "",
+            toolCalls: [{ id: "w2", name: "post_note", arguments: { key: "k-1", body: "hello" } }],
+          },
+          { content: "turn2-approved" },
+        ]),
+      ),
+      tools: new ToolRegistry().register(writeTool),
+      trace: trace2,
+      approveTool: async () => ({ approved: true }),
+      journal: { store: journal, runId: "run-declined-2" },
+    });
+    const out2 = await rt2.run(agent, { input: "post it now", history: out1.messages });
+    expect(out2.content).toBe("turn2-approved");
+    expect(writes).toBe(1);
+    expect(trace2.events.some((e) => e.kind === "tool.repeat_suppressed")).toBe(false);
+  });
+
+  it("keeps dedupeIdenticalMutations scoped to the current run even when a journal is configured and prior history is passed", async () => {
+    const journal = createMemoryJournal();
+    let writes = 0;
+    const mutateTool = defineTool({
+      name: "append_note",
+      description: "Append a note.",
+      inputSchema: {
+        type: "object",
+        properties: { body: { type: "string" } },
+        required: ["body"],
+        additionalProperties: false,
+      },
+      annotations: { mutating: true },
+      async execute() {
+        writes += 1;
+        return { appended: writes };
+      },
+    });
+    const agent: AgentSpec = {
+      id: "a6",
+      name: "A6",
+      instructions: "Help.",
+      model: "test-model",
+      tools: ["append_note"],
+      sandbox: { mode: "none" },
+    };
+
+    const rt1 = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scripted([
+          {
+            content: "",
+            toolCalls: [{ id: "m1", name: "append_note", arguments: { body: "milk" } }],
+          },
+          { content: "turn1-done" },
+        ]),
+      ),
+      tools: new ToolRegistry().register(mutateTool),
+      trace: new InMemoryTraceSink(),
+      journal: { store: journal, runId: "run-dedupe-1" },
+    });
+    const out1 = await rt1.run(agent, { input: "add milk" }, { dedupeIdenticalMutations: true });
+    expect(writes).toBe(1);
+
+    const trace2 = new InMemoryTraceSink();
+    const rt2 = new OmegaRuntime({
+      providers: new ProviderRegistry().register(
+        scripted([
+          {
+            content: "",
+            toolCalls: [{ id: "m2", name: "append_note", arguments: { body: "milk" } }],
+          },
+          { content: "turn2-done" },
+        ]),
+      ),
+      tools: new ToolRegistry().register(mutateTool),
+      trace: trace2,
+      journal: { store: journal, runId: "run-dedupe-2" },
+    });
+    const out2 = await rt2.run(
+      agent,
+      { input: "add milk again", history: out1.messages },
+      { dedupeIdenticalMutations: true },
+    );
+    expect(out2.content).toBe("turn2-done");
+    expect(writes).toBe(2);
+    expect(trace2.events.some((e) => e.kind === "tool.repeat_suppressed")).toBe(false);
+  });
 });
