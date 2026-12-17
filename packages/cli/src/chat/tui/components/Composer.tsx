@@ -52,6 +52,7 @@ import {
 import { createKillRing, kill, yankLatest, type KillRing } from "../kill-ring.js";
 import { isWordDeleteChord, isWordLeftChord, isWordRightChord, wordLeft, wordRight } from "../composer-word-motion.js";
 import { createComposerHistory, record, undo, redo, type ComposerHistory } from "../composer-history.js";
+import { TAB_WIDTH } from "../tab-expand.js";
 
 /** The prompt glyph drawn before the first input line. `theme.userPrefix` is its COLOR. */
 const PROMPT_GLYPH = "›";
@@ -131,7 +132,11 @@ function codePointCellWidth(cp: number): number {
   return 1;
 }
 
+/** A tab is drawn as TAB_WIDTH spaces (fixed, so wrap and caret maths stay per-grapheme). */
+const TAB_CELLS = " ".repeat(TAB_WIDTH);
+
 function graphemeCellWidth(g: string): number {
+  if (g === "\t") return TAB_WIDTH;
   let max = 0;
   let sum = 0;
   for (const ch of g) {
@@ -1758,16 +1763,17 @@ export function Composer({
   // `CURSOR_GLYPH` on blink-on only so the cursor stays visible without a phantom space on blink-off.
   const renderLineRun = (run: ComposerLineRun, i: number) => {
     const textColor = run.isToken ? theme.accent : theme.text;
+    const shown = run.text.replaceAll("\t", TAB_CELLS);
     if (!run.isCursor || !cursorOn) {
-      return <Text key={i} color={textColor}>{run.text}</Text>;
+      return <Text key={i} color={textColor}>{shown}</Text>;
     }
-    if (INK_INVERSE_SUPPORTED && stringWidth(run.text) > 0) {
-      return <Text key={i} color={blockColor} inverse>{run.text}</Text>;
+    if (INK_INVERSE_SUPPORTED && stringWidth(shown) > 0) {
+      return <Text key={i} color={blockColor} inverse>{shown}</Text>;
     }
     return (
       <Fragment key={i}>
         <Text color={blockColor}>{CURSOR_GLYPH}</Text>
-        <Text color={textColor}>{run.text}</Text>
+        <Text color={textColor}>{shown}</Text>
       </Fragment>
     );
   };

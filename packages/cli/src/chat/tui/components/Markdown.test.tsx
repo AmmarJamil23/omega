@@ -300,3 +300,19 @@ describe("Markdown (Ink renderer)", () => {
     unmount();
   });
 });
+
+describe("Markdown tabs (a tab must not corrupt the code-block border)", () => {
+  it("expands tab-indented code lines so the right border stays on its row", () => {
+    const { lastFrame, unmount } = render(
+      <Markdown theme={defaultTuiTheme} text={"```py\nif x:\n\treturn 1\n```"} columns={40} />
+    );
+    const frame = (lastFrame() ?? "").replace(/\u001b\[[0-9;]*m/g, "");
+    expect(frame).not.toContain("\t");
+    expect(frame).toContain("    return 1");
+    const rows = frame.split("\n").filter((row) => row.trim().length > 0);
+    expect(rows.length).toBe(5);
+    const widths = new Set(rows.map((row) => row.trimEnd().length));
+    expect(widths.size).toBe(1);
+    unmount();
+  });
+});

@@ -9,6 +9,7 @@ import { toolCardBody, isOmegaWireEnvelope } from "../tool-card-body.js";
 import { commandDiffTints, isFileChangeDiffTool } from "../tool-diff-evidence.js";
 import { ReceiptBlock, TRANSCRIPT_BODY_INDENT } from "./ReceiptBlock.js";
 import { sanitizeExternalTerminalText } from "../../terminal-text-sanitizer.js";
+import { expandTabs } from "../tab-expand.js";
 import type { JsonObject } from "@omega/core";
 
 /** Speaker gutter: a left bar + space that prefixes each turn's name (`▌ you` / `▌ omega`). */
@@ -364,10 +365,12 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
     const refusal = refused ? refusalCardFields(receiptObject) : undefined;
     const statusColor = failed ? theme.danger : refused ? theme.warn : theme.success;
     const verboseCard = outputMax > TOOL_OUTPUT_MAX;
-    const rawOutput = message.tool.output ?? "";
+    // Tabs are expanded before anything is painted: Ink counts a tab as 0 cells, the terminal draws up to 8,
+    // so tab-indented output (Makefiles, Go, `ps`/`ls` columns, diffs) would push the card border out.
+    const rawOutput = expandTabs(message.tool.output ?? "");
     // D — the FULL receipt when the controller condensed the body; the body itself otherwise (and for
     // every transcript written before `raw` existed, so resumed sessions render exactly as before).
-    const rawReceipt = message.tool.raw ?? rawOutput;
+    const rawReceipt = message.tool.raw !== undefined ? expandTabs(message.tool.raw) : rawOutput;
     const statusBoard = failed ? [] : statusToolBoardLines(message.tool.name, rawReceipt);
     // F28 — the edit card ("N files changed · • Edited <file>") is for a writer's own diff evidence and the
     // `/diff` view only. A shell that PRINTS a diff (`npm test && printf '--- final diff ---' && git diff`)
@@ -423,7 +426,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
             <Text color={statusColor} bold>{failed ? "✗ " : refused ? "○ " : "✓ "}</Text>
             <Text color={theme.accent} bold>{toolDisplayName(message.tool.name)}</Text>
             {message.tool.detail !== undefined && message.tool.detail.length > 0 ? (
-              <Text color={theme.muted}>{` · ${message.tool.detail}`}</Text>
+              <Text color={theme.muted}>{` · ${expandTabs(message.tool.detail)}`}</Text>
             ) : null}
             {message.tool.elapsedMs !== undefined ? (
               <Text color={theme.dim} dimColor>{`  ${fmtElapsed(message.tool.elapsedMs)}`}</Text>
