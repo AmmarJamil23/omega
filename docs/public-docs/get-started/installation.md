@@ -31,7 +31,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 
 > **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_BASE_URL` to your own collector before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
-> Give the collector's address without a path, for example `http://localhost:4318` on the Compose host. Otherwise, trace content and both keys go to Future AGI cloud.
+> Give the collector's address without a path, such as `http://localhost:4318` on the Compose host; otherwise trace content and both keys go to Future AGI cloud.
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 
@@ -47,7 +47,7 @@ sh -eu -c 'f=$(mktemp); trap "rm -f \"$f\"" EXIT; curl -fsSL https://raw.githubu
 | Python 3.10 or later with `venv` and `pip` (only for the Python client and the LangGraph Python starter) | Stock Debian and Ubuntu Python has neither: `python3 -m venv` fails with `ensurepip is not available` and `pip` is not found. Install them with `sudo apt install python3-venv python3-pip`. The LangGraph Python starter is tested on Python 3.12 |
 | [uv](https://docs.astral.sh/uv/) (optional, for the LangGraph Python starter) | The starter's first step is `uv venv --python 3.12 && uv pip install -r requirements.txt`. Without uv, run `python3 -m venv .venv && .venv/bin/pip install -r requirements.txt` instead |
 
-Get pnpm with `corepack enable`: Node 22 ships corepack, which selects the pinned version. With a system Node, a non-root user gets `EACCES` from it and from `npm install -g`; a Node in your home folder avoids that. Node 25 and later omit corepack, so install pnpm with npm into a prefix you own:
+Get pnpm with `corepack enable`: Node 22 ships corepack, which selects the pinned version. With a system Node, a non-root user gets `EACCES` from it and from `npm install -g`; a home-folder Node avoids that. Node 25+ omits corepack, so install pnpm with npm into a prefix you own:
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
@@ -72,7 +72,7 @@ export PATH="$HOME/node/bin:$PATH"
 node -v
 ```
 
-`node -v` prints `v22.23.5`. With it, `pnpm install` warns of nothing and `pnpm build` completes in about 4 minutes (4m12s measured). Put the `export` line in your shell profile.
+`node -v` prints `v22.23.5`; `pnpm install` then warns of nothing and `pnpm build` takes about 4 minutes. Put the `export` line in your shell profile.
 
 ## Steps
 
@@ -94,7 +94,7 @@ The **`Ignored build scripts: esbuild`** notice needs no `pnpm approve-builds`: 
 
 ### Check your setup
 
-Here, `omega` means the checkout's built CLI. At the repository root, define this bash/zsh function to use `omega` anywhere. Scripts/CI need [a real command](cli-workflows.md#an-omega-command-for-scripts-and-ci):
+`omega` here is the checkout's built CLI; define this bash/zsh function at the repository root to use it anywhere. Scripts/CI need [a real command](cli-workflows.md#an-omega-command-for-scripts-and-ci):
 
 <!-- verified-by: examples/docs/get-started/setup.test.ts -->
 ```bash
@@ -119,7 +119,7 @@ omega doctor — checking your setup
   ▲ 1 warning: AI connection. Next: omega login
 ```
 
-Running `omega doctor --fix` can write `.omega/chat.config.json`, backing up an existing file. `omega first-run status` reports an `omega init` project's [launch checklist](project-structure-reference.md#the-launch-checklist).
+`omega doctor --fix` can write `.omega/chat.config.json`, backing up an existing file. `omega first-run status` reports an `omega init` project's [launch checklist](project-structure-reference.md#the-launch-checklist).
 <!-- /steps -->
 
 ## Check that it works
@@ -163,7 +163,7 @@ npm install -g /tmp/packs/omega-cli-1.0.0.tgz
 
 ### One-command install
 
-`install.sh` installs dependencies, builds and installs a standalone CLI under `~/.local/share/omega`, linking `omega` into `~/.local/bin`, without `sudo`. Override these locations with absolute paths in `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR`. After `git clone` and `cd omega`, run it alone; [Clone and build](#clone-and-build) first builds twice. It also accepts release tarballs (`--tarball <url> --sha256 <hex>`) and uninstalls copies from `install.sh` or `install-remote.sh`:
+`install.sh` installs dependencies, builds a standalone CLI under `~/.local/share/omega` and links it into `~/.local/bin`, without `sudo`; `OMEGA_INSTALL_DIR` and `OMEGA_BIN_DIR` move them (absolute paths). After `git clone` and `cd omega`, run it alone ([Clone and build](#clone-and-build) first builds twice). It also installs release tarballs (`--tarball <url> --sha256 <hex>`) and removes copies from `install.sh` or `install-remote.sh`:
 
 <!-- verified-by: scripts/release/install-remote.test.mjs -->
 ```text title="Verified by scripts/release/install-remote.test.mjs"
@@ -190,7 +190,7 @@ What the script installs and where: `install.sh:1-12`. Its Node and pnpm checks:
 
 ### Your own agent file (npm or source checkout)
 
-In a standalone project, install the npm packages and run with `tsx` or Node 22.18+ (published packages export `default` alongside `import`, so `npx tsx` works without `"type": "module"`):
+In a standalone project, install the npm packages and run your file with `npx tsx` or Node 22.18+:
 
 <!-- verified-by: scripts/release/stage-npm.test.mjs -->
 ```bash
@@ -205,7 +205,7 @@ In a built checkout, run examples with `node --import tsx --import ./examples/do
 
 ## State, credentials and network
 
-State writes, paid-cloud triggers and automatic contacts. The [environment variable reference](../reference/env.md) lists every variable.
+State writes, paid-cloud triggers and automatic contacts; the [environment variable reference](../reference/env.md) lists every variable.
 
 ### What gets written where
 
@@ -281,7 +281,7 @@ The chat fallback to Vertex AI and its notice: `packages/cli/src/chat/backend-re
 
 ### What Omega contacts on its own
 
-Beyond configured destinations, Omega contacts these automatically. It also sends anonymous usage data by default ([how to turn it off](../chat/telemetry.md)).
+Beyond configured destinations, Omega contacts these automatically, and sends anonymous usage data by default ([how to turn it off](../chat/telemetry.md)).
 
 | Check | When | Contacts | Turn it off |
 | --- | --- | --- | --- |
