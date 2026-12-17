@@ -1224,7 +1224,7 @@ Token counting: `packages/core/src/model-token-count.ts:40-48`.
 
 <details><summary>Source</summary>
 
-Funding declaration and preservation: `packages/core/src/types.ts:923-924`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:9990-10013`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:42-77`.
+Funding declaration and preservation: `packages/core/src/types.ts:923-924`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:10023-10046`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:42-77`.
 
 </details>
 
@@ -1299,7 +1299,7 @@ These fields describe a provider to other parts of Omega, and a provider you wri
 
 <details><summary>Source</summary>
 
-The interface: `packages/core/src/types.ts:875-961`. The symbol-keyed members and the wrappers that set them: `packages/core/src/types.ts:827-835`, `packages/core/src/model-retry.ts:452`, `packages/core/src/framework.ts:4475`, `packages/core/src/spend-budget.ts:1074-1081`. The budget's checks: `packages/core/src/spend-budget.ts:775-822`, `packages/core/src/spend-budget.ts:1005-1025`. A `warn` budget plans and settles without the provider: `packages/core/src/spend-budget.ts:446-461`, `packages/core/src/runtime.ts:5225-5233`, `packages/core/src/runtime.ts:5900-5930`. The input estimator: `packages/core/src/spend-budget.ts:265-288`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4787-4790`.
+The interface: `packages/core/src/types.ts:875-961`. The symbol-keyed members and the wrappers that set them: `packages/core/src/types.ts:827-835`, `packages/core/src/model-retry.ts:457`, `packages/core/src/framework.ts:4475`, `packages/core/src/spend-budget.ts:1074-1081`. The budget's checks: `packages/core/src/spend-budget.ts:775-822`, `packages/core/src/spend-budget.ts:1005-1025`. A `warn` budget plans and settles without the provider: `packages/core/src/spend-budget.ts:446-461`, `packages/core/src/runtime.ts:5225-5233`, `packages/core/src/runtime.ts:5900-5930`. The input estimator: `packages/core/src/spend-budget.ts:265-288`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4787-4790`.
 
 </details>
 
@@ -1357,7 +1357,7 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:5052-5054`, `packages/core/src/runtime.ts:9584-9587`, `packages/core/src/runtime.ts:9692-9694`, `packages/core/src/models.ts:1225-1227`, `packages/core/src/models.ts:2404-2406`, `packages/core/src/models.ts:6199-6205`, `packages/core/src/models.ts:8723-8729`, `packages/core/src/models.ts:8960-8966`, `packages/core/src/models.ts:10109-10120`, `packages/core/src/models.ts:1409-1412`.
+`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:5052-5054`, `packages/core/src/runtime.ts:9584-9587`, `packages/core/src/runtime.ts:9692-9694`, `packages/core/src/models.ts:1225-1227`, `packages/core/src/models.ts:2404-2406`, `packages/core/src/models.ts:6199-6205`, `packages/core/src/models.ts:8723-8729`, `packages/core/src/models.ts:8960-8966`, `packages/core/src/models.ts:10142-10153`, `packages/core/src/models.ts:1409-1412`.
 
 </details>
 

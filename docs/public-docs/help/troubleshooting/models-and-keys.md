@@ -46,7 +46,7 @@ export async function main(baseUrl = "http://localhost:11434/v1") {
 
 <details><summary>Source</summary>
 
-The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7059-7072`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7081-7084`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7085-7087`), which throws for an id it does not have (`packages/core/src/models.ts:9846-9850`).
+The prefixes are `MODEL_VENDOR_ROUTES` plus `anthropic` and `claude` (`packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7059-7072`); `cohere`, `sap-ai-core`, `vertex-anthropic` and `watsonx` are the routes `packages/core/src/native-protocol-routes.ts:32-45` records, and `ollama` and `vertex` the two at `packages/core/src/native-protocol-routes.ts:50-51`, tried after `azure` and `bedrock` (`packages/core/src/models.ts:7081-7084`); any other prefix goes to the models.dev catalog (`packages/core/src/models.ts:7085-7087`), which throws for an id it does not have (`packages/core/src/models.ts:9879-9883`).
 
 </details>
 

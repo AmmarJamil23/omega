@@ -139,7 +139,7 @@
       "packages/core/src/runtime.ts:3633-3641": [{ "text": "}", "sha": "8584ee514f53" }],
       "packages/core/src/runtime.ts:4359-4448": [{ "text": "let completionAuditActive = false;", "sha": "52a426fa0d7f" }],
       "packages/core/src/runtime.ts:4679-4684": [{ "text": "", "sha": "c0cbca20db0f" }],
-      "packages/core/src/runtime.ts:5482-5498": [{ "text": "editedBy: readonly string[] | undefined,", "sha": "10fed4449fab" }],
+      "packages/core/src/runtime.ts:5482-5498": [{ "text": "editedBy: readonly string[] | undefined,", "sha": "e3bedc9f38e3" }],
       "packages/core/src/runtime.ts:6446-6498": [{ "text": "if (!this.unboundedTurns && !finalizationAttempted && turn + 1 >= this.maxTurns) finalizeAtTurnLimit(turn);", "sha": "3502e124dedc" }],
       "packages/core/src/runtime.ts:676-695": [{ "text": "): { readonly projectedToolMessages: number; readonly schemasWithheld: number } {", "sha": "7a04c543dd39" }],
       "packages/core/src/runtime.ts:9227-9229": [{ "text": "reason: review.decision.reason,", "sha": "e238c1d4bd6b" }],

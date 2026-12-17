@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/memory/supabase.md": {
       "examples/docs/integrations/memory/m06/supabase.docker.test.ts:37-53": [{ "text": "test(", "sha": "084512e96b28" }],
-      "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/runtime.ts:10330-10336": [{ "text": "/**", "sha": "e8549e1a0934" }],
       "packages/core/src/runtime.ts:9272-9320": [{ "text": "receiptCarry.harvest(messages, review.compactedMessages);", "sha": "155ec7fa8788" }],
       "packages/memory/src/backends/memory-pgvector.ts:307-315": [{ "text": "async put(", "sha": "e8008e83159a" }],
