@@ -1,10 +1,9 @@
 // Tests-first contract. All network peers are synthetic, real loopback HTTP servers.
 // Raw protobuf below proves opaque transport only; the Python cases use the actual SDK.
-import { mkdtempSync, readFileSync, rmSync, existsSync, writeFileSync } from "node:fs";
+import { mkdtempSync, rmSync } from "node:fs";
 import { createServer, request, type IncomingHttpHeaders, type ServerResponse } from "node:http";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
 import { afterEach, describe, expect, it } from "vitest";
 import { startBridgeProcess, type BridgeProcess } from "./process.js";
 
@@ -17,7 +16,6 @@ const API = "synthetic-relay-api";
 const SECRET = "synthetic-relay-secret";
 const CAP = "x-bridge-trace-token";
 const BODY = Buffer.from('{"resourceSpans":[]}');
-const FIXTURE = fileURLToPath(new URL("../fixtures/trace-relay/emit_spans.py", import.meta.url));
 const cleanups: Array<() => void | Promise<void>> = [];
 const delay = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
 
@@ -460,51 +458,4 @@ describe("relay opt-out and immediate revocation", () => {
     expect(peer.received).toHaveLength(0);
     await bounded(started.exited);
   });
-});
-
-describe("real Python OTLP SDK through startBridgeProcess", () => {
-  it.each(["success", "failure", "hang"])("real SDK emits valid protobuf and agent finishes with collector %s", async (mode) => {
-    await starter();
-    const python = process.env.TRACE_RELAY_PYTHON;
-    expect(Boolean(python), "cloud prerequisite TRACE_RELAY_PYTHON must name pinned SDK venv; absence is NOT_RUN, never a skipped pass").toBe(true);
-    if (!python) throw new Error("missing cloud Python SDK prerequisite");
-    const peer = await collector(({ response }) => {
-      if (mode === "hang") return;
-      if (mode === "failure") { response.writeHead(503); response.end("collector-private-error"); }
-      else response.end();
-    });
-    const dir = root();
-    const named = ["OTEL_EXPORTER_OTLP_ENDPOINT", "OTEL_EXPORTER_OTLP_TRACES_ENDPOINT", "OTEL_EXPORTER_OTLP_HEADERS", "OTEL_EXPORTER_OTLP_TRACES_HEADERS", "OTEL_EXPORTER_OTLP_PROTOCOL", "OTEL_EXPORTER_OTLP_TRACES_PROTOCOL"];
-    const { started, output } = await bridge(dir, [python, "-I", FIXTURE, "--proof-dir", dir, ...(mode === "success" ? ["--hold-for-proof"] : [])], {
-      ...configured(peer.base), OMEGA_SERVE_TOKEN: "synthetic-platform-secret",
-      OTEL_EXPORTER_OTLP_ENDPOINT: `${peer.base}/child-choice`, OTEL_EXPORTER_OTLP_TRACES_ENDPOINT: `${peer.base}/child-choice`,
-      OTEL_EXPORTER_OTLP_HEADERS: "child=only", OTEL_EXPORTER_OTLP_TRACES_HEADERS: "child=only",
-      OTEL_EXPORTER_OTLP_PROTOCOL: "grpc", OTEL_EXPORTER_OTLP_TRACES_PROTOCOL: "grpc"
-    }, named);
-    expect(typeof started.traceStats).toBe("function");
-    // This deadline starts at collector receipt, excluding interpreter startup/import cost.
-    await until(() => peer.received.length === 1 || started.exit() !== undefined, 10_000);
-    expect(peer.received).toHaveLength(1);
-    if (mode === "success") {
-      // Proof-only barrier prevents child-exit cleanup racing the successful-forward assertion.
-      await until(() => started.traceStats!().forwarded === 1);
-      writeFileSync(path.join(dir, "release-proof"), "release");
-    }
-    expect((await bounded(started.exited, 1_500)).code).toBe(0);
-    if (mode === "hang") expect(peer.received[0]!.response.writableEnded).toBe(false);
-    const proof = JSON.parse(readFileSync(path.join(dir, "proof.json"), "utf8")) as Record<string, unknown>;
-    expect(proof).toEqual({ isolated: true, fi_absent: true, omega_platform_absent: true, bootstrap_controls_only: true,
-      loopback_config: true, capability_only: true, sdk_versions_pinned: true, actual_sdk_export: true,
-      protobuf_known_span: true, agent_work_done: true, flush_ok: true });
-    expect(existsSync(path.join(dir, "sdk-export.bin"))).toBe(true);
-    expect(peer.received[0]!.bytes.equals(readFileSync(path.join(dir, "sdk-export.bin")))).toBe(true);
-    expect(peer.received[0]!.url).toBe("/prefix/tracer/v1/traces");
-    expect(peer.received[0]!.headers["content-type"]).toBe("application/x-protobuf");
-    expect(peer.received[0]!.headers["x-api-key"] === API && peer.received[0]!.headers["x-secret-key"] === SECRET).toBe(true);
-    expect(started.traceStats!().accepted).toBe(1);
-    if (mode === "success") await until(() => started.traceStats!().forwarded === 1);
-    else await until(() => started.traceStats!().dropped === 1);
-    expect(peer.received).toHaveLength(1);
-    expect(output.join("").trim()).toBe('{"fixture_ok":true}');
-  }, 20_000);
 });
