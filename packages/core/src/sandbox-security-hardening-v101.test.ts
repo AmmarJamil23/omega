@@ -473,4 +473,23 @@ describe("C0749: remote-code execution and network-egress risk classification up
       expect(risk.factors).toContain("remote_code_execution");
     }
   });
+
+  it("rates npm exe, the abbreviation npm expands to exec, as a remote package runner", () => {
+    // npm resolves a unique command prefix, so `npm exe <pkg>` runs `npm exec <pkg>`; `ex` is
+    // ambiguous (explain, explore) and npm refuses it.
+    for (const command of [
+      "npm exe canary-pkg-x",
+      "npm --yes exe canary-pkg-x",
+      "npm -y exe canary-pkg-x",
+      "npm --registry http://127.0.0.1:4873 exe -- canary-pkg-x",
+      "npm --otp test exe canary-pkg-x"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("remote_code_execution");
+    }
+    for (const command of ["npm run exe-tests", "npm install exe-sh", "npm run build -- exe"]) {
+      expect(classifyHardenedCommandRisk({ command }).factors, command).not.toContain("remote_code_execution");
+    }
+  });
 });

@@ -315,7 +315,7 @@ const PACKAGE_RUNNER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new
 const PACKAGE_RUNNER_REMOTE_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
   ["pnpm", new Set(["dlx", "exec"])],
   ["yarn", new Set(["dlx"])],
-  ["npm", new Set(["exec", "x"])],
+  ["npm", new Set(["exec", "exe", "x"])], // npm expands the unique abbreviation `exe` to `exec` (`ex` is ambiguous)
   ["bun", new Set(["x"])]
 ]);
 
@@ -443,7 +443,7 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "opaque_or_egress_shape" });
   }
 
-  // C0749: remote-code package runners (`npx`, `bunx`, `uvx`, `pnpm dlx`/`exec`, `yarn dlx`, `npm exec`, `pipx`, `uv tool run`, remote `go run`).
+  // C0749: remote-code package runners (`npx`, `bunx`, `uvx`, `pnpm dlx`/`exec`, `yarn dlx`, `npm exec`/`exe`/`x`, `pipx`, `uv tool run`, remote `go run`).
   const runnerSub =
     program === "pnpm" || program === "yarn" || program === "npm" || program === "bun"
       ? findPackageRunnerSubcommand(program, args)
@@ -454,7 +454,7 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "yarn" && runnerSub === "dlx") {
     hits.push({ level: "high", factor: "remote_code_execution" });
-  } else if (program === "npm" && (runnerSub === "exec" || runnerSub === "x")) {
+  } else if (program === "npm" && (runnerSub === "exec" || runnerSub === "exe" || runnerSub === "x")) {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "bun" && runnerSub === "x") {
     hits.push({ level: "high", factor: "remote_code_execution" });

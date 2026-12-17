@@ -1567,11 +1567,11 @@ export function looksInterpreterWithStdin(command: string, stdin: string | undef
   return STDIN_INTERPRETER_PATTERN.test(command) || isCodeReadingStdinProgram(command);
 }
 
-// `npm exec`/`x`, `bun x`, `pnpm dlx` and `yarn dlx` with global options before the subcommand. These only pick the
+// `npm exec`/`exe`/`x`, `bun x`, `pnpm dlx` and `yarn dlx` with global options before the subcommand. These only pick the
 // candidates: core's classifier confirms the word is the subcommand (`bun test src/x.test.ts`, `npm run exec-tests` and
 // `npm install exec-sh` are not), via its remote_code_execution factor.
 const PACKAGE_RUNNER_CANDIDATES: readonly RegExp[] = [
-  /\bnpm\b[^\n|;&]*\b(?:exec|x)\b/i,
+  /\bnpm\b[^\n|;&]*\b(?:exec?|x)\b/i,
   /\bbun\b[^\n|;&]*\bx\b/i,
   /\b(?:pnpm|yarn)\b[^\n|;&]*\bdlx\b/i
 ];

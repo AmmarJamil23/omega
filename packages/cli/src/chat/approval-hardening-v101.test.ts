@@ -635,4 +635,34 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
     }
   });
+
+  it("asks before npm exe, the abbreviation npm expands to exec, runs a package in a trusted directory", async () => {
+    const prompts: ChatConfirmRequest[] = [];
+    const ws = makeTempDir("omega-gate-npm-exe-");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
+    const approve = makeChatApproveTool(
+      { confirm: async (req) => { prompts.push(req); return false; }, workspace: ws },
+      false,
+      sandbox,
+      true,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+
+    for (const command of ["npm exe canary-pkg-x", "npm --yes exe canary-pkg-x"]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(true);
+      const before = prompts.length;
+      const decision = await approve(approval("shell", { command }));
+      expect(decision.approved, `expected refusal for: ${command}`).toBe(false);
+      expect(prompts.length, `expected an approval card for: ${command}`).toBe(before + 1);
+    }
+    // The wider candidate pattern still leaves a later word alone: core confirms the subcommand.
+    for (const command of ["npm run exe-tests", "npm install exe-sh", "npm run build -- exe"]) {
+      expect(looksOpaqueOrEgressCapable(command), command).toBe(false);
+    }
+  });
 });
