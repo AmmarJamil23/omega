@@ -1,7 +1,7 @@
 import { Box, Text, useInput, type Key } from "ink";
 import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
-import { sanitizeStrayPromptText } from "../terminal-input.js";
+import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
 import { reusableLoginLabel } from "../../reusable-login.js";
 import {
   AUTH_MENU_REUSABLE_LOGINS,
@@ -190,14 +190,21 @@ export function AuthOverlay({
   const stepRef = useRef<"main" | "oauth-providers">(initialStep);
   const selRef = useRef(0);
   const typedRef = useRef(false);
+  const pastingRef = useRef(false);
   const handleKey = useRef<(ch: string, key: Key) => void>(() => undefined);
   const setTyped = (value: boolean): void => { typedRef.current = value; setTypedState(value); };
   const methods = step === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
   useInput((ch, key) => { handleKey.current(ch, key); });
   handleKey.current = (ch, key) => {
+    const marker = carriesPasteMarker(ch);
+    const pastePayload = pastingRef.current && !marker;
+    if (marker && /\[200~/.test(ch)) { pastingRef.current = true; }
+    if (marker && /\[201~/.test(ch)) { pastingRef.current = false; }
     const activeStep = stepRef.current;
     const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
-    const action = authOverlayAction(ch, key, selRef.current, activeMethods.length, activeMethods, typedRef.current);
+    const action = pastePayload
+      ? { kind: "stray" as const, text: sanitizeStrayPromptText(ch) ?? "" }
+      : authOverlayAction(ch, key, selRef.current, activeMethods.length, activeMethods, typedRef.current);
     if (action.kind === "choose") {
       if (action.method === "oauth") {
         stepRef.current = "oauth-providers";
