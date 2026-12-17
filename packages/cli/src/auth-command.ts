@@ -1,3 +1,4 @@
+import { lstatSync, readFileSync } from "node:fs";
 import { resolveOneKeyGateway } from "@omega/core";
 import { gatewayCompletionsBaseUrl } from "./gateway-auth-store.js";
 import { createInterface } from "node:readline";
@@ -11,7 +12,12 @@ import {
   type ConnectVendor
 } from "./connect/store.js";
 import { CONNECT_VENDORS, defaultModelForVendor, resolveConnectBackend, vendorEnvApiKey, vendorForBackend } from "./connect/backend.js";
-import { persistDefaultUserChatBackend, repairDefaultUserChatBackendOnLogout } from "./chat/config.js";
+import {
+  persistDefaultUserChatBackend,
+  pickChatConfig,
+  projectChatConfigPath,
+  repairDefaultUserChatBackendOnLogout
+} from "./chat/config.js";
 import { OmegaProviderStore } from "./providers/provider-store.js";
 import { getProviderCredential, normalizeProviderId, removeProviderCredential } from "./auth/keyring.js";
 import {
@@ -45,6 +51,7 @@ import {
   claudeCodeStatusLine,
   claudeCodeSubscriptionRoute,
   confirmRemoveUnusedClaudeToken,
+  hasOnlyQuarantinedAnthropicCredential,
   readAnthropicConsoleKey,
   removeUnusedClaudeToken,
   replaceUnusedClaudeTokenWithApiKey,
@@ -527,7 +534,32 @@ async function runClaudeCodeLoginAndPersist(
   }
   const code = await claudeCodeSubscriptionRoute(claudeRouteContext(io, env));
   if (code === 0) {
-    persistDefaultUserChatBackend(store.dir, CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, { onlyIfUnset: !setDefault });
+    const replaceQuarantinedAnthropic = await hasOnlyQuarantinedAnthropicCredential(store, env);
+    persistDefaultUserChatBackend(store.dir, CLAUDE_CODE_BACKEND, CLAUDE_CODE_DEFAULT_MODEL, {
+      onlyIfUnset: !setDefault,
+      ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
+    });
+    const projectFile = projectChatConfigPath(io.workspaceRoot ?? process.cwd());
+    try {
+      const stat = lstatSync(projectFile);
+      if (stat.isFile() && stat.size <= 65_536) {
+        const parsed: unknown = JSON.parse(readFileSync(projectFile, "utf8"));
+        const projectBackend =
+          parsed !== null && typeof parsed === "object" && !Array.isArray(parsed)
+            ? pickChatConfig(parsed as Record<string, unknown>).backend?.trim()
+            : undefined;
+        if (projectBackend !== undefined && projectBackend.length > 0 && projectBackend.toLowerCase() !== CLAUDE_CODE_BACKEND) {
+          const safeFile = projectFile.replace(/[\p{Cc}\p{Cf}]/gu, "");
+          const safeBackend = maskEchoedSpan(projectBackend.replace(/[\p{Cc}\p{Cf}]/gu, "")).slice(0, 64);
+          writeOut(
+            io,
+            `Note: ${safeFile} overrides backend to "${safeBackend}" in this directory; pass \`omega chat --backend ${CLAUDE_CODE_BACKEND}\` or update that file to use ${CLAUDE_CODE_BACKEND} here.\n`
+          );
+        }
+      }
+    } catch {
+      // Best-effort project-override hint; never fail login on a missing/unreadable/non-file project config.
+    }
   }
   return code;
 }
@@ -678,7 +710,24 @@ async function authStatus(
 async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: NodeJS.ProcessEnv, rest: readonly string[]): Promise<number> {
   if (rest.some((arg) => arg === "--claude-token" || arg.startsWith("--claude-token="))) {
     // Only the quarantined Claude subscription token, after a typed y or --yes.
-    return removeUnusedClaudeToken(claudeTokenContext(io), store, rest);
+    const repairStaleDefault = await hasOnlyQuarantinedAnthropicCredential(store, env);
+    const code = await removeUnusedClaudeToken(claudeTokenContext(io), store, rest);
+    if (code === 0 && repairStaleDefault) {
+      const remaining = await store.load().catch(() => undefined);
+      if (remaining !== undefined && remaining.credentials.anthropic === undefined) {
+        const fallbackVendor = VENDORS.find(
+          (v) => v !== "anthropic" && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode)
+        );
+        repairDefaultUserChatBackendOnLogout(
+          store.dir,
+          "anthropic",
+          fallbackVendor !== undefined
+            ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
+            : undefined
+        );
+      }
+    }
+    return code;
   }
   const vendor = vendorFromArgs(rest);
   if (vendor === undefined) {
@@ -696,17 +745,20 @@ async function authLogout(io: AuthCommandIo, store: OmegaConnectStore, env: Node
   if (stored !== undefined) {
     if (isUnusedClaudeToken(vendor, stored.authMode)) {
       // Quarantined Claude subscription token: remove only that entry after confirmation or --yes.
+      const repairStaleDefault = await hasOnlyQuarantinedAnthropicCredential(store, env);
       const code = await confirmRemoveUnusedClaudeToken(claudeTokenContext(io), store, stored, rest.includes("--yes"));
-      if (code === 0) {
-        const remaining = await store.load();
-        const fallbackVendor = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
-        repairDefaultUserChatBackendOnLogout(
-          store.dir,
-          vendor,
-          fallbackVendor !== undefined
-            ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
-            : undefined
-        );
+      if (code === 0 && repairStaleDefault) {
+        const remaining = await store.load().catch(() => undefined);
+        if (remaining !== undefined && remaining.credentials.anthropic === undefined) {
+          const fallbackVendor = VENDORS.find((v) => v !== vendor && remaining.credentials[v] !== undefined && !isUnusedClaudeToken(v, remaining.credentials[v]!.authMode));
+          repairDefaultUserChatBackendOnLogout(
+            store.dir,
+            vendor,
+            fallbackVendor !== undefined
+              ? { backend: fallbackVendor, model: defaultModelForVendor(fallbackVendor, remaining.credentials[fallbackVendor]?.authMode ?? "apiKey") }
+              : undefined
+          );
+        }
       }
       return code;
     }
@@ -888,11 +940,13 @@ async function storeApiKey(
 
   // Validation: build the backend to confirm it resolves (construction only — no network call).
   const resolved = await resolveConnectBackend({ vendor, store, env });
+  const replaceQuarantinedAnthropic =
+    vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
   const defaultUpdated = persistDefaultUserChatBackend(
     store.dir,
     vendor,
     resolved.ok ? resolved.model : defaultModelForVendor(vendor, "apiKey"),
-    { onlyIfUnset: !setDefault }
+    { onlyIfUnset: !setDefault, ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {}) }
   );
   writeOut(io, resolved.ok ? `Backend ready: ${vendor} (${resolved.model}).\n` : `Note: ${resolved.reason}\n`);
   if (!defaultUpdated && !setDefault) {
@@ -1012,7 +1066,28 @@ export interface OAuthLoginInvocationOptions {
   readonly forceBrowser?: boolean;
   readonly enterpriseUrl?: string;
   readonly clientId?: string;
+  /**
+   * Stops a waiting browser or device login: the loopback callback listener closes (or polling stops), nothing is
+   * stored, and the login returns 1 after reporting `{ kind: "cancelled" }` to {@link onFailure}.
+   */
+  readonly signal?: AbortSignal;
+  /** How long to wait for the browser callback or the device approval (default: 5 minutes / the device code's expiry). */
+  readonly timeoutMs?: number;
+  /**
+   * Told why a login ended without a credential, before the failure line is written, so a caller that shows its
+   * own line (the chat TUI) can drop the generic one. Never carries the error text.
+   */
+  readonly onFailure?: (failure: OAuthLoginFailure) => void;
 }
+
+/** Why an OAuth login ended without storing a credential (see {@link OAuthLoginInvocationOptions.onFailure}). */
+export type OAuthLoginFailure =
+  | { readonly kind: "cancelled" }
+  /** The browser callback or the device approval did not arrive in time (or the device code expired). */
+  | { readonly kind: "timeout" }
+  /** The provider or the user declined (an `error` callback, `access_denied`, or a 403). */
+  | { readonly kind: "denied" }
+  | { readonly kind: "error" };
 
 /**
  * Run OAuth / subscription login for a vendor and persist the credential — the in-TUI / programmatic
@@ -1095,6 +1170,14 @@ async function oauthLogin(
     hasAutoCallback: io.autoCallback !== undefined
   });
 
+  const signal = options.signal;
+  const reportFailure = (failure: OAuthLoginFailure): void => {
+    try {
+      options.onFailure?.(failure);
+    } catch {
+      // Reporting why must never change what the login returns.
+    }
+  };
   try {
     let result;
     if (flowVariant === "device-code") {
@@ -1103,6 +1186,8 @@ async function oauthLogin(
       }
       result = await runDeviceCodeLogin({
         provider,
+        ...(signal !== undefined ? { signal } : {}),
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
         log: (line) => writeOut(io, line),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(io.now !== undefined ? { now: io.now } : {}),
@@ -1133,6 +1218,8 @@ async function oauthLogin(
       const openBrowser = io.openBrowser ?? defaultOpenBrowser;
       result = await runOAuthLogin({
         provider,
+        ...(signal !== undefined ? { signal } : {}),
+        ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
         log: (line) => writeOut(io, line),
         openBrowser,
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
@@ -1141,6 +1228,12 @@ async function oauthLogin(
       });
     }
 
+    if (signal?.aborted === true) {
+      // Cancelled after the provider answered: the answer is dropped, never stored.
+      reportFailure({ kind: "cancelled" });
+      writeOut(io, "Login cancelled; nothing was stored.\n");
+      return 1;
+    }
     const storedAuthMode = result.authMode ?? provider.resultAuthMode ?? "oauth";
     const meta: Record<string, string> = {};
     if (result.accountId !== undefined) {
@@ -1182,12 +1275,23 @@ async function oauthLogin(
         );
       }
     }
-    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), { onlyIfUnset: true });
+    const replaceQuarantinedAnthropic =
+      vendor !== "anthropic" && await hasOnlyQuarantinedAnthropicCredential(store, env);
+    persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, storedAuthMode), {
+      onlyIfUnset: true,
+      ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
+    });
     const kindLabel = storedAuthMode === "apiKey" ? "API key (via OAuth PKCE)" : "OAuth token";
     writeOut(io, `Stored ${vendor} ${kindLabel} (${credential.secret.preview()}) in ${store.file}.\n`);
     return 0;
   } catch (error) {
+    if (signal?.aborted === true || isOAuthLoginCancelled(error)) {
+      reportFailure({ kind: "cancelled" });
+      writeOut(io, "Login cancelled; nothing was stored.\n");
+      return 1;
+    }
     const status = error instanceof OAuthError ? error.status : undefined;
+    reportFailure(oauthLoginFailureOf(error, status));
     const hint =
       status === 403
         ? " — subscription login appears unavailable for this client/region; use `--api-key` instead."
@@ -1232,7 +1336,11 @@ async function reuseForeignCredential(
   }
   // Copy into Omega's OWN store; the foreign store was read-only and is never written/refreshed.
   await store.setCredential(result.credential);
-  persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode), { onlyIfUnset: true });
+  const replaceQuarantinedAnthropic = await hasOnlyQuarantinedAnthropicCredential(store, env);
+  persistDefaultUserChatBackend(store.dir, vendor, defaultModelForVendor(vendor, result.credential.authMode), {
+    onlyIfUnset: true,
+    ...(replaceQuarantinedAnthropic ? { replaceIfBackend: "anthropic" } : {})
+  });
   writeOut(
     io,
     `Imported ${vendor} ${result.credential.authMode} credential from ${result.origin ?? "the local CLI"} ` +
@@ -1402,3 +1510,15 @@ async function runInteractiveLoginPicker(
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
 import { maskCaughtErrorText, maskEchoedSpan, maskEchoedValue } from "./environment-variable-name.js";
 import { hasUsableOAuthClient, isPlaceholderOAuthClientId, OPENCODE_CONSOLE_ORGS_URL, placeholderOAuthClientIdRefusal } from "./connect/providers.js";
+import { isOAuthLoginCancelled } from "./connect/oauth-flow.js";
+
+/** Classify a failed OAuth login from its status (408 timeout, 403 denied) and the flow's own expiry message. */
+function oauthLoginFailureOf(error: unknown, status: number | undefined): OAuthLoginFailure {
+  if (status === 408 || (error instanceof OAuthError && /\bexpired\b/i.test(error.message))) {
+    return { kind: "timeout" };
+  }
+  if (status === 403) {
+    return { kind: "denied" };
+  }
+  return { kind: "error" };
+}
