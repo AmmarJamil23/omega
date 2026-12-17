@@ -23845,6 +23845,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "keepsTurnHints",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "openRouter",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -23997,6 +24002,11 @@
         },
         {
           "name": "limits",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "keepsTurnHints",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24247,6 +24257,11 @@
           "in": "packages/core/src/models.ts"
         },
         {
+          "name": "keepsTurnHints",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
           "name": "openRouter",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
@@ -24402,6 +24417,11 @@
         },
         {
           "name": "limits",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "keepsTurnHints",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
@@ -24959,6 +24979,11 @@
         },
         {
           "name": "limits",
+          "from": "ChatCompletionsCompatibleOptions",
+          "in": "packages/core/src/models.ts"
+        },
+        {
+          "name": "keepsTurnHints",
           "from": "ChatCompletionsCompatibleOptions",
           "in": "packages/core/src/models.ts"
         },
