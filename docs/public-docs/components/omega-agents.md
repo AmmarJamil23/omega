@@ -1,9 +1,9 @@
 # Omega Agents
 <!-- page: type=core-component status=ready evidence=ci-replay applies-to=sdk,cli -->
 
-> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_BASE_URL` to your own collector before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
+> **Self-hosted tracing:** Set `FI_TRACES_URL` to your collector's full traces URL, for example `http://localhost:4318/tracer/v1/traces` on the Compose host (not Django's port 8000), before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
-> Give the collector's address without a path, for example `http://localhost:4318` on the Compose host. Otherwise, trace content and both keys go to Future AGI cloud.
+> Keep `FI_BASE_URL` as the Future AGI API address. With neither set, trace content and both keys go to Future AGI cloud.
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 

@@ -20,7 +20,7 @@
       "packages/core/src/futureagi-tracing.ts:303-316": [{ "text": "export function resolveFutureAgiTraceSink(env: Env = process.env): FutureAgiTraceSink | undefined {", "sha": "068ded3f2bfa" }],
       "packages/core/src/futureagi-tracing.ts:303-318": [{ "text": "export function resolveFutureAgiTraceSink(env: Env = process.env): FutureAgiTraceSink | undefined {", "sha": "f4f91b7e3f1c" }],
       "packages/core/src/futureagi-tracing.ts:303-333": [{ "text": "export function resolveFutureAgiTraceSink(env: Env = process.env): FutureAgiTraceSink | undefined {", "sha": "b135ae2a6892" }],
-      "packages/core/src/futureagi-tracing.ts:406-415": [{ "text": "function cloudRefusalNotice(status: number): string {", "sha": "8e09d7e6e38d" }],
+      "packages/core/src/futureagi-tracing.ts:406-415": [{ "text": "function cloudRefusalNotice(status: number): string {", "sha": "715d9dcc69ea" }],
       "packages/core/src/futureagi-tracing.ts:58-94": [{ "text": "const OFF_VALUES = new Set([\"off\", \"false\", \"0\", \"no\", \"disabled\"]);", "sha": "d6f6dd615d67" }],
       "packages/core/src/futureagi-tracing.ts:68-94": [{ "text": "export function resolveFutureAgiTracingConfig(env: Env = process.env): FutureAgiTracingConfig | undefined {", "sha": "ebe9b82bb1a1" }],
       "packages/core/src/futureagi-tracing.ts:78": [{ "text": "url: futureAgiTracesUrl(env.FI_TRACES_URL?.trim() || env.FI_BASE_URL),", "sha": "03e000fdad5f" }],

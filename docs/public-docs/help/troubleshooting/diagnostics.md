@@ -3,9 +3,9 @@
 
 The commands that show what Omega can see on your machine: Node.js, keys, models, MCP servers, pending tool approvals and what a run did. Run `omega doctor` first, and attach `omega doctor --json` when you [ask for help](../get-help.md).
 
-> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_BASE_URL` to your own collector before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
+> **Self-hosted tracing:** Set `FI_TRACES_URL` to your collector's full traces URL, for example `http://localhost:4318/tracer/v1/traces` on the Compose host (not Django's port 8000), before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
-> Give the collector's address without a path, for example `http://localhost:4318` on the Compose host. Otherwise, trace content and both keys go to Future AGI cloud.
+> Keep `FI_BASE_URL` as the Future AGI API address. With neither set, trace content and both keys go to Future AGI cloud.
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 
@@ -423,7 +423,7 @@ Missing credentials and disabled export are configuration states, not setup exce
 | `OMEGA_FI_TRACING` is off | Keep it off for local work. For intentional remote export, unset it in the application environment and restart; do not change model credentials. |
 | Explicit sink and both FI credentials set, but `autoTracing: false` on the runtime | That runtime does not attach Future AGI. Remove `autoTracing: false` only if that additional destination is intended. |
 | `401` / `403` from the receiver | Ask the workspace operator to verify or replace the credential pair and its access. Do not keep rerunning the task. |
-| Wrong endpoint / `404` | Set `FI_BASE_URL` to the collector address without a path. Compose clients on the Docker host use `http://localhost:4318`, not port 8000. Omega appends `/tracer/v1/traces`. |
+| Wrong endpoint / `404` | Set `FI_TRACES_URL` to the collector's full traces URL. Compose clients on the Docker host use `http://localhost:4318/tracer/v1/traces`, not port 8000. Leave `FI_BASE_URL` as the Future AGI API address. |
 | Timeout, network failure, `408`, `429` or `5xx` | Inspect exporter counters and receiver health first. Transient retries are bounded; exhausted traces are dropped, not durably queued for later delivery. |
 | Export accepted but absent from the expected project | Check `FI_PROJECT_NAME`; otherwise the project name follows the agent's name. |
 | Prompt content absent but spans present | Check the capture setting; do not enable content capture just to fix a missing trace. |
