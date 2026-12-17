@@ -15,7 +15,7 @@ import { createSocietyExecutorAskTools, runWithScopedTools, societyCannotAskNote
 import type { ElasticMemberRunner, ElasticMemberRunnerInput } from "./elastic-turn.js";
 import { MEMBER_SEARCH_QUERY_GUIDANCE } from "./society-turn.js"; import { countsAsReadOnlyTool, toolScopeHintsCount } from "../chat/approval-tool-source.js";
 import { createMemberToolIdentityTracker, type MemberToolIdentity, type MemberToolPlanContext, type MemberToolResultContext } from "./member-tool-identity.js";
-import { ownField } from "../own-fields.js";
+import { ownField } from "../own-fields.js"; import { askingForOwner } from "../chat/approval-owner-scope.js";
 
 export interface ToolCapableMemberRuntime {
   /**
@@ -119,7 +119,7 @@ export interface FixedSocietyMemberRunnerInput {
    */
   /** Invocation-scoped observation for the owning society tree, separate from the host receipt sink. */
   readonly onToolResult?: (result: ToolResult) => Promise<void> | void;
-  readonly signal?: AbortSignal;
+  readonly signal?: AbortSignal; /** Pauses the member's timeout while it waits on an approval card (core's `workerExecutor` `pauseTimeout`). */ readonly pauseTimeout?: () => () => void;
   /** Told the usage of each of the member's model responses (the society usage ledger, SOC-S2). */
   readonly onUsage?: (usage: RunOutput["usage"]) => void;
 }
@@ -453,7 +453,7 @@ export function createToolCapableSocietyMemberRunner(
       } satisfies JsonObject,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
-    const run = await runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => options.runtime.run(agent, runInput, {
+    const run = await runWithScopedTools(registry ?? {}, copy !== undefined ? [...askTools, ...copy.tools] : askTools, () => askingForOwner({ ...(input.signal !== undefined ? { signal: input.signal } : {}), ...(input.pauseTimeout !== undefined ? { pauseTimeout: input.pauseTimeout } : {}) }, () => options.runtime.run(agent, runInput, { // the member's cards: withdrawn when it stops, its timeout paused while they wait
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(options.toolCallBudget !== undefined ? { toolCallBudget: options.toolCallBudget } : {}),
       // A nested member may execute only the read-only schemas explicitly mounted on its agent.
@@ -498,7 +498,7 @@ export function createToolCapableSocietyMemberRunner(
           ...(identity !== undefined ? { identity } : {}),
         });
       },
-    }));
+    })));
     return contentToText(run.content);
   };
 }

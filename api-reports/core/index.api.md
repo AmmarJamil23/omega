@@ -91456,6 +91456,7 @@ export interface SocietyRuntimeOptions {
         readonly context: SocietyWorkerExecutorContext;
         readonly signal?: AbortSignal;
         readonly onModelStreamEvent?: RuntimeModelStreamEventHandler;
+        readonly pauseTimeout?: () => () => void;
     }) => Promise<string>;
     readonly workerExecutorSpendLedgerId?: string;
     readonly workerProvider?: ModelProvider;
