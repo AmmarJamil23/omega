@@ -141,6 +141,24 @@ describe("a 429 on an OpenAI-compatible --backend is sent again", () => {
     expect(standIn.hits()).toBe(1);
   });
 
+  it("--max-retries 0, or a saved maxRetries of 0, keeps the first 429 final: one request each", async () => {
+    const flag = await rateLimitedStandIn(1, "0");
+    const flagEnv = (await standInEnv(flag.baseUrl)).env;
+    const resolved = await resolveBackendProvider(["--backend", "openai", "--model", "standin", "--max-retries", "0"], flagEnv);
+    if (!resolved.ok) throw new Error(resolved.message);
+    await expect(ask(resolved.provider)).rejects.toThrow(/429/);
+    expect(flag.hits()).toBe(1);
+
+    const saved = await rateLimitedStandIn(1, "0");
+    const { env, workspace } = await standInEnv(saved.baseUrl);
+    await mkdir(path.join(workspace, ".omega"), { recursive: true });
+    await writeFile(path.join(workspace, ".omega", "chat.config.json"), JSON.stringify({ backend: "openai", model: "standin", maxRetries: 0 }), "utf8");
+    const society = await resolveSocietyModel(undefined, env, workspace);
+    if (!society.ok) throw new Error(society.message);
+    await expect(ask(society.provider)).rejects.toThrow(/429/);
+    expect(saved.hits()).toBe(1);
+  });
+
   it("keeps --max-output-tokens over the retry layer: the resent request is still capped", async () => {
     const bodies: Array<{ max_tokens?: number; max_completion_tokens?: number }> = [];
     let hits = 0;
