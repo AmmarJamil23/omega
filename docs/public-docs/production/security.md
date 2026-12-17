@@ -3,9 +3,9 @@
 
 Omega's security boundaries govern model tool calls and data leaving your process. This threat model explains their protections, limits and your responsibilities.
 
-> **Self-hosted tracing:** Set `FI_TRACES_URL` to your own collector's full traces URL (for example `http://localhost:4318/tracer/v1/traces`) before or together with `FI_API_KEY` and `FI_SECRET_KEY`. Leave `FI_BASE_URL` as the Future AGI API address: pointing it at the collector breaks the Future AGI SDKs' API calls in the same shell.
+> **Self-hosted tracing:** Set `FI_TRACES_URL` to your collector's full traces URL, for example `http://localhost:4318/tracer/v1/traces` on the Compose host (not Django's port 8000), before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
 >
-> Target the collector on port `4318` rather than Django's port `8000`. If `FI_TRACES_URL` is omitted, trace content and both keys go to Future AGI cloud.
+> Keep `FI_BASE_URL` as the Future AGI API address. With neither set, trace content and both keys go to Future AGI cloud.
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 
