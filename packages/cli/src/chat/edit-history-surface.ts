@@ -1,5 +1,6 @@
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import { CHAT_EMPTY_STATE_RECEIPTS } from "./empty-state-next-steps.js";
+import { editHistoryConflict, readEditHistoryFile } from "./edit-history-check.js";
 import type { ChatCommandIo, ChatEditDelta } from "./types.js";
 import { writeOut } from "./utils.js";
 import {
@@ -10,6 +11,7 @@ import {
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
 export interface EditHistorySandbox {
+  readFile(path: string): Promise<string>;
   writeFile(path: string, content: string): Promise<void>;
   deleteFile(path: string): Promise<void>;
 }
@@ -54,6 +56,13 @@ function createUndoSlashCommand<Ctx>(input: EditHistorySlashCommandsInput): Chat
         return;
       }
       try {
+        // Only an untouched file is reverted: a change made since the edit is never overwritten.
+        const conflict = editHistoryConflict("undo", entry, await readEditHistoryFile((target) => input.sandbox.readFile(target), entry.path));
+        if (conflict !== undefined) {
+          input.undoStack.push(entry);
+          writeOut(input.io, formatEditHistoryFailedReceipt("undo", entry.path, conflict, parsed.json, workflow));
+          return;
+        }
         if (entry.before === null) {
           await input.sandbox.deleteFile(entry.path);
           writeOut(input.io, formatEditHistorySuccessReceipt("undo", entry.path, "deleted", parsed.json, workflow));
@@ -109,6 +118,12 @@ function createRedoSlashCommand<Ctx>(input: EditHistorySlashCommandsInput): Chat
         return;
       }
       try {
+        const conflict = editHistoryConflict("redo", entry, await readEditHistoryFile((target) => input.sandbox.readFile(target), entry.path));
+        if (conflict !== undefined) {
+          input.redoStack.push(entry);
+          writeOut(input.io, formatEditHistoryFailedReceipt("redo", entry.path, conflict, parsed.json, workflow));
+          return;
+        }
         if (entry.after === null) await input.sandbox.deleteFile(entry.path);
         else await input.sandbox.writeFile(entry.path, entry.after);
         input.undoStack.push(entry);

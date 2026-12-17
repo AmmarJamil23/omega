@@ -10,6 +10,7 @@ import {
   requestChatConfirmation,
   resolveConfirmChoice
 } from "./approval-gate.js";
+import { settleApprovedFileEdit } from "./approval-file-edit-pin.js";
 import { createChatInputCoordinator, withControlPrompt } from "./terminal-io.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ApprovalRule } from "./approval-rules.js";
@@ -195,16 +196,21 @@ describe("chat approval gate", () => {
 
   it("records the undo entry for an APPROVED file_write, unchanged", async () => {
     const edits: Array<{ path: string; before: string | null; after: string | null }> = [];
+    const files: Record<string, string> = { "hello.txt": "before" };
     const approve = makeChatApproveTool(
       { confirm: async () => true },
       false,
-      fakeSandbox({ "hello.txt": "before" }),
+      fakeSandbox(files),
       true,
       () => [],
       (editPath, before, after) => { edits.push({ path: editPath, before, after }); }
     );
 
     expect((await approve(approval("file_write", { path: "hello.txt", content: "after" }))).approved).toBe(true);
+    // The entry is recorded once the write landed (approval-file-edit-pin.ts), not at approval.
+    expect(edits).toEqual([]);
+    files["hello.txt"] = "after";
+    await settleApprovedFileEdit("call-file_write", true);
     expect(edits).toEqual([{ path: "hello.txt", before: "before", after: "after" }]);
   });
 
@@ -853,10 +859,11 @@ describe("chat approval gate", () => {
   it("applies non-interactive file_write only after explicit confirmation and records edit deltas", async () => {
     const prompts: ChatConfirmRequest[] = [];
     const deltas: Array<{ readonly path: string; readonly before: string | null; readonly after: string | null }> = [];
+    const files: Record<string, string> = { "note.txt": "before\n" };
     const approve = makeChatApproveTool(
       { confirm: async (request) => { prompts.push(promptOf(request)); return true; } },
       false,
-      fakeSandbox({ "note.txt": "before\n" }),
+      fakeSandbox(files),
       true,
       () => [],
       (path, before, after) => {
@@ -873,6 +880,8 @@ describe("chat approval gate", () => {
       reason: "Edit applied to note.txt (operator-approved).",
       reviewerId: "operator"
     });
+    files["note.txt"] = "after\n";
+    await settleApprovedFileEdit("call-file_write", true);
     expect(deltas).toEqual([{ path: "note.txt", before: "before\n", after: "after\n" }]);
   });
 });
