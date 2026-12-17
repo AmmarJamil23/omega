@@ -25,6 +25,18 @@ import {
   type AgentMailboxAcknowledgementGuardOptions
 } from "./agent-mailbox-guards.js";
 
+// Enforcement of the session policy (agent-mailbox-policy.ts).
+import {
+  DEFAULT_AGENT_MAILBOX_CLAIM_LEASE_MS,
+  agentMailboxClaimOptionsWithPolicy,
+  agentMailboxDeliveryAttemptsExhausted,
+  assertAgentMailboxPolicyAdmitsDelivery,
+  assertAgentMailboxSessionMayClose,
+  assertStoredAgentMailboxSessionPolicy,
+  assertValidAgentMailboxSessionPolicy,
+  deadLetterAgentMailboxDelivery
+} from "./agent-mailbox-policy.js";
+
 export const OMEGA_AGENT_MAILBOX_SESSION_PROTOCOL = "omega-agent-mailbox-session/v0" as const;
 export const OMEGA_AGENT_MAILBOX_DELIVERY_PROTOCOL = "omega-agent-mailbox-delivery/v0" as const;
 export const OMEGA_AGENT_MAILBOX_SNAPSHOT_PROTOCOL = "omega-agent-mailbox-snapshot/v0" as const;
@@ -1332,15 +1344,3 @@ function cleanObject<T = JsonObject>(value: unknown): T {
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-
-// Enforcement of the session policy (agent-mailbox-policy.ts).
-import {
-  DEFAULT_AGENT_MAILBOX_CLAIM_LEASE_MS,
-  agentMailboxClaimOptionsWithPolicy,
-  agentMailboxDeliveryAttemptsExhausted,
-  assertAgentMailboxPolicyAdmitsDelivery,
-  assertAgentMailboxSessionMayClose,
-  assertStoredAgentMailboxSessionPolicy,
-  assertValidAgentMailboxSessionPolicy,
-  deadLetterAgentMailboxDelivery
-} from "./agent-mailbox-policy.js";
