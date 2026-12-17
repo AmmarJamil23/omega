@@ -16,7 +16,12 @@ export interface ApprovedFileEditUndo {
   /** The file before the edit, as read at approval (replaced by the locked read when the tool runs). */
   readonly before: string | null;
   readonly after: string;
-  readonly record: (path: string, before: string | null, after: string | null, callId?: string) => void;
+  readonly record: (
+    path: string,
+    before: string | null,
+    after: string | null,
+    callId?: string,
+  ) => void;
 }
 
 export interface ApprovedFileEdit {
@@ -48,8 +53,10 @@ export function holdApprovedFileEdit(callId: string, edit: ApprovedFileEdit): vo
   held.delete(callId);
   held.set(callId, {
     edit,
-    ...(edit.shown !== undefined ? { shownSha256: edit.shown === null ? null : sha256(edit.shown) } : {}),
-    before: edit.undo?.before
+    ...(edit.shown !== undefined
+      ? { shownSha256: edit.shown === null ? null : sha256(edit.shown) }
+      : {}),
+    before: edit.undo?.before,
   });
   while (held.size > HELD_MAX) {
     const oldest = held.keys().next().value;
@@ -83,7 +90,10 @@ export const approvedFileEditGuard: FileMutationGuard = async (call: FileMutatio
   }
   if (entry.shownSha256 === undefined && entry.edit.undo === undefined) return undefined;
   const current = await readOrMissing(entry.edit.read, call.path);
-  if (entry.shownSha256 !== undefined && (current === null ? null : sha256(current)) !== entry.shownSha256) {
+  if (
+    entry.shownSha256 !== undefined &&
+    (current === null ? null : sha256(current)) !== entry.shownSha256
+  ) {
     held.delete(callId as string);
     return fileChangedSinceApprovalReason(call.path);
   }
@@ -118,6 +128,6 @@ export function createApprovedFileEditMiddleware(): RuntimeMiddleware {
         // Undo bookkeeping must never fail the tool call.
       }
       return undefined;
-    }
+    },
   };
 }

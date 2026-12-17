@@ -18,10 +18,19 @@ export interface SocietyMemberDeadline {
   readonly wait: (promise: Promise<unknown>) => Promise<SocietyMemberDeadlineCut | undefined>;
 }
 
-export function createSocietyMemberDeadline(budgetMs: number, hardCapMs: number, now: () => number = Date.now): SocietyMemberDeadline {
-  for (const [name, value] of [["budget", budgetMs], ["hard cap", hardCapMs]] as const) {
+export function createSocietyMemberDeadline(
+  budgetMs: number,
+  hardCapMs: number,
+  now: () => number = Date.now,
+): SocietyMemberDeadline {
+  for (const [name, value] of [
+    ["budget", budgetMs],
+    ["hard cap", hardCapMs],
+  ] as const) {
     if (!Number.isSafeInteger(value) || value < 0) {
-      throw new RangeError(`Society member ${name} must be a non-negative safe integer, got ${String(value)}.`);
+      throw new RangeError(
+        `Society member ${name} must be a non-negative safe integer, got ${String(value)}.`,
+      );
     }
   }
   const startedAt = now();
@@ -29,7 +38,11 @@ export function createSocietyMemberDeadline(budgetMs: number, hardCapMs: number,
   let pausedSince: number | undefined;
   let pausedMs = 0;
   let wake: (() => void) | undefined;
-  const notify = (): void => { const resume = wake; wake = undefined; resume?.(); };
+  const notify = (): void => {
+    const resume = wake;
+    wake = undefined;
+    resume?.();
+  };
   return {
     hold() {
       if (holds === 0) pausedSince = now();
@@ -50,17 +63,30 @@ export function createSocietyMemberDeadline(budgetMs: number, hardCapMs: number,
     pausedMs: () => pausedMs + (pausedSince !== undefined ? now() - pausedSince : 0),
     async wait(promise) {
       let outcome: { readonly error: unknown } | "ok" | undefined;
-      void promise.then(() => { outcome = "ok"; notify(); }, (error: unknown) => { outcome = { error }; notify(); });
+      void promise.then(
+        () => {
+          outcome = "ok";
+          notify();
+        },
+        (error: unknown) => {
+          outcome = { error };
+          notify();
+        },
+      );
       while (outcome === undefined) {
         const at = now();
         const wallLeft = startedAt + hardCapMs - at;
-        const budgetLeft = holds > 0 ? Number.POSITIVE_INFINITY : budgetMs - (at - startedAt - pausedMs);
+        const budgetLeft =
+          holds > 0 ? Number.POSITIVE_INFINITY : budgetMs - (at - startedAt - pausedMs);
         if (wallLeft <= 0 && wallLeft < budgetLeft) return "wall";
         if (budgetLeft <= 0) return "budget";
         let timer: ReturnType<typeof setTimeout> | undefined;
         await new Promise<void>((resolve) => {
           wake = resolve;
-          timer = setTimeout(resolve, Math.min(MAX_TIMER_MS, Math.max(0, Math.min(wallLeft, budgetLeft))));
+          timer = setTimeout(
+            resolve,
+            Math.min(MAX_TIMER_MS, Math.max(0, Math.min(wallLeft, budgetLeft))),
+          );
         });
         clearTimeout(timer);
         wake = undefined;
