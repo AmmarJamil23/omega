@@ -5,8 +5,8 @@
     "docs/public-docs/chat/index.md": {
       "packages/agent-harness/src/agent/profiles.ts:433-464": [{ "text": "export function alphaParityProfile(): HarnessProfile {", "sha": "6d29925e1c95" }],
       "packages/agent-harness/src/agent/runtime-composition.ts:169-184": [{ "text": "/** The alpha product/TUI/managed/benchmark composition with fail-closed verifier identity. */", "sha": "d6dd9cb757f5" }],
-      "packages/cli/src/chat-command.ts:1905-1935": [{ "text": "// session's own schedules (workspaceScheduledTaskStore). One plain notice says what was withheld.", "sha": "75ce2390b099" }],
-      "packages/cli/src/chat-command.ts:2622-2628": [{ "text": "await activeTurnCommands.drain();", "sha": "56ae61749b18" }],
+      "packages/cli/src/chat-command.ts:1923-1953": [{ "text": "// session's own schedules (workspaceScheduledTaskStore). One plain notice says what was withheld.", "sha": "75ce2390b099" }],
+      "packages/cli/src/chat-command.ts:2640-2646": [{ "text": "await activeTurnCommands.drain();", "sha": "56ae61749b18" }],
       "packages/cli/src/chat-command.ts:481-524": [{ "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "9115b09bf362" }, { "text": "// prompts still reach the operator without getting mixed into event records.", "sha": "9115b09bf362" }],
       "packages/cli/src/chat-command.ts:677-734": [{ "text": "const inputCoordinator = createChatInputCoordinator({", "sha": "b7edfe6392b5" }],
       "packages/cli/src/chat-command/tui-routing.ts:39-79": [{ "text": "*/", "sha": "73e8d0ed921f" }],
