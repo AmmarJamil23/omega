@@ -27863,7 +27863,7 @@ export const DEFAULT_METACOGNITION_TRIGGER: Required<MetacognitionTriggerPolicy>
 export const DEFAULT_MIN_OBSERVED_INVOCATIONS = 1;
 
 // @public
-export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 180000;
+export const DEFAULT_MODEL_FIRST_BYTE_TIMEOUT_MS = 60000;
 
 // @public
 export const DEFAULT_MODEL_HTTP_IDLE_TIMEOUT_MS: number;
@@ -42527,6 +42527,9 @@ export function isOmegaProofReceiptRecord(value: unknown): value is OmegaProofRe
 // @public (undocumented)
 export function isOmegaRestCycleConsolidation(value: unknown): value is OmegaRestCycleConsolidation;
 
+// @public
+export function isOmegaRunInProgressError(error: unknown): error is OmegaRunInProgressError;
+
 // @public (undocumented)
 export function isOmegaRuntimeAdapterInvocationRecord(value: unknown): value is OmegaRuntimeAdapterInvocationRecord;
 
@@ -51674,6 +51677,7 @@ export interface ModelRequest {
     readonly runtimeContinuation?: "adversarial_verify";
     readonly seed?: number;
     readonly signal?: AbortSignal;
+    readonly speed?: "fast" | "standard";
     readonly stop?: readonly string[];
     readonly temperature?: number;
     readonly thinkingBudget?: number;
@@ -51852,6 +51856,7 @@ export interface ModelRetryOptions {
 export interface ModelRetryOptions {
     readonly resendGatewayErrorRunBudget?: number;
     readonly resendGatewayErrorStatus?: boolean;
+    readonly resendInternalServerErrorStatus?: boolean;
 }
 
 // @public
@@ -55834,6 +55839,9 @@ export const OMEGA_ROLLBACK_PROPOSAL_PROTOCOL: "omega-rollback-proposal/v0";
 
 // @public
 export const OMEGA_ROUTE_FAILOVER_PROTOCOL: "omega-route-failover/v0";
+
+// @public
+export const OMEGA_RUN_IN_PROGRESS_ERROR_CODE: "OMEGA_RUN_IN_PROGRESS";
 
 // @public (undocumented)
 export const OMEGA_RUNTIME_ADAPTER_BRIDGE_PROTOCOL: "omega-runtime-adapter-bridge/v0";
@@ -64290,6 +64298,17 @@ export interface OmegaRunDeadlineCounters {
 // @public
 export interface OmegaRunDeadlineToggles {
     readonly deadlineFinishNudge?: boolean;
+}
+
+// @public
+export class OmegaRunInProgressError extends Error {
+    constructor(runId: string, options?: {
+        readonly stepId?: string;
+        readonly cause?: unknown;
+    });
+    readonly code: "OMEGA_RUN_IN_PROGRESS";
+    readonly runId: string;
+    readonly stepId?: string;
 }
 
 // @public
@@ -81011,6 +81030,9 @@ export interface ResolvedWorkspaceArtifactHarvestOptions {
     // (undocumented)
     readonly skipHidden: boolean;
 }
+
+// @internal
+export function resolveEgressOnlyTraceSink(env?: Readonly<Record<string, string | undefined>>): TraceSink;
 
 // @public
 export function resolveEnvProxyUrl(target: string | URL, env?: NodeJS.ProcessEnv): URL | undefined;
@@ -103498,6 +103520,7 @@ export interface WorkAgentConfig {
     readonly newId?: (prefix: string) => string;
     readonly now?: () => number;
     readonly rootDir?: string;
+    readonly sandbox?: HarnessConfig["sandbox"];
 }
 
 // @public
