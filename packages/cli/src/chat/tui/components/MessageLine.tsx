@@ -141,7 +141,7 @@ export interface MessageLineProps extends WithTheme {
 }
 
 /**
- * OME-85 / OME-1076 — a failed card whose body Omega wrote is prose the operator acts on, so it wraps inside the
+ * a failed card whose body Omega wrote is prose the operator acts on, so it wraps inside the
  * card; cutting it at the edge hid the one step that helps ("Type /trust …"). Two producers write such a body:
  *  - the tool-error path (turn-error-copy.ts `formatTuiToolNotRun`, error-safety.ts `safeTuiError`), whose cards
  *    carry their stable `[TUI-<AREA>-<NNN>]` code on the first line;
@@ -510,7 +510,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
   return <ReceiptBlock theme={theme} text={message.text} {...(columns !== undefined ? { columns } : {})} />;
 }
 
-// OME-74 sbqc2: the advice under "Ran and was stopped: network is off" is the next step, so it wraps between words.
+// sbqc2: the advice under "Ran and was stopped: network is off" is the next step, so it wraps between words.
 import { ORCHESTRATION_NETWORK_DISABLED_MESSAGE, ORCHESTRATION_OUTCOME_TOOL_NAME } from "../../orchestration-script-outcome.js";
 const isNetworkOffAdvice = (line: string): boolean => line === ORCHESTRATION_NETWORK_DISABLED_MESSAGE;
 const isOrchestrationOutcomeTool = (name: string | undefined): boolean => name === ORCHESTRATION_OUTCOME_TOOL_NAME;

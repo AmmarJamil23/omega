@@ -12,11 +12,11 @@ const distribution = loadDistribution();
 const libraries = distribution.ship.libraries;
 const shipped = new Set([distribution.ship.cli, ...libraries]);
 const sorted = (items) => [...items].sort();
-// Held: new workspace packages that stay unpublished until their walk passes (owner rulings 1650(3)
-// and 1273; RL 1832(B)). Docs say they are coming soon; nothing ships, versions or tiers them.
+// Held: new workspace packages that stay unpublished until their release readiness check passes.
+// Docs say they are coming soon; nothing ships, versions or tiers them.
 const HELD = new Map([['@omega/computer-use-provider', 'new, never published and not yet walked']]);
 
-test('ruling 711 projects names only at the release boundary', () => {
+test('published npm names are projected only at the release boundary', () => {
   assert.equal(publishedNpmName(distribution, '@omega/core'), '@future-agi/omega-core');
   assert.equal(publishedNpmName(distribution, '@omega/cli'), '@future-agi/omega');
   assert.equal(Object.hasOwn(distribution.names, 'pypi'), false);

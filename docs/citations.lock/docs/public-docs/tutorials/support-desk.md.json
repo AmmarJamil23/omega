@@ -11,7 +11,7 @@
       "packages/core/src/runtime.ts:10163-10179": [{ "text": "if (Array.isArray(calls)) for (let index = 0; index < calls.length; index++) {", "sha": "78aa7d52a1c9" }],
       "packages/core/src/runtime.ts:10209-10221": [{ "text": "let productionRecorded = false;", "sha": "884d5d345dad" }],
       "packages/core/src/runtime.ts:10358-10362": [{ "text": "}));", "sha": "a4f9a6a16e0f" }],
-      "packages/core/src/runtime.ts:10389-10430": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "abb421e0e25c" }],
+      "packages/core/src/runtime.ts:10389-10430": [{ "text": "await this.trace.record(traceEvent(traceId, runId, \"tool.result.injection_flagged\", {", "sha": "98a440400af5" }],
       "packages/core/src/runtime.ts:10925-10958": [{ "text": "reason: \"output_limit_stop\", error: outputLimitTurnToolCallError(stop),", "sha": "6f8656c6525b" }],
       "packages/core/src/runtime.ts:11041-11062": [{ "text": "", "sha": "86acbd9cfa9e" }],
       "packages/core/src/runtime.ts:4803-4812": [{ "text": "...[...adoptedForgedToolNames].filter((n) => this.tools.get(n) !== undefined)", "sha": "805046305e75" }],
