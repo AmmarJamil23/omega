@@ -42,7 +42,7 @@ import {
   recordOrchestrationScriptApproval, type OrchestrationApprovalContext
 } from "./orchestration-script-approval.js";
 import { ORCHESTRATION_RUN_NOT_FOUND, ORCHESTRATION_RUN_NOT_FOUND_NEXT_STEP, orchestrationJournalPath } from "./orchestration-script-journal.js";
-import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js";
+import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js"; import { currentApprovalOwner, withApprovalOwnerSignal } from "./approval-owner-scope.js";
 import { describeApprovalFactor } from "./approval-risk-gloss.js";
 import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { ownField, regExpTest } from "../own-fields.js";
 import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
@@ -612,7 +612,7 @@ function makeChatApproveToolBase(
   return async function approveTool(request: ToolApprovalRequest, context?: OrchestrationApprovalContext): Promise<ToolApprovalDecision> {
     const lane = currentLaneApprovalScope();
     const surfaceIo = lane?.io ?? foregroundIo;
-    const signal = surfaceIo.getControlPromptSignal?.();
+    const signal = withApprovalOwnerSignal(surfaceIo.getControlPromptSignal?.());
     const io = { ...surfaceIo, getControlPromptSignal: () => signal };
     const surfaceIsTty = lane?.isTty ?? foregroundIsTty;
     const isTty = surfaceIsTty && (!json || io.confirm !== undefined);
@@ -2650,7 +2650,7 @@ export function makeChatApproveTool(
         args.length > 14 ? args[14] : undefined
       );
   return async (request, context) => {
-    const decision = await inner(request, context);
+    const resumeOwnerTimeout = currentApprovalOwner()?.pauseTimeout?.(); let decision: ToolApprovalDecision; try { decision = await inner(request, context); } finally { resumeOwnerTimeout?.(); } // a society member's wait on its card does not count toward its timeout
     try {
       const reasonLower = (decision.reason ?? "").toLowerCase();
       const asked = !reasonLower.includes("auto-approved") && !reasonLower.includes("blocked by managed") && !reasonLower.includes("blocked by permission profile");
