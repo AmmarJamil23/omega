@@ -319,7 +319,7 @@ A bad choice rejects `runJson` before any model call with `OmegaSubagentModelErr
 
 <details><summary>Source</summary>
 
-`currentDate`: `packages/core/src/framework.ts:2023-2026`, `packages/core/src/framework.ts:5439-5442`, `packages/core/src/framework.ts:7792-7823`, `packages/core/src/structured-output-repair.ts:108-117`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4942-4970`. `runContext`: `packages/core/src/framework.ts:604-639`, `packages/core/src/framework.ts:2200-2258`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/framework.ts:7792-7823`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7661-7663`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11869-11876`.
+`currentDate`: `packages/core/src/framework.ts:2023-2026`, `packages/core/src/framework.ts:5439-5442`, `packages/core/src/framework.ts:7792-7823`, `packages/core/src/structured-output-repair.ts:108-117`, `packages/core/src/runtime.ts:2486-2490`, `packages/core/src/contexts.ts:4942-4970`. `runContext`: `packages/core/src/framework.ts:604-639`, `packages/core/src/framework.ts:2200-2258`, `packages/core/src/framework.ts:5182-5189`, `packages/core/src/framework.ts:7792-7823`, `packages/core/src/runtime.ts:2489-2490`, `packages/core/src/runtime.ts:3041-3043`, `packages/core/src/runtime.ts:7661-7663`, `packages/core/src/runtime-run-context.ts:8-20`, `packages/core/src/runtime.ts:11940-11947`.
 
 </details>
 
