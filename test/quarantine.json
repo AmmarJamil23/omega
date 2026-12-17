@@ -1474,17 +1474,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/run-mcp-gated-refusal.test.ts",
-      "tests": [
-        "omega run: a gated MCP server's refused calls two refused calls to one gated server print one line with the code, the server, --trusted and the trust command"
-      ],
-      "reason": "Fails on main (1 of 7 tests fail). First failure: omega run: a gated MCP server's refused calls two refused calls to one gated server print one line with the code, the server, --trusted and the trust command: AssertionError: expected '[omega] Upgraded local user data to v…' not to conta...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/run-spec-safety.test.ts",
       "reason": "Fails on main (13 of 29 tests fail). First failure: omega run the sandbox root `omega run` on a fresh omega init project, from another folder, runs and leaves the workspace in the project: AssertionError: expected '' to contain 'Echo: hi'",
       "owner": "@nik13",
@@ -1498,28 +1487,6 @@
         "omega serve after omega init's printed steps, on the packed and installed CLI (i) installed omega init, its printed steps, then its printed omega serve: Ready block, and /health answers 200"
       ],
       "reason": "Fails on main (1 of 2 tests fail). First failure: omega serve after omega init's printed steps, on the packed and installed CLI (i) installed omega init, its printed steps, then its printed omega serve: Ready block, and /health answers 200: AssertionError: init printed no omega serve step:",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/serve-project-core-mismatch.test.ts",
-      "tests": [
-        "omega serve: a project whose own @omega/core is not the core this omega runs an installed omega (the bundle) names the core built into it, and for a copy that links no built clone, next removes the copy"
-      ],
-      "reason": "Fails on main (1 of 5 tests fail). First failure: omega serve: a project whose own @omega/core is not the core this omega runs an installed omega (the bundle) names the core built into it, and for a copy that links no built clone, next removes the copy: AssertionError: expected { kind: ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/society-run-budget.test.ts",
-      "tests": [
-        "SOC-S2-spend-d-b-527: a cost budget prices each call as omega chat prices a turn, by the route it runs on refuses, before any call and with the reason, a route whose calls have no USD figure: another vendor's price is never taken"
-      ],
-      "reason": "Fails on main (1 of 28 tests fail). First failure: SOC-S2-spend-d-b-527: a cost budget prices each call as omega chat prices a turn, by the route it runs on refuses, before any call and with the reason, a route whose calls have no USD figure: another vendor's price is never taken: Assert...",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -1615,32 +1582,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/society/share-tools-sandbox.test.ts",
-      "tests": [
-        "the share-tools sandbox (SOC-N2-b) Node's permission model alone (no kernel, as on Linux) confines reads to the sandbox folder",
-        "the share-tools sandbox (SOC-N2-b) Node layer: network off on a node that knows --allow-net; on an older one, network on and one warning",
-        "the share-tools sandbox (SOC-N2-b) fails closed: where nothing confines reads, the code does not run",
-        "the share-tools sandbox (SOC-N2-b) on this host, with every layer it has, the code reads a file in its own folder",
-        "the share-tools sandbox (SOC-N2-b) the code gets only PATH, HOME and the temp variables of this process's environment"
-      ],
-      "reason": "Fails on main (5 of 11 tests fail). First failure: the share-tools sandbox (SOC-N2-b) Node's permission model alone (no kernel, as on Linux) confines reads to the sandbox folder: AssertionError: expected { …(7) } to match object { kernel: 'none', …(2) }",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/trace-list-command.test.ts",
-      "tests": [
-        "local trace list/get/export masks span text before normalizing and removes terminal controls"
-      ],
-      "reason": "Fails on main (1 of 52 tests fail). First failure: local trace list/get/export masks span text before normalizing and removes terminal controls: AssertionError: expected '[redacted] OK 2 ms\\n' to contain 'OK 2 ms\\n'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/usage-lines-completeness.test.ts",
       "tests": [
         "usage lines name the flags the commands read help --all lists --store on prompt get"
@@ -1668,17 +1609,6 @@
         "omega web directory trust control: a trusted directory runs a low-risk shell command unattended"
       ],
       "reason": "Fails on main (1 of 2 tests fail). First failure: omega web directory trust control: a trusted directory runs a low-risk shell command unattended: AssertionError: expected false to be true // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/worker-provider-alias.test.ts",
-      "tests": [
-        "omega worker --provider chat-completions --model <id> a bare (echo) worker's hint names --provider and --model only"
-      ],
-      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the bare (echo) worker's hint assertion at worker-provider-alias.test.ts:188.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
