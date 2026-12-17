@@ -67,10 +67,35 @@ const loadedGuidanceText = (req: ModelRequest): string =>
     .join("\n");
 
 describe("chat tool surface: default request", () => {
+  it("keeps a trivial first turn lean while retaining tool discovery", () => {
+    const shaped = shapeChatToolSurfaceRequest(request([{ role: "user", content: "hello" }]), surface);
+    expect(names(shaped)).toEqual(["tool_search", ...MCP, "omega_expand"]);
+    expect(systemText(shaped)).toBe("SYSTEM");
+  });
+
+  it("does not make a follow-up confirmation lean after an assistant turn", () => {
+    const shaped = shapeChatToolSurfaceRequest(request([
+      { role: "user", content: "Should I update the files?" },
+      { role: "assistant", content: "Yes, I can update them." },
+      { role: "user", content: "yes" },
+    ]), surface);
+    expect(names(shaped)).toEqual([...CORE, ...MCP, "omega_expand"]);
+  });
+
   it("withholds deferred organ tools and keeps core, operator-enabled, and runtime-reserved tools", () => {
     const shaped = shapeChatToolSurfaceRequest(request([{ role: "user", content: "Fix the off-by-one in src/range.ts" }]), surface);
     expect(names(shaped)).toEqual([...CORE, ...MCP, "omega_expand"]);
     expect(systemText(shaped)).toBe("SYSTEM");
+  });
+
+  it("keeps the core tools for workspace requests worded without a tool keyword; only a trivial first turn goes lean", () => {
+    for (const text of ["Summarize the README", "What is in this project?", "What is the capital of France?"]) {
+      const shaped = shapeChatToolSurfaceRequest(request([{ role: "user", content: text }]), surface);
+      expect(names(shaped)).toEqual([...CORE, ...MCP, "omega_expand"]);
+      expect(systemText(shaped)).toBe("SYSTEM");
+    }
+    const trivial = shapeChatToolSurfaceRequest(request([{ role: "user", content: "hi" }]), surface);
+    expect(names(trivial)).toEqual(["tool_search", ...MCP, "omega_expand"]);
   });
 
   it("agrees with the agent id the chat agent is built with", () => {

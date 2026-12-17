@@ -265,6 +265,10 @@ export interface ChatSlashCompositionInput {
   readonly preactionDeny: boolean;
   readonly editUndoStack: ChatEditDelta[];
   readonly editRedoStack: ChatEditDelta[];
+  /** Monotonic cursor for bounded edit history; falls back to the array length for line-mode callers. */
+  readonly getEditStackSize?: () => number;
+  /** Reset the monotonic cursor when the owning TUI clears bounded edit history. */
+  readonly onClearEditUndoStack?: () => void;
   readonly rewindCheckpoints?: RewindCheckpointStore;
   /** Called after `/rewind` rewinds turns or restores files so TUI-local edit undo stacks stay in sync (SC-001). */
   readonly onRewind?: (event: { readonly remainingTurns: number; readonly removedTurns: number; readonly filesRestored: boolean }) => void;
@@ -1178,7 +1182,7 @@ export function createChatSlashComposition(
     routeMergeTask: (id) => {
       const routed = input.backgroundRuntime.prepareMergeTask(id);
       if ("prompt" in routed) {
-        input.setPendingBackgroundMerge({ taskId: routed.taskId, artifactId: routed.artifactId, editStackStart: input.editUndoStack.length });
+        input.setPendingBackgroundMerge({ taskId: routed.taskId, artifactId: routed.artifactId, editStackStart: input.getEditStackSize?.() ?? input.editUndoStack.length });
       }
       return routed;
     },
