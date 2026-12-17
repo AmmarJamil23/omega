@@ -29,7 +29,7 @@ function streamOf(frames: readonly ManagedStreamFrame[], failure?: Error): Async
 describe("ManagedRunStream", () => {
   it("lets two concurrent TUI windows converge on the same durable sequence", async () => {
     const source: ManagedStreamSource = {
-      streamEvents: () => streamOf([durable(1, "message"), durable(2, "activity"), durable(3, "done")])
+      streamEvents: () => streamOf([durable(1, "message"), durable(1, "message"), durable(2, "activity"), durable(3, "done")])
     };
     const seenA: number[] = [];
     const seenB: number[] = [];
@@ -43,6 +43,8 @@ describe("ManagedRunStream", () => {
 
     expect(seenA).toEqual([1, 2, 3]);
     expect(seenB).toEqual(seenA);
+    expect(new Set(seenA).size).toBe(seenA.length);
+    expect(new Set(seenB).size).toBe(seenB.length);
   });
 
   it("reconnects from the last durable sequence and never replays accepted frames", async () => {
