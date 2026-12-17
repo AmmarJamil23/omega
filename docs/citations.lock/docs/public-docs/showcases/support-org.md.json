@@ -3,7 +3,7 @@
   "about": "Written by `node scripts/check-public-docs.mjs --update-lock`. Per page, per citation string, one entry per occurrence in page order: the trimmed first cited line and the first 12 hex of sha256(trimmed cited lines joined by \\n). The citation-lock check fails when the cited text changes. Re-record only after checking the citations point at what the page means.",
   "docs": {
     "docs/public-docs/showcases/support-org.md": {
-      "packages/core/src/contexts.ts:242-254": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
+      "packages/core/src/contexts.ts:243-255": [{ "text": "let recallError: string | undefined;", "sha": "d032d091b19e" }],
       "packages/core/src/evals.ts:397-410": [{ "text": "traceEvent(evalTraceId, evalRunId, \"eval.suite.finished\", {", "sha": "7cddfaa81640" }],
       "packages/core/src/evals.ts:407-416": [{ "text": "}", "sha": "a136f3c5b084" }],
       "packages/core/src/framework.ts:1996-2014": [{ "text": "break;", "sha": "747cd7cf1387" }],

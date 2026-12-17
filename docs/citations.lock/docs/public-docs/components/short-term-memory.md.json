@@ -7,8 +7,8 @@
       "packages/core/src/context-budget.ts:239-268": [{ "text": "export function partitionForOrganizedCompaction(", "sha": "a5c059328444" }],
       "packages/core/src/context-budget.ts:299-318": [{ "text": "export function assembleOrganizedContext(input: AssembleOrganizedContextInput): readonly Message[] {", "sha": "627dc88e7cfc" }],
       "packages/core/src/context-budget.ts:38-52": [{ "text": "const DEFAULT_KEEP_RECENT = 6;", "sha": "8952ba5bf93f" }],
-      "packages/core/src/contexts.ts:240-254": [{ "text": "const recallStartedAt = Date.now();", "sha": "59d3b9d426a3" }],
-      "packages/core/src/contexts.ts:4941-4969": [{ "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }],
+      "packages/core/src/contexts.ts:241-255": [{ "text": "const recallStartedAt = Date.now();", "sha": "59d3b9d426a3" }],
+      "packages/core/src/contexts.ts:4942-4970": [{ "text": "/** A run's `currentDate` is neither a calendar day nor an ISO 8601 timestamp. The message does not carry the value. */", "sha": "3ac1e3766395" }],
       "packages/core/src/framework-handoff-pending.ts:26-42": [{ "text": "/** `record` with its `digest`, and its `signature` when a key is given. */", "sha": "f11c26b5afe1" }],
       "packages/core/src/framework.ts:1811-1825": [{ "text": "} else {", "sha": "94f9e7594142" }],
       "packages/core/src/framework.ts:1876-1882": [{ "text": "*/", "sha": "424b0e3e0ccc" }],
@@ -91,7 +91,7 @@
       "packages/core/src/tools.ts:55-56": [{ "text": "/** Execution-exception policy; defaults to \"return\". A per-execution policy takes precedence. */", "sha": "b6d830fe4497" }],
       "packages/core/src/tools.ts:673-691": [{ "text": "*/", "sha": "653ee348ba81" }],
       "packages/core/src/tools.ts:837-866": [{ "text": "mediaEmissionOpen = false;", "sha": "3391e9ec22f7" }],
-      "packages/core/src/types.ts:1476-1483": [{ "text": "export interface RunInput {", "sha": "ab3712f2fb07" }],
+      "packages/core/src/types.ts:1478-1485": [{ "text": "export interface RunInput {", "sha": "ab3712f2fb07" }],
       "packages/memory/src/stores/memory.ts:13027-13049": [{ "text": "// caller that adds an argument gains no reach across organizations. The tenant gate's list and audited delete pass their", "sha": "c5ae39ca127e" }]
     }
   }

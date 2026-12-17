@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/production/public-benchmarks.md": {
       "packages/bench/package.json:1-5": [{ "text": "{", "sha": "f7c002fa403e" }],
-      "packages/bench/package.json:15-19": [{ "text": "\"bin\": {", "sha": "85805877b68e" }],
+      "packages/bench/package.json:19-23": [{ "text": "\"bin\": {", "sha": "85805877b68e" }],
       "packages/bench/src/bridge-verification.ts:1105-1112": [{ "text": "function looksLikeFutureIntentFinalAnswer(value: string): boolean {", "sha": "1795d8c18c9e" }],
       "packages/bench/src/bridge-verification.ts:735-760": [{ "text": "function generatedArtifactStubReason(content: string): string | undefined {", "sha": "64e3f82d7c91" }],
       "packages/bench/src/chaos-suite.ts:84-126": [{ "text": "export async function runOmegaWorkerRecoveryChaosSuite(", "sha": "c766158f00f9" }],
@@ -93,8 +93,8 @@
       "packages/core/src/held-out-answer-verifier.ts:115-131": [{ "text": "/**", "sha": "da01a39fddad" }],
       "packages/core/src/held-out-eval.ts:76-110": [{ "text": "export async function runHeldOutEval<TTask extends HeldOutTask>(", "sha": "cff98349045e" }],
       "packages/core/src/sandbox.ts:34-41": [{ "text": "*   **This is NOT OS-level process isolation** — the spawned command runs as the same", "sha": "db706a745473" }],
-      "release/distribution.json:32": [{ "text": "\"@omega/bench\",", "sha": "3fdc62efd637" }],
-      "scripts/release/coordinates.mjs:178-182": [{ "text": "/** The name a workspace package is published under. */", "sha": "38748d59f440" }]
+      "release/distribution.json:33": [{ "text": "\"@omega/bench\",", "sha": "3fdc62efd637" }],
+      "scripts/release/coordinates.mjs:187-191": [{ "text": "/** The name a workspace package is published under. */", "sha": "38748d59f440" }]
     }
   }
 }

@@ -39,8 +39,8 @@
       "packages/core/src/runtime.ts:8360-8377": [{ "text": "// Physical failure is host-visible, never model-visible. Diagnostics must not replace it.", "sha": "2e1ec8b7012b" }],
       "packages/core/src/runtime.ts:8374": [{ "text": "throw failure.error;", "sha": "a0208c265b67" }],
       "packages/core/src/runtime.ts:9876-9893": [{ "text": "} catch {", "sha": "aa9fdf31751d" }],
-      "packages/core/src/types.ts:2139-2148": [{ "text": "/** A tool call waiting for approval, as the runtime passes it to the `approveTool` handler. */", "sha": "9962e9913fd5" }],
-      "packages/core/src/types.ts:2163-2169": [{ "text": "/**", "sha": "785b55eaad61" }]
+      "packages/core/src/types.ts:2141-2150": [{ "text": "/** A tool call waiting for approval, as the runtime passes it to the `approveTool` handler. */", "sha": "9962e9913fd5" }],
+      "packages/core/src/types.ts:2165-2171": [{ "text": "/**", "sha": "785b55eaad61" }]
     }
   }
 }
