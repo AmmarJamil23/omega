@@ -1263,7 +1263,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 > - With Anthropic's `promptCaching` on, cached prompt tokens are priced at the input rate unless the price sets cache rates. See [Prompt caching](models-and-providers-options.md#prompt-caching).
 > - A router gives no token-by-token output unless you set `streamLive: true`. Then a route that fails part-way has already shown its partial answer, and your UI must drop it on the `model.stream.retracted` event.
 > - `createVertexGeminiStreamingProvider` does not map a renamed tool back to its real name. On that route, name tools with at most 64 letters, digits, `_`, `.` and `-`, starting with a letter or `_` ([Tool schemas](models-and-providers-options.md#tool-schemas)).
-> - `omega provider add` stores the key in clear text in `~/.omega/providers.json` (under `OMEGA_HOME` when it is set), with file mode 0600.
+> - `omega providers add` writes the v2 account store in `~/.omega/providers.json` (under `OMEGA_HOME` when set, mode 0600), which also defaults as the custom-providers path when `OMEGA_PROVIDERS_FILE` is unset; keep custom provider lists in a separate file via `OMEGA_PROVIDERS_FILE`.
 > - Swapping the model string swaps the model, not its behaviour. See [Provider portability](../concepts/portability.md).
 
 <details><summary>Source</summary>

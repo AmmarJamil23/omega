@@ -23,7 +23,8 @@ RUN pnpm install --frozen-lockfile \
 ARG OMEGA_POSTHOG_KEY=""
 ARG OMEGA_POSTHOG_HOST=""
 RUN node scripts/release/stamp-telemetry-key.mjs
-RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge=false \
+RUN rm -rf node_modules packages/*/node_modules \
+ && pnpm install --frozen-lockfile --offline --prod \
  && mkdir -p /runtime/packages \
  && cp -a package.json pnpm-workspace.yaml node_modules /runtime/ \
  && for dir in packages/*; do \
@@ -39,6 +40,7 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
         done; \
       fi; \
     done \
+ && find /runtime/packages -path "*/dist/*" -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.tsbuildinfo" \) -delete \
  && test -f /runtime/packages/cli/dist/index.js \
  && test -d /runtime/packages/studio/dist \
  && test -d /runtime/packages/studio-ui/dist \

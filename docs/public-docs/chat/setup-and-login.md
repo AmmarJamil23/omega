@@ -573,7 +573,7 @@ Setup mode and the held message: the `setupRequired` record and the startup bloc
 >
 >   Its mode descriptions and `permission_denials` remain unverified against Claude Code.
 >
-> - `omega login --help` lists fewer vendors than it accepts; the table on this page is complete.
+> - `omega login --help` lists Connect vendors, Gateway (`--device`, `--api-key`), and `--provider` (`~/.omega/auth.json`).
 >
 > - The `google` backend reads `GEMINI_API_KEY` only, not `GOOGLE_API_KEY`.
 >

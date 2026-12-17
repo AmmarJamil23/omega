@@ -685,7 +685,12 @@
       "signals": [],
       "pageSource": "omega help --all",
       "expandedUsage": [],
-      "collapsedUsage": []
+      "collapsedUsage": [
+        {
+          "line": "omega login --provider <id> [options]",
+          "reason": "no usage entry of the family's --help has this synopsis"
+        }
+      ]
     },
     {
       "family": "logout",

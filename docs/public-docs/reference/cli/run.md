@@ -1,8 +1,21 @@
 # omega run
-<!-- page: type=reference status=stub -->
+<!-- page: type=reference status=ready applies-to=cli -->
 
 See [`omega run` in the CLI reference](../cli.md#omega-run) for usage, or run `omega run --help`.
 
+
+## Synopsis
+
+<!-- verified-by: packages/cli/src/cli-origin-runtime-image.test.ts -->
+```text
+omega run
+  omega run --spec omega.agent.json --input "do the thing" [--backend <vendor> [--model <id>]] [--policy release] [--mcp config|--no-mcp]
+      [--model-route-policy-store .omega/model-route-policies.json|--no-route-policy] [--memory-store .omega/memory.json] [--context-store .omega/contexts.json]
+      [--context-repair-policy-record-store .omega/context-repair-policy-records.json|--no-context-repair-policy] [--no-learned-skills]
+      [--durable --queued --run-store .omega/runs.json|.omega/runs.sqlite [--retries N [--retry-backoff-ms N]]] [--debug]
+```
+
+See [Full CLI help](../cli.md#omega-run) for the full help screen.
 ## What it prints
 
 stdout holds the agent's answer and nothing else, so a script can read it. After the answer, `omega run` prints one line on stderr: `ran <agent id> (<spec file>, model <model>) · to run it in Studio and see each step: omega dev`. For a declared agent that `omega init` wrote from an installed omega, the line ends with the command init printed for it, `omega serve --token-file .omega/serve/token --create-token-file`. Without `--input`, a line before the answer says the run uses the default input `"hello"`.
@@ -40,3 +53,11 @@ On asynchronous stdout (macOS pipes, sockets, some terminals), a second signal o
 With `--queued` or `--paused`, the policy is stored with the run and the local [`omega worker`](./worker.md) (`--run-store`) that claims it applies it. A run started at once waits in this process for each retry and runs it here. When another worker claims the run during that wait, `omega run` prints the run as the store holds it, with one stderr line saying another worker took it, and exits 1.
 
 `omega run` exits 2, runs nothing and writes no run store when `--retries` or `--retry-backoff-ms` is given without `--durable`, when a value is not a whole number written with digits only, when `--retries` is above 10 or `--retry-backoff-ms` above 600000, or when `--retry-backoff-ms` is given without `--retries` 1 or more.
+
+## Exit codes
+
+| Code | Meaning |
+| --- | --- |
+| `0` | Command succeeded (`--help` always exits `0`). |
+| `1` | Runtime, execution, or verification failure. |
+| `2` | Invalid arguments or usage error. |

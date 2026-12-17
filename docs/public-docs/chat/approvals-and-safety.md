@@ -110,7 +110,7 @@ In the default mode the listing and the saved fact ran; the `chmod`, the write a
 | `--preaction-deny` | launch flag | off | Refuse every call to a tool that does not declare itself read-only, in every mode, `full-access` included. The claim counts only from the sources in [Read-only tool sets](#read-only-tool-sets) |
 | `--trust-directory trusted\|reduced` | launch flag | asked at a terminal (full-screen or line mode) in a directory with no saved decision; with no terminal, the directory runs reduced | Record this directory's trust decision, or change a saved one; a change prints its receipt. Changing a saved `reduced` to `trusted` needs a terminal; `omega permissions trust-directory` changes it too |
 | `/browser auto\|approve` | command | `auto` | Whether read-only browser steps run without a card. Full-screen interface |
-| `OMEGA_SHELL_CONFINEMENT` | `auto`, `required`, `off` | `auto` | Kernel confinement of shell commands, on macOS |
+| `OMEGA_SHELL_CONFINEMENT` | `auto`, `required`, `off` | `auto` | Shell kernel confinement (macOS Seatbelt; Linux Landlock) |
 | `OMEGA_SHELL_KERNEL_READABLE` | paths | none | Secret protected paths, such as `.ssh`, the confined shell may read but still not write |
 | `--cost-budget-usd <n>`, `--token-budget <n>` | number | none | Warn when the session passes the budget; past it, a society route or task-tree team starts no further member, and the budget does not stop the lead's turn. A `delegate_to_society` call, `plan_task_tree` and `wide_research` are neither counted nor stopped |
 | `--max-turns <n>` | whole number | no cap | The most model and tool rounds one turn may take |
@@ -360,9 +360,7 @@ Headless decisions: `packages/cli/src/chat/approval-gate.ts:70-92` and `:449-479
 >
 > - A card is approve or deny: you cannot edit the command or the change before it runs.
 >
-> - Kernel confinement is macOS only.
->
->   On Linux the path and command-line checks apply without it, and `rm` is refused outright.
+> - Kernel write confinement covers macOS (Seatbelt) and Linux 5.13+ (Landlock); elsewhere only command checks apply and `rm` refuses.
 >
 > - A team's execution check runs only `node` answers by default, confined to their own folder with no network (not on Linux or Windows with Node older than 25); `bash` and `python` need `OMEGA_SOCIETY_VERIFY_UNCONFINED=1` ([Background tasks](background-tasks.md#options)).
 >

@@ -26,7 +26,8 @@ ARG OMEGA_POSTHOG_HOST=""
 RUN node scripts/release/stamp-telemetry-key.mjs
 # The runtime tree: production dependencies only, and of each built package its manifest, dist/, links
 # and shipped files; no source, tests, docs, examples or scripts. Then the default project.
-RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge=false \
+RUN rm -rf node_modules packages/*/node_modules \
+ && pnpm install --frozen-lockfile --offline --prod \
  && mkdir -p /runtime/packages \
  && cp -a package.json pnpm-workspace.yaml node_modules /runtime/ \
  && for dir in packages/*; do \
@@ -42,6 +43,7 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
         done; \
       fi; \
     done \
+ && find /runtime/packages -path "*/dist/*" -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.tsbuildinfo" \) -delete \
  && test -f /runtime/packages/cli/dist/index.js \
  && test -f /runtime/packages/agent-server/dist/index.js \
  && mkdir -p /runtime/project \

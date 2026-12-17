@@ -139,7 +139,7 @@ export const CHAT_COMMAND_PALETTE: ReadonlyArray<readonly [name: string, descrip
   // local scheduler), but it was absent from this palette and listed as discovery-hidden, so
   // `/help schedule` and `/help remind` found nothing. Keywords: schedule, remind, later, repeat.
   ["/schedule", "run a prompt later, on a repeat, or as a reminder — /schedule in 5m <prompt> · every 1h <prompt> · at <iso> <prompt> · list · cancel <id>"],
-  ["/clear", "clear the view; the conversation continues — /clear context starts a fresh one"],
+  ["/clear", "clear chat context; use /cls or /clear screen for screen-only clearing"],
   ["/undo", "revert the agent's most recent file edit this session"],
   ["/redo", "re-apply the most recently undone edit"],
   ["/tools", "what I can do — governed tools + risk (built-in + MCP)"],
@@ -1627,7 +1627,35 @@ const CHAT_COMMAND_ACTION_DETAILS_BY_NAME: Partial<Record<string, ChatCommandAct
       "Leading @ is normalized away for /mention arguments."
     ],
     notes: [
-      "Multiple paths are accepted."
+      "Multiple paths are accepted.",
+      "Inline @<path> (for example @screenshot.png) also attaches local image files for vision-capable models; press Ctrl+V in TUI to paste clipboard images."
+    ]
+  },
+  "/paste": {
+    examples: [
+      "/paste",
+      "/paste --json"
+    ],
+    safeNext: [
+      "/context --json",
+      "/model"
+    ],
+    notes: [
+      "In interactive TUI chat, Ctrl+V pastes clipboard text or images directly into the composer."
+    ]
+  },
+  "/model": {
+    examples: [
+      "/model",
+      "/model gpt-5.4",
+      "/models --json"
+    ],
+    safeNext: [
+      "/status --json",
+      "/permissions"
+    ],
+    notes: [
+      "Select a vision-capable model before sending @<path> or Ctrl+V image attachments."
     ]
   },
   "/read-only": {
@@ -3620,8 +3648,8 @@ export function renderCommandPalette(
     `${rows}\n` +
     categoryHint +
     effectHint +
-    `\n  ${s.muted("In-session: `@path` includes a workspace file as context · `!command` runs one shell")}\n` +
-    `  ${s.muted("command in the sandbox (governed, not a model turn). On a terminal: ↑/↓ recall history, Tab completes.")}\n`
+    `\n  ${s.muted("In-session: `@path` attaches a workspace file or image (or paste images with `Ctrl+V`) · `!command` runs")}\n` +
+    `  ${s.muted("one shell command in the sandbox (governed, not a model turn). On a terminal: ↑/↓ recall history, Tab completes.")}\n`
   );
 }
 
@@ -4266,6 +4294,7 @@ function renderCommandDetail(entry: ChatCommandPaletteRecord, color = false): st
     ...(coach.example !== undefined ? [`  try    ${coach.example}`] : []),
     ...(coach.next !== undefined ? [`  next   ${coach.next}`] : []),
     ...(entry.aliases.length > 0 ? [`  also   ${entry.aliases.join(", ")}`] : []),
+    ...(entry.notes?.map((note) => `  note   ${note}`) ?? []),
     `  ${s.muted(effectLine)}`,
     ""
   ].join("\n");

@@ -19,7 +19,8 @@ RUN node scripts/release/stamp-telemetry-key.mjs
 # above) its manifest, dist/, links and shipped files; no source, tests, docs, examples or scripts.
 # A plain-ESM package with no build step (packages/hub: src/index.mjs, no dist/) ships its JavaScript,
 # its JSON Schema and its templates instead.
-RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge=false \
+RUN rm -rf node_modules packages/*/node_modules \
+ && pnpm install --frozen-lockfile --offline --prod \
  && mkdir -p /runtime/packages \
  && cp -a package.json pnpm-workspace.yaml node_modules /runtime/ \
  && for dir in packages/*; do \
@@ -34,7 +35,8 @@ RUN pnpm install --frozen-lockfile --offline --prod --config.confirmModulesPurge
           if [ -e "$dir/$part" ]; then cp -a "$dir/$part" "/runtime/$dir/"; fi; \
         done; \
       fi; \
-    done
+    done \
+ && find /runtime/packages -path "*/dist/*" -type f \( -name "*.map" -o -name "*.d.ts" -o -name "*.d.mts" -o -name "*.tsbuildinfo" \) -delete
 
 FROM node:22-bookworm-slim AS runtime
 # OCI image metadata. A release build overrides version, revision and created with `--label`.
@@ -50,7 +52,6 @@ LABEL org.opencontainers.image.title="omega-cli" \
 # not root, so state written from the default working directory (/app/.omega) can be created.
 RUN mkdir -p /app && chown node:node /app
 WORKDIR /app
-RUN corepack enable
 ENV NODE_ENV=production
 COPY --from=build --chown=node:node /runtime ./
 USER node

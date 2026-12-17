@@ -49,7 +49,8 @@ const MUST_KEEP: readonly [string, string][] = [
   ["python env lookup inside a call", "len(os.environ["],
   ["python env index", "os.environ["],
   ["python getenv", "os.getenv("],
-  ["node env property", "process.env.OPENAI_API_KEY"]
+  ["node env property", "process.env.OPENAI_API_KEY"],
+  ["trimmed python env lookup", "os.environ['OPENAI_API_KEY'].strip()"]
 ];
 
 /** Values that must NOT survive under a credential key, including opaque words and sentences. */
@@ -57,6 +58,8 @@ const MUST_REDACT: readonly [string, string][] = [
   ["sentence under a credential key", "no obvious secret values in chat config"],
   ["openai key", "sk-abcdefghijklmnop1234"],
   ["anthropic key", "sk-ant-api03-AbCdEfGhIjKlMnOp"],
+  ["openai project key", "sk-proj-AbCdEfGhIjKlMnOpQrSt"],
+  ["openrouter key", "sk-or-v1-AbCdEfGhIjKlMnOpQrSt"],
   ["github pat", "ghp_ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789"],
   ["slack bot token", "xoxb-1111111111-2222222222-abcdefghijklmnop"], // gitleaks:allow -- fixture
   ["aws access key id", "AKIAIOSFODNN7EXAMPLE"],

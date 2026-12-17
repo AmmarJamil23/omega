@@ -122,7 +122,7 @@ omega — terminal-first agent framework
 Getting started:
   omega setup                            connect a model (guided first-run)
   omega chat                             start the terminal chat experience
-  omega login <vendor> --api-key         store a model API key (or pass --key <v>)
+  omega login [<vendor>|--provider <id>]  connect Gateway (--device), OAuth, or API key
   omega auth status                      show configured credentials (no secrets)
   omega doctor                           diagnose your environment
 
@@ -222,7 +222,8 @@ Source: `omega help --all`.
 
 ```text
 omega auth status                               show configured model credentials without printing secrets
-omega auth <login|status|logout> [--anthropic|--openai] [--api-key] [--key <value>]
+omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]
+omega auth <list|providers|switch|remove|refresh> [provider] [--json]
 ```
 
 Source: `omega help --all`.
