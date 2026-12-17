@@ -47,7 +47,7 @@ cross-site POST: 403 forbidden; DNS-rebinding GET /api/traces: 403, GET /: 403; 
 model calls during the refused requests: 0; runs recorded: 2
 stopped with SIGINT: exit 0
 ```
-The model is offered 17 tools, plus the `browser_*` tools when `omega web` finds a Playwright Chromium or a supported system Chrome, Chromium or Edge. The recipe gives it a throwaway `HOME`, so only a system browser such as `/usr/bin/google-chrome` counts here. With one, `B` is 23 and the notes line says `none`. Without one, `B` is 0 and the notes line gives the reason from `/api/tools`: ``browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx playwright install chromium`)``. For an `omega web` you start yourself, `npx playwright install chromium` installs one; `--tools core` leaves the browser tools out.
+The model is offered 17 tools, plus the `browser_*` tools when `omega web` finds a Playwright Chromium or a supported system Chrome, Chromium or Edge. The recipe gives it a throwaway `HOME`, so only a system browser such as `/usr/bin/google-chrome` counts here. With one, `B` is 23 and the notes line says `none`. Without one, `B` is 0 and the notes line gives the reason from `/api/tools`: ``browser: unavailable (no Playwright Chromium or supported system Chrome/Chromium/Edge executable; run `npx -y playwright@1.65.1 install chromium`; `omega doctor` shows what is missing)``. For an `omega web` you start yourself, `npx -y playwright@1.65.1 install chromium` installs one; `--tools core` leaves the browser tools out.
 
 A scripted model answers behind the endpoint, and its token counts are scripted. To open the page in a browser instead, start the server yourself. With no `--backend` it uses the built-in offline echo model, which repeats your message:
 
@@ -119,7 +119,7 @@ The recipe's endpoint is [`startFakeOpenAIServer`](../../../docs/public-docs/ref
 
 <details><summary>Source</summary>
 
-The gateway backend and its variables (`packages/cli/src/web-command.ts:187-194`, `packages/core/src/framework.ts:4308-4333`).
+The gateway backend and its variables (`packages/cli/src/web-command.ts:187-194`, `packages/core/src/framework.ts:4334-4401`).
 
 </details>
 
@@ -243,7 +243,7 @@ The checks (`packages/cli/src/web-command.ts:317-365`) and where every request p
 
 <details><summary>Source</summary>
 
-The built-in agent (`packages/cli/src/web-command.ts:129-141`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1610-1616`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:60-84`) and the default workspace (`packages/cli/src/web-command.ts:384`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:106-130`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:673-683`, `packages/cli/src/chat/omega-runtime.ts:699-712`); the vendor list (`packages/cli/src/connect/backend.ts:359`); the vendor refusal (`packages/cli/src/web-command.ts:172-186`).
+The built-in agent (`packages/cli/src/web-command.ts:129-141`) and `--spec` (`packages/cli/src/web-agent-spec.ts:31-35`); the host warning (`packages/cli/src/web-command.ts:1610-1616`); the sandbox, its denied commands and paths (`packages/cli/src/web-command.ts:60-84`) and the default workspace (`packages/cli/src/web-command.ts:384`); the shell approval rule (`packages/cli/src/web-approval-gate.ts:106-130`); the verifier skipped for conversational turns and read-only runs (`packages/cli/src/chat/omega-runtime.ts:673-683`, `packages/cli/src/chat/omega-runtime.ts:699-712`); the vendor list (`packages/cli/src/connect/backend.ts:369`); the vendor refusal (`packages/cli/src/web-command.ts:172-186`).
 
 </details>
 

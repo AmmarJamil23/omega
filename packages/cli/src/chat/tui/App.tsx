@@ -14,7 +14,7 @@ import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { STREAM_REVEAL_CADENCE_MS } from "./stream-reveal.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
 import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
-import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
+import { Composer, modelArgSource, type ComposerSubmitOptions } from "./components/Composer.js";
 import { QuickHelp } from "./components/QuickHelp.js";
 import { StatusBar } from "./components/StatusBar.js";
 import { GatewayStatusHeader } from "./components/GatewayStatusHeader.js";
@@ -123,7 +123,7 @@ import {
 } from "./keymap.js";
 import type { TuiSlashCommandInfo } from "./slash.js";
 import type { TuiManagedControlAction, TuiMessage } from "./types.js";
-import { allSlashCommandEntries, maintainerSlashTokens } from "./slash.js";
+import { allSlashCommandEntries, unlistedSlashTokens } from "./slash.js";
 import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from "./state.js";
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
 import { isFileWriterTool } from "./tool-diff-evidence.js";
@@ -337,6 +337,8 @@ export interface ChatAppProps {
   readonly readClipboard?: TuiClipboardReader;
   /** Test seam: how long an approval decision may go unacknowledged (defaults to 15s). */
   readonly approvalSubmitTimeoutMs?: number;
+  /** The launch's session-only motion level (`OMEGA_REDUCED_MOTION`, a non-TTY stdout); beats the saved `/motion`. */
+  readonly motionOverride?: MotionLevel;
 }
 
 /** A one-line human summary of a scheduled task (Phase V) — trigger + next-fire/condition + the prompt. */
@@ -422,7 +424,7 @@ function launchTrustAnswerSignal(): { readonly answered: Promise<void>; readonly
   return { answered, answer };
 }
 
-export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs }: ChatAppProps) {
+export function ChatApp({ controller, initialStatus, theme: themeProp = defaultTuiTheme, onboarding = false, trustCeremony: launchTrustCeremony, columns, rows: rowsProp, fullscreen = false, plain = false, workspaceRoot, env, dispatchBackend, editInEditor, keymapStore, copyToClipboard, readClipboard = readSystemClipboard, detectReusableLogins: detectReusableLoginsProp, approvalSubmitTimeoutMs, motionOverride }: ChatAppProps) {
   const remoteIdentity = controller.controllerIdentity?.kind === "remote"
     ? controller.controllerIdentity
     : undefined;
@@ -464,7 +466,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const [spinnerFrames, setSpinnerFrames] = useState<readonly string[]>(seeded.spinnerFrames);
   // W2-12 — animation motion level (durable, like /theme). `off` stops every routed animation timer;
   // threaded to the animated components below so `/access on` (and a saved `motion`) yields a still surface.
-  const [motionLevel, setMotionLevel] = useState<MotionLevel>(seeded.motionLevel);
+  const [motionLevel, setMotionLevel] = useState<MotionLevel>(motionOverride ?? seeded.motionLevel);
   // W2-12 — the notify-settings store `/access` narrows to "focus-only". Same file the live controller's
   // notify router reads per event (so the mute is immediate); file store on real launches, memory on bare
   // mounts/tests so they never touch the user's real notify-settings.json.
@@ -535,6 +537,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // gets the auto-deny + countdown.
   const approvalTimeoutMs = approvalTimeoutFromEnv(env ?? process.env);
   const [state, dispatch] = useReducer(applyTuiEvent, undefined, () => initialTuiState(initialStatus, onboarding));
+  // The live activity line, the settled summary and the background tray, fed where events arrive (use-live-activity.ts).
+  const liveActivity = useLiveActivity({ listProcesses: controller.listProcesses !== undefined ? () => controller.listProcesses!().map(safeProcessRow) : undefined, busy: state.status.busy, bgTasks: state.status.bgTasks, env: env ?? process.env });
   const activeApproval = state.approvals[0];
   // P0 — the decision's round-trip to the controller is bounded and escapable (see the hook).
   const approvalSubmission = useApprovalSubmission({
@@ -1155,7 +1159,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setTranscriptKey((key) => key + 1);
       // The attach can be slow; a blank screen with no line read as a hang.
       dispatch({ type: "system", text: `attaching remote session ${id}…` });
-      void controller.attachSession(id)
+      void liveActivity.handle.track("attaching the remote session", controller.attachSession(id))
         .then(() => dispatch({ type: "system", text: `attached remote session ${id}` }))
         .catch((error: unknown) => {
           reload(previousMessages);
@@ -1265,7 +1269,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command palette") }); }
     });
     // A remote session sends these names to the server, as it does every name it drops from the lists above.
-    void maintainerSlashTokens().then((tokens) => {
+    void unlistedSlashTokens().then((tokens) => {
       if (live) { setUnlistedCommandTokens(remoteIdentity === undefined ? tokens : tokens.filter((token) => !shouldDispatchSlashToRemoteController(token))); }
     }).catch(() => {
       if (live) { dispatch({ type: "system", text: safeTuiError("TUI-PALETTE-001", "Loading the command list") }); }
@@ -1387,15 +1391,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       onMessage: (message) => {
         // Model-steering machinery (gates, guards, audit receipts) is /verbose-only: the compact
         // transcript is the conversation, not the controller's notes to the model.
+        liveActivity.handle.message(message.role, message.text);
         if (message.verboseOnly === true && !verboseRef.current) return;
         flushStream();
         dispatch({ type: "message", message: reserveMessageId(message) });
       },
-      onStreamDelta: (text) => streamBatcher.delta(text),
+      onStreamDelta: (text) => { liveActivity.handle.delta(text); streamBatcher.delta(text); },
       onStreamEnd: () => { flushStream(); dispatch({ type: "streamEnd" }); },
-      onTool: (tool) => { flushStream(); dispatch({ type: "tool", tool }); },
-      onThinking: (thinking) => streamBatcher.thinking(thinking),
+      onTool: (tool) => { liveActivity.handle.tool(tool); flushStream(); dispatch({ type: "tool", tool }); },
+      onThinking: (thinking) => { liveActivity.handle.thinking(thinking); streamBatcher.thinking(thinking); }, onStreamHeld: () => liveActivity.handle.touch(),
       onStatus: (status) => {
+        liveActivity.handle.status(status);
         if (typeof status.busy === "boolean") {
           const wasBusy = controllerBusyRef.current;
           controllerBusyRef.current = status.busy;
@@ -1429,8 +1435,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         dispatch({ type: "status", status });
       },
-      onApproval: (request) => { flushStream(); dispatch({ type: "approval", request }); },
+      onApproval: (request) => { liveActivity.handle.touch(); flushStream(); dispatch({ type: "approval", request }); },
       onApprovalResolved: (id) => {
+        liveActivity.handle.touch();
         flushStream();
         dispatch({ type: "approvalResolved", id });
         approvalSubmission.clear(id);
@@ -2148,7 +2155,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const requestManagedControl = (action: TuiManagedControlAction): boolean => {
     const control = controller.controlManagedTask;
     if (control === undefined) { return false; }
-    void control(action)
+    void liveActivity.handle.track(`managed ${action}`, control(action))
       .then((result) => dispatch({ type: "system", text: safeTuiText(result.note) }))
       .catch(() => dispatch({ type: "system", text: safeTuiError("TUI-MANAGED-001", `Managed ${action}`) }));
     return true;
@@ -2520,7 +2527,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       controller.cancelBackgroundTask(proc.id);
       dispatch({ type: "system", text: `cancelled background task ${proc.id}.` });
     } else if (proc.kind === "shell" && controller.killProcess !== undefined) {
-      void controller.killProcess(proc.id)
+      void liveActivity.handle.track("stopping a process", controller.killProcess(proc.id))
         .then((res) => {
           dispatch({ type: "system", text: safeTuiText(res.note) });
           refreshProcesses();
@@ -2643,7 +2650,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         dispatch({ type: "system", text: `bridging "${offer.name}"…` });
-        void controller.reconnectMcp(offer.name)
+        void liveActivity.handle.track(`connecting MCP ${safeTuiText(offer.name)}`, controller.reconnectMcp(offer.name))
           .then((res) => { dispatch({ type: "system", text: safeTuiText(res.note) }); })
           .catch(() => { dispatch({ type: "system", text: safeTuiError("TUI-MCP-002", "MCP bridge") }); });
         return;
@@ -3826,7 +3833,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         dispatch({ type: "system", text: target !== undefined ? `reconnecting "${target}"…` : "reconnecting MCP servers…" });
-        void controller.reconnectMcp(target)
+        void liveActivity.handle.track(target !== undefined ? `reconnecting MCP ${safeTuiText(target)}` : "reconnecting MCP servers", controller.reconnectMcp(target))
           .then((res) => { dispatch({ type: "system", text: safeTuiText(res.note) }); })
           .catch((error: unknown) => { dispatch({ type: "system", text: mcpCommandFailureText(error, "TUI-MCP-004", "MCP reconnect") }); });
       },
@@ -3987,6 +3994,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
   const thinkingActive = state.thinking !== undefined && (state.thinking.text.length > 0 || state.thinking.streaming);
   const streamingActive = state.streaming.length > 0 || state.tools.length > 0 || state.toolRun.length > 0 || thinkingActive;
+  const activityLineShown = state.status.busy && !overlayActive && state.societyTree?.rootId === undefined && state.status.statusLabel !== "finalizing";
   const workflowReceipt = state.status.workflowReceipt;
   // Post-turn run report: NEVER auto-rendered after an ordinary reply. Default is one plain settled
   // line (only when agents/planned tasks/background work actually ran — `workflowReceiptSettledLine`
@@ -4180,6 +4188,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               columns={cols}
               maxRows={liveBudget.maxRows}
               fullscreen={fullscreen}
+              activityLine={activityLineShown}
             />
           </Box>
         </Box>
@@ -4187,12 +4196,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
 
       {/* F16 — the chrome group below the live block (see the group above); it closes after the crew strip. */}
       <Box flexDirection="column" flexShrink={0}>
-      {/* R20 — the live society panel IS the working indicator (its header shows "N working" + per-agent timers),
-          so suppress the redundant standalone spinner while it's up; otherwise "working" echoed 4× at the bottom.
-          M10K-012 — also suppress after the final assistant answer settles (`finalizing`) so post-turn hooks
-          never flash `⠋ thinking 0s · esc to interrupt`. */}
-      {state.status.busy && !streamingActive && !overlayActive && state.societyTree?.rootId === undefined && state.status.statusLabel !== "finalizing" && (
-        <WorkingIndicator theme={theme} label={state.status.statusLabel} frames={spinnerFrames} motion={motionLevel} />
+      {/* The live activity line stays for the WHOLE busy period, streaming included: phase, elapsed, tokens, retry
+          countdowns and "no data for N s" (components/WorkingIndicator.tsx). R20 — the live society panel IS the working
+          indicator, so the line steps aside while it's up. M10K-012 — also after the final answer settles (`finalizing`). */}
+      {activityLineShown && (
+        <WorkingIndicator theme={theme} label={state.status.statusLabel} frames={spinnerFrames} motion={motionLevel} columns={cols} activity={() => liveActivity.handle.source({ statusLabel: state.status.statusLabel, tools: state.tools, streaming: state.streaming, thinking: state.thinking })} />
       )}
 
       {approvalHeldBehind && activeApproval !== undefined ? (
@@ -4698,6 +4706,35 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 dispatch({ type: "system", text: `${what} /login to try another way.` });
               }
             };
+            // When the session opened in startup-failure state ([TUI-STARTUP-001]), switching models
+            // is refused because no session ever started; recover in-place via retryStart(vendor) just
+            // like the API-key /login flow does.
+            const recoverOrSwitchAfterAuth = async (
+              vendor: string | undefined,
+              startText: string,
+              switchText: string
+            ): Promise<void> => {
+              if (vendor !== undefined && controller.hasStartupFailure?.()) {
+                if (controller.retryStart === undefined) {
+                  dispatch({ type: "system", text: `✓ connected ${vendor}. Restart with \`omega chat --backend ${vendor}\`.` });
+                  return;
+                }
+                dispatch({ type: "system", text: startText });
+                try {
+                  const restarted = await controller.retryStart(vendor);
+                  if (restarted.ok) {
+                    dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
+                  } else {
+                    dispatch({ type: "system", text: safeTuiText(restarted.reason ?? `Connected ${vendor}, but startup still failed.`) });
+                  }
+                } catch {
+                  dispatch({ type: "system", text: safeTuiError("TUI-STARTUP-001", `Starting ${vendor}`) });
+                }
+                return;
+              }
+              dispatch({ type: "system", text: switchText });
+              if (vendor !== undefined) { switchModelFromPicker(vendor); }
+            };
             if (method === "reuse") {
               dispatch({ type: "system", text: "looking for a saved login on this machine…" });
               void controller.loginReuse?.(AUTH_MENU_REUSABLE_LOGINS).then(async (r) => {
@@ -4715,8 +4752,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   // 2026-07-14 fix: a successful login now AUTO-SWITCHES the active model to that vendor
                   // (owner report: "logged in to codex but the model didn't change"). Previously it only
                   // told the user to run /model themselves, so the session stayed on the old/echo model.
-                  dispatch({ type: "system", text: `✓ logged in — reused your ${r.vendor} login. Switching to it…` });
-                  if (r.vendor !== undefined) { switchModelFromPicker(r.vendor); }
+                  await recoverOrSwitchAfterAuth(
+                    r.vendor,
+                    `✓ logged in — reused your ${r.vendor} login. Starting session…`,
+                    `✓ logged in — reused your ${r.vendor} login. Switching to it…`
+                  );
                   return;
                 }
                 reopenAfterFailure(signInFailureText(r.reason, "No saved login found on this machine."));
@@ -4752,8 +4792,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   return;
                 }
                 if (r.ok) {
-                  dispatch({ type: "system", text: "✓ connected to Claude Code (Claude subscription). Switching to claude-code…" });
-                  if (r.vendor !== undefined) { switchModelFromPicker(r.vendor); }
+                  await recoverOrSwitchAfterAuth(
+                    r.vendor,
+                    "✓ connected to Claude Code (Claude subscription). Starting session…",
+                    "✓ connected to Claude Code (Claude subscription). Switching to claude-code…"
+                  );
                   return;
                 }
                 reopenAfterFailure(signInFailureText(r.reason, "Claude Code sign-in check did not complete."));
@@ -4791,8 +4834,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                   return;
                 }
                 if (r.ok) {
-                  dispatch({ type: "system", text: `✓ logged in to ${r.vendor} via OAuth. Switching to it…` });
-                  if (r.vendor !== undefined) { switchModelFromPicker(r.vendor); }
+                  await recoverOrSwitchAfterAuth(
+                    r.vendor,
+                    `✓ logged in to ${r.vendor} via OAuth. Starting session…`,
+                    `✓ logged in to ${r.vendor} via OAuth. Switching to it…`
+                  );
                   return;
                 }
                 reopenAfterFailure(signInFailureText(r.reason, "OAuth login didn't complete."));
@@ -4856,11 +4902,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               // model instead of resetting it back to the vendor default.
               if (controller.hasStartupFailure?.()) {
                 dispatch({ type: "system", text: `✓ ${vendor} API key saved. Starting session…` });
-                const restarted = await controller.retryStart?.(vendor);
-                if (restarted?.ok) {
-                  dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
-                } else if (restarted !== undefined) {
-                  dispatch({ type: "system", text: restarted.reason ?? `Saved ${vendor} key, but startup still failed.` });
+                try {
+                  const restarted = await controller.retryStart?.(vendor);
+                  if (restarted?.ok) {
+                    dispatch({ type: "system", text: `✓ session started with ${vendor}.` });
+                  } else if (restarted !== undefined) {
+                    dispatch({ type: "system", text: safeTuiText(restarted.reason ?? `Saved ${vendor} key, but startup still failed.`) });
+                  }
+                } catch {
+                  dispatch({ type: "system", text: safeTuiError("TUI-STARTUP-001", `Starting ${vendor}`) });
                 }
                 return;
               }
@@ -4999,6 +5049,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onEscapeConsumed={() => { composerEscAtRef.current = Date.now(); }}
           {...(slashQuestion === undefined ? {
             history, commands: commandNames, commandEntries, unlistedCommandTokens,
+            argumentChoices: modelArgSource(state.modelOptions, { vendor: state.status.vendor, model: state.status.model }),
             ...(messageDraft !== undefined ? { messageDraft } : {}),
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
             onQuickHelp: () => setQuickHelpOpen(true),
@@ -5044,12 +5095,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {scheduleDaemonArmed ? (
         <Text color={theme.muted} wrap="truncate-end">{"⏰ daemon armed — schedules fire without this terminal"}</Text>
       ) : null}
+      {!overlayActive ? <BackgroundTray theme={theme} tray={liveActivity.tray} columns={cols} motion={motionLevel} onTick={liveActivity.handle.tick} /> : null}
       <StatusBar
         theme={theme}
         status={effectiveStatus}
         columns={cols}
         frames={spinnerFrames}
         motion={motionLevel}
+        {...(liveActivity.settle !== undefined ? { settle: liveActivity.settle } : {})}
         society={societyMode || societyAuto} {...((trustCeremonyOpen && trustCeremony !== undefined && !authOverlayOpen && !apiKeyOverlayOpen && mcpSecretEnvVar === undefined && !approvalShown && termsCard === undefined && !state.showCommandPalette) ? { keys: trustCardFooterKeysForWidth(cols, { current: trustCommand?.current, compact: cols <= 60 }) } : {})}
         {...(sessionCostBudgetUsd !== undefined ? { costBudgetUsd: sessionCostBudgetUsd } : {})}
         {...(state.societyTree !== undefined && state.societyTree.totalAgents > 0
@@ -5084,3 +5137,6 @@ function mcpCommandFailureText(error: unknown, code: string, action: string): st
 }
 // Imported last (imports are hoisted) so the line numbers above, which the docs cite, keep their place.
 import { useDirectoryTrustInventory } from "./use-directory-trust-inventory.js";
+// Imported last for the same reason: the live activity line, its settled summary and the background tray.
+import { BackgroundTray } from "./components/BackgroundTray.js";
+import { useLiveActivity } from "./use-live-activity.js";
