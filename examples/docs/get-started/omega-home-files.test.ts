@@ -64,6 +64,7 @@ export const WRITERS: Readonly<Record<string, Writer>> = {
   [cli("update/release-source.ts")]: { writes: [], other: ["config.json"] },
   [cli("update/start-notice.ts")]: { writes: ["update-check.json"], derived: ["update-check.json.corrupt-<time>"] },
   [cli("update/auto-update.ts")]: { writes: ["auto-update.lock", "owner.json"] },
+  [cli("update/package-manager-update.ts")]: { writes: ["auto-update.log"], other: ["package.json"] },
   [cli("gateway-auth-store.ts")]: { writes: ["auth.json"] },
   [cli("chat/project-instructions.ts")]: { writes: [], other: ["config.json"] },
   [cli("chat/saved-workflows.ts")]: { writes: [] },
