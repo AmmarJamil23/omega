@@ -4,7 +4,7 @@
 
 The package scan finds names that start with `OMEGA_`, `OTEL_`, `GOOGLE_`, `TELEGRAM_` or `ROS_`, or end in `_API_KEY`, plus the `AICORE_*`, `AWS_*`, `AZURE_*`, `DAYTONA_*`, `E2B_*`, `FI_*`, `HTTPS_*`, `HTTP_*`, `NO_*`, `OPENAI_*`, `WATSONX_*` names described here. It covers `packages/*/src/**/*.ts` except tests (`*.test.ts`), the terminal UI (`packages/cli/src/chat/tui/`), unpublished internal packages and the generated models.dev catalog snapshot (`packages/core/src/model-registry/models-dev-providers.ts`). See [models.dev providers](../integrations/models/models-dev.md) for each catalog provider's key and URL variables. The scan also covers the `OMEGA_HARBOR_*` route switches in `integrations/harbor/omega-entry.mjs`.
 
-The scan found 628 variables: 521 with a description here and 107 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
+The scan found 629 variables: 521 with a description here and 108 without one. 6 more described variables are read only by examples under `examples/`; their rows cite those reads and name `examples` as the package.
 
 **Read at** cites the lines that read the variable, at most 3, one per file first. A read is `process.env.X`, `env.X`, `env["X"]`, a destructured `process.env`, `hostVariable("X")` (which reads a host variable only when the environment holds it), or `env[ALIAS]` or `hostVariable(ALIAS)` where `ALIAS` is a constant set to `"X"` in the same file. Some variables are only ever **named**: a lookup table holds the name as a string (for example `apiKeyEnv: "OPENAI_API_KEY"`) and generic code reads `env[entry.apiKeyEnv]`. For those, the column says "named only" and cites where the name appears.
 
@@ -652,7 +652,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 
 ## Undocumented
 
-107 variables the scan found without a description.
+108 variables the scan found without a description.
 
 | Variable | Read at | Package |
 | --- | --- | --- |
@@ -762,6 +762,7 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_WORKSPACE_ID` | `packages/sandbox-hosted-provider/src/omega.ts:526`; named at `packages/cli/src/sandbox-command.ts:817` | `@omega/cli`, `@omega/sandbox-hosted-provider` |
 | `OMEGA_XAI_CLIENT_VERSION` | `packages/cli/src/connect/providers.ts:429` | `@omega/cli` |
 | `OPENCODE_API_KEY` | named only: `packages/cli/src/connect/vendor-metadata.ts:322`, `packages/core/src/model-registry/builtin-providers.ts:343` | `@omega/cli`, `@omega/core` |
+| `SONIOX_API_KEY` | named only: `packages/realtime-soniox-provider/src/index.ts:54` | `packages/realtime-soniox-provider` |
 | `TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:709`, `packages/core/src/trajectdb-client.ts:664`; named at `packages/core/src/default-trace-sink.ts:125` | `@omega/cli`, `@omega/core` |
 
 ## Described but not found

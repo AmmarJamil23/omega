@@ -2,16 +2,16 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5033,
-    "variables": 628,
+    "filesScanned": 5037,
+    "variables": 629,
     "documented": 521,
-    "undocumented": 107,
-    "namedOnly": 281,
+    "undocumented": 108,
+    "namedOnly": 282,
     "describedButNotFound": 3,
     "readOnlyByExamples": 6,
     "literalOnlyNotShown": 139,
     "readSites": 641,
-    "namedSites": 813
+    "namedSites": 814
   },
   "describedButNotFound": [
     "OMEGA_CODE_WORKER_OAUTH_CLIENT_ID",
@@ -9310,6 +9310,18 @@
         "packages/cli/src/startup-fast-path.ts:73",
         "packages/core/src/testing/live-matrix-vendors.ts:163"
       ]
+    },
+    "SONIOX_API_KEY": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "packages/realtime-soniox-provider"
+      ],
+      "reads": [],
+      "named": [
+        "packages/realtime-soniox-provider/src/index.ts:54"
+      ],
+      "literals": []
     },
     "SPIDER_CLOUD_API_KEY": {
       "group": "Integrations",
