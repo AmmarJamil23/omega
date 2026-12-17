@@ -628,7 +628,59 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
     }
     expect(prompts).toHaveLength(4);
     expect(prompts[0]?.detail).toContain("canary-python3");
-  });
+  }, 20_000);
+
+  it("blocks package runners whose subcommand follows an option that takes a dash-led value", async () => {
+    const ws = makeTempDir("omega-gate-dash-value-");
+    const sandbox = new LocalSandbox(chatSandboxPolicy(ws, { confineShell: "off" }));
+    const approve = makeChatApproveTool(
+      { confirm: async () => false, workspace: ws },
+      false,
+      sandbox,
+      true,
+      () => [],
+      undefined,
+      undefined,
+      undefined,
+      undefined,
+      trustedDirectory
+    );
+    const shellCases = [
+      "npm --otp --tag exec canary-pkg-x",
+      "npm --no-otp --tag exec canary-pkg-x",
+      "npm --location --tag x canary-pkg-x",
+      "npm --otp --before exec canary-pkg-x",
+      "npm --registry --registry exec canary-pkg-x",
+      "npm --registry --tag exec canary-pkg-x",
+      "npm --loglevel --registry exec canary-pkg-x",
+      "npm --prefix --prefix exec canary-pkg-x",
+      "npm --cache --tag exec canary-pkg-x",
+      "npm --userconfig --prefix exec canary-pkg-x",
+      "pnpm --config.x --registry dlx canary-pkg-x"
+    ];
+    for (const cmd of shellCases) {
+      expect(looksOpaqueOrEgressCapable(cmd), cmd).toBe(true);
+      const decision = await approve(approval("shell", { command: cmd }));
+      expect(decision.approved, `expected refusal for: ${cmd}`).toBe(false);
+    }
+    const argvRunnerCases = [
+      { command: "npm", args: ["--otp", "--tag", "exec", "canary-pkg-x"] },
+      { command: "npm", args: ["--no-otp", "--tag", "exec", "canary-pkg-x"] },
+      { command: "npm", args: ["--location", "--tag", "x", "canary-pkg-x"] },
+      { command: "npm", args: ["--otp", "--before", "exec", "canary-pkg-x"] },
+      { command: "npm", args: ["--registry", "--registry", "exec", "canary-pkg-x"] },
+      { command: "npm", args: ["--registry", "--tag", "exec", "canary-pkg-x"] },
+      { command: "npm", args: ["--loglevel", "--registry", "exec", "canary-pkg-x"] },
+      { command: "npm", args: ["--prefix", "--prefix", "exec", "canary-pkg-x"] },
+      { command: "npm", args: ["--cache", "--tag", "exec", "canary-pkg-x"] },
+      { command: "npm", args: ["--userconfig", "--prefix", "exec", "canary-pkg-x"] },
+      { command: "pnpm", args: ["--config.x", "--registry", "dlx", "canary-pkg-x"] }
+    ];
+    for (const argv of argvRunnerCases) {
+      const decision = await approve(approval("terminal_exec", argv));
+      expect(decision.approved, `expected refusal for terminal_exec: ${argv.command} ${argv.args.join(" ")}`).toBe(false);
+    }
+  }, 20_000);
 
   it("gates package runners only at the subcommand position, never on a later word that happens to be exec or x", () => {
     for (const command of [

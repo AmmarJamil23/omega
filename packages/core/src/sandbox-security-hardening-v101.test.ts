@@ -471,6 +471,19 @@ describe("C0749: remote-code execution and network-egress risk classification up
       "npm --workspaces null exec canary-pkg-x",
       "npm exe canary-pkg-x",
       `npm ${"--unknown-opt v ".repeat(400)}exec canary-pkg-x`,
+      "npm --otp --tag exec canary-pkg-x",
+      "npm --no-otp --tag exec canary-pkg-x",
+      "npm --location --tag x canary-pkg-x",
+      "npm --otp --before exec canary-pkg-x",
+      "npm --registry --registry exec canary-pkg-x",
+      "npm --registry --tag exec canary-pkg-x",
+      "npm --loglevel --registry exec canary-pkg-x",
+      "npm --prefix --prefix exec canary-pkg-x",
+      "npm --cache --tag exec canary-pkg-x",
+      "npm --userconfig --prefix exec canary-pkg-x",
+      "pnpm --config.x --registry dlx canary-pkg-x",
+      // npm takes `exec` as the tag here, but a skip that steps over a runner word fails closed.
+      "npm --tag exec install canary-pkg",
       "npm --yes --registry http://127.0.0.1:4873 exec canary-pkg-x",
       "npm --registry=http://127.0.0.1:4873 exec -- canary-pkg-x",
       "yarn --silent dlx canary-pkg-x",
@@ -488,7 +501,6 @@ describe("C0749: remote-code execution and network-egress risk classification up
 
   it("does not rate non-remote package commands as remote_code_execution even with flags or matching package names", () => {
     const safe = [
-      "npm --tag exec install canary-pkg",
       "npm --silent install dlx",
       "npm --silent run x",
       "npm --yes true install dlx",

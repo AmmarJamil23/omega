@@ -343,49 +343,70 @@ function isRemoteRunnerSubcommand(program: string, word: string | undefined): bo
   return program === "npm" && word === "exe";
 }
 
+/**
+ * One step of the option scan at `args[i]`: either the word that ends the scan, or the
+ * indexes the scan can continue at (the first is the everyday reading), plus the word an
+ * option may take as its value.
+ */
+type PackageRunnerScanStep =
+  | { readonly word: string | undefined }
+  | { readonly moves: readonly number[]; readonly value?: string };
+
+function packageRunnerScanStep(valueFlags: ReadonlySet<string> | undefined, args: readonly string[], i: number): PackageRunnerScanStep {
+  const token = args[i];
+  if (token === undefined) return { word: undefined };
+  if (token === "--") return { word: args[i + 1] };
+  if (!token.startsWith("-")) return { word: token };
+  const next = args[i + 1];
+  if (token.includes("=") || next === undefined) return { moves: [i + 1] };
+  // A known value flag takes its next word even if dash-led (`npm --registry --tag exec P`).
+  // npm leaves a dash-led word alone for plain string options (`--tag`), so the scan also
+  // continues as if the flag took no value.
+  if (valueFlags?.has(token)) return { moves: next.startsWith("-") ? [i + 2, i + 1] : [i + 2], value: next };
+  if (PACKAGE_RUNNER_BOOLEAN_FLAGS.has(token)) {
+    return PACKAGE_RUNNER_BOOLEAN_VALUES.has(next) ? { moves: [i + 2], value: next } : { moves: [i + 1] };
+  }
+  // Any other option may take a following word as its value, dash-led or not (`npm --otp --tag
+  // exec P`), `--no-` options included. npm expands option abbreviations (`--reg` is `--registry`)
+  // and has short aliases (`-L`, `-m`), so the scan follows both readings.
+  return { moves: [i + 1, i + 2], value: next };
+}
+
 function findPackageRunnerSubcommand(program: string, args: readonly string[]): string | undefined {
   if (args.length > PACKAGE_RUNNER_MAX_SCAN_ARGS) {
     const remote = args.find((arg) => isRemoteRunnerSubcommand(program, arg));
     if (remote !== undefined) return remote;
   }
   const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
-  // `pending` is the subcommand under the reading that takes each ambiguous option's
-  // following word as the subcommand. The scan continues under the other reading
-  // (the word is the option's value) and reports a remote runner subcommand if one shows up.
-  let pending: string | undefined;
-  let i = 0;
-  while (i < args.length) {
-    const token = args[i] ?? "";
-    if (token === "--") {
-      const afterDashes = args[i + 1];
-      return pending !== undefined && !isRemoteRunnerSubcommand(program, afterDashes) ? pending : afterDashes;
+  // Every reading of the ambiguous options is walked. When one of them reaches a remote runner
+  // subcommand, or a skip (a value flag's value, a boolean literal, a dash-led value or an
+  // unknown option's value) steps over a remote runner word, that word is reported. Otherwise
+  // the subcommand of the everyday reading (the first move at each step) is returned.
+  let everyday: string | undefined;
+  for (let i = 0; ; ) {
+    const step = packageRunnerScanStep(valueFlags, args, i);
+    if ("word" in step) {
+      everyday = step.word;
+      break;
     }
-    if (!token.startsWith("-")) {
-      return pending !== undefined && !isRemoteRunnerSubcommand(program, token) ? pending : token;
-    }
-    const next = args[i + 1];
-    if (token.includes("=") || next === undefined || next.startsWith("-")) {
-      i += 1;
-      continue;
-    }
-    if (valueFlags?.has(token)) {
-      i += 2;
-      continue;
-    }
-    if (PACKAGE_RUNNER_BOOLEAN_FLAGS.has(token)) {
-      i += PACKAGE_RUNNER_BOOLEAN_VALUES.has(next) ? 2 : 1;
-      continue;
-    }
-    // Fail closed on any other option followed by a word, `--no-` options included. npm
-    // expands option abbreviations (`--reg` is `--registry`), has short aliases (`-L`, `-m`)
-    // and lets some `--no-` options take a value, so the word may be the option's value.
-    if (isRemoteRunnerSubcommand(program, next)) return next;
-    pending ??= next;
-    i += 2;
+    i = step.moves[0] ?? args.length;
   }
-  return pending;
+  const seen = new Set<number>();
+  const queue: number[] = [0];
+  while (queue.length > 0) {
+    const i = queue.pop() ?? args.length;
+    if (seen.has(i)) continue;
+    seen.add(i);
+    const step = packageRunnerScanStep(valueFlags, args, i);
+    if ("word" in step) {
+      if (isRemoteRunnerSubcommand(program, step.word)) return step.word;
+      continue;
+    }
+    if (isRemoteRunnerSubcommand(program, step.value)) return step.value;
+    queue.push(...step.moves);
+  }
+  return everyday;
 }
-
 function splitUnquotedPipes(command: string): string[] {
   const stages: string[] = [];
   let current = "";
