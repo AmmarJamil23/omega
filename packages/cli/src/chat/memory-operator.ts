@@ -412,7 +412,7 @@ export function formatTuiMemoryBoard(
 ): string {
   const facts = records.filter(isUserFactRecord);
   const rest = records.filter((record) => !isUserFactRecord(record));
-  const lines: string[] = [`💭 project memory (${records.length})`];
+  const lines: string[] = [`◇ project memory (${records.length})`];
   if (facts.length === 0) {
     lines.push("saved facts: none yet. /remember <fact> stores one.");
   } else {
@@ -445,7 +445,7 @@ export function formatTuiMemorySearch(
   options: { readonly jsonRequested?: boolean } = {}
 ): string {
   if (records.length === 0) {
-    const empty = `💭 no memory matched "${query}". /memory lists everything in this project.`;
+    const empty = `◇ no memory matched "${query}". /memory lists everything in this project.`;
     return options.jsonRequested === true ? `${empty}\n${TUI_MEMORY_JSON_UNSUPPORTED}` : empty;
   }
   const lines = [`💭 ${records.length} match${records.length === 1 ? "" : "es"} for "${query}":`];
