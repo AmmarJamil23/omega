@@ -5,10 +5,17 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
 import { verifiablyDeleteMemory } from "../memory-deletion.js";
+import { recordOperationalLesson } from "../memory-operational-lessons.js";
 import { createTenantScopedMemoryStore } from "../memory-tenant-scoped-store.js";
 import { FileMemoryStore, InMemoryMemoryStore, type MemoryConnector } from "../stores/memory.js";
 import { MEMORY_RETENTION_CLASS_METADATA_KEY } from "../temporal/types.js";
-import { DreamingEngine, FileDreamReceiptStore, OMEGA_MEMORY_DREAMING_PROTOCOL } from "./index.js";
+import {
+  DreamingEngine,
+  FileDreamReceiptStore,
+  InMemoryDreamReceiptStore,
+  OMEGA_MEMORY_DREAMING_PROTOCOL,
+  type DreamReceipt,
+} from "./index.js";
 
 const SECRET = "Private note: my bank PIN hint is the dog's birthday";
 const DECAYED = "Decayed temporary debug operational log";
@@ -229,5 +236,637 @@ describe("dream receipt file encryption", () => {
       protocol?: string;
     };
     expect(parsed.protocol).toBe(OMEGA_MEMORY_DREAMING_PROTOCOL);
+  });
+});
+
+describe("purge-then-erase-then-rollback across FileMemoryStore and InMemoryMemoryStore", () => {
+  const storeBuilders: readonly [
+    string,
+    () => Promise<{
+      readonly store: FileMemoryStore | InMemoryMemoryStore;
+      readonly reopen?: () => FileMemoryStore;
+      readonly receiptFile?: string;
+    }>,
+  ][] = [
+    [
+      "FileMemoryStore",
+      async () => {
+        const dir = await makeTempDir();
+        const storeFile = path.join(dir, "memory.json");
+        return {
+          store: new FileMemoryStore(storeFile),
+          reopen: () => new FileMemoryStore(storeFile),
+          receiptFile: `${storeFile}.dreams.json`,
+        };
+      },
+    ],
+    [
+      "InMemoryMemoryStore",
+      async () => ({
+        store: new InMemoryMemoryStore(),
+      }),
+    ],
+  ];
+
+  for (const [label, openStore] of storeBuilders) {
+    it(`${label}: expired purge + user delete({ redactContent: true }) stays erased and listed across rollback`, async () => {
+      const { store, reopen } = await openStore();
+      const kept = await store.put({
+        scope: "workspace",
+        workspaceId: "ws-exp",
+        content: "KEPT_EXPIRED_SIBLING_NOTE",
+        tags: [],
+        importance: 0.7,
+      });
+      const expired = await recordOperationalLesson(
+        store,
+        {
+          agentId: "agent-exp",
+          workspaceId: "ws-exp",
+          content: "AVOID: EXPIRED_THEN_DELETE_CANARY",
+          tags: ["expired"],
+          importance: 0.5,
+        },
+        { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 },
+      );
+
+      const engine = new DreamingEngine({ store });
+      const receipt = await engine.runDreamCycle({
+        now: () => dreamIso,
+        decayConfig: { maxUnusedDays: 14 },
+      });
+      expect(receipt.metrics.expiredPurged).toBe(1);
+      expect(receipt.undo?.erasedByDreamRecordIds).toEqual([expired.record.id]);
+      expect(await store.erasedIds()).toContain(expired.record.id);
+
+      // Re-erase an already-absent, already-listed id after the dream.
+      expect(await store.delete(expired.record.id, { redactContent: true })).toBe(false);
+      await engine.rollbackDreamCycle(receipt.dreamId, { now: () => rollbackIso });
+
+      const activeStore = reopen !== undefined ? reopen() : store;
+      const after = await activeStore.list(undefined, { allTenants: true });
+      expect(after.some((entry) => entry.id === kept.id)).toBe(true);
+      expect(after.some((entry) => entry.id === expired.record.id)).toBe(false);
+      expect(JSON.stringify(after)).not.toContain("EXPIRED_THEN_DELETE_CANARY");
+      expect(await activeStore.erasedIds()).toContain(expired.record.id);
+    });
+
+    it(`${label}: expired purge + verifiablyDeleteMemory stays erased and listed across rollback`, async () => {
+      const { store, reopen } = await openStore();
+      await store.put({
+        scope: "workspace",
+        workspaceId: "ws-exp",
+        content: "KEPT_VDELETE_SIBLING_NOTE",
+        tags: [],
+        importance: 0.7,
+      });
+      const expired = await recordOperationalLesson(
+        store,
+        {
+          agentId: "agent-exp",
+          workspaceId: "ws-exp",
+          content: "AVOID: EXPIRED_THEN_VDELETE_CANARY",
+          tags: ["expired"],
+          importance: 0.5,
+        },
+        { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 },
+      );
+
+      const engine = new DreamingEngine({ store });
+      const receipt = await engine.runDreamCycle({
+        now: () => dreamIso,
+        decayConfig: { maxUnusedDays: 14 },
+      });
+      expect(receipt.metrics.expiredPurged).toBe(1);
+
+      await verifiablyDeleteMemory(store, expired.record.id, FAST);
+      await engine.rollbackDreamCycle(receipt.dreamId, { now: () => rollbackIso });
+
+      const activeStore = reopen !== undefined ? reopen() : store;
+      const after = await activeStore.list(undefined, { allTenants: true });
+      expect(after.some((entry) => entry.id === expired.record.id)).toBe(false);
+      expect(JSON.stringify(after)).not.toContain("EXPIRED_THEN_VDELETE_CANARY");
+      expect(await activeStore.erasedIds()).toContain(expired.record.id);
+    });
+
+    it(`${label}: expired purge WITHOUT subsequent user erase restores and un-lists cleanly on rollback`, async () => {
+      const { store, reopen } = await openStore();
+      const expired = await recordOperationalLesson(
+        store,
+        {
+          agentId: "agent-exp",
+          workspaceId: "ws-exp",
+          content: "AVOID: EXPIRED_RESTORABLE_CANARY",
+          tags: ["expired"],
+          importance: 0.5,
+        },
+        { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 },
+      );
+      await store.put({
+        scope: "workspace",
+        workspaceId: "ws-exp",
+        content: "KEPT_NOTE",
+        tags: [],
+        importance: 0.7,
+      });
+
+      const engine = new DreamingEngine({ store });
+      const receipt = await engine.runDreamCycle({
+        now: () => dreamIso,
+        decayConfig: { maxUnusedDays: 14 },
+      });
+      expect(receipt.metrics.expiredPurged).toBe(1);
+      expect(await store.erasedIds()).toContain(expired.record.id);
+
+      const result = await engine.rollbackDreamCycle(receipt.dreamId, { now: () => rollbackIso });
+      expect(result.restored).toBe(true);
+      if (store instanceof FileMemoryStore) expect(result.byteExact).toBe(true);
+
+      const activeStore = reopen !== undefined ? reopen() : store;
+      expect(
+        (await activeStore.list(undefined, { allTenants: true })).some(
+          (entry) => entry.id === expired.record.id,
+        ),
+      ).toBe(true);
+      expect(await activeStore.erasedIds()).not.toContain(expired.record.id);
+    });
+
+    it(`${label}: duplicate prune + post-dream erase stays erased on rollback; un-erased duplicate restores; legacy receipt fails closed`, async () => {
+      const { store } = await openStore();
+      const dupA = await store.put({
+        scope: "workspace",
+        workspaceId: "ws-dup",
+        content: "Duplicate dream note canary",
+        tags: [],
+        importance: 0.8,
+      });
+      const dupB = await store.put({
+        scope: "workspace",
+        workspaceId: "ws-dup",
+        content: "Duplicate dream note canary",
+        tags: [],
+        importance: 0.4,
+      });
+
+      const receipts = new InMemoryDreamReceiptStore();
+      const engine = new DreamingEngine({ store, receiptStore: receipts });
+      const rUnErased = await engine.runDreamCycle({
+        now: () => dreamIso,
+        decayEviction: false,
+      });
+      expect(rUnErased.metrics.duplicatesPruned).toBe(1);
+      await engine.rollbackDreamCycle(rUnErased.dreamId, { now: () => rollbackIso });
+      expect(
+        (await store.list(undefined, { allTenants: true })).map((entry) => entry.id),
+      ).toContain(dupB.id);
+
+      const receipt = await engine.runDreamCycle({
+        now: () => dreamIso,
+        decayEviction: false,
+      });
+      expect(receipt.metrics.duplicatesPruned).toBe(1);
+      expect(await store.erasedIds()).not.toContain(dupB.id);
+
+      await store.delete(dupB.id, { redactContent: true });
+      await engine.rollbackDreamCycle(receipt.dreamId, { now: () => rollbackIso });
+      const afterIds = (await store.list(undefined, { allTenants: true })).map((entry) => entry.id);
+      expect(afterIds).toContain(dupA.id);
+      expect(afterIds).not.toContain(dupB.id);
+      expect(await store.erasedIds()).toContain(dupB.id);
+
+      // Legacy receipt without erasedByDreamRecordIds lifts no erased-list entry (fails closed).
+      const expired = await recordOperationalLesson(
+        store,
+        {
+          agentId: "agent-legacy",
+          workspaceId: "ws-dup",
+          content: "AVOID: LEGACY_RECEIPT_CANARY",
+          tags: ["expired"],
+          importance: 0.5,
+        },
+        { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 },
+      );
+      const receipt2 = await engine.runDreamCycle({
+        now: () => dreamIso,
+        decayConfig: { maxUnusedDays: 14 },
+      });
+      expect(receipt2.metrics.expiredPurged).toBe(1);
+      const {
+        erasedByDreamRecordIds: _omitIds,
+        erasedByDreamCounts: _omitCounts,
+        ...legacyUndo
+      } = receipt2.undo!;
+      const legacyReceipt: DreamReceipt = { ...receipt2, undo: legacyUndo };
+      await receipts.save(legacyReceipt);
+      await engine.rollbackDreamCycle(receipt2.dreamId, { now: () => rollbackIso });
+      expect(
+        (await store.list(undefined, { allTenants: true })).some(
+          (entry) => entry.id === expired.record.id,
+        ),
+      ).toBe(false);
+      expect(await store.erasedIds()).toContain(expired.record.id);
+    });
+  }
+
+  it("FileMemoryStore: persisted erasure count keeps expired purge erased even when an isolated un-notified receipt rolls back on a fresh handle", async () => {
+    const dir = await makeTempDir();
+    const storeFile = path.join(dir, "memory.json");
+    const store1 = new FileMemoryStore(storeFile);
+    const kept = await store1.put({
+      scope: "workspace",
+      workspaceId: "ws-reopen",
+      content: "KEPT_REOPEN_NOTE",
+      tags: [],
+      importance: 0.8,
+    });
+    const expired = await recordOperationalLesson(
+      store1,
+      {
+        agentId: "agent-reopen",
+        workspaceId: "ws-reopen",
+        content: "AVOID: CROSS_HANDLE_EXPIRED_CANARY",
+        tags: ["expired"],
+        importance: 0.5,
+      },
+      { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 },
+    );
+
+    const isolatedReceipts = new InMemoryDreamReceiptStore();
+    const receipt = await new DreamingEngine({
+      store: store1,
+      receiptStore: isolatedReceipts,
+    }).runDreamCycle({
+      now: () => dreamIso,
+      decayConfig: { maxUnusedDays: 14 },
+    });
+    // Snapshot a pre-erase copy of the receipt as another OS process would hold.
+    const frozenPreEraseReceipt = structuredClone(receipt);
+
+    // Erase on a separate store handle with no shared engine or receipt listener.
+    const store2 = new FileMemoryStore(storeFile);
+    expect(await store2.delete(expired.record.id, { redactContent: true })).toBe(false);
+
+    const store3 = new FileMemoryStore(storeFile);
+    const staleReceipts = new InMemoryDreamReceiptStore();
+    await staleReceipts.save(frozenPreEraseReceipt);
+    const engine3 = new DreamingEngine({ store: store3, receiptStore: staleReceipts });
+    const rollback = await engine3.rollbackDreamCycle(receipt.dreamId, { now: () => rollbackIso });
+    expect(rollback.restored).toBe(true);
+    expect(rollback.byteExact).toBe(false);
+
+    const reopened = new FileMemoryStore(storeFile);
+    const records = await reopened.list(undefined, { allTenants: true });
+    expect(records.some((entry) => entry.id === kept.id)).toBe(true);
+    expect(records.some((entry) => entry.id === expired.record.id)).toBe(false);
+    expect(await reopened.erasedIds()).toContain(expired.record.id);
+  });
+});
+
+describe("dream receipt priorBundle & header scrubbing on user erase", () => {
+  it("FileMemoryStore (encrypted & clear-text) and InMemoryMemoryStore: scrubbing removes erased content from priorBundle, priorRecords, priorFileBytesBase64, and header fields while keeping rollback intact for remaining records", async () => {
+    for (const mode of ["file-encrypted", "file-plaintext", "in-memory"] as const) {
+      const dir = mode === "in-memory" ? undefined : await makeTempDir();
+      const storeFile = dir === undefined ? undefined : path.join(dir, "memory.json");
+      const store =
+        mode === "in-memory"
+          ? new InMemoryMemoryStore()
+          : new FileMemoryStore(storeFile!, mode === "file-plaintext" ? { encryption: false } : {});
+
+      const kept = await store.put({
+        scope: "workspace",
+        workspaceId: "ws-scrub",
+        kind: "semantic",
+        content: "KEPT_SCRUB_REMAINING_FACT",
+        tags: ["keep"],
+        importance: 0.8,
+      });
+      const secret = await store.put({
+        scope: "workspace",
+        workspaceId: "ws-scrub",
+        kind: "semantic",
+        content: "The badge policy uses TOP_SECRET_BUNDLE_CANARY",
+        tags: ["policy"],
+        importance: 0.9,
+      });
+      const conflicting = await store.put({
+        scope: "workspace",
+        workspaceId: "ws-scrub",
+        kind: "semantic",
+        content: "The badge policy uses PEER_GREEN_LABEL",
+        tags: ["policy"],
+        importance: 0.9,
+      });
+      const expired = await recordOperationalLesson(
+        store,
+        {
+          agentId: "agent-scrub",
+          workspaceId: "ws-scrub",
+          content: "AVOID: EXPIRED_BUNDLE_SCRUB_CANARY",
+          tags: ["expired"],
+          importance: 0.5,
+        },
+        { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 },
+      );
+      const linkToSecret = await store.createLink({
+        sourceId: kept.id,
+        targetId: secret.id,
+        kind: "supports",
+        label: "SECRET_LINK_LABEL_CANARY",
+      });
+      const unrelatedLink = await store.createLink({
+        sourceId: kept.id,
+        targetId: conflicting.id,
+        kind: "supports",
+        label: "KEPT_LINK_LABEL",
+      });
+
+      const engine = new DreamingEngine({ store });
+      const receipt = await engine.runDreamCycle({
+        now: () => dreamIso,
+        conflictPolicy: "flag-only",
+        decayConfig: { maxUnusedDays: 14 },
+      });
+      expect(receipt.flaggedConflicts.length).toBeGreaterThanOrEqual(1);
+      expect(receipt.metrics.expiredPurged).toBe(1);
+      expect(receipt.undo?.priorBundle?.records.some((r) => r.id === secret.id)).toBe(true);
+      expect(receipt.undo?.priorBundle?.links.some((l) => l.id === linkToSecret.id)).toBe(true);
+
+      // User erases both the live secret record (on a reopened handle for file store!) and the already-purged expired lesson.
+      const eraseHandle =
+        mode === "file-plaintext"
+          ? new FileMemoryStore(storeFile!, { encryption: false })
+          : mode === "file-encrypted"
+            ? new FileMemoryStore(storeFile!)
+            : store;
+      await verifiablyDeleteMemory(eraseHandle, secret.id, FAST);
+      await eraseHandle.delete(expired.record.id, { redactContent: true });
+
+      const readEngine =
+        storeFile === undefined
+          ? engine
+          : new DreamingEngine({
+              store:
+                mode === "file-plaintext"
+                  ? new FileMemoryStore(storeFile, { encryption: false })
+                  : new FileMemoryStore(storeFile),
+            });
+      const scrubbed = await readEngine.getReceipt(receipt.dreamId);
+
+      expect(scrubbed).toBeDefined();
+      expect(scrubbed?.undo?.priorFileBytesBase64).toBeUndefined();
+      expect(
+        scrubbed?.undo?.priorRecords.some((r) => r.id === secret.id || r.id === expired.record.id),
+      ).toBe(false);
+      expect(scrubbed?.undo?.priorBundle).toBeDefined();
+      expect(
+        scrubbed?.undo?.priorBundle?.records.some(
+          (r) => r.id === secret.id || r.id === expired.record.id,
+        ),
+      ).toBe(false);
+      expect(scrubbed?.undo?.priorBundle?.records.some((r) => r.id === kept.id)).toBe(true);
+      expect(
+        scrubbed?.undo?.priorBundle?.snapshot.records.some(
+          (ref) => ref.id === secret.id || ref.id === expired.record.id,
+        ),
+      ).toBe(false);
+      expect(scrubbed?.undo?.priorBundle?.links.some((l) => l.id === linkToSecret.id)).toBe(false);
+      expect(scrubbed?.undo?.priorBundle?.links.some((l) => l.id === unrelatedLink.id)).toBe(true);
+      expect(scrubbed?.undo?.priorBundle?.erasedIds).toContain(secret.id);
+      expect(scrubbed?.undo?.priorBundle?.erasedIds).toContain(expired.record.id);
+
+      const serializedReceipt = JSON.stringify(scrubbed);
+      expect(serializedReceipt).not.toContain("TOP_SECRET_BUNDLE_CANARY");
+      expect(serializedReceipt).not.toContain("SECRET_LINK_LABEL_CANARY");
+      expect(serializedReceipt).not.toContain("EXPIRED_BUNDLE_SCRUB_CANARY");
+
+      if (storeFile !== undefined) {
+        const diskRaw = await readFile(`${storeFile}.dreams.json`, "utf8");
+        expect(diskRaw).not.toContain("TOP_SECRET_BUNDLE_CANARY");
+        expect(diskRaw).not.toContain("SECRET_LINK_LABEL_CANARY");
+        expect(diskRaw).not.toContain("EXPIRED_BUNDLE_SCRUB_CANARY");
+        if (mode === "file-encrypted") {
+          expect(JSON.parse(diskRaw)).toHaveProperty("omegaDreamReceiptsEncrypted", 1);
+        }
+      }
+
+      // Rollback still succeeds cleanly using the scrubbed priorBundle: keeps secret/expired erased, keeps remaining records.
+      const rollbackResult = await engine.rollbackDreamCycle(receipt.dreamId, {
+        now: () => rollbackIso,
+      });
+      expect(rollbackResult.restored).toBe(true);
+      const finalRecords = await store.list(undefined, { allTenants: true });
+      expect(finalRecords.some((r) => r.id === kept.id)).toBe(true);
+      expect(finalRecords.some((r) => r.id === conflicting.id)).toBe(true);
+      expect(finalRecords.some((r) => r.id === secret.id || r.id === expired.record.id)).toBe(
+        false,
+      );
+      expect(await store.erasedIds()).toContain(secret.id);
+      expect(await store.erasedIds()).toContain(expired.record.id);
+    }
+  });
+
+  it("tenant-scoped view erasure scrubs sealed receipt files on disk", async () => {
+    const dir = await makeTempDir();
+    const storeFile = path.join(dir, "memory.json");
+    const store = new FileMemoryStore(storeFile);
+    const owned = await store.put({
+      scope: "user",
+      ownerId: "ana",
+      content: "ANA_TENANT_VIEW_ERASE_CANARY",
+      tags: ["personal"],
+      importance: 0.9,
+    });
+    const decayed = await store.put({
+      scope: "user",
+      ownerId: "ana",
+      kind: "procedural",
+      content: "ANA_TENANT_DECAYED_NOTE",
+      tags: ["tmp"],
+      importance: 0.2,
+      metadata: { [MEMORY_RETENTION_CLASS_METADATA_KEY]: "operational" },
+    });
+
+    const engine = new DreamingEngine({ store });
+    const receipt = await engine.runDreamCycle({
+      now: () => dreamIso,
+      decayConfig: { maxUnusedDays: 14 },
+    });
+    expect(receipt.undo?.priorBundle?.records.some((r) => r.id === owned.id)).toBe(true);
+
+    const anaView = createTenantScopedMemoryStore(store, { ownerId: "ana" });
+    await verifiablyDeleteMemory(anaView, owned.id, FAST);
+
+    const scrubbed = await new DreamingEngine({ store: new FileMemoryStore(storeFile) }).getReceipt(
+      receipt.dreamId,
+    );
+    expect(scrubbed?.undo?.priorBundle?.records.some((r) => r.id === owned.id)).toBe(false);
+    expect(scrubbed?.undo?.priorBundle?.records.some((r) => r.id === decayed.id)).toBe(true);
+    expect(JSON.stringify(scrubbed)).not.toContain("ANA_TENANT_VIEW_ERASE_CANARY");
+
+    await engine.rollbackDreamCycle(receipt.dreamId, { now: () => rollbackIso });
+    const after = await store.list(undefined, { allTenants: true });
+    expect(after.some((r) => r.id === decayed.id)).toBe(true);
+    expect(after.some((r) => r.id === owned.id)).toBe(false);
+    expect(await store.erasedIds()).toContain(owned.id);
+  });
+});
+
+describe("erasure count resets and tenant-scoped dream purges", () => {
+  it("FileMemoryStore: forgetErasedIds and importPortableState(allowErased) reset erasure count before a new dream purge", async () => {
+    const dir = await makeTempDir();
+    const storeFile = path.join(dir, "memory.json");
+    const store = new FileMemoryStore(storeFile);
+    const expired = await recordOperationalLesson(
+      store,
+      {
+        agentId: "agent-reset",
+        workspaceId: "ws-reset",
+        content: "AVOID: FILE_RESET_EXP_CANARY",
+        tags: ["expired"],
+        importance: 0.5,
+      },
+      { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 },
+    );
+    const bundle = await store.exportSnapshot();
+    const expRecord = bundle.records.find((r) => r.id === expired.record.id)!;
+
+    // 1. User erases -> count=1; forgetErasedIds resets count -> import re-adds live record cleanly.
+    await verifiablyDeleteMemory(store, expired.record.id, FAST);
+    await store.forgetErasedIds([expired.record.id]);
+    await store.importPortableState({
+      records: [expRecord],
+      blocks: [],
+      links: [],
+      operations: [],
+    });
+
+    // 2. Erase again -> count=1; importPortableState(allowErased) resets count too.
+    await verifiablyDeleteMemory(store, expired.record.id, FAST);
+    await store.importPortableState(
+      { records: [expRecord], blocks: [], links: [], operations: [] },
+      { allowErased: true },
+    );
+
+    // 3. Dream purges expired record -> rollback without user re-erase restores it; after second dream + cross-handle erase it stays gone.
+    const engine = new DreamingEngine({ store, receiptStore: new InMemoryDreamReceiptStore() });
+    const r1 = await engine.runDreamCycle({ now: () => dreamIso, decayEviction: false });
+    expect(r1.metrics.expiredPurged).toBe(1);
+    expect(r1.undo?.erasedByDreamCounts?.[expired.record.id]).toBe(1);
+    await engine.rollbackDreamCycle(r1.dreamId, { now: () => rollbackIso });
+    expect(
+      (await store.list(undefined, { allTenants: true })).some((r) => r.id === expired.record.id),
+    ).toBe(true);
+
+    const r2 = await engine.runDreamCycle({ now: () => dreamIso, decayEviction: false });
+    expect(r2.undo?.erasedByDreamCounts?.[expired.record.id]).toBe(1);
+    const staleReceipts = new InMemoryDreamReceiptStore();
+    await staleReceipts.save(structuredClone(r2));
+
+    const handle2 = new FileMemoryStore(storeFile);
+    expect(await handle2.delete(expired.record.id, { redactContent: true })).toBe(false);
+
+    const engineReopened = new DreamingEngine({
+      store: new FileMemoryStore(storeFile),
+      receiptStore: staleReceipts,
+    });
+    await engineReopened.rollbackDreamCycle(r2.dreamId, { now: () => rollbackIso });
+    const after = await new FileMemoryStore(storeFile).list(undefined, { allTenants: true });
+    expect(after.some((r) => r.id === expired.record.id)).toBe(false);
+    expect(await new FileMemoryStore(storeFile).erasedIds()).toContain(expired.record.id);
+  });
+
+  it("InMemoryMemoryStore: restoreSnapshot/importPortableState(allowErased) reset erasure count across dream cycles", async () => {
+    const store = new InMemoryMemoryStore();
+    const expired = await recordOperationalLesson(
+      store,
+      {
+        agentId: "agent-mem-reset",
+        workspaceId: "ws-mem-reset",
+        content: "AVOID: MEM_RESET_EXP_CANARY",
+        tags: ["expired"],
+        importance: 0.5,
+      },
+      { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 },
+    );
+    const bundle = await store.exportSnapshot();
+    const expRecord = bundle.records.find((r) => r.id === expired.record.id)!;
+
+    await verifiablyDeleteMemory(store, expired.record.id, FAST);
+    await store.importPortableState(
+      { records: [expRecord], blocks: [], links: [], operations: [] },
+      { allowErased: true },
+    );
+
+    const engine = new DreamingEngine({ store, receiptStore: new InMemoryDreamReceiptStore() });
+    const r1 = await engine.runDreamCycle({ now: () => dreamIso, decayEviction: false });
+    expect(r1.undo?.erasedByDreamCounts?.[expired.record.id]).toBe(1);
+    await engine.rollbackDreamCycle(r1.dreamId, { now: () => rollbackIso });
+    expect(
+      (await store.list(undefined, { allTenants: true })).some((r) => r.id === expired.record.id),
+    ).toBe(true);
+
+    const r2 = await engine.runDreamCycle({ now: () => dreamIso, decayEviction: false });
+    expect(r2.undo?.erasedByDreamCounts?.[expired.record.id]).toBe(1);
+    await store.delete(expired.record.id, { redactContent: true });
+    await engine.rollbackDreamCycle(r2.dreamId, { now: () => rollbackIso });
+    expect(
+      (await store.list(undefined, { allTenants: true })).some((r) => r.id === expired.record.id),
+    ).toBe(false);
+    expect(await store.erasedIds()).toContain(expired.record.id);
+  });
+
+  it("tenant-scoped FileMemoryStore wrapper preserves durable dream-purge repeat detection across handles", async () => {
+    const dir = await makeTempDir();
+    const storeFile = path.join(dir, "memory.json");
+    const backing = new FileMemoryStore(storeFile, { tenancy: "multi-tenant" });
+    const tenantView = createTenantScopedMemoryStore(
+      backing,
+      { orgId: "org_dream", workspaceId: "ws_dream", agentId: "agent-tv" },
+      { tenancy: "multi-tenant" },
+    );
+    const expired = await recordOperationalLesson(
+      tenantView,
+      {
+        agentId: "agent-tv",
+        orgId: "org_dream",
+        workspaceId: "ws_dream",
+        content: "AVOID: TENANT_VIEW_PURGE_CANARY",
+        tags: ["expired"],
+        importance: 0.5,
+      },
+      { now: () => baseMs, ttlMs: 10 * 24 * 60 * 60 * 1000 },
+    );
+
+    const isolatedReceipts = new InMemoryDreamReceiptStore();
+    const receipt = await new DreamingEngine({
+      store: tenantView,
+      receiptStore: isolatedReceipts,
+    }).runDreamCycle({
+      now: () => dreamIso,
+      decayEviction: false,
+    });
+    expect(receipt.metrics.expiredPurged).toBe(1);
+    const frozenPreErase = structuredClone(receipt);
+
+    const handle2 = new FileMemoryStore(storeFile, { tenancy: "multi-tenant" });
+    expect(
+      await handle2.delete(expired.record.id, {
+        redactContent: true,
+        allTenants: true,
+        actor: { agentId: "admin" },
+      }),
+    ).toBe(false);
+
+    const handle3 = new FileMemoryStore(storeFile, { tenancy: "multi-tenant" });
+    const staleReceipts = new InMemoryDreamReceiptStore();
+    await staleReceipts.save(frozenPreErase);
+    await new DreamingEngine({ store: handle3, receiptStore: staleReceipts }).rollbackDreamCycle(
+      receipt.dreamId,
+      { now: () => rollbackIso },
+    );
+    expect(
+      (await handle3.list(undefined, { allTenants: true })).some((r) => r.id === expired.record.id),
+    ).toBe(false);
+    expect(await handle3.erasedIds()).toContain(expired.record.id);
   });
 });

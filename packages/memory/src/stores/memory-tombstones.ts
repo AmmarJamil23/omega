@@ -1530,7 +1530,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
         if (live && layer.entries().get(id) === undefined) return true;
         const call = memoryDeleteCallAfterStoreDelete(options, this.tenancy, id, captured.held); // the store's own read of the options, not a second one
         const redactContent = deleteRedactContent.get(call) === true; // the store delete's one read of the option; an erase lists the id
-        let liveGone = false, erasedHere = false; // erasedHere: this call removed a live or parked copy, or listed the id
+        let liveGone = false, erasedHere = false, layerErased = false; // erasedHere: this call removed a live or parked copy, or listed the id
         const nothing = new NothingToErase(), unchanged = new NothingToErase();
         const mayErase = (record: MemoryRecord | undefined): record is MemoryRecord => record !== undefined && memoryDeleteCallMayDelete(call, record);
         // Step 1, in the lock: decide from the sidecar and the live record read there (whichever of an erase and a restore takes the
@@ -1554,6 +1554,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
             if (redactContent) {
               const erasedList = (this as { erased?: unknown }).erased;
               if (erasedList instanceof Map && !erasedList.has(id)) { erasedList.set(id, new Date().toISOString()); noteErasedRecordPlace(this, parked?.record); changed = true; }
+              if (!memoryDeleteCallMayDelete(call, undefined) && (mayErase(parked?.record) || mayErase(this.records.get(id)))) { ((this as unknown as Record<symbol, ((targetId: string) => void) | undefined>)[Symbol.for("omega.memory.tombstoneLayerRecordErase")])?.(id); layerErased = true; changed = true; }
             } else if (parked !== undefined && mayErase(parked.record)) {
               // A plain delete lists nothing, so it removes the parked copy in this same step: a restore cannot slip in between.
               const entries = layer.entries(); entries.delete(id); layer.save(entries); changed = true;
@@ -1594,7 +1595,7 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
         if (!erasedHere) { if (redactContent && listedErased(this, id)) { await readLogOf(this)?.erase(new Set([id])); carryRedactions(this, id, await this.redactMemoryOperations(id)); } return live; } // review SEC-2, as above
         await readLogOf(this)?.erase(new Set([id])); // live (liveGone) or parked: a park whose read-log scrub failed left that scrub pending in its own process only, so this erase scrubs it, or rejects
         await this.redactMemoryOperations(id);
-        return true;
+        if (layerErased) await ((this as unknown as Record<symbol, ((targetId: string) => Promise<void>) | undefined>)[Symbol.for("omega.memory.tombstoneLayerNotifyErase")])?.(id); return true;
     };
   }
 }

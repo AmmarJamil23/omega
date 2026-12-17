@@ -653,7 +653,10 @@ export interface DreamUndoSnapshot {
     readonly addedRecordIds: readonly string[];
     // (undocumented)
     readonly capturedAt: string;
+    readonly erasedByDreamCounts?: Readonly<Record<string, number>>;
+    readonly erasedByDreamRecordIds?: readonly string[];
     readonly priorBundle?: MemorySnapshotBundle;
+    readonly priorErasedRecordIds?: readonly string[];
     readonly priorFileBytesBase64?: string;
     readonly priorFileSha256?: string;
     readonly priorRecords: readonly MemoryRecord[];
@@ -664,7 +667,7 @@ export interface DreamUndoSnapshot {
     readonly updatedRecordIds: readonly string[];
 }
 
-// @public
+// @public (undocumented)
 export class FileDreamReceiptStore implements DreamReceiptStore {
     constructor(filePath: string, options?: FileDreamReceiptStoreOptions);
     // (undocumented)
@@ -828,6 +831,7 @@ interface GroundTruthVerifier {
 
 // @public
 export class InMemoryDreamReceiptStore implements DreamReceiptStore {
+    constructor();
     // (undocumented)
     get(dreamId: string): Promise<DreamReceipt | undefined>;
     // (undocumented)
