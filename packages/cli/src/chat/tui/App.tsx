@@ -14,7 +14,7 @@ import { StreamingAssistant } from "./components/StreamingAssistant.js";
 import { STREAM_REVEAL_CADENCE_MS } from "./stream-reveal.js";
 import { useLiveBlockBudget } from "./use-live-block-budget.js";
 import { COMPOSER_ALT_ENTER_MS, disableKeyboardEnhance, enableKeyboardEnhance, sanitizePastedText, writeTtyControlSequence } from "./terminal-input.js";
-import { Composer, type ComposerSubmitOptions } from "./components/Composer.js";
+import { Composer, type ComposerHistoryRecall, type ComposerSubmitOptions } from "./components/Composer.js";
 import { QuickHelp } from "./components/QuickHelp.js";
 import { StatusBar } from "./components/StatusBar.js";
 import { GatewayStatusHeader } from "./components/GatewayStatusHeader.js";
@@ -608,10 +608,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // `rememberInputLine`), keyed by the exact line. ↑/⌃R/double-Esc give back the short token, so the
   // payload must come back with it or "sent in full" would be a lie on the second send.
   const recalledPastesRef = useRef(new Map<string, readonly CollapsedPaste[]>());
-  // Set by a fresh paste collapse and consumed by the composer change that inserts its token: that
-  // change is a new paste, not a recall, even when the line matches a remembered one (same-size pastes
-  // share a token), so it must not pull the remembered payloads back over the new one.
-  const freshPasteRef = useRef(false);
+  // The live draft's paste ledger, saved when ↑ first leaves the draft and put back when ↓ returns to
+  // it: a recall reorders the ledger, and same-size pastes share a token, so without this the draft's
+  // own paste could be sent as a recalled line's payload.
+  const parkedPastesRef = useRef<readonly CollapsedPaste[] | undefined>(undefined);
   /**
    * Remember one line in the ↑ history and the durable store, and return what it stands for with every
    * paste token expanded. In THIS session the line is remembered as it was on screen: a big paste
@@ -5046,12 +5046,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               setSlashAnswer({ ...live, draft: next });
             } else {
               composerDraft.edit(next);
-              // ↑ / ⌃R recall paste payloads along with the line that contained their tokens.
-              if (freshPasteRef.current) {
-                freshPasteRef.current = false;
-              } else {
-                restoreRecalledPastes(liveInput());
-              }
             }
           }}
           onSubmit={slashQuestion === undefined ? submit : (text) => submitSlashAnswer(slashQuestion.id, text)}
@@ -5065,7 +5059,17 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             onPasteCollapsed: (paste: CollapsedPaste) => {
               if (liveSlashAnswer() !== undefined) return;
               composerDraft.setPastes([...composerDraft.pastes(), paste].slice(-PASTE_LEDGER_MAX));
-              freshPasteRef.current = true;
+            },
+            // ↑ / ⌃R recall paste payloads along with the line that contained their tokens.
+            onHistoryRecall: (recall: ComposerHistoryRecall) => {
+              if (liveSlashAnswer() !== undefined) return;
+              if (recall.kind === "draft") {
+                if (parkedPastesRef.current !== undefined) composerDraft.setPastes(parkedPastesRef.current);
+                parkedPastesRef.current = undefined;
+                return;
+              }
+              if (recall.fromDraft) parkedPastesRef.current = composerDraft.pastes();
+              restoreRecalledPastes(recall.line);
             }
           } : {})}
           readClipboard={readClipboard}

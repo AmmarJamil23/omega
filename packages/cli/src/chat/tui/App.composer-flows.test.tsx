@@ -39,6 +39,8 @@ const STATUS: TuiStatus = {
 };
 
 const UP = "\u001b[A";
+const DOWN = "\u001b[B";
+const TOKEN_900 = "[pasted 900 chars — sent in full]";
 const CTRL_C = "\u0003";
 const CTRL_Z = "\u001a";
 const pause = (ms = 40): Promise<void> => new Promise((r) => setTimeout(r, ms));
@@ -135,6 +137,62 @@ describe("↑ recalls a collapsed paste as its token (flow-paste-big-log, f0027)
       () => ({ kind: "text" as const, text: pastes[next++]! })
     );
     expect(submitted).toEqual(pastes);
+  });
+
+  async function pasteAfterSameSizeSend(
+    afterSecondPaste: (stdin: { write: (s: string) => void }, lastFrame: () => string | undefined) => Promise<void>,
+    firstPrefix = ""
+  ): Promise<readonly string[]> {
+    const { controller, submitted } = recordingController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    if (firstPrefix !== "") {
+      stdin.write(firstPrefix);
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(firstPrefix.trimEnd()));
+    }
+    stdin.write("A".repeat(900));
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(`${firstPrefix}${TOKEN_900}`));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toHaveLength(1));
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    stdin.write("B".repeat(900));
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(TOKEN_900));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    await afterSecondPaste(stdin, lastFrame);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(TOKEN_900));
+    await pause(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submitted).toHaveLength(2));
+    return submitted;
+  }
+
+  it("an edit that brings the line back to a remembered same-size paste line still sends the new paste", async () => {
+    const submitted = await pasteAfterSameSizeSend(async (stdin, lastFrame) => {
+      stdin.write("x");
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(`${TOKEN_900}x`));
+      await pause();
+      stdin.write("\u007f");
+    });
+    expect(submitted[1]).toBe("B".repeat(900));
+  });
+
+  it("↑ then ↓ back to a fresh same-size paste still sends the new paste", async () => {
+    const submitted = await pasteAfterSameSizeSend(async (stdin, lastFrame) => {
+      stdin.write(UP);
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(`explain: ${TOKEN_900}`));
+      stdin.write(DOWN);
+    }, "explain: ");
+    expect(submitted[0]).toBe(`explain: ${"A".repeat(900)}`);
+    expect(submitted[1]).toBe("B".repeat(900));
+  });
+
+  it("↑ to a same-size paste line over a fresh paste sends the recalled payload", async () => {
+    const submitted = await pasteAfterSameSizeSend(async (stdin) => {
+      stdin.write(UP);
+      await pause();
+    });
+    expect(submitted[1]).toBe("A".repeat(900));
   });
 });
 
