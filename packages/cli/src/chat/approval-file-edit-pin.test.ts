@@ -17,6 +17,7 @@ import {
   createApprovedFileEditMiddleware,
   fileChangedSinceApprovalReason,
   holdApprovedFileEdit,
+  releaseApprovedFileEdit,
   settleApprovedFileEdit
 } from "./approval-file-edit-pin.js";
 
@@ -79,6 +80,28 @@ describe("approved file edit pin", () => {
     holdApprovedFileEdit("pin-5", { path: "a.txt", read: (target) => sandbox.readFile(target), shown: "a\n" });
     expect(await approvedFileEditGuard({ toolName: "file_write", path: "b.txt", toolCallId: "pin-5" }))
       .toBe(fileChangedSinceApprovalReason("b.txt"));
+  });
+
+  it("drops an edit with no undo once the guard passes, so a reused call id is not checked against it", async () => {
+    const { root, sandbox } = await workspace({ "a.txt": "a\n", "b.txt": "b\n" });
+    holdApprovedFileEdit("tool_0", { path: "a.txt", read: (target) => sandbox.readFile(target), shown: "a\n" });
+    expect(await approvedFileEditGuard({ toolName: "edit_file", path: "a.txt", toolCallId: "tool_0" })).toBeUndefined();
+    await writeFile(path.join(root, "a.txt"), "changed\n");
+    // No settling middleware ran (a background lane or member copy); the next call reuses the id.
+    expect(await approvedFileEditGuard({ toolName: "edit_file", path: "a.txt", toolCallId: "tool_0" })).toBeUndefined();
+    expect(await approvedFileEditGuard({ toolName: "edit_file", path: "b.txt", toolCallId: "tool_0" })).toBeUndefined();
+  });
+
+  it("releases a held edit left behind by a call that never ran", async () => {
+    const { sandbox } = await workspace({ "a.txt": "a\n" });
+    holdApprovedFileEdit("tool_1", {
+      path: "a.txt",
+      read: (target) => sandbox.readFile(target),
+      shown: "stale\n",
+      undo: { before: "a\n", after: "x\n", record: () => undefined }
+    });
+    releaseApprovedFileEdit("tool_1");
+    expect(await approvedFileEditGuard({ toolName: "file_write", path: "b.txt", toolCallId: "tool_1" })).toBeUndefined();
   });
 
   it("is a no-op for a call nothing was held for", async () => {

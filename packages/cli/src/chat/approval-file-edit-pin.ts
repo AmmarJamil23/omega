@@ -58,6 +58,11 @@ export function holdApprovedFileEdit(callId: string, edit: ApprovedFileEdit): vo
   }
 }
 
+/** Drops any edit held for `callId`, so a reused call id never meets another call's approval. */
+export function releaseApprovedFileEdit(callId: string): void {
+  held.delete(callId);
+}
+
 async function readOrMissing(read: ApprovedFileReader, path: string): Promise<string | null> {
   try {
     return await read(path);
@@ -81,6 +86,11 @@ export const approvedFileEditGuard: FileMutationGuard = async (call: FileMutatio
   if (entry.shownSha256 !== undefined && (current === null ? null : sha256(current)) !== entry.shownSha256) {
     held.delete(callId as string);
     return fileChangedSinceApprovalReason(call.path);
+  }
+  if (entry.edit.undo === undefined) {
+    // Nothing left to settle: drop it here, since not every runtime installs the settling middleware.
+    held.delete(callId as string);
+    return undefined;
   }
   entry.before = current;
   return undefined;

@@ -10,7 +10,7 @@ import {
   requestChatConfirmation,
   resolveConfirmChoice
 } from "./approval-gate.js";
-import { settleApprovedFileEdit } from "./approval-file-edit-pin.js";
+import { approvedFileEditGuard, holdApprovedFileEdit, settleApprovedFileEdit } from "./approval-file-edit-pin.js";
 import { createChatInputCoordinator, withControlPrompt } from "./terminal-io.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 import type { ApprovalRule } from "./approval-rules.js";
@@ -1046,6 +1046,15 @@ describe("chat approval gate — permission MODES (Phase Y)", () => {
     expect(decision.approved).toBe(true);
     expect(decision.reason).toContain("auto-edit");
     expect(confirmCalls).toBe(0); // the whole point — no re-prompt on edits
+  });
+
+  it("a call that reuses an id and is approved without a hold is not checked against the earlier call's edit", async () => {
+    const sandbox = fakeSandbox({ "b.txt": "b\n" });
+    holdApprovedFileEdit("call-edit_file", { path: "a.txt", read: (target) => sandbox.readFile(target), shown: "a\n" });
+    const approve = makeChatApproveTool({}, false, sandbox, false, () => [], undefined, undefined, () => "auto-edit");
+    const decision = await approve(approval("edit_file", { path: "b.txt", oldString: "b", newString: "c" }));
+    expect(decision.approved).toBe(true);
+    expect(await approvedFileEditGuard({ toolName: "edit_file", path: "b.txt", toolCallId: "call-edit_file" })).toBeUndefined();
   });
 
   it("auto-edit mode still PROMPTS for a high-risk shell command (does not auto-approve shell)", async () => {
