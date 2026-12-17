@@ -40,14 +40,14 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Verify Compose image tags match package.json version
+      - name: Verify Compose image tags match release version
         run: |
           set -euo pipefail
           node --test scripts/check-docker-compose-versions.test.mjs
           node scripts/check-docker-compose-versions.mjs
-          VERSION=$(node -p 'require("./package.json").version')
+          VERSION=$(node scripts/check-docker-compose-versions.mjs --print-version)
           for service in omega-server omega-studio omega-cli omega-sandbox omega-computer-use; do
-            image=$(docker compose --profile cli --profile sandbox --profile computer-use config --images "$service")
+            image=$(OMEGA_VERSION="$VERSION" OMEGA_SANDBOX_IMAGE="" docker compose --profile cli --profile sandbox --profile computer-use config --images "$service")
             case "$image" in
               *:"$VERSION") ;;
               *) echo "::error::$service resolved to $image, expected tag :$VERSION"; exit 1 ;;
