@@ -153,7 +153,7 @@ A tool call that needs a decision reaches the gate before its code runs.
 | 1 | **`full-access`** approves the call, unless it is an `rm` in a confined shell, which asks every time. |
 | 2 | **Read-only browser steps** run under `/browser auto`, the default, outside a reduced directory. The steps that change a page ask. |
 | 3 | **`plan`** refuses every tool that does not declare itself read-only, and every MCP, forged, team-written or composite tool or tool with no known source, whatever it declares. |
-| 4 | **`file_delete`** asks every time. |
+| 4 | **`file_delete`** asks every time. So does a **`file_move` with `overwrite`** onto a file that exists: the card names that file and shows its current content. When both files are text up to 1 MiB, `/undo` restores the replaced file (after a move, the first `/undo` restores the source and the second the replaced file); otherwise the card says it cannot be undone. |
 | 5 | **`file_write` and `edit_file`** show a diff card to apply or reject; `auto-edit` applies an edit inside the workspace. |
 | 6 | **A task tree or a `delegate_to_society` delegation the model starts on its own** asks. The full-screen interface skips the question when you asked for a task tree, orchestration or a team in that turn, outside a reduced directory. Line mode skips it only after you answer `session` on an earlier one of these cards, not because of the turn's request. |
 | 7 | **Shell commands** are rated by what the line says, and only low-risk lines run on their own, outside a reduced directory. In a reduced directory every command asks. Network fetches, package installs and destructive local `git` are moderate; `sudo`, `chmod 777`, `rm -rf` and forced pushes are high. Both ask. So do lines that run inline code or move data off the machine (`python -c`, `ssh`, `scp`, raw sockets, command substitution), lines that write a file, and anything the sandbox cannot check in advance. |
@@ -172,7 +172,7 @@ An MCP tool, a forged, team-written or composite tool, or a tool with no known s
 
 In the default and auto-edit modes, a `command` argument of any tool that is not Omega's own is refused before anyone is asked when the sandbox refuses that line from Omega's own command tools.
 
-In the full-screen interface, a command card offers once (`1`), this session (`2`), `always` in this project (`3`), or deny. A delete and a confined `rm` offer once or deny only. Pressing Enter on a card takes its default: an edit card approves once, but a command card and an MCP-tool card deny.
+In the full-screen interface, a command card offers once (`1`), this session (`2`), `always` in this project (`3`), or deny. A delete, a move that replaces a file and a confined `rm` offer once or deny only. Pressing Enter on a card takes its default: an edit card approves once, but a command card and an MCP-tool card deny.
 
 A card for an edit or a write offers once, allow edits this session, or deny; an edit at a line-mode prompt offers once or deny only. Allow edits this session makes the change and turns on `auto-edit` for the rest of the session, the same switch as ⇧⇥ and `/mode auto-edit`; `/mode default` turns it off again. On an edit card, `2` or ⇧⇥ chooses it.
 

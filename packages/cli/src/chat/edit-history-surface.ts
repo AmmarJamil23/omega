@@ -109,7 +109,8 @@ function createRedoSlashCommand<Ctx>(input: EditHistorySlashCommandsInput): Chat
         return;
       }
       try {
-        await input.sandbox.writeFile(entry.path, entry.after);
+        if (entry.after === null) await input.sandbox.deleteFile(entry.path);
+        else await input.sandbox.writeFile(entry.path, entry.after);
         input.undoStack.push(entry);
         writeOut(input.io, formatEditHistorySuccessReceipt("redo", entry.path, "reapplied", parsed.json, workflow));
       } catch (error) {
