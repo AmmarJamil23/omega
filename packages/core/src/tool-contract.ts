@@ -55,7 +55,7 @@ export interface SchemaValidationOptions {
   readonly root?: JsonObject;
 }
 
-const MAX_VALIDATION_STEPS = 100_000;
+const MAX_VALIDATION_STEPS = 200_000;
 const SCHEMA_TOO_COMPLEX = Symbol("omega.schema.too_complex");
 
 /**
@@ -66,12 +66,24 @@ const SCHEMA_TOO_COMPLEX = Symbol("omega.schema.too_complex");
  * `allOf`, `not`, `if`/`then`/`else`, `patternProperties` values and a local `$ref`. Other keywords (an unknown `format`, a
  * remote `$ref`, `unevaluatedProperties`, ...) are not checked, and do not make `oneOf` or `not` reject.
  */
-export function validateAgainstSchema(value: unknown, schema: JsonObject, options: SchemaValidationOptions = {}): SchemaValidationResult {
+export function validateAgainstSchema(
+  value: unknown,
+  schema: JsonObject,
+  options: SchemaValidationOptions = {},
+): SchemaValidationResult {
   const errors: SchemaValidationError[] = [];
   try {
     // An unreadable explicit root is not an absent root: fallback would silently skip local refs.
-    const root = readSchema(options, () => restrictingField(options, "root", "The schema validation options")) ?? schema;
-    validateNode(value, schema, "", errors, { root, following: new Set(), schemaFields: new WeakMap(), steps: 0 });
+    const root =
+      readSchema(options, () =>
+        restrictingField(options, "root", "The schema validation options"),
+      ) ?? schema;
+    validateNode(value, schema, "", errors, {
+      root,
+      following: new Set(),
+      schemaFields: new WeakMap(),
+      steps: 0,
+    });
   } catch (error) {
     if (error === SCHEMA_TOO_COMPLEX) {
       errors.push({ path: "", message: "schema too complex to validate safely" });
@@ -95,13 +107,20 @@ interface ValidationContext {
 }
 
 /** A single human/model-readable string, e.g. "input.count must be a number; input.mode must be one of dev, prod". */
-export function formatSchemaErrors(errors: readonly SchemaValidationError[], subject = "input"): string {
-  return errors
-    .map((e) => `${subject}${e.path.replace(/\//g, ".")} ${e.message}`)
-    .join("; ");
+export function formatSchemaErrors(
+  errors: readonly SchemaValidationError[],
+  subject = "input",
+): string {
+  return errors.map((e) => `${subject}${e.path.replace(/\//g, ".")} ${e.message}`).join("; ");
 }
 
-function validateNode(value: unknown, schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validateNode(
+  value: unknown,
+  schema: JsonObject,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   context.steps += 1;
   if (context.steps > MAX_VALIDATION_STEPS) {
     throw SCHEMA_TOO_COMPLEX;
@@ -133,18 +152,29 @@ function validateNode(value: unknown, schema: JsonObject, path: string, errors: 
   if (Array.isArray(enumeration)) {
     const options = ownSchemaItems(enumeration, context);
     if (!options.some((option) => deepEqual(option, value, context))) {
-      errors.push({ path, message: `must be one of ${options.map((o) => stringifySchemaValue(o, context)).join(", ")}` });
+      errors.push({
+        path,
+        message: `must be one of ${options.map((o) => stringifySchemaValue(o, context)).join(", ")}`,
+      });
       return;
     }
   }
 
   const types = normalizeTypes(ownSchemaField(schema, "type", context), context);
   if (types.length > 0 && !types.some((t) => matchesType(value, t))) {
-    errors.push({ path, message: `must be ${types.length === 1 ? `a ${types[0]}` : `one of: ${types.join(", ")}`}` });
+    errors.push({
+      path,
+      message: `must be ${types.length === 1 ? `a ${types[0]}` : `one of: ${types.join(", ")}`}`,
+    });
     return; // type is wrong; deeper checks would be noise
   }
 
-  if (matchesType(value, "object") && typeof value === "object" && value !== null && !Array.isArray(value)) {
+  if (
+    matchesType(value, "object") &&
+    typeof value === "object" &&
+    value !== null &&
+    !Array.isArray(value)
+  ) {
     validateObject(value as Record<string, unknown>, schema, path, errors, context);
   }
   if (Array.isArray(value)) {
@@ -164,7 +194,13 @@ function validateNode(value: unknown, schema: JsonObject, path: string, errors: 
  * holds a skipped keyword can "match" here and fail a full validator, so `oneOf` counts more than one
  * match, and `not` counts its match, only for branches that hold none (see {@link isFullyChecked}).
  */
-function validateComposition(value: unknown, schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validateComposition(
+  value: unknown,
+  schema: JsonObject,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   const branches = (keyword: string): JsonObject[] => {
     const value = ownSchemaField(schema, keyword, context);
     return Array.isArray(value) ? ownSchemaItems(value, context).flatMap(asSchema) : [];
@@ -186,8 +222,14 @@ function validateComposition(value: unknown, schema: JsonObject, path: string, e
     const matched = oneOf.filter(matches);
     const exact = matched.filter((branch) => isFullyChecked(branch, context)).length;
     if (matched.length === 0 || exact >= 2) {
-      const count = matched.length === 0 || exact === matched.length ? String(matched.length) : `at least ${exact}`;
-      errors.push({ path, message: `must match exactly one of the oneOf schemas (matched ${count})` });
+      const count =
+        matched.length === 0 || exact === matched.length
+          ? String(matched.length)
+          : `at least ${exact}`;
+      errors.push({
+        path,
+        message: `must match exactly one of the oneOf schemas (matched ${count})`,
+      });
     }
   }
   const not = asSchema(ownSchemaField(schema, "not", context) ?? null)[0];
@@ -211,7 +253,11 @@ function asSchema(value: JsonValue): JsonObject[] {
  * The target of a local `$ref` (`#` or a `#/` JSON pointer into `root`), or undefined for a remote,
  * anchor or broken reference, which is then not checked.
  */
-function resolveLocalRef(root: JsonObject, ref: string, context: ValidationContext): JsonObject | undefined {
+function resolveLocalRef(
+  root: JsonObject,
+  ref: string,
+  context: ValidationContext,
+): JsonObject | undefined {
   if (ref === "#") return root;
   if (!ref.startsWith("#/")) return undefined;
   let current: JsonValue | undefined = root;
@@ -223,7 +269,9 @@ function resolveLocalRef(root: JsonObject, ref: string, context: ValidationConte
       return undefined;
     }
     if (Array.isArray(current)) {
-      current = /^\d+$/.test(token) ? ownSchemaField(current, String(Number(token)), context) : undefined;
+      current = /^\d+$/.test(token)
+        ? ownSchemaField(current, String(Number(token)), context)
+        : undefined;
     } else if (isJsonObject(current)) {
       current = ownSchemaField(current, token, context);
     } else {
@@ -234,13 +282,60 @@ function resolveLocalRef(root: JsonObject, ref: string, context: ValidationConte
 }
 
 const CHECKED_KEYWORDS = new Set([
-  "type", "enum", "const", "properties", "required", "additionalProperties", "items", "minimum", "maximum",
-  "minLength", "maxLength", "minItems", "maxItems", "pattern", "format", "anyOf", "oneOf", "allOf", "not", "$ref",
-  "exclusiveMinimum", "exclusiveMaximum", "if", "then", "else", "patternProperties", "multipleOf", "uniqueItems", "minProperties", "maxProperties", "propertyNames", "dependentRequired", "dependentSchemas", "contains", "minContains", "maxContains", "prefixItems"
+  "type",
+  "enum",
+  "const",
+  "properties",
+  "required",
+  "additionalProperties",
+  "items",
+  "minimum",
+  "maximum",
+  "minLength",
+  "maxLength",
+  "minItems",
+  "maxItems",
+  "pattern",
+  "format",
+  "anyOf",
+  "oneOf",
+  "allOf",
+  "not",
+  "$ref",
+  "exclusiveMinimum",
+  "exclusiveMaximum",
+  "if",
+  "then",
+  "else",
+  "patternProperties",
+  "multipleOf",
+  "uniqueItems",
+  "minProperties",
+  "maxProperties",
+  "propertyNames",
+  "dependentRequired",
+  "dependentSchemas",
+  "contains",
+  "minContains",
+  "maxContains",
+  "prefixItems",
 ]);
 const ANNOTATION_KEYWORDS = new Set([
-  "$schema", "$id", "$comment", "$defs", "definitions", "$anchor", "title", "description", "default",
-  "examples", "example", "deprecated", "readOnly", "writeOnly", "discriminator"
+  "$schema",
+  "$id",
+  "$comment",
+  "$defs",
+  "definitions",
+  "$anchor",
+  "title",
+  "description",
+  "default",
+  "examples",
+  "example",
+  "deprecated",
+  "readOnly",
+  "writeOnly",
+  "discriminator",
 ]);
 const KNOWN_TYPES = new Set(["string", "number", "integer", "boolean", "array", "object", "null"]);
 
@@ -266,27 +361,36 @@ function isFullyChecked(schema: JsonObject, context: ValidationContext): boolean
       const keyValue = ownSchemaField(node, key, context);
       switch (key) {
         case "$ref": {
-          const target = typeof keyValue === "string" ? resolveLocalRef(context.root, keyValue, context) : undefined;
+          const target =
+            typeof keyValue === "string"
+              ? resolveLocalRef(context.root, keyValue, context)
+              : undefined;
           if (target === undefined) return false;
           pending.push(target);
           break;
         }
         case "type":
-          if (normalizeTypes(keyValue, context).some((type) => !KNOWN_TYPES.has(type))) return false;
+          if (normalizeTypes(keyValue, context).some((type) => !KNOWN_TYPES.has(type)))
+            return false;
           break;
         case "pattern":
           if (typeof keyValue !== "string" || compiledPattern(keyValue) === undefined) return false;
           break;
         case "format":
           // An unknown format is not checked, so a value that "passes" it is not known to match.
-          if (typeof keyValue !== "string" || !CHECKED_JSON_SCHEMA_FORMATS.includes(keyValue)) return false;
+          if (typeof keyValue !== "string" || !CHECKED_JSON_SCHEMA_FORMATS.includes(keyValue))
+            return false;
           break;
         case "properties":
           // A `false` property schema (the key must be absent) is not checked.
-          if (isJsonObject(keyValue) && schemaKeys(keyValue).some((key) => {
-            const sub = ownSchemaField(keyValue, key, context);
-            return sub === false || !pushSchema(sub);
-          })) return false;
+          if (
+            isJsonObject(keyValue) &&
+            schemaKeys(keyValue).some((key) => {
+              const sub = ownSchemaField(keyValue, key, context);
+              return sub === false || !pushSchema(sub);
+            })
+          )
+            return false;
           break;
         case "additionalProperties":
           if (!(keyValue === false || keyValue === true || pushSchema(keyValue))) return false;
@@ -301,10 +405,19 @@ function isFullyChecked(schema: JsonObject, context: ValidationContext): boolean
           if (!pushSchema(keyValue)) return false;
           break;
         case "patternProperties":
-          if (!isJsonObject(keyValue) || schemaKeys(keyValue).some((source) => compiledPattern(source) === undefined || !pushSchema(ownSchemaField(keyValue, source, context)))) return false;
+          if (
+            !isJsonObject(keyValue) ||
+            schemaKeys(keyValue).some(
+              (source) =>
+                compiledPattern(source) === undefined ||
+                !pushSchema(ownSchemaField(keyValue, source, context)),
+            )
+          )
+            return false;
           break;
         case "items":
-          if (!(keyValue === true || (isJsonObject(keyValue) && pushSchema(keyValue)))) return false;
+          if (!(keyValue === true || (isJsonObject(keyValue) && pushSchema(keyValue))))
+            return false;
           break;
         case "not":
           if (!pushSchema(keyValue)) return false;
@@ -312,9 +425,14 @@ function isFullyChecked(schema: JsonObject, context: ValidationContext): boolean
         case "anyOf":
         case "oneOf":
         case "allOf":
-          if (!Array.isArray(keyValue) || !ownSchemaItems(keyValue, context).every((branch) => pushSchema(branch))) return false;
+          if (
+            !Array.isArray(keyValue) ||
+            !ownSchemaItems(keyValue, context).every((branch) => pushSchema(branch))
+          )
+            return false;
           break;
-        default: if (!isEndKeywordFullyChecked(key, keyValue, pushSchema, context)) return false;
+        default:
+          if (!isEndKeywordFullyChecked(key, keyValue, pushSchema, context)) return false;
           break;
       }
     }
@@ -328,8 +446,13 @@ const isSchemaProxy = utilTypes.isProxy;
 /** ownField refuses these Proxy descriptors as absent; a schema must instead reject the validation.
  * Check before hasOwn/keys too, since both can invoke an inherited descriptor trap. */
 function readSchema<T>(schema: object, read: () => T): T {
-  if (isSchemaProxy(schema) && ["getOwnPropertyDescriptor", "getPrototypeOf", "ownKeys"]
-    .some((key) => Object.hasOwn(Object.prototype, key))) throw UNREADABLE_SCHEMA;
+  if (
+    isSchemaProxy(schema) &&
+    ["getOwnPropertyDescriptor", "getPrototypeOf", "ownKeys"].some((key) =>
+      Object.hasOwn(Object.prototype, key),
+    )
+  )
+    throw UNREADABLE_SCHEMA;
   try {
     return read();
   } catch {
@@ -347,14 +470,20 @@ function schemaHasOwn(schema: object, key: string): boolean {
 
 /** Capture an own schema field once per validation, retaining the getter's original receiver.
  * Certainty checks must reuse these values: a later getter result was never validated. */
-function ownSchemaField(schema: JsonObject | readonly unknown[], key: string, context: ValidationContext): JsonValue | undefined {
+function ownSchemaField(
+  schema: JsonObject | readonly unknown[],
+  key: string,
+  context: ValidationContext,
+): JsonValue | undefined {
   let fields = context.schemaFields.get(schema);
   if (fields === undefined) {
     fields = new Map();
     context.schemaFields.set(schema, fields);
   }
   if (fields.has(key)) return fields.get(key);
-  const value = readSchema(schema, () => Object.hasOwn(schema, key) ? ownField(schema, key) as JsonValue | undefined : undefined);
+  const value = readSchema(schema, () =>
+    Object.hasOwn(schema, key) ? (ownField(schema, key) as JsonValue | undefined) : undefined,
+  );
   fields.set(key, value);
   return value;
 }
@@ -371,13 +500,22 @@ function ownSchemaItems(array: JsonValue[], context: ValidationContext): JsonVal
   return items;
 }
 
-function validateObject(value: Record<string, unknown>, schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validateObject(
+  value: Record<string, unknown>,
+  schema: JsonObject,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   const propertySchemas = ownSchemaField(schema, "properties", context);
   const properties = isJsonObject(propertySchemas) ? propertySchemas : undefined;
   const requiredSchema = ownSchemaField(schema, "required", context);
-  const required = Array.isArray(requiredSchema) ? ownSchemaItems(requiredSchema, context).filter((r): r is string => typeof r === "string") : [];
+  const required = Array.isArray(requiredSchema)
+    ? ownSchemaItems(requiredSchema, context).filter((r): r is string => typeof r === "string")
+    : [];
   for (const key of required) {
-    if (declaredField(value, key) === undefined) { // a field only Object.prototype holds is not present
+    if (declaredField(value, key) === undefined) {
+      // a field only Object.prototype holds is not present
       errors.push({ path: `${path}/${key}`, message: "is required" });
     }
   }
@@ -392,17 +530,27 @@ function validateObject(value: Record<string, unknown>, schema: JsonObject, path
   const patternSchemas = ownSchemaField(schema, "patternProperties", context);
   validatePatternPropertyValues(value, patternSchemas, path, errors, context);
   const patterns = patternPropertyMatchers(patternSchemas);
-  validateAdditionalPropertyValues(value, schema, properties, patterns, path, errors, context); validateObjectKeywords(value, schema, path, errors, context);
+  validateAdditionalPropertyValues(value, schema, properties, patterns, path, errors, context);
+  validateObjectKeywords(value, schema, path, errors, context);
   if (ownSchemaField(schema, "additionalProperties", context) === false && patterns !== undefined) {
     for (const key of Object.keys(value)) {
-      if ((properties === undefined || !schemaHasOwn(properties, key)) && !patterns.some((pattern) => pattern.test(key))) {
+      if (
+        (properties === undefined || !schemaHasOwn(properties, key)) &&
+        !patterns.some((pattern) => pattern.test(key))
+      ) {
         errors.push({ path: `${path}/${key}`, message: "is not an allowed property" });
       }
     }
   }
 }
 
-function validateArray(value: unknown[], schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validateArray(
+  value: unknown[],
+  schema: JsonObject,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   const minItems = ownSchemaField(schema, "minItems", context);
   const maxItems = ownSchemaField(schema, "maxItems", context);
   if (typeof minItems === "number" && value.length < minItems) {
@@ -411,17 +559,28 @@ function validateArray(value: unknown[], schema: JsonObject, path: string, error
   if (typeof maxItems === "number" && value.length > maxItems) {
     errors.push({ path, message: `must have at most ${maxItems} item(s)` });
   }
-  const items = ownSchemaField(schema, "items", context); validateArrayKeywords(value, schema, path, errors, context);
+  const items = ownSchemaField(schema, "items", context);
+  validateArrayKeywords(value, schema, path, errors, context);
   if (isJsonObject(items)) {
-    value.forEach((item, i) => { if (i >= prefixItemCount(schema, context)) validateNode(item, items, `${path}/${i}`, errors, context); });
+    value.forEach((item, i) => {
+      if (i >= prefixItemCount(schema, context))
+        validateNode(item, items, `${path}/${i}`, errors, context);
+    });
   }
 }
 
-function validateString(value: string, schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validateString(
+  value: string,
+  schema: JsonObject,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   const minLength = ownSchemaField(schema, "minLength", context);
   const maxLength = ownSchemaField(schema, "maxLength", context);
   // JSON Schema counts characters as code points, so an emoji is one character, not two UTF-16 units.
-  const length = typeof minLength === "number" || typeof maxLength === "number" ? codePointLength(value) : 0;
+  const length =
+    typeof minLength === "number" || typeof maxLength === "number" ? codePointLength(value) : 0;
   if (typeof minLength === "number" && length < minLength) {
     errors.push({ path, message: `must be at least ${minLength} character(s)` });
   }
@@ -485,7 +644,13 @@ function tryRegExp(pattern: string, flags: string): RegExp | undefined {
   }
 }
 
-function validateNumber(value: number, schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validateNumber(
+  value: number,
+  schema: JsonObject,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   const minimum = ownSchemaField(schema, "minimum", context);
   const maximum = ownSchemaField(schema, "maximum", context);
   if (typeof minimum === "number" && value < minimum) {
@@ -494,25 +659,35 @@ function validateNumber(value: number, schema: JsonObject, path: string, errors:
   if (typeof maximum === "number" && value > maximum) {
     errors.push({ path, message: `must be <= ${maximum}` });
   }
-  validateExclusiveBounds(value, schema, path, errors, context); validateMultipleOf(value, schema, path, errors, context);
+  validateExclusiveBounds(value, schema, path, errors, context);
+  validateMultipleOf(value, schema, path, errors, context);
 }
 
 function normalizeTypes(type: JsonValue | undefined, context: ValidationContext): string[] {
   if (typeof type === "string") return [type];
-  if (Array.isArray(type)) return ownSchemaItems(type, context).filter((t): t is string => typeof t === "string");
+  if (Array.isArray(type))
+    return ownSchemaItems(type, context).filter((t): t is string => typeof t === "string");
   return [];
 }
 
 function matchesType(value: unknown, type: string): boolean {
   switch (type) {
-    case "string": return typeof value === "string";
-    case "number": return typeof value === "number" && Number.isFinite(value);
-    case "integer": return typeof value === "number" && Number.isInteger(value);
-    case "boolean": return typeof value === "boolean";
-    case "array": return Array.isArray(value);
-    case "object": return typeof value === "object" && value !== null && !Array.isArray(value);
-    case "null": return value === null;
-    default: return true; // unknown type keyword → don't fail
+    case "string":
+      return typeof value === "string";
+    case "number":
+      return typeof value === "number" && Number.isFinite(value);
+    case "integer":
+      return typeof value === "number" && Number.isInteger(value);
+    case "boolean":
+      return typeof value === "boolean";
+    case "array":
+      return Array.isArray(value);
+    case "object":
+      return typeof value === "object" && value !== null && !Array.isArray(value);
+    case "null":
+      return value === null;
+    default:
+      return true; // unknown type keyword → don't fail
   }
 }
 
@@ -530,7 +705,15 @@ function deepEqual(a: unknown, b: unknown, context: ValidationContext): boolean 
     if (typeof length !== "number" || length !== b.length) return false;
     for (let index = 0; index < length; index += 1) {
       const key = String(index);
-      if (schemaHasOwn(a, key) && !deepEqual(ownSchemaField(a, key, context), Object.hasOwn(b, key) ? b[index] : undefined, context)) return false;
+      if (
+        schemaHasOwn(a, key) &&
+        !deepEqual(
+          ownSchemaField(a, key, context),
+          Object.hasOwn(b, key) ? b[index] : undefined,
+          context,
+        )
+      )
+        return false;
     }
     return true;
   }
@@ -538,15 +721,22 @@ function deepEqual(a: unknown, b: unknown, context: ValidationContext): boolean 
     if (!isJsonObject(a) || !isJsonObject(b)) return false;
     const leftKeys = schemaKeys(a);
     const rightKeys = Object.keys(b);
-    return leftKeys.length === rightKeys.length
-      && leftKeys.every((key) => Object.hasOwn(b, key)
-        && deepEqual(ownSchemaField(a, key, context), b[key], context));
+    return (
+      leftKeys.length === rightKeys.length &&
+      leftKeys.every(
+        (key) =>
+          Object.hasOwn(b, key) && deepEqual(ownSchemaField(a, key, context), b[key], context),
+      )
+    );
   }
   return false;
 }
 
 /** Error text must use the captured const/enum values too, rather than re-running schema getters. */
-function stringifySchemaValue(value: JsonValue | undefined, context: ValidationContext): string | undefined {
+function stringifySchemaValue(
+  value: JsonValue | undefined,
+  context: ValidationContext,
+): string | undefined {
   const copies = new WeakMap<object, JsonValue>();
   const copy = (item: JsonValue | undefined): JsonValue | undefined => {
     if (item === null || typeof item !== "object") return item;
@@ -578,23 +768,48 @@ function stringifySchemaValue(value: JsonValue | undefined, context: ValidationC
 import { declaredField } from "./declared-field.js";
 
 // Draft 6+ numeric `exclusiveMinimum`/`exclusiveMaximum`, and the draft-4 boolean form beside `minimum`/`maximum`.
-function validateExclusiveBounds(value: number, schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validateExclusiveBounds(
+  value: number,
+  schema: JsonObject,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   const exclusiveMinimum = ownSchemaField(schema, "exclusiveMinimum", context);
   const exclusiveMaximum = ownSchemaField(schema, "exclusiveMaximum", context);
-  const lower = typeof exclusiveMinimum === "number" ? exclusiveMinimum : exclusiveMinimum === true ? ownSchemaField(schema, "minimum", context) : undefined;
-  const upper = typeof exclusiveMaximum === "number" ? exclusiveMaximum : exclusiveMaximum === true ? ownSchemaField(schema, "maximum", context) : undefined;
-  if (typeof lower === "number" && value <= lower) errors.push({ path, message: `must be > ${lower}` });
-  if (typeof upper === "number" && value >= upper) errors.push({ path, message: `must be < ${upper}` });
+  const lower =
+    typeof exclusiveMinimum === "number"
+      ? exclusiveMinimum
+      : exclusiveMinimum === true
+        ? ownSchemaField(schema, "minimum", context)
+        : undefined;
+  const upper =
+    typeof exclusiveMaximum === "number"
+      ? exclusiveMaximum
+      : exclusiveMaximum === true
+        ? ownSchemaField(schema, "maximum", context)
+        : undefined;
+  if (typeof lower === "number" && value <= lower)
+    errors.push({ path, message: `must be > ${lower}` });
+  if (typeof upper === "number" && value >= upper)
+    errors.push({ path, message: `must be < ${upper}` });
 }
 
 // `if` picks `then` or `else`. An `if` that holds a skipped keyword could look matched only because of it,
 // so it applies neither branch; a certain mismatch (the validator never invents an error) applies `else`.
-function validateConditional(value: unknown, schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validateConditional(
+  value: unknown,
+  schema: JsonObject,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   const condition = asSchema(ownSchemaField(schema, "if", context) ?? null)[0];
   if (condition === undefined) return;
   const conditionErrors: SchemaValidationError[] = [];
   validateNode(value, condition, path, conditionErrors, context);
-  const keyword = conditionErrors.length > 0 ? "else" : isFullyChecked(condition, context) ? "then" : undefined;
+  const keyword =
+    conditionErrors.length > 0 ? "else" : isFullyChecked(condition, context) ? "then" : undefined;
   if (keyword === undefined) return;
   const branch = asSchema(ownSchemaField(schema, keyword, context) ?? null)[0];
   if (branch !== undefined) validateNode(value, branch, path, errors, context);
@@ -602,7 +817,13 @@ function validateConditional(value: unknown, schema: JsonObject, path: string, e
 
 // Each key a `patternProperties` pattern matches (declared or not) has its value checked against that schema.
 // A pattern that does not compile is skipped, never a rejection.
-function validatePatternPropertyValues(value: Record<string, unknown>, patternProperties: JsonValue | undefined, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validatePatternPropertyValues(
+  value: Record<string, unknown>,
+  patternProperties: JsonValue | undefined,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   if (!isJsonObject(patternProperties)) return;
   for (const source of schemaKeys(patternProperties)) {
     const regex = compiledPattern(source);
@@ -610,18 +831,33 @@ function validatePatternPropertyValues(value: Record<string, unknown>, patternPr
     const [sub] = asSchema(ownSchemaField(patternProperties, source, context) ?? null);
     if (sub === undefined) continue;
     for (const key of Object.keys(value)) {
-      if (regex.test(key) && declaredField(value, key) !== undefined) validateNode(declaredField(value, key), sub, `${path}/${key}`, errors, context);
+      if (regex.test(key) && declaredField(value, key) !== undefined)
+        validateNode(declaredField(value, key), sub, `${path}/${key}`, errors, context);
     }
   }
 }
 
 // An `additionalProperties` schema checks each key that is neither in `properties` nor matched by a pattern.
-function validateAdditionalPropertyValues(value: Record<string, unknown>, schema: JsonObject, properties: JsonObject | undefined, patterns: RegExp[] | undefined, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validateAdditionalPropertyValues(
+  value: Record<string, unknown>,
+  schema: JsonObject,
+  properties: JsonObject | undefined,
+  patterns: RegExp[] | undefined,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   const additional = ownSchemaField(schema, "additionalProperties", context);
-  if (!isJsonObject(additional) || schemaKeys(additional).length === 0 || patterns === undefined) return;
+  if (!isJsonObject(additional) || schemaKeys(additional).length === 0 || patterns === undefined)
+    return;
   for (const key of Object.keys(value)) {
-    if ((properties !== undefined && schemaHasOwn(properties, key)) || patterns.some((pattern) => pattern.test(key))) continue;
-    if (declaredField(value, key) !== undefined) validateNode(declaredField(value, key), additional, `${path}/${key}`, errors, context);
+    if (
+      (properties !== undefined && schemaHasOwn(properties, key)) ||
+      patterns.some((pattern) => pattern.test(key))
+    )
+      continue;
+    if (declaredField(value, key) !== undefined)
+      validateNode(declaredField(value, key), additional, `${path}/${key}`, errors, context);
   }
 }
 
@@ -639,26 +875,59 @@ function isCount(value: JsonValue | undefined): value is number {
 }
 
 /** True when the keyword's value is well formed for a certain check; subschemas it holds are queued for the same test. */
-function isEndKeywordFullyChecked(key: string, value: JsonValue | undefined, pushSchema: (value: JsonValue | undefined) => boolean, context: ValidationContext): boolean {
+function isEndKeywordFullyChecked(
+  key: string,
+  value: JsonValue | undefined,
+  pushSchema: (value: JsonValue | undefined) => boolean,
+  context: ValidationContext,
+): boolean {
   switch (key) {
-    case "multipleOf": return typeof value === "number" && Number.isFinite(value) && value > 0;
-    case "uniqueItems": return typeof value === "boolean";
-    case "minProperties": case "maxProperties": case "minContains": case "maxContains": return isCount(value);
-    case "propertyNames": case "contains": return pushSchema(value);
+    case "multipleOf":
+      return typeof value === "number" && Number.isFinite(value) && value > 0;
+    case "uniqueItems":
+      return typeof value === "boolean";
+    case "minProperties":
+    case "maxProperties":
+    case "minContains":
+    case "maxContains":
+      return isCount(value);
+    case "propertyNames":
+    case "contains":
+      return pushSchema(value);
     case "dependentRequired":
-      return isJsonObject(value) && schemaKeys(value).every((name) => {
-        const names = ownSchemaField(value, name, context);
-        return Array.isArray(names) && ownSchemaItems(names, context).every((entry) => typeof entry === "string");
-      });
-    case "dependentSchemas": return isJsonObject(value) && schemaKeys(value).every((name) => pushSchema(ownSchemaField(value, name, context)));
-    case "prefixItems": return Array.isArray(value) && ownSchemaItems(value, context).every((entry) => pushSchema(entry));
-    default: return true;
+      return (
+        isJsonObject(value) &&
+        schemaKeys(value).every((name) => {
+          const names = ownSchemaField(value, name, context);
+          return (
+            Array.isArray(names) &&
+            ownSchemaItems(names, context).every((entry) => typeof entry === "string")
+          );
+        })
+      );
+    case "dependentSchemas":
+      return (
+        isJsonObject(value) &&
+        schemaKeys(value).every((name) => pushSchema(ownSchemaField(value, name, context)))
+      );
+    case "prefixItems":
+      return (
+        Array.isArray(value) && ownSchemaItems(value, context).every((entry) => pushSchema(entry))
+      );
+    default:
+      return true;
   }
 }
 
 // Float-safe, as Studio's checker: 0.3 is a multiple of 0.1 although 0.3 / 0.1 is 2.9999999999999996 in binary
 // floating point. The tolerance is measured against the step (and the value's own rounding), not the quotient.
-function validateMultipleOf(value: number, schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validateMultipleOf(
+  value: number,
+  schema: JsonObject,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   if (!schemaHasOwn(schema, "multipleOf")) return;
   const step = ownSchemaField(schema, "multipleOf", context);
   if (typeof step !== "number" || !Number.isFinite(step) || step <= 0) {
@@ -667,17 +936,30 @@ function validateMultipleOf(value: number, schema: JsonObject, path: string, err
   }
   const nearest = Math.round(value / step) * step;
   const tolerance = Math.max(step * 1e-9, Math.abs(value) * Number.EPSILON * 4);
-  if (!Number.isFinite(nearest) || Math.abs(value - nearest) > tolerance) errors.push({ path, message: `must be a multiple of ${step}` });
+  if (!Number.isFinite(nearest) || Math.abs(value - nearest) > tolerance)
+    errors.push({ path, message: `must be a multiple of ${step}` });
 }
 
-function validateObjectKeywords(value: Record<string, unknown>, schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validateObjectKeywords(
+  value: Record<string, unknown>,
+  schema: JsonObject,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   const present = Object.keys(value).filter((key) => declaredField(value, key) !== undefined);
-  for (const [keyword, below] of [["minProperties", true], ["maxProperties", false]] as const) {
+  for (const [keyword, below] of [
+    ["minProperties", true],
+    ["maxProperties", false],
+  ] as const) {
     if (!schemaHasOwn(schema, keyword)) continue;
     const bound = ownSchemaField(schema, keyword, context);
     if (!isCount(bound)) errors.push(malformedKeyword(path, keyword));
     else if (below ? present.length < bound : present.length > bound) {
-      errors.push({ path, message: `must have ${below ? "at least" : "at most"} ${bound} property(ies)` });
+      errors.push({
+        path,
+        message: `must have ${below ? "at least" : "at most"} ${bound} property(ies)`,
+      });
     }
   }
   if (schemaHasOwn(schema, "propertyNames")) {
@@ -687,7 +969,8 @@ function validateObjectKeywords(value: Record<string, unknown>, schema: JsonObje
       for (const key of Object.keys(value)) {
         const nameErrors: SchemaValidationError[] = [];
         validateNode(key, names, `${path}/${key}`, nameErrors, context);
-        for (const error of nameErrors) errors.push({ path: `${path}/${key}`, message: `name ${error.message}` });
+        for (const error of nameErrors)
+          errors.push({ path: `${path}/${key}`, message: `name ${error.message}` });
       }
     }
   }
@@ -704,7 +987,11 @@ function validateObjectKeywords(value: Record<string, unknown>, schema: JsonObje
         }
         if (declaredField(value, name) === undefined) continue;
         for (const other of needed as string[]) {
-          if (declaredField(value, other) === undefined) errors.push({ path: `${path}/${other}`, message: `is required when ${name} is present` });
+          if (declaredField(value, other) === undefined)
+            errors.push({
+              path: `${path}/${other}`,
+              message: `is required when ${name} is present`,
+            });
         }
       }
     }
@@ -719,7 +1006,8 @@ function validateObjectKeywords(value: Record<string, unknown>, schema: JsonObje
           errors.push(malformedKeyword(path, "dependentSchemas"));
           break;
         }
-        if (declaredField(value, name) !== undefined) validateNode(value, sub, path, errors, context);
+        if (declaredField(value, name) !== undefined)
+          validateNode(value, sub, path, errors, context);
       }
     }
   }
@@ -733,7 +1021,13 @@ function prefixItemCount(schema: JsonObject, context: ValidationContext): number
   return typeof length === "number" ? length : 0;
 }
 
-function validateArrayKeywords(value: unknown[], schema: JsonObject, path: string, errors: SchemaValidationError[], context: ValidationContext): void {
+function validateArrayKeywords(
+  value: unknown[],
+  schema: JsonObject,
+  path: string,
+  errors: SchemaValidationError[],
+  context: ValidationContext,
+): void {
   if (schemaHasOwn(schema, "uniqueItems")) {
     const unique = ownSchemaField(schema, "uniqueItems", context);
     if (typeof unique !== "boolean") errors.push(malformedKeyword(path, "uniqueItems"));
@@ -742,10 +1036,17 @@ function validateArrayKeywords(value: unknown[], schema: JsonObject, path: strin
       for (let index = 0; index < value.length; index += 1) {
         // An item too deep to canonicalise ends the check: uniqueItems can then miss a duplicate, not invent one.
         let key: string;
-        try { key = canonicalItem(value[index]); } catch { break; }
+        try {
+          key = canonicalItem(value[index]);
+        } catch {
+          break;
+        }
         const first = seen.get(key);
         if (first !== undefined) {
-          errors.push({ path, message: `must have unique items (items ${first} and ${index} are equal)` });
+          errors.push({
+            path,
+            message: `must have unique items (items ${first} and ${index} are equal)`,
+          });
           break;
         }
         seen.set(key, index);
@@ -754,11 +1055,16 @@ function validateArrayKeywords(value: unknown[], schema: JsonObject, path: strin
   }
   if (schemaHasOwn(schema, "contains")) {
     const contains = asSchema(ownSchemaField(schema, "contains", context) ?? null)[0];
-    const minimum = schemaHasOwn(schema, "minContains") ? ownSchemaField(schema, "minContains", context) : 1;
-    const maximum = schemaHasOwn(schema, "maxContains") ? ownSchemaField(schema, "maxContains", context) : undefined;
+    const minimum = schemaHasOwn(schema, "minContains")
+      ? ownSchemaField(schema, "minContains", context)
+      : 1;
+    const maximum = schemaHasOwn(schema, "maxContains")
+      ? ownSchemaField(schema, "maxContains", context)
+      : undefined;
     if (contains === undefined) errors.push(malformedKeyword(path, "contains"));
     else if (!isCount(minimum)) errors.push(malformedKeyword(path, "minContains"));
-    else if (maximum !== undefined && !isCount(maximum)) errors.push(malformedKeyword(path, "maxContains"));
+    else if (maximum !== undefined && !isCount(maximum))
+      errors.push(malformedKeyword(path, "maxContains"));
     else {
       let matched = 0;
       value.forEach((item, index) => {
@@ -766,11 +1072,18 @@ function validateArrayKeywords(value: unknown[], schema: JsonObject, path: strin
         validateNode(item, contains, `${path}/${index}`, itemErrors, context);
         if (itemErrors.length === 0) matched += 1;
       });
-      if (matched < minimum) errors.push({ path, message: `must contain at least ${minimum} item(s) matching the contains schema` });
+      if (matched < minimum)
+        errors.push({
+          path,
+          message: `must contain at least ${minimum} item(s) matching the contains schema`,
+        });
       // A contains schema holding a skipped keyword can count an item that a full validator would not, so only a
       // fully checked one can refuse a value for too many matches.
       if (typeof maximum === "number" && matched > maximum && isFullyChecked(contains, context)) {
-        errors.push({ path, message: `must contain at most ${maximum} item(s) matching the contains schema` });
+        errors.push({
+          path,
+          message: `must contain at most ${maximum} item(s) matching the contains schema`,
+        });
       }
     }
   }
@@ -785,7 +1098,8 @@ function validateArrayKeywords(value: unknown[], schema: JsonObject, path: strin
           errors.push(malformedKeyword(path, "prefixItems"));
           break;
         }
-        if (index < value.length) validateNode(value[index], sub, `${path}/${index}`, errors, context);
+        if (index < value.length)
+          validateNode(value[index], sub, `${path}/${index}`, errors, context);
       }
     }
   }
@@ -799,18 +1113,24 @@ let canonicalTokens = 0;
 function canonicalItem(item: unknown): string {
   const open = new Set<object>();
   const canonical = (entry: unknown): string => {
-    if (entry === null || typeof entry === "string" || typeof entry === "boolean") return JSON.stringify(entry);
-    if (typeof entry === "number") return Number.isFinite(entry) ? JSON.stringify(entry) : `"\u0000${String(entry)}"`;
+    if (entry === null || typeof entry === "string" || typeof entry === "boolean")
+      return JSON.stringify(entry);
+    if (typeof entry === "number")
+      return Number.isFinite(entry) ? JSON.stringify(entry) : `"\u0000${String(entry)}"`;
     // A value JSON has no form for (undefined, a function, a symbol, a bigint) is not a duplicate of anything.
     if (typeof entry !== "object") return `"\u0000other${canonicalTokens++}"`;
     if (open.has(entry)) return `"\u0000cycle${canonicalTokens++}"`;
     // Only plain objects and arrays have a JSON value here; a Date, Map or class instance is not a duplicate of anything.
-    if (!Array.isArray(entry) && ![Object.prototype, null].includes(Object.getPrototypeOf(entry))) return `"\u0000other${canonicalTokens++}"`;
+    if (!Array.isArray(entry) && ![Object.prototype, null].includes(Object.getPrototypeOf(entry)))
+      return `"\u0000other${canonicalTokens++}"`;
     open.add(entry);
     try {
-      if (Array.isArray(entry)) return `[${Array.from({ length: entry.length }, (_unused, index) => canonical(entry[index])).join(",")}]`;
+      if (Array.isArray(entry))
+        return `[${Array.from({ length: entry.length }, (_unused, index) => canonical(entry[index])).join(",")}]`;
       const record = entry as Record<string, unknown>;
-      const keys = Object.keys(record).filter((key) => declaredField(record, key) !== undefined).sort();
+      const keys = Object.keys(record)
+        .filter((key) => declaredField(record, key) !== undefined)
+        .sort();
       return `{${keys.map((key) => `${JSON.stringify(key)}:${canonical(declaredField(record, key))}`).join(",")}}`;
     } finally {
       open.delete(entry);

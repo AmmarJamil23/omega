@@ -18,7 +18,7 @@ import {
   ChatCompletionsCompatibleProvider,
   StructuredResponsesProvider,
   type ChatCompletionsCompatibleOptions,
-  type StructuredResponsesOptions
+  type StructuredResponsesOptions,
 } from "./models.js";
 import type { ModelLimits } from "./model-registry/capabilities.js";
 import { ownField } from "./own-fields.js";
@@ -28,7 +28,7 @@ import type {
   ModelProvider,
   ModelRequest,
   ModelResponse,
-  ModelStreamEvent
+  ModelStreamEvent,
 } from "./types.js";
 
 export type OpenAIApiMode = "responses" | "chat" | "auto";
@@ -41,7 +41,7 @@ const MAX_PROMPT_CACHE_KEY_CHARS = 64;
 
 /** Parse `OMEGA_OPENAI_API_MODE` (`responses` | `chat` | `auto`), defaulting cleanly to `"auto"`. */
 export function resolveOpenAIApiMode(
-  env: Readonly<Record<string, string | undefined>> = {}
+  env: Readonly<Record<string, string | undefined>> = {},
 ): OpenAIApiMode {
   const raw = env[OPENAI_API_MODE_ENV]?.trim().toLowerCase();
   if (raw === "responses" || raw === "response") return "responses";
@@ -88,9 +88,7 @@ export function deriveResponsesEndpointUrl(baseUrl: string): string {
  */
 export function deriveStickyPromptCacheKey(sessionOrTrajectoryId: string): string {
   const trimmed = sessionOrTrajectoryId.trim();
-  const sanitized = trimmed
-    .replace(/[^A-Za-z0-9._:-]+/gu, "-")
-    .replace(/^-+|-+$/gu, "");
+  const sanitized = trimmed.replace(/[^A-Za-z0-9._:-]+/gu, "-").replace(/^-+|-+$/gu, "");
   const core = sanitized.length > 0 ? sanitized : "default";
   if (core.startsWith(DEFAULT_STICKY_CACHE_KEY_PREFIX)) {
     return core.slice(0, MAX_PROMPT_CACHE_KEY_CHARS);
@@ -175,6 +173,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   readonly stickyPromptCacheKey: string;
   readonly honorsMaxOutputTokens = true;
   readonly billing = "paid" as const;
+  readonly billingSource = "caller" as const;
   readonly limits?: ModelLimits;
 
   private readonly normalizedBaseUrl: string;
@@ -202,7 +201,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
         ? explicitKey
         : envKey && envKey.length > 0
           ? envKey
-          : randomUUID()
+          : randomUUID(),
     );
 
     const outputCap = options.maxOutputTokens ?? options.defaultMaxOutputTokens;
@@ -218,17 +217,25 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
       ...(outputCap !== undefined ? { maxOutputTokens: outputCap } : {}),
-      ...(options.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {}),
-      ...(options.supportsTemperature !== undefined ? { supportsTemperature: options.supportsTemperature } : {}),
-      ...(options.supportsToolChoiceNone !== undefined ? { supportsToolChoiceNone: options.supportsToolChoiceNone } : {}),
-      ...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),
+      ...(options.reasoningEffort !== undefined
+        ? { reasoningEffort: options.reasoningEffort }
+        : {}),
+      ...(options.supportsTemperature !== undefined
+        ? { supportsTemperature: options.supportsTemperature }
+        : {}),
+      ...(options.supportsToolChoiceNone !== undefined
+        ? { supportsToolChoiceNone: options.supportsToolChoiceNone }
+        : {}),
+      ...(options.parallelToolCalls !== undefined
+        ? { parallelToolCalls: options.parallelToolCalls }
+        : {}),
       ...(options.strictTools !== undefined ? { strictTools: options.strictTools } : {}),
       ...(options.metadata !== undefined ? { metadata: options.metadata } : {}),
       store: options.store ?? false,
       reasoningModel: isResponsesPreferredModel(options.model),
       keepsTurnHints: options.keepsTurnHints !== false,
       cacheSystemInInput: options.cacheSystemInInput !== false,
-      defaultPromptCacheKey: this.stickyPromptCacheKey
+      defaultPromptCacheKey: this.stickyPromptCacheKey,
     };
 
     const chatOptions: ChatCompletionsCompatibleOptions = {
@@ -242,21 +249,42 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
       ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
-      ...(options.defaultMaxOutputTokens !== undefined ? { defaultMaxOutputTokens: options.defaultMaxOutputTokens } : {}),
-      ...(options.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {}),
-      ...(options.replayReasoningRecentTurns !== undefined ? { replayReasoningRecentTurns: options.replayReasoningRecentTurns } : {}),
-      ...(options.thoughtSignatureFallback !== undefined ? { thoughtSignatureFallback: options.thoughtSignatureFallback } : {}),
-      ...(options.supportsTemperature !== undefined ? { supportsTemperature: options.supportsTemperature } : {}),
-      ...(options.supportsToolChoiceNone !== undefined ? { supportsToolChoiceNone: options.supportsToolChoiceNone } : {}),
-      ...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),
-      ...(options.keepsTurnHints !== undefined ? { keepsTurnHints: options.keepsTurnHints } : {})
+      ...(options.defaultMaxOutputTokens !== undefined
+        ? { defaultMaxOutputTokens: options.defaultMaxOutputTokens }
+        : {}),
+      ...(options.reasoningEffort !== undefined
+        ? { reasoningEffort: options.reasoningEffort }
+        : {}),
+      ...(options.replayReasoningRecentTurns !== undefined
+        ? { replayReasoningRecentTurns: options.replayReasoningRecentTurns }
+        : {}),
+      ...(options.thoughtSignatureFallback !== undefined
+        ? { thoughtSignatureFallback: options.thoughtSignatureFallback }
+        : {}),
+      ...(options.supportsTemperature !== undefined
+        ? { supportsTemperature: options.supportsTemperature }
+        : {}),
+      ...(options.supportsToolChoiceNone !== undefined
+        ? { supportsToolChoiceNone: options.supportsToolChoiceNone }
+        : {}),
+      ...(options.parallelToolCalls !== undefined
+        ? { parallelToolCalls: options.parallelToolCalls }
+        : {}),
+      ...(options.keepsTurnHints !== undefined ? { keepsTurnHints: options.keepsTurnHints } : {}),
     };
 
     this.responsesProvider = new StructuredResponsesProvider(responsesOptions);
     this.chatProvider = new ChatCompletionsCompatibleProvider(chatOptions);
 
-    if (options.keepsTurnHints === true || (options.keepsTurnHints !== false && this.preferResponses)) {
-      Object.defineProperty(this, "keepsTurnHints", { value: true, enumerable: true, configurable: true });
+    if (
+      options.keepsTurnHints === true ||
+      (options.keepsTurnHints !== false && this.preferResponses)
+    ) {
+      Object.defineProperty(this, "keepsTurnHints", {
+        value: true,
+        enumerable: true,
+        configurable: true,
+      });
     }
   }
 
@@ -287,7 +315,9 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
   }
 
   private withStickyPromptCache(request: ModelRequest): ModelRequest {
-    const existingCache = Object.hasOwn(request, "promptCache") ? ownField(request, "promptCache") : undefined;
+    const existingCache = Object.hasOwn(request, "promptCache")
+      ? ownField(request, "promptCache")
+      : undefined;
     const existingKey =
       existingCache !== null && typeof existingCache === "object" && !Array.isArray(existingCache)
         ? ownField(existingCache, "key")
@@ -302,11 +332,13 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
     return {
       ...request,
       promptCache: {
-        ...(existingCache !== null && typeof existingCache === "object" && !Array.isArray(existingCache)
+        ...(existingCache !== null &&
+        typeof existingCache === "object" &&
+        !Array.isArray(existingCache)
           ? (existingCache as NonNullable<ModelRequest["promptCache"]>)
           : {}),
-        key: this.stickyPromptCacheKey
-      }
+        key: this.stickyPromptCacheKey,
+      },
     };
   }
 
@@ -350,7 +382,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
 }
 
 export function createOpenAIAdaptiveProvider(
-  options: OpenAIAdaptiveProviderOptions
+  options: OpenAIAdaptiveProviderOptions,
 ): OpenAIResponsesAdaptiveProvider {
   return new OpenAIResponsesAdaptiveProvider(options);
 }

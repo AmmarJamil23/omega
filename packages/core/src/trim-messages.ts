@@ -1,7 +1,14 @@
 import { estimateContextTokens } from "./context-budget.js";
 import { ownCopy } from "./own-fields.js";
 import type { RuntimeMiddleware } from "./runtime-middleware.js";
-import type { ContentPart, JsonObject, JsonValue, Message, MessageRole, ToolCall } from "./types.js";
+import type {
+  ContentPart,
+  JsonObject,
+  JsonValue,
+  Message,
+  MessageRole,
+  ToolCall,
+} from "./types.js";
 
 /** Options for deterministic history trimming without a model call. Whole messages are kept unless `allowPartial` is set. */
 export interface TrimMessagesOptions {
@@ -59,8 +66,11 @@ const roles: ReadonlySet<string> = new Set(["system", "developer", "user", "assi
 function own<T extends object, K extends keyof T>(value: T, key: K): T[K] | undefined;
 function own(value: unknown, key: PropertyKey): unknown;
 function own(value: unknown, key: PropertyKey): unknown {
-  return value !== null && (typeof value === "object" || typeof value === "function") && Object.hasOwn(value, key)
-    ? Reflect.get(value, key) : undefined;
+  return value !== null &&
+    (typeof value === "object" || typeof value === "function") &&
+    Object.hasOwn(value, key)
+    ? Reflect.get(value, key)
+    : undefined;
 }
 
 function settings(options: TrimMessagesOptions): TrimSettings {
@@ -75,24 +85,40 @@ function settings(options: TrimMessagesOptions): TrimSettings {
   if (typeof maxTokens !== "number" || !Number.isFinite(maxTokens) || maxTokens <= 0) {
     throw new RangeError("maxTokens must be positive and finite");
   }
-  if (strategy !== undefined && strategy !== "first" && strategy !== "last") throw new TypeError("strategy must be first or last");
-  if (tokenCounter !== undefined && typeof tokenCounter !== "function") throw new TypeError("tokenCounter must be a function");
-  if (includeSystem !== undefined && typeof includeSystem !== "boolean") throw new TypeError("includeSystem must be a boolean");
-  if (startOn !== undefined && !roles.has(startOn)) throw new TypeError("startOn must be a message role");
-  if (allowPartial !== undefined && typeof allowPartial !== "boolean") throw new TypeError("allowPartial must be a boolean");
-  if (textSplitter !== undefined && typeof textSplitter !== "function") throw new TypeError("textSplitter must be a function");
+  if (strategy !== undefined && strategy !== "first" && strategy !== "last")
+    throw new TypeError("strategy must be first or last");
+  if (tokenCounter !== undefined && typeof tokenCounter !== "function")
+    throw new TypeError("tokenCounter must be a function");
+  if (includeSystem !== undefined && typeof includeSystem !== "boolean")
+    throw new TypeError("includeSystem must be a boolean");
+  if (startOn !== undefined && !roles.has(startOn))
+    throw new TypeError("startOn must be a message role");
+  if (allowPartial !== undefined && typeof allowPartial !== "boolean")
+    throw new TypeError("allowPartial must be a boolean");
+  if (textSplitter !== undefined && typeof textSplitter !== "function")
+    throw new TypeError("textSplitter must be a function");
   return {
-    maxTokens, strategy: strategy ?? "last", tokenCounter: tokenCounter ?? estimateSafely, includeSystem: includeSystem ?? true, startOn,
-    endOn: endRoles(endOn), allowPartial: allowPartial ?? false, textSplitter: textSplitter ?? splitAfterNewlines
+    maxTokens,
+    strategy: strategy ?? "last",
+    tokenCounter: tokenCounter ?? estimateSafely,
+    includeSystem: includeSystem ?? true,
+    startOn,
+    endOn: endRoles(endOn),
+    allowPartial: allowPartial ?? false,
+    textSplitter: textSplitter ?? splitAfterNewlines,
   };
 }
 
 function endRoles(value: unknown): ReadonlySet<MessageRole> | undefined {
   if (value === undefined) return undefined;
-  const list = Array.isArray(value) ? value as unknown[] : [value];
+  const list = Array.isArray(value) ? (value as unknown[]) : [value];
   if (list.length === 0) throw new TypeError("endOn must not be an empty list");
   for (let index = 0; index < list.length; index++) {
-    if (!Object.hasOwn(list, index) || typeof list[index] !== "string" || !roles.has(list[index] as string)) {
+    if (
+      !Object.hasOwn(list, index) ||
+      typeof list[index] !== "string" ||
+      !roles.has(list[index] as string)
+    ) {
       throw new TypeError("endOn must be a message role or a list of message roles");
     }
   }
@@ -139,7 +165,10 @@ function splitAfterNewlines(text: string): string[] {
  * throws. Selection counts whole candidates (quadratic worst-case work), without assuming
  * additive or monotone token costs. No summaries or model calls are used.
  */
-export function trimMessages(messages: readonly Message[], options: TrimMessagesOptions): Message[] {
+export function trimMessages(
+  messages: readonly Message[],
+  options: TrimMessagesOptions,
+): Message[] {
   return trimWithSettings(messages, settings(options));
 }
 
@@ -155,7 +184,7 @@ export function trimHistoryMiddleware(options: TrimMessagesOptions): RuntimeMidd
       const copy = ownCopy(request);
       const messages = Object.hasOwn(copy, "messages") ? copy.messages : own(request, "messages");
       return Object.assign(copy, { messages: trimWithSettings(messages ?? [], configured) });
-    }
+    },
   };
 }
 
@@ -185,15 +214,24 @@ function trimWithSettings(messages: readonly Message[], options: TrimSettings): 
   };
   if (tokens([]) !== 0) throw new RangeError("tokenCounter must count an empty history as zero");
   const first = messages[0];
-  const pinned = options.includeSystem && first !== undefined && own(first, "role") === "system" ? [first] : [];
+  const pinned =
+    options.includeSystem && first !== undefined && own(first, "role") === "system" ? [first] : [];
   const units = safeUnits(messages.slice(pinned.length));
-  const starts = (unit: readonly Message[]): boolean => options.startOn === undefined || own(unit[0]!, "role") === options.startOn;
-  const endsOn = (unit: readonly Message[]): boolean => options.endOn === undefined || options.endOn.has(own(unit.at(-1)!, "role") as MessageRole);
-  const cut = (unit: readonly Message[] | undefined, role: ReadonlySet<MessageRole> | MessageRole | undefined, keep: "head" | "tail",
-    fits: (candidate: Message) => boolean): Message | undefined => {
-    if (!options.allowPartial || unit === undefined || unit.length !== 1 || !cuttable(unit[0]!)) return undefined;
+  const starts = (unit: readonly Message[]): boolean =>
+    options.startOn === undefined || own(unit[0]!, "role") === options.startOn;
+  const endsOn = (unit: readonly Message[]): boolean =>
+    options.endOn === undefined || options.endOn.has(own(unit.at(-1)!, "role") as MessageRole);
+  const cut = (
+    unit: readonly Message[] | undefined,
+    role: ReadonlySet<MessageRole> | MessageRole | undefined,
+    keep: "head" | "tail",
+    fits: (candidate: Message) => boolean,
+  ): Message | undefined => {
+    if (!options.allowPartial || unit === undefined || unit.length !== 1 || !cuttable(unit[0]!))
+      return undefined;
     const author = own(unit[0]!, "role") as MessageRole;
-    if (role !== undefined && !(typeof role === "string" ? role === author : role.has(author))) return undefined;
+    if (role !== undefined && !(typeof role === "string" ? role === author : role.has(author)))
+      return undefined;
     return shrink(unit[0]!, keep, options.textSplitter, fits);
   };
   if (options.strategy === "first") {
@@ -208,11 +246,19 @@ function trimWithSettings(messages: readonly Message[], options: TrimSettings): 
         const candidate = [...pinned, ...units.slice(start, end).flat()];
         if (tokens(candidate) > options.maxTokens) continue;
         if (plain === -1) plain = end;
-        if (!needsEnd) { valid = candidate; break; }
+        if (!needsEnd) {
+          valid = candidate;
+          break;
+        }
       }
       const kept = plain === -1 ? start : plain;
       const retained = [...pinned, ...units.slice(start, kept).flat()];
-      const piece = cut(units[kept], options.endOn, "head", (candidate) => tokens([...retained, candidate]) <= options.maxTokens);
+      const piece = cut(
+        units[kept],
+        options.endOn,
+        "head",
+        (candidate) => tokens([...retained, candidate]) <= options.maxTokens,
+      );
       if (piece !== undefined) return [...retained, piece];
       if (valid !== undefined) return valid;
     }
@@ -225,13 +271,25 @@ function trimWithSettings(messages: readonly Message[], options: TrimSettings): 
     for (let start = 0; start < body.length; start++) {
       if (!starts(body[start]!)) continue;
       const candidate = [...pinned, ...body.slice(start).flat()];
-      if (tokens(candidate) <= options.maxTokens) { found = start; result = candidate; break; }
+      if (tokens(candidate) <= options.maxTokens) {
+        found = start;
+        result = candidate;
+        break;
+      }
     }
     // The message that did not fit is the nearest unit before the window that can start it.
     let before = (found === -1 ? body.length : found) - 1;
     while (before >= 0 && !starts(body[before]!)) before--;
     const tail = body.slice(before + 1).flat();
-    const piece = before < 0 ? undefined : cut(body[before], options.startOn, "tail", (candidate) => tokens([...pinned, candidate, ...tail]) <= options.maxTokens);
+    const piece =
+      before < 0
+        ? undefined
+        : cut(
+            body[before],
+            options.startOn,
+            "tail",
+            (candidate) => tokens([...pinned, candidate, ...tail]) <= options.maxTokens,
+          );
     if (piece !== undefined) return [...pinned, piece, ...tail];
     if (found !== -1) return result;
   }
@@ -246,7 +304,8 @@ function cuttable(message: Message): boolean {
 
 function pieces(text: string, split: (text: string) => readonly string[]): readonly string[] {
   const result: unknown = split(text);
-  if (!Array.isArray(result) || result.some((piece) => typeof piece !== "string")) throw new TypeError("textSplitter must return an array of strings");
+  if (!Array.isArray(result) || result.some((piece) => typeof piece !== "string"))
+    throw new TypeError("textSplitter must return an array of strings");
   return (result as string[]).filter((piece) => piece.length > 0);
 }
 
@@ -255,15 +314,28 @@ function pieces(text: string, split: (text: string) => readonly string[]): reado
  * cut by `split`. Each level finds its longest fitting slice by binary search over slice lengths 1 to n - 1, so a
  * returned slice always fits; the whole message is not offered, as it did not fit.
  */
-function shrink(message: Message, keep: "head" | "tail", split: (text: string) => readonly string[], fits: (candidate: Message) => boolean): Message | undefined {
+function shrink(
+  message: Message,
+  keep: "head" | "tail",
+  split: (text: string) => readonly string[],
+  fits: (candidate: Message) => boolean,
+): Message | undefined {
   const content = own(message, "content") as string | ContentPart[];
-  const slice = <T>(items: readonly T[], size: number): T[] => keep === "tail" ? items.slice(items.length - size) : items.slice(0, size);
-  const best = (total: number, make: (size: number) => Message | undefined): Message | undefined => {
-    const attempt = (size: number): boolean => { const candidate = make(size); return candidate !== undefined && fits(candidate); };
+  const slice = <T>(items: readonly T[], size: number): T[] =>
+    keep === "tail" ? items.slice(items.length - size) : items.slice(0, size);
+  const best = (
+    total: number,
+    make: (size: number) => Message | undefined,
+  ): Message | undefined => {
+    const attempt = (size: number): boolean => {
+      const candidate = make(size);
+      return candidate !== undefined && fits(candidate);
+    };
     let low = 0;
-    for (let high = total - 1; low < high;) {
+    for (let high = total - 1; low < high; ) {
       const middle = Math.ceil((low + high) / 2);
-      if (attempt(middle)) low = middle; else high = middle - 1;
+      if (attempt(middle)) low = middle;
+      else high = middle - 1;
     }
     return low > 0 ? make(low) : undefined;
   };
@@ -273,16 +345,25 @@ function shrink(message: Message, keep: "head" | "tail", split: (text: string) =
   };
   if (typeof content === "string") {
     const texts = pieces(content, split);
-    return best(texts.length, (size) => { const text = withText(texts, size); return text === undefined ? undefined : { ...message, content: text }; });
+    return best(texts.length, (size) => {
+      const text = withText(texts, size);
+      return text === undefined ? undefined : { ...message, content: text };
+    });
   }
   if (content.length > 1) {
     const found = best(content.length, (size) => ({ ...message, content: slice(content, size) }));
     if (found !== undefined) return found;
   }
   const edge = keep === "tail" ? content.at(-1) : content[0];
-  if (edge === undefined || own(edge, "type") !== "text" || typeof own(edge, "text") !== "string") return undefined;
+  if (edge === undefined || own(edge, "type") !== "text" || typeof own(edge, "text") !== "string")
+    return undefined;
   const texts = pieces(own(edge, "text") as string, split);
-  return best(texts.length, (size) => { const text = withText(texts, size); return text === undefined ? undefined : { ...message, content: [{ ...edge, text } as ContentPart] }; });
+  return best(texts.length, (size) => {
+    const text = withText(texts, size);
+    return text === undefined
+      ? undefined
+      : { ...message, content: [{ ...edge, text } as ContentPart] };
+  });
 }
 
 // Spans deliberately include intervening text: splitting that span can otherwise orphan
@@ -304,7 +385,10 @@ function safeUnits(messages: readonly Message[]): Message[][] {
       found.set(index, new Set());
       for (const call of calls) {
         const id = own(call, "id");
-        if (typeof id !== "string" || id.length === 0) { invalid.add(index); continue; }
+        if (typeof id !== "string" || id.length === 0) {
+          invalid.add(index);
+          continue;
+        }
         ids.add(id);
         const pending = open.get(id) ?? [];
         // Only unresolved reuse is ambiguous; link its spans before discarding the unit.
@@ -319,10 +403,16 @@ function safeUnits(messages: readonly Message[]): Message[][] {
       }
     } else if (role === "tool") {
       const id = own(message, "toolCallId") ?? own(message, "name");
-      if (typeof id !== "string") { invalid.add(index); return; }
+      if (typeof id !== "string") {
+        invalid.add(index);
+        return;
+      }
       // Additional results still belong to the latest declaration, until an id is reused.
       const owner = open.get(id)?.pop() ?? latest.get(id);
-      if (owner === undefined) { invalid.add(index); return; }
+      if (owner === undefined) {
+        invalid.add(index);
+        return;
+      }
       ends[owner] = Math.max(ends[owner]!, index);
       found.get(owner)!.add(id);
     }
@@ -331,7 +421,7 @@ function safeUnits(messages: readonly Message[]): Message[][] {
     if ([...ids].some((id) => !found.get(owner)!.has(id))) invalid.add(owner);
   }
   const units: Message[][] = [];
-  for (let start = 0; start < messages.length;) {
+  for (let start = 0; start < messages.length; ) {
     let end = ends[start]!;
     let valid = true;
     for (let index = start; index <= end; index++) {
@@ -347,32 +437,48 @@ function safeUnits(messages: readonly Message[]): Message[][] {
 // The shared estimator uses ordinary property reads. Project only the fields it consumes,
 // explicitly shadowing optional fields; JSON payloads have no prototypes at any depth.
 function estimateSafely(messages: readonly Message[]): number {
-  return estimateContextTokens(messages.map((message): Message => {
-    const content = own(message, "content") ?? "";
-    return {
-      role: own(message, "role") ?? "user",
-      content: typeof content === "string" ? content : content.map(projectPart),
-      toolCalls: (own(message, "toolCalls") ?? []).map(projectCall)
-    };
-  }));
+  return estimateContextTokens(
+    messages.map((message): Message => {
+      const content = own(message, "content") ?? "";
+      return {
+        role: own(message, "role") ?? "user",
+        content: typeof content === "string" ? content : content.map(projectPart),
+        toolCalls: (own(message, "toolCalls") ?? []).map(projectCall),
+      };
+    }),
+  );
 }
 
 function projectPart(part: ContentPart): ContentPart {
   const type = own(part, "type");
   if (type === "text") return { type, text: own(part, "text") as string };
-  if (type === "event") return { type, name: "", payload: safeJson(own(part, "payload") as JsonObject) as JsonObject };
+  if (type === "event")
+    return { type, name: "", payload: safeJson(own(part, "payload") as JsonObject) as JsonObject };
   if (type === "search_result") {
     const blocks = own(part, "content") as readonly { readonly text: string }[] | undefined;
-    return { type, source: "", title: "", content: (blocks ?? []).map((block) => ({ type: "text" as const, text: own(block, "text") as string })) };
+    return {
+      type,
+      source: "",
+      title: "",
+      content: (blocks ?? []).map((block) => ({
+        type: "text" as const,
+        text: own(block, "text") as string,
+      })),
+    };
   }
   return { type: type ?? "image", url: (own(part, "url") as string | undefined) ?? "" };
 }
 
 function projectCall(call: ToolCall): ToolCall {
   const metadata = own(call, "providerMetadata");
-  const chat = metadata !== null && typeof metadata === "object" ? own(metadata, "chatCompletions") : undefined;
-  const reasoning = chat !== null && typeof chat === "object" ? own(chat, "reasoningContent") : undefined;
-  const details = chat !== null && typeof chat === "object" ? own(chat, "reasoningDetails") : undefined;
+  const chat =
+    metadata !== null && typeof metadata === "object"
+      ? own(metadata, "chatCompletions")
+      : undefined;
+  const reasoning =
+    chat !== null && typeof chat === "object" ? own(chat, "reasoningContent") : undefined;
+  const details =
+    chat !== null && typeof chat === "object" ? own(chat, "reasoningDetails") : undefined;
   const plain = chat !== null && typeof chat === "object" ? own(chat, "reasoning") : undefined;
   return {
     id: own(call, "id") ?? "",
@@ -380,11 +486,15 @@ function projectCall(call: ToolCall): ToolCall {
     arguments: safeJson(own(call, "arguments") ?? {}) as JsonObject,
     // Only what the estimator counts: replayed reasoning text and OpenRouter reasoning_details. Both are always
     // own fields, so an inherited Object.prototype value is never read.
-    providerMetadata: { chatCompletions: {
-      reasoningContent: typeof reasoning === "string" ? reasoning : "",
-      ...(typeof plain === "string" ? { reasoning: plain } : {}),
-      reasoningDetails: Array.isArray(details) ? safeJson(details as JsonValue) as JsonValue[] : []
-    } }
+    providerMetadata: {
+      chatCompletions: {
+        reasoningContent: typeof reasoning === "string" ? reasoning : "",
+        ...(typeof plain === "string" ? { reasoning: plain } : {}),
+        reasoningDetails: Array.isArray(details)
+          ? (safeJson(details as JsonValue) as JsonValue[])
+          : [],
+      },
+    },
   };
 }
 
@@ -393,9 +503,10 @@ function safeJson(value: JsonValue, seen = new Map<object, JsonValue>()): JsonVa
   const existing = seen.get(value);
   if (existing !== undefined) return existing;
   if (Array.isArray(value)) {
-    const copy = Object.setPrototypeOf(new Array<JsonValue>(value.length), null) as JsonValue[];
+    const copy = new Array<JsonValue>(value.length);
     seen.set(value, copy);
-    for (let index = 0; index < value.length; index++) copy[index] = safeJson(own(value, index) as JsonValue ?? null, seen);
+    for (let index = 0; index < value.length; index++)
+      copy[index] = safeJson((own(value, index) as JsonValue) ?? null, seen);
     return copy;
   }
   const copy = Object.create(null) as JsonObject;

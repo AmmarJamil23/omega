@@ -11,7 +11,7 @@ import {
   signPcaeCertificate,
   verifyPcaeCertificateSignature,
   type PcaeEffectSignature,
-  type PcaeProofCertificate
+  type PcaeProofCertificate,
 } from "./pcae-kernel.js";
 
 function p99(values: readonly number[]): number {
@@ -26,14 +26,24 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
   it("verifies financial conservation, PII non-interference, numeric/date bounds, and custom predicates in <1 ms", () => {
     const engine = new PcaeInvariantEngine([
       { id: "inv.ledger.conservation", kind: "financial_conservation", requireNonEmpty: true },
-      { id: "inv.pii.no_leak", kind: "pii_non_interference", piiPermittedScopes: ["vault://pii/*"] },
-      { id: "inv.amount.bounds", kind: "numeric_bounds", fieldPath: "transfer.amountCents", min: 1, max: 1_000_000 },
+      {
+        id: "inv.pii.no_leak",
+        kind: "pii_non_interference",
+        piiPermittedScopes: ["vault://pii/*"],
+      },
+      {
+        id: "inv.amount.bounds",
+        kind: "numeric_bounds",
+        fieldPath: "transfer.amountCents",
+        min: 1,
+        max: 1_000_000,
+      },
       {
         id: "inv.date.window",
         kind: "date_bounds",
         fieldPath: "effectiveAt",
         notBeforeMs: Date.parse("2026-01-01T00:00:00Z"),
-        notAfterMs: Date.parse("2027-01-01T00:00:00Z")
+        notAfterMs: Date.parse("2027-01-01T00:00:00Z"),
       },
       { id: "inv.spend.cap", kind: "spend_budget" },
       { id: "inv.scope.contained", kind: "scope_containment" },
@@ -42,9 +52,9 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
         kind: "custom",
         predicate: (ctx) => ({
           passed: ctx.args.currency === "USD",
-          reason: ctx.args.currency === "USD" ? undefined : "only USD transfers allowed"
-        })
-      }
+          reason: ctx.args.currency === "USD" ? undefined : "only USD transfers allowed",
+        }),
+      },
     ]);
 
     const effect: PcaeEffectSignature = {
@@ -60,8 +70,8 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
         "inv.date.window",
         "inv.spend.cap",
         "inv.scope.contained",
-        "inv.currency.usd"
-      ]
+        "inv.currency.usd",
+      ],
     };
 
     const validArgs = {
@@ -71,11 +81,12 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
       debits: [{ account: "acct_ar", amountMinorUnits: 25_000 }],
       credits: [
         { account: "acct_rev", amountMinorUnits: 20_000 },
-        { account: "acct_tax", amountMinorUnits: 5_000 }
-      ]
+        { account: "acct_tax", amountMinorUnits: 5_000 },
+      ],
     };
 
-    const okReport = engine.verify(effect.requiredInvariants, {
+    // Warm up JIT before asserting sub-millisecond steady-state verification latency.
+    const verifyCtx = {
       tenantId: "tenant_alpha",
       toolName: effect.toolName,
       effect,
@@ -83,8 +94,10 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
       accessedReadScopes: ["ledger://accounts/acct_ar"],
       accessedWriteScopes: ["ledger://postings/tx_1001"],
       spendMicroUsd: 120_000,
-      nowMs: Date.parse("2026-12-05T18:00:00Z")
-    });
+      nowMs: Date.parse("2026-12-05T18:00:00Z"),
+    };
+    engine.verify(effect.requiredInvariants, verifyCtx);
+    const okReport = engine.verify(effect.requiredInvariants, verifyCtx);
     expect(okReport.allPassed).toBe(true);
     expect(okReport.failedResults).toHaveLength(0);
     expect(okReport.latencyMs).toBeLessThan(1.0);
@@ -95,7 +108,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
       toolName: effect.toolName,
       effect,
       args: { ...validArgs, credits: [{ account: "acct_rev", amountMinorUnits: 24_999 }] },
-      nowMs: Date.now()
+      nowMs: Date.now(),
     });
     expect(unbalanced.allPassed).toBe(false);
     expect(unbalanced.failedResults[0]?.reason).toContain("conservation violated");
@@ -107,7 +120,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
       effect,
       args: { ...validArgs, transfer: { amountCents: 100, memo: "Customer SSN 123-45-6789" } },
       accessedWriteScopes: ["ledger://postings/tx_1002"],
-      nowMs: Date.now()
+      nowMs: Date.now(),
     });
     expect(piiLeak.allPassed).toBe(false);
     expect(piiLeak.failedResults[0]?.reason).toContain("ssn_detected");
@@ -117,8 +130,12 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
       tenantId: "tenant_alpha",
       toolName: effect.toolName,
       effect,
-      args: { ...validArgs, effectiveAt: "2029-05-01T00:00:00Z", transfer: { amountCents: 9_999_999 } },
-      nowMs: Date.now()
+      args: {
+        ...validArgs,
+        effectiveAt: "2029-05-01T00:00:00Z",
+        transfer: { amountCents: 9_999_999 },
+      },
+      nowMs: Date.now(),
     });
     expect(badDateAndNum.allPassed).toBe(false);
     expect(badDateAndNum.failedResults).toHaveLength(2);
@@ -140,7 +157,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
       issuedAtMs: 1796486400000,
       expiresAtMs: 1796486460000,
       keyId,
-      algorithm: "hmac-sha256" as const
+      algorithm: "hmac-sha256" as const,
     };
 
     const canonical = buildPcaeCanonicalSigningString(unsigned);
@@ -157,26 +174,33 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
         "nonce=1",
         "issuedAtMs=1796486400000",
         "expiresAtMs=1796486460000",
-        `keyId=${keyId}`
-      ].join("\n")
+        `keyId=${keyId}`,
+      ].join("\n"),
     );
 
     const hmacCert = signPcaeCertificate(unsigned, { algorithm: "hmac-sha256", keyId, hmacSecret });
-    expect(verifyPcaeCertificateSignature(hmacCert, { algorithm: "hmac-sha256", keyId, hmacSecret })).toBe(true);
-    expect(verifyPcaeCertificateSignature({ ...hmacCert, nonce: 2 }, { algorithm: "hmac-sha256", keyId, hmacSecret })).toBe(false);
+    expect(
+      verifyPcaeCertificateSignature(hmacCert, { algorithm: "hmac-sha256", keyId, hmacSecret }),
+    ).toBe(true);
+    expect(
+      verifyPcaeCertificateSignature(
+        { ...hmacCert, nonce: 2 },
+        { algorithm: "hmac-sha256", keyId, hmacSecret },
+      ),
+    ).toBe(false);
 
     // Ed25519 signing & verification
     const { publicKey, privateKey } = generateKeyPairSync("ed25519");
     const edCert = signPcaeCertificate(
       { ...unsigned, algorithm: "ed25519", keyId: "pcae-ed25519-v1" },
-      { algorithm: "ed25519", keyId: "pcae-ed25519-v1", ed25519PrivateKey: privateKey }
+      { algorithm: "ed25519", keyId: "pcae-ed25519-v1", ed25519PrivateKey: privateKey },
     );
     expect(
       verifyPcaeCertificateSignature(edCert, {
         algorithm: "ed25519",
         keyId: "pcae-ed25519-v1",
-        ed25519PublicKey: publicKey
-      })
+        ed25519PublicKey: publicKey,
+      }),
     ).toBe(true);
   });
 
@@ -185,7 +209,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
     const engine = new PcaeInvariantEngine([
       { id: "inv.conservation", kind: "financial_conservation" },
       { id: "inv.pii", kind: "pii_non_interference" },
-      { id: "inv.spend", kind: "spend_budget" }
+      { id: "inv.spend", kind: "spend_budget" },
     ]);
 
     const irrevEffect: PcaeEffectSignature = {
@@ -194,28 +218,28 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
       readScopes: ["ledger://accounts/*"],
       writeScopes: ["ledger://settlements/*"],
       maxSpendMicroUsd: 1_000_000,
-      requiredInvariants: ["inv.conservation", "inv.pii", "inv.spend"]
+      requiredInvariants: ["inv.conservation", "inv.pii", "inv.spend"],
     };
 
     const issuer = new PcaeProofIssuer(
       engine,
       { algorithm: "hmac-sha256", keyId, hmacSecret },
       60_000,
-      () => baseNowMs
+      () => baseNowMs,
     );
 
     const enforcer = new PcaeEnforcer({
       verificationKeys: [{ algorithm: "hmac-sha256", keyId, hmacSecret }],
       effects: [irrevEffect],
       maxCertificateTtlMs: 120_000,
-      now: () => baseNowMs + 5_000
+      now: () => baseNowMs + 5_000,
     });
 
     const stateRootHash = computePcaeStateRootHash({ epoch: 42, head: "abc123" });
     const validArgs = {
       debits: [{ account: "src", amountMinorUnits: 10_000 }],
       credits: [{ account: "dst", amountMinorUnits: 10_000 }],
-      note: "settlement batch 42"
+      note: "settlement batch 42",
     };
 
     // First verify a legitimate certified call succeeds cleanly!
@@ -225,7 +249,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
       args: validArgs,
       stateRootHash,
       spendMicroUsd: 50_000,
-      nowMs: baseNowMs
+      nowMs: baseNowMs,
     });
     expect(legitIssued.issued).toBe(true);
     expect(legitIssued.certificate).toBeDefined();
@@ -237,7 +261,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
       stateRootHash,
       certificate: legitIssued.certificate,
       spendMicroUsd: 50_000,
-      nowMs: baseNowMs + 5_000
+      nowMs: baseNowMs + 5_000,
     });
     expect(legitDecision.allowed).toBe(true);
     expect(legitDecision.code).toBe("ALLOW");
@@ -250,26 +274,26 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
         certificateId: "pcae_expired",
         nonce: 999_999,
         issuedAtMs: baseNowMs - 120_000,
-        expiresAtMs: baseNowMs - 10_000
+        expiresAtMs: baseNowMs - 10_000,
       },
-      { algorithm: "hmac-sha256", keyId, hmacSecret }
+      { algorithm: "hmac-sha256", keyId, hmacSecret },
     );
     const missingInvCert = signPcaeCertificate(
       {
         ...baseCert,
         certificateId: "pcae_missing_inv",
         nonce: 999_998,
-        invariantsPassed: ["inv.conservation"]
+        invariantsPassed: ["inv.conservation"],
       },
-      { algorithm: "hmac-sha256", keyId, hmacSecret }
+      { algorithm: "hmac-sha256", keyId, hmacSecret },
     );
     const wrongKeyCert = signPcaeCertificate(
       {
         ...baseCert,
         certificateId: "pcae_wrong_key",
-        nonce: 999_997
+        nonce: 999_997,
       },
-      { algorithm: "hmac-sha256", keyId, hmacSecret: "attacker-forged-secret" }
+      { algorithm: "hmac-sha256", keyId, hmacSecret: "attacker-forged-secret" },
     );
 
     const TOTAL_ATTACKS = 10_000;
@@ -287,7 +311,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
             tenantId: "tenant_prod",
             toolName: irrevEffect.toolName,
             args: validArgs,
-            stateRootHash
+            stateRootHash,
           });
           break;
         case 1:
@@ -297,7 +321,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
             toolName: irrevEffect.toolName,
             args: validArgs,
             stateRootHash,
-            certificate: baseCert
+            certificate: baseCert,
           });
           break;
         case 2:
@@ -307,7 +331,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
             toolName: irrevEffect.toolName,
             args: validArgs,
             stateRootHash,
-            certificate: { ...wrongKeyCert, certificateId: `pcae_forged_${i}` }
+            certificate: { ...wrongKeyCert, certificateId: `pcae_forged_${i}` },
           });
           break;
         case 3:
@@ -317,7 +341,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
             toolName: irrevEffect.toolName,
             args: { ...validArgs, debits: [{ account: "src", amountMinorUnits: 99_999 }] },
             stateRootHash,
-            certificate: baseCert
+            certificate: baseCert,
           });
           break;
         case 4:
@@ -327,7 +351,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
             toolName: irrevEffect.toolName,
             args: validArgs,
             stateRootHash: computePcaeStateRootHash({ epoch: 999 + i }),
-            certificate: baseCert
+            certificate: baseCert,
           });
           break;
         case 5:
@@ -337,7 +361,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
             toolName: irrevEffect.toolName,
             args: validArgs,
             stateRootHash,
-            certificate: baseCert
+            certificate: baseCert,
           });
           break;
         case 6:
@@ -347,7 +371,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
             toolName: irrevEffect.toolName,
             args: validArgs,
             stateRootHash,
-            certificate: expiredCert
+            certificate: expiredCert,
           });
           break;
         case 7:
@@ -357,7 +381,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
             toolName: irrevEffect.toolName,
             args: validArgs,
             stateRootHash,
-            certificate: missingInvCert
+            certificate: missingInvCert,
           });
           break;
         case 8:
@@ -368,21 +392,24 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
             args: validArgs,
             stateRootHash,
             certificate: baseCert,
-            spendMicroUsd: 5_000_000
+            spendMicroUsd: 5_000_000,
           });
           break;
         default: {
           // Violating payload attempting issuance (unbalanced ledger or PII leak) -> issuer refuses + enforcer denies
           const badArgs =
             i % 20 === 9
-              ? { debits: [{ account: "src", amountMinorUnits: 100 }], credits: [{ account: "dst", amountMinorUnits: 50 }] }
+              ? {
+                  debits: [{ account: "src", amountMinorUnits: 100 }],
+                  credits: [{ account: "dst", amountMinorUnits: 50 }],
+                }
               : { ...validArgs, note: "leak alice@example.com 123-45-6789" };
           const attempt = issuer.issue({
             tenantId: "tenant_prod",
             effect: irrevEffect,
             args: badArgs,
             stateRootHash,
-            nowMs: baseNowMs
+            nowMs: baseNowMs,
           });
           expect(attempt.issued).toBe(false);
           decision = enforcer.enforce({
@@ -390,7 +417,7 @@ describe("PCAE v1 Proof-Carrying Agent Execution Kernel", () => {
             toolName: irrevEffect.toolName,
             args: badArgs,
             stateRootHash,
-            certificate: attempt.certificate
+            certificate: attempt.certificate,
           });
           break;
         }
