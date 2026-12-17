@@ -43,7 +43,7 @@ Run agents on DeepSeek's models by writing `deepseek:<model>` as the agent's mod
 
 <details><summary>Source</summary>
 
-The route and its key variable: `packages/core/src/models.ts:6847`. The provider the prefix builds: `packages/core/src/models.ts:7108-7127`. What the provider supports and how it bills: `packages/core/src/models.ts:1065-1070`. Tool names: `packages/core/src/models.ts:8041-8066`. Images: `packages/core/src/models.ts:7671-7680`. Declines: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8896-8905`. Usage: `packages/core/src/models.ts:8590-8658`. The provider takes the answer from `content`, tool calls from `tool_calls` and usage from `usage`: `packages/core/src/models.ts:1237-1289`, `packages/core/src/models.ts:8775-8847`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5416-5438`; `runJson` checks the reply, `packages/core/src/framework.ts:5244-5265`; the request body has a `response_format` only from a provider built with `nativeStructuredOutput`, which the prefix leaves off, `packages/core/src/models.ts:1556-1611`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
+The route and its key variable: `packages/core/src/models.ts:6859`. The provider the prefix builds: `packages/core/src/models.ts:7120-7139`. What the provider supports and how it bills: `packages/core/src/models.ts:1065-1070`. Tool names: `packages/core/src/models.ts:8053-8078`. Images: `packages/core/src/models.ts:7683-7692`. Declines: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8908-8917`. Usage: `packages/core/src/models.ts:8602-8670`. The provider takes the answer from `content`, tool calls from `tool_calls` and usage from `usage`: `packages/core/src/models.ts:1237-1289`, `packages/core/src/models.ts:8787-8859`. Structured output: the contract is appended to the instructions, `packages/core/src/framework.ts:5416-5438`; `runJson` checks the reply, `packages/core/src/framework.ts:5244-5265`; the request body has a `response_format` only from a provider built with `nativeStructuredOutput`, which the prefix leaves off, `packages/core/src/models.ts:1556-1611`. The matrix is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130`.
 
 </details>
 
@@ -99,7 +99,7 @@ stand-in saw: POST /v1/chat/completions, model deepseek-chat, the key as a beare
 
 <details><summary>Source</summary>
 
-The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7089-7090`, `packages/core/src/models.ts:1185-1188`. `runAgent` builds the provider: `packages/core/src/framework.ts:2963-2967`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
+The key is read when the provider is built, and no header is sent without one: `packages/core/src/models.ts:7101-7102`, `packages/core/src/models.ts:1185-1188`. `runAgent` builds the provider: `packages/core/src/framework.ts:2963-2967`. The smoke command's Chat Completions provider and exit code: `packages/cli/src/model-command.ts:977-1003`, `packages/cli/src/model-smoke-exit-code.ts:18-40`.
 
 </details>
 
@@ -221,7 +221,7 @@ DEEPSEEK_API_KEY=<your key> node --import tsx --test examples/docs/integrations/
 
 <details><summary>Source</summary>
 
-`packages/core/src/models.ts:7162-7175`, `packages/core/src/models.ts:1538-1539`, `packages/core/src/models.ts:7111-7127`.
+`packages/core/src/models.ts:7174-7187`, `packages/core/src/models.ts:1538-1539`, `packages/core/src/models.ts:7123-7139`.
 
 </details>
 
@@ -268,7 +268,7 @@ The test checks the `Authorization` header of each request: the vault key over t
 
 <details><summary>Source</summary>
 
-The options and where the key is read: `packages/core/src/models.ts:6869-6965`, `packages/core/src/models.ts:6839-6849`, `packages/core/src/models.ts:7089-7090`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2963-2967`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1085-1102`. `oneKey` and the gateway provider: `packages/core/src/models.ts:9967-10013`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:902-918`.
+The options and where the key is read: `packages/core/src/models.ts:6881-6977`, `packages/core/src/models.ts:6851-6861`, `packages/core/src/models.ts:7101-7102`. Only `runAgent` builds a provider from the model string: `packages/core/src/framework.ts:2963-2967`. The provider keeps the `fetch` it was built with: `packages/core/src/models.ts:1085-1102`. `oneKey` and the gateway provider: `packages/core/src/models.ts:9979-10025`. Gateway selection and validation: `packages/core/src/one-key-gateway.ts:518-560`. Catalogue ids and the missing-model error: `packages/core/src/one-key-gateway.ts:390-398`, `packages/core/src/one-key-gateway.ts:902-918`.
 
 </details>
 
@@ -351,7 +351,7 @@ HTTP errors are `ModelProviderHttpError`s carrying `status`, `retryAfterMs` and 
 
 <details><summary>Source</summary>
 
-The HTTP error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/models.ts:1339-1341`. The retry: `packages/core/src/models.ts:7009`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:76-327`. The decline: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8896-8905`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:9691-9694`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:91-92`, `packages/core/src/model-retry.ts:310-328`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
+The HTTP error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/models.ts:1339-1341`. The retry: `packages/core/src/models.ts:7021`, `packages/core/src/model-provider-http-error.ts:18-20`, `packages/core/src/model-provider-http-error.ts:68`. The idle limit and the wall clock: `packages/core/src/models.ts:302`, `packages/core/src/model-call-deadline.ts:76-327`. The decline: `packages/core/src/models.ts:1246-1252`, `packages/core/src/models.ts:8908-8917`. The budget: `packages/core/src/spend-budget.ts:1017-1025`. The modality check: `packages/core/src/runtime.ts:9919-9922`. What `isTransientModelError` counts as worth another attempt: `packages/core/src/model-retry.ts:91-92`, `packages/core/src/model-retry.ts:310-328`. Every row but the first is asserted by `examples/docs/integrations/models/im2/capabilities.test.ts:1-130` or `examples/docs/integrations/models/im2/options/OmegaChatCompletionsModelOptions/model-parameters.test.ts:1-86`; no test asserts the retry in the first row.
 
 </details>
 
@@ -371,7 +371,7 @@ The HTTP error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/mode
 
 <details><summary>Source</summary>
 
-The body fields the provider can send: `packages/core/src/models.ts:1556-1611`. What it reads from a reply: `packages/core/src/models.ts:1237-1289`, `packages/core/src/models.ts:8590-8658`. The error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/models.ts:1339-1341`.
+The body fields the provider can send: `packages/core/src/models.ts:1556-1611`. What it reads from a reply: `packages/core/src/models.ts:1237-1289`, `packages/core/src/models.ts:8602-8670`. The error: `packages/core/src/models.ts:1223-1225`, `packages/core/src/models.ts:1339-1341`.
 
 </details>
 

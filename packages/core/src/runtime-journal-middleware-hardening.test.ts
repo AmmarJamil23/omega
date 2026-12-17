@@ -305,6 +305,10 @@ describe("Anthropic prompt caching split for recalled memory", () => {
     expect(sys1[0]!.cache_control).toMatchObject({ type: "ephemeral" });
     expect(sys1[1]!.cache_control).toBeUndefined();
     expect(sys1[1]!.text).not.toEqual(sys2[1]!.text);
+    // Joining Anthropic system blocks with "\n" must preserve the exact "\n\nMemory context:" boundary.
+    expect(sys1.map((block) => String(block.text)).join("\n")).toContain(
+      "You are a helpful assistant with a long shared instruction prefix.\n\nMemory context:",
+    );
   });
 });
 

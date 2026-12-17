@@ -141,7 +141,7 @@ Open-source Omega schedules no learning steps. Call each function or command fro
 
 <details><summary>Source</summary>
 
-Capture during a run and the default mode (`packages/core/src/runtime.ts:3825-3860`, `packages/core/src/runtime.ts:9092-9093`, `packages/core/src/learning.ts:1381-1503`, `packages/core/src/learning.ts:1588-1596`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1598-1632`, `packages/core/src/learning.ts:6398-6406`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3375-3442`, `packages/core/src/learning.ts:3444-3476`). Apply needs an approved review (`packages/core/src/learning.ts:4157-4159`).
+Capture during a run and the default mode (`packages/core/src/runtime.ts:3825-3860`, `packages/core/src/runtime.ts:9320-9321`, `packages/core/src/learning.ts:1381-1503`, `packages/core/src/learning.ts:1588-1596`). Items from traces are marked review-required and not promotable (`packages/core/src/learning.ts:1598-1632`, `packages/core/src/learning.ts:6398-6406`). What materializing saves and what it drafts (`packages/core/src/learning.ts:3375-3442`, `packages/core/src/learning.ts:3444-3476`). Apply needs an approved review (`packages/core/src/learning.ts:4157-4159`).
 
 </details>
 
@@ -1975,7 +1975,7 @@ Measure fitness on held-out tasks. `evolveChatPopulation` and `createChatFitness
 
 <details><summary>Source</summary>
 
-`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:695-743`.
+`packages/core/src/evolutionary-round.ts:52-115`, `packages/core/src/local-rsi.ts:38-77`, `packages/core/src/lineage-dag.ts:67-129`, `packages/core/src/evolutionary-branch-population.ts:102-223`, `packages/core/src/multi-goal-rsi.ts:350-369`, `packages/core/src/index.ts:697-745`.
 
 </details>
 

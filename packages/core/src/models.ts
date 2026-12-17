@@ -5260,10 +5260,9 @@ export class AnthropicMessagesProvider implements ModelProvider {
           text: system.slice(0, stablePrefixLen),
           cache_control: anthropicCacheControl(cacheTtl)
         });
-        const dynamicSuffix = system.slice(stablePrefixLen).replace(/^\n+/, "");
-        if (dynamicSuffix.length > 0) {
-          systemBlocks.push({ type: "text", text: dynamicSuffix });
-        }
+        // Preserve the exact system prompt bytes when blocks are joined with "\n":
+        // stableSystemPrefixLengthOf requires a "\n" at stablePrefixLen and non-empty text after it.
+        systemBlocks.push({ type: "text", text: system.slice(stablePrefixLen + 1) });
       } else {
         systemBlocks.push({
           type: "text",
@@ -10331,7 +10330,13 @@ function stableSystemPrefixLengthOf(messages: readonly Message[], system: string
   const firstSystem = messages.find((msg) => msg.role === "system" || msg.role === "developer");
   if (firstSystem === undefined || firstSystem.metadata === undefined) return undefined;
   const len = ownField(firstSystem.metadata, "stableSystemPrefixLength");
-  if (typeof len !== "number" || !Number.isSafeInteger(len) || len <= 0 || len >= system.length) {
+  if (
+    typeof len !== "number" ||
+    !Number.isSafeInteger(len) ||
+    len <= 0 ||
+    len + 1 >= system.length ||
+    system.charCodeAt(len) !== 10
+  ) {
     return undefined;
   }
   return len;
