@@ -1,5 +1,5 @@
 # Telegram
-<!-- page: type=integration status=ready evidence=ci-replay vendor=telegram package=@omega/gateway import=@omega/gateway applies-to=sdk,cli -->
+<!-- page: type=integration status=ready evidence=ci-replay vendor=telegram package=@omega/gateway import=@omega/gateway applies-to=sdk,cli live=experimental-unverified live-checked=2026-12-14 -->
 
 Put an agent in Telegram. Run it behind a webhook with the gateway's Telegram adapter, long-poll the Bot API when you have no public URL, or run `omega gateway --platform telegram` to talk to your own agent from your phone.
 
@@ -219,7 +219,9 @@ The registry answers every status itself (`packages/gateway/src/webhook-registry
 
 `examples/docs/integrations/channels/servers.test.ts` also checks a wrong token (401), an oversized body (413) and any other method or path (404); `servers-utf8.test.ts` sends a 210 KB message. `server-process.test.ts` runs the server as a process and checks the stand-in's bot token.
 
-Live smoke test against Telegram: it shows typing, sends one message and edits it, and is skipped unless both variables are set. It has not been run for this release: no bot token.
+Live smoke test against Telegram: it shows typing, sends one message and edits it, and is skipped unless both variables are set.
+
+**Status:** Experimental: not yet verified against the live service (status as of 2026-12-14). The smoke test has not been run: no bot token.
 
 <!-- verified-by: packages/gateway/src/adapters/channels.live.test.ts -->
 ```text title="Not run by CI: needs a Telegram bot token"
@@ -378,7 +380,7 @@ With a token Telegram refuses, it exits 1 after `getMe` with `couldn't connect`.
 
 <details><summary>Source</summary>
 
-The flags and variables are parsed at `packages/cli/src/gateway/gateway-config.ts:34-60`, and the `--allow-all` and `--session` refusals are `packages/cli/src/gateway/gateway-command.ts:49-59`. One runner per conversation, with each user's stores for two or more ids, is built at `packages/cli/src/gateway/gateway-command.ts:112-137`. The runner and poller are at `packages/cli/src/gateway/gateway-command.ts:145-161`, and a signal stops it at `packages/cli/src/gateway/gateway-command.ts:171-175`. The session ids are `packages/cli/src/gateway/gateway-sessions.ts:28-38`, and the turn queue, bound and deadline are `packages/cli/src/gateway/gateway-sessions.ts:98-135`. Each user's project and stores are `packages/cli/src/gateway/gateway-turn-policy.ts:81-97`, and `--session` and `--new-session` are applied at `packages/cli/src/gateway/gateway-turn-policy.ts:28-36` and `packages/cli/src/gateway/gateway-turn-policy.ts:54-77`. The denied approvals are `packages/cli/src/gateway/chat-turn.ts:70`. The Vertex default without `--backend` is `packages/cli/src/chat/backend-resolution.ts:320-421`. Cookbook 64's test checks the allowlist, two group members' separate conversations and memory across a restart, the refusals, the rejected token and the chat tools (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-127`). `packages/cli/src/gateway/gateway-config.test.ts:105-136` checks the `--session` refusal and that two or more ids start the bot.
+The flags and variables are parsed at `packages/cli/src/gateway/gateway-config.ts:34-60`, and the `--allow-all` and `--session` refusals are `packages/cli/src/gateway/gateway-command.ts:49-59`. One runner per conversation, with each user's stores for two or more ids, is built at `packages/cli/src/gateway/gateway-command.ts:112-137`. The runner and poller are at `packages/cli/src/gateway/gateway-command.ts:145-161`, and a signal stops it at `packages/cli/src/gateway/gateway-command.ts:171-175`. The session ids are `packages/cli/src/gateway/gateway-sessions.ts:28-38`, and the turn queue, bound and deadline are `packages/cli/src/gateway/gateway-sessions.ts:98-135`. Each user's project and stores are `packages/cli/src/gateway/gateway-turn-policy.ts:81-97`, and `--session` and `--new-session` are applied at `packages/cli/src/gateway/gateway-turn-policy.ts:28-36` and `packages/cli/src/gateway/gateway-turn-policy.ts:54-77`. The denied approvals are `packages/cli/src/gateway/chat-turn.ts:70`. The Vertex default without `--backend` is `packages/cli/src/chat/backend-resolution.ts:330-433`. Cookbook 64's test checks the allowlist, two group members' separate conversations and memory across a restart, the refusals, the rejected token and the chat tools (`examples/cookbook/64-telegram-dm-bot/index.test.mjs:15-127`). `packages/cli/src/gateway/gateway-config.test.ts:105-136` checks the `--session` refusal and that two or more ids start the bot.
 
 </details>
 

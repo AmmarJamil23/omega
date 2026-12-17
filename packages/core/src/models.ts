@@ -700,7 +700,7 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
    * with one of OpenAI's search models; other models refuse the field. A hard spend budget refuses it before any request.
    */
   readonly webSearchOptions?: true | ChatCompletionsWebSearchOptions;
-  /** Native routing and reasoning for https://openrouter.ai/api/v1 only; ignored by other endpoints. */
+  /** Native routing and reasoning for `https://openrouter.ai/api/v1` only; ignored by other endpoints. */
   readonly openRouter?: {
     /** Root plugins, including enabled: false to disable account defaults. */
     readonly plugins?: readonly OpenRouterPlugin[];
@@ -1771,6 +1771,8 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
    * smaller one applies. When absent, the model's default applies.
    */
   readonly maxOutputTokens?: number;
+  /** The route's token limits, when declared by the caller or gateway configuration. */
+  readonly limits?: ModelLimits;
   /**
    * Sends every call over the streaming transport, including `generate()`, which then reads its own
    * stream and assembles the response. When absent, `generate()` sends a normal non-streaming request.
@@ -2319,6 +2321,8 @@ export class StructuredResponsesProvider implements ModelProvider {
    * conservative visual-token upper bound (see `image-token-bound.ts`), read from its size when inline.
    */
   readonly hardBudget;
+  /** The route's declared token limits, when provided. */
+  readonly limits?: ModelLimits;
   /** The model this adapter names in every request body (`options.model`); the trace records it as the request model. */
   readonly requestModel: string;
   private readonly fetchImpl: typeof fetch;
@@ -2374,6 +2378,9 @@ export class StructuredResponsesProvider implements ModelProvider {
       ...options, truncation, ...(this.mcp !== undefined ? { mcpServers: withoutOpenAIResponsesMcpSecrets(mcpServers) as readonly OpenAIResponsesMcpServer[] } : {})
     }, ["apiKey"]);
     this.requestModel = this.options.model;
+    if (options.limits !== undefined) {
+      this.limits = options.limits;
+    }
     modelServerEndpoints.set(this, parseGenAiServerEndpoint(Object.hasOwn(this.options, "baseUrl") ? this.options.baseUrl : undefined));
     providerAppliedDefaultsReaders.set(this, (request, hint) => this.appliedDefaultsFor(request, hint));
     declareToolWireAliasRoute(this, "responses", chatToolAliasRules);
@@ -5088,7 +5095,7 @@ export class AnthropicMessagesProvider implements ModelProvider {
         token,
         headers: {
           ...base,
-          authorization: `Bearer ${token}`,
+          ...(token.trim().length > 0 ? { authorization: `Bearer ${token}` } : {}),
           // No `anthropic-beta` OAuth header and no `claude-code/` user-agent: the provider never
           // presents itself as Claude Code.
           ...this.extraHeaders()

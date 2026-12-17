@@ -217,6 +217,8 @@ export interface RunFastVerifyGateInput {
   readonly filesChanged?: readonly string[];
   readonly toolResults?: readonly ToolResult[];
   readonly diffStats?: readonly VerifyTreeFileDiffStat[];
+  /** Each touched file's text from before the turn (`null` = did not exist), for the stat outside Git. */
+  readonly baselines?: ReadonlyMap<string, string | null>;
   readonly budget?: VerifyTreeDiffBudget;
   readonly mode?: VerifyTreeMode;
 }
@@ -345,6 +347,62 @@ function isDependencyManifest(filePath: string): boolean {
   return DEPENDENCY_MANIFEST_BASENAMES.has(path.basename(filePath).toLowerCase());
 }
 
+const SHELL_WRITING_TOOL_NAMES: ReadonlySet<string> = new Set([
+  "shell", "terminal_exec", "bash", "run_command", "exec"
+]);
+
+/** Extract workspace-relative target paths written by shell heredocs, redirects, tee, or touch. */
+export function extractShellWrittenPaths(command: string): string[] {
+  if (command.trim().length === 0) return [];
+  const out = new Set<string>();
+  const addCandidate = (raw: string | undefined): void => {
+    if (raw === undefined) return;
+    const cleaned = raw.trim().replace(/^['"]|['"]$/gu, "");
+    if (cleaned.length === 0 || cleaned.startsWith("-") || cleaned.startsWith("/dev/") || cleaned.startsWith("&")) return;
+    out.add(cleaned);
+  };
+  const lines = command.split(/\r?\n/u);
+  let i = 0;
+  while (i < lines.length) {
+    const line = lines[i]!;
+    const heredocMatch = /<<-?\s*(?:'([^']+)'|"([^"]+)"|\\([^\s]+)|([A-Za-z0-9_.-]+))/u.exec(line);
+    const scanLine = heredocMatch !== null ? line.replace(heredocMatch[0], " ") : line;
+    for (const match of scanLine.matchAll(/(?:^|[\s;|&])(?:\d?>>?)\s*(?:'([^']+)'|"([^"]+)"|([^\s;&|]+))/gu)) {
+      addCandidate(match[1] ?? match[2] ?? match[3]);
+    }
+    for (const match of scanLine.matchAll(/\btee\b(?:\s+-[a-zA-Z]+)*\s+(?:'([^']+)'|"([^"]+)"|([^\s;&|]+))/gu)) {
+      addCandidate(match[1] ?? match[2] ?? match[3]);
+    }
+    for (const match of scanLine.matchAll(/\btouch\b(?:\s+-[a-zA-Z]+)*\s+(?:'([^']+)'|"([^"]+)"|([^\s;&|]+))/gu)) {
+      addCandidate(match[1] ?? match[2] ?? match[3]);
+    }
+    if (heredocMatch !== null) {
+      const stripTabs = /<<-/u.test(line);
+      const delimiter = heredocMatch[1] ?? heredocMatch[2] ?? heredocMatch[3] ?? heredocMatch[4] ?? "";
+      let j = i + 1;
+      while (j < lines.length) {
+        const candidate = stripTabs ? lines[j]!.replace(/^\t+/u, "") : lines[j]!;
+        j += 1;
+        if (candidate === delimiter) break;
+      }
+      i = j;
+      continue;
+    }
+    i += 1;
+  }
+  return [...out];
+}
+
+/**
+ * The shell text carried by a tool result's command field. Core's `shell` tool records its evidence as an argv
+ * (`commandLine: ["bash", "-lc", command]`), other surfaces as one string; each string element is scanned.
+ */
+function shellCommandTexts(cmd: unknown): string[] {
+  if (typeof cmd === "string") return cmd.length > 0 ? [cmd] : [];
+  if (Array.isArray(cmd)) return cmd.filter((part): part is string => typeof part === "string" && part.length > 0);
+  return [];
+}
+
 /** Extract workspace-relative file paths mutated by tool results. */
 export function extractChangedFilesFromToolResults(
   toolResults: readonly ToolResult[] | undefined,
@@ -380,15 +438,211 @@ export function extractChangedFilesFromToolResults(
       if (diff !== null && typeof diff === "object" && !Array.isArray(diff)) {
         addPath(ownField(diff as Record<string, unknown>, "path"));
       }
+      for (const arrayKey of ["filesChanged", "changedFiles", "modifiedFiles", "createdFiles"] as const) {
+        const list = ownField(record, arrayKey);
+        if (Array.isArray(list)) {
+          for (const item of list) addPath(item);
+        }
+      }
+      if (SHELL_WRITING_TOOL_NAMES.has(result.name)) {
+        const evidenceObj = ownField(record, "evidence");
+        const evidenceRec = evidenceObj !== null && typeof evidenceObj === "object" && !Array.isArray(evidenceObj)
+          ? (evidenceObj as Record<string, unknown>)
+          : undefined;
+        const candidateCmds = [
+          ownField(record, "command"),
+          ownField(record, "commandLine"),
+          evidenceRec !== undefined ? ownField(evidenceRec, "commandLine") : undefined,
+          evidenceRec !== undefined ? ownField(evidenceRec, "command") : undefined
+        ];
+        for (const cmd of candidateCmds) {
+          for (const text of shellCommandTexts(cmd)) {
+            for (const written of extractShellWrittenPaths(text)) {
+              addPath(written);
+            }
+          }
+        }
+      }
+    }
+    const meta = (result as { readonly metadata?: unknown }).metadata;
+    if (meta !== null && typeof meta === "object" && !Array.isArray(meta)) {
+      const metaRec = meta as Record<string, unknown>;
+      if (SHELL_WRITING_TOOL_NAMES.has(result.name)) {
+        const candidateCmds = [ownField(metaRec, "command"), ownField(metaRec, "commandLine")];
+        for (const cmd of candidateCmds) {
+          for (const text of shellCommandTexts(cmd)) {
+            for (const written of extractShellWrittenPaths(text)) {
+              addPath(written);
+            }
+          }
+        }
+      }
+      for (const arrayKey of ["filesChanged", "changedFiles"] as const) {
+        const list = ownField(metaRec, arrayKey);
+        if (Array.isArray(list)) {
+          for (const item of list) addPath(item);
+        }
+      }
     }
   }
   return [...seen].sort();
 }
 
+/**
+ * Workspace-relative paths that shell results wrote (heredocs, redirects, tee, touch). File tools are not
+ * counted: their edits carry a diff that /undo can apply, shell writes do not.
+ */
+export function extractShellWrittenFilesFromToolResults(
+  toolResults: readonly ToolResult[] | undefined,
+  workspaceRoot: string
+): string[] {
+  if (toolResults === undefined) return [];
+  return extractChangedFilesFromToolResults(
+    toolResults.filter((result) => SHELL_WRITING_TOOL_NAMES.has(result.name) && !MUTATING_TOOL_NAMES.has(result.name)),
+    workspaceRoot
+  );
+}
+
+/**
+ * The workspace-relative paths a tool call is about to write, read from its arguments before it runs: the path of
+ * a file tool, or the files a shell command writes. Used to keep each file's text from before the turn so the
+ * diff stat can be computed outside Git.
+ */
+export function plannedWritePathsForToolCall(
+  toolName: string,
+  args: unknown,
+  workspaceRoot: string
+): string[] {
+  let obj = args;
+  if (typeof obj === "string") {
+    try {
+      obj = JSON.parse(obj);
+    } catch {
+      return [];
+    }
+  }
+  if (obj === null || typeof obj !== "object" || Array.isArray(obj)) return [];
+  const record = obj as Record<string, unknown>;
+  const raw: unknown[] = [];
+  if (MUTATING_TOOL_NAMES.has(toolName)) {
+    for (const key of ["path", "filePath", "file_path", "file", "targetPath", "destination"] as const) raw.push(ownField(record, key));
+  } else if (SHELL_WRITING_TOOL_NAMES.has(toolName)) {
+    const command = ownField(record, "command");
+    const argv = ownField(record, "args");
+    const tail = Array.isArray(argv) ? argv.filter((part): part is string => typeof part === "string").join(" ") : "";
+    if (typeof command === "string" && command.length > 0) {
+      raw.push(...extractShellWrittenPaths(tail.length > 0 ? `${command} ${tail}` : command));
+    }
+  }
+  const resolvedRoot = path.resolve(workspaceRoot);
+  const out = new Set<string>();
+  for (const value of raw) {
+    if (typeof value !== "string" || value.trim().length === 0) continue;
+    const trimmed = value.trim();
+    const rel = path.isAbsolute(trimmed) ? path.relative(resolvedRoot, trimmed) : trimmed;
+    const normalized = path.normalize(rel).replace(/\\/gu, "/");
+    if (normalized.length > 0 && normalized !== "." && !normalized.startsWith("..") && !path.isAbsolute(normalized)) {
+      out.add(normalized);
+    }
+  }
+  return [...out];
+}
+
+const BASELINE_MAX_BYTES = 2 * 1024 * 1024;
+
+/** One key per workspace file for the kept pre-turn texts: `./a.py`, `a.py` and `b/../a.py` are the same file. */
+function baselineKey(relPath: string): string {
+  return path.posix.normalize(relPath.replace(/\\/gu, "/"));
+}
+
+/**
+ * Keep a file's text from before the turn touched it (first touch wins). `null` records that the file did not
+ * exist; a file that is too large or not readable as text is left out, so its stat falls back to the line count.
+ */
+export function rememberTurnBaseline(
+  baselines: Map<string, string | null>,
+  workspaceRoot: string,
+  relPath: string
+): void {
+  const normalized = baselineKey(relPath);
+  if (baselines.has(normalized)) return;
+  const abs = path.resolve(workspaceRoot, normalized);
+  try {
+    if (!existsSync(abs)) {
+      baselines.set(normalized, null);
+      return;
+    }
+    const stat = statSync(abs);
+    if (!stat.isFile() || stat.size > BASELINE_MAX_BYTES) return;
+    baselines.set(normalized, readFileSync(abs, "utf8"));
+  } catch {
+    // unreadable: no baseline, the stat falls back to the line count
+  }
+}
+
+function splitStatLines(text: string): string[] {
+  if (text.length === 0) return [];
+  const lines = text.split(/\r?\n/u);
+  if (text.endsWith("\n")) lines.pop();
+  return lines;
+}
+
+const LINE_DIFF_MAX_CELLS = 4_000_000;
+
+/** Lines added and removed between two texts (longest common subsequence of lines, like `git diff --numstat`). */
+export function countLineDiff(before: string | null, after: string | null): { readonly added: number; readonly removed: number } {
+  const a = splitStatLines(before ?? "");
+  const b = splitStatLines(after ?? "");
+  let start = 0;
+  while (start < a.length && start < b.length && a[start] === b[start]) start += 1;
+  let endA = a.length;
+  let endB = b.length;
+  while (endA > start && endB > start && a[endA - 1] === b[endB - 1]) {
+    endA -= 1;
+    endB -= 1;
+  }
+  const n = endA - start;
+  const m = endB - start;
+  if (n === 0 || m === 0) return { added: m, removed: n };
+  if (n * m > LINE_DIFF_MAX_CELLS) return { added: m, removed: n };
+  let prev = new Uint32Array(m + 1);
+  let cur = new Uint32Array(m + 1);
+  for (let i = 1; i <= n; i += 1) {
+    const lineA = a[start + i - 1];
+    for (let j = 1; j <= m; j += 1) {
+      cur[j] = lineA === b[start + j - 1] ? prev[j - 1]! + 1 : Math.max(prev[j]!, cur[j - 1]!);
+    }
+    [prev, cur] = [cur, prev];
+    cur.fill(0);
+  }
+  const common = prev[m]!;
+  return { added: m - common, removed: n - common };
+}
+
+/** Stat for one file from its text before the turn and its text now. */
+function statFromBaseline(
+  workspaceRoot: string,
+  normalized: string,
+  before: string | null
+): VerifyTreeFileDiffStat {
+  const abs = path.resolve(workspaceRoot, normalized);
+  if (!existsSync(abs)) {
+    return { path: normalized, ...countLineDiff(before, null), deleted: true };
+  }
+  let after: string | null;
+  try {
+    after = readFileSync(abs, "utf8");
+  } catch {
+    after = null;
+  }
+  return { path: normalized, ...countLineDiff(before, after), deleted: false };
+}
+
 /** Inspect git diff --numstat safely (off event loop, bounded timeout). Falls back gracefully in non-git dirs. */
 export async function collectWorkspaceDiffStats(
   workspaceRoot: string,
-  hintFiles: readonly string[] = []
+  hintFiles: readonly string[] = [],
+  baselines?: ReadonlyMap<string, string | null>
 ): Promise<readonly VerifyTreeFileDiffStat[]> {
   try {
     const numstat = await execGit(["diff", "--numstat", "HEAD"], {
@@ -413,25 +667,54 @@ export async function collectWorkspaceDiffStats(
         });
       }
     }
+    const countFileLines = (absPath: string): number => {
+      try {
+        const content = readFileSync(absPath, "utf8");
+        if (content.length === 0) return 0;
+        const lines = content.split(/\r?\n/u);
+        return content.endsWith("\n") ? Math.max(1, lines.length - 1) : lines.length;
+      } catch {
+        return 1;
+      }
+    };
     // Also capture untracked hint files not yet in git diff HEAD.
     for (const file of hintFiles) {
       const normalized = file.replace(/\\/gu, "/");
       if (byPath.has(normalized)) continue;
+      const before = baselines?.get(baselineKey(normalized));
+      if (before !== undefined) {
+        byPath.set(normalized, statFromBaseline(workspaceRoot, normalized, before));
+        continue;
+      }
       const abs = path.resolve(workspaceRoot, normalized);
       if (existsSync(abs)) {
-        byPath.set(normalized, { path: normalized, added: 1, removed: 0, deleted: false });
+        byPath.set(normalized, { path: normalized, added: countFileLines(abs), removed: 0, deleted: false });
       } else {
         byPath.set(normalized, { path: normalized, added: 0, removed: 0, deleted: true });
       }
     }
     return [...byPath.values()].sort((a, b) => a.path.localeCompare(b.path));
   } catch {
+    const countFileLines = (absPath: string): number => {
+      try {
+        const content = readFileSync(absPath, "utf8");
+        if (content.length === 0) return 0;
+        const lines = content.split(/\r?\n/u);
+        return content.endsWith("\n") ? Math.max(1, lines.length - 1) : lines.length;
+      } catch {
+        return 1;
+      }
+    };
+    // Outside Git, a file Omega kept the pre-turn text of is diffed against it; only files without one
+    // fall back to "whole file added".
     return hintFiles.map((file) => {
       const normalized = file.replace(/\\/gu, "/");
+      const before = baselines?.get(baselineKey(normalized));
+      if (before !== undefined) return statFromBaseline(workspaceRoot, normalized, before);
       const abs = path.resolve(workspaceRoot, normalized);
       return {
         path: normalized,
-        added: existsSync(abs) ? 1 : 0,
+        added: existsSync(abs) ? countFileLines(abs) : 0,
         removed: 0,
         deleted: !existsSync(abs)
       };
@@ -563,7 +846,7 @@ export async function runFastVerifyGate(input: RunFastVerifyGateInput): Promise<
   const stats = input.diffStats !== undefined
     ? input.diffStats
     : inferredFiles.length > 0
-      ? await collectWorkspaceDiffStats(input.workspaceRoot, inferredFiles)
+      ? await collectWorkspaceDiffStats(input.workspaceRoot, inferredFiles, input.baselines)
       : [];
 
   if (stats.length === 0 && inferredFiles.length === 0) {

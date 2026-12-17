@@ -51,7 +51,7 @@ Missing --base-url or OMEGA_MODEL_BASE_URL for chat-completions provider.
 
 <details><summary>Source</summary>
 
-`packages/cli/src/cli-main.ts:7547-7556`.
+`packages/cli/src/cli-main.ts:7635-7644`.
 
 </details>
 
@@ -71,12 +71,13 @@ Trace events: 5
 
 - durable_run_<id>: failed (Agent contract blocked:
 $.model: No provider is registered for model 'local-model'. Register a provider matching the agent's model id: providers: [model] for createOmega/runAgent, or registry.register(model) on a ProviderRegistry for createAgentContract/OmegaRuntime. runAgent's providerFromModel is consulted only for vendor:model ids when no providers are given.)
+Hint: no provider serves model 'local-model'. Start omega worker with --provider <kind> --model local-model, or add --provider-id local-model to serve it with this worker's provider.
 
 Exit 2: 1 drained run failed: durable_run_<id>
 (exit status 2)
 ```
 
-**Why.** A worker registers one provider under `--provider-id`, `omega-gateway` by default. The queued spec's `model` names another, so the agent contract blocks the run. The run is `failed`, and the worker exits 2.
+**Why.** A worker registers one provider under `--provider-id`, `omega-gateway` by default. A `--model <id>` flag also registers it under `<id>`; `OMEGA_MODEL`, as here, does not. The queued spec's `model` names another, so the agent contract blocks the run. The run is `failed`, the worker exits 2, and the `Hint:` line names the flags that serve the model.
 
 **Fix.** A `failed` run is terminal: correcting the worker does not requeue it. Submit a new run with the original spec, input and run store:
 
@@ -106,7 +107,7 @@ Exit 0: Drained 1 run; none failed.
 
 <details><summary>Source</summary>
 
-The provider id (`packages/cli/src/cli-main.ts:7547-7548`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:50-62`).
+The provider id (`packages/cli/src/cli-main.ts:7635-7636`) and the worker's exit code (`packages/cli/src/worker-exit-code.ts:50-62`).
 
 </details>
 
@@ -117,7 +118,7 @@ The provider id (`packages/cli/src/cli-main.ts:7547-7548`) and the worker's exit
 <!-- output-of: node --import tsx --import ./examples/docs/_shared/preload.ts examples/docs/help/troubleshooting/hl2/deploy/what-you-see.ts server-unreachable -->
 ```console
 $ omega worker --server http://127.0.0.1:<port> --max-runs 1
-Omega server at http://127.0.0.1:<port> is unreachable: nothing is listening there (connection refused). Host 127.0.0.1, port <port>. POST /runs/claim-next did not run. The request was never sent, so nothing on the server changed. Start an Omega runtime server (the hosted one is part of the hosted Future AGI product, not available in this release; this CLI's `omega serve` serves a Studio project, not this API), or pass --server <url> pointing at a running Omega server.
+Omega server at http://127.0.0.1:<port> is unreachable: nothing is listening there (connection refused). Host 127.0.0.1, port <port>. POST /runs/claim-next did not run. The request was never sent, so nothing on the server changed. Start an Omega runtime server (the hosted one is part of the hosted Future AGI product, not included in the open-source packages; this CLI's `omega serve` serves a Studio project, not this API), or pass --server <url> pointing at a running Omega server.
 (exit status 1)
 ```
 
@@ -210,7 +211,7 @@ Refusing without acknowledgment. Re-run interactively, pass `--accept-subscripti
 
 <details><summary>Source</summary>
 
-`packages/cli/src/auth-command.ts:763-794`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:64-109`.
+`packages/cli/src/auth-command.ts:821-852`; the chat's card answers it at `packages/cli/src/chat/tui/oauth-login-relay.ts:64-109`.
 
 </details>
 

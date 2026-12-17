@@ -51,7 +51,10 @@ const outDir = path.join(cliDir, 'dist-bundle');
 const outFile = path.join(outDir, 'omega.mjs');
 const studioWorkerFile = path.join(outDir, 'studio-worker.mjs');
 
-/** The launcher's floor is the packages' declared engines floor, Node 22.18.0 (node:sqlite needs 22.13 or later). */
+/**
+ * The launcher's floor is the packages' declared engines floor, Node 22.18.0: node:sqlite needs 22.13
+ * or later, and TypeScript type stripping is on by default from 22.18 (scripts/release/stage-npm.mjs).
+ */
 const MIN_NODE_MAJOR = 22;
 const MIN_NODE_MINOR = 18;
 const MIN_NODE_VERSION = `${MIN_NODE_MAJOR}.${MIN_NODE_MINOR}`;
@@ -88,6 +91,14 @@ async function assertLauncherRefusesOldNode(launcherPath, spoofed) {
     throw new Error(
       'the Node engine preflight resolved the real entry before checking the version — ' +
         `it must not reach node:sqlite on Node < ${MIN_NODE_VERSION}`,
+    );
+  }
+  // Both reasons, matching docs/public-docs/get-started/installation.md (OME-2555).
+  if (!/node:sqlite, available without a flag from Node 22\.13/.test(result.stderr) ||
+      !result.stderr.includes(`type stripping, on by default from Node ${MIN_NODE_VERSION}`)) {
+    throw new Error(
+      `the Node engine preflight must give both reasons for ${MIN_NODE_VERSION} (node:sqlite from 22.13, ` +
+        `type stripping from ${MIN_NODE_VERSION}); stderr was: ${result.stderr.trim()}`,
     );
   }
   if (!result.stderr.includes(`requires Node.js ${MIN_NODE_VERSION} or later`)) {
@@ -257,6 +268,10 @@ async function main() {
     platform: 'node',
     format: 'esm', // required for code splitting
     target: 'node22', // node:sqlite is a builtin from Node 22
+    define: {
+      __OMEGA_BUILD_POSTHOG_KEY__: JSON.stringify(process.env.OMEGA_POSTHOG_KEY ?? ''),
+      __OMEGA_BUILD_POSTHOG_HOST__: JSON.stringify(process.env.OMEGA_POSTHOG_HOST ?? ''),
+    },
     external,
     plugins: [stripBinSelfExecPlugin, optionalDevtoolsPlugin, absentNativePlugin, studioUiBundleTwinPlugin, orchestrationParserPlugin, prewarm.plugin],
     splitting: true, // keep the TUI (ink/react) and browser tools (playwright) in lazy chunks
@@ -404,11 +419,13 @@ async function main() {
     throw new Error('bundle contains the source checkout path and is not portable');
   }
 
-  // Playwright stays external and opt-in. Declare it as an OPTIONAL PEER, not
-  // an optionalDependency: npm does not auto-install optional peers, so the
-  // normal CLI install still does not fetch Playwright or browser binaries.
-  // Its version matches the browser-tools runtime and the opt-in instructions.
-  const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? '1.60.0';
+  // Playwright stays external (lazy chunk) and ships as an OPTIONAL DEPENDENCY,
+  // so `npm i -g @future-agi/omega` installs the package next to the CLI where
+  // the browser tools resolve it (an optional peer is never installed, and then
+  // `npx playwright install chromium` alone could not help: OME-2602). The
+  // package does not download browsers on install; Chromium stays a separate,
+  // version-pinned step. Its version matches the browser-tools runtime.
+  const browserToolsPlaywright = browserToolsPkg.dependencies?.playwright ?? '1.65.1';
   const playwrightReferenced = importedExternally('playwright');
 
   // Ship a CHANGELOG in the tarball when the package maintains one.
@@ -545,7 +562,8 @@ if (!Number.isInteger(major) || !Number.isInteger(minor) ||
     major < REQUIRED_MAJOR || (major === REQUIRED_MAJOR && minor < REQUIRED_MINOR)) {
   process.stderr.write(
     'omega requires Node.js ' + REQUIRED_VERSION + ' or later (this is ' + process.version + ').\\n' +
-      "It uses Node's built-in node:sqlite, available without a flag from Node " + REQUIRED_VERSION + '.\\n\\n' +
+      "It uses Node's built-in node:sqlite, available without a flag from Node 22.13, and loads\\n" +
+      'TypeScript through type stripping, on by default from Node ' + REQUIRED_VERSION + '.\\n\\n' +
       '  Homebrew   brew install node\\n' +
       '  nvm        nvm install ' + REQUIRED_VERSION + ' && nvm use ' + REQUIRED_VERSION + '\\n' +
       '  download   https://nodejs.org/en/download\\n\\n' +
@@ -618,8 +636,7 @@ import('./omega.mjs').catch((error) => {
       'apply-bundle-swap.sh',
     ],
     engines: { node: `>=${MIN_NODE_VERSION}.0` },
-    peerDependencies: { playwright: browserToolsPlaywright },
-    peerDependenciesMeta: { playwright: { optional: true } },
+    optionalDependencies: { playwright: browserToolsPlaywright },
   };
 
   if (JSON.stringify(thinPkg).includes('workspace:')) {
@@ -659,11 +676,13 @@ this artifact does not fetch npm dependencies.
 ## Connecting a model
 
 \`\`\`
-omega login openai --api-key    # your own OpenAI API key (the supported path)
+omega login openai --api-key        # store an OpenAI API key
+omega login openai --oauth          # sign in with ChatGPT (also: github-copilot, xai, google, openrouter)
 omega auth login --openai --reuse   # reuse a Codex CLI login already on this machine
-omega login claude              # Claude subscription, browser login
-omega auth status               # what is configured (secrets never printed)
-omega doctor                    # diagnose the environment
+omega login claude                  # Anthropic Console API key
+omega login --reuse                 # Claude subscription through Claude Code
+omega auth status                   # what is configured (secrets never printed)
+omega doctor                        # diagnose the environment
 \`\`\`
 
 Subscription reuse asks for an explicit acknowledgement first and needs a TTY; it
@@ -671,13 +690,15 @@ reads the other CLI's credential store read-only and never writes to it.
 
 ## Enabling browser tools (opt-in)
 
-Browser automation is powered by Playwright and is **not** installed by default
-(it would download hundreds of MB of browser binaries). To enable it:
+Browser automation is powered by Playwright. The CLI installs the Playwright
+package, but not a browser (that would download hundreds of MB). To enable it,
+install the Chromium build that Playwright version launches:
 
 \`\`\`
-npm i -g playwright@${browserToolsPlaywright}
-npx playwright install chromium
+npx -y playwright@${browserToolsPlaywright} install chromium
 \`\`\`
+
+\`omega doctor\` shows whether the browser tools are ready.
 
 Until then, browser tools report "browser: unavailable" and every other feature
 works normally.
@@ -708,7 +729,7 @@ after the CLI and its workspace dependencies are built.
       `  modules inlined: ${totalInputs.size}\n` +
       `  runtime deps: none (normal CLI and TUI bundled)\n` +
       `  lazy Ink TUI chunks: ${tuiChunks.map((file) => path.relative(outDir, file)).join(', ')}\n` +
-      `  browser tools (playwright): ${playwrightReferenced ? 'opt-in optional peer (see README)' : 'not referenced'}\n` +
+      `  browser tools (playwright): ${playwrightReferenced ? 'optional dependency; Chromium is a separate step (see README)' : 'not referenced'}\n` +
       `  eager externals in entry: ${eagerInEntry.length ? eagerInEntry.join(', ') : 'none'}\n` +
       `  neutralized bin self-exec guards: ${strippedBinSelfExec.length}${strippedBinSelfExec.length ? ' (' + strippedBinSelfExec.map((p) => path.basename(path.dirname(path.dirname(p))) + '/cli.js').join(', ') + ')' : ''}\n` +
       `  thin package.json + README written to ${outDir}\n`,

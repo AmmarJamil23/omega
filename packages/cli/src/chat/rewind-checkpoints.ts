@@ -176,8 +176,11 @@ export interface RewindCheckpointStore {
   ensureCheckpointForActiveTurn(options?: { readonly label?: string }): Promise<RewindCheckpointRecord | undefined>;
   captureCheckpoint(options?: CaptureCheckpointOptions): Promise<RewindCheckpointRecord>;
   trackManagedPath(candidatePath: string): void;
+  /** A mutating tool ran whose written paths are unknown (a shell command, a tool without a path argument). */
+  noteUntrackedMutation?(): void;
   previewRewind(turnsAgo: number): Promise<RewindRestoreResult>;
   restoreRewind(turnsAgo: number, options?: RestoreRewindOptions): Promise<RewindRestoreResult>;
+  redoLastRestore?(): Promise<RewindRestoreResult>;
   dropRecentTurns(count: number): void;
   listCheckpoints(): readonly RewindCheckpointRecord[];
   clear(): void;
@@ -804,6 +807,10 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
 
   const turnSlots: TurnSlot[] = [];
   const sessionManagedPaths = new Set<string>();
+  const explicitlyTrackedPaths = new Set<string>();
+  // Set once a mutating tool ran whose written paths are unknown (shell redirects, heredocs, scripts, cp/mv, sed -i).
+  // Scoping a restore to explicitly tracked paths would then leave those writes in place, so it is not applied.
+  let untrackedMutationSeen = false;
   const initialBaselineUntracked = new Set<string>();
   let baselineInitialized = false;
   let nextTurnIndex = 0;
@@ -827,6 +834,11 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     });
     return { bytes, mode: entry.mode };
   };
+
+  let lastPreRestoreSnapshot: InternalSnapshot | undefined;
+  // The workspace right after the restore. /redo refuses when the workspace drifted from it, so
+  // re-applying the backup never overwrites or deletes work done after the rewind (OME-2316).
+  let lastPostRestoreSnapshot: InternalSnapshot | undefined;
 
   const captureSnapshotInternal = async (
     turnIndex: number,
@@ -1072,6 +1084,11 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     let totalLinesRemoved = 0;
 
     for (const relPath of unionPaths) {
+      // Never touch or delete user-edited/user-created files outside agent-managed paths when
+      // explicit agent-managed paths have been tracked during the session.
+      if (explicitlyTrackedPaths.size > 0 && !untrackedMutationSeen && !explicitlyTrackedPaths.has(relPath)) {
+        continue;
+      }
       const inSnapshot = snapshot.entries.has(relPath);
       const confined = assertWorkspaceConfinedPath(canonicalRoot, relPath, { rejectSymlinkLeaf: true });
 
@@ -1213,6 +1230,12 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         resolvedMutations.push({ entry, confined });
       }
 
+      // Capture a pre-restore backup snapshot before mutating files so the restore can be redone.
+      lastPostRestoreSnapshot = undefined;
+      lastPreRestoreSnapshot = await captureSnapshotInternal(resolved.snapshot.turnIndex, {
+        label: `pre-rewind-backup-${resolved.snapshot.id}`
+      });
+
       for (const { entry, confined } of resolvedMutations) {
         if (entry.change === "deleted") {
           if (resolved.snapshot.baselineUntracked.has(entry.path)) {
@@ -1249,6 +1272,10 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         }
       }
 
+      lastPostRestoreSnapshot = await captureSnapshotInternal(resolved.snapshot.turnIndex, {
+        label: `post-rewind-${resolved.snapshot.id}`
+      });
+
       if (trimTurns) {
         turnSlots.splice(resolved.targetIndex);
       }
@@ -1284,6 +1311,9 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         ? turnNumber
         : nextTurnIndex;
       nextTurnIndex = Math.max(nextTurnIndex + 1, turnIndex + 1);
+      // A new turn may write files; re-applying a pre-rewind backup afterwards would clobber that work.
+      lastPreRestoreSnapshot = undefined;
+      lastPostRestoreSnapshot = undefined;
       turnSlots.push({ turnIndex });
       pruneOldSlots();
     },
@@ -1310,6 +1340,8 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
         : nextTurnIndex;
       nextTurnIndex = Math.max(nextTurnIndex + 1, turnIndex + 1);
       const snapshot = await captureSnapshotInternal(turnIndex, captureOptions);
+      lastPreRestoreSnapshot = undefined;
+      lastPostRestoreSnapshot = undefined;
       turnSlots.push({ turnIndex, snapshot });
       pruneOldSlots();
       return toPublicRecord(snapshot);
@@ -1319,13 +1351,71 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
       const rel = normalizeManagedCandidateToRelative(canonicalRoot, candidatePath);
       if (rel !== undefined && !initialBaselineUntracked.has(rel)) {
         sessionManagedPaths.add(rel);
+        explicitlyTrackedPaths.add(rel);
       }
+    },
+    noteUntrackedMutation(): void {
+      untrackedMutationSeen = true;
     },
     async previewRewind(turnsAgo: number): Promise<RewindRestoreResult> {
       return await runRestoreOrPreview(turnsAgo, { dryRun: true });
     },
     async restoreRewind(turnsAgo: number, restoreOptions?: RestoreRewindOptions): Promise<RewindRestoreResult> {
       return await runRestoreOrPreview(turnsAgo, restoreOptions);
+    },
+    async redoLastRestore(): Promise<RewindRestoreResult> {
+      if (lastPreRestoreSnapshot === undefined) {
+        return { applied: false, dryRun: false, reason: "no-checkpoints" };
+      }
+      const canonicalRoot = canonicalWorkspaceRoot(workspaceRoot);
+      const snapshot = lastPreRestoreSnapshot;
+      try {
+        if (lastPostRestoreSnapshot !== undefined) {
+          const drift = await computeDiff(canonicalRoot, lastPostRestoreSnapshot);
+          if (drift.diff.entries.length > 0) {
+            return {
+              applied: false,
+              dryRun: false,
+              reason: "error",
+              error: `files changed since /rewind (${drift.diff.entries.map((entry) => entry.path).join(", ")}); redo refused so that work is kept`
+            };
+          }
+        }
+        const { diff, targetContents } = await computeDiff(canonicalRoot, snapshot);
+        const checkpoint = toPublicRecord(snapshot);
+        for (const entry of diff.entries) {
+          assertWorkspaceConfinedPath(canonicalRoot, entry.path, { rejectSymlinkLeaf: true });
+        }
+        for (const entry of diff.entries) {
+          const confined = assertWorkspaceConfinedPath(canonicalRoot, entry.path, { rejectSymlinkLeaf: true });
+          if (entry.change === "deleted") {
+            try {
+              unlinkSync(confined.absolutePath);
+              removeEmptyParentDirectories(canonicalRoot, confined.absolutePath);
+            } catch (error) {
+              if ((error as NodeJS.ErrnoException | undefined)?.code !== "ENOENT") throw error;
+            }
+          } else {
+            const snapFile = targetContents.get(entry.path);
+            if (snapFile === undefined) continue;
+            mkdirSync(path.dirname(confined.absolutePath), { recursive: true });
+            writeFileSync(confined.absolutePath, snapFile.bytes);
+            if (process.platform !== "win32" && snapFile.mode === "100755") {
+              try { chmodSync(confined.absolutePath, 0o755); } catch { /* best effort */ }
+            }
+          }
+        }
+        lastPreRestoreSnapshot = undefined;
+        lastPostRestoreSnapshot = undefined;
+        return { applied: true, dryRun: false, checkpoint, diff };
+      } catch (error) {
+        return {
+          applied: false,
+          dryRun: false,
+          reason: error instanceof RewindWorkspaceConfinementError ? "confinement-error" : "error",
+          error: error instanceof Error ? error.message : String(error)
+        };
+      }
     },
     dropRecentTurns(count: number): void {
       if (!Number.isSafeInteger(count) || count <= 0) return;
@@ -1344,8 +1434,12 @@ export function createRewindCheckpointStore(options: RewindCheckpointStoreOption
     clear(): void {
       turnSlots.length = 0;
       sessionManagedPaths.clear();
+      explicitlyTrackedPaths.clear();
+      untrackedMutationSeen = false;
       initialBaselineUntracked.clear();
       baselineInitialized = false;
+      lastPreRestoreSnapshot = undefined;
+      lastPostRestoreSnapshot = undefined;
       nextTurnIndex = 0;
     }
   };
@@ -1394,14 +1488,18 @@ export function createRewindCheckpointMiddleware(options: RewindCheckpointMiddle
       try {
         await options.store.ensureCheckpointForActiveTurn({ label: call.name });
         const args = ownField(call, "arguments");
+        let trackedAny = false;
         if (args !== null && typeof args === "object" && !Array.isArray(args)) {
           for (const key of PATH_ARGUMENT_KEYS) {
             const candidate = ownField(args as Record<string, unknown>, key);
             if (typeof candidate === "string" && candidate.length > 0) {
               options.store.trackManagedPath(candidate);
+              trackedAny = true;
             }
           }
         }
+        // A mutating call with no path argument (shell, terminal_exec, most MCP tools) may write anywhere.
+        if (!trackedAny) options.store.noteUntrackedMutation?.();
       } catch {
         // Best-effort checkpoint capture never crashes tool execution.
       }

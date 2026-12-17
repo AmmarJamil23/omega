@@ -76,7 +76,7 @@ From the command line:
 
 <details><summary>Source</summary>
 
-The gates and verdict: `packages/core/src/models.ts:7253-7356`, `packages/core/src/models.ts:7402-7412`. The package command's exit code: `packages/model-provider-adapter/src/cli.ts:78`. The CLI's exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`.
+The gates and verdict: `packages/core/src/models.ts:7260-7363`, `packages/core/src/models.ts:7409-7419`. The package command's exit code: `packages/model-provider-adapter/src/cli.ts:78`. The CLI's exit codes: `packages/cli/src/model-command.ts:627-632`, `packages/cli/src/model-command.ts:708-713`.
 
 </details>
 
@@ -222,7 +222,7 @@ A skipped suite says why in its test name, so a green run does not hide what did
 
 <details><summary>Source</summary>
 
-`pnpm verify` in CI's `verify` job: `.github/workflows/ci.yml:82-88`. Suites that skip by name: `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`, `packages/memory/src/backends/memory-pinecone.live.test.ts:115-120`, `packages/memory/src/backends/memory-faiss.optdep.test.ts:62`. The memory package runs every `*.test.ts`: `packages/memory/vitest.config.ts:5`.
+`pnpm verify` in CI's `verify` job: `.github/workflows/ci.yml:86-92`. Suites that skip by name: `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`, `packages/memory/src/backends/memory-pinecone.live.test.ts:115-120`, `packages/memory/src/backends/memory-faiss.optdep.test.ts:62`. The memory package runs every `*.test.ts`: `packages/memory/vitest.config.ts:5`.
 
 </details>
 
@@ -256,6 +256,7 @@ An integration page lives under `docs/public-docs/integrations/<area>/<name>.md`
 | `package`, `import` | The package and import-path chips under the title |
 | `requires=hosted` | The "Needs a hosted server" pill, for a name that needs an Omega server this repository does not ship |
 | `applies-to` | Chips for the surfaces it covers: `sdk`, `cli`, `gateway` |
+| `live`, `live-checked` | The live status. `live-pass`, `live-fail` or `live-blocked` with the run's date; `experimental-unverified` with the date of the label the page shows, `Experimental: not yet verified against the live service (status as of YYYY-MM-DD)`; `no-service` for `vendor=omega`. Required on a ready page under `models`, `memory`, `observability` and `channels`: `scripts/docs/evidence/live-status.mjs` fails a page without it, and an index table that says otherwise |
 
 The sections, in order: `## At a glance`, `## Set up`, `## Minimal example`, `## Options`, `## Limits` (one `[!WARNING]` callout titled **Limits.**) and `## Related`. The budget is 1,200 words of prose, not counting tables and the Options section. A page whose options run past 4,000 words moves them to `<name>-options.md`.
 
@@ -268,7 +269,7 @@ Add the page to its tab in `docs/public-docs/site/nav/integrations.mjs` if no gl
 
 <details><summary>Source</summary>
 
-The metadata keys: `scripts/docs/gates/_page.mjs:57-73`. The integration sections, budget and badge rule: `scripts/docs/gates/page-meta.mjs:42-65`, `scripts/docs/gates/page-meta.mjs:133-142`.
+The metadata keys: `scripts/docs/gates/_page.mjs:65-84`. The integration sections, budget and badge rule: `scripts/docs/gates/page-meta.mjs:42-65`, `scripts/docs/gates/page-meta.mjs:133-142`.
 
 </details>
 

@@ -30,13 +30,13 @@ export const EVIDENCE = {
 
 /**
  * The `requires=` values and their pill text. `hosted` marks a page or name that needs an Omega
- * server, which this repository does not ship (it is part of the hosted Future AGI product, which is not available in this release). It is the
+ * server, which this repository does not ship (it is part of the hosted Future AGI product, which the open-source packages do not include). It is the
  * only value: anything else fails the build, so a typo never drops the pill.
  */
 export const REQUIRES = { hosted: "Needs a hosted server" };
 
 /** The pill's tooltip. */
-const HOSTED_MEANING = "Needs an Omega server. This repository does not ship one; it is part of the hosted Future AGI product, which is not available in this release.";
+const HOSTED_MEANING = "Needs an Omega server. This repository does not ship one; it is part of the hosted Future AGI product, which the open-source packages do not include.";
 
 /** The badge for an evidence class, or null when the class is not one of EVIDENCE. */
 export function evidenceBadge(evidence) {
@@ -52,7 +52,7 @@ export function evidenceBadge(evidence) {
 const CI_CLASSES = { ci: "Runs in CI", "ci-replay": "Runs in CI against fixture responses" };
 
 /**
- * The page badge, matched to the page's Tested chips (OME-994 r7): a "Tested in CI" badge above
+ * The page badge, matched to the page's Tested chips: a "Tested in CI" badge above
  * chips that read "Not run in this build" would claim a result the page does not show. When the
  * build attaches no passing result for a chip on the page, the badge says what CI runs and what
  * this build knows, in the chips' own words, and carries `data-result`. A page with no chip, or
@@ -100,7 +100,7 @@ function matchedBadge(badge, scope) {
 }
 
 /**
- * Each badge's explanation as visible text (OME-994 r7, item 5): a tooltip alone is out of reach on a
+ * Each badge's explanation as visible text: a tooltip alone is out of reach on a
  * touch screen and for many keyboard users. buildSite runs this over each rendered page, after
  * `matchBadgeToChips`; a badge whose explanation it writes loses its `title`, so the words are not
  * read twice.

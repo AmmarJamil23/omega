@@ -25,11 +25,13 @@
  */
 
 import { spawnSync } from "node:child_process";
+import { createRequire } from "node:module";
 import { existsSync, mkdirSync, readFileSync, readdirSync, rmSync } from "node:fs";
 import path from "node:path";
 
 import { publishStagedDist, withFilesystemRetry } from "./lib/dist-publish.mjs";
 import { preparePackageBins } from './lib/package-bins.mjs';
+import { linkPublishedWorkspaceAliases } from "./link-published-workspace-aliases.mjs";
 
 /** Staging directories are named so they are recognisable, greppable and sweepable. */
 const STAGING_PREFIX = ".dist-staging-";
@@ -108,10 +110,22 @@ withFilesystemRetry(
 mkdirSync(stagingDir, { recursive: true });
 
 const [binary, ...args] = command;
-const compiled = spawnSync(binary, [...args, "--outDir", stagingDir], {
+let compiler = binary;
+let compilerArgs = [...args, "--outDir", stagingDir];
+let shell = process.platform === "win32";
+if (binary === "tsc") {
+  const packageRequire = createRequire(path.join(packageRoot, "package.json"));
+  compiler = process.execPath;
+  compilerArgs = [packageRequire.resolve("typescript/bin/tsc"), ...compilerArgs];
+  shell = false;
+} else if (binary === "node" || path.resolve(binary) === process.execPath) {
+  compiler = process.execPath;
+  shell = false;
+}
+const compiled = spawnSync(compiler, compilerArgs, {
   cwd: packageRoot,
   stdio: "inherit",
-  shell: process.platform === "win32"
+  shell
 });
 
 if (compiled.error !== undefined || compiled.status !== 0) {
@@ -135,4 +149,10 @@ try {
   const detail = error instanceof Error ? error.message : String(error);
   process.stderr.write(`${manifest.name}: could not publish the build: ${detail}\n`);
   process.exit(1);
+}
+
+try {
+  linkPublishedWorkspaceAliases(path.resolve(packageRoot, "../.."), { onlyPackageDir: packageRoot });
+} catch {
+  // Non-workspace standalone builds skip root alias linking.
 }

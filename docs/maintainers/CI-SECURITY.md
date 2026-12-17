@@ -7,7 +7,7 @@ scanners gate a pull request, and the steps only the owner can take before anyth
 
 | Workflow | Job | What it proves |
 | --- | --- | --- |
-| `ci.yml` | `verify`, `docs-examples`, `docs-outputs`, `postgres`, `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `subagents-windows` | build, type-check, the unit and live suites, every docs gate (unchanged by this page; only their action pins and token scopes changed), and the browser `allowedOrigins` boundary in Chromium and Firefox, with WebKit's refusal of it (`browser-engines`) |
+| `ci.yml` | `verify`, `lint`, `docs-examples`, `docs-outputs`, `postgres`, `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `subagents-windows` | build, type-check, the unit and live suites, every docs gate (unchanged by this page; only their action pins and token scopes changed), and the browser `allowedOrigins` boundary in Chromium and Firefox, with WebKit's refusal of it (`browser-engines`) |
 | `ci.yml` | `cli-bundle-update` | install.sh's bundle builds (`bundle.mjs` refuses a load site outside `packages/studio/src/module-scope.ts`, except the forged-tool realm module, pinned whole by `FORGED_CONTEXT_MODULE_DIGEST` in `scripts/release/load-sites.mjs` and the only module that may load `node:vm`), and with the real `install.sh` (`installer-update-proof.mjs`): `omega update --yes` swaps in a newer version and keeps the copy it replaced, `omega update rollback` puts that copy back, a second rollback returns, and the four user files the proof plants (in the install directory, beside the CLI, next to the command and in the working directory) keep their type, mode and sha256. It builds and proves on every push to main and every manual run, and on a pull request or merge group that touches a path `scripts/ci/cli-bundle-update-scope.mjs` lists (the workspace packages the bundle inlines, the installers, `scripts/release/`, the scope script, and the CI, release and publish workflows); on any other change it passes, and its summary says it had nothing to build or prove |
 | `repository-hygiene.yml` | `repository-hygiene` | the tracked tree's hygiene rules |
 | `docker-publish.yml` | `docker-smoke` | the six Docker images build (CLI, agent server, Studio, sandbox, computer-use, browser take-over), carry their OCI title and run as non-root; the server and Studio become healthy and refuse the API without the bearer token; the sandbox has its tools with no network on a read-only root. On a `v*` tag its `docker-publish` job, in the `ghcr-publish` environment after the owner's approval, pushes five images to GHCR |
@@ -16,12 +16,11 @@ scanners gate a pull request, and the steps only the owner can take before anyth
 | `security.yml` | `secrets` | no unreviewed secret in this change's commits or in the commit's tree (gitleaks) |
 | `security.yml` | `dependencies` | no high or critical advisory the baseline does not accept (OSV-Scanner) |
 | `security.yml` | `sast` | no Semgrep finding the baseline does not list |
-| `security.yml` | `codeql` | CodeQL, only once this repository is public |
+| `security.yml` | `codeql` | CodeQL security analysis |
 
-The Studio page's browser suite (`packages/studio-ui/e2e`, Chromium, Firefox and WebKit) is not run in CI yet: it fails today, and the failures are being fixed. Run it by hand with `pnpm --filter "@omega/cli..." build`, Playwright's browsers installed, then `pnpm --filter @omega/studio-ui test:e2e`.
+The Studio page's browser suite (`packages/studio-ui/e2e`, Chromium, Firefox and WebKit) is not wired in `ci.yml` yet; run it locally with `pnpm --filter "@omega/cli..." build`, Playwright's browsers installed, then `pnpm --filter @omega/studio-ui test:e2e`.
 
-`security.yml` also runs `secrets-history` (gitleaks over every commit) every Tuesday and by hand.
-Run it, and see it pass, before the repository is made public.
+`security.yml` also runs `secrets-history` (gitleaks over commit history) every Tuesday and on manual dispatch.
 
 ## The workflow policy
 
@@ -68,7 +67,7 @@ the index's own references are read too.
 Local actions today: the repository has none. actionlint 1.7.12 predates GitHub's `$/` syntax (July
 2026) and refuses it with its `action` rule, and zizmor's `self-repository` audit refuses `./`, so with
 the pinned tools no local action reference passes the workflow gate. Adding the first one needs an
-actionlint release that reads `$/`, pinned like any other tool (SEC-S0's pins, at least 14 days old).
+actionlint release that reads `$/`, pinned by SHA-256 like the other scanner tools (at least 14 days old).
 
 To pin or bump an action: pick a release at least 14 days old, resolve its tag to a commit with
 `gh api repos/<owner>/<repo>/git/ref/tags/<tag>` (and `git/tags/<sha>` when the tag is annotated), add
@@ -78,7 +77,7 @@ no workflow uses.
 
 ## The scanners
 
-Every scanner is SEC-S0's pin, recorded with its sha256 values in `scripts/ci/security/tools.lock.json`
+Every scanner binary is pinned with its SHA-256 digests in `scripts/ci/security/tools.lock.json`
 (gitleaks 8.30.1, OSV-Scanner 2.6.0, actionlint 1.7.12 with ShellCheck 0.11.0, zizmor 1.30.1, Semgrep
 1.185.0 with semgrep-rules `a84ff9cc`; the CodeQL bundle 2.27.1 for the public repository).
 `install.mjs` checks each artifact's sha256 before extracting it and each binary's after, into a
@@ -221,11 +220,10 @@ node scripts/ci/security/gate.mjs --findings /tmp/gitleaks.json
 Then:
 
 1. `guard` refuses unless the tag's commit is the commit being built (on a dispatch), the repository is public, it
-   is the canonical repository named in `.github/workflow-policy.json` (`publish.repository`, unset
-   until the public repository exists, so every run is refused today), and the release notes that
-   the release dry-run (`scripts/version-policy/release-plan.mjs`, with `--version <version>`) plans
-   at that commit keep no relative link. They keep every relative link while `publish.repository` is
-   unset, and one that leaves the repository once it is set.
+   is the canonical repository named in `.github/workflow-policy.json` (`publish.repository`: `future-agi/omega`),
+   and the release notes that the release dry-run (`scripts/version-policy/release-plan.mjs`, with `--version <version>`) plans
+   at that commit keep no relative link. They keep every relative link when `publish.repository` is
+   unset, and any relative link that leaves the repository once it is set.
    It then runs `verify-green-checks.mjs` (see below).
 2. `reserve-tag` creates the tag on a push release, and on a dispatch only confirms the tag the guard
    verified; every publish job needs it.
@@ -283,7 +281,7 @@ Where it runs:
 These are settings and registrations only the owner can make. Until each is done, the publish refuses.
 
 1. Create the public repository and set `publish.repository` in `.github/workflow-policy.json` to it.
-2. Confirm the approver login in `publish.approvers` (today `nik13`).
+2. Confirm the approver logins in `publish.approvers` (today `nik13` and `NVJKKartik`).
 3. In the repository's settings, create the environment `npm-publish` with:
    "Allow administrators to bypass" off, and deployment branches and tags = selected, with the tag rule
    `v*` and the branch rule `main` (and no other rule). Required reviewers = the approver (not a team)
@@ -307,23 +305,26 @@ These are settings and registrations only the owner can make. Until each is done
      3. Run the publish (below) within those 2 days.
      4. Once it has published: Settings > Publishing access > "Require two-factor authentication and
         disallow tokens", and `npm deprecate <package>@0.0.0 "placeholder; use the latest release"`.
+        Then `node scripts/release/registry-leftovers.mjs` (anonymous, from a machine with no credentials) must
+        exit 0: no public version other than a release is left undeprecated, and no test image repository is public
+        (`scripts/release/README.md`, "Public registries hold only releases").
    - `publish-npm.mjs` checks every package of the plan before publishing any: one that is not on npm
      yet refuses the run, naming this step, so a missed bootstrap never leaves a half-published release.
 5. Confirm that no stored npm or PyPI token exists in the repository or organization secrets. (The npm
    organization `future-agi` (the `@future-agi` scope) is Future AGI's, as the owner confirmed on 2026-11-01.)
 6. Make the gates block merges. A red job stops nothing until it is a required status check. In a
-   ruleset for the default branch: require a pull request with one approval from someone other than
-   the author (OD-21), block force pushes and deletions, and require these status checks to pass,
+   ruleset for the default branch: require a pull request with at least one approval from someone other than
+   the author, block force pushes and deletions, and require these status checks to pass,
    each with the source set to GitHub Actions (so no other app or commit status with the same name can
    satisfy it): `workflow policy, actionlint and zizmor`, `gitleaks over this change and this commit's tree`,
    `OSV-Scanner over every lockfile`, `Semgrep (the SAST gate)` (security.yml); `gitleaks over the working tree`
    (security-gitleaks.yml); `docker-smoke` (docker-publish.yml); `repository-hygiene`
-   (repository-hygiene.yml); `verify`, `docs-examples`, `docs-outputs`, `subagents-windows`, `postgres`,
+   (repository-hygiene.yml); `verify`, `lint`, `docs-examples`, `docs-outputs`, `subagents-windows`, `postgres`,
    `live-containers`, `memory-postgres`, `docker-image`, `hub`, `browser-engines`, `cli-bundle-update` (ci.yml);
    `api-reports` (version-policy.yml). The list is `requiredChecks` in `.github/workflow-policy.json`; a test fails when
    a job every pull request runs is missing from it, unless the job has `continue-on-error: true`: such a job
    reports without gating merges (version-policy.yml's `node-lines`, the Node lines not yet in the support
-   matrix), so it need not be required. Once the repository is public, also require code scanning results (CodeQL).
+   matrix), so it need not be required. Require code scanning results (CodeQL) on the default branch.
 7. Restrict release tags. In a tag ruleset targeting `refs/tags/v*`: restrict creations, updates and
    deletions, with only the approver on the bypass list. The environment reviewer is still the gate on
    every publish; this stops a writer from pushing a release tag on a commit whose `publish.yml` was
@@ -334,11 +335,9 @@ renaming any of them breaks publishing until the registrations are updated.
 
 ## Not covered here
 
-- Image scanning (Trivy), SBOM generation (Syft) and signing (cosign), and the DAST baseline (ZAP) belong to
-  the release-images and staging lanes; they are not wired in this repository's CI, although `ci.yml`
-  builds a Docker image (`docker-image`). Trivy is already pinned with its sha256 values in SEC-S0's
-  scanner lock. Wiring it here, so that a seeded image with a known critical CVE fails CI (READINESS
-  L26), is open work with no owner named yet; until then this repository's images are not scanned.
+- Container vulnerability scanning (Trivy), SBOM signing (Syft/cosign), and DAST baseline scans (ZAP) are
+  not yet wired into this repository's workflows, although `ci.yml` builds a Docker image (`docker-image`)
+  and Trivy's SHA-256 digests are pinned in `scripts/ci/security/tools.lock.json`.
 - gitleaks skips a file it classes as binary and does not open a `.tgz` (the suppression table above).
 - CODEOWNERS for the second-reviewer rule on `scripts/ci/` and `.github/` is a repository file the owner
   adds with the people who review them.

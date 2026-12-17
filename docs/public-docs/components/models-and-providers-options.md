@@ -25,15 +25,16 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 | Name | Type | Required | Default | Description |
 | --- | --- | --- | --- | --- |
-| `id` | `string` | No | `"chat-completions"` | The provider id that agents name in `model`. |
-| `baseUrl` | `string` | No | `"https://models.example/v1"` | The API base URL; requests go to `<baseUrl>/chat/completions`. Always set it: the default is a placeholder that does not answer. |
+| `id` | `string` | No | — | The provider id that agents name in `model`. |
+| `baseUrl` | `string` | No | — | The API base URL; requests go to `<baseUrl>/chat/completions`. Always set it: the default is a placeholder that does not answer. |
+| `retry` | `boolean` \| [`ModelRetryOptions`](models-and-providers.md#createretryingmodelprovider) | No | — | Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). |
 | `reasoningEffort` | `string` | No | — | The reasoning effort for reasoning-capable models, sent as the `reasoning_effort` body field (for example `"low"`, `"medium"` or `"high"`). When absent, the field is not sent and the model uses its default. A request's own `reasoningEffort` wins. |
 | `token` | `() => string \| Promise<string>` | No | — | Returns the bearer token, called before every request; it takes precedence over `apiKey`. |
 | `fetch` | `typeof fetch` | No | — | The `fetch` implementation to call the API with. When absent, `globalModelFetch()`: the global `fetch` as it is when the provider is built, sent through the undici global dispatcher with no 300 s limit on a silent response. You can pass `trackModelFetch(myFetch)`; each request is tracked once. |
 | `timeoutMs` | `number` | No | `300000` | The idle limit of one call, in milliseconds: the call is aborted when nothing has arrived for this long (no response headers yet, or no new part of the answer), so a hung response cannot block it forever, and an answer that keeps streaming is never cut. A value of 0 or less turns it off. |
 | `model` | `string` | Yes | — | The model name sent as the request's `model` field, such as `"gpt-4o-mini"`. |
 | `limits` | [`ModelLimits`](#createvertexgeministreamingprovider) | No | — | The route's token limits. When absent, they come from the built-in catalog for `model`: a `<vendor>/<model>` id (as OpenRouter names models) reads `<vendor>`'s own `<model>` entry, and `createProviderFromModel` passes the registry route's limits. A model the catalog does not know declares none. |
-| `openRouter` | `{ plugins, autoRouter, prediction, serviceTier, … }` | No | — | Native routing and reasoning for https://openrouter.ai/api/v1 only; ignored by other endpoints. |
+| `openRouter` | `{ plugins, autoRouter, prediction, serviceTier, … }` | No | — | Native routing and reasoning for `https://openrouter.ai/api/v1` only; ignored by other endpoints. |
 | `apiKey` | `string` | No | — | The API key, sent as `Authorization: Bearer <apiKey>`. `token` wins when both are set. |
 | `webSearchOptions` | `true` \| `ChatCompletionsWebSearchOptions` | No | — | OpenAI's search models on Chat Completions: sent as `web_search_options`. `true` sends `{}` and the model's defaults apply; an object sets `searchContextSize` and `userLocation`. Opt-in, and absent by default: a search costs a fee that no price table holds, and what a search returns is untrusted web content. Any other value is a TypeError. Use it with one of OpenAI's search models; other models refuse the field. A hard spend budget refuses it before any request. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of one call, in milliseconds, its answer included: the call is aborted once it has run this long. When absent, or 0 or less, there is none. |
@@ -67,7 +68,7 @@ Read this page to look up an option. The use cases, each with a tested example, 
 
 <details><summary>Source</summary>
 
-The inherited option: `packages/core/src/framework.ts:1484`, `packages/core/src/models.ts:703-790`. Endpoint gating, validation and wire names: `packages/core/src/open-router-options.ts:161-380`; request serialization: `packages/core/src/models.ts:1526`, `packages/core/src/models.ts:1597`; the hard-budget guard: `packages/core/src/models.ts:1112-1126`.
+The inherited option: `packages/core/src/framework.ts:1488`, `packages/core/src/models.ts:703-790`. Endpoint gating, validation and wire names: `packages/core/src/open-router-options.ts:161-380`; request serialization: `packages/core/src/models.ts:1526`, `packages/core/src/models.ts:1597`; the hard-budget guard: `packages/core/src/models.ts:1112-1126`.
 
 </details>
 
@@ -332,7 +333,7 @@ export async function main(thoughtSignatureFallback = true) {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:695-944`. Headers, the endpoint and errors: `packages/core/src/models.ts:1304-1311`, `packages/core/src/models.ts:1339-1341`. The request body: `packages/core/src/models.ts:1510-1612`. The idle limit and the wall clock: `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-320`. Images and the bridge: `packages/core/src/models.ts:7621-7877`. The defaults of `chatCompletionsModel`: `packages/core/src/framework.ts:4300-4306`.
+The options: `packages/core/src/models.ts:695-944`. Headers, the endpoint and errors: `packages/core/src/models.ts:1304-1311`, `packages/core/src/models.ts:1339-1341`. The request body: `packages/core/src/models.ts:1510-1612`. The idle limit and the wall clock: `packages/core/src/models.ts:294-302`, `packages/core/src/model-call-deadline.ts:74-320`. Images and the bridge: `packages/core/src/models.ts:7628-7884`. The defaults of `chatCompletionsModel`: `packages/core/src/framework.ts:4326-4332`.
 
 </details>
 
@@ -410,9 +411,9 @@ If OpenAI rejects the default summary for lack of organization verification, the
 
 <details><summary>Source</summary>
 
-Responses defaults and fallback: `packages/core/src/models.ts:2988-2996`, `packages/core/src/models.ts:2755-2770`, `packages/core/src/models.ts:2524-2587`. Tool choices and budget checks: `packages/core/src/models.ts:1824-1847`, `packages/core/src/models.ts:2341-2352`.
+Responses defaults and fallback: `packages/core/src/models.ts:2995-3003`, `packages/core/src/models.ts:2762-2777`, `packages/core/src/models.ts:2531-2594`. Tool choices and budget checks: `packages/core/src/models.ts:1826-1849`, `packages/core/src/models.ts:2345-2356`.
 
-`packages/core/src/models.ts:1704-1709`, `packages/core/src/models.ts:3108-3157`, `packages/core/src/model-request-truncation.ts:1-96`.
+`packages/core/src/models.ts:1704-1709`, `packages/core/src/models.ts:3115-3164`, `packages/core/src/model-request-truncation.ts:1-96`.
 
 </details>
 
@@ -526,7 +527,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:1627-1909`. The provider, its headers and `requireStream`: `packages/core/src/models.ts:2259-2941`. The request body: `packages/core/src/models.ts:2998-3179`. The `openai:` route: `packages/core/src/models.ts:6808`, `packages/core/src/models.ts:7059-7075`. The defaults of `structuredResponsesModel`: `packages/core/src/framework.ts:4550-4558`.
+The options: `packages/core/src/models.ts:1627-1911`. The provider, its headers and `requireStream`: `packages/core/src/models.ts:2261-2948`. The request body: `packages/core/src/models.ts:3005-3186`. The `openai:` route: `packages/core/src/models.ts:6815`, `packages/core/src/models.ts:7066-7082`. The defaults of `structuredResponsesModel`: `packages/core/src/framework.ts:4622-4630`.
 
 </details>
 
@@ -590,9 +591,9 @@ The options: `packages/core/src/models.ts:1627-1909`. The provider, its headers 
 
 <details><summary>Source</summary>
 
-Compaction and continuation: `packages/core/src/models.ts:3354-3361`, `packages/core/src/models.ts:4442-4446`, `packages/core/src/runtime.ts:6172-6198`. Sampling and user metadata: `packages/core/src/models.ts:4424-4433`, `packages/core/src/models.ts:5287-5292`, `packages/core/src/models.ts:5320-5322`.
+Compaction and continuation: `packages/core/src/models.ts:3361-3368`, `packages/core/src/models.ts:4449-4453`, `packages/core/src/runtime.ts:6176-6202`. Sampling and user metadata: `packages/core/src/models.ts:4431-4440`, `packages/core/src/models.ts:5294-5299`, `packages/core/src/models.ts:5327-5329`.
 
-`packages/core/src/models.ts:4147-4216`, `packages/core/src/models.ts:4547-4557`.
+`packages/core/src/models.ts:4154-4223`, `packages/core/src/models.ts:4554-4564`.
 
 </details>
 
@@ -816,7 +817,7 @@ export async function main() {
 
 <details><summary>Source</summary>
 
-The options: `packages/core/src/models.ts:3206-3496`. Headers, the `401` refresh and errors: `packages/core/src/models.ts:4819-5034`. The request body, thinking and caching: `packages/core/src/models.ts:5086-5326`. The prefix route: `packages/core/src/models.ts:7027-7039`. Usage adds the cache counts to the input: `packages/core/src/models.ts:8555-8623`. The stream's `raw` keeps the vendor's usage: `packages/core/src/models.ts:6413-6423`. A spend budget prices cached tokens at their own rates when set: `packages/core/src/spend-budget.ts:45-105`, `packages/core/src/spend-budget.ts:552-582`.
+The options: `packages/core/src/models.ts:3213-3503`. Headers, the `401` refresh and errors: `packages/core/src/models.ts:4826-5041`. The request body, thinking and caching: `packages/core/src/models.ts:5093-5333`. The prefix route: `packages/core/src/models.ts:7034-7046`. Usage adds the cache counts to the input: `packages/core/src/models.ts:8563-8631`. The stream's `raw` keeps the vendor's usage: `packages/core/src/models.ts:6420-6430`. A spend budget prices cached tokens at their own rates when set: `packages/core/src/spend-budget.ts:45-105`, `packages/core/src/spend-budget.ts:552-582`.
 
 The replay's input and cache counts: `examples/docs/components/models-and-providers/options/AnthropicMessagesOptions/caching.test.ts:44-62`.
 
@@ -1081,7 +1082,7 @@ A declared limit has this shape:
 
 <details><summary>Source</summary>
 
-The options and the defaults: `packages/core/src/vertex-gemini-stream.ts:96-192`, `packages/core/src/vertex-gemini-stream.ts:235-267`. The requests and the thinking settings: `packages/core/src/vertex-gemini-stream.ts:269-443`. The runtime calls `generate()` when `streaming` is `"off"`: `packages/core/src/runtime.ts:9870-9901`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`, `packages/core/src/spend-budget.ts:1476-1500`. The limit shape: `packages/core/src/model-registry/capabilities.ts:228-246`.
+The options and the defaults: `packages/core/src/vertex-gemini-stream.ts:96-192`, `packages/core/src/vertex-gemini-stream.ts:235-267`. The requests and the thinking settings: `packages/core/src/vertex-gemini-stream.ts:269-443`. The runtime calls `generate()` when `streaming` is `"off"`: `packages/core/src/runtime.ts:9889-9925`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`, `packages/core/src/spend-budget.ts:1476-1500`. The limit shape: `packages/core/src/model-registry/capabilities.ts:228-246`.
 
 </details>
 
@@ -1104,8 +1105,9 @@ The options and the defaults: `packages/core/src/vertex-gemini-stream.ts:96-192`
 | `token` | `() => string \| Promise<string>` | No | — | Returns the bearer token, called before every request; it takes precedence over `apiKey`. |
 | `fetch` | `typeof fetch` | No | — | The `fetch` implementation to call the API with. When absent, `globalModelFetch()`: the global `fetch` as it is when the provider is built, sent through the undici global dispatcher with no 300 s limit on a silent response. You can pass `trackModelFetch(myFetch)`; each request is tracked once. |
 | `timeoutMs` | `number` | No | `300000` | The idle limit of one call, in milliseconds: the call is aborted when nothing has arrived for this long (no response headers yet, or no new part of the answer), so a hung response cannot block it forever, and an answer that keeps streaming is never cut. A value of 0 or less turns it off. |
+| `retry` | `boolean` \| [`ModelRetryOptions`](models-and-providers.md#createretryingmodelprovider) | No | — | Optional opt-in transport retry options (when enabled, retries 429/408/409/5xx with full jitter). |
 | `limits` | [`ModelLimits`](#createvertexgeministreamingprovider) | No | — | The route's token limits. When absent, they come from the built-in catalog for `model`: a `<vendor>/<model>` id (as OpenRouter names models) reads `<vendor>`'s own `<model>` entry, and `createProviderFromModel` passes the registry route's limits. A model the catalog does not know declares none. |
-| `openRouter` | `{ plugins, autoRouter, prediction, serviceTier, … }` | No | — | Native routing and reasoning for https://openrouter.ai/api/v1 only; ignored by other endpoints. |
+| `openRouter` | `{ plugins, autoRouter, prediction, serviceTier, … }` | No | — | Native routing and reasoning for `https://openrouter.ai/api/v1` only; ignored by other endpoints. |
 | `webSearchOptions` | `true` \| `ChatCompletionsWebSearchOptions` | No | — | OpenAI's search models on Chat Completions: sent as `web_search_options`. `true` sends `{}` and the model's defaults apply; an object sets `searchContextSize` and `userLocation`. Opt-in, and absent by default: a search costs a fee that no price table holds, and what a search returns is untrusted web content. Any other value is a TypeError. Use it with one of OpenAI's search models; other models refuse the field. A hard spend budget refuses it before any request. |
 | `totalTimeoutMs` | `number` | No | — | The wall-clock limit of one call, in milliseconds, its answer included: the call is aborted once it has run this long. When absent, or 0 or less, there is none. |
 | `defaultHeaders` | `Record<string, string>` | No | — | Extra HTTP headers sent on every request. They override the provider's own headers of the same name. |
@@ -1141,7 +1143,7 @@ The options and the defaults: `packages/core/src/vertex-gemini-stream.ts:96-192`
 
 <details><summary>Source</summary>
 
-The inherited option and environment fields: `packages/core/src/framework.ts:1494-1516`, `packages/core/src/models.ts:703-790`; forwarding: `packages/core/src/framework.ts:4314-4325`; endpoint gating and validation: `packages/core/src/open-router-options.ts:161-380`; budget refusal: `packages/core/src/models.ts:1112-1126`.
+The inherited option and environment fields: `packages/core/src/framework.ts:1498-1523`, `packages/core/src/models.ts:703-790`; forwarding: `packages/core/src/framework.ts:4404-4425`; endpoint gating and validation: `packages/core/src/open-router-options.ts:161-380`; budget refusal: `packages/core/src/models.ts:1112-1126`.
 
 </details>
 
@@ -1165,7 +1167,7 @@ export async function main(env: Record<string, string | undefined> = process.env
 
 <details><summary>Source</summary>
 
-`packages/core/src/framework.ts:1494-1516`, `packages/core/src/framework.ts:4308-4325`.
+`packages/core/src/framework.ts:1498-1523`, `packages/core/src/framework.ts:4381-4426`.
 
 </details>
 
@@ -1209,7 +1211,7 @@ Implement **`countTokens`** if your provider can count a request’s input token
 
 Token counting: `packages/core/src/model-token-count.ts:40-48`.
 
-`packages/core/src/types.ts:899-914`, `packages/core/src/model-provider-declaration.ts:36-41`, `packages/core/src/models.ts:4485-4486`.
+`packages/core/src/types.ts:899-914`, `packages/core/src/model-provider-declaration.ts:36-41`, `packages/core/src/models.ts:4492-4493`.
 
 </details>
 
@@ -1221,7 +1223,7 @@ Token counting: `packages/core/src/model-token-count.ts:40-48`.
 
 <details><summary>Source</summary>
 
-Funding declaration and preservation: `packages/core/src/types.ts:915-916`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:9955-9978`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:42-77`.
+Funding declaration and preservation: `packages/core/src/types.ts:915-916`; `packages/core/src/model-provider-declaration.ts:31-68`. The one-key provider's managed declaration: `packages/core/src/models.ts:9963-9986`. Replay authority is independent of the declaration: `packages/core/src/one-key-gateway-evidence.ts:42-77`.
 
 </details>
 
@@ -1229,7 +1231,7 @@ Funding declaration and preservation: `packages/core/src/types.ts:915-916`; `pac
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:917-922`; default and runtime reader: `packages/core/src/models.ts:4484`, `packages/core/src/runtime.ts:11811-11830`; wrapper projection: `packages/core/src/model-provider-declaration.ts:42-68`.
+Declaration: `packages/core/src/types.ts:917-922`; default and runtime reader: `packages/core/src/models.ts:4491`, `packages/core/src/runtime.ts:11838-11857`; wrapper projection: `packages/core/src/model-provider-declaration.ts:42-68`.
 
 </details>
 
@@ -1296,7 +1298,7 @@ These fields describe a provider to other parts of Omega, and a provider you wri
 
 <details><summary>Source</summary>
 
-The interface: `packages/core/src/types.ts:867-953`. The symbol-keyed members and the wrappers that set them: `packages/core/src/types.ts:819-827`, `packages/core/src/model-retry.ts:451`, `packages/core/src/framework.ts:4399`, `packages/core/src/spend-budget.ts:1074-1081`. The budget's checks: `packages/core/src/spend-budget.ts:775-822`, `packages/core/src/spend-budget.ts:1005-1025`. A `warn` budget plans and settles without the provider: `packages/core/src/spend-budget.ts:446-461`, `packages/core/src/runtime.ts:5221-5229`, `packages/core/src/runtime.ts:5892-5922`. The input estimator: `packages/core/src/spend-budget.ts:265-288`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4783-4786`.
+The interface: `packages/core/src/types.ts:867-953`. The symbol-keyed members and the wrappers that set them: `packages/core/src/types.ts:819-827`, `packages/core/src/model-retry.ts:451`, `packages/core/src/framework.ts:4471`, `packages/core/src/spend-budget.ts:1074-1081`. The budget's checks: `packages/core/src/spend-budget.ts:775-822`, `packages/core/src/spend-budget.ts:1005-1025`. A `warn` budget plans and settles without the provider: `packages/core/src/spend-budget.ts:446-461`, `packages/core/src/runtime.ts:5224-5232`, `packages/core/src/runtime.ts:5896-5926`. The input estimator: `packages/core/src/spend-budget.ts:265-288`. The derived output cap: `packages/core/src/model-output-reserve.ts:72-78`. Tools annotated with `resultMedia`: `packages/core/src/model-provider-media.ts:10-24`, `packages/core/src/runtime.ts:4786-4789`.
 
 </details>
 
@@ -1345,7 +1347,7 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:400-405`, `packages/core/src/model-request-truncation.ts:1-96`, `packages/core/src/models.ts:3108-3157`.
+`packages/core/src/types.ts:400-405`, `packages/core/src/model-request-truncation.ts:1-96`, `packages/core/src/models.ts:3115-3164`.
 
 </details>
 
@@ -1353,7 +1355,7 @@ For Chat Completions, set `frequencyPenalty` and `presencePenalty` on a direct r
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:5048-5050`, `packages/core/src/runtime.ts:9564-9567`, `packages/core/src/runtime.ts:9657-9659`, `packages/core/src/models.ts:1225-1227`, `packages/core/src/models.ts:2394-2396`, `packages/core/src/models.ts:6167-6173`, `packages/core/src/models.ts:8688-8694`, `packages/core/src/models.ts:8925-8931`, `packages/core/src/models.ts:10074-10085`, `packages/core/src/models.ts:1409-1412`.
+`packages/core/src/types.ts:434-438`, `packages/core/src/runtime.ts:5051-5053`, `packages/core/src/runtime.ts:9568-9571`, `packages/core/src/runtime.ts:9676-9678`, `packages/core/src/models.ts:1225-1227`, `packages/core/src/models.ts:2401-2403`, `packages/core/src/models.ts:6174-6180`, `packages/core/src/models.ts:8696-8702`, `packages/core/src/models.ts:8933-8939`, `packages/core/src/models.ts:10082-10093`, `packages/core/src/models.ts:1409-1412`.
 
 </details>
 
@@ -1365,7 +1367,7 @@ For Chat Completions sent to `https://openrouter.ai/api/v1/chat/completions`, us
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/types.ts:2763-2776`; own-field handling and validation: `packages/core/src/prompt-cache.ts:5-25`; Chat Completions and Responses serialization: `packages/core/src/models.ts:1598`, `packages/core/src/models.ts:3175`; Anthropic validation and placement: `packages/core/src/models.ts:4820`, `packages/core/src/models.ts:5144-5153`, `packages/core/src/models.ts:5161-5174`, `packages/core/src/models.ts:5307-5309`.
+The declaration: `packages/core/src/types.ts:2764-2777`; own-field handling and validation: `packages/core/src/prompt-cache.ts:5-25`; Chat Completions and Responses serialization: `packages/core/src/models.ts:1598`, `packages/core/src/models.ts:3182`; Anthropic validation and placement: `packages/core/src/models.ts:4827`, `packages/core/src/models.ts:5151-5160`, `packages/core/src/models.ts:5168-5181`, `packages/core/src/models.ts:5314-5316`.
 
 </details>
 
@@ -1373,7 +1375,7 @@ The declaration: `packages/core/src/types.ts:2763-2776`; own-field handling and 
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:412-413`; serialization and validation: `packages/core/src/models.ts:1594`, `packages/core/src/models.ts:8625-8633`.
+Declaration: `packages/core/src/types.ts:412-413`; serialization and validation: `packages/core/src/models.ts:1594`, `packages/core/src/models.ts:8633-8641`.
 
 </details>
 
@@ -1381,7 +1383,7 @@ Declaration: `packages/core/src/types.ts:412-413`; serialization and validation:
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:408-409`; reader: `packages/core/src/models.ts:1594`, `packages/core/src/models.ts:8625-8633`.
+Declaration: `packages/core/src/types.ts:408-409`; reader: `packages/core/src/models.ts:1594`, `packages/core/src/models.ts:8633-8641`.
 
 </details>
 
@@ -1533,7 +1535,7 @@ export async function main(model = "openai:gpt-4o-mini") {
 
 <details><summary>Source</summary>
 
-The request type: `packages/core/src/types.ts:337-460`. How the runtime builds each request: `packages/core/src/runtime.ts:5248-5280`; the transcript array it passes: `packages/core/src/runtime.ts:5251`; the metadata it strips: `packages/core/src/runtime.ts:439-464`, `packages/core/src/runtime.ts:2890`. The finalization call and the blank-answer retry: `packages/core/src/runtime.ts:5254-5258`, `packages/core/src/runtime.ts:6297-6307`. The first request's `initialToolChoice` and `initialReasoningEffort`: `packages/core/src/runtime.ts:1438-1455`, `packages/core/src/runtime.ts:5230-5270`; the refusal of `"required"`: `packages/core/src/models.ts:1530-1531`, `packages/core/src/models.ts:3082-3083`, `packages/core/src/models.ts:5154-5155`, `packages/core/src/models.ts:5245-5251`, `packages/core/src/vertex-gemini-stream.ts:855-861`. Tool schemas: `packages/core/src/tools.ts:603-621`. Tool names are not checked when a tool is registered: `packages/core/src/types.ts:58`, `packages/core/src/tools.ts:528-545`. The renaming and the map back: `packages/core/src/models.ts:8006-8026`, `packages/core/src/models.ts:8033-8044`, `packages/core/src/models.ts:1298`, `packages/core/src/models.ts:1260`, `packages/core/src/models.ts:5090-5094`, `packages/core/src/models.ts:4651-4652`, `packages/core/src/models.ts:4682-4709`. The native Gemini provider's names: `packages/core/src/vertex-gemini-stream.ts:891-900` (`sanitizeGeminiName`), `packages/core/src/vertex-gemini-stream.ts:867-872` and `packages/core/src/vertex-gemini-stream.ts:876-878` (the alias rules and the map builder), `packages/core/src/vertex-gemini-stream.ts:419` and `packages/core/src/vertex-gemini-stream.ts:436` (the forward map on the request), `packages/core/src/vertex-gemini-stream.ts:505` and `packages/core/src/vertex-gemini-stream.ts:555-560` (the reverse map on the reply), `packages/core/src/tool-wire-aliases.ts:168-187` and `packages/core/src/tool-wire-aliases.ts:189-200` (collision suffixes).
+The request type: `packages/core/src/types.ts:337-460`. How the runtime builds each request: `packages/core/src/runtime.ts:5251-5283`; the transcript array it passes: `packages/core/src/runtime.ts:5254`; the metadata it strips: `packages/core/src/runtime.ts:439-464`, `packages/core/src/runtime.ts:2890`. The finalization call and the blank-answer retry: `packages/core/src/runtime.ts:5257-5261`, `packages/core/src/runtime.ts:6301-6311`. The first request's `initialToolChoice` and `initialReasoningEffort`: `packages/core/src/runtime.ts:1438-1455`, `packages/core/src/runtime.ts:5233-5273`; the refusal of `"required"`: `packages/core/src/models.ts:1530-1531`, `packages/core/src/models.ts:3089-3090`, `packages/core/src/models.ts:5161-5162`, `packages/core/src/models.ts:5252-5258`, `packages/core/src/vertex-gemini-stream.ts:855-861`. Tool schemas: `packages/core/src/tools.ts:603-621`. Tool names are not checked when a tool is registered: `packages/core/src/types.ts:58`, `packages/core/src/tools.ts:528-545`. The renaming and the map back: `packages/core/src/models.ts:8014-8034`, `packages/core/src/models.ts:8041-8052`, `packages/core/src/models.ts:1298`, `packages/core/src/models.ts:1260`, `packages/core/src/models.ts:5097-5101`, `packages/core/src/models.ts:4658-4659`, `packages/core/src/models.ts:4689-4716`. The native Gemini provider's names: `packages/core/src/vertex-gemini-stream.ts:891-900` (`sanitizeGeminiName`), `packages/core/src/vertex-gemini-stream.ts:867-872` and `packages/core/src/vertex-gemini-stream.ts:876-878` (the alias rules and the map builder), `packages/core/src/vertex-gemini-stream.ts:419` and `packages/core/src/vertex-gemini-stream.ts:436` (the forward map on the request), `packages/core/src/vertex-gemini-stream.ts:505` and `packages/core/src/vertex-gemini-stream.ts:555-560` (the reverse map on the reply), `packages/core/src/tool-wire-aliases.ts:168-187` and `packages/core/src/tool-wire-aliases.ts:189-200` (collision suffixes).
 
 </details>
 
@@ -1565,7 +1567,7 @@ The request type: `packages/core/src/types.ts:337-460`. How the runtime builds e
 
 <details><summary>Source</summary>
 
-Declaration: `packages/core/src/types.ts:694-698`; normalization and streaming accumulation: `packages/core/src/models.ts:8635-8639`, `packages/core/src/models.ts:8756-8763`; response attachment: `packages/core/src/models.ts:1237-1238`, `packages/core/src/models.ts:1270-1289`, `packages/core/src/models.ts:1411-1423`.
+Declaration: `packages/core/src/types.ts:694-698`; normalization and streaming accumulation: `packages/core/src/models.ts:8643-8647`, `packages/core/src/models.ts:8764-8771`; response attachment: `packages/core/src/models.ts:1237-1238`, `packages/core/src/models.ts:1270-1289`, `packages/core/src/models.ts:1411-1423`.
 
 </details>
 
@@ -1729,7 +1731,7 @@ A usage report has these fields:
 
 <details><summary>Source</summary>
 
-Compaction accounting: `packages/core/src/models.ts:4271-4296`, `packages/core/src/spend-usage.ts:15-19`.
+Compaction accounting: `packages/core/src/models.ts:4278-4303`, `packages/core/src/spend-usage.ts:15-19`.
 
 `packages/core/src/types.ts:493-497`, `packages/core/src/spend-budget.ts:80`, `packages/core/src/spend-budget.ts:329`.
 
@@ -1777,7 +1779,7 @@ A decline has these fields:
 
 <details><summary>Source</summary>
 
-The types: `packages/core/src/types.ts:462-719`. How each provider reads usage: `packages/core/src/models.ts:8555-8623`, `packages/core/src/vertex-gemini-stream.ts:795-827`. What the runtime does with a response: `packages/core/src/runtime.ts:6269-6342`; blank content: `packages/core/src/runtime.ts:1015-1024`; the summed usage: `packages/core/src/runtime.ts:4037-4048`; the decline on the result: `packages/core/src/runtime.ts:9409`. The finish reasons read from `raw`: `packages/core/src/model-finish-reason.ts:41-73`; the routing record: `packages/core/src/runtime.ts:11026-11070`. The error: `packages/core/src/runtime.ts:906-941`.
+The types: `packages/core/src/types.ts:462-719`. How each provider reads usage: `packages/core/src/models.ts:8563-8631`, `packages/core/src/vertex-gemini-stream.ts:795-827`. What the runtime does with a response: `packages/core/src/runtime.ts:6273-6346`; blank content: `packages/core/src/runtime.ts:1015-1024`; the summed usage: `packages/core/src/runtime.ts:4038-4049`; the decline on the result: `packages/core/src/runtime.ts:9413`. The finish reasons read from `raw`: `packages/core/src/model-finish-reason.ts:41-73`; the routing record: `packages/core/src/runtime.ts:11053-11097`. The error: `packages/core/src/runtime.ts:906-941`.
 
 </details>
 

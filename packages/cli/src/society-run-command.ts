@@ -37,7 +37,8 @@ import {
   societyRunBudgetStopText,
   societyRunModelReportsNoUsage,
   societyRunModelUnpricedReason,
-  type SocietyRunBudget
+  type SocietyRunBudget,
+  type SocietyRunBudgetInFlight
 } from "./society/run-budget.js";
 
 /** The flags `omega society run` reads; any other `--flag` is refused (society-command.ts). */
@@ -116,7 +117,8 @@ export async function resolveSocietyModel(
     ]);
     // As omega chat with no flags (chat/startup-runtime.ts): the saved config becomes its --backend/--model. Read
     // only: unlike the chat's startup load, this never migrates the project config file.
-    const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], loadChatConfig(workspace, env)));
+    const config = loadChatConfig(workspace, env);
+    const chat = await resolveChatBackend({ env }, augmentArgsWithConfig([], config), { config });
     if (!chat.ok) return { ok: false, message: chat.message };
     if (chat.keylessFallback === true) return { ok: false, message: NO_MODEL };
     return { ok: true, provider: chat.provider, ...(chat.model !== undefined ? { model: chat.model } : {}) };
@@ -181,6 +183,8 @@ export interface SocietyRunReport {
   readonly verification?: SocietyRunVerificationReport;
   readonly usage: { readonly inputTokens: number; readonly outputTokens: number };
   readonly terminatedBy: string | null;
+  /** At a spent budget: the calls already sent and still running, stopped uncounted (run-budget.ts inFlightAtStop). */
+  readonly inFlightAtStop?: SocietyRunBudgetInFlight;
 }
 
 interface RouteOutcome {
@@ -219,8 +223,8 @@ function membersOf(tree: SocietyTree): SocietyRunMember[] {
   const members: SocietyRunMember[] = [];
   for (const node of tree.nodes.values()) {
     for (const agent of node.agents) {
-      const rawReason = agent.status === "failed" && agent.activity !== undefined ? agent.activity.replace(/^member failed:\s*/i, "").trim() : undefined;
-      const reason = rawReason !== undefined && rawReason.length > 0 ? cutForDisplay(rawReason.replace(/\s+/gu, " "), 160) : undefined;
+      // One reason source: the status line, --json and the stderr "failed:" line all use societyRunFailureReason.
+      const reason = agent.status === "failed" ? societyRunFailureReason(agent.activity) : undefined;
       members.push({ id: agent.id, role: agent.label, nodeId: node.id, status: agent.status, ...(reason !== undefined ? { reason } : {}) });
     }
   }
@@ -298,7 +302,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     if (event.kind === "rollup") rootRollup = event.summary; // the root's rollup is the last one
     if (json) return;
     if (event.kind === "agent.start") err.write(`  [society] ${event.label} started${event.task !== undefined ? `: ${cutForDisplay(maskForDisplay(event.task).replace(/\s+/gu, " "), 100)}` : ""}\n`);
-    if (event.kind === "agent.end") err.write(`  [society] ${event.agentId} ${event.ok ? "finished" : "failed"}\n`);
+    if (event.kind === "agent.end") err.write(`  [society] ${event.agentId} ${event.ok ? "finished" : `failed: ${maskForDisplay(societyRunFailureReason(event.summary))}`}\n`);
   };
 
   const startedAt = Date.now();
@@ -309,10 +313,10 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
     interruptController.abort(new Error("interrupted by SIGINT"));
   };
   process.on("SIGINT", onSigint);
-  let ran: RouteOutcome;
+  let ran: RouteOutcome; let live = EMPTY_SOCIETY_TREE; const used = { inputTokens: 0, outputTokens: 0 }; // what Ctrl-C keeps: the tree so far and the usage
   try {
-    ran = await runRoute(route, goal, provider, { maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, onEvent);
-  } finally {
+    ran = await runRoute(route, goal, provider, { onUsage: (usage) => { used.inputTokens += usage.inputTokens ?? 0; used.outputTokens += usage.outputTokens ?? 0; }, maxAgents, maxWallClockMs: limitSeconds * 1000, budget, env: io.env, sandboxMode: sandboxArg, dockerImage, signal: interruptController.signal, ...(explicitDockerImage !== undefined ? { explicitDockerImage } : {}), ...(copies.memberCopies !== undefined ? { memberCopies: { ...copies.memberCopies, io } } : {}) }, (event) => { live = foldSocietyEvent(live, event); onEvent(event); });
+  } catch (error) { if (!interrupted) throw error; ran = interruptedSocietyRun(live, { ...used }); } finally { // fixed and tree throw on Ctrl-C: report the finished members' work, exit 130
     process.off("SIGINT", onSigint);
   }
   const elapsedMs = Date.now() - startedAt;
@@ -353,7 +357,7 @@ export async function runSocietyRunSubcommand(args: readonly string[], io: Socie
       }
       : {}),
     usage: { inputTokens: outcome.usage.inputTokens, outputTokens: outcome.usage.outputTokens },
-    terminatedBy: stoppedBy ?? null, ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {})
+    terminatedBy: stoppedBy ?? null, ...(budgetStop !== undefined && budget?.inFlightAtStop() !== undefined ? { inFlightAtStop: budget.inFlightAtStop()! } : {}), ...(ran.memberCopies !== undefined ? { memberCopies: societyRunMemberCopiesReport(ran.memberCopies) } : {})
   };
   out.write(json ? `${JSON.stringify(report, null, 2)}\n` : formatSocietyRun(report));
   return interrupted ? 130 : budgetStop !== undefined ? SOCIETY_RUN_BUDGET_EXIT : outcome.deliverable ? 0 : 1;
@@ -374,16 +378,26 @@ interface RouteLimits {
 }
 
 function isDockerDaemonReachable(): boolean {
+  // One synchronous `docker info` (about 50 ms, up to 1.5 s) answers every run that starts within
+  // DOCKER_PROBE_REUSE_MS of it: a burst of 1,000 tree runs in one process blocked the event loop for 50 s otherwise.
+  const now = Date.now();
+  if (dockerProbe !== undefined && now - dockerProbe.at < DOCKER_PROBE_REUSE_MS) return dockerProbe.reachable;
+  let reachable = false;
   try {
     const probe = spawnSync("docker", ["info", "--format", "{{.ServerVersion}}"], {
       stdio: "ignore",
       timeout: 1500
     });
-    return probe.status === 0;
+    reachable = probe.status === 0;
   } catch {
-    return false;
+    reachable = false;
   }
+  dockerProbe = { at: now, reachable };
+  return reachable;
 }
+
+const DOCKER_PROBE_REUSE_MS = 10_000;
+let dockerProbe: { readonly at: number; readonly reachable: boolean } | undefined;
 
 export function createDockerVerifierSandbox(scratch: string, defaultImage: string, explicitImage?: string): Sandbox {
   const pythonSandbox = new DockerSandbox({ mode: "docker", root: scratch, image: explicitImage ?? defaultImage, network: "none", timeoutMs: 30_000 });
@@ -468,13 +482,13 @@ async function runRoute(
   route: SocietyRunRoute,
   goal: string,
   provider: ModelProvider,
-  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal }: RouteLimits,
+  { maxAgents, maxWallClockMs, budget, env, sandboxMode = "auto", dockerImage = "python:3.12-slim", explicitDockerImage, memberCopies, signal, onUsage }: RouteLimits,
   onEvent: (event: SocietyEvent) => void
 ): Promise<RouteOutcome> {
   const blocked = budget !== undefined ? { getWorkBlockReason: budget.blockReason } : {}; const copying = memberCopies !== undefined ? await societyRunMemberCopiesOptions(memberCopies, provider) : {}; // --member-copies: tool-capable members in their own copies, one card at the end
   if (route === "fixed") {
     const { runSocietyChatTurn } = await import("./society/society-turn.js");
-    const result = await runSocietyChatTurn({ text: goal, provider, onEvent, maxWallClockMs, ...blocked,
+    const result = await runSocietyChatTurn({ text: goal, provider, onEvent, maxWallClockMs, ...blocked, ...(onUsage !== undefined ? { spend: { add: onUsage, blockReason: () => undefined } } : {}),
       ...(signal !== undefined ? { signal } : {}), ...(maxAgents !== undefined ? { budget: { maxAgents } } : {}), ...copying });
     const deadline = result.execution?.["outcome"] === "deadline";
     return { text: result.text, tree: result.tree, usage: result.usage, deliverable: result.deliverable !== false,
@@ -499,7 +513,7 @@ async function runRoute(
     import("./society/usage-counter.js"),
     import("./chat/sandbox-policy.js")
   ]);
-  const counted = createUsageCountingProvider(provider);
+  const counted = createUsageCountingProvider(provider, onUsage === undefined ? undefined : (usage) => { if (usage !== undefined) onUsage(usage); });
   const scratch = await mkdtemp(path.join(tmpdir(), "omega-society-verify-"));
   try {
     const verifierEnv = env !== undefined && Object.hasOwn(env, "OMEGA_SOCIETY_VERIFY_UNCONFINED")
@@ -567,7 +581,7 @@ export function formatSocietyRun(report: SocietyRunReport): string {
     `  Members (${report.members.length})${report.members.length === 0 ? "  : none ran" : ":"}`
   ];
   const width = Math.max(0, ...report.members.map((member) => member.role.length));
-  for (const member of report.members) lines.push(`    ${member.role.padEnd(width)}  ${member.id}  ${member.status}`);
+  for (const member of report.members) lines.push(`    ${member.role.padEnd(width)}  ${member.id}  ${member.status}${member.reason !== undefined ? ` (${maskForDisplay(member.reason)})` : ""}`);
   const verificationLines: string[] = [];
   if (report.verification !== undefined) {
     if (report.verification.status === "unverified") {
@@ -588,6 +602,7 @@ export function formatSocietyRun(report: SocietyRunReport): string {
   lines.push(
     `  Roles       : ${report.roles.length > 0 ? report.roles.join(", ") : report.route === "elastic" ? "none (elastic members are lanes of the goal)" : "none"}`,
     `  Usage       : ${report.usage.inputTokens} input tokens, ${report.usage.outputTokens} output tokens`,
+    ...(report.inFlightAtStop !== undefined && report.inFlightAtStop.calls > 0 ? [inFlightLine(report.inFlightAtStop)] : []),
     ...verificationLines,
     `  Terminated  : ${terminatedText}`,
     "",
@@ -596,6 +611,12 @@ export function formatSocietyRun(report: SocietyRunReport): string {
     ""
   );
   return lines.join("\n");
+}
+
+/** The Terminated line's companion at a spent budget: the calls already sent, which the stop and Usage do not count. */
+function inFlightLine(inFlight: SocietyRunBudgetInFlight): string {
+  const calls = inFlight.calls === 1 ? "1 model call was" : `${inFlight.calls} model calls were`;
+  return `  In flight   : ${calls} already sent when the budget was spent; stopped and not in Usage, but a provider may still bill them (prompts about ${inFlight.estimatedInputTokens} input tokens)`;
 }
 
 // Imported last (imports are hoisted) so the line numbers above are unchanged.
@@ -691,6 +712,42 @@ function societyRunMemberCopiesReport(outcome: SocietyMemberCopiesOutcome): NonN
   };
 }
 
+/** What a run stopped by Ctrl-C says stopped it, in its result and its `terminatedBy`. */
+const SOCIETY_RUN_INTERRUPTED = "interrupted by Ctrl-C (SIGINT)";
+
+/**
+ * The outcome of a run that Ctrl-C stopped while its runner threw (the fixed and tree runners throw on an outer abort;
+ * elastic returns its own partial result). It is rebuilt from the events the run streamed: members still running are
+ * closed as failed with the interrupt as their reason, and the result is the work of each member that finished (its
+ * completion summary, as the runner reported it), or says that none finished.
+ */
+function interruptedSocietyRun(live: SocietyTree, usage: RouteOutcome["usage"]): RouteOutcome {
+  let tree = live;
+  for (const node of live.nodes.values()) {
+    for (const agent of node.agents) {
+      if (agent.status === "running") tree = foldSocietyEvent(tree, { kind: "agent.end", nodeId: node.id, agentId: agent.id, ok: false, summary: SOCIETY_RUN_INTERRUPTED, at: Date.now() });
+    }
+  }
+  const agents = [...tree.nodes.values()].flatMap((node) => node.agents);
+  const finished = agents.filter((agent) => agent.status === "ok");
+  const stop = `I stopped before completing the answer: ${SOCIETY_RUN_INTERRUPTED}.`;
+  const parts = finished.map((agent) => `### ${agent.label} (${agent.id})\n\n${(agent.activity ?? "(no output recorded)").trim()}`);
+  const text = agents.length === 0 ? stop
+    : finished.length === 0 ? `${stop}\n\nPartial result: no member finished before the interrupt.`
+    : `${stop}\n\nPartial result: the work ${finished.length} of ${agents.length} members finished before the interrupt.\n\n${parts.join("\n\n")}`;
+  return { text, tree: foldSocietyEvent(tree, { kind: "final", text }), usage, deliverable: false, stopReason: SOCIETY_RUN_INTERRUPTED };
+}
+
+interface RouteLimits {
+  /** Told each model call's usage as the route records it, so a run Ctrl-C stops still reports what it used. */
+  readonly onUsage?: (usage: ModelUsage) => void;
+}
+
+// Imports for the Ctrl-C partial report, at the end so the cited lines above do not move.
+import type { ModelUsage } from "@omega/core";
+import { EMPTY_SOCIETY_TREE } from "./society/contract.js";
+import { foldSocietyEvent } from "./society/fold-tree.js";
+
 // Imports for --member-copies, at the end so the cited lines above do not move.
 import type { ChatCommandIo, ChatConfirmRequest } from "./chat/types.js";
 import type { FixedSocietyMemberRunner } from "./society/tool-member-runner.js";
@@ -701,3 +758,9 @@ import {
   withSocietyMemberCopiesStatus,
   type SocietyMemberCopiesOutcome,
 } from "./society/member-copies.js";
+
+/** A failed member's reason, on one line: its completion summary (without a leading "member failed:"), else that none was reported. */
+function societyRunFailureReason(summary: string | undefined): string {
+  const line = summary?.replace(/^\s*member failed:\s*/iu, "").replace(/\s+/gu, " ").trim();
+  return line === undefined || line === "" ? "no reason reported" : cutForDisplay(line, 160);
+}

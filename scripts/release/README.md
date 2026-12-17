@@ -21,11 +21,14 @@ The same file holds the two URLs anything published points at, both https on a z
 (`OWNED_ZONES` in `coordinates.mjs`: `futureagi.com`; `futureagi.dev` has no NS or SOA record, so it is
 never used):
 
-- `links.docs` (`https://docs.futureagi.com/`): every package's `homepage` and README link. The
-  in-tree repository is internal, so no published manifest or README names it; `repository` and `bugs`
-  are written only once `links.repository` and `links.issues` name public ones.
-- `releaseServer.baseUrl` (`https://releases.futureagi.com`): the default of the release's `curl | sh`
-  installer and of `make-release-manifest.mjs`. Empty means none, and the installer then refuses to run.
+- `links.docs` (`https://docs.futureagi.com/`): every package's `homepage` and README link.
+  `links.repository` (`https://github.com/future-agi/omega`) populates package `repository` metadata for
+  npm provenance, and `bugs` is written once `links.issues` is configured.
+- `releaseServer.baseUrl` (empty today): the default of the release's `curl | sh` installer and of
+  `make-release-manifest.mjs`. Empty means none: the installer then refuses to run without `--base-url`,
+  `OMEGA_RELEASE_BASE_URL` or `--github`, and the manifest needs `--base-url`. No Future AGI host serves
+  releases yet (`releases.futureagi.com` has no DNS record), so set it only once one serves the
+  contract in `docs/maintainers/RELEASE-SERVER-CONTRACT.md`.
 
 ## Steps and commands
 
@@ -86,6 +89,45 @@ pnpm test:release                                # unit tests of all of the abov
 
 Only the publish workflow's `scripts/ci/publish/build.mjs` passes `--public-registry` to `build-release.mjs`, selecting public npm manifests and README install steps and recording that registry in MANIFEST and provenance; without the flag, staging keeps the loopback placeholder and channel instructions.
 This staging option publishes nothing and does not change `publish-local.mjs`, which still refuses public registries.
+
+## Public registries hold only releases
+
+What an anonymous user sees on npm and Docker Hub is what Omega releases: the `x.y.z` versions of the
+25 `@future-agi/omega*` packages that `.github/workflows/publish.yml` publishes with trusted publishing, and
+the five images (`omega-cli`, `omega-server`, `omega-studio`, `omega-sandbox`, `omega-computer`) with release
+tags and `latest`: `docker-publish.yml` pushes them to GHCR on a `v<version>` tag, and the `futureagi`
+Docker Hub organisation carries the same names (nothing in this repository pushes to Docker Hub). A
+rehearsal of the release never publishes to any of them:
+
+- **npm.** Rehearse with `build-release.mjs` (publishes nothing), `publish-local.mjs` against the loopback
+  registry (`local-registry.mjs`) or the private channel (`channel.privateHosts`), or publish.yml's
+  `publish_private_staging` (an `x.y.z-rc.N` to the private Artifact Registry). Never `npm publish` a
+  rehearsal or staging build (such as `0.0.0-stage`) to registry.npmjs.org: npm keeps a published version
+  number forever, even after an unpublish, and a version that is not deprecated is offered to anyone who
+  pins it. The owner's one-time `0.0.0` bootstrap placeholder (`docs/maintainers/CI-SECURITY.md`, owner
+  step 4) is deprecated as soon as the first release is out.
+- **Docker.** Test images stay in the builder's local Docker (as `docker-publish.yml`'s `docker-smoke` job
+  builds and smoke-tests them, pushing nothing) or a private repository. Never push a test tag or a test
+  repository (such as `futureagi/omega-cliatest`) to a public Docker Hub or GHCR namespace.
+
+After every release, and after any rehearsal, check what is public from a machine with no credentials:
+
+```sh
+node scripts/release/registry-leftovers.mjs     # [--json true]; exit 0 clean, 1 leftovers, 2 a registry did not answer
+```
+
+It reads every published package's npm document and the `futureagi` Docker Hub repository list
+anonymously and reports each npm version that is not a release (`x.y.z`, `x` of 1 or more) and is not
+deprecated, each dist-tag that points at one, each `omega*` Docker Hub repository that is not one of the
+five image names, and each tag on those five that is neither `x.y.z` nor `latest`, with the owner's command
+that removes it. (GHCR is not listed anonymously; its tags come only from `docker-publish.yml`.) It changes nothing: the cleanup needs the owner's
+npm account (two-factor) and Docker Hub organisation. When deprecating or removing rehearsal leftovers:
+
+```sh
+node scripts/release/registry-leftovers.mjs     # lists npm deprecate commands and non-release image repositories
+# As the owner, run each printed npm deprecate line and remove any temporary image repositories.
+node scripts/release/registry-leftovers.mjs     # exit 0
+```
 
 ## What each step guarantees
 
@@ -217,7 +259,7 @@ This staging option publishes nothing and does not change `publish-local.mjs`, w
   an installed release builds FROM it only once its digest is in `PUBLISHED_RUNTIME_DIGESTS` and `PUBLISHED_RUNTIME_REPOSITORY`
   is set (@omega/agent-server). Both are unset until a runtime image is published, so the npm package names no image repository.
 - **`publish-local.mjs`** publishes only to loopback or a host listed in `channel.privateHosts` (empty
-  until OD-24 picks the private channel; `registryVerdict` in `coordinates.mjs`). It binds the registry
+  unless a private package channel is configured; `registryVerdict` in `coordinates.mjs`). It binds the registry
   npm actually uses, not only the flag: npm runs in an isolated home (no `.npmrc` of the caller's, the
   directory it is started from included), the scope's registry is passed on the command line beside
   `--registry`, and npm's resolved value must equal the approved URL before anything is sent. It checks
@@ -275,8 +317,8 @@ This staging option publishes nothing and does not change `publish-local.mjs`, w
   `install.sh uninstall` removes the install.
 
 Verdaccio's htpasswd reload merges new entries into the ones it knows, so deleting a line does not revoke
-an identity until a restart; `local-registry.mjs` revokes by overwriting the identity's hash. On the real
-private channel (OD-24), revoking is deleting that org's token or service-account key.
+an identity until a restart; `local-registry.mjs` revokes by overwriting the identity's hash. On a configured
+private channel, revoking is deleting that org's token or service-account key.
 
 ## Public release text and the source snapshot
 

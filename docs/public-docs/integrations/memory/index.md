@@ -52,13 +52,13 @@ What a backend does not change is the cost of a search. Each search reads the re
 
 <details><summary>Source</summary>
 
-The runtime's default store is `packages/core/src/runtime.ts:2362`, and an app's agents run on its runtime's store (`packages/core/src/framework.ts:1702-1703`). The Vertex AI embedder's batch size is `packages/core/src/vertex-embedder.ts:204`. Prefix options, for example: `packages/memory/src/backends/memory-pgvector.ts:138`, `packages/memory/src/backends/memory-redis.ts:83`, `packages/memory/src/backends/memory-qdrant.ts:139`, `packages/memory/src/backends/memory-elastic.ts:157`, `packages/memory/src/backends/memory-pinecone.ts:154`. The admission gate is `packages/memory/src/stores/memory.ts:10053-10059` and the ranking function `packages/memory/src/stores/memory.ts:10093-10135`; each driver's `search` loads its records and calls both, for example `packages/memory/src/backends/memory-pgvector.ts:381-405`. Erasure works through the four `MemoryStore` methods: `packages/memory/src/memory-deletion.ts:125-218`.
+The runtime's default store is `packages/core/src/runtime.ts:2362`, and an app's agents run on its runtime's store (`packages/core/src/framework.ts:1705-1706`). The Vertex AI embedder's batch size is `packages/core/src/vertex-embedder.ts:204`. Prefix options, for example: `packages/memory/src/backends/memory-pgvector.ts:138`, `packages/memory/src/backends/memory-redis.ts:83`, `packages/memory/src/backends/memory-qdrant.ts:139`, `packages/memory/src/backends/memory-elastic.ts:157`, `packages/memory/src/backends/memory-pinecone.ts:154`. The admission gate is `packages/memory/src/stores/memory.ts:10053-10059` and the ranking function `packages/memory/src/stores/memory.ts:10093-10135`; each driver's `search` loads its records and calls both, for example `packages/memory/src/backends/memory-pgvector.ts:381-405`. Erasure works through the four `MemoryStore` methods: `packages/memory/src/memory-deletion.ts:125-218`.
 
 </details>
 
 ## Compare the stores
 
-What each store is good for, where it runs, and how it was tested. "Live" means the conformance kit ran against the real server or package, and each page names its test and the command to run it. "Emulator" means the vendor's own local image. "Key pending" means only an in-process fake has run, and the page's key-gated live test has not run against the real service.
+What each store is good for, where it runs, and how it was tested. "Live" means the conformance kit ran against the real server or package, and each page names its test and the command to run it. "Emulator" means the vendor's own local image. "Live, key" means a run against the managed service with a key. "Experimental: unverified" means only an in-process emulator has run, and the page's key-gated live test has not run against the real service; each such page carries the label with the date its status is as of.
 
 | Store | Good for | Runs | How it was tested |
 | --- | --- | --- | --- |
@@ -79,16 +79,16 @@ What each store is good for, where it runs, and how it was tested. "Live" means 
 | [Memgraph](memgraph.md) | An in-memory graph database you already run | Self-hosted | Live, Docker |
 | [Kuzu](kuzu.md) | A Kuzu API server you already run (archived upstream) | Self-hosted | Live, Docker |
 | [Kuzu Local](kuzu-local.md) | An embedded graph database (archived upstream) | Embedded | Live, with the native package |
-| [Pinecone](pinecone.md) | Vectors already in Pinecone; ANN | Managed | Emulator (Pinecone Local); the managed service passed a live round trip and a verified erasure, not the kit |
-| [Turbopuffer](turbopuffer.md) | Cheap storage at rest; ANN | Managed | Key pending |
-| [Upstash Vector](upstash-vector.md) | Serverless and edge functions | Managed | Key pending |
-| [S3 Vectors](s3-vectors.md) | Large, rarely searched corpora on AWS | Managed (AWS) | Key pending |
-| [Azure AI Search](azure-ai-search.md) | Teams on Azure | Managed (Azure) | Key pending |
-| [Databricks Vector Search](databricks-vector-search.md) | Teams on Databricks and Unity Catalog | Managed | Key pending |
-| [Vertex AI Vector Search](vertex-vector-search.md) | Teams on Google Cloud | Managed (Google Cloud) | Key pending |
-| [Mochow](mochow.md) | Teams on Baidu AI Cloud | Managed (Baidu) | Key pending |
-| [Neptune](neptune.md) | A Neptune Database cluster you already run | Managed (AWS) | Key pending |
-| [Neptune Analytics](neptune-analytics.md) | A Neptune Analytics graph; graph and vectors in one service | Managed (AWS) | Key pending |
+| [Pinecone](pinecone.md) | Vectors already in Pinecone; ANN | Managed | Live, key (a round trip and a verified erasure, not the kit); the kit on the emulator (Pinecone Local) |
+| [Turbopuffer](turbopuffer.md) | Cheap storage at rest; ANN | Managed | Experimental: unverified (emulator in CI; key pending) |
+| [Upstash Vector](upstash-vector.md) | Serverless and edge functions | Managed | Experimental: unverified (emulator in CI; key pending) |
+| [S3 Vectors](s3-vectors.md) | Large, rarely searched corpora on AWS | Managed (AWS) | Experimental: unverified (emulator in CI; key pending) |
+| [Azure AI Search](azure-ai-search.md) | Teams on Azure | Managed (Azure) | Experimental: unverified (emulator in CI; key pending) |
+| [Databricks Vector Search](databricks-vector-search.md) | Teams on Databricks and Unity Catalog | Managed | Experimental: unverified (emulator in CI; key pending) |
+| [Vertex AI Vector Search](vertex-vector-search.md) | Teams on Google Cloud | Managed (Google Cloud) | Experimental: unverified (emulator in CI; key pending) |
+| [Mochow](mochow.md) | Teams on Baidu AI Cloud | Managed (Baidu) | Experimental: unverified (emulator in CI; key pending) |
+| [Neptune](neptune.md) | A Neptune Database cluster you already run | Managed (AWS) | Experimental: unverified (emulator in CI; key pending) |
+| [Neptune Analytics](neptune-analytics.md) | A Neptune Analytics graph; graph and vectors in one service | Managed (AWS) | Experimental: unverified (emulator in CI; key pending) |
 
 CI runs the kit for SQLite + vector and against the in-process fakes of the ten managed stores, so a change that breaks one of those drivers fails CI. CI starts none of the other servers and installs none of the native packages, so for those 19 stores the kit runs only by hand.
 
@@ -120,7 +120,7 @@ Start from what you already run. In the default exact mode a store that passes t
 
 When a store is the wrong pick:
 
-- **A managed store you must rely on today, with a key pending**: its live path has not run against the real service. Prefer a store marked live, or run its key-gated test first.
+- **A managed store you must rely on today, labelled experimental**: its live path has not run against the real service. Prefer a store marked live, or run its key-gated test first.
 - **Several writers on a store whose order the process assigns**: two processes can give two records the same position. Use pgvector, MySQL or SQLite + vector.
 - **A large corpus on an exact-only store**: each search reads every admitted vector. Use a store with ANN mode (the ANN column of the [Feature matrix](#feature-matrix)).
 - **A new project on Kuzu or Kuzu Local**: the Kuzu project is archived upstream. Use [Neo4j](neo4j.md), [Memgraph](memgraph.md) or [SQLite + vector](sqlite-vector.md).
@@ -369,7 +369,7 @@ The Evidence column above says what ran for each backend:
 
 <details><summary>Source</summary>
 
-CI's `verify` job runs every package's tests through `pnpm verify` (`.github/workflows/ci.yml:82-88`, `package.json:56`). The docs examples and displayed outputs run in parallel jobs. A docker suite skips by name when no server answers, for example `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`; the service fakes sit beside their drivers and are not exported (`packages/memory/src/backends/index.ts:1-11`).
+CI's `verify` job runs every package's tests through `pnpm verify` (`.github/workflows/ci.yml:86-92`, `package.json:63`). The docs examples and displayed outputs run in parallel jobs. A docker suite skips by name when no server answers, for example `packages/memory/src/backends/memory-redis.docker.test.ts:156-157`; the service fakes sit beside their drivers and are not exported (`packages/memory/src/backends/index.ts:1-11`).
 
 </details>
 
@@ -414,7 +414,7 @@ Every backend supports the four retrieval legs. In the default exact mode, a sto
 
 <details><summary>Source</summary>
 
-`retrievalMode` with `"ann"` is declared in the options of `packages/memory/src/backends/memory-pgvector.ts:109-177`, `packages/memory/src/backends/memory-elastic.ts:142-179` and the other ANN drivers. Database-assigned order is `bigserial` (`packages/memory/src/backends/memory-pgvector.ts:258-263`), `AUTO_INCREMENT` (`packages/memory/src/backends/memory-mysql.ts:199-207`) and the SQLite insert (`packages/memory/src/backends/memory-sqlite-vector.ts:245-253`); the others keep a process-local counter, for example `packages/memory/src/backends/memory-redis.ts:101-103`.
+`retrievalMode` with `"ann"` is declared in the options of `packages/memory/src/backends/memory-pgvector.ts:109-177`, `packages/memory/src/backends/memory-elastic.ts:142-179` and the other ANN drivers. Database-assigned order is `bigserial` (`packages/memory/src/backends/memory-pgvector.ts:258-263`), `AUTO_INCREMENT` (`packages/memory/src/backends/memory-mysql.ts:199-207`) and the SQLite insert (`packages/memory/src/backends/memory-sqlite-vector.ts:245-253`); the others keep a process-local counter, for example `packages/memory/src/backends/memory-redis.ts:102-104`.
 
 </details>
 
@@ -681,7 +681,7 @@ A real model chooses its own words and calls, so the answers differ from the rec
 
 <details><summary>Source</summary>
 
-An app's agents run on its runtime, whose memory store is the app's (`packages/core/src/framework.ts:1702-1703`). A tool's `remember` writes to that store (`packages/core/src/runtime.ts:7878-7910`). A routed handoff runs the target with the run's session, user, org and workspace ids (`packages/core/src/framework.ts:2011-2022`). A refused call returns `{ approval: "rejected", reason }` to the model without running (`packages/core/src/runtime.ts:10998-11019`). An empty `tools` list runs with a strict allowlist on the app's run methods (`packages/core/src/framework.ts:5131-5152`), while an absent one means every registered tool (`packages/core/src/tools.ts:567-591`).
+An app's agents run on its runtime, whose memory store is the app's (`packages/core/src/framework.ts:1709-1710`). A tool's `remember` writes to that store (`packages/core/src/runtime.ts:7882-7914`). A routed handoff runs the target with the run's session, user, org and workspace ids (`packages/core/src/framework.ts:2018-2029`). A refused call returns `{ approval: "rejected", reason }` to the model without running (`packages/core/src/runtime.ts:11025-11046`). An empty `tools` list runs with a strict allowlist on the app's run methods (`packages/core/src/framework.ts:5203-5224`), while an absent one means every registered tool (`packages/core/src/tools.ts:567-591`).
 
 </details>
 
@@ -959,7 +959,7 @@ if (process.argv[1] === import.meta.filename) await main();
 
 <details><summary>Source</summary>
 
-Admission by `ownerId` for `user`-scoped records is `packages/memory/src/types.ts:702-709`, so a question that names another user recalls nothing. The `anthropic-version` value is the one Omega's own Anthropic provider sends (`packages/core/src/models.ts:3218`, `packages/core/src/models.ts:5002`).
+Admission by `ownerId` for `user`-scoped records is `packages/memory/src/types.ts:702-709`, so a question that names another user recalls nothing. The `anthropic-version` value is the one Omega's own Anthropic provider sends (`packages/core/src/models.ts:3225`, `packages/core/src/models.ts:5009`).
 
 </details>
 
@@ -980,7 +980,7 @@ Admission by `ownerId` for `user`-scoped records is `packages/memory/src/types.t
 
 <details><summary>Source</summary>
 
-Each driver's `search` loads every record under its prefix, for example `packages/memory/src/backends/memory-qdrant.ts:362-380`; pgvector's loads the rows of the query's scopes and tenant (`packages/memory/src/backends/memory-pgvector.ts:570-587`). In `@omega/memory`, only the in-memory and file stores redact their operation log (`packages/memory/src/stores/memory.ts:2643-2646`, implemented at `packages/memory/src/stores/memory.ts:3054` and `packages/memory/src/stores/memory.ts:3719`), and SQLite + vector, which keeps none, reports none redacted (`packages/memory/src/backends/memory-sqlite-vector.ts:282-290`); the receipt flag is set at `packages/memory/src/memory-deletion.ts:169-177`. A routed handoff passes the first agent's messages, its tool calls included, to the next agent as history (`packages/core/src/framework.ts:5062-5096`). The Chat Completions provider keeps a tool call's `extra_content`, where Gemini puts the thought signature (`packages/core/src/models.ts:1262-1264`), the runtime keeps those tool calls in the run's messages (`packages/core/src/runtime.ts:6661-6663`), and the provider sends the signature back when it replays the call (`packages/core/src/models.ts:7946-7955`). The task tree's memory is `packages/core/src/verified-tree-memory.ts:1-13`, and the society's plane composes `LayeredMemory` (`packages/core/src/shared-memory-plane.ts:1-20`).
+Each driver's `search` loads every record under its prefix, for example `packages/memory/src/backends/memory-qdrant.ts:362-380`; pgvector's loads the rows of the query's scopes and tenant (`packages/memory/src/backends/memory-pgvector.ts:570-587`). In `@omega/memory`, only the in-memory and file stores redact their operation log (`packages/memory/src/stores/memory.ts:2643-2646`, implemented at `packages/memory/src/stores/memory.ts:3054` and `packages/memory/src/stores/memory.ts:3719`), and SQLite + vector, which keeps none, reports none redacted (`packages/memory/src/backends/memory-sqlite-vector.ts:282-290`); the receipt flag is set at `packages/memory/src/memory-deletion.ts:169-177`. A routed handoff passes the first agent's messages, its tool calls included, to the next agent as history (`packages/core/src/framework.ts:5110-5144`). The Chat Completions provider keeps a tool call's `extra_content`, where Gemini puts the thought signature (`packages/core/src/models.ts:1262-1264`), the runtime keeps those tool calls in the run's messages (`packages/core/src/runtime.ts:6662-6664`), and the provider sends the signature back when it replays the call (`packages/core/src/models.ts:7953-7962`). The task tree's memory is `packages/core/src/verified-tree-memory.ts:1-13`, and the society's plane composes `LayeredMemory` (`packages/core/src/shared-memory-plane.ts:1-20`).
 
 </details>
 

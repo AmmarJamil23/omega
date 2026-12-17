@@ -19,7 +19,7 @@ import path from "node:path";
 import { homepageUrl, installSteps, mapSpecifier, npmNameMap, npmScope, publishedNpmName, shortName, stagingRegistry } from "./coordinates.mjs";
 import { HELD_NAME_WARNING, isBrowserAsset, lintStagedText } from "./held-text-lint.mjs";
 import { isSourceFile, moduleSpecifiers, rewriteGuidance, rewriteMentions, rewriteProse, rewriteText } from "./rewrite-specifiers.mjs";
-import { checkLoadSites, loadSitesReport, shippedFileKind } from "./load-sites.mjs";
+import { checkLoadSites, loadSitesReport, OPTIONAL_PEERS, shippedFileKind } from "./load-sites.mjs";
 import { checkRuntimeLoads } from "./runtime-imports.mjs";
 import { requireThirdPartyNotices } from './third-party-notices.mjs';
 import { preparePackageBins } from '../lib/package-bins.mjs';
@@ -115,6 +115,13 @@ function mapDependencies(dist, deps, version, field) {
     }
   }
   return Object.keys(out).length > 0 ? out : undefined;
+}
+
+/** The full source README on the public repository, when one is declared (else the page links the docs only). */
+export function fullReadmeUrl(dist, workspaceDir, repoRoot) {
+  if (!dist.links.repository) return undefined;
+  const directory = path.relative(repoRoot, workspaceDir).split(path.sep).join("/");
+  return `${dist.links.repository}/blob/main/${directory}/README.md`;
 }
 
 /** The README every staged package ships: what it is, how to install it, where the docs are. */
@@ -260,7 +267,7 @@ export async function stageLibrary(dist, { repoRoot, workspaceName, version, out
   for (const key of Object.keys(staged)) if (staged[key] === undefined) delete staged[key];
   if (JSON.stringify(staged).includes("workspace:")) throw new Error(`${published}: staged manifest still has a workspace: range`);
   await writeFile(path.join(stageDir, "package.json"), `${JSON.stringify(staged, null, 2)}\n`);
-  await writeFile(path.join(stageDir, "README.md"), await packageReadme(dist, { workspaceDir, publicRegistry, installText: stagedReadme(dist, { published, description: staged.description, kind: "library", homepage: staged.homepage, publicRegistry }) }));
+  await writeFile(path.join(stageDir, "README.md"), await packageReadme(dist, { workspaceDir, publicRegistry, fullReadmeUrl: fullReadmeUrl(dist, workspaceDir, repoRoot), installText: stagedReadme(dist, { published, description: staged.description, kind: "library", homepage: staged.homepage, publicRegistry }) }));
   await preparePackageBins({ packageRoot: stageDir, manifest: staged });
   if (await exists(path.join(stageDir, 'dist/app/asset-manifest.json'))) await requireThirdPartyNotices(path.join(stageDir, 'dist/app/THIRD-PARTY-NOTICES'));
   return { workspace: workspaceName, published, stageDir, rewrittenSpecifiers: changed, specifierMap: Object.fromEntries(specifiers), rewrittenProse: prose, labelMentions: labels };
@@ -275,6 +282,11 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
   }));
   if (thin.name !== dist.ship.cli) throw new Error(`the bundle is ${thin.name}, expected ${dist.ship.cli}`);
   if (thin.dependencies && Object.keys(thin.dependencies).length > 0) throw new Error("the CLI bundle must have no runtime dependencies");
+  // The one optional dependency the CLI may name is Playwright, the browser tools' engine: npm installs it next to
+  // the CLI (it downloads no browser), so the browser tools can load it (OME-2602).
+  const optionalDependencies = Object.keys(thin.optionalDependencies ?? {});
+  const unexpectedOptional = optionalDependencies.filter((name) => !OPTIONAL_PEERS.includes(name));
+  if (unexpectedOptional.length > 0) throw new Error(`the CLI bundle may name only ${OPTIONAL_PEERS.join(", ")} as an optional dependency, not ${unexpectedOptional.join(", ")}`);
   const published = dist.names.npm;
   const stageDir = path.join(outDir, "cli");
   await rm(stageDir, { recursive: true, force: true });
@@ -320,6 +332,8 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
     name: published,
     version,
     ...(thin.description ? { description: rewriteMentions(dist, thin.description) } : {}),
+    // npm search ranks by keywords; the thin bundle manifest does not carry them, the workspace one does.
+    ...(workspace.keywords ? { keywords: workspace.keywords.map((keyword) => rewriteMentions(dist, keyword)) } : {}),
     license: workspace.license ?? "Apache-2.0",
     type: thin.type,
     bin: thin.bin,
@@ -329,11 +343,12 @@ export async function stageCli(dist, { repoRoot, version, outDir, publicRegistry
     ...linkFields(dist, workspaceDir, repoRoot),
     publishConfig: { registry: stagingRegistry(dist, { publicRegistry }) },
     omegaRelease: releaseIdentityField(dist),
+    ...(optionalDependencies.length > 0 ? { optionalDependencies: thin.optionalDependencies } : {}),
     peerDependencies: thin.peerDependencies,
     peerDependenciesMeta: thin.peerDependenciesMeta
   };
   await writeFile(path.join(stageDir, "package.json"), `${JSON.stringify(staged, null, 2)}\n`);
-  await writeFile(path.join(stageDir, "README.md"), await packageReadme(dist, { workspaceDir, publicRegistry, installText: stagedReadme(dist, { published, description: staged.description, kind: "cli", homepage: staged.homepage, publicRegistry }) }));
+  await writeFile(path.join(stageDir, "README.md"), await packageReadme(dist, { workspaceDir, publicRegistry, fullReadmeUrl: fullReadmeUrl(dist, workspaceDir, repoRoot), installText: stagedReadme(dist, { published, description: staged.description, kind: "cli", homepage: staged.homepage, publicRegistry }) }));
   await preparePackageBins({ packageRoot: stageDir, manifest: staged });
   return { workspace: dist.ship.cli, published, stageDir, rewrittenSpecifiers: 0, specifierMap: {}, rewrittenProse: prose, labelMentions: labels };
 }

@@ -47,6 +47,7 @@ import { createRealtimeSlashCommand } from "./realtime-surface.js";
 import { createModelSlashCommands, type ChatModelSwitchResult, type ChatRequestedModelSlot } from "./model-surface.js";
 import { registerChatWorkflowRuntimeProvider } from "./workflow-runtime-provider.js";
 import type { ChatToolSurface } from "./tool-surface.js";
+import type { ChatSurfaceCommand } from "./command-palette.js";
 import { createWorkflowRouteSlashCommand } from "./workflow-route-surface.js";
 import type { ChatWorkflowRouteOverride } from "./workflow-route-override.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
@@ -81,7 +82,7 @@ import { createExternalPlatformSlashCommands } from "./external-platform-surface
 import { createAgentControlSlashCommand } from "./agent-control-surface.js";
 import { createProcessSlashCommand } from "./process-surface.js";
 import { createNewChatSlashCommand } from "./new-chat-surface.js";
-import { createRewindSlashCommand } from "./rewind-surface.js";
+import { createRewindRedoHandler, createRewindSlashCommand } from "./rewind-surface.js";
 import { rewindCheckpointStoreForApp, type RewindCheckpointStore } from "./rewind-checkpoints.js";
 import { CHECKPOINT_SOURCE_METADATA_KEY, CHECKPOINT_SOURCE_METADATA_VALUE } from "./turn-checkpoint.js";
 import { createRetrySlashCommand } from "./retry-surface.js";
@@ -189,6 +190,11 @@ export interface ChatSlashCompositionInput {
   readonly usingReadline: boolean;
   /** Which layer reads keystrokes; the Ink TUI passes "ink" (OMEGA-QA-042). */
   readonly inputLayer?: ChatTerminalInputLayer;
+  /**
+   * The commands the calling surface runs itself (the full-screen TUI passes its own commands), so
+   * `/help all` lists them and `/help <name>` describes them in that surface's words (OME-2202).
+   */
+  readonly surfaceCommands?: readonly ChatSurfaceCommand[];
   readonly rich: boolean;
   readonly activityIndicatorEnabled?: boolean;
   readonly workspaceRoot: string;
@@ -885,6 +891,9 @@ export function createChatSlashComposition(
     json: input.json,
     workspaceRoot: input.workspaceRoot,
     ...(rewindCheckpoints !== undefined ? { checkpointStore: rewindCheckpoints } : {}),
+    confirmRestore: (request) => io.confirm !== undefined
+      ? io.confirm(request)
+      : requestChatConfirmation(input.promptIo, input.isTty && !input.json, request),
     getHistory: () => input.history,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt,
     afterFilesRestored: ({ turns, mode }) => {
@@ -986,7 +995,10 @@ export function createChatSlashComposition(
     sandbox: input.mentionSandbox,
     undoStack: input.editUndoStack,
     redoStack: input.editRedoStack,
-    getLastWorkflowReceipt: input.getLastWorkflowReceipt
+    getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+    ...(rewindCheckpoints !== undefined
+      ? { redoRewindRestore: createRewindRedoHandler(rewindCheckpoints) }
+      : {})
   });
   const realtimeSlashCommand = createRealtimeSlashCommand<ChatSlashContext>({
     io: io,
@@ -1133,20 +1145,20 @@ export function createChatSlashComposition(
           ...(request.factor !== undefined ? { factor: request.factor } : {}),
           ...(signal !== undefined ? { signal } : {})
         }).catch(() => false);
-        return cancelled() ? "aborted" : approved ? "approved" : "skipped";
+        return cancelled() ? "aborted" : approved ? "approved" : "denied";
       }
       if (!planJson && hasInteractiveApprovalInput(input.promptIo, input.isTty) && input.inputLayer !== "ink") {
         const answer = await withControlPrompt(input.promptIo, {
           signal, allowLineSourceFallback: input.promptIo.stdin !== undefined || input.promptIo.readControlLine !== undefined || process.stdin.isTTY === true
         }, (session) =>
           session.readLine((origin) => {
-            writeOut(io, `\n  \u2691 step gate \u00b7 ${sanitizeExternalTerminalText(origin)} \u00b7 ${sanitizeExternalTerminalText(request.risk)}-risk${request.factor === "irreversible_step" ? " \u00b7 IRREVERSIBLE" : ""}\n  $ ${sanitizeExternalTerminalText(request.command)}\n${hasHiddenApprovalText([request.command, request.risk, request.factor]) ? `  ${APPROVAL_HIDDEN_TEXT_WARNING}\n` : ""}  [a]pprove \u00b7 [s]kip this step \u00b7 [q]uit the plan (default: skip) \u203a `);
+            writeOut(input.promptIo, `\n  \u2691 step gate \u00b7 ${sanitizeExternalTerminalText(origin)} \u00b7 ${sanitizeExternalTerminalText(request.risk)}-risk${request.factor === "irreversible_step" ? " \u00b7 IRREVERSIBLE" : ""}\n  $ ${sanitizeExternalTerminalText(request.command)}\n${hasHiddenApprovalText([request.command, request.risk, request.factor]) ? `  ${APPROVAL_HIDDEN_TEXT_WARNING}\n` : ""}  [a]pprove \u00b7 [s]kip this step \u00b7 [q]uit the plan (default: skip) \u203a `);
           })).catch(() => undefined);
         // Only the card's listed choices count: [a]pprove, [s]kip, [q]uit. Any other answer skips the step.
         const choice = answer?.trim().toLowerCase() ?? "";
         if (cancelled() || /^(q|quit)$/.test(choice)) return "aborted";
         if (/^(a|approve)$/.test(choice)) return "approved";
-        if (choice !== "" && !/^(s|skip)$/.test(choice)) writeOut(io, "  No valid choice entered. The step did not run.\n");
+        if (choice !== "" && !/^(s|skip)$/.test(choice)) writeOut(input.promptIo, "  No valid choice entered. The step did not run.\n"); // OME-2613: approval text never passes the receipt filter
       }
       return "skipped";
     },
@@ -1258,7 +1270,8 @@ export function createChatSlashComposition(
     help: {
       io: io,
       json: input.json,
-      getLastWorkflowReceipt: input.getLastWorkflowReceipt
+      getLastWorkflowReceipt: input.getLastWorkflowReceipt,
+      ...(input.surfaceCommands !== undefined ? { getSurfaceCommands: () => input.surfaceCommands ?? [] } : {})
     },
     scheduleWorkspaceRoot: input.workspaceRoot,
     projectInstructions: {

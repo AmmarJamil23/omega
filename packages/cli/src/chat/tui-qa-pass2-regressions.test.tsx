@@ -73,7 +73,7 @@ const TEST_AGENT: AgentSpec = {
 };
 
 describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
-  it("M10K-001: plain `/rewind 1` matches `--dry-run` default mode=both when checkpoints exist", async () => {
+  it("M10K-001: `/rewind 1 --both` restores what `--dry-run` previews; bare `/rewind 1` never touches files", async () => {
     const dir = mkdtempSync(path.join(tmpdir(), "omega-m10k-001-"));
     try {
       const f1 = path.join(dir, "a.txt");
@@ -101,6 +101,7 @@ describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
           workspaceRoot: dir,
           getHistory: () => history,
           checkpointStore: checkpoints,
+          confirmRestore: async () => true,
           afterRewind: async () => undefined,
           afterFilesRestored: () => {
             restoredFilesCalled += 1;
@@ -108,18 +109,30 @@ describe("TUI QA Pass 2 regressions (M10K-001..013 & SC-001..015)", () => {
         })
       );
 
+      // Bare `--dry-run` previews what bare `/rewind 1` does: conversation only.
       await registry.dispatch("/rewind 1 --dry-run", undefined);
+      expect(cap.text()).toContain("mode: conversation");
+      cap.clear();
+      await registry.dispatch("/rewind 1 --both --dry-run", undefined);
       expect(cap.text()).toContain("mode: both");
       expect(existsSync(f2)).toBe(true);
 
       cap.clear();
-      await registry.dispatch("/rewind 1", undefined);
+      await registry.dispatch("/rewind 1 --both", undefined);
       expect(cap.text()).toContain("Rewound");
       expect(restoredFilesCalled).toBe(1);
       expect(history).toHaveLength(2);
       expect(existsSync(f1)).toBe(true);
       expect(existsSync(f2)).toBe(false);
       expect(checkpoints.listCheckpoints()).toHaveLength(1);
+
+      // Bare `/rewind 1` is conversation-only even with checkpoints: it trims history and leaves files alone.
+      cap.clear();
+      await registry.dispatch("/rewind 1", undefined);
+      expect(cap.text()).toContain("File edits are unchanged");
+      expect(restoredFilesCalled).toBe(1);
+      expect(history).toHaveLength(0);
+      expect(existsSync(f1)).toBe(true);
     } finally {
       rmSync(dir, { recursive: true, force: true });
     }
