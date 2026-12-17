@@ -189,6 +189,11 @@ jobs:
           OMEGA_POSTHOG_HOST: ${{ vars.OMEGA_POSTHOG_HOST }}
         run: node scripts/ci/publish/build.mjs --version "$VERSION" --out "$RUNNER_TEMP/release"
 
+      - name: Smoke-test the langgraph-python starter with the packaged CLI
+        run: |
+          CLI_TARBALL=$(node -e 'const fs=require("node:fs"),p=require("node:path");const m=JSON.parse(fs.readFileSync(process.argv[1],"utf8"));const c=m.packages.find((x)=>x.kind==="cli");if(!c){process.exit(1);}console.log(p.join(p.dirname(process.argv[1]),c.tarball));' "$RUNNER_TEMP/release/npm/MANIFEST.json")
+          node scripts/release/langgraph-python-starter-smoke.mjs --tarball "$CLI_TARBALL" --work "$RUNNER_TEMP/langgraph-starter-smoke"
+
       - name: Write the publish plan (names, versions, digests)
         env:
           VERSION: ${{ needs.guard.outputs.version }}

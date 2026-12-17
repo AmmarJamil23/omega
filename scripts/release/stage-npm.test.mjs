@@ -63,9 +63,10 @@ test("the staged CLI carries the release identity and one Node requirement in it
       "node_runtime/adapters/vercel-ai.js",
       "node_runtime/adapters/mastra.js",
       "python-bridge/omega_bridge/bootstrap.py",
+      "python-bridge/omega_bridge/_orjson_compat.py",
       "python-bridge/omega_bridge/adapters/langgraph.py"
     ]) {
-      await write(path.join(bundle, rel), "// bridge fixture\n");
+      await write(path.join(bundle, rel), rel.endsWith(".py") ? "# fixture\n" : "export {};\n");
     }
     await write(path.join(bundle, "omega-launch.cjs"), "#!/usr/bin/env node\n// launcher\n");
     await write(path.join(bundle, "THIRD-PARTY-NOTICES"), 'Fixture legal artifact. '.repeat(10));

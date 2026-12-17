@@ -741,8 +741,6 @@ The scan finds these names, but they are not configuration. Omega sets them itse
 | `OMEGA_TELEMETRY_FLUSH_TOKEN` | `packages/cli/src/telemetry/detached-flush.ts:133`, `packages/cli/src/telemetry/detached-flush.ts:197`; named at `packages/cli/src/telemetry/detached-flush.ts:33` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_API_KEY` | `packages/cli/src/chat/trajectdb-bridge.ts:709`, `packages/core/src/trajectdb-client.ts:650`; named at `packages/core/src/default-trace-sink.ts:124` | `@omega/cli`, `@omega/core` |
 | `OMEGA_TRAJECTDB_AUTODETECT` | `packages/cli/src/chat/trajectdb-bridge.ts:710` | `@omega/cli` |
-| `OMEGA_TRAJECTDB_EXIT_FLUSH_TIMEOUT_MS` | named only: `packages/core/src/default-trace-sink.ts:160` | `@omega/core` |
-| `OMEGA_TRAJECTDB_MAX_TRAJECTORIES` | named only: `packages/core/src/default-trace-sink.ts:126`, `packages/core/src/default-trace-sink.ts:139` | `@omega/core` |
 | `OMEGA_TRAJECTDB_RECALL` | `packages/cli/src/chat/trajectdb-bridge.ts:719` | `@omega/cli` |
 | `OMEGA_TRAJECTDB_URL` | `packages/cli/src/chat/trajectdb-bridge.ts:705`, `packages/core/src/trajectdb-client.ts:642`; named at `packages/cli/src/chat-command.ts:1428` (+2 more) | `@omega/cli`, `@omega/core` |
 | `OMEGA_TUI_APPROVAL_TIMEOUT_MS` | `packages/cli/src/chat/orchestration-script-remote-approval.ts:32` | `@omega/cli` |

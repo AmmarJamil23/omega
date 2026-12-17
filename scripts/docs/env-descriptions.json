@@ -1475,6 +1475,14 @@
       "group": "Tracing",
       "description": "Where this process's runs come from (`api`, `studio`, `console`, `check`); every span sent to Future AGI carries it as `omega.run.source`, so check runs can be left out of every number."
     },
+    "OMEGA_TRAJECTDB_MAX_TRAJECTORIES": {
+      "group": "Tracing",
+      "description": "How many trajectories the TrajectDB sink started from `OMEGA_TRAJECTDB_URL` keeps in memory (a positive whole number; default 512). Past it the oldest trajectory that is not running is dropped first; a running one is never dropped. Any other value is ignored."
+    },
+    "OMEGA_TRAJECTDB_EXIT_FLUSH_TIMEOUT_MS": {
+      "group": "Tracing",
+      "description": "How long, in milliseconds, the TrajectDB sink waits for its last flush when the process is about to exit (a positive whole number; default 3000). Past it the sink warns, closes its client and lets the process exit. Any other value is ignored."
+    },
     "HTTP_PROXY": {
       "group": "Network and updates",
       "description": "With `allowedOrigins` and no proxy option, the browser provider's egress proxies forward the allowed `http:` and `ws:` traffic through this proxy, and the `https:` and `wss:` traffic too when `HTTPS_PROXY` is unset. `http_proxy` is read first and wins; an empty value means none. It must be an http, https or socks5 URL: another value is refused with an error that names the variable but not its value. Read from the provider process's environment, not from `launchOptions.env`."

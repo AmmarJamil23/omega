@@ -5152,6 +5152,7 @@
         "packages/agent-harness/src/agent/provider.ts:200",
         "packages/agent-harness/src/agent/provider.ts:256",
         "packages/agent-harness/src/agent/provider.ts:291",
+        "packages/cli/src/backend-provider.ts:87",
         "packages/cli/src/chat/clth-fusion-runner.ts:230",
         "packages/cli/src/chat/gateway-billed-cost.ts:522",
         "packages/cli/src/cli-main.ts:11897",
@@ -5515,6 +5516,18 @@
         "packages/cli/src/connect/vendor-metadata.ts:323",
         "packages/core/src/model-registry/builtin-providers.ts:344"
       ],
+      "literals": []
+    },
+    "OMEGA_OPENCODE_ORG_ID": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli"
+      ],
+      "reads": [
+        "packages/cli/src/connect/providers.ts:474"
+      ],
+      "named": [],
       "literals": []
     },
     "OMEGA_OPENCODE_ORG_ID": {
@@ -7911,7 +7924,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:709",
-        "packages/core/src/trajectdb-client.ts:650"
+        "packages/core/src/trajectdb-client.ts:664"
       ],
       "named": [
         "packages/core/src/default-trace-sink.ts:124"
@@ -7931,8 +7944,8 @@
       "literals": []
     },
     "OMEGA_TRAJECTDB_EXIT_FLUSH_TIMEOUT_MS": {
-      "group": "Undocumented",
-      "documented": false,
+      "group": "Tracing",
+      "documented": true,
       "packages": [
         "@omega/core"
       ],
@@ -7943,8 +7956,8 @@
       "literals": []
     },
     "OMEGA_TRAJECTDB_MAX_TRAJECTORIES": {
-      "group": "Undocumented",
-      "documented": false,
+      "group": "Tracing",
+      "documented": true,
       "packages": [
         "@omega/core"
       ],
@@ -7976,7 +7989,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:705",
-        "packages/core/src/trajectdb-client.ts:642"
+        "packages/core/src/trajectdb-client.ts:656"
       ],
       "named": [
         "packages/cli/src/chat-command.ts:1428",
@@ -8673,6 +8686,22 @@
       ],
       "literals": [
         "packages/cli/src/startup-fast-path.ts:84"
+      ]
+    },
+    "OPENCODE_API_KEY": {
+      "group": "Undocumented",
+      "documented": false,
+      "packages": [
+        "@omega/cli",
+        "@omega/core"
+      ],
+      "reads": [],
+      "named": [
+        "packages/cli/src/connect/vendor-metadata.ts:322",
+        "packages/core/src/model-registry/builtin-providers.ts:343"
+      ],
+      "literals": [
+        "packages/cli/src/startup-fast-path.ts:83"
       ]
     },
     "OPENCODE_API_KEY": {
@@ -9566,7 +9595,7 @@
       ],
       "reads": [
         "packages/cli/src/chat/trajectdb-bridge.ts:709",
-        "packages/core/src/trajectdb-client.ts:650"
+        "packages/core/src/trajectdb-client.ts:664"
       ],
       "named": [
         "packages/core/src/default-trace-sink.ts:125"

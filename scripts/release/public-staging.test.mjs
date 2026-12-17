@@ -103,9 +103,10 @@ async function fixture(root) {
     "node_runtime/adapters/vercel-ai.js",
     "node_runtime/adapters/mastra.js",
     "python-bridge/omega_bridge/bootstrap.py",
+    "python-bridge/omega_bridge/_orjson_compat.py",
     "python-bridge/omega_bridge/adapters/langgraph.py"
   ]) {
-    await write(root, `${bundle}/${rel}`, "// bridge fixture\n");
+    await write(root, `${bundle}/${rel}`, rel.endsWith(".py") ? "# fixture\n" : "export {};\n");
   }
   await write(root, `${bundle}/omega.mjs`, `#!/usr/bin/env node\n// ${RESOLVER_MODULE}\nfunction loadUserModule(u) { return import(u); }\n`);
   const owed = HELD_TEXT_OWED.filter((entry) => entry.package === dist.ship.cli)
