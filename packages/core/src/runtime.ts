@@ -13,7 +13,7 @@ import type { ArtifactService } from "./artifact-service.js";
 import { runtimeSessionId } from "./workflow-session-admission.js";
 import { agentMemorySelectionEnabled, createAgentMemoryRecall, pinRecallNow, supportsAgentMemoryRecall, type AgentMemoryRecall, type AgentMemorySelectionSkip } from "./agent-memory-recall.js";
 import { finiteRuntimeLimit } from "./runtime-finite-limit.js";
-import { THINKING_ONLY_ANSWER_NUDGE, THINKING_ONLY_ATTEMPTS, THINKING_ONLY_NUDGE, isThinkingOnlyResponse, thinkingOnlyReaskEffort } from "./thinking-only-reask.js"; import { isModelStreamInterruptedError } from "./model-stream-integrity.js"; import { createModelNoSendAttempt, isModelResendVetoed, type ModelResendVetoAttempt } from "./model-no-send.js";
+import { THINKING_ONLY_ANSWER_NUDGE, THINKING_ONLY_ATTEMPTS, THINKING_ONLY_NUDGE, isThinkingOnlyResponse, thinkingOnlyReaskEffort } from "./thinking-only-reask.js"; import { ModelStreamInterruptedError } from "./model-stream-integrity.js"; import { createModelNoSendAttempt, isModelResendVetoed, type ModelResendVetoAttempt } from "./model-no-send.js";
 import {
   resolveRuntimeModelRetryOptions,
   retryTransientModelCall,
@@ -13195,8 +13195,8 @@ function canRetryRuntimeStreamError(
   attempt: ModelResendVetoAttempt | undefined,
   request: ModelRequest
 ): boolean {
-  const isTransportCut = isModelStreamInterruptedError(error)
-    && (error as { transportCut?: unknown }).transportCut === true;
+  const isTransportCut = error instanceof ModelStreamInterruptedError
+    && Object.getOwnPropertyDescriptor(error, "transportCut")?.value === true;
   if (!outputSeen) {
     return isTransportCut ? !isModelResendVetoed(attempt, request) : true;
   }
