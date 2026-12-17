@@ -16,6 +16,7 @@ import {
   type ChatContextSnapshot,
   type ChatHealthSnapshot,
   type ChatHealthSnapshotInput,
+  type ChatShellReadinessFailure,
   type ChatStatusBackgroundTask
 } from "./status-formatters.js";
 
@@ -48,6 +49,7 @@ export interface ChatHealthRuntimeOptions {
   readonly getRealtimeAttachment: () => ChatSessionRealtimeAttachment | undefined;
   readonly getPinnedContexts: () => readonly ChatPinnedContext[];
   readonly getOperator: () => ChatOperatorSnapshot;
+  readonly getShellReadinessFailure?: () => ChatShellReadinessFailure | undefined;
 }
 
 export interface ChatHealthRuntime {
@@ -95,6 +97,7 @@ export function createChatHealthRuntime(options: ChatHealthRuntimeOptions): Chat
     realtimeStatus?: ChatRealtimeStatus
   ): Promise<ChatHealthSnapshot> => {
     const status = realtimeStatus ?? await buildPassiveRealtimeStatus();
+    const shellReadinessFailure = options.getShellReadinessFailure?.();
     return buildChatHealthSnapshot({
       sessionId: currentSessionId(),
       projectId: options.projectId,
@@ -116,6 +119,7 @@ export function createChatHealthRuntime(options: ChatHealthRuntimeOptions): Chat
       preactionDeny: options.preactionDeny,
       lastRunId: options.getLastRunId(),
       lastTraceEvents: options.getLastTraceEvents(),
+      ...(shellReadinessFailure !== undefined ? { shellReadinessFailure } : {}),
       realtime: realtimeHealthFromStatus(status)
     });
   };
