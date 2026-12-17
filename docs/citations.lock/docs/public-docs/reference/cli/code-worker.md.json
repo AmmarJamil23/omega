@@ -74,10 +74,10 @@
       "packages/cli/src/code-worker-forged-tool-approval.ts:54-58": [{ "text": "/** The forge's own tools, and what a call of each does here. A governed forge tests and probes the code it writes in this process. */", "sha": "ac2780df410c" }],
       "packages/cli/src/code-worker-interactive-session.ts:196-215": [{ "text": "export async function codeWorkerInteractiveSessionResumeContextFromArgs(", "sha": "1ac7ac497fa8" }],
       "packages/cli/src/code-worker-interactive-session.ts:368-404": [{ "text": "export function shouldSaveCodeWorkerInteractiveSession(args: readonly string[]): boolean {", "sha": "2af607f39bfb" }],
-      "packages/cli/src/code-worker-mailbox-bridge.ts:101-136": [{ "text": "export function codeWorkerMailboxRuntimeSessionIdFromArgs(args: readonly string[]): string | undefined {", "sha": "013ffa3cc1d4" }],
-      "packages/cli/src/code-worker-mailbox-bridge.ts:113-136": [{ "text": "export async function prepareCodeWorkerMailboxBridge(", "sha": "0669dd431d62" }],
-      "packages/cli/src/code-worker-mailbox-bridge.ts:173-209": [{ "text": "const session = serverUrl !== undefined && auth !== undefined", "sha": "84616f629d13" }],
-      "packages/cli/src/code-worker-mailbox-bridge.ts:232-322": [{ "text": "export async function finalizeCodeWorkerMailboxBridge(", "sha": "ecd7fe3aa760" }],
+      "packages/cli/src/code-worker-mailbox-bridge.ts:102-137": [{ "text": "export function codeWorkerMailboxRuntimeSessionIdFromArgs(args: readonly string[]): string | undefined {", "sha": "013ffa3cc1d4" }],
+      "packages/cli/src/code-worker-mailbox-bridge.ts:114-137": [{ "text": "export async function prepareCodeWorkerMailboxBridge(", "sha": "0669dd431d62" }],
+      "packages/cli/src/code-worker-mailbox-bridge.ts:174-210": [{ "text": "const session = serverUrl !== undefined && auth !== undefined", "sha": "84616f629d13" }],
+      "packages/cli/src/code-worker-mailbox-bridge.ts:233-323": [{ "text": "export async function finalizeCodeWorkerMailboxBridge(", "sha": "ecd7fe3aa760" }],
       "packages/cli/src/code-worker-mailbox-run-plan.ts:114-262": [{ "text": "export function stripCodeWorkerMailboxRunArgs(args: readonly string[]): string[] {", "sha": "a0fa1893c440" }],
       "packages/cli/src/code-worker-mailbox-run-plan.ts:148-159": [{ "text": "function mailboxDeliveryContextLine(delivery: AgentMailboxDelivery): string {", "sha": "c4a5e36d1fc8" }],
       "packages/cli/src/code-worker-mailbox-run-plan.ts:24-72": [{ "text": "export function codeWorkerMailboxSessionIdFromArgs(args: readonly string[]): string {", "sha": "3cec33fb4b42" }],
@@ -136,8 +136,8 @@
       "packages/core/src/runtime.ts:4721-4802": [{ "text": "", "sha": "03f74b4de9ef" }],
       "packages/core/src/runtime.ts:8529-8538": [{ "text": "});", "sha": "ed0951ab80fd" }],
       "packages/core/src/sandbox-shell-confinement.ts:447-515": [{ "text": "const platform = input.platform ?? process.platform;", "sha": "7980db564d49" }],
-      "packages/core/src/sandbox.ts:606-615": [{ "text": "/**", "sha": "1624757b7414" }],
-      "packages/core/src/sandbox.ts:850-853": [{ "text": "assertSandboxCommandAllowed(this.policy, command.command, (program) => this.asksInsteadOfRefusing(program), pathDirectories);", "sha": "0d6cba59042e" }]
+      "packages/core/src/sandbox.ts:612-624": [{ "text": "/**", "sha": "9f51f88387e2" }],
+      "packages/core/src/sandbox.ts:907-910": [{ "text": "assertSandboxCommandAllowed(this.policy, command.command, (program) => this.asksInsteadOfRefusing(program), pathDirectories);", "sha": "0d6cba59042e" }]
     }
   }
 }

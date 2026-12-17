@@ -2,7 +2,7 @@
   "generator": "scripts/docs/generate-env-reference.mjs",
   "scope": "packages/*/src/**/*.ts, excluding *.test.ts, packages/cli/src/chat/tui/**, the internal packages (scripts/lib/internal-packages.mjs) and packages/core/src/model-registry/models-dev-providers.ts; OMEGA_HARBOR_* in integrations/harbor/omega-entry.mjs",
   "counts": {
-    "filesScanned": 5032,
+    "filesScanned": 5033,
     "variables": 628,
     "documented": 521,
     "undocumented": 107,
@@ -327,10 +327,10 @@
       "packages/core/src/run-in-progress.ts:2"
     ],
     "OMEGA_SANDBOX_CONFINE_SHELL_UNRECOGNISED": [
-      "packages/core/src/sandbox-linux-mount-confinement.ts:1491"
+      "packages/core/src/sandbox-linux-mount-confinement.ts:1590"
     ],
     "OMEGA_SANDBOX_LINUX_GROUPS_EXPOSED": [
-      "packages/core/src/sandbox-linux-mount-confinement.ts:193"
+      "packages/core/src/sandbox-linux-mount-confinement.ts:200"
     ],
     "OMEGA_SANDBOX_STORE_UNLISTED": [
       "packages/core/src/sandbox-shell-confinement.ts:675"
@@ -4508,7 +4508,7 @@
         "packages/cli/src/gateway-auth-store.ts:53",
         "packages/cli/src/telemetry/config.ts:123",
         "packages/core/src/mcp-config.ts:66",
-        "packages/core/src/sandbox-linux-mount-confinement.ts:336",
+        "packages/core/src/sandbox-linux-mount-confinement.ts:349",
         "packages/core/src/store-encryption.ts:107",
         "packages/gateway/src/fs-stores.ts:24"
       ],
@@ -4519,7 +4519,7 @@
         "packages/cli/src/deploy-profile-connection.ts:181",
         "packages/cli/src/startup-fast-path.ts:242",
         "packages/core/src/oss-telemetry/config.ts:80",
-        "packages/core/src/sandbox-linux-mount-confinement.ts:335",
+        "packages/core/src/sandbox-linux-mount-confinement.ts:348",
         "packages/core/src/sandbox-shell-confinement.ts:174",
         "packages/core/src/sandbox-shell-confinement.ts:216",
         "packages/core/src/sandbox-shell-confinement.ts:615"
@@ -6408,7 +6408,7 @@
       ],
       "reads": [],
       "named": [
-        "packages/core/src/sandbox-linux-mount-confinement.ts:1094"
+        "packages/core/src/sandbox-linux-mount-confinement.ts:1187"
       ],
       "literals": []
     },

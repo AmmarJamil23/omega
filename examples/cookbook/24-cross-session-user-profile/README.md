@@ -86,7 +86,7 @@ The record has no `agentId`, so every agent that recalls `user` scope can read i
 
 <details><summary>Source</summary>
 
-`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:9389-9397`, `packages/memory/src/stores/memory.ts:9430-9446`, `packages/memory/src/stores/memory.ts:2854-2859`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:9612-9625`. The user-scope rule: `packages/memory/src/stores/memory.ts:11072-11073`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:11044-11057`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:242-254`.
+`createMemoryRecord` and the check it shares with `put`: `packages/memory/src/stores/memory.ts:9389-9397`, `packages/memory/src/stores/memory.ts:9430-9446`, `packages/memory/src/stores/memory.ts:2854-2859`. A user-scoped record must carry `ownerId`: `packages/memory/src/stores/memory.ts:9612-9625`. The user-scope rule: `packages/memory/src/stores/memory.ts:11072-11073`. A record's `agentId` must match the query's: `packages/memory/src/stores/memory.ts:11044-11057`. The run's `userId` becomes the query's `ownerId`: `packages/core/src/contexts.ts:243-255`.
 
 </details>
 
@@ -192,7 +192,7 @@ Every tool body gets a context with the run's `userId`, `sessionId`, `orgId` and
 
 <details><summary>Source</summary>
 
-The tool context: `packages/core/src/types.ts:1726-1795`. `remember`: `packages/core/src/runtime.ts:7897-7929`. The write gate is on by default: `packages/core/src/runtime.ts:2314`, `packages/core/src/runtime-memory-write-screen.ts:24-35`.
+The tool context: `packages/core/src/types.ts:1728-1797`. `remember`: `packages/core/src/runtime.ts:7897-7929`. The write gate is on by default: `packages/core/src/runtime.ts:2314`, `packages/core/src/runtime-memory-write-screen.ts:24-35`.
 
 </details>
 

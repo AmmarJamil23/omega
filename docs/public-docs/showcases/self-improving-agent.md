@@ -467,7 +467,7 @@ The two proposals disagree: one adds two rules to the instructions, the other st
 
 <details><summary>Source</summary>
 
-A contract that is not ready becomes a governance signal whose correction says to resolve the contract issues before running the agent again (`packages/core/src/learning.ts:5857-5879`). A group tagged contract, policy or governance with two or more signals is critical (`packages/core/src/learning.ts:6038-6050`).
+A contract that is not ready becomes a governance signal whose correction says to resolve the contract issues before running the agent again (`packages/core/src/learning.ts:6150-6172`). A group tagged contract, policy or governance with two or more signals is critical (`packages/core/src/learning.ts:6331-6343`).
 
 </details>
 

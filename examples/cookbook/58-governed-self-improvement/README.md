@@ -170,7 +170,7 @@ Each step is one `omega learning` command with `--json`, run in the work directo
 
 <details><summary>Source</summary>
 
-A failed `tool.finished` becomes a `tool_outcome` signal (`packages/core/src/learning.ts:5737-5748`); the plan's gates (`packages/core/src/learning.ts:6455-6465`); drafting or saving eval suites and packs (`packages/core/src/learning.ts:3386-3399`, `packages/core/src/learning.ts:3460-3467`); applying an approved review (`packages/core/src/learning.ts:4153-4172`, `packages/core/src/learning.ts:4280-4286`).
+A failed `tool.finished` becomes a `tool_outcome` signal (`packages/core/src/learning.ts:6030-6041`); the plan's gates (`packages/core/src/learning.ts:6748-6758`); drafting or saving eval suites and packs (`packages/core/src/learning.ts:3679-3692`, `packages/core/src/learning.ts:3753-3760`); applying an approved review (`packages/core/src/learning.ts:4446-4465`, `packages/core/src/learning.ts:4573-4579`).
 
 </details>
 

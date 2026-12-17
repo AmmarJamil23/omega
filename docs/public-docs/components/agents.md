@@ -367,7 +367,7 @@ A route policy describes one route, from this agent to `toAgentId`. `app.run` re
 
 <details><summary>Source</summary>
 
-`packages/core/src/types.ts:2843-2862`, `packages/core/src/framework.ts:5071-5076`, `packages/core/src/framework.ts:5112-5135`, `packages/core/src/framework.ts:5138-5172`.
+`packages/core/src/types.ts:2845-2864`, `packages/core/src/framework.ts:5071-5076`, `packages/core/src/framework.ts:5112-5135`, `packages/core/src/framework.ts:5138-5172`.
 
 </details>
 
@@ -898,7 +898,7 @@ All the fields:
 
 <details><summary>Source</summary>
 
-`RunOutput` is declared at `packages/core/src/types.ts:1573-1679`.
+`RunOutput` is declared at `packages/core/src/types.ts:1575-1681`.
 
 </details>
 

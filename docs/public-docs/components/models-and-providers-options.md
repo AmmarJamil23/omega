@@ -1376,7 +1376,7 @@ For Chat Completions sent to `https://openrouter.ai/api/v1/chat/completions`, us
 
 <details><summary>Source</summary>
 
-The declaration: `packages/core/src/types.ts:2772-2785`; own-field handling and validation: `packages/core/src/prompt-cache.ts:5-25`; Chat Completions and Responses serialization: `packages/core/src/models.ts:1598`, `packages/core/src/models.ts:3200`; Anthropic validation and placement: `packages/core/src/models.ts:4848`, `packages/core/src/models.ts:5172-5181`, `packages/core/src/models.ts:5189-5202`, `packages/core/src/models.ts:5338-5340`.
+The declaration: `packages/core/src/types.ts:2774-2787`; own-field handling and validation: `packages/core/src/prompt-cache.ts:5-25`; Chat Completions and Responses serialization: `packages/core/src/models.ts:1598`, `packages/core/src/models.ts:3200`; Anthropic validation and placement: `packages/core/src/models.ts:4848`, `packages/core/src/models.ts:5172-5181`, `packages/core/src/models.ts:5189-5202`, `packages/core/src/models.ts:5338-5340`.
 
 </details>
 

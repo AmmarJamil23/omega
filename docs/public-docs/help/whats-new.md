@@ -192,7 +192,7 @@ An agent with no own `memory.retrieval` policy recalls with the runtime default 
 
 Source:
 
-- `packages/core/src/contexts.ts:150-178`
+- `packages/core/src/contexts.ts:151-179`
 
 </details>
 
@@ -313,8 +313,8 @@ A local sandbox gives its commands a private temp directory by default and point
 
 Source:
 
-- `packages/core/src/sandbox.ts:457-469`
-- `packages/core/src/sandbox.ts:607-614`
+- `packages/core/src/sandbox.ts:458-475`
+- `packages/core/src/sandbox.ts:613-623`
 - `packages/core/src/sandbox-temp-directory.ts:20-29`
 
 </details>
@@ -339,7 +339,7 @@ In local and Docker sandboxes, `commandAllowlist` is checked against every progr
 
 Source:
 
-- `packages/core/src/sandbox.ts:6667-6738`
+- `packages/core/src/sandbox.ts:6724-6795`
 
 </details>
 

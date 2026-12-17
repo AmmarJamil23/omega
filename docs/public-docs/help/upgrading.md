@@ -29,10 +29,10 @@ The memory recall rows apply to an agent with no `memory.retrieval` policy. Join
 - `packages/agent-server/src/serve/agent-server.ts:319`
 - `packages/studio-adapter-bridge/src/events.ts:367`
 - `packages/core/src/runtime.ts:2730-2732`
-- `packages/core/src/contexts.ts:166`
+- `packages/core/src/contexts.ts:167`
 - `packages/memory/src/ingest/pipeline.ts:389`
-- `packages/core/src/contexts.ts:170`
-- `packages/core/src/contexts.ts:166`
+- `packages/core/src/contexts.ts:171`
+- `packages/core/src/contexts.ts:167`
 - `packages/core/src/agent-memory-selection-reasoning.ts:82-87`
 - `packages/core/src/models.ts:7186`
 
@@ -336,7 +336,7 @@ On macOS the old code's `mktemp` fails and it returns an empty string. Off macOS
 
 <details><summary>Source</summary>
 
-The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:611-615`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:209-282`); the read-only restore (`packages/core/src/sandbox.ts:6931-6976`); the output cap (`packages/core/src/sandbox-output-capture.ts:41-45`).
+The default and the temp directory in the confinement input (`packages/core/src/sandbox-temp-directory.ts:244`, `packages/core/src/sandbox.ts:620-624`); the network plan and its refusal (`packages/core/src/sandbox-network-confinement.ts:209-282`); the read-only restore (`packages/core/src/sandbox.ts:6988-7033`); the output cap (`packages/core/src/sandbox-output-capture.ts:41-45`).
 
 </details>
 
@@ -1016,7 +1016,7 @@ With the old code, the saved policy has no binding and the next run is not shape
 
 <details><summary>Source</summary>
 
-The binding a promotion records from `capture` (`packages/core/src/contexts.ts:2808-2863`, `packages/core/src/contexts.ts:4361-4368`); the quarantine and the org and user a policy admits (`packages/core/src/contexts.ts:4370-4405`); the promote command's binding (`packages/cli/src/context-command.ts:381-388`).
+The binding a promotion records from `capture` (`packages/core/src/contexts.ts:2809-2864`, `packages/core/src/contexts.ts:4362-4369`); the quarantine and the org and user a policy admits (`packages/core/src/contexts.ts:4371-4406`); the promote command's binding (`packages/cli/src/context-command.ts:381-388`).
 
 </details>
 

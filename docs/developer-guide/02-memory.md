@@ -115,7 +115,7 @@ A run with a memory policy does two things with the store
 <details><summary>Source</summary>
 
 - `packages/core/src/runtime.ts:9310-9323`
-- `packages/core/src/contexts.ts:242-254`
+- `packages/core/src/contexts.ts:243-255`
 - `packages/core/src/runtime.ts:9344-9359`
 - `packages/core/src/runtime.ts:9285`
 
@@ -164,7 +164,7 @@ gets a fresh `session_…` id, so every such run starts with empty session memor
 
 <details><summary>Source</summary>
 
-Recall's query (`packages/core/src/contexts.ts:242-254`); the two automatic writes
+Recall's query (`packages/core/src/contexts.ts:243-255`); the two automatic writes
 (`packages/core/src/runtime.ts:9310-9323`, `packages/core/src/runtime.ts:9344-9359`) and the
 `enabled` gate on them (`packages/core/src/runtime.ts:9285`); the session match on recall
 (`packages/memory/src/stores/memory.ts:13059-13069`); the fresh session id
@@ -197,10 +197,10 @@ Recall's query (`packages/core/src/contexts.ts:242-254`); the two automatic writ
 
 <details><summary>Source</summary>
 
-`enabled` gates recall (`packages/core/src/contexts.ts:183`) and the automatic writes
+`enabled` gates recall (`packages/core/src/contexts.ts:184`) and the automatic writes
 (`packages/core/src/runtime.ts:9282`). Recall's `kinds` filter (`packages/memory/src/stores/memory.ts:12792`);
-`namespace` on shared blocks (`packages/core/src/contexts.ts:713`) and the block binding rules
-(`packages/core/src/contexts.ts:715-722`); the `topK` default (`packages/core/src/contexts.ts:205`).
+`namespace` on shared blocks (`packages/core/src/contexts.ts:714`) and the block binding rules
+(`packages/core/src/contexts.ts:716-723`); the `topK` default (`packages/core/src/contexts.ts:206`).
 
 </details>
 
@@ -291,7 +291,7 @@ agents' memories apart, give them different ids.
 <details><summary>Source</summary>
 
 - `packages/memory/src/stores/memory.ts:13013-13021`
-- `packages/core/src/contexts.ts:713`
+- `packages/core/src/contexts.ts:714`
 
 </details>
 
