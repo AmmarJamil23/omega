@@ -120,6 +120,39 @@ describe("local diagnostics — redaction", () => {
     expect(redacted).toContain("[redacted-key]");
   });
 
+  it.each([
+    ["Groq key", "gsk" + "_" + "Zq8vT3xL".repeat(4)], // gitleaks:allow -- fixture
+    ["xAI key", "xai" + "-" + "Zq8vT3xL".repeat(4)], // gitleaks:allow -- fixture
+    ["Hugging Face token", "hf" + "_" + "Zq8vT3xL".repeat(4) + "eU"], // gitleaks:allow -- fixture
+    ["Stripe live secret key", "sk_" + "live_" + "Zq8vT3xL".repeat(3)], // gitleaks:allow -- fixture
+    ["Stripe test restricted key", "rk_" + "test_" + "Zq8vT3xL".repeat(3)], // gitleaks:allow -- fixture
+    ["webhook secret", "whsec" + "_" + "Zq8vT3xL".repeat(3) + "H1jK"] // gitleaks:allow -- fixture
+  ])("redacts a %s echoed in free text", (_label, key) => {
+    const redacted = redactSensitiveText(`401 invalid key ${key}`);
+    expect(redacted).not.toContain(key);
+    expect(redacted).toContain("[redacted-key]");
+  });
+
+  const DASHED_KEY = "sk-" + "proj-" + "Zq8vT3xL".repeat(5); // gitleaks:allow -- fixture
+  it.each([
+    ["a JSON \\n escape", `Model provider gateway failed: 404 ${JSON.stringify({ error: { message: `Invalid API key:\n${DASHED_KEY}` } })}`],
+    ["a JSON \\t escape", `failed: ${JSON.stringify(`key:\t${DASHED_KEY}`)}`],
+    ["a JSON \\u0022 escape", `failed: key \\u0022${DASHED_KEY}\\u0022`],
+    ["percent-encoded =", `GET /v1?key%3D${DASHED_KEY}`],
+    ["percent-encoded space", `Authorization: Bearer%20${DASHED_KEY}`],
+    ["percent-encoded quote", `body=%22${DASHED_KEY}%22`],
+    ["an underscore", `key_${DASHED_KEY}`]
+  ])("redacts a key that follows %s", (_label, text) => {
+    const redacted = redactSensitiveText(text);
+    expect(redacted).not.toContain("Zq8vT3xL".repeat(3).slice(0, 20));
+  });
+
+  it("still leaves a word that merely contains sk- alone", () => {
+    expect(redactSensitiveText("see task-abcdefghijklmnopqrst and disk-abcdefghijklmnopqrst")).toBe(
+      "see task-abcdefghijklmnopqrst and disk-abcdefghijklmnopqrst"
+    );
+  });
+
   it("collapses Windows home paths too", () => {
     expect(redactSensitiveText("saw C:\\Users\\alice\\creds")).toContain("~\\creds");
     expect(redactSensitiveText("saw C:\\Users\\alice\\creds")).not.toContain("alice");
