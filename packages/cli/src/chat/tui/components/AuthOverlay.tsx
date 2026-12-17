@@ -197,13 +197,16 @@ export function AuthOverlay({
   useInput((ch, key) => { handleKey.current(ch, key); });
   handleKey.current = (ch, key) => {
     const marker = carriesPasteMarker(ch);
-    const pastePayload = pastingRef.current && !marker;
+    const pastePayload = pastingRef.current || marker;
     if (marker && /\[200~/.test(ch)) { pastingRef.current = true; }
     if (marker && /\[201~/.test(ch)) { pastingRef.current = false; }
     const activeStep = stepRef.current;
     const activeMethods = activeStep === "oauth-providers" ? OAUTH_PROVIDER_METHODS : orderAuthMethods(reusableOffer);
+    const pastedText = sanitizeStrayPromptText(ch);
     const action = pastePayload
-      ? { kind: "stray" as const, text: sanitizeStrayPromptText(ch) ?? "" }
+      ? pastedText !== undefined
+        ? { kind: "stray" as const, text: pastedText }
+        : { kind: "noop" as const }
       : authOverlayAction(ch, key, selRef.current, activeMethods.length, activeMethods, typedRef.current);
     if (action.kind === "choose") {
       if (action.method === "oauth") {

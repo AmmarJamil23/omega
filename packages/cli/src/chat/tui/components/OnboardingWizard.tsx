@@ -432,7 +432,7 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
 
   useInput((ch, key) => {
     const marker = carriesPasteMarker(ch);
-    const pastePayload = pastingRef.current && !marker;
+    const pastePayload = pastingRef.current || marker;
     if (marker && /\[200~/.test(ch)) { pastingRef.current = true; }
     if (marker && /\[201~/.test(ch)) { pastingRef.current = false; }
     if (remoteOrigin !== undefined) {
@@ -446,8 +446,9 @@ export function OnboardingWizard({ theme, options, connectors = [], remoteOrigin
     const providerConfigured = currentMode === "choose"
       ? chooseConfiguredOption !== undefined
       : options.some((o) => o.configured && o.vendor !== "echo");
+    const pastedText = sanitizeStrayPromptText(ch);
     const result = pastePayload
-      ? { state: { ...current, typed: true, refusedEnter: false, pending: undefined }, effect: { kind: "stray" as const, text: sanitizeStrayPromptText(ch) ?? "" } }
+      ? { state: { ...current, typed: pastedText !== undefined || current.typed === true, refusedEnter: false, pending: undefined }, ...(pastedText !== undefined ? { effect: { kind: "stray" as const, text: pastedText } } : {}) }
       : wizardAction(ch, key, current, options.length, connectors.length, providerConfigured);
     const typedEnter = key.return && current.typed === true && current.pending === undefined;
     const command = typedEnter && current.strayLine?.trimStart().startsWith("/") === true && onCommand !== undefined;

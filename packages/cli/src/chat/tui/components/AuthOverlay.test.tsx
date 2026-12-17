@@ -133,6 +133,15 @@ describe("AuthOverlay (render + keystrokes)", () => {
     await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("2"));
     expect(onChoose).not.toHaveBeenCalled();
   });
+
+  it("does not quick-pick when the pasted digit and closing marker share a chunk", async () => {
+    const onChoose = vi.fn();
+    const onStrayInput = vi.fn();
+    const { stdin } = render(<AuthOverlay theme={defaultTuiTheme} onChoose={onChoose} onStrayInput={onStrayInput} />);
+    stdin.write("[200~"); stdin.write("2[201~");
+    await vi.waitFor(() => expect(onStrayInput).toHaveBeenCalledWith("2"));
+    expect(onChoose).not.toHaveBeenCalled();
+  });
   it("Esc cancels without choosing", async () => {
     const onChoose = vi.fn();
     const onCancel = vi.fn();
