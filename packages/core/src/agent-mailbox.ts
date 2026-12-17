@@ -1344,4 +1344,3 @@ function cleanObject<T = JsonObject>(value: unknown): T {
 function isJsonObject(value: unknown): value is JsonObject {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
-
