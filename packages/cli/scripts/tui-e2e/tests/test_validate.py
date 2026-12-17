@@ -8,6 +8,7 @@ HERE = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HERE))
 
 from validate import MILESTONE_COUNT, clean_stream, receipt, redact, validate_stream  # noqa: E402
+from drive import terminal_frames  # noqa: E402
 
 
 class ValidatorTests(unittest.TestCase):
@@ -28,3 +29,8 @@ class ValidatorTests(unittest.TestCase):
         self.assertNotIn("sk-never-print-this-value", redact(raw))
         self.assertEqual(redact("api_key=topsecret"), "api_key=[REDACTED]")
         self.assertEqual(redact("fixture bearer", ("fixture bearer",)), "[REDACTED]")
+
+    def test_terminal_frames_ignores_private_keyboard_csi_prefixes(self) -> None:
+        frames = terminal_frames("\x1b[>4;1mOMEGA\x1b[0m", 4, 20)
+        self.assertTrue(frames)
+        self.assertIn("OMEGA", "\n".join(frames[-1]))

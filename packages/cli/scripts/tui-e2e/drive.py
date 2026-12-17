@@ -551,7 +551,14 @@ def terminal_frames(raw: str, rows: int, columns: int) -> tuple[tuple[str, ...],
                 break
             params, command = raw[index + 2 : end], raw[end]
             private = params.startswith("?")
-            values = [int(value) if value else 0 for value in params.lstrip("?").split(";")]
+            # CSI private/intermediate prefixes (for example `>4` from Kitty keyboard
+            # negotiation) are terminal controls, not numeric cursor parameters. Ignore
+            # them instead of crashing the real PTY receipt parser.
+            numeric_params = params.lstrip("?")
+            if numeric_params.startswith((">", "<", "!")):
+                index = end + 1
+                continue
+            values = [int(value) if value else 0 for value in numeric_params.split(";")]
             value = values[0] if values else 0
             count = value or 1
             if private and value == 1049 and command == "h":
