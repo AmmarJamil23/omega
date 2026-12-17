@@ -194,6 +194,9 @@ jobs:
       - name: Install
         run: pnpm install --frozen-lockfile
 
+      - name: Check options tables and docs options test
+        run: pnpm docs:options-check
+
       - name: Build the release under the published names
         env:
           VERSION: ${{ needs.guard.outputs.version }}
