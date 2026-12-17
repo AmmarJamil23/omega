@@ -329,6 +329,9 @@ export const MessageLine = memo(function MessageLine({ theme, message, outputMax
     const totalMs = grp.totalMs;
     const elapsed = totalMs > 0 ? fmtElapsed(totalMs) : undefined;
     const summary = grp.summary;
+    // Always name the members (path + one-line summary). Hiding them behind a bare
+    // "Explored 3 reads" made a basic "what's in these files" turn look empty.
+    // Full output bodies still live on standalone cards / `/verbose`.
     const hasDetails = group.some((t) => (t.output !== undefined && t.output.length > 0) || (t.raw !== undefined && t.raw.length > 0));
     return (
       <Box flexDirection="column" marginLeft={BODY_INDENT}>

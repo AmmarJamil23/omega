@@ -74,10 +74,16 @@ function readJsonSafe(file: string): Record<string, unknown> | undefined {
 }
 
 function hasManagedSettingsPresent(env: NodeJS.ProcessEnv): boolean {
-  if (Object.hasOwn(env, "OMEGA_MANAGED_SETTINGS_PATH") && (env["OMEGA_MANAGED_SETTINGS_PATH"]?.trim().length ?? 0) > 0) {
+  if (
+    Object.hasOwn(env, "OMEGA_MANAGED_SETTINGS_PATH") &&
+    (env["OMEGA_MANAGED_SETTINGS_PATH"]?.trim().length ?? 0) > 0
+  ) {
     return true;
   }
-  if (Object.hasOwn(env, "OMEGA_MANAGED_POLICY_CACHE_PATH") && (env["OMEGA_MANAGED_POLICY_CACHE_PATH"]?.trim().length ?? 0) > 0) {
+  if (
+    Object.hasOwn(env, "OMEGA_MANAGED_POLICY_CACHE_PATH") &&
+    (env["OMEGA_MANAGED_POLICY_CACHE_PATH"]?.trim().length ?? 0) > 0
+  ) {
     return true;
   }
   const sysPath =
@@ -89,9 +95,11 @@ function hasManagedSettingsPresent(env: NodeJS.ProcessEnv): boolean {
   return existsSync(sysPath);
 }
 
-function resolveHomeDir(env: NodeJS.ProcessEnv): string {
-  const override = env["OMEGA_HOME"]?.trim() || env["HOME"]?.trim();
-  return override && override.length > 0 ? override : os.homedir();
+function resolveOmegaDir(env: NodeJS.ProcessEnv): string {
+  const override = env["OMEGA_HOME"]?.trim();
+  if (override && override.length > 0) return path.resolve(override);
+  const home = env["HOME"]?.trim();
+  return path.join(home && home.length > 0 ? home : os.homedir(), ".omega");
 }
 
 function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): FastBootSeed {
@@ -99,8 +107,7 @@ function readFastBootSeed(args: readonly string[], env: NodeJS.ProcessEnv): Fast
   const fullscreen = args.includes("--fullscreen");
   const plain = args.includes("--plain");
   const workspaceRoot = path.resolve(ownFlagValue(args, "--workspace") ?? process.cwd());
-  const home = resolveHomeDir(env);
-  const omegaDir = path.join(home, ".omega");
+  const omegaDir = resolveOmegaDir(env);
 
   const prefs = readJsonSafe(path.join(omegaDir, "tui-preferences.json"));
   const globalCfg = demo ? undefined : readJsonSafe(path.join(omegaDir, "config.json"));
@@ -199,6 +206,7 @@ function hasFastBootUnsupportedFlags(args: readonly string[]): boolean {
       flag === "--workspace-remote" ||
       flag === "--remote" ||
       flag === "--managed-agent-tui" ||
+      flag === "--permission-profile" ||
       flag === "--trust-directory" ||
       flag === "--verify-tree" ||
       flag === "--verify-gate" ||

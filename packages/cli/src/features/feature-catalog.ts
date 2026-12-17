@@ -10,6 +10,7 @@ import path from "node:path";
 import { ensurePrivateOmegaDir } from "../chat/omega-dir.js";
 import { ensureOmegaDirGitignoreFor } from "../chat/omega-dir-gitignore.js";
 import { connectHomeDir } from "../connect/store.js";
+import { ownField } from "../own-fields.js";
 
 export type FeatureKey =
   | "telemetry"
@@ -312,7 +313,11 @@ function unwrapChatSection(raw: Record<string, unknown>): Record<string, unknown
   return raw;
 }
 
-const FORBIDDEN_NESTED_KEYS: ReadonlySet<string> = new Set(["__proto__", "prototype", "constructor"]);
+const FORBIDDEN_NESTED_KEYS: ReadonlySet<string> = new Set([
+  "__proto__",
+  "prototype",
+  "constructor",
+]);
 
 function readNestedKey(obj: Record<string, unknown>, dottedPath: string): unknown {
   const parts = dottedPath.split(".");
@@ -337,7 +342,12 @@ function writeNestedKey(obj: Record<string, unknown>, dottedPath: string, value:
     const existing = Object.hasOwn(cursor, key) ? cursor[key] : undefined;
     if (existing === null || typeof existing !== "object" || Array.isArray(existing)) {
       const branch = Object.create(null) as Record<string, unknown>;
-      Object.defineProperty(cursor, key, { value: branch, enumerable: true, writable: true, configurable: true });
+      Object.defineProperty(cursor, key, {
+        value: branch,
+        enumerable: true,
+        writable: true,
+        configurable: true,
+      });
       cursor = branch;
     } else {
       cursor = existing as Record<string, unknown>;
@@ -349,7 +359,12 @@ function writeNestedKey(obj: Record<string, unknown>, dottedPath: string, value:
       delete cursor[leaf];
     }
   } else {
-    Object.defineProperty(cursor, leaf, { value, enumerable: true, writable: true, configurable: true });
+    Object.defineProperty(cursor, leaf, {
+      value,
+      enumerable: true,
+      writable: true,
+      configurable: true,
+    });
   }
 }
 
@@ -433,7 +448,8 @@ export function listFeatures(options: FeatureIoOptions = {}): readonly FeatureSn
   return OMEGA_FEATURES.map((def) => {
     if (def.storage === "tui-prefs") {
       const val = normalizeFeatureValue(def, readNestedKey(prefsRaw, def.configPath));
-      const implicitCompactDefault = def.key === "compact" && val === undefined && existsSync(prefsFile);
+      const implicitCompactDefault =
+        def.key === "compact" && val === undefined && existsSync(prefsFile);
       return {
         key: def.key,
         label: def.label,
@@ -492,7 +508,7 @@ export function setFeature(
 
   const env = options.env ?? process.env;
   const workspaceRoot = options.workspaceRoot ?? process.cwd();
-  const scope: FeatureScope = options.scope ?? "global";
+  const scope: FeatureScope = ownField(options, "scope") ?? "global";
 
   const file =
     def.storage === "tui-prefs"
@@ -544,8 +560,9 @@ export function resetFeature(
       writeJsonAtomically(file, raw);
     }
   } else {
+    const requestedScope = ownField(options, "scope");
     const targets: readonly FeatureScope[] =
-      options.scope !== undefined ? [options.scope] : ["project", "global"];
+      requestedScope !== undefined ? [requestedScope] : ["project", "global"];
     for (const scope of targets) {
       const file = scope === "project" ? projectConfigPath(workspaceRoot) : userConfigPath(env);
       files.push(file);

@@ -586,7 +586,7 @@ export interface PreparedChatTuiLaunch {
   readonly disposeRejectionHandler: () => void;
   readonly bindUnmount: (unmount: () => void) => void;
   readonly openTerminalTitle: () => void;
-  readonly exitOnCrash: (detail?: string, error?: Error) => void;
+  readonly exitOnCrash: (detail: string, error?: unknown) => void;
 }
 
 export interface PrepareChatTuiHooks {
@@ -814,6 +814,9 @@ export async function prepareChatTuiLaunch(
   // background registered above; the App seeds it as the fallback palette.
   const launchTheme = resolveTuiTheme(DEFAULT_TUI_THEME_NAME);
 
+  // R3 — full-screen app mode (opt-in `--fullscreen`): take over the terminal via the alternate-screen buffer so the
+  // chat is a contained, immersive app (restored cleanly on exit). The App renders a fixed-height layout (header /
+  // bounded transcript / pinned composer + status). Default stays the proven native-scrollback surface.
   const fullscreen = args.includes("--fullscreen");
   const plain = args.includes("--plain");
   const out = process.stdout;
@@ -874,10 +877,10 @@ export async function prepareChatTuiLaunch(
     disposeRejectionHandler,
     bindUnmount: (unmount) => { unmountRenderer = unmount; },
     openTerminalTitle: () => { terminalTitle?.open(); },
-    exitOnCrash: (detail, error) => {
+    exitOnCrash: (detail: string, error?: unknown) => {
       // Capture scrubbed crash metadata and hand it to the detached flusher without blocking exit.
       const telemetry = getTelemetryClient({ env: process.env });
-      telemetry.captureCrash("tui_crash", error ?? new Error(detail ?? "TUI render crash"), { surface: "tui_render" });
+      telemetry.captureCrash("tui_crash", error instanceof Error ? error : new Error(detail), { surface: "tui_render" });
       void telemetry.flushDetached().finally(() => {
         // The card is committed by the time this fires; give Ink a tick to flush the frame to the
         // terminal, then take the bounded-exit path with a failure code.

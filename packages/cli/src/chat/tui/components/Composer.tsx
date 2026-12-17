@@ -1308,6 +1308,7 @@ export const Composer = memo(function Composer({
   // `@` mention menu → none. These are naturally near-exclusive (command menu needs no space; arg needs one;
   // mention needs no leading `/`), but the explicit ordering guarantees exactly one owner.
   const mentionOpen = !slashOpen && !slashArgOpen && mentionMatches.length > 0;
+  const startsSlash = value.startsWith("/");
   const slashHintEntry = startsSlash && !menuDismissed && !slashArgDismissed && !slashOpen && !slashArgOpen && !mentionOpen
     ? activeSlashCommandHint(value, commandEntries)
     : undefined;
@@ -1934,6 +1935,7 @@ export const Composer = memo(function Composer({
     }
   });
 
+  const cursorGlyph = cursorOn ? CURSOR_GLYPH : " ";
   const blockColor = busy ? theme.muted : theme.accent;
   const empty = value.length === 0;
   // W1-13 — paste tokens tint accent so `[pasted 300 lines — sent in full]` reads as ONE atomic

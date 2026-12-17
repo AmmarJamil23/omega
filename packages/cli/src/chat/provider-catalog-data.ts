@@ -11,7 +11,8 @@ const VERTEX_CREDENTIALS_ENV_LITERAL = "GOOGLE_APPLICATION_CREDENTIALS";
 const CLAUDE_CODE_BACKEND_LITERAL = "claude-code" as const;
 const CLAUDE_CODE_DEFAULT_MODEL_LITERAL = "claude-opus-5-5";
 
-export type ChatProviderCredentialMode = "none" | "gateway" | "omega-connect" | "service-account" | "local-cli";
+export type ChatProviderCredentialMode =
+  "none" | "gateway" | "omega-connect" | "service-account" | "local-cli";
 
 export interface ChatProviderCatalogEntry {
   readonly backend: string;

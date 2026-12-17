@@ -1156,9 +1156,6 @@ export function routeChatSubmit(line: string, handlers: TuiSubmitHandlers): TuiS
   switch (action.kind) {
     case "help": handlers.help(); return "help";
     case "modelPicker": handlers.modelPicker(action.query); return "modelPicker";
-      }
-      handlers.backendSlash(`/models ${action.subcommand}${action.argv.length > 0 ? ` ${action.argv.join(" ")}` : ""}`);
-      return "passthrough";
     case "features":
       if (handlers.features !== undefined) {
         handlers.features(action.argv);

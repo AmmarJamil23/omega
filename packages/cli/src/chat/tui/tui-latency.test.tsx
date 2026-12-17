@@ -44,6 +44,7 @@ describe("TUI render isolation & latency budgets", () => {
       },
       submit: () => {},
       interrupt: () => {},
+      resolveApproval: () => {},
       stop: () => {},
     };
 
@@ -106,6 +107,7 @@ describe("TUI render isolation & latency budgets", () => {
       },
       submit: () => {},
       interrupt: () => {},
+      resolveApproval: () => {},
       stop: () => {},
     };
 

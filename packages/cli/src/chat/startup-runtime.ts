@@ -519,10 +519,9 @@ export async function resolveChatStartupRuntime(
   const requested = backend.model !== undefined ? chatRequestedModel(typedModel, backend.model) : undefined;
   const model = requested?.model ?? typedModel ?? backend.model ?? provider.id;
   const activeProviderId = provider.id;
-  const explicitBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
-  const requestedBackend = explicitBackend ?? backend.vendor;
-  const backendId = chatProviderBackendId(requestedBackend);
-  const chatVendor = chatProviderVendor(requestedBackend);
+  const requestedBackend = valueAfter(cfgArgs, "--backend")?.trim() || undefined;
+  const backendId = chatProviderBackendId(valueAfter(cfgArgs, "--backend"));
+  const chatVendor = chatProviderVendor(valueAfter(cfgArgs, "--backend"));
   const liveTerminalUx = buildChatStartupLiveTerminalUx({
     json,
     rich,

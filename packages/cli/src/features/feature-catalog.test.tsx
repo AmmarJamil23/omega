@@ -51,7 +51,9 @@ describe("Omega feature catalog & live /features editor", () => {
     expect(initial.some((f) => f.key === "tips" && f.value === true)).toBe(true);
     expect(initial.some((f) => f.key === "progress-grouping" && f.value === true)).toBe(true);
     expect(initial.some((f) => f.key === "telemetry" && f.value === true)).toBe(true);
-    expect(initial.some((f) => (f.key as string) === "streaming" || (f.key as string) === "auto-model")).toBe(false);
+    expect(
+      initial.some((f) => (f.key as string) === "streaming" || (f.key as string) === "auto-model"),
+    ).toBe(false);
 
     const setRes = setFeature("telemetry", "off", {
       scope: "global",

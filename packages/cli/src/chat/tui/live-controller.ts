@@ -1664,7 +1664,7 @@ interface DefaultSocietyRouting {
  */
 export const OMEGA_BENCH_SOCIETY_ENV = "OMEGA_BENCH_SOCIETY" as const;
 
-function resolveDefaultSocietyRouting(args: readonly string[], env: NodeJS.ProcessEnv, configSocietyAuto?: boolean): DefaultSocietyRouting {
+function resolveDefaultSocietyRouting(args: readonly string[], env: NodeJS.ProcessEnv): DefaultSocietyRouting {
   if (args.includes("--society-auto")) {
     return { societyModeOn: false, societyAutoMode: true, societyElasticMode: false };
   }
@@ -1684,9 +1684,6 @@ function resolveDefaultSocietyRouting(args: readonly string[], env: NodeJS.Proce
     // authority, and engaged turns route elastic. It is a harness opt-in, NOT what `/workflow auto`
     // selects — that route is the shipped default below (no society lane).
     return { societyModeOn: false, societyAutoMode: true, societyElasticMode: true };
-  }
-  if (configSocietyAuto === true) {
-    return { societyModeOn: false, societyAutoMode: true, societyElasticMode: false };
   }
   // DEFAULT = direct assistant (2026-07-05, owner steer): a simple request must get a simple answer, not
   // fork a multi-agent society. Auto-routing to the elastic society is now OPT-IN — enable it with
@@ -5314,7 +5311,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
   const modelOptions = (): readonly TuiModelOption[] => {
     const effectiveEnv = options.io.env ?? process.env;
-    const base = withProbedLocalServers(detectAllProviderOptions(effectiveEnv, undefined, options.workspaceRoot));
+    const base = withProbedLocalServers(detectAllProviderOptions(effectiveEnv));
     const gatewayConfigured =
       activeProvider === "gateway" ||
       activeProviderId === "gateway" ||
@@ -5361,7 +5358,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let localServerRefresh: Promise<void> | undefined;
   const refreshLocalServerOptions = (): Promise<void> => {
     if (localServerRefresh !== undefined) return localServerRefresh;
-    const vendors = detectAllProviderOptions(options.io.env ?? process.env, undefined, options.workspaceRoot)
+    const vendors = detectAllProviderOptions(options.io.env ?? process.env)
       .filter((option) => option.via === "local" && !option.configured)
       .map((option) => option.vendor)
       .filter(isLocalServerVendor);
@@ -5447,21 +5444,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (stream !== undefined) {
       reasoningProvider.stream = async function* (request): AsyncIterable<ModelStreamEvent> {
         assertControllerHeldAdmission();
-        const cfgStreaming = (() => {
-          try {
-            return loadChatConfig(options.workspaceRoot, options.io.env ?? process.env).streaming;
-          } catch {
-            return undefined;
-          }
-        })();
-        if (cfgStreaming === false) {
-          const response = await heldAdmissionApply(generate, reasoningProvider, [request]) as ModelResponse;
-          if (response.content.length > 0) {
-            yield { kind: "model.stream.delta", content: response.content };
-          }
-          yield { kind: "model.stream.completed", response };
-          return;
-        }
         yield* heldAdmissionApply(stream, reasoningProvider, [request]) as AsyncIterable<ModelStreamEvent>;
       };
     }
