@@ -168,6 +168,8 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   // Write / edit: the path written (a diff summary is handled separately by the card).
   if (/(?:^|_)(?:file_write|write_file|write|edit|apply_patch|create_file)$/.test(n)) {
     if (isObj(content)) {
+      // A write the tool itself refused (`ok: false`, e.g. the file changed since the approval) wrote nothing.
+      if (content.ok === false) return typeof content.error === "string" ? `not written · ${firstLine(content.error, 60)}` : "not written";
       const path = typeof content.path === "string" ? content.path : typeof content.file === "string" ? content.file : undefined;
       if (path !== undefined) return `wrote ${firstLine(path, 48)}`;
       if (content.ok === true || content.written === true) return "written";

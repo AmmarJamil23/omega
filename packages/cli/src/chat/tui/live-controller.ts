@@ -269,6 +269,7 @@ import {
   responseScopeFidelityGateReceipt,
   responseScopeFidelityRevisionInstruction,
 } from "../response-scope-fidelity.js";
+import { editHistoryConflict, editHistoryStackOrder, readEditHistoryFileSync } from "../edit-history-check.js";
 import { concatMemoriesMasked, formatMemoryMaskedNotice, withHostMemoryWrites, withMaskedMemoryWrites } from "../memory-masked-notice.js"; import { formatRememberSecretsNotice, takeToolSecretNotice } from "../tool-secret-notice.js";
 /** Apply (or reverse with `-R`) a batch of unified diffs via `git apply` in `cwd` (UI-G1 undo/redo). Reverting
  *  applies newest-first so later edits unwind before earlier ones. Fail-soft per-diff; returns counts. */
@@ -4777,10 +4778,99 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // accumulate this turn's diffs, snapshot them as one undo entry at settle, and reverse-apply with `git apply -R`
   // on /undo (forward-apply on /redo). No tool-layer threading — purely controller-side, git-backed (codex-style).
   let turnDiffs: string[] = [];
-  const undoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = [];
-  const redoStack: Array<{ readonly turn: number; readonly diffs: string[] }> = [];
+  const undoStack: Array<{ readonly turn: number; readonly diffs: string[]; readonly seq: number }> = [];
+  const redoStack: Array<{ readonly turn: number; readonly diffs: string[]; readonly seq: number }> = [];
   const structuredEditUndoStack: ChatEditDelta[] = [];
   const structuredEditRedoStack: ChatEditDelta[] = [];
+  // /undo and /redo walk the two stacks as ONE history: every entry gets an order number (a structured
+  // edit when first seen, a turn entry when pushed), undo takes the newest top, redo the oldest.
+  const editOrder = new WeakMap<ChatEditDelta, number>();
+  let editSeq = 0;
+  const stampStructuredEdits = (): void => {
+    for (const delta of structuredEditUndoStack) if (!editOrder.has(delta)) editOrder.set(delta, ++editSeq);
+  };
+  // file_write calls recorded as structured edits: their evidence diff is not recorded a second time in the turn entry.
+  const structuredEditCallIds = new Set<string>();
+  /** Undoes the newest structured edit; false (entry kept) when it could not. */
+  const undoStructuredEdit = (id: string): boolean => {
+    const structured = structuredEditUndoStack.pop();
+    if (structured === undefined) return false;
+    try {
+      const targetAbs = path.resolve(options.workspaceRoot, structured.path);
+      // Only an untouched file is reverted: a change made since the edit is never overwritten.
+      const conflict = editHistoryConflict("undo", structured, readEditHistoryFileSync(targetAbs));
+      if (conflict !== undefined) {
+        structuredEditUndoStack.push(structured);
+        handlers?.onMessage({ id, role: "system", text: `couldn't undo ${structured.path} — ${conflict}` });
+        return false;
+      }
+      if (structured.before === null) {
+        rmSync(targetAbs, { force: true });
+        structuredEditRedoStack.push(structured);
+        handlers?.onMessage({ id, role: "system", text: `↩ removed ${structured.path} · /redo to restore` });
+      } else {
+        writeFileSync(targetAbs, structured.before, "utf8");
+        structuredEditRedoStack.push(structured);
+        handlers?.onMessage({ id, role: "system", text: `↩ restored ${structured.path} · /redo to reapply` });
+      }
+      return true;
+    } catch {
+      structuredEditUndoStack.push(structured);
+      handlers?.onMessage({ id, role: "system", text: `couldn't undo ${structured.path}` });
+      return false;
+    }
+  };
+  /** Undoes the newest turn's diffs; false (entry kept) when none applied. */
+  const undoTurnEdit = (id: string): boolean => {
+    const entry = undoStack.pop();
+    if (entry === undefined) return false;
+    const r = applyEditDiffs(entry.diffs, options.workspaceRoot, true);
+    if (r.applied > 0) {
+      redoStack.push(entry);
+      handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.applied} file change${r.applied === 1 ? "" : "s"} from the last turn${r.failed > 0 ? ` (${r.failed} couldn't be reverted — file changed since)` : ""} · /redo to restore` });
+      return true;
+    }
+    undoStack.push(entry); // nothing applied → keep the entry so the user can retry
+    handlers?.onMessage({ id, role: "system", text: "couldn't undo — needs a git repo, and the edited files must be unchanged since the turn" });
+    return false;
+  };
+  /** Redoes the most recently undone structured edit; false (entry kept) when it could not. */
+  const redoStructuredEdit = (id: string): boolean => {
+    const structured = structuredEditRedoStack.pop();
+    if (structured === undefined) return false;
+    try {
+      const targetAbs = path.resolve(options.workspaceRoot, structured.path);
+      const conflict = editHistoryConflict("redo", structured, readEditHistoryFileSync(targetAbs));
+      if (conflict !== undefined) {
+        structuredEditRedoStack.push(structured);
+        handlers?.onMessage({ id, role: "system", text: `couldn't redo ${structured.path} — ${conflict}` });
+        return false;
+      }
+      if (structured.after === null) rmSync(targetAbs, { force: true });
+      else writeFileSync(targetAbs, structured.after, "utf8");
+      structuredEditUndoStack.push(structured);
+      handlers?.onMessage({ id, role: "system", text: `↪ reapplied ${structured.path}` });
+      return true;
+    } catch {
+      structuredEditRedoStack.push(structured);
+      handlers?.onMessage({ id, role: "system", text: `couldn't redo ${structured.path}` });
+      return false;
+    }
+  };
+  /** Redoes the most recently undone turn; false (entry kept) when none applied. */
+  const redoTurnEdit = (id: string): boolean => {
+    const entry = redoStack.pop();
+    if (entry === undefined) return false;
+    const r = applyEditDiffs(entry.diffs, options.workspaceRoot, false);
+    if (r.applied > 0) {
+      undoStack.push(entry);
+      handlers?.onMessage({ id, role: "system", text: `↪ redid ${r.applied} file change${r.applied === 1 ? "" : "s"}${r.failed > 0 ? ` (${r.failed} couldn't be reapplied)` : ""}` });
+      return true;
+    }
+    redoStack.push(entry);
+    handlers?.onMessage({ id, role: "system", text: "couldn't redo — the files changed since" });
+    return false;
+  };
   let lastForgottenRecords: MemoryRecord[] = [];
   let pendingBackgroundMerge: ChatPendingBackgroundMerge | undefined;
   let pendingSubmittedTurnRouteText: string | undefined;
@@ -6491,9 +6581,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const approveTool = makeChatApproveTool(
           { ...captureIo, stdout: { write: () => true } }, true, toolRuntime.mentionSandbox, false,
           () => operatorState.approvedCommandPrefixes,
-          (editPath, before, after) => {
+          (editPath, before, after, callId?: string) => {
             structuredEditUndoStack.push({ path: editPath, before, after });
             structuredEditRedoStack.length = 0;
+            redoStack.length = 0; // a new edit ends the whole redo history, not only the structured half
+            if (callId !== undefined) structuredEditCallIds.add(callId);
           },
           (prefix) => { if (!operatorState.approvedCommandPrefixes.includes(prefix)) { operatorState.approvedCommandPrefixes.push(prefix); } },
           permissionModeForRun,
@@ -8153,7 +8245,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // UI-G1: capture this edit's diff (if the tool emitted one) for /undo.
               if (result.ok !== false) {
                 const editDiff = evidenceDiff(result.content);
-                if (editDiff !== undefined) { turnDiffs.push(editDiff); }
+                if (editDiff !== undefined && !structuredEditCallIds.delete(result.id)) { turnDiffs.push(editDiff); }
               }
               const start = toolStart.get(id);
               const settledAt = toolSettledAt.get(id) ?? Date.now();
@@ -11435,7 +11527,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // UI-G1: snapshot this turn's file edits as one undo entry (newest-first applies reverse order); a fresh
           // turn invalidates the redo stack (standard undo semantics). Tag with 1-based turn number so `/rewind` can pop stale entries (SC-001).
           turn += 1;
-          if (turnDiffs.length > 0) { undoStack.push({ turn, diffs: [...turnDiffs] }); redoStack.length = 0; }
+          if (turnDiffs.length > 0) { stampStructuredEdits(); undoStack.push({ turn, diffs: [...turnDiffs], seq: ++editSeq }); redoStack.length = 0; structuredEditRedoStack.length = 0; }
           turnCompleted = true;
           // OMEGA-QA-046 — `/why` needs the turn's RunOutput AND that turn's trace window. The TUI
           // read both and reset both but never assigned either, so `/why` said "run a turn first"
@@ -12917,63 +13009,24 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
     undoEdits() {
       const id = `undo-${createIdentifierSuffix()}`;
-      const structured = structuredEditUndoStack.pop();
-      if (structured !== undefined) {
-        try {
-          const targetAbs = path.resolve(options.workspaceRoot, structured.path);
-          if (structured.before === null) {
-            rmSync(targetAbs, { force: true });
-            structuredEditRedoStack.push(structured);
-            handlers?.onMessage({ id, role: "system", text: `↩ removed ${structured.path} · /redo to restore` });
-          } else {
-            writeFileSync(targetAbs, structured.before, "utf8");
-            structuredEditRedoStack.push(structured);
-            handlers?.onMessage({ id, role: "system", text: `↩ restored ${structured.path} · /redo to reapply` });
-          }
-        } catch {
-          structuredEditUndoStack.push(structured);
-          handlers?.onMessage({ id, role: "system", text: `couldn't undo ${structured.path}` });
-        }
-        return;
-      }
-      const entry = undoStack.pop();
+      stampStructuredEdits();
+      const structuredTop = structuredEditUndoStack.at(-1);
+      const order = editHistoryStackOrder("undo", structuredTop === undefined ? undefined : editOrder.get(structuredTop) ?? 0, undoStack.at(-1)?.seq);
       // GATE-RW-205 — an empty stack still owes a next step (empty-state-next-steps.ts).
-      if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
-      const r = applyEditDiffs(entry.diffs, options.workspaceRoot, true);
-      if (r.applied > 0) {
-        redoStack.push(entry);
-        handlers?.onMessage({ id, role: "system", text: `↩ undid ${r.applied} file change${r.applied === 1 ? "" : "s"} from the last turn${r.failed > 0 ? ` (${r.failed} couldn't be reverted — file changed since)` : ""} · /redo to restore` });
-      } else {
-        undoStack.push(entry); // nothing applied → keep the entry so the user can retry
-        handlers?.onMessage({ id, role: "system", text: "couldn't undo — needs a git repo, and the edited files must be unchanged since the turn" });
+      if (order.length === 0) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("undo") }); return; }
+      // The newest edit first; when it cannot be undone, the other history's newest (its own content check keeps that safe).
+      for (const stack of order) {
+        if (stack === "structured" ? undoStructuredEdit(id) : undoTurnEdit(id)) return;
       }
     },
     redoEdits() {
       const id = `redo-${createIdentifierSuffix()}`;
-      const structured = structuredEditRedoStack.pop();
-      if (structured !== undefined) {
-        try {
-          const targetAbs = path.resolve(options.workspaceRoot, structured.path);
-          if (structured.after === null) rmSync(targetAbs, { force: true });
-          else writeFileSync(targetAbs, structured.after, "utf8");
-          structuredEditUndoStack.push(structured);
-          handlers?.onMessage({ id, role: "system", text: `↪ reapplied ${structured.path}` });
-        } catch {
-          structuredEditRedoStack.push(structured);
-          handlers?.onMessage({ id, role: "system", text: `couldn't redo ${structured.path}` });
-        }
-        return;
-      }
-      const entry = redoStack.pop();
+      const structuredTop = structuredEditRedoStack.at(-1);
+      const order = editHistoryStackOrder("redo", structuredTop === undefined ? undefined : editOrder.get(structuredTop) ?? 0, redoStack.at(-1)?.seq);
       // GATE-RW-205 — /redo's only source is a successful /undo, so the next step routes through it.
-      if (entry === undefined) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("redo") }); return; }
-      const r = applyEditDiffs(entry.diffs, options.workspaceRoot, false);
-      if (r.applied > 0) {
-        undoStack.push(entry);
-        handlers?.onMessage({ id, role: "system", text: `↪ redid ${r.applied} file change${r.applied === 1 ? "" : "s"}${r.failed > 0 ? ` (${r.failed} couldn't be reapplied)` : ""}` });
-      } else {
-        redoStack.push(entry);
-        handlers?.onMessage({ id, role: "system", text: "couldn't redo — the files changed since" });
+      if (order.length === 0) { handlers?.onMessage({ id, role: "system", text: formatChatEmptyStateReceipt("redo") }); return; }
+      for (const stack of order) {
+        if (stack === "structured" ? redoStructuredEdit(id) : redoTurnEdit(id)) return;
       }
     },
 

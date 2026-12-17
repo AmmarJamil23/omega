@@ -26,6 +26,12 @@ describe("summarizeToolResult", () => {
     expect(summarizeToolResult("terminal_exec", { exitCode: 0 }, false)).toBe("failed");
   });
 
+  it("a write the tool refused says it wrote nothing, with the reason", () => {
+    expect(summarizeToolResult("file_write", { path: "notes.txt", ok: false, error: "Not applied: notes.txt changed since you approved this edit" }))
+      .toBe("not written · Not applied: notes.txt changed since you approved this edit");
+    expect(summarizeToolResult("file_write", { path: "cfg.txt", ok: false })).toBe("not written");
+  });
+
   it("write → wrote <path>", () => {
     expect(summarizeToolResult("file_write", { path: "src/api.ts" })).toBe("wrote src/api.ts");
     expect(summarizeToolResult("write_file", { ok: true })).toBe("written");

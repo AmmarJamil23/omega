@@ -44,6 +44,7 @@ import {
 import { ORCHESTRATION_RUN_NOT_FOUND, ORCHESTRATION_RUN_NOT_FOUND_NEXT_STEP, orchestrationJournalPath } from "./orchestration-script-journal.js";
 import { CHAT_SUBAGENTS, type ChatSubAgentDescriptor } from "./subagents.js"; import { currentApprovalOwner, withApprovalOwnerSignal } from "./approval-owner-scope.js";
 import { describeApprovalFactor } from "./approval-risk-gloss.js";
+import { holdApprovedFileEdit, releaseApprovedFileEdit } from "./approval-file-edit-pin.js";
 import { fileMoveOverwriteDetail, fileMoveOverwriteTarget, holdFileMoveUndo, planFileMoveOverwrite, type FileMoveOverwritePlan } from "./approval-file-move.js";
 import { writeTargetInsideWorkspace } from "./approval-write-scope.js"; import { approvalToolSource, approvalToolSourceLabel, toolHintsCount, vouchedReadOnly } from "./approval-tool-source.js"; import { ownField, regExpTest } from "../own-fields.js";
 import { approvalDeclineMetadata, approvalDeclineReason, ORCHESTRATION_SCRIPT_DENIED_NEXT_STEP, sandboxPolicyRefusalReason } from "./approval-decline-copy.js";
@@ -73,7 +74,8 @@ async function approveFileWrite(
   io: ChatCommandIo,
   isTty: boolean,
   sandbox: LocalSandbox,
-  json: boolean
+  json: boolean,
+  onShown?: (shown: string | null) => void
 ): Promise<ToolApprovalDecision> {
   const pathArg = stringField(request.arguments, "path") ?? "";
   // Diff-review is the interactive (TTY) affordance. Headless writes are not allowed to silently land:
@@ -112,6 +114,7 @@ async function approveFileWrite(
   } catch {
     isNew = true; // a new file (or unreadable) → treat as all-added
   }
+  onShown?.(isNew ? null : current);
   const diff = computeLineDiff(current, proposed);
   const renderDiff = (origin?: string) => {
     if (!json) {
@@ -207,7 +210,8 @@ async function approveFileEdit(
   request: ToolApprovalRequest,
   io: ChatCommandIo,
   isTty: boolean,
-  sandbox: LocalSandbox
+  sandbox: LocalSandbox,
+  onShown?: (shown: string | null) => void
 ): Promise<ToolApprovalDecision> {
   const pathArg = stringField(request.arguments, "path") ?? "";
   let current: string | undefined;
@@ -216,6 +220,7 @@ async function approveFileEdit(
   } catch {
     current = undefined;
   }
+  onShown?.(current ?? null);
   const { approved, cause } = await requestChatConfirmationOutcome(ioWithSandboxScope(io, sandbox), isTty, {
     command: `edit ${pathArg || "(unknown path)"}`,
     ...(hasHiddenApprovalText([request.toolName, request.arguments, current]) ? { hasHiddenControlCharacters: true } : {}),
@@ -611,6 +616,8 @@ function makeChatApproveToolBase(
   // Per-session allowlist of public hosts the operator approved for clean `web_fetch` / `web_fetch_many` calls.
   const sessionAllowedFetchHosts = new Set<string>(), sessionApprovedNonShellCommands = new Set<string>();
   return async function approveTool(request: ToolApprovalRequest, context?: OrchestrationApprovalContext): Promise<ToolApprovalDecision> {
+    // A reused call id must not inherit an earlier call's held edit; the branches below hold afresh.
+    releaseApprovedFileEdit(request.callId);
     const lane = currentLaneApprovalScope();
     const surfaceIo = lane?.io ?? foregroundIo;
     const signal = withApprovalOwnerSignal(surfaceIo.getControlPromptSignal?.());
@@ -774,20 +781,37 @@ function makeChatApproveToolBase(
       }
       // auto-edit mode auto-approves the write (the sandbox anti-leak still governs WHERE it can write); the
       // /undo delta is still captured via onEditApplied. Otherwise the normal diff-review/confirm path runs.
+      let shown: string | null | undefined;
       const decision = mode === "auto-edit" && !forcedAskByPolicy
         ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
-        : await approveFileWrite(request, io, surfaceIsTty, sandbox, json);
-      if (decision.approved && onEditApplied !== undefined && pathArg.length > 0) {
-        onEditApplied(pathArg, before, stringField(request.arguments, "content") ?? "");
+        : await approveFileWrite(request, io, surfaceIsTty, sandbox, json, (content) => { shown = content; });
+      // The write is applied only to the content the card showed, and /undo gets the content it replaced,
+      // both checked under the file's lock when the tool runs (approval-file-edit-pin.ts).
+      if (decision.approved && pathArg.length > 0) {
+        holdApprovedFileEdit(request.callId, {
+          path: pathArg,
+          read: (target) => sandbox.readFile(target),
+          ...(shown !== undefined ? { shown } : {}),
+          ...(onEditApplied !== undefined
+            ? { undo: { before, after: stringField(request.arguments, "content") ?? "", record: onEditApplied } }
+            : {})
+        });
       }
       return decision;
     }
     // F4 — `edit_file` is a file edit like `file_write`: auto-edit mode runs it (the posture promises
     // "file edits auto-approved; delete & shell still ask"), otherwise the card shows the diff.
     if (ownFileTool && builtIn === "edit_file") {
-      return mode === "auto-edit" && !forcedAskByPolicy
-        ? { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER }
-        : approveFileEdit(request, io, isTty, sandbox);
+      if (mode === "auto-edit" && !forcedAskByPolicy) {
+        return { approved: true, reason: "auto-edit mode: in-workspace file edit auto-approved.", reviewerId: CHAT_CONFIRM_REVIEWER };
+      }
+      let shown: string | null | undefined;
+      const decision = await approveFileEdit(request, io, isTty, sandbox, (content) => { shown = content; });
+      const pathArg = stringField(request.arguments, "path") ?? "";
+      if (decision.approved && shown !== undefined) {
+        holdApprovedFileEdit(request.callId, { path: pathArg, read: (target) => sandbox.readFile(target), shown });
+      }
+      return decision;
     }
     // OME-74 — `run_orchestration_script` asks with a card that shows every byte of the script (escaped), pins its
     // sha256 and offers once or deny only. The tool carries no built-in identity, so this keys on its name and its
