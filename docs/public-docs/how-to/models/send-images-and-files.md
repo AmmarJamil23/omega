@@ -188,7 +188,7 @@ export async function askVertexGemini(parts: ContentPart[], tokenSource: () => P
 
 <details><summary>Source</summary>
 
-The Responses provider's parts: `packages/core/src/models.ts:8218-8265`. Anthropic's parts, documents and citations default: `packages/core/src/models.ts:5710-5748`, `packages/core/src/models.ts:5754-5783`, `packages/core/src/models.ts:4484-4488`. Chat Completions' image part and file label: `packages/core/src/models.ts:7671-7680`, `packages/core/src/models.ts:7682-7686`. `createVertexGeminiProvider` is a Chat Completions provider (`packages/core/src/vertex-auth.ts:189-231`). The Vertex AI streaming provider's declared modalities and parts: `packages/core/src/vertex-gemini-stream.ts:209-210`, `packages/core/src/vertex-gemini-stream.ts:757-776`; its id: `packages/core/src/vertex-auth.ts:30-44`.
+The Responses provider's parts: `packages/core/src/models.ts:8218-8265`. Anthropic's parts, documents and citations default: `packages/core/src/models.ts:5710-5748`, `packages/core/src/models.ts:5754-5783`, `packages/core/src/models.ts:4484-4488`. Chat Completions' image part and file label: `packages/core/src/models.ts:7671-7680`, `packages/core/src/models.ts:7682-7686`. `createVertexGeminiProvider` is a Chat Completions provider (`packages/core/src/vertex-auth.ts:249-291`). The Vertex AI streaming provider's declared modalities and parts: `packages/core/src/vertex-gemini-stream.ts:209-210`, `packages/core/src/vertex-gemini-stream.ts:757-776`; its id: `packages/core/src/vertex-auth.ts:30-44`.
 
 </details>
 
