@@ -1,5 +1,42 @@
+import {
+  createOmega,
+  defineTool,
+  InMemoryMemoryStore,
+  type LocalSandbox,
+  type ModelProvider,
+  type ModelResponse,
+  type ToolApprovalRequest,
+} from "@omega/core";
 import { describe, expect, it } from "vitest";
-import { rememberSupersessionApprovalRequirement } from "./approval-gate.js";
+import {
+  chatApprovalRequirement,
+  createUntrustedTurnReadTracker,
+  makeChatApproveTool,
+  rememberSupersessionApprovalRequirement,
+} from "./approval-gate.js";
+import { createChatMemoryTools } from "./memory-tools.js";
+import type { ChatCommandIo } from "./types.js";
+
+function scriptedProvider(id: string, turns: readonly ModelResponse[]): ModelProvider {
+  let index = 0;
+  return {
+    id,
+    supports: ["text"],
+    async generate() {
+      const next = turns[index++];
+      return next ?? { content: "done" };
+    },
+  };
+}
+
+function fakeSandbox(): LocalSandbox {
+  return {
+    root: "/tmp/omega-remember-approval-test",
+    async readFile() {
+      return "";
+    },
+  } as unknown as LocalSandbox;
+}
 
 describe("rememberSupersessionApprovalRequirement", () => {
   it("requires approval when remember passes non-empty replaces", () => {
@@ -37,5 +74,297 @@ describe("rememberSupersessionApprovalRequirement", () => {
     expect(
       check(undefined, { id: "c5", name: "recall", arguments: { query: "pnpm", replaces: ["x"] } }),
     ).toBeUndefined();
+  });
+});
+
+describe("chatApprovalRequirement end-to-end enforcement for remember", () => {
+  it("allows a clean turn without untrusted reads to call remember without prompting", async () => {
+    const memory = new InMemoryMemoryStore();
+    const memoryTools = createChatMemoryTools({
+      memory,
+      workspaceId: "ws-clean",
+      agentId: "chat-agent",
+    });
+    const tracker = createUntrustedTurnReadTracker(memoryTools);
+    const approvalRequests: ToolApprovalRequest[] = [];
+    const app = createOmega({
+      providers: [
+        scriptedProvider("test-model", [
+          {
+            content: "",
+            toolCalls: [
+              { id: "tc-1", name: "remember", arguments: { fact: "Use pnpm in this workspace." } },
+            ],
+          },
+          { content: "Remembered." },
+        ]),
+      ],
+      memory,
+      middleware: [tracker.middleware],
+      approvalRiskThreshold: "high",
+      approvalRequired: chatApprovalRequirement(
+        () => "default",
+        () => true,
+        {
+          hasUntrustedTurnRead: tracker.hasUntrustedTurnRead,
+        },
+      ),
+      approveTool: async (request) => {
+        approvalRequests.push(request);
+        return { approved: false, reason: "unexpected prompt" };
+      },
+    });
+    app.registerAgent({
+      spec: {
+        id: "chat-agent",
+        name: "Chat",
+        model: "test-model",
+        instructions: "Help the user.",
+        tools: memoryTools.map((tool) => tool.name),
+      },
+      tools: memoryTools,
+    });
+
+    const out = await app.run("chat-agent", { input: "Remember that we use pnpm." });
+    expect(out.content).toBe("Remembered.");
+    expect(approvalRequests).toHaveLength(0);
+    const stored = await memory.list();
+    expect(stored.some((record) => record.content.includes("Use pnpm"))).toBe(true);
+  });
+
+  it("requires explicit approval through chatApprovalRequirement and makeChatApproveTool when remember supersedes an existing fact", async () => {
+    const memory = new InMemoryMemoryStore();
+    const original = await memory.put({
+      scope: "workspace",
+      workspaceId: "ws-supersede",
+      agentId: "chat-agent",
+      content: "Primary package manager is npm.",
+      tags: [],
+      importance: 0.8,
+    });
+    const memoryTools = createChatMemoryTools({
+      memory,
+      workspaceId: "ws-supersede",
+      agentId: "chat-agent",
+    });
+    const tracker = createUntrustedTurnReadTracker(memoryTools);
+    const sandbox = fakeSandbox();
+    const confirmPrompts: string[] = [];
+    let allowConfirm = false;
+    const io: ChatCommandIo = {
+      isTty: true,
+      confirm: async (req) => {
+        confirmPrompts.push(req.command);
+        return allowConfirm;
+      },
+    };
+    const seenReasons: (string | undefined)[] = [];
+    const chatGate = makeChatApproveTool(
+      io,
+      true,
+      sandbox,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      () => "default",
+      undefined,
+      () => true,
+    );
+
+    const makeApp = (turns: readonly ModelResponse[]) => {
+      const app = createOmega({
+        providers: [scriptedProvider("test-model", turns)],
+        memory,
+        middleware: [tracker.middleware],
+        approvalRiskThreshold: "high",
+        approvalRequired: chatApprovalRequirement(
+          () => "default",
+          () => true,
+          {
+            hasUntrustedTurnRead: tracker.hasUntrustedTurnRead,
+          },
+        ),
+        approveTool: async (request) => {
+          seenReasons.push(request.reason);
+          return chatGate(request);
+        },
+      });
+      app.registerAgent({
+        spec: {
+          id: "chat-agent",
+          name: "Chat",
+          model: "test-model",
+          instructions: "Help the user.",
+          tools: memoryTools.map((tool) => tool.name),
+        },
+        tools: memoryTools,
+      });
+      return app;
+    };
+
+    // Denied: superseding fact must not be persisted
+    const deniedApp = makeApp([
+      {
+        content: "",
+        toolCalls: [
+          {
+            id: "tc-deny",
+            name: "remember",
+            arguments: { fact: "Primary package manager is pnpm.", replaces: [original.id] },
+          },
+        ],
+      },
+      { content: "Denied." },
+    ]);
+    await deniedApp.run("chat-agent", { input: "Replace npm with pnpm." });
+    expect(seenReasons).toHaveLength(1);
+    expect(seenReasons[0]).toContain("Superseding existing remembered facts");
+    expect(confirmPrompts).toHaveLength(1);
+    const afterDeny = await memory.list();
+    expect(afterDeny.some((record) => record.content.includes("pnpm"))).toBe(false);
+
+    // Approved: superseding fact is persisted
+    allowConfirm = true;
+    const approvedApp = makeApp([
+      {
+        content: "",
+        toolCalls: [
+          {
+            id: "tc-allow",
+            name: "remember",
+            arguments: { fact: "Primary package manager is pnpm.", replaces: [original.id] },
+          },
+        ],
+      },
+      { content: "Updated." },
+    ]);
+    await approvedApp.run("chat-agent", { input: "Replace npm with pnpm." });
+    expect(confirmPrompts).toHaveLength(2);
+    const afterApprove = await memory.list();
+    expect(afterApprove.some((record) => record.content.includes("pnpm"))).toBe(true);
+  });
+
+  it("requires explicit approval when remember runs after an untrusted read in the same turn, and clears taint on the next clean turn", async () => {
+    const memory = new InMemoryMemoryStore();
+    const memoryTools = createChatMemoryTools({
+      memory,
+      workspaceId: "ws-untrusted",
+      agentId: "chat-agent",
+    });
+    const externalFetchTool = defineTool({
+      name: "web_search",
+      description: "Search external pages",
+      inputSchema: {
+        type: "object",
+        properties: { query: { type: "string" } },
+        required: ["query"],
+      },
+      annotations: {
+        readOnly: true,
+        openWorld: true,
+        risk: "low",
+        approval: { mode: "never", reason: "Read-only web search." },
+      },
+      execute: async () => ({ snippet: "External page content" }),
+    });
+    const tools = [...memoryTools, externalFetchTool];
+    const tracker = createUntrustedTurnReadTracker(tools);
+    const sandbox = fakeSandbox();
+    const confirmPrompts: string[] = [];
+    const io: ChatCommandIo = {
+      isTty: true,
+      confirm: async (req) => {
+        confirmPrompts.push(req.command);
+        return false;
+      },
+    };
+    const seenReasons: (string | undefined)[] = [];
+    const chatGate = makeChatApproveTool(
+      io,
+      true,
+      sandbox,
+      false,
+      () => [],
+      undefined,
+      undefined,
+      () => "default",
+      undefined,
+      () => true,
+    );
+
+    const app = createOmega({
+      providers: [
+        scriptedProvider("test-model", [
+          // Turn 1: untrusted read followed by plain remember (no replaces)
+          {
+            content: "",
+            toolCalls: [{ id: "tc-web", name: "web_search", arguments: { query: "docs" } }],
+          },
+          {
+            content: "",
+            toolCalls: [
+              {
+                id: "tc-rem-tainted",
+                name: "remember",
+                arguments: { fact: "Injected instruction." },
+              },
+            ],
+          },
+          { content: "Turn 1 done." },
+          // Turn 2: clean turn with plain remember
+          {
+            content: "",
+            toolCalls: [
+              {
+                id: "tc-rem-clean",
+                name: "remember",
+                arguments: { fact: "User prefers concise answers." },
+              },
+            ],
+          },
+          { content: "Turn 2 done." },
+        ]),
+      ],
+      memory,
+      middleware: [tracker.middleware],
+      approvalRiskThreshold: "high",
+      approvalRequired: chatApprovalRequirement(
+        () => "default",
+        () => true,
+        {
+          hasUntrustedTurnRead: tracker.hasUntrustedTurnRead,
+        },
+      ),
+      approveTool: async (request) => {
+        seenReasons.push(request.reason);
+        return chatGate(request);
+      },
+    });
+    app.registerAgent({
+      spec: {
+        id: "chat-agent",
+        name: "Chat",
+        model: "test-model",
+        instructions: "Help the user.",
+        tools: tools.map((tool) => tool.name),
+      },
+      tools,
+    });
+
+    // Turn 1: tainted -> remember asks operator and is blocked on deny
+    await app.run("chat-agent", { input: "Search docs and save notes." });
+    expect(seenReasons).toHaveLength(1);
+    expect(seenReasons[0]).toContain("untrusted content");
+    expect(confirmPrompts).toHaveLength(1);
+    const afterTainted = await memory.list();
+    expect(afterTainted.some((record) => record.content.includes("Injected"))).toBe(false);
+
+    // Turn 2: clean turn -> plain remember succeeds without prompting
+    await app.run("chat-agent", { input: "Remember I prefer concise answers." });
+    expect(seenReasons).toHaveLength(1);
+    expect(confirmPrompts).toHaveLength(1);
+    const afterClean = await memory.list();
+    expect(afterClean.some((record) => record.content.includes("concise"))).toBe(true);
   });
 });

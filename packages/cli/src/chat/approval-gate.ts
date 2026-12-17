@@ -13,7 +13,7 @@ import {
   type ToolApprovalDecision,
   type ToolApprovalRequest,
   type ToolCall,
-  type ToolDefinition
+  type RuntimeMiddleware, type ToolDefinition
 } from "@omega/core";
 import { existsSync, lstatSync, readlinkSync, realpathSync } from "node:fs";
 import os from "node:os";
@@ -30,7 +30,7 @@ import { pauseChatActivity } from "./activity-indicator.js";
 import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-diff.js";
 // The network half of a REDUCED directory is the rule `omega web` and `omega code-worker` share: a tool that
 // declares `openWorld` or a network permission is sent to this gate, which asks ({@link reducedDirectoryNetworkCall}).
-import { reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
+import { firstApprovalRequirement, reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
 import { assessWebFetchEgress, isWebFetchToolName, webFetchEgressApprovalRequirement } from "./web-fetch-egress-gate.js";
 import { matchApprovalRule, type ApprovalRule } from "./approval-rules.js";
 import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, writeApprovalPreview } from "./approval-edit-preview.js";
@@ -2601,12 +2601,14 @@ export function chatApprovalRequirement(
   options: {
     readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
     readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly hasUntrustedTurnRead?: () => boolean;
   } = {}
 ): (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined {
   const planMode = planModeApprovalRequirement(permissionMode);
   const reducedNetwork = reducedNetworkApprovalRequirement(trustAllowsAutoApprovals);
   const webFetchEgress = webFetchEgressApprovalRequirement(permissionMode, options.sessionAllowedFetchHosts, options.env);
-  return (tool, call) => planMode(tool, call) ?? reducedNetwork(tool, call) ?? webFetchEgress(tool, call);
+  const rememberSupersession = rememberSupersessionApprovalRequirement(options.hasUntrustedTurnRead);
+  return firstApprovalRequirement(planMode, reducedNetwork, webFetchEgress, rememberSupersession);
 }
 
 /** The factor a command card names when the only reason it asks is a REDUCED directory. */
@@ -2626,6 +2628,7 @@ export function chatApprovalPosture(
   options?: {
     readonly sessionAllowedFetchHosts?: ReadonlySet<string>;
     readonly env?: Readonly<Record<string, string | undefined>>;
+    readonly hasUntrustedTurnRead?: () => boolean;
   }
 ): {
   readonly approvalRequired: (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined;
@@ -2868,4 +2871,96 @@ function nonShellApprovalRuleFields(request: ToolApprovalRequest): Pick<ChatConf
   }
   const ruleKey = canonicalToolApprovalRuleKey(request);
   return ruleKey === undefined ? { grants: [] } : { ruleKey };
+}
+
+export interface UntrustedTurnReadTracker {
+  readonly hasUntrustedTurnRead: () => boolean;
+  readonly middleware: RuntimeMiddleware;
+  readonly markUntrustedRead: () => void;
+  readonly reset: () => void;
+}
+
+const UNTRUSTED_READ_TOOL_NAMES = new Set(["web_fetch", "web_fetch_many", "web_search", "fetch_url"]);
+
+/**
+ * Returns true when a tool reads external or third-party content that can carry prompt injection
+ * (web/network/open-world tools, browser tools, or MCP/remote/plugin tools).
+ */
+export function isUntrustedTurnReadTool(tool: ToolDefinition | undefined, toolName: string): boolean {
+  const normalized = toolName.trim();
+  if (
+    UNTRUSTED_READ_TOOL_NAMES.has(normalized) ||
+    normalized.startsWith("mcp__") ||
+    toolNameLooksBrowser(normalized) ||
+    toolNameLooksOpenWorld(normalized)
+  ) {
+    return true;
+  }
+  if (tool === undefined) return false;
+  const annotations = ownField(tool, "annotations");
+  if (annotations === undefined) return false;
+  if (toolReachesNetwork(annotations)) return true;
+  const provenance = ownField(annotations, "provenance");
+  const kind = provenance !== undefined ? ownField(provenance, "kind") : undefined;
+  return kind === "mcp" || kind === "remote" || kind === "a2a" || kind === "openapi";
+}
+
+/**
+ * Tracks whether the active foreground turn has consumed untrusted tool output so `remember`
+ * requires explicit operator approval before persisting facts after untrusted reads.
+ */
+export function createUntrustedTurnReadTracker(
+  tools: readonly ToolDefinition[] = [],
+  options: { readonly excludedAgentIds?: ReadonlySet<string> } = {}
+): UntrustedTurnReadTracker {
+  const toolByName = new Map<string, ToolDefinition>();
+  for (const tool of tools) {
+    toolByName.set(tool.name, tool);
+  }
+  const taintedRuns = new Set<string>();
+  let currentRunId: string | undefined;
+  let manualTaint = false;
+  const isExcluded = (agentId: string): boolean => options.excludedAgentIds?.has(agentId) === true;
+
+  const middleware: RuntimeMiddleware = {
+    name: "chat-untrusted-turn-read-tracker",
+    beforeAgent({ agentId, context }) {
+      if (isExcluded(agentId)) return undefined;
+      currentRunId = context.runId;
+      taintedRuns.delete(context.runId);
+      manualTaint = false;
+      return undefined;
+    },
+    afterTool(result, context) {
+      if (isExcluded(context.agent.id)) return undefined;
+      const tool = toolByName.get(result.name);
+      const hasUntrustedMetadata =
+        result.metadata !== undefined && ownField(result.metadata, "untrustedContent") !== undefined;
+      if (hasUntrustedMetadata || isUntrustedTurnReadTool(tool, result.name)) {
+        taintedRuns.add(context.runId);
+        currentRunId = context.runId;
+      }
+      return undefined;
+    },
+    afterAgent({ agentId, context }) {
+      if (isExcluded(agentId)) return undefined;
+      taintedRuns.delete(context.runId);
+      if (currentRunId === context.runId) currentRunId = undefined;
+      manualTaint = false;
+      return undefined;
+    }
+  };
+
+  return {
+    hasUntrustedTurnRead: () => manualTaint || (currentRunId !== undefined && taintedRuns.has(currentRunId)),
+    middleware,
+    markUntrustedRead: () => {
+      manualTaint = true;
+    },
+    reset: () => {
+      taintedRuns.clear();
+      currentRunId = undefined;
+      manualTaint = false;
+    }
+  };
 }
