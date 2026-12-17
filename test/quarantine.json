@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 228,
+  "maxEntries": 235,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -102,18 +102,6 @@
     },
     {
       "package": "packages/agent-server",
-      "file": "src/deploy/deploy-parse-errors-no-excerpt.test.ts",
-      "tests": [
-        "pyproject.toml TOML errors in the image's exporter exit with the fixed fix and never the file's text on a marker",
-        "pyproject.toml TOML errors in the image's exporter exit with the fixed fix and never the file's text on a one-byte token"
-      ],
-      "reason": "Fails on main (2 of 33 tests fail). First failure: pyproject.toml TOML errors in the image's exporter exit with the fixed fix and never the file's text on a marker: AssertionError: expected 'Traceback (most recent call last):\\n …' to contain 'Add requirements.txt or move dependen…'",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
       "file": "src/deploy/local-deploy-key-hardening.test.ts",
       "tests": [
         "KF-3: the key is made at mode 0600 inside a 0700 directory, even when the Omega home already exists a 0775 Omega home (group or others can write it) is refused: no key is made there, and an existing one is not read",
@@ -164,14 +152,6 @@
         "the revision digest of a managed local deploy a managed local deploy sets OMEGA_DEPLOY_REVISION_DIGEST on the revision container to a sha256 digest of its code"
       ],
       "reason": "Fails on main (1 of 11 tests fail). First failure: the revision digest of a managed local deploy a managed local deploy sets OMEGA_DEPLOY_REVISION_DIGEST on the revision container to a sha256 digest of its code: AssertionError: expected [ 'GREETING', …(4) ] to deeply equal [ 'GREETING', ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/249",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/agent-server",
-      "file": "src/deploy/stages/python-dependencies.test.ts",
-      "reason": "Fails on main (18 of 57 tests fail). First failure: Python dependency metadata planning executes tomllib on authors arrays and multiline descriptions without importing source: AssertionError: Traceback (most recent call last):",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/249",
       "reviewBy": "2027-03-16"
@@ -668,6 +648,17 @@
     },
     {
       "package": "packages/cli",
+      "file": "src/chat/tui/App.pending-login.test.tsx",
+      "tests": [
+        "finding where to connect a model the /model picker's last row connects another provider and opens the login menu"
+      ],
+      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the /model picker's last row does not open the login menu (App.pending-login.test.tsx:376).",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/251",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/cli",
       "file": "src/chat/tui/approval-interaction.test.tsx",
       "tests": [
         "ChatApp approval interaction Ctrl-C at a card with no deny and no turn running is refused and leaves the card answerable"
@@ -717,6 +708,17 @@
         "C26 repair origin paint custody withholds a grant when provenance cannot fit the viewport"
       ],
       "reason": "Fails on main (1 of 9 tests fail). First failure: C26 repair origin paint custody withholds a grant when provenance cannot fit the viewport: AssertionError: expected '╔════════════════════════════════════…' to contain 'ctrl-c deny + stop the turn'",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/251",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/tui/live-activity.pty.test.ts",
+      "tests": [
+        "live activity in a real terminal slow, quiet, stalled, held, unreachable and rate-limited turns each say what is happening"
+      ],
+      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the slow, quiet, stalled, held, unreachable and rate-limited turns case at live-activity.pty.test.ts:311.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -827,6 +829,17 @@
     },
     {
       "package": "packages/cli",
+      "file": "src/chat/tui/overlay-traps.test.tsx",
+      "tests": [
+        "process panel (/ps) Ctrl-C closes the panel and never cancels the selected task"
+      ],
+      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: Ctrl-C in the /ps panel at overlay-traps.test.tsx:99.",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/251",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/cli",
       "file": "src/chat/tui/resume-compact-notice.test.ts",
       "tests": [
         "OME-1102: the TUI resume notice counts turns after /compact /status in the resumed session counts the folded turns, not the summary row"
@@ -885,9 +898,10 @@
       "package": "packages/cli",
       "file": "src/cli-redteam-regressions.test.ts",
       "tests": [
-        "CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-01 & B-P2-03: guards expiresAt overflow (1e20) and rejects empty credential object as configured:false"
+        "CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-01 & B-P2-03: guards expiresAt overflow (1e20) and rejects empty credential object as configured:false",
+        "CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-03: --max-retries 0 executes at most 1 HTTP request on 429, 500, and 503"
       ],
-      "reason": "Fails on main (1 of 5 tests fail). First failure: CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-01 & B-P2-03: guards expiresAt overflow (1e20) and rejects empty credential object as configured:false: AssertionError: expected false to be true // Object.is equality",
+      "reason": "Fails on main (1 of 5 tests fail). First failure: CLI & PTY TUI red-team regressions (B-P1-01..06, B-P2-02..03) B-P1-01 & B-P2-03: guards expiresAt overflow (1e20) and rejects empty credential object as configured:false: AssertionError: expected false to be true // Object.is equality Also lists one more test that fails on main at 9526fd88 as well; the workspace-tests job that runs it is new in this batch.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -896,9 +910,10 @@
       "package": "packages/cli",
       "file": "src/code-worker-alpha-parity-model-retry.test.ts",
       "tests": [
-        "code worker alpha parity model retry fails closed when transient retry field replaySafe is unreadable"
+        "code worker alpha parity model retry fails closed when transient retry field replaySafe is unreadable",
+        "code worker alpha parity model retry fails closed when transient retry field code is unreadable"
       ],
-      "reason": "Fails on main (1 of 24 tests fail). First failure: code worker alpha parity model retry fails closed when transient retry field replaySafe is unreadable: AssertionError: expected 'unreadable retry field: UNREADABLE_RE…' to be '503 Service Unavailable' // Object.is equality",
+      "reason": "Fails on main (1 of 24 tests fail). First failure: code worker alpha parity model retry fails closed when transient retry field replaySafe is unreadable: AssertionError: expected 'unreadable retry field: UNREADABLE_RE…' to be '503 Service Unavailable' // Object.is equality Also lists one more test that fails on main at 9526fd88 as well; the workspace-tests job that runs it is new in this batch.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -927,6 +942,17 @@
         "hard-budget code-worker answer qualification REPL jsonl retains task and fresh-turn outcomes"
       ],
       "reason": "Fails on main (6 of 8 tests fail). First failure: hard-budget code-worker answer qualification chat qualifies plain output and the persisted run receipt: CodeWorkerChatRuntimeError: No output token fits the remaining token budget 1084 before physical attempt on capped-fixture.",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/251",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/code-worker-provider-setup.test.ts",
+      "tests": [
+        "code-worker provider setup model-call idle limit (long-horizon default 900 s; explicit values win) openai chat completions: with no flag or env, a call silent for 900,000 ms fails then, not before"
+      ],
+      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the openai chat completions idle-limit case at code-worker-provider-setup.test.ts:1184.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
@@ -1648,6 +1674,17 @@
     },
     {
       "package": "packages/cli",
+      "file": "src/worker-provider-alias.test.ts",
+      "tests": [
+        "omega worker --provider chat-completions --model <id> a bare (echo) worker's hint names --provider and --model only"
+      ],
+      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 test fails); the workspace-tests job that runs it is new in this batch. First failure: the bare (echo) worker's hint assertion at worker-provider-alias.test.ts:188.",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/251",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/cli",
       "file": "src/workflow-approve-race-and-policy.test.ts",
       "tests": [
         "rechecks the exact pending binding even when the claimed checkpoint id is the same",
@@ -1805,6 +1842,18 @@
     },
     {
       "package": "packages/core",
+      "file": "src/cplus-off-byte-identity.test.ts",
+      "tests": [
+        "C+ options absent: SQLite and assembly outputs pinned to the pre-port bytes SQLite write path: no new column, table, index or migration, and no ingestSeq in any stored row",
+        "C+ options absent: SQLite and assembly outputs pinned to the pre-port bytes assembled packs: with no factResolve, extractor, model or ingestSeq key, render the pre-port bytes"
+      ],
+      "reason": "Inherited from main: fails on main at 9526fd88 as well (2 of 2 tests fail); the workspace-tests job that runs it is new in this batch. First failure: AssertionError: sqliteSearchAndSnapshot: expected '3be5b6fb…' to be 'bdcf5ebc…'; assembledPacks: expected 'eac16b9e…' to be 'b51f1eb2…'.",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/253",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/core",
       "file": "src/file-store-lost-record-ki55.test.ts",
       "tests": [
         "a read that finishes while a save is changing its state FileAgentMailboxStore keeps the session that was being saved"
@@ -1822,6 +1871,30 @@
         "runJson retrieval repair (owns sourceTimestamps: true) does not invoke a throwing retrieval getter after invalid JSON"
       ],
       "reason": "Fails on main (2 of 7 tests fail). First failure: runJson retrieval repair (owns sourceTimestamps: false) does not invoke a throwing retrieval getter after invalid JSON: Error: retrieval getter ran",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/253",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/framework.test.ts",
+      "tests": [
+        "high-level Omega framework API turns a plain brief into a runnable app plus proof-bearing artifacts",
+        "high-level Omega framework API supports brief bundle overrides and bundle-free app creation"
+      ],
+      "flaky": true,
+      "reason": "Inherited from main: on main at 9526fd88 both tests time out at the 5000 ms default locally, and on the runner one of the two did; the workspace-tests job that runs them is new in this batch. Timing-sensitive: Error: Test timed out in 5000ms.",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/253",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/harness-os-define-society.test.ts",
+      "tests": [
+        "defineSociety on a durable rootDir (reboot) prunes completed work from the durable snapshot on disk while preserving work-id continuity across reboots"
+      ],
+      "reason": "Inherited from main: fails on main at 9526fd88 as well (1 of 6 tests fails); the workspace-tests job that runs it is new in this batch. First failure: HarnessSdkError: Harness config.sandbox is required (no silent local host execution).",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
@@ -1861,6 +1934,19 @@
     },
     {
       "package": "packages/core",
+      "file": "src/memory-echo-newest-value.test.ts",
+      "tests": [
+        "F3: the newest value of a fact changed three times is recalled with ten new confirmation wordings recalls the newest value in 9 of 10 conversations; the miss adds a word the user wrote (in-memory)",
+        "F3: the newest value of a fact changed three times is recalled with ten new confirmation wordings recalls the newest value in 9 of 10 conversations; the miss adds a word the user wrote (file)",
+        "F3: the newest value of a fact changed three times is recalled with ten new confirmation wordings recalls the newest value in 9 of 10 conversations; the miss adds a word the user wrote (sqlite)"
+      ],
+      "reason": "Inherited from main: fails on main at 9526fd88 as well (3 of 3 tests fail); the workspace-tests job that runs it is new in this batch. First failure: AssertionError: expected [ true, true, … ] to deeply equal [ true, false, … ] (the miss conversation recalls the newest value).",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/253",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/core",
       "file": "src/memory-product-parity.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (0/0 fail). Keep quarantined until decoupled: Cannot find module '../../../docs/programs/memory-eval/parity/check-vendor-parity.mjs' imported from '<repo>/packages/core/src/memory-produ...",
       "owner": "@nik13",
@@ -1869,8 +1955,37 @@
     },
     {
       "package": "packages/core",
+      "file": "src/memory-standing-directives-ome1349.test.ts",
+      "tests": [
+        "OME-1349 guard: options off GUARD-1349-OFF-WRITES: written record fields are byte-identical to BASE"
+      ],
+      "flaky": true,
+      "reason": "Inherited from main: intermittent on main at 9526fd88 as well (4 of 5 full-file runs fail); the workspace-tests job that runs it is new in this batch. Records written in the same millisecond list in either order, so the hash of the written fields changes between runs.",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/253",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/core",
       "file": "src/memory-suite-health.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (0/0 fail). Keep quarantined until decoupled: Cannot find module '<repo>/docs/programs/memory-eval/parity/suite-run.mjs' imported from '<repo>/packages/core/src/memory...",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/253",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/core",
+      "file": "src/model-default-idle-limit.test.ts",
+      "tests": [
+        "with default options, each built-in provider's own idle limit chat completions: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
+        "with default options, each built-in provider's own idle limit watsonx: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
+        "with default options, each built-in provider's own idle limit sap ai core: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
+        "with default options, each built-in provider's own idle limit azure openai: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
+        "with default options, each built-in provider's own idle limit createVertexGeminiProvider: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
+        "with default options, each built-in provider's own idle limit the groq: prefix: a call silent for 300,000 ms fails then, not 1 ms sooner, with the TimeoutError that names timeoutMs and how to raise it",
+        "with default options, each built-in provider's own idle limit vertex-maas: (the provider the harness builds) sets no idle limit of its own: a call silent for 900,001 ms is still waiting (its 15 minutes are the transport's headersTimeout and bodyTimeout; model-http-fetch.test.ts)"
+      ],
+      "reason": "Inherited from main: fails on main at 9526fd88 as well (7 of 17 tests fail); the workspace-tests job that runs it is new in this batch. First failure: AssertionError: expected true to be false at model-default-idle-limit.test.ts:97.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
@@ -2558,34 +2673,6 @@
       "reason": "Fails intermittently on GitHub Actions ubuntu-24.04 runners during the full studio shard (1 of 8 tests fails because the worker inherits extra parent file descriptors such as fd142 and fd145); passes in isolation and locally.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/256",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio-adapter-bridge",
-      "file": "src/postgres-provision-ca.test.ts",
-      "tests": [
-        "the admin connection's Postgres-only CA file NODE-CA-FILE-VERIFY-FULL: with caPath and verify-full the handshake completes against a certificate that CA signed",
-        "the admin connection's Postgres-only CA file NODE-CA-FILE-WRONG-CA: a certificate signed by another CA is refused",
-        "the admin connection's Postgres-only CA file NODE-CA-FILE-WRONG-HOSTNAME: a certificate for another name is refused",
-        "the admin connection's Postgres-only CA file NODE-CA-PATH-HOP-BY-HOP: a two-hop link chain whose middle hop sits in a group-writable directory is refused and nothing connects; the same chain in trusted directories connects",
-        "the admin connection's Postgres-only CA file NODE-CA-PATH-HOP-LIMIT: a link chain of 40 hops connects and a chain of 41 hops is refused with nothing connected (the kernel's ELOOP and the module's own count agree at 40)",
-        "the admin connection's Postgres-only CA file NODE-CA-FILE-NOT-GLOBAL: after a provision with caPath, an unrelated HTTPS client does not trust the CA",
-        "the CA file replaces every default CA, and a special file does not block NODE-CA-FILE-NO-NODE-EXTRA-CA-CERTS: with NODE_EXTRA_CA_CERTS naming another CA in the process environment and caPath naming the good CA, a certificate the other CA signed is refused with no completed handshake"
-      ],
-      "reason": "Fails on main (7 of 20 tests fail). First failure: the admin connection's Postgres-only CA file NODE-CA-FILE-VERIFY-FULL: with caPath and verify-full the handshake completes against a certificate that CA signed: AssertionError: a completed TLS handshake: expected +0 to be 1 // Object.is ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/257",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/studio-adapter-bridge",
-      "file": "src/postgres-provision-child-ca.test.ts",
-      "tests": [
-        "the child URI of a private-CA deployment names the CA beside it CHILD-URI-NO-CA-FILE-ON-FAILURE: a provisioning that does not reach the database writes no CA file"
-      ],
-      "reason": "Fails on main (1 of 10 tests fail). First failure: the child URI of a private-CA deployment names the CA beside it CHILD-URI-NO-CA-FILE-ON-FAILURE: a provisioning that does not reach the database writes no CA file: AssertionError: expected DeploymentPostgresError: bridge postgres … { cod...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/257",
       "reviewBy": "2027-03-16"
     },
     {

@@ -259,6 +259,7 @@ describe("omega doctor --online verifies API keys and plain doctor never says 'a
     const code = await runDoctorCommand(args, {
       env: { OMEGA_HOME: home, PATH: "", ...extraEnv } as NodeJS.ProcessEnv,
       workspace,
+      ...CONFINING_HOST,
       ...(mockFetch !== undefined ? { fetch: mockFetch } : {}),
       stdout: { write(value: string) { out += value; return true; } }
     });

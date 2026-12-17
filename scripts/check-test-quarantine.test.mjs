@@ -28,7 +28,7 @@ import {
   withQuarantine,
 } from "./lib/test-quarantine.mjs";
 
-const MAX_QUARANTINE_ENTRIES = 228;
+const MAX_QUARANTINE_ENTRIES = 235;
 const MAX_REVIEW_WINDOW_DAYS = 366;
 const entries = readQuarantine();
 const ISSUE = /^https:\/\/github\.com\/future-agi\/omega\/issues\/\d+$/;

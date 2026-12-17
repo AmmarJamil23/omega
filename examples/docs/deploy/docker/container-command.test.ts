@@ -53,8 +53,9 @@ test("the build stage gathers a production-only runtime tree: manifests, dist an
   const [build] = readStages(read("Dockerfile"));
   const runs = build!.instructions.filter((i) => i.keyword === "RUN").map((i) => i.value);
   const tree = runs.at(-1)!;
-  // Dev dependencies are dropped from the store-linked node_modules before anything is gathered.
-  assert.ok(tree.startsWith("pnpm install --frozen-lockfile --offline --prod"), tree);
+  // Dev dependencies are dropped before anything is gathered: the node_modules links are removed and re-linked
+  // from the store with production dependencies only.
+  assert.ok(tree.startsWith("rm -rf node_modules packages/*/node_modules && pnpm install --frozen-lockfile --offline --prod"), tree);
   assert.match(tree, /cp -a package\.json pnpm-workspace\.yaml node_modules \/runtime\//);
   // Of each built package: its manifest, dist/, links and shipped files, nothing else.
   const [built, plain] = tree.split(/\belif\b/);

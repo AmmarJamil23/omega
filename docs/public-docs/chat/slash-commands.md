@@ -175,7 +175,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/new` | `/reset` | start a fresh chat (memory stays) | instant |
 | `/rewind` | `/checkpoint` | remove recent conversation turns (files untouched) — /rewind [turns] [--conversation\|--files\|--both] [--dry-run]; file restores ask first, /redo re-applies | instant |
 | `/retry` | `/again`, `/rerun`, `/regenerate` | rerun the latest user request as a new model turn | asks the AI |
-| `/clear` | `/cls` | clear the view; the conversation continues — `/clear context` starts a fresh one | instant |
+| `/clear` | `/cls` | clear chat context; use `/cls` or `/clear screen` for screen-only clearing | instant |
 | `/handoff` | `/handover` | package this session for another person or later pickup | instant |
 | `/recap` | `/summary` | recap what happened this session | instant |
 | `/export` |  | export the current transcript as markdown — `/export [workspace-relative-file]` | instant |
