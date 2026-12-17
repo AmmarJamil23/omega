@@ -1,5 +1,5 @@
 import { limitCompactionTraceEvent, routeRequestBodyLimitBytes, unstatedLimitRefusal } from "./request-size-limit.js";
-import { createHmac, randomBytes } from "node:crypto";
+import { createHmac, randomBytes } from "node:crypto"; import { isStartedTransitionConflictError, OmegaRunInProgressError } from "./run-in-progress.js"; import { isJournalStepOwnedByOtherActiveRun, registerActiveJournalRun, RUNTIME_OWNER_HOST } from "./run-in-progress-internal.js";
 import { blockEditsAdmitted, memoryBlockTools, workingMemoryUpdateTool } from "./memory-block-tools.js";
 import { blockField, blockMemoryEnabled, effectiveWorkingMemory, sharedBlockEditorsEnabled } from "./working-memory-policy.js";
 import { withInvocationTools } from "./tool-scope.js";
@@ -145,7 +145,7 @@ import type { RuntimeForaging } from "./runtime-foraging.js";
 import type { RuntimePressure } from "./war-pressure.js";
 import type { RuntimeToolSkill } from "./runtime-tool-skill.js";
 import { estimateContextTokens, estimatePromptOverheadTokens } from "./context-budget.js";
-import { ContextOverflowGuard, markStableMessage, restoredRunStart } from "./context-overflow-guard.js";
+import { ContextOverflowGuard, markStableMessage, resolveDefaultUndeclaredWindowBytes, restoredRunStart } from "./context-overflow-guard.js";
 import { createOneKeyGatewayAttemptRecord, createOneKeyGatewayReplayScope, isOneKeyReplayForbidden, oneKeyGatewayEvidenceOf, withOneKeyGatewayEvidence, withToolRetryOneKeyRecord } from "./one-key-gateway-evidence.js";
 import { isToolResultMediaRefusalStatus, stripToolResultMedia } from "./model-provider-media.js";
 import { hasUnresolvedPhysicalRoute } from "./model-provider-physical-map.js";
@@ -2795,8 +2795,8 @@ export class OmegaRuntime {
     // in the sink's branch; concurrent provider/application observations still use the gate.
     const exportInputTrace = this.isolatedInputTrace(traceId, runId);
     let activeInputTrace = exportInputTrace;
-    const steerHandle = registerSteerableRun({ runId, agentId: agent.id, agentName: agent.name });
-    const settleSteers = async (): Promise<void> => {
+    const steerHandle = registerSteerableRun({ runId, agentId: agent.id, agentName: agent.name }); let releaseActiveJournalRun: (() => void) | undefined; const activeJournalRunToken = Symbol("omega-active-journal-run");
+    const settleSteers = async (): Promise<void> => { releaseActiveJournalRun?.(); releaseActiveJournalRun = undefined;
       for (const steer of steerHandle.settle()) {
         try { await this.trace.record(traceEvent(traceId, runId, "run.steer.not_delivered", { runId, reason: "finished_first", from: steer.from ?? null })); } catch { /* a trace failure does not change the run result */ }
       }
@@ -2874,7 +2874,7 @@ export class OmegaRuntime {
       ? undefined
       : resumeRuntimeToolBudget(pendingToolTurn?.messages.at(-1));
     const activeJournal = ownField(options, "journal") ?? this.journal, journalTenancy = runtimeToolJournalTenancy(input, { ...runScope, ...(explicitSessionId === undefined ? {} : { sessionId: explicitSessionId }) }); // the state view's checked ids; the helper retains runJson's journal-session mapping
-    if (activeJournal === undefined && toolJournalRequired() && agentDeclaresTools(agent)) throw new Error(TOOL_JOURNAL_REQUIRED_FOR_AGENT);
+    if (activeJournal === undefined && toolJournalRequired() && agentDeclaresTools(agent)) throw new Error(TOOL_JOURNAL_REQUIRED_FOR_AGENT); if (activeJournal !== undefined) { releaseActiveJournalRun = registerActiveJournalRun(activeJournal.store as object, activeJournal.runId, activeJournalRunToken); }
     const journalUsesInputHistory = activeJournal !== undefined && pendingToolTurn === undefined;
     const journalInputHistory = journalUsesInputHistory ? inputHistory : undefined;
     // A journal bound to no one run (the process default) keys each run apart: a step's epoch also names the run's scope. It is the
@@ -3910,7 +3910,7 @@ export class OmegaRuntime {
           return putLearnedMemory(this.memory, record, { sink: inputTrace, traceId, runId }).catch(async (error: unknown) => { if (await traceMemoryScopeRefusal(inputTrace, traceId, runId, record.scope, error)) return undefined; throw error; }); // a multi-tenant store's MemoryScopeError: skipped, the item stays unpromoted
         }
       });
-      const toolResults: ToolResult[] = [];
+      const toolResults: ToolResult[] = []; const compactLongRunToolResults = this.contextManager === undefined && resolveDefaultUndeclaredWindowBytes() !== undefined; // opt-in only (OMEGA_DEFAULT_CONTEXT_WINDOW_TOKENS): RunOutput.toolResults stays whole by default
       // Receipts a transcript REWRITE drops. `toolResults` above is append-only and survives a
       // compaction; `messages` below does not, and the checkpoint is written from `messages`. Without
       // this ledger a run that compacted and was then killed resumes with its delegation's failure in
@@ -4646,7 +4646,8 @@ export class OmegaRuntime {
       // stated by a provider that refused a request for its length); see context-overflow-guard.ts. It cuts only the
       // run's own messages: `messages` from contextOverflowRunStart on, after the system prompt, history and input (a
       // resumed turn restores its whole transcript). A transcript rewrite below moves the start to the rewrite's end.
-      const contextOverflowGuard = new ContextOverflowGuard({ cacheSafe: ownField(options, "cacheSafeOverflowTrim") === true, ...(ownField(options, "contextOverflowRefillFraction") === undefined ? {} : { refillFraction: ownField(options, "contextOverflowRefillFraction") as number }) });
+      const defaultUndeclaredWindowBytes = this.contextManager === undefined ? resolveDefaultUndeclaredWindowBytes() : undefined;
+      const contextOverflowGuard = new ContextOverflowGuard({ cacheSafe: ownField(options, "cacheSafeOverflowTrim") === true, ...(defaultUndeclaredWindowBytes !== undefined ? { defaultUndeclaredWindowBytes } : {}), ...(ownField(options, "contextOverflowRefillFraction") === undefined ? {} : { refillFraction: ownField(options, "contextOverflowRefillFraction") as number }) });
       let contextOverflowRunStart = pendingToolTurn === undefined ? messages.length : restoredRunStart(messages);
       // A result the guard took out of a request can no longer be read, so a repeat of its call must run again.
       const toolGuidance = new RuntimeToolGuidanceTracker();
@@ -5351,6 +5352,9 @@ export class OmegaRuntime {
             turnMessages = [...fitted.messages]; if (fitted.stableMessage !== undefined) markStableMessage(turnMessages, fitted.stableMessage);
           }
           if (fitted.trim !== undefined) {
+            if (fitted.trim.dropped > 0 && defaultUndeclaredWindowBytes !== undefined) { // opt-in long-run bounding only: RunOutput.messages keeps every turn by default
+              contextOverflowGuard.compactDroppedTranscript(messages, contextOverflowRunStart);
+            }
             await inputTrace.record(fitted.trim.cause === undefined ? traceEvent(traceId, runId, "model.context_overflow.trimmed", { turn, trigger: "estimate", ...fitted.trim }) : limitCompactionTraceEvent(traceId, runId, turn, "estimate", fitted.trim));
           }
           forgetRemovedToolResults(fitted.removedToolCallIds); if (fitted.tooLarge !== undefined) throw fitted.tooLarge; // still over the route's body limit after every cut: not sent
@@ -6281,11 +6285,22 @@ export class OmegaRuntime {
           (!actionFollowThroughRoomFinalization || actionFollowThroughHasAnswerRoom(turn));
         if (finalizationOnly && responseToolCalls(response, capturedResponseHandoffs)?.length && response.decline === undefined) {
           if (!hasFinalizationRetryTurn || (finalizationToolCallRetryAttempted && !structuredTool?.error)) {
-            throw new OmegaFinalResponseRequiredError(
+            const err = new OmegaFinalResponseRequiredError(
               continueOnOutputTruncation && turnOutputTruncation !== undefined ? "output_truncated" : "tool_call_during_finalization",
               turn,
               modelResponseFinishReason(response)
             );
+            const priorToolResults = toolResults.filter(
+              (r) => !(r.metadata !== undefined && Object.hasOwn(r.metadata, "runtimeFinalizationToolCallDenied") && r.metadata["runtimeFinalizationToolCallDenied"] === true)
+            );
+            if (
+              err.reason === "tool_call_during_finalization" &&
+              priorToolResults.length > 0 &&
+              priorToolResults.every((r) => !r.ok && typeof r.error === "string" && r.error.includes("Tool approval is required, but no approval handler is configured"))
+            ) {
+              err.message += " Every prior tool call in this run was refused because no approval handler is configured (pass approveTool to runAgent/OmegaRuntime; MCP tools imported with trustedServer: true still require approveTool unless marked readOnlyHint: true and destructiveHint: false).";
+            }
+            throw err;
           }
           if (!structuredTool?.error) finalizationToolCallRetryAttempted = true; // Terminal validation uses maxRepairs instead.
           // Some providers can still emit a function call after accepting toolChoice:none. Deny and
@@ -7773,7 +7788,7 @@ export class OmegaRuntime {
                     resumedArguments = reviewed;
                   }
                 }
-                if (existing !== undefined && !retryablePreExecutionMediaDenial && resumedSuspension === undefined) {
+                if (existing !== undefined && !retryablePreExecutionMediaDenial && resumedSuspension === undefined) { if (existing.status === "started" && isJournalStepOwnedByOtherActiveRun(journalStore, journalTaskId, activeJournalRunToken, existing.metadata)) { throw new OmegaRunInProgressError(journalTaskId, { stepId: existing.stepId }); }
                   const reason =
                     `Durable tool step ${existing.stepId} is ${existing.status}; ` +
                     "its external effect is indeterminate, so Omega will not execute it again.";
@@ -7916,9 +7931,9 @@ export class OmegaRuntime {
                 taskId: journalResponse.taskId, epochId: journalResponse.epochId,
                 stepId: journalResponse.identity.stepId, idempotencyKey: journalResponse.idempotencyKey,
                 stepKind: "activity" as const, input: journalResponse.identity.input,
-                metadata: { ...journalResponse.identity.metadata, ...metadata, journalClaimId: createId("journal-claim") }
+                metadata: { ...journalResponse.identity.metadata, ...metadata, journalClaimId: createId("journal-claim"), ownerPid: process.pid, ownerHost: RUNTIME_OWNER_HOST }
               };
-              await journalResponse.store.save({ ...claim, status: "started" });
+              try { await journalResponse.store.save({ ...claim, status: "started" }); } catch (claimErr) { if (isStartedTransitionConflictError(claimErr)) { throw new OmegaRunInProgressError(journalResponse.taskId, { stepId: journalResponse.identity.stepId, cause: claimErr }); } throw claimErr; }
               await journalResponse.store.save({ ...claim, status: "succeeded", result: content });
               throwIfRuntimeAborted(runSignal);
             }
@@ -8145,11 +8160,11 @@ export class OmegaRuntime {
                 input: journalExecution.identity.input,
                 metadata: {
                   ...journalExecution.identity.metadata,
-                  journalClaimId
+                  journalClaimId, ownerPid: process.pid, ownerHost: RUNTIME_OWNER_HOST
                 }
               });
             } catch (error) {
-              await settleAbortedPreExecutionStart(error);
+              if (isStartedTransitionConflictError(error)) { throw new OmegaRunInProgressError(journalExecution.taskId, { stepId: journalExecution.identity.stepId, cause: error }); } await settleAbortedPreExecutionStart(error);
             }
           }
 
@@ -8166,7 +8181,7 @@ export class OmegaRuntime {
                 ...middlewareEditMetadata(),
                 ...(toolDefinition !== undefined && Object.hasOwn(toolDefinition, "annotations") && handedOn(toolAnnotationsRead(toolDefinition))
                   ? {
-                      annotations: annotationsToJson(handedOn(toolAnnotationsRead(toolDefinition))!)
+                      annotations: cachedAnnotationsToJson(handedOn(toolAnnotationsRead(toolDefinition))!)
                     }
                   : { annotations: {} }) // Do not fall back to inherited metadata copied by tool.finished.
               }), () => ({
@@ -8774,6 +8789,7 @@ export class OmegaRuntime {
               });
             }
             toolResults.push(outcome.toolResult);
+            if (compactLongRunToolResults) compactOlderToolResults(toolResults);
             const hookOutput = call === undefined
               ? undefined
               : await options.onToolResult?.(outcome.toolResult, { ...context, turn, call });
@@ -11339,7 +11355,7 @@ function approvalRequestToJson(request: ToolApprovalRequest) {
     argumentKeys: Object.keys(request.arguments),
     reason: request.reason,
     ...(ownField(request, "risk") !== undefined ? { risk: ownField(request, "risk")! } : {}),
-    ...(ownField(request, "annotations") !== undefined ? { annotations: annotationsToJson(ownField(request, "annotations")!) } : {})
+    ...(ownField(request, "annotations") !== undefined ? { annotations: cachedAnnotationsToJson(ownField(request, "annotations")!) } : {})
   };
 }
 
@@ -13131,4 +13147,43 @@ function preActionRunContext(
     toolResults: [...toolResults],
     ...(hasPriorHistory ? { hasPriorHistory: true } : {})
   };
+}
+
+const cachedAnnotationsJsonMap = new WeakMap<object, JsonObject>();
+
+function cachedAnnotationsToJson(annotations: Parameters<typeof annotationsToJson>[0]): JsonObject {
+  if (annotations === null || typeof annotations !== "object") {
+    return annotationsToJson(annotations);
+  }
+  const existing = cachedAnnotationsJsonMap.get(annotations);
+  if (existing !== undefined) return existing;
+  const serialized = annotationsToJson(annotations);
+  cachedAnnotationsJsonMap.set(annotations, serialized);
+  return serialized;
+}
+
+const LONG_RUN_TOOL_RESULT_COMPACT_TRIGGER = 128;
+const LONG_RUN_TOOL_RESULT_KEEP_FULL = 64;
+
+function compactOlderToolResults(results: ToolResult[]): void {
+  if (results.length <= LONG_RUN_TOOL_RESULT_COMPACT_TRIGGER) return;
+  const cutoff = results.length - LONG_RUN_TOOL_RESULT_KEEP_FULL;
+  for (let i = cutoff - 1; i >= 0; i -= 1) {
+    const entry = results[i];
+    if (entry === undefined) continue;
+    const meta = entry.metadata;
+    if (meta !== undefined && Object.hasOwn(meta, "compacted") && meta["compacted"] === true) break;
+    const durationMs = meta !== undefined && Object.hasOwn(meta, "durationMs") ? meta["durationMs"] : undefined;
+    results[i] = {
+      id: entry.id,
+      name: entry.name,
+      ok: entry.ok,
+      content: { compacted: true, ok: entry.ok },
+      ...(entry.error !== undefined ? { error: entry.error } : {}),
+      metadata: {
+        ...(durationMs !== undefined ? { durationMs } : {}),
+        compacted: true
+      }
+    };
+  }
 }
