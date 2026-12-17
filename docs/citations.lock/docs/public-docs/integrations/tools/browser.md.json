@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/integrations/tools/browser.md": {
       ".github/workflows/ci.yml:305-306": [{ "text": "- name: Install Playwright Chromium", "sha": "26e342975687" }],
-      ".github/workflows/ci.yml:397-398": [{ "text": "- name: Build workspace packages", "sha": "19c0825e699e" }],
+      ".github/workflows/ci.yml:400-401": [{ "text": "- name: Build workspace packages", "sha": "19c0825e699e" }],
       "packages/browser-tools-provider/package.json:1-24": [{ "text": "{", "sha": "9d07bb589837" }],
       "packages/browser-tools-provider/src/governed-agent.ts:148-171": [{ "text": "export interface GovernedBrowserAgentOptions {", "sha": "ac469fbb9294" }],
       "packages/browser-tools-provider/src/governed-agent.ts:162-184": [{ "text": "/**", "sha": "8399e713cd1b" }, { "text": "/**", "sha": "8399e713cd1b" }, { "text": "/**", "sha": "8399e713cd1b" }],
