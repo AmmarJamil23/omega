@@ -128,6 +128,7 @@ import {
   LINUX_COMMAND_ENV_RESTORE_SCRIPT,
   LINUX_MOUNT_HOST_SOCKET_PATHS,
   LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL,
+  LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS,
   LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
   hostLinuxAbstractRuntimeSocketRefusal,
   linuxMountCommand,
@@ -698,8 +699,20 @@ export class LocalSandbox implements Sandbox {
       ...(ownFieldOf(this.antiLeak, "readOnlyPaths") !== undefined ? { readOnlyPaths: ownFieldOf(this.antiLeak, "readOnlyPaths")! } : {}),
       hideHomeSecrets: true,
       hostSocketPaths: LINUX_MOUNT_HOST_SOCKET_PATHS,
-      // Every socket under /run, /var/run and /tmp, whatever its name.
-      socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS,
+      // Isolate /tmp behind a private tmpfs whenever the sandbox uses a private temp dir,
+      // bounding the host socket census to /run and /var/run (zero per-command /tmp walk).
+      ...(this.tempDirectory.mode !== "shared"
+        ? {
+            isolateTmp: true,
+            tmpKeep: [
+              ...(this.currentTempDirectory !== undefined ? [this.currentTempDirectory] : []),
+              ...(typeof commandEnvironment?.["TMPDIR"] === "string" && commandEnvironment["TMPDIR"].length > 0 ? [commandEnvironment["TMPDIR"]] : [])
+            ],
+            socketCensusRoots: LINUX_MOUNT_ISOLATED_SOCKET_CENSUS_ROOTS
+          }
+        : {
+            socketCensusRoots: LINUX_MOUNT_SOCKET_CENSUS_ROOTS
+          }),
       // Resolved now, at spawn, from the host's environment and the command's own.
       runtimeSockets: { environments: commandEnvironment === undefined ? [process.env] : [process.env, commandEnvironment], ...(process.getuid === undefined ? {} : { uid: process.getuid() }) },
       // The caller's groups, and whether newuidmap/newgidmap can make a namespace whose command drops them.
@@ -945,7 +958,7 @@ export class LocalSandbox implements Sandbox {
       : { command, args };
     const namespace = this.network.namespaceCommand, bridge = this.network.egressBridge;
     const mount = this.linuxMount(env);
-    const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0) ? { plan: mount.plan, tools: mount.tools } : undefined;
+    const mountPlan = mount?.tools !== undefined && (mount.plan.readOnly.length > 0 || mount.plan.hidden.length > 0 || mount.plan.tmpIsolation !== undefined) ? { plan: mount.plan, tools: mount.tools } : undefined;
     if (mountPlan !== undefined && mountPlan.plan.socketCensusComplete === false) throw new Error(LINUX_MOUNT_SOCKET_CENSUS_INCOMPLETE_REFUSAL);
     if (this.network.mechanism === "linux-network-namespace" && namespace !== undefined) {
       // Nothing but the network namespace to add: exactly the plain namespace command (network `none`, or `egress` never gets here).

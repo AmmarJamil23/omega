@@ -286,6 +286,37 @@ export class SqliteMemoryStore implements MemoryConnector {
     return memoryCallerList(options, () => rows().map(memoryFromRow).filter(memoryRowReadable), this.tenancy, scope); // S4c round 3: a row that is not a record is reported
   }
 
+  /** Indexed O(session size) lookup of records belonging to `sessionId` (top-level `session_id` or `metadata.sessionId`). */
+  async listSessionRecords(
+    sessionId: string,
+    scope?: MemoryScope,
+    options?: MemoryListOptions
+  ): Promise<MemoryRecord[]> {
+    const rows = () => {
+      if (scope !== undefined) {
+        return this.db
+          .prepare(
+            "SELECT * FROM (" +
+              "SELECT *, rowid AS _rid FROM omega_memory WHERE scope = ? AND session_id = ? " +
+              "UNION " +
+              "SELECT *, rowid AS _rid FROM omega_memory WHERE scope = ? AND json_extract(metadata_json, '$.sessionId') = ?" +
+              ") ORDER BY created_at ASC, _rid ASC"
+          )
+          .all(scope, sessionId, scope, sessionId);
+      }
+      return this.db
+        .prepare(
+          "SELECT * FROM (" +
+            "SELECT *, rowid AS _rid FROM omega_memory WHERE session_id = ? " +
+            "UNION " +
+            "SELECT *, rowid AS _rid FROM omega_memory WHERE json_extract(metadata_json, '$.sessionId') = ?" +
+            ") ORDER BY created_at ASC, _rid ASC"
+        )
+        .all(sessionId, sessionId);
+    };
+    return memoryCallerList(options, () => rows().map(memoryFromRow).filter(memoryRowReadable), this.tenancy, scope);
+  }
+
   async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {
     const call = memoryAuditedDeleteCall(opts, this.tenancy, id), redact = opts?.redactContent === true; sqliteRefuseNulIds([id], "delete"); // the options, read once, and the id (S4c round 2); redactContent is read once, for the erased list and the log entry alike
     // The record, the ownership check, its organization, the log's `before` and the result are all read inside BEGIN IMMEDIATE, so nothing
@@ -2378,6 +2409,8 @@ function setupMemorySchema(db: SqliteDatabase): void {
     CREATE INDEX IF NOT EXISTS omega_memory_workspace_idx ON omega_memory(workspace_id);
     CREATE INDEX IF NOT EXISTS omega_memory_agent_idx ON omega_memory(agent_id);
     CREATE INDEX IF NOT EXISTS omega_memory_session_idx ON omega_memory(session_id);
+    CREATE INDEX IF NOT EXISTS omega_memory_scope_session_idx ON omega_memory(scope, session_id);
+    CREATE INDEX IF NOT EXISTS omega_memory_meta_session_idx ON omega_memory(json_extract(metadata_json, '$.sessionId'));
     CREATE INDEX IF NOT EXISTS omega_memory_session_owner_idx ON omega_memory(session_id, owner_id);
     CREATE INDEX IF NOT EXISTS omega_memory_kind_idx ON omega_memory(kind);
     CREATE TABLE IF NOT EXISTS omega_memory_blocks (

@@ -312,17 +312,37 @@ const PACKAGE_RUNNER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new
   ["bun", new Set(["--cwd", "--config", "-c", "--env-file", "--preload", "-r"])]
 ]);
 
+const PACKAGE_RUNNER_REMOTE_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
+  ["pnpm", new Set(["dlx", "exec"])],
+  ["yarn", new Set(["dlx"])],
+  ["npm", new Set(["exec", "x"])],
+  ["bun", new Set(["x"])]
+]);
+
 function findPackageRunnerSubcommand(program: string, args: readonly string[]): string | undefined {
   const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
+  const remoteSubcommands = PACKAGE_RUNNER_REMOTE_SUBCOMMANDS.get(program);
   let i = 0;
+  let expectingPossibleFlagValue = false;
   while (i < args.length) {
     const token = args[i] ?? "";
     if (token === "--") return args[i + 1];
     if (token.startsWith("-")) {
       if (!token.includes("=") && valueFlags?.has(token) && i + 1 < args.length) {
+        expectingPossibleFlagValue = false;
         i += 2;
         continue;
       }
+      expectingPossibleFlagValue = !token.includes("=");
+      i += 1;
+      continue;
+    }
+    const lower = token.toLowerCase();
+    if (remoteSubcommands?.has(lower)) {
+      return lower;
+    }
+    if (expectingPossibleFlagValue) {
+      expectingPossibleFlagValue = false;
       i += 1;
       continue;
     }

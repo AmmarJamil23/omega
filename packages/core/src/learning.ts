@@ -8,7 +8,7 @@ import type { EvalRegistry } from "./eval-registry.js";
 import type { CommunicationTraceReview, CommunicationTraceReviewAction, CommunicationTraceReviewActionKind } from "./communication-trace-summary.js";
 import { createId, nowIso } from "./id.js";
 import { learningItemStoredContent, screenLearningItemWrite, type MemoryStoreWriteGateOption } from "@omega/memory";
-import { stripErrorDerivedTrendGroupKey } from "./learning-trend-key.js";
+import { isErrorDerivedTrendGroupKey, stripErrorDerivedTrendGroupKey } from "./learning-trend-key.js";
 import type { RegressionPackRecord, RegressionPackRecordCreateInput, RegressionPackStore } from "./regression-packs.js";
 import type {
   AgentReleaseSharedMemoryLeaseRemediationAction,
@@ -185,6 +185,29 @@ export class FileLearningStore implements LearningStore {
   }
 }
 
+export interface LearningDistillationInput {
+  readonly agentId: string;
+  readonly scope: MemoryScope;
+  readonly kind: LearningSignalKind;
+  readonly content: string;
+  readonly confidence: number;
+  readonly source?: string;
+  readonly tags: readonly string[];
+  readonly taskInput?: string;
+  readonly metadata?: JsonObject;
+}
+
+export interface LearningDistillationResult {
+  readonly content: string;
+  readonly confidence?: number;
+  readonly tags?: readonly string[];
+  readonly metadata?: JsonObject;
+}
+
+export type LearningSignalDistiller = (
+  input: LearningDistillationInput
+) => Promise<LearningDistillationResult | null | undefined> | LearningDistillationResult | null | undefined;
+
 export interface LearningEngineOptions {
   readonly store: LearningStore;
   /**
@@ -195,6 +218,142 @@ export interface LearningEngineOptions {
   readonly writeMemory: (
     record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">
   ) => Promise<MemoryRecord | undefined>;
+  readonly distiller?: LearningSignalDistiller;
+  readonly skipContentFreeToolSignals?: boolean;
+  readonly writeGate?: MemoryStoreWriteGateOption;
+}
+
+export function normalizeLessonDedupeText(text: string): string {
+  return text.trim().toLowerCase().replace(/\s+/gu, " ").replace(/[.!?;:,]+$/u, "").trim();
+}
+
+export function isContentFreeToolLesson(signal: Pick<LearningSignal, "kind" | "content">): boolean {
+  if (signal.kind !== "tool_success") return false;
+  return /^Tool\s+\S+\s+succeeded\s+for\s+arguments\s+linked\s+to\s+call\s+\S+\.?$/iu.test(signal.content.trim());
+}
+
+export function mergeRepeatSightingMetadata(
+  existing: JsonObject | undefined,
+  incoming: JsonObject | undefined
+): JsonObject {
+  const merged: Record<string, JsonValue> = { ...(existing ?? {}) };
+  if (incoming !== undefined) {
+    for (const [key, value] of Object.entries(incoming)) {
+      if (key === "trendGroupKey" || key === "trendGroupLabel" || key === "trendLabel") continue;
+      merged[key] = value;
+    }
+  }
+  const rawIncomingKey = incoming?.["trendGroupKey"];
+  const validIncomingKey =
+    typeof rawIncomingKey === "string" &&
+    rawIncomingKey.trim().length > 0 &&
+    !isErrorDerivedTrendGroupKey(rawIncomingKey)
+      ? rawIncomingKey
+      : undefined;
+  if (validIncomingKey !== undefined) {
+    const previousKey = merged["trendGroupKey"];
+    merged["trendGroupKey"] = validIncomingKey;
+    if (typeof incoming?.["trendGroupLabel"] === "string" && incoming["trendGroupLabel"].trim().length > 0) {
+      merged["trendGroupLabel"] = incoming["trendGroupLabel"];
+    } else if (previousKey !== validIncomingKey) {
+      delete merged["trendGroupLabel"];
+    }
+    if (typeof incoming?.["trendLabel"] === "string" && incoming["trendLabel"].trim().length > 0) {
+      merged["trendLabel"] = incoming["trendLabel"];
+    } else if (previousKey !== validIncomingKey) {
+      delete merged["trendLabel"];
+    }
+  } else if (incoming !== undefined) {
+    delete merged["trendGroupKey"];
+    delete merged["trendGroupLabel"];
+    delete merged["trendLabel"];
+  }
+  return merged;
+}
+
+export async function distillLearningSignal(
+  agent: AgentSpec,
+  scope: MemoryScope,
+  signal: LearningSignal,
+  options: {
+    readonly distiller: LearningSignalDistiller;
+    readonly store?: Pick<LearningStore, "storedContent">;
+    readonly writeGate?: MemoryStoreWriteGateOption;
+  }
+): Promise<LearningSignal | undefined> {
+  let maskedContent: string;
+  if (options.store?.storedContent !== undefined) {
+    const fromStore = options.store.storedContent({ agentId: agent.id, scope, content: signal.content });
+    if (fromStore === undefined) return undefined;
+    maskedContent = fromStore;
+  } else {
+    maskedContent = signal.content;
+  }
+  let screenedItem: {
+    readonly agentId: string;
+    readonly scope: MemoryScope;
+    readonly content: string;
+    readonly tags?: readonly string[];
+    readonly metadata?: JsonObject;
+  };
+  try {
+    screenedItem = screenLearningItemWrite(options.writeGate, {
+      agentId: agent.id,
+      scope,
+      content: maskedContent,
+      tags: signal.tags ?? [signal.kind],
+      ...(signal.metadata !== undefined ? { metadata: signal.metadata } : {})
+    });
+  } catch (error) {
+    if (skipRefusedMemoryWrite(error) === undefined) return undefined;
+    throw error;
+  }
+  let screenedTaskInput: string | undefined;
+  const rawTaskInput = signal.taskInput;
+  if (typeof rawTaskInput === "string" && rawTaskInput.length > 0) {
+    try {
+      const screenedInput = screenLearningItemWrite(options.writeGate, {
+        agentId: agent.id,
+        scope,
+        content: rawTaskInput
+      });
+      screenedTaskInput = screenedInput.content;
+    } catch (error) {
+      if (skipRefusedMemoryWrite(error) === undefined) {
+        screenedTaskInput = undefined;
+      } else {
+        throw error;
+      }
+    }
+  }
+  const distilled = await options.distiller({
+    agentId: agent.id,
+    scope,
+    kind: signal.kind,
+    content: screenedItem.content,
+    confidence: signal.confidence,
+    ...(signal.source !== undefined ? { source: signal.source } : {}),
+    tags: screenedItem.tags ?? signal.tags ?? [signal.kind],
+    ...(screenedTaskInput !== undefined ? { taskInput: screenedTaskInput } : {}),
+    ...(screenedItem.metadata !== undefined ? { metadata: screenedItem.metadata } : {})
+  });
+  if (distilled === null || distilled === undefined) return undefined;
+  if (typeof distilled.content !== "string" || distilled.content.trim().length === 0) return undefined;
+  const nextConfidence =
+    distilled.confidence !== undefined && Number.isFinite(distilled.confidence)
+      ? Math.min(1, Math.max(0, distilled.confidence))
+      : signal.confidence;
+  return {
+    ...signal,
+    content: distilled.content,
+    confidence: nextConfidence,
+    ...(distilled.tags !== undefined ? { tags: [...distilled.tags] } : {}),
+    ...(distilled.metadata !== undefined
+      ? { metadata: { ...(screenedItem.metadata ?? {}), ...distilled.metadata } }
+      : screenedItem.metadata !== undefined
+        ? { metadata: screenedItem.metadata }
+        : {})
+  };
 }
 
 export type LearningExperienceKind =
@@ -1420,26 +1579,81 @@ export class ContinualLearningEngine {
     // The floor is checked on the raw value; what is stored stays inside [0, 1].
     signal = { ...signal, confidence: Math.min(1, Math.max(0, signal.confidence)) };
 
+    const scope = pickScope(policy);
+    if (this.options.distiller !== undefined) {
+      const prepared = await distillLearningSignal(agent, scope, signal, {
+        distiller: this.options.distiller,
+        store: this.options.store,
+        ...(this.options.writeGate !== undefined ? { writeGate: this.options.writeGate } : {})
+      });
+      if (prepared === undefined) return undefined;
+      signal = prepared;
+    }
     const promotionBlocked = isPromotionBlocked(signal.metadata);
     const reviewRequired = isReviewRequired(policy, signal);
     const status = policy.mode === "automatic" && !promotionBlocked && !reviewRequired ? "approved" : "candidate";
-    const scope = pickScope(policy);
+    const incomingMetadata: JsonObject = {
+      ...(signal.metadata ?? {}),
+      kind: signal.kind,
+      source: signal.source ?? "runtime",
+      ...(promotionBlocked ? { promotionBlocked: true } : {}),
+      ...(reviewRequired ? { reviewRequired: true } : {})
+    };
+    const stored = this.options.store.storedContent?.({ agentId: agent.id, scope, content: signal.content });
+    if (this.options.store.storedContent !== undefined && stored === undefined) {
+      return undefined;
+    }
+    const normalizedIncoming = normalizeLessonDedupeText(stored ?? signal.content);
+    const matchesExisting = (existing: LearningItem): boolean => {
+      if (existing.scope !== scope) return false;
+      if (existing.content === signal.content || (stored !== undefined && existing.content === stored)) return true;
+      return normalizedIncoming.length > 0 && normalizeLessonDedupeText(existing.content) === normalizedIncoming;
+    };
+    const screenIncomingForRepeat = (raw: JsonObject): JsonObject => {
+      try {
+        const screened = screenLearningItemWrite(this.options.writeGate, {
+          agentId: agent.id,
+          scope,
+          content: stored ?? signal.content,
+          metadata: raw
+        });
+        return screened.metadata ?? raw;
+      } catch {
+        return raw;
+      }
+    };
     if (status === "approved" && policy.promoteAfter > 1) {
-      // promoteAfter: the same lesson waits, approved, until it has been seen that many times.
-      // A store that masks what it keeps holds the masked text, so the repeat is matched against that form too.
-      const stored = this.options.store.storedContent?.({ agentId: agent.id, scope, content: signal.content });
       const pending = (await this.options.store.list(agent.id)).find((existing) =>
-        existing.status === "approved" && existing.scope === scope && (existing.content === signal.content || (stored !== undefined && existing.content === stored)));
+        existing.status === "approved" && matchesExisting(existing));
       const counted = pending === undefined
         ? undefined
-        : await this.options.store.update({ ...pending, evidenceCount: pending.evidenceCount + 1 });
-      // A store whose write gate refuses the lesson (a detected secret) skips it, as a refused promotion is skipped.
+        : await this.options.store.update({
+            ...pending,
+            confidence: Math.max(pending.confidence, signal.confidence),
+            evidenceCount: pending.evidenceCount + 1,
+            metadata: mergeRepeatSightingMetadata(pending.metadata, screenIncomingForRepeat(incomingMetadata))
+          }).catch(skipRefusedMemoryWrite);
       const item = counted ?? await this.options.store.capture({
         agentId: agent.id, scope, status, content: signal.content, confidence: signal.confidence, evidenceCount: 1,
-        tags: signal.tags ?? [signal.kind], metadata: { ...(signal.metadata ?? {}), kind: signal.kind, source: signal.source ?? "runtime" }
+        tags: signal.tags ?? [signal.kind], metadata: incomingMetadata
       }).catch(skipRefusedMemoryWrite);
       if (item === undefined) return undefined;
       return item.evidenceCount >= policy.promoteAfter ? this.promote(agent, item) : item;
+    }
+    const existingDuplicate = (await this.options.store.list(agent.id)).find((existing) =>
+      existing.status !== "rejected" && matchesExisting(existing));
+    if (existingDuplicate !== undefined) {
+      const updated = await this.options.store.update({
+        ...existingDuplicate,
+        confidence: Math.max(existingDuplicate.confidence, signal.confidence),
+        evidenceCount: existingDuplicate.evidenceCount + 1,
+        metadata: mergeRepeatSightingMetadata(existingDuplicate.metadata, screenIncomingForRepeat(incomingMetadata))
+      }).catch(skipRefusedMemoryWrite);
+      if (updated === undefined) return undefined;
+      if (updated.status !== "promoted" && policy.mode === "automatic" && !promotionBlocked && !reviewRequired) {
+        return this.promote(agent, updated);
+      }
+      return updated;
     }
     const item = await this.options.store.capture({
       agentId: agent.id,
@@ -1449,20 +1663,12 @@ export class ContinualLearningEngine {
       confidence: signal.confidence,
       evidenceCount: 1,
       tags: signal.tags ?? [signal.kind],
-      metadata: {
-        ...(signal.metadata ?? {}),
-        kind: signal.kind,
-        source: signal.source ?? "runtime",
-        ...(promotionBlocked ? { promotionBlocked: true } : {}),
-        ...(reviewRequired ? { reviewRequired: true } : {})
-      }
+      metadata: incomingMetadata
     }).catch(skipRefusedMemoryWrite);
-    if (item === undefined) return undefined; // the store's write gate refused the lesson
-
+    if (item === undefined) return undefined;
     if (policy.mode === "automatic" && !promotionBlocked && !reviewRequired) {
       return this.promote(agent, item);
     }
-
     return item;
   }
 
@@ -1484,13 +1690,14 @@ export class ContinualLearningEngine {
             source: result.name,
             tags: ["tool", result.name, "failure"]
           };
-
+      if (this.options.skipContentFreeToolSignals === true && isContentFreeToolLesson(signal)) {
+        continue;
+      }
       const item = await this.captureSignal(agent, signal);
       if (item) {
         captured.push(item);
       }
     }
-
     return captured;
   }
 
