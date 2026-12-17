@@ -4,7 +4,7 @@
   "docs": {
     "docs/public-docs/memory/erasure-and-retention-mechanics.md": {
       "packages/core/src/sqlite.ts:2494-2515": [{ "text": "function setupMemoryTextIndex(db: SqliteDatabase): void {", "sha": "9f6ee442145d" }],
-      "packages/core/src/sqlite.ts:287-384": [{ "text": "}", "sha": "72a7288cba6d" }],
+      "packages/core/src/sqlite.ts:287-384": [{ "text": "}", "sha": "9f75203d8118" }],
       "packages/core/src/sqlite.ts:320-344": [{ "text": "async delete(id: string, opts?: MemoryDeleteOptions): Promise<boolean> {", "sha": "82a771ef7791" }],
       "packages/core/src/sqlite.ts:3593-3596": [{ "text": "function sqliteTenantRedactionAllowed(options: object | undefined, record: MemoryRecord | undefined, operations: () => MemoryOperation[]): boolean {", "sha": "ac7c599bd642" }],
       "packages/core/src/sqlite.ts:361-364": [{ "text": "async redactMemoryOperations(memoryId: string, options?: { readonly includeLinks?: boolean }): Promise<number> {", "sha": "c6cb232195c7" }],

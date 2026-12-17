@@ -292,7 +292,7 @@ export class SqliteMemoryStore implements MemoryConnector {
     scope?: MemoryScope,
     options?: MemoryListOptions
   ): Promise<MemoryRecord[]> {
-    const rows = () => {
+    memoryCallId(sessionId, "listSessionRecords", "sessionId"); const rows = () => { // the boundary's TypeError before any read, never node:sqlite's
       if (scope !== undefined) {
         return this.db
           .prepare(
