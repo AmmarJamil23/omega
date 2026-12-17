@@ -93,20 +93,31 @@ function truncateBody(
   };
 }
 
+function appliedReviewRecordId(review: LearningArtifactReviewRecord): string | undefined {
+  const appliedId =
+    review.metadata !== undefined ? ownField(review.metadata, "appliedRecordId") : undefined;
+  return typeof appliedId === "string" && appliedId.length > 0 ? appliedId : undefined;
+}
+
 function appliedReviewMap(
   reviews: readonly LearningArtifactReviewRecord[],
 ): Map<string, LearningArtifactReviewRecord> {
-  const byKey = new Map<string, LearningArtifactReviewRecord>();
+  const byReviewId = new Map<string, LearningArtifactReviewRecord>();
   for (const review of reviews) {
     if (review.status !== "applied") continue;
-    byKey.set(review.id, review);
-    const appliedId =
-      review.metadata !== undefined ? ownField(review.metadata, "appliedRecordId") : undefined;
-    if (typeof appliedId === "string" && appliedId.length > 0) {
-      byKey.set(appliedId, review);
-    }
+    if (appliedReviewRecordId(review) === undefined) continue;
+    byReviewId.set(review.id, review);
   }
-  return byKey;
+  return byReviewId;
+}
+
+function findAppliedReviewForRecord(
+  appliedReviews: ReadonlyMap<string, LearningArtifactReviewRecord>,
+  record: { readonly id: string; readonly sourceReviewId: string },
+): LearningArtifactReviewRecord | undefined {
+  const review = appliedReviews.get(record.sourceReviewId);
+  if (review === undefined) return undefined;
+  return appliedReviewRecordId(review) === record.id ? review : undefined;
 }
 
 function parseSkillMarkdown(raw: string): {
@@ -368,7 +379,7 @@ export async function loadLearnedSkillSet(
     const skillStore = new FileLearningSkillStore(skillStorePath);
     const skills = await skillStore.list();
     for (const skill of skills) {
-      const review = appliedReviews.get(skill.sourceReviewId) ?? appliedReviews.get(skill.id);
+      const review = findAppliedReviewForRecord(appliedReviews, skill);
       if (review === undefined) {
         skipped.push({
           name: skill.skillName,
@@ -396,7 +407,7 @@ export async function loadLearnedSkillSet(
     const runbookStore = new FileLearningRunbookStore(runbookStorePath);
     const runbooks = await runbookStore.list();
     for (const runbook of runbooks) {
-      const review = appliedReviews.get(runbook.sourceReviewId) ?? appliedReviews.get(runbook.id);
+      const review = findAppliedReviewForRecord(appliedReviews, runbook);
       if (review === undefined) {
         skipped.push({
           name: runbook.heading,
