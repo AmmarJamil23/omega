@@ -223,13 +223,34 @@ export interface LearningEngineOptions {
   readonly writeGate?: MemoryStoreWriteGateOption;
 }
 
+const TRAILING_LESSON_PUNCTUATION = ".!?;:,";
+
 export function normalizeLessonDedupeText(text: string): string {
-  return text.trim().toLowerCase().replace(/\s+/gu, " ").replace(/[.!?;:,]+$/u, "").trim();
+  const collapsed = text.trim().toLowerCase().replace(/\s+/gu, " ");
+  let end = collapsed.length;
+  while (end > 0 && TRAILING_LESSON_PUNCTUATION.includes(collapsed.charAt(end - 1))) {
+    end -= 1;
+  }
+  return collapsed.slice(0, end).trimEnd();
 }
 
 export function isContentFreeToolLesson(signal: Pick<LearningSignal, "kind" | "content">): boolean {
   if (signal.kind !== "tool_success") return false;
-  return /^Tool\s+\S+\s+succeeded\s+for\s+arguments\s+linked\s+to\s+call\s+\S+\.?$/iu.test(signal.content.trim());
+  const trimmed = signal.content.trim();
+  const withoutTrailingPeriod = trimmed.endsWith(".") ? trimmed.slice(0, -1) : trimmed;
+  const parts = withoutTrailingPeriod.toLowerCase().split(/\s+/u);
+  return (
+    parts.length === 9 &&
+    parts[0] === "tool" &&
+    parts[1] !== "" &&
+    parts[2] === "succeeded" &&
+    parts[3] === "for" &&
+    parts[4] === "arguments" &&
+    parts[5] === "linked" &&
+    parts[6] === "to" &&
+    parts[7] === "call" &&
+    parts[8] !== ""
+  );
 }
 
 export function mergeRepeatSightingMetadata(
