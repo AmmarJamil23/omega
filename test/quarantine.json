@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 227,
+  "maxEntries": 228,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -44,6 +44,21 @@
         "harness runtime composition exposes only a deterministic static alpha composition reference"
       ],
       "reason": "Fails on main (1 of 6 tests fail). First failure: harness runtime composition exposes only a deterministic static alpha composition reference: AssertionError: expected [ 'adversarialVerify', …(7) ] to deeply equal [ 'adversarialVerify', …(8) ]",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/248",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/agent-harness",
+      "file": "src/agent/verify-gate-background-jobs.test.ts",
+      "tests": [
+        "a background job through the harness agent counts as a check only at its final read start only: as a command that is not a check, whether the start reports the job running or already ended"
+      ],
+      "environments": [
+        "github-actions"
+      ],
+      "flaky": true,
+      "reason": "Fails intermittently on GitHub Actions ubuntu-24.04 runners during the full agent-harness shard (1 of 16 tests fails because tests/quick.sh has not exited within the background start's 250 ms settle window, so the start reports it running instead of exited); passes in isolation and locally.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/248",
       "reviewBy": "2027-03-16"
