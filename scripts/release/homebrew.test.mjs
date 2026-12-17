@@ -7,7 +7,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { buildBottleTarball, pushHomebrewTapFormula, renderOmegaFormula } from "./homebrew.mjs";
+import { buildBottleTarball, renderOmegaFormula } from "./homebrew.mjs";
 
 const root = fileURLToPath(new URL("../../", import.meta.url));
 
@@ -102,94 +102,13 @@ test("renderOmegaFormula stamps url, cli sha256, bottle block, and Formula[node]
   assert.ok(formula.includes('Formula["node"].opt_bin/"node"'));
 });
 
-test("pushHomebrewTapFormula updates Formula/omega.rb idempotently via GitHub Contents API", async () => {
-  const formulaContent = renderOmegaFormula({
-    version: "1.2.3",
-    cliSha256: "a".repeat(64),
-    bottleSha256: "b".repeat(64),
-  });
-  const calls = [];
-  const fakeFetch = async (url, init = {}) => {
-    calls.push({
-      url,
-      method: init.method ?? "GET",
-      body: init.body ? JSON.parse(init.body) : undefined,
-    });
-    if (url.endsWith("/repos/future-agi/homebrew-tap")) {
-      return { ok: true, status: 200, json: async () => ({ default_branch: "main" }) };
-    }
-    if (url.includes("/contents/Formula/omega.rb?")) {
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          sha: "oldblobsha",
-          content: Buffer.from("class Omega < Formula\nend\n", "utf8").toString("base64"),
-        }),
-      };
-    }
-    if (url.endsWith("/contents/Formula/omega.rb") && init.method === "PUT") {
-      return { ok: true, status: 200, json: async () => ({ commit: { sha: "newcommitsha" } }) };
-    }
-    return { ok: false, status: 404, json: async () => ({}) };
-  };
-
-  const res = await pushHomebrewTapFormula({
-    tapRepo: "future-agi/homebrew-tap",
-    version: "1.2.3",
-    formulaContent,
-    token: "tap-secret-token",
-    fetchImpl: fakeFetch,
-  });
-  assert.deepEqual(res, { updated: true, branch: "main", commitSha: "newcommitsha" });
-  const put = calls.find((c) => c.method === "PUT");
-  assert.equal(put.body.sha, "oldblobsha");
-  assert.equal(put.body.branch, "main");
-  assert.equal(put.body.message, "omega v1.2.3");
-  assert.equal(Buffer.from(put.body.content, "base64").toString("utf8"), formulaContent);
-
-  // Repeating with identical content is an idempotent no-op (no PUT).
-  const unchangedCalls = [];
-  const noopRes = await pushHomebrewTapFormula({
-    tapRepo: "future-agi/homebrew-tap",
-    version: "1.2.3",
-    formulaContent,
-    token: "tap-secret-token",
-    branch: "main",
-    fetchImpl: async (url, init = {}) => {
-      unchangedCalls.push(init.method ?? "GET");
-      return {
-        ok: true,
-        status: 200,
-        json: async () => ({
-          sha: "sameblobsha",
-          content: Buffer.from(formulaContent, "utf8").toString("base64"),
-        }),
-      };
-    },
-  });
-  assert.deepEqual(noopRes, { updated: false, branch: "main", sha: "sameblobsha" });
-  assert.deepEqual(unchangedCalls, ["GET"]);
-
-  await assert.rejects(
-    pushHomebrewTapFormula({
-      tapRepo: "future-agi/homebrew-tap",
-      version: "1.2.3",
-      formulaContent,
-      token: "",
-      fetchImpl: fakeFetch,
-    }),
-    /HOMEBREW_TAP_TOKEN/,
-  );
-});
-
-test("packaging/homebrew/omega.rb and publish.yml carry bottle metadata and tap sync", () => {
+test("packaging/homebrew/omega.rb and publish.yml carry bottle metadata without direct tap push", () => {
   const template = readFileSync(path.join(root, "packaging/homebrew/omega.rb"), "utf8");
   const publishYml = readFileSync(path.join(root, ".github/workflows/publish.yml"), "utf8");
   assert.match(template, /bottle do/);
   assert.match(template, /sha256 cellar: :any_skip_relocation, all: "REPLACE_WITH_BOTTLE_SHA256"/);
   assert.ok(publishYml.includes("scripts/release/homebrew.mjs --build-bottle"));
-  assert.ok(publishYml.includes("scripts/release/homebrew.mjs --push-tap"));
-  assert.ok(publishYml.includes("HOMEBREW_TAP_TOKEN"));
+  assert.ok(!publishYml.includes("--push-tap"));
+  assert.ok(!publishYml.includes("HOMEBREW_TAP_TOKEN"));
   assert.ok(publishYml.includes('omega-"${VERSION}".all.bottle.tar.gz >> SHA256SUMS.txt'));
 });

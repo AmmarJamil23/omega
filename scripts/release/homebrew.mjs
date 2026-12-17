@@ -1,19 +1,18 @@
 #!/usr/bin/env node
 /**
- * Build a portable Homebrew `:all` bottle tarball for `@future-agi/omega` and push
- * updated formula + bottle metadata to `future-agi/homebrew-tap`.
+ * Build a portable Homebrew `:all` bottle tarball and render bottle-enabled formula
+ * metadata for `@future-agi/omega`.
  */
 import { execFileSync } from "node:child_process";
 import { createHash } from "node:crypto";
 import { createReadStream, createWriteStream, existsSync } from "node:fs";
-import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { fileURLToPath } from "node:url";
 import { createGzip } from "node:zlib";
 
-const DEFAULT_API_BASE = "https://api.github.com";
 const LAUNCHER_CANDIDATES = [
   "package/omega-launch.cjs",
   "omega-launch.cjs",
@@ -249,90 +248,12 @@ export async function buildBottleTarball({ version, cliTarball, cliSha256, outDi
   }
 }
 
-/** Update `Formula/omega.rb` on `future-agi/homebrew-tap` via the GitHub Contents API. */
-export async function pushHomebrewTapFormula({
-  tapRepo,
-  version,
-  formulaContent,
-  token,
-  branch,
-  apiBaseUrl = DEFAULT_API_BASE,
-  fetchImpl = fetch,
-}) {
-  validateVersion(version);
-  if (typeof tapRepo !== "string" || !/^[A-Za-z0-9_.-]+\/[A-Za-z0-9_.-]+$/.test(tapRepo)) {
-    throw new Error(`Invalid tap repository: ${JSON.stringify(tapRepo)}`);
-  }
-  if (typeof token !== "string" || token.trim().length === 0) {
-    throw new Error(
-      "GH_TOKEN / HOMEBREW_TAP_TOKEN is required to push Formula/omega.rb to the Homebrew tap.",
-    );
-  }
-  if (!formulaContent.includes("bottle do") || !formulaContent.includes(`v${version}`)) {
-    throw new Error(`Formula content for v${version} is missing expected bottle metadata.`);
-  }
-
-  const base = apiBaseUrl.replace(/\/+$/, "");
-  const headers = {
-    Accept: "application/vnd.github+json",
-    Authorization: `Bearer ${token}`,
-    "User-Agent": "omega-release-homebrew",
-    "X-GitHub-Api-Version": "2022-11-28",
-  };
-
-  let targetBranch = branch;
-  if (!targetBranch) {
-    const repoResp = await fetchImpl(`${base}/repos/${tapRepo}`, { headers });
-    if (!repoResp.ok) throw new Error(`Failed to inspect ${tapRepo}: HTTP ${repoResp.status}`);
-    const repoJson = await repoResp.json();
-    targetBranch = repoJson.default_branch || "main";
-  }
-
-  const fileEndpoint = `${base}/repos/${tapRepo}/contents/Formula/omega.rb`;
-  let currentSha;
-  const getResp = await fetchImpl(`${fileEndpoint}?ref=${encodeURIComponent(targetBranch)}`, {
-    headers,
-  });
-  if (getResp.ok) {
-    const existing = await getResp.json();
-    currentSha = existing.sha;
-    const decoded =
-      typeof existing.content === "string"
-        ? Buffer.from(existing.content, "base64").toString("utf8")
-        : undefined;
-    if (decoded === formulaContent) {
-      return { updated: false, branch: targetBranch, sha: currentSha };
-    }
-  } else if (getResp.status !== 404) {
-    throw new Error(`Failed to read ${tapRepo}/Formula/omega.rb: HTTP ${getResp.status}`);
-  }
-
-  const putResp = await fetchImpl(fileEndpoint, {
-    method: "PUT",
-    headers: { ...headers, "Content-Type": "application/json" },
-    body: JSON.stringify({
-      message: `omega v${version}`,
-      content: Buffer.from(formulaContent, "utf8").toString("base64"),
-      branch: targetBranch,
-      ...(currentSha ? { sha: currentSha } : {}),
-    }),
-  });
-  if (!putResp.ok) {
-    const errText = typeof putResp.text === "function" ? await putResp.text().catch(() => "") : "";
-    throw new Error(
-      `Failed to push ${tapRepo}/Formula/omega.rb: HTTP ${putResp.status}${errText ? ` (${errText})` : ""}`,
-    );
-  }
-  const putJson = await putResp.json();
-  return { updated: true, branch: targetBranch, commitSha: putJson?.commit?.sha };
-}
-
 function parseCliArgs(argv) {
   const flags = {};
   let mode;
   for (let i = 0; i < argv.length; i += 1) {
     const arg = argv[i];
-    if (arg === "--build-bottle" || arg === "--push-tap") {
+    if (arg === "--build-bottle") {
       mode = arg;
       continue;
     }
@@ -371,21 +292,7 @@ async function main() {
     process.stdout.write(`${result.bottleSha256}\n`);
     return;
   }
-  if (mode === "--push-tap") {
-    const formulaPath = flags.formula;
-    if (!formulaPath) throw new Error("--formula is required with --push-tap");
-    const formulaContent = await readFile(formulaPath, "utf8");
-    const outcome = await pushHomebrewTapFormula({
-      tapRepo: flags["tap-repo"] ?? "future-agi/homebrew-tap",
-      version: flags.version,
-      formulaContent,
-      token: process.env.GH_TOKEN ?? "",
-      branch: flags.branch,
-    });
-    process.stdout.write(`${JSON.stringify(outcome)}\n`);
-    return;
-  }
-  throw new Error("Usage: homebrew.mjs <--build-bottle|--push-tap> [options]");
+  throw new Error("Usage: homebrew.mjs --build-bottle [options]");
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

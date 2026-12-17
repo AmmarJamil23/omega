@@ -1,4 +1,4 @@
-# Template formula; publish.yml stamps the release tarball and bottle SHA256 into the GitHub Release asset and Homebrew tap.
+# Template formula; publish.yml stamps the release tarball and bottle SHA256 into the GitHub Release asset.
 class Omega < Formula
   desc "Terminal-first agent framework, Society runtime, and local Studio by Future AGI"
   homepage "https://docs.futureagi.com/docs/omega/"

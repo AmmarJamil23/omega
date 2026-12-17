@@ -631,22 +631,6 @@ jobs:
             gh release create "$TAG" "$OUT"/* --verify-tag --title "Omega ${TAG}" --generate-notes
           fi
 
-      - name: Push Homebrew formula and bottle metadata to future-agi/homebrew-tap
-        env:
-          VERSION: ${{ needs.guard.outputs.version }}
-          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
-        run: |
-          set -euo pipefail
-          if [ -z "${GH_TOKEN:-}" ]; then
-            # The Release assets (bottle and formula) are already uploaded; without the tap token only the tap update is skipped.
-            echo "::warning::HOMEBREW_TAP_TOKEN secret is not set; skipping the future-agi/homebrew-tap update" >&2
-            exit 0
-          fi
-          node scripts/release/homebrew.mjs --push-tap \
-            --tap-repo "future-agi/homebrew-tap" \
-            --version "$VERSION" \
-            --formula "$RUNNER_TEMP/gh-release-assets/omega.rb"
-
   publish-vscode:
     name: publish VS Code extension to Marketplace (protected environment)
     needs: [guard, reserve-tag]
