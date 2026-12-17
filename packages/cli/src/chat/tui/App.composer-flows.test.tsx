@@ -98,6 +98,44 @@ describe("↑ recalls a collapsed paste as its token (flow-paste-big-log, f0027)
     // The token is still "sent in full": the recalled line carries the payload, not the literal token.
     expect(submitted[1]).toBe(submitted[0]);
   });
+
+  async function sendTwoSameSizePastes(
+    deliver: (stdin: { write: (s: string) => void }) => void,
+    readClipboard?: () => { readonly kind: "text"; readonly text: string }
+  ): Promise<readonly string[]> {
+    const { controller, submitted } = recordingController();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30}
+        {...(readClipboard !== undefined ? { readClipboard } : {})} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    for (let turn = 1; turn <= 2; turn += 1) {
+      deliver(stdin);
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("[pasted 900 chars — sent in full]"));
+      await pause(COMPOSER_ALT_ENTER_MS + 20);
+      stdin.write("\r");
+      await vi.waitFor(() => expect(submitted).toHaveLength(turn));
+      await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    }
+    return submitted;
+  }
+
+  it("a second paste of the same size sends its own content, not the first paste's", async () => {
+    const pastes = ["A".repeat(900), "B".repeat(900)];
+    let next = 0;
+    const submitted = await sendTwoSameSizePastes((stdin) => { stdin.write(pastes[next++]!); });
+    expect(submitted).toEqual(pastes);
+  });
+
+  it("a second ⌃V clipboard paste of the same size sends its own content", async () => {
+    const pastes = ["A".repeat(900), "B".repeat(900)];
+    let next = 0;
+    const submitted = await sendTwoSameSizePastes(
+      (stdin) => { stdin.write("\u0016"); },
+      () => ({ kind: "text" as const, text: pastes[next++]! })
+    );
+    expect(submitted).toEqual(pastes);
+  });
 });
 
 describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits, f0028)", () => {

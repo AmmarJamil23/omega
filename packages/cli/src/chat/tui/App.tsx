@@ -608,6 +608,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // `rememberInputLine`), keyed by the exact line. ↑/⌃R/double-Esc give back the short token, so the
   // payload must come back with it or "sent in full" would be a lie on the second send.
   const recalledPastesRef = useRef(new Map<string, readonly CollapsedPaste[]>());
+  // Set by a fresh paste collapse and consumed by the composer change that inserts its token: that
+  // change is a new paste, not a recall, even when the line matches a remembered one (same-size pastes
+  // share a token), so it must not pull the remembered payloads back over the new one.
+  const freshPasteRef = useRef(false);
   /**
    * Remember one line in the ↑ history and the durable store, and return what it stands for with every
    * paste token expanded. In THIS session the line is remembered as it was on screen: a big paste
@@ -5043,7 +5047,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             } else {
               composerDraft.edit(next);
               // ↑ / ⌃R recall paste payloads along with the line that contained their tokens.
-              restoreRecalledPastes(liveInput());
+              if (freshPasteRef.current) {
+                freshPasteRef.current = false;
+              } else {
+                restoreRecalledPastes(liveInput());
+              }
             }
           }}
           onSubmit={slashQuestion === undefined ? submit : (text) => submitSlashAnswer(slashQuestion.id, text)}
@@ -5055,7 +5063,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
             ...(controller.listPathEntries !== undefined ? { listPathEntries: controller.listPathEntries } : {}),
             onQuickHelp: () => setQuickHelpOpen(true),
             onPasteCollapsed: (paste: CollapsedPaste) => {
-              if (liveSlashAnswer() === undefined) composerDraft.setPastes([...composerDraft.pastes(), paste].slice(-PASTE_LEDGER_MAX));
+              if (liveSlashAnswer() !== undefined) return;
+              composerDraft.setPastes([...composerDraft.pastes(), paste].slice(-PASTE_LEDGER_MAX));
+              freshPasteRef.current = true;
             }
           } : {})}
           readClipboard={readClipboard}

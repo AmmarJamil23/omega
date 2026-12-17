@@ -1205,10 +1205,11 @@ export function Composer({
         : "⌃V — nothing to paste (the clipboard is empty or unreadable here)");
       return;
     }
+    // W1-13 — the payload reaches App's ledger BEFORE the token lands in the draft (as for a terminal paste).
+    if (collapsed !== undefined) { onPasteCollapsed?.(collapsed); }
     const next = value.slice(0, curCursor) + insert + value.slice(curCursor);
     emitChange(next);
     setCursor(curCursor + insert.length);
-    if (collapsed !== undefined) { onPasteCollapsed?.(collapsed); }
   };
 
   const handleChunk = (input: string, key: InputKey, forcePaste = false): void => {
