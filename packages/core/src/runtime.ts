@@ -6726,8 +6726,9 @@ export class OmegaRuntime {
               : response.content == null ? "" : JSON.stringify(response.content);
             const inWrapup = pidDecision?.phase === "wrapup";
             const rawTimeoutMs = inWrapup ? Math.min(45_000, contractVerifier.timeoutMs ?? 45_000) : (contractVerifier.timeoutMs ?? 45_000);
-            const effectiveVerifyTimeoutMs = contractRemainingWallMs !== undefined
-              ? Math.min(rawTimeoutMs, Math.max(10_000, Math.floor(contractRemainingWallMs * 0.45)))
+            const liveContractRemainingWallMs = pidBudgetController?.remainingDeadlineMs() ?? contractRemainingWallMs;
+            const effectiveVerifyTimeoutMs = liveContractRemainingWallMs !== undefined
+              ? Math.min(rawTimeoutMs, Math.max(10_000, Math.floor(liveContractRemainingWallMs * 0.45)))
               : rawTimeoutMs;
             const contractOutcome = await runExecutableContractVerification({
               specification: conversationAnchorGoal(messages) ?? semanticGoal,
@@ -6777,8 +6778,14 @@ export class OmegaRuntime {
                   : Math.min(bestContractCounterexampleCount, count);
                 if (workspaceTransactions !== undefined) {
                   try {
-                    preRepairCheckpointId = workspaceTransactions.save(`pre-repair-${contractVerifyCycles}`).id;
-                    lastContractPreRepairCheckpointId = preRepairCheckpointId;
+                    const summary = workspaceTransactions.save(`pre-repair-${contractVerifyCycles}`);
+                    if (!summary.truncated) {
+                      preRepairCheckpointId = summary.id;
+                      lastContractPreRepairCheckpointId = summary.id;
+                    } else {
+                      preRepairCheckpointId = undefined;
+                      lastContractPreRepairCheckpointId = undefined;
+                    }
                   } catch {
                     preRepairCheckpointId = undefined;
                   }

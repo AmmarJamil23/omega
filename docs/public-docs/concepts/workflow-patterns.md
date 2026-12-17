@@ -76,7 +76,7 @@ Run it: the [Parallel research fan-out](../../../examples/cookbook/37-parallel-r
 
 <details><summary>Source</summary>
 
-Fan-out and joins: `packages/core/src/workflow.ts:1485-1489`, `packages/core/src/workflow-scheduling.ts:42-88`. Read-only calls fan out up to `toolConcurrency` (`packages/core/src/runtime.ts:8380-8446`).
+Fan-out and joins: `packages/core/src/workflow.ts:1485-1489`, `packages/core/src/workflow-scheduling.ts:42-88`. Read-only calls fan out up to `toolConcurrency` (`packages/core/src/runtime.ts:8416-8482`).
 
 </details>
 
@@ -166,7 +166,7 @@ Run it: the [Support-ticket router](../../../examples/cookbook/36-support-ticket
 
 <details><summary>Source</summary>
 
-Edge matching: `packages/core/src/workflow-scheduling.ts:90-112`, `packages/core/src/workflow.ts:2551-2553`. The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4807-4816`, `packages/core/src/runtime.ts:10422-10463`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1928-1946`, `packages/core/src/framework.ts:1973-1993`).
+Edge matching: `packages/core/src/workflow-scheduling.ts:90-112`, `packages/core/src/workflow.ts:2551-2553`. The handoff tool is offered to agents with a `handoffs` list (`packages/core/src/runtime.ts:4809-4818`, `packages/core/src/runtime.ts:10458-10499`) and routed by `app.run` unless `maxHandoffs` is 0 (`packages/core/src/framework.ts:1928-1946`, `packages/core/src/framework.ts:1973-1993`).
 
 </details>
 

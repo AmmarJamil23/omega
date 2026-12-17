@@ -91,5 +91,25 @@ describe("opt-in deep verify mode inside omega chat", () => {
         workspaceRoot: "/tmp",
       }).contractVerifier,
     ).toBeUndefined();
+    expect(
+      isChatContractVerifierExplicitlyOff(["--contract-verifier", "on"], {
+        OMEGA_CONTRACT_VERIFIER: "off",
+      } as NodeJS.ProcessEnv),
+    ).toBe(false);
+    expect(
+      isChatContractVerifierExplicitlyOff(["--contract-verifier=on"], {
+        OMEGA_CONTRACT_VERIFIER: "off",
+      } as NodeJS.ProcessEnv),
+    ).toBe(false);
+    expect(
+      chatHeadlessContractVerifierOption({
+        oneShot: true,
+        setting: "off",
+        verifyGateSetting: "off",
+        verifyMode: "deep",
+        provider: realProvider,
+        workspaceRoot: "/tmp",
+      }).contractVerifier,
+    ).toBeUndefined();
   });
 });

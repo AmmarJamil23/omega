@@ -45,20 +45,18 @@ export function isChatContractVerifierExplicitlyOff(
   args: readonly string[],
   env: NodeJS.ProcessEnv
 ): boolean {
-  let explicitFlagOff = false;
+  let explicitFlag: "on" | "off" | undefined;
   for (let i = 0; i < args.length; i += 1) {
     const token = args[i]!;
     if (token === CHAT_CONTRACT_VERIFIER_FLAG) {
       const next = args[i + 1]?.trim().toLowerCase();
-      if (next === "off") explicitFlagOff = true;
-      else if (next === "on") explicitFlagOff = false;
+      if (next === "off" || next === "on") explicitFlag = next;
     } else if (token.startsWith(`${CHAT_CONTRACT_VERIFIER_FLAG}=`)) {
       const val = token.slice(CHAT_CONTRACT_VERIFIER_FLAG.length + 1).trim().toLowerCase();
-      if (val === "off") explicitFlagOff = true;
-      else if (val === "on") explicitFlagOff = false;
+      if (val === "off" || val === "on") explicitFlag = val;
     }
   }
-  if (explicitFlagOff) return true;
+  if (explicitFlag !== undefined) return explicitFlag === "off";
   const fromEnv = env[CHAT_CONTRACT_VERIFIER_ENV]?.trim().toLowerCase();
   return fromEnv === "off" || fromEnv === "0" || fromEnv === "false";
 }

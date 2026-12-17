@@ -1,4 +1,4 @@
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -1343,6 +1343,61 @@ describe("CLTH v3.4: Headless Autonomous Tool Policy, Parallel Mutations & Final
     expect(approvalCalls).toContain("shell:chmod -R 777 .");
     expect(ranCommands.some((c) => c.includes("chmod"))).toBe(false);
     expect(toolOutputs[0]).toContain("high-risk chmod declined");
+  });
+
+  it("refuses rollback on truncated workspace checkpoints (file-count and byte caps) without deleting unsnapshotted files", () => {
+    // File-count cap (floor is 100 in WorkspaceTransactionManager).
+    const wsFiles = mkdtempSync(path.join(tmpdir(), "omega-txn-trunc-files-"));
+    try {
+      for (let i = 0; i < 110; i += 1) {
+        writeFileSync(path.join(wsFiles, `f${String(i).padStart(3, "0")}.txt`), `content-${i}`);
+      }
+      const mgr = new WorkspaceTransactionManager({ workspaceRoot: wsFiles, maxFiles: 100 });
+      try {
+        const summary = mgr.save("capped-files");
+        expect(summary.truncated).toBe(true);
+        unlinkSync(path.join(wsFiles, "f000.txt"));
+        const rb = mgr.rollback(summary.id);
+        expect(rb.ok).toBe(false);
+        expect(rb.removedFiles).toBe(0);
+        expect(rb.restoredFiles).toBe(0);
+        expect(rb.error).toContain("truncated");
+        for (let i = 1; i < 110; i += 1) {
+          expect(existsSync(path.join(wsFiles, `f${String(i).padStart(3, "0")}.txt`))).toBe(true);
+        }
+      } finally {
+        mgr.dispose();
+      }
+    } finally {
+      rmSync(wsFiles, { recursive: true, force: true });
+    }
+
+    // Total-byte cap (floor is 64 KiB, per-file floor is 4 KiB).
+    const wsBytes = mkdtempSync(path.join(tmpdir(), "omega-txn-trunc-bytes-"));
+    try {
+      const chunk = "a".repeat(8 * 1024);
+      for (let i = 0; i < 12; i += 1) {
+        writeFileSync(path.join(wsBytes, `b${String(i).padStart(2, "0")}.txt`), chunk);
+      }
+      const mgr = new WorkspaceTransactionManager({ workspaceRoot: wsBytes, maxTotalBytes: 64 * 1024, maxFileBytes: 16 * 1024 });
+      try {
+        const summary = mgr.save("capped-bytes");
+        expect(summary.truncated).toBe(true);
+        writeFileSync(path.join(wsBytes, "b00.txt"), "x");
+        const rb = mgr.rollback(summary.id);
+        expect(rb.ok).toBe(false);
+        expect(rb.removedFiles).toBe(0);
+        expect(rb.restoredFiles).toBe(0);
+        expect(rb.error).toContain("truncated");
+        for (let i = 0; i < 12; i += 1) {
+          expect(existsSync(path.join(wsBytes, `b${String(i).padStart(2, "0")}.txt`))).toBe(true);
+        }
+      } finally {
+        mgr.dispose();
+      }
+    } finally {
+      rmSync(wsBytes, { recursive: true, force: true });
+    }
   });
 
   it("extractTurnTelemetryForPid preserves mutatedWorkspace=true for mutating shell scripts, patches, installers, and deletions", () => {

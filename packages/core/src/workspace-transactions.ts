@@ -347,6 +347,20 @@ export class WorkspaceTransactionManager {
       return false;
     };
 
+    // Fail closed on truncated checkpoints: if save() hit maxFiles or maxTotalBytes, any pre-existing
+    // file past the cap is absent from target.entries and would be mistaken for a newly created file
+    // if another file was deleted or shrunk during repair. Never unlink unsnapshotted files.
+    if (target.truncated) {
+      return {
+        ok: false,
+        checkpointId: target.id,
+        label: target.label,
+        restoredFiles: 0,
+        removedFiles: 0,
+        error: `Checkpoint '${target.id}' is truncated (workspace exceeded snapshot cap); refusing rollback to avoid deleting unsnapshotted files.`
+      };
+    }
+
     // 1. Remove regular files created after the checkpoint (skipping anything outside workspace or under grader).
     for (const [relPath, meta] of current) {
       if (!target.entries.has(relPath)) {
