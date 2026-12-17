@@ -398,7 +398,7 @@
       "source": "packages/core/src/index.ts",
       "summary": "The package root.",
       "summaryKind": "value names",
-      "valueCount": 6686,
+      "valueCount": 6687,
       "values": [
         "A2AClientError",
         "A2AHttpClient",
@@ -5924,6 +5924,7 @@
         "readOmegaSchemaArtifactKind",
         "readOmegaSchemaVersion",
         "readOneKeyGatewayEvidence",
+        "readOnlyBinaryWriteTargets",
         "readPdfObjects",
         "readPromotionRollbackMarker",
         "readRecordSourceUnit",
