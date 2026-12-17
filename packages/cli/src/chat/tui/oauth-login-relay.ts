@@ -43,6 +43,7 @@ export const TERMS_DECLINED_LINE = "Subscription terms not acknowledged; nothing
 /** The io {@link createTuiOAuthLoginIo} builds: the relay, a terms-card prompt, and `isTty: true`. */
 export interface TuiOAuthLoginIo extends OAuthLoginRelayIo {
   readonly isTty: true;
+  readonly supportsCodePastePrompt: false;
   readonly prompt: (question: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>;
 }
 
@@ -84,6 +85,7 @@ export function createTuiOAuthLoginIo(options: {
     io: {
       ...relay,
       isTty: true,
+      supportsCodePastePrompt: false,
       async prompt(_question, opts) {
         if (opts?.notice === undefined) { return ""; }
         const confirm = options.hooks?.confirmTerms;
@@ -137,20 +139,46 @@ export interface OAuthLoginGate {
   begin(vendor: string): string | undefined;
   /** Release the slot (call in `finally`). */
   end(): void;
+  /** The vendor whose login holds the slot now, if any. */
+  waiting(): string | undefined;
+  /** The waiting login's abort signal: hand it to the flow so a cancel closes its callback listener. */
+  signal(): AbortSignal | undefined;
+  /**
+   * Abort the waiting login (Esc or `/login cancel`): the flow stops waiting, closes its listener and stores
+   * nothing. Returns the vendor that was waiting, or undefined when none was (or it is already stopping).
+   * The slot itself is freed by the flow's own `end()`.
+   */
+  cancel(): string | undefined;
 }
 
 export function createOAuthLoginGate(): OAuthLoginGate {
   let waiting: string | undefined;
+  let controller: AbortController | undefined;
   return {
     begin(vendor) {
       if (waiting !== undefined) {
-        return `a ${waiting} browser login is already waiting — finish it in the browser (or wait for it to time out after 5 minutes), then try again.`;
+        return `a ${waiting} browser login is already waiting — finish it in the browser, or stop it with Esc or /login cancel, then try again.`;
       }
       waiting = vendor;
+      controller = new AbortController();
       return undefined;
     },
     end() {
       waiting = undefined;
+      controller = undefined;
+    },
+    waiting() {
+      return waiting;
+    },
+    signal() {
+      return controller?.signal;
+    },
+    cancel() {
+      if (waiting === undefined || controller === undefined || controller.signal.aborted) {
+        return undefined;
+      }
+      controller.abort();
+      return waiting;
     },
   };
 }
