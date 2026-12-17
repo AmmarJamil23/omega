@@ -4694,6 +4694,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       ) : authOverlayOpen ? (
         <AuthOverlay
           theme={theme}
+          columns={cols}
           {...(reusableLoginOfferLine !== undefined ? { reusableOffer: reusableLoginOfferLine } : {})}
           onCancel={() => {
             setAuthOverlayOpen(false);
