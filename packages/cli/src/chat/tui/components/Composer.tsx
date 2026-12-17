@@ -1,5 +1,6 @@
-import { Box, Text, renderToString, useInput, useStdout } from "ink";
+import { Box, Text, renderToString, useInput, useStdout, type DOMElement } from "ink";
 import stringWidth from "string-width";
+import { HardwareCursor } from "./HardwareCursor.js";
 import { busyComposerHint } from "../busy-input-policy.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
 import { Fragment, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -35,7 +36,13 @@ import {
   type SlashMenuEntry
 } from "./SlashMenu.js";
 import { mentionEnterSends, mentionMenuAction } from "./mention-menu.js";
-import { slashArgChoices, slashArgDigitsPick, type SlashArgSources } from "../slash-args.js";
+import {
+  slashArgChoices,
+  slashArgDigitsPick,
+  slashArgSourcesWithOverrides,
+  type SlashArgChoiceOverrides,
+  type SlashArgSources
+} from "../slash-args.js";
 import { computeSlashMenus, slashTabPieces, type SlashMenus } from "../slash-menu-state.js";
 import { slashRecency } from "../slash-fuzzy.js";
 import { slashCommandRequiresArgument } from "../slash-command-preview.js";
@@ -332,6 +339,11 @@ export interface ComposerSubmitOptions {
 }
 
 export interface ComposerProps extends WithTheme {
+  /**
+   * Argument menus that replace a command's fixed set for this session — the model-aware `/effort` and
+   * `/fast` menus, which list only what the current model takes. Absent: every command keeps its fixed set.
+   */
+  readonly slashArgChoiceOverrides?: SlashArgChoiceOverrides;
   readonly value: string;
   readonly onChange: (v: string) => void;
   readonly onSubmit: (v: string, options?: ComposerSubmitOptions) => void;
@@ -370,6 +382,11 @@ export interface ComposerProps extends WithTheme {
   readonly listPathEntries?: ChatCompletionListPathEntries;
   /** Whether this controller can accept local file attachments. Defaults to true for local TUI mounts. */
   readonly attachmentsEnabled?: boolean;
+  /**
+   * Keep the terminal's own cursor visible at the insertion point (the hardware cursor option that
+   * `/access on` turns on), for screen magnifiers and readers that follow the cursor.
+   */
+  readonly hardwareCursor?: boolean;
   /** Terminal width — sizes the bordered input box to fill the row. */
   readonly columns?: number;
   /**
@@ -913,9 +930,12 @@ export function Composer({
   onQuickHelp,
   onEscapeConsumed,
   messageDraft,
-  attachmentsEnabled = true
+  attachmentsEnabled = true,
+  hardwareCursor = false,
+  slashArgChoiceOverrides
 }: ComposerProps) {
   const [historyIndex, setHistoryIndexState] = useState(0);
+  const cursorRowRef = useRef<DOMElement | null>(null);
   const [cursorOn, setCursorOn] = useState(true);
   const [cursor, setCursorState] = useState(value.length);
   // Every `useLiveState` below is state a KEYPRESS FOLDS — held ↓ in a dropdown, a burst of query
@@ -1148,24 +1168,27 @@ export function Composer({
 
   // Slash cards: which one is open and what it lists, as a pure function of the draft and of what the
   // user did to the menu (see slash-menu-state.ts). The key handler recomputes it from the LIVE draft.
+  // The model-aware `/effort` and `/fast` menus (slashArgChoiceOverrides) win for their commands; every other
+  // command asks the run-time source (`/model` ids). Only `argumentChoices` makes a list open (see openSet).
+  const argSources = slashArgSourcesWithOverrides(slashArgChoiceOverrides, argumentChoices);
   const slashInputs = (draft: string, dismissed: boolean, category: string | undefined, argDismissed: boolean) => ({
     value: draft,
     commandEntries,
     knownCommandTokens,
     recency,
-    ...(argumentChoices !== undefined ? { argumentChoices } : {}),
+    ...(argSources !== undefined ? { argumentChoices: argSources } : {}),
     menuDismissed: dismissed,
     slashCategory: category,
     slashArgDismissed: argDismissed
   });
   const painted = useMemo(
     () => computeSlashMenus(slashInputs(value, menuDismissed, slashCategory, slashArgDismissed)),
-    [value, commandEntries, knownCommandTokens, recency, argumentChoices, menuDismissed, slashCategory, slashArgDismissed]
+    [value, commandEntries, knownCommandTokens, recency, argSources, menuDismissed, slashCategory, slashArgDismissed]
   );
   // The handler's copy: one recompute per keystroke at most, reused while the draft and flags are unchanged.
   const liveMenusCache = useRef<{ readonly key: readonly unknown[]; readonly menus: SlashMenus } | undefined>(undefined);
   const liveSlashMenus = (): SlashMenus => {
-    const key = [draftRef.current.value, liveMenuDismissed(), liveSlashCategory(), liveSlashArgDismissed(), commandEntries, knownCommandTokens, recency, argumentChoices];
+    const key = [draftRef.current.value, liveMenuDismissed(), liveSlashCategory(), liveSlashArgDismissed(), commandEntries, knownCommandTokens, recency, argSources];
     const cached = liveMenusCache.current;
     if (cached !== undefined && cached.key.length === key.length && cached.key.every((part, index) => part === key[index])) {
       return cached.menus;
@@ -1454,7 +1477,7 @@ export function Composer({
       // Reuses slashMenuAction (incl. 1-9 quick-pick — handy for short value lists). A CHOSEN value
       // (↑/↓ then Enter, or a digit) submits the full command — the one-keystroke forms flow. An
       // un-navigated Enter runs what was typed and Tab fills without sending; see `resolveSlashArgEnter`.
-      const digits = slashArgDigitsPick(slashArgChoices(slashArg.command, argumentChoices));
+      const digits = slashArgDigitsPick(slashArgChoices(slashArg.command, argSources));
       const action = slashMenuAction(input, key, slashArgIndex, slashArgMatches.length, { digits });
       if (action.kind === "move") { setSlashArgSel(action.index); setSlashArgNavigated(true); return; }
       if (action.kind === "dismiss") { setSlashArgDismissed(true); onEscapeConsumed?.(); return; }
@@ -1867,6 +1890,13 @@ export function Composer({
   const fullLiveWidth = effectiveColumns !== undefined && stdout?.isTTY === true && stdout.columns === effectiveColumns;
   const boxWidthProp = fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: effectiveColumns } : {};
   const visualLines = composerVisualLines(value, curCursor, textWidth);
+  // The hardware cursor sits on the row that holds the caret: the prompt, then the text before it.
+  const cursorRow = visualLines.findIndex((vline) => vline.cursorCol !== undefined);
+  const cursorRowLine = cursorRow >= 0 ? visualLines[cursorRow] : undefined;
+  const cursorColumn = cursorRowLine === undefined
+    ? 0
+    : displayWidth(cursorRow === 0 ? `${PROMPT_GLYPH} ` : CONTINUATION_INDENT)
+      + displayWidth(cursorRowLine.text.slice(0, cursorRowLine.cursorCol ?? 0));
   // One height for the slash cards of a `/` line still being picked — the command menu, the value list and
   // the did-you-mean card — so the composer never jumps as the matches narrow, a value list opens, or a typo
   // turns the menu into the did-you-mean card. The arguments card of a chosen command keeps its own height:
@@ -1875,7 +1905,7 @@ export function Composer({
   const bareSlash = value.trim() === "/";
   const pickedCommand = slashOpen ? menuMatches[menuIndex] : undefined;
   const pickedValue = slashArgOpen ? slashArgMatches[slashArgIndex] : undefined;
-  const argDigits = slashArg !== undefined && slashArgDigitsPick(slashArgChoices(slashArg.command, argumentChoices));
+  const argDigits = slashArg !== undefined && slashArgDigitsPick(slashArgChoices(slashArg.command, argSources));
   const enterHint = pickedCommand !== undefined
     ? describeSlashMenuEnter({
         typed: value,
@@ -1900,6 +1930,7 @@ export function Composer({
 
   return (
     <Box flexDirection="column">
+      {hardwareCursor && cursorRowLine !== undefined ? <HardwareCursor anchor={cursorRowRef} column={cursorColumn} /> : null}
       {slashOpen ? (
         <SlashMenu
           theme={theme}
@@ -1963,7 +1994,7 @@ export function Composer({
           const prefix = isFirst ? `${PROMPT_GLYPH} ` : CONTINUATION_INDENT;
           if (empty && isFirst) {
             return (
-              <Box key={index}>
+              <Box key={index} {...(index === cursorRow ? { ref: cursorRowRef } : {})}>
                 <Text color={theme.userPrefix}>{prefix}</Text>
                 <Text>
                   <Text color={blockColor}>{cursorGlyph}</Text>
@@ -1974,7 +2005,7 @@ export function Composer({
           }
           const { runs, trailingCursor } = composerLineRuns(vline.text, vline.cursorCol);
           return (
-            <Box key={index}>
+            <Box key={index} {...(index === cursorRow ? { ref: cursorRowRef } : {})}>
               <Text color={theme.userPrefix}>{prefix}</Text>
               <Text>
                 {runs.map(renderLineRun)}
