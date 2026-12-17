@@ -140,21 +140,21 @@ describe("which kind of wait a vendor's login is", () => {
     ).toMatchObject({ flow: "device" });
   });
 
-  it("Claude Pro/Max waits for a browser callback on a desktop, like the other subscription logins", () => {
+  it("Claude Pro/Max has no browser login to wait for: subscriptions run through the local Claude Code CLI", () => {
     expect(oauthLoginWaitInfo("anthropic", desktop)).toEqual({
       vendor: "anthropic",
-      label: "Claude Pro/Max (Anthropic)",
+      label: "anthropic",
       flow: "browser",
     });
-    expect(oauthLoginCanWait("anthropic", desktop)).toBe(true);
+    expect(oauthLoginCanWait("anthropic", desktop)).toBe(false);
   });
 
   it("only a browser or device login can wait: never a pasted-code login or an API-key-only provider", () => {
     const ssh = { ...desktop, SSH_CONNECTION: "10.0.0.1 22 10.0.0.2 22" } as NodeJS.ProcessEnv;
     for (const vendor of ["openai", "openrouter", "github-copilot", "xai"] as const)
       expect(oauthLoginCanWait(vendor, desktop), vendor).toBe(true);
-    // Over SSH ChatGPT and Copilot still wait (device flow). Claude Pro/Max asks for a pasted code
-    // there, which the TUI cannot take, so its login is refused at once and shows no waiting status.
+    // Over SSH ChatGPT and Copilot still wait (device flow). Claude Pro/Max has no OAuth login at all
+    // (it runs through the local Claude Code CLI), so it is refused at once and shows no waiting status.
     expect(oauthLoginCanWait("openai", ssh)).toBe(true);
     expect(oauthLoginCanWait("github-copilot", ssh)).toBe(true);
     expect(oauthLoginCanWait("anthropic", ssh)).toBe(false);
