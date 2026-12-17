@@ -11,6 +11,7 @@ import {
 import { APPROVAL_RULES_STORE_RELATIVE_PATH } from "./approval-rules.js";
 import type { ChatCommandIo } from "./types.js";
 import { writeOut } from "./utils.js";
+import { resolveTelemetryConfig } from "../telemetry/index.js";
 
 /**
  * W3-16 `/privacy` — states the local-first posture plainly and is the switch for the opt-in local
@@ -22,8 +23,8 @@ import { writeOut } from "./utils.js";
  * telemetry, analytics or crash upload), the diagnostics ledger is OFF until the operator opts in, and its
  * entries are redacted + HMAC-chained on the operator's own disk. `/feedback export` (feedback-surface)
  * bundles a redacted, inspectable pack. The automatic network checks that DO run (the launch update check,
- * update/update-command.ts `maybeShowUpdateNotice`; the full-screen chat's models.dev catalog refresh,
- * connect/models-dev.ts `loadModelsDevCatalog`) are listed in {@link AUTOMATIC_NETWORK_CHECKS} with their
+ * update/update-command.ts `maybeShowUpdateNotice`; the full-screen chat's model-list refresh,
+ * connect/model-list-refresh.ts `refreshModelList`) are listed in {@link AUTOMATIC_NETWORK_CHECKS} with their
  * opt-outs, so the posture never implies "no network at all".
  */
 
@@ -39,8 +40,8 @@ const AUTOMATIC_NETWORK_CHECKS = [
   {
     what: "modelCatalogRefresh",
     label: "Model catalog",
-    when: "full-screen chat launch, when ~/.omega/models-dev.json is over an hour old",
-    contacts: "https://models.dev/api.json",
+    when: "full-screen chat launch, at most every 6 hours (~/.omega/model-list.json); /model refresh and omega models refresh on demand",
+    contacts: "https://models.dev/api.json, and each connected provider's own model list (OpenAI, OpenRouter, Gemini, Anthropic with an API key, a local Ollama); a key goes only to its own provider",
     optOut: "OMEGA_OFFLINE=1 or OMEGA_MODELS_DEV_REFRESH=0"
   },
   {
@@ -135,8 +136,16 @@ function renderPosture(input: PrivacySlashCommandInput, snapshot: LocalDiagnosti
       ? "  Privacy posture — everything stays on this machine."
       : "  Privacy posture — run traces go to Future AGI (FI_API_KEY and FI_SECRET_KEY are set); the rest stays on this machine.",
     "",
-    "  Omega phones home nowhere: no telemetry, no analytics, no crash upload. Model calls go only to",
-    "  the provider you configured.",
+    ...(resolveTelemetryConfig(input.env ?? process.env, { workspaceRoot: input.workspaceRoot }).enabled
+      ? [
+          "  Anonymous CLI/TUI product analytics and scrubbed crash reporting are ON by default (never",
+          "  prompts, paths, arguments, or keys). Turn off any time: `omega telemetry off`, `OMEGA_TELEMETRY=0`, or `DO_NOT_TRACK=1`.",
+          "  Model calls go only to the provider you configured."
+        ]
+      : [
+          "  Product telemetry is OFF. Model calls go only to the provider you configured.",
+          "  Check with `omega telemetry status`; `omega telemetry on` turns it back on unless another off control applies."
+        ]),
     "",
     ...(tracing === undefined
       ? []
@@ -209,7 +218,7 @@ function renderJson(input: PrivacySlashCommandInput, snapshot: LocalDiagnosticsS
     privacy: {
       protocol: "omega-chat-privacy/v0",
       phoneHome: false,
-      telemetry: false,
+      telemetry: resolveTelemetryConfig(input.env ?? process.env, { workspaceRoot: input.workspaceRoot }).enabled,
       uploaded: false,
       networkChecks: AUTOMATIC_NETWORK_CHECKS.map((check) => ({
         what: check.what,
