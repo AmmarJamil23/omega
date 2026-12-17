@@ -16,6 +16,20 @@
 
 import { randomUUID } from "node:crypto";
 import { existsSync, readFileSync, realpathSync } from "node:fs";
+
+const ACP_SERVER_DEFAULT_VERSION: string = (() => {
+  for (const rel of ["../package.json", "../../package.json", "./package.json"]) {
+    try {
+      const parsed = JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")) as { name?: unknown; version?: unknown };
+      if (typeof parsed.name === "string" && /^@(omega|future-agi)\//.test(parsed.name) && typeof parsed.version === "string" && parsed.version.trim().length > 0) {
+        return parsed.version;
+      }
+    } catch {
+      // try next manifest path
+    }
+  }
+  return "0.0.0-dev";
+})();
 import os from "node:os";
 import path from "node:path";
 import { Readable, Writable } from "node:stream";
@@ -587,7 +601,7 @@ export class AcpServer {
     this.stderr = options.stderr;
     this.backend = options.backend ?? createDefaultAcpBackend();
     this.serverName = options.serverName ?? "omega-acp";
-    this.serverVersion = options.serverVersion ?? "0.1.0";
+    this.serverVersion = options.serverVersion ?? ACP_SERVER_DEFAULT_VERSION;
     this.framing = options.framing ?? "ndjson";
     this.permissionTimeoutMs = options.permissionTimeoutMs ?? 120_000;
     this.maxFrameBytes = Math.max(1024, Math.min(options.maxFrameBytes ?? ACP_MAX_FRAME_BYTES, ACP_MAX_FRAME_BYTES));

@@ -1,6 +1,7 @@
 import { Box, Text, useStdout } from "ink";
 import { useEffect, useState } from "react";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
+import { DESIGNER_TUI_THEMES } from "../themes.js";
 import { DEFAULT_MOTION_LEVEL, subscribeMotion, type MotionLevel } from "../motion.js";
 import { formatChatModelLabel, requestedModelName } from "../../session-model-label.js";
 import { formatCreditBalanceChip, formatToolCountChip } from "./GatewayStatusHeader.js";
@@ -90,11 +91,13 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
   // screen, because nothing downstream of `state.statusline` ever read the flag (OMEGA-QA-020).
   // The ONE exception is the full-access danger tag: it is a safety posture, not HUD information.
   // Hiding it with the rest left nothing on screen to say every action was being auto-approved.
+  const { backgroundColor: lightBg, footerTextColor } = resolveStatusBarSurface(theme);
+
   if (status.statusline === false) {
     if (status.mode !== "full-access") return null;
     return (
       <Box width={statusWidth}>
-        <Text wrap="truncate-end" color={theme.danger} bold>{permissionModeChipLabel(status.mode)}</Text>
+        <Text wrap="truncate-end" color={theme.danger} bold {...(lightBg !== undefined ? { backgroundColor: lightBg } : {})}>{permissionModeChipLabel(status.mode)}</Text>
       </Box>
     );
   }
@@ -102,7 +105,7 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
   if (keys !== undefined) {
     return (
       <Box width={statusWidth}>
-        <Text wrap="wrap" color={theme.muted}>{keys}</Text>
+        <Text wrap="wrap" color={footerTextColor} {...(lightBg !== undefined ? { backgroundColor: lightBg } : {})}>{keys}</Text>
       </Box>
     );
   }
@@ -125,7 +128,7 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
   // a hard safety net only (it would cut the context% tail first, never the spinner/label/model).
   return (
     <Box width={statusWidth}>
-      <Text wrap="truncate-end">
+      <Text wrap="truncate-end" {...(lightBg !== undefined ? { backgroundColor: lightBg } : {})}>
       {/* CALM DEFAULT (2026-07-05): the always-on line is essential-only — status · model · context%.
           Everything else (effort, agents, branch, background, sandbox, token totals) moved to `/status`
           and `/overview`, which already carry the full truth. The ONE exception that stays always-on is
@@ -249,3 +252,19 @@ export interface StatusBarSettle {
 }
 
 const SETTLE_SHOWN_OVER: ReadonlySet<string> = new Set(["", "ready", "interrupted", "failed", "error"]);
+
+export function resolveStatusBarSurface(theme: WithTheme["theme"]): {
+  readonly isLightTheme: boolean;
+  readonly backgroundColor: string | undefined;
+  readonly footerTextColor: string;
+} {
+  const designerTheme = Object.values(DESIGNER_TUI_THEMES).find(
+    (candidate) => candidate.text === theme.text && candidate.muted === theme.muted
+  );
+  const isLightTheme = designerTheme?.appearance === "light";
+  return {
+    isLightTheme,
+    backgroundColor: isLightTheme ? designerTheme?.surface : undefined,
+    footerTextColor: isLightTheme ? theme.text : theme.muted
+  };
+}

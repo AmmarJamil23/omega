@@ -23,3 +23,15 @@ test("rejects drifted figures and 138.6× table headlines", () => {
   assert.ok(problems.some((p) => /Why always Omega.*138\.6/.test(p)));
   assert.ok(problems.some((p) => /ultimate framework/.test(p)));
 });
+
+test("rejects missing provenance fields and unaudited independent-audit status claims", () => {
+  const badClaims = {
+    schemaVersion: 1,
+    status: "independently-audited",
+    benchmarks: [{ id: "x", name: "X", headline: "50.00%" }]
+  };
+  const problems = checkBenchmarkClaims({ readmeText: "50.00%", claims: badClaims });
+  assert.ok(problems.some((p) => /independent audit/.test(p)));
+  assert.ok(problems.some((p) => /missing required provenance field "cohort"/.test(p)));
+  assert.ok(problems.some((p) => /missing required provenance field "model"/.test(p)));
+});

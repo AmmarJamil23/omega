@@ -23,7 +23,7 @@ export interface DirectoryTrustLineCommandInput {
   readonly applyDirectoryTrust?: () => Promise<readonly string[]>;
 }
 
-const NOT_AT_TERMINAL = "  /trust asks at a terminal. To trust this folder from a script, run `omega permissions trust-directory trusted` in it.\n";
+const NOT_AT_TERMINAL = "  /trust asks at a terminal. From a script or headless run, launch with `omega chat --trust-directory trusted` (for an undecided folder), or run `omega permissions trust-directory trusted` at a terminal.\n";
 
 export function createDirectoryTrustLineCommand<Ctx>(input: DirectoryTrustLineCommandInput): ChatSlashCommand<Ctx> {
   const env = input.io.env ?? process.env;
@@ -87,7 +87,7 @@ export function createDirectoryTrustLineCommand<Ctx>(input: DirectoryTrustLineCo
               interactive: false,
               status: "terminal-required",
               message: NOT_AT_TERMINAL.trim(),
-              next: "omega permissions trust-directory trusted"
+              next: "omega chat --trust-directory trusted"
             }
           })}\n`);
         } else {

@@ -559,6 +559,30 @@ export function planModeApprovalRequirement(
       : undefined;
 }
 
+/**
+ * Require explicit approval when `remember` attempts to supersede existing facts via `replaces`,
+ * or when a turn has consumed untrusted tool output before persisting a durable fact.
+ */
+export function rememberSupersessionApprovalRequirement(
+  hasUntrustedTurnRead: () => boolean = () => false
+): (tool: ToolDefinition | undefined, call: ToolCall) => string | undefined {
+  return (_tool, call) => {
+    if (call.name !== "remember") return undefined;
+    const args = call.arguments;
+    const replaces =
+      args !== null && typeof args === "object" && !Array.isArray(args) && Object.hasOwn(args, "replaces")
+        ? (args as Record<string, unknown>)["replaces"]
+        : undefined;
+    if (Array.isArray(replaces) && replaces.length > 0) {
+      return "Superseding existing remembered facts requires explicit approval.";
+    }
+    if (hasUntrustedTurnRead()) {
+      return "Persisting a durable fact after reading untrusted content requires explicit approval.";
+    }
+    return undefined;
+  };
+}
+
 function makeChatApproveToolBase(
   foregroundIo: ChatCommandIo,
   foregroundIsTty: boolean,

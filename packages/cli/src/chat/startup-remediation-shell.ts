@@ -343,6 +343,38 @@ export async function runChatStartupRemediationShell(input: {
       context,
       isTty
     }))
+    .register({
+      name: "/model",
+      aliases: ["/models"],
+      summary: "Show the configured model and how to change it before chat starts.",
+      acceptsArgs: true,
+      source: "builtin",
+      run: (line) => {
+        const currentModel = context.model ?? "(none configured)";
+        const currentBackend = context.backend ?? "(auto)";
+        if (context.json) {
+          writeOut(
+            io,
+            `${JSON.stringify({
+              ok: true,
+              mode: "startup-remediation",
+              model: context.model ?? null,
+              backend: context.backend ?? null,
+              hint: "Run /setup or /auth login to configure a provider, or restart with omega chat --model <provider:model>."
+            })}
+`
+          );
+          return;
+        }
+        const arg = line.trim().replace(/^\/models?\s*/u, "").trim();
+        const detail =
+          arg.length > 0
+            ? `Cannot switch directly to "${arg}" while startup is blocked — run /setup or restart with \`omega chat --model ${arg}\`.`
+            : `Current model: ${currentModel} (backend: ${currentBackend}). Run /setup or /auth login to configure a provider, or restart with \`omega chat --model <provider:model>\`.`;
+        writeOut(io, `${detail}
+`);
+      }
+    })
     .register(createHelpSlashCommand<void>({
       io,
       json: context.json,
@@ -528,7 +560,7 @@ export async function runChatStartupRemediationShell(input: {
           writeOut(io, `\nshortcut ${line} -> ${homeShortcutCommand}\n`);
         }
         if (!await registry.dispatch(homeShortcutCommand, undefined as never)) {
-          writeOut(io, renderUnknownSlashCommand(homeShortcutCommand, registry.palette(), { json: context.json || hasFlag(args, "--json") }));
+          writeOut(io, renderUnknownSlashCommand(homeShortcutCommand, registry.palette(), { json: context.json || hasFlag(args, "--json"), activePaletteOnly: true }));
         }
         if (retryRequested) {
           return CHAT_STARTUP_RETRY_EXIT_CODE;
@@ -547,7 +579,7 @@ export async function runChatStartupRemediationShell(input: {
         continue;
       }
       if (line.startsWith("/") || line === "?") {
-        writeOut(io, renderUnknownSlashCommand(line, registry.palette(), { json: context.json || hasFlag(args, "--json") }));
+        writeOut(io, renderUnknownSlashCommand(line, registry.palette(), { json: context.json || hasFlag(args, "--json"), activePaletteOnly: true }));
         continue;
       }
       blockedTurns += 1;

@@ -1,6 +1,7 @@
+import { DESIGNER_TUI_THEMES } from "../themes.js";
 import { describe, expect, it } from "vitest";
 import { render } from "ink-testing-library";
-import { StatusBar, fmtTokens, fmtCost, permissionModeChipLabel } from "./StatusBar.js";
+import { StatusBar, resolveStatusBarSurface, fmtTokens, fmtCost, permissionModeChipLabel } from "./StatusBar.js";
 import { defaultTuiTheme } from "../theme.js";
 import { TUI_SPINNER_FRAMES } from "../theme.js";
 import type { TuiStatus } from "../types.js";
@@ -364,5 +365,29 @@ describe("StatusBar — how the last busy period ended", () => {
       <StatusBar theme={defaultTuiTheme} status={baseStatus({ busy: true, statusLabel: "thinking" })} columns={120} settle={{ text: "■ interrupted after 9s", outcome: "interrupted" }} />
     );
     expect(plain(busy.lastFrame() ?? "")).not.toContain("interrupted after");
+  });
+
+  it("paints a light surface background behind model and footer text for light themes", () => {
+    const darkSurface = resolveStatusBarSurface(defaultTuiTheme);
+    expect(darkSurface.isLightTheme).toBe(false);
+    expect(darkSurface.backgroundColor).toBeUndefined();
+    expect(darkSurface.footerTextColor).toBe(defaultTuiTheme.muted);
+
+    for (const lightTheme of [DESIGNER_TUI_THEMES["paper-light"], DESIGNER_TUI_THEMES["solarized-light"]]) {
+      const surface = resolveStatusBarSurface(lightTheme);
+      expect(surface.isLightTheme).toBe(true);
+      expect(surface.backgroundColor).toBe(lightTheme.surface);
+      expect(surface.footerTextColor).toBe(lightTheme.text);
+
+      const mainFrame = render(
+        <StatusBar theme={lightTheme} status={baseStatus({ model: "claude-opus-5-5" })} columns={100} />
+      ).lastFrame() ?? "";
+      expect(plain(mainFrame)).toContain("opus-5-5");
+
+      const keysFrame = render(
+        <StatusBar theme={lightTheme} status={baseStatus()} columns={100} keys="Enter confirm · Esc cancel" />
+      ).lastFrame() ?? "";
+      expect(plain(keysFrame)).toContain("Enter confirm");
+    }
   });
 });

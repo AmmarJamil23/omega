@@ -9,7 +9,24 @@ const REPO_ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..
 
 export function checkBenchmarkClaims({ readmeText, claims }) {
   const problems = [];
+  if (typeof claims.status === "string" && /independently-audited/i.test(claims.status) && !/not-independently-audited/i.test(claims.status)) {
+    problems.push(`release/benchmark-claims.json status "${claims.status}" claims independent audit without audit evidence`);
+  }
+  if (!Array.isArray(claims.benchmarks) || claims.benchmarks.length === 0) {
+    problems.push("release/benchmark-claims.json must define a non-empty benchmarks array");
+  }
   for (const entry of claims.benchmarks ?? []) {
+    if (!entry.id || !entry.name || !entry.headline) {
+      problems.push(`release/benchmark-claims.json has an incomplete benchmark entry: ${JSON.stringify(entry)}`);
+      continue;
+    }
+    if (claims.schemaVersion !== undefined) {
+      for (const field of ["model", "cohort", "scope"]) {
+        if (typeof entry[field] !== "string" || entry[field].trim().length === 0) {
+          problems.push(`release/benchmark-claims.json entry ${entry.id} is missing required provenance field "${field}"`);
+        }
+      }
+    }
     if (!readmeText.includes(entry.headline)) {
       problems.push(`README.md is missing headline figure ${entry.headline} for ${entry.name} (${entry.id})`);
     }

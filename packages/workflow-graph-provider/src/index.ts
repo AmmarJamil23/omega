@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import {
   AgentWorkflowRunner,
   InMemoryTraceSink,
@@ -237,6 +238,20 @@ export async function startOmegaGraphWorkflowRuntimeProvider(
   };
 }
 
+const WORKFLOW_GRAPH_PROVIDER_VERSION: string = (() => {
+  for (const rel of ["../package.json", "../../package.json", "./package.json"]) {
+    try {
+      const parsed = JSON.parse(readFileSync(new URL(rel, import.meta.url), "utf8")) as { name?: unknown; version?: unknown };
+      if (typeof parsed.name === "string" && /^@(omega|future-agi)\//.test(parsed.name) && typeof parsed.version === "string" && parsed.version.trim().length > 0) {
+        return parsed.version;
+      }
+    } catch {
+      // try next manifest path
+    }
+  }
+  return "0.0.0-dev";
+})();
+
 export function createOmegaGraphWorkflowRuntimeAdapterConfig(
   config: OmegaGraphWorkflowRuntimeProviderConfig
 ): OmegaLocalWorkflowRuntimeProviderConfig {
@@ -248,7 +263,7 @@ export function createOmegaGraphWorkflowRuntimeAdapterConfig(
     token: config.token,
     allowedOrigins: config.allowedOrigins,
     maxRequestBytes: config.maxRequestBytes,
-    version: config.version ?? "0.1.0",
+    version: config.version ?? WORKFLOW_GRAPH_PROVIDER_VERSION,
     runtimeProtocols: config.runtimeProtocols,
     modalities: config.modalities,
     capabilities: config.capabilities,

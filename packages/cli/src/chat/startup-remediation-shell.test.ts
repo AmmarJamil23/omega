@@ -626,4 +626,51 @@ describe("startup remediation shell: the cause and the exit code", () => {
       expect(out.text()).not.toContain("does not accept arguments");
     }
   );
+
+  it("answers /model and /models in startup remediation mode without a model turn", async () => {
+    const out = capture();
+    await runChatStartupRemediationShell({
+      args: [],
+      io: { stdout: out.stdout, stdin: scriptedLines(["/model", "/models", "/model openai:gpt-5.4", "/exit"]), isTty: false },
+      context: startupContext({ model: "huggingface:qwen", backend: "huggingface" }),
+      message: "huggingface provider/auth setup is incomplete",
+      actionable: { code: "startup-auth-failure", message: "x", fix: "run omega setup" } as never,
+      quitCommands: new Set(["/exit"])
+    });
+    const text = out.text();
+    expect(text).toContain("Current model: huggingface:qwen (backend: huggingface)");
+    expect(text).toContain('Cannot switch directly to "openai:gpt-5.4" while startup is blocked');
+    expect(text).not.toContain("Unknown slash command: /model");
+    expect(text).not.toContain("Did you mean: /model");
+  });
+
+  it("returns structured JSON for /model when --json is set in startup remediation mode", async () => {
+    const out = capture();
+    await runChatStartupRemediationShell({
+      args: ["--json"],
+      io: { stdout: out.stdout, stdin: scriptedLines(["/model", "/exit"]), isTty: false },
+      context: startupContext({ json: true, model: "anthropic:claude-opus-5-5", backend: "anthropic" }),
+      message: "anthropic provider/auth setup is incomplete",
+      actionable: { code: "startup-auth-failure", message: "x", fix: "run omega setup" } as never,
+      quitCommands: new Set(["/exit"])
+    });
+    const modelLine = out.text().split("\n").find((line) => line.includes('"mode":"startup-remediation"'));
+    expect(modelLine).toBeDefined();
+    const parsed = JSON.parse(modelLine!) as Record<string, unknown>;
+    expect(parsed).toMatchObject({ ok: true, mode: "startup-remediation", model: "anthropic:claude-opus-5-5", backend: "anthropic" });
+  });
+
+  it("never suggests an unregistered command in startup remediation mode", async () => {
+    const out = capture();
+    await runChatStartupRemediationShell({
+      args: [],
+      io: { stdout: out.stdout, stdin: scriptedLines(["/nonexistent-remediation-cmd", "/exit"]), isTty: false },
+      context: startupContext(),
+      message: "anthropic provider/auth setup is incomplete",
+      actionable: { code: "startup-auth-failure", message: "x", fix: "run omega setup" } as never,
+      quitCommands: new Set(["/exit"])
+    });
+    expect(out.text()).toContain("Unknown command /nonexistent-remediation-cmd");
+    expect(out.text()).not.toContain("Did you mean: /nonexistent-remediation-cmd");
+  });
 });

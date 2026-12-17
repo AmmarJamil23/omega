@@ -16,22 +16,6 @@
     },
     {
       "tool": "gitleaks",
-      "fingerprint": "15a768473a64750a074c20b960877c8a15ffefc7c6c840ad79242d48f06c3113",
-      "rule": "generic-api-key",
-      "file": "docs/programs/memory-eval/ABSTENTION-447-2026-08-02.md",
-      "reason": "an identifier in prose (a sourceUnit key or a candidate token list), not a credential",
-      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
-    },
-    {
-      "tool": "gitleaks",
-      "fingerprint": "6bb6a0db46ce9b8c78aaf5bec4ca9f0856d1f7c9663a1199db0c07e538452dcf",
-      "rule": "generic-api-key",
-      "file": "docs/programs/memory-eval/LIVE-SOURCES-2026-07-28.md",
-      "reason": "an identifier in prose (a sourceUnit key or a candidate token list), not a credential",
-      "reviewed": "2026-10-20 OSS-CI-PUBLIC: the match read in its file; the secret itself is kept only as the sha256 in the key"
-    },
-    {
-      "tool": "gitleaks",
       "fingerprint": "d718e1450b5d073ee7040c5ba5353eed63744dcb497d567c4a2494c606cf48fa",
       "rule": "generic-api-key",
       "file": "docs/public-docs/how-to/agents/define-an-agent-in-files.md",
