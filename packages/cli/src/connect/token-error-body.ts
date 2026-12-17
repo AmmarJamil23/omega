@@ -179,21 +179,20 @@ export function screenTokenErrorBody(text: string, secretValues: readonly (strin
       // JSON with "/" escaped as "\/" (PHP's json_encode default).
       if (value.includes("/")) out = maskKnownSecretSpellings(out, secretValueSpellingsOf(value.replaceAll("/", "\\/")));
     }
-    const beforeRedact = out;
     out = redactSecretsInText(out, { values });
-    const views = beforeRedact === out ? decodedViews(out) : [...decodedViews(beforeRedact), ...decodedViews(out)];
-    for (const value of values) {
-      let percent = value;
-      try { percent = encodeURIComponent(value); } catch { /* a lone surrogate has no percent spelling */ }
-      for (const spelling of [value, percent, formSpelling(value)]) {
-        const folded = spelling.normalize("NFC").toLowerCase(), bare = [controlsStripped(folded), normalisedForDisplay(folded, { keepTab: true, keepNewline: true })].filter((form) => form.length > 0 && form !== folded);
-        if (views.some((view) => view.includes(folded) || bare.some((form) => view.includes(form)))) return TOKEN_ERROR_BODY_WITHHELD;
-      }
-    }
-    return out;
   } catch {
     return TOKEN_ERROR_BODY_WITHHELD;
   }
+  const views = decodedViews(out);
+  for (const value of values) {
+    let percent = value;
+    try { percent = encodeURIComponent(value); } catch { /* a lone surrogate has no percent spelling */ }
+    for (const spelling of [value, percent, formSpelling(value)]) {
+      const folded = spelling.normalize("NFC").toLowerCase(), bare = [controlsStripped(folded), normalisedForDisplay(folded, { keepTab: true, keepNewline: true })].filter((form) => form.length > 0 && form !== folded); // r8 P2-4: the value as the normalised body and the stripped views hold it (core's twin)
+      if (views.some((view) => view.includes(folded) || bare.some((form) => view.includes(form)))) return TOKEN_ERROR_BODY_WITHHELD;
+    }
+  }
+  return out;
 }
 
 /**

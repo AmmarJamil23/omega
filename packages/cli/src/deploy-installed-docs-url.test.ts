@@ -1,7 +1,7 @@
 // The local Docker summary's "Details:" line names where the rest of the summary is documented. An installed omega (a
 // release or the installer bundle) ships no docs folder, so it names the public docs page; a checkout names the page in
 // the repository (deploy-init-summary.test.ts). Synthetic origins and a synthetic deployer: nothing here talks to Docker.
-import { mkdirSync, mkdtempSync, readFileSync, realpathSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -46,26 +46,7 @@ async function initDemo(): Promise<string> {
     sandboxNetworkHost: { platform: "darwin", hasExecutable: () => true }, pnpmVersion: () => "10.12.1"
   } as Parameters<typeof initCommand>[1]);
   expect(code, stderr).toBe(0);
-  const dir = path.join(base, NAME);
-  const manifest = JSON.parse(readFileSync(path.join(dir, "package.json"), "utf8")) as {
-    name?: string; version?: string; dependencies?: Record<string, string>; devDependencies?: Record<string, string>;
-  };
-  writeFileSync(
-    path.join(dir, "package-lock.json"),
-    JSON.stringify({
-      name: manifest.name ?? NAME,
-      lockfileVersion: 3,
-      packages: {
-        "": {
-          name: manifest.name ?? NAME,
-          version: manifest.version ?? "0.0.1",
-          ...(manifest.dependencies ? { dependencies: manifest.dependencies } : {}),
-          ...(manifest.devDependencies ? { devDependencies: manifest.devDependencies } : {})
-        }
-      }
-    })
-  );
-  return dir;
+  return path.join(base, NAME);
 }
 
 async function deploy(dir: string): Promise<{ code: number; out: string[]; err: string[] }> {

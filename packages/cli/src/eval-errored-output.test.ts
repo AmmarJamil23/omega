@@ -193,7 +193,7 @@ describe("omega eval when the model call fails", { timeout: 30_000 }, () => {
   });
 
   describe("errors that are not a refused key", () => {
-    it("a 500 reads errored, with the Error line and no Fix line, and --json has no fix", { timeout: 90_000 }, async () => {
+    it("a 500 reads errored, with the Error line and no Fix line, and --json has no fix", async () => {
       vi.stubEnv("OMEGA_MODEL_API_KEY", syntheticKey);
       const baseUrl = await model((_body, _request, response) => {
         response.writeHead(500, { "content-type": "application/json" });

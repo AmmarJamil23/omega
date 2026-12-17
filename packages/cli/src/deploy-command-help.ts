@@ -69,7 +69,6 @@ export function localDeployHelp(): string {
       ENV_FILE,
       ["--secret <NAME>", "a secret from this shell, or its kept value (repeatable)"],
       ["--no-project-env", "do not read the langgraph.json `env`; send only the flags' values"],
-      ["--allow-secret-file <path>", "allow a project-relative file past bundle secret scanning"],
       ["--no-studio", "do not serve the Studio page"],
       ["--port <n>", "the 127.0.0.1 port (default: the current one, else a free one);\nkept by env set, scale, rollback"],
       ["--prefix <prefix>", `what Docker resource names start with (default ${DEFAULT_RESOURCE_PREFIX})`],
