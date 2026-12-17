@@ -5,7 +5,7 @@ The commands that show what Omega can see on your machine: Node.js, keys, models
 
 > **Self-hosted tracing:** Set `FI_TRACES_URL` to your own collector's full traces URL (for example `http://localhost:4318/tracer/v1/traces`) before or together with `FI_API_KEY` and `FI_SECRET_KEY`. Leave `FI_BASE_URL` as the Future AGI API address: pointing it at the collector breaks the Future AGI SDKs' API calls in the same shell.
 >
-> Give the collector's address without a path, for example `http://localhost:4318` on the Compose host. Otherwise, trace content and both keys go to Future AGI cloud.
+> Target the collector on port `4318` rather than Django's port `8000`. If `FI_TRACES_URL` is omitted, trace content and both keys go to Future AGI cloud.
 >
 > Compose publishes port 4318 only on loopback; containers and remote clients need a collector address they can reach.
 
