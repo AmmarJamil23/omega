@@ -1,7 +1,7 @@
 # Omega Agents
 <!-- page: type=core-component status=ready evidence=ci-replay applies-to=sdk,cli -->
 
-> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_BASE_URL` to your own collector before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
+> **Self-hosted tracing:** Set `FI_TRACES_URL` to your own collector's full traces URL (for example `http://localhost:4318/tracer/v1/traces`) before or together with `FI_API_KEY` and `FI_SECRET_KEY`. Leave `FI_BASE_URL` as the Future AGI API address: pointing it at the collector breaks the Future AGI SDKs' API calls in the same shell.
 >
 > Give the collector's address without a path, for example `http://localhost:4318` on the Compose host. Otherwise, trace content and both keys go to Future AGI cloud.
 >

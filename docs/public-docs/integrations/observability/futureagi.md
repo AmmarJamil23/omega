@@ -3,7 +3,7 @@
 
 Set `FI_API_KEY` and `FI_SECRET_KEY` to trace `runAgent`, `createOmega` and CLI runs automatically: with both keys it attaches once, beside the default sink and any explicit `trace`; without both it makes no Future AGI requests. Also set `OTEL_EXPORTER_OTLP_ENDPOINT` to export alongside it to another collector ([OTLP](otlp.md)). Both exporters use `OtelEgressSink`.
 
-> **Self-hosted tracing:** For Omega or the Future AGI SDKs' default HTTP transport, set `FI_BASE_URL` to your own collector before or together with `FI_API_KEY` and `FI_SECRET_KEY`.
+> **Self-hosted tracing:** Set `FI_TRACES_URL` to your own collector's full traces URL (for example `http://localhost:4318/tracer/v1/traces`) before or together with `FI_API_KEY` and `FI_SECRET_KEY`. Leave `FI_BASE_URL` as the Future AGI API address: pointing it at the collector breaks the Future AGI SDKs' API calls in the same shell.
 >
 > Give the collector's address without a path, for example `http://localhost:4318` on the Compose host. Otherwise, trace content and both keys go to Future AGI cloud.
 >
@@ -180,7 +180,8 @@ The span mapping (`packages/core/src/futureagi-spans.ts:227-341`); the deploymen
 | --- | --- | --- |
 | `FI_API_KEY` | The `X-Api-Key` header. Tracing is on only when this and `FI_SECRET_KEY` are both set and not blank | unset: no tracing |
 | `FI_SECRET_KEY` | The `X-Secret-Key` header | unset: no tracing |
-| `FI_BASE_URL` | Collector root URL; Omega appends `/tracer/v1/traces`; a full `FI_TRACES_URL` URL takes precedence. Compose-host clients use `http://localhost:4318`, not Django's port 8000. | `https://api.futureagi.com` |
+| `FI_BASE_URL` | Future AGI API address. Omega appends `/tracer/v1/traces` for trace export when `FI_TRACES_URL` is unset; do not point it at a self-hosted collector, or the Future AGI SDKs' API calls in the same shell go there too. | `https://api.futureagi.com` |
+| `FI_TRACES_URL` | Full traces URL; takes precedence over `FI_BASE_URL`. For a self-hosted collector, use its full traces URL, for example `http://localhost:4318/tracer/v1/traces` on the Compose host (not Django's port 8000). | unset: derived from `FI_BASE_URL` |
 | `FI_PROJECT_NAME` | `project_name` for every trace | the agent's name |
 | `OMEGA_FI_TRACING` | `off`, `false`, `0`, `no` or `disabled` turns tracing off with the keys still set | on |
 | `OMEGA_FI_CAPTURE_CONTENT` | `false`, `0`, `off`, `no` or `disabled` sends no prompts, answers or tool payloads | content is sent |
