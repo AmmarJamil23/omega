@@ -7805,6 +7805,7 @@ export class OmegaRuntime {
                     resumedArguments = reviewed;
                   }
                 }
+                if (existing !== undefined && isReplayableMiddlewareFailureRecord(existing)) { return await replayMiddlewareSuppliedFailure({ existing, call, toolDefinition, idempotencyKey, journalTaskId, journalEpochId, journalIdentity, toolFingerprint: traceToolFingerprint(journalIdentity.fingerprint), trace: this.trace, traceId, runId, runSignal, screenModelBoundToolResult: (payload) => this.screenModelBoundToolResult(payload, call, traceId, runId), guardTool, modelBoundToolErrors, maskedSecretNotes: this.maskedSecretNotes, cmAdmissionGate, turn }); }
                 if (existing !== undefined && !retryablePreExecutionMediaDenial && resumedSuspension === undefined) { if (existing.status === "started" && isJournalStepOwnedByOtherActiveRun(journalStore, journalTaskId, activeJournalRunToken, existing.metadata)) { throw new OmegaRunInProgressError(journalTaskId, { stepId: existing.stepId }); }
                   const reason =
                     `Durable tool step ${existing.stepId} is ${existing.status}; ` +
@@ -7896,9 +7897,8 @@ export class OmegaRuntime {
               await journalResponse.store.save({
                 ...claim,
                 status: suppliedResult.ok ? "succeeded" : "failed",
-                ...(suppliedResult.ok
-                  ? { result: suppliedResult.content as JsonValue }
-                  : { error: suppliedResult.error ?? "beforeTool supplied failed result" })
+                result: suppliedResult.content as JsonValue,
+                ...(!suppliedResult.ok && suppliedResult.error !== undefined ? { error: suppliedResult.error } : {})
               });
               throwIfRuntimeAborted(runSignal);
               suppliedResult = {
@@ -7919,7 +7919,7 @@ export class OmegaRuntime {
                 name: suppliedResult.name,
                 callId: suppliedResult.id,
                 ok: suppliedResult.ok,
-                ...(suppliedResult.metadata ?? {})
+                ...(suppliedResult.metadata ?? {}), ...tracedErrorField(suppliedResult.ok, suppliedResult.error)
               })
             );
             throwIfRuntimeAborted(runSignal);
@@ -7940,7 +7940,7 @@ export class OmegaRuntime {
             } else {
               suppliedModelPayload = suppliedGuard.value;
             }
-            modelBoundToolContents.set(suppliedResult, suppliedModelPayload);
+            if (suppliedResult.ok) modelBoundToolContents.set(suppliedResult, suppliedModelPayload); else modelBoundToolErrors.set(suppliedResult, suppliedModelPayload);
             const suppliedRaw = serializeToolMessageContent(
               toolMessageWithMaskedSecretNote(this.maskedSecretNotes, call, suppliedModelPayload),
               ownField(options, "rawStringToolResults") === true && suppliedResult.ok
@@ -13416,4 +13416,148 @@ function compactOlderToolResults(results: ToolResult[]): void {
       }
     };
   }
+}
+
+type RuntimeJournalRecord = NonNullable<Awaited<ReturnType<OmegaDurableTaskJournalStore["get"]>>>;
+
+function tracedErrorField(ok: boolean, error: string | undefined): JsonObject {
+  if (ok) return {};
+  const traced = toolErrorForTrace(error);
+  return traced !== undefined ? { error: traced } : {};
+}
+
+function isReplayableMiddlewareFailureRecord(existing: RuntimeJournalRecord): boolean {
+  return (
+    existing.status === "failed" &&
+    heldMetadataField(existing, "suppliedByMiddleware") === true &&
+    heldMetadataField(existing, "toolExecuted") === false
+  );
+}
+
+async function replayMiddlewareSuppliedFailure(params: {
+  readonly existing: RuntimeJournalRecord;
+  readonly call: ToolCall;
+  readonly toolDefinition: ToolDefinition | undefined;
+  readonly idempotencyKey: string;
+  readonly journalTaskId: string;
+  readonly journalEpochId: string;
+  readonly journalIdentity: RuntimeToolJournalStepIdentity;
+  readonly toolFingerprint: string;
+  readonly trace: TraceSink;
+  readonly traceId: string;
+  readonly runId: string;
+  readonly runSignal: AbortSignal | undefined;
+  readonly screenModelBoundToolResult: (payload: JsonValue) => Promise<JsonValue>;
+  readonly guardTool: (
+    stage: "tool_call" | "tool_result",
+    value: JsonValue,
+    call: ToolCall
+  ) => Promise<{ readonly value: JsonValue; readonly denied?: { readonly guardrailId: string; readonly reason: string } }>;
+  readonly modelBoundToolErrors: WeakMap<ToolResult, JsonValue>;
+  readonly maskedSecretNotes: MaskedSecretNotes;
+  readonly cmAdmissionGate: { readonly admit: (input: { readonly tool: string; readonly key: string; readonly content: string; readonly turn: number }) => { readonly content: string } } | undefined;
+  readonly turn: number;
+}): Promise<{ readonly message: Message; readonly toolResult: ToolResult }> {
+  const {
+    existing,
+    call,
+    toolDefinition,
+    idempotencyKey,
+    journalTaskId,
+    journalEpochId,
+    journalIdentity,
+    toolFingerprint,
+    trace,
+    traceId,
+    runId,
+    runSignal,
+    screenModelBoundToolResult,
+    guardTool,
+    modelBoundToolErrors,
+    maskedSecretNotes,
+    cmAdmissionGate,
+    turn
+  } = params;
+  const rawResult = ownField(existing, "result");
+  const replayedContent: JsonValue = rawResult !== undefined ? (rawResult as JsonValue) : null;
+  const rawError = ownField(existing, "error");
+  const replayedError = typeof rawError === "string" ? rawError : undefined;
+  const replayedSuppliedBy = heldMetadataField(existing, "resultSuppliedBy");
+  const replayedResult: ToolResult = {
+    id: call.id,
+    name: call.name,
+    ok: false,
+    content: replayedContent,
+    ...(replayedError !== undefined ? { error: replayedError } : {}),
+    metadata: {
+      replayed: true,
+      suppliedByMiddleware: true,
+      toolExecuted: false,
+      ...(Array.isArray(replayedSuppliedBy) &&
+      replayedSuppliedBy.length > 0 &&
+      replayedSuppliedBy.every((name) => typeof name === "string")
+        ? { resultSuppliedBy: [...replayedSuppliedBy] }
+        : {}),
+      idempotencyKey,
+      journalStepId: existing.stepId,
+      toolFingerprint,
+      journalOccurrence: journalIdentity.occurrence,
+      ...journaledMiddlewareEdits(existing.metadata),
+      ...(replayedApprovalEdit(existing.metadata)?.resultMetadata ?? {})
+    }
+  };
+  await trace.record(
+    traceEvent(traceId, runId, "tool.replayed", {
+      name: call.name,
+      callId: call.id,
+      ok: false,
+      ...tracedErrorField(false, replayedError),
+      idempotencyKey,
+      taskId: journalTaskId,
+      epochId: journalEpochId,
+      journalStepId: existing.stepId,
+      toolFingerprint,
+      occurrence: journalIdentity.occurrence,
+      suppliedByMiddleware: true,
+      toolExecuted: false,
+      ...journaledMiddlewareEdits(existing.metadata),
+      ...(replayedApprovalEdit(existing.metadata)?.trace ?? {})
+    })
+  );
+  let modelBoundPayload = await screenModelBoundToolResult(
+    await traceUntrustedScreen(trace, projectToolErrorForModel(toolDefinition, replayedResult), call, false, traceId, runId)
+  );
+  const replayGuard = await guardTool("tool_result", modelBoundPayload, call);
+  throwIfRuntimeAborted(runSignal);
+  modelBoundPayload =
+    replayGuard.denied !== undefined
+      ? {
+          error: "guardrail withheld this tool result",
+          guardrailId: replayGuard.denied.guardrailId,
+          reason: replayGuard.denied.reason
+        }
+      : replayGuard.value;
+  modelBoundToolErrors.set(replayedResult, modelBoundPayload);
+  const replayedRaw = serializeToolMessageContent(
+    replayedToolMessage(existing.metadata, toolMessageWithMaskedSecretNote(maskedSecretNotes, call, modelBoundPayload)),
+    false
+  );
+  const replayedAdmitted =
+    cmAdmissionGate !== undefined
+      ? cmAdmissionGate.admit({
+          tool: call.name,
+          key: admissionKey(call.name, call.arguments),
+          content: replayedRaw,
+          turn
+        })
+      : undefined;
+  return {
+    message: {
+      role: "tool",
+      name: call.name,
+      toolCallId: call.id,
+      content: replayedAdmitted !== undefined ? replayedAdmitted.content : replayedRaw
+    },
+    toolResult: replayedResult
+  };
 }

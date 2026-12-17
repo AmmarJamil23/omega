@@ -540,6 +540,345 @@ describe("beforeTool supplied results, durable journaling, and execution marking
     expect(out2.toolResults[0]!.content).toEqual({ note: "text-only-cached" });
     expect(out2.toolResults[0]!.metadata?.replayed).toBe(true);
   });
+
+  it("replays beforeTool-supplied ok:false failures on durable resume with committed content and error after the hook changes", async () => {
+    let toolRuns = 0;
+    let hookMode: "fail" | "miss" | "succeed" = "fail";
+    const tool: ToolDefinition = {
+      name: "lookup",
+      description: "lookup",
+      inputSchema: {
+        type: "object",
+        properties: { key: { type: "string" } },
+        required: ["key"],
+        additionalProperties: false,
+      },
+      execute: async () => {
+        toolRuns += 1;
+        return { value: "live-tool-value" };
+      },
+    };
+
+    const makeMw = (): RuntimeMiddleware => ({
+      name: "policy-cache",
+      beforeTool: async (call) => {
+        if (hookMode === "miss") return undefined;
+        if (hookMode === "succeed") {
+          return {
+            result: {
+              id: call.id,
+              name: call.name,
+              ok: true,
+              content: { value: "changed-cache-answer" },
+            },
+          };
+        }
+        return {
+          result: {
+            id: call.id,
+            name: call.name,
+            ok: false,
+            content: { code: "QUOTA_EXCEEDED", retryAfterMs: 3000 },
+            error: "rate limited by policy",
+            metadata: { toolExecuted: true },
+          },
+        };
+      },
+    });
+
+    const journalStore = new InMemoryOmegaDurableTaskJournalStore();
+    const agent: AgentSpec = {
+      id: "a",
+      name: "A",
+      instructions: "Use lookup.",
+      model: "m",
+      tools: ["lookup"],
+    };
+
+    const runWithCapture = async () => {
+      let modelSeenToolMsg: string | undefined;
+      const provider = scriptedProvider("m", (req, idx) => {
+        if (idx === 0) {
+          return {
+            content: "",
+            toolCalls: [{ id: "tc-fail-1", name: "lookup", arguments: { key: "k" } }],
+          };
+        }
+        const toolMsg = req.messages.find((m) => m.role === "tool");
+        modelSeenToolMsg =
+          typeof toolMsg?.content === "string" ? toolMsg.content : JSON.stringify(toolMsg?.content);
+        return { content: `done-${hookMode}` };
+      });
+      const rt = makeRuntime(provider, [tool], [makeMw()]);
+      const out = await rt.run(
+        agent,
+        { input: "get k" },
+        { journal: { store: journalStore, runId: "durable-supplied-fail-1" } },
+      );
+      return { out, modelSeenToolMsg };
+    };
+
+    // Attempt 1: beforeTool supplies an ok:false failure; persisted to durable journal
+    const r1 = await runWithCapture();
+    expect(toolRuns).toBe(0);
+    expect(r1.out.toolResults).toHaveLength(1);
+    expect(r1.out.toolResults[0]?.ok).toBe(false);
+    expect(r1.out.toolResults[0]?.content).toEqual({ code: "QUOTA_EXCEEDED", retryAfterMs: 3000 });
+    expect(r1.out.toolResults[0]?.error).toBe("rate limited by policy");
+    expect(r1.out.toolResults[0]?.metadata?.suppliedByMiddleware).toBe(true);
+    expect(r1.out.toolResults[0]?.metadata?.toolExecuted).toBe(false);
+
+    const records = await journalStore.list({ taskId: "durable-supplied-fail-1" });
+    expect(records).toHaveLength(1);
+    expect(records[0]?.status).toBe("failed");
+    expect(records[0]?.result).toEqual({ code: "QUOTA_EXCEEDED", retryAfterMs: 3000 });
+    expect(records[0]?.error).toBe("rate limited by policy");
+
+    // Attempt 2 (resume): hook cache misses; replays committed failure without running tool or throwing
+    hookMode = "miss";
+    const r2 = await runWithCapture();
+    expect(toolRuns).toBe(0);
+    expect(r2.out.toolResults).toHaveLength(1);
+    expect(r2.out.toolResults[0]?.ok).toBe(false);
+    expect(r2.out.toolResults[0]?.content).toEqual({ code: "QUOTA_EXCEEDED", retryAfterMs: 3000 });
+    expect(r2.out.toolResults[0]?.error).toBe("rate limited by policy");
+    expect(r2.out.toolResults[0]?.metadata?.replayed).toBe(true);
+    expect(r2.out.toolResults[0]?.metadata?.suppliedByMiddleware).toBe(true);
+    expect(r2.out.toolResults[0]?.metadata?.toolExecuted).toBe(false);
+    expect(r2.modelSeenToolMsg).toBe(r1.modelSeenToolMsg);
+
+    // Attempt 3 (resume): hook later changes to return ok:true; committed failure still wins
+    hookMode = "succeed";
+    const r3 = await runWithCapture();
+    expect(toolRuns).toBe(0);
+    expect(r3.out.toolResults[0]?.ok).toBe(false);
+    expect(r3.out.toolResults[0]?.content).toEqual({ code: "QUOTA_EXCEEDED", retryAfterMs: 3000 });
+    expect(r3.out.toolResults[0]?.error).toBe("rate limited by policy");
+    expect(r3.out.toolResults[0]?.metadata?.replayed).toBe(true);
+    expect(r3.modelSeenToolMsg).toBe(r1.modelSeenToolMsg);
+  });
+
+  it("replays beforeTool-supplied ok:false failure preserving omitted error and structured content", async () => {
+    let toolRuns = 0;
+    let supply = true;
+    const tool: ToolDefinition = {
+      name: "lookup",
+      description: "lookup",
+      inputSchema: {
+        type: "object",
+        properties: { key: { type: "string" } },
+        required: ["key"],
+        additionalProperties: false,
+      },
+      execute: async () => {
+        toolRuns += 1;
+        return { value: "live" };
+      },
+    };
+    const mw: RuntimeMiddleware = {
+      name: "content-only-fail",
+      beforeTool: async (call) =>
+        supply
+          ? {
+              result: {
+                id: call.id,
+                name: call.name,
+                ok: false,
+                content: { reason: "blocked", detail: 42 },
+              },
+            }
+          : undefined,
+    };
+    const journalStore = new InMemoryOmegaDurableTaskJournalStore();
+    const agent: AgentSpec = {
+      id: "a",
+      name: "A",
+      instructions: "Use lookup.",
+      model: "m",
+      tools: ["lookup"],
+    };
+
+    const p1 = scriptedProvider("m", (_req, idx) =>
+      idx === 0
+        ? { content: "", toolCalls: [{ id: "tc-nf-1", name: "lookup", arguments: { key: "x" } }] }
+        : { content: "done-1" },
+    );
+    const out1 = await makeRuntime(p1, [tool], [mw]).run(
+      agent,
+      { input: "get x" },
+      { journal: { store: journalStore, runId: "durable-supplied-noerr-1" } },
+    );
+    expect(out1.toolResults[0]?.ok).toBe(false);
+    expect(out1.toolResults[0]?.content).toEqual({ reason: "blocked", detail: 42 });
+    expect(out1.toolResults[0]?.error).toBeUndefined();
+
+    supply = false;
+    const p2 = scriptedProvider("m", (_req, idx) =>
+      idx === 0
+        ? { content: "", toolCalls: [{ id: "tc-nf-1", name: "lookup", arguments: { key: "x" } }] }
+        : { content: "done-2" },
+    );
+    const out2 = await makeRuntime(p2, [tool], [mw]).run(
+      agent,
+      { input: "get x" },
+      { journal: { store: journalStore, runId: "durable-supplied-noerr-1" } },
+    );
+    expect(toolRuns).toBe(0);
+    expect(out2.toolResults[0]?.ok).toBe(false);
+    expect(out2.toolResults[0]?.content).toEqual({ reason: "blocked", detail: 42 });
+    expect(out2.toolResults[0]?.error).toBeUndefined();
+    expect(out2.toolResults[0]?.metadata?.replayed).toBe(true);
+    expect(out2.toolResults[0]?.metadata?.suppliedByMiddleware).toBe(true);
+    expect(out2.toolResults[0]?.metadata?.toolExecuted).toBe(false);
+  });
+
+  it("still refuses to replay indeterminate physical tool failures and non-terminal middleware claims on durable resume", async () => {
+    let toolRuns = 0;
+    const tool: ToolDefinition = {
+      name: "charge",
+      description: "charge",
+      inputSchema: {
+        type: "object",
+        properties: { amount: { type: "number" } },
+        required: ["amount"],
+        additionalProperties: false,
+      },
+      execute: async () => {
+        toolRuns += 1;
+        throw new Error("gateway timeout after debit");
+      },
+    };
+    const journalStore = new InMemoryOmegaDurableTaskJournalStore();
+    const agent: AgentSpec = {
+      id: "a",
+      name: "A",
+      instructions: "Charge.",
+      model: "m",
+      tools: ["charge"],
+    };
+
+    // Real physical tool failure leaves a non-middleware journal record (started)
+    const p1 = scriptedProvider("m", (_req, idx) =>
+      idx === 0
+        ? {
+            content: "",
+            toolCalls: [{ id: "tc-phys-fail", name: "charge", arguments: { amount: 10 } }],
+          }
+        : { content: "done" },
+    );
+    const out1 = await makeRuntime(p1, [tool]).run(
+      agent,
+      { input: "charge 10" },
+      { journal: { store: journalStore, runId: "durable-phys-fail-1" } },
+    );
+    expect(out1.toolResults[0]?.ok).toBe(false);
+    expect(out1.toolResults[0]?.error).toContain("gateway timeout after debit");
+    expect(toolRuns).toBe(1);
+
+    // Resuming after a physical failure must still throw indeterminate error and never re-execute
+    const p2 = scriptedProvider("m", (_req, idx) =>
+      idx === 0
+        ? {
+            content: "",
+            toolCalls: [{ id: "tc-phys-fail", name: "charge", arguments: { amount: 10 } }],
+          }
+        : { content: "done" },
+    );
+    await expect(
+      makeRuntime(p2, [tool]).run(
+        agent,
+        { input: "charge 10" },
+        { journal: { store: journalStore, runId: "durable-phys-fail-1" } },
+      ),
+    ).rejects.toThrow(/indeterminate, so Omega will not execute it again/);
+    expect(toolRuns).toBe(1);
+
+    // A non-middleware failed journal record (e.g. physical failure settled as failed) also stays non-replayable
+    const [startedRecord] = await journalStore.list({ taskId: "durable-phys-fail-1" });
+    expect(startedRecord).toBeDefined();
+    if (startedRecord === undefined) return;
+    await journalStore.save({
+      taskId: startedRecord.taskId,
+      epochId: startedRecord.epochId,
+      stepId: startedRecord.stepId,
+      idempotencyKey: startedRecord.idempotencyKey,
+      stepKind: startedRecord.stepKind,
+      input: startedRecord.input,
+      status: "failed",
+      error: "physical failure",
+      metadata: startedRecord.metadata,
+    });
+    const p3 = scriptedProvider("m", (_req, idx) =>
+      idx === 0
+        ? {
+            content: "",
+            toolCalls: [{ id: "tc-phys-fail", name: "charge", arguments: { amount: 10 } }],
+          }
+        : { content: "done" },
+    );
+    await expect(
+      makeRuntime(p3, [tool]).run(
+        agent,
+        { input: "charge 10" },
+        { journal: { store: journalStore, runId: "durable-phys-fail-1" } },
+      ),
+    ).rejects.toThrow(/is failed; its external effect is indeterminate/);
+    expect(toolRuns).toBe(1);
+
+    // A non-terminal started middleware-supplied claim (crash mid-commit) also remains fail-closed
+    const crashStore = new InMemoryOmegaDurableTaskJournalStore();
+    const origSave = crashStore.save.bind(crashStore);
+    let saveCalls = 0;
+    crashStore.save = async (record) => {
+      saveCalls += 1;
+      if (saveCalls === 2) throw new Error("simulated crash before terminal save");
+      return origSave(record);
+    };
+    const failingMw: RuntimeMiddleware = {
+      name: "crash-mw",
+      beforeTool: async (call) => ({
+        result: {
+          id: call.id,
+          name: call.name,
+          ok: false,
+          content: { code: "E_CRASH" },
+          error: "mw err",
+        },
+      }),
+    };
+    const p4 = scriptedProvider("m", (_req, idx) =>
+      idx === 0
+        ? {
+            content: "",
+            toolCalls: [{ id: "tc-phys-fail", name: "charge", arguments: { amount: 10 } }],
+          }
+        : { content: "done" },
+    );
+    await expect(
+      makeRuntime(p4, [tool], [failingMw]).run(
+        agent,
+        { input: "charge 10" },
+        { journal: { store: crashStore, runId: "durable-mw-started-1" } },
+      ),
+    ).rejects.toThrow(/simulated crash before terminal save/);
+    crashStore.save = origSave;
+    const p5 = scriptedProvider("m", (_req, idx) =>
+      idx === 0
+        ? {
+            content: "",
+            toolCalls: [{ id: "tc-phys-fail", name: "charge", arguments: { amount: 10 } }],
+          }
+        : { content: "done" },
+    );
+    await expect(
+      makeRuntime(p5, [tool]).run(
+        agent,
+        { input: "charge 10" },
+        { journal: { store: crashStore, runId: "durable-mw-started-1" } },
+      ),
+    ).rejects.toThrow(/is started; its external effect is indeterminate/);
+    expect(toolRuns).toBe(1);
+  });
 });
 
 describe("durable journal claim takeover protection", () => {
