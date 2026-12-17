@@ -115,9 +115,11 @@ export async function readOrder(path: string, threadId: string) {
 
 `app.deleteWorkflowThread(threadId, { checkpointer })` removes every run of the thread and returns `{ threadId, runsDeleted, checkpointsDeleted }`. `app.pruneWorkflowThread(threadId, { checkpointer, keep: "latest" })` trims each run to its newest checkpoint, or to the newest N when `keep` is a number. A waiting or stopped run also keeps the checkpoint it resumes from. Pruned checkpoints leave the state history and cannot be forked from. These are LangGraph's `delete_thread` and `prune`.
 
+A checkpointer also keeps at most `maxCheckpoints` checkpoints per run (default 10) as the run goes, and drops older ones. Pass `createWorkflowCheckpointer({ store, maxCheckpoints: Infinity })` to keep every checkpoint, for example to fork from any round. The Postgres, SQLite, file and in-memory stores save each round as one appended checkpoint holding only what changed, not the whole run.
+
 <details><summary>Source</summary>
 
-`deleteWorkflowThread` and `pruneWorkflowThread` in `packages/core/src/workflow-thread-checkpointer.ts`; the tests are in `packages/core/src/workflow-thread-delete.test.ts`.
+`deleteWorkflowThread` and `pruneWorkflowThread` in `packages/core/src/workflow-thread-checkpointer.ts`; the tests are in `packages/core/src/workflow-thread-delete.test.ts`. Default retention (`DEFAULT_WORKFLOW_CHECKPOINTER_MAX_CHECKPOINTS`) and delta checkpoints: `packages/core/src/workflow-thread-checkpointer.ts`, `packages/core/src/workflow-checkpoint-delta.ts`; the tests are in `packages/core/src/workflow-checkpoint-scale.test.ts` and `packages/core/src/postgres-workflow-run-store-checkpoints.test.ts`.
 
 </details>
 <!-- /steps -->
