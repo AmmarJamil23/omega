@@ -29,7 +29,16 @@
  */
 import { createHash } from "node:crypto";
 import { ownField } from "./own-fields.js";
-import { SHELL_PROGRAMS, argsReadProgramFromStdin, stdinProgramGrammar } from "./shell-line-wrappers.js";
+import { parseShellEvents } from "./shell-line-commands.js";
+import { lexShellLine, type ShellToken, type ShellWord } from "./shell-line-lexer.js";
+import {
+  COMMAND_WRAPPERS,
+  SHELL_PROGRAMS,
+  argsReadProgramFromStdin,
+  scanShellInvocation,
+  scanWrapper,
+  stdinProgramGrammar
+} from "./shell-line-wrappers.js";
 import {
   classifyOmegaCommandRisk,
   createOmegaWorkerCommandApproval,
@@ -330,39 +339,104 @@ const PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS: ReadonlyMap<string, ReadonlySet<st
   ["bun", new Set(["create", "c"])]
 ]);
 
-// `npm init` options that take a value: the word after one is that value, not the initializer operand.
-const INITIALIZER_VALUE_FLAGS: ReadonlyMap<string, ReadonlySet<string>> = new Map([
-  ["npm", new Set(["--init-author-name", "--init-author-email", "--init-author-url", "--init-license", "--init-module", "--init-type", "--init-version", "--scope"])]
+// `npm init` options that take a value in every npm release from 9 on (npm's own option types, read by nopt): the
+// word after one is that value, not the initializer operand. `--init-type` is not here: npm 9 and 10 do not know it,
+// take it as boolean, and run the next word as the initializer.
+const NPM_INITIALIZER_VALUE_FLAGS: ReadonlySet<string> = new Set([
+  "--init-author-name",
+  "--init-author-email",
+  "--init-author-url",
+  "--init-license",
+  "--init-module",
+  "--init-version",
+  "--scope"
 ]);
 
-// A shell redirection word (`>`, `2>&1`, `>>log`, `&>`); with nothing attached, its target is the next word.
-const SHELL_REDIRECTION_WORD_RE = /^(?:\d+|&)?(?:>>|<<<|<<|>&|<&|>|<)(.*)$/;
-
 /**
- * True when the words after an initializer subcommand hold a package operand: a word that is not an option,
- * an option's value, an explicit boolean after an option (`--yes true`) or a redirection. After `--` every
- * word is an operand. An unknown option is taken as boolean, so the word after it counts (fails closed).
+ * True when the words after an initializer subcommand hold a package operand, as each tool parses them:
+ * - npm (nopt): options are skipped, with the value of an option that takes one and an explicit `true`/`false`
+ *   after any other (`--yes true`). An unknown option is boolean, so the word after it is the operand (fails
+ *   closed). After `--` any word is an operand.
+ * - pnpm: any word, even one that looks like an option (`pnpm create --silent` fetches `create---silent`).
+ * - yarn and bun: any word that is not an option; an option never takes the next word (`yarn create --verbose true`
+ *   fetches `create-true`).
  */
 function hasInitializerOperand(program: string, rest: readonly string[]): boolean {
-  const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get(program);
-  const initializerValueFlags = INITIALIZER_VALUE_FLAGS.get(program);
+  if (program === "pnpm") return rest.length > 0;
+  if (program !== "npm") return rest.some((word) => !(word.startsWith("-") && word.length > 1));
+  const valueFlags = PACKAGE_RUNNER_VALUE_FLAGS.get("npm");
   for (let i = 0; i < rest.length; i += 1) {
     const token = rest[i] ?? "";
     if (token === "--") return i + 1 < rest.length;
-    const redirection = SHELL_REDIRECTION_WORD_RE.exec(token);
-    if (redirection !== null) {
-      if (redirection[1] === "") i += 1;
-      continue;
-    }
     if (token.startsWith("-") && token.length > 1) {
       if (token.includes("=")) continue;
       const next = rest[i + 1];
-      if (valueFlags?.has(token) || initializerValueFlags?.has(token) || next === "true" || next === "false") i += 1;
+      if (valueFlags?.has(token) || NPM_INITIALIZER_VALUE_FLAGS.has(token) || next === "true" || next === "false") i += 1;
       continue;
     }
     return true;
   }
   return false;
+}
+
+const INITIALIZER_SCAN_MAX_DEPTH = 8;
+
+/** A shell word as text: its literal text, or `$NAME` / `$(…)` for an expansion (never an option, so an operand). */
+function shellWordText(word: ShellWord): string {
+  return word.parts
+    .map((part) => (part.kind === "text" ? part.text : part.kind === "param" ? `$${part.name}` : "$(…)"))
+    .join("");
+}
+
+/**
+ * True when a simple command of the line runs an initializer with a package operand, also behind a wrapper the
+ * command splitter follows (`sudo`, `env`, `env -S`, `timeout`, `xargs`…), inside `$(…)` or `<(…)`, or in a
+ * `bash -c` script. It reads the shell's own words, so a quoted value stays one word
+ * (`--init-author-name 'Jane Doe'`), `&&`, `||`, `;`, `|`, a newline or a `#` comment end the command, and
+ * redirections are not words.
+ */
+function lineRunsRemoteInitializer(line: string, depth: number): boolean {
+  return depth <= INITIALIZER_SCAN_MAX_DEPTH && tokensRunRemoteInitializer(lexShellLine(line).tokens, depth);
+}
+
+function tokensRunRemoteInitializer(tokens: readonly ShellToken[], depth: number): boolean {
+  if (depth > INITIALIZER_SCAN_MAX_DEPTH) return false;
+  for (const event of parseShellEvents(tokens)) {
+    const words = event.kind === "command" ? [...event.assignments, ...event.words] : "words" in event ? (event.words ?? []) : [];
+    for (const word of words) {
+      for (const part of word.parts) {
+        if ((part.kind === "command-sub" || part.kind === "process-sub") && tokensRunRemoteInitializer(part.body, depth + 1)) {
+          return true;
+        }
+      }
+    }
+    if (event.kind === "command" && event.words.length > 0 && argvRunsRemoteInitializer(event.words.map(shellWordText), depth)) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/** `appended`: under `xargs`, which appends words from its input, so an initializer gets an operand anyway. */
+function argvRunsRemoteInitializer(argv: readonly string[], depth: number, appended = false): boolean {
+  if (depth > INITIALIZER_SCAN_MAX_DEPTH || argv.length === 0) return false;
+  const program = programBasename(argv[0] ?? "");
+  const args = argv.slice(1);
+  if (SHELL_PROGRAMS.has(program)) {
+    const scan = scanShellInvocation(args, 0);
+    const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
+    return script !== undefined && lineRunsRemoteInitializer(script, depth + 1);
+  }
+  const wrapper = COMMAND_WRAPPERS[program];
+  if (wrapper !== undefined) {
+    const scan = scanWrapper(wrapper, argv, 1);
+    if (scan.split !== undefined && lineRunsRemoteInitializer(scan.split, depth + 1)) return true;
+    return scan.program > 0 && argvRunsRemoteInitializer(argv.slice(scan.program), depth + 1, appended || program === "xargs");
+  }
+  const initializers = PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS.get(program);
+  if (initializers === undefined) return false;
+  const runner = findPackageRunnerSubcommand(program, args);
+  return runner !== undefined && initializers.has(runner.word) && (appended || hasInitializerOperand(program, runner.rest));
 }
 
 /** The package manager subcommand word (lowercased when it is a runner or initializer) and the words after it. */
@@ -497,13 +571,13 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
     hits.push({ level: "high", factor: "opaque_or_egress_shape" });
   }
 
-  // C0749: remote-code package runners (`npx`, `bunx`, `uvx`, `pnpm dlx`/`exec`, `yarn dlx`, `npm exec`/`exe`/`x`, `pipx`, `uv tool run`, remote `go run`)
-  // and initializers given a package operand (`npm init`/`create <pkg>`, `pnpm`/`yarn`/`bun create <pkg>`).
-  const runner =
+  // C0749: remote-code package runners (`npx`, `bunx`, `uvx`, `pnpm dlx`/`exec`, `yarn dlx`, `npm exec`/`exe`/`x`, `pipx`, `uv tool run`, remote `go run`).
+  // Initializers given a package operand (`npm init <pkg>`, `pnpm create <pkg>`) are rated on the shell's own words in
+  // classifyHardenedCommandRisk (lineRunsRemoteInitializer), not on this unquoted segment text.
+  const runnerSub =
     program === "pnpm" || program === "yarn" || program === "npm" || program === "bun"
-      ? findPackageRunnerSubcommand(program, args)
+      ? findPackageRunnerSubcommand(program, args)?.word
       : undefined;
-  const runnerSub = runner?.word;
   if (REMOTE_PACKAGE_RUNNERS.has(program)) {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "pnpm" && (runnerSub === "dlx" || runnerSub === "exec")) {
@@ -513,12 +587,6 @@ function classifySingleSegment(segment: string): SegmentRiskHit[] {
   } else if (program === "npm" && (runnerSub === "exec" || runnerSub === "exe" || runnerSub === "x")) {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "bun" && runnerSub === "x") {
-    hits.push({ level: "high", factor: "remote_code_execution" });
-  } else if (
-    runner !== undefined &&
-    PACKAGE_RUNNER_INITIALIZER_SUBCOMMANDS.get(program)?.has(runner.word) &&
-    hasInitializerOperand(program, runner.rest)
-  ) {
     hits.push({ level: "high", factor: "remote_code_execution" });
   } else if (program === "pipx") {
     hits.push({ level: "high", factor: "remote_code_execution" });
@@ -651,6 +719,7 @@ export function classifyHardenedCommandRisk(input: HardenedCommandRiskInput): Om
       raise(hit.level, hit.factor);
     }
   }
+  if (lineRunsRemoteInitializer(command, 0)) raise("high", "remote_code_execution");
 
   if (typeof stdin === "string" && stdin.trim().length > 0) {
     const invokesCodeReader = candidates.some((candidate) => isCodeReadingStdinProgram(candidate));
