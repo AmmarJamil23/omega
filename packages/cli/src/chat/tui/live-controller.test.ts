@@ -7221,6 +7221,34 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(JSON.stringify(await memory.list())).not.toContain("HIGH_RISK_PROVISIONAL_CANARY");
   }, 30000);
 
+  it("discards a provisional high-risk stream from the durable transcript on /exit", async () => {
+    const provider = new HighRiskMarkerUntilAbortProvider();
+    const sessionStore = new InMemoryDurableRunStore();
+    const sessionId = "candidate-resolution-exit-private-buffer";
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider, memory: new InMemoryMemoryStore(), sessionStore, workspace: workspaceRoot },
+      args: ["--model", "fixture", "--session", sessionId, "--max-retries", "0", "--no-society-auto"],
+      workspaceRoot,
+    });
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit(
+      "According to the publisher's displayed chart, report the unadjusted threshold crossing.",
+    );
+    await provider.streamStarted;
+    await tick(50);
+
+    controller.stop();
+    await controller.shutdown!();
+
+    const durableText = JSON.stringify(await sessionStore.list());
+    expect(durableText).toContain("unadjusted threshold crossing");
+    expect(durableText).not.toContain("HIGH_RISK_PROVISIONAL_CANARY");
+    expect(durableText).not.toContain("HIGH_RISK_PRIVATE_MARKER_CANARY");
+    expect(durableText).not.toContain("OMEGA_CANDIDATE_RESOLUTION");
+  }, 30000);
+
   it("preserves a high-risk runtime handoff without treating it as an unsupported answer", async () => {
     const provider = new HighRiskHandoffProvider();
     const c = collector();

@@ -14,6 +14,7 @@ import {
 } from "@omega/core";
 import { createLiveTuiController } from "./live-controller.js";
 import { collector } from "./settle-fixture.test-helper.js";
+import type { TuiEventHandlers } from "./types.js";
 
 const SKEPTIC_RESPONSE = {
   content: 'VERDICT: CORRECT\n{"deliverables":[],"statedCheck":null,"properties":[],"examples":[],"requiredMechanisms":[],"mechanismGroundings":[],"sizeLimits":[]}',
@@ -52,6 +53,24 @@ class HoldUntilAbortProvider implements ModelProvider {
   }
 }
 
+/** Streams and completes a fixed reply. */
+class CompletingProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  constructor(private readonly reply: string) {}
+  async generate(request: ModelRequest): Promise<ModelResponse> {
+    return isSideCall(request) ? SKEPTIC_RESPONSE : { content: this.reply };
+  }
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    if (isSideCall(request)) {
+      yield { kind: "model.stream.completed", response: SKEPTIC_RESPONSE };
+      return;
+    }
+    yield { kind: "model.stream.delta", content: this.reply };
+    yield { kind: "model.stream.completed", response: { content: this.reply } };
+  }
+}
+
 /** A store whose transcript writes always fail. */
 class FailingTranscriptStore extends InMemoryDurableRunStore {
   override async update(...args: Parameters<InMemoryDurableRunStore["update"]>): ReturnType<InMemoryDurableRunStore["update"]> {
@@ -69,8 +88,8 @@ async function transcriptOf(store: InMemoryDurableRunStore): Promise<Array<{ rol
   return (record?.metadata?.transcript ?? []) as Array<{ role: string; content: string }>;
 }
 
-async function startTurn(store: InMemoryDurableRunStore, provider: HoldUntilAbortProvider, sessionId: string) {
-  const c = collector();
+async function startTurn(store: InMemoryDurableRunStore, provider: ModelProvider, sessionId: string, inner?: TuiEventHandlers) {
+  const c = collector(inner);
   const controller = createLiveTuiController({
     io: { provider, memory: new InMemoryMemoryStore(), sessionStore: store, workspace: process.cwd() },
     args: ["--model", "fixture", "--session", sessionId, "--max-retries", "0", "--no-society-auto"],
@@ -82,7 +101,7 @@ async function startTurn(store: InMemoryDurableRunStore, provider: HoldUntilAbor
 }
 
 describe("/exit while a turn runs — stop() saves the turn", () => {
-  it("keeps the question and the streamed partial, marked as cut off", async () => {
+  it("keeps the question and the streamed partial", async () => {
     const store = new InMemoryDurableRunStore();
     const provider = new HoldUntilAbortProvider("PARTIAL_REPLY_CANARY so far");
     const { controller } = await startTurn(store, provider, "exit-mid-stream");
@@ -128,6 +147,28 @@ describe("/exit while a turn runs — stop() saves the turn", () => {
     await controller.shutdown!();
 
     expect(controller.transcriptDurability!()).toEqual({ pendingWrites: 0, lastWriteFailed: true });
+  }, 30_000);
+
+  it("an answer already accepted when /exit lands is saved once, not again as a partial", async () => {
+    const store = new InMemoryDurableRunStore();
+    const provider = new CompletingProvider("FINAL_ANSWER_CANARY done");
+    let stopNow: (() => void) | undefined;
+    const noop = (): void => {};
+    const inner: TuiEventHandlers = {
+      onMessage: (m) => { if (m.id.startsWith("a-final-")) stopNow?.(); },
+      onStreamDelta: noop, onStreamEnd: noop, onTool: noop, onThinking: noop, onStatus: noop,
+      onApproval: noop, onModelOptions: noop, onSocietyTree: noop, onExit: noop,
+    };
+    const { controller } = await startTurn(store, provider, "exit-after-answer", inner);
+    let stoppedAtAnswer = false;
+    stopNow = () => { if (!stoppedAtAnswer) { stoppedAtAnswer = true; controller.stop(); } };
+    controller.submit("DELTA question");
+    await vi.waitFor(() => expect(stoppedAtAnswer).toBe(true), { timeout: 10_000 });
+    await controller.shutdown!();
+
+    const transcript = await transcriptOf(store);
+    expect(transcript.map((m) => m.content)).toContain("DELTA question");
+    expect(transcript.filter((m) => m.content.includes("FINAL_ANSWER_CANARY"))).toHaveLength(1);
   }, 30_000);
 
   it("an idle stop writes nothing", async () => {
