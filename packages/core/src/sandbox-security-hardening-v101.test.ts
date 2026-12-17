@@ -531,6 +531,73 @@ describe("C0749: remote-code execution and network-egress risk classification up
     }
   });
 
+  it("sees an initializer through variable assignments after a wrapper and through env -S, like its runner twin", () => {
+    // `NAME=value` after env, sudo or doas sets a variable for the command; `env -S STRING ARGS` runs STRING's
+    // words followed by ARGS. Each prefix must leave the initializer rated as remote code exactly as it leaves
+    // the runner (`npm exec`, `pnpm dlx`, `bun x`).
+    const prefixes = [
+      "env -- FOO=1",
+      "env -i -- CI=1",
+      "env -u A -- B=1",
+      "env -u HOME",
+      "env -C /tmp",
+      "env --chdir=/tmp",
+      "sudo FOO=1",
+      "sudo -- FOO=1",
+      "sudo -u root CI=1",
+      "sudo -u root -- CI=1",
+      "sudo -E A=1 B=2",
+      "sudo -g wheel",
+      "sudo -h host",
+      "sudo -p prompt",
+      "sudo -D /tmp",
+      "sudo -R /",
+      "sudo -T 60",
+      "doas -u root FOO=1",
+      "env FOO=1 sudo -u root BAR=2 nice",
+      "sudo env -- CI=1 timeout 60 FOO=1"
+    ];
+    const twins: readonly (readonly [string, string])[] = [
+      ["npm init canary-pkg-x", "npm exec canary-pkg-x"],
+      ["pnpm create canary-pkg-x", "pnpm dlx canary-pkg-x"],
+      ["bun create canary-pkg-x", "bun x canary-pkg-x"]
+    ];
+    for (const prefix of prefixes) {
+      for (const [initializer, runner] of twins) {
+        expect(classifyHardenedCommandRisk({ command: `${prefix} ${runner}` }).factors, `${prefix} ${runner}`).toContain(
+          "remote_code_execution"
+        );
+        expect(classifyHardenedCommandRisk({ command: `${prefix} ${initializer}` }).factors, `${prefix} ${initializer}`).toContain(
+          "remote_code_execution"
+        );
+      }
+    }
+    for (const command of [
+      "env -S 'npm init' canary-pkg-x",
+      "env -S'npm init' canary-pkg-x",
+      "env --split-string='pnpm create' canary-pkg-x",
+      "nice env -S 'bun create' canary-pkg-x",
+      "env -S 'FOO=1 npm init' canary-pkg-x",
+      "env -S 'npm init canary-pkg-x'",
+      `env -S 'env -S "npm init"' canary-pkg-x`,
+      "sudo env -S 'npm create' canary-pkg-x"
+    ]) {
+      const risk = classifyHardenedCommandRisk({ command });
+      expect(risk.level, command).toBe("high");
+      expect(risk.factors, command).toContain("remote_code_execution");
+    }
+    for (const command of [
+      "env -- FOO=1 npm init -y",
+      "env -i -- CI=1 npm init --yes",
+      "sudo -u root CI=1 npm init -y",
+      "sudo -E A=1 B=2 pnpm create",
+      "env -S 'npm init' -y",
+      "env -S 'npm init -y'"
+    ]) {
+      expect(classifyHardenedCommandRisk({ command }).factors, command).not.toContain("remote_code_execution");
+    }
+  });
+
   it("rates an initializer given a package operand as a remote package runner, and a bare init as local", () => {
     // `npm init <pkg>` runs `npm exec create-<pkg>`. npm resolves `create`, `innit` and their unique
     // prefixes to `init`; bun takes `c` for `create`.

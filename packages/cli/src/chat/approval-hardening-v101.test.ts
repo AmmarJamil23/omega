@@ -645,7 +645,7 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       false,
       sandbox,
       true,
-      undefined,
+      () => [],
       undefined,
       undefined,
       undefined,
@@ -675,7 +675,7 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       false,
       sandbox,
       true,
-      undefined,
+      () => [],
       undefined,
       undefined,
       undefined,
@@ -736,7 +736,11 @@ describe("omega chat approval & workspace boundary hardening (v1.0.1)", () => {
       `${Array(9).fill("nice").join(" ")} npm init canary-pkg-x`,
       `${Array(9).fill("env").join(" ")} npm create canary-pkg-x`,
       `${Array(20).fill("command").join(" ")} pnpm create canary-pkg-x`,
-      `${Array(9).fill("nice").join(" ")} bun create canary-pkg-x`
+      `${Array(9).fill("nice").join(" ")} bun create canary-pkg-x`,
+      // A variable assignment after a wrapper, and env -S with words after its string.
+      "env -- FOO=1 npm init canary-pkg-x",
+      "env -i -- CI=1 pnpm create canary-pkg-x",
+      "env -S 'npm init' canary-pkg-x"
     ]) {
       expect(looksOpaqueOrEgressCapable(command), command).toBe(true);
       const before = prompts.length;

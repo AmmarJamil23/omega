@@ -421,26 +421,46 @@ function tokensRunRemoteInitializer(tokens: readonly ShellToken[], depth: number
 
 /**
  * The simple command `argv` runs a remote initializer, stepping through any number of wrappers (`sudo env nice …`)
- * at the same depth: each step starts the scan further along the argv, so the loop ends. Under `xargs`, which
- * appends words from its input, an initializer gets an operand anyway.
+ * at the same depth: each step starts the scan further along the argv, so the loop ends.
+ * - After a wrapper, a word holding `=` that is not an option sets a variable for the command (`env -- FOO=1 cmd`,
+ *   `sudo -u root CI=1 cmd`, `doas FOO=1 cmd`) and is skipped. Where the wrapper would instead run it as a program,
+ *   skipping it only rates more lines high.
+ * - `env -S STRING ARGS…` runs the words of STRING followed by ARGS as one command, so the scan continues on that
+ *   argv, one level deeper (`env -S` inside `env -S` nests).
+ * - Under `xargs`, which appends words from its input, an initializer gets an operand anyway.
  */
 function argvRunsRemoteInitializer(argv: readonly string[], depth: number): boolean {
+  let words = argv;
   let start = 0;
+  let level = depth;
+  let afterWrapper = false;
   let appended = false;
-  while (start < argv.length) {
-    const program = programBasename(argv[start] ?? "");
-    const args = argv.slice(start + 1);
+  while (start < words.length) {
+    const word = words[start] ?? "";
+    if (afterWrapper && !word.startsWith("-") && word.includes("=")) {
+      start += 1;
+      continue;
+    }
+    const program = programBasename(word);
+    const args = words.slice(start + 1);
     if (SHELL_PROGRAMS.has(program)) {
       const scan = scanShellInvocation(args, 0);
       const script = scan.inlineCommand ?? (scan.command !== undefined ? args[scan.command] : undefined);
-      return script !== undefined && lineRunsRemoteInitializer(script, depth + 1);
+      return script !== undefined && lineRunsRemoteInitializer(script, level + 1);
     }
     const wrapper = COMMAND_WRAPPERS[program];
     if (wrapper !== undefined) {
-      const scan = scanWrapper(wrapper, argv, start + 1);
-      if (scan.split !== undefined && lineRunsRemoteInitializer(scan.split, depth + 1)) return true;
-      if (scan.program <= start) return false;
+      const scan = scanWrapper(wrapper, words, start + 1);
+      afterWrapper = true;
       appended ||= program === "xargs";
+      if (scan.split !== undefined) {
+        level += 1;
+        if (level > INITIALIZER_SCAN_MAX_DEPTH) return true;
+        words = [...tokenizeSegmentWords(scan.split), ...(scan.program > start ? words.slice(scan.program) : [])];
+        start = 0;
+        continue;
+      }
+      if (scan.program <= start) return false;
       start = scan.program;
       continue;
     }
