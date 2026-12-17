@@ -1601,9 +1601,7 @@
       "package": "packages/cli",
       "file": "src/web-command.test.ts",
       "tests": [
-        "omega web — dependency-free web chat GUI builds the same cognitive organs the terminal chat builds",
-        "omega web — CLI entry (webCommand) --spec serves the agent the spec file names",
-        "omega web — CLI entry (webCommand) W-046: SIGTERM closes the server and webCommand returns 0 (it had no SIGTERM handler before)"
+        "omega web — dependency-free web chat GUI builds the same cognitive organs the terminal chat builds"
       ],
       "reason": "Fails on main (3 of 54 tests fail). First failure: omega web — dependency-free web chat GUI builds the same cognitive organs the terminal chat builds: AssertionError: expected { contextManager: true, …(8) } to match object { contextManager: true, …(6) }",
       "owner": "@nik13",
