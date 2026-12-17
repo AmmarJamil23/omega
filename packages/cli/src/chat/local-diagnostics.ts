@@ -90,9 +90,9 @@ const REDACTION_RULES: ReadonlyArray<{
   { name: "bearer-token", pattern: /\bBearer\s+[A-Za-z0-9._~+/-]+=*/gi, replace: "Bearer [redacted]" },
   { name: "jwt", pattern: /\beyJ[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+\.[A-Za-z0-9_-]+/g, replace: "[redacted-jwt]" },
   {
-    // OpenAI/Anthropic, GitHub, Slack, AWS access-key, Google API/OAuth prefixes.
+    // OpenAI (incl. dashed sk-proj-/sk-svcacct-/sk-admin-), OpenRouter sk-or-v1-, Anthropic, GitHub, Slack, AWS access-key, Google API/OAuth prefixes.
     name: "known-key-prefix",
-    pattern: /\b(?:sk-ant-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9]{16,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z_-]+)\b/g,
+    pattern: /\b(?:sk-ant-[A-Za-z0-9_-]{8,}|sk-[A-Za-z0-9][A-Za-z0-9_-]{15,}|gh[pousr]_[A-Za-z0-9]{16,}|github_pat_[A-Za-z0-9_]{20,}|xox[baprs]-[A-Za-z0-9-]{10,}|AKIA[0-9A-Z]{16}|AIza[0-9A-Za-z_-]{20,}|ya29\.[0-9A-Za-z_-]+)\b/g,
     replace: "[redacted-key]"
   },
   {

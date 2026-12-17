@@ -108,6 +108,18 @@ describe("local diagnostics — redaction", () => {
     expect(redacted).toContain("[redacted]");
   });
 
+  it.each([
+    ["OpenAI project key", "sk-" + "proj-" + "Zq8vT3xL".repeat(5)], // gitleaks:allow -- fixture
+    ["OpenAI service-account key", "sk-" + "svcacct-" + "Zq8vT3xL".repeat(4) + "_" + "Zq8vT3xL"], // gitleaks:allow -- fixture
+    ["OpenAI admin key", "sk-" + "admin-" + "Zq8vT3xL".repeat(5)], // gitleaks:allow -- fixture
+    ["OpenRouter key", "sk-or-" + "v1-" + "0a1b2c3d".repeat(8)] // gitleaks:allow -- fixture
+  ])("redacts a dashed %s echoed in a provider error body", (_label, key) => {
+    const redacted = redactSensitiveText(`404 {"error":"model not found for key ${key}"}`);
+    expect(redacted).not.toContain(key);
+    expect(redacted).not.toContain(key.slice(-16));
+    expect(redacted).toContain("[redacted-key]");
+  });
+
   it("collapses Windows home paths too", () => {
     expect(redactSensitiveText("saw C:\\Users\\alice\\creds")).toContain("~\\creds");
     expect(redactSensitiveText("saw C:\\Users\\alice\\creds")).not.toContain("alice");
