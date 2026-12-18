@@ -5,19 +5,18 @@ name: Lightspeed perf
 # secret, and compare.mjs writes both side by side into the job summary. Counters are meant to be
 # deterministic (not yet confirmed) and info values are noisy; a changed value never fails this job, and no speed claim is made from it. The job
 # fails when a measurement script fails on this change or reports that it measured nothing
-# (run-all.mjs --verify), or when either tree cannot be installed or built. It runs only when the
-# measurement code, the product packages it measures or the lockfile change, so it is not a required check.
+# (run-all.mjs --verify), or when either tree cannot be installed or built. A pull request runs it only when
+# the measurement code changes; a product change is measured by dispatching it on that branch. It is not a
+# required check.
 on:
   pull_request:
     paths:
       - "bench/lightspeed/**"
       # fanout-cpu.mjs imports buildWorkflow and createStubProvider from bench/fan-out-overhead.
       - "bench/fan-out-overhead/**"
-      - "packages/core/**"
-      - "packages/cli/**"
-      - "packages/memory/**"
-      - "pnpm-lock.yaml"
       - ".github/workflows/lightspeed-perf.yml"
+      # Product changes are measured by dispatching this workflow on their branch, so it never runs (or goes
+      # red) on unrelated pull requests.
   workflow_dispatch:
     inputs:
       base:
