@@ -39,6 +39,16 @@ export function liveBlockRowBudget(rows: number, chromeRows: number): number {
 }
 
 /**
+ * Rows the composer (its menus, box and key hints) may take: the region's soft height (`rows - 2`, as for
+ * the live block) less every other row in it (queue, panels, banners, status bar …) and less `reserveRows`
+ * (the live block's minimum while it is on screen). The composer fits its draft into what is left of
+ * this after its own chrome, so a tall draft scrolls instead of pushing its top past the hard cap.
+ */
+export function composerRowBudget(rows: number, otherRows: number, reserveRows = 0): number {
+  return Math.max(0, Math.floor(rows) - 2 - Math.max(0, Math.floor(otherRows)) - Math.max(0, Math.floor(reserveRows)));
+}
+
+/**
  * The most rows the whole repainting region may take (the HARD cap, see live-region-cap.ts): Ink clears
  * the screen only once a frame reaches `rows`, so `rows - 1` is the real limit. The soft budget above
  * keeps one row of slack under it for estimate error; the hard cap only binds in the frames the soft

@@ -10,6 +10,7 @@ import {
   type ComposerKey,
 } from "./Composer.js";
 import { defaultTuiTheme } from "../theme.js";
+import { collapsePaste, pastePlaceholderSpans } from "../paste-collapse.js";
 
 function k(partial: Partial<ComposerKey> = {}): ComposerKey {
   return {
@@ -181,6 +182,90 @@ describe("↑/↓ inside a soft-wrapped line move one row", () => {
   });
 });
 
+describe("↑/↓ never leave the caret inside a paste token", () => {
+  const token = collapsePaste(
+    Array.from({ length: 9 }, (_, i) => `p${i}`).join("\n"),
+    "",
+  )!.placeholder;
+  // At width 20 the token (15 … 15 + token.length) starts on row 0 and runs across rows 1 and 2.
+  const wrapped = `${"x".repeat(15)}${token}${"y".repeat(20)}`;
+  const span = pastePlaceholderSpans(wrapped)[0]!;
+  const inside = (c: number): boolean => c > span.start && c < span.end;
+
+  it("↓ into a token on a wrapped row lands after it", () => {
+    const r = applyComposerKey({ value: wrapped, historyIndex: 0, cursor: 3 }, "", down, [], [], {
+      wrapWidth: 20,
+    });
+    expect(r.cursor).toBe(span.end);
+  });
+
+  it("↑ into a token on a wrapped row lands before it", () => {
+    const r = applyComposerKey(
+      { value: wrapped, historyIndex: 0, cursor: wrapped.length - 2 },
+      "",
+      up,
+      [],
+      [],
+      {
+        wrapWidth: 20,
+      },
+    );
+    expect(r.cursor).toBe(span.start);
+  });
+
+  it("repeated ↓ then ↑ always move, never stop inside the token, and still reach history", () => {
+    for (const [key, from, edge] of [
+      [down, 0, "newer"],
+      [up, wrapped.length, "older"],
+    ] as const) {
+      let state = { value: wrapped, historyIndex: 0, cursor: from };
+      for (let step = 0; step < 10; step += 1) {
+        const r = applyComposerKey(state, "", key, ["older"], [], { wrapWidth: 20 });
+        if (r.value !== wrapped || r.cursor === state.cursor) break;
+        expect(inside(r.cursor)).toBe(false);
+        state = { value: r.value, historyIndex: r.historyIndex, cursor: r.cursor };
+      }
+      const last = applyComposerKey(state, "", key, ["older"], [], { wrapWidth: 20 });
+      if (edge === "older") expect(last.value).toBe("older");
+      else expect(last.cursor).toBe(state.cursor);
+    }
+  });
+
+  it("text typed after ↓ keeps the token whole", () => {
+    const moved = applyComposerKey(
+      { value: wrapped, historyIndex: 0, cursor: 3 },
+      "",
+      down,
+      [],
+      [],
+      { wrapWidth: 20 },
+    );
+    const typed = applyComposerKey(
+      { value: wrapped, historyIndex: 0, cursor: moved.cursor },
+      "Z",
+      k(),
+      [],
+      [],
+      {
+        wrapWidth: 20,
+      },
+    );
+    expect(typed.value).toContain(token);
+    expect(pastePlaceholderSpans(typed.value)).toHaveLength(1);
+  });
+
+  it("↑/↓ across a newline (no wrap width) snap the same way", () => {
+    const value = `abcdef\n${token}\nabcdef`;
+    const spans = pastePlaceholderSpans(value)[0]!;
+    expect(applyComposerKey({ value, historyIndex: 0, cursor: 3 }, "", down, [], []).cursor).toBe(
+      spans.end,
+    );
+    expect(
+      applyComposerKey({ value, historyIndex: 0, cursor: value.length - 3 }, "", up, [], []).cursor,
+    ).toBe(spans.start);
+  });
+});
+
 describe("↑ at the oldest history entry", () => {
   it("leaves the recalled entry and the cursor alone", () => {
     const entry = "line1\nline2";
@@ -224,14 +309,17 @@ describe("a draft taller than the composer's rows", () => {
     "\n",
   );
 
-  it("scrolls with the cursor and keeps the box borders", async () => {
-    const { stdin, lastFrame } = render(<Tall initial={draft} maxRows={8} />);
-    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("ln25"));
+  it("scrolls with the cursor and keeps the box borders, the whole composer inside maxRows", async () => {
+    const { stdin, lastFrame } = render(<Tall initial={draft} maxRows={11} />);
+    await vi.waitFor(() => {
+      const frame = lastFrame() ?? "";
+      expect(frame).toContain("ln25");
+      expect(frame.split("\n").length).toBeLessThanOrEqual(11);
+    });
     let frame = lastFrame() ?? "";
     expect(frame).not.toContain("ln01");
-    expect(frame).toContain("↑ 19 more lines");
+    expect(frame).toMatch(/↑ \d+ more lines/);
     expect(frame).toContain("╭");
-    expect(frame.split("\n").length).toBeLessThanOrEqual(8 + 2 + 1);
     for (let i = 0; i < 24; i += 1) {
       stdin.write("\u001b[A");
       await new Promise((r) => setTimeout(r, 10));
@@ -239,8 +327,9 @@ describe("a draft taller than the composer's rows", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").toContain("ln01"));
     frame = lastFrame() ?? "";
     expect(frame).not.toContain("ln25");
-    expect(frame).toContain("↓ 19 more lines");
+    expect(frame).toMatch(/↓ \d+ more lines/);
     expect(frame).toContain("╭");
+    expect(frame.split("\n").length).toBeLessThanOrEqual(11);
   });
 });
 

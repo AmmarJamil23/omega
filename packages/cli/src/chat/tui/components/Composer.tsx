@@ -1,4 +1,4 @@
-import { Box, Text, renderToString, useInput, useStdout } from "ink";
+import { Box, Text, measureElement, renderToString, useInput, useStdout, type DOMElement } from "ink";
 import stringWidth from "string-width";
 import { busyComposerHint } from "../busy-input-policy.js";
 import { slashQuestionHint } from "../../slash-question-channel.js";
@@ -251,12 +251,6 @@ export function composerVisualLines(value: string, cursor: number, width: number
 }
 
 /**
- * Rows the composer box must leave free in the terminal: its two borders, the key-hint line, the status
- * bar, and the row Ink needs below every frame.
- */
-export const COMPOSER_RESERVED_ROWS = 5;
-
-/**
  * The window `[start, end)` of `total` visual lines to draw in `maxRows` rows so that `cursorLine` is
  * visible. A clipped window leaves two of the rows for its `↑/↓ N more lines` markers, and it only
  * scrolls (from `prevStart`) when the cursor leaves it, so moving inside it does not jump the view.
@@ -275,6 +269,11 @@ export function composerViewport(
   if (cursorAt >= start + rows) start = cursorAt - rows + 1;
   return { start, end: start + rows };
 }
+
+/** Rows of the composer's own chrome before it is first measured: the box's two borders and the key-hint line. */
+const COMPOSER_BOX_CHROME_ROWS = 3;
+/** Fewest rows a clipped draft gets: one draft line and its two `↑/↓ N more lines` markers. */
+const MIN_COMPOSER_DRAFT_ROWS = 3;
 
 /** One styled run within a visual composer line (plain text, atomic paste token, or active mid-line cursor cell). */
 export interface ComposerLineRun {
@@ -390,8 +389,9 @@ export interface ComposerProps extends WithTheme {
   /** Terminal width — sizes the bordered input box to fill the row. */
   readonly columns?: number;
   /**
-   * Rows the draft may take inside the box. Omitted ⇒ the terminal height less {@link COMPOSER_RESERVED_ROWS}
-   * (no cap when the height is unknown). A taller draft scrolls to keep the cursor in view.
+   * Rows the whole composer (its menus and hints, box and key hints) may take; App derives it from the
+   * measured layout (see `useLiveBlockBudget`). The draft gets what its own chrome leaves, and a taller
+   * draft scrolls to keep the cursor in view. Omitted ⇒ no cap.
    */
   readonly maxRows?: number;
   /**
@@ -585,6 +585,17 @@ function cursorOnWrappedRow(v: string, c: number, width: number, dir: -1 | 1): n
   const row = dir < 0 ? other.rows.length - 1 : 0;
   if (c === end && row === other.rows.length - 1) return otherEnd;
   return otherStart + wrappedIndex(other, row, caret.cells);
+}
+
+/**
+ * W1-13 — a vertical move never leaves the caret inside a paste token (typing there would break the token,
+ * and its payload would not be swapped back at submit): ↑ snaps to the token's start, ↓ to its end, so the
+ * caret still moves the way it was going.
+ */
+function snapOutOfToken(v: string, c: number, dir: -1 | 1): number {
+  const span = placeholderSpanAfter(v, c);
+  if (span === undefined || span.start === c) return c;
+  return dir < 0 ? span.start : span.end;
 }
 
 function hasNonAscii(input: string): boolean {
@@ -920,9 +931,9 @@ function applyComposerKeyStep(
   if (key.upArrow) {
     if (wrapWidth !== undefined) {
       const rowAbove = cursorOnWrappedRow(value, cursor, wrapWidth, -1);
-      if (rowAbove !== undefined) { return { value, historyIndex, cursor: rowAbove }; }
+      if (rowAbove !== undefined) { return { value, historyIndex, cursor: snapOutOfToken(value, rowAbove, -1) }; }
     } else if (lineStart(value, cursor) > 0) {
-      return { value, historyIndex, cursor: cursorOnPreviousLine(value, cursor) };
+      return { value, historyIndex, cursor: snapOutOfToken(value, cursorOnPreviousLine(value, cursor), -1) };
     }
     if (history.length === 0) { return keep; }
     // Already on the oldest entry: nothing older to load, so the cursor stays where it is.
@@ -941,9 +952,9 @@ function applyComposerKeyStep(
   if (key.downArrow) {
     if (wrapWidth !== undefined) {
       const rowBelow = cursorOnWrappedRow(value, cursor, wrapWidth, 1);
-      if (rowBelow !== undefined) { return { value, historyIndex, cursor: rowBelow }; }
+      if (rowBelow !== undefined) { return { value, historyIndex, cursor: snapOutOfToken(value, rowBelow, 1) }; }
     } else if (lineEnd(value, cursor) < value.length) {
-      return { value, historyIndex, cursor: cursorOnNextLine(value, cursor) };
+      return { value, historyIndex, cursor: snapOutOfToken(value, cursorOnNextLine(value, cursor), 1) };
     }
     if (historyIndex <= 0) { return { value, historyIndex: 0, cursor }; }
     const nextIndex = historyIndex - 1;
@@ -1056,6 +1067,16 @@ export function Composer({
   const curCursor = Math.min(cursor, value.length);
   /** First visual line drawn when the draft is taller than its rows (see {@link composerViewport}). */
   const viewportStart = useRef(0);
+  // Rows the composer takes besides its draft lines (menus, hints, borders, key hints). Measured after each
+  // of its own commits: a menu opens inside the composer, with no App commit to re-measure it.
+  const outerRef = useRef<DOMElement | null>(null);
+  const draftRowsRef = useRef<DOMElement | null>(null);
+  const [ownChromeRows, setOwnChromeRows] = useState(COMPOSER_BOX_CHROME_ROWS);
+  useLayoutEffect(() => {
+    if (outerRef.current === null || draftRowsRef.current === null) return;
+    const measured = Math.max(0, measureElement(outerRef.current).height - measureElement(draftRowsRef.current).height);
+    setOwnChromeRows((previous) => (previous === measured ? previous : measured));
+  });
   // S10 — visual lines (post-wrap, with the cursor mapped onto its line). Text width = box width − border(2) −
   // Clamp to live TTY width so Ink's synchronous resize repaint never paints a stale wide box into a narrower terminal.
   const { stdout } = useStdout();
@@ -1938,19 +1959,18 @@ export function Composer({
   const fullLiveWidth = effectiveColumns !== undefined && stdout?.isTTY === true && stdout.columns === effectiveColumns;
   const boxWidthProp = fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: effectiveColumns } : {};
   const visualLines = composerVisualLines(value, curCursor, textWidth);
-  const rowBudget = maxRows ?? (stdout?.rows !== undefined && stdout.rows > 0 ? Math.max(1, stdout.rows - COMPOSER_RESERVED_ROWS) : Infinity);
   const viewport = composerViewport(
     visualLines.length,
     visualLines.findIndex((l) => l.cursorCol !== undefined),
     viewportStart.current,
-    rowBudget
+    maxRows !== undefined ? Math.max(MIN_COMPOSER_DRAFT_ROWS, maxRows - ownChromeRows) : Infinity
   );
   viewportStart.current = viewport.start;
   const hiddenAbove = viewport.start;
   const hiddenBelow = visualLines.length - viewport.end;
 
   return (
-    <Box flexDirection="column">
+    <Box ref={outerRef} flexDirection="column">
       {slashOpen ? (
         <SlashMenu
           theme={theme}
@@ -1999,6 +2019,7 @@ export function Composer({
         flexDirection="column"
         {...boxWidthProp}
       >
+        <Box ref={draftRowsRef} flexDirection="column">
         {hiddenAbove > 0 ? <Text color={theme.muted}>{`  ↑ ${hiddenAbove} more ${hiddenAbove === 1 ? "line" : "lines"}`}</Text> : null}
         {visualLines.slice(viewport.start, viewport.end).map((vline, shownIndex) => {
           const index = viewport.start + shownIndex;
@@ -2027,6 +2048,7 @@ export function Composer({
           );
         })}
         {hiddenBelow > 0 ? <Text color={theme.muted}>{`  ↓ ${hiddenBelow} more ${hiddenBelow === 1 ? "line" : "lines"}`}</Text> : null}
+        </Box>
       </Box>
       <Box {...(fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: Math.max(1, Math.floor(effectiveColumns)) } : {})}>
         {/* UI-G9: the hint is context-aware — dropdown nav while a menu is open, a "working · type to queue"
