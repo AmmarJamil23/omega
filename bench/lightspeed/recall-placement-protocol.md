@@ -1,4 +1,4 @@
-# Recall placement: paired answering protocol (OME-2726)
+# Recall placement: paired answering protocol
 
 Status: PREREGISTERED. Everything below is fixed before the first model call. The registration is the commit that adds this file; a change after any arm has run is a new protocol with a new name, and the runs made under this one are reported under this one.
 
