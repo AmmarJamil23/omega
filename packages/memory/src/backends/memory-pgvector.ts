@@ -7,11 +7,13 @@ import {
   type MemoryConnectorDescriptor,
   type MemoryStore,
   type MemoryStoreEmbeddingOptions,
-  applyBoundedLiveWindow,
-  validateBoundedLivePageOptions,
-  type MemoryBoundedLiveOrder,
   type MemoryStoreMutationOptions, type MemoryDeleteOptions, type MemoryListOptions
 } from "../stores/memory.js";
+import {
+  applyBoundedLiveWindow,
+  validateBoundedLivePageOptions,
+  type MemoryBoundedLiveOrder
+} from "../stores/bounded-find-live.js";
 import { declareMemoryStoreWriteGate } from "../internal/declare-store-write-gate.js";
 import { embedTextsBatched, memoryRecordEmbeddingText, type MemoryEmbedder } from "../embedding.js";
 import { resolveStoreEmbedder } from "../memory-embedding-default.js";

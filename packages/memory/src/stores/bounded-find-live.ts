@@ -1,6 +1,6 @@
 import type { MemoryRecord, MemoryScope } from "../types.js";
 
-/** Internal symbol implemented by built-in stores for indexed, paginated live-record lookup. */
+/** Internal symbol implemented by built-in stores for indexed live-record lookup. */
 export const MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
 
 export type MemoryBoundedLiveOrder = "asc" | "desc";
@@ -31,13 +31,26 @@ export interface MemoryBoundedLivePageWindow {
   readonly order: MemoryBoundedLiveOrder;
 }
 
-export const DEFAULT_BOUNDED_FIND_LIVE_PAGE_SIZE = 1024;
-
 function ownValue(target: object, key: string): unknown {
   if (!Object.hasOwn(target, key)) return undefined;
   const desc = Object.getOwnPropertyDescriptor(target, key);
   if (desc === undefined || !Object.hasOwn(desc, "value")) return undefined;
   return desc.value;
+}
+
+/** Attaches the internal findLive symbol with a null-prototype descriptor so Object.prototype accessors cannot break defineProperty. */
+export function defineFindLiveProperty(
+  target: object,
+  handler: (query: MemoryBoundedLiveQuery) => Promise<MemoryRecord[]>,
+): void {
+  Object.defineProperty(
+    target,
+    MEMORY_FIND_LIVE_SYMBOL,
+    Object.assign(Object.create(null), {
+      value: handler,
+      configurable: true,
+    }),
+  );
 }
 
 export function validateBoundedLivePageOptions(query: object): MemoryBoundedLivePageWindow {
@@ -81,43 +94,19 @@ export function applyBoundedLiveWindow<T>(
 }
 
 /**
- * Pages a store's internal `findLive` capability to exhaustion using bounded pages so completeness-critical
- * callers never suffer silent truncation past a single page limit while still avoiding unbounded `list()` scans
- * on built-in stores. Returns `undefined` when the store does not implement `findLive`.
+ * Reads all matching live records in one atomic snapshot via the store's internal `findLive` capability
+ * (no `limit`, no `offset` paging, no awaits between pages, and a single scan). Returns `undefined` when
+ * the store does not implement `findLive` so callers can fall back to `store.list`.
  */
-export async function findAllLiveBounded(
+export async function findAllLiveSingleSnapshot(
   store: object,
-  query: Omit<MemoryBoundedLiveQuery, "offset">,
-  options?: { readonly pageSize?: number; readonly signal?: AbortSignal },
+  query: Omit<MemoryBoundedLiveQuery, "limit" | "offset" | "order">,
+  options?: { readonly signal?: AbortSignal },
 ): Promise<MemoryRecord[] | undefined> {
   const findLive = (store as unknown as Record<symbol, unknown>)[MEMORY_FIND_LIVE_SYMBOL];
   if (typeof findLive !== "function") return undefined;
-  const pageSize = options?.pageSize ?? query.limit ?? DEFAULT_BOUNDED_FIND_LIVE_PAGE_SIZE;
-  if (!Number.isSafeInteger(pageSize) || pageSize <= 0) {
-    throw new TypeError("findAllLiveBounded takes pageSize as a positive integer.");
-  }
-  const out: MemoryRecord[] = [];
-  const seen = new Set<string>();
-  let offset = 0;
-  for (;;) {
-    options?.signal?.throwIfAborted();
-    const page = await (
-      findLive as (q: MemoryBoundedLiveQuery) => Promise<readonly MemoryRecord[]>
-    ).call(store, {
-      ...query,
-      limit: pageSize,
-      offset,
-    });
-    if (page.length === 0) break;
-    let added = 0;
-    for (const record of page) {
-      if (seen.has(record.id)) continue;
-      seen.add(record.id);
-      out.push(record);
-      added += 1;
-    }
-    if (added === 0 || page.length < pageSize) break;
-    offset += page.length;
-  }
-  return out;
+  options?.signal?.throwIfAborted();
+  return await (findLive as (q: MemoryBoundedLiveQuery) => Promise<MemoryRecord[]>).call(store, {
+    ...query,
+  });
 }

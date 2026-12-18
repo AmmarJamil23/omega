@@ -16,11 +16,13 @@ import {
   type MemoryDeleteOptions, type MemoryTenancy, type MemoryTenancyOptions,
   type MemoryScopeIdentity,
   type MemoryStore,
-  applyBoundedLiveWindow,
-  validateBoundedLivePageOptions,
-  type MemoryBoundedLiveOrder,
   type MemoryStoreMutationOptions
 } from "./stores/memory.js";
+import {
+  applyBoundedLiveWindow,
+  validateBoundedLivePageOptions,
+  type MemoryBoundedLiveOrder
+} from "./stores/bounded-find-live.js";
 import { MEMORY_SUPERSEDES_METADATA_KEY, memorySupersedesIds } from "./memory-supersession.js";
 import type { JsonObject, MemoryQuery, MemoryRecord, MemoryScope, MemorySearchResult } from "./types.js";
 
@@ -440,7 +442,7 @@ function exposeTenantFindLive(
 ): MemoryStore {
   const innerFindLive = (store as unknown as Record<symbol, unknown>)[TENANT_VIEW_FIND_LIVE_SYMBOL];
   if (typeof innerFindLive !== "function") return view;
-  Object.defineProperty(view, TENANT_VIEW_FIND_LIVE_SYMBOL, {
+  Object.defineProperty(view, TENANT_VIEW_FIND_LIVE_SYMBOL, Object.assign(Object.create(null), {
     configurable: true,
     value: async (query: TenantViewBoundedQueryInternal | undefined): Promise<MemoryRecord[]> => {
       const raw = (
@@ -499,7 +501,7 @@ function exposeTenantFindLive(
         .map((record) => copyAnswer(record, "record", () => record, false));
       return applyBoundedLiveWindow(listed, page);
     }
-  });
+  }));
   return view;
 }
 

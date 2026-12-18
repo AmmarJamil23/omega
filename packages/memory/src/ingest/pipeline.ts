@@ -67,7 +67,7 @@ import {
   type MemoryIngestReceipt
 } from "./types.js";
 import { MEMORY_INGEST_KEEP_PERSONAL_DATA, maskedMemoryKinds, mergeMemoryWriteMasked, resolveIngestWriteGate, screenConversationWhole, screenIngestChunks, screenIngestDocumentFields } from "./write-screen.js";
-import { findAllLiveBounded } from "../stores/bounded-find-live.js";
+import { findAllLiveSingleSnapshot } from "../stores/bounded-find-live.js";
 
 /**
  * The minimum store surface ingestion needs. Structural on purpose: the pipeline must not import the
@@ -1474,14 +1474,12 @@ function trackModelPasses(passes: MemoryExtractionPasses, stages: Set<string>): 
   });
 }
 
-const INGEST_FIND_LIVE_PAGE_SIZE = 1024;
-
 async function listIngestScopeBounded(
   store: { list(scope?: MemoryRecord["scope"], options?: { readonly identity: MemoryDocumentBinding }): Promise<MemoryRecord[]> },
   scope: MemoryRecord["scope"],
   identity: MemoryDocumentBinding
 ): Promise<MemoryRecord[]> {
-  const paged = await findAllLiveBounded(store, { scope, identity }, { pageSize: INGEST_FIND_LIVE_PAGE_SIZE });
-  if (paged !== undefined) return paged;
+  const snapshot = await findAllLiveSingleSnapshot(store, { scope, identity });
+  if (snapshot !== undefined) return snapshot;
   return await store.list(scope, { identity });
 }

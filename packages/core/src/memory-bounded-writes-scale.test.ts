@@ -7,12 +7,12 @@ import {
   createTenantScopedMemoryStore,
   ingestMemoryConversation,
   ingestMemoryDocument,
+  pruneSessionDigestsForErasedRecord,
   writeSessionDigests,
 } from "@omega/memory";
 import type { ConversationFactWriter } from "@omega/memory/ingest";
 import {
   FileMemoryStore,
-  findAllLiveBounded,
   InMemoryMemoryStore,
   MemoryScopeError,
   renderContextPack,
@@ -2302,7 +2302,7 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
     expect(listCalls).toBeGreaterThan(0);
   });
 
-  it("supports offset and order pagination on findLive across InMemory, File, Sqlite, and TenantScoped stores and terminates safely on offset-ignoring mocks", async () => {
+  it("supports single-snapshot unlimited findLive as well as explicit limit, offset, and order across InMemory, File, Sqlite, and TenantScoped stores", async () => {
     const dir = mkdtempSync(join(tmpdir(), "omega-findlive-page-"));
     const fileStore = new FileMemoryStore(join(dir, "mem.json"));
     const sqliteStore = await SqliteMemoryStore.open(join(dir, "mem.sqlite"));
@@ -2337,22 +2337,9 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
         const descTop3 = await findLive({ scope: "user", identity, limit: 3, offset: 0, order: "desc" });
         expect(descTop3.map((r) => r.id)).toEqual(expectedIds.slice(-3).reverse());
 
-        const allPaged = await findAllLiveBounded(store, { scope: "user", identity }, { pageSize: 4 });
-        expect(allPaged?.map((r) => r.id)).toEqual(expectedIds);
+        const allSingleSnapshot = await findLive({ scope: "user", identity });
+        expect(allSingleSnapshot.map((r) => r.id)).toEqual(expectedIds);
       }
-
-      // Guard: if a custom mock implements findLive without respecting offset, findAllLiveBounded still terminates cleanly.
-      let mockCalls = 0;
-      const fixedRecords = await memStore.list("user");
-      const stuckMock = {
-        [FIND_LIVE_SYMBOL]: async () => {
-          mockCalls += 1;
-          return fixedRecords.slice(0, 3);
-        },
-      };
-      const bounded = await findAllLiveBounded(stuckMock, { scope: "user" }, { pageSize: 3 });
-      expect(bounded).toHaveLength(3);
-      expect(mockCalls).toBe(2);
     } finally {
       sqliteStore.close();
       rmSync(dir, { recursive: true, force: true });
@@ -2483,11 +2470,11 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
       await omega.run("agent-hold-128", { input: "warmup-hold-128", sessionId: "sess-hold-warmup" });
       const listSpy = vi.spyOn(store, "list");
       await omega.run("agent-hold-128", { input: "hold me past 128", sessionId: "sess-hold-over-128" });
-      const allMatches = await findAllLiveBounded(
-        store,
-        { scope: "session", sessionId: "sess-hold-over-128", content: "hold me past 128" },
-        { pageSize: 128 },
-      );
+      const allMatches = await findLiveOf(store)({
+        scope: "session",
+        sessionId: "sess-hold-over-128",
+        content: "hold me past 128",
+      });
       const nonExpired = (allMatches ?? []).filter((r) => r.expiresAt === undefined);
       expect(nonExpired.map((r) => r.id)).toEqual([liveCopy.id]);
       expect(listSpy).not.toHaveBeenCalled();
@@ -2515,7 +2502,7 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
           tags: ["conversation"],
           importance: 0.7,
         },
-        async () => (await findAllLiveBounded(store, { scope: "user", identity: { ownerId: "ada" } })) ?? [],
+        async () => await findLiveOf(store)({ scope: "user", identity: { ownerId: "ada" } }),
       );
       const dir1 = await store.put(dir1Marked);
       const dir2Marked = await markStandingDirective(
@@ -2527,7 +2514,7 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
           tags: ["conversation"],
           importance: 0.7,
         },
-        async () => (await findAllLiveBounded(store, { scope: "user", identity: { ownerId: "ada" } })) ?? [],
+        async () => await findLiveOf(store)({ scope: "user", identity: { ownerId: "ada" } }),
       );
       const dir2 = await store.put(dir2Marked);
       const retractMarked = await markStandingDirective(
@@ -2539,7 +2526,7 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
           tags: ["conversation"],
           importance: 0.7,
         },
-        async () => (await findAllLiveBounded(store, { scope: "user", identity: { ownerId: "ada" } })) ?? [],
+        async () => await findLiveOf(store)({ scope: "user", identity: { ownerId: "ada" } }),
       );
       await store.put(retractMarked);
 
@@ -2610,7 +2597,7 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
         identity: { ownerId: "ada", sessionId: "sess-target-2101" },
       });
       expect(secondWritten.map((d) => d.id)).toEqual(firstWritten.map((d) => d.id));
-      const allDigests = await findAllLiveBounded(store, { hasSessionDigest: true, identity: { ownerId: "ada" } });
+      const allDigests = await findLiveOf(store)({ hasSessionDigest: true, identity: { ownerId: "ada" } });
       const targetDigests = (allDigests ?? []).filter(
         (r) => (r.metadata?.sessionDigest as { sessionId?: string } | undefined)?.sessionId === "sess-target-2101",
       );
@@ -2639,6 +2626,251 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
       expect(listSpy).not.toHaveBeenCalled();
     }
   });
+
+  it("never skips records under concurrent deletes/puts during pruneSessionDigestsForErasedRecord (>1024 digests) or doc re-ingest replace (>1024 records) and issues one atomic findLive scan", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omega-concurrent-snapshot-"));
+    const backends: readonly { readonly name: string; readonly create: () => Promise<{ store: MemoryStore; close: () => void }> }[] = [
+      {
+        name: "InMemoryMemoryStore",
+        create: async () => ({ store: new InMemoryMemoryStore(), close: () => {} }),
+      },
+      {
+        name: "SqliteMemoryStore",
+        create: async () => {
+          const store = await SqliteMemoryStore.open(join(dir, `db-${Math.random().toString(36).slice(2)}.sqlite`));
+          return { store, close: () => store.close() };
+        },
+      },
+    ];
+
+    try {
+      for (const backend of backends) {
+        // A) pruneSessionDigestsForErasedRecord with >1024 digests + concurrent deletes/puts mid-flight
+        {
+          const { store, close } = await backend.create();
+          try {
+            const erasedSourceId = "src-erased-secret-record";
+            const secretPhrase = "TOP_SECRET_ERASED_TOKEN_9941";
+            const totalDigests = 1120;
+            const targetIndices = new Set([1023, 1024, 1025, 1119]);
+            const earlyDigestIds: string[] = [];
+            const baseMs = Date.UTC(2026, 1, 1, 0, 0, 0);
+
+            for (let i = 0; i < totalDigests; i += 1) {
+              const startedAt = new Date(baseMs + i * 60_000).toISOString();
+              const quotesErased = targetIndices.has(i);
+              const sentences = quotesErased
+                ? [
+                    { text: `Safe note for session ${i}.`, sourceId: `src-safe-${i}` },
+                    { text: `Erased quote ${secretPhrase} in session ${i}.`, sourceId: erasedSourceId },
+                  ]
+                : [{ text: `Routine digest summary ${i}.`, sourceId: `src-routine-${i}` }];
+              const saved = await store.put({
+                scope: "user",
+                ownerId: "ada",
+                kind: "episodic",
+                content: sentences.map((s) => s.text).join("\n"),
+                tags: ["session-digest"],
+                importance: 0.5,
+                metadata: {
+                  sessionDigest: {
+                    version: "session-digest/v1",
+                    sessionId: `sess-prune-${i}`,
+                    startedAt,
+                    turnCount: sentences.length,
+                    sentences,
+                  },
+                },
+              });
+              if (i < 12) earlyDigestIds.push(saved.id);
+            }
+
+            const listSpy = vi.spyOn(store, "list");
+            const originalFindLive = findLiveOf(store);
+            let findLiveCalls = 0;
+            const seenQueries: Record<string, unknown>[] = [];
+            // Wrap findLive to verify single unlimited snapshot AND mutate earlier records right after findLive resolves
+            // (which would shift index 1024 -> 1023 and skip it under offset pagination).
+            Object.defineProperty(
+              store,
+              FIND_LIVE_SYMBOL,
+              Object.assign(Object.create(null), {
+                configurable: true,
+                value: async (query: Record<string, unknown>) => {
+                  findLiveCalls += 1;
+                  seenQueries.push({ ...query });
+                  const result = await originalFindLive(query);
+                  if (findLiveCalls === 1 && earlyDigestIds.length >= 2) {
+                    await store.delete(earlyDigestIds[0]!);
+                    await store.put({
+                      scope: "user",
+                      ownerId: "ada",
+                      kind: "episodic",
+                      content: "Concurrent fresh digest summary.",
+                      tags: ["session-digest"],
+                      importance: 0.4,
+                      metadata: {
+                        sessionDigest: {
+                          version: "session-digest/v1",
+                          sessionId: "sess-concurrent-fresh",
+                          startedAt: new Date(baseMs + 9999 * 60_000).toISOString(),
+                          turnCount: 1,
+                          sentences: [{ text: "Concurrent fresh digest summary.", sourceId: "src-concurrent" }],
+                        },
+                      },
+                    });
+                  }
+                  return result;
+                },
+              }),
+            );
+
+            // Also run concurrent deletes/puts alongside pruneSessionDigestsForErasedRecord.
+            const [pruned] = await Promise.all([
+              pruneSessionDigestsForErasedRecord(store, erasedSourceId, { redactContent: true }),
+              (async () => {
+                for (const id of earlyDigestIds.slice(1, 6)) {
+                  await store.delete(id);
+                }
+                await store.put({
+                  scope: "user",
+                  ownerId: "ada",
+                  kind: "episodic",
+                  content: "Parallel writer note.",
+                  tags: ["session-digest"],
+                  importance: 0.4,
+                  metadata: {
+                    sessionDigest: {
+                      version: "session-digest/v1",
+                      sessionId: "sess-parallel-writer",
+                      startedAt: new Date(baseMs + 9998 * 60_000).toISOString(),
+                      turnCount: 1,
+                      sentences: [{ text: "Parallel writer note.", sourceId: "src-parallel" }],
+                    },
+                  },
+                });
+              })(),
+            ]);
+
+            expect(findLiveCalls, `${backend.name}: prune must do exactly 1 atomic findLive call`).toBe(1);
+            expect(seenQueries[0]?.limit).toBeUndefined();
+            expect(seenQueries[0]?.offset).toBeUndefined();
+            expect(listSpy).not.toHaveBeenCalled();
+            expect(pruned.refreshed).toBe(targetIndices.size);
+            expect(pruned.removed).toBe(0);
+
+            const remaining = await originalFindLive({ hasSessionDigest: true });
+            const survivors = remaining.filter((r) => r.content.includes(secretPhrase));
+            expect(survivors, `${backend.name}: erased text must never survive in any digest`).toHaveLength(0);
+          } finally {
+            close();
+          }
+        }
+
+        // B) Document re-ingest replace with >1024 records in scope + concurrent deletes/puts mid-flight
+        {
+          const { store, close } = await backend.create();
+          try {
+            const fillerIds: string[] = [];
+            for (let i = 0; i < 1060; i += 1) {
+              const saved = await store.put({
+                scope: "workspace",
+                workspaceId: "ws-concurrent-doc",
+                content: `filler-ws-record-${i}`,
+                tags: ["filler"],
+                importance: 0.2,
+              });
+              if (i < 12) fillerIds.push(saved.id);
+            }
+            const provenance = { sourceUri: "file://concurrent-doc.md", channel: "docs", actor: "ada" } as const;
+            const binding = { scope: "workspace" as const, workspaceId: "ws-concurrent-doc" };
+            const firstIngest = await ingestMemoryDocument(
+              {
+                id: "doc-concurrent-replace",
+                text: `STALE_CHUNK_V1_ALPHA ${"alpha ".repeat(120)}\n\nSTALE_CHUNK_V1_BETA ${"beta ".repeat(120)}`,
+                provenance,
+                binding,
+              },
+              { store, chunking: { maxChars: 400, overlapChars: 0 } },
+            );
+            expect(firstIngest.recordIds.length).toBeGreaterThanOrEqual(2);
+
+            const listSpy = vi.spyOn(store, "list");
+            const originalFindLive = findLiveOf(store);
+            let findLiveCalls = 0;
+            const seenQueries: Record<string, unknown>[] = [];
+            Object.defineProperty(
+              store,
+              FIND_LIVE_SYMBOL,
+              Object.assign(Object.create(null), {
+                configurable: true,
+                value: async (query: Record<string, unknown>) => {
+                  findLiveCalls += 1;
+                  seenQueries.push({ ...query });
+                  const result = await originalFindLive(query);
+                  if (findLiveCalls === 1 && fillerIds.length >= 2) {
+                    await store.delete(fillerIds[0]!);
+                    await store.put({
+                      scope: "workspace",
+                      workspaceId: "ws-concurrent-doc",
+                      content: "concurrent-filler-put",
+                      tags: ["filler"],
+                      importance: 0.2,
+                    });
+                  }
+                  return result;
+                },
+              }),
+            );
+
+            const [reIngest] = await Promise.all([
+              ingestMemoryDocument(
+                {
+                  id: "doc-concurrent-replace",
+                  text: "FRESH_CHUNK_V2_ONLY",
+                  provenance,
+                  binding,
+                },
+                { store },
+              ),
+              (async () => {
+                for (const id of fillerIds.slice(1, 6)) {
+                  await store.delete(id);
+                }
+                await store.put({
+                  scope: "workspace",
+                  workspaceId: "ws-concurrent-doc",
+                  content: "parallel-workspace-write",
+                  tags: ["filler"],
+                  importance: 0.2,
+                });
+              })(),
+            ]);
+
+            expect(findLiveCalls, `${backend.name}: doc replace must do exactly 1 atomic findLive call`).toBe(1);
+            expect(seenQueries[0]?.limit).toBeUndefined();
+            expect(seenQueries[0]?.offset).toBeUndefined();
+            expect(listSpy).not.toHaveBeenCalled();
+            expect(reIngest.recordIds.length).toBeGreaterThan(0);
+            expect(await originalFindLive({ ids: firstIngest.recordIds, identity: binding })).toEqual([]);
+
+            const liveWorkspace = await originalFindLive({
+              scope: "workspace",
+              identity: { workspaceId: "ws-concurrent-doc" },
+            });
+            const staleChunks = liveWorkspace.filter((r) => r.content.includes("STALE_CHUNK_V1"));
+            expect(staleChunks, `${backend.name}: stale doc chunks must never survive replace`).toHaveLength(0);
+            const freshChunks = liveWorkspace.filter((r) => r.content.includes("FRESH_CHUNK_V2_ONLY"));
+            expect(freshChunks).toHaveLength(1);
+          } finally {
+            close();
+          }
+        }
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
+  }, 60_000);
 
   it("SqliteMemoryStore flushes pending group-commit puts before search, findLive, project, and listOperations for immediate read-after-put visibility", async () => {
     const dir = mkdtempSync(join(tmpdir(), "omega-sqlite-ryow-"));

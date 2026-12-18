@@ -10,7 +10,7 @@
 import { memorySourcePosition, memorySourceTime } from "./internal/source-position.js";
 import { sessionSummaryIndex } from "./internal/session-summary.js";
 import { annotateBitemporalText } from "./barmem/bitemporal-ledger.js";
-import { findAllLiveBounded } from "./stores/bounded-find-live.js";
+import { findAllLiveSingleSnapshot } from "./stores/bounded-find-live.js";
 import type { MemoryScopeIdentity, MemoryStore } from "./stores/memory.js";
 import type { JsonObject, MemoryRecord } from "./types.js";
 
@@ -1032,8 +1032,8 @@ export async function pruneSessionDigestsForErasedRecord(
   const redactContent = options.redactContent ?? true;
   let records: MemoryRecord[];
   try {
-    const paged = await findAllLiveBounded(store, { hasSessionDigest: true }, { pageSize: SESSION_DIGEST_PAGE_SIZE });
-    records = paged ?? await store.list();
+    const snapshot = await findAllLiveSingleSnapshot(store, { hasSessionDigest: true });
+    records = snapshot ?? await store.list();
   } catch (error) {
     if (error instanceof Error && error.name === "MemoryIdentityRequiredError") {
       records = await store.list();
@@ -1670,8 +1670,6 @@ export function renderSessionDigestSection(
   return { text, records: oldestFirst.map(({ digest }) => digest.record) };
 }
 
-const SESSION_DIGEST_PAGE_SIZE = 1024;
-
 async function findBoundedSessionDigestRecords(
   store: Pick<MemoryStore, "delete" | "list" | "put">,
   identity: MemoryScopeIdentity,
@@ -1679,17 +1677,13 @@ async function findBoundedSessionDigestRecords(
   digestsOnly: boolean
 ): Promise<MemoryRecord[]> {
   if (digestsOnly || sessionId === undefined) {
-    const paged = await findAllLiveBounded(
-      store,
-      { hasSessionDigest: true, identity },
-      { pageSize: SESSION_DIGEST_PAGE_SIZE }
-    );
-    if (paged !== undefined) return paged;
+    const snapshot = await findAllLiveSingleSnapshot(store, { hasSessionDigest: true, identity });
+    if (snapshot !== undefined) return snapshot;
     return await store.list(undefined, { identity });
   }
   const [turns, digests] = await Promise.all([
-    findAllLiveBounded(store, { sessionId, identity }, { pageSize: SESSION_DIGEST_PAGE_SIZE }),
-    findAllLiveBounded(store, { hasSessionDigest: true, identity }, { pageSize: SESSION_DIGEST_PAGE_SIZE })
+    findAllLiveSingleSnapshot(store, { sessionId, identity }),
+    findAllLiveSingleSnapshot(store, { hasSessionDigest: true, identity })
   ]);
   if (turns !== undefined && digests !== undefined) {
     const seen = new Set<string>();

@@ -17,7 +17,7 @@
  *    preference: nothing here builds a tool call or system-prompt text from it.
  */
 import type { MemoryRecord } from "./types.js";
-import { findAllLiveBounded, type MemoryStore } from "@omega/memory/stores";
+import type { MemoryStore } from "@omega/memory/stores";
 
 /** The tag a standing directive carries. */
 export const STANDING_DIRECTIVE_TAG = "standing-directive";
@@ -224,7 +224,7 @@ export function renderStandingDirectivesSection(
   return rows.length === 0 ? undefined : [STANDING_DIRECTIVES_HEADER, ...rows].join("\n");
 }
 
-const STANDING_DIRECTIVE_PAGE_SIZE = 1024;
+const STANDING_DIRECTIVE_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
 
 /** Lists this owner's directive records in each scope the agent recalls, as the run's own identity. */
 export async function listStandingDirectiveRecords(
@@ -232,10 +232,18 @@ export async function listStandingDirectiveRecords(
   scopes: readonly MemoryRecord["scope"][],
   identity: StandingDirectiveOwner & { readonly agentId?: string; readonly sessionId?: string }
 ): Promise<MemoryRecord[]> {
+  const findLive = (memory as unknown as Record<symbol, unknown>)[STANDING_DIRECTIVE_FIND_LIVE_SYMBOL];
   const listed = await Promise.all(
     scopes.map(async (scope) => {
-      const paged = await findAllLiveBounded(memory, { scope, identity }, { pageSize: STANDING_DIRECTIVE_PAGE_SIZE });
-      return paged ?? await memory.list(scope, { identity });
+      if (typeof findLive === "function") {
+        return await (
+          findLive as (q: {
+            readonly scope: MemoryRecord["scope"];
+            readonly identity: typeof identity;
+          }) => Promise<MemoryRecord[]>
+        ).call(memory, { scope, identity });
+      }
+      return await memory.list(scope, { identity });
     })
   );
   const seen = new Set<string>();

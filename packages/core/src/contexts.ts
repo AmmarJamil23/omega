@@ -26,7 +26,6 @@ import {
   contextPackVersionToJson,
   createContextPackVersion,
   diffContextPackVersions,
-  findAllLiveBounded,
   isMemoryConnector,
   planMemoryRecallSearch,
   renderContextPack,
@@ -5486,7 +5485,6 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
   };
   const barMemOpts = alwaysAttach ? resolveBarMemAssemblyOptions(request) : undefined;
   const needsAllVisibleRecords = barMemOpts !== undefined || (alwaysAttach && ownDataValue(request.options, "factResolveAuto") === true);
-  const CONTEXT_BOUNDED_DIGEST_PAGE_SIZE = 1024;
   const findLive = (request.memory as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
   const hasFindLive = typeof findLive === "function";
   const useBoundedDigestLookup = !needsAllVisibleRecords && hasFindLive;
@@ -5495,9 +5493,15 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
   try {
     // The store's own tenant rule first, then the caller's own scopes and exactly the caller's owner (or none).
     if (useBoundedDigestLookup) {
-      listed = (await findAllLiveBounded(request.memory, { hasSessionDigest: true, identity }, { pageSize: CONTEXT_BOUNDED_DIGEST_PAGE_SIZE })) ?? [];
+      listed = await (findLive as (q: { readonly hasSessionDigest: true; readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(
+        request.memory,
+        { hasSessionDigest: true, identity }
+      );
     } else if (hasFindLive) {
-      listed = (await findAllLiveBounded(request.memory, { identity }, { pageSize: CONTEXT_BOUNDED_DIGEST_PAGE_SIZE })) ?? [];
+      listed = await (findLive as (q: { readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(
+        request.memory,
+        { identity }
+      );
     } else {
       listed = await request.memory.list(undefined, { identity });
     }

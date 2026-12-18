@@ -83,9 +83,8 @@ import {
   createMemoryConflictPolicyReview,
   createMemoryConflictReview,
   createMemoryRecord,
-  filterMemoryRecordsForScopeIdentity, findAllLiveBounded, resolveMemoryTenancy,
+  filterMemoryRecordsForScopeIdentity, resolveMemoryTenancy,
   isMemoryConnector,
-  type MemoryBoundedLiveQuery,
   renderContextPack,
   summarizeContextPack,
   type ContextPack,
@@ -9921,7 +9920,7 @@ export class OmegaRuntime {
           : runStartedAtMs;
         if ((this.conversationFactWriter !== undefined || this.conversationProvenance) && producedAtMs !== undefined) {
           try {
-            const boundedPrior = await readLiveMemoryRecordsPagedOrList(
+            const boundedPrior = await readLiveMemoryRecordsOrList(
               this.memory,
               { scope: candidate.scope, sessionId, identity: candidate },
               () => this.memory.list(candidate.scope, { identity: candidate })
@@ -9948,7 +9947,7 @@ export class OmegaRuntime {
         // An automatic write the screen refuses is skipped (traced), never failing a completed run.
         let record: Omit<MemoryRecord, "id" | "createdAt" | "updatedAt">;
         try {
-          record = (await this.screenMemoryWrite(candidate, traceId, runId)).record; if (this.conversationFactWriter === undefined && await automaticConversationWriteHeld(this.memory, record, sessionId, role === "user" ? runStartedAtMs : undefined)) return; if (role === "user" && RUNTIME_STANDING_DIRECTIVES.get(this)?.tag === true && standingDirectiveTurnAdmitted(inputAuthoredByOwner, context, injectionParent)) { const screened = record; record = await markStandingDirective(screened, async () => (await readLiveMemoryRecordsPagedOrList(this.memory, { scope: screened.scope, identity: screened }, () => this.memory.list(screened.scope, { identity: screened }))).filter((r) => sameTenancy(r, screened))); } // the screened user turn only; no second live record of the same text for this session (see the helper at the end of this file); a runtime with a conversation fact writer keeps every turn as its source
+          record = (await this.screenMemoryWrite(candidate, traceId, runId)).record; if (this.conversationFactWriter === undefined && await automaticConversationWriteHeld(this.memory, record, sessionId, role === "user" ? runStartedAtMs : undefined)) return; if (role === "user" && RUNTIME_STANDING_DIRECTIVES.get(this)?.tag === true && standingDirectiveTurnAdmitted(inputAuthoredByOwner, context, injectionParent)) { const screened = record; record = await markStandingDirective(screened, async () => (await readLiveMemoryRecordsOrList(this.memory, { scope: screened.scope, identity: screened }, () => this.memory.list(screened.scope, { identity: screened }))).filter((r) => sameTenancy(r, screened))); } // the screened user turn only; no second live record of the same text for this session (see the helper at the end of this file); a runtime with a conversation fact writer keeps every turn as its source
         } catch {
           return;
         }
@@ -10056,7 +10055,7 @@ export class OmegaRuntime {
           writeGate: false,
           store: {
             list: async (scope, options) => {
-              const bounded = await readLiveMemoryRecordsPagedOrList(
+              const bounded = await readLiveMemoryRecordsOrList(
                 this.memory,
                 {
                   ...(scope !== undefined ? { scope } : {}),
@@ -11851,18 +11850,18 @@ async function applyMemoryWriteGate(
     (field) => ownField(candidateIdentity, field) === undefined
   );
   const scopedRows = multiTenant && (typeof orgId !== "string" || orgId === "")
-    ? await readLiveMemoryRecordsPagedOrList(
+    ? await readLiveMemoryRecordsOrList(
         store,
         { scope: "global", allTenants: true },
         () => store.list("global", { allTenants: true })
       )
     : namesNoBinding
-      ? await readLiveMemoryRecordsPagedOrList(
+      ? await readLiveMemoryRecordsOrList(
           store,
           { scope: "global", identity: candidateIdentity },
           () => store.list("global", { identity: candidateIdentity })
         )
-      : await readLiveMemoryRecordsPagedOrList(
+      : await readLiveMemoryRecordsOrList(
           store,
           { identity: candidateIdentity },
           () => store.list(undefined, { identity: candidateIdentity })
@@ -12883,13 +12882,12 @@ async function automaticConversationWriteHeld(memory: MemoryStore, record: Omit<
   const trimmed = content.trim();
   let live: readonly MemoryRecord[];
   try {
-    live = await readLiveMemoryRecordsPagedOrList(
+    live = await readLiveMemoryRecordsOrList(
       memory,
       sameRunSinceMs !== undefined && trimmed.length > 0
         ? { sessionId, trimmedContent: trimmed, identity: record }
         : { scope: record.scope, sessionId, content, identity: record },
-      () => memory.list(sameRunSinceMs === undefined ? record.scope : undefined, { identity: record }),
-      BOUNDED_WRITE_HOLD_PAGE_SIZE
+      () => memory.list(sameRunSinceMs === undefined ? record.scope : undefined, { identity: record })
     );
   } catch {
     return false;
@@ -13760,25 +13758,34 @@ async function emitRuntimeStreamCutRetracted(
 }
 
 const RUNTIME_MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
-const BOUNDED_MEMORY_PAGE_SIZE = 1024;
-const BOUNDED_WRITE_HOLD_PAGE_SIZE = 128;
+
+interface RuntimeFindLiveQuery {
+  readonly scope?: MemoryScope;
+  readonly sessionId?: string;
+  readonly content?: string;
+  readonly trimmedContent?: string;
+  readonly hasSessionDigest?: boolean;
+  readonly ids?: readonly string[];
+  readonly identity?: Parameters<typeof filterMemoryRecordsForScopeIdentity>[1];
+  readonly allTenants?: boolean;
+  readonly limit?: number;
+}
 
 async function findLiveMemoryRecordsIfSupported(
   memory: MemoryStore,
-  query: Omit<MemoryBoundedLiveQuery, "offset">
+  query: RuntimeFindLiveQuery
 ): Promise<readonly MemoryRecord[] | undefined> {
   const fn = (memory as unknown as Record<symbol, unknown>)[RUNTIME_MEMORY_FIND_LIVE_SYMBOL];
   if (typeof fn !== "function") return undefined;
-  return await (fn as (q: typeof query) => Promise<readonly MemoryRecord[]>).call(memory, query);
+  return await (fn as (q: RuntimeFindLiveQuery) => Promise<readonly MemoryRecord[]>).call(memory, query);
 }
 
-async function readLiveMemoryRecordsPagedOrList(
+async function readLiveMemoryRecordsOrList(
   memory: MemoryStore,
-  query: Omit<MemoryBoundedLiveQuery, "offset">,
-  listFallback: () => Promise<readonly MemoryRecord[]>,
-  pageSize = BOUNDED_MEMORY_PAGE_SIZE
+  query: Omit<RuntimeFindLiveQuery, "limit">,
+  listFallback: () => Promise<readonly MemoryRecord[]>
 ): Promise<readonly MemoryRecord[]> {
-  const paged = await findAllLiveBounded(memory, query, { pageSize });
-  if (paged !== undefined) return paged;
+  const snapshot = await findLiveMemoryRecordsIfSupported(memory, query);
+  if (snapshot !== undefined) return snapshot;
   return await listFallback();
 }

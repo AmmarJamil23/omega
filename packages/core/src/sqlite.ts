@@ -189,7 +189,7 @@ import {
   type MemoryStoreMutationOptions, type MemoryDeleteOptions, type MemoryListOptions, type MemoryTenancy,
   memoryOperationHasErasureContent, memoryBlockOperationHasContent, type MemoryBlockErasureResult, resolveMemoryStoreWriteGate, stripTombstoneAuditMarks, isTombstoneAuditEntry, tombstoneAuditEntryFields, rekeyTombstoneAuditEntryIds, MEMORY_TOMBSTONE_AUDIT_ENTRY_IDS, MEMORY_ERASED_RECORD_PLACES, erasureEntryWriteGuard, erasureSnapshotEntryWritable, noteErasedRecordPlace, noteErasureOwnDeletePlace, erasureRestoreRelandedIds, MEMORY_RESTORE_RELANDED_KEY,
   type MemoryVersionSnapshot,
-  applyBoundedLiveWindow, validateBoundedLivePageOptions, type MemoryBoundedLiveOrder, type MemoryVersionSnapshotOptions
+  type MemoryVersionSnapshotOptions
 } from "@omega/memory/stores";
 import type { JsonObject, JsonValue, LearningItem, MemoryQuery, MemoryRecord, MemoryScope, MemorySearchResult } from "./types.js";
 import { DEFAULT_SQLITE_RECALL_CANDIDATE_LIMIT, searchSqliteMemory, sqliteMemoryLegs, type SqliteMemoryLegs, type SqliteMemoryStoreOptions } from "./sqlite-memory-legs.js"; import type { MemorySelector } from "@omega/memory/machinery";
@@ -4387,6 +4387,14 @@ async function notifySqliteErasureListeners(store: object, id: string, dbPath: s
 
 const SQLITE_MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
 
+type SqliteBoundedLiveOrder = "asc" | "desc";
+
+interface SqliteBoundedLivePageWindow {
+  readonly limit: number | undefined;
+  readonly offset: number;
+  readonly order: SqliteBoundedLiveOrder;
+}
+
 interface SqliteBoundedQueryInternal {
   readonly scope?: MemoryScope;
   readonly sessionId?: string;
@@ -4398,7 +4406,38 @@ interface SqliteBoundedQueryInternal {
   readonly allTenants?: boolean;
   readonly limit?: number;
   readonly offset?: number;
-  readonly order?: MemoryBoundedLiveOrder;
+  readonly order?: SqliteBoundedLiveOrder;
+}
+
+function validateSqliteBoundedLivePageOptions(query: object): SqliteBoundedLivePageWindow {
+  const limit = ownField(query, "limit");
+  if (limit !== undefined && (typeof limit !== "number" || !Number.isSafeInteger(limit) || limit <= 0)) {
+    throw new TypeError("A memory findLive takes limit as a positive integer.");
+  }
+  const offset = ownField(query, "offset");
+  if (offset !== undefined && (typeof offset !== "number" || !Number.isSafeInteger(offset) || offset < 0)) {
+    throw new TypeError("A memory findLive takes offset as a non-negative integer.");
+  }
+  const order = ownField(query, "order");
+  if (order !== undefined && order !== "asc" && order !== "desc") {
+    throw new TypeError("A memory findLive takes order as 'asc' or 'desc'.");
+  }
+  return {
+    limit: limit as number | undefined,
+    offset: (offset as number | undefined) ?? 0,
+    order: (order as SqliteBoundedLiveOrder | undefined) ?? "asc"
+  };
+}
+
+function applySqliteBoundedLiveWindow<T>(records: readonly T[], page: SqliteBoundedLivePageWindow): T[] {
+  const ordered = page.order === "desc" ? [...records].reverse() : records;
+  if (page.limit !== undefined) {
+    return ordered.slice(page.offset, page.offset + page.limit);
+  }
+  if (page.offset > 0) {
+    return ordered.slice(page.offset);
+  }
+  return page.order === "desc" ? (ordered as T[]) : [...ordered];
 }
 
 const SQLITE_SCOPE_BINDING_COLUMNS = [
@@ -4439,10 +4478,14 @@ function sqliteIdentityBindingClause(
 }
 
 function attachSqliteFindLive(store: SqliteMemoryStore, db: SqliteDatabase, tenancy: MemoryTenancy): SqliteMemoryStore {
-  Object.defineProperty(store, SQLITE_MEMORY_FIND_LIVE_SYMBOL, {
-    value: (query: SqliteBoundedQueryInternal) => findLiveSqliteMemoryStore(store, db, tenancy, query),
-    configurable: true
-  });
+  Object.defineProperty(
+    store,
+    SQLITE_MEMORY_FIND_LIVE_SYMBOL,
+    Object.assign(Object.create(null), {
+      value: (query: SqliteBoundedQueryInternal) => findLiveSqliteMemoryStore(store, db, tenancy, query),
+      configurable: true
+    })
+  );
   return store;
 }
 
@@ -4652,7 +4695,7 @@ async function findLiveSqliteMemoryStore(
   const ids = ownField(query, "ids");
   const allTenants = ownField(query, "allTenants");
   const identity = ownField(query, "identity");
-  const page = validateBoundedLivePageOptions(query);
+  const page = validateSqliteBoundedLivePageOptions(query);
   if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
   if (content !== undefined && typeof content !== "string") {
     throw new TypeError("A memory findLive compares content as a string.");
@@ -4790,5 +4833,5 @@ async function findLiveSqliteMemoryStore(
     ...(allTenants !== undefined ? { allTenants } : {})
   };
   const listed = await memoryCallerList(opts, load, tenancy, scope);
-  return applyBoundedLiveWindow(listed, page);
+  return applySqliteBoundedLiveWindow(listed, page);
 }
