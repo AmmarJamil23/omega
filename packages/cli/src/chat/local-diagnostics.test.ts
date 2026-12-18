@@ -409,3 +409,29 @@ describe("passphrase separator consistency in free text", () => {
     });
   });
 });
+
+describe("home-path rule anchors at the start of a path (sl-B6)", () => {
+  it("leaves a home folder in the middle of another path alone", () => {
+    expect(redactSensitiveText("user config : /tmp/qa/hrp/home/config.json"))
+      .toBe("user config : /tmp/qa/hrp/home/config.json");
+    expect(redactSensitiveText("/tmp/var/home/config.json")).toBe("/tmp/var/home/config.json");
+  });
+
+  it.each([
+    ["start of text", "/home/alice/x", "~/x"],
+    ["after a space", "at /Users/alice/x", "at ~/x"],
+    ["after a quote", "\"/home/alice/x\"", "\"~/x\""],
+    ["after =", "HOME=/Users/alice", "HOME=~"],
+    ["after :", "path:/home/alice/x", "path:~/x"],
+    ["after (", "(/Users/alice/x)", "(~/x)"],
+    ["a file URL", "file:///Users/alice/x", "file://~/x"],
+    ["a JSON escape", String.raw`line\n/home/alice/x`, String.raw`line\n~/x`],
+    ["a WSL mount", "/mnt/c/Users/alice/x", "/mnt/c~/x"],
+    ["a macOS data volume", "/System/Volumes/Data/Users/alice/x", "/System/Volumes/Data~/x"],
+    ["an atomic-desktop home", "/var/home/alice/x", "~/x"]
+  ])("still hides the username %s", (_label, raw, expected) => {
+    const redacted = redactSensitiveText(raw);
+    expect(redacted).toBe(expected);
+    expect(redacted).not.toContain("alice");
+  });
+});

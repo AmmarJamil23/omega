@@ -12181,7 +12181,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             .then((output) => {
               h.onMessage({
                 id: `sys-noboot-${createIdentifierSuffix()}`,
-                role: "system",
+                role: "system", commandOutput: true,
                 text: `⚠ no backend — ran offline, so any model/provider shown below is the offline fallback, not yours.\n${output}`
               });
             })
@@ -12249,7 +12249,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // Stopped, but it resolved anyway (it wound down on the stop, or ignored it and finished):
             // its final output is the honest record. The model turn it may have asked for never runs.
             if (!stopped) {
-              h.onMessage({ id: `cmd-late-${createIdentifierSuffix()}`, role: "system", text: formatSlashLateResult(ticket.command, out, detachedSlashTickets.has(ticket.id)) });
+              h.onMessage({ id: `cmd-late-${createIdentifierSuffix()}`, role: "system", commandOutput: true, text: formatSlashLateResult(ticket.command, out, detachedSlashTickets.has(ticket.id)) });
             }
             return;
           }
@@ -12262,7 +12262,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // observed result channel instead of contradicting it with an error card.
           h.onMessage({
             id: `cmd-${createIdentifierSuffix()}`,
-            role: "system",
+            role: "system", commandOutput: true,
             text: out.length > 0
               ? out
               : slashSilentReceiptFor(line, resolveSlashResultChannel?.(line), formatSlashCommandSilentReceipt, pendingTurnInput)

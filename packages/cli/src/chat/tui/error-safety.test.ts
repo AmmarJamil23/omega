@@ -211,3 +211,28 @@ describe("TUI error safety", () => {
     expect(detail).not.toContain(SECRET);
   });
 });
+
+describe("slash command output keeps the ~/ paths its help names (lz-5)", () => {
+  const help = "Model catalog  full-screen chat launch, when ~/.omega/models-dev.json is over an hour old; protected: ~/.config/gcloud, ~/.aws";
+
+  it("a command-output message keeps ~/ paths and still hides secrets and absolute home paths", () => {
+    const key = "sk-" + "ant-" + "y".repeat(24);
+    const onMessage = vi.fn();
+    const safe = safeTuiHandlers({ onMessage } as unknown as TuiEventHandlers);
+    safe.onMessage({ id: "cmd-1", role: "system", commandOutput: true, text: `${help}\n${key} /Users/alice/.omega/connect.json` });
+    const text = (onMessage.mock.calls[0]?.[0] as { text: string }).text;
+    expect(text).toContain("~/.omega/models-dev.json is over an hour old");
+    expect(text).toContain("protected: ~/.config/gcloud, ~/.aws");
+    expect(text).not.toContain(key);
+    expect(text).not.toContain("alice");
+    expect(text).not.toContain(".omega/connect.json");
+  });
+
+  it("any other message and safeTuiText still hide ~/ credential paths", () => {
+    const onMessage = vi.fn();
+    const safe = safeTuiHandlers({ onMessage } as unknown as TuiEventHandlers);
+    safe.onMessage({ id: "sys-1", role: "system", text: help });
+    expect((onMessage.mock.calls[0]?.[0] as { text: string }).text).not.toContain("~/.omega/models-dev.json");
+    expect(safeTuiText(help)).not.toContain("~/.config/gcloud");
+  });
+});

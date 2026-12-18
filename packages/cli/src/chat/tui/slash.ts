@@ -114,7 +114,7 @@ export interface TuiSlashCommandInfo {
 export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [
   { name: "/help", summary: "see what you can do here", aliases: ["/?", "/commands"] },
   { name: "/new", summary: "start a fresh chat" },
-  { name: "/model", summary: "choose which AI model to use", aliases: ["/models"] },
+  { name: "/model", summary: "choose which AI model to use (also /backend)", aliases: ["/models"] },
   // `/tour` is NOT an alias of /onboard (W1-11): it routes to the backend capability tour, whose
   // entry (name + real summary) comes from the command palette records. `/onboarding` is NOT an
   // alias either (finding 35): on every surface it is the backend setup STATUS view, never the wizard.

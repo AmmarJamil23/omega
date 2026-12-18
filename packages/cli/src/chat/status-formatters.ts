@@ -3,7 +3,7 @@ import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { chatStyle, sectionRule, type ChatStyle } from "./theme.js"; import { countTranscriptTurns, type TranscriptTurnCount } from "./transcript-turns.js";
-import { chatSandboxReceipt } from "./sandbox-policy.js";
+import { chatSandboxReceipt, homeRelativeRuleList } from "./sandbox-policy.js";
 import { parseWebFetchAllowedDomains } from "./web-fetch-egress-gate.js";
 import { formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
 import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./society-lane-tree.js";
@@ -2422,7 +2422,7 @@ export function formatPermissionsStatus(input: ChatPermissionsStatusInput): stri
     ...(shellGate === UNCONFINED_SHELL_GATE ? [`    Shell commands: ${UNCONFINED_SHELL_GATE}`] : []),
     `    Workspace: ${input.workspaceRoot} — file-tool writes stay inside it (${input.forbiddenPaths.length} protected path(s), ${input.deniedCommands.length} blocked command(s))`,
     `    Shell: ${confinement.shell.writeConfinement === "enforced" && confinement.shell.kernelRules !== undefined
-      ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot)}); other reads NOT confined`
+      ? `writes confined by ${confinement.shell.mechanism}; kernel-enforced (${homeRelativeRuleList(describeKernelRules(confinement.shell.kernelRules, input.workspaceRoot))}); other reads NOT confined`
       : confinement.shell.writeConfinement === "enforced"
         ? `writes confined by ${confinement.shell.mechanism}; other reads NOT confined`
         : "NOT confined — a command can read AND write outside the workspace; protected paths are checked by the text guard only"} · /sandbox for the rules`,

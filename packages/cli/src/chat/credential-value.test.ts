@@ -25,6 +25,7 @@ const MUST_KEEP: readonly [string, string][] = [
   ["bracket placeholder", "<path-to-service-account.json>"],
   ["square-bracket placeholder", "[command]"],
   ["curly placeholder", "{name}"],
+  ["placeholder closing an optional flag", "<absolute-path>]"],
   ["token budget", "1000"],
   ["cost budget", "1.5"],
   ["boolean", "false"],
@@ -72,6 +73,7 @@ const MUST_REDACT: readonly [string, string][] = [
   ["hex blob", createHash("sha256").update("omega-fixture-os-api-key").digest("hex").slice(0, 48)], // derived at runtime: no key-shaped literal in the tree
   ["aws secret access key", "wJalrXUtnFEMIK7MDENGbPxRfiCYEXAMPLEKEY"],
   ["opaque word under a credential key", "opaque-value"],
+  ["opaque word closing an optional flag", "opaque-value]"],
   ["argv secret", "omega-argv-api-secret"],
   ["escaped json secret", "omega-escaped-client-secret"],
   ["this module's own marker, so a later rule can normalise it", "[redacted-key]"],

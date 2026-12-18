@@ -127,7 +127,7 @@ import { allSlashCommandEntries, maintainerSlashTokens } from "./slash.js";
 import { applyTuiEvent, initialTuiState, type TuiAppState, type TuiEvent } from "./state.js";
 import { formatExitStats, filesTouchedInDiffs, writerCardDiffs } from "./turn-summary.js";
 import { isFileWriterTool } from "./tool-diff-evidence.js";
-import { safeTuiError, safeTuiHandlers, safeTuiText } from "./error-safety.js";
+import { safeTuiCommandText, safeTuiError, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import { signInFailureText } from "./sign-in-failure.js";
 // W3-11 — first-touch hints (fire once at the behavior fork, from capabilities never exercised) +
 // rotating welcome tips generated from the palette registry (can't rot). Pure logic + a durable
@@ -1371,7 +1371,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           m.dispatchBackendSlashCommand(command, { workspaceRoot: workspaceRoot ?? process.cwd(), ...(env !== undefined ? { env } : {}) })
         );
     void bridge
-      .then((output) => dispatch({ type: "system", text: safeTuiText(output) }))
+      .then((output) => dispatch({ type: "system", text: safeTuiCommandText(output) }))
       .catch(() => dispatch({ type: "system", text: safeTuiError("TUI-BRIDGE-002", "The backend command") }))
       .finally(() => {
         if (claimedBusy) {

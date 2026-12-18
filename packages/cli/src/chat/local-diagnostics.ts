@@ -120,7 +120,14 @@ const REDACTION_RULES: ReadonlyArray<{
     pattern: /(?<![\w-])(--?[\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*[^\S\r\n]+)[^\s]+/gi,
     replace: "$1[redacted]"
   },
-  { name: "home-path-unix", pattern: /(?:\/Users\/|\/home\/)[^/\s:"']+/g, replace: "~" },
+  {
+    // `/Users/<name>` is a home wherever it sits (`/mnt/c/Users/…`, `/System/Volumes/Data/Users/…`). A
+    // `/home/` only starts a home at the start of a path (or as `/var/home/`): `<dir>/home/config.json`
+    // under a custom OMEGA_HOME is not one. A JSON escape (`\n/home/…`) still counts as a start.
+    name: "home-path-unix",
+    pattern: /\/Users\/[^/\s:"']+|(?:(?<![\w.~%+@-])|(?<=\\[nrtbf]))(?:\/var)?\/home\/[^/\s:"']+/g,
+    replace: "~"
+  },
   { name: "home-path-windows", pattern: /[A-Za-z]:\\Users\\[^\\/\s:"']+/g, replace: "~" }
 ];
 

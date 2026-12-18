@@ -2027,3 +2027,14 @@ describe("answer-display docs: /raw summary", () => {
     expect(raw?.summary).toBe("toggle raw text formatting (not answer-check timing) — /raw [on|off]");
   });
 });
+
+describe("/model reads the same on every help surface (h07-04)", () => {
+  it("line-mode /help all and the TUI catalog both say what /model does and name /backend", () => {
+    const lineMode = commandPaletteRecords().find((record) => record.name === "/model");
+    const tui = TUI_NATIVE_COMMANDS.find((command) => command.name === "/model");
+    for (const text of [lineMode?.summary, tui?.summary]) {
+      expect(text).toContain("choose which AI model to use");
+      expect(text).toContain("(also /backend)");
+    }
+  });
+});

@@ -100,8 +100,13 @@ describe("last response slash command", () => {
     ], "", workflowReceipt);
     human.command.run("/last", undefined as never);
     expect(human.output()).toContain("workflow needs setup: next action Inspect /last --json before claiming response handoff readiness.");
-    expect(human.output()).toContain("inspect=/route last --json");
-    expect(human.output()).toContain("control=/route elastic|auto|direct|organism|society");
+    expect(human.output()).toContain("details=/route last --json | change=/route");
+    expect(human.output()).not.toContain("control=/route elastic");
+
+    const emptyHuman = harness([], "", workflowReceipt);
+    emptyHuman.command.run("/last", undefined as never);
+    expect(emptyHuman.output()).toContain("details=/route last --json | change=/route");
+    expect(emptyHuman.output()).not.toContain("inspect=");
 
     const empty = harness([], "", workflowReceipt);
     empty.command.run("/last-reply --json", undefined as never);
@@ -113,6 +118,22 @@ describe("last response slash command", () => {
       blocker: "needs setup: next action Inspect /last --json before claiming response handoff readiness.",
       last: { available: true }
     });
+  });
+
+  it("shows the route line, not task-tree diagnostics, after a plain turn (sl-B13)", () => {
+    const plain = (): ChatWorkflowTurnReceipt => ({
+      ...workflowReceipt(),
+      routeMode: "direct",
+      classifier: { ...workflowReceipt().classifier!, route: "direct" },
+      execution: { modelTurn: true, taskTree: { expected: false, toolCalled: false } }
+    } as ChatWorkflowTurnReceipt);
+    const h = harness([
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "hello" }
+    ], "", plain);
+    h.command.run("/last", undefined as never);
+    expect(h.output()).not.toContain("task-tree: expected no; called no");
+    expect(h.output()).not.toContain("control=/route");
   });
 
   it("reports an empty response without starting a model turn", () => {

@@ -142,7 +142,7 @@ In the full-screen terminal, `/keybindings` runs `/keys`, which shows your keys.
 | `/privacy` |  | what Omega stores on this machine and where; toggle opt-in diagnostics (`/privacy diagnostics on`) | instant |
 | `/profiles` |  | named tenants — separate credentials, budget, memory (one local user; not a security boundary); `/profiles [new\|use\|budget\|connection\|export]` | instant |
 | `/offload` |  | hand this session to the personal service to run without a terminal — `/offload <task> \| confirm \| list \| review [id]` | instant |
-| `/model` | `/backend` | show or switch the model mid-session — `/model <name>` | instant |
+| `/model` | `/backend` | choose which AI model to use (also `/backend`) — `/model <name>` | instant |
 | `/models` |  | show model/provider and how to switch | instant |
 | `/cost` |  | session token + USD total | instant |
 | `/stop` | `/cancel` | stop the active turn or session cleanly; queued messages are returned to the composer draft and transcript stays preserved | instant |
@@ -324,7 +324,7 @@ The full-screen terminal (`omega chat` in a terminal, or `omega chat --tui`) han
 | --- | --- | --- | --- |
 | `/help` | `/?`, `/commands` | see what you can do here | same name |
 | `/new` |  | start a fresh chat | same name |
-| `/model` | `/models` | choose which AI model to use | same name |
+| `/model` | `/models` | choose which AI model to use (also `/backend`) | same name |
 | `/onboard` | `/getstarted`, `/get-started` | set up Omega — connect a model and pick your defaults (also `/getstarted`) | alias |
 | `/clear` | `/cls` | clear the view; the conversation continues — `/clear context` starts a fresh one | same name |
 | `/verbose` | `/details`, `/verbosity` | show more or less detail in replies (also `/details`) | same name |

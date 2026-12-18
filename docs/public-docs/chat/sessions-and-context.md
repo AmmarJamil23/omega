@@ -203,7 +203,6 @@ Title matching: `packages/cli/src/chat-command.ts:539-549`. Quarantine and index
 > - With `--no-auto-compact` or a saved `/compact --auto off`, line mode prints no forecast, no 90% prompt and no `autoCompaction` JSON line; run `/compact` yourself.
 > - For a preview without a summary call, run `/compact --dry-run` in either interactive surface.
 > - Project instruction files over the caps (8,000 characters each, or 24,000 together, by default) are cut.
-> - `omega chat --help` gives the session store's base name, `.omega/chat-sessions.json`; the records are in `.omega/chat-sessions.v2/` beside it.
 
 ## Project memory blocks
 

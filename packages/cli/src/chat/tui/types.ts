@@ -83,6 +83,8 @@ export interface TuiMessage {
    * compact default never shows it. The status line still names the work while it runs.
    */
   readonly verboseOnly?: true;
+  /** The output of an Omega slash command: `~/…` paths it names stay readable (`safeTuiCommandText`). */
+  readonly commandOutput?: true;
 }
 
 export type TuiToolState = "queued" | "running" | "ok" | "failed";
