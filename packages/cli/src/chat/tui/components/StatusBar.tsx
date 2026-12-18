@@ -220,7 +220,8 @@ export function StatusBar({ theme, status, columns, frames, motion = DEFAULT_MOT
         <>
           <Sep color={theme.muted} />
           <Text color={theme.muted}>{"ctx "}</Text>
-          <Text color={ctxColor(pct, theme)}>{`${pct}%`}</Text>
+          {/* `~` while the count is a chars/4 estimate (types.ts contextSegments.estimated). */}
+          <Text color={ctxColor(pct, theme)}>{`${status.contextSegments?.estimated === true ? "~" : ""}${pct}%`}</Text>
         </>
       ) : null}
       </Text>
