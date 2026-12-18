@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import argparse
 import fcntl
+import functools
 import hashlib
 import json
 import os
@@ -170,7 +171,14 @@ def process_group_is_empty(process_group: int, timeout: float = 2.0) -> bool:
         time.sleep(0.02)
 
 
-def committed_terminal_contains(captured: bytearray, marker: bytes, rows: int, columns: int) -> bool:
+def marker_in(text: str, marker: str, compact: bool = False) -> bool:
+    """Match a marker; compact ignores whitespace so a token the terminal hard-wrapped still counts."""
+    if compact:
+        return "".join(marker.split()) in "".join(text.split())
+    return marker in text
+
+
+def committed_terminal_contains(captured: bytearray, marker: bytes, rows: int, columns: int, compact: bool = False) -> bool:
     """Search reconstructed, committed Ink frames rather than unstable differential-render bytes."""
     if b"\x1b[?2026l" not in captured:
         return False
@@ -179,17 +187,17 @@ def committed_terminal_contains(captured: bytearray, marker: bytes, rows: int, c
     except UnicodeDecodeError:
         return False
     frames = terminal_frames(bytes(captured).decode("utf-8", "replace"), rows, columns)
-    return any(visible_marker in "\n".join(frame) for frame in frames)
+    return any(marker_in("\n".join(frame), visible_marker, compact) for frame in frames)
 
 
-def committed_terminal_latest_contains(captured: bytearray, marker: bytes, rows: int, columns: int) -> bool:
+def committed_terminal_latest_contains(captured: bytearray, marker: bytes, rows: int, columns: int, compact: bool = False) -> bool:
     """Search only the newest committed frame so stale redraws cannot satisfy stateful waits."""
     try:
         visible_marker = marker.decode("utf-8")
     except UnicodeDecodeError:
         return False
     frames = terminal_frames(bytes(captured).decode("utf-8", "replace"), rows, columns)
-    return bool(frames) and visible_marker in "\n".join(frames[-1])
+    return bool(frames) and marker_in("\n".join(frames[-1]), visible_marker, compact)
 
 
 @dataclass(frozen=True)
@@ -201,6 +209,8 @@ class InputAction:
     columns: int = 0
     timeout: float = 5.0
     latest: bool = False
+    metric: str | None = None
+    compact: bool = False
 
 
 @dataclass(frozen=True)
@@ -320,6 +330,7 @@ def run_under_script(
     timeout: float = 45.0,
     rows: int = 30,
     columns: int = 110,
+    timing: dict[str, object] | None = None,
 ) -> PtyRun:
     """Run script with a real parent terminal, isolated process group, and deterministic input."""
     recording.parent.mkdir(parents=True, exist_ok=True)
@@ -354,6 +365,8 @@ def run_under_script(
     active_rows = rows
     active_columns = columns
     stderr_bytes = b""
+    started_at = time.monotonic()
+    last_submit_at: float | None = None
     try:
         for action in actions:
             time.sleep(action.delay)
@@ -361,6 +374,8 @@ def run_under_script(
                 break
             if action.kind == "write":
                 os.write(master, action.data)
+                if action.data == b"\r":
+                    last_submit_at = time.monotonic()
             elif action.kind == "resize":
                 set_winsize(master, action.rows, action.columns)
                 os.killpg(process.pid, signal.SIGWINCH)
@@ -369,6 +384,8 @@ def run_under_script(
                 active_columns = action.columns
             else:
                 contains = committed_terminal_latest_contains if action.latest else committed_terminal_contains
+                if action.compact:
+                    contains = functools.partial(contains, compact=True)
                 deadline = time.monotonic() + max(0.0, action.timeout)
                 while (
                     not contains(captured, action.data, active_rows, active_columns)
@@ -376,6 +393,8 @@ def run_under_script(
                     and time.monotonic() < deadline
                 ):
                     time.sleep(0.02)
+                if contains(captured, action.data, active_rows, active_columns) and timing is not None and action.metric is not None:
+                    timing[action.metric] = round((time.monotonic() - (last_submit_at or started_at)) * 1000)
                 if not contains(captured, action.data, active_rows, active_columns):
                     if process.poll() is not None:
                         raise PtyProcessExited(
