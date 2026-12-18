@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { unifiedDiff } from "@omega/core";
 import { paintedInlineText } from "./inline-markdown.js";
+import { splitInlineMath } from "./math-format.js";
 import { resolveLinkReferences, terminalDisplayWidth, parseTableAt, tableColumnWidths, padCell, tintCodeLine, diffLineKind, annotateDiffLines, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, diffHeaderPath, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, fenceBareJson, unwrapMarkdownFence, wrapCellText, renderTableLines, type TableLine } from "./markdown-format.js";
 
 /** Flatten one laid-out table line to its visible text. */
@@ -114,6 +115,44 @@ describe("wrapCellText (W2-14)", () => {
   it("empty text still yields one (empty) line", () => {
     expect(wrapCellText("", 10)).toEqual([""]);
     expect(wrapCellText("   ", 10)).toEqual([""]);
+  });
+});
+
+describe("wrapCellText with inline math", () => {
+  /** What the renderer paints: math split out first, prose through the inline parser. */
+  const painted = (line: string): string =>
+    splitInlineMath(line).map((seg) => (seg.kind === "math" ? seg.value : paintedInlineText(seg.value))).join("");
+  const cellText = (lines: readonly TableLine[]): string[] =>
+    lines.flatMap((l) => l.segments.filter((s) => s.kind === "cell").map((s) => s.text));
+
+  it("keeps a formula verbatim in a wrapped table cell", () => {
+    const table = parseTableAt(["| Greek | Formula | Notes |", "|---|---|---|", "| **Greek** | **a** $\\alpha + x_1$ | long notes that will need to wrap here |"], 0)!;
+    const laid = renderTableLines(table, 40);
+    expect(laid.strategy).toBe("wrap");
+    const cells = cellText(laid.lines);
+    expect(cells.some((c) => c.includes("$\\alpha + x_1$"))).toBe(true);
+    expect(cells.map(painted).join(" ")).toContain("α + x₁");
+  });
+
+  it("keeps a formula verbatim in a transposed table", () => {
+    const table = parseTableAt(["| A | B | C | D | E |", "|---|---|---|---|---|", "| **x** $\\alpha$ | twenty two | thirty three | forty four | fifty five |"], 0)!;
+    const laid = renderTableLines(table, 20);
+    expect(laid.strategy).toBe("transpose");
+    const cells = cellText(laid.lines);
+    expect(cells).toContain("**x** $\\alpha$");
+    expect(painted("**x** $\\alpha$")).toBe("x α");
+  });
+
+  it("does not turn escaped dollars into math", () => {
+    const lines = wrapCellText("\\$x\\$ **b**", 20);
+    expect(lines.every((l) => splitInlineMath(l).every((seg) => seg.kind === "text"))).toBe(true);
+    expect(lines.map(painted).join(" ")).toBe("$x$ b");
+  });
+
+  it("never breaks a formula across lines", () => {
+    const lines = wrapCellText("**x** $a + b$ y", 7);
+    expect(lines).toContain("$a + b$");
+    expect(lines.map(painted).join(" ")).toBe("x a + b y");
   });
 });
 

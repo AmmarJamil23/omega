@@ -6,6 +6,7 @@
  */
 
 import { encodeInline, inlineReferenceLinks, normalizeLinkLabel, paintedInlineText, paintedSpanText, parseInline, type InlineSpan } from "./inline-markdown.js";
+import { scanInlineMath, type MathSourceSegment } from "./math-format.js";
 
 export type TableAlign = "left" | "center" | "right";
 
@@ -687,23 +688,42 @@ const MIN_WRAP_COL = 5;
  * re-encoded, so a style cut by a line break is closed and re-opened rather than split raw.
  */
 export function wrapCellText(text: string, width: number): string[] {
-  if (paintedInlineText(text) === text) return wrapPlainCellText(text, width);
-  return wrapStyledCellText(text, width);
+  const segs = scanInlineMath(text);
+  if (segs.every((s) => s.kind === "text") && paintedInlineText(text) === text) return wrapPlainCellText(text, width);
+  return wrapStyledCellText(segs, width);
 }
+
+/** One wrap unit: a parsed inline span of a prose segment, or an inline `$…$` formula kept verbatim. */
+type CellUnit =
+  | { readonly kind: "text"; readonly seg: number; readonly span: InlineSpan }
+  | { readonly kind: "math"; readonly seg: number; readonly source: string };
 
 interface CellAtom {
   readonly g: string;
   readonly w: number;
-  /** Index of the parsed span the grapheme belongs to. */
+  /** Index of the unit the atom belongs to. */
   readonly span: number;
   readonly breakable: boolean;
 }
 
-function wrapStyledCellText(text: string, width: number): string[] {
+/**
+ * Math is split out first (as the renderer does) so formulas are never parsed as emphasis or escaped;
+ * each formula is one unbreakable atom re-emitted as its source.
+ */
+function wrapStyledCellText(segs: readonly MathSourceSegment[], width: number): string[] {
   const w = Math.max(1, width);
-  const spans = parseInline(text);
+  const units: CellUnit[] = [];
+  segs.forEach((seg, k) => {
+    if (seg.kind === "math") units.push({ kind: "math", seg: k, source: seg.source });
+    else for (const span of parseInline(seg.value)) units.push({ kind: "text", seg: k, span });
+  });
   const atoms: CellAtom[] = [];
-  spans.forEach((span, si) => {
+  units.forEach((unit, si) => {
+    if (unit.kind === "math") {
+      atoms.push({ g: unit.source, w: terminalDisplayWidth(unit.source), span: si, breakable: false });
+      return;
+    }
+    const span = unit.span;
     const painted = paintedSpanText(span);
     // A link that fits one line stays whole; a longer one may break at its spaces.
     const glued = span.link !== undefined && terminalDisplayWidth(painted) <= w;
@@ -749,17 +769,28 @@ function wrapStyledCellText(text: string, width: number): string[] {
   if (line.length > 0) lines.push(line);
   if (lines.length === 0) return [""];
   return lines.map((ln) => {
-    const out: InlineSpan[] = [];
+    let encoded = "";
+    let out: InlineSpan[] = [];
+    let outSeg = -1;
+    const flushText = (): void => { encoded += encodeInline(out); out = []; };
     let k = 0;
     while (k < ln.length) {
       const si = ln[k]!.span;
       let piece = "";
       while (k < ln.length && ln[k]!.span === si) { piece += ln[k]!.g; k += 1; }
-      const span = spans[si]!;
+      const unit = units[si]!;
+      if (unit.kind === "math") {
+        flushText();
+        encoded += piece === unit.source ? piece : encodeInline([{ text: piece }]);
+        continue;
+      }
+      if (unit.seg !== outSeg) { flushText(); outSeg = unit.seg; }
+      const span = unit.span;
       if (span.link === undefined || piece === paintedSpanText(span)) out.push(span.link === undefined ? { ...span, text: piece } : span);
       else out.push({ text: piece, ...(span.bold ? { bold: true } : {}), ...(span.italic ? { italic: true } : {}), ...(span.strike ? { strike: true } : {}) });
     }
-    return encodeInline(out);
+    flushText();
+    return encoded;
   });
 }
 

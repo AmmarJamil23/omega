@@ -322,7 +322,7 @@ export function paintedInlineText(text: string): string {
   return parseInline(text).map(paintedSpanText).join("");
 }
 
-const TEXT_ESCAPE_RE = /[\\*_~`[\]]/g;
+const TEXT_ESCAPE_RE = /[\\*_~`[\]$]/g;
 
 function encodeCode(code: string): string {
   let longest = 0;
