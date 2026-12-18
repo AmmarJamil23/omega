@@ -12,7 +12,8 @@
 
 import { MODEL_STREAM_INTERRUPTED_ERROR_CODE, ModelStreamInterruptedError } from "./model-stream-integrity.js";
 import { modelRequestDispatchState } from "./model-provider-http-error.js";
-import { isModelTransportRetriesExhausted, modelRetryDelayMs, modelRetryEnabled } from "./model-retry.js";
+import { isModelTransportFinal,
+  isModelTransportRetriesExhausted, modelRetryDelayMs, modelRetryEnabled } from "./model-retry.js";
 import { isOneKeyReplayForbidden } from "./one-key-gateway-evidence.js";
 import { errorForbidsModelResend } from "./openai-responses-mcp.js";
 import { ownField } from "./own-fields.js";
@@ -325,13 +326,18 @@ export async function retryTransientModelCall<T>(
     } catch (error) {
       if (!policy.enabled || retries >= policy.maxRetries) throw error;
       if (isSignalAborted(signal)) throw error;
-      if (isOneKeyReplayForbidden(error)) throw error;
-      if (errorForbidsModelResend(error) || (typeof error === "object" && error !== null && ownField(error, "replaySafe") === false)) throw error;
-      const dispatched = modelRequestDispatchState(error);
-      if (dispatched === true || dispatched === "unknown") throw error;
-      if (isModelTransportRetriesExhausted(error)) throw error;
-      if (canRetryError !== undefined && !canRetryError()) throw error;
-      const errorClass = transientModelErrorClass(error);
+      let errorClass: TransientModelErrorClass | undefined;
+      try {
+        if (isOneKeyReplayForbidden(error)) throw error;
+        if (errorForbidsModelResend(error) || (typeof error === "object" && error !== null && ownField(error, "replaySafe") === false)) throw error;
+        const dispatched = modelRequestDispatchState(error);
+        if (dispatched === true || dispatched === "unknown") throw error;
+        if (isModelTransportFinal(error) || isModelTransportRetriesExhausted(error)) throw error;
+        if (canRetryError !== undefined && !canRetryError()) throw error;
+        errorClass = transientModelErrorClass(error);
+      } catch {
+        throw error;
+      }
       if (errorClass === undefined) throw error;
       const cap = modelRetryDelayMs(retries, policy.baseDelayMs, policy.maxDelayMs);
       const delayMs = policy.jitter === "full" ? Math.floor(policy.random() * cap) : cap;
