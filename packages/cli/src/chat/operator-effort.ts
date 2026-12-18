@@ -43,7 +43,7 @@ export function effectiveChatEffort(input: {
 export const CHAT_EFFORT_ARGUMENT_SPEC = {
   valid: ["low", "medium", "high", "xhigh", "fast", "balanced", "deep", "--json"] as const,
   examples: ["/effort low", "/effort medium", "/effort high", "/effort xhigh --json"] as const,
-  expected: "expected low|medium|high|xhigh"
+  expected: "expected low|medium|high|xhigh|fast|balanced|deep"
 };
 
 // ── W2-18: HUD effort chip · alt+, / alt+. stepping · budget amber ────────────────────────────────

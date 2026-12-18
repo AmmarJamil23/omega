@@ -147,10 +147,11 @@ describe("resolveTuiSlash", () => {
   it("routes `/schedule …` to the TUI-native local scheduler (casing preserved)", () => {
     expect(resolveTuiSlash("/schedule in 5m Summarize My Inbox")).toEqual({
       kind: "schedule",
-      argv: ["in", "5m", "Summarize", "My", "Inbox"]
+      argv: ["in", "5m", "Summarize", "My", "Inbox"],
+      rawArgs: "in 5m Summarize My Inbox"
     });
-    expect(resolveTuiSlash("/schedule list")).toEqual({ kind: "schedule", argv: ["list"] });
-    expect(resolveTuiSlash("/schedule")).toEqual({ kind: "schedule", argv: [] });
+    expect(resolveTuiSlash("/schedule list")).toEqual({ kind: "schedule", argv: ["list"], rawArgs: "list" });
+    expect(resolveTuiSlash("/schedule")).toEqual({ kind: "schedule", argv: [], rawArgs: "" });
   });
 
   it("routes `/import [tool]` to the import preview", () => {
@@ -619,7 +620,7 @@ describe("competitor command aliases (literal 1:1 parity)", () => {
     expect(h.calls.backendSlash).toEqual(["/compact"]);
     expect(routeChatSubmit("/chat", h)).toBe("newSession");      // → /new native (falls back to clear until wired)
     expect(routeChatSubmit("/after in 5m check", h)).toBe("schedule");
-    expect(h.calls.schedule).toEqual([["in", "5m", "check"]]);
+    expect(h.calls.schedule).toEqual([["in", "5m", "check"], "in 5m check"]);
   });
   it("leaves a non-alias command untouched", () => {
     expect(normalizeCompetitorAlias("/review --uncommitted")).toBe("/review --uncommitted");
@@ -751,9 +752,9 @@ describe("native command arguments — each command does what its usage line say
   it("/every and /after reach a /schedule create instead of an unknown subcommand", () => {
     const h = spyHandlers();
     expect(routeChatSubmit("/every 1h check CI", h)).toBe("schedule");
-    expect(h.calls.schedule).toEqual([["every", "1h", "check", "CI"]]);
+    expect(h.calls.schedule).toEqual([["every", "1h", "check", "CI"], "every 1h check CI"]);
     expect(routeChatSubmit("/after 5m remind me", h)).toBe("schedule");
-    expect(h.calls.schedule).toEqual([["in", "5m", "remind", "me"]]);
+    expect(h.calls.schedule).toEqual([["in", "5m", "remind", "me"], "in 5m remind me"]);
   });
 
   it("/chat list|resume map to the session verbs; other /chat subcommands get a hint, never a reset", () => {

@@ -3873,11 +3873,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         }
         setMcpSecretEnvVar(envVar);
       },
-      schedule: (argv) => {
+      schedule: (argv, rawArgs) => {
         // Phase V — `/schedule …`: parse, then create/list/cancel via the controller. Firing is wired separately
         // (controller.onScheduledFire → the queue). Human-initiated only (slash dispatch is keystroke-only).
-        dispatch({ type: "localEcho", text: `/schedule ${argv.join(" ")}` });
-        const cmd = parseScheduleCommand(argv, Date.now());
+        dispatch({ type: "localEcho", text: `/schedule ${rawArgs ?? argv.join(" ")}` });
+        const cmd = parseScheduleCommand(argv, Date.now(), rawArgs);
         if (cmd.kind === "error") { dispatch({ type: "system", text: cmd.message }); return; }
         if (controller.scheduleTask === undefined || controller.listScheduledTasks === undefined || controller.cancelScheduledTask === undefined) {
           dispatch({ type: "system", text: "scheduling isn't available yet (still starting up)." });
