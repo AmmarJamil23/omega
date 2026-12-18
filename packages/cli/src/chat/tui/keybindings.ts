@@ -78,6 +78,15 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "!", action: "shell command" },
       { keys: "@", action: "file mention" }
     ]
+  },
+  {
+    // App's global handler and mouse capture; only --fullscreen, which has no terminal scrollback.
+    title: "transcript (--fullscreen)",
+    bindings: [
+      { keys: "PgUp · PgDn · wheel", action: "scroll the transcript" },
+      { keys: "⇧/⌥ PgUp · PgDn", action: "jump to the first · newest line" },
+      { keys: "⇧-drag · ⌥-drag", action: "select text (the wheel is captured; OMEGA_TUI_FULLSCREEN_MOUSE=0 frees it)" }
+    ]
   }
 ];
 
