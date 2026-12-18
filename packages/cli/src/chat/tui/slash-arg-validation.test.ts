@@ -72,6 +72,41 @@ describe("/workflow with an unknown word", () => {
   });
 });
 
+describe("/workflow-mode stays the backend /route alias", () => {
+  it("passes route receipt selectors through", () => {
+    expect(resolveTuiSlash("/workflow-mode last")).toEqual({
+      kind: "passthrough",
+      text: "/workflow-mode last",
+    });
+    expect(resolveTuiSlash("/workflow-mode last --json")).toEqual({
+      kind: "passthrough",
+      text: "/workflow-mode last --json",
+    });
+  });
+});
+
+describe("/skills lifecycle subcommands", () => {
+  it("passes lifecycle verbs through to the backend /skills", () => {
+    expect(resolveTuiSlash("/skills add x")).toEqual({
+      kind: "passthrough",
+      text: "/skills add x",
+    });
+    expect(resolveTuiSlash("/skills verify --json")).toEqual({
+      kind: "passthrough",
+      text: "/skills verify --json",
+    });
+    expect(resolveTuiSlash("/forged remove x")).toEqual({
+      kind: "passthrough",
+      text: "/skills remove x",
+    });
+  });
+
+  it("lists the subcommands in the usage line for unknown words", () => {
+    const action = resolveTuiSlash("/skills zzbogus");
+    expect(action.kind === "usage" ? action.text : "").toContain("add|");
+  });
+});
+
 describe("/schedule keeps the prompt as typed", () => {
   it("keeps --json words and spacing inside the scheduled prompt", () => {
     const action = resolveTuiSlash("/schedule in 1m report the --json output  and   spaces");

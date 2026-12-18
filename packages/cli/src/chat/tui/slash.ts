@@ -6,7 +6,7 @@
  * Everything else (the ~250 backend slash commands) is routed to the controller, which bridges them to
  * the real `slashRegistry` (next step). Keeping this resolver pure makes it fully unit-testable.
  */
-import type { ChatWorkflowRouteOverride } from "../workflow-route-override.js"; import { parseReviewScope } from "../git-diff.js"; import { isWorkflowGuideArgument } from "../workflow-guide-aliases.js";
+import type { ChatWorkflowRouteOverride } from "../workflow-route-override.js"; import { parseReviewScope } from "../git-diff.js"; import { isWorkflowGuideArgument } from "../workflow-guide-aliases.js"; import { SKILLS_LIFECYCLE_SUBCOMMANDS } from "../skills-surface.js";
 import { parseBrowserCommandIntent } from "./browser-command-intent.js";
 import {
   CHAT_COMMAND_CATEGORY_LABELS,
@@ -846,8 +846,14 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
         : { kind: "correction", command: token as "/correct" | "/learn" };
     }
     case "/skills":
-    case "/forged":
-      return noArgumentAction(token, trimmed, { kind: "skills" });
+    case "/forged": {
+      // Lifecycle verbs (add/sign/activate/...) run in the backend `/skills`; other words get the usage line.
+      const sub = slashArgWords(trimmed)[0]?.toLowerCase();
+      if (sub === undefined) return { kind: "skills" };
+      return SKILLS_LIFECYCLE_SUBCOMMANDS.has(sub)
+        ? { kind: "passthrough", text: trimmed.replace(/^\S+/, "/skills") }
+        : usageAction(token, trimmed, `${token} [${[...SKILLS_LIFECYCLE_SUBCOMMANDS].join("|")}] ...`);
+    }
     case "/overview":
     case "/glance":
       return noArgumentAction(token, trimmed, { kind: "overview" });
@@ -989,10 +995,9 @@ export function resolveTuiSlash(line: string): TuiSlashAction {
       const argv = slashArgWords(trimmed);
       return parseReviewScope(argv.join(" ")).rest.length === 0 ? { kind: "diff", argv } : usageAction("/diff", trimmed);
     }
-    case "/workflow":
-    case "/workflow-mode": {
+    case "/workflow": {
       // Route modes were matched above. The backend `/workflow` recipes stay reachable; any other word
-      // gets the route usage, not the recipe list.
+      // gets the route usage. `/workflow-mode` is a backend `/route` alias, so it keeps the default passthrough.
       const first = slashArgWords(trimmed)[0];
       return first === undefined || isWorkflowGuideArgument(first) ? { kind: "passthrough", text: trimmed } : usageAction("/workflow", trimmed);
     }
