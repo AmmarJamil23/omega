@@ -18,6 +18,7 @@ import {
 } from "@omega/sandbox-hosted-provider";
 import { ownField, regExpReplace, regExpTest, splitLiteral } from "./own-fields.js";
 import { cutForDisplay } from "./display-cut.js";
+import { runSandboxShell } from "./sandbox-shell.js";
 
 type Provider = "e2b" | "daytona" | "omega" | "modal";
 export interface SandboxCommandIo {
@@ -579,13 +580,13 @@ type Action =
   | "list" | "tunnel" | "ports" | "stop" | "create" | "info" | "exec"
   | "code" | "processes" | "auth-proxy" | "image" | "warm-pool"
   | "pause" | "hibernate" | "resume" | "resize" | "fork" | "snapshot"
-  | "files" | "metrics" | "logs" | "templates";
+  | "files" | "metrics" | "logs" | "templates" | "shell";
 
 const ACTIONS: ReadonlySet<string> = new Set<Action>([
   "list", "tunnel", "ports", "stop", "create", "info", "exec",
   "code", "processes", "auth-proxy", "image", "warm-pool",
   "pause", "hibernate", "resume", "resize", "fork", "snapshot",
-  "files", "metrics", "logs", "templates"
+  "files", "metrics", "logs", "templates", "shell"
 ]);
 
 function allowedFlagsFor(action: Action): readonly string[] {
@@ -613,6 +614,7 @@ function allowedFlagsFor(action: Action): readonly string[] {
     case "metrics": return base;
     case "logs": return [...base, "--cursor"];
     case "templates": return base;
+    case "shell": return [...base, "--cmd", "--cwd"];
   }
 }
 
@@ -708,7 +710,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
     // Validate positional counts early before any credential or network lookup.
     if (action === "list" || action === "create" || action === "templates" || action === "warm-pool") {
       requireUsage(positional.length === 0, "Wrong number of sandbox arguments.");
-    } else if (action === "tunnel" || action === "ports" || action === "stop" || action === "info" || action === "code" || action === "pause" || action === "hibernate" || action === "resume" || action === "resize" || action === "fork" || action === "metrics" || action === "logs") {
+    } else if (action === "tunnel" || action === "ports" || action === "stop" || action === "info" || action === "code" || action === "pause" || action === "hibernate" || action === "resume" || action === "resize" || action === "fork" || action === "metrics" || action === "logs" || action === "shell") {
       requireUsage(positional.length === 1, "Wrong number of sandbox arguments.");
     } else if (action === "exec") {
       requireUsage(positional.length === 1 && execCmdArgs.length >= 1, "Exec requires <sandboxId> -- <command...>.");
@@ -778,7 +780,7 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
     } else if (action === "stop") {
       requireUsage(validIdForProvider(idPos, singleProvider), "Stop needs a valid sandbox ID.");
       requireUsage(options.has("--yes"), "Stopping a sandbox requires --yes.");
-    } else if (action === "info" || action === "exec" || action === "code" || action === "processes" || action === "auth-proxy" || action === "pause" || action === "hibernate" || action === "resume" || action === "resize" || action === "fork" || action === "metrics" || action === "logs" || action === "snapshot" || action === "files") {
+    } else if (action === "info" || action === "exec" || action === "code" || action === "processes" || action === "auth-proxy" || action === "pause" || action === "hibernate" || action === "resume" || action === "resize" || action === "fork" || action === "metrics" || action === "logs" || action === "snapshot" || action === "files" || action === "shell") {
       requireUsage(validIdForProvider(idPos, singleProvider), `Invalid sandbox ID for ${action}.`);
     }
 
@@ -847,6 +849,39 @@ export async function sandboxCommand(args: readonly string[], io: SandboxCommand
       await stop(config, idPos);
       out(jsonOut ? `${JSON.stringify({ id: clean(idPos), provider: config.provider, stopped: true })}\n` : `Stopped ${clean(idPos)}\n`);
       return 0;
+    }
+    if (action === "shell") {
+      requireUsage(config.provider === "omega", "Interactive shell is supported for --provider omega.");
+      const headers: Record<string, string> = config.secondaryKey !== undefined
+        ? { "X-Api-Key": config.key, "X-Secret-Key": config.secondaryKey }
+        : { authorization: `Bearer ${config.key}` };
+      if (config.workspaceId) headers["X-Omega-Workspace-Id"] = config.workspaceId;
+      if (config.organizationId) headers["X-Omega-Org-Id"] = config.organizationId;
+      const shellCmd = options.get("--cmd");
+      const shellCwd = options.get("--cwd");
+      const result = await runSandboxShell({
+        id: idPos,
+        base: config.base,
+        headers,
+        ...(shellCmd !== undefined ? { cmd: shellCmd } : {}),
+        ...(shellCwd !== undefined ? { cwd: shellCwd } : {}),
+        timeoutMs: config.timeoutMs,
+        jsonOut,
+        writeStdout: (chunk) => {
+          out(typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk));
+        },
+        writeStderr: (chunk) => {
+          const textChunk = typeof chunk === "string" ? chunk : new TextDecoder().decode(chunk);
+          const stderrWriter = ownField(io, "stderr");
+          if (typeof stderrWriter === "function") stderrWriter(textChunk);
+          else process.stderr.write(textChunk);
+        },
+        stdin: process.stdin.isTTY ? process.stdin : null
+      });
+      if (jsonOut) {
+        out(`${JSON.stringify({ id: clean(idPos), provider: config.provider, ...result })}\n`);
+      }
+      return result.exitCode;
     }
     if (action === "tunnel" || (action === "ports" && options.has("--port"))) {
       const url = clean(await tunnel(config, idPos, port, keys));
