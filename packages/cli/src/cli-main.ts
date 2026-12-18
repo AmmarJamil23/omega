@@ -10047,6 +10047,7 @@ ${SANDBOX_COMMAND_USAGE.map((line) => `  ${line}`).join("\n")}
   omega profiles list [--json]
   omega profiles show [name] [--json]
   omega profiles create <name> [--label <text>]
+  omega profiles new <name> [--label <text>]
   omega profiles use <name>
   omega profiles connection set [name] [--studio-server <url>] [--control-plane <url>] [--token-file <absolute-path>]
   omega profiles connection show [name] [--json]
@@ -10236,6 +10237,7 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
   omega mcp add <name> <command> [args…] [--env K=V] [--trusted] [--scope user|project]   (local/stdio MCP server)
   omega mcp add <name> --url https://… [--auth-token-env ENV] [--header K=V] [--trusted]   (remote/http MCP server)
   omega mcp list | get <name> | remove <name> | add-json <name> '{…}'
+  omega mcp connect <name>
   omega plugins add <dir> [--yes]   (install a third-party omega.plugin.json extension)
   omega plugins list | inspect <id> | verify [<id>] | enable <id> | disable <id> | remove <id>
   omega ide [status|connect|context|diff|disconnect|acp] [--json]   (connect to a local editor bridge or run ACP)
@@ -10262,6 +10264,10 @@ ${renderFamilyReference(PERMISSIONS_COMMANDS)}
 ${renderFamilyReference(FEATURES_COMMANDS)}
   omega migrate [detect|apply|backups|rollback] [--from <source>] [--dry-run] [--json]
   omega evolve [--dry-run] [--apply] [status] [--json]
+  omega evolve status [--json]
+  omega fleet approvals list
+  omega fleet approvals approve <id>
+  omega fleet approvals reject <id>
   omega telemetry [status|on|off] [--json]
   omega setup
   ${["omega auth <login|status|logout> [--<vendor>] [--api-key|--oauth|--reuse] [--key <value>]", "  omega auth <list|providers|switch|remove|refresh> [provider] [--json]"].join("\n")}
