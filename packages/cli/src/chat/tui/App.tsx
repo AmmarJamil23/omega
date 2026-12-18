@@ -2317,10 +2317,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return;
     }
     // R3 — full-screen transcript scroll (no native scrollback in the alt-screen). PageUp pages toward older
-    // history, PageDown back toward the newest; clamped. Shift jumps to the first or the newest line (Home and
-    // End belong to the composer). (Scrollback mode uses the terminal's own scroll.)
+    // history, PageDown back toward the newest; clamped. Shift (or Alt) jumps to the first or the newest line
+    // (Home and End belong to the composer). (Scrollback mode uses the terminal's own scroll.)
     if (fullscreen && (key.pageUp || key.pageDown)) {
-      if (key.shift) {
+      if (key.shift || key.meta) {
         if (key.pageUp) fsTranscript.toOldest();
         else fsTranscript.toLatest();
       } else {

@@ -140,7 +140,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
       const next = Math.max(0, Math.min(offset + rows, maxOffset));
       const anchor = current.anchorId ?? latestId;
       if (next === 0 || anchor === undefined) return LATEST;
-      return { rows: next - below, anchorId: anchor, ...(collapsed || current.blind === true ? { blind: true as const } : {}) };
+      return { rows: next - below, anchorId: anchor, ...(collapsed ? { blind: true as const } : {}) };
     });
   };
   return {
@@ -156,7 +156,7 @@ export function useFullscreenTranscript(input: FullscreenTranscriptInput): Fulls
     toOldest: () => {
       const { latestId, collapsed } = limitsRef.current;
       if (latestId === undefined) return;
-      setPosition((current) => ({ rows: TOP_ROWS, anchorId: current.anchorId ?? latestId, ...(collapsed || current.blind === true ? { blind: true as const } : {}) }));
+      setPosition((current) => ({ rows: TOP_ROWS, anchorId: current.anchorId ?? latestId, ...(collapsed ? { blind: true as const } : {}) }));
     },
   };
 }

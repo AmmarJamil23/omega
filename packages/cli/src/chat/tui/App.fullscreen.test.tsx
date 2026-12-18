@@ -77,6 +77,7 @@ const PAGE_UP = `${ESC}[5~`;
 const PAGE_DOWN = `${ESC}[6~`;
 const SHIFT_PAGE_UP = `${ESC}[5;2~`;
 const SHIFT_PAGE_DOWN = `${ESC}[6;2~`;
+const ALT_PAGE_UP = `${ESC}[5;3~`;
 
 const pause = (ms: number): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -321,6 +322,9 @@ describe("--fullscreen scroll position", () => {
     harness.stdin.type(SHIFT_PAGE_DOWN);
     await vi.waitFor(() => expect(rowIndex(screen(harness.terminal), /^ {2}Done\.$/)).toBeGreaterThan(0));
     expect(screen(harness.terminal).join("\n")).not.toMatch(/lines? newer/);
+    // Alt-PgUp jumps too, for terminals that keep Shift-PgUp for their own scrollback.
+    harness.stdin.type(ALT_PAGE_UP);
+    await vi.waitFor(() => expect(rowIndex(screen(harness.terminal), /^▌ you$/)).toBeGreaterThanOrEqual(0));
   }, 30_000);
 });
 
@@ -343,8 +347,10 @@ describe("--fullscreen approval card at small sizes", () => {
       expect(text, text).toMatch(/once/);
       const bottom = frame.findIndex((row) => /^\s*╚═*╝\s*$/.test(row));
       expect(bottom, text).toBeGreaterThan(0);
-      // Nothing of the card is cut below its border.
-      expect(frame.findIndex((row) => row.includes("echo second")), text).toBeLessThan(bottom);
+      // The command stays on screen above the choices and the border.
+      const command = frame.findIndex((row) => row.includes("echo second"));
+      expect(command, text).toBeGreaterThanOrEqual(0);
+      expect(command, text).toBeLessThan(bottom);
     }, 30_000);
   }
 });
