@@ -1,7 +1,10 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { Box } from "ink";
 import { render } from "ink-testing-library";
 import { Markdown } from "./Markdown.js";
 import { defaultTuiTheme } from "../theme.js";
+
+afterEach(() => { vi.unstubAllEnvs(); });
 
 describe("Markdown (Ink renderer)", () => {
   it("renders a heading, inline emphasis, and a fenced code block, stripping markers", () => {
@@ -121,6 +124,7 @@ describe("Markdown (Ink renderer)", () => {
   });
 
   it("emits an OSC-8 hyperlink for http(s) links and keeps the muted (url) suffix (W1-14)", () => {
+    vi.stubEnv("TERM", "xterm-256color");
     const { lastFrame, unmount } = render(
       <Markdown theme={defaultTuiTheme} text={"see [docs](https://x.dev/guide) now"} />
     );
@@ -367,6 +371,56 @@ describe("Markdown tabs (a tab must not corrupt the code-block border)", () => {
     expect(rows.length).toBe(5);
     const widths = new Set(rows.map((row) => row.trimEnd().length));
     expect(widths.size).toBe(1);
+    unmount();
+  });
+});
+
+describe("Markdown blocks (diff gutter, nested quote, indented fence, dumb terminal, wrap)", () => {
+  it("shows no 0 line numbers in a diff fence that has no @@ hunk", () => {
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={"```diff\n- old\n+ new\n```"} columns={80} />);
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("- old");
+    expect(frame).not.toMatch(/\b0\b/);
+    unmount();
+  });
+
+  it("draws one bar per level for a nested blockquote", () => {
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={"> > nested"} columns={80} />);
+    const frame = lastFrame() ?? "";
+    expect(frame).toContain("│ │ nested");
+    expect(frame).not.toContain(">");
+    unmount();
+  });
+
+  it("nests a list item's indented fence under the item without the opener's indent inside", () => {
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={"- item\n  ```\n  code\n  ```"} columns={80} />);
+    const lines = (lastFrame() ?? "").split("\n");
+    const top = lines.find((l) => l.includes("╭")) ?? "";
+    const body = lines.find((l) => l.includes("code")) ?? "";
+    expect(top.indexOf("╭")).toBe(2);
+    expect(body).toMatch(/^ {2}│ code/);
+    unmount();
+  });
+
+  it("emits no OSC-8 sequence when TERM is dumb", () => {
+    vi.stubEnv("TERM", "dumb");
+    const { lastFrame, unmount } = render(<Markdown theme={defaultTuiTheme} text={"see [l](https://e.x) now"} columns={80} />);
+    const frame = lastFrame() ?? "";
+    expect(frame).not.toContain("\u001B]8");
+    expect(frame).toContain("(https://e.x)");
+    unmount();
+  });
+
+  it("starts no wrapped prose row with the break space", () => {
+    const text = "lorem ipsum dolor sit amet ".repeat(10).trim();
+    const { lastFrame, unmount } = render(
+      <Box width={26}>
+        <Markdown theme={defaultTuiTheme} text={text} columns={26} />
+      </Box>
+    );
+    const rows = (lastFrame() ?? "").split("\n").filter((r) => r.trim().length > 0);
+    expect(rows.length).toBeGreaterThan(3);
+    for (const row of rows) expect(row.startsWith(" ")).toBe(false);
     unmount();
   });
 });

@@ -300,6 +300,8 @@ function diffLineKindAt(lines: readonly string[], i: number): DiffLineKind {
  * headers/hunks/meta carry no numbers. Pure + testable.
  */
 export function annotateDiffLines(lines: readonly string[]): DiffAnnotatedLine[] {
+  // Line numbers are unknown until a hunk header gives them; rows before it get a blank gutter.
+  let numbered = false;
   let oldNo = 0;
   let newNo = 0;
   const out: DiffAnnotatedLine[] = [];
@@ -308,11 +310,13 @@ export function annotateDiffLines(lines: readonly string[]): DiffAnnotatedLine[]
     const kind = diffLineKindAt(lines, i);
     if (kind === "hunk") {
       const m = HUNK_RE.exec(text);
-      if (m) { oldNo = Number.parseInt(m[1]!, 10); newNo = Number.parseInt(m[2]!, 10); }
+      if (m) { oldNo = Number.parseInt(m[1]!, 10); newNo = Number.parseInt(m[2]!, 10); numbered = true; }
       out.push({ text, kind });
       continue;
     }
-    if (kind === "add") {
+    if ((kind === "add" || kind === "del" || kind === "context") && !numbered) {
+      out.push({ text, kind });
+    } else if (kind === "add") {
       out.push({ text, kind, newNo });
       newNo += 1;
     } else if (kind === "del") {
@@ -343,7 +347,10 @@ export interface PreparedToolDiff {
 }
 
 export function prepareToolDiff(text: string, maxRows: number): PreparedToolDiff {
-  const annotated = annotateDiffLines(text.split("\n"));
+  // A final newline leaves one empty element that is not a line of the diff.
+  const lines = text.split("\n");
+  if (lines.length > 1 && lines[lines.length - 1] === "") lines.pop();
+  const annotated = annotateDiffLines(lines);
   // S5 — a MULTI-file diff body otherwise runs the files together (the `--- / +++` headers are dropped). When there
   // is more than one file, keep a compact `file` separator at each boundary so you can tell where one file's change
   // ends and the next begins; a single-file diff drops all headers (the `DiffSummaryHeader` already names the file).
@@ -553,14 +560,43 @@ export function sanitizeLinkUrl(raw: string): string | null {
   return url;
 }
 
+/** False on a terminal that declares no escape support (`TERM=dumb`), where OSC-8 would print raw. */
+export function supportsHyperlinks(env: Readonly<Record<string, string | undefined>> = process.env): boolean {
+  return env.TERM !== "dumb";
+}
+
 /**
  * Wrap `label` in an OSC-8 hyperlink to `url` (BEL-terminated — the widely supported form).
  * Supporting terminals make the label clickable; others ignore the zero-width sequence, which is
- * why the renderer keeps the muted ` (url)` suffix next to it. `url` must come from
- * `sanitizeLinkUrl` — this function does not validate.
+ * why the renderer keeps the muted ` (url)` suffix next to it. A dumb terminal gets the plain label.
+ * `url` must come from `sanitizeLinkUrl` — this function does not validate.
  */
-export function osc8Link(label: string, url: string): string {
+export function osc8Link(label: string, url: string, env: Readonly<Record<string, string | undefined>> = process.env): string {
+  if (!supportsHyperlinks(env)) return label;
   return `\u001B]8;;${url}\u0007${label}\u001B]8;;\u0007`;
+}
+
+const QUOTE_MARK_RE = /^\s*>\s?/;
+
+/** A blockquote line: how many `>` levels it opens and the text after them. */
+export function parseQuote(line: string): { readonly depth: number; readonly text: string } | null {
+  let depth = 0;
+  let rest = line;
+  for (let m = QUOTE_MARK_RE.exec(rest); m !== null; m = QUOTE_MARK_RE.exec(rest)) {
+    depth += 1;
+    rest = rest.slice(m[0].length);
+  }
+  return depth > 0 ? { depth, text: rest } : null;
+}
+
+const WRAP_LEAD_RE = /^((?:\u001B\[[0-9;]*m|\u001B\]8;;[^\u0007]*\u0007)*) /;
+
+/**
+ * An Ink `<Transform>` callback for wrapped prose: Ink wraps with `trim: false`, so the space a row
+ * broke at starts the next row. Drop it on every row but the first, past any leading style codes.
+ */
+export function trimWrapLead(line: string, index: number): string {
+  return index > 0 ? line.replace(WRAP_LEAD_RE, "$1") : line;
 }
 
 // ── CommonMark fenced code block helpers ─────────────────────────────────────
@@ -569,20 +605,29 @@ export interface FenceOpener {
   readonly marker: "`" | "~";
   readonly length: number;
   readonly info: string;
+  /** Columns of whitespace before the opener (e.g. 2 for a fence nested under a list item). */
+  readonly indent: number;
 }
 
-const FENCE_OPEN_RE = /^\s*(`{3,}|~{3,})(.*)$/;
+const FENCE_OPEN_RE = /^(\s*)(`{3,}|~{3,})(.*)$/;
 
 /** Parse a fenced code block opener line (3+ backticks or 3+ tildes). Backtick info strings may not contain backticks. */
 export function parseFenceOpen(line: string): FenceOpener | null {
   const match = FENCE_OPEN_RE.exec(line);
   if (match === null) return null;
-  const run = match[1]!;
+  const run = match[2]!;
   const marker = run[0] as "`" | "~";
-  const info = (match[2] ?? "").trim();
+  const info = (match[3] ?? "").trim();
   // CommonMark: backtick fence info strings cannot contain backticks (inline code like ```a``` is not a fence).
   if (marker === "`" && info.includes("`")) return null;
-  return { marker, length: run.length, info };
+  return { marker, length: run.length, info, indent: match[1]!.length };
+}
+
+/** Remove up to `indent` leading spaces from a fence body line (CommonMark: the opener's indent). */
+export function stripFenceIndent(line: string, indent: number): string {
+  let n = 0;
+  while (n < indent && line[n] === " ") n += 1;
+  return line.slice(n);
 }
 
 /** True only when `line` closes `opener`: same marker char, length >= opener.length, and NO trailing info string. */

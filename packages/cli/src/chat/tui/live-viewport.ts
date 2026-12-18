@@ -22,7 +22,7 @@
  * On settle the component unmounts and the transcript renders the FULL message — nothing is lost.
  */
 import { receiptCellWidth } from "./receipt-layout.js";
-import { fenceBareJson, isThematicBreak, parseListItem, parseTableAt, renderTableLines, resolveLinkReferences, unwrapMarkdownFence } from "./markdown-format.js";
+import { fenceBareJson, isThematicBreak, parseListItem, parseQuote, parseTableAt, renderTableLines, resolveLinkReferences, unwrapMarkdownFence } from "./markdown-format.js";
 import { paintedInlineText } from "./inline-markdown.js";
 import { hasInlineMath, parseBlockMathAt, splitInlineMath } from "./math-format.js";
 
@@ -126,7 +126,6 @@ export function tailWrappedRows(text: string, width: number, maxRows: number, su
 // ── Markdown row estimate: mirrors components/Markdown.tsx block for block ────────────────────────
 
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*)$/;
-const QUOTE_RE = /^\s*>\s?(.*)$/;
 const FENCE_RE = /^\s*(`{3,}|~{3,})(.*)$/;
 const BOX_DRAWING_RE = /[─-▟]/u;
 
@@ -201,11 +200,11 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
       continue;
     }
     const heading = line.match(HEADING_RE);
-    const quote = heading === null ? line.match(QUOTE_RE) : null;
+    const quote = heading === null ? parseQuote(line) : null;
     const item = heading === null && quote === null && !isThematicBreak(line) ? parseListItem(line) : null;
     let rows: number;
     if (heading !== null) rows = textRowCount(inlineMathPlain(heading[2] ?? ""), width);
-    else if (quote !== null) rows = textRowCount(`│ ${inlineMathPlain(quote[1] ?? "")}`, width);
+    else if (quote !== null) rows = textRowCount(`${"│ ".repeat(quote.depth)}${inlineMathPlain(quote.text)}`, width);
     else if (isThematicBreak(line)) rows = 1;
     else if (item !== null) rows = textRowCount(inlinePlain(item.text), width - item.indent - receiptCellWidth(item.marker));
     else rows = textRowCount(inlineMathPlain(line), width);

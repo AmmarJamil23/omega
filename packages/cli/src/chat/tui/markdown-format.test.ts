@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { unifiedDiff } from "@omega/core";
 import { paintedInlineText } from "./inline-markdown.js";
 import { splitInlineMath } from "./math-format.js";
-import { resolveLinkReferences, terminalDisplayWidth, parseTableAt, tableColumnWidths, padCell, tintCodeLine, diffLineKind, annotateDiffLines, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, diffHeaderPath, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, fenceBareJson, unwrapMarkdownFence, wrapCellText, renderTableLines, type TableLine } from "./markdown-format.js";
+import { resolveLinkReferences, terminalDisplayWidth, parseTableAt, tableColumnWidths, padCell, tintCodeLine, diffLineKind, annotateDiffLines, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, diffHeaderPath, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, supportsHyperlinks, parseQuote, parseFenceOpen, stripFenceIndent, trimWrapLead, fenceBareJson, unwrapMarkdownFence, wrapCellText, renderTableLines, type TableLine } from "./markdown-format.js";
 
 /** Flatten one laid-out table line to its visible text. */
 const lineText = (l: TableLine): string => l.segments.map((s) => s.text).join("");
@@ -615,6 +615,49 @@ describe("sanitizeLinkUrl + osc8Link (W1-14 — OSC-8 hyperlinks)", () => {
   });
 
   it("osc8Link wraps the label in BEL-terminated open/close sequences", () => {
-    expect(osc8Link("docs", "https://x.dev")).toBe("\u001B]8;;https://x.dev\u0007docs\u001B]8;;\u0007");
+    expect(osc8Link("docs", "https://x.dev", { TERM: "xterm-256color" })).toBe("\u001B]8;;https://x.dev\u0007docs\u001B]8;;\u0007");
+  });
+});
+
+describe("markdown blocks: diff gutters, nested quotes, indented fences, links, wrap", () => {
+  it("leaves the gutter blank on diff rows before any @@ hunk instead of numbering them 0", () => {
+    const a = annotateDiffLines(["- old", "+ new", " same"]);
+    expect(a.map((r) => [r.oldNo, r.newNo])).toEqual([[undefined, undefined], [undefined, undefined], [undefined, undefined]]);
+  });
+
+  it("does not number the empty string after a diff's final newline as a context row", () => {
+    const { rows } = prepareToolDiff("@@ -1,2 +1,2 @@\n a\n-b\n+c\n", 100);
+    expect(rows.map((r) => r.text)).toEqual(["@@ -1,2 +1,2 @@", " a", "-b", "+c"]);
+    // An empty line inside the hunk is still a context row.
+    expect(prepareToolDiff("@@ -1,3 +1,3 @@\n a\n\n-b\n+c", 100).rows).toHaveLength(5);
+  });
+
+  it("reads every level of a nested blockquote", () => {
+    expect(parseQuote("> > nested")).toEqual({ depth: 2, text: "nested" });
+    expect(parseQuote(">>> deep")).toEqual({ depth: 3, text: "deep" });
+    expect(parseQuote("> one")).toEqual({ depth: 1, text: "one" });
+    expect(parseQuote("plain")).toBeNull();
+  });
+
+  it("records a fence opener's indent and strips up to that much from body lines", () => {
+    expect(parseFenceOpen("  ```ts")?.indent).toBe(2);
+    expect(parseFenceOpen("```")?.indent).toBe(0);
+    expect(stripFenceIndent("    code", 2)).toBe("  code");
+    expect(stripFenceIndent(" x", 2)).toBe("x");
+    expect(stripFenceIndent("x", 2)).toBe("x");
+  });
+
+  it("turns OSC-8 links off on a dumb terminal", () => {
+    expect(supportsHyperlinks({ TERM: "dumb" })).toBe(false);
+    expect(supportsHyperlinks({ TERM: "xterm-256color" })).toBe(true);
+    expect(supportsHyperlinks({})).toBe(true);
+    expect(osc8Link("docs", "https://x.dev", { TERM: "dumb" })).toBe("docs");
+  });
+
+  it("drops the break space Ink leaves at the start of a wrapped row, past any ANSI prefix", () => {
+    expect(trimWrapLead(" ipsum", 1)).toBe("ipsum");
+    expect(trimWrapLead("\u001B[39m ipsum", 2)).toBe("\u001B[39mipsum");
+    expect(trimWrapLead(" first row keeps its space", 0)).toBe(" first row keeps its space");
+    expect(trimWrapLead("no space", 1)).toBe("no space");
   });
 });
