@@ -1,7 +1,7 @@
-import { Box, Text, useStdout } from "ink";
+import { Box, Text, Transform, useStdout } from "ink";
 import type { ReactNode } from "react";
 import type { WithTheme } from "../types.js";
-import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, resolveLinkReferences } from "../markdown-format.js";
+import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, resolveLinkReferences, parseQuote, stripFenceIndent, trimWrapLead } from "../markdown-format.js";
 import { parseInline } from "../inline-markdown.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
@@ -83,6 +83,15 @@ function renderInlineMath(theme: WithTheme["theme"], text: string): ReactNode {
   return parts;
 }
 
+/** Wrapped prose whose continuation rows don't start with the space the row broke at. */
+function ProseText({ children, ...props }: { readonly children: ReactNode; readonly color?: string; readonly bold?: boolean }) {
+  return (
+    <Transform transform={trimWrapLead}>
+      <Text wrap="wrap" {...props}>{children}</Text>
+    </Transform>
+  );
+}
+
 /** Theme styling for a token-level syntax kind (W4-05). Every color is a theme role, so `plain`/NO_COLOR
  *  themes collapse cleanly while color themes keep clear typographic contrast between keywords, types,
  *  strings, comments, functions, and numbers. */
@@ -140,7 +149,7 @@ function DiffLine({ theme, line, gutterWidth }: WithTheme & { readonly line: { t
   const num = (n: number | undefined): string => (n === undefined ? "" : String(n)).padStart(gutterWidth);
   // Header/hunk/meta rows span the gutter (no numbers); content rows show old/new with a crisp separator.
   const isContent = line.kind === "add" || line.kind === "del" || line.kind === "context";
-  const gutter = isContent
+  const gutter = gutterWidth === 0 ? "" : isContent
     ? `${num(line.oldNo)} ${num(line.newNo)} │ `
     : `${" ".repeat(gutterWidth)} ${" ".repeat(gutterWidth)} │ `;
   const hasSign = (line.kind === "add" || line.kind === "del") && line.text.length > 0;
@@ -160,7 +169,6 @@ function DiffLine({ theme, line, gutterWidth }: WithTheme & { readonly line: { t
 }
 
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*)$/;
-const QUOTE_RE = /^\s*>\s?(.*)$/;
 const BOX_DRAWING_RE = /[─-▟]/u;
 
 /**
@@ -193,7 +201,7 @@ export function Markdown({ theme, text, columns }: MarkdownProps) {
       const body: string[] = [];
       i += 1;
       while (i < lines.length && !isMatchingFenceClose(lines[i] ?? "", fenceOpen)) {
-        body.push(lines[i] ?? "");
+        body.push(stripFenceIndent(lines[i] ?? "", fenceOpen.indent));
         i += 1;
       }
       // Consume the closing fence if present.
@@ -211,7 +219,8 @@ export function Markdown({ theme, text, columns }: MarkdownProps) {
           borderStyle="round"
           borderColor={theme.border}
           paddingX={1}
-          width={blockWidth}
+          marginLeft={fenceOpen.indent}
+          width={Math.max(8, blockWidth - fenceOpen.indent)}
         >
           {lang ? (
             <Text color={theme.dim} dimColor>
@@ -223,7 +232,9 @@ export function Markdown({ theme, text, columns }: MarkdownProps) {
               (() => {
                 const annotated = annotateDiffLines(body);
                 const maxNo = annotated.reduce((m, a) => Math.max(m, a.oldNo ?? 0, a.newNo ?? 0), 0);
-                const gutterWidth = Math.max(2, String(maxNo).length);
+                // No @@ hunk means no known line numbers: drop the gutter.
+                const numbered = annotated.some((a) => a.oldNo !== undefined || a.newNo !== undefined);
+                const gutterWidth = numbered ? Math.max(2, String(maxNo).length) : 0;
                 return annotated.map((a, j) => <DiffLine key={j} theme={theme} line={a} gutterWidth={gutterWidth} />);
               })()
             ) : (
@@ -310,22 +321,22 @@ export function Markdown({ theme, text, columns }: MarkdownProps) {
     const heading = line.match(HEADING_RE);
     if (heading) {
       rows.push(
-        <Text key={`row-${rows.length}`} bold color={theme.accent} wrap="wrap">
+        <ProseText key={`row-${rows.length}`} bold color={theme.accent}>
           {renderInlineMath(theme, heading[2] ?? "")}
-        </Text>
+        </ProseText>
       );
       i += 1;
       continue;
     }
 
     // ── Blockquote ─────────────────────────────────────────────────────
-    const quote = line.match(QUOTE_RE);
+    const quote = parseQuote(line);
     if (quote) {
       rows.push(
-        <Text key={`row-${rows.length}`} color={theme.muted} wrap="wrap">
-          <Text color={theme.muted}>{"│ "}</Text>
-          {renderInlineMath(theme, quote[1] ?? "")}
-        </Text>
+        <ProseText key={`row-${rows.length}`} color={theme.muted}>
+          <Text color={theme.muted}>{"│ ".repeat(quote.depth)}</Text>
+          {renderInlineMath(theme, quote.text)}
+        </ProseText>
       );
       i += 1;
       continue;
@@ -361,9 +372,9 @@ export function Markdown({ theme, text, columns }: MarkdownProps) {
           <Box flexShrink={0}>
             <Text color={done ? theme.dim : theme.accent}>{item.marker}</Text>
           </Box>
-          <Text wrap="wrap" {...(done ? { color: theme.dim } : {})}>
+          <ProseText {...(done ? { color: theme.dim } : {})}>
             {renderInline(theme, item.text)}
-          </Text>
+          </ProseText>
         </Box>
       );
       i += 1;
@@ -372,9 +383,9 @@ export function Markdown({ theme, text, columns }: MarkdownProps) {
 
     // ── Paragraph ──────────────────────────────────────────────────────
     rows.push(
-      <Text key={`row-${rows.length}`} color={theme.text} wrap="wrap">
+      <ProseText key={`row-${rows.length}`} color={theme.text}>
         {renderInlineMath(theme, line)}
-      </Text>
+      </ProseText>
     );
     i += 1;
   }
