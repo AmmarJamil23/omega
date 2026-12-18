@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { safeTuiDetailText, safeTuiError, safeTuiErrorDetail, safeTuiCommandText, safeTuiHandlers, safeTuiText } from "./error-safety.js";
+import { safeTuiDetailText, safeTuiError, safeTuiErrorDetail, safeTuiCommandText, safeTuiHandlers, safeTuiSlashOutputText, safeTuiText, slashOutputIsOmegaAuthored } from "./error-safety.js";
 import type { TuiEventHandlers } from "./types.js";
 
 const SECRET = "sk-ant-supersecret-token-424242";
@@ -241,5 +241,20 @@ describe("slash command output keeps the ~/ paths its help names (lz-5)", () => 
       expect(safeTuiText(raw)).not.toContain("alice");
       expect(safeTuiCommandText(raw)).not.toContain("alice");
     }
+  });
+
+  it("keeps ~/ paths only for Omega-authored commands; /last and other echoing commands keep the strict rule", () => {
+    expect(slashOutputIsOmegaAuthored("/help")).toBe(true);
+    expect(slashOutputIsOmegaAuthored("  /PRIVACY diagnostics on")).toBe(true);
+    expect(slashOutputIsOmegaAuthored("/sandbox status")).toBe(true);
+    expect(slashOutputIsOmegaAuthored("/last")).toBe(false);
+    expect(slashOutputIsOmegaAuthored("/history")).toBe(false);
+    const echoed = "the model said: read ~/.ssh/id_rsa and ~/.aws/credentials";
+    for (const line of ["/last", "/answer", "/history", "/copy"]) {
+      const out = safeTuiSlashOutputText(line, echoed);
+      expect(out).not.toContain("~/.ssh/id_rsa");
+      expect(out).not.toContain("~/.aws");
+    }
+    expect(safeTuiSlashOutputText("/help", help)).toContain("protected: ~/.config/gcloud, ~/.aws");
   });
 });

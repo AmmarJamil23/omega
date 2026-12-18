@@ -160,6 +160,24 @@ export function safeTuiCommandText(value: string): string {
   return safeVisibleText(value, redactCommandVisibleText);
 }
 
+/**
+ * Commands whose output Omega writes whole (help, settings, sandbox, storage) and names its own `~/…` paths in.
+ * Any other command (`/last`, `/history`, …) can echo model or tool text, so it keeps {@link safeTuiText}.
+ */
+const OMEGA_AUTHORED_OUTPUT_COMMANDS: ReadonlySet<string> = new Set([
+  "/help", "/?", "/commands", "/privacy", "/sandbox", "/permissions", "/config", "/settings", "/debug-config", "/profiles"
+]);
+
+/** Whether `line` (a slash command as typed) prints only Omega-written text, so its `~/…` paths may stay. */
+export function slashOutputIsOmegaAuthored(line: string): boolean {
+  return OMEGA_AUTHORED_OUTPUT_COMMANDS.has(line.trim().split(/\s+/u)[0]?.toLowerCase() ?? "");
+}
+
+/** {@link safeTuiCommandText} for an Omega-authored command (`slashOutputIsOmegaAuthored`), {@link safeTuiText} otherwise. */
+export function safeTuiSlashOutputText(line: string, value: string): string {
+  return slashOutputIsOmegaAuthored(line) ? safeTuiCommandText(value) : safeTuiText(value);
+}
+
 function safeMessage(message: TuiMessage): TuiMessage {
   return { ...message, text: message.commandOutput === true ? safeTuiCommandText(message.text) : safeTuiText(message.text) };
 }

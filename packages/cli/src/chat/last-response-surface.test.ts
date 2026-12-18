@@ -1,5 +1,6 @@
 import type { Message } from "@omega/core";
 import { describe, expect, it } from "vitest";
+import { stripDebugReceiptLinesUnless } from "./debug-receipt-lines.js";
 import { createLastResponseSlashCommand } from "./last-response-surface.js";
 import type { ChatWorkflowTurnReceipt } from "./workflow-turn-receipt.js";
 
@@ -100,13 +101,11 @@ describe("last response slash command", () => {
     ], "", workflowReceipt);
     human.command.run("/last", undefined as never);
     expect(human.output()).toContain("workflow needs setup: next action Inspect /last --json before claiming response handoff readiness.");
-    expect(human.output()).toContain("details=/route last --json | change=/route");
-    expect(human.output()).not.toContain("control=/route elastic");
+    expect(human.output()).toContain("inspect=/route last --json | control=/route");
 
     const emptyHuman = harness([], "", workflowReceipt);
     emptyHuman.command.run("/last", undefined as never);
-    expect(emptyHuman.output()).toContain("details=/route last --json | change=/route");
-    expect(emptyHuman.output()).not.toContain("inspect=");
+    expect(emptyHuman.output()).toContain("Workflow: needs setup: next action Inspect /last --json");
 
     const empty = harness([], "", workflowReceipt);
     empty.command.run("/last-reply --json", undefined as never);
@@ -133,7 +132,28 @@ describe("last response slash command", () => {
     ], "", plain);
     h.command.run("/last", undefined as never);
     expect(h.output()).not.toContain("task-tree: expected no; called no");
-    expect(h.output()).not.toContain("control=/route");
+    expect(h.output()).toMatch(/workflow route: .*\| inspect=\/route last --json/u);
+  });
+
+  it("keeps the workflow line out of default output and shows it under /verbose (OME-2613)", () => {
+    const plain = (): ChatWorkflowTurnReceipt => ({
+      ...workflowReceipt(),
+      routeMode: "direct",
+      classifier: { ...workflowReceipt().classifier!, route: "direct" },
+      execution: { modelTurn: true, taskTree: { expected: false, toolCalled: false } }
+    } as ChatWorkflowTurnReceipt);
+    for (const messages of [[{ role: "user", content: "hi" }, { role: "assistant", content: "hello" }] as Message[], [] as Message[]]) {
+      for (const receipt of [plain, workflowReceipt]) {
+        const h = harness(messages, "", receipt);
+        h.command.run("/last", undefined as never);
+        const shown = stripDebugReceiptLinesUnless(h.output(), { verbose: false, env: {} });
+        expect(shown).not.toMatch(/workflow/iu);
+        expect(shown).not.toContain("inspect=");
+        const verbose = stripDebugReceiptLinesUnless(h.output(), { verbose: true, env: {} });
+        expect(verbose).toContain("inspect=/route last --json");
+        expect(verbose).not.toContain("task-tree: expected no");
+      }
+    }
   });
 
   it("reports an empty response without starting a model turn", () => {

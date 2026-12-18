@@ -35,6 +35,19 @@ describe("dispatchBackendSlashCommand", () => {
     expect(out).not.toContain(".ssh/id_ed25519");
   });
 
+  it("keeps the strict path rule for a command that echoes model text (/last)", async () => {
+    const out = await dispatchBackendSlashCommand("/last", {
+      workspaceRoot: "/repo",
+      run: async (_args, io) => {
+        io.stdout?.write("last assistant response (turn 1, 40 chars):\nread ~/.ssh/id_rsa and ~/.aws/credentials\n");
+        return 0;
+      }
+    });
+    expect(out).toContain("last assistant response");
+    expect(out).not.toContain("~/.ssh/id_rsa");
+    expect(out).not.toContain("~/.aws");
+  });
+
   it("uses the injected runner, scripts <command> then /exit, and strips chrome", async () => {
     let seenArgs: readonly string[] = [];
     const collected: string[] = [];

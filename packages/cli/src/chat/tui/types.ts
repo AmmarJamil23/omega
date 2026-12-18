@@ -83,7 +83,7 @@ export interface TuiMessage {
    * compact default never shows it. The status line still names the work while it runs.
    */
   readonly verboseOnly?: true;
-  /** The output of an Omega slash command: `~/…` paths it names stay readable (`safeTuiCommandText`). */
+  /** The output of an Omega-authored slash command (`slashOutputIsOmegaAuthored`): its `~/…` paths stay readable. */
   readonly commandOutput?: true;
 }
 

@@ -122,10 +122,10 @@ const REDACTION_RULES: ReadonlyArray<{
   },
   {
     // `/Users/<name>` and `/home/<name>` name a user wherever they sit (`/usr/home/…`, `/export/home/…`,
-    // `/mnt/c/Users/…`). Only a `/home/` whose next segment is a file Omega writes (`config.json`,
-    // `local-diagnostics.key`) is a folder, e.g. a custom OMEGA_HOME, and keeps its path.
+    // `/mnt/c/Users/…`). Only a `/home/` whose whole next segment, up to whitespace, `:`, a quote or the end, is
+    // a file Omega writes there (`config.json`, `local-diagnostics.key`) is a folder, e.g. a custom OMEGA_HOME.
     name: "home-path-unix",
-    pattern: /(?:\/Users\/|\/home\/(?![^/\s:"']*?\.(?:json|jsonl|key)(?![\w./-])))[^/\s:"']+/g,
+    pattern: /(?:\/Users\/|\/home\/(?!(?:config\.json|local-diagnostics\.key)(?![^\s:"'])))[^/\s:"']+/g,
     replace: "~"
   },
   { name: "home-path-windows", pattern: /[A-Za-z]:\\Users\\[^\\/\s:"']+/g, replace: "~" }
