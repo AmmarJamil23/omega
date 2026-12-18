@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 235,
+  "maxEntries": 232,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -1394,18 +1394,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/output-mask-stream.property.test.ts",
-      "tests": [
-        "[wrapper] property: the real stdout/stderr boundary, with the exit-hook order P-I1..P-I3 hold through the wrapper for 40 seeded cases (seed 1101), byte for byte",
-        "[wrapper] property: the real stdout/stderr boundary, with the exit-hook order P-I6: no output, and output with no trigger and nothing held at the end, read no store; B10 through runMain reads none"
-      ],
-      "reason": "Fails on main (2 of 8 tests fail). First failure: [wrapper] property: the real stdout/stderr boundary, with the exit-hook order P-I1..P-I3 hold through the wrapper for 40 seeded cases (seed 1101), byte for byte: AssertionError: [",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/project-structure-launch-checklist.test.ts",
       "reason": "Fails on main (8 of 8 tests fail). First failure: Project structure, the launch checklist block prints the page's block on Linux where a local sandbox holds none: AssertionError: expected -1 to be greater than -1",
       "owner": "@nik13",
@@ -1590,17 +1578,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/society/run-society.test.ts",
-      "tests": [
-        "runSociety adapter (Phase B) Phase M: a streaming member narrates LIVE — its tokens become agent.delta events (attributed per member)"
-      ],
-      "reason": "Fails on main (1 of 18 tests fail). First failure: runSociety adapter (Phase B) Phase M: a streaming member narrates LIVE — its tokens become agent.delta events (attributed per member): AssertionError: expected 0 to be greater than 0",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/society/share-tools-confinement.conformance.test.ts",
       "platforms": [
         "linux"
@@ -1693,19 +1670,6 @@
         "refuses a decision outside the 'reject'-only policy (scoped: true) without writing either receipt"
       ],
       "reason": "Fails on main (4 of 5 tests fail). First failure: rechecks the exact pending binding even when the claimed checkpoint id is the same: AssertionError: expected '' to match /no pending approval/i",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/workflow-display-boundary.test.ts",
-      "tests": [
-        "WDB WDB-003",
-        "WDB WDB-004",
-        "WDB WDB-005"
-      ],
-      "reason": "Fails on main (3 of 14 tests fail). First failure: WDB WDB-003: AssertionError: WDB-PREDECESSOR-LEAK-COUNT: expected false to be true // Object.is equality",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
