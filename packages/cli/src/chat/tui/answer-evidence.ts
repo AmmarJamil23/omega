@@ -1,6 +1,19 @@
 import { deriveToolResultState, type StructuredToolResultStatus } from "./tool-result-status.js";
 
-const NEGATED_TOOLS = /(?:\b(?:not|never|without|no)|n['’]t)\s+(?:[\w-]+\s+){0,3}?tools?\b/iu;
+const NEGATED_TOOLS = /(?:\b(?:not|never|without|no)|n['’]t)\s+(?:[\w-]+\s+){0,3}?tools?\b/giu;
+// "<word> tool" names a tool to run ("any tool"/"other tools" do not).
+const NAMED_TOOL =
+  /\b(?!(?:a|an|any|all|other|no|the|this|that|these|those|some|your|of)\b)`?[\w.-]+`?\s+(?:tool|server)\b/iu;
+// Plain words that are tool names on their own, with the tool names they stand for.
+const TOOL_WORDS: Readonly<Record<string, readonly string[]>> = {
+  browser: ["browser"],
+  shell: ["shell", "terminal", "bash"],
+  terminal: ["terminal", "shell", "bash"],
+  bash: ["bash", "shell", "terminal"],
+  grep: ["grep"],
+};
+const toolWord = (word: string): readonly string[] | undefined =>
+  Object.hasOwn(TOOL_WORDS, word) ? TOOL_WORDS[word] : undefined;
 const FENCE = /^[ \t]*(```|~~~)[^\n]*\n([\s\S]*?)^[ \t]*\1[ \t]*$/gmu;
 
 function toolText(content: unknown, out: string[] = []): string[] {
@@ -41,25 +54,38 @@ export function answerEvidence(
   isMcpTool: (name: string) => boolean = () => false,
 ): string {
   const notes: string[] = [];
-  const request = /\b(?:use|run|call|invoke)\s+(?:the\s+)?`?([\w.-]+)/iu.exec(prompt);
+  // Drop negated spans ("do not use any other tools") and judge the request on what remains.
+  const scan = prompt.replace(NEGATED_TOOLS, " ");
+  const negated = scan !== prompt;
+  const request =
+    /\b(?:use|run|call|invoke)\s+(?:the\s+)?`?([\w.-]+)(`?\s+(?:tool|server)\b)?/iu.exec(scan);
   const named = request?.[1]?.toLowerCase();
-  const mcp = /\bmcp\b/iu.test(prompt);
-  const explicit = /\b(?:tools?|mcp|web_fetch|web_search|shell|browser)\b/iu.test(prompt);
+  const mcp = /\bmcp\b/iu.test(scan);
+  const explicit = /\b(?:tools?|mcp|web_fetch|web_search|shell|browser)\b/iu.test(scan);
+  const fetchUrl = /\b(?:fetch|browse)\s+https?:/iu.test(scan);
+  const toolLike =
+    named !== undefined &&
+    !/^(?:a|an|tools?|mcp|your)$/u.test(named) &&
+    (/[_.]/u.test(named) ||
+      named === "fetch" ||
+      Boolean(request?.[2]) ||
+      toolWord(named) !== undefined);
   const requested =
-    (request && (explicit || named?.includes("_") || named === "fetch")) ||
-    /\b(?:fetch|browse)\s+https?:/iu.test(prompt);
-  if (requested && !NEGATED_TOOLS.test(prompt)) {
+    ((request && (explicit || named?.includes("_") || named === "fetch")) || fetchUrl) &&
+    (!negated || toolLike || fetchUrl || NAMED_TOOL.test(scan));
+  if (requested) {
     const matchesName = (tool: string, word: string) =>
-      tool.split(/[.:/]/u).includes(word) ||
-      tool.endsWith("_" + word) ||
-      tool.startsWith(word + "_");
+      (toolWord(word) ?? [word]).some(
+        (alias) =>
+          tool.split(/[.:/]/u).includes(alias) ||
+          tool.endsWith("_" + alias) ||
+          tool.startsWith(alias + "_"),
+      );
     // The word after "run"/"use" is a tool name only when it looks like one or a result carries it ("run pwd" is a command).
     const specific =
       named &&
       !/^(?:a|an|tools?|mcp|your)$/u.test(named) &&
-      (/[_.]/u.test(named) ||
-        named === "fetch" ||
-        results.some(({ name }) => matchesName(name.toLowerCase(), named)))
+      (toolLike || results.some(({ name }) => matchesName(name.toLowerCase(), named)))
         ? named
         : undefined;
     const relevant = results.filter(({ name }) => {

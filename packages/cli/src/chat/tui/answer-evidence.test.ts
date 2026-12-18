@@ -29,6 +29,46 @@ describe("answerEvidence", () => {
     );
   });
 
+  it("keeps a plain-word tool name specific when no result carries it", () => {
+    const read = { ...shell, name: "file_read" };
+    const fetch = { ...shell, name: "web_fetch" };
+    expect(answerEvidence("use the browser tool to open example.com", "ok", [read], [])).toContain(
+      "not run",
+    );
+    expect(answerEvidence("use the grep tool to find foo", "ok", [read], [])).toContain("not run");
+    expect(answerEvidence("use the shell tool to list files", "ok", [fetch], [])).toContain(
+      "not run",
+    );
+    expect(answerEvidence("use the shell tool to list files", "ok", [shell], [])).toBe(
+      "Tool ran · result received",
+    );
+    expect(
+      answerEvidence("use the browser tool", "ok", [{ ...shell, name: "browser_open" }], []),
+    ).toBe("Tool ran · result received");
+  });
+
+  it("keeps the receipt when a negation sits beside a positive tool request", () => {
+    expect(
+      answerEvidence(
+        "Use the web_fetch tool on https://x.com. Do not use any other tools.",
+        "ok",
+        [],
+        [],
+      ),
+    ).toBe("Tool not run · no tool result");
+    expect(
+      answerEvidence("run the tests with the shell tool; do not modify tools/ dir", "ok", [], []),
+    ).toBe("Tool not run · no tool result");
+    expect(
+      answerEvidence(
+        "run the tests with the shell tool; do not modify tools/ dir",
+        "ok",
+        [shell],
+        [],
+      ),
+    ).toBe("Tool ran · result received");
+  });
+
   it("adds no tool note when the prompt asks for no tools", () => {
     expect(
       answerEvidence("How many lines? Answer in one sentence, do not use tools.", "Three.", [], []),
