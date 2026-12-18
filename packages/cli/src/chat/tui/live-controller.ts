@@ -3101,6 +3101,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // MCP.4 hot-reconnect — assigned inside init() where the live `tools`/app/agent are in scope. Re-bridges a
   // configured-but-not-yet-loaded MCP server's tools INTO the running session (no restart) and re-registers the agent.
   let applyMcpReconnect: ((target: string | undefined) => Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }>) | undefined;
+  // While startup waits on an MCP server, Esc/Ctrl-C skip that server instead of doing nothing.
+  let skipStartupMcpWait: (() => void) | undefined;
   // W1-08 — `/mcp enable|disable <name>` live toggle, assigned beside applyMcpReconnect (same live scope):
   // flips `enabled` in the kept config, then disable UNLOADS the server's tools from this session
   // (live array + tool_search index + agent spec) while enable re-loads through the hot reconnect.
@@ -5988,6 +5990,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getExtraReadDirs: () => extraReadDirsFn(),
           sandboxPolicyOptions: tuiLaunchPolicy.sandboxPolicyOptions,
           delegateSociety: delegateSocietyWiring,
+          onMcpServerStart: (name, skip) => {
+            skipStartupMcpWait = skip;
+            h.onStatus({ statusLabel: `waiting for MCP server "${name}" · Esc skips it` });
+          },
           benchmarkIdentity: {
             solo: hasFlag(options.args, "--solo"),
             sharedBrain: brain?.shared ?? true,
@@ -6008,6 +6014,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ...loadedForgedTools,
             ...tuiSimFixture.tools, ...learnedSkills.registeredTools
           ]
+        }).finally(() => {
+          if (skipStartupMcpWait === undefined) return;
+          skipStartupMcpWait = undefined;
+          h.onStatus({ statusLabel: "starting" });
         });
         if (strictTaskToolCap) {
           toolRuntime.removeSearchableTools(TUI_STRICT_TASK_FORGE_CONTROL_TOOL_NAMES);
@@ -6057,7 +6067,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         ingestMcpBridgeOutcomes(mcpSupervisor, toolRuntime.mcpDiagnostics);
         // f0000 — the per-server bridge outcome that `/mcp list` and the status tools report: the
         // startup outcome, replaced by each `/mcp reconnect` outcome for that server. It used to be the
-        // startup outcomes only, so a server whose reconnect just failed (TUI-MCP-006) still listed as
+        // startup outcomes only, so a server whose reconnect just failed still listed as
         // "configured · auth ok", and one added this session never showed its real state.
         const mcpDiagnosticsByName = new Map<string, ChatMcpBridgeDiagnostic>(
           toolRuntime.mcpDiagnostics.map((d) => [d.name, d] as const)
@@ -7108,13 +7118,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           agent = buildComposedLiveAgent();
           omega.app.registerAgent(agent);
           const unavailable = bridged.diagnostics.filter((d) => d.status === "unavailable");
+          // The bridge already classified each failure into its fix (the same note startup prints).
+          const failureNotes = unavailable.map((d) => d.note.trim()).join("\n");
           if (fresh.length === 0) {
-            return { ok: false, note: unavailable.length > 0
-              ? safeTuiError("TUI-MCP-006", "MCP reconnect")
-              : "reconnect added no new tools" };
+            return { ok: false, note: unavailable.length > 0 ? failureNotes : "reconnect added no new tools" };
           }
-          const names = wanted.map((sv) => `"${sv.name}"`).join(", ");
-          return { ok: true, added: fresh.length, note: `reconnected ${names} → +${fresh.length} tool${fresh.length === 1 ? "" : "s"} (gated, approval-gated at call time). Callable now — no restart.` };
+          const names = wanted.filter((sv) => importedNow.has(sv.name.toLowerCase())).map((sv) => `"${sv.name}"`).join(", ");
+          const reconnected = `reconnected ${names} → +${fresh.length} tool${fresh.length === 1 ? "" : "s"} (gated, approval-gated at call time). Callable now — no restart.`;
+          return { ok: true, added: fresh.length, note: unavailable.length > 0 ? `${reconnected}\n${failureNotes}` : reconnected };
         };
 
         // W1-08 — `/mcp enable|disable <name>` made REAL. Both flip `enabled` through the SAME
@@ -12377,6 +12388,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     },
 
     interrupt() {
+      if (skipStartupMcpWait !== undefined) {
+        // Startup is still bridging MCP servers: Esc skips the one it waits on; startup carries on.
+        skipStartupMcpWait();
+        return;
+      }
       connectorSetup?.abort();
       for (const ac of offlineBridgeControllers) {
         ac.abort();

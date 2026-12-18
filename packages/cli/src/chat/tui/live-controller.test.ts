@@ -17553,7 +17553,7 @@ describe("live controller — MCP.4 hot-reconnect (no restart)", () => {
 
   it("/mcp list reports a FAILED reconnect as unavailable, not the startup 'configured' (f0000)", async () => {
     // Pre-fix the per-server status came from the STARTUP bridge outcomes only: a server added this
-    // session whose `/mcp reconnect` just failed (TUI-MCP-006) still listed as "configured · auth ok".
+    // session whose `/mcp reconnect` just failed still listed as "configured · auth ok".
     const c = collector();
     const controller = createLiveTuiController({
       io: {
@@ -17579,6 +17579,71 @@ describe("live controller — MCP.4 hot-reconnect (no restart)", () => {
     const line = c.messages.slice(before).find((m) => m.text.includes('"mcpList"'))!.text;
     const parsed = JSON.parse(line.slice(line.indexOf("{"))) as { mcpList: { servers: Array<{ name: string; status: string }> } };
     expect(parsed.mcpList.servers.find((sv) => sv.name === "downsrv")?.status).toBe("unavailable");
+  }, 30000);
+
+  it("a failed reconnect shows the classified fix, not a generic connection error", async () => {
+    await writeFile(path.join(home, "config.json"), JSON.stringify({ mcpServers: [{ name: "grafana", command: "mcp-grafana-missing" }] }) + "\n");
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider: new FixtureProvider("hi"),
+        memory: new InMemoryMemoryStore(),
+        workspace: process.cwd(),
+        env: { ...process.env, OMEGA_HOME: home },
+        mcpClientFactory: () =>
+          ({ async listTools() { throw new Error("spawn mcp-grafana-missing ENOENT"); }, async callTool() { throw new Error("down"); } }) as McpClient
+      },
+      args: [],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    const named = await controller.reconnectMcp!("grafana");
+    expect(named.ok).toBe(false);
+    expect(named.note).toContain(`command "mcp-grafana-missing" not found on PATH`);
+    expect(named.note).toContain("/mcp reconnect grafana");
+    // A bare sweep keeps the retry delay, so it reports that instead, still naming the server.
+    const bare = await controller.reconnectMcp!();
+    expect(bare.ok).toBe(false);
+    expect(bare.note).not.toContain("couldn't complete");
+    expect(bare.note).toContain("grafana");
+  }, 30000);
+
+  it("Esc during startup skips the MCP server it is waiting on, names it, and reconnect can retry it", async () => {
+    await writeFile(path.join(home, "config.json"), JSON.stringify({ mcpServers: [{ name: "slowsrv", command: "noop" }] }) + "\n");
+    let calls = 0;
+    let closed = false;
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider: new FixtureProvider("hi"),
+        memory: new InMemoryMemoryStore(),
+        workspace: process.cwd(),
+        env: { ...process.env, OMEGA_HOME: home },
+        mcpClientFactory: () => {
+          calls += 1;
+          if (calls === 1) {
+            return { listTools: () => new Promise<never>(() => undefined), async callTool() { return {}; }, async close() { closed = true; } } as McpClient;
+          }
+          return fakeMcpClient();
+        }
+      },
+      args: [],
+      workspaceRoot: process.cwd()
+    });
+    const started = controller.start(c.handlers);
+    await vi.waitFor(() => {
+      expect(c.status.some((s) => typeof s.statusLabel === "string" && s.statusLabel.includes('"slowsrv"'))).toBe(true);
+    }, { timeout: 10_000 });
+    const waitLabel = c.status.map((s) => s.statusLabel).find((label) => typeof label === "string" && label.includes('"slowsrv"'))!;
+    expect(waitLabel).toMatch(/esc/i);
+    controller.interrupt();
+    await started;
+    expect(closed).toBe(true);
+    expect(c.status.some((s) => s.sessionReady === true)).toBe(true);
+    expect(c.messages.some((m) => m.text.includes("/mcp reconnect slowsrv"))).toBe(true);
+    const res = await controller.reconnectMcp!("slowsrv");
+    expect(res.ok).toBe(true);
+    expect(res.note).toMatch(/\+1 tool/);
   }, 30000);
 });
 
