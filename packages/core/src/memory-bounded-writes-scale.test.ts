@@ -3,10 +3,16 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { monitorEventLoopDelay } from "node:perf_hooks";
 import { DatabaseSync } from "node:sqlite";
-import { createTenantScopedMemoryStore } from "@omega/memory";
+import {
+  createTenantScopedMemoryStore,
+  ingestMemoryConversation,
+  ingestMemoryDocument,
+  writeSessionDigests,
+} from "@omega/memory";
 import type { ConversationFactWriter } from "@omega/memory/ingest";
 import {
   FileMemoryStore,
+  findAllLiveBounded,
   InMemoryMemoryStore,
   MemoryScopeError,
   renderContextPack,
@@ -18,6 +24,7 @@ import { ProviderRegistry } from "./models.js";
 import { OmegaRuntime, persistAutomaticConversationMemoryRecord } from "./runtime.js";
 import { NoopSandbox } from "./sandbox.js";
 import { SqliteMemoryStore } from "./sqlite.js";
+import { listStandingDirectiveRecords, liveStandingDirectives, markStandingDirective } from "./standing-directives.js";
 import { InMemoryTraceSink } from "./index.js";
 import type {
   AgentSpec,
@@ -43,6 +50,8 @@ type BoundedFindLive = (query: {
   readonly identity?: Record<string, unknown>;
   readonly allTenants?: boolean;
   readonly limit?: number;
+  readonly offset?: number;
+  readonly order?: "asc" | "desc";
 }) => Promise<MemoryRecord[]>;
 
 function findLiveOf(store: object): BoundedFindLive {
@@ -861,7 +870,7 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
     }
   });
 
-  it("refuses non-primitive boundary values on findLive and uses bounded search (never memory.list) for custom MemoryStore implementations", async () => {
+  it("refuses non-primitive boundary and pagination values on findLive and falls back cleanly to memory.list for custom MemoryStore implementations", async () => {
     const store = new InMemoryMemoryStore({ tenancy: "multi-tenant" });
     const findLive = findLiveOf(store);
     for (const bad of [new String("s1"), ["s1"], { toJSON: () => "s1" }]) {
@@ -875,11 +884,23 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
         MemoryScopeError,
       );
     }
+    for (const badOffset of [-1, 1.5, "0", Number.NaN]) {
+      await expect(
+        findLive({ offset: badOffset as unknown as number, identity: { orgId: "acme" } }),
+      ).rejects.toThrow(TypeError);
+    }
+    for (const badLimit of [0, -5, 1.5, "10"]) {
+      await expect(
+        findLive({ limit: badLimit as unknown as number, identity: { orgId: "acme" } }),
+      ).rejects.toThrow(TypeError);
+    }
+    await expect(
+      findLive({ order: "newest" as unknown as "asc", identity: { orgId: "acme" } }),
+    ).rejects.toThrow(TypeError);
 
-    // Custom MemoryStore without findLive symbol never calls unbounded memory.list(); it uses bounded search() and preserves exact write-hold dedupe.
+    // Custom MemoryStore without findLive symbol falls back to memory.list() even when search() returns [] and preserves exact write-hold dedupe.
     const backing: MemoryRecord[] = [];
     let listCalls = 0;
-    const searchLimits: (number | undefined)[] = [];
     const customStore: MemoryStore = {
       async put(rec) {
         const now = new Date().toISOString();
@@ -892,13 +913,8 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
         backing.push(saved);
         return saved;
       },
-      async search(q: MemoryQuery): Promise<MemorySearchResult[]> {
-        searchLimits.push(q.limit);
-        const cap = q.limit ?? 10;
-        return backing
-          .filter((r) => q.scopes.includes(r.scope) && (q.sessionId === undefined || r.sessionId === q.sessionId))
-          .slice(0, cap)
-          .map((record) => ({ record, score: 1 }));
+      async search(_q: MemoryQuery): Promise<MemorySearchResult[]> {
+        return [];
       },
       async list(scope) {
         listCalls += 1;
@@ -931,9 +947,7 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
     });
     await omega.run("agent-custom", { input: "repeat me", sessionId: "custom-s1" });
     await omega.run("agent-custom", { input: "repeat me", sessionId: "custom-s1" });
-    expect(listCalls).toBe(0);
-    expect(searchLimits.length).toBeGreaterThan(0);
-    expect(searchLimits.every((limit) => typeof limit === "number" && limit > 0 && limit <= 2048)).toBe(true);
+    expect(listCalls).toBeGreaterThan(0);
     expect(backing.filter((r) => r.content === "repeat me")).toHaveLength(1);
   });
 
@@ -2151,29 +2165,24 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
     expect(await findLive({ ids: [rec.id], identity: { ownerId: "ada" } })).toEqual([]);
   });
 
-  it("custom MemoryStore without findLive makes zero memory.list calls across provenance, fact-writer, conflict-gate, and session digest assembly", async () => {
+  it("custom MemoryStore without findLive keeps list() as completeness fallback across writeSessionDigests, standing directives, contexts, and runtime paths", async () => {
     const backing: MemoryRecord[] = [];
     let listCalls = 0;
-    const searchLimits: (number | undefined)[] = [];
     const customStore: MemoryStore = {
       async put(rec) {
         const now = new Date().toISOString();
         const saved: MemoryRecord = {
           ...rec,
-          id: `c_nolist_${backing.length + 1}`,
+          id: `c_list_${backing.length + 1}`,
           createdAt: now,
           updatedAt: now,
         };
         backing.push(saved);
         return saved;
       },
-      async search(q: MemoryQuery): Promise<MemorySearchResult[]> {
-        searchLimits.push(q.limit);
-        const cap = q.limit ?? 10;
-        return backing
-          .filter((r) => q.scopes.includes(r.scope))
-          .slice(0, cap)
-          .map((record) => ({ record, score: 1 }));
+      // Return empty from relevance-ranked search to prove completeness-critical paths use list() fallback rather than search().
+      async search(_q: MemoryQuery): Promise<MemorySearchResult[]> {
+        return [];
       },
       async list(scope) {
         listCalls += 1;
@@ -2230,24 +2239,40 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
 
     await runtime.run(agent, { input: "Release window is Friday", sessionId: "sess-custom-all", userId: "ada" }, context);
 
-    // Seed a digest record and assemble context pack with session digests enabled.
-    await customStore.put({
-      scope: "user",
-      ownerId: "ada",
-      kind: "episodic",
-      content: "Session 1 summary: release window is Friday.",
-      tags: ["session-digest"],
-      importance: 0.6,
-      metadata: {
-        sessionDigest: {
-          version: "session-digest/v1",
-          sessionId: "sess-custom-all",
-          startedAt: new Date().toISOString(),
-          turnCount: 1,
-          sentences: [{ text: "Release window is Friday.", sourceId: backing[0]!.id }],
-        },
-      },
+    // 1) writeSessionDigests on a minimal store with ONLY { put, list, delete } (no findLive, no search) must write & dedupe digests, never return [].
+    const minimalDigestStore: Pick<MemoryStore, "put" | "list" | "delete"> = {
+      put: (rec) => customStore.put(rec),
+      list: (scope, opts) => customStore.list(scope, opts),
+      delete: (id, opts) => customStore.delete(id, opts),
+    };
+    const firstDigests = await writeSessionDigests(minimalDigestStore, {
+      sessionId: "sess-custom-all",
+      identity: { ownerId: "ada", agentId: agent.id, sessionId: "sess-custom-all" },
     });
+    expect(firstDigests.length).toBeGreaterThan(0);
+    const secondDigests = await writeSessionDigests(minimalDigestStore, {
+      sessionId: "sess-custom-all",
+      identity: { ownerId: "ada", agentId: agent.id, sessionId: "sess-custom-all" },
+    });
+    expect(secondDigests.map((d) => d.id)).toEqual(firstDigests.map((d) => d.id));
+
+    // 2) Standing directives on custom store without findLive (and with empty search()) must still be listed via list().
+    const markedDirective = await markStandingDirective(
+      {
+        scope: "user",
+        ownerId: "ada",
+        kind: "semantic",
+        content: "Always summarize release notes in bullets.",
+        tags: ["conversation"],
+        importance: 0.7,
+      },
+      async () => customStore.list("user"),
+    );
+    const savedDirective = await customStore.put(markedDirective);
+    const directives = await listStandingDirectiveRecords(customStore, ["user"], { ownerId: "ada" });
+    expect(directives.map((r) => r.id)).toContain(savedDirective.id);
+
+    // 3) Context assembly with session digests on custom store without findLive (and empty search()) must still attach digests via list().
     const pack = await assembleContextPack({
       agent,
       context,
@@ -2257,7 +2282,7 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
     });
     expect(renderContextPack(pack)).toContain("Release window is Friday");
 
-    // Also exercise conflict gate directly on custom store without findLive.
+    // 4) Conflict gate on custom store without findLive works cleanly via list().
     await persistAutomaticConversationMemoryRecord({
       memory: customStore,
       trace: new InMemoryTraceSink(),
@@ -2274,9 +2299,402 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
       },
     });
 
-    expect(listCalls).toBe(0);
-    expect(searchLimits.length).toBeGreaterThan(0);
-    expect(searchLimits.every((limit) => typeof limit === "number" && limit > 0 && limit <= 2048)).toBe(true);
+    expect(listCalls).toBeGreaterThan(0);
+  });
+
+  it("supports offset and order pagination on findLive across InMemory, File, Sqlite, and TenantScoped stores and terminates safely on offset-ignoring mocks", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omega-findlive-page-"));
+    const fileStore = new FileMemoryStore(join(dir, "mem.json"));
+    const sqliteStore = await SqliteMemoryStore.open(join(dir, "mem.sqlite"));
+    const memStore = new InMemoryMemoryStore();
+    const tenantUnderlying = new InMemoryMemoryStore({ tenancy: "multi-tenant" });
+    const tenantView = createTenantScopedMemoryStore(tenantUnderlying, { orgId: "acme", ownerId: "ada" });
+    try {
+      const stores: readonly { readonly name: string; readonly store: MemoryStore; readonly identity: Record<string, string> }[] = [
+        { name: "in-memory", store: memStore, identity: { ownerId: "ada" } },
+        { name: "file", store: fileStore, identity: { ownerId: "ada" } },
+        { name: "sqlite", store: sqliteStore, identity: { ownerId: "ada" } },
+        { name: "tenant-view", store: tenantView, identity: { orgId: "acme", ownerId: "ada" } },
+      ];
+      for (const { store, identity } of stores) {
+        const expectedIds: string[] = [];
+        for (let i = 0; i < 11; i += 1) {
+          const saved = await store.put({
+            scope: "user",
+            ...identity,
+            content: `page-rec-${String(i).padStart(2, "0")}`,
+            tags: ["paging"],
+            importance: 0.5,
+          });
+          expectedIds.push(saved.id);
+        }
+        const findLive = findLiveOf(store);
+        const page0 = await findLive({ scope: "user", identity, limit: 4, offset: 0 });
+        const page1 = await findLive({ scope: "user", identity, limit: 4, offset: 4 });
+        const page2 = await findLive({ scope: "user", identity, limit: 4, offset: 8 });
+        expect([...page0, ...page1, ...page2].map((r) => r.id)).toEqual(expectedIds);
+
+        const descTop3 = await findLive({ scope: "user", identity, limit: 3, offset: 0, order: "desc" });
+        expect(descTop3.map((r) => r.id)).toEqual(expectedIds.slice(-3).reverse());
+
+        const allPaged = await findAllLiveBounded(store, { scope: "user", identity }, { pageSize: 4 });
+        expect(allPaged?.map((r) => r.id)).toEqual(expectedIds);
+      }
+
+      // Guard: if a custom mock implements findLive without respecting offset, findAllLiveBounded still terminates cleanly.
+      let mockCalls = 0;
+      const fixedRecords = await memStore.list("user");
+      const stuckMock = {
+        [FIND_LIVE_SYMBOL]: async () => {
+          mockCalls += 1;
+          return fixedRecords.slice(0, 3);
+        },
+      };
+      const bounded = await findAllLiveBounded(stuckMock, { scope: "user" }, { pageSize: 3 });
+      expect(bounded).toHaveLength(3);
+      expect(mockCalls).toBe(2);
+    } finally {
+      sqliteStore.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  it("preserves 100% completeness past page/limit boundaries for doc re-ingest replace, ingest dedupe, write-hold, standing directives+retractions, and session digests with zero store.list calls", async () => {
+    const pastIso = new Date(Date.now() - 60_000).toISOString();
+
+    // 1) Doc re-ingest replace with > 2048 records in scope (target doc placed AFTER index 2048).
+    {
+      const store = new InMemoryMemoryStore();
+      const listSpy = vi.spyOn(store, "list");
+      const binding = { scope: "workspace" as const, workspaceId: "ws-reingest" };
+      for (let i = 0; i < 2100; i += 1) {
+        await store.put({
+          scope: "workspace",
+          workspaceId: "ws-reingest",
+          content: `filler-doc-scope-${i}`,
+          tags: ["filler"],
+          importance: 0.2,
+        });
+      }
+      const provenance = { sourceUri: "file://handbook.md", channel: "docs", actor: "ada" } as const;
+      const firstIngest = await ingestMemoryDocument(
+        {
+          id: "doc-handbook",
+          text: "Version one policy text for quarterly vendor reviews.",
+          provenance,
+          binding,
+        },
+        { store },
+      );
+      expect(firstIngest.recordIds.length).toBeGreaterThan(0);
+
+      const secondIngest = await ingestMemoryDocument(
+        {
+          id: "doc-handbook",
+          text: "Version two updated policy text for annual vendor reviews.",
+          provenance,
+          binding,
+        },
+        { store },
+      );
+      expect(secondIngest.recordIds.length).toBeGreaterThan(0);
+      expect(secondIngest.recordIds).not.toEqual(firstIngest.recordIds);
+      const remainingOld = await findLiveOf(store)({ ids: firstIngest.recordIds, identity: binding });
+      expect(remainingOld).toEqual([]);
+      const liveNew = await findLiveOf(store)({ ids: secondIngest.recordIds, identity: binding });
+      expect(liveNew).toHaveLength(secondIngest.recordIds.length);
+      expect(listSpy).not.toHaveBeenCalled();
+    }
+
+    // 2) Ingest conversation dedupe with > 2048 records in scope (prior turns placed AFTER index 2048).
+    {
+      const store = new InMemoryMemoryStore();
+      const listSpy = vi.spyOn(store, "list");
+      const binding = { scope: "session" as const, sessionId: "sess-ingest-dedupe" };
+      for (let i = 0; i < 2100; i += 1) {
+        await store.put({
+          scope: "session",
+          sessionId: "sess-ingest-dedupe",
+          content: `filler-conv-scope-${i}`,
+          tags: ["filler"],
+          importance: 0.2,
+        });
+      }
+      const conv = {
+        conversationId: "conv-over-limit",
+        sessionId: "sess-ingest-dedupe",
+        binding,
+        participants: [
+          { id: "ada", name: "Ada" },
+          { id: "bot", name: "Bot" },
+        ],
+        turns: [
+          { turnIndex: 0, turnId: "t-0", speaker: "ada", role: "user" as const, content: "Ship on Tuesday." },
+          { turnIndex: 1, turnId: "t-1", speaker: "bot", role: "assistant" as const, content: "Noted: Tuesday." },
+        ],
+      };
+      const firstReceipt = await ingestMemoryConversation(conv, { store });
+      const secondReceipt = await ingestMemoryConversation(conv, { store });
+      expect(secondReceipt.rawRecords.map((r) => r.id)).toEqual(firstReceipt.rawRecords.map((r) => r.id));
+      expect(listSpy).not.toHaveBeenCalled();
+    }
+
+    // 3) Automatic conversation write-hold with > 128 older expired copies before live record #141.
+    {
+      const store = new InMemoryMemoryStore();
+      for (let i = 0; i < 140; i += 1) {
+        await store.put({
+          scope: "session",
+          agentId: "agent-hold-128",
+          sessionId: "sess-hold-over-128",
+          content: "hold me past 128",
+          tags: ["conversation"],
+          importance: 0.5,
+          expiresAt: pastIso,
+        });
+      }
+      const liveCopy = await store.put({
+        scope: "session",
+        agentId: "agent-hold-128",
+        sessionId: "sess-hold-over-128",
+        content: "hold me past 128",
+        tags: ["conversation"],
+        importance: 0.5,
+      });
+      const omega = createOmega({
+        memory: store,
+        providers: [fastStubProvider(0)],
+        agents: [
+          {
+            id: "agent-hold-128",
+            name: "Hold 128",
+            model: "stub:fast",
+            instructions: "Test",
+            memory: {
+              enabled: true,
+              scopes: ["session"],
+              writeUserMessages: true,
+              writeAssistantMessages: false,
+            },
+          },
+        ],
+      });
+      // Warmup once so periodic decay maintenance is not due during the spied run.
+      await omega.run("agent-hold-128", { input: "warmup-hold-128", sessionId: "sess-hold-warmup" });
+      const listSpy = vi.spyOn(store, "list");
+      await omega.run("agent-hold-128", { input: "hold me past 128", sessionId: "sess-hold-over-128" });
+      const allMatches = await findAllLiveBounded(
+        store,
+        { scope: "session", sessionId: "sess-hold-over-128", content: "hold me past 128" },
+        { pageSize: 128 },
+      );
+      const nonExpired = (allMatches ?? []).filter((r) => r.expiresAt === undefined);
+      expect(nonExpired.map((r) => r.id)).toEqual([liveCopy.id]);
+      expect(listSpy).not.toHaveBeenCalled();
+    }
+
+    // 4) Standing directives + retractions with > 2048 records in scope (newest directives & retraction AFTER index 2048).
+    {
+      const store = new InMemoryMemoryStore();
+      const listSpy = vi.spyOn(store, "list");
+      for (let i = 0; i < 2100; i += 1) {
+        await store.put({
+          scope: "user",
+          ownerId: "ada",
+          content: `ordinary-note-${i}`,
+          tags: ["note"],
+          importance: 0.3,
+        });
+      }
+      const dir1Marked = await markStandingDirective(
+        {
+          scope: "user",
+          ownerId: "ada",
+          kind: "semantic",
+          content: "Always reply with markdown tables.",
+          tags: ["conversation"],
+          importance: 0.7,
+        },
+        async () => (await findAllLiveBounded(store, { scope: "user", identity: { ownerId: "ada" } })) ?? [],
+      );
+      const dir1 = await store.put(dir1Marked);
+      const dir2Marked = await markStandingDirective(
+        {
+          scope: "user",
+          ownerId: "ada",
+          kind: "semantic",
+          content: "Never use emojis in incident reports.",
+          tags: ["conversation"],
+          importance: 0.7,
+        },
+        async () => (await findAllLiveBounded(store, { scope: "user", identity: { ownerId: "ada" } })) ?? [],
+      );
+      const dir2 = await store.put(dir2Marked);
+      const retractMarked = await markStandingDirective(
+        {
+          scope: "user",
+          ownerId: "ada",
+          kind: "semantic",
+          content: "Please stop using markdown tables from now on.",
+          tags: ["conversation"],
+          importance: 0.7,
+        },
+        async () => (await findAllLiveBounded(store, { scope: "user", identity: { ownerId: "ada" } })) ?? [],
+      );
+      await store.put(retractMarked);
+
+      const allDirectives = await listStandingDirectiveRecords(store, ["user"], { ownerId: "ada" });
+      const active = liveStandingDirectives(allDirectives);
+      expect(active.map((r) => r.id)).toContain(dir2.id);
+      expect(active.map((r) => r.id)).not.toContain(dir1.id);
+      expect(listSpy).not.toHaveBeenCalled();
+    }
+
+    // 5) Prior session digests with > 2048 existing digests (newest target digest AFTER index 2048 -> zero duplicates + included in assembly).
+    {
+      const store = new InMemoryMemoryStore();
+      const listSpy = vi.spyOn(store, "list");
+      const baseMs = Date.UTC(2026, 0, 1, 0, 0, 0);
+      for (let i = 0; i < 2100; i += 1) {
+        const startedAt = new Date(baseMs + i * 60_000).toISOString();
+        await store.put({
+          scope: "user",
+          ownerId: "ada",
+          kind: "episodic",
+          content: `Older session ${i} summary.`,
+          tags: ["session-digest"],
+          importance: 0.4,
+          metadata: {
+            sessionDigest: {
+              version: "session-digest/v1",
+              sessionId: `sess-old-${i}`,
+              startedAt,
+              turnCount: 1,
+              sentences: [{ text: `Older session ${i} summary.`, sourceId: `src-old-${i}` }],
+            },
+          },
+        });
+      }
+      const targetStartedAt = new Date(baseMs + 2200 * 60_000).toISOString();
+      await store.put({
+        scope: "user",
+        ownerId: "ada",
+        kind: "episodic",
+        content: "Launch checklist approved for Mars rover telemetry.",
+        tags: ["conversation"],
+        importance: 0.8,
+        metadata: {
+          source: {
+            version: "conversation-raw/v1",
+            conversationId: "sess-target-2101",
+            sessionId: "sess-target-2101",
+            turnIndex: 0,
+            turnId: "turn-target-0",
+            speaker: "ada",
+            role: "user",
+            timestamp: targetStartedAt,
+            coordinateSystem: "stored-record",
+            originalSpan: { start: 0, end: 51 },
+            participants: [{ id: "ada", name: "Ada" }],
+          },
+        },
+      });
+      const firstWritten = await writeSessionDigests(store, {
+        sessionId: "sess-target-2101",
+        identity: { ownerId: "ada", sessionId: "sess-target-2101" },
+      });
+      expect(firstWritten).toHaveLength(1);
+
+      const secondWritten = await writeSessionDigests(store, {
+        sessionId: "sess-target-2101",
+        identity: { ownerId: "ada", sessionId: "sess-target-2101" },
+      });
+      expect(secondWritten.map((d) => d.id)).toEqual(firstWritten.map((d) => d.id));
+      const allDigests = await findAllLiveBounded(store, { hasSessionDigest: true, identity: { ownerId: "ada" } });
+      const targetDigests = (allDigests ?? []).filter(
+        (r) => (r.metadata?.sessionDigest as { sessionId?: string } | undefined)?.sessionId === "sess-target-2101",
+      );
+      expect(targetDigests).toHaveLength(1);
+
+      const pack = await assembleContextPack({
+        agent: {
+          id: "agent-digest-2100",
+          name: "Digest 2100",
+          model: "stub:fast",
+          instructions: "Test",
+          memory: { enabled: true, scopes: ["user"] },
+        },
+        context: {
+          traceId: "tr-d2100",
+          runId: "run-d2100",
+          sessionId: "sess-current",
+          agentId: "agent-digest-2100",
+          userId: "ada",
+        },
+        input: { input: "What did we decide about Mars rover telemetry?", sessionId: "sess-current", userId: "ada" },
+        memory: store,
+        options: { sessionDigestShare: 0.4, sessionDigestMode: "always" },
+      });
+      expect(renderContextPack(pack)).toContain("Mars rover telemetry");
+      expect(listSpy).not.toHaveBeenCalled();
+    }
+  });
+
+  it("SqliteMemoryStore flushes pending group-commit puts before search, findLive, project, and listOperations for immediate read-after-put visibility", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omega-sqlite-ryow-"));
+    const dbPath = join(dir, "ryow.sqlite");
+    const store = await SqliteMemoryStore.open(dbPath);
+    try {
+      // 1) Immediate search() right after un-awaited put() sees the record.
+      const pendingAlpha = store.put({
+        scope: "session",
+        sessionId: "ryow-s",
+        content: "quantum telemetry calibration alpha",
+        tags: ["ryow"],
+        importance: 0.8,
+      });
+      const searchHits = await store.search({
+        text: "quantum telemetry calibration alpha",
+        scopes: ["session"],
+        sessionId: "ryow-s",
+        limit: 5,
+      });
+      const savedAlpha = await pendingAlpha;
+      expect(searchHits.map((h) => h.record.id)).toContain(savedAlpha.id);
+
+      // 2) Immediate findLive() right after un-awaited put() sees the record.
+      const pendingBeta = store.put({
+        scope: "session",
+        sessionId: "ryow-s",
+        content: "orbital maneuver checksum beta",
+        tags: ["ryow"],
+        importance: 0.8,
+      });
+      const liveHits = await findLiveOf(store)({
+        scope: "session",
+        sessionId: "ryow-s",
+        content: "orbital maneuver checksum beta",
+      });
+      const savedBeta = await pendingBeta;
+      expect(liveHits.map((r) => r.id)).toContain(savedBeta.id);
+
+      // 3) Immediate project() and listOperations() right after un-awaited put() see the record.
+      const pendingGamma = store.put({
+        scope: "session",
+        sessionId: "ryow-s",
+        content: "propulsion sequence gamma",
+        tags: ["ryow"],
+        importance: 0.8,
+      });
+      const projection = await store.project({ scope: "session" });
+      const ops = await store.listOperations();
+      const savedGamma = await pendingGamma;
+      expect(projection.nodes.some((n) => n.kind === "record" && n.id.includes(savedGamma.id))).toBe(true);
+      expect(ops.some((op) => op.memoryId === savedGamma.id && op.kind === "record.put")).toBe(true);
+    } finally {
+      store.close();
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   it("SqliteMemoryStore group commit isolates per-write failures and flushes pending writes before close", async () => {

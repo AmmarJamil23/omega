@@ -26,6 +26,7 @@ import {
   contextPackVersionToJson,
   createContextPackVersion,
   diffContextPackVersions,
+  findAllLiveBounded,
   isMemoryConnector,
   planMemoryRecallSearch,
   renderContextPack,
@@ -4142,22 +4143,16 @@ export async function assembleRepairedContextPack(
         if (found !== undefined) fetched.push(found);
       }
       listed = fetched;
-    } else if (typeof request.memory.search === "function") {
-      signal?.throwIfAborted();
-      const repairLimit = Math.max(64, wanted.size * 4);
-      const hits = await request.memory.search({
-        text: query.trim() || "memory",
-        scopes: [...memoryPolicy.scopes],
-        limit: repairLimit,
-        ...(repairIdentity.ownerId !== undefined ? { ownerId: repairIdentity.ownerId } : {}),
-        ...(repairIdentity.orgId !== undefined ? { orgId: repairIdentity.orgId } : {}),
-        ...(repairIdentity.workspaceId !== undefined ? { workspaceId: repairIdentity.workspaceId } : {}),
-        agentId: repairIdentity.agentId,
-        sessionId: repairIdentity.sessionId
-      });
-      listed = hits.slice(0, repairLimit).map((hit) => hit.record);
     } else {
-      listed = [];
+      const settled = await Promise.allSettled(memoryPolicy.scopes.map(async (scope) => {
+        signal?.throwIfAborted();
+        // As the run: the store applies the run's tenant rule, and the admission below stays the second check.
+        return request.memory.list(scope, { identity: repairIdentity });
+      }));
+      listed = settled.flatMap((result) => {
+        if (result.status === "rejected") throw result.reason;
+        return result.value;
+      });
     }
     const kinds = request.options?.kinds !== undefined ? [...request.options.kinds] : memoryPolicy.kinds;
     admitted = admittedMemoryRecords(listed.filter((record) => wanted.has(record.id)), {
@@ -5491,7 +5486,7 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
   };
   const barMemOpts = alwaysAttach ? resolveBarMemAssemblyOptions(request) : undefined;
   const needsAllVisibleRecords = barMemOpts !== undefined || (alwaysAttach && ownDataValue(request.options, "factResolveAuto") === true);
-  const CONTEXT_BOUNDED_DIGEST_LIMIT = 2048;
+  const CONTEXT_BOUNDED_DIGEST_PAGE_SIZE = 1024;
   const findLive = (request.memory as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
   const hasFindLive = typeof findLive === "function";
   const useBoundedDigestLookup = !needsAllVisibleRecords && hasFindLive;
@@ -5500,32 +5495,11 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
   try {
     // The store's own tenant rule first, then the caller's own scopes and exactly the caller's owner (or none).
     if (useBoundedDigestLookup) {
-      listed = await (findLive as (q: { readonly hasSessionDigest: true; readonly identity: typeof identity; readonly limit: number }) => Promise<MemoryRecord[]>).call(
-        request.memory,
-        { hasSessionDigest: true, identity, limit: CONTEXT_BOUNDED_DIGEST_LIMIT }
-      );
+      listed = (await findAllLiveBounded(request.memory, { hasSessionDigest: true, identity }, { pageSize: CONTEXT_BOUNDED_DIGEST_PAGE_SIZE })) ?? [];
     } else if (hasFindLive) {
-      listed = await (findLive as (q: { readonly identity: typeof identity; readonly limit: number }) => Promise<MemoryRecord[]>).call(
-        request.memory,
-        { identity, limit: CONTEXT_BOUNDED_DIGEST_LIMIT }
-      );
-    } else if (typeof request.memory.search === "function") {
-      const fallbackText = (assemblyRecallText(request.options) ?? projectSemanticGoal(request.input.input)).trim() || "session";
-      const hits = await request.memory.search({
-        text: fallbackText,
-        scopes: [...memoryPolicy.scopes],
-        kinds: ["episodic"],
-        ...(!needsAllVisibleRecords ? { tags: ["session-digest"] } : {}),
-        ...(identity.ownerId !== undefined ? { ownerId: identity.ownerId } : {}),
-        ...(identity.orgId !== undefined ? { orgId: identity.orgId } : {}),
-        ...(identity.workspaceId !== undefined ? { workspaceId: identity.workspaceId } : {}),
-        agentId: identity.agentId,
-        sessionId: identity.sessionId,
-        limit: CONTEXT_BOUNDED_DIGEST_LIMIT
-      });
-      listed = hits.slice(0, CONTEXT_BOUNDED_DIGEST_LIMIT).map((hit) => hit.record);
+      listed = (await findAllLiveBounded(request.memory, { identity }, { pageSize: CONTEXT_BOUNDED_DIGEST_PAGE_SIZE })) ?? [];
     } else {
-      listed = [];
+      listed = await request.memory.list(undefined, { identity });
     }
     digests = listed.filter((record) => sessionDigestOf(record) !== undefined
       && memoryPolicy.scopes.includes(record.scope) && (ownField(record, "ownerId") ?? null) === (ownerId ?? null));

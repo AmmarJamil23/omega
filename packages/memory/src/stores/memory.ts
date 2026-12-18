@@ -2,6 +2,7 @@ import { mkdir, readFile, readlink, rename, rmdir, stat, symlink, unlink, writeF
 import { createHash, randomUUID } from "node:crypto";
 import { hostname } from "node:os";
 import { memoryCallerQueryCopy, memoryCallerQueryTenancy, memoryRecapTenancyOf, predicatePairCaller } from "./memory-tenant-gate.js";
+import { applyBoundedLiveWindow, findAllLiveBounded, MEMORY_FIND_LIVE_SYMBOL, validateBoundedLivePageOptions, type MemoryBoundedLiveOrder, type MemoryBoundedLiveQuery } from "./bounded-find-live.js";
 import path from "node:path";
 import { types as nodeTypes } from "node:util";
 import { setTimeout as waitForMemoryDispatchTurn } from "node:timers/promises";
@@ -18535,19 +18536,15 @@ async function notifyMemoryErasureListeners(
   await run();
 }
 
-const MEMORY_FIND_LIVE_SYMBOL = Symbol.for("omega.memory.findLive");
+export {
+  applyBoundedLiveWindow,
+  findAllLiveBounded,
+  validateBoundedLivePageOptions,
+  type MemoryBoundedLiveOrder,
+  type MemoryBoundedLiveQuery
+};
 
-interface MemoryBoundedQueryInternal {
-  readonly scope?: MemoryScope;
-  readonly sessionId?: string;
-  readonly content?: string;
-  readonly trimmedContent?: string;
-  readonly hasSessionDigest?: boolean;
-  readonly ids?: readonly string[];
-  readonly identity?: MemoryScopeIdentity;
-  readonly allTenants?: boolean;
-  readonly limit?: number;
-}
+type MemoryBoundedQueryInternal = MemoryBoundedLiveQuery;
 
 interface BoundedIndexState {
   epoch: object | undefined;
@@ -18910,6 +18907,7 @@ async function findLiveBoundedFromStore(
   query: MemoryBoundedQueryInternal
 ): Promise<MemoryRecord[]> {
   checkBoundedQueryIds(query);
+  const page = validateBoundedLivePageOptions(query);
   const scope = ownField(query, "scope");
   const sessionId = ownField(query, "sessionId");
   const content = ownField(query, "content");
@@ -18918,7 +18916,6 @@ async function findLiveBoundedFromStore(
   const ids = ownField(query, "ids");
   const allTenants = ownField(query, "allTenants");
   const identity = ownField(query, "identity");
-  const limit = ownField(query, "limit");
   const bindingKeys = allTenants === true
     ? (scope === "global" ? ["global"] : undefined)
     : memoryIdentityBindingKeys(identity, scope);
@@ -18933,5 +18930,5 @@ async function findLiveBoundedFromStore(
     ...(allTenants !== undefined ? { allTenants } : {})
   };
   const listed = await memoryCallerList(opts, load, tenancy, scope);
-  return limit !== undefined && limit > 0 && listed.length > limit ? listed.slice(0, limit) : listed;
+  return applyBoundedLiveWindow(listed, page);
 }

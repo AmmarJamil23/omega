@@ -16,6 +16,9 @@ import {
   type MemoryDeleteOptions, type MemoryTenancy, type MemoryTenancyOptions,
   type MemoryScopeIdentity,
   type MemoryStore,
+  applyBoundedLiveWindow,
+  validateBoundedLivePageOptions,
+  type MemoryBoundedLiveOrder,
   type MemoryStoreMutationOptions
 } from "./stores/memory.js";
 import { MEMORY_SUPERSEDES_METADATA_KEY, memorySupersedesIds } from "./memory-supersession.js";
@@ -419,6 +422,8 @@ interface TenantViewBoundedQueryInternal {
   readonly identity?: MemoryScopeIdentity;
   readonly allTenants?: boolean;
   readonly limit?: number;
+  readonly offset?: number;
+  readonly order?: MemoryBoundedLiveOrder;
 }
 
 /**
@@ -451,7 +456,7 @@ function exposeTenantFindLive(
       const trimmedContent = ownField(raw, "trimmedContent");
       const hasSessionDigest = ownField(raw, "hasSessionDigest");
       const ids = ownField(raw, "ids");
-      const limit = ownField(raw, "limit");
+      const page = validateBoundedLivePageOptions(raw);
       if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
       if (content !== undefined && typeof content !== "string") {
         throw new TypeError("A memory findLive compares content as a string.");
@@ -492,7 +497,7 @@ function exposeTenantFindLive(
       const listed = (await memoryCallerList({ identity }, load, tenancy, scope))
         .filter(visible)
         .map((record) => copyAnswer(record, "record", () => record, false));
-      return typeof limit === "number" && limit > 0 && listed.length > limit ? listed.slice(0, limit) : listed;
+      return applyBoundedLiveWindow(listed, page);
     }
   });
   return view;

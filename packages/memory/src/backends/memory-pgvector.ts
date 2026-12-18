@@ -7,6 +7,9 @@ import {
   type MemoryConnectorDescriptor,
   type MemoryStore,
   type MemoryStoreEmbeddingOptions,
+  applyBoundedLiveWindow,
+  validateBoundedLivePageOptions,
+  type MemoryBoundedLiveOrder,
   type MemoryStoreMutationOptions, type MemoryDeleteOptions, type MemoryListOptions
 } from "../stores/memory.js";
 import { declareMemoryStoreWriteGate } from "../internal/declare-store-write-gate.js";
@@ -356,12 +359,15 @@ export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
     readonly identity?: MemoryListOptions["identity"];
     readonly allTenants?: boolean;
     readonly limit?: number;
+    readonly offset?: number;
+    readonly order?: MemoryBoundedLiveOrder;
   }): Promise<MemoryRecord[]> {
     const scope = Object.hasOwn(query, "scope") ? query.scope : undefined;
     const sessionId = Object.hasOwn(query, "sessionId") ? query.sessionId : undefined;
     // The session id and record ids through the one boundary before the service is reached (scope and identity: memoryCallerList).
     if (sessionId !== undefined) memoryCallId(sessionId, "findLive", "sessionId");
     if (Array.isArray(query.ids)) for (const id of query.ids) memoryCallId(id, "findLive", "record id");
+    const page = validateBoundedLivePageOptions(query);
     const allTenants = Object.hasOwn(query, "allTenants") ? query.allTenants : undefined;
     // The identity's scope bindings (a superset of what memoryCallerList admits): only global rows and rows whose scope's
     // binding id the identity names, never every row. null when the identity names none, or one that is not a string.
@@ -413,7 +419,7 @@ export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
       ...(allTenants !== undefined ? { allTenants } : {})
     };
     const listed = await memoryCallerList(opts, load, this.tenancy, scope);
-    return query.limit !== undefined && query.limit > 0 && listed.length > query.limit ? listed.slice(0, query.limit) : listed;
+    return applyBoundedLiveWindow(listed, page);
   }
 
   async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {
