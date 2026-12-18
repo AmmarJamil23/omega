@@ -1847,11 +1847,21 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
       const ticketsRetryDeadline = Date.now() + ticketsRetryTimeoutMs;
       let ticketsRetryDelayMs = 25;
       let barrierClosed = false;
+      let barrierCloseAttempted = false;
+      let activationCommitted = false;
       const releaseBarrierIfHeld = async () => {
-        if (!barrierClosed || previous === null || previousManaged === undefined) return;
+        if (!barrierCloseAttempted || previous === null || previousManaged === undefined) return;
+        barrierCloseAttempted = false;
         barrierClosed = false;
-        await revisionReleaseBarrierExec(docker, previousManaged.containerId, controlPort,
-          controlCredential(project.root, name, previous), { deploymentId: name, switchId: request.operationId }).catch(() => false);
+        const cred = controlCredential(project.root, name, previous);
+        const releaseReq = { deploymentId: name, switchId: request.operationId };
+        // On a committed cutover the CAS already released the barrier atomically; on failure/abort/timeout, retry up to 3 times.
+        const maxAttempts = activationCommitted ? 1 : 3;
+        for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
+          const released = await revisionReleaseBarrierExec(docker, previousManaged.containerId, controlPort, cred, releaseReq).catch(() => false);
+          if (released) return;
+          if (attempt + 1 < maxAttempts) await new Promise((resolve) => setTimeout(resolve, 50 * (attempt + 1)));
+        }
       };
       try {
         try {
@@ -1859,6 +1869,7 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
             try {
               receipt = await revisionControlExec(docker, candidateId!, controlPort, activationCredential, request.runtime, "activate", request);
               if (receipt.phase !== "active") throw new RevisionControlError("unknown");
+              activationCommitted = true;
               break;
             } catch (attemptError) {
               const remainingMs = ticketsRetryDeadline - Date.now();
@@ -1866,6 +1877,8 @@ async function deployLocalLocked(options: LocalDockerDeployOptions & { readonly 
                 attemptError.refusal === "Revision admission refused: tickets" &&
                 !options.signal?.aborted && remainingMs > 0) {
                 if (!barrierClosed && previous !== null && previousManaged !== undefined) {
+                  // Mark before sending so a client timeout after a server-side close still triggers release in finally.
+                  barrierCloseAttempted = true;
                   barrierClosed = await revisionCloseBarrierExec(docker, previousManaged.containerId, controlPort,
                     controlCredential(project.root, name, previous), {
                       deploymentId: name,

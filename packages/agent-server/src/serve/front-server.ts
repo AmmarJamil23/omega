@@ -1045,7 +1045,11 @@ async function handle(
         if ((req.destroyed && !req.complete) || res.destroyed) return; // the caller left while held (a fully read body, e.g. a dispatch body hash, also reads as destroyed): no ticket, nothing forwarded
         if (options.draining()) { await refuseClosing(); return; }
         let issued: string;
-        try { issued = await admission.issue(); } catch { notifyAdmissionLost(); await refuseClosing(); return; } // this runtime lost admission
+        try { issued = await admission.issue(); } catch (error) {
+          if (error instanceof Error && error.message === "Revision ownership lost") notifyAdmissionLost();
+          await refuseClosing();
+          return;
+        } // only confirmed ownership loss triggers draining; transient store errors keep per-request 503
         if (issued !== "switching") ticket = issued;
         else if (waited >= 30_000) { releaseOverloadSlot(); req.resume(); fail(503, "revision_switching", "A new revision is being admitted; retry this request.", { ...cors, "retry-after": "1" }); return; }
         else {
