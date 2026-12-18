@@ -1,7 +1,7 @@
 import { readTuiExitEpilogue, type TuiExitEpilogue } from "./exit-epilogue.js";
 import { writeFileSync, writeSync } from "node:fs";
 import path from "node:path";
-import { render } from "ink";
+import { render, renderToString, Text } from "ink";
 import { stopStartupProgress } from "../../startup-progress.js";
 import { createElement } from "react";
 import { ChatApp } from "./App.js";
@@ -47,7 +47,7 @@ import {
   registeredTerminalBackground, resolveTerminalBackground, shouldQueryTerminalBackground,
   terminalProfileKey,
 } from "./terminal-background.js";
-import { DEFAULT_TUI_THEME_NAME, detectColorCapability, resolveTuiTheme, setAutoThemeBackground, setTuiColorCapability } from "./theme.js";
+import { colorCapabilityOfFrame, DEFAULT_TUI_THEME_NAME, resolveTuiTheme, setAutoThemeBackground, setTuiColorCapability } from "./theme.js";
 import { consumeKeyboardEnhanceRestore, KEYBOARD_ENHANCE_DISABLE } from "./terminal-input.js";
 import type { ChatCommandIo } from "../types.js";
 import type { ChatTuiController, TuiStatus } from "./types.js";
@@ -794,7 +794,8 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   }
   // X02 — a launch with no saved theme opens on `auto` (DEFAULT_TUI_THEME_NAME), resolved for the
   // background registered above; the App seeds it as the fallback palette.
-  setTuiColorCapability(detectColorCapability(io.env ?? process.env));
+  // rd-R5 — register the depth Ink itself renders at (chalk's level), not an env guess.
+  setTuiColorCapability(colorCapabilityOfFrame(renderToString(createElement(Text, { color: "#ff0000" }, "x"))));
   const launchTheme = resolveTuiTheme(DEFAULT_TUI_THEME_NAME);
 
   // R3 — full-screen app mode (opt-in `--fullscreen`): take over the terminal via the alternate-screen buffer so the
