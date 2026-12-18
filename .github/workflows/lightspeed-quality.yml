@@ -1,7 +1,7 @@
 name: Lightspeed recall quality
 
-# Manual-only live run of the preregistered recall-placement experiment (OME-2726,
-# bench/lightspeed/recall-placement-protocol.md). One job runs both registered invocations of the chosen
+# Manual-only live run of the preregistered recall-placement experiment
+# (bench/lightspeed/recall-placement-protocol.md). One job runs both registered invocations of the chosen
 # model, in the protocol's order (section 4): the A/A control (--context-placement system,system) and
 # the A/B pair (--context-placement system,user), each over one retrieval, through OpenRouter. Only
 # after both exit 0 does it apply the decision rule (compareContextPlacement) to the row files.
@@ -262,7 +262,7 @@ jobs:
               ab) placement="system,user" ;;
               *) echo "::error::unknown invocation $tag"; return 1 ;;
             esac
-            run_id="ome-2726-${slug}-${tag}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
+            run_id="recall-placement-${slug}-${tag}-${GITHUB_RUN_ID}-${GITHUB_RUN_ATTEMPT}"
             out="$OUT_ROOT/$tag"
             mkdir -p "$out"
             local -a args=(
@@ -337,7 +337,7 @@ jobs:
             both=true
           fi
           {
-            echo "## Recall placement (OME-2726), A/A and A/B: $MODEL"
+            echo "## Recall placement, A/A and A/B: $MODEL"
             echo
             if [ "$LIMIT" != "500" ]; then
               echo "Smoke run: --limit $LIMIT, a type-stratified subset of the 500 questions. The protocol's decision reads all 500, so this is not a protocol result."
@@ -354,7 +354,7 @@ jobs:
             fi
             echo "### Deviations from section 9"
             echo
-            echo "- Run ids are ome-2726-<model>-<aa|ab>-<workflow run id>-<attempt> and outputs go to recall-quality/<aa|ab> in the runner's temp directory, not ome-2726-cheap-aa (and so on) under .omega/bench/recall-placement: one id per attempt, so every attempt's run id stays in the run log (section 6, step 1)."
+            echo "- Run ids are recall-placement-<model>-<aa|ab>-<workflow run id>-<attempt> and outputs go to recall-quality/<aa|ab> in the runner's temp directory, not the protocol's cheap-aa style ids under .omega/bench/recall-placement: one id per attempt, so every attempt's run id stays in the run log (section 6, step 1)."
             echo "- Build: pnpm --filter '@omega/bench...' --sort build instead of the registered pnpm --filter @omega/bench... build: the same package set, written in the --filter '<package>...' --sort build form ci.yml and release.yml use for @omega/cli. The install and build output is build.log in the artifact."
             if [ "$COST_CEILING_USD" != "80" ]; then
               echo "- Cost ceiling deviation: --cost-ceiling-usd $COST_CEILING_USD instead of the registered 80."
