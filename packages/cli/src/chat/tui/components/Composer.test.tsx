@@ -1706,3 +1706,23 @@ describe("Composer tabs (a tab must not corrupt the box border)", () => {
     unmount();
   });
 });
+
+describe("applyComposerKey — Ctrl-D deletes the character under the cursor", () => {
+  it("deletes forward mid-line and keeps the cursor", () => {
+    const r = applyComposerKey({ value: "abcdef", historyIndex: 0, cursor: 0 }, "d", k({ ctrl: true }), []);
+    expect(r).toMatchObject({ value: "bcdef", cursor: 0 });
+    const mid = applyComposerKey({ value: "abcdef", historyIndex: 0, cursor: 3 }, "d", k({ ctrl: true }), []);
+    expect(mid).toMatchObject({ value: "abcef", cursor: 3 });
+  });
+
+  it("deletes a whole grapheme, and a paste token as one unit", () => {
+    expect(applyComposerKey({ value: "a👍🏽b", historyIndex: 0, cursor: 1 }, "d", k({ ctrl: true }), []).value).toBe("ab");
+    const token = "[pasted 10 lines — sent in full]";
+    expect(applyComposerKey({ value: `x${token}y`, historyIndex: 0, cursor: 1 }, "d", k({ ctrl: true }), []).value).toBe("xy");
+  });
+
+  it("does nothing at the end of the draft or on an empty draft", () => {
+    expect(applyComposerKey({ value: "abc", historyIndex: 0, cursor: 3 }, "d", k({ ctrl: true }), [])).toMatchObject({ value: "abc", cursor: 3 });
+    expect(applyComposerKey({ value: "", historyIndex: 0, cursor: 0 }, "d", k({ ctrl: true }), [])).toMatchObject({ value: "" });
+  });
+});

@@ -736,6 +736,12 @@ function applyComposerKeyStep(
     const next: ComposerKeyResult = { value: value.slice(0, cursor) + value.slice(le), historyIndex: 0, cursor };
     return killed.length > 0 ? { ...next, killed } : next;
   }
+  // Ctrl+D deletes the grapheme (or paste token) under the cursor. On an empty draft App exits instead.
+  if (key.ctrl && !key.meta && input === "d") {
+    if (cursor >= value.length) { return keep; }
+    const end = placeholderSpanAfter(value, cursor)?.end ?? graphemeAfter(value, cursor);
+    return { value: value.slice(0, cursor) + value.slice(end), historyIndex: 0, cursor };
+  }
 
   // Ctrl+U: delete from line-start to the cursor (clears the line when the cursor is at the end).
   if (key.ctrl && (input === "u" || input === "")) {
