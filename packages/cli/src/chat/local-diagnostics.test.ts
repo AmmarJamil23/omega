@@ -409,3 +409,41 @@ describe("passphrase separator consistency in free text", () => {
     });
   });
 });
+
+describe("home-path rule keeps an Omega file under a folder named home (sl-B6)", () => {
+  it("leaves a custom OMEGA_HOME file path alone", () => {
+    expect(redactSensitiveText("user config : /tmp/qa/hrp/home/config.json"))
+      .toBe("user config : /tmp/qa/hrp/home/config.json");
+    expect(redactSensitiveText("/tmp/var/home/config.json")).toBe("/tmp/var/home/config.json");
+    expect(redactSensitiveText("key: /srv/omega/home/local-diagnostics.key")).toBe("key: /srv/omega/home/local-diagnostics.key");
+  });
+
+  it.each([
+    ["start of text", "/home/alice/x", "~/x"],
+    ["after a space", "at /Users/alice/x", "at ~/x"],
+    ["after a quote", "\"/home/alice/x\"", "\"~/x\""],
+    ["after =", "HOME=/Users/alice", "HOME=~"],
+    ["after :", "path:/home/alice/x", "path:~/x"],
+    ["after (", "(/Users/alice/x)", "(~/x)"],
+    ["a file URL", "file:///Users/alice/x", "file://~/x"],
+    ["a JSON escape", String.raw`line\n/home/alice/x`, String.raw`line\n~/x`],
+    ["a WSL mount", "/mnt/c/Users/alice/x", "/mnt/c~/x"],
+    ["a macOS data volume", "/System/Volumes/Data/Users/alice/x", "/System/Volumes/Data~/x"],
+    ["an atomic-desktop home", "/var/home/alice/x", "/var~/x"],
+    ["a FreeBSD home", "cwd: /usr/home/alice/proj", "cwd: /usr~/proj"],
+    ["a Solaris home", "/export/home/alice/proj", "/export~/proj"],
+    ["an NFS home", "/srv/nfs/home/alice/.ssh/id_rsa", "/srv/nfs~/.ssh/id_rsa"],
+    ["a relative home", "./home/alice/x", ".~/x"],
+    ["a dotted username", "/data/home/alice.json/x", "/data~/x"],
+    ["a dotted username at the end", "/usr/home/alice.smith", "/usr~"],
+    ["a JSON-escaped newline before a file name", String.raw`/home/alice\nconfig.json\n`, "~"],
+    ["a semicolon before a file name", "/home/alice;x.json;", "~"],
+    ["a comma before a key file", "/home/alice,notes.key)", "~"],
+    ["a username that ends in .json", "/home/alice.json", "~"],
+    ["a file name as a username with more path", "/home/alice.config.json/x", "~/x"]
+  ])("still hides the username %s", (_label, raw, expected) => {
+    const redacted = redactSensitiveText(raw);
+    expect(redacted).toBe(expected);
+    expect(redacted).not.toContain("alice");
+  });
+});

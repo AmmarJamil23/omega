@@ -61,6 +61,9 @@ const PLAIN_SCALAR_RE = /^(?:-?\d+(?:\.\d+)?(?:[eE][-+]?\d+)?|true|false|null)$/
  */
 const PLACEHOLDER_RE = /^(?:<[^<>]*>|\[[^[\]]*\]|\{[^{}]*\})$/u;
 
+/** An angle placeholder that closes an optional flag in usage text: `[--token-file <absolute-path>]`. */
+const BRACKETED_PLACEHOLDER_RE = /^<[^<>]*>\]+$/u;
+
 /**
  * This module's own output. A square-bracket placeholder shape, but NOT something to preserve: an
  * earlier rule already replaced key material here, and a later rule must be free to normalise it
@@ -128,6 +131,7 @@ export function isNotSecretValue(value: string): boolean {
   if (PLAIN_SCALAR_RE.test(v)) return true;                  // 1000, true, null
   if (REDACTION_MARKER_RE.test(v)) return false;             // already redacted — let the sweep normalise it
   if (PLACEHOLDER_RE.test(v)) return true;                   // <answers.json>, <file>, [command], {name}
+  if (BRACKETED_PLACEHOLDER_RE.test(v)) return true;         // <absolute-path>] in `[--flag <absolute-path>]`
   if (/^\.{3}$|^…$/u.test(v)) return true;                   // an elided example
   if (v.startsWith("/") || v.startsWith("~") || v.startsWith("./") || v.startsWith("../")) return true;
   if (/^[A-Za-z]:[\\/]/u.test(v)) return true;               // C:\path

@@ -680,7 +680,7 @@ import type {
   TuiStatus,
   TuiTranscriptDurability
 } from "./types.js";
-import { safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText } from "./error-safety.js";
+import { safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText, slashOutputIsOmegaAuthored } from "./error-safety.js";
 
 /** Marker after a partial reply the session ended on (`/exit` while the turn was still running). */
 const EXIT_CUT_OFF_MARKER = "[the assistant reply above was cut off — the chat session ended before it finished]";
@@ -12175,13 +12175,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             onLateResult: (output) => h.onMessage({
               id: `sys-noboot-late-${createIdentifierSuffix()}`,
               role: "system",
+              ...(slashOutputIsOmegaAuthored(line) ? { commandOutput: true as const } : {}),
               text: `⚠ ${slashToken ?? "command"} finished after its time-out (ran offline — no backend):\n${output}`
             })
           })
             .then((output) => {
               h.onMessage({
                 id: `sys-noboot-${createIdentifierSuffix()}`,
-                role: "system",
+                role: "system", ...(slashOutputIsOmegaAuthored(line) ? { commandOutput: true as const } : {}),
                 text: `⚠ no backend — ran offline, so any model/provider shown below is the offline fallback, not yours.\n${output}`
               });
             })
@@ -12249,7 +12250,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             // Stopped, but it resolved anyway (it wound down on the stop, or ignored it and finished):
             // its final output is the honest record. The model turn it may have asked for never runs.
             if (!stopped) {
-              h.onMessage({ id: `cmd-late-${createIdentifierSuffix()}`, role: "system", text: formatSlashLateResult(ticket.command, out, detachedSlashTickets.has(ticket.id)) });
+              h.onMessage({ id: `cmd-late-${createIdentifierSuffix()}`, role: "system", ...(slashOutputIsOmegaAuthored(line) ? { commandOutput: true as const } : {}), text: formatSlashLateResult(ticket.command, out, detachedSlashTickets.has(ticket.id)) });
             }
             return;
           }
@@ -12262,7 +12263,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // observed result channel instead of contradicting it with an error card.
           h.onMessage({
             id: `cmd-${createIdentifierSuffix()}`,
-            role: "system",
+            role: "system", ...(slashOutputIsOmegaAuthored(line) ? { commandOutput: true as const } : {}),
             text: out.length > 0
               ? out
               : slashSilentReceiptFor(line, resolveSlashResultChannel?.(line), formatSlashCommandSilentReceipt, pendingTurnInput)

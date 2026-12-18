@@ -387,15 +387,15 @@ function footerCandidatesFor(surface: SlashMenuSurface, hasTabs: boolean, quickP
   }
   return hasTabs
     ? [
-        `  ↑↓ choose${jump} · Enter run · ←→ groups · Esc close · /help all`,
-        "  ↑↓ choose · Enter run · ←→ groups · Esc close · /help all",
+        `  ↑↓ choose${jump} · Enter run/complete · ←→ groups · Esc close · /help all`,
+        "  ↑↓ choose · Enter run/complete · ←→ groups · Esc close · /help all",
         "  ↑↓ · Enter · ←→ groups · Esc · /help all",
-        "  ↑↓ · Enter run · Esc close",
+        "  ↑↓ · Enter · Esc close",
       ]
     : [
-        `  ↑↓ choose${jump} · Enter run · Esc close · /help all`,
-        "  ↑↓ choose · Enter run · Esc close · /help all",
-        "  ↑↓ · Enter run · Esc close",
+        `  ↑↓ choose${jump} · Enter run/complete · Esc close · /help all`,
+        "  ↑↓ choose · Enter run/complete · Esc close · /help all",
+        "  ↑↓ · Enter · Esc close",
       ];
 }
 

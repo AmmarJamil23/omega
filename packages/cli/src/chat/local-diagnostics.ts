@@ -120,7 +120,14 @@ const REDACTION_RULES: ReadonlyArray<{
     pattern: /(?<![\w-])(--?[\w-]*(?:api[_-]?keys?|secret|tokens?|passwords?|pass[_-]?phrases?|passwd|pwd|authorization|access[_-]?keys?|private[_-]?keys?|client[_-]?secret|credential)[\w-]*[^\S\r\n]+)[^\s]+/gi,
     replace: "$1[redacted]"
   },
-  { name: "home-path-unix", pattern: /(?:\/Users\/|\/home\/)[^/\s:"']+/g, replace: "~" },
+  {
+    // `/Users/<name>` and `/home/<name>` name a user wherever they sit (`/usr/home/…`, `/export/home/…`,
+    // `/mnt/c/Users/…`). Only a `/home/` whose whole next segment, up to whitespace, `:`, a quote or the end, is
+    // a file Omega writes there (`config.json`, `local-diagnostics.key`) is a folder, e.g. a custom OMEGA_HOME.
+    name: "home-path-unix",
+    pattern: /(?:\/Users\/|\/home\/(?!(?:config\.json|local-diagnostics\.key)(?![^\s:"'])))[^/\s:"']+/g,
+    replace: "~"
+  },
   { name: "home-path-windows", pattern: /[A-Za-z]:\\Users\\[^\\/\s:"']+/g, replace: "~" }
 ];
 
