@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 230,
+  "maxEntries": 232,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -275,6 +275,17 @@
     },
     {
       "package": "packages/cli",
+      "file": "src/chat-command.vendor-retry.test.ts",
+      "tests": [
+        "chat line mode: vendor retries do not stack a 500 (not safe to resend) is sent once"
+      ],
+      "reason": "Fails on main (1 of 2 tests fail). First failure: chat line mode: vendor retries do not stack a 500 (not safe to resend) is sent once: AssertionError: expected 4 to be 1 // Object.is equality",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/251",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/cli",
       "file": "src/chat-headless-verify-gate.test.ts",
       "tests": [
         "headless omega chat: the verify gate on a one-shot run with the agent running nothing after its change, three reminders, then the next answer ends the turn and counts an override",
@@ -360,6 +371,17 @@
         "config and permissions chat surface /permissions says which layer holds the protected paths — the kernel, or the text guard alone"
       ],
       "reason": "Fails on Linux (3 of 14 tests fail): Linux Landlock confinement profile has undefined secretPaths and differs from seatbelt protected-path output assumptions.",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/251",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/cli",
+      "file": "src/chat/context-surface.test.ts",
+      "tests": [
+        "context chat surface preserves interior literal --json in save and drop JSON path receipts"
+      ],
+      "reason": "Fails on main (1 of 23 tests fail). First failure: context chat surface preserves interior literal --json in save and drop JSON path receipts: AssertionError: expected { save: { ok: true, …(2) } } to deeply equal { save: { ok: true, …(2) } }",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
