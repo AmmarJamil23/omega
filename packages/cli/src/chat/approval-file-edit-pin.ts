@@ -6,7 +6,7 @@ import { ownField } from "../own-fields.js";
  * Binds an approved `file_write` / `edit_file` to the file content its card was built from. The tool
  * re-reads the file under its mutation lock (`fileMutationGuard`) and refuses when it changed since,
  * so the operator never approves one diff and gets another. The `/undo` snapshot of an approved
- * `file_write` is taken in that same locked read and recorded only once the write landed.
+ * edit is taken in that same locked read and recorded only once the write landed.
  */
 
 /** Reads a file the way the approval card read it. */
@@ -15,7 +15,8 @@ export type ApprovedFileReader = (path: string) => Promise<string>;
 export interface ApprovedFileEditUndo {
   /** The file before the edit, as read at approval (replaced by the locked read when the tool runs). */
   readonly before: string | null;
-  readonly after: string;
+  /** The content the write leaves; absent for an `edit_file`, whose result is read once it landed. */
+  readonly after?: string;
   readonly record: (
     path: string,
     before: string | null,
@@ -113,8 +114,10 @@ export async function settleApprovedFileEdit(callId: string, ok: boolean): Promi
   held.delete(callId);
   const undo = entry.edit.undo;
   if (!ok || undo === undefined || entry.before === undefined) return;
-  if ((await readOrMissing(entry.edit.read, entry.edit.path)) !== undo.after) return;
-  undo.record(entry.edit.path, entry.before, undo.after, callId);
+  const landed = await readOrMissing(entry.edit.read, entry.edit.path);
+  if (landed === null || landed === entry.before) return;
+  if (undo.after !== undefined && landed !== undo.after) return;
+  undo.record(entry.edit.path, entry.before, landed, callId);
 }
 
 /** Runtime middleware that settles held approved edits when their call returns. */

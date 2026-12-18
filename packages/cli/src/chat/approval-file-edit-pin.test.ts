@@ -207,15 +207,11 @@ describe("approved file edit pin through the runtime", () => {
           path: String(args.path),
           read: (target) => sandbox.readFile(target),
           shown,
-          ...(toolName === "file_write"
-            ? {
-                undo: {
-                  before: shown,
-                  after: String(args.content),
-                  record: (...entry: unknown[]) => recorded.push(entry),
-                },
-              }
-            : {}),
+          undo: {
+            before: shown,
+            ...(toolName === "file_write" ? { after: String(args.content) } : {}),
+            record: (...entry: unknown[]) => recorded.push(entry),
+          },
         });
         await change(root); // the file changes while the card is open
         return { approved: true, reason: "operator approved" };
@@ -263,6 +259,27 @@ describe("approved file edit pin through the runtime", () => {
     expect(JSON.stringify(results.map((result) => result.content))).toContain(
       "changed since you approved",
     );
+  });
+
+  it("edit_file: the undo entry holds the content the edit left", async () => {
+    const { root, recorded } = await run(
+      "edit_file",
+      { path: "calc.py", oldString: "a + b", newString: "b + a" },
+      { "calc.py": "return a + b\n" },
+      async () => undefined,
+    );
+    expect(await readFile(path.join(root, "calc.py"), "utf8")).toBe("return b + a\n");
+    expect(recorded).toEqual([["calc.py", "return a + b\n", "return b + a\n", "call-edit-1"]]);
+  });
+
+  it("edit_file: an edit refused because the file changed records no undo entry", async () => {
+    const { recorded } = await run(
+      "edit_file",
+      { path: "cfg.txt", oldString: "false", newString: "true" },
+      { "cfg.txt": "debug = false\n" },
+      (dir) => writeFile(path.join(dir, "cfg.txt"), "debug = false\nmore\n"),
+    );
+    expect(recorded).toEqual([]);
   });
 
   it("file_write: an unchanged file is written and its undo entry recorded after the write", async () => {

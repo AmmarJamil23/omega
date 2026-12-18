@@ -214,6 +214,38 @@ describe("chat approval gate", () => {
     expect(edits).toEqual([{ path: "hello.txt", before: "before", after: "after" }]);
   });
 
+  // An approved edit_file (a /plan step runs one outside the turn loop) must reach /undo like a file_write.
+  it("records the undo entry for an APPROVED edit_file once the edit landed", async () => {
+    const edits: Array<{ path: string; before: string | null; after: string | null }> = [];
+    const files: Record<string, string> = { "calc.py": "def add(a, b):\n    return a + b\n" };
+    const approve = makeChatApproveTool(
+      { confirm: async () => true },
+      false,
+      fakeSandbox(files),
+      true,
+      () => [],
+      (editPath, before, after) => { edits.push({ path: editPath, before, after }); }
+    );
+
+    expect((await approve(approval("edit_file", { path: "calc.py", oldString: "a + b", newString: "b + a" }))).approved).toBe(true);
+    expect(edits).toEqual([]);
+    files["calc.py"] = "def add(a, b):\n    return b + a\n";
+    await settleApprovedFileEdit("call-edit_file", true);
+    expect(edits).toEqual([{ path: "calc.py", before: "def add(a, b):\n    return a + b\n", after: "def add(a, b):\n    return b + a\n" }]);
+  });
+
+  it("records NO undo entry for a declined or failed edit_file", async () => {
+    const edits: string[] = [];
+    const files: Record<string, string> = { "calc.py": "x\n" };
+    const declined = makeChatApproveTool({ confirm: async () => false }, false, fakeSandbox(files), true, () => [], (editPath) => { edits.push(editPath); });
+    expect((await declined(approval("edit_file", { path: "calc.py", oldString: "x", newString: "y" }))).approved).toBe(false);
+    await settleApprovedFileEdit("call-edit_file", true);
+    const approved = makeChatApproveTool({ confirm: async () => true }, false, fakeSandbox(files), true, () => [], (editPath) => { edits.push(editPath); });
+    expect((await approved(approval("edit_file", { path: "calc.py", oldString: "x", newString: "y" }))).approved).toBe(true);
+    await settleApprovedFileEdit("call-edit_file", false);
+    expect(edits).toEqual([]);
+  });
+
   it("gates classifier-LOW opaque/egress shapes (inline interpreter eval, raw sockets, remote copy)", async () => {
     const prompts: ChatConfirmRequest[] = [];
     const approve = makeChatApproveTool(
