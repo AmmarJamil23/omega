@@ -18520,6 +18520,11 @@
           "name": "extractionModel",
           "from": "MemoryPolicy",
           "in": "packages/memory/src/types.ts"
+        },
+        {
+          "name": "recallPlacement",
+          "from": "MemoryPolicy",
+          "in": "packages/memory/src/types.ts"
         }
       ]
     },
