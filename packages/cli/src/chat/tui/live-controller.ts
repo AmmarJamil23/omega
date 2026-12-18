@@ -657,7 +657,9 @@ import {
   restoreTaskTreeReceipts,
   restoreWorkflowReceipt,
   restoreTranscript,
-  type ChatSessionSummary
+  zeroChatUsageAccounting,
+  type ChatSessionSummary,
+  type ChatUsageAccounting
 } from "../session-controls.js";
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "../session-switch.js";
@@ -4266,6 +4268,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // D1 — hoisted accessor: runTurn can't see the session-scoped `refreshSessionCost` const directly, so
   // startup binds this to it; a no-op until bound (the same pattern as modeFn/effortFn).
   let refreshSessionCostFn: (usage?: TurnUsageTokens) => void = () => {};
+  let checkpointUsageFn: () => void = () => {};
+  let currentUsageAccountingFn: () => ChatUsageAccounting | undefined = () => undefined;
   // SOC-S2 — hoisted accessor to the session-scoped spend accumulator (task-tree and background lanes add to it;
   // a society checks its budgets before each member call); undefined until startup binds it.
   let sessionSpendFn: () => ChatSessionSpend | undefined = () => undefined;
@@ -7345,7 +7349,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const pinnedContexts: ChatPinnedContext[] = restorePinnedContexts(session.sessionRecord);
         taskTreeReceipts = restoreTaskTreeReceipts(session.sessionRecord);
         autonomyTools.attachTaskTreeReceipts(() => taskTreeReceipts);
-        const sessionCost: ChatSessionCost = { outcomes, inputTokens: 0, outputTokens: 0, usd: 0, priced: false, unpricedTurns: 0, unpricedReasons: [] };
+        const restoredUsage = session.restoredUsage ?? zeroChatUsageAccounting();
+        let usageAccountingActive = session.restoredUsage !== undefined;
+        sessionInputTokens = restoredUsage.inputTokens;
+        sessionOutputTokens = restoredUsage.outputTokens;
+        const sessionCost: ChatSessionCost = {
+          outcomes,
+          inputTokens: restoredUsage.inputTokens,
+          outputTokens: restoredUsage.outputTokens,
+          usd: restoredUsage.usd,
+          priced: restoredUsage.priced,
+          unpricedTurns: restoredUsage.unpricedTurns,
+          unpricedReasons: [...restoredUsage.unpricedReasons]
+        };
         // D1 — keep `sessionCost` LIVE so /cost · /status · /recap · /health · /handoff report the real
         // spend instead of a frozen 0 while the HUD shows the true count on the same screen. Called after
         // each token accrual with that turn's usage. F-L03-04: the turn is priced once, as line mode prices
@@ -7386,6 +7402,64 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
           ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {})
         });
+        sentinel.seedBaseline({
+          totalTokens: restoredUsage.billedTotalTokens,
+          totalCostUsd: restoredUsage.billedTotalCostUsd,
+          priced: restoredUsage.priced
+        });
+        const readCurrentUsageAccounting = (): ChatUsageAccounting | undefined => {
+          if (
+            !usageAccountingActive &&
+            sessionInputTokens === 0 &&
+            sessionOutputTokens === 0 &&
+            sessionCost.usd === 0 &&
+            !sessionCost.priced &&
+            (sessionCost.unpricedTurns ?? 0) === 0 &&
+            sentinel.status.totalTokens === 0 &&
+            sentinel.status.totalCostUsd === 0
+          ) return undefined;
+          // A side lane's spend is already in the session totals but reaches the sentinel only at the next
+          // settle; a checkpoint taken in between must count it as billed too, or a resume undercounts it.
+          const unreplayed = sessionSpendFn()?.peekPendingBilled();
+          return {
+            protocol: "omega-chat-session-usage/v1",
+            version: 1,
+            inputTokens: sessionInputTokens,
+            outputTokens: sessionOutputTokens,
+            usd: sessionCost.usd,
+            priced: sessionCost.priced,
+            unpricedTurns: sessionCost.unpricedTurns ?? 0,
+            unpricedReasons: [...(sessionCost.unpricedReasons ?? [])],
+            billedTotalTokens: sentinel.status.totalTokens + (unreplayed?.totalTokens ?? 0),
+            billedTotalCostUsd: sentinel.status.totalCostUsd + (unreplayed?.totalCostUsd ?? 0)
+          };
+        };
+        const applyUsageAccounting = (usage: ChatUsageAccounting | undefined): void => {
+          usageAccountingActive = true;
+          const next = usage ?? zeroChatUsageAccounting();
+          sessionInputTokens = next.inputTokens;
+          sessionOutputTokens = next.outputTokens;
+          sessionCost.inputTokens = next.inputTokens;
+          sessionCost.outputTokens = next.outputTokens;
+          sessionCost.usd = next.usd;
+          sessionCost.priced = next.priced;
+          sessionCost.unpricedTurns = next.unpricedTurns;
+          sessionCost.unpricedReasons = [...next.unpricedReasons];
+          sentinel.seedBaseline({ totalTokens: next.billedTotalTokens, totalCostUsd: next.billedTotalCostUsd, priced: next.priced });
+        };
+        const resetUsageAccounting = (): void => {
+          applyUsageAccounting(undefined);
+          sentinel.reset();
+        };
+        currentUsageAccountingFn = readCurrentUsageAccounting;
+        checkpointUsageFn = () => {
+          if (sessionStore === undefined || sessionRecordId === undefined) return;
+          const checkpointStore = sessionStore;
+          const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
+          const checkpointHistory = [...history];
+          const checkpointUsage = currentUsageAccountingFn();
+          void postTurnWork.run(() => persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage));
+        };
         // SOC-S2 — lanes' calls reach the session's tokens as they finish, and the next turn's sentinel reading.
         const sessionSpend = createChatSessionSpend({
           cost: {
@@ -7405,6 +7479,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           onAdd: () => {
             refreshSessionCost();
             handlers?.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
+            checkpointUsageFn();
           },
         });
         sessionSpendFn = () => sessionSpend;
@@ -7747,7 +7822,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               }
             : {}),
           sessionStore: session.sessionStore, sessionRecord: session.sessionRecord, history, historyCharCount,
-          restoredInputHistoryEntries: session.restoredInputHistory.length, sessionCost, sentinel,
+          restoredInputHistoryEntries: session.restoredInputHistory.length, sessionCost,
+          getChatUsageAccounting: readCurrentUsageAccounting,
+          resetChatUsageAccounting: resetUsageAccounting,
+          restoreChatUsageAccounting: applyUsageAccounting,
+          sentinel,
           // GATE-CMP-008 — these were hardcoded `undefined`, so `/config` reported "budgets: none
           // configured" to a user who had just launched with `--cost-budget-usd 5`.
           sentinelTokenBudget, sentinelCostBudgetUsd,
@@ -8727,7 +8806,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             });
           }
         }
-        h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, autoModel: autoModelMode, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
+        h.onStatus({ busy: false, statusLabel: "ready", sessionReady: true, autoModel: autoModelMode, model, requestedModel, providerId: activeProviderId, vendor: activeProvider, keylessFallback, mode: modeFn(), inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens, ...effortStatusFn(), statusline: statuslineFn(), workflowReceipt: lastWorkflowReceipt, ...contextHudFields() });
         // X-8 — paint what was resumed, so a resumed session does not look like an empty one. Bounded:
         // a long session's full replay would push the composer off a scrollback and bury the very thing
         // the operator came back for, so the tail is shown and the rest is named, not silently dropped.
@@ -11974,6 +12053,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             sessionOutputTokens += out.usage.outputTokens ?? 0;
             h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
             refreshSessionCostFn(out.usage);
+            // A provider can fail after returning a usage-bearing RunOutput. It is still billed,
+            // so route this settlement through the same sentinel exactly once as the success path.
+            observeSentinelTurnFn({
+              turn,
+              usage: out.usage,
+              actionSignature: turnActionSignature([], out.toolResults),
+              progressed: turnMadeProgress(out, turnAcc),
+            });
           }
           if (liveTrajectDb !== undefined && !signal.aborted) {
             const failedModel = model || activeProviderId;
@@ -12124,9 +12211,10 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               // `/resume` or `/fork` made meanwhile must not receive this conversation.
               const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
               const checkpointHistory = [...history];
+              const checkpointUsage = currentUsageAccountingFn();
               postTurnSteps.push({
                 name: "the transcript checkpoint",
-                run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory); assertControllerHeldAdmission(); },
+                run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage); assertControllerHeldAdmission(); },
               });
             }
             if (
@@ -12846,7 +12934,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         const interruptStore = sessionStore;
         const interruptRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
         const interruptHistory = [...history];
-        void postTurnWork.run(() => persistTranscriptToRecord(interruptStore, interruptRecordId, interruptHistory));
+        const interruptUsage = currentUsageAccountingFn();
+        void postTurnWork.run(() => persistTranscriptToRecord(interruptStore, interruptRecordId, interruptHistory, interruptUsage));
       }
       // Finding 3 — DISOWN the in-flight turn: its late-settling finally must not finalize a
       // successor's stream, post its abort error, flip the HUD back to "ready", or emit the settle
