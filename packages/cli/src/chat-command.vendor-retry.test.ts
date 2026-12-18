@@ -69,8 +69,15 @@ describe("chat line mode: vendor retries do not stack", () => {
   }, 60_000);
 
   it("a 500 (not safe to resend) is sent once", async () => {
-    const v = await vendor(500, JSON.stringify({ error: { message: "boom" } }));
-    await chatOnce(providerFor(v.url));
-    expect(v.hits()).toBe(1);
+    const prev = process.env.OMEGA_MODEL_RETRY;
+    process.env.OMEGA_MODEL_RETRY = "off";
+    try {
+      const v = await vendor(500, JSON.stringify({ error: { message: "boom" } }));
+      await chatOnce(providerFor(v.url));
+      expect(v.hits()).toBe(1);
+    } finally {
+      if (prev === undefined) delete process.env.OMEGA_MODEL_RETRY;
+      else process.env.OMEGA_MODEL_RETRY = prev;
+    }
   }, 60_000);
 });
