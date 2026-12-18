@@ -40,15 +40,23 @@ import {
  * - Each turn spawns `claude -p --output-format stream-json --verbose --include-partial-messages`
  *   with `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, and `CLAUDECODE` removed from its child
  *   environment so the user's Claude subscription owns auth cleanly even inside nested sessions.
- * - Subsequent turns for the same agent with an exact matching system prompt and message prefix
- *   resume the Claude Code session via `--resume <id>`, and start fresh automatically on `/new`,
- *   `/resume` of another conversation, system-prompt changes, or a failed turn.
+ * - Subsequent turns for the same agent with an exact matching message prefix resume the Claude
+ *   Code session via `--resume <id>`, and start fresh automatically on `/new`, `/resume` of another
+ *   conversation, or a failed turn. The system prompt (which carries per-turn memory and recall) is
+ *   sent on every turn, so it is not part of that match.
  */
 
 export const CLAUDE_CODE_BACKEND = "claude-code" as const;
 
 /** Default model for `--backend claude-code` (matches Anthropic's current flagship). */
 export const CLAUDE_CODE_DEFAULT_MODEL = "claude-opus-5-5";
+
+/** Leads every chat turn's system prompt: chat turns run Claude Code with `--tools ""`. */
+export const CLAUDE_CODE_NO_TOOLS_NOTE = [
+  "This chat runs Claude Code with no tools: you cannot read files, run commands, search, or call any tool, and no tool result will come back.",
+  "Ignore any instruction below about tools or tool names, and answer from the conversation in plain text.",
+  "If the request needs files read or commands run, say so in one sentence and suggest `omega code-worker chat --provider claude-code`.",
+].join(" ");
 
 /** Environment variables stripped from every `claude` child process launched by chat/auth. */
 export const CLAUDE_CODE_CHAT_REMOVED_ENV = [
@@ -617,7 +625,8 @@ export function buildClaudeCodeTurnPrompt(
   const nonSystemHashes: string[] = [];
   for (const msg of messages) {
     const text = serializeContent(msg.content).trim();
-    if (msg.role === "system") {
+    // Developer rows are harness steering (the goal anchor), so they go with the system prompt.
+    if (msg.role === "system" || msg.role === "developer") {
       if (text.length > 0) systemParts.push(text);
     } else {
       nonSystem.push(msg);
@@ -719,7 +728,6 @@ export interface CreateClaudeCodeChatProviderOptions extends ClaudeCodePermissio
 
 interface ClaudeCodeSessionState {
   readonly sessionId: string;
-  readonly systemPromptHash: string;
   readonly messageHashes: readonly string[];
 }
 
@@ -769,9 +777,9 @@ export function createClaudeCodeChatProvider(
   });
   declareRouteBilling(route, "plan");
 
-  // Track Claude Code `--resume` sessions strictly per agent id and verified (systemPrompt, prefix) hash
-  // so shared-provider organs (verifier, planner, subagents), `/resume`, or system-prompt changes never
-  // cross-contaminate another conversation's Claude session.
+  // Track Claude Code `--resume` sessions strictly per agent id and verified message-prefix hash so
+  // shared-provider organs (verifier, planner, subagents) or `/resume` never cross-contaminate another
+  // conversation's Claude session.
   const sessions = new Map<string, ClaudeCodeSessionState>();
 
   function rememberSession(agentKey: string, state: ClaudeCodeSessionState): void {
@@ -794,7 +802,6 @@ export function createClaudeCodeChatProvider(
         : "default";
 
     const fullBuilt = buildClaudeCodeTurnPrompt(request.messages, false);
-    const systemPromptHash = sha256Text(fullBuilt.systemPrompt ?? "");
     const prior = sessions.get(agentId);
 
     let canResume = false;
@@ -804,7 +811,6 @@ export function createClaudeCodeChatProvider(
     if (
       prior !== undefined &&
       isValidClaudeSessionId(prior.sessionId) &&
-      prior.systemPromptHash === systemPromptHash &&
       prefixesMatch(prior.messageHashes, fullBuilt.nonSystemHashes)
     ) {
       const resumed = buildClaudeCodeTurnPrompt(request.messages, true, prior.messageHashes.length);
@@ -843,7 +849,7 @@ export function createClaudeCodeChatProvider(
       "--model",
       model,
       ...(canResume && resumeSessionId !== undefined ? ["--resume", resumeSessionId] : []),
-      ...(built.systemPrompt !== undefined ? [`--append-system-prompt=${built.systemPrompt}`] : []),
+      `--append-system-prompt=${built.systemPrompt !== undefined ? `${CLAUDE_CODE_NO_TOOLS_NOTE}\n\n${built.systemPrompt}` : CLAUDE_CODE_NO_TOOLS_NOTE}`,
     ];
 
     const child = spawnFn(options.claudePath, args, {
@@ -1108,7 +1114,6 @@ export function createClaudeCodeChatProvider(
         if (turnSessionId !== undefined && isValidClaudeSessionId(turnSessionId)) {
           rememberSession(agentId, {
             sessionId: turnSessionId,
-            systemPromptHash,
             messageHashes: [
               ...fullBuilt.nonSystemHashes,
               hashTurnMessage("assistant", undefined, finalText.trim()),
@@ -1290,3 +1295,8 @@ export function claudeCodeBinaryPresent(env: NodeJS.ProcessEnv = process.env): b
 }
 
 export { claudeCodeNotFoundMessage };
+
+/** Whether a resolver detail is the "Claude Code is not installed" message. */
+export function isClaudeCodeNotFoundDetail(detail: string): boolean {
+  return detail.includes(claudeCodeNotFoundMessage().split(".")[0]!);
+}
