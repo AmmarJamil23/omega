@@ -31,23 +31,43 @@ function splitLines(text: string): string[] {
   return lines;
 }
 
-/** LCS-backtrack line ops (eq/del/add) turning `a` into `b`. */
+/**
+ * LCS-backtrack line ops (eq/del/add) turning `a` into `b`.
+ *
+ * The table is built only for the lines between the common head and the common tail. The walk is the full-table
+ * walk (same order, same `>=` tie-break); `lcs(i, j)` returns the value the full table holds at [i][j]:
+ * - inside the middle, LCS(X + T, Y + T) = LCS(X, Y) + |T| for the common tail T, so it is the middle value + tail;
+ * - past the middle on either side, one remainder is a suffix of the other, so it is the shorter remainder's length.
+ * The walk never asks for a cell inside the head: there a[i] === b[j], so it only takes `eq` steps.
+ */
 function diffOps(a: readonly string[], b: readonly string[]): Op[] {
   const n = a.length;
   const m = b.length;
-  // dp[i][j] = LCS length of a[i:] and b[j:].
-  const dp: number[][] = Array.from({ length: n + 1 }, () => new Array<number>(m + 1).fill(0));
-  for (let i = n - 1; i >= 0; i -= 1) {
-    for (let j = m - 1; j >= 0; j -= 1) {
-      dp[i]![j] = a[i] === b[j] ? dp[i + 1]![j + 1]! + 1 : Math.max(dp[i + 1]![j]!, dp[i]![j + 1]!);
+  let head = 0;
+  while (head < n && head < m && a[head] === b[head]) head += 1;
+  let tail = 0;
+  while (tail < n - head && tail < m - head && a[n - 1 - tail] === b[m - 1 - tail]) tail += 1;
+  const rows = n - head - tail;
+  const cols = m - head - tail;
+  // mid[r][c] = LCS length of a[head + r : n - tail] and b[head + c : m - tail].
+  const mid: number[][] = Array.from({ length: rows + 1 }, () => new Array<number>(cols + 1).fill(0));
+  for (let r = rows - 1; r >= 0; r -= 1) {
+    for (let c = cols - 1; c >= 0; c -= 1) {
+      mid[r]![c] = a[head + r] === b[head + c] ? mid[r + 1]![c + 1]! + 1 : Math.max(mid[r + 1]![c]!, mid[r]![c + 1]!);
     }
   }
+  // LCS length of a[ai:] and b[bj:], for head <= ai <= n and head <= bj <= m.
+  const lcs = (ai: number, bj: number): number => {
+    const r = ai - head;
+    const c = bj - head;
+    return r <= rows && c <= cols ? mid[r]![c]! + tail : Math.min(n - ai, m - bj);
+  };
   const ops: Op[] = [];
   let i = 0;
   let j = 0;
   while (i < n && j < m) {
     if (a[i] === b[j]) { ops.push({ kind: "eq", line: a[i]! }); i += 1; j += 1; }
-    else if (dp[i + 1]![j]! >= dp[i]![j + 1]!) { ops.push({ kind: "del", line: a[i]! }); i += 1; }
+    else if (lcs(i + 1, j) >= lcs(i, j + 1)) { ops.push({ kind: "del", line: a[i]! }); i += 1; }
     else { ops.push({ kind: "add", line: b[j]! }); j += 1; }
   }
   while (i < n) { ops.push({ kind: "del", line: a[i]! }); i += 1; }
