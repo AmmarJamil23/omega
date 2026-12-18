@@ -22,7 +22,8 @@
  * On settle the component unmounts and the transcript renders the FULL message — nothing is lost.
  */
 import { receiptCellWidth } from "./receipt-layout.js";
-import { fenceBareJson, isThematicBreak, parseListItem, parseTableAt, renderTableLines, unwrapMarkdownFence } from "./markdown-format.js";
+import { fenceBareJson, isThematicBreak, parseListItem, parseTableAt, renderTableLines, resolveLinkReferences, unwrapMarkdownFence } from "./markdown-format.js";
+import { paintedInlineText } from "./inline-markdown.js";
 import { hasInlineMath, parseBlockMathAt, splitInlineMath } from "./math-format.js";
 
 /** Terminal rows the live block may never go below: header + a body row + its note. */
@@ -124,19 +125,13 @@ export function tailWrappedRows(text: string, width: number, maxRows: number, su
 
 // ── Markdown row estimate: mirrors components/Markdown.tsx block for block ────────────────────────
 
-const INLINE_RE = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
 const HEADING_RE = /^\s{0,3}(#{1,6})\s+(.*)$/;
 const QUOTE_RE = /^\s*>\s?(.*)$/;
 const FENCE_RE = /^\s*(`{3,}|~{3,})(.*)$/;
 const BOX_DRAWING_RE = /[─-▟]/u;
 
 /** The text `renderInline` paints: emphasis/code markers dropped, a link shown as `label (url)`. */
-function inlinePlain(text: string): string {
-  return text.replace(INLINE_RE, (whole, label?: string, url?: string, code?: string, bold?: string, italic?: string) => {
-    if (label !== undefined && url !== undefined) return url !== label ? `${label} (${url})` : label;
-    return code ?? bold ?? italic ?? whole;
-  });
-}
+const inlinePlain = paintedInlineText;
 
 /** The text `renderInlineMath` paints: inline `$…$` converted, prose spans through {@link inlinePlain}. */
 function inlineMathPlain(text: string): string {
@@ -200,7 +195,7 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
     const table = parseTableAt(lines, i);
     if (table !== null) {
       const laid = renderTableLines(table, cols).lines;
-      const rows = laid.reduce((sum, ln) => sum + textRowCount(ln.segments.map((s) => s.text).join(""), width), 0);
+      const rows = laid.reduce((sum, ln) => sum + textRowCount(ln.segments.map((s) => (s.kind === "border" ? s.text : inlineMathPlain(s.text))).join(""), width), 0);
       blocks.push({ start, end: table.next, rows });
       i = table.next;
       continue;
@@ -222,7 +217,7 @@ export function markdownBlocks(lines: readonly string[], width: number, columns:
 
 /** The source lines `Markdown` actually lays out for `text` (bare JSON fenced, a ```md wrapper unwrapped). */
 function renderedSourceLines(text: string): string[] {
-  return text.length > 0 ? unwrapMarkdownFence(fenceBareJson(text)).split("\n") : [];
+  return text.length > 0 ? resolveLinkReferences(unwrapMarkdownFence(fenceBareJson(text)).split("\n")) : [];
 }
 
 /** Screen rows `<Markdown text={text} columns={columns} />` paints inside a `width`-cell box. */

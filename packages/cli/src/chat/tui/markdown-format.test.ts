@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { unifiedDiff } from "@omega/core";
-import { parseTableAt, tableColumnWidths, padCell, tintCodeLine, diffLineKind, annotateDiffLines, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, diffHeaderPath, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, fenceBareJson, unwrapMarkdownFence, wrapCellText, renderTableLines, type TableLine } from "./markdown-format.js";
+import { paintedInlineText } from "./inline-markdown.js";
+import { splitInlineMath } from "./math-format.js";
+import { resolveLinkReferences, terminalDisplayWidth, parseTableAt, tableColumnWidths, padCell, tintCodeLine, diffLineKind, annotateDiffLines, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, diffHeaderPath, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, fenceBareJson, unwrapMarkdownFence, wrapCellText, renderTableLines, type TableLine } from "./markdown-format.js";
 
 /** Flatten one laid-out table line to its visible text. */
 const lineText = (l: TableLine): string => l.segments.map((s) => s.text).join("");
@@ -113,6 +115,93 @@ describe("wrapCellText (W2-14)", () => {
   it("empty text still yields one (empty) line", () => {
     expect(wrapCellText("", 10)).toEqual([""]);
     expect(wrapCellText("   ", 10)).toEqual([""]);
+  });
+});
+
+describe("wrapCellText with inline math", () => {
+  /** What the renderer paints: math split out first, prose through the inline parser. */
+  const painted = (line: string): string =>
+    splitInlineMath(line).map((seg) => (seg.kind === "math" ? seg.value : paintedInlineText(seg.value))).join("");
+  const cellText = (lines: readonly TableLine[]): string[] =>
+    lines.flatMap((l) => l.segments.filter((s) => s.kind === "cell").map((s) => s.text));
+
+  it("keeps a formula verbatim in a wrapped table cell", () => {
+    const table = parseTableAt(["| Greek | Formula | Notes |", "|---|---|---|", "| **Greek** | **a** $\\alpha + x_1$ | long notes that will need to wrap here |"], 0)!;
+    const laid = renderTableLines(table, 40);
+    expect(laid.strategy).toBe("wrap");
+    const cells = cellText(laid.lines);
+    expect(cells.some((c) => c.includes("$\\alpha + x_1$"))).toBe(true);
+    expect(cells.map(painted).join(" ")).toContain("α + x₁");
+  });
+
+  it("keeps a formula verbatim in a transposed table", () => {
+    const table = parseTableAt(["| A | B | C | D | E |", "|---|---|---|---|---|", "| **x** $\\alpha$ | twenty two | thirty three | forty four | fifty five |"], 0)!;
+    const laid = renderTableLines(table, 20);
+    expect(laid.strategy).toBe("transpose");
+    const cells = cellText(laid.lines);
+    expect(cells).toContain("**x** $\\alpha$");
+    expect(painted("**x** $\\alpha$")).toBe("x α");
+  });
+
+  it("does not turn escaped dollars into math", () => {
+    const lines = wrapCellText("\\$x\\$ **b**", 20);
+    expect(lines.every((l) => splitInlineMath(l).every((seg) => seg.kind === "text"))).toBe(true);
+    expect(lines.map(painted).join(" ")).toBe("$x$ b");
+  });
+
+  it("never breaks a formula across lines", () => {
+    const lines = wrapCellText("**x** $a + b$ y", 7);
+    expect(lines).toContain("$a + b$");
+    expect(lines.map(painted).join(" ")).toBe("x a + b y");
+  });
+});
+
+describe("wrapCellText with inline markdown", () => {
+  it("wraps on painted text and re-opens the style on each line", () => {
+    const lines = wrapCellText("**TypeScript** a **very important** note `Retry-After`", 8);
+    for (const line of lines) {
+      expect(terminalDisplayWidth(paintedInlineText(line))).toBeLessThanOrEqual(8);
+      expect(paintedInlineText(line)).not.toMatch(/[*`]/);
+    }
+    expect(lines[0]).toBe("**TypeScri**");
+    expect(lines[1]).toBe("**pt** a");
+    expect(lines.at(-1)).toBe("`ter`");
+    expect(lines.map(paintedInlineText).join(" ")).toBe("TypeScri pt a very importan t note Retry-Af ter");
+  });
+
+  it("hard-breaks styled wide glyphs on grapheme boundaries", () => {
+    const lines = wrapCellText("**日本語テスト**", 6);
+    expect(lines).toEqual(["**日本語**", "**テスト**"]);
+  });
+
+  it("keeps literal asterisks literal when wrapping", () => {
+    const lines = wrapCellText("2 * 3 * 4 and **x**", 6);
+    expect(lines.map(paintedInlineText).join(" ")).toBe("2 * 3 * 4 and x");
+  });
+
+  it("lays out the wrapped-table repro without split markers", () => {
+    const table = parseTableAt(["| Name | Notes |", "|---|---|", "| **TypeScript** | a **very important** note about things that wrap around |"], 0)!;
+    const laid = renderTableLines(table, 30);
+    expect(laid.strategy).toBe("wrap");
+    for (const line of laid.lines) {
+      for (const seg of line.segments) {
+        if (seg.kind !== "border") expect(paintedInlineText(seg.text)).not.toMatch(/[*`]/);
+      }
+    }
+  });
+});
+
+describe("resolveLinkReferences", () => {
+  it("rewrites used references and drops their definitions", () => {
+    expect(resolveLinkReferences(["See [ref][r1], [R1][] and [r1].", "", "[r1]: https://a.test/x"])).toEqual([
+      "See [ref](https://a.test/x), [R1](https://a.test/x) and [r1](https://a.test/x).",
+      ""
+    ]);
+  });
+
+  it("keeps unused definitions, non-link lookalikes and fenced lines", () => {
+    const lines = ["[1]: https://a.test", "[Note]: important", "```", "[x]: https://b.test", "```", "[x] and `[x]`"];
+    expect(resolveLinkReferences(lines)).toEqual(lines);
   });
 });
 
