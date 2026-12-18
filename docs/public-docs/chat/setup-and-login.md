@@ -347,6 +347,8 @@ The login methods, the three-way picker and the pairing flow are `packages/cli/s
 
 `omega chat --backend claude-code` (for streaming terminal chat) and `omega code-worker chat --provider claude-code` (for coding tasks) both run your own unmodified `claude` CLI under your Claude account. Claude Code contacts Anthropic directly; Omega reads and stores no Claude token. `omega login --reuse`, `omega login claude --oauth`, `omega login claude-code`, and `omega login`'s first choice verify sign-in via `claude auth status --json` (running `claude auth login --claudeai` interactively if needed) and configure `claude-code` as the default backend when none is set.
 
+`omega chat --backend claude-code` answers in text only: Claude Code runs with its tools off and Omega's tools are not offered, so use `omega code-worker chat --provider claude-code` for work that reads files or runs commands. Each later turn resumes the same Claude Code session and sends only the new message. If `claude` is not installed, the start card and the `/model` row say to install Claude Code.
+
 Sign in with `claude`, then allow project-file edits:
 
 <!-- verified-by: examples/docs/chat/ch1/claude-code-route.test.ts -->

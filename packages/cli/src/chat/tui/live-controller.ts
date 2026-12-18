@@ -5369,12 +5369,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     const gatewayOpt: readonly TuiModelOption[] = gatewayConfigured && !base.some((o) => o.vendor === "gateway")
       ? [{ vendor: "gateway", label: "gateway", defaultModel: model || effectiveEnv["OMEGA_MODEL"]?.trim() || "claude-sonnet-5-5", configured: true, via: "env" }]
       : [];
-    const showClaudeCode =
+    const claudeCodeInstalled =
       activeProvider === CLAUDE_CODE_BACKEND ||
       activeProviderId.startsWith(`${CLAUDE_CODE_BACKEND}:`) ||
-      claudeCodeAuthProbed !== undefined ||
+      claudeCodeAuthProbed?.installed === true ||
       claudeCodeBinaryPresent(effectiveEnv);
-    const claudeCodeOpt: readonly TuiModelOption[] = showClaudeCode && !base.some((o) => o.vendor === CLAUDE_CODE_BACKEND)
+    const claudeCodeOpt: readonly TuiModelOption[] = !base.some((o) => o.vendor === CLAUDE_CODE_BACKEND)
       ? [{
           vendor: CLAUDE_CODE_BACKEND,
           label: "Claude Code (Claude subscription)",
@@ -5382,8 +5382,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           configured: claudeCodeAuthProbed?.loggedIn === true || activeProvider === CLAUDE_CODE_BACKEND,
           via: "local",
           credential: "local-cli",
-          ...(claudeCodeAuthProbed !== undefined
-            ? {
+          ...(!claudeCodeInstalled ? { serverStatus: "not installed: install Claude Code (`claude`), then run `claude` once" }
+            : claudeCodeAuthProbed !== undefined ? {
                 serverStatus: claudeCodeAuthProbed.loggedIn
                   ? "Claude Code signed in (no token stored)"
                   : "not signed in: run `omega login --reuse`"
