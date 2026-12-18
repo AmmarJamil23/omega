@@ -3243,6 +3243,42 @@ export * from "./memory-read-log.js";
 export type { MemoryFileDocumentList, MemoryFileLoadReport, MemoryFileUnreadableEntry } from "./memory-file-document.js";
 
 /** Process-local record, block, link and audit store with snapshots and configurable retrieval components; no disk persistence. */
+const MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.applyDreamRollback");
+
+interface DreamRollbackStorePatch {
+  readonly deleteIds: readonly string[];
+  readonly restoreUpdated: readonly { readonly id: string; readonly before: MemoryRecord; readonly afterSha256?: string }[];
+  readonly restorePurged: readonly MemoryRecord[];
+  readonly actor?: { readonly agentId?: string; readonly userId?: string };
+}
+
+function canonicalRecordSha256ForRollback(record: MemoryRecord): string {
+  const stableStringify = (value: unknown): string => {
+    if (value === null) return "null";
+    if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") return JSON.stringify(value);
+    if (Array.isArray(value)) return "[" + value.map((v) => (v === undefined ? "null" : stableStringify(v))).join(",") + "]";
+    if (typeof value === "object") {
+      const obj = value as Record<string, unknown>;
+      const parts: string[] = [];
+      for (const k of Object.keys(obj).sort()) {
+        const desc = Object.getOwnPropertyDescriptor(obj, k);
+        if (desc === undefined || !Object.hasOwn(desc, "value") || desc.value === undefined) continue;
+        parts.push(JSON.stringify(k) + ":" + stableStringify(desc.value));
+      }
+      return "{" + parts.join(",") + "}";
+    }
+    return "null";
+  };
+  return createHash("sha256").update(stableStringify(record)).digest("hex");
+}
+
+/** A dream rollback's record ids, through the one boundary before the store is read or written. */
+function checkDreamRollbackIds(patch: DreamRollbackStorePatch): void {
+  for (const id of patch.deleteIds) memoryCallId(id, "applyDreamRollback", "record id");
+  for (const item of patch.restoreUpdated) memoryCallId(item.id, "applyDreamRollback", "record id");
+  for (const record of patch.restorePurged) memoryCallId(record.id, "applyDreamRollback", "record id");
+}
+
 export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableStateImporter {
   readonly perSearchSelector = true as const;
   /** `restoreSnapshot` compares `expectedStateFingerprint` after its last await; a consolidation apply may rely on it. */
@@ -3587,6 +3623,46 @@ export class InMemoryMemoryStore implements MemoryConnector, MemoryPortableState
     publishMemoryVectorBatch(records, index, this.records, this.embeddingIndex, previous);
     return this.embeddingIndex.size;
   }
+
+  async [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{ readonly skippedRecordIds: readonly string[] }> {
+    checkDreamRollbackIds(patch);
+    const skipped: string[] = [];
+    for (const id of patch.deleteIds) {
+      if (this.records.delete(id)) {
+        this.embeddingIndex.delete(id);
+        this.gistEmbeddingIndex.delete(id);
+        this.lexicalRecall?.index.remove(id);
+        this.recallPool.remove(id);
+      }
+    }
+    for (const item of patch.restoreUpdated) {
+      const curr = this.records.get(item.id);
+      if (curr === undefined || (item.afterSha256 !== undefined && canonicalRecordSha256ForRollback(curr) !== item.afterSha256)) {
+        skipped.push(item.id);
+        continue;
+      }
+      this.records.set(item.id, structuredClone(item.before));
+      this.embeddingIndex.delete(item.id);
+      this.gistEmbeddingIndex.delete(item.id);
+      this.lexicalRecall?.index.remove(item.id);
+    }
+    if (patch.restorePurged.length > 0) {
+      forgetMemoryHeldErasedIds(this, this.erasedPlaces, patch.restorePurged.map((r) => r.id));
+      for (const rec of patch.restorePurged) {
+        if (this.records.has(rec.id)) {
+          skipped.push(rec.id);
+          continue;
+        }
+        this.records.set(rec.id, structuredClone(rec));
+        this.embeddingIndex.delete(rec.id);
+        this.gistEmbeddingIndex.delete(rec.id);
+      }
+    }
+    this.mutationEpoch = {};
+    boundedIndexByStore.delete(this);
+    return { skippedRecordIds: skipped };
+  }
+
 
   async list(scope?: MemoryScope, options?: MemoryListOptions): Promise<MemoryRecord[]> {
     const listed = await this.listUnlogged(scope, options);
@@ -4020,7 +4096,7 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
     this.recallCandidateLimit = resolveMemoryRecallCandidateLimit(options);
     const readLog = resolveFileMemoryReadLog(options); // own data only; ON unless `readLog: false`; OFF on an encrypted store, where an opt-in throws (end of this file)
     if (readLog !== undefined) this.readLog = new MemoryReadLogSidecar(`${filePath}.reads.jsonl`, readLog.maxEntries, filePath);
-    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); registerMemoryAuditVerification(this, (id, copy) => verifyMemoryFileAuditErasure(filePath, id, (raw) => readMemoryDocument(raw, filePath).unreadable.length, () => this.readDocumentJson(), copy)); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: async () => { await this.load(); return new Map(this.erasedCounts); } }); Object.defineProperty(this, DREAM_PURGE_SCOPE_SYMBOL, { value: <T>(work: () => Promise<T>) => runWithFileDreamPurgeScope(this, work) }); Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: filePath }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteFileErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId, this.filePath, this) }); Object.defineProperty(this, MEMORY_FIND_LIVE_SYMBOL, { value: (query: MemoryBoundedQueryInternal) => findLiveBoundedFromStore(this, () => this.load(), () => this.records, () => undefined, () => this.adoptions, this.tenancy, query), configurable: true }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC, { value: async () => { const cipher = this.cipher; if (cipher === undefined || !cipher.enabled) return undefined; const key = cipher.resolvedKey ?? await cipher.readyKey(false); return (text: string) => erasureCopyMac(key, text); } }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC_NOW, { value: () => { const cipher = this.cipher, key = cipher !== undefined && cipher.enabled ? cipher.resolvedKey : undefined; return key === undefined ? undefined : (text: string) => erasureCopyMac(key, text); } }); /* keyed MAC for the erasure copy rule; none without key material */ this.cipher = new MemoryFileCipher(filePath, memoryFileEncryptionOption(options), memoryFilePlaintextMigrationOption(options)); registerMemoryErasedKeySource(this, async () => { await this.load(); return this.cipher.enabled ? await this.cipher.readyKey(false) : undefined; }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations
+    Object.defineProperty(this, guardedTenantRedaction, { value: Object.freeze({ read: (id: string) => ({ record: this.records.get(id), operations: this.operations }) }) }); registerMemoryAuditVerification(this, (id, copy) => verifyMemoryFileAuditErasure(filePath, id, (raw) => readMemoryDocument(raw, filePath).unreadable.length, () => this.readDocumentJson(), copy)); Object.defineProperty(this, MEMORY_ERASED_RECORD_PLACES, { value: () => this.erasedPlaces }); Object.defineProperty(this, Symbol.for("omega.memory.erasureCounts"), { value: async () => { await this.load(); return new Map(this.erasedCounts); } }); Object.defineProperty(this, DREAM_PURGE_SCOPE_SYMBOL, { value: <T>(work: () => Promise<T>) => runWithFileDreamPurgeScope(this, work) }); Object.defineProperty(this, MEMORY_WHOLE_STORE_DREAM_ROLLBACK_SYMBOL, { value: (request: FileWholeStoreDreamRollbackRequest) => runFileWholeStoreDreamRollback({ filePath: this.filePath, cipher: this.cipher, prepare: async () => { await this.load().then(() => memoryFileAnchorKey(this.cipher)).catch(() => undefined); }, recordRefusal: async (entry: Parameters<typeof this.recordOperation>[1]) => { await this.load(); await this.flush(() => this.recordOperation("snapshot.restore", entry)); }, mergeAuthoritative: () => this.mergeExternalWrites({ authoritative: true }), currentState: () => ({ records: this.records, blocks: this.blocks, links: this.links, operations: this.operations, erased: this.erased, erasedCounts: this.erasedCounts }), applyBundleInLock: (bundle: MemorySnapshotBundle, restoreOptions: MemorySnapshotRestoreOptions, before: MemoryVersionSnapshot, carried: readonly string[]) => { const published = this.fileState(); this.swapFileState({ records: new Map(published.records), blocks: new Map(published.blocks), links: new Map(published.links), operations: [...published.operations], operationsInMutationOrder: published.operationsInMutationOrder, erased: new Map(published.erased), erasedPlaces: new Map(published.erasedPlaces), erasedCounted: new Set(published.erasedCounted), erasedCounts: new Map(published.erasedCounts), dreamErased: new Set(published.dreamErased), tombstoneAuditIds: new Set(published.tombstoneAuditIds) }); let staged: FileMemoryState; try { this.replaceWithBundle(bundle, restoreOptions, before, false, true); for (const id of carried) if (!this.erased.has(id) && !this.records.has(id)) this.erased.set(id, new Date().toISOString()); for (const record of bundle.records) { this.erased.delete(record.id); this.erasedPlaces.delete(record.id); this.erasedCounted.delete(record.id); this.erasedCounts.delete(record.id); this.dreamErased.delete(record.id); } staged = this.fileState(); } finally { this.swapFileState(published); } const byCreated = <T extends { readonly createdAt: string }>(entries: Iterable<T>) => [...entries].sort((a, b) => a.createdAt.localeCompare(b.createdAt)); const document = { version: 2, records: [...byCreated(staged.records.values())], blocks: [...byCreated(staged.blocks.values())], links: [...byCreated(staged.links.values())], operationsInMutationOrder: staged.operationsInMutationOrder, operations: [...staged.operations], ...(staged.tombstoneAuditIds.size > 0 ? { [MEMORY_FILE_TOMBSTONE_AUDIT_KEY]: [...staged.tombstoneAuditIds] } : {}), ...(staged.erased.size > 0 ? { erased: [...staged.erased].map(([id, at]) => ({ id, at, ...(staged.erasedPlaces.has(id) ? { place: staged.erasedPlaces.get(id) } : {}), ...(staged.erasedCounted.has(id) ? { counted: true } : {}), ...((staged.erasedCounts.get(id) ?? 1) > 1 ? { count: staged.erasedCounts.get(id) } : {}), ...(staged.dreamErased.has(id) ? { dream: true } : {}) })) } : {}) }; const clear = `${JSON.stringify({ ...document, ...restoreCarriedDocumentField(staged.operations), ...loggedOrgsDocumentField(staged.operations) }, null, 2)}\n`; return { staged, serialized: this.cipher.enabled ? this.cipher.seal(clear) : Promise.resolve(clear) }; }, adoptRestored: async (state: FileMemoryState, unreadable: MemoryFileDocument | undefined, serialized: string) => { this.adoptFileState(state); if (unreadable !== undefined) { this.adoptUnreadable(unreadable); } else { this.preservedEntries = EMPTY_PRESERVED_ENTRIES; this.lastLoadReport = { path: this.filePath, unreadable: [] }; } this.loaded = true; this.publications += 1; const adoptions = this.adoptions; const observed = await this.fileStamp(); const publishedStamp = observed === undefined || observed.startsWith(`${Buffer.byteLength(serialized, "utf8")}:`) ? observed : undefined; const stamp = await this.stampForContents(serialized); if (this.adoptions === adoptions) this.writtenStamp = stamp !== undefined && stamp === publishedStamp ? stamp : undefined; } }, request) }); Object.defineProperty(this, Symbol.for("omega.memory.storePath"), { value: filePath }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerRecordErase"), { value: (targetId: string) => { noteFileErasureCount(this, targetId); } }); Object.defineProperty(this, Symbol.for("omega.memory.tombstoneLayerNotifyErase"), { value: (targetId: string) => notifyMemoryErasureListeners(this, targetId, this.filePath, this) }); Object.defineProperty(this, MEMORY_FIND_LIVE_SYMBOL, { value: (query: MemoryBoundedQueryInternal) => findLiveBoundedFromStore(this, () => this.load(), () => this.records, () => undefined, () => this.adoptions, this.tenancy, query), configurable: true }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC, { value: async () => { const cipher = this.cipher; if (cipher === undefined || !cipher.enabled) return undefined; const key = cipher.resolvedKey ?? await cipher.readyKey(false); return (text: string) => erasureCopyMac(key, text); } }); Object.defineProperty(this, MEMORY_ERASURE_COPY_MAC_NOW, { value: () => { const cipher = this.cipher, key = cipher !== undefined && cipher.enabled ? cipher.resolvedKey : undefined; return key === undefined ? undefined : (text: string) => erasureCopyMac(key, text); } }); /* keyed MAC for the erasure copy rule; none without key material */ this.cipher = new MemoryFileCipher(filePath, memoryFileEncryptionOption(options), memoryFilePlaintextMigrationOption(options)); registerMemoryErasedKeySource(this, async () => { await this.load(); return this.cipher.enabled ? await this.cipher.readyKey(false) : undefined; }); declareMemoryStoreWriteGate(this, options.writeGate); this.tenancy = resolveMemoryTenancy(options.tenancy); // read once: how a delete for an identity treats organizations
     // The embedder and the selector: omitted ⇒ the process default (none, unless a composition root installed one). `null` ⇒ off.
     const embedder = resolveStoreEmbedder(options.embedder);
     if (embedder !== undefined) {
@@ -4093,8 +4169,44 @@ export class FileMemoryStore implements MemoryConnector, MemoryPortableStateImpo
         after: memoryRecordToJson(saved)
       });
     }, opts);
-    return deduplicated ?? saved;
+    const result = deduplicated ?? saved;
+    boundedIndexByStore.delete(this);
+    return result;
   }
+
+  async [MEMORY_APPLY_DREAM_ROLLBACK_SYMBOL](patch: DreamRollbackStorePatch): Promise<{ readonly skippedRecordIds: readonly string[] }> {
+    checkDreamRollbackIds(patch);
+    const skipped: string[] = [];
+    await this.load();
+    await this.flush(() => {
+      for (const id of patch.deleteIds) {
+        if (this.records.delete(id)) {
+          this.recallPool.remove(id);
+        }
+      }
+      for (const item of patch.restoreUpdated) {
+        const curr = this.records.get(item.id);
+        if (curr === undefined || this.erased.has(item.id) || (item.afterSha256 !== undefined && canonicalRecordSha256ForRollback(curr) !== item.afterSha256)) {
+          skipped.push(item.id);
+          continue;
+        }
+        this.records.set(item.id, structuredClone(item.before));
+      }
+      for (const rec of patch.restorePurged) {
+        if (this.records.has(rec.id)) {
+          skipped.push(rec.id);
+          continue;
+        }
+        this.erased.delete(rec.id);
+        this.erasedPlaces.delete(rec.id);
+        this.erasedCounts.delete(rec.id); this.erasedCounted.delete(rec.id); this.dreamErased.delete(rec.id);
+        this.records.set(rec.id, structuredClone(rec));
+      }
+    });
+    boundedIndexByStore.delete(this);
+    return { skippedRecordIds: skipped };
+  }
+
 
   /** See {@link InMemoryMemoryStore.get}; refreshes from the file before reading the record. */
   async get(id: string, opts?: { readonly identity?: MemoryScopeIdentity }): Promise<MemoryRecord | undefined> {
@@ -18430,6 +18542,8 @@ interface MemoryBoundedQueryInternal {
   readonly sessionId?: string;
   readonly content?: string;
   readonly trimmedContent?: string;
+  readonly hasSessionDigest?: boolean;
+  readonly ids?: readonly string[];
   readonly identity?: MemoryScopeIdentity;
   readonly allTenants?: boolean;
   readonly limit?: number;
@@ -18442,7 +18556,19 @@ interface BoundedIndexState {
   size: number;
   bySession: Map<string, Set<MemoryRecord>>;
   bySessionTrimmed: Map<string, Map<string, MemoryRecord | Set<MemoryRecord>>>;
+  digests: Set<MemoryRecord>;
+  byBinding: Map<string, Set<MemoryRecord>>;
+  order: Map<MemoryRecord, number>;
+  nextOrder: number;
 }
+
+const MEMORY_SCOPE_BINDING_FIELDS = [
+  ["user", "ownerId"],
+  ["workspace", "workspaceId"],
+  ["org", "orgId"],
+  ["agent", "agentId"],
+  ["session", "sessionId"]
+] as const;
 
 const boundedIndexByStore = new WeakMap<object, BoundedIndexState>();
 
@@ -18457,17 +18583,83 @@ function checkBoundedQueryIds(query: MemoryBoundedQueryInternal): void {
   if (trimmedContent !== undefined && typeof trimmedContent !== "string") {
     throw new TypeError("A memory findLive compares trimmedContent as a string.");
   }
+  const hasSessionDigest = ownField(query, "hasSessionDigest");
+  if (hasSessionDigest !== undefined && typeof hasSessionDigest !== "boolean") {
+    throw new TypeError("A memory findLive compares hasSessionDigest as a boolean.");
+  }
+  const ids = ownField(query, "ids");
+  if (ids !== undefined) {
+    if (!Array.isArray(ids)) {
+      throw new TypeError("A memory findLive takes ids as an array of strings.");
+    }
+    for (const id of ids) memoryCallId(id, "findLive", "record id");
+  }
 }
 
 function recordSessionKeyForBoundedIndex(record: MemoryRecord): string | undefined {
   const own = ownField(record, "sessionId");
   if (own !== undefined && own !== null) return typeof own === "string" ? own : undefined;
   const meta = ownField(record, "metadata");
-  const nested = meta !== null && typeof meta === "object" ? ownField(meta, "sessionId") : undefined;
-  return typeof nested === "string" ? nested : undefined;
+  if (meta === null || typeof meta !== "object") return undefined;
+  const nested = ownField(meta, "sessionId");
+  if (nested !== undefined && nested !== null) return typeof nested === "string" ? nested : undefined;
+  const source = ownField(meta, "source");
+  const sourceSession = source !== null && typeof source === "object" ? ownField(source, "sessionId") : undefined;
+  return typeof sourceSession === "string" ? sourceSession : undefined;
+}
+
+function recordHasSessionDigestForBoundedIndex(record: MemoryRecord): boolean {
+  const meta = ownField(record, "metadata");
+  return meta !== null && typeof meta === "object" && ownField(meta, "sessionDigest") !== undefined;
+}
+
+function recordBindingKeyForBoundedIndex(record: MemoryRecord): string | undefined {
+  if (record.scope === "global") return "global";
+  for (const [scope, field] of MEMORY_SCOPE_BINDING_FIELDS) {
+    if (record.scope !== scope) continue;
+    const id = ownField(record, field);
+    return typeof id === "string" ? `${scope}\u0000${id}` : undefined;
+  }
+  return undefined;
+}
+
+function memoryIdentityBindingKeys(identity: unknown, scope: MemoryScope | undefined): string[] | undefined {
+  if (scope === "global") return ["global"];
+  if (identity === null || typeof identity !== "object") return undefined;
+  if (scope !== undefined) {
+    for (const [candidateScope, field] of MEMORY_SCOPE_BINDING_FIELDS) {
+      if (candidateScope !== scope) continue;
+      const id: unknown = ownField(identity as Record<string, unknown>, field);
+      if (id === undefined) return [];
+      if (typeof id !== "string") return undefined;
+      return [`${scope}\u0000${id}`];
+    }
+    return undefined;
+  }
+  const keys = ["global"];
+  for (const [candidateScope, field] of MEMORY_SCOPE_BINDING_FIELDS) {
+    const id: unknown = ownField(identity as Record<string, unknown>, field);
+    if (id === undefined) continue;
+    if (typeof id !== "string") return undefined;
+    keys.push(`${candidateScope}\u0000${id}`);
+  }
+  return keys;
 }
 
 function indexRecordForBoundedQueries(state: BoundedIndexState, record: MemoryRecord): void {
+  state.order.set(record, state.nextOrder++);
+  if (recordHasSessionDigestForBoundedIndex(record)) {
+    state.digests.add(record);
+  }
+  const bindingKey = recordBindingKeyForBoundedIndex(record);
+  if (bindingKey !== undefined) {
+    let bindingBucket = state.byBinding.get(bindingKey);
+    if (bindingBucket === undefined) {
+      bindingBucket = new Set();
+      state.byBinding.set(bindingKey, bindingBucket);
+    }
+    bindingBucket.add(record);
+  }
   const sid = recordSessionKeyForBoundedIndex(record);
   if (sid === undefined) return;
   let sessionBucket = state.bySession.get(sid);
@@ -18495,6 +18687,16 @@ function indexRecordForBoundedQueries(state: BoundedIndexState, record: MemoryRe
 }
 
 function unindexRecordFromBoundedQueries(state: BoundedIndexState, record: MemoryRecord): void {
+  state.order.delete(record);
+  state.digests.delete(record);
+  const bindingKey = recordBindingKeyForBoundedIndex(record);
+  if (bindingKey !== undefined) {
+    const bindingBucket = state.byBinding.get(bindingKey);
+    if (bindingBucket !== undefined) {
+      bindingBucket.delete(record);
+      if (bindingBucket.size === 0) state.byBinding.delete(bindingKey);
+    }
+  }
   const sid = recordSessionKeyForBoundedIndex(record);
   if (sid === undefined) return;
   const sessionBucket = state.bySession.get(sid);
@@ -18545,7 +18747,11 @@ function ensureStoreBoundedIndex(
     adoptions,
     size: records.size,
     bySession: new Map(),
-    bySessionTrimmed: new Map()
+    bySessionTrimmed: new Map(),
+    digests: new Set(),
+    byBinding: new Map(),
+    order: new Map(),
+    nextOrder: 0
   };
   for (const record of records.values()) indexRecordForBoundedQueries(state, record);
   boundedIndexByStore.set(store, state);
@@ -18588,8 +18794,31 @@ function selectBoundedCandidates(
   scope: MemoryScope | undefined,
   sessionId: string | undefined,
   content: string | undefined,
-  trimmedContent: string | undefined
+  trimmedContent: string | undefined,
+  hasSessionDigest: boolean | undefined,
+  ids: readonly string[] | undefined,
+  bindingKeys: readonly string[] | undefined
 ): MemoryRecord[] {
+  const matchesFilters = (record: MemoryRecord): boolean => {
+    if (scope !== undefined && record.scope !== scope) return false;
+    if (content !== undefined && record.content !== content) return false;
+    if (trimmedContent !== undefined && (typeof record.content !== "string" || record.content.trim() !== trimmedContent)) return false;
+    if (hasSessionDigest === true && !recordHasSessionDigestForBoundedIndex(record)) return false;
+    return true;
+  };
+  if (ids !== undefined) {
+    const out: MemoryRecord[] = [];
+    const seen = new Set<string>();
+    for (const id of ids) {
+      if (seen.has(id)) continue;
+      seen.add(id);
+      const hit = records.get(id);
+      if (hit === undefined) continue;
+      if (sessionId !== undefined && recordSessionKeyForBoundedIndex(hit) !== sessionId) continue;
+      if (matchesFilters(hit)) out.push(hit);
+    }
+    return out;
+  }
   if (sessionId !== undefined) {
     const lookupTrimmed = trimmedContent ?? (content !== undefined ? content.trim() : undefined);
     if (lookupTrimmed !== undefined) {
@@ -18597,9 +18826,7 @@ function selectBoundedCandidates(
       if (bucket === undefined) return [];
       const out: MemoryRecord[] = [];
       const visit = (record: MemoryRecord): void => {
-        if (scope !== undefined && record.scope !== scope) return;
-        if (content !== undefined && record.content !== content) return;
-        out.push(record);
+        if (matchesFilters(record)) out.push(record);
       };
       if (bucket instanceof Set) {
         for (const record of bucket) visit(record);
@@ -18612,16 +18839,38 @@ function selectBoundedCandidates(
     if (sessionBucket === undefined) return [];
     const out: MemoryRecord[] = [];
     for (const record of sessionBucket) {
-      if (scope === undefined || record.scope === scope) out.push(record);
+      if (matchesFilters(record)) out.push(record);
     }
+    return out;
+  }
+  if (hasSessionDigest === true) {
+    const allowedBindings = bindingKeys !== undefined ? new Set(bindingKeys) : undefined;
+    const out: MemoryRecord[] = [];
+    for (const record of state.digests) {
+      if (allowedBindings !== undefined) {
+        const key = recordBindingKeyForBoundedIndex(record);
+        if (key === undefined || !allowedBindings.has(key)) continue;
+      }
+      if (matchesFilters(record)) out.push(record);
+    }
+    out.sort((left, right) => (state.order.get(left) ?? 0) - (state.order.get(right) ?? 0));
+    return out;
+  }
+  if (bindingKeys !== undefined) {
+    const out: MemoryRecord[] = [];
+    for (const key of bindingKeys) {
+      const bucket = state.byBinding.get(key);
+      if (bucket === undefined) continue;
+      for (const record of bucket) {
+        if (matchesFilters(record)) out.push(record);
+      }
+    }
+    out.sort((left, right) => (state.order.get(left) ?? 0) - (state.order.get(right) ?? 0));
     return out;
   }
   const out: MemoryRecord[] = [];
   for (const record of records.values()) {
-    if (scope !== undefined && record.scope !== scope) continue;
-    if (content !== undefined && record.content !== content) continue;
-    if (trimmedContent !== undefined && (typeof record.content !== "string" || record.content.trim() !== trimmedContent)) continue;
-    out.push(record);
+    if (matchesFilters(record)) out.push(record);
   }
   return out;
 }
@@ -18640,14 +18889,19 @@ async function findLiveBoundedFromStore(
   const sessionId = ownField(query, "sessionId");
   const content = ownField(query, "content");
   const trimmedContent = ownField(query, "trimmedContent");
+  const hasSessionDigest = ownField(query, "hasSessionDigest");
+  const ids = ownField(query, "ids");
   const allTenants = ownField(query, "allTenants");
   const identity = ownField(query, "identity");
   const limit = ownField(query, "limit");
+  const bindingKeys = allTenants === true
+    ? (scope === "global" ? ["global"] : undefined)
+    : memoryIdentityBindingKeys(identity, scope);
   const load = async (): Promise<MemoryRecord[]> => {
     if (beforeRead !== undefined) await beforeRead();
     const records = getRecords();
     const state = ensureStoreBoundedIndex(store, records, getEpoch(), getAdoptions());
-    return selectBoundedCandidates(state, records, scope, sessionId, content, trimmedContent);
+    return selectBoundedCandidates(state, records, scope, sessionId, content, trimmedContent, hasSessionDigest, ids, bindingKeys);
   };
   const opts: MemoryListOptions = {
     ...(identity !== undefined ? { identity } : {}),
@@ -18655,4 +18909,190 @@ async function findLiveBoundedFromStore(
   };
   const listed = await memoryCallerList(opts, load, tenancy, scope);
   return limit !== undefined && limit > 0 && listed.length > limit ? listed.slice(0, limit) : listed;
+}
+
+const MEMORY_WHOLE_STORE_DREAM_ROLLBACK_SYMBOL = Symbol.for("omega.memory.wholeStoreDreamRollback");
+
+interface FileWholeStoreDreamRollbackRequest {
+  readonly expectedStateFingerprint?: string;
+  readonly beforeLock?: () => Promise<string | undefined>;
+  readonly bundle: MemorySnapshotBundle;
+  readonly priorFileBytesBase64?: string;
+  readonly actor: { readonly agentId: string };
+  readonly priorErased: ReadonlySet<string>;
+  readonly erasedByDream: ReadonlySet<string>;
+  readonly erasedByDreamCounts?: Readonly<Record<string, number>>;
+}
+
+type FileWholeStoreDreamRollbackResult =
+  | { readonly applied: true; readonly actualFileSha256: string }
+  | { readonly applied: false; readonly reason: "state_conflict" | "erased_since_dream" };
+
+interface FileWholeStoreDreamRollbackHost {
+  readonly filePath: string;
+  readonly cipher: MemoryFileCipher;
+  readonly prepare: () => Promise<void>;
+  readonly recordRefusal: (entry: {
+    readonly actor?: MemoryOperationActor;
+    readonly memoryId?: string;
+    readonly blockId?: string;
+    readonly linkId?: string;
+    readonly before?: JsonObject;
+    readonly after?: JsonObject;
+    readonly metadata?: JsonObject;
+  }) => Promise<void>;
+  readonly mergeAuthoritative: () => Promise<void>;
+  readonly currentState: () => {
+    readonly records: Map<string, MemoryRecord>;
+    readonly blocks: Map<string, MemoryBlock>;
+    readonly links: Map<string, MemoryLink>;
+    readonly operations: MemoryOperation[];
+    readonly erased: Map<string, string>;
+    readonly erasedCounts: Map<string, number>;
+  };
+  readonly applyBundleInLock: (
+    bundle: MemorySnapshotBundle,
+    restoreOptions: MemorySnapshotRestoreOptions,
+    before: MemoryVersionSnapshot,
+    carried: readonly string[]
+  ) => { readonly staged: FileMemoryState; readonly serialized: Promise<string> };
+  readonly adoptRestored: (
+    state: FileMemoryState,
+    unreadable: MemoryFileDocument | undefined,
+    serialized: string
+  ) => Promise<void>;
+}
+
+class WholeStoreDreamRollbackConflict extends Error {
+  constructor(readonly reason: "state_conflict" | "erased_since_dream") {
+    super(`Whole-store dream rollback aborted inside file lock: ${reason}`);
+    this.name = "WholeStoreDreamRollbackConflict";
+  }
+}
+
+async function runFileWholeStoreDreamRollback(
+  host: FileWholeStoreDreamRollbackHost,
+  request: FileWholeStoreDreamRollbackRequest
+): Promise<FileWholeStoreDreamRollbackResult> {
+  // Pre-validate bundle, target path safety, cipher key, and priorFileBytesBase64 BEFORE any
+  // pre-lock mutation (such as un-parking tombstones) so a corrupt payload or planted symlink
+  // fails cleanly leaving the live store and tombstone sidecar 100% untouched.
+  refuseLinkedDocument(host.filePath);
+  const baseOptions = memoryActorOptions(
+    {
+      replaceOperations: false,
+      allowErased: true,
+      actor: request.actor
+    },
+    "restoreSnapshot"
+  );
+  const bundle = await memoryRestoreBundle(request.bundle, baseOptions, host.recordRefusal);
+  assertMemorySnapshotBundleIntact(bundle, baseOptions);
+  const carried = memoryErasedIdList(ownField(bundle, "erasedIds") ?? [], "restoreSnapshot");
+  await host.prepare();
+
+  let validatedPriorBytes:
+    | {
+        readonly expectedText: string;
+        readonly priorDoc: MemoryFileDocument;
+        readonly sha256: string;
+      }
+    | undefined;
+  if (request.priorFileBytesBase64 !== undefined) {
+    const expectedBytes = Buffer.from(request.priorFileBytesBase64, "base64");
+    const expectedText = expectedBytes.toString("utf8");
+    if (Buffer.compare(Buffer.from(expectedText, "utf8"), expectedBytes) !== 0) {
+      throw new Error("Prior dream rollback file bytes are not valid UTF-8.");
+    }
+    const parsed = await host.cipher.parse(expectedText);
+    const priorDoc = readMemoryDocument(parsed, host.filePath);
+    validatedPriorBytes = {
+      expectedText,
+      priorDoc,
+      sha256: createHash("sha256").update(expectedBytes).digest("hex")
+    };
+  }
+
+  const expectedStateFingerprint =
+    request.beforeLock !== undefined ? await request.beforeLock() : request.expectedStateFingerprint;
+  if (expectedStateFingerprint === undefined) {
+    return { applied: false, reason: "state_conflict" };
+  }
+  const restoreOptions = memoryActorOptions(
+    {
+      replaceOperations: false,
+      allowErased: true,
+      actor: request.actor,
+      expectedStateFingerprint
+    },
+    "restoreSnapshot"
+  );
+
+  await mkdir(path.dirname(host.filePath), { recursive: true, mode: 0o700 });
+
+  let stagedState: FileMemoryState | undefined;
+  let stagedDoc: MemoryFileDocument | undefined;
+  let serialized: string | undefined;
+  let publishedSha256: string | undefined;
+
+  try {
+    await withMemoryFileDispatchTurn(host.filePath, async (remainingMs) => {
+      await writeFileExclusively(
+        host.filePath,
+        async () => {
+          await host.mergeAuthoritative();
+          const cur = host.currentState();
+          const actualFingerprint = memorySnapshotStateFingerprint({
+            records: cur.records.values(),
+            blocks: cur.blocks.values(),
+            links: cur.links.values()
+          });
+          if (actualFingerprint !== expectedStateFingerprint) {
+            throw new WholeStoreDreamRollbackConflict("state_conflict");
+          }
+
+          const hasDreamCounts = request.erasedByDreamCounts !== undefined;
+          for (const id of cur.erased.keys()) {
+            if (request.priorErased.has(id)) continue;
+            if (request.erasedByDream.has(id)) {
+              const expectedCount = hasDreamCounts ? ownField(request.erasedByDreamCounts!, id) : undefined;
+              const actualCount = cur.erasedCounts.get(id);
+              if (expectedCount !== undefined && actualCount === expectedCount) continue;
+            }
+            throw new WholeStoreDreamRollbackConflict("erased_since_dream");
+          }
+
+          if (validatedPriorBytes !== undefined) {
+            stagedState = documentState(validatedPriorBytes.priorDoc);
+            stagedDoc = validatedPriorBytes.priorDoc;
+            serialized = validatedPriorBytes.expectedText;
+            publishedSha256 = validatedPriorBytes.sha256;
+            return validatedPriorBytes.expectedText;
+          }
+
+          const before = createMemoryVersionSnapshot({
+            records: [...cur.records.values()],
+            blocks: [...cur.blocks.values()],
+            operations: cur.operations
+          });
+          const built = host.applyBundleInLock(bundle, restoreOptions, before, carried);
+          stagedState = built.staged;
+          stagedDoc = undefined;
+          serialized = await built.serialized;
+          publishedSha256 = createHash("sha256").update(Buffer.from(serialized, "utf8")).digest("hex");
+          return serialized;
+        },
+        Object.freeze(ownCopy({ timeoutMs: remainingMs, pinnedRoot: true }))
+      );
+
+      await host.adoptRestored(stagedState!, stagedDoc, serialized!);
+    });
+  } catch (error) {
+    if (error instanceof WholeStoreDreamRollbackConflict) {
+      return { applied: false, reason: error.reason };
+    }
+    throw error;
+  }
+
+  return { applied: true, actualFileSha256: publishedSha256! };
 }

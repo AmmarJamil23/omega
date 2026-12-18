@@ -91,8 +91,8 @@ describe("the house model with no key", () => {
     const cases: ReadonlyArray<readonly [Record<string, string>, string]> = [
       [{ ANTHROPIC_API_KEY: "test-anthropic-key" }, "anthropic:claude-sonnet-4-5"],
       [{ OPENAI_API_KEY: "test-openai-key" }, "openai:gpt-4o-mini"],
-      [{ GOOGLE_API_KEY: "test-google-key" }, "google:gemini-2.5-flash"],
-      [{ GEMINI_API_KEY: "test-gemini-key" }, "google:gemini-2.5-flash"],
+      [{ GOOGLE_API_KEY: "test-google-key" }, "google:gemini-3.5-flash-lite"],
+      [{ GEMINI_API_KEY: "test-gemini-key" }, "google:gemini-3.5-flash-lite"],
       [{ OPENROUTER_API_KEY: "test-openrouter-key" }, "openrouter:openai/gpt-4o-mini"],
       [{ FUTUREAGI_API_KEY: "test-futureagi-key" }, "openai:gpt-4o-mini"],
       [{ OMEGA_SAMPLE_MODEL: "openrouter:anthropic/claude-sonnet-4.5", OPENROUTER_API_KEY: "test-openrouter-key" }, "openrouter:anthropic/claude-sonnet-4.5"]
@@ -138,7 +138,7 @@ describe("the house model with no key", () => {
     const seenAuth: string[] = [];
     const seenUrls: string[] = [];
     const seenModels: string[] = [];
-    const vendorKey = ["sk", "ome1544", "vendor", "smoke", "12345678"].join("-");
+    const vendorKey = ["sk", "ref1544", "vendor", "smoke", "12345678"].join("-");
     const reply = "Your order A-1003 (Wool scarf) is currently in transit and expected soon.";
 
     const origFetch = globalThis.fetch;
@@ -188,7 +188,7 @@ describe("the house model with no key", () => {
     for (const k of Object.keys(savedEnv)) delete process.env[k];
     process.env.OPENAI_API_KEY = vendorKey;
 
-    const dir = await mkdtemp(path.join(tmpdir(), "omega-ome1544-smoke-"));
+    const dir = await mkdtemp(path.join(tmpdir(), "omega-ref1544-smoke-"));
     const devStore = await StudioDevStore.open({ location: path.join(dir, "studio.sqlite") });
     const { project } = await loadSamples();
     const server = await startStudioServer({ project, devStore });
