@@ -8,9 +8,23 @@ import { execFileSync } from "node:child_process";
 import { resolve } from "node:path";
 import { setImmediate as nextTurn } from "node:timers/promises";
 import { fileURLToPath } from "node:url";
-import { AgentWorkflowRunner, InMemoryTraceSink, OmegaRuntime, ProviderRegistry, ToolRegistry } from "@omega/core";
+import {
+  AgentWorkflowRunner,
+  InMemoryTraceSink,
+  OmegaRuntime,
+  ProviderRegistry,
+  ToolRegistry,
+} from "@omega/core";
 import { buildWorkflow, createStubProvider } from "../fan-out-overhead/run.mjs";
-import { DEFAULT_SIZES, assertSizes, formatTable, parseChildOutput, parseCliArgs, summarizeFanout, validateChildResult } from "./fanout-lib.mjs";
+import {
+  DEFAULT_SIZES,
+  assertSizes,
+  formatTable,
+  parseChildOutput,
+  parseCliArgs,
+  summarizeFanout,
+  validateChildResult,
+} from "./fanout-lib.mjs";
 
 // buildWorkflow's agent nodes name agentId "worker"; run.mjs keeps its agent spec private, so it is restated here.
 const AGENT = { id: "worker", name: "Worker", instructions: "Reply.", model: "stub" };
@@ -24,7 +38,7 @@ export async function runChild(size) {
     providers: new ProviderRegistry().register(provider),
     tools: new ToolRegistry(),
     trace: sink,
-    autoTracing: false
+    autoTracing: false,
   });
   const runner = new AgentWorkflowRunner({ runtime, agents: [AGENT] });
   const workflow = buildWorkflow(size);
@@ -48,15 +62,20 @@ export async function runChild(size) {
     cpuSystemMicros: cpu.system,
     wallMs,
     maxRssBytes: process.resourceUsage().maxRSS * 1024,
-    pid: process.pid
+    pid: process.pid,
   };
 }
 
 /** One run in a fresh child process (this file with --child), so no size inherits another's memory or warm-up. */
 function runInChild(size) {
-  const out = execFileSync(process.execPath, [fileURLToPath(import.meta.url), "--child", String(size)], { encoding: "utf8", maxBuffer: 1 << 20 });
+  const out = execFileSync(
+    process.execPath,
+    [fileURLToPath(import.meta.url), "--child", String(size)],
+    { encoding: "utf8", maxBuffer: 1 << 20 },
+  );
   const result = parseChildOutput(out);
-  if (result.pid === process.pid) throw new Error(`size ${size}: the run was not measured in a child process.`);
+  if (result.pid === process.pid)
+    throw new Error(`size ${size}: the run was not measured in a child process.`);
   return validateChildResult(result, size);
 }
 

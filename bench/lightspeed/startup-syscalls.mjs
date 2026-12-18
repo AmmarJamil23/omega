@@ -19,7 +19,7 @@ import {
   prefixKeys,
   summarize,
   summariseFileTrace,
-  summariseProcessTrace
+  summariseProcessTrace,
 } from "./startup-lib.mjs";
 
 export const NAME = "startup-syscalls";
@@ -28,7 +28,7 @@ export const DEFAULT_TIMEOUT_MS = 60_000;
 export const DEFAULT_STRACE_TIMEOUT_MS = 180_000;
 export const COMMANDS = Object.freeze([
   Object.freeze({ id: "version", args: Object.freeze(["--version"]) }),
-  Object.freeze({ id: "help", args: Object.freeze(["--help"]) })
+  Object.freeze({ id: "help", args: Object.freeze(["--help"]) }),
 ]);
 export const TRACE = Object.freeze({ file: "%file", process: "%process" });
 
@@ -58,7 +58,7 @@ function spawnTimed(file, args, scratch, timeoutMs) {
     timeout: timeoutMs,
     maxBuffer: MAX_BUFFER,
     stdio: ["ignore", "pipe", "pipe"],
-    windowsHide: true
+    windowsHide: true,
   });
   return { wallMs: performance.now() - started, result };
 }
@@ -68,7 +68,10 @@ function failed(result) {
 }
 
 function firstLine(text) {
-  const line = String(text ?? "").split(/\r?\n/).find((entry) => entry.trim() !== "") ?? "";
+  const line =
+    String(text ?? "")
+      .split(/\r?\n/)
+      .find((entry) => entry.trim() !== "") ?? "";
   return line.length > 200 ? `${line.slice(0, 200)}...` : line;
 }
 
@@ -94,7 +97,17 @@ function runTraced(command, traceClass, timeoutMs) {
   const scratch = freshScratch();
   try {
     const summaryFile = join(scratch.root, "strace-summary.txt");
-    const args = ["-f", "-c", "-o", summaryFile, "-e", `trace=${traceClass}`, process.execPath, BIN, ...command.args];
+    const args = [
+      "-f",
+      "-c",
+      "-o",
+      summaryFile,
+      "-e",
+      `trace=${traceClass}`,
+      process.execPath,
+      BIN,
+      ...command.args,
+    ];
     const { result } = spawnTimed("strace", args, scratch, timeoutMs);
     if (failed(result)) return { ok: false, reason: describeFailure(result) };
     if (!existsSync(summaryFile)) return { ok: false, reason: "strace wrote no summary file" };
@@ -108,14 +121,19 @@ function runTraced(command, traceClass, timeoutMs) {
 
 /** strace is usable only on Linux and only when `strace -V` runs and exits 0. */
 export function detectStrace(platform = process.platform) {
-  if (platform !== "linux") return { available: false, reason: `strace counters run on Linux only (this is ${platform})` };
+  if (platform !== "linux")
+    return { available: false, reason: `strace counters run on Linux only (this is ${platform})` };
   const probe = spawnSync("strace", ["-V"], {
     encoding: "utf8",
     timeout: 10_000,
     env: { PATH: process.env.PATH ?? "/usr/bin:/bin" },
-    stdio: ["ignore", "pipe", "pipe"]
+    stdio: ["ignore", "pipe", "pipe"],
   });
-  if (probe.error !== undefined) return { available: false, reason: `strace is not runnable (${probe.error.code ?? probe.error.message})` };
+  if (probe.error !== undefined)
+    return {
+      available: false,
+      reason: `strace is not runnable (${probe.error.code ?? probe.error.message})`,
+    };
   if (probe.status !== 0) return { available: false, reason: `strace -V exited ${probe.status}` };
   return { available: true, version: parseStraceVersion(probe.stdout) ?? "unknown" };
 }
@@ -134,14 +152,14 @@ export async function measure(options = {}) {
     bin: BIN_RELATIVE,
     runs,
     trace_file: `strace -f -c -e trace=${TRACE.file}`,
-    trace_process: `strace -f -c -e trace=${TRACE.process}`
+    trace_process: `strace -f -c -e trace=${TRACE.process}`,
   };
   const notes = [
     `Each command runs as \`node ${BIN_RELATIVE} <args>\` with no Node flags and no NODE_OPTIONS, so the bin keeps its fast path. Every run gets a fresh HOME, TMPDIR, XDG dirs and cwd, and an environment built from scratch: PATH from this process, LANG=C.UTF-8, CI=1, NO_COLOR=1, and the telemetry, update-check, model-list and TrajectDB opt-outs.`,
     "<cmd>.wall_ms_* and <cmd>.exit_status are info: each wall time is one spawnSync of the bin from this process, without strace, process creation included.",
     "<cmd>.file_syscalls sums every row of the %file summary (row sums; the printed total line is only a cross-check). fstat on a descriptor is not a %file call, so stat_family holds the stat-family calls strace lists under %file.",
     "<cmd>.clone_family counts clone/clone3/fork/vfork from the %process summary and includes Node's own thread starts, so it is not a child-process count. <cmd>.child_programs is successful execve/execveat calls minus the initial exec of node.",
-    "<cmd>.stdout_bytes (info, not a counter: it moves with the version string) is the byte length of the command's stdout, the same on every plain run."
+    "<cmd>.stdout_bytes (info, not a counter: it moves with the version string) is the byte length of the command's stdout, the same on every plain run.",
   ];
 
   const usable = [];
@@ -161,7 +179,8 @@ export async function measure(options = {}) {
       walls.push(wallMs);
       stdoutSizes.add(Buffer.byteLength(result.stdout ?? "", "utf8"));
     }
-    info[`${command.id}.exit_status`] = lastStatus === null || lastStatus === undefined ? "none" : lastStatus;
+    info[`${command.id}.exit_status`] =
+      lastStatus === null || lastStatus === undefined ? "none" : lastStatus;
     if (failure !== undefined) {
       notes.push(`${label}: ${failure}; no counters and no wall time for it.`);
       continue;
@@ -173,7 +192,9 @@ export async function measure(options = {}) {
     if (stdoutSizes.size === 1) {
       info[`${command.id}.stdout_bytes`] = [...stdoutSizes][0];
     } else {
-      notes.push(`${label}: stdout length differed between runs (${[...stdoutSizes].join(", ")} bytes); stdout_bytes omitted.`);
+      notes.push(
+        `${label}: stdout length differed between runs (${[...stdoutSizes].join(", ")} bytes); stdout_bytes omitted.`,
+      );
     }
     usable.push(command);
   }
@@ -190,16 +211,27 @@ export async function measure(options = {}) {
     const label = `omega ${command.args.join(" ")}`;
     const file = runTraced(command, TRACE.file, straceTimeoutMs);
     if (!file.ok) {
-      notes.push(`${label} under strace (${TRACE.file}): ${file.reason}; no syscall counters for it.`);
+      notes.push(
+        `${label} under strace (${TRACE.file}): ${file.reason}; no syscall counters for it.`,
+      );
       continue;
     }
     const proc = runTraced(command, TRACE.process, straceTimeoutMs);
     if (!proc.ok) {
-      notes.push(`${label} under strace (${TRACE.process}): ${proc.reason}; no syscall counters for it.`);
+      notes.push(
+        `${label} under strace (${TRACE.process}): ${proc.reason}; no syscall counters for it.`,
+      );
       continue;
     }
-    Object.assign(counters, prefixKeys(command.id, summariseFileTrace(file.summary)), prefixKeys(command.id, summariseProcessTrace(proc.summary)));
-    for (const [cls, run] of [[TRACE.file, file], [TRACE.process, proc]]) {
+    Object.assign(
+      counters,
+      prefixKeys(command.id, summariseFileTrace(file.summary)),
+      prefixKeys(command.id, summariseProcessTrace(proc.summary)),
+    );
+    for (const [cls, run] of [
+      [TRACE.file, file],
+      [TRACE.process, proc],
+    ]) {
       const note = crossCheckSummary(run.summary, `${label} ${cls}`);
       if (note !== undefined) notes.push(note);
     }
@@ -211,7 +243,10 @@ function parseArgs(argv) {
   const options = { json: false };
   for (const flag of argv) {
     if (flag === "--json") options.json = true;
-    else throw new Error(`Unknown argument ${flag}. Usage: node bench/lightspeed/startup-syscalls.mjs [--json]`);
+    else
+      throw new Error(
+        `Unknown argument ${flag}. Usage: node bench/lightspeed/startup-syscalls.mjs [--json]`,
+      );
   }
   return options;
 }

@@ -6,11 +6,24 @@ import { join } from "node:path";
 /** Syscall names summed into each family counter. A name missing from a summary counts as 0. */
 export const SYSCALL_FAMILIES = Object.freeze({
   open: Object.freeze(["open", "openat", "openat2"]),
-  stat: Object.freeze(["stat", "lstat", "fstat", "newfstatat", "statx", "stat64", "lstat64", "fstat64", "fstatat64", "oldstat", "oldlstat", "oldfstat"]),
+  stat: Object.freeze([
+    "stat",
+    "lstat",
+    "fstat",
+    "newfstatat",
+    "statx",
+    "stat64",
+    "lstat64",
+    "fstat64",
+    "fstatat64",
+    "oldstat",
+    "oldlstat",
+    "oldfstat",
+  ]),
   readlink: Object.freeze(["readlink", "readlinkat"]),
   access: Object.freeze(["access", "faccessat", "faccessat2"]),
   clone: Object.freeze(["clone", "clone3", "fork", "vfork"]),
-  exec: Object.freeze(["execve", "execveat"])
+  exec: Object.freeze(["execve", "execveat"]),
 });
 
 /** Every key buildMinimalEnv returns. Nothing else from the parent environment reaches the child. */
@@ -31,7 +44,7 @@ export const CHILD_ENV_KEYS = Object.freeze([
   "OMEGA_NO_UPDATE_CHECK",
   "OMEGA_NO_AUTO_UPDATE",
   "OMEGA_MODELS_DEV_REFRESH",
-  "OMEGA_TRAJECTDB_AUTODETECT"
+  "OMEGA_TRAJECTDB_AUTODETECT",
 ]);
 
 /**
@@ -59,7 +72,7 @@ export function buildMinimalEnv({ path, home, tmp }) {
     OMEGA_NO_UPDATE_CHECK: "1",
     OMEGA_NO_AUTO_UPDATE: "1",
     OMEGA_MODELS_DEV_REFRESH: "0",
-    OMEGA_TRAJECTDB_AUTODETECT: "0"
+    OMEGA_TRAJECTDB_AUTODETECT: "0",
   };
 }
 
@@ -77,13 +90,16 @@ function isSyscallName(text) {
 /** Column extents from a dashed separator line; strace right-aligns numbers and headers inside them. */
 function columnSpans(separatorLine) {
   const spans = [];
-  for (const match of separatorLine.matchAll(/-+/g)) spans.push({ start: match.index, end: match.index + match[0].length });
+  for (const match of separatorLine.matchAll(/-+/g))
+    spans.push({ start: match.index, end: match.index + match[0].length });
   return spans;
 }
 
 /** Cells of a line cut at the separator's columns; the last column (the syscall name) runs to the end of the line. */
 function sliceCells(line, spans) {
-  return spans.map((span, index) => line.slice(span.start, index === spans.length - 1 ? undefined : span.end).trim());
+  return spans.map((span, index) =>
+    line.slice(span.start, index === spans.length - 1 ? undefined : span.end).trim(),
+  );
 }
 
 function readLayout(header, separator) {
@@ -109,15 +125,21 @@ function readRow(line, layout) {
   const name = cells[layout.nameColumn];
   const calls = toCount(cells[layout.callsColumn]);
   const errors = layout.errorsColumn < 0 ? 0 : readErrors(cells[layout.errorsColumn]);
-  if (isSyscallName(name) && calls !== undefined && errors !== undefined) return { name, calls, errors };
+  if (isSyscallName(name) && calls !== undefined && errors !== undefined)
+    return { name, calls, errors };
   const tokens = line.trim().split(/\s+/);
   const width = layout.labels.length;
-  const blankErrors = layout.errorsColumn >= 0 && layout.errorsColumn === layout.nameColumn - 1 && tokens.length === width - 1;
+  const blankErrors =
+    layout.errorsColumn >= 0 &&
+    layout.errorsColumn === layout.nameColumn - 1 &&
+    tokens.length === width - 1;
   if (tokens.length !== width && !blankErrors) return undefined;
   const tokenName = tokens.at(-1);
   const tokenCalls = toCount(tokens[layout.callsColumn]);
-  const tokenErrors = layout.errorsColumn < 0 || blankErrors ? 0 : toCount(tokens[layout.errorsColumn]);
-  if (!isSyscallName(tokenName) || tokenCalls === undefined || tokenErrors === undefined) return undefined;
+  const tokenErrors =
+    layout.errorsColumn < 0 || blankErrors ? 0 : toCount(tokens[layout.errorsColumn]);
+  if (!isSyscallName(tokenName) || tokenCalls === undefined || tokenErrors === undefined)
+    return undefined;
   return { name: tokenName, calls: tokenCalls, errors: tokenErrors };
 }
 
@@ -198,7 +220,8 @@ export function parseStraceSummary(text) {
     state = "outside";
     previous = line;
   }
-  const reportedTotal = tables > 0 && totalsRead === tables ? { calls: totalCalls, errors: totalErrors } : undefined;
+  const reportedTotal =
+    tables > 0 && totalsRead === tables ? { calls: totalCalls, errors: totalErrors } : undefined;
   return { syscalls, tables, reportedTotal, unparsedLines };
 }
 
@@ -235,7 +258,7 @@ export function summariseFileTrace(summary) {
     open_family: familyCount(syscalls, SYSCALL_FAMILIES.open),
     stat_family: familyCount(syscalls, SYSCALL_FAMILIES.stat),
     readlink_family: familyCount(syscalls, SYSCALL_FAMILIES.readlink),
-    access_family: familyCount(syscalls, SYSCALL_FAMILIES.access)
+    access_family: familyCount(syscalls, SYSCALL_FAMILIES.access),
   };
 }
 
@@ -254,7 +277,7 @@ export function summariseProcessTrace(summary) {
     clone_family: familyCount(syscalls, SYSCALL_FAMILIES.clone),
     execve: execCalls,
     execve_errors: execErrors,
-    child_programs: Math.max(0, execCalls - execErrors - 1)
+    child_programs: Math.max(0, execCalls - execErrors - 1),
   };
 }
 
@@ -264,8 +287,13 @@ export function crossCheckSummary(summary, label) {
   if (summary.unparsedLines > 0) problems.push(`${summary.unparsedLines} table line(s) unreadable`);
   if (summary.reportedTotal !== undefined) {
     const rows = sumRows(summary.syscalls);
-    if (rows.calls !== summary.reportedTotal.calls || rows.errors !== summary.reportedTotal.errors) {
-      problems.push(`row sums ${rows.calls} calls/${rows.errors} errors, printed total ${summary.reportedTotal.calls}/${summary.reportedTotal.errors}`);
+    if (
+      rows.calls !== summary.reportedTotal.calls ||
+      rows.errors !== summary.reportedTotal.errors
+    ) {
+      problems.push(
+        `row sums ${rows.calls} calls/${rows.errors} errors, printed total ${summary.reportedTotal.calls}/${summary.reportedTotal.errors}`,
+      );
     }
   }
   return problems.length === 0 ? undefined : `${label}: ${problems.join("; ")}`;
@@ -279,7 +307,9 @@ export function parseStraceVersion(text) {
 
 /** `{ a: 1 }` with prefix "help" -> `{ "help.a": 1 }`. */
 export function prefixKeys(prefix, record) {
-  return Object.fromEntries(Object.entries(record).map(([key, value]) => [`${prefix}.${key}`, value]));
+  return Object.fromEntries(
+    Object.entries(record).map(([key, value]) => [`${prefix}.${key}`, value]),
+  );
 }
 
 export function summarize(values) {

@@ -78,7 +78,10 @@ test("a measurement or a value on one side only is listed, not thrown", () => {
   const presences = comparison.measurements.map((item) => `${item.name}:${item.presence}`);
   assert.deepEqual(presences, ["head-only:head only", "shared:both", "base-only:base only"]);
   const rows = comparison.measurements[1].counters;
-  assert.deepEqual(rows.map((row) => row.key), ["kept", "added", "gone"]);
+  assert.deepEqual(
+    rows.map((row) => row.key),
+    ["kept", "added", "gone"],
+  );
   const gone = rows.find((row) => row.key === "gone");
   assert.deepEqual(gone, {
     key: "gone",
@@ -88,7 +91,10 @@ test("a measurement or a value on one side only is listed, not thrown", () => {
     changed: true,
   });
   const info = comparison.measurements[1].info;
-  assert.deepEqual(info.map((row) => row.key), ["label", "wallMs"]);
+  assert.deepEqual(
+    info.map((row) => row.key),
+    ["label", "wallMs"],
+  );
   assert.ok(info.every((row) => row.changed && row.delta === null));
   const baseOnly = comparison.measurements[2];
   assert.equal(baseOnly.counters.length, 1);

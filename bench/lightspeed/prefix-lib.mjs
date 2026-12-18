@@ -44,7 +44,9 @@ export function systemFieldOf(provider, body) {
     if (typeof instructions === "string") return instructions;
     const input = own(body, "input");
     if (!Array.isArray(input)) return undefined;
-    return input.find((item) => own(item, "role") === "system" || own(item, "role") === "developer");
+    return input.find(
+      (item) => own(item, "role") === "system" || own(item, "role") === "developer",
+    );
   }
   throw new TypeError(`Unknown provider ${JSON.stringify(provider)}: use "anthropic" or "openai".`);
 }
@@ -53,7 +55,10 @@ export function systemFieldOf(provider, body) {
 function contentText(content) {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return undefined;
-  return content.filter((part) => typeof own(part, "text") === "string").map((part) => own(part, "text")).join("\n");
+  return content
+    .filter((part) => typeof own(part, "text") === "string")
+    .map((part) => own(part, "text"))
+    .join("\n");
 }
 
 /**
@@ -102,8 +107,12 @@ export function comparePairs(provider, bodies) {
       laterBytes,
       prefixRatio: prefixRatio(common, laterBytes),
       parsed: parsed ? 1 : 0,
-      systemIdentical: parsed ? sameJson(systemFieldOf(provider, before), systemFieldOf(provider, after)) : 0,
-      systemTextIdentical: parsed ? sameJson(systemTextOf(provider, before), systemTextOf(provider, after)) : 0
+      systemIdentical: parsed
+        ? sameJson(systemFieldOf(provider, before), systemFieldOf(provider, after))
+        : 0,
+      systemTextIdentical: parsed
+        ? sameJson(systemTextOf(provider, before), systemTextOf(provider, after))
+        : 0,
     });
   }
   return pairs;
@@ -112,7 +121,15 @@ export function comparePairs(provider, bodies) {
 /** Minimum and mean prefixRatio (3 decimals) and the system counts over the pairs; all 0 when there is no pair. */
 export function summarizePairs(pairs) {
   if (pairs.length === 0) {
-    return { pairs: 0, minPrefixRatio: 0, meanPrefixRatio: 0, minCommonPrefixBytes: 0, systemIdentical: 0, systemTextIdentical: 0, unparsedPairs: 0 };
+    return {
+      pairs: 0,
+      minPrefixRatio: 0,
+      meanPrefixRatio: 0,
+      minCommonPrefixBytes: 0,
+      systemIdentical: 0,
+      systemTextIdentical: 0,
+      unparsedPairs: 0,
+    };
   }
   const ratios = pairs.map((pair) => pair.prefixRatio);
   return {
@@ -122,7 +139,7 @@ export function summarizePairs(pairs) {
     minCommonPrefixBytes: Math.min(...pairs.map((pair) => pair.commonPrefixBytes)),
     systemIdentical: pairs.reduce((sum, pair) => sum + pair.systemIdentical, 0),
     systemTextIdentical: pairs.reduce((sum, pair) => sum + pair.systemTextIdentical, 0),
-    unparsedPairs: pairs.filter((pair) => pair.parsed === 0).length
+    unparsedPairs: pairs.filter((pair) => pair.parsed === 0).length,
   };
 }
 
@@ -154,13 +171,21 @@ export function scenarioCounters(scenario, { perTurn, summary, otherRequests = 0
     minCommonPrefixBytes: summary.minCommonPrefixBytes,
     systemIdentical: summary.systemIdentical,
     systemTextIdentical: summary.systemTextIdentical,
-    unparsedPairs: summary.unparsedPairs
+    unparsedPairs: summary.unparsedPairs,
   };
-  return Object.fromEntries(Object.entries(fields).map(([name, value]) => [counterKey(scenario, name), value]));
+  return Object.fromEntries(
+    Object.entries(fields).map(([name, value]) => [counterKey(scenario, name), value]),
+  );
 }
 
 /** The content-dependent values of a scenario: prefix ratios, prefix bytes and the system checks. */
-export const CONTENT_FIELDS = ["minPrefixRatio", "meanPrefixRatio", "minCommonPrefixBytes", "systemIdentical", "systemTextIdentical"];
+export const CONTENT_FIELDS = [
+  "minPrefixRatio",
+  "meanPrefixRatio",
+  "minCommonPrefixBytes",
+  "systemIdentical",
+  "systemTextIdentical",
+];
 
 /**
  * The values of one measured scenario split into `{ counters, info }`. With `stable` true every value is a counter.

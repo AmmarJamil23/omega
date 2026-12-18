@@ -15,7 +15,7 @@ import {
   parseCliArgs,
   roundTo,
   summarizeFanout,
-  validateChildResult
+  validateChildResult,
 } from "./fanout-lib.mjs";
 
 function child(size, overrides = {}) {
@@ -32,7 +32,7 @@ function child(size, overrides = {}) {
     wallMs: size / 10,
     maxRssBytes: 50 * 1048576 + size * 1024,
     pid: 1000 + size,
-    ...overrides
+    ...overrides,
   };
 }
 
@@ -44,7 +44,11 @@ test("parseCliArgs reads the child form, --json and --sizes", () => {
   assert.deepEqual(parseCliArgs(["--child", "512"]), { child: true, size: 512 });
   assert.deepEqual(parseCliArgs([]), { child: false, json: false, sizes: DEFAULT_SIZES });
   assert.deepEqual(parseCliArgs(["--json"]), { child: false, json: true, sizes: DEFAULT_SIZES });
-  assert.deepEqual(parseCliArgs(["--sizes", "4,8", "--json"]), { child: false, json: true, sizes: [4, 8] });
+  assert.deepEqual(parseCliArgs(["--sizes", "4,8", "--json"]), {
+    child: false,
+    json: true,
+    sizes: [4, 8],
+  });
   assert.throws(() => parseCliArgs(["--child", "0"]), /positive integer/);
   assert.throws(() => parseCliArgs(["--child", "abc"]), /positive integer/);
   assert.throws(() => parseCliArgs(["--sizes", "4,x"]), /positive integers/);
@@ -73,13 +77,28 @@ test("parseChildOutput reads the last non-empty line as one JSON object", () => 
 test("validateChildResult accepts a succeeded run and refuses anything else", () => {
   const good = child(100);
   assert.equal(validateChildResult(good, 100), good);
-  assert.throws(() => validateChildResult(child(100, { status: "failed" }), 100), /run ended failed/);
+  assert.throws(
+    () => validateChildResult(child(100, { status: "failed" }), 100),
+    /run ended failed/,
+  );
   assert.throws(() => validateChildResult(child(100), 512), /reported size 100/);
   assert.throws(() => validateChildResult(child(100, { modelCalls: 99 }), 100), /99 model calls/);
-  assert.throws(() => validateChildResult(child(100, { checkpoints: 1.5 }), 100), /checkpoints is not a whole number/);
-  assert.throws(() => validateChildResult(child(100, { traceEvents: undefined }), 100), /traceEvents is not a whole number/);
-  assert.throws(() => validateChildResult(child(100, { cpuUserMicros: Number.NaN }), 100), /cpuUserMicros is not a finite number/);
-  assert.throws(() => validateChildResult(child(100, { maxRssBytes: "1" }), 100), /maxRssBytes is not a finite number/);
+  assert.throws(
+    () => validateChildResult(child(100, { checkpoints: 1.5 }), 100),
+    /checkpoints is not a whole number/,
+  );
+  assert.throws(
+    () => validateChildResult(child(100, { traceEvents: undefined }), 100),
+    /traceEvents is not a whole number/,
+  );
+  assert.throws(
+    () => validateChildResult(child(100, { cpuUserMicros: Number.NaN }), 100),
+    /cpuUserMicros is not a finite number/,
+  );
+  assert.throws(
+    () => validateChildResult(child(100, { maxRssBytes: "1" }), 100),
+    /maxRssBytes is not a finite number/,
+  );
 });
 
 test("roundTo, cpuMicros and cpuPerNode", () => {
@@ -97,7 +116,10 @@ test("roundTo, cpuMicros and cpuPerNode", () => {
 
 test("cpuPerNodeRatio divides per-node CPU and rounds to 2 decimals", () => {
   // 100 us/node at 100 nodes, 150 us/node at 1000 nodes.
-  assert.equal(cpuPerNodeRatio({ micros: 10_000, size: 100 }, { micros: 150_000, size: 1000 }), 1.5);
+  assert.equal(
+    cpuPerNodeRatio({ micros: 10_000, size: 100 }, { micros: 150_000, size: 1000 }),
+    1.5,
+  );
   // 30 us/node vs 100 us/node.
   assert.equal(cpuPerNodeRatio({ micros: 10_000, size: 100 }, { micros: 30_000, size: 1000 }), 0.3);
   // 1/3 rounds to 0.33.
@@ -126,9 +148,10 @@ test("summarizeFanout puts structure in counters and CPU, RSS and wall time in i
     checkpoints_1000: 4,
     steps_1000: 1002,
     traceEvents_1000: 3007,
-    runTraceEvents_1000: 2005
+    runTraceEvents_1000: 2005,
   });
-  for (const key of Object.keys(report.counters)) assert.doesNotMatch(key, /cpu|rss|wall/i, `${key} must not be a counter`);
+  for (const key of Object.keys(report.counters))
+    assert.doesNotMatch(key, /cpu|rss|wall/i, `${key} must not be a counter`);
   assert.equal(report.info.node, "v22.15.0");
   assert.equal(report.info.cpuMicros_100, 10_000);
   assert.equal(report.info.cpuMicrosPerNode_100, 100);
@@ -140,11 +163,15 @@ test("summarizeFanout puts structure in counters and CPU, RSS and wall time in i
   assert.deepEqual(report.notes, [...BASE_NOTES]);
   assert.equal(report.notes[0], LABEL);
   for (const value of Object.values(report.counters)) assert.ok(Number.isInteger(value));
-  for (const value of Object.values(report.info)) assert.ok(typeof value === "string" || Number.isFinite(value));
+  for (const value of Object.values(report.info))
+    assert.ok(typeof value === "string" || Number.isFinite(value));
 });
 
 test("the summary is plain JSON: no NaN, Infinity or nested values", () => {
-  const report = summarizeFanout([child(100, { cpuUserMicros: 0, cpuSystemMicros: 0 }), child(1000)]);
+  const report = summarizeFanout([
+    child(100, { cpuUserMicros: 0, cpuSystemMicros: 0 }),
+    child(1000),
+  ]);
   const round = JSON.parse(JSON.stringify(report));
   assert.deepEqual(round, report);
   assert.equal(report.info.cpuPerNodeRatio, undefined);
@@ -162,7 +189,10 @@ test("one size gives no ratio and says why", () => {
 
 test("the ratio uses the smallest and largest sizes given", () => {
   // 100 us/node at 4, 200 us/node at 8.
-  const report = summarizeFanout([child(8, { cpuUserMicros: 1600, cpuSystemMicros: 0 }), child(4, { cpuUserMicros: 400, cpuSystemMicros: 0 })]);
+  const report = summarizeFanout([
+    child(8, { cpuUserMicros: 1600, cpuSystemMicros: 0 }),
+    child(4, { cpuUserMicros: 400, cpuSystemMicros: 0 }),
+  ]);
   assert.equal(report.info.cpuPerNodeRatio, 2);
   assert.equal(report.info.cpuPerNodeRatioSizes, "8/4");
 });

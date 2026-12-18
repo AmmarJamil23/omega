@@ -15,7 +15,7 @@ import {
   systemFieldOf,
   systemTextOf,
   unmeasuredScenarios,
-  utf8Length
+  utf8Length,
 } from "./prefix-lib.mjs";
 
 test("commonPrefixBytes counts the shared leading bytes", () => {
@@ -43,36 +43,68 @@ test("prefixRatio has 3 decimals and is 0 for an empty later body", () => {
 });
 
 test("systemFieldOf reads Anthropic system and OpenAI instructions or the first system/developer item", () => {
-  const anthropic = { model: "m", messages: [], system: [{ type: "text", text: "Be brief.", cache_control: { type: "ephemeral" } }] };
+  const anthropic = {
+    model: "m",
+    messages: [],
+    system: [{ type: "text", text: "Be brief.", cache_control: { type: "ephemeral" } }],
+  };
   assert.deepEqual(systemFieldOf("anthropic", anthropic), anthropic.system);
   assert.equal(systemFieldOf("anthropic", { model: "m", messages: [] }), undefined);
-  assert.equal(systemFieldOf("openai", { model: "m", instructions: "Be brief.", input: [] }), "Be brief.");
+  assert.equal(
+    systemFieldOf("openai", { model: "m", instructions: "Be brief.", input: [] }),
+    "Be brief.",
+  );
   const developer = { role: "developer", content: "Be brief." };
-  assert.deepEqual(systemFieldOf("openai", { model: "m", input: [{ role: "user", content: "hi" }, developer] }), developer);
-  assert.equal(systemFieldOf("openai", { model: "m", input: [{ role: "user", content: "hi" }] }), undefined);
+  assert.deepEqual(
+    systemFieldOf("openai", { model: "m", input: [{ role: "user", content: "hi" }, developer] }),
+    developer,
+  );
+  assert.equal(
+    systemFieldOf("openai", { model: "m", input: [{ role: "user", content: "hi" }] }),
+    undefined,
+  );
   assert.throws(() => systemFieldOf("other", {}), TypeError);
 });
 
 test("systemTextOf drops cache markers so only the text is compared", () => {
-  const marked = { system: [{ type: "text", text: "Be brief.", cache_control: { type: "ephemeral", ttl: "1h" } }] };
+  const marked = {
+    system: [{ type: "text", text: "Be brief.", cache_control: { type: "ephemeral", ttl: "1h" } }],
+  };
   const plain = { system: [{ type: "text", text: "Be brief." }] };
   assert.equal(systemTextOf("anthropic", marked), "Be brief.");
   assert.equal(systemTextOf("anthropic", plain), "Be brief.");
   assert.equal(systemTextOf("openai", { instructions: "Be brief.", input: [] }), "Be brief.");
-  assert.equal(systemTextOf("openai", { input: [{ role: "system", content: [{ type: "input_text", text: "Be brief." }] }] }), "Be brief.");
+  assert.equal(
+    systemTextOf("openai", {
+      input: [{ role: "system", content: [{ type: "input_text", text: "Be brief." }] }],
+    }),
+    "Be brief.",
+  );
 });
 
 test("comparePairs compares each body with the one before it", () => {
-  const first = JSON.stringify({ model: "m", messages: [{ role: "user", content: "hi" }], system: [{ type: "text", text: "S" }] });
+  const first = JSON.stringify({
+    model: "m",
+    messages: [{ role: "user", content: "hi" }],
+    system: [{ type: "text", text: "S" }],
+  });
   const second = JSON.stringify({
     model: "m",
-    messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "ok" }, { role: "user", content: "next" }],
-    system: [{ type: "text", text: "S", cache_control: { type: "ephemeral" } }]
+    messages: [
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "ok" },
+      { role: "user", content: "next" },
+    ],
+    system: [{ type: "text", text: "S", cache_control: { type: "ephemeral" } }],
   });
   const third = JSON.stringify({
     model: "m",
-    messages: [{ role: "user", content: "hi" }, { role: "assistant", content: "ok" }, { role: "user", content: "next" }],
-    system: [{ type: "text", text: "S2", cache_control: { type: "ephemeral" } }]
+    messages: [
+      { role: "user", content: "hi" },
+      { role: "assistant", content: "ok" },
+      { role: "user", content: "next" },
+    ],
+    system: [{ type: "text", text: "S2", cache_control: { type: "ephemeral" } }],
   });
   const pairs = comparePairs("anthropic", [first, second, third]);
   assert.equal(pairs.length, 2);
@@ -88,7 +120,7 @@ test("comparePairs compares each body with the one before it", () => {
 });
 
 test("comparePairs marks a body that is not JSON as unparsed", () => {
-  const pairs = comparePairs("openai", ["{\"instructions\":\"a\"}", "not json"]);
+  const pairs = comparePairs("openai", ['{"instructions":"a"}', "not json"]);
   assert.equal(pairs[0].parsed, 0);
   assert.equal(pairs[0].systemIdentical, 0);
   assert.equal(pairs[0].commonPrefixBytes, 0);
@@ -101,9 +133,33 @@ test("comparePairs gives no pair for fewer than two bodies", () => {
 
 test("summarizePairs gives min, mean and counts, and zeros without NaN for no pair", () => {
   const summary = summarizePairs([
-    { pair: 1, commonPrefixBytes: 10, laterBytes: 20, prefixRatio: 0.5, parsed: 1, systemIdentical: 1, systemTextIdentical: 1 },
-    { pair: 2, commonPrefixBytes: 30, laterBytes: 40, prefixRatio: 0.75, parsed: 1, systemIdentical: 0, systemTextIdentical: 1 },
-    { pair: 3, commonPrefixBytes: 1, laterBytes: 3, prefixRatio: 0.333, parsed: 0, systemIdentical: 0, systemTextIdentical: 0 }
+    {
+      pair: 1,
+      commonPrefixBytes: 10,
+      laterBytes: 20,
+      prefixRatio: 0.5,
+      parsed: 1,
+      systemIdentical: 1,
+      systemTextIdentical: 1,
+    },
+    {
+      pair: 2,
+      commonPrefixBytes: 30,
+      laterBytes: 40,
+      prefixRatio: 0.75,
+      parsed: 1,
+      systemIdentical: 0,
+      systemTextIdentical: 1,
+    },
+    {
+      pair: 3,
+      commonPrefixBytes: 1,
+      laterBytes: 3,
+      prefixRatio: 0.333,
+      parsed: 0,
+      systemIdentical: 0,
+      systemTextIdentical: 0,
+    },
   ]);
   assert.deepEqual(summary, {
     pairs: 3,
@@ -112,7 +168,7 @@ test("summarizePairs gives min, mean and counts, and zeros without NaN for no pa
     minCommonPrefixBytes: 1,
     systemIdentical: 1,
     systemTextIdentical: 2,
-    unparsedPairs: 1
+    unparsedPairs: 1,
   });
   const empty = summarizePairs([]);
   assert.equal(empty.pairs, 0);
@@ -122,12 +178,25 @@ test("summarizePairs gives min, mean and counts, and zeros without NaN for no pa
 test("counter keys flatten per scenario and per turn", () => {
   assert.equal(scenarioKey("anthropic", false), "anthropicMemoryOff");
   assert.equal(scenarioKey("openai", true), "openaiMemoryOn");
-  assert.equal(counterKey("anthropicMemoryOff", "turn1ModelCalls"), "anthropicMemoryOffTurn1ModelCalls");
-  assert.deepEqual(flattenTurnCalls([1, 2, 1]), { turn1ModelCalls: 1, turn2ModelCalls: 2, turn3ModelCalls: 1 });
+  assert.equal(
+    counterKey("anthropicMemoryOff", "turn1ModelCalls"),
+    "anthropicMemoryOffTurn1ModelCalls",
+  );
+  assert.deepEqual(flattenTurnCalls([1, 2, 1]), {
+    turn1ModelCalls: 1,
+    turn2ModelCalls: 2,
+    turn3ModelCalls: 1,
+  });
   const counters = scenarioCounters("openaiMemoryOn", {
     perTurn: [1, 2],
     otherRequests: 0,
-    summary: summarizePairs(comparePairs("openai", ["{\"instructions\":\"a\",\"input\":[]}", "{\"instructions\":\"a\",\"input\":[1]}", "{\"instructions\":\"a\",\"input\":[1,2]}"]))
+    summary: summarizePairs(
+      comparePairs("openai", [
+        '{"instructions":"a","input":[]}',
+        '{"instructions":"a","input":[1]}',
+        '{"instructions":"a","input":[1,2]}',
+      ]),
+    ),
   });
   assert.equal(counters.openaiMemoryOnMeasured, 1);
   assert.equal(counters.openaiMemoryOnRequests, 3);
@@ -142,7 +211,13 @@ test("splitScenarioValues keeps every value a counter when stable, and moves con
   const result = {
     perTurn: [1, 1, 1],
     otherRequests: 0,
-    summary: summarizePairs(comparePairs("openai", ["{\"instructions\":\"a\",\"input\":[]}", "{\"instructions\":\"a\",\"input\":[1]}", "{\"instructions\":\"b\",\"input\":[1,2]}"]))
+    summary: summarizePairs(
+      comparePairs("openai", [
+        '{"instructions":"a","input":[]}',
+        '{"instructions":"a","input":[1]}',
+        '{"instructions":"b","input":[1,2]}',
+      ]),
+    ),
   };
   const all = scenarioCounters("openaiMemoryOn", result);
   const stable = splitScenarioValues("openaiMemoryOn", result, { stable: true });
@@ -157,19 +232,39 @@ test("splitScenarioValues keeps every value a counter when stable, and moves con
     "openaiMemoryOnTurn1ModelCalls",
     "openaiMemoryOnTurn2ModelCalls",
     "openaiMemoryOnTurn3ModelCalls",
-    "openaiMemoryOnUnparsedPairs"
+    "openaiMemoryOnUnparsedPairs",
   ]);
-  assert.deepEqual(Object.keys(moving.info).sort(), CONTENT_FIELDS.map((name) => counterKey("openaiMemoryOn", name)).sort());
+  assert.deepEqual(
+    Object.keys(moving.info).sort(),
+    CONTENT_FIELDS.map((name) => counterKey("openaiMemoryOn", name)).sort(),
+  );
   for (const [key, value] of Object.entries(moving.info)) assert.equal(value, all[key]);
   assert.equal(moving.info.openaiMemoryOnSystemIdentical, 1);
-  assert.equal(Object.keys(moving.counters).length + Object.keys(moving.info).length, Object.keys(all).length);
+  assert.equal(
+    Object.keys(moving.counters).length + Object.keys(moving.info).length,
+    Object.keys(all).length,
+  );
 });
 
 test("unmeasuredScenarios lists each scenario whose Measured counter is not 1", () => {
-  assert.deepEqual(unmeasuredScenarios({ turns: 6, anthropicMemoryOffMeasured: 1, anthropicMemoryOffPairs: 5, openaiMemoryOnMeasured: 1 }), []);
   assert.deepEqual(
-    unmeasuredScenarios({ turns: 6, anthropicMemoryOffMeasured: 0, anthropicMemoryOnMeasured: 1, openaiMemoryOffMeasured: 1, openaiMemoryOnMeasured: 0 }),
-    ["anthropicMemoryOff", "openaiMemoryOn"]
+    unmeasuredScenarios({
+      turns: 6,
+      anthropicMemoryOffMeasured: 1,
+      anthropicMemoryOffPairs: 5,
+      openaiMemoryOnMeasured: 1,
+    }),
+    [],
+  );
+  assert.deepEqual(
+    unmeasuredScenarios({
+      turns: 6,
+      anthropicMemoryOffMeasured: 0,
+      anthropicMemoryOnMeasured: 1,
+      openaiMemoryOffMeasured: 1,
+      openaiMemoryOnMeasured: 0,
+    }),
+    ["anthropicMemoryOff", "openaiMemoryOn"],
   );
   assert.deepEqual(unmeasuredScenarios({ Measured: 0 }), [], "a bare suffix names no scenario");
   assert.deepEqual(unmeasuredScenarios({}), []);

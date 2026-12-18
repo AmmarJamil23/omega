@@ -109,7 +109,8 @@ export function classifyChild(script, child) {
   const parsed = parseMeasurementOutput(child.stdout);
   // A script may exit non-zero after printing a valid result (prompt-prefix.mjs does when a scenario is
   // unmeasured); keep that result so its counters and notes still reach the comparison.
-  if (child.status !== 0 && parsed.error) return { failure: failureOf(script, `exit code ${child.status}`, child) };
+  if (child.status !== 0 && parsed.error)
+    return { failure: failureOf(script, `exit code ${child.status}`, child) };
   if (parsed.error) return { failure: failureOf(script, parsed.error, child) };
   const problems = checkMeasurement(parsed.value);
   if (problems.length > 0) return { failure: failureOf(script, problems.join("; "), child) };
