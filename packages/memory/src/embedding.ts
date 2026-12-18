@@ -322,7 +322,7 @@ export function memoryEmbeddingComponent(
   if (recordEmbedding === undefined) {
     return { cosine: 0, weighted: 0 };
   }
-  const cosine = Math.max(0, cosineSimilarity(options.queryEmbedding, recordEmbedding));
+  const cosine = Math.max(0, searchScopedCosine(options, recordEmbedding));
   const weight = options.weight ?? DEFAULT_EMBEDDING_WEIGHT;
   return { cosine, weighted: cosine * weight };
 }
@@ -468,4 +468,72 @@ export async function buildMemoryEmbeddingIndex(
     index.set(record.id, result.vector);
   }
   return index;
+}
+
+// Declared last so the lines above keep their numbers (docs cite them).
+/**
+ * Sums of squared coordinates for {@link memoryEmbeddingComponent}, one table per search options object.
+ *
+ * The scorer in `stores/memory.ts` asks for the same record up to three times in one pass, all with one options
+ * object and so one query vector, and the store builds a fresh options object for every search. Keying the table
+ * on that object takes each vector's sum once per search and reuses it within that search; the next search, with
+ * its own options object, starts again from the vectors' current contents. Within one options object a sum is
+ * never revalidated, so its vectors must not be changed in place while that object is still being scored.
+ *
+ * {@link cosineSimilarity} is unchanged and caches nothing, so its other callers keep recomputing every time.
+ */
+const searchSquaredMagnitudes = new WeakMap<MemoryEmbeddingSearchOptions, WeakMap<readonly number[], number>>();
+
+/**
+ * The sum {@link cosineSimilarity} accumulates for one side: index order, `?? 0` for a missing coordinate, one
+ * `x * x` added per index. Its `dot`, `normA` and `normB` are independent accumulators, so taking one of them in
+ * its own loop performs the same operations in the same order and yields the same double.
+ */
+function squaredMagnitude(sums: WeakMap<readonly number[], number>, vector: readonly number[]): number {
+  const cached = sums.get(vector);
+  if (cached !== undefined) {
+    return cached;
+  }
+  let sum = 0;
+  for (let i = 0; i < vector.length; i += 1) {
+    const x = vector[i] ?? 0;
+    sum += x * x;
+  }
+  sums.set(vector, sum);
+  return sum;
+}
+
+/**
+ * {@link cosineSimilarity} of `options.queryEmbedding` and `recordEmbedding`, with each side's sum of squares read
+ * from this options object's table in {@link searchSquaredMagnitudes}. Same guards in the same order, same dot
+ * loop, same final expression `dot / (Math.sqrt(normA) * Math.sqrt(normB))`, so every input, including empty,
+ * mismatched, zero-magnitude and non-finite vectors, returns the same value.
+ */
+function searchScopedCosine(options: MemoryEmbeddingSearchOptions, recordEmbedding: readonly number[]): number {
+  const a = options.queryEmbedding;
+  const b = recordEmbedding;
+  if (a.length === 0 || a.length !== b.length) {
+    return 0;
+  }
+  let dot = 0;
+  for (let i = 0; i < a.length; i += 1) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    dot += x * y;
+  }
+  let sums = searchSquaredMagnitudes.get(options);
+  if (sums === undefined) {
+    sums = new WeakMap<readonly number[], number>();
+    searchSquaredMagnitudes.set(options, sums);
+  }
+  const normA = squaredMagnitude(sums, a);
+  const normB = squaredMagnitude(sums, b);
+  if (normA === 0 || normB === 0) {
+    return 0;
+  }
+  const sim = dot / (Math.sqrt(normA) * Math.sqrt(normB));
+  if (!Number.isFinite(sim)) {
+    return 0;
+  }
+  return sim;
 }
