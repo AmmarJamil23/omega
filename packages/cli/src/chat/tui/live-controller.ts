@@ -211,7 +211,7 @@ import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo, type 
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
 import { formatMcpDisabledNote, formatMcpEnabledNote, rebuildToolSearchIndex, unloadMcpServerTools } from "./mcp-toggle.js";
-import { loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
+import { isBridgedMcpTool, loadChatMcpTools, mcpBridgeToolOutages, mcpServerToolPrefix, setMcpReauthListener, setMcpRuntimeFailureSink, setMcpServerStateReader, type ChatMcpBridgeDiagnostic } from "../mcp-bridge.js";
 import { isSensitiveSecretFieldName, markMcpCredentialAdmissionError, modelStreamStallStatusOf } from "@omega/core";
 import { registerHeldSecretValues } from "../../connect/known-secret-values.js";
 import * as heldValueRegistry from "../../connect/known-secret-values.js";
@@ -8909,7 +8909,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const turnBackgroundMerge = pendingBackgroundMerge;
       pendingBackgroundMerge = undefined;
       const showEvidence = (answer: string, results: ToolResult[]) => {
-        const text = answerEvidence(persistedTurnText, answer, results, extractChangedFilesFromToolResults(results, options.workspaceRoot));
+        const text = answerEvidence(persistedTurnText, answer, results, extractChangedFilesFromToolResults(results, options.workspaceRoot), isBridgedMcpTool);
         if (text) h.onMessage({ id: `evidence-${epoch}`, role: "system", text });
       };
       let turnCompleted = false;
