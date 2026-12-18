@@ -108,7 +108,7 @@ import { createTaskTreeSlashCommand } from "./task-tree-surface.js";
 import { createPrefixedIdentifier } from "../identifiers.js";
 import { createPlanSlashCommand } from "./plan-surface.js";
 import { createWhySlashCommand } from "./why-surface.js";
-import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, buildCompactPrompt, buildCompactReceipt, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory } from "./compact-surface.js";
+import { COMPACT_HELPER_INSTRUCTIONS, COMPACT_KEPT_TURNS, COMPACT_TOO_SHORT_REASON, COMPACT_TRANSCRIPT_HEADER, autoCompactKeepRecentMessages, buildCompactPrompt, buildCompactReceipt, compactFoldedTurnsText, compactKeepRecentMessages, compactSpanTooShort, compactTooShortReceipt, estimateCompactionOnLiveHistory, landCompactionOnLiveHistory } from "./compact-surface.js";
 // W2-01 — anti-stale summary framing + the persisted auto-compaction opt-in behind `/compact --auto`.
 import { COMPACT_SUMMARY_FENCE_HEADER, COMPACT_SUMMARY_HEADER, autoCompactOptInFilePath, autoCompactPreferencesUnreadable, autoCompactSavedOptIn, loadAutoCompactOptIn, saveAutoCompactOptIn } from "./auto-compaction.js"; import { compactionSummaryMetadata, turnsFoldedBy } from "./transcript-turns.js";
 import {
@@ -1525,7 +1525,10 @@ export function createChatSlashComposition(
       compact: async (compactArgs, ctx) => {
         // The history this fold reads; anything appended while the summary runs is kept on landing.
         const snapshot = [...input.history];
-        const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent: compactKeepRecentMessages(snapshot, compactArgs), force: true }); // --keep-recent <n> keeps the last n turns
+        // --keep-recent <n> keeps the last n turns; an automatic fold may keep fewer when the default span is too short.
+        const keepRecent = ctx.autoCompactionSignal !== undefined && compactArgs.keepRecentUnit === undefined
+          ? autoCompactKeepRecentMessages(snapshot) : compactKeepRecentMessages(snapshot, compactArgs);
+        const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent, force: true });
         if (plan.toSummarize.length === 0) {
           return buildCompactReceipt({
             args: compactArgs,

@@ -152,9 +152,9 @@ The `session_search` tool reads this project's sessions; `recent: true` lists th
 
 ### Read the pressure percentage
 
-Each automatic trigger fires once per crossing. A 90% fold or prompt also uses up the forecast, so pressure that falls back to between 70% and 90% shows no forecast. At 90% or more with too few older turns to fold, chat shows neither and checks again after the next turn.
+Each automatic trigger fires once per crossing. A 90% fold or prompt also uses up the forecast, so pressure that falls back to between 70% and 90% shows no forecast. At 90% or more with too few older turns to fold, chat shows neither and checks again after the next turn. When the turns before the last 4 messages are too short to summarize, the automatic fold keeps fewer recent turns, always at least the last one.
 
-The percentage in the forecast and fold notices, and the `pct` field of the line-mode JSON record `{"autoCompaction":{"kind":"forecast","pct":89}}`, is tokens used divided by the model's context window, times 100, rounded. It can pass 100. Tokens used is the larger of two counts:
+The percentage in the forecast and fold notices, and the `pct` field of the line-mode JSON record `{"autoCompaction":{"kind":"forecast","pct":89}}`, is tokens used divided by the model's context window, times 100, rounded. It can pass 100. The full-screen status bar shows it as `ctx ~N%` while the count is still an estimate; the `~` goes once the provider's reported usage confirms it. Tokens used is the larger of two counts:
 
 - An estimate of the next request at about four characters per token: the conversation history, the agent instructions and the tool schemas. The full-screen interface also counts pinned files, and after a turn with a single model call it scales the estimate to match the provider's reported tokens.
 - The token count the provider reported for the latest model call: input plus output tokens in line mode, input tokens in the full-screen interface.
