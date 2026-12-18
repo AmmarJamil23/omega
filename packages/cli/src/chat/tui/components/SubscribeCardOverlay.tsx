@@ -17,6 +17,9 @@ export interface SubscribeCardOverlayProps extends WithTheme {
   readonly onClose?: () => void;
 }
 
+/** The PRICE column fits the longest plan price, so every row's bars line up under the header. */
+const PRICE_COLUMN_WIDTH = Math.max("PRICE".length, ...FUTURE_AGI_PLANS.map((plan) => plan.priceLabel.length));
+
 /**
  * Interactive `/subscribe` Future AGI Subscription Card (Pricing V2).
  * Displays canonical Pricing V2 plans (`Developer $0`, `Team $29/mo ($312/yr)`, `Business $150/mo ($1,620/yr)`,
@@ -91,10 +94,10 @@ export function SubscribeCardOverlay({
 
       <Box marginTop={1} flexDirection="column">
         <Text color={tokens.accent} bold wrap="truncate-end">
-          {"  PLAN         │ PRICE    │ MARKUP     │ INCLUDED"}
+          {`  PLAN         │ ${"PRICE".padEnd(PRICE_COLUMN_WIDTH)} │ MARKUP     │ INCLUDED`}
         </Text>
         <Text color={tokens.border} wrap="truncate-end">
-          {"  ─────────────┼──────────┼────────────┼────────────────────────────────────────────────────"}
+          {`  ─────────────┼${"─".repeat(PRICE_COLUMN_WIDTH + 2)}┼────────────┼────────────────────────────────────────────────────`}
         </Text>
         {FUTURE_AGI_PLANS.map((plan) => {
           const current = plan.id === activeLc;
@@ -107,7 +110,7 @@ export function SubscribeCardOverlay({
                 {plan.name.padEnd(10)}
               </Text>
               <Text color={tokens.border}>{" │ "}</Text>
-              <Text color={tokens.success}>{plan.priceLabel.padEnd(8)}</Text>
+              <Text color={tokens.success}>{plan.priceLabel.padEnd(PRICE_COLUMN_WIDTH)}</Text>
               <Text color={tokens.border}>{" │ "}</Text>
               <Text color={tokens.success}>{"0% markup "}</Text>
               <Text color={tokens.border}>{" │ "}</Text>

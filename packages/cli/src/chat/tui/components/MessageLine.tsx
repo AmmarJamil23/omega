@@ -275,7 +275,7 @@ export function MessageLine({ theme, message, outputMax = TOOL_OUTPUT_MAX, colum
           {/* UXC-5: the user's echoed prompt is slightly recessive (muted, not full white) so the
               conversation reads question → ANSWER — the assistant's reply is the focus (Codex convention).
               Color-only; not visible in ink-testing frames (no ANSI), verified in a real terminal. */}
-          <Text color={theme.muted} wrap="wrap">{message.text}</Text>
+          <Text color={theme.muted} wrap="wrap">{sanitizeExternalTerminalText(message.text)}</Text>
         </Box>
       </Box>
     );

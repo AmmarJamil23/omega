@@ -222,6 +222,17 @@ export const neutralTuiTheme: TuiTheme = {
   ctxBad: "#dc2626"
 };
 
+/**
+ * {@link neutralTuiTheme} for a 16-colour terminal. There every hex grey downsamples to black (30) or
+ * white (37), one of which vanishes on any ground, so the greys are the terminal's own grey (90).
+ */
+export const neutralAnsi16TuiTheme: TuiTheme = {
+  ...neutralTuiTheme,
+  muted: "gray",
+  dim: "gray",
+  border: "gray"
+};
+
 /** "Nebula" — dusk ember: dusty rose + copper on warm coal. No violet/fuchsia. */
 export const nebulaTuiTheme: TuiTheme = {
   brand: TERMINAL_DEFAULT_FOREGROUND, accent: "#e8b4a0", accentBright: "#f0d4c4", highlight: "#c4844a",
@@ -298,6 +309,14 @@ export function detectedAutoThemeBackground(): "light" | "dark" | undefined {
   return autoThemeBackground;
 }
 
+/** The terminal's colour depth, registered once at launch by entry.tsx; `undefined` in tests and bare mounts. */
+let registeredColorCapability: TuiColorCapability | undefined;
+
+/** Register the launch-time colour capability (entry.tsx; tests reset with undefined). */
+export function setTuiColorCapability(capability: TuiColorCapability | undefined): void {
+  registeredColorCapability = capability;
+}
+
 /** One stable panel-less copy per palette, so a re-resolve returns the same object (React state, `toBe`). */
 const panelless = new Map<TuiTheme, TuiTheme>();
 
@@ -322,7 +341,8 @@ function onGround(palette: TuiTheme, ground: "light" | "dark"): TuiTheme {
 
 /**
  * Resolve a theme by name. `auto` (the default: no palette chosen) follows the detected background:
- * light → the light palette, dark → the default palette, unknown → {@link neutralTuiTheme}. Any other
+ * light → the light palette, dark → the default palette, unknown → {@link neutralTuiTheme} (or
+ * {@link neutralAnsi16TuiTheme} on a registered 16-colour terminal). Any other
  * name is an explicit choice and wins whether or not the terminal answers: `color`/`dark` → the default
  * palette, `forge` → forge-light only on a known light ground, then `light`/`plain`/`nebula`/`matrix`/
  * `ice`. Bar forge, its hues never change; its fill is dropped only on a known other ground ({@link TuiTheme.panel}).
@@ -336,7 +356,9 @@ export function resolveTuiTheme(name: string): TuiTheme {
     case "auto":
       return autoThemeBackground === "light"
         ? lightTuiTheme
-        : autoThemeBackground === "dark" ? defaultTuiTheme : neutralTuiTheme;
+        : autoThemeBackground === "dark"
+          ? defaultTuiTheme
+          : registeredColorCapability === "ansi16" ? neutralAnsi16TuiTheme : neutralTuiTheme;
     case "light":
       return onGround(lightTuiTheme, "light");
     case "forge":
@@ -359,8 +381,8 @@ export function resolveTuiTheme(name: string): TuiTheme {
 /**
  * The terminal's color depth (T3). Ordered least → most capable. `mono` = no color at all (NO_COLOR / a
  * hueless terminal); the other three describe how many colors the terminal can show. Chalk/Ink already downsample
- * hex → the nearest ANSI for `ansi256`/`ansi16` at render time, so this classification's load-bearing branch is
- * `mono` (→ the `plainTuiTheme`, which carries no colour at all); the rest inform capability reporting.
+ * hex → the nearest ANSI for `ansi256`/`ansi16` at render time. The load-bearing branches are `mono` (→ the
+ * `plainTuiTheme`, which carries no colour at all) and `ansi16` (→ `auto`'s neutral greys become ANSI grey).
  */
 export type TuiColorCapability = "mono" | "truecolor" | "ansi256" | "ansi16";
 
