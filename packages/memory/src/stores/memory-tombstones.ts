@@ -1506,15 +1506,29 @@ export function installMemoryTombstones(inMemory: Ctor, file: Ctor, hooks: Memor
       writable: true,
       value: async function (this: StoreInternals, id: string, options?: MemoryDeleteOptions): Promise<boolean> {
         bindReadLogErasedCheck(this);
+        // Snapshot caller options synchronously before the first await (pinDocument / dispatch lease) so
+        // accessors and proxies are read once at entry and mutations during lease contention cannot alter them.
+        const entryCall = memoryAuditedDeleteCall(options, this.tenancy, id);
+        const entryRedact = options?.redactContent === true;
+        const entrySignal = (options as { readonly signal?: AbortSignal } | undefined)?.signal;
+        const entryLockTimeoutMs = (options as { readonly lockTimeoutMs?: number } | undefined)?.lockTimeoutMs;
+        const snapOptions: MemoryDeleteOptions | undefined = options === undefined ? undefined : Object.freeze({
+          ...(entryCall.acrossTenants ? { allTenants: true } : {}),
+          ...(entryCall.actor !== undefined ? { actor: entryCall.actor } : {}),
+          ...(entryCall.identity !== undefined ? { identity: entryCall.identity } : {}),
+          redactContent: entryRedact,
+          ...(entrySignal !== undefined ? { signal: entrySignal } : {}),
+          ...(entryLockTimeoutMs !== undefined ? { lockTimeoutMs: entryLockTimeoutMs } : {})
+        } as MemoryDeleteOptions);
         await pinDocument(this, id); // dev/ino of the document at the start of this erase, rechecked in every locked step and before the receipt
         const release = holdId(this, id); // this erase redacts its own id and counts what it redacted; no other step does while it runs
         const tolerated = tolerateDamagedSidecar(this); // an erase runs without a damaged sidecar: it lists the id and redacts the log text it can reach
         return await runWithDeferredReceiptScrubs(async () => { try {
-          const captured = memoryCaptureDeleteCall(options, () => original.call(this, id, options)); // the gate, the options snapshot and a plain live delete, in their own order
+          const captured = memoryCaptureDeleteCall(snapOptions, () => original.call(this, id, snapOptions)); // the gate, the options snapshot and a plain live delete, in their own order
           try {
-            const answer = await eraseWithTombstone.call(this, id, options, captured);
+            const answer = await eraseWithTombstone.call(this, id, snapOptions, captured);
             return answer;
-          } finally { memoryDiscardHeldDeleteCall(options, captured.held); } // this delete's own holder, with any call it did not take
+          } finally { memoryDiscardHeldDeleteCall(snapOptions, captured.held); } // this delete's own holder, with any call it did not take
         } finally { release(); tolerated(); } });
       }
     });

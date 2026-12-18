@@ -2321,17 +2321,6 @@
     },
     {
       "package": "packages/memory",
-      "file": "src/cplus-off-byte-identity.test.ts",
-      "tests": [
-        "C+ options absent: outputs pinned to the pre-port bytes read path: search results, context packs, answer contract, basis, planner and explain match"
-      ],
-      "reason": "Fails on main (1 of 3 tests fail). First failure: C+ options absent: outputs pinned to the pre-port bytes read path: search results, context packs, answer contract, basis, planner and explain match: AssertionError: searchResults: expected 'c1f6fd5776d447a2191ddbc9c7b809639afc0…' to be '7ab1563160616d6f825a1be919218fbfeb064…' // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/255",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/memory",
       "file": "src/eval/answering-escalate-before-refuse.test.ts",
       "tests": [
         "escalateBeforeRefuse a4 keeps the refusal when the quote is only in a computed pair line"
@@ -2393,14 +2382,6 @@
         "contradiction review — bi-temporal, append-only application a rejected statement is invalidated, not deleted, so the mistake stays auditable"
       ],
       "reason": "Fails on main (1 of 16 tests fail). First failure: contradiction review — bi-temporal, append-only application a rejected statement is invalidated, not deleted, so the mistake stays auditable: AssertionError: expected [ …(2) ] to deeply equal [ Array(1) ]",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/255",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/memory",
-      "file": "src/memory-delete-dispatch-options.test.ts",
-      "reason": "Fails on main (8 of 8 tests fail). First failure: file delete snapshots options before the dispatch lease keeps first values through real lease contention: own: AssertionError: expected { allTenants: +0, actor: +0, …(6) } to deeply equal { allTenants: 1, actor: 1, …(6) }",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/255",
       "reviewBy": "2027-03-16"
