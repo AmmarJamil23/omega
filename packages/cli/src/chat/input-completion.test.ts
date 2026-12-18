@@ -709,7 +709,7 @@ describe("@-mention completion → submit round-trip (anti-theater, I4)", () => 
   });
 });
 
-describe("@-mentions of paths with spaces, the capped list, .gitignore and line counts", () => {
+describe("@-mentions of paths with spaces, the capped list and line counts", () => {
   const withRoot = async (run: (root: string, sandbox: LocalSandbox) => Promise<void>): Promise<void> => {
     const root = mkdtempSync(path.join(tmpdir(), "omega-mention-edge-"));
     try {
@@ -768,23 +768,6 @@ describe("@-mentions of paths with spaces, the capped list, .gitignore and line 
     });
   });
 
-  it("skips a mention .gitignore excludes and says so", async () => {
-    await withRoot(async (root, sandbox) => {
-      writeFileSync(path.join(root, "ignored.log"), "ignored-marker\n");
-      writeFileSync(path.join(root, "kept.txt"), "kept-marker\n");
-      const asked: string[][] = [];
-      const resolved = await resolveFileMentions("see @./ignored.log:1-2 and @kept.txt and @../outside.txt", sandbox, {
-        ignoredPaths: async (paths) => {
-          asked.push([...paths]);
-          return new Set(paths.filter((p) => p.endsWith(".log")));
-        }
-      });
-      expect(asked).toEqual([["ignored.log", "kept.txt"]]);
-      expect(resolved.input).not.toContain("ignored-marker");
-      expect(resolved.input).toContain("kept-marker");
-      expect(resolved.notices).toContain("  \u21b3 skipped ./ignored.log:1-2: ignored by .gitignore");
-    });
-  });
 });
 
 function readlineComplete(

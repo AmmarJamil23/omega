@@ -3,6 +3,7 @@ import { spawn } from "node:child_process";
 /**
  * Best-effort check for git-ignored paths in `workspaceRoot` using `git check-ignore --stdin -z`.
  * Returns an empty set outside a git repository or on any git error so mention completion fails open.
+ * Directory paths may be given with or without a trailing `/`; each is reported back as given.
  */
 export async function gitCheckIgnoredPaths(
   workspaceRoot: string,
@@ -54,4 +55,23 @@ export async function gitCheckIgnoredPaths(
       finish(new Set());
     }
   });
+}
+
+/** `entries` of workspace directory `dir` without the ones `.gitignore` excludes (all of them outside git). */
+export async function withoutGitIgnoredEntries<T extends { readonly name: string }>(
+  workspaceRoot: string,
+  dir: string,
+  entries: readonly T[],
+): Promise<readonly T[]> {
+  if (entries.length === 0) return entries;
+  const normalizedDir = dir
+    .replace(/\\/g, "/")
+    .replace(/^\.\/+/, "")
+    .replace(/\/+$/, "");
+  const relPaths = entries.map((e) =>
+    normalizedDir === "" || normalizedDir === "." ? e.name : `${normalizedDir}/${e.name}`,
+  );
+  const ignored = await gitCheckIgnoredPaths(workspaceRoot, relPaths);
+  if (ignored.size === 0) return entries;
+  return entries.filter((_entry, idx) => !ignored.has(relPaths[idx]!));
 }

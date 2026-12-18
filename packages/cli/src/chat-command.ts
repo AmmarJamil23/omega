@@ -113,7 +113,7 @@ import {
 import {
   handleQuickShell, resolveFileMentions
 } from "./chat/input-workflow.js";
-import { gitCheckIgnoredPaths } from "./chat/git-check-ignore.js";
+import { withoutGitIgnoredEntries } from "./chat/git-check-ignore.js";
 import { filterBenchmarkIsolationTools } from "./chat/tool-runtime.js";
 import {
   renderUnknownSlashCommand
@@ -123,7 +123,7 @@ import {
   createChatBufferedLineQueueController,
   lineSource
 } from "./chat/input-source.js";
-import { createChatCompletionSource } from "./chat/input-completion.js";
+import { createChatCompletionSource, listMentionPathEntries } from "./chat/input-completion.js";
 import { assembleMultilineInputLines } from "./chat/input-buffer.js";
 import {
   createChatSessionRuntime,
@@ -1853,7 +1853,7 @@ async function runChatCommand(
   };
   const completionSource = createChatCompletionSource({
     commandNames: completionNames,
-    listFiles: (relPath) => mentionSandbox.listFiles(relPath)
+    listPathEntries: async (dir) => withoutGitIgnoredEntries(workspaceRoot, dir, await listMentionPathEntries(dir, (rel) => mentionSandbox.listFiles(rel)))
   });
 
   // Two-lane non-destructive steering (lane 2): after a barge-in this carries a marker into the NEXT turn, so the
@@ -2146,7 +2146,7 @@ async function runChatCommand(
     // X3: resolve `@file` mentions into governed file context (anti-leak enforced). The MODEL sees the
     // augmented input; the USER sees the original line + an "included" notice per file.
     const mentionResult = prompt.includes("@")
-      ? await resolveFileMentions(prompt, mentionSandbox, { ignoredPaths: (paths) => gitCheckIgnoredPaths(workspaceRoot, paths) })
+      ? await resolveFileMentions(prompt, mentionSandbox)
       : { input: prompt, notices: [] as readonly string[] };
     const contextResult = await applyPinnedContext(mentionResult.input, pinnedContexts, mentionSandbox);
     if (stopping) break;

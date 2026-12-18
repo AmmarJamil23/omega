@@ -49,14 +49,6 @@ export interface QuickShellInput {
   readonly signal?: AbortSignal;
 }
 
-export interface ResolveFileMentionsOptions {
-  /**
-   * The mentioned workspace paths that `.gitignore` excludes. Optional: without it nothing is skipped.
-   * Should fail open (an empty set) outside a git repository.
-   */
-  readonly ignoredPaths?: (relPaths: readonly string[]) => Promise<ReadonlySet<string>>;
-}
-
 interface FileMention {
   readonly rel: string;
   /** Written `@"…"`: the path is whatever the quotes hold, and a failure is always reported. */
@@ -80,32 +72,14 @@ function parseFileMentions(prompt: string): readonly FileMention[] {
   return out;
 }
 
-/** A path `git check-ignore` can answer for: inside the workspace and relative. */
-function gitCheckablePath(relPath: string): string | undefined {
-  const normalized = relPath.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
-  if (normalized.length === 0 || normalized === "." || normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized) || normalized.startsWith("~")) {
-    return undefined;
-  }
-  return normalized.split("/").includes("..") ? undefined : normalized;
-}
-
 export async function resolveFileMentions(
   prompt: string,
-  sandbox: LocalSandbox,
-  options: ResolveFileMentionsOptions = {}
+  sandbox: LocalSandbox
 ): Promise<ResolveFileMentionsResult> {
   const mentions = parseFileMentions(prompt);
   if (mentions.length === 0) {
     return { input: prompt, notices: [] };
   }
-  const checkable = new Map<string, string>();
-  for (const { rel } of mentions) {
-    const gitPath = gitCheckablePath(parseLineRange(rel).path);
-    if (gitPath !== undefined) checkable.set(rel, gitPath);
-  }
-  const ignored = options.ignoredPaths !== undefined && checkable.size > 0
-    ? await options.ignoredPaths([...new Set(checkable.values())]).catch(() => new Set<string>())
-    : new Set<string>();
   const notices: string[] = [];
   const blocks: string[] = [];
   const seen = new Set<string>();
@@ -120,11 +94,6 @@ export async function resolveFileMentions(
       continue;
     }
     seen.add(rel);
-    const gitPath = checkable.get(rel);
-    if (gitPath !== undefined && ignored.has(gitPath)) {
-      notices.push(`  \u21b3 skipped ${rel}: ignored by .gitignore`);
-      continue;
-    }
     if (rel.endsWith("/")) {
       try {
         includeDir(rel, await sandbox.listFiles(rel));

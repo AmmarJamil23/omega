@@ -99,11 +99,11 @@ import { withholdRedactedText } from "../withhold-redacted.js";
 import {
   buildMultimodalInput,
   detectImageRefs, stripLocalImageRefs,
-  imageAttachmentHistoryText,
+  imageAttachmentHistoryText, textOnlyImageHistoryText,
   type ChatContentPart,
 } from "../image-input.js";
 import { formatImageAttachmentFailure } from "./image-attachment-copy.js";
-import { listMentionPathEntries } from "../input-completion.js"; import { gitCheckIgnoredPaths } from "../git-check-ignore.js";
+import { listMentionPathEntries } from "../input-completion.js"; import { withoutGitIgnoredEntries } from "../git-check-ignore.js";
 import {
   LocalSandbox,
   type Sandbox,
@@ -8737,9 +8737,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       activeTurnInput = text;
       lastInterruptedInput = undefined;
       const submittedImageInput = detectImageRefs(text);
-      const persistedTurnText = submittedImageInput.refs.length > 0
-        ? imageAttachmentHistoryText(submittedImageInput.cleanedText, submittedImageInput.refs.length)
-        : text;
+      const submittedTextOnlyImages = submittedImageInput.refs.length > 0 && liveProvider !== undefined && !liveProvider.supports.includes("image"); // a text-only model gets (and keeps) an image URL as text
+      const persistedTurnText = submittedImageInput.refs.length === 0 ? text : submittedTextOnlyImages ? textOnlyImageHistoryText(text)
+        : imageAttachmentHistoryText(submittedImageInput.cleanedText, submittedImageInput.refs.length);
       const submittedRouteText = pendingSubmittedTurnRouteText ?? text;
       pendingSubmittedTurnRouteText = undefined;
       const routeImageInput = submittedRouteText === text
@@ -8985,9 +8985,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (imageParts.length > 0 && liveProvider !== undefined && !liveProvider.supports.includes("image")) {
               h.onMessage({ id: `img-${createIdentifierSuffix()}`, role: "system", text: `the current model (${model}) can't see images — switch to a vision model (e.g. Opus or Gemini) via /model. Sending your text only.` });
               imageParts = [];
-              // The files were dropped from the turn, so they are not offered for upload either; an image URL stays in the text.
-              turnUploadFiles = []; modelInput = stripLocalImageRefs(text);
+              turnUploadFiles = []; // the files were dropped from the turn, so they are not offered for upload either
             }
+            if (imageParts.length === 0) modelInput = stripLocalImageRefs(text); // no image sent: keep its URL as text
           }
           // `@file` mention parity (Gemini CLI / Claude Code): expand @paths into governed file context
           // the model sees, before the turn. Anti-leak enforced by the sandbox. Runs on `modelInput` (image
@@ -8995,7 +8995,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           if (mentionSandbox !== undefined && /(?:^|\s)@[^\s@]+/.test(modelInput)) {
             // A slow read must not outlive an Esc: stop WAITING the moment the turn is cancelled (the
             // disowned turn then unwinds at the model call instead of after the read finishes).
-            const mentions = await awaitUnlessStopped(resolveFileMentions(modelInput, mentionSandbox, { ignoredPaths: (paths) => gitCheckIgnoredPaths(options.workspaceRoot, paths) }), { signal });
+            const mentions = await awaitUnlessStopped(resolveFileMentions(modelInput, mentionSandbox), { signal });
             if (mentions.kind === "value") {
               modelInput = mentions.value.input;
               for (const notice of mentions.value.notices) {
@@ -13536,13 +13536,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return [];
       }
       const sandbox = mentionSandbox;
-      const entries = await listMentionPathEntries(dir, (rel) => sandbox.listFiles(rel));
-      if (entries.length === 0) return entries;
-      const normalizedDir = dir.replace(/\\/g, "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
-      const relPaths = entries.map((e) => (normalizedDir === "" || normalizedDir === "." ? e.name : `${normalizedDir}/${e.name}`));
-      const ignored = await gitCheckIgnoredPaths(options.workspaceRoot, relPaths);
-      if (ignored.size === 0) return entries;
-      return entries.filter((_entry, idx) => !ignored.has(relPaths[idx]!));
+      return await withoutGitIgnoredEntries(options.workspaceRoot, dir, await listMentionPathEntries(dir, (rel) => sandbox.listFiles(rel)));
     },
 
     stop() {

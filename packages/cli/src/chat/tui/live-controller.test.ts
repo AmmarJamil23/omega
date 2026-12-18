@@ -13214,6 +13214,52 @@ describe("live TUI controller — image input (Phase Q)", () => {
     expect(c.deltas.join("")).toContain("ack"); // text-only turn still went through
     await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }, 30000);
+
+  it("a text-only model gets an image URL as text, this turn and in later turns' history", async () => {
+    const cap = new CapturingProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider: cap, memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      args: ["--model", "fixture"],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    const url = "https://example.com/pics/cat.png";
+    controller.submit(`describe ${url} please`);
+    await vi.waitFor(() => {
+      expect(c.status.filter((status) => status.settledTurn === true)).toHaveLength(1);
+    }, { timeout: 8_000 });
+    expect(c.messages.some((m) => m.role === "system" && /can't see images/.test(m.text))).toBe(true);
+    expect(cap.seen.join("\n")).toContain(`describe ${url} please`);
+    const firstTurnCalls = cap.seen.length;
+    controller.submit("and what colour is it?");
+    await vi.waitFor(() => {
+      expect(c.status.filter((status) => status.settledTurn === true)).toHaveLength(2);
+    }, { timeout: 8_000 });
+    const laterTurn = cap.seen.slice(firstTurnCalls).join("\n");
+    expect(laterTurn).toContain("what colour is it?");
+    expect(laterTurn).toContain(url);
+  }, 30000);
+
+  it("keeps image URLs as text when no image part is sent (over the image count limit)", async () => {
+    const cap = new VisionCapturingProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: { provider: cap, memory: new InMemoryMemoryStore(), workspace: process.cwd() },
+      args: ["--model", "fixture"],
+      workspaceRoot: process.cwd()
+    });
+    await controller.start(c.handlers);
+    const urls = Array.from({ length: 17 }, (_, i) => `https://example.com/p${i}.png`);
+    controller.submit(`compare ${urls.join(" ")}`);
+    await vi.waitFor(() => {
+      expect(c.status.some((status) => status.settledTurn === true)).toBe(true);
+    }, { timeout: 8_000 });
+    expect(c.messages.some((m) => m.role === "system" && /image/.test(m.text))).toBe(true);
+    const seen = cap.seen.join("\n");
+    expect(seen).not.toContain('"type":"image"');
+    expect(seen).toContain(urls[16]);
+  }, 30000);
 });
 
 describe("live TUI controller — memory-governance organs (Phase N Wave 2)", () => {

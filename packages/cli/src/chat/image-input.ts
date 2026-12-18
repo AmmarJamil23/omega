@@ -150,6 +150,16 @@ export function detectImageRefs(text: string): { refs: ImageRef[]; cleanedText: 
 }
 
 /**
+ * Retained history for a turn sent to a model that cannot see images: image URLs stay as the text the
+ * model was sent; local image paths are still omitted and counted in the marker.
+ */
+export function textOnlyImageHistoryText(text: string): string {
+  const local = findImageRefs(text).filter((f) => f.ref.kind === "file").length;
+  const prose = stripLocalImageRefs(text);
+  return local > 0 ? imageAttachmentHistoryText(prose, local) : prose;
+}
+
+/**
  * The text with only the LOCAL image refs stripped: what a model that cannot see images gets, so an
  * image URL stays readable as a link instead of being dropped with the image.
  */
