@@ -824,6 +824,30 @@ describe("Composer @-mention completion (rendered — I4)", () => {
     });
   });
 
+  it("says how many matches the capped list left out", async () => {
+    const many: ChatCompletionListPathEntries = async () =>
+      Array.from({ length: 100 }, (_, i) => ({ name: `f${String(i).padStart(3, "0")}.txt`, kind: "file" as const }));
+    const { stdin, lastFrame } = render(<MentionHarness listPathEntries={many} />);
+    stdin.write("@f");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("… 40 more — keep typing to narrow"));
+  });
+
+  it("a folder with a space is inserted quoted and Tab drills into it", async () => {
+    const spaced: ChatCompletionListPathEntries = async (dir) =>
+      dir === "." ? [{ name: "my dir", kind: "directory" }] : dir === "my dir" ? [{ name: "space file.txt", kind: "file" }] : [];
+    const { stdin, lastFrame } = render(<MentionHarness listPathEntries={spaced} />);
+    stdin.write("@my");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain('@"my dir/'));
+    stdin.write("\t");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain('@"my dir/space file.txt"'));
+    stdin.write("\t");
+    await vi.waitFor(() => {
+      const f = lastFrame() ?? "";
+      expect(f).toContain('@"my dir/space file.txt"');
+      expect(f).not.toContain("dir/space file.txt\"\"");
+    });
+  });
+
   it("keeps @-mention completion ahead of passive slash argument help inside a command", async () => {
     const { lastFrame } = render(
       <Composer

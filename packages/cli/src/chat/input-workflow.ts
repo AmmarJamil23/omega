@@ -9,6 +9,7 @@ import type { ChatConfirmRequest, ChatCommandIo } from "./types.js";
 import { createChatActivityIndicator } from "./activity-indicator.js";
 import { writeOut } from "./utils.js";
 import { quickShellDisplayText } from "./quick-shell-output.js";
+import { decodeQuotedMentionPath } from "./input-completion.js";
 import {
   buildK1Display, createK1Identity, k1OriginalRedactions,
   type K1ByteDomain, type K1FieldInput, type K1Part, type K1Requirement, type K1Section
@@ -48,17 +49,63 @@ export interface QuickShellInput {
   readonly signal?: AbortSignal;
 }
 
+export interface ResolveFileMentionsOptions {
+  /**
+   * The mentioned workspace paths that `.gitignore` excludes. Optional: without it nothing is skipped.
+   * Should fail open (an empty set) outside a git repository.
+   */
+  readonly ignoredPaths?: (relPaths: readonly string[]) => Promise<ReadonlySet<string>>;
+}
+
+interface FileMention {
+  readonly rel: string;
+  /** Written `@"…"`: the path is whatever the quotes hold, and a failure is always reported. */
+  readonly quoted: boolean;
+}
+
+/** `@"…"` (JSON string escapes; a missing closing quote runs to the end of the line) or a bare `@path`. */
+const FILE_MENTION_RE = /(?:^|\s)@(?:"((?:\\.|[^"\\\n])*)"?|([^\s@]+))/g;
+
+function parseFileMentions(prompt: string): readonly FileMention[] {
+  const out: FileMention[] = [];
+  for (const m of prompt.matchAll(FILE_MENTION_RE)) {
+    if (m[1] !== undefined) {
+      const rel = decodeQuotedMentionPath(m[1].trimEnd()) ?? m[1].trimEnd();
+      if (rel.length > 0) out.push({ rel, quoted: true });
+      continue;
+    }
+    const rel = (m[2] ?? "").replace(/[?!,;:.)\]]+$/, "");
+    if (rel.length > 0) out.push({ rel, quoted: false });
+  }
+  return out;
+}
+
+/** A path `git check-ignore` can answer for: inside the workspace and relative. */
+function gitCheckablePath(relPath: string): string | undefined {
+  const normalized = relPath.replace(/\\/g, "/").replace(/^(?:\.\/)+/, "");
+  if (normalized.length === 0 || normalized === "." || normalized.startsWith("/") || /^[A-Za-z]:/.test(normalized) || normalized.startsWith("~")) {
+    return undefined;
+  }
+  return normalized.split("/").includes("..") ? undefined : normalized;
+}
+
 export async function resolveFileMentions(
   prompt: string,
-  sandbox: LocalSandbox
+  sandbox: LocalSandbox,
+  options: ResolveFileMentionsOptions = {}
 ): Promise<ResolveFileMentionsResult> {
-  const mentions = [...prompt.matchAll(/(?:^|\s)@([^\s@]+)/g)]
-    .map((m) => m[1])
-    .map((p) => (p === undefined ? p : p.replace(/[?!,;:.)\]]+$/, "")))
-    .filter((p): p is string => p !== undefined && p.length > 0);
+  const mentions = parseFileMentions(prompt);
   if (mentions.length === 0) {
     return { input: prompt, notices: [] };
   }
+  const checkable = new Map<string, string>();
+  for (const { rel } of mentions) {
+    const gitPath = gitCheckablePath(parseLineRange(rel).path);
+    if (gitPath !== undefined) checkable.set(rel, gitPath);
+  }
+  const ignored = options.ignoredPaths !== undefined && checkable.size > 0
+    ? await options.ignoredPaths([...new Set(checkable.values())]).catch(() => new Set<string>())
+    : new Set<string>();
   const notices: string[] = [];
   const blocks: string[] = [];
   const seen = new Set<string>();
@@ -68,11 +115,16 @@ export async function resolveFileMentions(
     blocks.push(`<dir path="${rel}">\n${shown.join("\n")}${more}\n</dir>`);
     notices.push(`  \u21b3 included directory ${rel} (${entries.length} ${entries.length === 1 ? "entry" : "entries"})`);
   };
-  for (const rel of mentions) {
+  for (const { rel, quoted } of mentions) {
     if (seen.has(rel)) {
       continue;
     }
     seen.add(rel);
+    const gitPath = checkable.get(rel);
+    if (gitPath !== undefined && ignored.has(gitPath)) {
+      notices.push(`  \u21b3 skipped ${rel}: ignored by .gitignore`);
+      continue;
+    }
     if (rel.endsWith("/")) {
       try {
         includeDir(rel, await sandbox.listFiles(rel));
@@ -84,7 +136,8 @@ export async function resolveFileMentions(
     const { path: relPath, range } = parseLineRange(rel);
     try {
       const raw = await sandbox.readFile(relPath);
-      const lines = raw.split("\n");
+      // A final newline ends the last line; it does not start another one.
+      const lines = (raw.endsWith("\n") ? raw.slice(0, -1) : raw).split("\n");
       if (range !== undefined) {
         const end = Math.min(range.end, lines.length, range.start + FILE_MENTION_MAX_LINES - 1);
         const region = lines.slice(range.start - 1, end);
@@ -109,7 +162,7 @@ export async function resolveFileMentions(
           // Fall through to the generic no-leak report.
         }
       }
-      if (!isExplicitPathMention(rel)) {
+      if (!quoted && !isExplicitPathMention(rel)) {
         continue;
       }
       notices.push(`  \u21b3 could not include ${rel}: ${errorDetail(error)}`);

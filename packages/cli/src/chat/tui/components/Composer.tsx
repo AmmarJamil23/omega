@@ -38,6 +38,7 @@ import { bindingMatches, type KeyBindingSpec } from "../keymap.js";
 import {
   activeMentionToken,
   completeMentionPathEntries,
+  countMentionPathMatches,
   splitMentionPath,
   type ChatCompletionListPathEntries,
   type ChatCompletionPathEntry
@@ -1180,6 +1181,10 @@ export function Composer({
     ? completeMentionPathEntries(mention, pathEntries)[0]
     : [];
   const mentionIndex = Math.min(mentionSel, Math.max(0, mentionMatches.length - 1));
+  // The list is capped; the rows past the cap are counted so the menu can say how many were left out.
+  const mentionHidden = mentionMatches.length > 0 && mention !== undefined
+    ? Math.max(0, countMentionPathMatches(mention, pathEntries) - mentionMatches.length)
+    : 0;
 
   // A single discriminated menu mode keeps the one `useInput` owner from double-handling keys. Precedence:
   // slash COMMAND menu (typing `/cmd`, no space) → slash ARGUMENT menu (`/cmd <value>`, after the space) →
@@ -1846,7 +1851,7 @@ export function Composer({
       ) : mentionOpen ? (
         <SlashMenu
           theme={theme}
-          entries={mentionMatches.map((c) => ({ name: c, summary: c.endsWith("/") ? "dir" : "" }))}
+          entries={Object.assign(mentionMatches.map((c) => ({ name: c, summary: c.endsWith("/") ? "dir" : "" })), { hiddenCount: mentionHidden })}
           selected={mentionIndex}
           surface="file"
           {...(effectiveColumns !== undefined ? { columns: effectiveColumns } : {})}

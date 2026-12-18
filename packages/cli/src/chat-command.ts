@@ -114,6 +114,7 @@ import {
   handleQuickShell,
   resolveFileMentions
 } from "./chat/input-workflow.js";
+import { gitCheckIgnoredPaths } from "./chat/git-check-ignore.js";
 import { filterBenchmarkIsolationTools } from "./chat/tool-runtime.js";
 import {
   renderUnknownSlashCommand
@@ -2146,7 +2147,7 @@ async function runChatCommand(
     // X3: resolve `@file` mentions into governed file context (anti-leak enforced). The MODEL sees the
     // augmented input; the USER sees the original line + an "included" notice per file.
     const mentionResult = prompt.includes("@")
-      ? await resolveFileMentions(prompt, mentionSandbox)
+      ? await resolveFileMentions(prompt, mentionSandbox, { ignoredPaths: (paths) => gitCheckIgnoredPaths(workspaceRoot, paths) })
       : { input: prompt, notices: [] as readonly string[] };
     const contextResult = await applyPinnedContext(mentionResult.input, pinnedContexts, mentionSandbox);
     if (stopping) break;
