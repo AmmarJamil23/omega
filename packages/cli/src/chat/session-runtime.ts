@@ -18,7 +18,7 @@ import {
   renderResumeMarker,
   resolveSessionRecord,
   restoreSessionTitle,
-  restoreTranscript
+  restoreModelHistory
 } from "./session-controls.js";
 import type { ChatCommandIo, ChatResumeRecord, ChatStartupNoticeRecord } from "./types.js";
 import {
@@ -114,7 +114,7 @@ export async function createChatSessionRuntime(options: ChatSessionRuntimeOption
   const sessionStore: DurableRunStore = options.io.sessionStore
     ?? openChatSessionStore(options.args, options.workspaceRoot);
   const sessionRecord = await resolveSessionRecord(sessionStore, options.agent, sessionId, projectId, userId);
-  const restored = restoreTranscript(sessionRecord);
+  const restored = restoreModelHistory(sessionRecord);
   const history: Message[] = [...restored];
   const restoredInputHistory = restored
     .filter((message): message is Message & { content: string } => message.role === "user" && typeof message.content === "string")

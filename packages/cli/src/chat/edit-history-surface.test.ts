@@ -136,6 +136,36 @@ describe("edit history surface", () => {
   });
 });
 
+describe("empty /undo in a resumed session", () => {
+  it.each([false, true] as const)("says earlier edits are not tracked (workflow=%s), and keeps the JSON receipt", async (workflow) => {
+    const out = capture();
+    const sandbox = {
+      readFile: async () => { throw new Error("Unexpected read"); },
+      writeFile: async () => undefined,
+      deleteFile: async () => undefined
+    };
+    const base = { io: { stdout: out.stdout }, sandbox, undoStack: [] as ChatEditDelta[], redoStack: [] as ChatEditDelta[], resumedSession: () => true, ...(workflow ? { getLastWorkflowReceipt: editWorkflowReceipt } : {}) };
+    const [undo] = createEditHistorySlashCommands({ ...base, json: false });
+    await undo?.run("/undo", undefined as never);
+    expect(out.text()).toContain("\n  Nothing to undo (edits made before this session was resumed are not tracked by /undo).\n");
+    expect(out.text()).toContain("  next: /diff -> /redo -> Ask: revert a change -> /undo\n");
+    expect(out.text()).not.toContain("no edits applied this session");
+
+    if (!workflow) {
+      const json = capture();
+      const [undoJson] = createEditHistorySlashCommands({ ...base, io: { stdout: json.stdout }, json: true });
+      await undoJson?.run("/undo", undefined as never);
+      expect(JSON.parse(json.text().trim())).toEqual({
+        protocol: "omega-chat-edit-history/v0",
+        command: "undo",
+        status: "nothing",
+        undo: "nothing",
+        next: { help: "/help undo" }
+      });
+    }
+  });
+});
+
 describe("line-mode empty edit-history guidance", () => {
   it.each([
     ["undo", false], ["redo", false], ["undo", true], ["redo", true]

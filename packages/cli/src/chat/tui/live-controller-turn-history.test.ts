@@ -1,8 +1,8 @@
 /**
  * Model history must match the screen when a turn ends without an accepted reply: a failed turn,
  * an interrupt before any text, a draft shown before the turn failed. Each leaves a fixed marker
- * after the request, and sending the same request again (/retry, /continue) replaces the
- * unanswered copy instead of sending it twice. The withheld-draft rows
+ * after the request. Sending the same request again (/retry, /continue) appends a new attempt and
+ * leaves the unanswered copy and its marker in place, as /retry promises. The withheld-draft rows
  * are covered in turn-failure-disposition.test.ts.
  */
 import { afterEach, describe, expect, it, vi } from "vitest";
@@ -150,7 +150,7 @@ describe("model history after a turn with no accepted reply", () => {
     return { live, c };
   }
 
-  it("an interrupt before any text leaves a no-reply marker, and /continue sends the request once", async () => {
+  it("an interrupt before any text leaves a no-reply marker, and /continue appends a new attempt after it", async () => {
     const provider = new ScriptedProvider();
     const { live, c } = await start(provider);
     live.submit("hold alpha");
@@ -161,8 +161,11 @@ describe("model history after a turn with no accepted reply", () => {
       timeout: 20_000,
     });
     const rows = conversationRows(provider.requests.at(-1)!);
-    expect(rows.filter((row) => row === "user: hold alpha")).toHaveLength(1);
-    expect(rows).not.toContain(`system: ${TURN_INTERRUPTED_NO_REPLY_MARKER}`);
+    expect(rows.filter((row) => !row.startsWith("system: [MEMORY CONTEXT")).slice(-3)).toEqual([
+      "user: hold alpha",
+      `system: ${TURN_INTERRUPTED_NO_REPLY_MARKER}`,
+      "user: hold alpha",
+    ]);
 
     live.submit("hold bravo");
     await vi.waitFor(() => expect(provider.holds).toBe(2), { timeout: 20_000 });
@@ -178,7 +181,7 @@ describe("model history after a turn with no accepted reply", () => {
     expect(next.filter((row) => row.startsWith("user: ")).at(-1)).toBe("user: charlie");
   }, 45_000);
 
-  it("a failed turn leaves a no-reply marker, and /retry replaces the unanswered request", async () => {
+  it("a failed turn leaves a no-reply marker, and /retry appends a new attempt after it", async () => {
     const provider = new ScriptedProvider();
     const { live, c } = await start(provider);
     live.submit("fail delta");
@@ -202,8 +205,11 @@ describe("model history after a turn with no accepted reply", () => {
       timeout: 20_000,
     });
     const retried = conversationRows(provider.requests.at(-1)!);
-    expect(retried.filter((row) => row === "user: fail foxtrot")).toHaveLength(1);
-    expect(retried.filter((row) => row.startsWith("user: ")).at(-1)).toBe("user: fail foxtrot");
+    expect(retried.filter((row) => !row.startsWith("system: [MEMORY CONTEXT")).slice(-3)).toEqual([
+      "user: fail foxtrot",
+      `system: ${TURN_FAILED_NO_REPLY_MARKER}`,
+      "user: fail foxtrot",
+    ]);
   }, 45_000);
 
   it("a turn that fails after a draft was shown keeps that draft in history with a cut-off marker", async () => {

@@ -286,8 +286,21 @@ export function findChatSessionRecord(
   return candidates[0];
 }
 
-/** Reconstruct the ordered user/assistant `Message[]` history (and the chat's turn markers) from a durable record's transcript. */
+/** Reconstruct the ordered user/assistant `Message[]` conversation from a durable record's transcript. */
 export function restoreTranscript(record: DurableRunRecord): Message[] {
+  return restoreTranscriptRows(record, false);
+}
+
+/**
+ * The model history a resume continues from: the conversation plus the chat's fixed turn markers
+ * (turn-history-markers.ts), so the model sees the same cut-off and no-reply notes it saw before.
+ * Search, summaries, counts and repaints read {@link restoreTranscript}, which leaves them out.
+ */
+export function restoreModelHistory(record: DurableRunRecord): Message[] {
+  return restoreTranscriptRows(record, true);
+}
+
+function restoreTranscriptRows(record: DurableRunRecord, withTurnMarkers: boolean): Message[] {
   const raw = record.metadata?.[CHAT_TRANSCRIPT_METADATA_KEY];
   if (!Array.isArray(raw)) {
     return [];
@@ -302,7 +315,7 @@ export function restoreTranscript(record: DurableRunRecord): Message[] {
     const content = entryObj.content;
     if (role === "system" && typeof content === "string") {
       // Only the chat's own fixed turn markers come back; any other system text in a record is dropped.
-      if (isTurnHistoryMarker({ role, content })) messages.push({ role, content });
+      if (withTurnMarkers && isTurnHistoryMarker({ role, content })) messages.push({ role, content });
       continue;
     }
     if ((role === "user" || role === "assistant") && typeof content === "string") {
@@ -1622,7 +1635,7 @@ export async function loadSessionTranscript(
   const title = restoreSessionTitle(record);
   return {
     ok: true,
-    history: restoreTranscript(record),
+    history: restoreModelHistory(record),
     recordId: record.id,
     taskTreeReceipts: restoreTaskTreeReceipts(record),
     ...(title !== undefined ? { title } : {})

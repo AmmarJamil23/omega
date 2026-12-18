@@ -30,18 +30,14 @@ export const TURN_INTERRUPTED_NO_REPLY_MARKER =
 export const TURN_WITHHELD_NO_REPLY_MARKER =
   "[the request above got no reply — omega withheld the draft answer]";
 
-const NO_REPLY_MARKERS: ReadonlySet<string> = new Set([
-  TURN_FAILED_NO_REPLY_MARKER,
-  TURN_INTERRUPTED_NO_REPLY_MARKER,
-  TURN_WITHHELD_NO_REPLY_MARKER,
-]);
-
 const TURN_HISTORY_MARKERS: ReadonlySet<string> = new Set([
   TURN_INTERRUPTED_CUT_OFF_MARKER,
   TURN_FAILED_CUT_OFF_MARKER,
   TURN_EXIT_CUT_OFF_MARKER,
   TURN_WITHHELD_DRAFT_MARKER,
-  ...NO_REPLY_MARKERS,
+  TURN_FAILED_NO_REPLY_MARKER,
+  TURN_INTERRUPTED_NO_REPLY_MARKER,
+  TURN_WITHHELD_NO_REPLY_MARKER,
 ]);
 
 /** True for a system row that is exactly one of the markers above. */
@@ -51,29 +47,4 @@ export function isTurnHistoryMarker(message: Pick<Message, "role" | "content">):
     typeof message.content === "string" &&
     TURN_HISTORY_MARKERS.has(message.content)
   );
-}
-
-function isNoReplyMarker(message: Message): boolean {
-  return (
-    message.role === "system" &&
-    typeof message.content === "string" &&
-    NO_REPLY_MARKERS.has(message.content)
-  );
-}
-
-/**
- * Before the same request is sent again (`/retry`, `/continue`, or typed again): drop the earlier
- * copy when it got no reply, with its no-reply markers, so the model does not see the request twice.
- * Applies only when the history ends with that user row followed by at least one no-reply marker.
- * Returns the number of rows removed.
- */
-export function dropUnansweredRepeat(history: Message[], userText: string): number {
-  let index = history.length;
-  while (index > 0 && isNoReplyMarker(history[index - 1]!)) index -= 1;
-  if (index === history.length || index === 0) return 0;
-  const candidate = history[index - 1]!;
-  if (candidate.role !== "user" || candidate.content !== userText) return 0;
-  const removed = history.length - (index - 1);
-  history.splice(index - 1, removed);
-  return removed;
 }

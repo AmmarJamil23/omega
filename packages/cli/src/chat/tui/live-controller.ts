@@ -400,7 +400,6 @@ import {
   turnFailureDisposition, turnFailureHistoryRows,
 } from "./turn-failure-disposition.js";
 import {
-  dropUnansweredRepeat,
   TURN_EXIT_CUT_OFF_MARKER,
   TURN_INTERRUPTED_CUT_OFF_MARKER,
   TURN_INTERRUPTED_NO_REPLY_MARKER,
@@ -4787,12 +4786,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // on /undo (forward-apply on /redo). No tool-layer threading — purely controller-side, git-backed (codex-style).
   let turnDiffs: string[] = [];
   const undoStack: Array<{ readonly turn: number; readonly diffs: string[]; readonly seq: number }> = [];
-  // The record of a session restored from disk at startup: its earlier edits are on disk but not on
-  // these in-memory stacks. /undo names that only while this record is still the live session.
-  let resumedSessionRecordId: string | undefined;
-  const resumedSessionIsLive = (): boolean =>
-    resumedSessionRecordId !== undefined && sessionStore !== undefined && sessionRecordId !== undefined
-    && resolveLiveChatSessionRecordId(sessionStore, sessionRecordId) === resumedSessionRecordId;
+  // Whether the live session was restored from disk (startup resume or /resume), so its earlier edits
+  // are on no undo stack here. The slash composition owns it; bound once the session is built.
+  let resumedSessionIsLive: () => boolean = () => false;
   const redoStack: Array<{ readonly turn: number; readonly diffs: string[]; readonly seq: number }> = [];
   const structuredEditUndoStack: ChatEditDelta[] = [];
   const structuredEditRedoStack: ChatEditDelta[] = [];
@@ -7185,7 +7181,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           rsiEnabled: liveRsiEnabled
         });
         history.push(...session.history);
-        if (session.history.length > 0) resumedSessionRecordId = session.sessionRecord.id;
         // X-8 — only the conversation, and only when there IS one. System/developer/tool rows carry the
         // prompt scaffolding, not the exchange the operator remembers; replaying those would make a
         // resume look like a wall of machinery. A fresh session has no history, so this stays empty and nothing is painted.
@@ -7696,6 +7691,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         });
 
         resolveSlashResultChannel = (line: string) => composition.registry.resolve(line)?.command.resultChannel;
+        resumedSessionIsLive = composition.resumedSessionIsLive;
         liveRegisteredSlashCommandsFn = () => [
           ...new Set([
             ...TUI_NATIVE_COMMANDS.map((command) => command.name),
@@ -8853,8 +8849,6 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? { preferredOrganismTaskTreeRoute: preferredOrganismTaskTreeRoute() }
           : {}),
       });
-      // The same request sent again after it got no reply (/retry, /continue, or typed again) replaces the unanswered copy.
-      dropUnansweredRepeat(history, persistedTurnText);
       history.push(withChatTurnAuthor(isRuntimeSteeringText(persistedTurnText) ? { role: "user", content: persistedTurnText, metadata: { omegaSyntheticTurn: "steering" } } : { role: "user", content: persistedTurnText }, userId));
       h.onStatus({
         busy: true,
@@ -11797,7 +11791,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               candidateResolutionStreamTail = "";
               candidateResolutionStreamHidden = false;
             }
-            // Unique: a /retry that fails again can leave history the same length as the first failure.
+            // Unique per failure card, whatever the history length.
             h.onMessage({ id: `sys-${history.length}-${createIdentifierSuffix()}`, role: "system", text: controllerHeldAdmissionRefusal()?.message ?? hostOriginatedTurnFailureCard(err) ?? formatTuiTurnFailure(err, { elapsedMs: Date.now() - turnStartedAtMs, retries: stallRetries }), liveStream: disposition.liveStream });
           }
         } finally {
@@ -12659,9 +12653,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     // RESUME-AFTER-CANCEL (owner request): re-run the most-recently-cancelled turn. Returns true when
     // there was cancelled work to resume (and starts it), false otherwise so the caller can fall back
-    // to the session picker. A salvaged partial is already in history, so re-submitting the original
-    // input continues from that context; with no partial, submit replaces the unanswered copy of the
-    // request (dropUnansweredRepeat) instead of sending it twice. Cleared on consume + on any fresh
+    // to the session picker. A salvaged partial (or a no-reply marker) is already in history, so
+    // re-submitting the original input appends a new attempt after it. Cleared on consume + on any fresh
     // submit, so `/continue` never re-fires a stale or already-resumed turn.
     resumeInterrupted(): boolean {
       // Guard readiness BEFORE consuming, so a not-yet-ready controller keeps the resumable for a retry.

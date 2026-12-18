@@ -102,7 +102,7 @@ describe("GATE-RW-205 — empty-state control receipts give a next step", () => 
   }, 60_000);
 
   // The undo stacks live in the process: after a resume, say the earlier edits are not tracked.
-  it("/undo in a resumed session says edits from before the resume are not tracked", async () => {
+  it("/undo in a resumed session (startup or /resume) says edits from before the resume are not tracked", async () => {
     const workspaceRoot = mkdtempSync(path.join(tmpdir(), "omega-empty-state-"));
     const sessionStore = new InMemoryDurableRunStore();
     const args = ["--backend", "echo", "--session", "undo-after-resume"];
@@ -138,6 +138,13 @@ describe("GATE-RW-205 — empty-state control receipts give a next step", () => 
         resumedController.undoEdits?.();
         const last = resumed.messages.filter((m) => m.text.includes("nothing to undo")).at(-1);
         expect(last?.text).not.toContain("resumed");
+      }, { timeout: 20_000 });
+      // A mid-session /resume restores the saved session: its earlier edits are untracked again.
+      resumedController.dispatchSlash?.("/resume undo-after-resume");
+      await vi.waitFor(() => {
+        resumedController.undoEdits?.();
+        const last = resumed.messages.filter((m) => m.text.includes("nothing to undo")).at(-1);
+        expect(last?.text).toContain("edits made before this session was resumed are not tracked by /undo");
       }, { timeout: 20_000 });
     } finally {
       await resumedController.shutdown?.();
