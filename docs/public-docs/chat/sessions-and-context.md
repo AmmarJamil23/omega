@@ -68,7 +68,7 @@ The first process saved two turns and a title. The second restored both, listed 
 | `/rewind [turns]` | command | 1 | Remove the last turns from the context and the saved transcript. Alias `/checkpoint` |
 | `/fork [id]`, `/export [file]`, `/title <title>` | command | none | Copy the session into a new one and switch to it; write the transcript as Markdown; name the session |
 | `/new`, `/clear [chat\|context\|screen]` | command | none | Start a fresh session (memory stays); clear the context or the screen |
-| `/compact [--dry-run] [--keep-recent <turns>] [instructions]` | command | keeps the 4 most recent messages; `--keep-recent <n>` keeps the last n turns | Fold older turns into a summary written by the model |
+| `/compact [--dry-run] [--keep-recent <turns>] [instructions]` | command | keeps the 4 most recent messages, or fewer recent turns when the older ones are too short to summarize; `--keep-recent <n>` keeps the last n turns | Fold older turns into a summary written by the model |
 | `/compact --auto on` / `/compact --auto off` | command | on | Save whether interactive chat folds older turns at 90% pressure |
 | `--no-auto-compact` | launch flag | unset | Skip automatic folds for this invocation without changing the saved preference |
 | `/instructions [reload]` | command | none | Show which project instruction files are in the prompt, or read them again |
@@ -152,7 +152,7 @@ The `session_search` tool reads this project's sessions; `recent: true` lists th
 
 ### Read the pressure percentage
 
-Each automatic trigger fires once per crossing. A 90% fold or prompt also uses up the forecast, so pressure that falls back to between 70% and 90% shows no forecast. At 90% or more with too few older turns to fold, chat shows neither and checks again after the next turn. When the turns before the last 4 messages are too short to summarize, the automatic fold keeps fewer recent turns, always at least the last one.
+Each automatic trigger fires once per crossing. A 90% fold or prompt also uses up the forecast, so pressure that falls back to between 70% and 90% shows no forecast. At 90% or more with too few older turns to fold, chat shows neither and checks again after the next turn. When the turns before the last 4 messages are too short to summarize, the automatic fold and a bare `/compact` keep fewer recent turns, always at least the last one.
 
 The percentage in the forecast and fold notices, and the `pct` field of the line-mode JSON record `{"autoCompaction":{"kind":"forecast","pct":89}}`, is tokens used divided by the model's context window, times 100, rounded. It can pass 100. The full-screen status bar shows it as `ctx ~N%` while the count is still an estimate; the `~` goes once the provider's reported usage confirms it. Tokens used is the larger of two counts:
 

@@ -1525,8 +1525,8 @@ export function createChatSlashComposition(
       compact: async (compactArgs, ctx) => {
         // The history this fold reads; anything appended while the summary runs is kept on landing.
         const snapshot = [...input.history];
-        // --keep-recent <n> keeps the last n turns; an automatic fold may keep fewer when the default span is too short.
-        const keepRecent = ctx.autoCompactionSignal !== undefined && compactArgs.keepRecentUnit === undefined
+        // --keep-recent <n> keeps the last n turns; bare /compact (manual or automatic) may keep fewer when the default span is too short.
+        const keepRecent = compactArgs.keepRecentUnit === undefined
           ? autoCompactKeepRecentMessages(snapshot) : compactKeepRecentMessages(snapshot, compactArgs);
         const plan = planContextCompaction(snapshot, { maxTokens: 0, keepRecent, force: true });
         if (plan.toSummarize.length === 0) {

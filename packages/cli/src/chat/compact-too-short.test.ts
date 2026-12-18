@@ -166,6 +166,19 @@ describe("/compact keeps a span too short to summarize, and counts turns (OME-11
     expect(next.filter((t) => t === bigB).length).toBe(1);
   }, 60_000);
 
+  it("a bare manual /compact, and its preview, use the same split as the automatic fold", async () => {
+    const [bigA, bigB] = [LONG_TURNS[0]!.trimEnd(), LONG_TURNS[1]!.trimEnd()];
+    const provider = new SummaryProvider(SHORT_SUMMARY);
+    const out = await run(provider, ["hi there", bigA, bigB, "/compact --dry-run", "/compact", "cobalt after"]);
+    expect(out).toContain("/compact preview: would fold 2 earlier turns into a summary and keep the last turn as written.");
+    expect(out).not.toContain("too short to summarize");
+    expect(provider.summaryRequests.length, out).toBe(1);
+    const folded = provider.summaryRequests[0]!.messages.map(text).find((t) => t.startsWith(HEADER)) ?? "";
+    expect(folded).toContain("hi there");
+    expect(folded).toContain(bigA);
+    expect(folded).not.toContain(bigB);
+  }, 60_000);
+
   it("a long span compacts, and the human output counts turns", async () => {
     const provider = new SummaryProvider(SHORT_SUMMARY);
     const out = await run(provider, [...LONG_TURNS, "/compact --keep-recent 1", "cobalt after"]);

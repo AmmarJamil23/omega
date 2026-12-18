@@ -16,7 +16,7 @@ const COMPACT_PROTOCOL = "omega-chat-compact/v0";
 const AUTO_COMPACT_OPT_IN_PROTOCOL = "omega-chat-auto-compact/v1";
 const DEFAULT_KEEP_RECENT = 4;
 
-/** Use the same tool-safe split as the automatic fold before consuming an automatic fold. */
+/** Use the same tool-safe split as bare `/compact` (manual or automatic) before consuming an automatic fold. */
 export function canFoldDefaultHistory(history: readonly Message[]): boolean {
   return foldedSpan(history, autoCompactKeepRecentMessages(history)).length > 0;
 }
@@ -26,7 +26,7 @@ function foldedSpan(history: readonly Message[], keepRecent: number): Message[] 
 }
 
 /**
- * The message count an automatic fold keeps: the last DEFAULT_KEEP_RECENT messages, unless the span before
+ * The message count bare `/compact` (manual or automatic) keeps: the last DEFAULT_KEEP_RECENT messages, unless the span before
  * them is too short to summarize (large recent turns behind a tiny first one). Then it keeps the most recent
  * turns, at least one, whose older span is long enough to fold. When no split clears the floor, the default stays.
  */
@@ -764,8 +764,8 @@ export function formatCompactReceipt(receipt: ChatCompactReceipt, json: boolean)
  * OME-1281: `--keep-recent <n>` (and its alias `--keep <n>`) keeps the last n TURNS as written. A turn is a
  * row that opens one (a user row that is neither a summary nor a steering row, see opensTranscriptTurn) and
  * every row after it up to the next one, so its replies and tool rows stay with it. The parse marks the
- * count with `keepRecentUnit: "turns"`. Bare `/compact` keeps the last DEFAULT_KEEP_RECENT messages, the
- * split the automatic fold shares (canFoldDefaultHistory).
+ * count with `keepRecentUnit: "turns"`. Bare `/compact` keeps the last DEFAULT_KEEP_RECENT messages, or fewer
+ * when the span before them is too short (autoCompactKeepRecentMessages), the split the automatic fold shares.
  */
 export interface ChatCompactArgs {
   /** Set by `--keep-recent <n>` or `--keep <n>`: `keepRecent` counts turns. Absent: it counts messages. */
