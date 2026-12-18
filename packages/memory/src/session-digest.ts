@@ -574,7 +574,7 @@ export async function writeSessionDigests(
   const screen = dataField(request, "screen");
   if (screen !== undefined && typeof screen !== "function") throw new TypeError("A session digest screen is a function.");
 
-  const visible = await store.list(undefined, { identity: scopeIdentity });
+  const visible = await findBoundedSessionDigestRecords(store, { sessionId, identity: scopeIdentity });
   const turnsByTenancy = new Map<string, MemoryRecord[]>();
   const priorByTenancy = new Map<string, MemoryRecord[]>();
   for (const record of visible) {
@@ -763,7 +763,7 @@ export async function reflectSessionDigests(
   const scopeIdentity = identity as MemoryScopeIdentity;
   const completeFn = complete as SessionDigestCompletion;
 
-  const initialVisible = await store.list(undefined, { identity: scopeIdentity });
+  const initialVisible = await findBoundedSessionDigestRecords(store, { identity: scopeIdentity, digestsOnly: true });
   const initialSorted = collectParsedDigestsOldestFirst(initialVisible, undefined);
   const beforeTokens = estimateRawDigestsTokens(initialSorted);
   if (initialSorted.length < 2 || beforeTokens <= targetTokens) {
@@ -898,7 +898,7 @@ export async function reflectSessionDigests(
       }
     }
 
-    const nextVisible = await store.list(undefined, { identity: scopeIdentity });
+    const nextVisible = await findBoundedSessionDigestRecords(store, { identity: scopeIdentity, digestsOnly: true });
     currentSorted = collectParsedDigestsOldestFirst(nextVisible, undefined);
     currentTokens = estimateRawDigestsTokens(currentSorted);
     if (passEpochsWritten === 0) break;
@@ -1029,7 +1029,24 @@ export async function pruneSessionDigestsForErasedRecord(
   readonly auditEntriesRedacted: number;
 }> {
   const redactContent = options.redactContent ?? true;
-  const records = await store.list();
+  const findLive = (store as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
+  let records: MemoryRecord[];
+  if (typeof findLive === "function") {
+    try {
+      records = await (findLive as (q: { readonly hasSessionDigest: true }) => Promise<MemoryRecord[]>).call(
+        store,
+        { hasSessionDigest: true }
+      );
+    } catch (error) {
+      if (error instanceof Error && error.name === "MemoryIdentityRequiredError") {
+        records = await store.list();
+      } else {
+        throw error;
+      }
+    }
+  } else {
+    records = await store.list();
+  }
   let refreshed = 0;
   let removed = 0;
   let auditEntriesRedacted = 0;
@@ -1657,4 +1674,53 @@ export function renderSessionDigestSection(
   const text = [SESSION_DIGEST_SECTION_HEADER, ...oldestFirst.flatMap(({ digest, lines }, index) =>
     [`Session ${index + 1} - ${sessionDateLabel(digest.parsed.startedAt)}`, ...lines])].join("\n");
   return { text, records: oldestFirst.map(({ digest }) => digest.record) };
+}
+
+const SESSION_DIGEST_BOUNDED_LIMIT = 2048;
+const SESSION_DIGEST_ALL_SCOPES: readonly MemoryRecord["scope"][] = ["session", "user", "workspace", "org", "agent", "global"];
+
+async function findBoundedSessionDigestRecords(
+  store: Pick<MemoryStore, "delete" | "list" | "put"> & Partial<Pick<MemoryStore, "search">>,
+  options: { readonly sessionId?: string; readonly identity: MemoryScopeIdentity; readonly digestsOnly?: boolean }
+): Promise<MemoryRecord[]> {
+  const findLive = (store as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
+  if (typeof findLive === "function") {
+    const fn = findLive as (q: {
+      readonly sessionId?: string;
+      readonly hasSessionDigest?: boolean;
+      readonly identity: MemoryScopeIdentity;
+      readonly limit: number;
+    }) => Promise<MemoryRecord[]>;
+    if (options.digestsOnly === true || options.sessionId === undefined) {
+      return await fn.call(store, { hasSessionDigest: true, identity: options.identity, limit: SESSION_DIGEST_BOUNDED_LIMIT });
+    }
+    const [turns, digests] = await Promise.all([
+      fn.call(store, { sessionId: options.sessionId, identity: options.identity, limit: SESSION_DIGEST_BOUNDED_LIMIT }),
+      fn.call(store, { hasSessionDigest: true, identity: options.identity, limit: SESSION_DIGEST_BOUNDED_LIMIT })
+    ]);
+    const seen = new Set<string>();
+    const out: MemoryRecord[] = [];
+    for (const record of [...turns, ...digests]) {
+      if (seen.has(record.id)) continue;
+      seen.add(record.id);
+      out.push(record);
+    }
+    return out;
+  }
+  if (typeof store.search === "function") {
+    const id = options.identity;
+    const hits = await store.search({
+      text: options.sessionId ?? "session",
+      scopes: [...SESSION_DIGEST_ALL_SCOPES],
+      ...(options.digestsOnly === true ? { tags: ["session-digest"] } : {}),
+      ...(typeof id.ownerId === "string" && id.ownerId.length > 0 ? { ownerId: id.ownerId } : {}),
+      ...(typeof id.orgId === "string" && id.orgId.length > 0 ? { orgId: id.orgId } : {}),
+      ...(typeof id.workspaceId === "string" && id.workspaceId.length > 0 ? { workspaceId: id.workspaceId } : {}),
+      ...(typeof id.agentId === "string" && id.agentId.length > 0 ? { agentId: id.agentId } : {}),
+      ...(options.sessionId !== undefined ? { sessionId: options.sessionId } : typeof id.sessionId === "string" && id.sessionId.length > 0 ? { sessionId: id.sessionId } : {}),
+      limit: SESSION_DIGEST_BOUNDED_LIMIT
+    });
+    return hits.slice(0, SESSION_DIGEST_BOUNDED_LIMIT).map((hit) => hit.record);
+  }
+  return [];
 }

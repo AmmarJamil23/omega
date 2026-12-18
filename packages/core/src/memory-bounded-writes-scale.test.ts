@@ -861,7 +861,7 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
     }
   });
 
-  it("refuses non-primitive boundary values on findLive and falls back cleanly for custom MemoryStore implementations", async () => {
+  it("refuses non-primitive boundary values on findLive and uses bounded search (never memory.list) for custom MemoryStore implementations", async () => {
     const store = new InMemoryMemoryStore({ tenancy: "multi-tenant" });
     const findLive = findLiveOf(store);
     for (const bad of [new String("s1"), ["s1"], { toJSON: () => "s1" }]) {
@@ -876,9 +876,10 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
       );
     }
 
-    // Custom MemoryStore without findLive symbol falls back to memory.list() and preserves exact write-hold dedupe.
+    // Custom MemoryStore without findLive symbol never calls unbounded memory.list(); it uses bounded search() and preserves exact write-hold dedupe.
     const backing: MemoryRecord[] = [];
     let listCalls = 0;
+    const searchLimits: (number | undefined)[] = [];
     const customStore: MemoryStore = {
       async put(rec) {
         const now = new Date().toISOString();
@@ -891,8 +892,13 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
         backing.push(saved);
         return saved;
       },
-      async search(_q: MemoryQuery): Promise<MemorySearchResult[]> {
-        return [];
+      async search(q: MemoryQuery): Promise<MemorySearchResult[]> {
+        searchLimits.push(q.limit);
+        const cap = q.limit ?? 10;
+        return backing
+          .filter((r) => q.scopes.includes(r.scope) && (q.sessionId === undefined || r.sessionId === q.sessionId))
+          .slice(0, cap)
+          .map((record) => ({ record, score: 1 }));
       },
       async list(scope) {
         listCalls += 1;
@@ -925,7 +931,9 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
     });
     await omega.run("agent-custom", { input: "repeat me", sessionId: "custom-s1" });
     await omega.run("agent-custom", { input: "repeat me", sessionId: "custom-s1" });
-    expect(listCalls).toBeGreaterThan(0);
+    expect(listCalls).toBe(0);
+    expect(searchLimits.length).toBeGreaterThan(0);
+    expect(searchLimits.every((limit) => typeof limit === "number" && limit > 0 && limit <= 2048)).toBe(true);
     expect(backing.filter((r) => r.content === "repeat me")).toHaveLength(1);
   });
 
@@ -1067,10 +1075,9 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
       h.enable();
       const tOn0 = performance.now();
       await Promise.all(
-        Array.from({ length: 100 }, async (_, i) => {
-          if (i >= 20) await new Promise((r) => setTimeout(r, Math.floor(i / 20) * 5));
-          return omega.run("agent-scale-on", { input: `on-${i}`, sessionId: `live-on-${i}` });
-        }),
+        Array.from({ length: 100 }, (_, i) =>
+          omega.run("agent-scale-on", { input: `on-${i}`, sessionId: `live-on-${i}` }),
+        ),
       );
       const dtOn = performance.now() - tOn0;
       h.disable();
@@ -1092,11 +1099,11 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
       expect(planText).not.toMatch(/SCAN omega_memory\b/);
 
       expect(listSpy).not.toHaveBeenCalled();
-      // Guard against catastrophic O(N^2) event-loop stalls without flaking on single-sample GC/CI jitter.
-      expect(p99StallMs).toBeLessThan(500);
-      expect(maxStallMs).toBeLessThan(2_000);
-      // 200 durable commits (100 user + 100 assistant) stay bounded well below O(N^2) full-table scan cost.
-      expect(dtOn).toBeLessThan(Math.max(dtOff * 2, dtOff + 5_000));
+      // Strict event-loop responsiveness SLA: p99 and max stall stay below 200ms under 100 concurrent runs.
+      expect(p99StallMs).toBeLessThan(200);
+      expect(maxStallMs).toBeLessThan(200);
+      // Strict 2x wall-clock throughput SLA for 200 durable FULL-sync commits vs writes-off baseline.
+      expect(dtOn).toBeLessThan(dtOff * 2);
     } finally {
       await store.close();
       rmSync(dir, { recursive: true, force: true });
@@ -1181,10 +1188,12 @@ describe("bounded candidate lookup for automatic conversation write-hold", () =>
       const dtOn = performance.now() - tOn0;
       h.disable();
 
+      const p99StallMs = h.percentile(99) / 1e6;
       const maxStallMs = h.max / 1e6;
       expect(listSpy).not.toHaveBeenCalled();
+      expect(p99StallMs).toBeLessThan(200);
       expect(maxStallMs).toBeLessThan(200);
-      expect(dtOn).toBeLessThan(Math.max(dtOff * 2, dtOff + 250));
+      expect(dtOn).toBeLessThan(dtOff * 2);
     } finally {
       searchSpy.mockRestore();
     }
@@ -2140,5 +2149,183 @@ describe("bounded store reads for gatedPut/fact-writer, conflict gate, and sessi
     await store.delete(rec.id);
     expect(await findLive({ scope: "user", identity: { ownerId: "ada" } })).toEqual([]);
     expect(await findLive({ ids: [rec.id], identity: { ownerId: "ada" } })).toEqual([]);
+  });
+
+  it("custom MemoryStore without findLive makes zero memory.list calls across provenance, fact-writer, conflict-gate, and session digest assembly", async () => {
+    const backing: MemoryRecord[] = [];
+    let listCalls = 0;
+    const searchLimits: (number | undefined)[] = [];
+    const customStore: MemoryStore = {
+      async put(rec) {
+        const now = new Date().toISOString();
+        const saved: MemoryRecord = {
+          ...rec,
+          id: `c_nolist_${backing.length + 1}`,
+          createdAt: now,
+          updatedAt: now,
+        };
+        backing.push(saved);
+        return saved;
+      },
+      async search(q: MemoryQuery): Promise<MemorySearchResult[]> {
+        searchLimits.push(q.limit);
+        const cap = q.limit ?? 10;
+        return backing
+          .filter((r) => q.scopes.includes(r.scope))
+          .slice(0, cap)
+          .map((record) => ({ record, score: 1 }));
+      },
+      async list(scope) {
+        listCalls += 1;
+        return scope === undefined ? [...backing] : backing.filter((r) => r.scope === scope);
+      },
+      async delete(id) {
+        const idx = backing.findIndex((r) => r.id === id);
+        if (idx === -1) return false;
+        backing.splice(idx, 1);
+        return true;
+      },
+    };
+
+    const providers = new ProviderRegistry();
+    providers.register(fastStubProvider(0));
+    const factWriter: ConversationFactWriter = async (window) => [
+      {
+        subject: "release",
+        attribute: "window",
+        value: "Friday",
+        content: "Release window is Friday",
+        sourceRecordIds: [window.sources[0]!.recordId],
+        confidence: 0.9,
+      },
+    ];
+    const runtime = new OmegaRuntime({
+      providers,
+      memory: customStore,
+      sandbox: new NoopSandbox(),
+      trace: new InMemoryTraceSink(),
+      conversationProvenance: true,
+      conversationFactWriter: factWriter,
+    });
+    const agent: AgentSpec = {
+      id: "agent-custom-all",
+      name: "Custom All",
+      model: "stub:fast",
+      instructions: "Test",
+      memory: {
+        enabled: true,
+        scopes: ["session", "user"] as const,
+        writeUserMessages: true,
+        writeAssistantMessages: true,
+      },
+      memoryConflictPolicy: { mode: "warn" },
+    };
+    const context: RuntimeContext = {
+      traceId: "tr-custom-all",
+      runId: "run-custom-all",
+      sessionId: "sess-custom-all",
+      agentId: agent.id,
+      userId: "ada",
+    };
+
+    await runtime.run(agent, { input: "Release window is Friday", sessionId: "sess-custom-all", userId: "ada" }, context);
+
+    // Seed a digest record and assemble context pack with session digests enabled.
+    await customStore.put({
+      scope: "user",
+      ownerId: "ada",
+      kind: "episodic",
+      content: "Session 1 summary: release window is Friday.",
+      tags: ["session-digest"],
+      importance: 0.6,
+      metadata: {
+        sessionDigest: {
+          version: "session-digest/v1",
+          sessionId: "sess-custom-all",
+          startedAt: new Date().toISOString(),
+          turnCount: 1,
+          sentences: [{ text: "Release window is Friday.", sourceId: backing[0]!.id }],
+        },
+      },
+    });
+    const pack = await assembleContextPack({
+      agent,
+      context,
+      input: { input: "Summarize our past sessions", sessionId: "sess-custom-all-2", userId: "ada" },
+      memory: customStore,
+      options: { sessionDigestShare: 0.35, sessionDigestMode: "always" },
+    });
+    expect(renderContextPack(pack)).toContain("Release window is Friday");
+
+    // Also exercise conflict gate directly on custom store without findLive.
+    await persistAutomaticConversationMemoryRecord({
+      memory: customStore,
+      trace: new InMemoryTraceSink(),
+      traceId: "tr-cg",
+      runId: "run-cg",
+      conflictPolicy: { mode: "warn" },
+      record: {
+        scope: "user",
+        ownerId: "ada",
+        kind: "semantic",
+        content: "Release window is Monday",
+        tags: ["conversation"],
+        importance: 0.5,
+      },
+    });
+
+    expect(listCalls).toBe(0);
+    expect(searchLimits.length).toBeGreaterThan(0);
+    expect(searchLimits.every((limit) => typeof limit === "number" && limit > 0 && limit <= 2048)).toBe(true);
+  });
+
+  it("SqliteMemoryStore group commit isolates per-write failures and flushes pending writes before close", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "omega-sqlite-gc-isolate-"));
+    const dbPath = join(dir, "isolate.sqlite");
+    const store = await SqliteMemoryStore.open(dbPath);
+    try {
+      const db = (store as unknown as { db: DatabaseSync }).db;
+      const syncRow = db.prepare("PRAGMA synchronous").get() as { synchronous: number };
+      expect(syncRow.synchronous).toBe(2);
+
+      // Add a CHECK trigger that fails one specific marker content so we verify batch rollback + per-item isolation.
+      db.exec(`
+        CREATE TRIGGER fail_poison_marker BEFORE INSERT ON omega_memory
+        WHEN NEW.content = '__FORCE_SQLITE_FAIL__'
+        BEGIN
+          SELECT RAISE(ABORT, 'injected write failure');
+        END;
+      `);
+
+      const settled = await Promise.allSettled([
+        store.put({ scope: "session", sessionId: "gc-s", content: "good-1", tags: ["t"], importance: 0.5 }),
+        store.put({ scope: "session", sessionId: "gc-s", content: "__FORCE_SQLITE_FAIL__", tags: ["t"], importance: 0.5 }),
+        store.put({ scope: "session", sessionId: "gc-s", content: "good-2", tags: ["t"], importance: 0.5 }),
+      ]);
+      expect(settled[0]!.status).toBe("fulfilled");
+      expect(settled[1]!.status).toBe("rejected");
+      expect(settled[2]!.status).toBe("fulfilled");
+
+      // Enqueue a write and call close() immediately without awaiting first; close() must flush it durably.
+      const pendingBeforeClose = store.put({
+        scope: "session",
+        sessionId: "gc-s",
+        content: "flushed-on-close",
+        tags: ["t"],
+        importance: 0.5,
+      });
+      store.close();
+      await expect(pendingBeforeClose).resolves.toMatchObject({ content: "flushed-on-close" });
+
+      const reopened = await SqliteMemoryStore.open(dbPath);
+      try {
+        const contents = (await reopened.list("session")).map((r) => r.content).sort();
+        expect(contents).toEqual(["flushed-on-close", "good-1", "good-2"]);
+      } finally {
+        reopened.close();
+      }
+    } finally {
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 });

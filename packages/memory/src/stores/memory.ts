@@ -18608,6 +18608,14 @@ function recordSessionKeyForBoundedIndex(record: MemoryRecord): string | undefin
   return typeof sourceSession === "string" ? sourceSession : undefined;
 }
 
+function recordSourceSessionKeyForBoundedIndex(record: MemoryRecord): string | undefined {
+  const meta = ownField(record, "metadata");
+  if (meta === null || typeof meta !== "object") return undefined;
+  const source = ownField(meta, "source");
+  const sourceSession = source !== null && typeof source === "object" ? ownField(source, "sessionId") : undefined;
+  return typeof sourceSession === "string" ? sourceSession : undefined;
+}
+
 function recordHasSessionDigestForBoundedIndex(record: MemoryRecord): boolean {
   const meta = ownField(record, "metadata");
   return meta !== null && typeof meta === "object" && ownField(meta, "sessionDigest") !== undefined;
@@ -18660,7 +18668,16 @@ function indexRecordForBoundedQueries(state: BoundedIndexState, record: MemoryRe
     }
     bindingBucket.add(record);
   }
+  const sourceSid = recordSourceSessionKeyForBoundedIndex(record);
   const sid = recordSessionKeyForBoundedIndex(record);
+  if (sourceSid !== undefined && sourceSid !== sid) {
+    let sourceBucket = state.bySession.get(sourceSid);
+    if (sourceBucket === undefined) {
+      sourceBucket = new Set();
+      state.bySession.set(sourceSid, sourceBucket);
+    }
+    sourceBucket.add(record);
+  }
   if (sid === undefined) return;
   let sessionBucket = state.bySession.get(sid);
   if (sessionBucket === undefined) {
@@ -18697,7 +18714,15 @@ function unindexRecordFromBoundedQueries(state: BoundedIndexState, record: Memor
       if (bindingBucket.size === 0) state.byBinding.delete(bindingKey);
     }
   }
+  const sourceSid = recordSourceSessionKeyForBoundedIndex(record);
   const sid = recordSessionKeyForBoundedIndex(record);
+  if (sourceSid !== undefined && sourceSid !== sid) {
+    const sourceBucket = state.bySession.get(sourceSid);
+    if (sourceBucket !== undefined) {
+      sourceBucket.delete(record);
+      if (sourceBucket.size === 0) state.bySession.delete(sourceSid);
+    }
+  }
   if (sid === undefined) return;
   const sessionBucket = state.bySession.get(sid);
   if (sessionBucket !== undefined) {

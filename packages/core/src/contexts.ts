@@ -4127,22 +4127,37 @@ export async function assembleRepairedContextPack(
     };
     const findLiveRepair = (request.memory as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
     let listed: MemoryRecord[];
-    if (typeof findLiveRepair === "function" && !Object.hasOwn(request.memory, "list")) {
+    if (typeof findLiveRepair === "function") {
       signal?.throwIfAborted();
       listed = await (findLiveRepair as (q: { readonly ids: readonly string[]; readonly identity: typeof repairIdentity }) => Promise<MemoryRecord[]>).call(
         request.memory,
         { ids: [...wanted], identity: repairIdentity }
       );
-    } else {
-      const settled = await Promise.allSettled(memoryPolicy.scopes.map(async (scope) => {
+    } else if (typeof (request.memory as { readonly get?: unknown }).get === "function") {
+      const getter = (request.memory as unknown as { get(id: string, opts?: { readonly identity?: typeof repairIdentity }): Promise<MemoryRecord | undefined> }).get;
+      const fetched: MemoryRecord[] = [];
+      for (const id of wanted) {
         signal?.throwIfAborted();
-        // As the run: the store applies the run's tenant rule, and the admission below stays the second check.
-        return request.memory.list(scope, { identity: repairIdentity });
-      }));
-      listed = settled.flatMap((result) => {
-        if (result.status === "rejected") throw result.reason;
-        return result.value;
+        const found = await getter.call(request.memory, id, { identity: repairIdentity });
+        if (found !== undefined) fetched.push(found);
+      }
+      listed = fetched;
+    } else if (typeof request.memory.search === "function") {
+      signal?.throwIfAborted();
+      const repairLimit = Math.max(64, wanted.size * 4);
+      const hits = await request.memory.search({
+        text: query.trim() || "memory",
+        scopes: [...memoryPolicy.scopes],
+        limit: repairLimit,
+        ...(repairIdentity.ownerId !== undefined ? { ownerId: repairIdentity.ownerId } : {}),
+        ...(repairIdentity.orgId !== undefined ? { orgId: repairIdentity.orgId } : {}),
+        ...(repairIdentity.workspaceId !== undefined ? { workspaceId: repairIdentity.workspaceId } : {}),
+        agentId: repairIdentity.agentId,
+        sessionId: repairIdentity.sessionId
       });
+      listed = hits.slice(0, repairLimit).map((hit) => hit.record);
+    } else {
+      listed = [];
     }
     const kinds = request.options?.kinds !== undefined ? [...request.options.kinds] : memoryPolicy.kinds;
     admitted = admittedMemoryRecords(listed.filter((record) => wanted.has(record.id)), {
@@ -5476,6 +5491,7 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
   };
   const barMemOpts = alwaysAttach ? resolveBarMemAssemblyOptions(request) : undefined;
   const needsAllVisibleRecords = barMemOpts !== undefined || (alwaysAttach && ownDataValue(request.options, "factResolveAuto") === true);
+  const CONTEXT_BOUNDED_DIGEST_LIMIT = 2048;
   const findLive = (request.memory as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
   const hasFindLive = typeof findLive === "function";
   const useBoundedDigestLookup = !needsAllVisibleRecords && hasFindLive;
@@ -5483,17 +5499,34 @@ async function assembleWithSessionDigests(request: ContextAssemblyRequest, share
   let digests: MemoryRecord[];
   try {
     // The store's own tenant rule first, then the caller's own scopes and exactly the caller's owner (or none).
-    listed = useBoundedDigestLookup
-      ? await (findLive as (q: { readonly hasSessionDigest: true; readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(
-          request.memory,
-          { hasSessionDigest: true, identity }
-        )
-      : hasFindLive
-        ? await (findLive as (q: { readonly identity: typeof identity }) => Promise<MemoryRecord[]>).call(
-            request.memory,
-            { identity }
-          )
-        : await request.memory.list(undefined, { identity });
+    if (useBoundedDigestLookup) {
+      listed = await (findLive as (q: { readonly hasSessionDigest: true; readonly identity: typeof identity; readonly limit: number }) => Promise<MemoryRecord[]>).call(
+        request.memory,
+        { hasSessionDigest: true, identity, limit: CONTEXT_BOUNDED_DIGEST_LIMIT }
+      );
+    } else if (hasFindLive) {
+      listed = await (findLive as (q: { readonly identity: typeof identity; readonly limit: number }) => Promise<MemoryRecord[]>).call(
+        request.memory,
+        { identity, limit: CONTEXT_BOUNDED_DIGEST_LIMIT }
+      );
+    } else if (typeof request.memory.search === "function") {
+      const fallbackText = (assemblyRecallText(request.options) ?? projectSemanticGoal(request.input.input)).trim() || "session";
+      const hits = await request.memory.search({
+        text: fallbackText,
+        scopes: [...memoryPolicy.scopes],
+        kinds: ["episodic"],
+        ...(!needsAllVisibleRecords ? { tags: ["session-digest"] } : {}),
+        ...(identity.ownerId !== undefined ? { ownerId: identity.ownerId } : {}),
+        ...(identity.orgId !== undefined ? { orgId: identity.orgId } : {}),
+        ...(identity.workspaceId !== undefined ? { workspaceId: identity.workspaceId } : {}),
+        agentId: identity.agentId,
+        sessionId: identity.sessionId,
+        limit: CONTEXT_BOUNDED_DIGEST_LIMIT
+      });
+      listed = hits.slice(0, CONTEXT_BOUNDED_DIGEST_LIMIT).map((hit) => hit.record);
+    } else {
+      listed = [];
+    }
     digests = listed.filter((record) => sessionDigestOf(record) !== undefined
       && memoryPolicy.scopes.includes(record.scope) && (ownField(record, "ownerId") ?? null) === (ownerId ?? null));
   } catch {

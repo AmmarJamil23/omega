@@ -393,7 +393,7 @@ export class PgVectorMemoryStore implements MemoryStore, MemoryVectorSource {
          FROM (
            SELECT record, seq FROM ${this.recordsTable}
            WHERE (((:payload)::json)->>'scope' IS NULL OR scope = ((:payload)::json)->>'scope')
-             AND (((:payload)::json)->>'sessionId' IS NULL OR record->>'sessionId' = ((:payload)::json)->>'sessionId' OR record->'metadata'->>'sessionId' = ((:payload)::json)->>'sessionId')
+             AND (((:payload)::json)->>'sessionId' IS NULL OR record->>'sessionId' = ((:payload)::json)->>'sessionId' OR record->'metadata'->>'sessionId' = ((:payload)::json)->>'sessionId' OR record->'metadata'->'source'->>'sessionId' = ((:payload)::json)->>'sessionId')
              AND (((:payload)::json)->>'content' IS NULL OR record->>'content' = ((:payload)::json)->>'content')
              AND (NOT COALESCE((((:payload)::json)->>'hasSessionDigest')::boolean, false) OR record->'metadata'->'sessionDigest' IS NOT NULL)
              AND (json_typeof(((:payload)::json)->'ids') = 'null' OR id IN (SELECT json_array_elements_text(((:payload)::json)->'ids')))

@@ -224,11 +224,41 @@ export function renderStandingDirectivesSection(
   return rows.length === 0 ? undefined : [STANDING_DIRECTIVES_HEADER, ...rows].join("\n");
 }
 
+const STANDING_DIRECTIVE_LOOKUP_LIMIT = 2048;
+
 /** Lists this owner's directive records in each scope the agent recalls, as the run's own identity. */
 export async function listStandingDirectiveRecords(
-  memory: Pick<MemoryStore, "list">, scopes: readonly MemoryRecord["scope"][], identity: StandingDirectiveOwner & { readonly agentId?: string; readonly sessionId?: string }
+  memory: Pick<MemoryStore, "list"> & Partial<Pick<MemoryStore, "search">>,
+  scopes: readonly MemoryRecord["scope"][],
+  identity: StandingDirectiveOwner & { readonly agentId?: string; readonly sessionId?: string }
 ): Promise<MemoryRecord[]> {
-  const listed = await Promise.all(scopes.map((scope) => memory.list(scope, { identity })));
+  const findLive = (memory as unknown as Record<symbol, unknown>)[Symbol.for("omega.memory.findLive")];
+  let listed: MemoryRecord[][];
+  if (typeof findLive === "function") {
+    listed = await Promise.all(
+      scopes.map((scope) =>
+        (findLive as (q: { readonly scope: MemoryRecord["scope"]; readonly identity: typeof identity; readonly limit: number }) => Promise<MemoryRecord[]>).call(
+          memory,
+          { scope, identity, limit: STANDING_DIRECTIVE_LOOKUP_LIMIT }
+        )
+      )
+    );
+  } else if (typeof memory.search === "function") {
+    const hits = await memory.search({
+      text: "always never prefer directive rule",
+      scopes: [...scopes],
+      tags: [STANDING_DIRECTIVE_TAG, STANDING_DIRECTIVE_RETRACTION_TAG],
+      ownerId: identity.ownerId,
+      ...(identity.orgId !== undefined ? { orgId: identity.orgId } : {}),
+      ...(identity.workspaceId !== undefined ? { workspaceId: identity.workspaceId } : {}),
+      ...(identity.agentId !== undefined ? { agentId: identity.agentId } : {}),
+      ...(identity.sessionId !== undefined ? { sessionId: identity.sessionId } : {}),
+      limit: STANDING_DIRECTIVE_LOOKUP_LIMIT
+    });
+    listed = [hits.slice(0, STANDING_DIRECTIVE_LOOKUP_LIMIT).map((hit) => hit.record)];
+  } else {
+    listed = [];
+  }
   const seen = new Set<string>();
   return standingDirectiveRecordsFor(listed.flat().filter((record) => !seen.has(record.id) && (seen.add(record.id), true)), identity);
 }
