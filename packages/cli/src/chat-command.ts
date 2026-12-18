@@ -111,8 +111,7 @@ import {
   type ChatPinnedContext,
 } from "./chat/context-files.js";
 import {
-  handleQuickShell,
-  resolveFileMentions
+  handleQuickShell, resolveFileMentions
 } from "./chat/input-workflow.js";
 import { gitCheckIgnoredPaths } from "./chat/git-check-ignore.js";
 import { filterBenchmarkIsolationTools } from "./chat/tool-runtime.js";

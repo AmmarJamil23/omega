@@ -35,7 +35,7 @@
       "packages/cli/src/chat/tui/components/SlashMenu.tsx:331-344": [{ "text": "export function truncatePathMiddle(path: string, max: number): string {", "sha": "3c32fbc8ba9c" }],
       "packages/cli/src/chat/tui/components/SlashMenu.tsx:450-455": [{ "text": "const fileRows = surface === \"file\";", "sha": "4c6b3b50cbbe" }],
       "packages/cli/src/chat/tui/components/SlashMenu.tsx:48-58": [{ "text": "export const SLASH_MENU_RESERVED_ROWS = 6;", "sha": "cba77a911f74" }],
-      "packages/cli/src/chat/tui/components/SlashMenu.tsx:531-555": [{ "text": "export function SlashCommandHint({ theme, entry, columns }: SlashCommandHintProps) {", "sha": "5362fc9cafc6" }],
+      "packages/cli/src/chat/tui/components/SlashMenu.tsx:533-557": [{ "text": "export function SlashCommandHint({ theme, entry, columns }: SlashCommandHintProps) {", "sha": "5362fc9cafc6" }],
       "packages/cli/src/chat/tui/components/SlashMenu.tsx:98-119": [{ "text": "export function slashMenuRowPlan(input: SlashMenuRowPlanInput): SlashMenuRowPlan {", "sha": "ecf811571448" }],
       "packages/cli/src/chat/tui/keybindings.ts:30": [{ "text": "{ keys: \"⇥\", action: \"complete / apply slash item\" },", "sha": "1db812d36ae2" }],
       "packages/cli/src/chat/tui/keybindings.ts:51": [{ "text": "{ keys: \"⌃P\", action: \"command palette\", rebind: \"palette\" },", "sha": "855a51d086f7" }],

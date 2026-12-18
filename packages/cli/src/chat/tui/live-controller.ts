@@ -98,14 +98,12 @@ import { redactSensitiveText } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
 import {
   buildMultimodalInput,
-  detectImageRefs,
-  stripLocalImageRefs,
+  detectImageRefs, stripLocalImageRefs,
   imageAttachmentHistoryText,
   type ChatContentPart,
 } from "../image-input.js";
 import { formatImageAttachmentFailure } from "./image-attachment-copy.js";
-import { listMentionPathEntries } from "../input-completion.js";
-import { gitCheckIgnoredPaths } from "../git-check-ignore.js";
+import { listMentionPathEntries } from "../input-completion.js"; import { gitCheckIgnoredPaths } from "../git-check-ignore.js";
 import {
   LocalSandbox,
   type Sandbox,
@@ -8987,10 +8985,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (imageParts.length > 0 && liveProvider !== undefined && !liveProvider.supports.includes("image")) {
               h.onMessage({ id: `img-${createIdentifierSuffix()}`, role: "system", text: `the current model (${model}) can't see images — switch to a vision model (e.g. Opus or Gemini) via /model. Sending your text only.` });
               imageParts = [];
-              // The files were dropped from the turn, so they are not offered for upload either.
-              turnUploadFiles = [];
-              // An image URL stays in the text, so the model still gets the link.
-              modelInput = stripLocalImageRefs(text);
+              // The files were dropped from the turn, so they are not offered for upload either; an image URL stays in the text.
+              turnUploadFiles = []; modelInput = stripLocalImageRefs(text);
             }
           }
           // `@file` mention parity (Gemini CLI / Claude Code): expand @paths into governed file context
