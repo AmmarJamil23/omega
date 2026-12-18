@@ -93,6 +93,7 @@ export interface ComposerVisualLine {
 // character (emoji, flags, ZWJ families, combining marks), not UTF-16 code units, so a 👍🏽 never
 // splits into halves. One cached segmenter; segmenting the composer line per keypress is O(line).
 const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: "grapheme" });
+const COMBINING_MARK = /^\p{M}$/u;
 
 /**
  * Terminal cell width of one code point. Wide/fullwidth CJK and emoji occupy two columns; combining
@@ -110,6 +111,8 @@ function codePointCellWidth(cp: number): number {
     || (cp >= 0xfe20 && cp <= 0xfe2f)
     || (cp >= 0xe0100 && cp <= 0xe01ef)
     || cp === 0x200b || cp === 0x200c || cp === 0x200d || cp === 0xfeff
+    // Every other combining mark (Hebrew points, Arabic harakat, Indic vowel signs …), as string-width counts them.
+    || (cp >= 0x300 && COMBINING_MARK.test(String.fromCodePoint(cp)))
   ) {
     return 0;
   }
@@ -247,6 +250,32 @@ export function composerVisualLines(value: string, cursor: number, width: number
   return out;
 }
 
+/**
+ * Rows the composer box must leave free in the terminal: its two borders, the key-hint line, the status
+ * bar, and the row Ink needs below every frame.
+ */
+export const COMPOSER_RESERVED_ROWS = 5;
+
+/**
+ * The window `[start, end)` of `total` visual lines to draw in `maxRows` rows so that `cursorLine` is
+ * visible. A clipped window leaves two of the rows for its `↑/↓ N more lines` markers, and it only
+ * scrolls (from `prevStart`) when the cursor leaves it, so moving inside it does not jump the view.
+ */
+export function composerViewport(
+  total: number,
+  cursorLine: number,
+  prevStart: number,
+  maxRows: number
+): { readonly start: number; readonly end: number } {
+  if (!Number.isFinite(maxRows) || total <= maxRows) return { start: 0, end: total };
+  const rows = maxRows >= 3 ? Math.floor(maxRows) - 2 : 1;
+  const cursorAt = Math.min(Math.max(0, cursorLine), total - 1);
+  let start = Math.min(Math.max(0, prevStart), total - rows);
+  if (cursorAt < start) start = cursorAt;
+  if (cursorAt >= start + rows) start = cursorAt - rows + 1;
+  return { start, end: start + rows };
+}
+
 /** One styled run within a visual composer line (plain text, atomic paste token, or active mid-line cursor cell). */
 export interface ComposerLineRun {
   readonly text: string;
@@ -360,6 +389,11 @@ export interface ComposerProps extends WithTheme {
   readonly attachmentsEnabled?: boolean;
   /** Terminal width — sizes the bordered input box to fill the row. */
   readonly columns?: number;
+  /**
+   * Rows the draft may take inside the box. Omitted ⇒ the terminal height less {@link COMPOSER_RESERVED_ROWS}
+   * (no cap when the height is unknown). A taller draft scrolls to keep the cursor in view.
+   */
+  readonly maxRows?: number;
   /**
    * I7 — reports reverse-history-search open/closed so App's global handler can stand down (Esc and
    * Ctrl-G belong to the search while it's active; Ink runs every active useInput for each key).
@@ -489,6 +523,43 @@ function cursorOnNextLine(v: string, c: number): number {
   const thisLine = v.slice(start, end);
   const nextLine = v.slice(nextStart, nextEnd);
   return nextStart + indexAtDisplayCol(nextLine, displayColAtIndex(thisLine, c - start));
+}
+
+/**
+ * ↑/↓ one soft-wrapped row inside the logical line holding `c`, at the same display column, or
+ * `undefined` when `c` is already on that line's first (↑) / last (↓) row. Rows match
+ * {@link composerVisualLines}, including the caret row after an exactly full last row.
+ */
+function cursorOnWrappedRow(v: string, c: number, width: number, dir: -1 | 1): number | undefined {
+  const start = lineStart(v, c);
+  const line = v.slice(start, lineEnd(v, c));
+  const rows = wrapByDisplayWidth(line, width);
+  const starts: number[] = [];
+  let acc = 0;
+  for (const row of rows) {
+    starts.push(acc);
+    acc += row.length;
+  }
+  const col = c - start;
+  const lastFull = displayWidth(rows[rows.length - 1] ?? "") >= width;
+  let row = rows.length - 1;
+  for (let i = 0; i < rows.length; i += 1) {
+    if (col < (starts[i] ?? 0) + (rows[i]?.length ?? 0)) { row = i; break; }
+  }
+  // The caret past an exactly full last row sits on a fresh row of its own.
+  if (col === line.length && lastFull && line.length > 0) row = rows.length;
+  const target = row + dir;
+  if (target < 0 || target >= rows.length) return undefined;
+  const rowText = row < rows.length ? rows[row] ?? "" : "";
+  const cells = displayColAtIndex(rowText, col - (row < rows.length ? starts[row] ?? 0 : line.length));
+  const targetText = rows[target] ?? "";
+  const targetStart = starts[target] ?? 0;
+  let idx = indexAtDisplayCol(targetText, cells);
+  // The end of a row that is followed by another row is drawn at the start of the next one.
+  if (idx >= targetText.length && targetText.length > 0 && (target < rows.length - 1 || lastFull)) {
+    idx = graphemeBefore(targetText, targetText.length);
+  }
+  return start + targetStart + idx;
 }
 
 function hasNonAscii(input: string): boolean {
@@ -629,7 +700,7 @@ function isPrintable(input: string): boolean {
  *  - paste chunks (multi-char with newlines/tabs) → inserted verbatim at the cursor (I5)
  *  - Backspace/Delete → remove the grapheme before the cursor (I11)
  *  - Return → newline when `key.shift` OR value ends with a backslash; otherwise submit + clear
- *  - Up/Down → move between lines in a multiline draft; on the first/last line, cycle `history`
+ *  - Up/Down → move between lines (and, with `wrapWidth`, wrapped rows) of a draft; on the first/last, cycle `history`
  *  - Ctrl+U → clear the line
  * Any edit resets the history cursor so the next Up starts from the newest entry again.
  */
@@ -642,6 +713,7 @@ export function applyComposerKey(
   options: {
     readonly collapsePastes?: boolean;
     readonly forcePaste?: boolean;
+    readonly wrapWidth?: number;
   } = {}
 ): ComposerKeyResult {
   const result = applyComposerKeyStep(state, input, key, history, commands, options);
@@ -679,6 +751,8 @@ function applyComposerKeyStep(
      * pasted prompt used to reach the model as the bare marker `[201~`.
      */
     readonly forcePaste?: boolean;
+    /** Text cells per composer row; when set, ↑/↓ first move between the soft-wrapped rows of a line. */
+    readonly wrapWidth?: number;
   } = {}
 ): ComposerKeyResult {
   const { value, historyIndex } = state;
@@ -817,11 +891,16 @@ function applyComposerKeyStep(
   // then ↑ to fix the previous line) AND jumped off a recalled multi-line prompt before they could
   // move between its lines. While the cursor is not on the first/last logical line, ↑/↓ keep the
   // text and move; only the first line's ↑ and the last line's ↓ walk the history list.
+  const wrapWidth = options.wrapWidth !== undefined && options.wrapWidth > 0 ? options.wrapWidth : undefined;
   if (key.upArrow) {
+    const rowAbove = wrapWidth !== undefined ? cursorOnWrappedRow(value, cursor, wrapWidth, -1) : undefined;
+    if (rowAbove !== undefined) { return { value, historyIndex, cursor: rowAbove }; }
     if (lineStart(value, cursor) > 0) {
       return { value, historyIndex, cursor: cursorOnPreviousLine(value, cursor) };
     }
     if (history.length === 0) { return keep; }
+    // Already on the oldest entry: nothing older to load, so the cursor stays where it is.
+    if (historyIndex >= history.length) { return keep; }
     const nextIndex = Math.min(historyIndex + 1, history.length);
     const entry = history[history.length - nextIndex] ?? value;
     // W5-01 — the FIRST ↑ parks the live draft; later ↑s carry the one already parked.
@@ -834,6 +913,8 @@ function applyComposerKeyStep(
     };
   }
   if (key.downArrow) {
+    const rowBelow = wrapWidth !== undefined ? cursorOnWrappedRow(value, cursor, wrapWidth, 1) : undefined;
+    if (rowBelow !== undefined) { return { value, historyIndex, cursor: rowBelow }; }
     if (lineEnd(value, cursor) < value.length) {
       return { value, historyIndex, cursor: cursorOnNextLine(value, cursor) };
     }
@@ -898,6 +979,7 @@ export function Composer({
   unlistedCommandTokens = NO_UNLISTED_COMMAND_TOKENS,
   listPathEntries,
   columns,
+  maxRows,
   onHistorySearchActive,
   readClipboard,
   vimEnabled = false,
@@ -945,6 +1027,16 @@ export function Composer({
   const [vim, setVim, liveVim] = useLiveState<VimState>(VIM_INSERT);
   // Clamp the cursor to the current value (it may have changed via the controlled `value` prop).
   const curCursor = Math.min(cursor, value.length);
+  /** First visual line drawn when the draft is taller than its rows (see {@link composerViewport}). */
+  const viewportStart = useRef(0);
+  // S10 — visual lines (post-wrap, with the cursor mapped onto its line). Text width = box width − border(2) −
+  // Clamp to live TTY width so Ink's synchronous resize repaint never paints a stale wide box into a narrower terminal.
+  const { stdout } = useStdout();
+  const effectiveColumns = columns !== undefined && stdout?.isTTY && (stdout.columns ?? 0) > 0
+    ? Math.min(columns, stdout.columns)
+    : columns;
+  // paddingX(2) − prefix(2); `0` when no `columns` → no soft-wrap (one visual line per logical line, as before).
+  const textWidth = effectiveColumns !== undefined ? Math.max(8, effectiveColumns - 6) : 0;
 
   // ── T1 · THE AUTHORITATIVE DRAFT ────────────────────────────────────────────────────────────────
   //
@@ -1635,7 +1727,7 @@ export function Composer({
       key,
       history,
       commands,
-      { collapsePastes: onPasteCollapsed !== undefined, forcePaste }
+      { collapsePastes: onPasteCollapsed !== undefined, forcePaste, wrapWidth: textWidth }
     );
     // W1-13 — a collapsed paste's payload goes to App's ledger BEFORE any state lands, so the
     // token in the draft is never without its payload.
@@ -1816,17 +1908,19 @@ export function Composer({
       </Fragment>
     );
   };
-  // S10 — visual lines (post-wrap, with the cursor mapped onto its line). Text width = box width − border(2) −
-  // Clamp to live TTY width so Ink's synchronous resize repaint never paints a stale wide box into a narrower terminal.
-  const { stdout } = useStdout();
-  const effectiveColumns = columns !== undefined && stdout?.isTTY && (stdout.columns ?? 0) > 0
-    ? Math.min(columns, stdout.columns)
-    : columns;
-  // paddingX(2) − prefix(2); `0` when no `columns` → no soft-wrap (one visual line per logical line, as before).
-  const textWidth = effectiveColumns !== undefined ? Math.max(8, effectiveColumns - 6) : 0;
   const fullLiveWidth = effectiveColumns !== undefined && stdout?.isTTY === true && stdout.columns === effectiveColumns;
   const boxWidthProp = fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: effectiveColumns } : {};
   const visualLines = composerVisualLines(value, curCursor, textWidth);
+  const rowBudget = maxRows ?? (stdout?.rows !== undefined && stdout.rows > 0 ? Math.max(1, stdout.rows - COMPOSER_RESERVED_ROWS) : Infinity);
+  const viewport = composerViewport(
+    visualLines.length,
+    visualLines.findIndex((l) => l.cursorCol !== undefined),
+    viewportStart.current,
+    rowBudget
+  );
+  viewportStart.current = viewport.start;
+  const hiddenAbove = viewport.start;
+  const hiddenBelow = visualLines.length - viewport.end;
 
   return (
     <Box flexDirection="column">
@@ -1878,7 +1972,9 @@ export function Composer({
         flexDirection="column"
         {...boxWidthProp}
       >
-        {visualLines.map((vline, index) => {
+        {hiddenAbove > 0 ? <Text color={theme.muted}>{`  ↑ ${hiddenAbove} more ${hiddenAbove === 1 ? "line" : "lines"}`}</Text> : null}
+        {visualLines.slice(viewport.start, viewport.end).map((vline, shownIndex) => {
+          const index = viewport.start + shownIndex;
           const isFirst = index === 0;
           const prefix = isFirst ? `${PROMPT_GLYPH} ` : CONTINUATION_INDENT;
           if (empty && isFirst) {
@@ -1903,6 +1999,7 @@ export function Composer({
             </Box>
           );
         })}
+        {hiddenBelow > 0 ? <Text color={theme.muted}>{`  ↓ ${hiddenBelow} more ${hiddenBelow === 1 ? "line" : "lines"}`}</Text> : null}
       </Box>
       <Box {...(fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: Math.max(1, Math.floor(effectiveColumns)) } : {})}>
         {/* UI-G9: the hint is context-aware — dropdown nav while a menu is open, a "working · type to queue"
