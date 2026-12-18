@@ -8761,7 +8761,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       foregroundTurnRunInputs = new WeakSet<RunInput>();
       turnDiffReviewed = false;
       turnBaseRevision = readWorkspaceBaseRevision(options.workspaceRoot);
-      turnDiffBaseline = liveVerifyTree !== undefined && liveVerifyTree.getMode() !== "off"
+      // The controller is built with the runtime on the first turn, so an unknown mode still captures.
+      turnDiffBaseline = liveVerifyTree?.getMode() !== "off"
         ? captureWorkspaceDiffBaseline(options.workspaceRoot)
         : Promise.resolve(undefined);
       browserCompletionGuard = createBrowserCompletionGuard(routeText);

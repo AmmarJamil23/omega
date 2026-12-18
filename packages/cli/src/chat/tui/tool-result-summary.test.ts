@@ -103,6 +103,7 @@ describe("summarizeToolResult for content-level failures and MCP text", () => {
     expect(summarizeToolResult("web_fetch", { ok: false, error: "Refusing a non-public web destination" }))
       .toBe("failed · Refusing a non-public web destination");
     expect(summarizeToolResult("mystery_tool", { ok: false })).toBe("failed");
+    expect(summarizeToolResult("mystery_tool", { ok: false, message: "quota exhausted" })).toBe("failed · quota exhausted");
   });
 
   it("keeps the write family's 'not written' copy", () => {

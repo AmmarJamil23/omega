@@ -110,7 +110,8 @@ export function summarizeToolResult(name: string, content: unknown, ok = true): 
   // A result whose own content reports a failure (`{ ok: false, error }`) says so, with its reason.
   if (isObj(content) && content.ok === false) {
     const word = WRITE_TOOL_RE.test(n) ? "not written" : "failed";
-    return typeof content.error === "string" && content.error.trim().length > 0 ? `${word} · ${firstLine(content.error, 60)}` : word;
+    const reason = [content.error, content.message, content.reason].find((v): v is string => typeof v === "string" && v.trim().length > 0);
+    return reason !== undefined ? `${word} · ${firstLine(reason, 60)}` : word;
   }
 
   if (n === "browser_dom_query" && isObj(content)) {
