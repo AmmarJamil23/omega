@@ -473,6 +473,8 @@ export interface ChatTuiController {
   selectModel?(vendor: string): void;
   /** Switch to a concrete vendor/model pair in this live session. */
   switchModel?(vendor: string, modelId?: string, requestedName?: string): Promise<TuiModelSwitchResult>;
+  /** The model ids the active gateway lists; `undefined` when it cannot be read. Checks a bare `/model <id>`. */
+  listGatewayModels?(): Promise<readonly string[] | undefined>;
   /**
    * Ask each local model server (Ollama, LM Studio) whether it is running and which models it has, then push
    * the model options again (`onModelOptions`). The App calls it when the model picker or the first-run

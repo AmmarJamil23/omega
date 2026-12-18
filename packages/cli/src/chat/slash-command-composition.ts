@@ -763,7 +763,7 @@ export function createChatSlashComposition(
     json: input.json,
     mainAgentId: CHAT_AGENT_ID,
     currentAgentId: input.getAgent().spec.id,
-    model: input.getModel(),
+    getModel: input.getModel,
     state: input.operatorState,
     subagents: chatSubagentsFor(input.workspaceRoot, { env: io.env ?? process.env }),
     getLastWorkflowReceipt: input.getLastWorkflowReceipt

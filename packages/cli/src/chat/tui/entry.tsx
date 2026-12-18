@@ -38,6 +38,7 @@ import { detectProviders } from "../onboarding-wizard.js";
 import { profileConnectStore } from "../profiles.js";
 import { vertexCredentialPresent } from "../vertex-backend.js";
 import { loadGatewayAuth } from "../../gateway-auth-store.js";
+import { resolveGatewayLaunchModel } from "../backend-resolution.js";
 import { CONNECT_VENDORS, defaultModelForVendor } from "../../connect/backend.js";
 import { hasUsableStoredCredential, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
@@ -525,6 +526,14 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
 }
 
 /**
+ * The model the first status frame shows before the live controller is ready: on a gateway launch (explicit or
+ * auto-routed) the id that route sends (backend-resolution.ts `resolveGatewayLaunchModel`), else `--model`, else `echo`.
+ */
+export function resolveFirstFrameModel(args: readonly string[], env: NodeJS.ProcessEnv): string {
+  return resolveGatewayLaunchModel(args, env) ?? valueAfter(args, "--model") ?? "echo";
+}
+
+/**
  * Resolve the TUI's workspace root the SAME way line-mode does: an explicit `io.workspace`, else the
  * `--workspace <dir>` CLI arg, else the process cwd. Pure + exported so the flag wiring is tested without
  * mounting Ink. (Before this, the TUI ignored `--workspace` and silently used cwd — QA-confirmed.)
@@ -601,7 +610,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   const config = demo ? undefined : loadChatConfig(workspaceRoot, io.env);
   const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config)] : [...args];
   const remoteWorkspace = demo ? undefined : resolveWorkspaceTuiControllerSelection(args, io.env ?? process.env, io.fetch);
-  let model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
+  let model = remoteWorkspace !== undefined ? "workspace" : resolveFirstFrameModel(cfgArgs, io.env ?? process.env);
   let backend = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--backend");
   const managedEnv = io.env ?? process.env;
   const managedDaemonConfigured = !demo && remoteWorkspace === undefined && hasManagedTuiDaemonConfiguration(args, managedEnv);

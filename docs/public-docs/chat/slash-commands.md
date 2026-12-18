@@ -376,6 +376,7 @@ In the full-screen terminal, `/model` lists every provider, and `/model <provide
 
 - **A provider with no key** opens the masked key field for that provider, titled `Together AI needs an API key` and naming the model it switches to. Enter stores the key in `~/.omega/connect.json` and switches to the model you picked. Esc stores nothing and prints `no key saved — the model is unchanged.`
 - **A local server** (Ollama or LM Studio) needs no key. A pick asks the server which models it has and binds the model you chose when it is installed.
+- **The gateway backend** (`--backend gateway`): `/model <id>` asks the gateway for its model list (`GET <base>/models`, awaited for four seconds at most) and switches only to an id it lists. Any other id is refused with `"<id>" isn't in the gateway's model list, so the model was not changed. To use it anyway: /model gateway <id>`. When the list cannot be read, the id is used as typed.
 - **Vertex AI and custom providers** keep their own credentials: Vertex AI needs a service-account key file ([Use Vertex AI](setup-and-login.md#use-vertex-ai)), and a provider from a providers file reads the variable that file names. A pick without it is refused with `<provider> is not configured; log in before switching to it.`
 
 `/login`, then **Use an API key**, opens the same key field with a list of every vendor that takes a key, six rows at a time. ↑ and ↓ move through all 31, and `1` to `9` pick one of the first nine before you type the key.

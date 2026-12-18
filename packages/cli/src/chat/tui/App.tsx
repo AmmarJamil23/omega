@@ -238,6 +238,7 @@ import { TranscriptPager } from "./components/TranscriptPager.js";
 import { MOUSE_ENABLE, MOUSE_DISABLE, parseMouseEvent } from "./mouse.js";
 import { useTerminalInputGuard } from "./use-terminal-input-guard.js";
 import { resolveTypedModelTarget } from "./model-query.js";
+import { bareGatewayModelId, checkGatewayModelPick } from "./gateway-model-check.js";
 import {
   buildTranscriptEntries,
   copyReceiptJson,
@@ -2861,6 +2862,20 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         const target = resolveTypedModelTarget(query, state.modelOptions, undefined, state.status.vendor);
         if (target.kind === "switch") {
           dispatch({ type: "localEcho", text: line });
+          // A bare id on the gateway is checked against the gateway's list first: a typo used to be switched to and
+          // saved as the project model. `/model gateway <id>` passes any id; an unreadable list switches as before.
+          const gatewayId = bareGatewayModelId(query, target);
+          if (gatewayId !== undefined && controller.listGatewayModels !== undefined) {
+            void controller.listGatewayModels().catch(() => undefined).then((listed) => {
+              const pick = checkGatewayModelPick(gatewayId, listed);
+              if (pick.ok) {
+                pickModelOrAskForKey(target.vendor, pick.modelId, typedModelName(query, pick.modelId));
+              } else {
+                dispatch({ type: "system", text: pick.note });
+              }
+            });
+            return;
+          }
           pickModelOrAskForKey(target.vendor, target.modelId, typedModelName(query, target.modelId));
           return;
         }
