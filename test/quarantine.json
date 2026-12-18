@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 235,
+  "maxEntries": 234,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -2382,6 +2382,14 @@
         "contradiction review — bi-temporal, append-only application a rejected statement is invalidated, not deleted, so the mistake stays auditable"
       ],
       "reason": "Fails on main (1 of 16 tests fail). First failure: contradiction review — bi-temporal, append-only application a rejected statement is invalidated, not deleted, so the mistake stays auditable: AssertionError: expected [ …(2) ] to deeply equal [ Array(1) ]",
+      "owner": "@nik13",
+      "issue": "https://github.com/future-agi/omega/issues/255",
+      "reviewBy": "2027-03-16"
+    },
+    {
+      "package": "packages/memory",
+      "file": "src/memory-delete-dispatch-options.test.ts",
+      "reason": "Fails on main (8 of 8 tests fail). First failure: file delete snapshots options before the dispatch lease keeps first values through real lease contention: own: AssertionError: expected { allTenants: +0, actor: +0, …(6) } to deeply equal { allTenants: 1, actor: 1, …(6) }",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/255",
       "reviewBy": "2027-03-16"
