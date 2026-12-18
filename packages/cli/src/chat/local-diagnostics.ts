@@ -121,11 +121,11 @@ const REDACTION_RULES: ReadonlyArray<{
     replace: "$1[redacted]"
   },
   {
-    // `/Users/<name>` is a home wherever it sits (`/mnt/c/Users/…`, `/System/Volumes/Data/Users/…`). A
-    // `/home/` only starts a home at the start of a path (or as `/var/home/`): `<dir>/home/config.json`
-    // under a custom OMEGA_HOME is not one. A JSON escape (`\n/home/…`) still counts as a start.
+    // `/Users/<name>` and `/home/<name>` name a user wherever they sit (`/usr/home/…`, `/export/home/…`,
+    // `/mnt/c/Users/…`). Only a `/home/` whose next segment is a file Omega writes (`config.json`,
+    // `local-diagnostics.key`) is a folder, e.g. a custom OMEGA_HOME, and keeps its path.
     name: "home-path-unix",
-    pattern: /\/Users\/[^/\s:"']+|(?:(?<![\w.~%+@-])|(?<=\\[nrtbf]))(?:\/var)?\/home\/[^/\s:"']+/g,
+    pattern: /(?:\/Users\/|\/home\/(?![^/\s:"']*?\.(?:json|jsonl|key)(?![\w./-])))[^/\s:"']+/g,
     replace: "~"
   },
   { name: "home-path-windows", pattern: /[A-Za-z]:\\Users\\[^\\/\s:"']+/g, replace: "~" }

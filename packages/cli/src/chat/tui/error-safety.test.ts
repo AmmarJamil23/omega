@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { safeTuiDetailText, safeTuiError, safeTuiErrorDetail, safeTuiHandlers, safeTuiText } from "./error-safety.js";
+import { safeTuiDetailText, safeTuiError, safeTuiErrorDetail, safeTuiCommandText, safeTuiHandlers, safeTuiText } from "./error-safety.js";
 import type { TuiEventHandlers } from "./types.js";
 
 const SECRET = "sk-ant-supersecret-token-424242";
@@ -234,5 +234,12 @@ describe("slash command output keeps the ~/ paths its help names (lz-5)", () => 
     safe.onMessage({ id: "sys-1", role: "system", text: help });
     expect((onMessage.mock.calls[0]?.[0] as { text: string }).text).not.toContain("~/.omega/models-dev.json");
     expect(safeTuiText(help)).not.toContain("~/.config/gcloud");
+  });
+
+  it("hides a username under a nested home in TUI text and command output", () => {
+    for (const raw of ["/usr/home/alice/proj", "/export/home/alice/proj"]) {
+      expect(safeTuiText(raw)).not.toContain("alice");
+      expect(safeTuiCommandText(raw)).not.toContain("alice");
+    }
   });
 });
