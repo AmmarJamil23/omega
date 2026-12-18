@@ -98,12 +98,12 @@ import { redactSensitiveText } from "../local-diagnostics.js";
 import { withholdRedactedText } from "../withhold-redacted.js";
 import {
   buildMultimodalInput,
-  detectImageRefs,
-  imageAttachmentHistoryText,
+  detectImageRefs, stripLocalImageRefs,
+  imageAttachmentHistoryText, textOnlyImageHistoryText,
   type ChatContentPart,
 } from "../image-input.js";
 import { formatImageAttachmentFailure } from "./image-attachment-copy.js";
-import { listMentionPathEntries } from "../input-completion.js";
+import { listMentionPathEntries } from "../input-completion.js"; import { withoutGitIgnoredEntries } from "../git-check-ignore.js";
 import {
   LocalSandbox,
   type Sandbox,
@@ -8737,9 +8737,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       activeTurnInput = text;
       lastInterruptedInput = undefined;
       const submittedImageInput = detectImageRefs(text);
-      const persistedTurnText = submittedImageInput.refs.length > 0
-        ? imageAttachmentHistoryText(submittedImageInput.cleanedText, submittedImageInput.refs.length)
-        : text;
+      const submittedTextOnlyImages = submittedImageInput.refs.length > 0 && liveProvider !== undefined && !liveProvider.supports.includes("image"); // a text-only model gets (and keeps) an image URL as text
+      const persistedTurnText = submittedImageInput.refs.length === 0 ? text : submittedTextOnlyImages ? textOnlyImageHistoryText(text)
+        : imageAttachmentHistoryText(submittedImageInput.cleanedText, submittedImageInput.refs.length);
       const submittedRouteText = pendingSubmittedTurnRouteText ?? text;
       pendingSubmittedTurnRouteText = undefined;
       const routeImageInput = submittedRouteText === text
@@ -8985,9 +8985,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             if (imageParts.length > 0 && liveProvider !== undefined && !liveProvider.supports.includes("image")) {
               h.onMessage({ id: `img-${createIdentifierSuffix()}`, role: "system", text: `the current model (${model}) can't see images — switch to a vision model (e.g. Opus or Gemini) via /model. Sending your text only.` });
               imageParts = [];
-              // The files were dropped from the turn, so they are not offered for upload either.
-              turnUploadFiles = [];
+              turnUploadFiles = []; // the files were dropped from the turn, so they are not offered for upload either
             }
+            if (imageParts.length === 0) modelInput = stripLocalImageRefs(text); // no image sent: keep its URL as text
           }
           // `@file` mention parity (Gemini CLI / Claude Code): expand @paths into governed file context
           // the model sees, before the turn. Anti-leak enforced by the sandbox. Runs on `modelInput` (image
@@ -13536,13 +13536,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         return [];
       }
       const sandbox = mentionSandbox;
-      const entries = await listMentionPathEntries(dir, (rel) => sandbox.listFiles(rel));
-      if (entries.length === 0) return entries;
-      const normalizedDir = dir.replace(/\\/g, "/").replace(/^\.\/+/, "").replace(/\/+$/, "");
-      const relPaths = entries.map((e) => (normalizedDir === "" || normalizedDir === "." ? e.name : `${normalizedDir}/${e.name}`));
-      const ignored = await gitCheckIgnoredPaths(options.workspaceRoot, relPaths);
-      if (ignored.size === 0) return entries;
-      return entries.filter((_entry, idx) => !ignored.has(relPaths[idx]!));
+      return await withoutGitIgnoredEntries(options.workspaceRoot, dir, await listMentionPathEntries(dir, (rel) => sandbox.listFiles(rel)));
     },
 
     stop() {
@@ -13816,52 +13810,3 @@ function tagSyntheticHistoryTurns(messages: readonly Message[]): Message[] {
   });
 }
 
-/**
- * Best-effort check for git-ignored paths in `workspaceRoot` using `git check-ignore --stdin -z`.
- * Returns an empty set outside a git repository or on any git error so mention completion fails open.
- */
-async function gitCheckIgnoredPaths(
-  workspaceRoot: string,
-  relPaths: readonly string[]
-): Promise<ReadonlySet<string>> {
-  if (relPaths.length === 0) return new Set();
-  return await new Promise<ReadonlySet<string>>((resolve) => {
-    let settled = false;
-    const finish = (result: ReadonlySet<string>): void => {
-      if (settled) return;
-      settled = true;
-      resolve(result);
-    };
-    try {
-      const child = spawn("git", ["check-ignore", "--stdin", "-z"], {
-        cwd: workspaceRoot,
-        stdio: ["pipe", "pipe", "ignore"]
-      });
-      const chunks: Buffer[] = [];
-      const timer = setTimeout(() => {
-        try { child.kill(); } catch { /* ignore */ }
-        finish(new Set());
-      }, 1500);
-      timer.unref?.();
-      child.stdout?.on("data", (chunk: Buffer) => { chunks.push(chunk); });
-      child.on("error", () => {
-        clearTimeout(timer);
-        finish(new Set());
-      });
-      child.on("close", (code) => {
-        clearTimeout(timer);
-        // git check-ignore exits 0 when at least one path is ignored, 1 when none are ignored, 128 outside git.
-        if (code !== 0) {
-          finish(new Set());
-          return;
-        }
-        const out = Buffer.concat(chunks).toString("utf8");
-        const ignored = new Set(out.split("\0").filter((p) => p.length > 0));
-        finish(ignored);
-      });
-      child.stdin?.end(`${relPaths.join("\0")}\0`);
-    } catch {
-      finish(new Set());
-    }
-  });
-}
