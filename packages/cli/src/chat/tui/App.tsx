@@ -5052,6 +5052,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
               <Text color={theme.muted}>   {formatQueuePreviewFooter(queuedItems.length, Math.min(4, queuedItems.length), steerController?.canSteerNow?.() ?? true)}</Text>
             </Box>
           ) : null}
+          <Box ref={liveBudget.composerRef} flexDirection="column">
           <Composer
           key={slashQuestion?.id ?? "composer"}
           theme={theme}
@@ -5105,6 +5106,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           attachmentsEnabled={slashQuestion === undefined && remoteIdentity === undefined}
           busy={state.status.busy}
           columns={cols}
+          {...(liveBudget.composerMaxRows !== undefined ? { maxRows: liveBudget.composerMaxRows } : {})}
           placeholder={
             // OMEGA-QA-011 — an open question owns the composer. Saying "working… Esc to interrupt"
             // while the command is waiting on the user is the exact inversion of what is happening.
@@ -5117,6 +5119,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
                 : "type a task, or /help"
           }
           />
+          </Box>
           {/* W2-04 — the receipt-fed plan checklist, anchored under the prompt: statuses flip only
               on task-tree execution events (live) or persisted receipts (resume), never on prose. */}
           {todoModel !== undefined ? <TodoPanel theme={theme} model={todoModel} /> : null}
