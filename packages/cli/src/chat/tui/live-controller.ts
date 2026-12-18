@@ -417,6 +417,7 @@ import {
   resolveTuiProviderRebind,
   type TuiResolvedProviderRebind,
 } from "./provider-rebind.js";
+import { listGatewayModelIds } from "./gateway-model-check.js";
 import {
   resolveTuiWorkflowRouteControl,
   resolveTuiWorkflowStatusControl,
@@ -12682,6 +12683,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       // `/model anthropic fable` passes the shorthand as the id, so the id given is also the name typed.
       const typed = requestedName ?? modelId;
       return switchLiveModel(vendor, modelId, "model switched", typed !== undefined ? { requestedName: typed } : {});
+    },
+
+    listGatewayModels(): Promise<readonly string[] | undefined> {
+      return listGatewayModelIds({
+        env: options.io.env ?? process.env,
+        ...(options.io.fetch !== undefined ? { fetch: options.io.fetch } : {}),
+      });
     },
 
     // TUI-B06 (FR-02): the App asks when /model or the first-run chooser opens.

@@ -16,6 +16,7 @@ import {
   resolveManagedTuiDaemon,
   shouldOnboard,
   resolveTuiWorkspaceRoot,
+  resolveFirstFrameModel,
   TUI_INPUT_MODES_RESTORE,
   TUI_TERMINAL_BENCH_STARTUP_DIAGNOSTIC_KIND,
   TUI_TERMINAL_BENCH_STARTUP_DIAGNOSTIC_SUFFIX,
@@ -132,6 +133,18 @@ describe("TUI simulation lifecycle diagnostics", () => {
     expect(createTuiSimulationLifecycleObserver({
       TUI_SIM_LIFECYCLE_DIAGNOSTIC_PATH: "relative.json",
     })).toBeUndefined();
+  });
+});
+
+describe("resolveFirstFrameModel", () => {
+  it("names the OMEGA_MODEL a gateway launch will use, not echo", () => {
+    expect(resolveFirstFrameModel(["--backend", "gateway"], { OMEGA_MODEL: " stub-model " })).toBe("stub-model");
+  });
+
+  it("--model wins, and other backends or an unset OMEGA_MODEL keep the old default", () => {
+    expect(resolveFirstFrameModel(["--backend", "gateway", "--model", "typed"], { OMEGA_MODEL: "env-model" })).toBe("typed");
+    expect(resolveFirstFrameModel(["--backend", "anthropic"], { OMEGA_MODEL: "env-model" })).toBe("echo");
+    expect(resolveFirstFrameModel(["--backend", "gateway"], {})).toBe("echo");
   });
 });
 

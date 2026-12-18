@@ -525,6 +525,17 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
 }
 
 /**
+ * The model the first status frame shows before the live controller is ready: `--model`, else OMEGA_MODEL on the
+ * gateway backend (what that route sends, gateway-billed-cost.ts `resolveGatewayModelId`), else `echo`.
+ */
+export function resolveFirstFrameModel(args: readonly string[], env: NodeJS.ProcessEnv): string {
+  const typed = valueAfter(args, "--model");
+  if (typed !== undefined) return typed;
+  const fromEnv = valueAfter(args, "--backend") === "gateway" ? env.OMEGA_MODEL?.trim() : undefined;
+  return fromEnv || "echo";
+}
+
+/**
  * Resolve the TUI's workspace root the SAME way line-mode does: an explicit `io.workspace`, else the
  * `--workspace <dir>` CLI arg, else the process cwd. Pure + exported so the flag wiring is tested without
  * mounting Ink. (Before this, the TUI ignored `--workspace` and silently used cwd — QA-confirmed.)
@@ -601,7 +612,7 @@ export async function runChatTui(args: readonly string[], io: ChatCommandIo = {}
   const config = demo ? undefined : loadChatConfig(workspaceRoot, io.env);
   const cfgArgs = config !== undefined ? [...augmentArgsWithConfig(args, config)] : [...args];
   const remoteWorkspace = demo ? undefined : resolveWorkspaceTuiControllerSelection(args, io.env ?? process.env, io.fetch);
-  let model = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--model") ?? "echo";
+  let model = remoteWorkspace !== undefined ? "workspace" : resolveFirstFrameModel(cfgArgs, io.env ?? process.env);
   let backend = remoteWorkspace !== undefined ? "workspace" : valueAfter(cfgArgs, "--backend");
   const managedEnv = io.env ?? process.env;
   const managedDaemonConfigured = !demo && remoteWorkspace === undefined && hasManagedTuiDaemonConfiguration(args, managedEnv);
