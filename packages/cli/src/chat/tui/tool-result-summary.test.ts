@@ -93,3 +93,25 @@ describe("summarizeToolResult", () => {
     expect(summarizeToolResult("file_read", { content: "a\n", startLine: 1, endLine: 2 })).toBe("2 lines");
   });
 });
+
+describe("summarizeToolResult for content-level failures and MCP text", () => {
+  it("a content {ok:false, error} result says it failed and why, never 'done'", () => {
+    expect(summarizeToolResult("edit_file", { ok: false, path: "math.js", error: "edit 1: oldString not found" }))
+      .toBe("failed · edit 1: oldString not found");
+    expect(summarizeToolResult("file_delete", { ok: false, error: "sub is a non-empty directory." }))
+      .toBe("failed · sub is a non-empty directory.");
+    expect(summarizeToolResult("web_fetch", { ok: false, error: "Refusing a non-public web destination" }))
+      .toBe("failed · Refusing a non-public web destination");
+    expect(summarizeToolResult("mystery_tool", { ok: false })).toBe("failed");
+    expect(summarizeToolResult("mystery_tool", { ok: false, message: "quota exhausted" })).toBe("failed · quota exhausted");
+  });
+
+  it("keeps the write family's 'not written' copy", () => {
+    expect(summarizeToolResult("file_write", { ok: false, error: "changed since approval" })).toBe("not written · changed since approval");
+  });
+
+  it("an MCP content array summarizes as its first text line", () => {
+    expect(summarizeToolResult("adder__add", { content: [{ type: "text", text: "SUM=42 (adder-mcp)\nmore" }] })).toBe("SUM=42 (adder-mcp)");
+  });
+});
+
