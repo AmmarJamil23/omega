@@ -221,7 +221,10 @@ describe("--context-placement flag", () => {
       [["--answer"], /the locomo lane/],
       [["--answer", "--benchmarks", "longmemeval,locomo"], /the locomo lane/],
       [[...LME_ANSWER, "--cited-recheck", "on"], /--cited-recheck on/],
-      [[...LME_ANSWER, "--answer-from-recalled-evidence", "on"], /--answer-from-recalled-evidence on/],
+      [
+        [...LME_ANSWER, "--answer-from-recalled-evidence", "on"],
+        /--answer-from-recalled-evidence on/,
+      ],
       [[...LME_ANSWER, "--answer-controls"], /--answer-controls/],
     ];
     for (const [argv, message] of cases) {
@@ -518,30 +521,32 @@ function armRows(
   contextIds: (index: number) => readonly string[] = (index) => [`c${index}`],
   identity: ContextPlacementRunIdentity = IDENTITY,
 ): ContextPlacementRow[] {
-  return correct.map((value, index): ContextPlacementRow => ({
-    ...identity,
-    questionId: `q${index}`,
-    questionType: "single-session-user",
-    placement: arm === "user" ? "user" : "system",
-    arm,
-    setting: arm === "system-repeat" ? "system,system" : "system,user",
-    answerOrder: index % 2,
-    memoryRanked: true,
-    abstention: false,
-    answerMissing: false,
-    judgeMissing: value === null,
-    judgeScore: value,
-    correct: value,
-    contextIds: contextIds(index),
-    answer: "an answer",
-    looksTruncated: false,
-    answerCalls: 1,
-    answerLatencyMs: 10,
-    systemChars: 1,
-    userChars: 1,
-    inputTokens: 1,
-    outputTokens: 1,
-  }));
+  return correct.map(
+    (value, index): ContextPlacementRow => ({
+      ...identity,
+      questionId: `q${index}`,
+      questionType: "single-session-user",
+      placement: arm === "user" ? "user" : "system",
+      arm,
+      setting: arm === "system-repeat" ? "system,system" : "system,user",
+      answerOrder: index % 2,
+      memoryRanked: true,
+      abstention: false,
+      answerMissing: false,
+      judgeMissing: value === null,
+      judgeScore: value,
+      correct: value,
+      contextIds: contextIds(index),
+      answer: "an answer",
+      looksTruncated: false,
+      answerCalls: 1,
+      answerLatencyMs: 10,
+      systemChars: 1,
+      userChars: 1,
+      inputTokens: 1,
+      outputTokens: 1,
+    }),
+  );
 }
 
 /** Paired outcomes: `onlySystem` then `onlyUser` discordant questions, `both` right, the rest wrong. */
@@ -914,11 +919,15 @@ describe("memory-eval --answer --context-placement, end to end through an inject
     for (const messages of answers) {
       expect(messages.map((message) => message.role)).toEqual(["system", "user"]);
       expect(messages[0]?.content.startsWith(`${DIRECT_ANSWERER_PROMPT_GROUNDED}\n`)).toBe(true);
-      expect(messages[0]?.content.length).toBeGreaterThan(DIRECT_ANSWERER_PROMPT_GROUNDED.length + 1);
+      expect(messages[0]?.content.length).toBeGreaterThan(
+        DIRECT_ANSWERER_PROMPT_GROUNDED.length + 1,
+      );
       expect(messages[1]?.content).not.toContain(RECALLED_MEMORY_OPEN);
       expect(messages[1]?.content).toMatch(/Question: .*\n\nAnswer:$/);
     }
-    expect(run.answering(run.read())?.systemUnderTest.endsWith(" contextPlacement=system")).toBe(true);
+    expect(run.answering(run.read())?.systemUnderTest.endsWith(" contextPlacement=system")).toBe(
+      true,
+    );
     expect(existsSync(path.join(run.out, "context-placement-system.jsonl"))).toBe(true);
   });
 
