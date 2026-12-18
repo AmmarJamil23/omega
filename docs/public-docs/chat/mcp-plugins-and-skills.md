@@ -460,7 +460,7 @@ In chat:
 
 <details><summary>Source</summary>
 
-The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:639-643`, and the entry fields `packages/cli/src/chat/config.ts:13-54`. The server's minimal environment is `packages/core/src/mcp.ts:1029-1051`; empty values are filled by `resolvePlaceholderEnv`, `packages/cli/src/chat/mcp-bridge.ts:652-685`, from the shell and then the key store `/mcp key` writes (`packages/cli/src/chat/mcp-secrets.ts:1-14`, `packages/cli/src/chat/tui/slash.ts:911-917`). The forge flags are in `omega chat --help`. The `/mcp` arguments are parsed at `packages/cli/src/chat/capability-surface.ts:605-634`, and the `/resources` and `/prompts` arguments at `packages/cli/src/chat/capability-surface.ts:1350-1424`. The subcommands are in `omega mcp --help`.
+The flags are `MCP_ADD_FLAGS`, `packages/cli/src/mcp-command.ts:639-643`, and the entry fields `packages/cli/src/chat/config.ts:13-54`. The server's minimal environment is `packages/core/src/mcp.ts:1029-1051`; empty values are filled by `resolvePlaceholderEnv`, `packages/cli/src/chat/mcp-bridge.ts:652-685`, from the shell and then the key store `/mcp key` writes (`packages/cli/src/chat/mcp-secrets.ts:1-14`, `packages/cli/src/chat/tui/slash.ts:917-923`). The forge flags are in `omega chat --help`. The `/mcp` arguments are parsed at `packages/cli/src/chat/capability-surface.ts:605-634`, and the `/resources` and `/prompts` arguments at `packages/cli/src/chat/capability-surface.ts:1350-1424`. The subcommands are in `omega mcp --help`.
 
 </details>
 
@@ -476,7 +476,7 @@ The docs tests cover the line-mode cases above.
 
 <details><summary>Source</summary>
 
-The reconnect policy is `DEFAULT_MCP_SUPERVISOR_POLICY`, `packages/cli/src/chat/mcp-supervisor.ts:43-48`, used by the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:5835-5841`. The plugin cases, including the name clash, are `packages/cli/src/chat/plugin-mcp-servers.ts:1-103`: your servers reserve their names first. The project-config rule is `packages/cli/src/chat/config.ts:605-661`. The line-mode `/mcp add` guidance is `packages/cli/src/chat/capability-surface.ts:337-344`. `/mcp enable` and `/mcp disable` write the config at `packages/cli/src/chat/capability-surface.ts:913-952`, and the full-screen terminal handles `add`, `key`, `reconnect`, `enable` and `disable` itself (`packages/cli/src/chat/tui/slash.ts:903-936`); its `/mcp add` probes the server, saves it and offers to load the tools at `packages/cli/src/chat/tui/App.tsx:3361-3393`.
+The reconnect policy is `DEFAULT_MCP_SUPERVISOR_POLICY`, `packages/cli/src/chat/mcp-supervisor.ts:43-48`, used by the full-screen terminal at `packages/cli/src/chat/tui/live-controller.ts:5835-5841`. The plugin cases, including the name clash, are `packages/cli/src/chat/plugin-mcp-servers.ts:1-103`: your servers reserve their names first. The project-config rule is `packages/cli/src/chat/config.ts:605-661`. The line-mode `/mcp add` guidance is `packages/cli/src/chat/capability-surface.ts:337-344`. `/mcp enable` and `/mcp disable` write the config at `packages/cli/src/chat/capability-surface.ts:913-952`, and the full-screen terminal handles `add`, `key`, `reconnect`, `enable` and `disable` itself (`packages/cli/src/chat/tui/slash.ts:947-976`); its `/mcp add` probes the server, saves it and offers to load the tools at `packages/cli/src/chat/tui/App.tsx:3361-3393`.
 
 </details>
 

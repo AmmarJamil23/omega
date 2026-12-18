@@ -47,7 +47,7 @@
       "packages/cli/src/chat/tui/slash.ts:114": [{ "text": "export const TUI_NATIVE_COMMANDS: readonly TuiSlashCommandInfo[] = [", "sha": "2bd6e666423c" }],
       "packages/cli/src/chat/tui/slash.ts:127": [{ "text": "{ name: \"/stop\", summary: \"stop the current response\", aliases: [\"/cancel\"] },", "sha": "4d9a2ddb2fd7" }],
       "packages/cli/src/chat/tui/slash.ts:302": [{ "text": "export const COMPETITOR_ALIASES: Readonly<Record<string, string>> = {", "sha": "6af42c0a6117" }],
-      "packages/cli/src/chat/tui/slash.ts:868-879": [{ "text": "return { kind: \"societyConfig\", verb, value: Number(raw) };", "sha": "93ee250c99f5" }],
+      "packages/cli/src/chat/tui/slash.ts:874-885": [{ "text": "return { kind: \"societyConfig\", verb, value: Number(raw) };", "sha": "93ee250c99f5" }],
       "packages/cli/src/connect/local-server-probe.ts:196-201": [{ "text": "export function localServerStatusText(probe: LocalServerProbeResult): string {", "sha": "c2942cf707c8" }],
       "packages/cli/src/connect/local-server-probe.ts:216-249": [{ "text": "export function chooseLocalServerModel(", "sha": "00f0b325fb4d" }],
       "packages/cli/src/connect/local-server-probe.ts:89-113": [{ "text": "export async function probeLocalServer(vendor: LocalServerVendor, options: ProbeLocalServerOptions = {}): Promise<LocalServerProbeResult> {", "sha": "dafaeec3381e" }],
