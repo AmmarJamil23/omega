@@ -146,6 +146,35 @@ describe("↑/↓ inside a soft-wrapped line move one row", () => {
     expect(r.cursor).toBe(4 + 15);
   });
 
+  it("↑/↓ across a newline move to the adjacent wrapped row at the same column", () => {
+    const text = `${"a".repeat(25)}\nbbbbb`;
+    const opts = { wrapWidth: 10 };
+    expect(
+      applyComposerKey({ value: text, historyIndex: 0, cursor: 29 }, "", up, [], [], opts).cursor,
+    ).toBe(23);
+    expect(
+      applyComposerKey({ value: text, historyIndex: 0, cursor: 23 }, "", down, [], [], opts).cursor,
+    ).toBe(29);
+    const long = `ab\n${"c".repeat(25)}`;
+    expect(
+      applyComposerKey({ value: long, historyIndex: 0, cursor: 1 }, "", down, [], [], opts).cursor,
+    ).toBe(4);
+  });
+
+  it("a caret at a line's end stays at the end of the line it moves to", () => {
+    const text = `abcdefgh\nxy`;
+    expect(
+      applyComposerKey({ value: text, historyIndex: 0, cursor: 11 }, "", up, [], [], {
+        wrapWidth: 10,
+      }).cursor,
+    ).toBe(8);
+    expect(
+      applyComposerKey({ value: "xy\nabcdefgh", historyIndex: 0, cursor: 2 }, "", down, [], [], {
+        wrapWidth: 10,
+      }).cursor,
+    ).toBe(11);
+  });
+
   it("without a wrap width the old logical-line rule holds", () => {
     const r = applyComposerKey({ value: line, historyIndex: 0, cursor: 25 }, "", up, ["older"], []);
     expect(r.value).toBe("older");

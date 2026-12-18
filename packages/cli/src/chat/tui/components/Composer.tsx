@@ -525,14 +525,14 @@ function cursorOnNextLine(v: string, c: number): number {
   return nextStart + indexAtDisplayCol(nextLine, displayColAtIndex(thisLine, c - start));
 }
 
-/**
- * ↑/↓ one soft-wrapped row inside the logical line holding `c`, at the same display column, or
- * `undefined` when `c` is already on that line's first (↑) / last (↓) row. Rows match
- * {@link composerVisualLines}, including the caret row after an exactly full last row.
- */
-function cursorOnWrappedRow(v: string, c: number, width: number, dir: -1 | 1): number | undefined {
-  const start = lineStart(v, c);
-  const line = v.slice(start, lineEnd(v, c));
+interface WrappedLine {
+  readonly rows: readonly string[];
+  readonly starts: readonly number[];
+  /** The last row fills the width, so a caret at the line's end sits on a fresh row of its own. */
+  readonly lastFull: boolean;
+}
+
+function wrapLine(line: string, width: number): WrappedLine {
   const rows = wrapByDisplayWidth(line, width);
   const starts: number[] = [];
   let acc = 0;
@@ -540,26 +540,51 @@ function cursorOnWrappedRow(v: string, c: number, width: number, dir: -1 | 1): n
     starts.push(acc);
     acc += row.length;
   }
-  const col = c - start;
-  const lastFull = displayWidth(rows[rows.length - 1] ?? "") >= width;
-  let row = rows.length - 1;
-  for (let i = 0; i < rows.length; i += 1) {
-    if (col < (starts[i] ?? 0) + (rows[i]?.length ?? 0)) { row = i; break; }
+  return { rows, starts, lastFull: line.length > 0 && displayWidth(rows[rows.length - 1] ?? "") >= width };
+}
+
+/** The row (as {@link composerVisualLines} draws it) and display column of index `col` in a wrapped line. */
+function wrappedCaret(w: WrappedLine, col: number, lineLength: number): { readonly row: number; readonly cells: number } {
+  if (col === lineLength && w.lastFull) return { row: w.rows.length, cells: 0 };
+  let row = w.rows.length - 1;
+  for (let i = 0; i < w.rows.length; i += 1) {
+    if (col < (w.starts[i] ?? 0) + (w.rows[i]?.length ?? 0)) { row = i; break; }
   }
-  // The caret past an exactly full last row sits on a fresh row of its own.
-  if (col === line.length && lastFull && line.length > 0) row = rows.length;
-  const target = row + dir;
-  if (target < 0 || target >= rows.length) return undefined;
-  const rowText = row < rows.length ? rows[row] ?? "" : "";
-  const cells = displayColAtIndex(rowText, col - (row < rows.length ? starts[row] ?? 0 : line.length));
-  const targetText = rows[target] ?? "";
-  const targetStart = starts[target] ?? 0;
-  let idx = indexAtDisplayCol(targetText, cells);
+  return { row, cells: displayColAtIndex(w.rows[row] ?? "", col - (w.starts[row] ?? 0)) };
+}
+
+/** Index in the wrapped line for display column `cells` on `row`, kept on that row. */
+function wrappedIndex(w: WrappedLine, row: number, cells: number): number {
+  const text = w.rows[row] ?? "";
+  let idx = indexAtDisplayCol(text, cells);
   // The end of a row that is followed by another row is drawn at the start of the next one.
-  if (idx >= targetText.length && targetText.length > 0 && (target < rows.length - 1 || lastFull)) {
-    idx = graphemeBefore(targetText, targetText.length);
+  if (idx >= text.length && text.length > 0 && (row < w.rows.length - 1 || w.lastFull)) {
+    idx = graphemeBefore(text, text.length);
   }
-  return start + targetStart + idx;
+  return (w.starts[row] ?? 0) + idx;
+}
+
+/**
+ * ↑/↓ one soft-wrapped row at the same display column, crossing into the previous/next logical line,
+ * or `undefined` on the draft's first (↑) / last (↓) row. Rows match {@link composerVisualLines}.
+ * A caret at a line's end that lands on the last row of the other line stays at its end, as
+ * {@link cursorOnPreviousLine} does.
+ */
+function cursorOnWrappedRow(v: string, c: number, width: number, dir: -1 | 1): number | undefined {
+  const start = lineStart(v, c);
+  const end = lineEnd(v, c);
+  const here = wrapLine(v.slice(start, end), width);
+  const caret = wrappedCaret(here, c - start, end - start);
+  const inLine = caret.row + dir;
+  if (inLine >= 0 && inLine < here.rows.length) return start + wrappedIndex(here, inLine, caret.cells);
+  if (dir < 0 && start === 0) return undefined;
+  if (dir > 0 && end >= v.length) return undefined;
+  const otherStart = dir < 0 ? lineStart(v, start - 1) : end + 1;
+  const otherEnd = dir < 0 ? start - 1 : lineEnd(v, end + 1);
+  const other = wrapLine(v.slice(otherStart, otherEnd), width);
+  const row = dir < 0 ? other.rows.length - 1 : 0;
+  if (c === end && row === other.rows.length - 1) return otherEnd;
+  return otherStart + wrappedIndex(other, row, caret.cells);
 }
 
 function hasNonAscii(input: string): boolean {
@@ -893,9 +918,10 @@ function applyComposerKeyStep(
   // text and move; only the first line's ↑ and the last line's ↓ walk the history list.
   const wrapWidth = options.wrapWidth !== undefined && options.wrapWidth > 0 ? options.wrapWidth : undefined;
   if (key.upArrow) {
-    const rowAbove = wrapWidth !== undefined ? cursorOnWrappedRow(value, cursor, wrapWidth, -1) : undefined;
-    if (rowAbove !== undefined) { return { value, historyIndex, cursor: rowAbove }; }
-    if (lineStart(value, cursor) > 0) {
+    if (wrapWidth !== undefined) {
+      const rowAbove = cursorOnWrappedRow(value, cursor, wrapWidth, -1);
+      if (rowAbove !== undefined) { return { value, historyIndex, cursor: rowAbove }; }
+    } else if (lineStart(value, cursor) > 0) {
       return { value, historyIndex, cursor: cursorOnPreviousLine(value, cursor) };
     }
     if (history.length === 0) { return keep; }
@@ -913,9 +939,10 @@ function applyComposerKeyStep(
     };
   }
   if (key.downArrow) {
-    const rowBelow = wrapWidth !== undefined ? cursorOnWrappedRow(value, cursor, wrapWidth, 1) : undefined;
-    if (rowBelow !== undefined) { return { value, historyIndex, cursor: rowBelow }; }
-    if (lineEnd(value, cursor) < value.length) {
+    if (wrapWidth !== undefined) {
+      const rowBelow = cursorOnWrappedRow(value, cursor, wrapWidth, 1);
+      if (rowBelow !== undefined) { return { value, historyIndex, cursor: rowBelow }; }
+    } else if (lineEnd(value, cursor) < value.length) {
       return { value, historyIndex, cursor: cursorOnNextLine(value, cursor) };
     }
     if (historyIndex <= 0) { return { value, historyIndex: 0, cursor }; }
