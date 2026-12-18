@@ -1097,6 +1097,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const queuedCount = queuedItems.length;
   // Live mirror of busy, so the (once-registered) scheduled-fire handler can decide enqueue-vs-run without stale state.
   const busyRef = useRef(false);
+  const drainAfterBusyEscRef = useRef(false);
   const bridgeGenerationRef = useRef(0);
   const bridgeTicketsRef = useRef(new Set<AppBridgeTicket>());
   const bridgeBusyOwnerRef = useRef<AppBridgeTicket | undefined>(undefined);
@@ -1657,6 +1658,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setTodoModel(annotateTodoChanges(backgroundTodo, current));
         }
         dispatch({ type: "status", status });
+        if (status.busy === false && drainAfterBusyEscRef.current) {
+          drainAfterBusyEscRef.current = false;
+          drainNextQueuedItem();
+        }
       },
       onApproval: (request) => { liveActivity.handle.touch(); flushStream(); dispatch({ type: "approval", request }); },
       onApprovalResolved: (id) => {
@@ -1855,12 +1860,22 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     turnQueue.noteTurnActive(state.status.busy && !state.status.statusLabel.startsWith("running /"));
   }, [state.status.busy, state.status.statusLabel, turnQueue]);
 
+  const drainNextQueuedItem = useCallback((): void => {
+    const next = turnQueue.shiftNext();
+    if (next === undefined) { return; }
+    if (next.echoOnDrain !== false) {
+      dispatch({ type: "localEcho", text: next.display });
+    }
+    controller.submit(next.payload);
+  }, [controller, turnQueue]);
+
   // W1-03 drain — ONE queued item runs per GENUINE end of a busy period: a turn/command completion
   // (`settledTurn`) or the startup ready frame (`sessionReady` — messages typed while the session
   // was "starting" queue like any busy-time input and must run once it is ready). Both bump
   // state.turnsSettled in the reducer. A bare busy:false edge is NOT a completion — it also fires on
-  // Esc/Ctrl-C interrupts, where held work goes back to the composer instead (returnHeldWorkToComposer),
-  // and on a slash/shell settling, where draining under a live turn ran a CONCURRENT turn that
+  // Esc/Ctrl-C interrupts, where pre-interrupt held work goes back to the composer instead
+  // (returnHeldWorkToComposer; deferred Esc drains only its post-keypress remainder), and on a
+  // slash/shell settling, where draining under a live turn ran a CONCURRENT turn that
   // corrupted shared turn state. A failed turn still emits its settle frame, so later items stay
   // isolated from an earlier error. The echo keeps the item's SHORT display line (W1-13) — a queued
   // 300-line paste drains without flooding the scrollback; the model gets the full payload.
@@ -1869,14 +1884,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     if (state.turnsSettled === drainedSettleRef.current) { return; } // mount / no new completion
     drainedSettleRef.current = state.turnsSettled;
     if (state.status.busy) { return; } // a newer turn already claimed this settle (e.g. slash→turn chain)
-    const next = turnQueue.shiftNext();
-    if (next !== undefined) {
-      if (next.echoOnDrain !== false) {
-        dispatch({ type: "localEcho", text: next.display });
-      }
-      controller.submit(next.payload);
-    }
-  }, [state.turnsSettled, state.status.busy, controller, turnQueue]);
+    drainNextQueuedItem();
+  }, [state.turnsSettled, state.status.busy, controller, drainNextQueuedItem]);
 
   // W2-04 — todo archive: when a turn GENUINELY settles (same settledTurn frames the drain keys on;
   // never a bare busy edge — Esc/interrupt keeps the panel, "your next message steers from here")
@@ -2417,17 +2426,26 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // after interrupting, so the two keys can never disagree about the queue:
   //   - queued follow-ups and pending steers come back into the composer as editable text, joined
   //     with the live draft, and leave the queue — "your next message steers from here" is literal;
-  //   - nothing held runs automatically after an interrupt (the controller's interrupt frame never
-  //     carries `settledTurn`, and the queue is empty by the time any later settle could drain it).
+  //   - the deferred busy-Esc path may preserve items queued after its keypress so they can run next.
   // Ctrl-C used to skip this: its queued items stayed parked in the ⏳ panel with no drain point and
   // ran only after some LATER turn settled — out of order, behind whatever the user typed next.
   // Deferred a microtask so the Composer's own handling of the same key can't re-set the old draft
   // over the restored text. Controllers without steering (mock/demo) keep the queue as it was.
-  const returnHeldWorkToComposer = (): void => {
+  const returnHeldWorkToComposer = (onlyIds?: ReadonlySet<number>): void => {
     if (steerController === undefined) { return; }
     const steers = steerController.takePendingSteers();
-    const queued = turnQueue.snapshot().items.map((it) => it.input);
-    if (queued.length > 0) { turnQueue.clear(); }
+    const queuedItems = turnQueue.snapshot().items;
+    const heldItems = onlyIds === undefined
+      ? queuedItems
+      : queuedItems.filter((item) => onlyIds.has(item.id));
+    const queued = heldItems.map((it) => it.input);
+    if (onlyIds === undefined) {
+      if (queued.length > 0) { turnQueue.clear(); }
+    } else {
+      for (const item of heldItems) {
+        turnQueue.remove(item.id);
+      }
+    }
     // T7 — the draft this composes with is the LIVE one. The key lands straight off the last
     // keystroke, and the flush then WRITES the composer: composing with the painted copy meant the
     // uncommitted tail was not merely left out of the restored text, it was overwritten by it.
@@ -2491,13 +2509,19 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   useEffect(() => () => { clearTimeout(busyCtrlCHintTimerRef.current); }, []);
 
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
-  const stopTurnAndFlushHeldWork = (): void => {
+  const stopTurnAndFlushHeldWork = (queuedAtEsc?: ReadonlySet<number>): void => {
+    // Arm this before interrupt(): live controllers report busy:false synchronously, and the
+    // deferred-Esc remainder must be submitted from that same status edge.
+    drainAfterBusyEscRef.current = queuedAtEsc !== undefined
+      && steerController !== undefined
+      && turnQueue.snapshot().items.some((item) => !queuedAtEsc.has(item.id));
     cancelBridgedCommands();
+    // W2-02 — return the pre-Esc work before interrupt() reports busy:false, so the armed drain sees
+    // only items that arrived after the keypress.
+    returnHeldWorkToComposer(queuedAtEsc);
     if (!requestManagedControl("cancel")) { controller.interrupt(); }
     lastEscRef.current = 0;
     lastBusyEscAtRef.current = Date.now();
-    // W2-02 — the held work comes back into the composer, exactly as Ctrl-C returns it.
-    returnHeldWorkToComposer();
   };
 
   // Global keys when no overlay owns input: Ctrl-C / Esc interrupt an active turn (Ctrl-C exits when idle);
@@ -2648,6 +2672,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       if (state.status.busy) {
         lastEscRef.current = 0;
         const escAt = Date.now();
+        const queuedAtEsc = new Set(turnQueue.snapshot().items.map((item) => item.id));
         cancelBusyEsc();
         busyEscTimerRef.current = setTimeout(() => {
           busyEscTimerRef.current = undefined;
@@ -2657,7 +2682,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           if (composerClaimedEscSince(escAt) || !busyRef.current) {
             return;
           }
-          stopTurnAndFlushHeldWork();
+          stopTurnAndFlushHeldWork(queuedAtEsc);
         }, COMPOSER_ALT_ENTER_MS);
         return;
       }

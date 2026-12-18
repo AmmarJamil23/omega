@@ -289,6 +289,31 @@ describe("vim mode — busy Esc", () => {
   });
 });
 
+describe("busy Esc preserves post-keypress queue order", () => {
+  it("returns pre-Esc work but submits a follow-up queued before the deferred stop", async () => {
+    const turnQueue = createTuiTurnQueue();
+    const controller = createController(turnQueue);
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await goBusy(stdin, lastFrame);
+
+    burst(stdin, "queued before Esc");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("queued before Esc"));
+    stdin.write("\r");
+    await vi.waitFor(() => expect(turnQueue.size()).toBe(1));
+
+    stdin.write(ESC);
+    burst(stdin, "follow-up after Esc");
+    stdin.write("\r");
+    await vi.waitFor(() => expect(turnQueue.size()).toBe(2));
+
+    await vi.waitFor(() => expect(controller.interrupts()).toBe(1));
+    await vi.waitFor(() => expect(controller.submitted).toEqual(["first job", "follow-up after Esc"]));
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("queued before Esc"));
+    expect(lastFrame() ?? "").toContain("Returned 1 queued message to the composer draft.");
+    expect(lastFrame() ?? "").not.toContain("Returned 2 queued messages");
+  });
+});
+
 describe("double-tap Esc stop keeps the flushed follow-ups", () => {
   it("the second tap, landing after the turn settled, does not wipe what the first tap restored", async () => {
     const turnQueue = createTuiTurnQueue();
