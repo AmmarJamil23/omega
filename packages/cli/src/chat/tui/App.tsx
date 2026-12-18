@@ -1823,6 +1823,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     columns: cols,
     layoutKey: verbose ? "verbose" : "compact",
     fallbackViewportRows: rows - (overlayActive ? 16 : 10),
+    busy: state.status.busy,
   });
   // Fullscreen has no native scrollback, and with mouse reporting off the terminal's alternate-scroll
   // mode turns the wheel into ↑/↓ — which recalled HISTORY into the composer instead of scrolling. In
@@ -2316,9 +2317,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       return;
     }
     // R3 — full-screen transcript scroll (no native scrollback in the alt-screen). PageUp pages toward older
-    // history, PageDown back toward the newest; clamped. (Scrollback mode uses the terminal's own scroll.)
+    // history, PageDown back toward the newest; clamped. Shift jumps to the first or the newest line (Home and
+    // End belong to the composer). (Scrollback mode uses the terminal's own scroll.)
     if (fullscreen && (key.pageUp || key.pageDown)) {
-      fsTranscript.page(key.pageUp ? "up" : "down");
+      if (key.shift) {
+        if (key.pageUp) fsTranscript.toOldest();
+        else fsTranscript.toLatest();
+      } else {
+        fsTranscript.page(key.pageUp ? "up" : "down");
+      }
       return;
     }
     // W2-03 — Ctrl-T: open the transcript pager (renders the durable session record + full tool output).
@@ -4099,7 +4106,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // R3 — full-screen app mode: a fixed-height root with a bounded auto-scroll transcript (justifyContent
     // flex-end + overflow hidden clips the OLDEST and pins the newest at the bottom — the live region + composer
     // + status stay pinned below). Default (scrollback) keeps the proven Ink <Static> native-scrollback transcript.
-    <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows) } : {})}>
+    // The root is bottom-aligned too: chrome taller than the screen loses its TOP rows, as the scrollback
+    // cap does, so a card's choices and key hint stay on screen.
+    <Box ref={liveBudget.rootRef} flexDirection="column" {...(fullscreen ? { height: Math.max(8, rows), justifyContent: "flex-end" as const } : {})}>
       {fullscreen ? (
         <>
           {fullscreenTrustCeremony || compactFullscreen ? null : (
@@ -4199,7 +4208,8 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       {streamingActive && (
         // F16 — in scrollback mode the live block is the one child that shrinks under the root's row cap:
         // bottom-aligned and clipped, so a frame painted before its budget caught up loses its OLDEST rows.
-        <Box ref={liveBudget.liveRef} flexDirection="column" flexShrink={fullscreen ? 0 : 1} overflowY="hidden" justifyContent="flex-end">
+        // Full screen it gives way only to an approval card, which must keep its choices on screen.
+        <Box ref={liveBudget.liveRef} flexDirection="column" flexShrink={fullscreen && !approvalShown ? 0 : 1} overflowY="hidden" justifyContent="flex-end">
           <Box flexDirection="column" flexShrink={0}>
             <StreamingAssistant
               theme={theme}
