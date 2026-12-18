@@ -208,9 +208,9 @@ Launch `omega chat` in a terminal with full-screen mode enabled. In an affected 
 
 | Run in full-screen chat | What to look for | What to do next |
 | --- | --- | --- |
-| `/mcp` and `/tools --mcp` | `MCP <name>: <state> — withheld tools: <names>. /mcp reconnect <name> retries the connection in full-screen chat.` Here `<state>` is `dead` or `restarting`. A startup bridge failure can instead show `unavailable` in `/mcp`. | For a user entry, [probe and reconnect](#probe-and-reconnect-an-mcp-server). For plugin or project entries, [check the configuration source](#mcp-probe-cannot-find-the-server). |
+| `/mcp` and `/tools --mcp` | `MCP <name>: <state> — withheld tools: <names>. /mcp reconnect <name> retries the connection in full-screen chat.` Here `<state>` is `dead` or `restarting`. A startup bridge failure can instead show `unavailable` in `/mcp`. A server whose tools loaded shows `connected`. | For a user entry, [probe and reconnect](#probe-and-reconnect-an-mcp-server). For plugin or project entries, [check the configuration source](#mcp-probe-cannot-find-the-server). |
 | `/processes` | On a `dead` row, `breaker open — do not retry for <n>s` or `breaker cooldown elapsed — retry permitted`. | Cooldown expiry permits a retry; it does not reconnect the server. [Probe the server](#probe-and-reconnect-an-mcp-server) to find the connection problem before reconnecting. |
-| `/mcp reconnect <name>` | For an enabled user entry, the named retry clears that server's retry delay. On success look for `reconnected "<name>" → +<n> tools` (or `tool`), `ready` in `/processes` and the expected names in `/tools --mcp`. | If you see `MCP reconnect couldn't complete. [TUI-MCP-006] Check the connection and configuration, then retry.` or `reconnect added no new tools`, [run the probe](#probe-and-reconnect-an-mcp-server). If the probe passes but a tool is missing, check [per-tool selection](../../chat/mcp-plugins-and-skills.md#keep-a-tool-out-of-the-session). |
+| `/mcp reconnect <name>` | For an enabled user entry, the named retry clears that server's retry delay. On success look for `reconnected "<name>" → +<n> tools` (or `tool`), `ready` in `/processes` and the expected names in `/tools --mcp`. | If you see the server's failure note (for example `⚠ MCP "<name>" — command "<command>" not found on PATH`, the same note startup prints) or `reconnect added no new tools`, follow the note's fix or [run the probe](#probe-and-reconnect-an-mcp-server). If the probe passes but a tool is missing, check [per-tool selection](../../chat/mcp-plugins-and-skills.md#keep-a-tool-out-of-the-session). |
 
 A stale call refused for withdrawal displays `Tool <name>: tool withdrawn. Check /mcp or /tools before retrying.` Reconnect attempts to clear saved failure cautions only for the tools it reloads. The full-screen chat trace is in memory; the [line-mode export](#capture-withdrawal-events-in-line-mode) cannot capture this session's supervisor withdrawal.
 
@@ -300,7 +300,7 @@ Plugin list and verify: `packages/cli/src/plugin-command.ts:151-167`, `packages/
 
 ## Report an MCP outage
 
-If you still cannot recover the tool, run `omega doctor --json` and see [Get help](../get-help.md#file-a-bug-report). Include the server name, plugin ID or configuration scope, mode, exact output (including `TUI-MCP-006` if shown), and any run, trace or call IDs available. For a full-screen-only failure, send the `/mcp`, `/tools --mcp` and `/processes` output rather than a line-mode trace. Remove private values before sharing.
+If you still cannot recover the tool, run `omega doctor --json` and see [Get help](../get-help.md#file-a-bug-report). Include the server name, plugin ID or configuration scope, mode, exact output (including any `⚠ MCP` note), and any run, trace or call IDs available. For a full-screen-only failure, send the `/mcp`, `/tools --mcp` and `/processes` output rather than a line-mode trace. Remove private values before sharing.
 
 ## Tool approval is required, but no approval handler is configured.
 

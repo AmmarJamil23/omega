@@ -39,6 +39,7 @@ import { directoryTrustAllowsRelaxations } from "./directory-trust.js";
 import {
   loadChatMcpTools,
   type ChatMcpBridgeDiagnostic,
+  type ChatMcpBridgeOptions,
   type ChatMcpBridgeResult
 } from "./mcp-bridge.js";
 import type { McpFailureHintSurface } from "./mcp-failure-hints.js";
@@ -113,6 +114,8 @@ export interface CreateChatToolRuntimeOptions {
    * real `/mcp key`//`/mcp reconnect` commands; line mode passes "line" to get shell/restart fixes.
    */
   readonly mcpHintSurface?: McpFailureHintSurface;
+  /** Called as each MCP server starts connecting, with a `skip` that stops waiting for it (the TUI wires Esc to it). */
+  readonly onMcpServerStart?: ChatMcpBridgeOptions["onServerStart"];
   readonly discoverPlatformTools?: () => Promise<PlatformAgentTools>;
   readonly buildBaseTools?: (provider: ModelProvider) => ToolDefinition[];
   /**
@@ -1356,6 +1359,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     {
       hintSurface: options.mcpHintSurface ?? "interactive",
       onClient: (client) => { openMcpClients.add(client); },
+      ...(options.onMcpServerStart !== undefined ? { onServerStart: options.onMcpServerStart } : {}),
       ...(options.config.mcpDeferLoading !== undefined ? { deferLoading: options.config.mcpDeferLoading } : {})
     }
   );
