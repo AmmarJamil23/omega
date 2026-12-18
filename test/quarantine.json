@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 235,
+  "maxEntries": 231,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -1116,17 +1116,6 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/dispatch-command-coverage.test.ts",
-      "tests": [
-        "help --internal documents every command main() dispatches (OMEGA-QA-021 / GATE-RW-206) `omega help --internal` documents every dispatched command"
-      ],
-      "reason": "Fails on main (1 of 14 tests fail). First failure: help --internal documents every command main() dispatches (OMEGA-QA-021 / GATE-RW-206) `omega help --internal` documents every dispatched command: AssertionError: help --internal is the complete command reference and omits 4 dispatched c...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/display-cut-census-rule.test.ts",
       "tests": [
         "the display-cut census rule (cli + core) every cut of an error or display string in cli and core is a row or a frozen OPEN site; none is unknown or gone",
@@ -1192,41 +1181,11 @@
     },
     {
       "package": "packages/cli",
-      "file": "src/family-command-coverage.test.ts",
-      "reason": "Fails on main (omega memory --help deterministically omits 7 commands; omega model --help also hits the 5s default test timeout on cold import and disturbs subsequent stdout spies).",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/family-help-coverage.test.ts",
-      "tests": [
-        "help --internal documents every command a family's own help advertises (GATE-RW-206) `omega help --internal` documents every command `omega evolve --help` advertises"
-      ],
-      "reason": "Fails on main (1 of 416 tests fail). First failure: help --internal documents every command a family's own help advertises (GATE-RW-206) `omega help --internal` documents every command `omega evolve --help` advertises: AssertionError: help --internal omits 1 command(s) omega evolve --help...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
       "file": "src/help-family-filter.test.ts",
       "tests": [
         "public help pages (built CLI) show no input option the registry does not know, and none whose input nothing public writes"
       ],
       "reason": "Fails on main (1 of 14 tests fail). First failure: public help pages (built CLI) show no input option the registry does not know, and none whose input nothing public writes: AssertionError: add each to help-option-sources-data.ts with who writes what it reads: expected [ …(31) ] to deepl...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/251",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/cli",
-      "file": "src/help-spacing.test.ts",
-      "tests": [
-        "every help page of the built CLI spaces each command and option from its description omega help, --help, help --all, help --internal and every family's --help"
-      ],
-      "reason": "Fails on main (1 of 6 tests fail): built login help line triggers gluedDescription spacing assertion.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/251",
       "reviewBy": "2027-03-16"
