@@ -170,7 +170,11 @@ const OMEGA_AUTHORED_OUTPUT_COMMANDS: ReadonlySet<string> = new Set([
 
 /** Whether `line` (a slash command as typed) prints only Omega-written text, so its `~/…` paths may stay. */
 export function slashOutputIsOmegaAuthored(line: string): boolean {
-  return OMEGA_AUTHORED_OUTPUT_COMMANDS.has(line.trim().split(/\s+/u)[0]?.toLowerCase() ?? "");
+  const [token = "", ...args] = line.trim().split(/\s+/u);
+  const command = token.toLowerCase();
+  // `/permissions queue|grants` list model-proposed commands; only the bare status is Omega's own text.
+  if (command === "/permissions") return args.every((arg) => arg.startsWith("-"));
+  return OMEGA_AUTHORED_OUTPUT_COMMANDS.has(command);
 }
 
 /** {@link safeTuiCommandText} for an Omega-authored command (`slashOutputIsOmegaAuthored`), {@link safeTuiText} otherwise. */

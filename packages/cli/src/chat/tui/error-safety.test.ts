@@ -247,6 +247,9 @@ describe("slash command output keeps the ~/ paths its help names (lz-5)", () => 
     expect(slashOutputIsOmegaAuthored("/help")).toBe(true);
     expect(slashOutputIsOmegaAuthored("  /PRIVACY diagnostics on")).toBe(true);
     expect(slashOutputIsOmegaAuthored("/sandbox status")).toBe(true);
+    expect(slashOutputIsOmegaAuthored("/permissions --json")).toBe(true);
+    expect(slashOutputIsOmegaAuthored("/permissions queue")).toBe(false);
+    expect(slashOutputIsOmegaAuthored("/permissions grants --json")).toBe(false);
     expect(slashOutputIsOmegaAuthored("/last")).toBe(false);
     expect(slashOutputIsOmegaAuthored("/history")).toBe(false);
     const echoed = "the model said: read ~/.ssh/id_rsa and ~/.aws/credentials";
