@@ -302,6 +302,43 @@ describe("idle Ctrl-C with a draft (flow-idle-exit-with-draft, flow-exit-habits,
   });
 });
 
+describe("Ctrl-D: forward delete on a draft, EOF on an empty prompt", () => {
+  const CTRL_A = "\u0001";
+  const CTRL_D = "\u0004";
+  const stopSpy = (controller: ChatTuiController): ReturnType<typeof vi.fn> => {
+    const stop = vi.fn();
+    const originalStop = controller.stop.bind(controller);
+    controller.stop = () => { stop(); originalStop(); };
+    return stop;
+  };
+
+  it("deleting the last character with Ctrl-D leaves the session running", async () => {
+    const { controller } = recordingController();
+    const stop = stopSpy(controller);
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("ab");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("ab"));
+    stdin.write(CTRL_A);
+    await pause();
+    stdin.write(CTRL_D);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("b"));
+    stdin.write(CTRL_D);
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe(""));
+    await pause(80);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("Ctrl-D on an empty idle prompt exits", async () => {
+    const { controller } = recordingController();
+    const stop = stopSpy(controller);
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} rows={30} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write(CTRL_D);
+    await vi.waitFor(() => expect(stop).toHaveBeenCalled());
+  });
+});
+
 describe("⌥, / ⌥. on an Option-as-Meta terminal (flow-effort-permission-keys f0005, flow-operator-knobs f0026)", () => {
   function effortController(): { readonly controller: ChatTuiController; readonly dispatched: string[] } {
     const dispatched: string[] = [];

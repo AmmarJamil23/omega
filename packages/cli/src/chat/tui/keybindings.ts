@@ -34,7 +34,7 @@ export const KEYBINDINGS: readonly KeyBindingGroup[] = [
       { keys: "⌃A · ⌃E · Home · End", action: "line start · line end (⌃Home · ⌃End: whole draft)" },
       { keys: "⌃← ⌃→ · ⌥← ⌥→", action: "move by word" },
       { keys: "⌃W · ⌥⌫", action: "delete word before cursor" },
-      { keys: "⌃K", action: "delete to end of line" },
+      { keys: "⌃K · ⌃D", action: "delete to end of line · delete the character under the cursor" },
       { keys: "⌃U", action: "delete to start of line" },
       // W4-06 — Emacs kill ring + composer undo/redo (real handled composer keys).
       { keys: "⌃Y", action: "yank the last ⌃K/⌃U/⌃W cut (survives submit)" },

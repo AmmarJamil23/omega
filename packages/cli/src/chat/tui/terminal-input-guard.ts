@@ -43,7 +43,7 @@
  * tested without Ink; {@link installTerminalInputGuard} is the thin emitter hook.
  */
 
-import { createTerminalReplyFilter } from "./terminal-input.js";
+import { createTerminalReplyFilter, isComposerNewlineSequence } from "./terminal-input.js";
 
 const ESC = "\u001b";
 
@@ -195,7 +195,7 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
         return undefined;
       }
 
-      const normalized = modifyOtherKeysAsKitty(event) ?? normalizeKittyKeypadEnter(event) ?? event;
+      const normalized = modifyOtherKeysAsKitty(event) ?? normalizeKittyKeypadEnter(event) ?? legacyShiftEnterAsKitty(event) ?? event;
 
       if (isCtrlCEvent(normalized)) {
         if (lastCtrlCAt !== undefined && at - lastCtrlCAt < options.exitWindowMs) {
@@ -218,6 +218,9 @@ export function createTerminalInputGuard(options: TerminalInputGuardOptions): Te
     },
     disarm() {
       lastCtrlCAt = undefined;
+    },
+    isPasting() {
+      return pasting && now() - lastEventAt <= PASTE_STALE_MS;
     },
   };
 }
@@ -243,19 +246,29 @@ export function installTerminalInputGuard(
     if (event !== "input") {
       return originalEmit.call(this, event, ...args);
     }
-    const filtered = guard.filter(typeof args[0] === "string" ? args[0] : String(args[0] ?? ""));
-    if (filtered === undefined) {
-      return false;
-    }
-    const listeners = emitter.rawListeners("input");
-    for (const listener of listeners) {
-      try {
-        listener.call(this, filtered);
-      } catch (error) {
-        onListenerError(error);
+    const raw = typeof args[0] === "string" ? args[0] : String(args[0] ?? "");
+    // Ink hands a run of plain bytes over as ONE event; outside a paste, each key in it is its own event.
+    const pieces = guard.isPasting() ? [raw] : splitKeyBurst(raw);
+    let delivered = false;
+    for (const piece of pieces) {
+      const filtered = guard.filter(piece);
+      if (filtered === undefined) {
+        if (isCtrlCEvent(piece)) {
+          break; // the second Ctrl-C exited: nothing after it is delivered
+        }
+        continue;
       }
+      const listeners = emitter.rawListeners("input");
+      for (const listener of listeners) {
+        try {
+          listener.call(this, filtered);
+        } catch (error) {
+          onListenerError(error);
+        }
+      }
+      delivered ||= listeners.length > 0;
     }
-    return listeners.length > 0;
+    return delivered;
   };
   emitter.emit = guardedEmit;
   return () => {
@@ -327,6 +340,57 @@ export function normalizeKittyKeypadEnter(event: string): string | undefined {
     return undefined;
   }
   return `${ESC}[13${match[1] ?? ""}u`;
+}
+
+// Declared here, not above, so the lines the docs cite keep their numbers.
+export interface TerminalInputGuard {
+  /** True while a bracketed paste is open (and not stale): its events are clipboard content, never keys. */
+  isPasting(): boolean;
+}
+
+/** C0 controls other than TAB, LF and CR, plus DEL: each one is a key of its own. */
+const LONE_CONTROL_KEY = /[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/;
+
+/**
+ * Split one Ink event into the keys it holds. Ink's input parser emits a whole run of plain bytes as one
+ * event, so `xyz` + Backspace, or Ctrl-C twice, arrive together when the terminal coalesces a fast burst;
+ * the composer then rejected the run and no handler saw a Ctrl-C. Each control byte becomes its own event,
+ * and the text between them stays one run. TAB, LF and CR stay inside the run: the composer's decoder
+ * reads them as part of the text (a coalesced Enter, or an unbracketed paste that must never submit).
+ * An event that holds an escape sequence is left whole. Pure.
+ */
+export function splitKeyBurst(event: string): readonly string[] {
+  if (event.length < 2 || event.includes(ESC) || !LONE_CONTROL_KEY.test(event)) {
+    return [event];
+  }
+  const keys: string[] = [];
+  let run = "";
+  for (const char of event) {
+    if (LONE_CONTROL_KEY.test(char)) {
+      if (run.length > 0) { keys.push(run); }
+      run = "";
+      keys.push(char);
+    } else {
+      run += char;
+    }
+  }
+  if (run.length > 0) { keys.push(run); }
+  return keys;
+}
+
+const LEGACY_ENTER_EVENT = /^\u001b\[13;(\d+)(?::\d+)?~$/;
+
+/**
+ * Rewrite the legacy Shift/Alt+Enter report `ESC[13;<mod>~` into the kitty report `ESC[13;<mod>u`. Ink
+ * names `ESC[13~` F3 and blanks the input, so the newline key was dropped. Only the modifiers the
+ * composer reads as a newline are rewritten; plain F3 and other chords are left alone. Pure.
+ */
+export function legacyShiftEnterAsKitty(event: string): string | undefined {
+  const match = regExpExec(LEGACY_ENTER_EVENT, event);
+  if (match === null || !isComposerNewlineSequence(event)) {
+    return undefined;
+  }
+  return `${ESC}[13;${match[1]}u`;
 }
 
 // Imported last (imports are hoisted) so the lines above keep the numbers the docs cite.

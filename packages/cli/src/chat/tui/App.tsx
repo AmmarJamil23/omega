@@ -2331,13 +2331,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       setSocietyWatchOpen(true);
       return;
     }
-    // Ctrl-D (EOF) on an empty idle composer exits cleanly, matching `--help` ("End with /exit, /quit or EOF.").
-    if (key.ctrl && _input === "d" && !state.status.busy) {
-      if (liveInput().length === 0) {
-        exitSession();
-        return;
-      }
-    }
+    // Ctrl-D (EOF) is decided by the Composer (`onEndOfInput`): it alone sees the draft before the key.
     if (key.ctrl && _input === "c") {
       if (state.status.busy) {
         lastIdleCtrlCRef.current = 0;
@@ -5063,6 +5057,11 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           onSubmit={slashQuestion === undefined ? submit : (text) => submitSlashAnswer(slashQuestion.id, text)}
           onHistorySearchActive={(active) => { searchActiveRef.current = active; }}
           onEscapeConsumed={() => { composerEscAtRef.current = Date.now(); }}
+          // Ctrl-D (EOF) on an empty idle composer exits cleanly, matching `--help` ("End with /exit, /quit or EOF.").
+          onEndOfInput={() => {
+            if (state.status.busy || overlayActive || searchActiveRef.current || liveSlashAnswer() !== undefined) return;
+            exitSession();
+          }}
           {...(slashQuestion === undefined ? {
             history, commands: commandNames, commandEntries, unlistedCommandTokens,
             ...(messageDraft !== undefined ? { messageDraft } : {}),
