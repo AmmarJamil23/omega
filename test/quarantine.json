@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 235,
+  "maxEntries": 231,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -1865,18 +1865,6 @@
     },
     {
       "package": "packages/core",
-      "file": "src/framework-runjson-repair-descriptors.test.ts",
-      "tests": [
-        "runJson retrieval repair (owns sourceTimestamps: false) does not invoke a throwing retrieval getter after invalid JSON",
-        "runJson retrieval repair (owns sourceTimestamps: true) does not invoke a throwing retrieval getter after invalid JSON"
-      ],
-      "reason": "Fails on main (2 of 7 tests fail). First failure: runJson retrieval repair (owns sourceTimestamps: false) does not invoke a throwing retrieval getter after invalid JSON: Error: retrieval getter ran",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/framework.test.ts",
       "tests": [
         "high-level Omega framework API turns a plain brief into a runnable app plus proof-bearing artifacts",
@@ -2003,28 +1991,6 @@
     },
     {
       "package": "packages/core",
-      "file": "src/model-retry-gateway-error-guards.test.ts",
-      "tests": [
-        "gateway-status grant end to end through runAgent a 502 past the run budget ends the run with the 502"
-      ],
-      "reason": "Fails on main (1 of 28 tests fail). First failure: gateway-status grant end to end through runAgent a 502 past the run budget ends the run with the 502: AssertionError: expected undefined to be 502 // Object.is equality",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/model-retry-stream-cut-n3.test.ts",
-      "tests": [
-        "stream-cut resend: a per-run budget across every call of one run a budget of 0 sends no stream-cut resend and names the budget once"
-      ],
-      "reason": "Fails on main (1 of 27 tests fail). First failure: stream-cut resend: a per-run budget across every call of one run a budget of 0 sends no stream-cut resend and names the budget once: AssertionError: expected undefined to be an instance of TypeError",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/model-stream-cut-resend-run-budget.test.ts",
       "tests": [
         "stream-cut resend run budget: shared by every call of the run, whatever schedules it (guards) GUARD (b): budget 2 across the turns and tool rounds of one run; the 3rd cut gives up with one budget event",
@@ -2102,17 +2068,6 @@
         "built-in funding declarations are complete at every public construction surface enumerates every exported physical factory and preset from its source signature"
       ],
       "reason": "Fails on main (2 of 8 tests fail). First failure: built-in funding declarations are complete at every public construction surface enumerates every exported concrete ModelProvider class without a vendor hand list: AssertionError: OpenAIResponsesAdaptiveProvider: expected undefined to be ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/run-json-budget-first-repair.test.ts",
-      "tests": [
-        "budget-first recall during runJson repair BFR-R4-OFF-REPAIR-DESCRIPTORS: an inactive repair drops an accessor retrieval without reading it (RTL2)"
-      ],
-      "reason": "Fails on main (1 of 9 tests fail). First failure: budget-first recall during runJson repair BFR-R4-OFF-REPAIR-DESCRIPTORS: an inactive repair drops an accessor retrieval without reading it (RTL2): AssertionError: expected \"spy\" to not be called at all, but actually been called 2 times\u001b[90m",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
