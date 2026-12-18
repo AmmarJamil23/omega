@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 235,
+  "maxEntries": 232,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -2252,46 +2252,11 @@
     },
     {
       "package": "packages/core",
-      "file": "src/tool-contract.regression-replay.test.ts",
-      "tests": [
-        "T0 R5 invalid and truncated completion replay R5 visible length completion is explicitly truncated in result and terminal trace"
-      ],
-      "reason": "Fails on main (1 of 11 tests fail). First failure: T0 R5 invalid and truncated completion replay R5 visible length completion is explicitly truncated in result and terminal trace: Error: T0 fixture exhausted: unexpected physical dispatch",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/tool-result-media-degrade.test.ts",
-      "tests": [
-        "a streaming provider that refuses media inside a tool_result (h) a stream interrupted first has no HTTP status: no degrade, and the run fails with that error",
-        "a media refusal after the context-overflow guard cut the run (f) the dropped turns stay dropped, with no orphaned tool result, and the receipt survives"
-      ],
-      "reason": "Fails on main (2 of 19 tests fail). First failure: a streaming provider that refuses media inside a tool_result (h) a stream interrupted first has no HTTP status: no degrade, and the run fails with that error: Error: STACK_TRACE_ERROR",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
       "file": "src/tools-inherited-input.test.ts",
       "tests": [
         "ToolRegistry validates the snapshot that its body receives a schema-valid 100000-element JSON array still validates and executes"
       ],
       "reason": "Fails on main (1 of 38 tests fail). First failure: ToolRegistry validates the snapshot that its body receives a schema-valid 100000-element JSON array still validates and executes: AssertionError: expected { id: 'large-input-call', …(4) } to be undefined",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/trim-messages.test.ts",
-      "tests": [
-        "trimMessages counts replayed OpenRouter reasoning_details like the repository estimator",
-        "trimMessages keeps reasoning_details on the calls it returns, and adds no empty reasoningContent"
-      ],
-      "reason": "Fails on main (2 of 120 tests fail). First failure: trimMessages counts replayed OpenRouter reasoning_details like the repository estimator: TypeError: meta.reasoningDetails is not iterable",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
