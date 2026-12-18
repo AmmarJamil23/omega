@@ -74,6 +74,18 @@ describe("implementation turn progress guard", () => {
     expect(guard.snapshot().toolResultsWithoutMutation).toBe(1);
   });
 
+  it("does not treat an edit whose content reports ok:false as a mutation", () => {
+    const guard = createImplementationProgressGuard("Patch the module bug and update its test file");
+    const notice = guard.observe({
+      name: "edit_file",
+      ok: true,
+      content: { ok: false, path: "math.js", error: "edit 1: oldString not found" },
+      arguments: { path: "math.js", oldString: "MISSING", newString: "y" },
+    });
+    expect(notice).toBeUndefined();
+    expect(guard.snapshot()).toMatchObject({ mutationObserved: false, completionGateIssued: false, toolResultsWithoutMutation: 1 });
+  });
+
   it("arms a completion gate when the first edit follows a progress nudge", () => {
     const guard = createImplementationProgressGuard("Fix the repository code and add a regression test");
     for (let i = 0; i < IMPLEMENTATION_PROGRESS_NUDGE_AT; i += 1) {

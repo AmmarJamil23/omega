@@ -1,3 +1,4 @@
+import { ownField } from "../../own-fields.js";
 import type { TuiToolState } from "./types.js";
 
 type SettledToolState = Extract<TuiToolState, "ok" | "failed">;
@@ -56,6 +57,14 @@ function textProvesNonzeroExit(name: string, text: string): boolean {
   if (!isShellTool(name)) return false;
   const processExit = matchedExitCode(text, /\bexit(?:ed)?(?:\s+(?:with\s+)?code)?\s*[:=]?\s*(-?\d+)\b/iu);
   return processExit !== undefined && processExit !== 0;
+}
+
+/**
+ * True when a result the runtime settled as ok reports its own failure in its content
+ * (`{ ok: false, error }`, e.g. an edit whose oldString was not found): nothing was done.
+ */
+export function contentReportsFailure(content: unknown): boolean {
+  return isRecord(content) && ownField(content, "ok") === false;
 }
 
 /** Lookup refusals a memory tool returns as `ok: false` with a `reason`: a declined query, not a crash. */

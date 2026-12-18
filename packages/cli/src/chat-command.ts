@@ -2313,6 +2313,8 @@ async function runChatCommand(
 
     let lastCallContextTokens = 0;
     let turnRuntime!: Awaited<ReturnType<typeof runChatCommandTurnRuntime>>;
+    // The working tree at turn start, so the verify receipt counts only this turn's changes.
+    const turnDiffBaseline = verifyTreeController.getMode() !== "off" ? await captureWorkspaceDiffBaseline(workspaceRoot) : undefined;
     const oneShotPidController = oneShot
       ? new PidBudgetController(
           resolvePidBudgetControllerOptionsFromEnv(io.env ?? process.env, {
@@ -2723,7 +2725,8 @@ async function runChatCommand(
           goal: line,
           assistantText: content,
           filesChanged: turnFilesChanged,
-          toolResults: run.toolResults
+          toolResults: run.toolResults,
+          ...(turnDiffBaseline !== undefined ? { diffBaseline: turnDiffBaseline } : {})
         }).catch(() => undefined)
       : undefined;
     const recordedTrajectory = echoBackendOnly
@@ -3111,6 +3114,7 @@ import { CHAT_TRACE_SINK_MAX_EVENTS } from "./chat/turn-trace-sink.js";
 import { ownField } from "./own-fields.js";
 import {
   CHAT_VERIFY_TREE_ENV,
+  captureWorkspaceDiffBaseline,
   createVerifyTreeController,
   extractChangedFilesFromToolResults,
   parseVerifyTreeLaunchArgs,

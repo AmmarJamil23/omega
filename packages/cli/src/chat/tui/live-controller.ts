@@ -3150,6 +3150,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // submission and awaited before the turn's first run, so the skeptic's diff is anchored to where
   // the turn began even if the agent commits, amends or resets during it.
   let turnBaseRevision: Promise<string | undefined> = Promise.resolve(undefined);
+  // The working tree at turn start, so the verify receipt counts only this turn's changes.
+  let turnDiffBaseline: Promise<string | undefined> = Promise.resolve(undefined);
   let browserCompletionGuard = createBrowserCompletionGuard("");
   let browserGroundingLedger = createBrowserGroundingLedger();
   let evidenceLedger = createEvidenceLedger();
@@ -7974,6 +7976,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           foregroundTurnRunInputs.add(input);
           // Settled before any tool can run: a turn that commits must still be diffed from its start.
           await turnBaseRevision;
+          await turnDiffBaseline;
           const priorToolOffers = [
             ...disabledMcpToolOffers,
             ...mcpBridgeToolOutages(liveMcpDiagnostics()).flatMap(({ withheldTools }) => withheldTools)
@@ -8758,6 +8761,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       foregroundTurnRunInputs = new WeakSet<RunInput>();
       turnDiffReviewed = false;
       turnBaseRevision = readWorkspaceBaseRevision(options.workspaceRoot);
+      turnDiffBaseline = liveVerifyTree !== undefined && liveVerifyTree.getMode() !== "off"
+        ? captureWorkspaceDiffBaseline(options.workspaceRoot)
+        : Promise.resolve(undefined);
       browserCompletionGuard = createBrowserCompletionGuard(routeText);
       browserGroundingLedger = createBrowserGroundingLedger();
       browserGroundingLedger.record(routeText);
@@ -11605,13 +11611,15 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             const turnFilesChanged = extractChangedFilesFromToolResults(settledRun.toolResults, options.workspaceRoot);
             const turnToolsUsed = [...new Set(settledRun.toolResults.map((r) => r.name))];
+            const diffBaseline = await turnDiffBaseline;
             const verifyReceipt = liveVerifyTree !== undefined && liveVerifyTree.getMode() !== "off"
               ? await liveVerifyTree.evaluateTurn({
                   workspaceRoot: options.workspaceRoot,
                   goal: routeText,
                   assistantText: finalText,
                   filesChanged: turnFilesChanged,
-                  toolResults: settledRun.toolResults
+                  toolResults: settledRun.toolResults,
+                  ...(diffBaseline !== undefined ? { diffBaseline } : {})
                 }).catch(() => undefined)
               : undefined;
             // One final verdict: the independent check's caveat (refuted / abstained) leads and is never contradicted
@@ -13796,6 +13804,7 @@ import type { McpSmartRoutingPlan } from "../mcp-tool-selection.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint, type TrajectDbBridge } from "../trajectdb-bridge.js";
 import { ownField } from "../../own-fields.js";
 import {
+  captureWorkspaceDiffBaseline,
   createVerifyTreeController,
   extractChangedFilesFromToolResults,
   resolveVerifyTreeMode,
