@@ -1658,10 +1658,6 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           setTodoModel(annotateTodoChanges(backgroundTodo, current));
         }
         dispatch({ type: "status", status });
-        if (status.busy === false && drainAfterBusyEscRef.current) {
-          drainAfterBusyEscRef.current = false;
-          drainNextQueuedItem();
-        }
       },
       onApproval: (request) => { liveActivity.handle.touch(); flushStream(); dispatch({ type: "approval", request }); },
       onApprovalResolved: (id) => {
@@ -1868,6 +1864,15 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     }
     controller.submit(next.payload);
   }, [controller, turnQueue]);
+
+  // A synchronous submit can report busy:true before the caller that drained it returns. Wait until
+  // the interrupt's busy:false dispatch has committed first, or React can apply busy:true before
+  // busy:false and render the follow-up as idle while it is already running.
+  useEffect(() => {
+    if (state.status.busy || !drainAfterBusyEscRef.current) { return; }
+    drainAfterBusyEscRef.current = false;
+    drainNextQueuedItem();
+  }, [state.status.busy, drainNextQueuedItem]);
 
   // W1-03 drain — ONE queued item runs per GENUINE end of a busy period: a turn/command completion
   // (`settledTurn`) or the startup ready frame (`sessionReady` — messages typed while the session
@@ -2624,6 +2629,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           return;
         }
         lastBusyCtrlCRef.current = now;
+        // Ctrl-C takes over from any deferred Esc: its held work must not be drained by the old
+        // Esc arm when the controller later reports busy:false.
+        cancelBusyEsc();
+        drainAfterBusyEscRef.current = false;
         cancelBridgedCommands();
         if (!requestManagedControl("cancel")) { controller.interrupt(); }
         // Settle lane — Ctrl-C holds the queue exactly like Esc (see returnHeldWorkToComposer).
