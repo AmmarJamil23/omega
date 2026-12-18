@@ -1,4 +1,5 @@
 import { redactSensitiveText } from "../local-diagnostics.js";
+import { regExpReplace } from "../../own-fields.js";
 import { credentialValueMustBeHidden, isCredentialKeyName } from "../credential-value.js";
 import { hasHiddenApprovalText, sanitizeExternalTerminalText, stringifyTerminalSafeJson } from "../terminal-text-sanitizer.js";
 import type { TuiApprovalRequest, TuiEventHandlers, TuiMessage, TuiThinking, TuiTool } from "./types.js";
@@ -88,8 +89,6 @@ function redactVisibleText(value: string): string {
     .replace(/(?:~|\/Users\/[^/\s]+|\/home\/[^/\s]+)\/(?:\.?(?:aws|config|credentials)|\.omega\/[^\s:]+|\.config\/[^\s:]+|\.ssh\/[^\s:]+)/g, "[redacted-local-path]");
 }
 
-import { regExpReplace } from "../../own-fields.js";
-
 /** The credential-path rule above without its `~` form: an absolute home path still names a user. */
 const ABSOLUTE_LOCAL_CREDENTIAL_PATH_RE = /(?:\/Users\/[^/\s]+|\/home\/[^/\s]+)\/(?:\.?(?:aws|config|credentials)|\.omega\/[^\s:]+|\.config\/[^\s:]+|\.ssh\/[^\s:]+)/g;
 
@@ -103,6 +102,8 @@ function redactCommandVisibleText(value: string): string {
   return regExpReplace(redactSensitiveText(withoutAbsolutePaths), /\b([a-z][a-z0-9+.-]*):\/\/[^\s/@:]+:[^\s/@]+@/gi, "$1://[redacted]@");
 }
 
+type TextRedactor = (value: string) => string;
+
 /**
  * Redact a parsed receipt by SHAPE, not by key name alone.
  *
@@ -114,8 +115,6 @@ function redactCommandVisibleText(value: string): string {
  * A non-credential key still recurses and still passes every string through the free-text pass, so
  * a key blob under an innocuous name is caught by the prefix/JWT rules regardless.
  */
-type TextRedactor = (value: string) => string;
-
 function redactJsonValue(value: unknown, key?: string, redact: TextRedactor = redactVisibleText): unknown {
   if (typeof value === "string") {
     return key !== undefined && isCredentialKeyName(key) && credentialValueMustBeHidden(value)
