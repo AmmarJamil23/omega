@@ -1,7 +1,8 @@
 import { Box, Text, useStdout } from "ink";
 import type { ReactNode } from "react";
 import type { WithTheme } from "../types.js";
-import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link } from "../markdown-format.js";
+import { parseTableAt, renderTableLines, fenceBareJson, unwrapMarkdownFence, tintCodeLine, parseFenceOpen, isMatchingFenceClose, type TintKind, type TableSegmentKind, diffLineKind, type DiffLineKind, annotateDiffLines, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, resolveLinkReferences } from "../markdown-format.js";
+import { parseInline } from "../inline-markdown.js";
 import { guessLanguage, highlightLines, type SyntaxKind, type SyntaxToken } from "../syntax-highlight.js";
 import { splitInlineMath, parseBlockMathAt, hasInlineMath } from "../math-format.js";
 import { expandTabs } from "../tab-expand.js";
@@ -13,71 +14,47 @@ export interface MarkdownProps extends WithTheme {
   readonly columns?: number;
 }
 
-// Inline tokens, in priority order. Alternation is leftmost-first, so longer
-// markers (`**`) must precede their shorter prefixes (`*`). Each alternative
-// owns one capture group; the renderer dispatches on which group matched.
-//   1/2 link  [text](url)
-//   3  code   `code`
-//   4  bold   **bold**
-//   5  italic *italic*
-const INLINE_RE = /\[([^\]]+)\]\(([^)]+)\)|`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g;
-
-/** Parse one line of inline markdown into styled <Text> fragments (link/bold/italic/code). */
+/** Render one line of inline markdown as styled <Text> fragments (emphasis, strike, code, links). */
 function renderInline(theme: WithTheme["theme"], text: string): ReactNode {
   const parts: ReactNode[] = [];
-  let last = 0;
-
-  for (const m of text.matchAll(INLINE_RE)) {
-    const i = m.index ?? 0;
-    if (i > last) {
-      parts.push(<Text key={parts.length}>{text.slice(last, i)}</Text>);
-    }
-
-    if (m[1] !== undefined && m[2] !== undefined) {
+  for (const span of parseInline(text)) {
+    const style = {
+      ...(span.bold ? { bold: true } : {}),
+      ...(span.italic ? { italic: true } : {}),
+      ...(span.strike ? { strikethrough: true } : {})
+    };
+    if (span.link !== undefined) {
       // Link: underlined accent label; http/https labels also carry an OSC-8 hyperlink (clickable
       // in supporting terminals — the sequence is zero-width elsewhere). The bare URL stays as a
       // muted suffix when it isn't already the label, so non-supporting terminals lose nothing.
-      const label = m[1];
-      const url = m[2];
+      const url = span.link.url;
       const safeUrl = sanitizeLinkUrl(url);
       parts.push(
-        <Text key={parts.length} color={theme.accent} underline>
-          {safeUrl !== null ? osc8Link(label, safeUrl) : label}
+        <Text key={parts.length} color={theme.accent} underline {...style}>
+          {safeUrl !== null ? osc8Link(span.text, safeUrl) : span.text}
         </Text>
       );
-      if (url !== label) {
+      if (url !== span.text) {
         parts.push(
           <Text key={parts.length} color={theme.muted}>
             {` (${url})`}
           </Text>
         );
       }
-    } else if (m[3] !== undefined) {
+    } else if (span.code) {
       // Inline code is verbatim — a distinct color, never re-parsed.
       parts.push(
-        <Text key={parts.length} color={theme.accentBright}>
-          {m[3]}
+        <Text key={parts.length} color={theme.accentBright} {...style}>
+          {span.text}
         </Text>
       );
-    } else if (m[4] !== undefined) {
+    } else {
       parts.push(
-        <Text key={parts.length} bold>
-          {m[4]}
-        </Text>
-      );
-    } else if (m[5] !== undefined) {
-      parts.push(
-        <Text key={parts.length} italic>
-          {m[5]}
+        <Text key={parts.length} {...style}>
+          {span.text}
         </Text>
       );
     }
-
-    last = i + m[0].length;
-  }
-
-  if (last < text.length) {
-    parts.push(<Text key={parts.length}>{text.slice(last)}</Text>);
   }
 
   // Empty input still needs a child so the row isn't collapsed.
@@ -202,7 +179,7 @@ export function Markdown({ theme, text, columns }: MarkdownProps) {
   const blockWidth = Math.max(24, cols - 2);
   // W2-14: a whole-message ```md wrapper renders as markdown, not one giant code block.
   // Tabs are expanded up front: Ink measures a raw tab as 0 cells, so it would break borders and tables.
-  const lines = expandTabs(unwrapMarkdownFence(fenceBareJson(text))).split("\n");
+  const lines = resolveLinkReferences(expandTabs(unwrapMarkdownFence(fenceBareJson(text))).split("\n"));
   const rows: ReactNode[] = [];
   let i = 0;
 

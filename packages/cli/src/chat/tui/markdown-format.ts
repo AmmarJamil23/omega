@@ -5,6 +5,8 @@
  * they're unit-testable without Ink; the `Markdown` component turns these into `<Box>`/`<Text>`.
  */
 
+import { encodeInline, inlineReferenceLinks, normalizeLinkLabel, paintedInlineText, paintedSpanText, parseInline, type InlineSpan } from "./inline-markdown.js";
+
 export type TableAlign = "left" | "center" | "right";
 
 export interface ParsedTable {
@@ -66,9 +68,47 @@ export function parseTableAt(lines: readonly string[], start: number): ParsedTab
   return { headers, align, rows, next: i };
 }
 
-/** Strip inline markdown markers (`code`, **bold**, *italic*) so table column widths match rendered cells. */
+/** Strip inline markdown markers (code, emphasis, escapes; links as `label (url)`) so table column widths match rendered cells. */
 export function visibleInlineText(s: string): string {
-  return s.replace(/`([^`]+)`|\*\*([^*]+)\*\*|\*([^*]+)\*/g, (_m, code, bold, italic) => code ?? bold ?? italic ?? "");
+  return paintedInlineText(s);
+}
+
+const LINK_DEF_RE = /^ {0,3}\[((?:[^\]\\]|\\.)+)\]:\s*(?:<([^>\s]+)>|(\S+))(?:\s+(?:"[^"]*"|'[^']*'|\([^)]*\)))?\s*$/;
+/** A destination that looks like a link (scheme, path or fragment), so `[Note]: important` stays prose. */
+const LINK_DEST_RE = /^(?:[a-z][a-z0-9+.-]*:|\/|#|\.\.?\/)\S*$/i;
+
+/**
+ * Resolve reference-style links: collect `[id]: url` definitions outside code fences, rewrite
+ * `[text][id]` / `[text][]` / `[id]` uses into inline links, and drop the definition lines that were
+ * used. Unused definitions and undefined references stay literal, so no text silently disappears.
+ */
+export function resolveLinkReferences(lines: readonly string[]): string[] {
+  if (!lines.some((l) => LINK_DEF_RE.test(l))) return [...lines];
+  const refs = new Map<string, string>();
+  const defs = new Map<number, string>();
+  const outsideFence: boolean[] = [];
+  let fence: FenceOpener | null = null;
+  lines.forEach((line, i) => {
+    if (fence !== null) {
+      if (isMatchingFenceClose(line, fence)) fence = null;
+      outsideFence.push(false);
+      return;
+    }
+    const opened = parseFenceOpen(line);
+    outsideFence.push(opened === null);
+    if (opened !== null) { fence = opened; return; }
+    const m = LINK_DEF_RE.exec(line);
+    if (m === null) return;
+    const key = normalizeLinkLabel(m[1] ?? "");
+    const url = m[2] ?? m[3] ?? "";
+    if (key.length === 0 || !LINK_DEST_RE.test(url)) return;
+    if (!refs.has(key)) refs.set(key, url);
+    defs.set(i, key);
+  });
+  if (defs.size === 0) return [...lines];
+  const used = new Set<string>();
+  const rewritten = lines.map((line, i) => (outsideFence[i] && !defs.has(i) ? inlineReferenceLinks(line, refs, used) : line));
+  return rewritten.filter((_line, i) => { const key = defs.get(i); return key === undefined || !used.has(key); });
 }
 
 const ANSI_STRIP_RE = /(?:\u001b\[[0-?]*[ -/]*[@-~]|\u001b\][\s\S]*?(?:\u0007|\u001b\\)|\u009b[0-?]*[ -/]*[@-~])/g;
@@ -641,8 +681,89 @@ const SLIM_SEP = "│";
 /** Narrowest a wrapped column may get — below this per-word wrapping degenerates. */
 const MIN_WRAP_COL = 5;
 
-/** Word-wrap one cell's text to `width` terminal columns; wide CJK/emoji tokens break cleanly on grapheme boundaries. Never drops content. */
+/**
+ * Word-wrap one cell's text to `width` terminal columns; wide CJK/emoji tokens break cleanly on grapheme
+ * boundaries. Never drops content. Inline markdown is wrapped on its painted text and each line is
+ * re-encoded, so a style cut by a line break is closed and re-opened rather than split raw.
+ */
 export function wrapCellText(text: string, width: number): string[] {
+  if (paintedInlineText(text) === text) return wrapPlainCellText(text, width);
+  return wrapStyledCellText(text, width);
+}
+
+interface CellAtom {
+  readonly g: string;
+  readonly w: number;
+  /** Index of the parsed span the grapheme belongs to. */
+  readonly span: number;
+  readonly breakable: boolean;
+}
+
+function wrapStyledCellText(text: string, width: number): string[] {
+  const w = Math.max(1, width);
+  const spans = parseInline(text);
+  const atoms: CellAtom[] = [];
+  spans.forEach((span, si) => {
+    const painted = paintedSpanText(span);
+    // A link that fits one line stays whole; a longer one may break at its spaces.
+    const glued = span.link !== undefined && terminalDisplayWidth(painted) <= w;
+    for (const g of splitGraphemes(painted)) {
+      atoms.push({ g, w: graphemeDisplayWidth(g), span: si, breakable: !glued && /^\s+$/u.test(g) });
+    }
+  });
+  const words: { readonly gap: number; readonly atoms: CellAtom[] }[] = [];
+  let gap = -1;
+  let word: CellAtom[] = [];
+  for (const a of atoms) {
+    if (!a.breakable) { word.push(a); continue; }
+    if (word.length > 0) { words.push({ gap, atoms: word }); word = []; gap = -1; }
+    if (gap < 0) gap = a.span;
+  }
+  if (word.length > 0) words.push({ gap, atoms: word });
+  const widthOf = (xs: readonly CellAtom[]): number => xs.reduce((n, a) => n + a.w, 0);
+  const lines: CellAtom[][] = [];
+  let line: CellAtom[] = [];
+  let lineWidth = 0;
+  for (const wd of words) {
+    let tok = wd.atoms;
+    while (widthOf(tok) > w) {
+      if (line.length > 0) { lines.push(line); line = []; lineWidth = 0; }
+      let sliceW = 0;
+      let taken = 0;
+      for (const a of tok) {
+        if (taken > 0 && sliceW + a.w > w) break;
+        sliceW += a.w;
+        taken += 1;
+        if (sliceW >= w) break;
+      }
+      lines.push(tok.slice(0, Math.max(1, taken)));
+      tok = tok.slice(Math.max(1, taken));
+    }
+    const tokW = widthOf(tok);
+    if (line.length === 0) { line = tok; lineWidth = tokW; }
+    else if (lineWidth + 1 + tokW <= w) {
+      line = [...line, { g: " ", w: 1, span: wd.gap < 0 ? (tok[0]?.span ?? 0) : wd.gap, breakable: true }, ...tok];
+      lineWidth += 1 + tokW;
+    } else { lines.push(line); line = tok; lineWidth = tokW; }
+  }
+  if (line.length > 0) lines.push(line);
+  if (lines.length === 0) return [""];
+  return lines.map((ln) => {
+    const out: InlineSpan[] = [];
+    let k = 0;
+    while (k < ln.length) {
+      const si = ln[k]!.span;
+      let piece = "";
+      while (k < ln.length && ln[k]!.span === si) { piece += ln[k]!.g; k += 1; }
+      const span = spans[si]!;
+      if (span.link === undefined || piece === paintedSpanText(span)) out.push(span.link === undefined ? { ...span, text: piece } : span);
+      else out.push({ text: piece, ...(span.bold ? { bold: true } : {}), ...(span.italic ? { italic: true } : {}), ...(span.strike ? { strike: true } : {}) });
+    }
+    return encodeInline(out);
+  });
+}
+
+function wrapPlainCellText(text: string, width: number): string[] {
   const w = Math.max(1, width);
   const out: string[] = [];
   let line = "";

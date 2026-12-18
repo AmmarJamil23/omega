@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { unifiedDiff } from "@omega/core";
-import { parseTableAt, tableColumnWidths, padCell, tintCodeLine, diffLineKind, annotateDiffLines, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, diffHeaderPath, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, fenceBareJson, unwrapMarkdownFence, wrapCellText, renderTableLines, type TableLine } from "./markdown-format.js";
+import { paintedInlineText } from "./inline-markdown.js";
+import { resolveLinkReferences, terminalDisplayWidth, parseTableAt, tableColumnWidths, padCell, tintCodeLine, diffLineKind, annotateDiffLines, looksLikeDiff, summarizeDiff, diffFileStateLabel, prepareToolDiff, diffHeaderPath, parseListItem, isThematicBreak, sanitizeLinkUrl, osc8Link, fenceBareJson, unwrapMarkdownFence, wrapCellText, renderTableLines, type TableLine } from "./markdown-format.js";
 
 /** Flatten one laid-out table line to its visible text. */
 const lineText = (l: TableLine): string => l.segments.map((s) => s.text).join("");
@@ -113,6 +114,55 @@ describe("wrapCellText (W2-14)", () => {
   it("empty text still yields one (empty) line", () => {
     expect(wrapCellText("", 10)).toEqual([""]);
     expect(wrapCellText("   ", 10)).toEqual([""]);
+  });
+});
+
+describe("wrapCellText with inline markdown", () => {
+  it("wraps on painted text and re-opens the style on each line", () => {
+    const lines = wrapCellText("**TypeScript** a **very important** note `Retry-After`", 8);
+    for (const line of lines) {
+      expect(terminalDisplayWidth(paintedInlineText(line))).toBeLessThanOrEqual(8);
+      expect(paintedInlineText(line)).not.toMatch(/[*`]/);
+    }
+    expect(lines[0]).toBe("**TypeScri**");
+    expect(lines[1]).toBe("**pt** a");
+    expect(lines.at(-1)).toBe("`ter`");
+    expect(lines.map(paintedInlineText).join(" ")).toBe("TypeScri pt a very importan t note Retry-Af ter");
+  });
+
+  it("hard-breaks styled wide glyphs on grapheme boundaries", () => {
+    const lines = wrapCellText("**日本語テスト**", 6);
+    expect(lines).toEqual(["**日本語**", "**テスト**"]);
+  });
+
+  it("keeps literal asterisks literal when wrapping", () => {
+    const lines = wrapCellText("2 * 3 * 4 and **x**", 6);
+    expect(lines.map(paintedInlineText).join(" ")).toBe("2 * 3 * 4 and x");
+  });
+
+  it("lays out the wrapped-table repro without split markers", () => {
+    const table = parseTableAt(["| Name | Notes |", "|---|---|", "| **TypeScript** | a **very important** note about things that wrap around |"], 0)!;
+    const laid = renderTableLines(table, 30);
+    expect(laid.strategy).toBe("wrap");
+    for (const line of laid.lines) {
+      for (const seg of line.segments) {
+        if (seg.kind !== "border") expect(paintedInlineText(seg.text)).not.toMatch(/[*`]/);
+      }
+    }
+  });
+});
+
+describe("resolveLinkReferences", () => {
+  it("rewrites used references and drops their definitions", () => {
+    expect(resolveLinkReferences(["See [ref][r1], [R1][] and [r1].", "", "[r1]: https://a.test/x"])).toEqual([
+      "See [ref](https://a.test/x), [R1](https://a.test/x) and [r1](https://a.test/x).",
+      ""
+    ]);
+  });
+
+  it("keeps unused definitions, non-link lookalikes and fenced lines", () => {
+    const lines = ["[1]: https://a.test", "[Note]: important", "```", "[x]: https://b.test", "```", "[x] and `[x]`"];
+    expect(resolveLinkReferences(lines)).toEqual(lines);
   });
 });
 
