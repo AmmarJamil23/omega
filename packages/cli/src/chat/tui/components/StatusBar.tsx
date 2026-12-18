@@ -309,7 +309,7 @@ export function resolveStatusBarSurface(theme: WithTheme["theme"]): {
   if (maybeDesigner.appearance === "light") {
     return {
       isLightTheme: true,
-      backgroundColor: maybeDesigner.surface ?? theme.panel,
+      backgroundColor: Object.hasOwn(maybeDesigner, "surface") ? (maybeDesigner.surface ?? theme.panel) : theme.panel,
       footerTextColor: theme.text
     };
   }
