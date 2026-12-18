@@ -735,10 +735,10 @@ export function formatCapabilityInventory(input: ChatCapabilityInventoryInput): 
 }
 
 /** What the /mcp views themselves do; chat startup does connect every enabled server. */
-const MCP_VIEW_SAFETY = "this view starts no server and sends no network probe · it lists environment and header names, never values";
+export const MCP_VIEW_SAFETY = "this view starts no server and sends no network probe · it lists environment and header names, never values";
 
 /** The row's state word: an outage first, then "connected" for a server whose tools were bridged. */
-function mcpServerStateLabel(server: ChatMcpServerInventory): string {
+export function mcpServerStateLabel(server: ChatMcpServerInventory): string {
   if (server.outage !== undefined) return server.outage.state;
   return server.diagnostic?.status === "imported" ? "connected" : server.status;
 }
