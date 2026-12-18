@@ -7,6 +7,7 @@ import { isStudioToken, StudioClient, StudioClientError, withStudioToken, type S
 import { isEmbedded } from "./embed.js";
 import { gateForFailure, gateForInfo, type GateState, type ServerKind } from "./gate.js";
 import { accountOf, setActiveAccount } from "./account.js";
+import { SERVE_TOKEN_META } from "./key-facts-copy.js";
 import { loadKeyFacts } from "./key-facts-load.js";
 import { keyDigest } from "./shared-stream.js";
 import { keptFromSlot } from "./token.js";
@@ -205,6 +206,30 @@ export class StudioConnection {
     this.onSignOut?.();
     setActiveAccount(accountOf(this.baseUrl, undefined), true);
     this.client = this.makeClient();
+  }
+
+  /**
+   * Moves a tab that holds no key straight to the `no-token` gate on first paint without sending an unauthenticated
+   * `GET /studio/v1/info` (or `/health`) request that would trigger a 401. When the tab already holds a key, probes
+   * the server normally.
+   */
+  async requireKey(): Promise<GateState> {
+    if (this.hasKey) return this.probe();
+    const client = this.client;
+    const embedded = isEmbedded();
+    const serveMeta = !embedded && typeof document !== "undefined"
+      ? document.querySelector<HTMLMetaElement>(`meta[name="${SERVE_TOKEN_META}"]`)?.content?.trim() ?? ""
+      : "";
+    if (!embedded) {
+      await loadKeyFacts();
+    }
+    if (client !== this.client) return this.current;
+    const gate: GateState = embedded
+      ? { kind: "no-token" }
+      : serveMeta.length > 0
+        ? { kind: "no-token", via: "serve" }
+        : { kind: "no-token", server: "dev" };
+    return this.set(gate);
   }
 
   /** Asks the server (GET info) and sets the gate from its answer, unless a new key was given meanwhile. */
