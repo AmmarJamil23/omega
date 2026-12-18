@@ -103,12 +103,10 @@ describe("messages-tuple frames carry the native pair", () => {
 });
 
 const venv = process.env.LANGGRAPH_STATELESS_VENV;
-const liveOracleReady = process.env.OMEGA_CLOUD_PROCESS_TESTS === "1" && Boolean(venv);
-if (!liveOracleReady) {
-  console.info("NOT_RUN: OMEGA_CLOUD_PROCESS_TESTS=1 and LANGGRAPH_STATELESS_VENV (a venv with langgraph) are required to run langgraph-wire-messages-oracle.py");
-}
-describe.skipIf(!liveOracleReady)("the recorded LangGraph frames are LangGraph's today", () => {
+describe("the recorded LangGraph frames are LangGraph's today", () => {
   it("langgraph-wire-messages-oracle.py reproduces the fixture", () => {
+    expect(process.env.OMEGA_CLOUD_PROCESS_TESTS, "NOT_RUN: OMEGA_CLOUD_PROCESS_TESTS=1 and LANGGRAPH_STATELESS_VENV (a venv with langgraph) are required; absence is NOT_RUN, never a skip").toBe("1");
+    expect(Boolean(venv), "NOT_RUN: LANGGRAPH_STATELESS_VENV").toBe(true);
     const run = spawnSync(path.join(venv!, "bin", "python"), [path.join(HERE, "langgraph-wire-messages-oracle.py")], {
       input: JSON.stringify(FIXTURE.map((scenario) => ({ ns: scenario.ns, pieces: scenario.input }))), encoding: "utf8"
     });
