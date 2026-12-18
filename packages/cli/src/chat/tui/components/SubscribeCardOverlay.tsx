@@ -4,6 +4,7 @@ import {
   formatUsdBalance,
   FUTURE_AGI_PLANS,
   normalizeFutureAgiPlanId,
+  PLAN_PRICE_COLUMN_WIDTH,
   type SubscribeViewData
 } from "../../../auth/plans.js";
 import { osc8Link, sanitizeLinkUrl } from "../markdown-format.js";
@@ -16,9 +17,6 @@ export interface SubscribeCardOverlayProps extends WithTheme {
   readonly onRefresh?: () => void;
   readonly onClose?: () => void;
 }
-
-/** The PRICE column fits the longest plan price, so every row's bars line up under the header. */
-const PRICE_COLUMN_WIDTH = Math.max("PRICE".length, ...FUTURE_AGI_PLANS.map((plan) => plan.priceLabel.length));
 
 /**
  * Interactive `/subscribe` Future AGI Subscription Card (Pricing V2).
@@ -94,10 +92,10 @@ export function SubscribeCardOverlay({
 
       <Box marginTop={1} flexDirection="column">
         <Text color={tokens.accent} bold wrap="truncate-end">
-          {`  PLAN         │ ${"PRICE".padEnd(PRICE_COLUMN_WIDTH)} │ MARKUP     │ INCLUDED`}
+          {`  PLAN         │ ${"PRICE".padEnd(PLAN_PRICE_COLUMN_WIDTH)} │ MARKUP     │ INCLUDED`}
         </Text>
         <Text color={tokens.border} wrap="truncate-end">
-          {`  ─────────────┼${"─".repeat(PRICE_COLUMN_WIDTH + 2)}┼────────────┼────────────────────────────────────────────────────`}
+          {`  ─────────────┼${"─".repeat(PLAN_PRICE_COLUMN_WIDTH + 2)}┼────────────┼────────────────────────────────────────────────────`}
         </Text>
         {FUTURE_AGI_PLANS.map((plan) => {
           const current = plan.id === activeLc;
@@ -110,7 +108,7 @@ export function SubscribeCardOverlay({
                 {plan.name.padEnd(10)}
               </Text>
               <Text color={tokens.border}>{" │ "}</Text>
-              <Text color={tokens.success}>{plan.priceLabel.padEnd(PRICE_COLUMN_WIDTH)}</Text>
+              <Text color={tokens.success}>{plan.priceLabel.padEnd(PLAN_PRICE_COLUMN_WIDTH)}</Text>
               <Text color={tokens.border}>{" │ "}</Text>
               <Text color={tokens.success}>{"0% markup "}</Text>
               <Text color={tokens.border}>{" │ "}</Text>

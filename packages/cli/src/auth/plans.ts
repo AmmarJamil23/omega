@@ -76,6 +76,9 @@ export const FUTURE_AGI_PLANS: readonly FutureAgiPlanSpec[] = [
   }
 ] as const;
 
+/** Width of the PRICE column in plan tables: fits the longest plan price so every row's bars line up. */
+export const PLAN_PRICE_COLUMN_WIDTH = Math.max("PRICE".length, ...FUTURE_AGI_PLANS.map((plan) => plan.priceLabel.length));
+
 /** Map legacy plan aliases (e.g. `free`) onto canonical Pricing V2 tier ids. */
 export function normalizeFutureAgiPlanId(plan: string | undefined): string {
   const normalized = (plan ?? "").trim().toLowerCase();
@@ -110,15 +113,15 @@ export function formatSubscribeCliView(data: SubscribeViewData): string {
     `  Model Markup  : ${CANONICAL_COMPUTE_PRICING.modelMarkupLabel} (pass-through BYOK & Gateway)`,
     `  Active Compute: ${CANONICAL_COMPUTE_PRICING.computeBillingLabel} (${CANONICAL_COMPUTE_PRICING.vcpuPerHourLabel} · ${CANONICAL_COMPUTE_PRICING.pausedIdleLabel})`,
     "",
-    "  PLAN        │ PRICE    │ MARKUP     │ HIGHLIGHTS",
-    "  ────────────┼──────────┼────────────┼─────────────────────────────────────────────────────────"
+    `  PLAN        │ ${"PRICE".padEnd(PLAN_PRICE_COLUMN_WIDTH)} │ MARKUP     │ HIGHLIGHTS`,
+    `  ────────────┼${"─".repeat(PLAN_PRICE_COLUMN_WIDTH + 2)}┼────────────┼─────────────────────────────────────────────────────────`
   ];
 
   for (const plan of FUTURE_AGI_PLANS) {
     const isCurrent = plan.id === activeId;
     const mark = isCurrent ? "●" : "○";
     lines.push(
-      `  ${mark} ${plan.name.padEnd(9)} │ ${plan.priceLabel.padEnd(8)} │ 0% markup  │ ${plan.includedSummary}`
+      `  ${mark} ${plan.name.padEnd(9)} │ ${plan.priceLabel.padEnd(PLAN_PRICE_COLUMN_WIDTH)} │ 0% markup  │ ${plan.includedSummary}`
     );
   }
 
