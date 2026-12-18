@@ -399,6 +399,11 @@ export interface ComposerProps extends WithTheme {
    */
   readonly onEscapeConsumed?: () => void;
   /**
+   * Ctrl-D on an EMPTY draft (EOF). The composer decides on the draft as it was before the key, so a
+   * Ctrl-D that deletes the last character never also ends the session. Absent ⇒ Ctrl-D is inert there.
+   */
+  readonly onEndOfInput?: () => void;
+  /**
    * F2 — a line App put back into the composer because the command registry did not know its first
    * token (`/fix the bug`). While the draft is still exactly this text, the footer offers ⏎ to send
    * it as a message and Enter does that.
@@ -736,7 +741,7 @@ function applyComposerKeyStep(
     const next: ComposerKeyResult = { value: value.slice(0, cursor) + value.slice(le), historyIndex: 0, cursor };
     return killed.length > 0 ? { ...next, killed } : next;
   }
-  // Ctrl+D deletes the grapheme (or paste token) under the cursor. On an empty draft App exits instead.
+  // Ctrl+D deletes the grapheme (or paste token) under the cursor. On an empty draft the component reports EOF.
   if (key.ctrl && !key.meta && input === "d") {
     if (cursor >= value.length) { return keep; }
     const end = placeholderSpanAfter(value, cursor)?.end ?? graphemeAfter(value, cursor);
@@ -901,6 +906,7 @@ export function Composer({
   onHistoryRecall,
   onQuickHelp,
   onEscapeConsumed,
+  onEndOfInput,
   messageDraft,
   attachmentsEnabled = true
 }: ComposerProps) {
@@ -1258,6 +1264,10 @@ export function Composer({
         setCursor(action.value.length);
         onHistoryRecall?.({ kind: "entry", line: action.value, fromDraft: historyIndex === 0 });
       }
+      return;
+    }
+    if (key.ctrl && !key.meta && input === "d" && value.length === 0 && !forcePaste) {
+      onEndOfInput?.();
       return;
     }
     if (bindingMatches(historySearchBinding, input, key) && history.length > 0) {
