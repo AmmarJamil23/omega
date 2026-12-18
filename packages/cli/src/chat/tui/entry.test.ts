@@ -2,6 +2,8 @@ import { closeSync, mkdtempSync, openSync, readFileSync, rmSync, statSync } from
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it, vi } from "vitest";
+import { saveGatewayAuth } from "../../gateway-auth-store.js";
+import { GATEWAY_DEFAULT_MODEL } from "../gateway-billed-cost.js";
 import {
   createManagedTuiClientForHealthyEndpoint,
   createTerminalBenchReleaseLifecycleObserver,
@@ -137,14 +139,66 @@ describe("TUI simulation lifecycle diagnostics", () => {
 });
 
 describe("resolveFirstFrameModel", () => {
-  it("names the OMEGA_MODEL a gateway launch will use, not echo", () => {
-    expect(resolveFirstFrameModel(["--backend", "gateway"], { OMEGA_MODEL: " stub-model " })).toBe("stub-model");
+  const oneKey = (): string => "sk-" + "agentcc-" + "x".repeat(24);
+  const withHome = (run: (home: string) => void, defaultModel?: string, signedIn = false): void => {
+    const home = mkdtempSync(path.join(os.tmpdir(), "omega-first-frame-"));
+    try {
+      if (signedIn) {
+        saveGatewayAuth({
+          gatewayUrl: "https://gateway.example.test",
+          authMode: "api_key",
+          accessToken: "test-access-token",
+          user: { id: "u1", email: "user@example.com", name: "User" },
+          org: { id: "o1", name: "Org", plan: "developer" },
+          ...(defaultModel !== undefined ? { defaultModel } : {}),
+        }, { OMEGA_HOME: home });
+      }
+      run(home);
+    } finally {
+      rmSync(home, { recursive: true, force: true });
+    }
+  };
+
+  it("names the model a --backend gateway launch sends, omega-default when nothing names one", () => {
+    withHome((home) => {
+      expect(resolveFirstFrameModel(["--backend", "gateway"], { OMEGA_HOME: home, OMEGA_MODEL: " stub-model " })).toBe("stub-model");
+      expect(resolveFirstFrameModel(["--backend", "gateway"], { OMEGA_HOME: home })).toBe(GATEWAY_DEFAULT_MODEL);
+      expect(resolveFirstFrameModel(["--backend", "gateway", "--model", "typed"], { OMEGA_HOME: home, OMEGA_MODEL: "env-model" })).toBe("typed");
+      expect(resolveFirstFrameModel(["--backend", "gateway", "--model", "futureagi:openai/gpt-5"], { OMEGA_HOME: home })).toBe("openai/gpt-5");
+    });
   });
 
-  it("--model wins, and other backends or an unset OMEGA_MODEL keep the old default", () => {
-    expect(resolveFirstFrameModel(["--backend", "gateway", "--model", "typed"], { OMEGA_MODEL: "env-model" })).toBe("typed");
-    expect(resolveFirstFrameModel(["--backend", "anthropic"], { OMEGA_MODEL: "env-model" })).toBe("echo");
-    expect(resolveFirstFrameModel(["--backend", "gateway"], {})).toBe("echo");
+  it("other backends keep --model, else echo", () => {
+    withHome((home) => {
+      expect(resolveFirstFrameModel(["--backend", "anthropic"], { OMEGA_HOME: home, OMEGA_MODEL: "env-model" })).toBe("echo");
+      expect(resolveFirstFrameModel(["--backend", "anthropic", "--model", "typed"], { OMEGA_HOME: home })).toBe("typed");
+      expect(resolveFirstFrameModel([], { OMEGA_HOME: home })).toBe("echo");
+    });
+  });
+
+  it("a signed-in launch with no --backend shows the auto-routed gateway model", () => {
+    withHome((home) => {
+      expect(resolveFirstFrameModel([], { OMEGA_HOME: home })).toBe("stored-default");
+      expect(resolveFirstFrameModel(["--model", "typed"], { OMEGA_HOME: home })).toBe("typed");
+    }, "stored-default", true);
+    withHome((home) => {
+      expect(resolveFirstFrameModel([], { OMEGA_HOME: home, OMEGA_MODEL: "env-model" })).toBe("env-model");
+      expect(resolveFirstFrameModel([], { OMEGA_HOME: home })).toBe("openai/gpt-5-mini");
+    }, undefined, true);
+  });
+
+  it("--backend gateway with stored auth uses the stored default unless OMEGA_MODEL is set", () => {
+    withHome((home) => {
+      expect(resolveFirstFrameModel(["--backend", "gateway"], { OMEGA_HOME: home })).toBe("stored-default");
+      expect(resolveFirstFrameModel(["--backend", "gateway"], { OMEGA_HOME: home, OMEGA_MODEL: "env-model" })).toBe("env-model");
+    }, "stored-default", true);
+  });
+
+  it("the one-key gateway shows its default and strips the futureagi: prefix", () => {
+    withHome((home) => {
+      expect(resolveFirstFrameModel(["--backend", "gateway"], { OMEGA_HOME: home, AGENTCC_API_KEY: oneKey() })).toBe("openai/gpt-5-mini");
+      expect(resolveFirstFrameModel(["--model", "futureagi:anthropic/claude-x"], { OMEGA_HOME: home, AGENTCC_API_KEY: oneKey() })).toBe("anthropic/claude-x");
+    });
   });
 });
 

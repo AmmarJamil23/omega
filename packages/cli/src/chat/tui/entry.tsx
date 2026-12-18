@@ -38,6 +38,7 @@ import { detectProviders } from "../onboarding-wizard.js";
 import { profileConnectStore } from "../profiles.js";
 import { vertexCredentialPresent } from "../vertex-backend.js";
 import { loadGatewayAuth } from "../../gateway-auth-store.js";
+import { resolveGatewayLaunchModel } from "../backend-resolution.js";
 import { CONNECT_VENDORS, defaultModelForVendor } from "../../connect/backend.js";
 import { hasUsableStoredCredential, isUnusedClaudeToken, type ConnectVendor } from "../../connect/store.js";
 import { fileTuiPreferencesStore, tuiPreferencesFilePath } from "./preferences.js";
@@ -525,14 +526,11 @@ function valueAfter(args: readonly string[], flag: string): string | undefined {
 }
 
 /**
- * The model the first status frame shows before the live controller is ready: `--model`, else OMEGA_MODEL on the
- * gateway backend (what that route sends, gateway-billed-cost.ts `resolveGatewayModelId`), else `echo`.
+ * The model the first status frame shows before the live controller is ready: on a gateway launch (explicit or
+ * auto-routed) the id that route sends (backend-resolution.ts `resolveGatewayLaunchModel`), else `--model`, else `echo`.
  */
 export function resolveFirstFrameModel(args: readonly string[], env: NodeJS.ProcessEnv): string {
-  const typed = valueAfter(args, "--model");
-  if (typed !== undefined) return typed;
-  const fromEnv = valueAfter(args, "--backend") === "gateway" ? env.OMEGA_MODEL?.trim() : undefined;
-  return fromEnv || "echo";
+  return resolveGatewayLaunchModel(args, env) ?? valueAfter(args, "--model") ?? "echo";
 }
 
 /**
