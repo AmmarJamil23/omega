@@ -3,7 +3,13 @@
 // to a real request. A fetch that reached nothing while the browser reports no network is the offline gate (the
 // browser lost its connection; the server may be up), not a stopped server. Views refetch when `epoch` moves.
 
-import { isStudioToken, StudioClient, StudioClientError, withStudioToken, type StudioInfo } from "@omega/studio-protocol/client";
+import {
+  isStudioToken,
+  StudioClient,
+  StudioClientError,
+  withStudioToken,
+  type StudioInfo,
+} from "@omega/studio-protocol/client";
 import { isEmbedded } from "./embed.js";
 import { gateForFailure, gateForInfo, type GateState, type ServerKind } from "./gate.js";
 import { accountOf, setActiveAccount } from "./account.js";
@@ -32,7 +38,9 @@ export class StudioConnection {
    * The key and client that held a ready connection while another key is asked about (useKey): a refusal of that key
    * gives the connection back to them, so a different key does not take over a working page.
    */
-  private held: { readonly key: string; readonly client: StudioClient; readonly offered: boolean } | undefined;
+  private held:
+    | { readonly key: string; readonly client: StudioClient; readonly offered: boolean }
+    | undefined;
   /** A probe answered ready in this page load: a refusal after that is a lost connection, not a page that never had a key. */
   private everReady = false;
   /** The server the last ready answer came from: only omega dev's own key goes in a copied link. */
@@ -58,8 +66,11 @@ export class StudioConnection {
    * (token.ts forgetTokenIf: only while the slot still holds that same key).
    */
   constructor(
-    private readonly baseUrl: string, private key: string | undefined, private readonly onKey?: (token: string) => void, private readonly onSignOut?: () => void,
-    private readonly onRefused?: (token: string) => void
+    private readonly baseUrl: string,
+    private key: string | undefined,
+    private readonly onKey?: (token: string) => void,
+    private readonly onSignOut?: () => void,
+    private readonly onRefused?: (token: string) => void,
   ) {
     this.client = this.makeClient();
     // A key this tab signed in with before a reload counts as accepted, so its refusal names the server's key that changed.
@@ -67,12 +78,22 @@ export class StudioConnection {
     this.subscribeIdentity = this.subscribeIdentity.bind(this);
   }
 
-  get gate(): GateState { return this.current; }
-  get epoch(): number { return this.generation; }
-  get wasReady(): boolean { return this.everReady; }
-  get api(): StudioClient { return this.client; }
+  get gate(): GateState {
+    return this.current;
+  }
+  get epoch(): number {
+    return this.generation;
+  }
+  get wasReady(): boolean {
+    return this.everReady;
+  }
+  get api(): StudioClient {
+    return this.client;
+  }
   /** Whether the page holds a key (a link's key is used at once only by a page that holds none, key-links.ts). */
-  get hasKey(): boolean { return this.key !== undefined; }
+  get hasKey(): boolean {
+    return this.key !== undefined;
+  }
   /**
    * Whether a link's key may replace the key this page holds without a question: only where omega dev (the server this page
    * last reached) answered 401 for the page's key and the link carries omega dev's own key shape (isStudioToken). A 401 says
@@ -80,15 +101,32 @@ export class StudioConnection {
    * there is asked about first (key-links.ts).
    */
   refusedKeyYieldsTo(token: string): boolean {
-    return this.key !== undefined && this.key === this.refused && this.servedBy === "omega dev" && isStudioToken(token);
+    return (
+      this.key !== undefined &&
+      this.key === this.refused &&
+      this.servedBy === "omega dev" &&
+      isStudioToken(token)
+    );
   }
   /** Whether `token` is the key the page holds, without handing the key out. */
-  holdsKey(token: string): boolean { return this.key === token; }
-  get info(): StudioInfo | undefined { return this.current.kind === "ready" ? this.current.info : undefined; }
+  holdsKey(token: string): boolean {
+    return this.key === token;
+  }
+  get info(): StudioInfo | undefined {
+    return this.current.kind === "ready" ? this.current.info : undefined;
+  }
   /** The server the last ready answer named (omega dev or omega serve), kept while it does not answer, so the banner names it. */
-  get server(): ServerKind | undefined { return this.servedBy === "omega dev" ? "dev" : this.servedBy === "omega serve" ? "serve" : undefined; }
+  get server(): ServerKind | undefined {
+    return this.servedBy === "omega dev"
+      ? "dev"
+      : this.servedBy === "omega serve"
+        ? "serve"
+        : undefined;
+  }
   /** The server refused the key it accepted earlier in this page load (its key changed while the tab was open). */
-  get acceptedKeyRefused(): boolean { return this.refused !== undefined && this.refused === this.accepted; }
+  get acceptedKeyRefused(): boolean {
+    return this.refused !== undefined && this.refused === this.accepted;
+  }
 
   /**
    * The name under which this browser's tabs share one server stream of `path` (shared-stream.ts): the same server and
@@ -105,7 +143,9 @@ export class StudioConnection {
    */
   get linkCarriesKey(): boolean {
     // A ready server that does not name itself (an `info` without `server`) answers as omega dev did before it named itself.
-    const devAnswered = this.servedBy === "omega dev" || (this.servedBy === undefined && this.current.kind === "ready");
+    const devAnswered =
+      this.servedBy === "omega dev" ||
+      (this.servedBy === undefined && this.current.kind === "ready");
     return this.key !== undefined && isStudioToken(this.key) && devAnswered && !isEmbedded();
   }
 
@@ -116,16 +156,22 @@ export class StudioConnection {
    */
   pageLink(hash: string): string {
     const route = hash.startsWith("#") ? hash.slice(1) : hash;
-    return this.linkCarriesKey ? `${this.baseUrl}/#t=${this.key!}&${route}` : `${this.baseUrl}/#${route}`;
+    return this.linkCarriesKey
+      ? `${this.baseUrl}/#t=${this.key!}&${route}`
+      : `${this.baseUrl}/#${route}`;
   }
 
   subscribe(listener: GateListener): () => void {
     this.listeners.add(listener);
-    return () => { this.listeners.delete(listener); };
+    return () => {
+      this.listeners.delete(listener);
+    };
   }
 
   /** The key a link offered that waits for the person (acceptOffer or declineOffer), or undefined. */
-  get offer(): string | undefined { return this.offered; }
+  get offer(): string | undefined {
+    return this.offered;
+  }
 
   /**
    * A key from a printed link opened in this tab. The tab's own key, or any key while the page is not ready (the card's
@@ -133,7 +179,10 @@ export class StudioConnection {
    * key stays its own (the link's intake wrote the other one), and the offer waits for acceptOffer or declineOffer.
    */
   offerKey(token: string): void {
-    if (this.current.kind !== "ready" || this.key === undefined || token === this.key) { void this.useKey(token); return; }
+    if (this.current.kind !== "ready" || this.key === undefined || token === this.key) {
+      void this.useKey(token);
+      return;
+    }
     this.onKey?.(this.key);
     this.setOffer(token);
   }
@@ -146,16 +195,24 @@ export class StudioConnection {
   }
 
   /** Keeps this tab's own key: the offer goes, and nothing else changes. */
-  declineOffer(): void { this.setOffer(undefined); }
+  declineOffer(): void {
+    this.setOffer(undefined);
+  }
 
-  get offerRefused(): number | undefined { return this.offerRefusalKey === undefined ? undefined : this.refusalId; }
+  get offerRefused(): number | undefined {
+    return this.offerRefusalKey === undefined ? undefined : this.refusalId;
+  }
 
-  dismissOfferRefusal(): void { this.setOfferRefusal(undefined); }
+  dismissOfferRefusal(): void {
+    this.setOfferRefusal(undefined);
+  }
 
   /** Told when an offer or its refusal notice changes. */
   readonly subscribeOffer = (listener: () => void): (() => void) => {
     this.offerListeners.add(listener);
-    return () => { this.offerListeners.delete(listener); };
+    return () => {
+      this.offerListeners.delete(listener);
+    };
   };
 
   private setOffer(token: string | undefined): void {
@@ -178,7 +235,9 @@ export class StudioConnection {
    */
   subscribeIdentity(listener: () => void): () => void {
     this.identityListeners.add(listener);
-    return () => { this.identityListeners.delete(listener); };
+    return () => {
+      this.identityListeners.delete(listener);
+    };
   }
 
   /**
@@ -194,7 +253,11 @@ export class StudioConnection {
   private tryKey(token: string, offered: boolean): Promise<GateState> {
     // Using a key answers any offer that waits.
     if (this.offered !== undefined) this.setOffer(undefined);
-    const keeper = this.held ?? (this.current.kind === "ready" && this.key !== undefined ? { key: this.key, client: this.client } : undefined);
+    const keeper =
+      this.held ??
+      (this.current.kind === "ready" && this.key !== undefined
+        ? { key: this.key, client: this.client }
+        : undefined);
     this.held = keeper === undefined || keeper.key === token ? undefined : { ...keeper, offered };
     this.replace(token);
     return this.probe();
@@ -210,26 +273,28 @@ export class StudioConnection {
 
   /**
    * Moves a tab that holds no key straight to the `no-token` gate on first paint without sending an unauthenticated
-   * `GET /studio/v1/info` (or `/health`) request that would trigger a 401. When the tab already holds a key, probes
-   * the server normally.
+   * `GET /studio/v1/info` request that would trigger a 401. When `studio-serve-token` meta is empty and the page is
+   * not embedded, reads the server kind (`serve` or `dev`) from the public `GET /health` answer so an `omega serve`
+   * page without token-source metadata still shows the serve token card. When the tab already holds a key, probes the
+   * server normally.
    */
   async requireKey(): Promise<GateState> {
     if (this.hasKey) return this.probe();
     const client = this.client;
     const embedded = isEmbedded();
-    const serveMeta = !embedded && typeof document !== "undefined"
-      ? document.querySelector<HTMLMetaElement>(`meta[name="${SERVE_TOKEN_META}"]`)?.content?.trim() ?? ""
-      : "";
-    if (!embedded) {
-      await loadKeyFacts();
-    }
+    const serveMeta =
+      !embedded && typeof document !== "undefined"
+        ? (document
+            .querySelector<HTMLMetaElement>(`meta[name="${SERVE_TOKEN_META}"]`)
+            ?.content?.trim() ?? "")
+        : "";
+    if (embedded) return this.set({ kind: "no-token" });
+    const facts = await loadKeyFacts();
     if (client !== this.client) return this.current;
-    const gate: GateState = embedded
-      ? { kind: "no-token" }
-      : serveMeta.length > 0
-        ? { kind: "no-token", via: "serve" }
-        : { kind: "no-token", server: "dev" };
-    return this.set(gate);
+    if (serveMeta.length > 0) return this.set({ kind: "no-token", via: "serve" });
+    const server = (await facts?.readServer(this.baseUrl)) ?? "dev";
+    if (client !== this.client) return this.current;
+    return this.set({ kind: "no-token", server });
   }
 
   /** Asks the server (GET info) and sets the gate from its answer, unless a new key was given meanwhile. */
@@ -242,15 +307,21 @@ export class StudioConnection {
     probing = (async () => {
       let gate: GateState;
       let refused = false;
-      try { gate = gateForInfo(await client.info()); }
-      catch (error) {
-        gate = error instanceof TypeError && browserOffline()
-          ? { kind: "offline" }
-          : gateForFailure(error, this.key !== undefined, true) ?? { kind: "unreachable" };
+      try {
+        gate = gateForInfo(await client.info());
+      } catch (error) {
+        gate =
+          error instanceof TypeError && browserOffline()
+            ? { kind: "offline" }
+            : (gateForFailure(error, this.key !== undefined, true) ?? { kind: "unreachable" });
         // A 401 for the key this question carried: the tab's slot lets go of it (a key stored since then stays).
         if (key !== undefined && error instanceof StudioClientError && error.status === 401) {
           refused = true;
-          try { this.onRefused?.(key); } catch { /* the slot is off: nothing to remove */ }
+          try {
+            this.onRefused?.(key);
+          } catch {
+            /* the slot is off: nothing to remove */
+          }
         }
       }
       // A key card names its server (omega dev's key or omega serve's token); a framed card keeps its host's words, a sign-in
@@ -259,26 +330,37 @@ export class StudioConnection {
       // the server's public health answer, and the card is that server's key card (omega serve's access token, else omega dev's key).
       // omega serve's card loads them too: its first card and its rejected card name where the server reads its token (KeyFacts.tsx
       // ServeTokenWhere), so the first card is whole when its gate is set and a wrong token pasted there is refused at once.
-      const card = gate.kind === "no-token" || (gate.kind === "rejected" && this.held === undefined) ? gate : undefined;
+      const card =
+        gate.kind === "no-token" || (gate.kind === "rejected" && this.held === undefined)
+          ? gate
+          : undefined;
       if (card !== undefined && card.served !== true && client === this.client && !isEmbedded()) {
         const facts = await loadKeyFacts();
-        if (card.via === undefined) gate = { ...card, server: await facts?.readServer(this.baseUrl) ?? "dev" };
+        if (card.via === undefined)
+          gate = { ...card, server: (await facts?.readServer(this.baseUrl)) ?? "dev" };
       }
       // A server that answers is reachable whatever the browser reports (omega dev on this machine, Wi-Fi off).
       if (client !== this.client) return this.current;
       // Any other answer (unreachable included) leaves what is known of the key as it was; an accepted key clears the refusal.
-      if (refused) this.refused = key; else if (gate.kind === "ready") { this.refused = undefined; this.accepted = key; }
+      if (refused) this.refused = key;
+      else if (gate.kind === "ready") {
+        this.refused = undefined;
+        this.accepted = key;
+      }
       return this.probing === probing ? this.answer(gate) : this.current;
     })();
     this.probing = probing;
-    void probing.finally(() => { if (this.probing === probing) this.probing = undefined; });
+    void probing.finally(() => {
+      if (this.probing === probing) this.probing = undefined;
+    });
     return probing;
   }
 
   /** Runs a request; when it fails in a way that concerns the connection, the gate is checked again. */
   async call<T>(request: (client: StudioClient) => Promise<T>): Promise<T> {
-    try { return await request(this.client); }
-    catch (error) {
+    try {
+      return await request(this.client);
+    } catch (error) {
       this.report(error);
       throw error;
     }
@@ -290,8 +372,19 @@ export class StudioConnection {
    */
   async fetchText(path: string, signal?: AbortSignal): Promise<string> {
     return this.call(async () => {
-      const response = await fetch(this.baseUrl + path, withStudioToken(this.key ?? "", { method: "GET", ...(signal === undefined ? {} : { signal }) }));
-      if (!response.ok) throw new StudioClientError(response.status, "invalid_request", `Request failed (${String(response.status)})`);
+      const response = await fetch(
+        this.baseUrl + path,
+        withStudioToken(this.key ?? "", {
+          method: "GET",
+          ...(signal === undefined ? {} : { signal }),
+        }),
+      );
+      if (!response.ok)
+        throw new StudioClientError(
+          response.status,
+          "invalid_request",
+          `Request failed (${String(response.status)})`,
+        );
       return response.text();
     });
   }
@@ -299,7 +392,9 @@ export class StudioConnection {
   /** A failure seen elsewhere (a stream): a 401 or an unanswered request sends the page back to the gate. */
   report(error: unknown): void {
     if (this.leaving || gateForFailure(error, this.key !== undefined) === undefined) return;
-    setTimeout(() => { if (!this.leaving) void this.probe(); }, REPORT_DELAY_MS);
+    setTimeout(() => {
+      if (!this.leaving) void this.probe();
+    }, REPORT_DELAY_MS);
   }
 
   /** Probe on reconnect, dropping any pending answer from the offline period. */
@@ -320,14 +415,17 @@ export class StudioConnection {
   }
 
   /** The page is being left (pagehide), or shown again (pageshow): while it is left, failures are not reported. */
-  setLeaving(leaving: boolean): void { this.leaving = leaving; }
+  setLeaving(leaving: boolean): void {
+    this.leaving = leaving;
+  }
 
   /** The server's answer for the current client: a refused new key gives the connection back to the key it held. */
   private answer(gate: GateState): GateState | Promise<GateState> {
     const held = this.held;
     this.held = undefined;
     if (held === undefined || gate.kind !== "rejected") {
-      if (gate.kind === "ready" && this.key !== this.offerRefusalKey) this.setOfferRefusal(undefined);
+      if (gate.kind === "ready" && this.key !== this.offerRefusalKey)
+        this.setOfferRefusal(undefined);
       return this.set(gate);
     }
     this.replace(held.key, held.client);
@@ -345,17 +443,25 @@ export class StudioConnection {
     // The API was replaced: tell its observers before the probe. Dispatch over a snapshot: a listener that
     // unsubscribes and re-subscribes must not be revisited, and an observer cannot prevent the probe.
     for (const listener of [...this.identityListeners]) {
-      try { listener(); } catch { /* An observer cannot prevent the probe or change gate listener behavior. */ }
+      try {
+        listener();
+      } catch {
+        /* An observer cannot prevent the probe or change gate listener behavior. */
+      }
     }
   }
 
   private set(gate: GateState): GateState {
     const wasReady = this.current.kind === "ready";
     this.current = gate;
-    if (gate.kind === "ready") { this.everReady = true; this.servedBy = gate.info.server?.name; }
+    if (gate.kind === "ready") {
+      this.everReady = true;
+      this.servedBy = gate.info.server?.name;
+    }
     // What this browser keeps per account follows the caller info names; a refused key reads as no one's.
     if (gate.kind === "ready") setActiveAccount(accountOf(this.baseUrl, gate.info));
-    else if (gate.kind === "no-token" || gate.kind === "rejected" || gate.kind === "forbidden") setActiveAccount(accountOf(this.baseUrl, undefined));
+    else if (gate.kind === "no-token" || gate.kind === "rejected" || gate.kind === "forbidden")
+      setActiveAccount(accountOf(this.baseUrl, undefined));
     if (gate.kind === "ready" && !wasReady) this.generation += 1;
     for (const listener of this.listeners) listener(gate, this.generation);
     return gate;
@@ -375,6 +481,11 @@ export class StudioConnection {
 
   private makeClient(): StudioClient {
     // The page's own client: the runs it starts are stamped as a person's Studio start, not an API client's (startedBy).
-    return new StudioClient({ baseUrl: this.baseUrl, token: this.key ?? "", fetch: (input, init) => fetch(input, init), startedIn: "graph" });
+    return new StudioClient({
+      baseUrl: this.baseUrl,
+      token: this.key ?? "",
+      fetch: (input, init) => fetch(input, init),
+      startedIn: "graph",
+    });
   }
 }

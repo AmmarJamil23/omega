@@ -66,9 +66,60 @@ describe("ConnectionProvider first-paint 401 guard", () => {
     });
     await settle();
 
-    expect(fetchMock).not.toHaveBeenCalled();
+    const urls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls).toEqual(["http://127.0.0.1:4190/health"]);
+    expect(urls.some((url) => url.includes("/studio/v1/info"))).toBe(false);
     expect(connection.gate).toEqual({ kind: "no-token", server: "dev" });
     expect(host.querySelector('[data-testid="gate"]')?.getAttribute("data-gate")).toBe("no-token");
+    expect(host.querySelector('[data-testid="gate"]')?.getAttribute("data-server")).toBe("dev");
+  });
+
+  it("reads serve server kind from public GET /health when studio-serve-token meta is empty and no token is held", async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input instanceof Request ? input.url : input);
+      if (url.endsWith("/health")) {
+        return new Response(
+          JSON.stringify({ status: "ok", worker: "ready", deployment: null, stopped: null }),
+          { status: 200, headers: { "content-type": "application/json" } },
+        );
+      }
+      return new Response(
+        JSON.stringify({ error: { code: "unauthorized", message: "no token" } }),
+        {
+          status: 401,
+        },
+      );
+    });
+    vi.stubGlobal("fetch", fetchMock);
+    meta = document.createElement("meta");
+    meta.name = "studio-serve-token";
+    meta.content = "";
+    document.head.append(meta);
+
+    const connection = new StudioConnection("http://127.0.0.1:8080", undefined);
+    host = document.createElement("div");
+    document.body.append(host);
+    root = createRoot(host);
+
+    await act(async () => {
+      root!.render(
+        <ConnectionProvider connection={connection}>
+          <ReconnectView overlay={false} />
+        </ConnectionProvider>,
+      );
+    });
+    await settle();
+
+    const urls = fetchMock.mock.calls.map(([input]) => String(input));
+    expect(urls).toEqual(["http://127.0.0.1:8080/health"]);
+    expect(urls.some((url) => url.includes("/studio/v1/info"))).toBe(false);
+    expect(connection.gate).toEqual({ kind: "no-token", server: "serve" });
+    expect(host.querySelector('[data-testid="gate"]')?.getAttribute("data-gate")).toBe("no-token");
+    expect(host.querySelector('[data-testid="gate"]')?.getAttribute("data-server")).toBe("serve");
+    expect(host.querySelector("#gate-title")?.textContent).toBe("Studio needs the server token.");
+    expect(host.querySelector<HTMLInputElement>('[data-testid="gate-key"]')?.placeholder).toBe(
+      "Paste the access token",
+    );
   });
 
   it("sets serve token gate without a first-paint 401 when studio-serve-token meta is present", async () => {
