@@ -37,9 +37,14 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const settle = () =>
+const settle = (connection: StudioConnection) =>
   act(async () => {
-    await new Promise((resolve) => setTimeout(resolve, 20));
+    await vi.waitFor(
+      () => {
+        expect(connection.gate.kind).not.toBe("checking");
+      },
+      { timeout: 2_000, interval: 10 },
+    );
   });
 
 describe("ConnectionProvider first-paint 401 guard", () => {
@@ -64,7 +69,7 @@ describe("ConnectionProvider first-paint 401 guard", () => {
         </ConnectionProvider>,
       );
     });
-    await settle();
+    await settle(connection);
 
     const urls = fetchMock.mock.calls.map(([input]) => String(input));
     expect(urls).toEqual(["http://127.0.0.1:4190/health"]);
@@ -108,7 +113,7 @@ describe("ConnectionProvider first-paint 401 guard", () => {
         </ConnectionProvider>,
       );
     });
-    await settle();
+    await settle(connection);
 
     const urls = fetchMock.mock.calls.map(([input]) => String(input));
     expect(urls).toEqual(["http://127.0.0.1:8080/health"]);
@@ -147,7 +152,7 @@ describe("ConnectionProvider first-paint 401 guard", () => {
         </ConnectionProvider>,
       );
     });
-    await settle();
+    await settle(connection);
 
     expect(fetchMock).not.toHaveBeenCalled();
     expect(connection.gate).toEqual({ kind: "no-token", via: "serve" });
@@ -169,7 +174,7 @@ describe("ConnectionProvider first-paint 401 guard", () => {
         </ConnectionProvider>,
       );
     });
-    await settle();
+    await settle(connection);
 
     expect(fetchMock).toHaveBeenCalledTimes(1);
     expect(connection.gate.kind).toBe("ready");
