@@ -1,6 +1,6 @@
 {
   "$comment": "Workspace tests (whole files or listed tests) that fail on main or under hosted GitHub Actions Linux runner conditions and are skipped by pnpm test until resolved (scripts/lib/test-quarantine.mjs). pnpm test:quarantined runs only these (with --fail-on-pass enforced in CI for deterministic entries; intermittent entries set flaky: true to stay out of --fail-on-pass). Fix or update entries and lower maxEntries before their reviewBy date; entries reading unshipped files absent from the public checkout stay quarantined until decoupled.",
-  "maxEntries": 235,
+  "maxEntries": 234,
   "entries": [
     {
       "package": "packages/agent-harness",
@@ -1949,18 +1949,6 @@
       "package": "packages/core",
       "file": "src/memory-product-parity.test.ts",
       "reason": "Depends on unshipped files absent from the public checkout (0/0 fail). Keep quarantined until decoupled: Cannot find module '../../../docs/programs/memory-eval/parity/check-vendor-parity.mjs' imported from '<repo>/packages/core/src/memory-produ...",
-      "owner": "@nik13",
-      "issue": "https://github.com/future-agi/omega/issues/253",
-      "reviewBy": "2027-03-16"
-    },
-    {
-      "package": "packages/core",
-      "file": "src/memory-standing-directives.test.ts",
-      "tests": [
-        "guard: options off GUARD-1349-OFF-WRITES: written record fields are byte-identical to BASE"
-      ],
-      "flaky": true,
-      "reason": "Inherited from main: intermittent on main at 9526fd88 as well (4 of 5 full-file runs fail); the workspace-tests job that runs it is new in this batch. Records written in the same millisecond list in either order, so the hash of the written fields changes between runs.",
       "owner": "@nik13",
       "issue": "https://github.com/future-agi/omega/issues/253",
       "reviewBy": "2027-03-16"
