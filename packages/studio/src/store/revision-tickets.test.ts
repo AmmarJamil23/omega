@@ -206,4 +206,15 @@ describe("consume", () => {
     expect(ticket(first, "req-1")?.state).toBe("pending");
     expect(works(first)).toEqual([]);
   });
+
+  it("atomically releases a holding barrier for the committed generation so the new revision issues tickets immediately", async () => {
+    const { closeRevisionBarrier, issueAdmissionTicket } = await load();
+    const { first, second } = await admitted();
+    expect(closeRevisionBarrier(first.sqlite, close("switch-commit"))).toEqual({ closed: true, pendingTickets: 0 });
+    expect(issueAdmissionTicket(first.sqlite, issue("blocked-old"))).toEqual({ issued: false, reason: "barrier" });
+    second.revisionOwnership.register(runtime(2), 60_000);
+    expect(second.revisionOwnership.activate(runtime(2), 1, 1)).toBe(2);
+    expect(first.sqlite.prepare("SELECT state FROM studio_revision_barrier WHERE deployment_id = 'dep-1'").get()?.state).toBe("released");
+    expect(issueAdmissionTicket(second.sqlite, issue("new-req", { runtime: runtime(2) }))).toMatchObject({ issued: true, switchGeneration: 2 });
+  });
 });
