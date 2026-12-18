@@ -118,6 +118,9 @@ function editToolPaths(result: RedGreenToolResult): string[] {
   ]) {
     if (typeof value === "string" && value.trim().length > 0) paths.push(value.trim());
   }
+  if (Array.isArray(content?.committed)) {
+    for (const value of content.committed) if (typeof value === "string" && value.trim().length > 0) paths.push(value.trim());
+  }
   for (const text of [args?.patch, args?.input, args?.diff, content?.diff, evidence?.diff]) {
     if (typeof text === "string") paths.push(...patchPaths(text));
   }

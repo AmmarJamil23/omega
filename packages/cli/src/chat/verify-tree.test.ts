@@ -344,6 +344,20 @@ describe("fast verify gate: failed edits, test runners and per-turn diff stats",
     expect(receipt.verdict).toBe("skipped");
   });
 
+  it.each([
+    ["readback mismatch", { ok: false, path: "math.js", verification: { status: "mismatch" }, error: "Persisted bytes differ" }],
+    ["failed formatter", { ok: false, path: "math.js", editApplied: true, formatting: { status: "failed" }, error: "fmt" }],
+    ["partly applied multi-file patch", { ok: false, phase: "apply", committed: ["math.js"], failedPath: "util.js", failedWriteMayHaveChanged: true, error: "EIO" }]
+  ])("counts an ok:false edit that still wrote (%s) as a mutation", async (_label, content) => {
+    const ws = gitWorkspace({ "math.js": MATH_JS });
+    writeFileSync(path.join(ws, "math.js"), MATH_JS.replace("v0 = 0", "v0 = 100"), "utf8");
+    const wrote: ToolResult = { id: "e2", name: "edit_file", ok: true, content };
+    expect(extractChangedFilesFromToolResults([wrote], ws)).toEqual(["math.js"]);
+    const receipt = await runFastVerifyGate({ workspaceRoot: ws, goal: "fix average in math.js", toolResults: [wrote] });
+    expect(receipt.verdict).not.toBe("skipped");
+    expect(receipt.findings.map((f) => f.code)).toContain("missing-verification-signal");
+  });
+
   it("does not count a tracked, unchanged hint file as wholly added", async () => {
     const ws = gitWorkspace({ "math.js": MATH_JS });
     expect(await collectWorkspaceDiffStats(ws, ["math.js"])).toEqual([]);

@@ -94,7 +94,7 @@ const MUTATING_TOOL_NAMES = new Set([
   "write_file"
 ]);
 
-/** A file tool that ran and did not report its own failure (`{ ok: false, error }` changed nothing). */
+/** A file tool that ran and did not report a failure that changed nothing (`{ ok: false, error }` with no write). */
 function isAppliedMutation(result: ToolResult): boolean {
   return MUTATING_TOOL_NAMES.has(result.name) && result.ok !== false && !contentReportsFailure(result.content);
 }
@@ -445,7 +445,7 @@ export function extractChangedFilesFromToolResults(
       if (diff !== null && typeof diff === "object" && !Array.isArray(diff)) {
         addPath(ownField(diff as Record<string, unknown>, "path"));
       }
-      for (const arrayKey of ["filesChanged", "changedFiles", "modifiedFiles", "createdFiles"] as const) {
+      for (const arrayKey of ["filesChanged", "changedFiles", "modifiedFiles", "createdFiles", "committed"] as const) {
         const list = ownField(record, arrayKey);
         if (Array.isArray(list)) {
           for (const item of list) addPath(item);
