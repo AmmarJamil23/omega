@@ -50,8 +50,6 @@ export interface TuiOAuthLoginIo extends OAuthLoginRelayIo {
 /** What {@link createTuiOAuthLoginIo} returns: the io for `loginViaOAuth`, and what became of the terms. */
 export interface TuiOAuthLogin {
   readonly io: TuiOAuthLoginIo;
-  /** Configure the manual code / redirect prompt shown while browser OAuth waits. */
-  setCodePrompt(prompt: (question: string) => Promise<string>): void;
   /** Start the browser step for terms acknowledged earlier (no question will be asked). */
   proceed(): void;
   /** Did the user go back from the terms card? */
@@ -85,9 +83,6 @@ export function createTuiOAuthLoginIo(options: {
     if (!declined) { options.emit(line); }
   });
   return {
-    setCodePrompt(prompt) {
-      codePrompt = prompt;
-    },
     io: {
       ...relay,
       isTty: true,

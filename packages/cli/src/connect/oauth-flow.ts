@@ -425,7 +425,8 @@ export async function refreshTokens(options: {
 
 /** Render a visible OSC 8 terminal hyperlink while keeping the full URL available for copy/paste. */
 function terminalLink(url: string): string {
-  return `\u001b]8;;${url}\u0007${url}\u001b]8;;\u0007`;
+  // Keep the plain URL first for terminals and log consumers that copy text; the label is the clickable part.
+  return `${url} (\u001b]8;;${url}\u0007open in browser\u001b]8;;\u0007)`;
 }
 
 /** Run the full loopback PKCE S256 login and return tokens. Throws OAuthError on failure. */
