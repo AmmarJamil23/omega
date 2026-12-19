@@ -439,4 +439,15 @@ describe("StatusBar — light-theme background canvas on dark terminals", () => 
       expect(keysRaw).toContain(expectedBgSgr[themeId]);
     }
   });
+
+  it("shows cache effectiveness when the provider reports cache usage", () => {
+    const frame = plain(render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        status={baseStatus({ cacheReadInputTokens: 1_500, cacheWriteInputTokens: 500, cacheHitRate: 0.75 })}
+        columns={120}
+      />
+    ).lastFrame() ?? "");
+    expect(frame).toContain("cache 1.5kr/500w · 75% hit");
+  });
 });

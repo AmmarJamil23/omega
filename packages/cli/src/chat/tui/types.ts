@@ -157,6 +157,10 @@ export interface TuiStatus {
   readonly outputTokens: number;
   readonly costUsd: number;
   readonly costPriced: boolean;
+  readonly cacheReadInputTokens?: number;
+  readonly cacheWriteInputTokens?: number;
+  readonly cacheHitRate?: number;
+  readonly cacheMissNotice?: string;
   readonly contextUsed?: number;
   readonly contextMax?: number;
   /**

@@ -1,6 +1,7 @@
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
 import { slashToken, type ChatSlashCommand } from "../chat-slash-registry.js";
 import type { ChatCommandIo } from "./types.js";
+import { chatCacheStatus, type ChatCacheStatus, type ChatSessionCost } from "./turn-cost.js";
 import { writeOut } from "./utils.js";
 import {
   buildWorkflowCockpitSummary,
@@ -21,6 +22,12 @@ export interface ChatCostSnapshot {
   readonly unpricedTurns?: number;
   /** Why they had none, each reason once (`billed by your plan, not per token`, ...). */
   readonly unpricedReasons?: readonly string[];
+  readonly cacheReadInputTokens?: number;
+  readonly cacheWriteInputTokens?: number;
+  readonly cacheWrite1hInputTokens?: number;
+  readonly cacheSavingsUsd?: number;
+  readonly lastCacheTurn?: ChatCacheStatus["lastTurn"];
+  readonly cacheMissNotice?: string;
 }
 
 export interface CostSlashCommandInput {
@@ -67,6 +74,7 @@ export function formatCostStatus(cost: ChatCostSnapshot, json: boolean, workflow
         ...(cost.priced ? { usd: Number(cost.usd.toFixed(4)) } : {}),
         ...(unpricedTurns > 0 ? { unpricedTurns } : {}),
         ...(reason !== undefined ? { reason } : {}),
+        ...(chatCacheStatus(cost as ChatSessionCost) !== undefined ? { cache: chatCacheStatus(cost as ChatSessionCost) } : {}),
         ...(workflow !== undefined ? { workflow } : {}),
         modelTurn: false
       }
@@ -75,9 +83,19 @@ export function formatCostStatus(cost: ChatCostSnapshot, json: boolean, workflow
   const dollars = cost.priced
     ? ` \u00b7 ${approximateChatCostUsd(cost.usd)}${unpricedTurns > 0 ? ` (${unpricedTurns} ${unpricedTurns === 1 ? "turn" : "turns"} unpriced)` : ""}`
     : ` \u00b7 (${reason ?? "price unknown for this model"})`;
+  const cache = chatCacheStatus(cost as ChatSessionCost);
+  const cacheLine = cache === undefined ? "" :
+    `\n  cache: ${cache.cacheReadInputTokens} read \u00b7 ${cache.cacheWriteInputTokens} write` +
+    `${cache.hitRate !== undefined ? ` \u00b7 ${(cache.hitRate * 100).toFixed(1)}% hit` : ""}` +
+    `${cache.estimatedSavingsUsd !== undefined ? ` \u00b7 ${approximateChatCostUsd(cache.estimatedSavingsUsd)} saved` : ""}` +
+    `${cache.lastTurn !== undefined ? `\n  last turn cache: ${cache.lastTurn.cacheReadInputTokens} read \u00b7 ${cache.lastTurn.cacheWriteInputTokens} write` +
+      `${cache.lastTurn.hitRate !== undefined ? ` \u00b7 ${(cache.lastTurn.hitRate * 100).toFixed(1)}% hit` : ""}` +
+      `${cache.lastTurn.estimatedSavingsUsd !== undefined ? ` \u00b7 ${approximateChatCostUsd(cache.lastTurn.estimatedSavingsUsd)} saved` : ""}` : ""}` +
+    `${cache.cacheMissNotice !== undefined ? `\n  notice: ${cache.cacheMissNotice}` : ""}`;
   return "\n" +
     (cost.outcomes ? `  ${outcomeLine(cost.outcomes)}\n` : "") +
     `  session: ${cost.inputTokens} tok in \u00b7 ${cost.outputTokens} out${dollars}` +
+    cacheLine +
     `${workflow !== undefined ? `\n  workflow: ${formatWorkflowCockpitSummary(workflow)}` : ""}\n`;
 }
 
