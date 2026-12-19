@@ -280,4 +280,18 @@ describe("the stylesheet draws it only inside an agent from 900 px (each control
       ".header .header-deploy, .header .header-schedules, .header .header-act { display: none; }",
     );
   });
+
+  it("up to 1199 px on Home with a refused control (its reason beside it), the same ☰ menu holds them", () => {
+    const serveHome = [
+      ...css.matchAll(/@media \(min-width: 900px\) and \(max-width: 1199px\) \{([\s\S]*?)\n\}/g),
+    ]
+      .map((block) => block[1]!)
+      .join("\n");
+    expect(serveHome).toContain(
+      '.header[data-workspace="false"]:has(.header-act) :is(.header-deploy, .header-schedules, .header-act) { display: none; }',
+    );
+    expect(serveHome).toMatch(
+      /\.header\[data-workspace="false"\]:has\(\.header-act\) \.header-places-deployment \{[^}]*display: flex/,
+    );
+  });
 });

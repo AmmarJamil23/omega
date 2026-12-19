@@ -288,6 +288,22 @@ a.brand:hover { background: var(--ds-bg-hover); }
   .header-places-head { padding: 6px 12px 2px; font-size: 12px; font-weight: 500; color: var(--text-2); }
   .header-places .header-place.menu-refused { flex-direction: column; align-items: flex-start; justify-content: center; padding-top: 4px; padding-bottom: 4px; max-width: 240px; text-align: left; }
 }
+/* Home with a refused Deploy or Stop or resume (behind omega serve, as a viewer) carries each reason in words beside it, and that row
+   needs about 1160 px: up to 1199 px its places and deployment controls are the same one menu button as above. */
+@media (min-width: 900px) and (max-width: 1199px) {
+  .header[data-workspace="false"]:has(.header-act) .header-places .header-menu { display: inline-flex; align-items: center; justify-content: center; }
+  .header[data-workspace="false"]:has(.header-act) .header-places-list { display: none; }
+  .header[data-workspace="false"]:has(.header-act) .header-places[data-open="true"] .header-places-list {
+    display: flex; flex-direction: column; position: absolute; top: calc(100% + 4px); right: 8px; z-index: 30; min-width: 200px; padding: 4px;
+    border: 1px solid var(--border); border-radius: var(--radius); background: var(--surface); box-shadow: var(--shadow);
+  }
+  .header[data-workspace="false"]:has(.header-act) .header-places .header-place { min-height: 32px; padding: 0 12px; justify-content: flex-start; text-decoration: none; }
+  .header[data-workspace="false"]:has(.header-act) .header-places .header-place:focus-visible { outline: 2px solid var(--focus); outline-offset: -2px; }
+  .header[data-workspace="false"]:has(.header-act) :is(.header-deploy, .header-schedules, .header-act) { display: none; }
+  .header[data-workspace="false"]:has(.header-act) .header-places-deployment { display: flex; flex-direction: column; margin-top: 4px; padding-top: 4px; border-top: 1px solid var(--border); }
+  .header[data-workspace="false"]:has(.header-act) .header-places-head { padding: 6px 12px 2px; font-size: 12px; font-weight: 500; color: var(--text-2); }
+  .header[data-workspace="false"]:has(.header-act) .header-places .header-place.menu-refused { flex-direction: column; align-items: flex-start; justify-content: center; padding-top: 4px; padding-bottom: 4px; max-width: 240px; text-align: left; }
+}
 /* A view's own header control (app/header-slot.ts): the Story / Map toggle below 1280 px. */
 .header-slot { display: flex; align-items: center; }
 .header-slot:empty { display: none; }
