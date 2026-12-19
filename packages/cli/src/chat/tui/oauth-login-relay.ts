@@ -43,13 +43,15 @@ export const TERMS_DECLINED_LINE = "Subscription terms not acknowledged; nothing
 /** The io {@link createTuiOAuthLoginIo} builds: the relay, a terms-card prompt, and `isTty: true`. */
 export interface TuiOAuthLoginIo extends OAuthLoginRelayIo {
   readonly isTty: true;
-  readonly supportsCodePastePrompt: false;
+  readonly supportsCodePastePrompt: true;
   readonly prompt: (question: string, opts?: { readonly masked?: boolean; readonly notice?: string }) => Promise<string>;
 }
 
 /** What {@link createTuiOAuthLoginIo} returns: the io for `loginViaOAuth`, and what became of the terms. */
 export interface TuiOAuthLogin {
   readonly io: TuiOAuthLoginIo;
+  /** Configure the manual code / redirect prompt shown while browser OAuth waits. */
+  setCodePrompt(prompt: (question: string) => Promise<string>): void;
   /** Start the browser step for terms acknowledged earlier (no question will be asked). */
   proceed(): void;
   /** Did the user go back from the terms card? */
@@ -65,10 +67,11 @@ export interface TuiOAuthLogin {
 export function createTuiOAuthLoginIo(options: {
   readonly vendor: string;
   readonly emit: (line: string) => void;
-  readonly hooks?: TuiOAuthLoginHooks;
+  readonly hooks?: TuiOAuthLoginHooks & { readonly onCodePrompt?: (question: string) => Promise<string> };
 }): TuiOAuthLogin {
   let declined = false;
   let proceeded = false;
+  let codePrompt: ((question: string) => Promise<string>) | undefined = options.hooks?.onCodePrompt;
   const proceed = (): void => {
     if (proceeded) { return; }
     proceeded = true;
@@ -82,12 +85,17 @@ export function createTuiOAuthLoginIo(options: {
     if (!declined) { options.emit(line); }
   });
   return {
+    setCodePrompt(prompt) {
+      codePrompt = prompt;
+    },
     io: {
       ...relay,
       isTty: true,
-      supportsCodePastePrompt: false,
-      async prompt(_question, opts) {
-        if (opts?.notice === undefined) { return ""; }
+      supportsCodePastePrompt: true,
+      async prompt(question, opts) {
+        if (opts?.notice === undefined) {
+          return codePrompt?.(question) ?? "";
+        }
         const confirm = options.hooks?.confirmTerms;
         let acknowledged = false;
         if (confirm !== undefined) {

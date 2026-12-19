@@ -1221,6 +1221,7 @@ async function oauthLogin(
       result = await runCodePasteLogin({
         provider,
         prompt: (q) => prompt(q),
+        ...(signal !== undefined ? { signal } : {}),
         log: (line) => writeOut(io, line),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(io.now !== undefined ? { now: io.now } : {})
@@ -1236,6 +1237,7 @@ async function oauthLogin(
         ...(options.timeoutMs !== undefined ? { timeoutMs: options.timeoutMs } : {}),
         log: (line) => writeOut(io, line),
         openBrowser,
+        ...(io.prompt !== undefined ? { prompt: (q: string) => prompt(q) } : {}),
         ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
         ...(io.now !== undefined ? { now: io.now } : {}),
         ...(io.autoCallback !== undefined ? { autoCallback: io.autoCallback } : {})

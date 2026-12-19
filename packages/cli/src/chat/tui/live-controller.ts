@@ -13541,6 +13541,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         vendor: v,
         hooks: {
           ...(hooks?.confirmTerms !== undefined ? { confirmTerms: hooks.confirmTerms } : {}),
+          ...(hooks?.onCodePrompt !== undefined ? { onCodePrompt: hooks.onCodePrompt } : {}),
           onProceed: () => {
             onProceed?.();
             try { if (oauthLoginCanWait(v, env)) onWaiting?.(waiting); } catch { /* the status line must never fail the login */ }

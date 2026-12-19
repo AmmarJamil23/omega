@@ -17,8 +17,8 @@
  * component is `components/PendingLoginLine.tsx`; the state lives in `use-pending-login.ts`.
  */
 
-/** How the waiting login finishes: a browser callback to this machine, or a code entered on another device. */
-export type PendingLoginFlow = "browser" | "device";
+/** How the waiting login finishes: a browser callback, device approval, or a pasted code/redirect. */
+export type PendingLoginFlow = "browser" | "device" | "code-paste";
 
 /** What the controller reports when the waiting step starts (after the terms card, never before). */
 export interface PendingLoginInfo {
@@ -57,7 +57,9 @@ export function formatLoginClock(ms: number): string {
 }
 
 function flowNoun(flow: PendingLoginFlow): string {
-  return flow === "device" ? "device sign-in" : "browser login";
+  if (flow === "device") return "device sign-in";
+  if (flow === "code-paste") return "code sign-in";
+  return "browser login";
 }
 
 /**
@@ -77,7 +79,7 @@ export function formatPendingLoginStatus(
 /** The line once a cancelled login has stopped. Says what stopped and that nothing was stored. */
 export function formatLoginCancelledLine(info: Pick<PendingLoginInfo, "label" | "flow">): string {
   const stopped =
-    info.flow === "device" ? "stopped waiting for the code" : "closed the sign-in listener";
+    info.flow === "device" ? "stopped waiting for the code" : info.flow === "code-paste" ? "stopped waiting for the code" : "closed the sign-in listener";
   return `${info.label} ${flowNoun(info.flow)} cancelled — ${stopped}; nothing was stored.`;
 }
 
@@ -94,6 +96,8 @@ export function formatLoginTimedOutLine(
   const what =
     info.flow === "device"
       ? "the device code was not approved in time"
-      : "the browser never called back";
+      : info.flow === "code-paste"
+        ? "no authorization code was entered"
+        : "the browser never called back";
   return `${info.label} ${flowNoun(info.flow)} timed out${after} — ${what}; nothing was stored.`;
 }

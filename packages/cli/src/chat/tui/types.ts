@@ -703,8 +703,10 @@ export interface TuiEventHandlers {
 
 /** The TUI's hooks for a browser or device login: the terms card and proceed line, plus the waiting status. */
 export interface TuiOAuthLoginWaitHooks extends TuiOAuthLoginHooks {
-  /** The browser or device step started (after the terms): show the waiting status until `loginOAuth` settles. */
+  /** The browser, device, or code-paste step started (after the terms): show the waiting status until settle. */
   readonly onWaiting?: (info: PendingLoginInfo) => void;
+  /** Ask for a manual authorization code or final redirect URL while browser OAuth is pending. */
+  readonly onCodePrompt?: (question: string) => Promise<string>;
 }
 
 /** What `loginOAuth` settles with. */
