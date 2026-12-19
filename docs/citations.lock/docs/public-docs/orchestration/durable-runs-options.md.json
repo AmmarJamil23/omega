@@ -19,7 +19,7 @@
       "packages/core/src/durable-task.ts:1776-1807": [{ "text": "}", "sha": "5cf6a031fcc7" }],
       "packages/core/src/durable-task.ts:1776-1851": [{ "text": "}", "sha": "79df07ab6f6c" }],
       "packages/core/src/durable-task.ts:1779-1791": [{ "text": "return applyOmegaDurableTaskMemoryWriteThroughConsolidation({", "sha": "846769422fe2" }],
-      "packages/core/src/durable-task.ts:2057-2106": [{ "text": "const saved = await input.journal.save({", "sha": "47fa3c9e2c22" }, { "text": "const saved = await input.journal.save({", "sha": "47fa3c9e2c22" }],
+      "packages/core/src/durable-task.ts:2057-2106": [{ "text": "const saved = await input.journal.save({", "sha": "1dc5ee0dd1f0" }, { "text": "const saved = await input.journal.save({", "sha": "1dc5ee0dd1f0" }],
       "packages/core/src/durable-task.ts:216-240": [{ "text": "/** What a `memory_write` step writes and under which lease. */", "sha": "47347c7c43f4" }],
       "packages/core/src/durable-task.ts:2215-2291": [{ "text": "export async function compensateOmegaDurableTaskEpoch(", "sha": "a775a6a60d98" }],
       "packages/core/src/durable-task.ts:2221-2252": [{ "text": "const records = assertOmegaDurableTaskEpochOneTenancy(\"compensate\", taskId, epochId, await omegaDurableTaskTenantEntries(input, \"compensate\", taskId, epochId)) // every entry", "sha": "ee79459d0034" }],
