@@ -93,6 +93,30 @@ describe("crash scrubbing of local paths", () => {
     ).toBe("    at run (<path>:1:2)");
   });
 
+  it("removes folders after a bracket group with spaces, as in a Dropbox team folder", () => {
+    expect(
+      scrubCrashText("open 'C:\\Users\\alice\\Dropbox (Acme Corp)\\SecretProj\\a.js'", {
+        homeDir: "C:\\Users\\alice",
+      }),
+    ).toBe("open '<home>/<path>'");
+    expect(
+      scrubCrashText("open '/home/alice/Dropbox (Acme Corp)/SecretProj/a.js'", {
+        homeDir: "/home/alice",
+      }),
+    ).toBe("open '<home>/<path>'");
+    expect(
+      scrubCrashText("open 'D:\\Reports (final v2)\\SecretProj\\a.js'", { homeDir: "/home/alice" }),
+    ).toBe("open '<path>'");
+    expect(
+      scrubCrashText("open 'D:\\x [old stuff]\\SecretProj\\a.js'", { homeDir: "/home/alice" }),
+    ).toBe("open '<path>'");
+    expect(
+      scrubCrashText("copy (\\\\fileserver\\Team (Acme Corp)\\SecretProj\\a.js)", {
+        homeDir: "/home/alice",
+      }),
+    ).toBe("copy (<path>)");
+  });
+
   it("removes UNC paths and the rest of a <workspace> path", () => {
     const out = scrubCrashText(
       "copy \\\\fileserver\\team share\\acme\\spec.json to /srv/acme-ws/notes/plan.md",

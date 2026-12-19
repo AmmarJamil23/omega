@@ -36,11 +36,11 @@ const LOC_SUFFIX_RE = /:(\d+(?::\d+)?)$/u;
 // non-ASCII letters (café, 文档) are whole segments. A segment that a separator follows may hold single spaces
 // ("Program Files", "My Drive"); the last one may not, so a path ends at the first space after it.
 const PATH_SEG = String.raw`[^\\/\s'"()<>\[\]{}|,;]+`;
-// A segment that a separator follows may also hold bracketed groups and a trailing comma or semicolon per word
-// ("New folder (2)", "Program Files (x86)", "Smith, J"). A bracket has to close inside the word, so the "(" that
+// A segment that a separator follows may also hold bracketed groups, with single spaces inside them, and a trailing
+// comma or semicolon per word ("New folder (2)", "Dropbox (Team Name)", "Smith, J"). A bracket has to close, so the "(" that
 // opens a later "(C:\…" never joins two paths; each alternative starts on a different character, so matching
 // stays linear.
-const PATH_BRACKET = String.raw`(?:\(${PATH_SEG}\)|\[${PATH_SEG}\])`;
+const PATH_BRACKET = String.raw`(?:\(${PATH_SEG}(?: ${PATH_SEG})*\)|\[${PATH_SEG}(?: ${PATH_SEG})*\])`;
 const PATH_MID_SEG = String.raw`(?:${PATH_SEG}(?:${PATH_BRACKET}(?:${PATH_SEG})?)*|${PATH_BRACKET}(?:(?:${PATH_SEG})?${PATH_BRACKET})*(?:${PATH_SEG})?)[,;]?`;
 // A separator, or the doubled backslash of a JSON-escaped Windows path ("C:\\Users\\x").
 const PATH_SEP = String.raw`(?:\\\\|[\\/])`;
