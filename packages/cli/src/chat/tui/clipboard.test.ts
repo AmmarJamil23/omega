@@ -25,7 +25,7 @@ describe("readSystemClipboard (I6)", () => {
   it("reports an empty clipboard honestly", async () => {
     const run = runner({ pbpaste: { ok: true, stdout: "" } });
     expect(await readSystemClipboard({ run, platform: "darwin", env: {} })).toEqual({ kind: "empty" });
-    expect(await readSystemClipboard({ run: runner({}), platform: "darwin" })).toEqual({ kind: "empty" });
+    expect(await readSystemClipboard({ run: runner({}), platform: "darwin", env: {} })).toEqual({ kind: "empty" });
   });
 
   it("does not read the remote host clipboard over SSH", async () => {
