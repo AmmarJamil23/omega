@@ -1850,7 +1850,18 @@ function parseFailedTurn(value: unknown): ChatFailedTurnRecord | undefined {
   if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
   const record = value as Record<string, unknown>;
   if (record.protocol !== CHAT_FAILED_TURN_PROTOCOL || record.version !== CHAT_FAILED_TURN_VERSION ||
-    typeof record.partialText !== "string" || typeof record.error !== "string" ||
-    !Array.isArray(record.toolCalls) || !Array.isArray(record.toolResults) || !Array.isArray(record.outputs)) return undefined;
+    typeof record.partialText !== "string" || record.partialText.length > 4_000 ||
+    typeof record.error !== "string" || record.error.length > 1_000 ||
+    (record.cause !== undefined && (typeof record.cause !== "string" || record.cause.length > 1_000)) ||
+    !Array.isArray(record.toolCalls) || record.toolCalls.length > 32 ||
+    !Array.isArray(record.toolResults) || record.toolResults.length > 32 ||
+    !Array.isArray(record.outputs) || record.outputs.length > 32) return undefined;
+  try {
+    // A session record may be edited or supplied by another process. Never let a malformed failure
+    // card bypass the producer's bounded evidence budget when it is restored into the pager.
+    if (JSON.stringify(value).length > 128_000) return undefined;
+  } catch {
+    return undefined;
+  }
   return value as ChatFailedTurnRecord;
 }
