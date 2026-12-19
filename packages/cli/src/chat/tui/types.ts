@@ -176,6 +176,8 @@ export interface TuiStatus {
    * unrelated turn settles. Kept apart from `settledTurn` because startup is not a turn.
    */
   readonly sessionReady?: boolean;
+  /** Marks the frame Esc/Ctrl-C emits after stopping the turn; one-shot like `settledTurn`. */
+  readonly interrupted?: boolean;
   /** "ready" | "thinking" | "running tools" | "error" | … */
   readonly statusLabel: string;
   /** Last visible route choice: direct, organism/task-tree, or live society. */
