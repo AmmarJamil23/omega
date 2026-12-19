@@ -258,9 +258,16 @@ describe("createWorktreeSweepFsIo — real fs effects against a temp root", () =
 });
 
 describe("worktree sweep receipt lines", () => {
-  it("is silent when nothing was removed", () => {
+  it("is silent when nothing was removed or protected", () => {
     expect(formatWorktreeSweepReceipt({ removedCount: 0, removedBytes: 0 }, false)).toBe("");
     expect(formatWorktreeSweepReceipt({ removedCount: 0, removedBytes: 0 }, true)).toBe("");
+  });
+
+  it("reports old changed worktrees that were kept", () => {
+    expect(formatWorktreeSweepReceipt({ removedCount: 0, removedBytes: 0, protectedCount: 2 }, false))
+      .toBe("  no worktrees swept; kept 2 old worktrees with changes for review\n");
+    const parsed = JSON.parse(formatWorktreeSweepReceipt({ removedCount: 0, removedBytes: 0, protectedCount: 1 }, true));
+    expect(parsed.worktreeSweep).toMatchObject({ ok: true, removed: 0, protected: 1 });
   });
 
   it("prints one honest line when orphans were reclaimed", () => {

@@ -73,7 +73,7 @@ export function selectOrphanedWorktrees(input: {
     heldPaths.push(path.resolve(record.worktreePath));
   }
   return input.candidates.filter((candidate) => {
-    if (candidate.hasChanges === true) {
+    if (candidate.hasChanges !== false) {
       return false; // dirty or unknown work is never disposable
     }
     if (input.nowMs - candidate.mtimeMs < input.maxAgeMs) {

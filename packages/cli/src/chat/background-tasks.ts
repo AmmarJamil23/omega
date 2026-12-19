@@ -782,14 +782,27 @@ export interface ChatWorktreeSweepReceipt {
  * actually reclaimed (N>0): silence is the honest receipt for a no-op sweep.
  */
 export function formatWorktreeSweepReceipt(receipt: ChatWorktreeSweepReceipt, json: boolean): string {
-  if (receipt.removedCount <= 0) {
+  if (receipt.removedCount <= 0 && (receipt.protectedCount ?? 0) <= 0) {
     return "";
   }
   const gb = (receipt.removedBytes / 1e9).toFixed(1);
   if (json) {
-    return `${JSON.stringify({ worktreeSweep: { protocol: BACKGROUND_LANE_PROTOCOL, ok: true, removed: receipt.removedCount, reclaimedBytes: receipt.removedBytes, reclaimedGb: Number(gb) } })}\n`;
+    return `${JSON.stringify({ worktreeSweep: {
+      protocol: BACKGROUND_LANE_PROTOCOL,
+      ok: true,
+      removed: receipt.removedCount,
+      reclaimedBytes: receipt.removedBytes,
+      reclaimedGb: Number(gb),
+      ...(receipt.protectedCount !== undefined ? { protected: receipt.protectedCount } : {})
+    } })}\n`;
   }
-  return `  swept ${receipt.removedCount} orphaned ${receipt.removedCount === 1 ? "worktree" : "worktrees"} (${gb} GB)\n`;
+  const swept = receipt.removedCount > 0
+    ? `swept ${receipt.removedCount} orphaned ${receipt.removedCount === 1 ? "worktree" : "worktrees"} (${gb} GB)`
+    : "no worktrees swept";
+  const kept = receipt.protectedCount !== undefined && receipt.protectedCount > 0
+    ? `; kept ${receipt.protectedCount} old worktree${receipt.protectedCount === 1 ? "" : "s"} with changes for review`
+    : "";
+  return `  ${swept}${kept}\n`;
 }
 
 /**
