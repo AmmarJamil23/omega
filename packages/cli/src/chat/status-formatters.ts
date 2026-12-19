@@ -1,4 +1,4 @@
-import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
+import { describeKernelRules, type JsonObject, type MemoryBlock, type Message, type ModelContextWindow, type SandboxNetworkNoneHostInput, type ToolDefinition } from "@omega/core";
 import { ownField } from "../own-fields.js";
 import type { BackgroundExecutionReceipt } from "./background-execution-receipt.js";
 import { outcomeLine, type TurnOutcomes } from "./turn-outcomes.js";
@@ -2983,6 +2983,8 @@ export interface ChatModelsStatusInput {
   readonly providerId: string;
   readonly backend: string;
   readonly switchable: boolean;
+  readonly contextWindow?: number;
+  readonly contextWindowSource?: string;
 }
 
 export function formatModelsStatus(input: ChatModelsStatusInput): string {
@@ -2991,7 +2993,9 @@ export function formatModelsStatus(input: ChatModelsStatusInput): string {
     provider: input.providerId,
     backend: input.backend,
     switchable: input.switchable,
-    switchCommand: input.switchable ? "/model <name>" : undefined
+    switchCommand: input.switchable ? "/model <name>" : undefined,
+    ...(input.contextWindow !== undefined ? { contextWindow: input.contextWindow } : {}),
+    ...(input.contextWindowSource !== undefined ? { contextWindowSource: input.contextWindowSource } : {})
   };
   if (input.json) {
     return `${JSON.stringify({ models: status })}\n`;
@@ -3003,6 +3007,7 @@ export function formatModelsStatus(input: ChatModelsStatusInput): string {
     `    provider  : ${input.providerId}`,
     `    backend   : ${input.backend}`,
     `    switch    : ${input.switchable ? "/model <name>" : "needs a Connect backend"}`,
+    ...(input.contextWindow !== undefined ? [`    context  : ${input.contextWindow} tokens${input.contextWindowSource !== undefined ? ` (${input.contextWindowSource})` : ""}`] : []),
     ""
   ].join("\n");
 }
@@ -3013,6 +3018,7 @@ export interface ChatContextSnapshotInput {
   readonly workspaceRoot: string;
   readonly model: string;
   readonly providerId: string;
+  readonly contextWindow?: ModelContextWindow;
   readonly history: readonly Message[];
   readonly pinnedContexts: readonly ChatPinnedContextStatus[];
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
@@ -3034,6 +3040,7 @@ export interface ChatContextSnapshot {
   readonly workspace: string;
   readonly model: string;
   readonly provider: string;
+  readonly contextWindow?: ModelContextWindow;
   readonly historyMessages: number;
   readonly userTurns: number;
   readonly assistantTurns: number;
@@ -3151,6 +3158,7 @@ export function buildContextSnapshot(input: ChatContextSnapshotInput): ChatConte
     workspace: input.workspaceRoot,
     model: input.model,
     provider: input.providerId,
+    ...(input.contextWindow !== undefined ? { contextWindow: input.contextWindow } : {}),
     historyMessages: input.history.length,
     userTurns: userMessages.length,
     assistantTurns: assistantMessages.length,
@@ -3296,6 +3304,9 @@ export function renderContextSnapshotText(snapshot: ChatContextSnapshot, memoryB
     `    session/project  : ${snapshot.sessionId} / ${snapshot.projectId}`,
     `    workspace        : ${snapshot.workspace}`,
     `    model/provider   : ${snapshot.model} / ${snapshot.provider}`,
+    ...(snapshot.contextWindow !== undefined
+      ? [`    context window  : ${snapshot.contextWindow.tokens} tokens (${snapshot.contextWindow.source})`]
+      : []),
     contextHistoryLine(snapshot),
     `    pinned context   : ${snapshot.pinnedContexts.length} item(s)`,
     ...(memoryBlocks !== undefined ? renderContextMemoryBlockLines(memoryBlocks) : []),

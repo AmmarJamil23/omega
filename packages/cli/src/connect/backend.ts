@@ -31,6 +31,7 @@ import {
 } from "./store.js";
 import { ollamaHostBaseUrl } from "./ollama-host.js";
 import { canonicalizeModelAlias } from "./model-aliases.js";
+import { providerListedLimits } from "./models-dev.js";
 import { codexModelVerbosity } from "./codex-catalog.js";
 import { synchronizeReusedCredential } from "./reuse-sync.js";
 import { retryDelayMs } from "../chat/retry-policy.js";
@@ -873,6 +874,12 @@ export async function resolveConnectBackend(
       return { ok: false, reason: `Could not resolve capabilities for ${providerId}/${model}: ${resolved.message}` };
     }
     const built = buildProvider(vendor, credential, model, options, resolved.route.capabilities);
+    const providerReported = providerListedLimits(vendor, model);
+    // Provider account/server metadata is the most specific live fact, while the route registry remains
+    // the offline fallback. Keep the narrower value if a provider reports a partial limit set.
+    const liveLimits = providerReported === undefined
+      ? built.limits ?? {}
+      : { ...(built.limits ?? {}), ...providerReported };
     // The stamp replaces the provider's limits with the route's. For a model the registry does not list
     // under this vendor (OpenRouter's `google/gemini-3.5-flash` with no catalog cache) the route's are
     // empty, which erased what the provider read from the model's own catalog entry and left a hard
@@ -881,7 +888,7 @@ export async function resolveConnectBackend(
       ok: true,
       provider: withRouteIdentity(built, {
         ...resolved.route,
-        limits: meetLimits(built.limits ?? {}, resolved.route.limits)
+        limits: meetLimits(liveLimits, resolved.route.limits)
       }, undefined, authMethod) // an OAuth route is plan-billed: omega chat gives its turns no USD figure
     };
   };

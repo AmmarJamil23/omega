@@ -1793,6 +1793,7 @@ async function runChatCommand(
     ...(io.fetch !== undefined ? { fetch: io.fetch } : {}),
     getAgentId: () => agent.spec.id,
     getModel: () => model,
+    getProvider: () => activeProvider,
     getProviderId: () => chatVendor ?? activeProviderId,
     getTurn: () => turn,
     getHistory: () => history,
