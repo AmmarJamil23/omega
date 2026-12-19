@@ -27,6 +27,10 @@ export function normalizeSearchGlob(pattern: string): string {
 }
 
 export interface GlobSearchOptions {
+  /** Ignore files matching these additional globs. */
+  readonly ignoreGlobs?: readonly string[];
+  /** Ignore files loaded from these paths. */
+  readonly ignoreFiles?: readonly string[];
   /** Include files git would ignore. */
   readonly includeIgnored?: boolean;
   /** Include dotfiles and dot-directories. */
@@ -36,6 +40,8 @@ export interface GlobSearchOptions {
 /** Argument vector for `rg --files`, which is glob-correct AND `.gitignore`-aware for free. */
 export function ripgrepFileListArgs(pattern: string, searchPath: string, options: GlobSearchOptions = {}): string[] {
   const args = ["--files", "--glob", pattern];
+  for (const glob of options.ignoreGlobs ?? []) args.push("--glob", `!${glob}`);
+  for (const file of options.ignoreFiles ?? []) args.push("--ignore-file", file);
   if (options.includeIgnored === true) args.push("--no-ignore");
   if (options.includeHidden === true) args.push("--hidden");
   args.push("--", searchPath);
@@ -50,7 +56,7 @@ export function filterPathsByGlob(
   paths: readonly string[],
   pattern: string,
   searchPath: string,
-  options: Pick<GlobSearchOptions, "includeHidden"> = {}
+  options: Pick<GlobSearchOptions, "includeHidden" | "ignoreGlobs"> = {}
 ): string[] {
   const normalizedSearch = searchPath.replace(/\\/gu, "/").replace(/\/{2,}/gu, "/").replace(/\/+$/u, "");
   const prefix = normalizedSearch === "." || normalizedSearch === "" ? "." : normalizedSearch.replace(/^\.\//u, "");
@@ -64,5 +70,6 @@ export function filterPathsByGlob(
     relativeByPath.set(relative, candidate);
   }
   const matched = matchGlob(normalizeSearchGlob(pattern), [...relativeByPath.keys()]);
-  return matched.map((relative) => relativeByPath.get(relative) ?? relative);
+  const ignored = new Set((options.ignoreGlobs ?? []).flatMap((glob) => matchGlob(normalizeSearchGlob(glob), matched)));
+  return matched.filter((relative) => !ignored.has(relative)).map((relative) => relativeByPath.get(relative) ?? relative);
 }

@@ -1344,6 +1344,10 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ?? ((provider: ModelProvider) => chatTools(provider, {
       defaultTimeoutMs: terminalBenchReleasePolicy.terminalToolTimeoutMs, backgroundJobs: benchmarkIsolation === undefined && !terminalBenchReleasePolicy.releaseGate,
       ...(options.getSessionSpend !== undefined ? { getSessionSpend: options.getSessionSpend } : {}),
+      ...(benchmarkIsolation === undefined ? {
+        ignoreFiles: chatOmegaIgnoreFiles(options.workspaceRoot),
+        ignoreGlobs: chatOmegaIgnoreGlobs(options.workspaceRoot)
+      } : {}),
       ...(options.delegateSociety !== undefined ? { delegateSociety: options.delegateSociety } : {})
     }));
 
@@ -1621,7 +1625,7 @@ export interface ChatToolRuntime {
 // Imported last (imports are hoisted) so the lines above keep their numbers.
 import { browserConsequentialConfirmer } from "./browser-approval-posture.js";
 import { browserOriginPolicyFromConfig, browserPolicyOptions, type ChatBrowserOriginPolicy } from "./browser-origin-policy.js";
-import { isIsolatedLinuxContainer } from "./sandbox-policy.js";
+import { chatOmegaIgnoreFiles, chatOmegaIgnoreGlobs, isIsolatedLinuxContainer } from "./sandbox-policy.js";
 
 export interface CreateChatToolRuntimeOptions {
   /** True only when the operator explicitly requested full-access (`--dangerously-allow-all-tools`). */
