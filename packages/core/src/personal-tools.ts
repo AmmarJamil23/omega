@@ -1,5 +1,6 @@
 import path from "node:path";
 import {
+  MemoryIngestError,
   pdfConnector,
   PDF_DOCUMENT_MAX_SOURCE_BYTES,
   type MemoryConnectorParse,
@@ -801,10 +802,22 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             ocrUsage = docs.find((doc) => doc.metadata.usage !== undefined)?.metadata.usage as JsonValue | undefined;
           }
         } catch (error) {
-          if (error instanceof DocumentParseError && error.code === "model_unsupported") {
+          if (error instanceof MemoryIngestError && error.code === "MEMING_EMPTY_SOURCE") {
+            if (pdfVisionModel === undefined) return scannedPdfOcrUnavailable(filePath);
+            const docs = await visionOcrParser({ model: pdfVisionModel }).parse({
+              bytes,
+              mimeType: "application/pdf",
+              filename: path.basename(filePath),
+              source: filePath
+            }, context.signal === undefined ? undefined : { signal: context.signal });
+            parsed = visionOcrParse(docs);
+            ocrModel = pdfVisionModel;
+            ocrUsage = docs.find((doc) => doc.metadata.usage !== undefined)?.metadata.usage as JsonValue | undefined;
+          } else if (error instanceof DocumentParseError && error.code === "model_unsupported") {
             return scannedPdfOcrUnavailable(filePath, "The active model cannot accept PDF files for OCR.");
+          } else {
+            throw error;
           }
-          throw error;
         }
         return extractPdfWindow(parsed, {
           path: filePath,
