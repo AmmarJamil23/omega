@@ -49,6 +49,7 @@ function harness() {
   const lines: string[] = [];
   const runs: (readonly string[])[] = [];
   const secretPrompts: string[] = [];
+  const privateInputs: (string | undefined)[] = [];
   const slash = createModelRegistrySlash(() => ({
     echo: (text) => {
       lines.push(`> ${text}`);
@@ -61,10 +62,11 @@ function harness() {
     },
     run: async (argv, stdin) => {
       runs.push(stdin === undefined ? argv : [...argv, `<stdin:${stdin}>`]);
+      privateInputs.push(stdin);
       return "receipt";
     },
   }));
-  return { slash, lines, runs, secretPrompts };
+  return { slash, lines, runs, secretPrompts, privateInputs };
 }
 
 const flush = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -186,6 +188,18 @@ describe("inline prompts", () => {
     slash.start(["models", "import"]);
     expect(slash.answer("cancel")).toBe(true);
     expect(lines.at(-1)).toBe("Cancelled — nothing was changed.");
+  });
+
+  it("rotates an account through masked input and private stdin", async () => {
+    const { slash, lines, runs, privateInputs } = harness();
+    slash.start(["providers", "rotate", "acct_openai_demo"]);
+    expect(slash.pendingMasked()).toBe(true);
+    slash.answer("new-secret-key");
+    await flush();
+    expect(slash.pending()).toBe(false);
+    expect(runs).toEqual([["providers", "rotate", "acct_openai_demo", "--key-stdin", "<stdin:new-secret-key>"]]);
+    expect(privateInputs).toEqual(["new-secret-key"]);
+    expect(lines.join("\n")).not.toContain("new-secret-key");
   });
 
   it("runs complete forms at once", () => {

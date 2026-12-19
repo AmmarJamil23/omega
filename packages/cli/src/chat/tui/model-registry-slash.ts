@@ -9,6 +9,8 @@
  *
  * Credential values are collected in a dedicated masked overlay. Environment variable names remain available for
  * custom providers, but a key can be entered without ever passing through the composer or transcript.
+ * Provider account keys are entered through a masked question for `/provider rotate`; add still asks for an
+ * environment variable name or uses the explicit `--key-stdin` shell path.
  */
 import { isEnvironmentVariableName } from "../../environment-variable-name.js";
 import { looksLikeSecretValue } from "../credential-value.js";
@@ -42,6 +44,8 @@ interface Question {
   ) => string | undefined;
   /** Do not echo the answer (it was refused as key-shaped, or echoing it adds nothing). */
   readonly quiet?: (answer: string) => boolean;
+  /** Never echo the answer; the TUI input layer should mask it as a credential. */
+  readonly masked?: boolean;
 }
 
 interface Wizard {
@@ -52,6 +56,8 @@ interface Wizard {
   readonly secret?: (answers: Readonly<Record<string, string>>) => string | undefined;
   /** Provider label for the masked overlay. */
   readonly secretProvider?: (answers: Readonly<Record<string, string>>) => string | undefined;
+  /** Optional private stdin payload; used for masked credential entry. */
+  readonly stdin?: (answers: Readonly<Record<string, string>>) => string | undefined;
 }
 
 const KEY_SHAPED =
@@ -278,10 +284,26 @@ export function wizardFor(argv: readonly string[]): Wizard | undefined {
       secretProvider: (answers) => answers.id || providerIdFromBaseUrl(answers.baseUrl!),
     };
   }
+  if (family === "providers" && sub === "rotate" && !hasPositional(argv, 2)) {
+    return {
+      title: "/provider rotate (cancel to stop)",
+      questions: [{ key: "id", ask: "Which provider account? (account id)" }, { key: "key", ask: "New API key? (input is masked)", masked: true }],
+      build: (answers) => ["providers", "rotate", answers.id!, "--key-stdin"],
+      stdin: (answers) => answers.key,
+    };
+  }
+  if (family === "providers" && sub === "rotate" && hasPositional(argv, 2) && !rest.includes("--key-stdin")) {
+    return {
+      title: "/provider rotate (cancel to stop)",
+      questions: [{ key: "key", ask: "New API key? (input is masked)", masked: true }],
+      build: () => [...argv, "--key-stdin"],
+      stdin: (answers) => answers.key,
+    };
+  }
   const needsId =
     (family === "models" &&
       ["edit", "remove", "rm", "show", "hide", "unhide"].includes(sub ?? "")) ||
-    (family === "providers" && ["discover", "remove", "rm"].includes(sub ?? ""));
+    (family === "providers" && ["discover", "edit", "remove", "rm"].includes(sub ?? ""));
   if (needsId && !hasPositional(argv, 2)) {
     return {
       title: `${family === "models" ? "/model" : "/provider"} ${sub} (cancel to stop)`,
@@ -311,6 +333,8 @@ export interface ModelRegistrySlash {
   cancelSecret(): boolean;
   /** Whether a question is waiting for an answer. */
   pending(): boolean;
+  /** Whether the current answer must be rendered as masked credential input. */
+  pendingMasked(): boolean;
 }
 
 /** One per TUI session. `host` is read at each use, so it may close over state that changes. */
@@ -343,7 +367,7 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
     }
     if (question === undefined) {
       const argv = open.wizard.build(open.answers);
-      const stdin = open.wizard.secret?.(open.answers);
+      const stdin = open.wizard.secret?.(open.answers) ?? open.wizard.stdin?.(open.answers);
       open = undefined;
       secretPending = false;
       run(argv, stdin);
@@ -397,7 +421,7 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
         return true;
       }
       const question = open.wizard.questions[open.index]!;
-      const quiet = question.quiet?.(text) === true;
+      const quiet = question.masked === true || question.quiet?.(text) === true;
       if (!quiet) h.echo(text === "" ? "(Enter)" : text);
       if (text === "" && question.optional === undefined) {
         h.say("  An answer is needed here (or type cancel).");
@@ -434,6 +458,9 @@ export function createModelRegistrySlash(host: () => ModelRegistrySlashHost): Mo
     },
     pending() {
       return open !== undefined;
+    },
+    pendingMasked() {
+      return open !== undefined && open.wizard.questions[open.index]?.masked === true;
     },
   };
 }

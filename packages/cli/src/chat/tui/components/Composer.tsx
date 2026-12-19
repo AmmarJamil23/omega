@@ -422,6 +422,8 @@ export interface ComposerProps extends WithTheme {
    * submits the answer and Esc cancels the command rather than driving a turn.
    */
   readonly answeringQuestion?: boolean;
+  /** Render the current draft as bullets while a credential prompt owns the composer. */
+  readonly maskedInput?: boolean;
   readonly history?: readonly string[];
   /** Known slash command names for Tab completion + the candidate hint row. */
   readonly commands?: readonly string[];
@@ -1000,7 +1002,8 @@ export const Composer = memo(function Composer({
   attachmentsEnabled = true,
   previewInputCost,
   hardwareCursor = false,
-  slashArgChoiceOverrides
+  slashArgChoiceOverrides,
+  maskedInput = false
 }: ComposerProps) {
   const useExternalDraft = draftStore !== undefined && uncontrolledDraft;
   const externalValue = useSyncExternalStore(
@@ -1987,7 +1990,8 @@ export const Composer = memo(function Composer({
   const textWidth = effectiveColumns !== undefined ? Math.max(8, effectiveColumns - 6) : 0;
   const fullLiveWidth = effectiveColumns !== undefined && stdout?.isTTY === true && stdout.columns === effectiveColumns;
   const boxWidthProp = fullLiveWidth ? { width: "100%" as const } : effectiveColumns !== undefined ? { width: effectiveColumns } : {};
-  const visualLines = useMemo(() => composerVisualLines(value, curCursor, textWidth), [value, curCursor, textWidth]);
+  const paintedValue = maskedInput ? "•".repeat(value.length) : value;
+  const visualLines = useMemo(() => composerVisualLines(paintedValue, curCursor, textWidth), [paintedValue, curCursor, textWidth]);
   // The hardware cursor sits on the row that holds the caret: the prompt, then the text before it.
   const cursorRow = visualLines.findIndex((vline) => vline.cursorCol !== undefined);
   const cursorRowLine = cursorRow >= 0 ? visualLines[cursorRow] : undefined;

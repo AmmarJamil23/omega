@@ -33,6 +33,11 @@ function io(extra: Partial<Parameters<typeof providersCommand>[1]> = {}) {
 
 const all = (): string => `${out.join("")}${err.join("")}`;
 
+async function storedKey(accountId: string): Promise<string | undefined> {
+  const material = await store.resolveSecret(accountId);
+  return material?.kind === "api-key" ? material.secret.reveal() : undefined;
+}
+
 beforeEach(async () => {
   dir = await mkdtemp(path.join(tmpdir(), "omega-providers-cmd-"));
   store = new OmegaProviderStore({ dir, env: {} });
@@ -247,6 +252,40 @@ describe("omega providers check", () => {
     expect(await providersCommand(["check", "mistral/mistral-large-latest"], io())).toBe(1);
     expect(err.join("")).toContain("no_credential");
     expect(err.join("")).toContain("MISTRAL_API_KEY");
+  });
+});
+
+describe("omega providers edit / rotate", () => {
+  it("edits account metadata without changing its stored key", async () => {
+    await providersCommand(["add", "groq", "--key", "old-key", "--label", "old"], io());
+    const account = (await store.list()).accounts[0]!;
+    out = [];
+    expect(await providersCommand(["edit", account.id, "--label", "work"], io())).toBe(0);
+    expect(out.join("")).toContain('"work"');
+    expect((await store.account(account.id))?.label).toBe("work");
+    expect(await storedKey(account.id)).toBe("old-key");
+  });
+
+  it("verifies a replacement before committing it", async () => {
+    await providersCommand(["add", "openrouter", "--key", "old-key"], io());
+    const account = (await store.list()).accounts[0]!;
+    const rejected = await providersCommand(["rotate", account.id, "--key-stdin"], io({
+      readStdin: async () => "new-key",
+      fetch: async () => new Response(JSON.stringify({ error: "invalid" }), { status: 401 }),
+    }));
+    expect(rejected).toBe(1);
+    expect(await storedKey(account.id)).toBe("old-key");
+    expect(all()).not.toContain("new-key");
+  });
+
+  it("rotates through stdin after a successful check", async () => {
+    await providersCommand(["add", "openrouter", "--key", "old-key"], io());
+    const account = (await store.list()).accounts[0]!;
+    expect(await providersCommand(["rotate", account.id, "--key-stdin"], io({
+      readStdin: async () => "new-key",
+      fetch: async () => new Response(null, { status: 200 }),
+    }))).toBe(0);
+    expect(await storedKey(account.id)).toBe("new-key");
   });
 });
 
