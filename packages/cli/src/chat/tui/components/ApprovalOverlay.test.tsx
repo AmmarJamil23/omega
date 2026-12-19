@@ -147,6 +147,17 @@ describe("ApprovalOverlay (render + keystrokes)", () => {
     expect(frame).toContain("deny");
   });
 
+  it("shows the trusted remote execution target on an approval card", () => {
+    const { lastFrame } = render(
+      <ApprovalOverlay
+        theme={defaultTuiTheme}
+        request={{ ...baseRequest, executionTarget: "https://workspace.example" }}
+        onDecide={() => {}}
+      />
+    );
+    expect(lastFrame() ?? "").toContain("on remote workspace https://workspace.example");
+  });
+
   it("renders every option in the same label cell shape (UXC-7: no width jump on the active row)", () => {
     const { lastFrame } = render(
       <ApprovalOverlay theme={defaultTuiTheme} request={baseRequest} onDecide={() => {}} />
