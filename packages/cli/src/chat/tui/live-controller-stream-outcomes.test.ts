@@ -154,7 +154,8 @@ describe("live chat stream outcomes", () => {
     );
     controller!.submit("write a long poem");
     await vi.waitFor(() => expect(settledTurn(c.status)).toBe(true), { timeout: 20_000 });
-    expect(c.messages.filter((m) => m.role === "system").map((m) => m.text)).toContain(
+    const systemTexts = c.messages.filter((m) => m.role === "system").map((m) => m.text);
+    expect(systemTexts, JSON.stringify(c.messages)).toContain(
       "The provider's content filter blocked this reply.",
     );
   }, 45_000);

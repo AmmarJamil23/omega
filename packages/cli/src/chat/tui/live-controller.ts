@@ -11434,7 +11434,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           }
           if (
             !providerRecoveryFailed
-            && (out === undefined || (finalText.length === 0 && out.handoff === undefined))
+            // A provider decline with no text is a terminal outcome: its notice below says what happened.
+            && (out === undefined || (finalText.length === 0 && out.handoff === undefined && out.decline === undefined))
           ) {
             throw new HostRejectedAnswerError("Omega runtime completed without an accepted final answer.");
           }
