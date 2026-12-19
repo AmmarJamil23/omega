@@ -131,6 +131,7 @@ describe("runTurnWithRetry", () => {
       baseDelayMs: 0,
       maxDelayMs: 0,
       jitter: "none",
+      resendGatewayErrorStatus: true,
       sleep: async () => undefined,
     });
     const run = vi.fn(async () => provider.generate({ messages: [{ role: "user", content: "hi" }] } as never));
