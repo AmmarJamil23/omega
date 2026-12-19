@@ -233,7 +233,7 @@ a.brand:hover { background: var(--ds-bg-hover); }
 .header-deploy-menu { display: none; }
 .header[data-workspace="true"] .header-deploy-menu { display: inline-flex; position: relative; align-items: center; }
 .header-deploy-menu-button { gap: 4px; }
-.header-deploy-menu-chevron { transform: rotate(90deg); transition: transform var(--ds-duration-fast); }
+.header-deploy-menu-chevron { transform: rotate(90deg); }
 .header-deploy-menu[data-open="true"] .header-deploy-menu-chevron { transform: rotate(-90deg); }
 .header .header-deploy-menu-button:focus-visible { outline: 2px solid var(--focus); outline-offset: 1px; }
 .header-deploy-menu-list {
