@@ -365,6 +365,7 @@ interface WorkspaceSnapshotOptions {
 }
 
 const workspaceInventories = new WeakMap<object, WorkspaceInventory>();
+const activeWorkspaceInventories = new Set<WorkspaceInventory>();
 
 function supportsWorkspaceInventoryPersistence(sandbox: Sandbox): boolean {
   return typeof sandbox.readFile === "function" && typeof sandbox.writeFile === "function";
@@ -480,6 +481,10 @@ class WorkspaceInventory {
       await this.scanPromise;
     }
     return this.currentSnapshot();
+  }
+
+  async waitForScan(): Promise<void> {
+    if (this.scanPromise !== undefined) await this.scanPromise;
   }
 
   private currentSnapshot(): WorkspaceInventorySnapshot {
@@ -669,7 +674,14 @@ function workspaceInventoryFor(sandbox: Sandbox): WorkspaceInventory {
   if (existing !== undefined) return existing;
   const inventory = new WorkspaceInventory(sandbox);
   workspaceInventories.set(sandbox, inventory);
+  activeWorkspaceInventories.add(inventory);
   return inventory;
+}
+
+export async function flushWorkspaceInventories(): Promise<void> {
+  const inventories = [...activeWorkspaceInventories];
+  await Promise.all(inventories.map((inventory) => inventory.waitForScan()));
+  for (const inventory of inventories) activeWorkspaceInventories.delete(inventory);
 }
 
 function workspaceMapFromInventory(snapshot: WorkspaceInventorySnapshot, queryInput?: string): ChatWorkspaceMap {

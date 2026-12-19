@@ -30,6 +30,7 @@ import {
   type PlatformAgentTools
 } from "../agent-platform-tools.js";
 import { chatTools } from "./agent-runtime.js"; import { chatBenchmarkHardIsolationRequested } from "./sandbox-start-line.js";
+import { flushWorkspaceInventories } from "./context-files.js";
 import { CHAT_TOOL_SEARCH_OPTIONS, searchableChatTool } from "./tool-surface.js";
 import type { ChatDelegateSocietyWiring } from "./delegate-society-wiring.js";
 import { createDefaultWebSearchTool } from "./web-search-providers.js";
@@ -1578,6 +1579,9 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
     ...(platform.browserProvider !== undefined ? { browserProvider: platform.browserProvider } : {}),
     ...(platform.uploadAttachments !== undefined ? { uploadAttachments: platform.uploadAttachments } : {}),
     async dispose(disposeOptions) {
+      // Let a bounded workspace inventory finish before a scripted session exits, so the next session
+      // can start from the saved index rather than losing the background scan with the process.
+      await flushWorkspaceInventories();
       // First: the TUI stops waiting for teardown after a few seconds, and a hung close must not keep the files.
       platform.uploadAttachments?.clear();
       await closeMcpClients(openMcpClients);
