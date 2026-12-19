@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import { realpathSync } from "node:fs";
+import { lstat, mkdir, readFile as readFileFromDisk, writeFile as writeFileToDisk } from "node:fs/promises";
 import path from "node:path";
 import type {
   LocalSandbox,
@@ -371,6 +372,46 @@ function supportsWorkspaceInventoryPersistence(sandbox: Sandbox): boolean {
   return typeof sandbox.readFile === "function" && typeof sandbox.writeFile === "function";
 }
 
+function workspaceStateRoot(sandbox: Sandbox): string | undefined {
+  const describeConfinement = (sandbox as Sandbox & {
+    readonly describeConfinement?: () => { readonly root?: unknown };
+  }).describeConfinement;
+  if (typeof describeConfinement !== "function") return undefined;
+  try {
+    const root = describeConfinement.call(sandbox).root;
+    return typeof root === "string" && path.isAbsolute(root) ? realpathSync(root) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+async function readWorkspaceIndex(sandbox: Sandbox): Promise<string> {
+  try {
+    return await sandbox.readFile(WORKSPACE_INDEX_FILE);
+  } catch (error) {
+    const root = workspaceStateRoot(sandbox);
+    if (root === undefined) throw error;
+    return readFileFromDisk(path.join(root, WORKSPACE_INDEX_FILE), "utf8");
+  }
+}
+
+async function writeWorkspaceIndex(sandbox: Sandbox, content: string): Promise<void> {
+  try {
+    await sandbox.writeFile(WORKSPACE_INDEX_FILE, content);
+    return;
+  } catch (error) {
+    const root = workspaceStateRoot(sandbox);
+    if (root === undefined) throw error;
+    const directory = path.join(root, ".omega");
+    await mkdir(directory, { recursive: true });
+    const directoryStat = await lstat(directory);
+    if (!directoryStat.isDirectory() || directoryStat.isSymbolicLink()) {
+      throw new Error("Workspace inventory state directory is not a real directory.");
+    }
+    await writeFileToDisk(path.join(directory, "workspace-index.json"), content, "utf8");
+  }
+}
+
 function validWorkspaceIndexPath(candidate: unknown): candidate is string {
   if (typeof candidate !== "string" || candidate.length === 0 || candidate.includes("\0")) return false;
   const normalized = candidate.replace(/\\/g, "/");
@@ -513,7 +554,7 @@ class WorkspaceInventory {
     this.loaded = true;
     if (!this.persistent) return;
     try {
-      const parsed: unknown = JSON.parse(await this.sandbox.readFile(WORKSPACE_INDEX_FILE));
+      const parsed: unknown = JSON.parse(await readWorkspaceIndex(this.sandbox));
       if (parsed === null || typeof parsed !== "object") return;
       const document = parsed as Partial<WorkspaceIndexDocument>;
       if (document.protocol !== WORKSPACE_INDEX_PROTOCOL || !Array.isArray(document.entries)) return;
@@ -661,7 +702,7 @@ class WorkspaceInventory {
         truncated
       };
       try {
-        await this.sandbox.writeFile(WORKSPACE_INDEX_FILE, `${JSON.stringify(document)}\n`);
+        await writeWorkspaceIndex(this.sandbox, `${JSON.stringify(document)}\n`);
       } catch {
         // The map remains useful in memory when the workspace is read-only.
       }
