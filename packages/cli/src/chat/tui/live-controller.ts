@@ -13528,6 +13528,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     async loginOAuth(vendor: string, hooks?: TuiOAuthLoginWaitHooks) {
       const v = vendor.trim().toLowerCase() as ConnectVendor;
       if (v === "antigravity") {
+        const antigravityTerms = CONNECT_OAUTH_PROVIDERS.antigravity?.termsNotice ?? "";
+        if (hooks?.confirmTerms !== undefined) {
+          let accepted = false;
+          try {
+            accepted = await hooks.confirmTerms({ vendor: v, notice: antigravityTerms });
+          } catch {
+            accepted = false;
+          }
+          if (!accepted) return { ok: false, declined: true, reason: TERMS_DECLINED_LINE };
+          hooks.onProceed?.();
+        }
         const env = options.io.env ?? process.env;
         const store = new OmegaConnectStore({ env });
         const status = await probeAntigravityAuthStatus({ env });
