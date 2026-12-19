@@ -1426,7 +1426,10 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
         return (await confirmFn({
           command: `write fetched response (${info.bytes} bytes) from ${info.url} to ${info.path}`,
           risk: "high",
-          factor: "web_fetch_artifact_write"
+          factor: "web_fetch_artifact_write",
+          // The card names one URL and byte count, so a session or saved grant keyed on it could
+          // never match the next fetch: once or deny only.
+          grants: []
         })) === true;
       } catch {
         return false;

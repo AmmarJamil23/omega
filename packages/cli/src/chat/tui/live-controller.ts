@@ -517,6 +517,7 @@ import { createSocietyTreeThrottle } from "./society-tree-throttle.js";
 import { summarizeSocietyRun } from "../../society/fold-tree.js";
 import { societyFanOutPlan, type SocietyRoute } from "../../society/engagement-gate.js";
 import { currentApprovalOwner } from "../approval-owner-scope.js";
+import { currentApprovalToolCallId } from "../approval-call-scope.js";
 import { guardTaskTreeTurnFinalAnswer, presentSocietyFinalAnswer } from "../../society/final-answer.js";
 import { createExecutionVerifier, societyVerifyUnconfinedNotice } from "../../society/execution-verifier.js";
 import { parseForgedTools, forgedToolsAsDefinitions, type ForgedTool } from "../forged-tools.js";
@@ -4297,6 +4298,19 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       ...(detail.length > 0 ? { detail } : {}),
     });
   };
+  // A call held on an approval card reads "awaiting approval", not "queued"; once the card is
+  // answered it goes back to queued until it starts (or settles).
+  const markForegroundToolAwaitingApproval = (id: string | undefined, awaiting: boolean): void => {
+    if (id === undefined) return;
+    const call = outstandingForegroundToolCalls.get(id);
+    if (call === undefined || call.physicallyStarted || call.physicallySettled) return;
+    handlers?.onTool({
+      id,
+      name: call.name,
+      state: awaiting ? "awaiting-approval" : "queued",
+      ...(call.detail !== undefined ? { detail: call.detail } : {}),
+    });
+  };
   // T5 — the cancellable-lane registry for an OPERATOR `!cmd` quick shell, which runs OUTSIDE a
   // model turn and so was previously unreachable by interrupt() (Esc was a hard no-op while the HUD
   // said "working… Esc or Ctrl-C to interrupt"). Owns one AbortSignal per run — the sandbox kills
@@ -6465,6 +6479,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           confirm: async (request: ChatConfirmRequest) => {
             // Read here, in the asker's async context: a queued card is shown later, from another one.
             const askingMember = currentApprovalOwner()?.label;
+            const awaitingToolCallId = request.origin === undefined ? currentApprovalToolCallId() : undefined;
             const owner = request.signal ?? commandScopes.current()?.signal ?? (modelTurnActive ? abort?.signal : undefined);
             const decision = await controlPrompts.run(owner, (signal) => new Promise<boolean>((resolve) => {
               approvalSeq += 1;
@@ -6519,6 +6534,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               if (signal.aborted) { resolve(false); return; }
               const removePending = () => {
                 if (!pendingApprovals.delete(id)) return;
+                markForegroundToolAwaitingApproval(awaitingToolCallId, false);
                 approvalWaits.push({ openedAt: approvalOpenedAt, closedAt: Date.now() });
                 resetTerminalTitle();
                 emitLifecycle("approval.resolved", "deny");
@@ -6529,6 +6545,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               pendingApprovals.set(id, {
                 resolve: (allowed, cause) => {
                   signal.removeEventListener("abort", removePending);
+                  markForegroundToolAwaitingApproval(awaitingToolCallId, false);
                   approvalWaits.push({ openedAt: approvalOpenedAt, closedAt: Date.now() });
                   if (!allowed) { request.reportDecline?.(cause ?? "denied"); }
                   resolve(allowed);
@@ -6578,6 +6595,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 allowPermanent: canAlways,
                 requestedAt: new Date(approvalOpenedAt).toISOString()
               });
+              markForegroundToolAwaitingApproval(awaitingToolCallId, true);
             }));
             if (decision === undefined) request.reportDecline?.("interrupted");
             return decision === true;

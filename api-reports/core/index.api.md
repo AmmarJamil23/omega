@@ -42416,6 +42416,9 @@ export function isNonNegativeFinite(value: unknown): value is number;
 export function isNonNegativeSafeInteger(value: unknown): value is number;
 
 // @public
+export function isNonPublicHostname(hostname: string): boolean;
+
+// @public
 export function isObservationExpired(observation: ModelCapabilityObservation, now: number, ttlMs?: number): boolean;
 
 // @public
@@ -85145,6 +85148,9 @@ export interface SandboxExecutePortOptions {
 
 // @public (undocumented)
 export type SandboxFactory = (agent: AgentSpec, input: RunInput, context: RuntimeContext) => Sandbox | Promise<Sandbox>;
+
+// @public
+export function sandboxHomeShorthandRefusal(inputPath: string): string | undefined;
 
 // @public
 export interface SandboxIsolatedVerificationAttempt {
