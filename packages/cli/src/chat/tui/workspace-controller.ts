@@ -1377,6 +1377,7 @@ function formatRemoteManagedError(
 }
 
 function remoteManagedTarget(command: RemoteManagedCommand): string {
+  if (command.kind === "cost") return "remote session cost";
   if (command.kind === "connectors") return "connector inventory";
   if (command.kind === "connector" || command.kind === "connectorTools") {
     return `connector "${safeField(command.id, REMOTE_INVENTORY_MAX_ID_CHARS)}"`;
