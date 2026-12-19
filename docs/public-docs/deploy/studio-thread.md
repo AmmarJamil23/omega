@@ -24,7 +24,7 @@ Look under the turn's steps group for an **Asks** row for each recorded ask. It 
 
 ## See an agent's tool calls on the map
 
-The graph declares an agent as one card, so the map draws the tools its step called in the turn shown under that card, in a **Tool calls** lane joined to it by a dashed line. Each tool shows once, in the order first called, with **×N** when it was called more than once, its state (**Done**, **Failed**, **Waiting for you** while a person decides on it, or **Refused**) and the time its calls took. Select a tool to open the step's calls, where each call is listed with its arguments and result.
+The graph declares an agent as one card, so the map draws the tools its step called in the turn shown under that card, in a **Tool calls** lane joined to it by a dashed line. Each tool shows once, with **×N** when called more than once, its state (**Done**, **Failed**, **Waiting for you** or **Refused**) and its time. Select a tool to open the step's calls, with each call's arguments and result.
 
 The lane shows only while a turn is shown, and only on an agent that ran by the step selected; a step reused from the run a fork came from shows no lane. The graph outline reads the same calls after the agent's status, for example `assist, agent, Done, called write_file (Done)`.
 
