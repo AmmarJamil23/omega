@@ -38,6 +38,7 @@ import { CHAT_FAILURE_RECOVERY_COMMANDS } from "./retry-surface.js";
 import { requestedChatBackend } from "./requested-backend.js";
 import { chatRequestedModel } from "./session-model-label.js";
 import { isRichChatMode } from "./terminal-io.js";
+import { createSessionModelRateLimitPool, type SessionModelRateLimitPool } from "./model-rate-limit.js";
 
 // The startup runtime names the session's model and the name typed for it; its consumers read the label helpers here.
 export { chatRequestedModel, formatChatModelLabel, requestedModelName, type ChatRequestedModel } from "./session-model-label.js";
@@ -438,7 +439,8 @@ export function chatWorkspaceRoot(args: readonly string[], io: Pick<ChatCommandI
 
 export async function resolveChatStartupRuntime(
   args: readonly string[],
-  io: ChatCommandIo, options: { readonly keylessScriptRefusal?: boolean } = {} // only chat-command's entry, never the TUI
+  io: ChatCommandIo,
+  options: { readonly keylessScriptRefusal?: boolean; readonly modelRateLimitPool?: SessionModelRateLimitPool } = {} // keylessScriptRefusal: only chat-command's entry, never the TUI
 ): Promise<ChatStartupRuntimeResolution> {
   const json = hasFlag(args, "--json");
   const workspaceRoot = chatWorkspaceRoot(args, io);
@@ -448,6 +450,7 @@ export async function resolveChatStartupRuntime(
   const rich = !hasFlag(cfgArgs, "--plain") && isRichChatMode(io, json);
   const usingReadline = io.stdin === undefined && Boolean(process.stdin.isTTY);
   const backend = await resolveChatBackend(io, cfgArgs, { config, ...(options.keylessScriptRefusal === true ? { keylessScriptRefusal: true } : {}) });
+  const modelRateLimitPool = options.modelRateLimitPool ?? createSessionModelRateLimitPool(io.env ?? process.env);
   if (!backend.ok) {
     // `--model openai/gpt-4o-mini` with no --backend asks for openai, and OMEGA_CHAT_LIVE the gateway: name it, never
     // the echo placeholder.
@@ -512,7 +515,7 @@ export async function resolveChatStartupRuntime(
       }
     };
   }
-  const provider = backend.provider;
+  const provider = modelRateLimitPool.wrap(backend.provider);
   // The id the backend resolved wins over the typed name it came from (`--model fable` runs claude-fable-5-1), so
   // everything keyed by the model reads that id. A full id, a route that names it, or no resolved id keeps the
   // `--model` value as it was. It is read trimmed, and an empty one counts as not given, so the gateway's header names
