@@ -202,6 +202,30 @@ export interface ChatPlanAdoptionResult {
 }
 
 /** Copy a valid plan from one session id to another, without copying conversation history. */
+/** Persist a read-only mode proposal as a reviewable one-step plan. */
+export function saveChatPlanProposal(
+  proposal: string,
+  goal: string,
+  sessionId: string,
+  workspaceRoot: string
+): string | undefined {
+  const text = proposal.trim();
+  if (text.length === 0) return undefined;
+  return saveChatPlanFile({
+    kind: CHAT_PLAN_KIND,
+    goal: oneLine(goal) || "Continue the proposed work",
+    summary: oneLine(text),
+    steps: [{
+      id: 1,
+      title: "Review the proposed changes",
+      intent: oneLine(text),
+      risk: "moderate",
+      reversible: true,
+      reversibility: "proposal only; no changes were executed"
+    }]
+  }, sessionId, workspaceRoot);
+}
+
 export function adoptChatPlanFile(
   sourceSessionId: string,
   targetSessionId: string,
