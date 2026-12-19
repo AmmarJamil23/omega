@@ -661,3 +661,33 @@ it("forwards saved before breakpoints on a bridge fork replay", async () => {
   expect(replayCall).toBeDefined();
   expect(replayCall!.body.interruptBefore).toEqual(["review"]);
 });
+
+it("a plain replay fork with a before breakpoint on its first node pauses there, and Continue replays it once", async () => {
+  const { client, sent, parent, checkpoint } = await setup({ schemaless: true, bridgeGraphNodes: ["last"] });
+  expect(checkpoint.nextNodeIds).toEqual(["last"]);
+  const fork = await client.fork(parent.id, { checkpointId: checkpoint.id, breakpoints: { before: ["last"] } });
+  expect(fork.plan.kind).toBe("replay");
+  expect(fork.run.status).toBe("paused");
+  expect(fork.run.pause).toMatchObject({ kind: "breakpoint", before: ["last"] });
+  expect(sent).toHaveLength(1); // the pause makes no bridge call
+  const continued = await client.continueRun(fork.run.id, {});
+  expect(continued.status).toBe("succeeded");
+  expect(sent).toHaveLength(2);
+  expect(sent[1]!.route.endsWith("/replay")).toBe(true);
+  expect(sent[1]!.body).toMatchObject({ entryId: "graph", checkpointId: "native-first", checkpointIdentity: true });
+});
+
+it("an edited fork with a before breakpoint on its first node runs through and applies its edit once, never stopping where Continue refuses", async () => {
+  const { client, sent, parent, checkpoint } = await setup({ schemaless: true, stateEditContinue: true, bridgeGraphNodes: ["last"] });
+  expect(checkpoint.nextNodeIds).toEqual(["last"]);
+  const fork = await client.fork(parent.id, { checkpointId: checkpoint.id, breakpoints: { before: ["last"] },
+    patch: { state: [{ channel: "count", update: 2 }] } });
+  expect(fork.run.status).toBe("succeeded");
+  expect(sent).toHaveLength(2);
+  expect(sent.filter((call) => isEditCommand(call.body.resume))).toHaveLength(1);
+  expect(sent[1]).toMatchObject({ route: "/omega-bridge/v1/runs", body: { entryId: "graph",
+    resume: { __omega_command__: { update: { count: 2 }, checkpoint_id: "native-first", continue: true } } } });
+  // A finished run has nothing to continue; the edit is never sent again.
+  await expect(client.continueRun(fork.run.id, {})).rejects.toMatchObject({ status: 409 });
+  expect(sent).toHaveLength(2);
+});

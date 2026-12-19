@@ -124,9 +124,9 @@ export function detectInstallMethod(entryPath: string | undefined = process.argv
   let real = entryPath;
   try {
     real = realpathSync(entryPath); // npm global bins are symlinks into the installed package
-  } catch {
-    /* keep the raw path */
-  }
+  } catch { /* keep the raw path */ }
+  // POSIX installer wrappers live at <install>/node_modules/.bin/omega; resolve back to the entry.
+  real = resolveInstallerBinEntry(real);
   const dir = path.dirname(real);
   const foundPackage = readNearestPackageInfo(dir);
   const ownedByInstaller = foundPackage !== undefined && installOwnerVerdict(foundPackage.packageDir).ok;
@@ -956,3 +956,22 @@ import { HOMEBREW_FORMULA, homebrewTapFormulaUrl, parseHomebrewFormulaVersion } 
 import { homebrewKegOf, packageManagerAdvice, runPackageManagerUpdate, type HomebrewKeg, type PackageManagerSeams } from "./package-manager-update.js";
 import { isCiEnvironment } from "../telemetry/config.js";
 export { homebrewTapFormulaUrl, parseHomebrewFormulaVersion };
+
+/**
+ * Map a POSIX wrapper script at `<install>/node_modules/.bin/omega` back to its sibling
+ * `omega-launch.cjs` so `detectInstallMethod(binPath)` classifies it identically to the entry.
+ */
+function resolveInstallerBinEntry(real: string): string {
+  const binDir = path.dirname(real);
+  const nodeModules = path.dirname(binDir);
+  if (path.basename(binDir) !== ".bin" || path.basename(nodeModules) !== "node_modules") {
+    return real;
+  }
+  for (const pkgPath of [path.join(nodeModules, "@omega", "cli"), path.join(nodeModules, "@future-agi", "omega")]) {
+    const candidate = path.join(pkgPath, "omega-launch.cjs");
+    if (existsSync(candidate) && existsSync(path.join(pkgPath, "package.json"))) {
+      return candidate;
+    }
+  }
+  return real;
+}
