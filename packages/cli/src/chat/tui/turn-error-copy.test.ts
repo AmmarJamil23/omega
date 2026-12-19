@@ -49,6 +49,35 @@ describe("formatTuiTurnError", () => {
     expect(text).toContain("[TUI-TURN-001]");
   });
 
+  it("shows a structured status diagnosis for an unknown custom-provider failure", () => {
+    const error = Object.assign(new Error(
+      'Model provider custom failed: 404 {"error":"route not found","api_key":"fixture-secret"}'
+    ), { status: 404 });
+    const text = formatTuiTurnError(error);
+    expect(text).toContain("Diagnosis: route=custom · status=HTTP 404 · cause=model_or_endpoint_not_found · next=check the model name and base URL");
+    expect(text).toContain("Details withheld.");
+    expect(text).not.toContain("route not found");
+    expect(text).not.toContain("fixture-secret");
+    expect(text).toContain("[TUI-TURN-001]");
+  });
+
+  it("uses typed HTTP status metadata when a custom provider omits it from the message", () => {
+    const error = Object.assign(new Error("custom provider rejected the request"), { statusCode: 429 });
+    const text = formatTuiTurnError(error);
+    expect(text).toContain("route=unknown · status=HTTP 429 · cause=rate_limit");
+    expect(text).toContain("next=wait for the provider to recover, then resend");
+  });
+
+  it("keeps a custom endpoint route useful without exposing URL credentials or paths", () => {
+    const error = Object.assign(new Error(
+      "Model provider https://user:secret@example.test/v1/private failed: 401 unauthorized"
+    ), { status: 401 });
+    const text = formatTuiTurnError(error);
+    expect(text).toContain("route=https://[redacted]@example.test");
+    expect(text).not.toContain("secret");
+    expect(text).not.toContain("/v1/private");
+  });
+
   it("withholds raw turn details, including credentials and local paths", () => {
     const text = formatTuiTurnError(new Error(
       `upstream refused: Bearer ${SECRET} at /Users/alice/.omega/connect.json`

@@ -156,6 +156,95 @@ export function isNetworkError(message: string): boolean {
   );
 }
 
+export interface ProviderTurnDiagnostic {
+  readonly route: string;
+  readonly status: number;
+  readonly cause: string;
+  readonly next: string;
+}
+
+function ownErrorField(error: unknown, key: string): unknown {
+  if (error === null || typeof error !== "object") return undefined;
+  try {
+    return Object.prototype.hasOwnProperty.call(error, key) ? (error as Record<string, unknown>)[key] : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+function providerStatus(error: unknown, message: string): number | undefined {
+  for (const key of ["status", "statusCode", "httpStatus"]) {
+    const value = ownErrorField(error, key);
+    if (typeof value === "number" && Number.isInteger(value) && value >= 100 && value <= 599) return value;
+  }
+  const match = /\b(?:failed|status(?: code)?)\s*[:=]?\s*(\d{3})\b/iu.exec(message);
+  return match === null ? undefined : Number(match[1]);
+}
+
+function providerRoute(error: unknown, message: string): string {
+  const explicit = ["route", "providerId", "provider", "id"]
+    .map((key) => ownErrorField(error, key))
+    .find((value): value is string => typeof value === "string" && value.trim().length > 0);
+  const fromMessage = /^Model provider\s+(.+?)\s+failed:/iu.exec(message)?.[1];
+  const raw = (explicit ?? fromMessage ?? "unknown").trim().replace(/\s+/g, " ");
+  const url = /(?:^|:)(https?):\/\/([^/?#\s]+)([^?#\s]*)/iu.exec(raw);
+  if (url !== null) {
+    const host = url[2]?.replace(/^[^@]*@/u, "[redacted]@") ?? "unknown";
+    return `${url[1]}://${host}`.slice(0, 100);
+  }
+  const safeRoute = /^[A-Za-z0-9][A-Za-z0-9._:/-]{0,99}$/u.exec(raw.replace(/[?#].*$/u, ""));
+  return safeRoute?.[0] ?? "custom";
+}
+
+function providerDiagnosticCause(status: number, message: string): Pick<ProviderTurnDiagnostic, "cause" | "next"> {
+  if (isRevokedOAuthError(message) || isAuthError(message) || status === 401) {
+    return { cause: "authentication", next: "reauthenticate with /login or check the API key" };
+  }
+  if (status === 403) {
+    return { cause: "access_denied", next: "check provider entitlement or workspace policy" };
+  }
+  if (isUsageLimitError(message)) {
+    return { cause: "usage_limit", next: "wait for the usage window to reset or switch providers" };
+  }
+  if (isQuotaError(message) || status === 402) {
+    return { cause: "quota", next: "top up provider credit or switch providers" };
+  }
+  if (isRateLimitError(message) || status === 429 || status === 503 || status === 529) {
+    return { cause: "rate_limit", next: "wait for the provider to recover, then resend" };
+  }
+  if (isNetworkError(message)) {
+    return { cause: "network", next: "check the endpoint and network, then resend" };
+  }
+  if (status === 404) {
+    return { cause: "model_or_endpoint_not_found", next: "check the model name and base URL" };
+  }
+  if (status === 400 || status === 422) {
+    return { cause: "invalid_request", next: "check the request and provider configuration" };
+  }
+  if (isTemporaryProviderRequestError(message) || status === 408 || status >= 500) {
+    return { cause: "temporary_provider_error", next: "retry after checking provider status" };
+  }
+  return { cause: "provider_error", next: "check the provider status and base URL" };
+}
+
+/**
+ * Build a small, safe diagnosis from typed HTTP metadata and the provider route prefix.
+ * Provider response bodies stay withheld; only the status, route label and a fixed action cross
+ * the terminal boundary. This also works for custom providers because it does not use a vendor list.
+ */
+export function providerTurnDiagnostic(error: unknown): string | undefined {
+  const message = error instanceof Error ? error.message : typeof error === "string" ? error : String(error ?? "");
+  const status = providerStatus(error, message);
+  if (status === undefined) return undefined;
+  const classification = providerDiagnosticCause(status, message);
+  const diagnostic: ProviderTurnDiagnostic = {
+    route: providerRoute(error, message),
+    status,
+    ...classification
+  };
+  return `Diagnosis: route=${diagnostic.route} · status=HTTP ${diagnostic.status} · cause=${diagnostic.cause} · next=${diagnostic.next}`;
+}
+
 function withDetails(lines: readonly string[]): string {
   return [...lines, "Details withheld."].join("\n");
 }
