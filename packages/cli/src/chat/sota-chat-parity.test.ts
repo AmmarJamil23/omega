@@ -209,34 +209,26 @@ describe("SOTA Chat Parity Fixes", () => {
     expect(disabled.toolResultMedia).toBeUndefined();
   });
 
-  it("resolves reasoning effort for OpenRouter DeepSeek V4+ models and auto-loads shell_output on background shell calls", async () => {
-    const { resolveChatNativeReasoningEffort } = await import("./reasoning-effort-provider.js");
-    expect(resolveChatNativeReasoningEffort({ effort: "high", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBe("high");
-    expect(resolveChatNativeReasoningEffort({ effort: "medium", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBe("medium");
-    expect(resolveChatNativeReasoningEffort({ effort: "xhigh", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBe("high");
+  it("resolves reasoning effort for DeepSeek V4+ models and keeps shell_output and shell_kill statically visible from Turn 1", async () => {
+    const { resolveChatNativeReasoningEffort, resolveChatRequestedReasoningEffort } = await import("./reasoning-effort-provider.js");
+    // Untouched sessions keep the model default (no reasoning_effort sent) until an effort is explicitly chosen.
+    expect(resolveChatNativeReasoningEffort({ effort: "medium", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBeUndefined();
+    expect(resolveChatNativeReasoningEffort({ effort: "medium", model: "qwen/qwen3-235b-a22b", providerId: "openrouter" })).toBeUndefined();
+    expect(resolveChatRequestedReasoningEffort({ effort: "high", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBe("high");
+    expect(resolveChatRequestedReasoningEffort({ effort: "medium", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBe("medium");
+    expect(resolveChatRequestedReasoningEffort({ effort: "xhigh", model: "deepseek/deepseek-v4.1-flash-1214", providerId: "gateway" })).toBe("high");
 
-    const { chatToolSurfaceLoad } = await import("./deferred-tools-provider.js");
     const tools = [
       { name: "shell", description: "shell", inputSchema: { type: "object" as const } },
       { name: "shell_output", description: "out", inputSchema: { type: "object" as const } },
       { name: "shell_kill", description: "kill", inputSchema: { type: "object" as const } }
     ];
     const surface = resolveChatToolSurface({ env: {}, tools, oneShot: true });
-    const loaded = chatToolSurfaceLoad({
-      agent: { id: "omega-chat", name: "Omega Chat", instructions: "", model: "m", tools: tools.map((t) => t.name) },
-      messages: [
-        { role: "user", content: "Run build" },
-        { role: "assistant", content: "", toolCalls: [{ id: "c1", name: "shell", arguments: { command: "make", background: true } }] }
-      ],
-      tools,
-      modalities: ["text"]
-    }, surface);
-    expect(loaded.loaded.has("shell_output")).toBe(true);
-    expect(loaded.loaded.has("shell_kill")).toBe(true);
+    expect(surface.deferred.has("shell_output")).toBe(false);
+    expect(surface.deferred.has("shell_kill")).toBe(false);
   });
 
-  it("keeps adaptive medium effort constant across all main solver continuations while running omega-contract-verifier at constant high effort", async () => {
-    const { createChatReasoningEffortProvider } = await import("./reasoning-effort-provider.js");
+  it("keeps requested high effort constant across all turns without silent downgrade while preserving explicit step-down", async () => {
     const recorded: Array<string | undefined> = [];
     const inner: ModelProvider = {
       id: "deepseek/deepseek-v4.1-flash-1214",
@@ -246,8 +238,22 @@ describe("SOTA Chat Parity Fixes", () => {
         return { content: "ok" };
       }
     };
+    const unsetWrapped = createChatReasoningEffortProvider(inner, {
+      getEffort: () => "medium",
+      getModel: () => "deepseek/deepseek-v4.1-flash-1214",
+      getProviderId: () => "gateway"
+    });
+    await unsetWrapped.generate({
+      agent: { id: "a", name: "a", instructions: "", model: "deepseek/deepseek-v4.1-flash-1214" },
+      messages: [{ role: "user", content: "solve" }],
+      tools: [],
+      modalities: ["text"]
+    });
+    expect(recorded.pop()).toBeUndefined();
+
     const wrapped = createChatReasoningEffortProvider(inner, {
       getEffort: () => "high",
+      getEffortChosen: () => true,
       getModel: () => "deepseek/deepseek-v4.1-flash-1214",
       getProviderId: () => "gateway"
     });
@@ -293,6 +299,7 @@ describe("SOTA Chat Parity Fixes", () => {
       modalities: ["text"],
       reasoningEffort: "low"
     });
-    expect(recorded).toEqual(["medium", "medium", "medium", "medium", "medium", "high", "high", "low"]);
+    expect(recorded).toEqual(["high", "high", "high", "high", "high", "high", "high", "low"]);
   });
+
 });
