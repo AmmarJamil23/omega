@@ -209,7 +209,7 @@ export function applyKeymapCommand(
 
 /**
  * Would Alt+`ch` act right now? The input guard asks this for an ESC + key read as one event (its rule
- * 6, OME-2848): a chord that would act stays Alt+key; any other is Esc, then the key. Live chords are
+ * 6): a chord that would act stays Alt+key; any other is Esc, then the key. Live chords are
  * the ⌥, / ⌥. effort keys, ⌥b / ⌥f word motion on a non-empty draft, and the keymap's meta chords, and
  * only while the composer surface owns input (an overlay ignores every Alt chord). Pure.
  */
