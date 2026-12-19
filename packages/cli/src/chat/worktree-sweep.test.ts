@@ -20,7 +20,7 @@ const HOUR = 60 * 60 * 1000;
 const NOW = Date.parse("2026-07-05T12:00:00Z");
 
 function candidate(p: string, ageHours: number): WorktreeSweepCandidate {
-  return { path: p, mtimeMs: NOW - ageHours * HOUR };
+  return { path: p, mtimeMs: NOW - ageHours * HOUR, hasChanges: false };
 }
 
 describe("resolveWorktreeSweepMaxAgeMs", () => {
@@ -49,10 +49,17 @@ describe("selectOrphanedWorktrees — the conservative decision", () => {
     expect(orphans).toEqual([]);
   });
 
-  it("deletes old directories nothing references", () => {
-    const old = candidate("/wt/root/b/s/old", 48);
+  it("deletes old clean directories nothing references", () => {
+    const old = { ...candidate("/wt/root/b/s/old", 48), hasChanges: false };
     const orphans = selectOrphanedWorktrees({ candidates: [old], records: [], nowMs: NOW, maxAgeMs });
     expect(orphans).toEqual([old]);
+  });
+
+  it("keeps old checkouts with uncommitted or unmerged changes", () => {
+    const dirty = { ...candidate("/wt/root/b/s/dirty", 48), hasChanges: true };
+    const clean = candidate("/wt/root/b/s/clean", 48);
+    const orphans = selectOrphanedWorktrees({ candidates: [dirty, clean], records: [], nowMs: NOW, maxAgeMs });
+    expect(orphans).toEqual([clean]);
   });
 
   it("never deletes a directory referenced by a running or stale record, regardless of age", () => {

@@ -774,6 +774,7 @@ export function formatBackgroundResumed(
 export interface ChatWorktreeSweepReceipt {
   readonly removedCount: number;
   readonly removedBytes: number;
+  readonly protectedCount?: number;
 }
 
 /**
@@ -812,6 +813,36 @@ export interface ChatBackgroundCancelOutcome {
   readonly abortedInFlight: boolean;
   /** True when the cancel released the lane's isolated worktree checkout. */
   readonly worktreeReleased: boolean;
+}
+
+export function formatBackgroundCancelNeedsConfirmation(
+  task: ChatBackgroundTask,
+  json: boolean,
+  reason: "changes_present" | "changes_unknown" = "changes_present"
+): string {
+  const receipt = {
+    protocol: BACKGROUND_LANE_PROTOCOL,
+    ok: false,
+    id: task.id,
+    reason,
+    message: reason === "changes_unknown"
+      ? "Omega could not safely inspect this checkout, so it was kept on disk."
+      : "The lane checkout has uncommitted or unmerged changes, so it was kept on disk.",
+    discardChanges: `/cancel-task ${task.id} --discard-changes`,
+    ...(task.worktree !== undefined ? { worktree: task.worktree } : {}),
+    next: ["/tasks --json", `/task ${task.id} --json`]
+  };
+  if (json) {
+    return `${JSON.stringify({ cancelTask: receipt })}\n`;
+  }
+  return [
+    "",
+    `  Cannot cancel ${task.id} without a discard confirmation — the checkout has ${reason === "changes_unknown" ? "changes that could not be inspected safely" : "uncommitted or unmerged changes"}.`,
+    `    kept     : ${task.worktree?.path ?? "checkout"}`,
+    `    discard  : /cancel-task ${task.id} --discard-changes`,
+    `    inspect  : /tasks · /task ${task.id}`,
+    ""
+  ].join("\n");
 }
 
 export function formatBackgroundCancelled(
