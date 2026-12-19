@@ -91,7 +91,7 @@ describe("readSystemClipboard (I6)", () => {
       .toEqual({ kind: "text", text: "from wayland" });
     const x11 = runner({ xsel: text("from xsel") });
     expect(await readSystemClipboard({ run: x11, platform: "linux", env: {} })).toEqual({ kind: "text", text: "from xsel" });
-    expect(x11.mock.calls.map((call) => call[0])).toEqual(["xclip", "xsel", "xsel"]);
+    expect(x11.mock.calls.map((call) => call[0])).toEqual(["xclip", "xclip", "xsel"]);
     expect(clipboardTextCommands("win32", {})).toEqual([]);
   });
 
