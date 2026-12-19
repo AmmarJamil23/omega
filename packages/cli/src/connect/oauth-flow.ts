@@ -351,14 +351,23 @@ export async function exchangeCodeForTokens(options: {
     }).toString();
   }
 
-  const response = await options.fetch(options.provider.tokenUrl, {
-    method: "POST",
-    headers,
-    body
-  });
-  if (!response.ok) {
-    const detail = await safeText(response, [options.code, options.verifier]);
-    throw new OAuthError(`token exchange failed: ${response.status} ${detail}`, response.status);
+  const tokenUrls = [options.provider.tokenUrl, options.provider.tokenUrlFallback].filter(
+    (url, index, all): url is string => typeof url === "string" && url.length > 0 && all.indexOf(url) === index
+  );
+  let response: Response | undefined;
+  let failureDetail = "";
+  for (const tokenUrl of tokenUrls) {
+    response = await options.fetch(tokenUrl, {
+      method: "POST",
+      headers,
+      body
+    });
+    if (response.ok) break;
+    failureDetail = await safeText(response, [options.code, options.verifier]);
+  }
+  if (response === undefined || !response.ok) {
+    const status = response?.status ?? 0;
+    throw new OAuthError(`token exchange failed: ${status} ${failureDetail}`, status);
   }
   const json = (await tokenResponseJson(
     response,
@@ -397,16 +406,25 @@ export async function refreshTokens(options: {
         client_id: options.provider.clientId
       }).toString();
 
-  const response = await options.fetch(options.provider.tokenUrl, {
-    method: "POST",
-    headers,
-    body,
-    ...(options.signal !== undefined ? { signal: options.signal } : {})
-  });
-  if (!response.ok) {
-    const detail = await safeText(response, [options.refreshToken]);
+  const tokenUrls = [options.provider.tokenUrl, options.provider.tokenUrlFallback].filter(
+    (url, index, all): url is string => typeof url === "string" && url.length > 0 && all.indexOf(url) === index
+  );
+  let response: Response | undefined;
+  let failureDetail = "";
+  for (const tokenUrl of tokenUrls) {
+    response = await options.fetch(tokenUrl, {
+      method: "POST",
+      headers,
+      body,
+      ...(options.signal !== undefined ? { signal: options.signal } : {})
+    });
+    if (response.ok) break;
+    failureDetail = await safeText(response, [options.refreshToken]);
+  }
+  if (response === undefined || !response.ok) {
+    const status = response?.status ?? 0;
     // invalid_grant ⇒ the session is dead; the caller must re-login (never a silent stale retry).
-    throw new OAuthError(`token refresh failed: ${response.status} ${detail}`, response.status);
+    throw new OAuthError(`token refresh failed: ${status} ${failureDetail}`, status);
   }
   const json = (await tokenResponseJson(
     response,

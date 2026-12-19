@@ -21,22 +21,18 @@ import path from "node:path";
  *  - Synchronous and failure-swallowing, so a permission error or an odd filesystem can never block
  *    or crash the startup path — an undetected login just means the previous menu order.
  *
- * Claude Code's login is not probed and never offered: Omega does not import a
- * Claude.ai credential, because Anthropic does not permit third-party applications to use Claude plan
- * credentials. A Claude subscription is used through Claude Code itself
- * (`omega code-worker chat --provider claude-code`).
+ * Claude Code's credential store is only probed for file existence here. Reading and importing is
+ * performed by the explicit reuse action, never by the menu detector.
  */
-export type ReusableLoginVendor = "codex";
+export type ReusableLoginVendor = "codex" | "claude-code";
 
 export interface ReusableLoginProbeOptions {
   /** Test seam: the home directory to probe. Defaults to the real one. */
   readonly home?: string;
-  /**
-   * Test seam: the Codex home. Defaults to `CODEX_HOME` (then `<home>/.codex`) — but ONLY when the
-   * caller did not pin `home`, mirroring `readCodexCredential`: an explicit home is an isolation
-   * boundary the ambient environment must not redirect.
-   */
+  /** Test seam: the Codex home. */
   readonly codexHome?: string;
+  /** Test seam: the Claude Code config directory. */
+  readonly claudeConfigDir?: string;
 }
 
 /** Non-empty regular file? Any error (missing, EACCES, a directory) is simply "no". */
@@ -58,7 +54,12 @@ export function reusableLoginPaths(options: ReusableLoginProbeOptions = {}): rea
   // directory — so a repo containing a file called `auth.json` would advertise a login that is not
   // there. Matches how `connect/foreign-readers.ts` resolves the same variable.
   const codexHome = options.codexHome || ambientCodexHome || path.join(home, ".codex");
-  return [{ vendor: "codex", file: path.join(codexHome, "auth.json") }];
+  const ambientClaudeConfigDir = options.home === undefined ? process.env.CLAUDE_CONFIG_DIR?.trim() : undefined;
+  const claudeConfigDir = options.claudeConfigDir || ambientClaudeConfigDir || path.join(home, ".claude");
+  return [
+    { vendor: "codex", file: path.join(codexHome, "auth.json") },
+    { vendor: "claude-code", file: path.join(claudeConfigDir, ".credentials.json") }
+  ];
 }
 
 /** Which vendors have a login store on disk right now. Empty when there is nothing to reuse. */
@@ -69,8 +70,8 @@ export function detectReusableLogins(options: ReusableLoginProbeOptions = {}): r
 }
 
 /** The product name for a vendor, as the operator knows it from the other tool. */
-export function reusableLoginLabel(_vendor: ReusableLoginVendor): string {
-  return "ChatGPT (Codex)";
+export function reusableLoginLabel(vendor: ReusableLoginVendor): string {
+  return vendor === "codex" ? "ChatGPT (Codex)" : "Claude Pro/Max (Claude Code)";
 }
 
 /**

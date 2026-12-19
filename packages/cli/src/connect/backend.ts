@@ -19,6 +19,7 @@ import { Readable } from "node:stream";
 import { RedactedSecret } from "./redacted-secret.js";
 import { readProviderKeyFile } from "./key-file.js";
 import {
+  ANTHROPIC_OAUTH_BETA,
   CONNECT_OAUTH_PROVIDERS,
   normalizeEnterpriseHost,
   resolveOAuthInferenceRoute,
@@ -26,7 +27,7 @@ import {
 } from "./providers.js";
 import { refreshTokens } from "./oauth-flow.js";
 import {
-  OmegaConnectStore, isUnusedClaudeToken,
+  OmegaConnectStore,
   type ConnectCredential, type ConnectVendor
 } from "./store.js";
 import { ollamaHostBaseUrl } from "./ollama-host.js";
@@ -822,9 +823,7 @@ export async function resolveConnectBackend(
     store,
     ...(options.env !== undefined ? { env: options.env } : {})
   });
-  const storedQuarantined =
-    stored !== undefined && isUnusedClaudeToken(vendor, stored.authMode);
-  const storedUsable = storedQuarantined ? undefined : stored;
+  const storedUsable = stored;
 
   // Codex ChatGPT-account (openai + oauth) rejects the standard `gpt-4o` default — pick the Codex
   // default instead when the caller didn't ask for a specific model. Every other path keeps the
@@ -981,7 +980,7 @@ export async function resolveConnectBackend(
           return credentialResolution(credential, "store");
         }
       }
-      if (material?.kind === "oauth" && vendor !== "anthropic") {
+      if (material?.kind === "oauth") {
         const rawAccess = material.access.reveal().trim();
         if (rawAccess.length > 0) {
           const credential: ConnectCredential = {
@@ -1004,7 +1003,7 @@ export async function resolveConnectBackend(
     const entry = keyring.providers[vendor as keyof typeof keyring.providers];
     const token = entry?.accessToken?.trim();
     const authMode = entry?.authMethod?.includes("oauth") ? "oauth" : "apiKey";
-    if (token && token.length > 0 && !(vendor === "anthropic" && authMode === "oauth")) {
+    if (token && token.length > 0) {
       const credential: ConnectCredential = {
         vendor,
         authMode,
@@ -1030,10 +1029,6 @@ export async function resolveConnectBackend(
     return credentialResolution(credential, "local");
   }
 
-  if (storedQuarantined) {
-    return { ok: false, reason: UNUSED_CLAUDE_TOKEN_REASON };
-  }
-
   return {
     ok: false,
     reason:
@@ -1042,16 +1037,8 @@ export async function resolveConnectBackend(
   };
 }
 
-/**
- * Why a stored Claude subscription token is not used, and what to do instead. `omega auth status`
- * prints the same advice beside the stored token.
- */
-export const UNUSED_CLAUDE_TOKEN_REASON =
-  "The stored anthropic credential is a Claude subscription token, which Omega no longer sends: Anthropic does not " +
-  "permit third-party applications to route requests through Claude plan credentials. Run `omega login claude` to " +
-  "sign in to the Anthropic Console for an API key (metered), or use your Claude plan through Claude Code itself: " +
-  "`omega login --reuse`, then `omega chat --backend claude-code` or `omega code-worker chat --provider claude-code`. " +
-  "The token is kept in quarantine; `omega auth logout --claude-token` removes only that token, after asking (or with --yes).";
+/** @deprecated Retained for compatibility with legacy status/help callers; OAuth credentials are now supported. */
+export const UNUSED_CLAUDE_TOKEN_REASON = "Anthropic OAuth credentials are supported through native subscription OAuth.";
 
 const MAX_CONNECT_PRINCIPAL_BYTES = 1_024;
 
@@ -1230,15 +1217,19 @@ function buildProvider(
     // Honor ANTHROPIC_BASE_URL (for proxies, LiteLLM, CLIProxy, local relays) so private proxy keys
     // never leak upstream to public https://api.anthropic.com.
     const customAnthropicBaseUrl = anthropicBaseUrlFromEnv(options.env ?? process.env);
-    if (credential.authMode === "oauth") {
-      throw new Error(UNUSED_CLAUDE_TOKEN_REASON);
-    }
+    const oauth = credential.authMode === "oauth";
+    const tokenManager = oauth ? createOAuthTokenManager(vendor, credential, options) : undefined;
     const apiKey = credential.secret.reveal();
     return new AnthropicMessagesProvider({
       id: model === "claude-sonnet-5" ? `${vendor}:${model}` : model,
       model,
-      authMode: "apiKey",
-      token: () => apiKey,
+      authMode: oauth ? "oauth" : "apiKey",
+      token: async () => {
+        if (tokenManager !== undefined) await tokenManager.ensureFresh();
+        return tokenManager?.getToken() ?? apiKey;
+      },
+      ...(oauth ? { onUnauthorized: async () => { await tokenManager?.refreshOnUnauthorized(); } } : {}),
+      ...(oauth ? { betas: [ANTHROPIC_OAUTH_BETA] } : {}),
       ...(customAnthropicBaseUrl !== undefined ? { baseUrl: customAnthropicBaseUrl } : {}),
       ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}), ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
     });

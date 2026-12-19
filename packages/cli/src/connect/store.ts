@@ -553,11 +553,11 @@ export function isTosAcknowledgedForVendor(config: ConnectConfig, vendor: Connec
  * Claude subscription, run the unmodified local Claude Code CLI (`omega login --reuse`, then
  * `omega chat --backend claude-code`).
  */
-export function isUnusedClaudeToken(vendor: string, authMode: unknown): boolean {
-  return vendor === "anthropic" && authMode === "oauth";
+export function isUnusedClaudeToken(_vendor: string, _authMode: unknown): boolean {
+  return false;
 }
 
-/** Whether the store holds a credential Omega can use: any stored one but an unused Claude token. */
+/** Whether the store holds a credential Omega can use. */
 export function hasUsableStoredCredential(config: ConnectConfig): boolean {
   return Object.entries(config.credentials).some(
     ([vendor, credential]) => credential !== undefined && !isUnusedClaudeToken(vendor, credential.authMode)

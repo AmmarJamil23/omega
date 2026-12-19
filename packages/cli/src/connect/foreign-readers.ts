@@ -22,10 +22,8 @@ export const CODEX_LAST_REFRESH_META = "codexLastRefresh";
  * name is an unconfirmed open question — see the blocked note); we detect that case and tell the user
  * rather than guess.
  *
- * There is no Claude Code reader: Anthropic does not permit third-party
- * developers to collect, store or intermediate Claude.ai credentials, so Omega never reads Claude
- * Code's Keychain item or `~/.claude/.credentials.json`. A Claude subscription is used through Claude
- * Code itself (`omega code-worker chat --provider claude-code`).
+ * Claude Code credentials are imported only when the user explicitly chooses reuse. The reader is
+ * file-only and read-only: it never refreshes or writes Claude Code's store.
  */
 
 export interface ForeignCredentialResult {
@@ -121,6 +119,50 @@ export async function readCodexCredential(options: {
   }
 
   return { ok: false, reason: "Codex auth.json has no usable API key or supported token." };
+}
+
+/** Read Claude Code's `~/.claude/.credentials.json`, read-only. */
+export async function readClaudeCodeCredential(options: {
+  readonly home?: string;
+  readonly authPath?: string;
+  readonly env?: NodeJS.ProcessEnv;
+} = {}): Promise<ForeignCredentialResult> {
+  const home = options.home ?? homedir();
+  const configDir = options.home === undefined ? (options.env ?? process.env).CLAUDE_CONFIG_DIR?.trim() : undefined;
+  const file = options.authPath ?? path.join(configDir || path.join(home, ".claude"), ".credentials.json");
+  let rawJson: string;
+  try {
+    rawJson = await readFile(file, "utf8");
+  } catch {
+    return { ok: false, reason: `No Claude Code credentials at ${file}. Run \`claude auth login --claudeai\` first.` };
+  }
+  let parsed: Record<string, unknown>;
+  try {
+    const value: unknown = JSON.parse(rawJson);
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return { ok: false, reason: "Claude Code credentials have an unexpected format." };
+    }
+    parsed = value as Record<string, unknown>;
+  } catch {
+    return { ok: false, reason: "Claude Code credentials are not valid JSON." };
+  }
+  const oauth = recordValue(parsed.claudeAiOauth);
+  const accessToken = nonEmptyString(oauth?.accessToken);
+  if (accessToken === undefined) return { ok: false, reason: "Claude Code credentials have no usable subscription token." };
+  const refreshToken = nonEmptyString(oauth?.refreshToken);
+  const expiresAt = typeof oauth?.expiresAt === "number" && Number.isFinite(oauth.expiresAt) ? oauth.expiresAt : undefined;
+  return {
+    ok: true,
+    origin: file,
+    credential: {
+      vendor: "anthropic",
+      authMode: "oauth",
+      secret: new RedactedSecret(accessToken, "anthropic-oauth"),
+      ...(refreshToken !== undefined ? { refreshToken: new RedactedSecret(refreshToken, "anthropic-refresh") } : {}),
+      ...(expiresAt !== undefined ? { expiresAt } : {}),
+      source: "reuse"
+    }
+  };
 }
 
 /** Read OpenCode's `~/.local/share/opencode/auth.json`, read-only. */

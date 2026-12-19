@@ -52,7 +52,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     expect(cfg.credentials.anthropic?.secret.reveal()).toBe(ANTHRO_KEY);
   });
 
-  it("status redacts every secret and marks any stored Anthropic OAuth token as quarantined", async () => {
+  it("status redacts every secret and reports a stored Anthropic OAuth token", async () => {
     const store = new OmegaConnectStore({ dir: home });
     await store.setCredential({
       vendor: "anthropic",
@@ -65,7 +65,7 @@ describe("omega auth (Mode C API-key spine)", () => {
     await authCommand(["status"], { ...io(), stdout: out.stdout, locateClaudeCode: () => ({ ok: false, reason: "absent" }) });
     expect(out.text()).not.toContain("OAUTHaccess7777");
     expect(out.text()).toContain("…7777");
-    expect(out.text()).toContain("not used, kept in quarantine");
+    expect(out.text()).toContain("anthropic: oauth");
   });
 
   it("status reports an env-var API key as an available (unstored) fallback", async () => {

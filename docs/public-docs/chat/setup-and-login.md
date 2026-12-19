@@ -289,11 +289,11 @@ The backend order is `resolveChatBackend`, `packages/cli/src/chat/backend-resolu
 | Command | What it stores |
 | --- | --- |
 | `omega login <vendor> --api-key` | An API key for any vendor in the table above, typed at a masked prompt. Add `--key <value>` in a script |
-| `omega login` | Nothing at first. Opens an interactive picker: Claude subscription via local Claude Code, Anthropic Console API key, OpenAI API key, OAuth / subscription sign-in (8 providers), or any vendor API key |
+| `omega login` | Nothing at first. Opens an interactive picker: Anthropic Claude Pro/Max native subscription OAuth, Claude subscription via local Claude Code, Anthropic Console API key, OpenAI API key, OAuth / subscription sign-in (9 providers), or any vendor API key |
 | `omega login claude` | An Anthropic API key: it opens the Anthropic Console's API-keys page in your browser, then asks for the key you create there at a masked prompt. Usage is metered |
-| `omega login --reuse` / `omega login claude --oauth` | No Claude token stored: checks `claude auth status --json` on your unmodified local Claude Code CLI (`claude`), launches `claude auth login --claudeai` interactively if needed, and sets `claude-code` (`omega chat --backend claude-code` and `omega code-worker chat --provider claude-code`) |
+| `omega login --reuse` / `omega login claude-code --reuse` | Reuses a Claude Code login from `~/.claude/.credentials.json` (read-only) and stores the OAuth credential in Omega's own store |
 | `omega login --pair` | A credential for a box with no browser, approved from another Omega install that shares its Omega home (`$OMEGA_HOME`, such as a mounted home directory). Approval from a browser on another machine needs a pairing endpoint the public CLI does not ship; the box prints an approval link only when `OMEGA_PAIR_URL_BASE` names one |
-| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter) for a supported OAuth vendor (`openai`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google`), stored mode `0600`. Shows only that vendor's terms notice; unsupported vendors exit `2`. (`claude --oauth` delegates to your local Claude Code CLI.) |
+| `omega login <vendor> --oauth` | OAuth token (or user-owned API key for OpenRouter) for a supported OAuth vendor (`anthropic`, `openai`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google`), stored mode `0600`. Shows only that vendor's terms notice; unsupported vendors exit `2`. |
 | `omega login --api-key <key> [--gateway-url <url>]` | Future AGI AI Gateway session in `~/.omega/auth.json` (mode `0600`), giving one-key access to 39 frontier models |
 | `omega auth status` | Nothing: it lists each vendor's state without printing a secret |
 
@@ -304,17 +304,18 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 | Row | What it does |
 | --- | --- |
 | `1. Use an API key`, highlighted | A masked entry for a key from any supported provider |
-| `2. Sign in with a subscription / OAuth` | Opens the per-provider picker leading with **Claude Pro/Max (via local Claude Code)** plus the 8 direct OAuth vendors (`openai`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google` pilot), displays each provider's available sign-in methods, and shows **only that vendor's own terms card** before starting OAuth |
+| `2. Sign in with a subscription / OAuth` | Opens the per-provider picker leading with **Anthropic Claude Pro/Max (native subscription OAuth)**, Claude Code reuse, and the 9 direct OAuth vendors (`anthropic`, `openai`, `github-copilot`, `xai`, `opencode`, `huggingface`, `moonshot`, `openrouter`, `google`), displays each provider's available sign-in methods, and shows **only that vendor's own terms card** before starting OAuth |
 | `3. Sign in to the Anthropic Console` | Opens the Console's API-keys page in your browser, then the same masked entry for the key you create there |
 | `4. Future AGI AI Gateway` | Shows the one-key Future AGI AI Gateway login command (`omega login --api-key <key> --gateway-url <url>`) |
 
 ## Subscriptions and OAuth
 
-Claude Pro/Max subscriptions run through your own unmodified local Claude Code CLI (`--backend claude-code`, checked with `claude auth status --json`, signed in with `claude auth login --claudeai`); Omega never reads or stores a Claude OAuth token. Eight more vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, alongside BYOK API keys (33 cloud vendors and local `ollama`/`lmstudio`, 35 Connect vendors total) and Future AGI AI Gateway. Direct OAuth credentials are saved mode `0600` in `~/.omega/connect.json`, refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw.
+Anthropic Claude Pro/Max subscriptions sign in directly through the native OAuth PKCE flow (`omega login anthropic --oauth` or `omega login claude --oauth`) and can also reuse a local Claude Code credential file read-only. Nine vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, alongside BYOK API keys (33 cloud vendors and local `ollama`/`lmstudio`, 35 Connect vendors total) and Future AGI AI Gateway. Direct OAuth credentials are saved mode `0600` in `~/.omega/connect.json`, refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw. The local Claude Code bridge remains available as `omega login claude-code`.
 
 | Vendor | Method & command | Plan / program | Data & terms notes | Headless / SSH / CI | Alternatives |
 | --- | --- | --- | --- | --- | --- |
-| **Claude Code** (`claude-code`) | `omega login --reuse` or `omega login claude --oauth` (`claude auth status --json` / `claude auth login --claudeai`), then `omega chat --backend claude-code` | Claude Pro / Max (local CLI) | Runs your unmodified local `claude` CLI directly; Omega reads and stores no Claude OAuth token and sends no spoofed identity; plan-billed. | Run `claude auth login --claudeai` on the host before `omega chat --backend claude-code`. | `omega login claude` (metered API key), `omega code-worker chat --provider claude-code`, Gateway |
+| **Anthropic** (`anthropic`) | `omega login anthropic --oauth` or `omega login claude --oauth` (PKCE; `--device` uses code-paste) | Claude Pro / Max (native subscription OAuth) | Uses Anthropic's official OAuth flow and sends the subscription bearer token with the required OAuth beta. | Open the printed authorization URL on any browser and paste the returned code, or use `--browser` for loopback PKCE. | `omega login anthropic --api-key`, `omega login claude-code`, Gateway |
+| **Claude Code reuse** (`claude-code`) | `omega auth login --anthropic --reuse` or `/login` → reuse existing login | Claude Pro / Max (Claude Code credential import) | Reads `~/.claude/.credentials.json` read-only and copies the credential into Omega's own store; the source file is not modified. | Run `claude auth login --claudeai` first. | `omega login anthropic --oauth`, `omega login anthropic --api-key`, Gateway |
 | **OpenAI** (`openai`) | `omega login openai --oauth` (PKCE on `localhost:1455/auth/callback` or `--device` RFC 8628) | Sign in with ChatGPT (Plus / Pro) | OpenAI ChatGPT subscription terms and plan rate limits; may be region-gated; plan-billed. | Auto-defaults to device-code flow over SSH/CI/containers. | `--api-key`, `omega auth login --openai --reuse`, Gateway |
 | **GitHub Copilot** (`github-copilot`) | `omega login github-copilot --oauth` (`github.com/login/device`; `--browser` for PKCE) | GitHub Copilot (Individual / Business / Enterprise) | GitHub Copilot terms and org policies; supports GHE via `--enterprise-url` or `GH_HOST`. | Device-code default everywhere (desktop, SSH, CI, containers). | `--api-key` (`GITHUB_TOKEN`), Gateway |
 | **xAI** (`xai`, `grok`) | `omega login xai --oauth` (`auth.x.ai/oauth2/device/code`; `--browser` for PKCE) | xAI Grok (SuperGrok / X Premium) | xAI consumer subscription terms and rate limits; OAuth routes through `cli-chat-proxy.grok.com/v1`. | Device-code default everywhere. | `--api-key` (`api.x.ai/v1`), Gateway |
@@ -337,7 +338,7 @@ In full-screen chat, `/getstarted` opens the setup wizard with the same sign-in 
 
 A turn on a ChatGPT account login (Codex) has no dollar figure in `/cost`, whatever the model: it is `billed by your plan, not per token`, so a USD budget cannot count it, as the chat says ([Costs in the terminal chat](../production/cost-and-budgets.md#costs-in-the-terminal-chat); [additional interactive check calls and the `--lean` alternative](index.md#answer-display-and-check-calls)).
 
-A Claude subscription works through Claude Code: see [Your Claude subscription through Claude Code](#your-claude-subscription-through-claude-code).
+A Claude subscription can use native Anthropic OAuth or the local Claude Code bridge described below.
 
 <details><summary>Source</summary>
 
@@ -392,7 +393,7 @@ Every `omega code-worker` subcommand but `help`, and every `repl` slash command 
 A refused flag shows only its declared name or position; an unknown `--provider` exits 2 naming the closest names, or listing every name when none is close; an unclosed quote fails the slash command's turn with exit code 2.
 
 > [!NOTE]
-> The `claude-code` routes run your local `claude` binary without reading or storing credentials. Use `omega login claude` for an Anthropic Console API key; stored Anthropic OAuth tokens stay quarantined (`omega auth logout --claude-token` removes them).
+> The `claude-code` routes run your local `claude` binary. Native Anthropic OAuth is available with `omega login anthropic --oauth`; `omega auth login --anthropic --reuse` imports an existing Claude Code credential read-only.
 
 <details><summary>Source</summary>
 

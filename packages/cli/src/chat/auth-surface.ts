@@ -196,7 +196,8 @@ export function buildAuthReceipt(
       gateway: "omega login --api-key <key> --gateway-url <url>",
       reuse: [
         "omega auth login --openai --reuse",
-        "omega auth login --opencode --reuse"
+        "omega auth login --opencode --reuse",
+        "omega auth login --anthropic --reuse"
       ],
       anthropicConsoleKey: "omega login claude",
       claudeCodeRouteCheck: "omega auth login --anthropic --reuse",

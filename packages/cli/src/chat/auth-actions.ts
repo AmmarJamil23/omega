@@ -1,8 +1,7 @@
 /**
  * In-TUI auth actions (Phase AUTH) — make authentication actually WORK from inside chat/onboarding, not just
  * print CLI guidance. Two non-browser paths a TUI can drive cleanly:
- *   - REUSE: read an existing Codex login (read-only) and persist it to the Connect store. A Claude Code
- *     login is never read or imported: a Claude subscription is used through Claude Code itself.
+ *   - REUSE: read an existing Codex or Claude Code login (read-only) and persist it to the Connect store.
  *   - API KEY: persist a pasted key for a vendor.
  * Both write through {@link ConnectStore} (connect.json), which `detectProviders` reads — so after either, the
  * vendor shows `configured · via:connect` in the model picker. (Live same-session provider rebind is the
@@ -15,8 +14,8 @@ import type { ConnectCredential, ConnectVendor } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { API_KEY_VENDORS as CONNECT_API_KEY_VENDORS } from "../connect/vendor-argument.js";
-import { readCodexCredential, type ForeignCredentialResult } from "../connect/foreign-readers.js";
-import { CLAUDE_CODE_ROUTE_COMMAND, UNUSED_CLAUDE_TOKEN_KEY_NOT_STORED } from "../auth-claude-routes.js";
+import { readClaudeCodeCredential, readCodexCredential, type ForeignCredentialResult } from "../connect/foreign-readers.js";
+import { CLAUDE_CODE_ROUTE_COMMAND } from "../auth-claude-routes.js";
 import type { LocalAgentScanEntry } from "../import/types.js";
 import { reusableLoginLabel, type ReusableLoginVendor } from "./reusable-login.js";
 import { AUTH_MENU_REUSABLE_LOGINS } from "./tui/auth-menu-offers.js";
@@ -73,6 +72,8 @@ export interface AuthActionDeps {
   readonly setCredential: (credential: ConnectCredential) => Promise<unknown>;
   /** Read an existing Codex login (read-only). Defaults to the real reader. */
   readonly readCodex?: () => Promise<ForeignCredentialResult>;
+  /** Read an existing Claude Code login (read-only). Defaults to the real reader. */
+  readonly readClaudeCode?: () => Promise<ForeignCredentialResult>;
 }
 
 export interface AuthActionResult {
@@ -81,16 +82,11 @@ export interface AuthActionResult {
   readonly reason?: string;
 }
 
-/** Where a reuse that found nothing points a Claude user. */
-export const CLAUDE_CODE_REUSE_HINT =
-  "A Claude Code login is not imported: Omega uses a Claude subscription only by running Claude Code itself " +
-  "(`omega chat --backend claude-code` or `omega code-worker chat --provider claude-code`). For metered API billing, add an Anthropic API key from the Anthropic Console.";
-
 /**
  * What `/import agents` says about a login it found for another agent CLI. Each line is exact against
  * the full-screen menu offers, through its shared rule:
  *   - Codex: while hidden from the menu, its login can be imported through the unchanged shell route.
- *   - Claude Code: its login is never read or imported; the line names the route that runs Claude Code.
+ *   - Claude Code: its credential file can be reused read-only through the shared login menu.
  *   - Gemini CLI: its Google login is not imported. Omega's Gemini chat reads `GEMINI_API_KEY` (Connect's
  *     `google` profile), or a Google key stored with `/login` → "Use an API key"; the line says which
  *     applies. It names variables only, never a value.
@@ -100,7 +96,9 @@ export function foundLoginHint(agentId: string, env: Readonly<Record<string, str
     ? "login available (reuse via /login)"
     : "login found (/login does not reuse it; omega auth login --openai --reuse imports it)";
   if (agentId === "claude-code") {
-    return `Claude subscription: runs through Claude Code (omega chat --backend claude-code · ${CLAUDE_CODE_ROUTE_COMMAND}); its login is not imported`;
+    return AUTH_MENU_REUSABLE_LOGINS.includes("claude-code")
+      ? "login available (reuse via /login)"
+      : `Claude subscription: runs through Claude Code (omega chat --backend claude-code · ${CLAUDE_CODE_ROUTE_COMMAND})`;
   }
   if (agentId === "gemini-cli") {
     if ((env.GEMINI_API_KEY ?? "").trim() !== "") {
@@ -146,25 +144,29 @@ export function importAgentsScanText(
 }
 
 /**
- * Reuse an existing CLI login: Codex (the ChatGPT account). On a hit, persist it and report the vendor.
- * Claude Code's login is never read. Never throws — a read/store failure returns `{ ok:false, reason }`.
+ * Reuse an existing CLI login: Codex or Claude Code. On a hit, persist it and report the vendor.
+ * Never throws — a read/store failure returns `{ ok:false, reason }`.
  */
 export async function reuseExistingLogin(
   deps: AuthActionDeps,
   vendors?: readonly ReusableLoginVendor[]
 ): Promise<AuthActionResult> {
-  // Filter before invoking any foreign reader or writing the Connect store. Omitted preserves shell reuse.
-  if (vendors !== undefined && !vendors.includes("codex")) {
-    return { ok: false, reason: "no reusable saved login is offered by this menu" };
-  }
-  const readCodex = deps.readCodex ?? readCodexCredential;
+  const allowed = vendors ?? ["codex", "claude-code"] as const;
+  if (allowed.length === 0) return { ok: false, reason: "no reusable saved login is offered by this menu" };
+  const readers: readonly [ReusableLoginVendor, () => Promise<ForeignCredentialResult>][] = [
+    ["codex", deps.readCodex ?? readCodexCredential],
+    ["claude-code", deps.readClaudeCode ?? readClaudeCodeCredential]
+  ];
   try {
-    const codex = await readCodex();
-    if (codex.ok && codex.credential !== undefined) {
-      await deps.setCredential(codex.credential);
-      return { ok: true, vendor: codex.credential.vendor };
+    for (const [vendor, read] of readers) {
+      if (!allowed.includes(vendor)) continue;
+      const result = await read();
+      if (result.ok && result.credential !== undefined) {
+        await deps.setCredential(result.credential);
+        return { ok: true, vendor: result.credential.vendor };
+      }
     }
-    return { ok: false, reason: `${codex.reason ?? "no reusable Codex login found"} ${CLAUDE_CODE_REUSE_HINT}` };
+    return { ok: false, reason: "No reusable Codex or Claude Code login found." };
   } catch (err) {
     return { ok: false, reason: err instanceof Error ? err.message : String(err) };
   }
@@ -189,15 +191,6 @@ export async function storeProviderApiKey(
     return { ok: false, reason: "no key provided" };
   }
   try {
-    const stored = v === "anthropic" ? await deps.storedCredential("anthropic") : undefined;
-    if (stored !== undefined && stored.authMode === "oauth") {
-      return {
-        ok: false,
-        vendor: v,
-        reason: "a Claude subscription token is stored for anthropic",
-        notice: UNUSED_CLAUDE_TOKEN_KEY_NOT_STORED
-      };
-    }
     await deps.setCredential({
       vendor: v as ConnectVendor,
       authMode: "apiKey",
