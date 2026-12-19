@@ -454,7 +454,14 @@ export async function loginCommand(args: readonly string[], io: AuthCommandIo): 
   if (explicitVendor === "antigravity" && (explicitMethod === undefined || explicitMethod === "--oauth" || explicitMethod === "--reuse")) {
     const env = io.env ?? process.env;
     const store = io.store ?? new OmegaConnectStore({ env });
-    return await runAntigravityLoginAndPersist(io, store, env, hasFlag(args, "--default") || hasFlag(args, "--set-default"));
+    return await runAntigravityLoginAndPersist(
+      io,
+      store,
+      env,
+      hasFlag(args, "--default") || hasFlag(args, "--set-default"),
+      hasFlag(args, "--accept-subscription-terms"),
+      hasFlag(args, "--yes")
+    );
   }
   if (explicitVendor === "anthropic" && explicitMethod === undefined) {
     // `omega login claude`: the Anthropic Console, for a metered API key.
@@ -630,8 +637,19 @@ async function runAntigravityLoginAndPersist(
   io: AuthCommandIo,
   store: OmegaConnectStore,
   env: NodeJS.ProcessEnv,
-  setDefault: boolean
+  setDefault: boolean,
+  acceptSubscriptionTerms = false,
+  yesPassed = false
 ): Promise<number> {
+  const provider = CONNECT_OAUTH_PROVIDERS.antigravity;
+  if (provider !== undefined && !(await ensureTosAcknowledged(io, io.prompt ?? readLine, {
+    vendor: "antigravity",
+    noticeText: provider.termsNotice ?? "",
+    acceptSubscriptionTerms,
+    yesPassed
+  }))) {
+    return 1;
+  }
   const code = await antigravitySubscriptionRoute(antigravityRouteContext(io, env));
   if (code === 0) {
     await store.setCredential({
