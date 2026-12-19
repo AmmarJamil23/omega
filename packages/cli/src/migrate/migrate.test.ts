@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { createElement } from "react";
 import { render } from "ink-testing-library";
-import { afterEach, describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import {
   applyMigrationPlan,
   buildMigrationPlan,
@@ -294,6 +294,32 @@ describe("Wave-11 1-Command Zero-Friction Migrations (`omega migrate` / `/migrat
     // Verify TUI MigrateWizardOverlay renders cleanly with side-by-side table.
     const report = detectMigrationSources({ workspaceRoot: workspace, homeDir: home });
     const plan = buildMigrationPlan(report);
+    const onApply = vi.fn();
+    const onRollback = vi.fn();
+    const guarded = render(
+      createElement(MigrateWizardOverlay, {
+        theme: DESIGNER_TUI_THEMES["future-agi"],
+        plan,
+        onApply,
+        onRollback,
+        onDryRun: () => {},
+        onClose: () => {}
+      })
+    );
+    guarded.stdin.write("apply");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(onApply).not.toHaveBeenCalled();
+    expect(guarded.lastFrame() ?? "").not.toContain("press y to confirm");
+    guarded.stdin.write("a");
+    await vi.waitFor(() => expect(guarded.lastFrame() ?? "").toContain("press y to confirm"));
+    expect(onApply).not.toHaveBeenCalled();
+    guarded.stdin.write("y");
+    await vi.waitFor(() => expect(onApply).toHaveBeenCalledTimes(1));
+    guarded.stdin.write("r");
+    await vi.waitFor(() => expect(guarded.lastFrame() ?? "").toContain("Roll back this migration?"));
+    guarded.stdin.write("y");
+    await vi.waitFor(() => expect(onRollback).toHaveBeenCalledTimes(1));
+
     const frame = stripAnsi(
       render(
         createElement(MigrateWizardOverlay, {

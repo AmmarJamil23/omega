@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { render } from "ink-testing-library";
 import { ProcessPanel, processPanelKeyAction } from "./ProcessPanel.js";
 import { defaultTuiTheme } from "../theme.js";
@@ -92,17 +92,19 @@ describe("ProcessPanel — bordered + single-Text rows (S2/S27)", () => {
   });
 });
 
-describe("processPanelKeyAction — the destructive keys need the BARE key", () => {
+describe("processPanelKeyAction — destructive keys require confirmation", () => {
   it("Ctrl-C closes (Ink reports it as `c` + ctrl) and never cancels", () => {
     expect(processPanelKeyAction("c", { ctrl: true })).toEqual({ kind: "close" });
     expect(processPanelKeyAction("", { escape: true })).toEqual({ kind: "close" });
   });
-  it("Ctrl-K / Meta-K / Meta-C do nothing; bare k and c cancel the selected row", () => {
+  it("Ctrl-K / Meta-K / Meta-C do nothing; k and c only arm a cancel", () => {
     expect(processPanelKeyAction("k", { ctrl: true })).toEqual({ kind: "noop" });
     expect(processPanelKeyAction("k", { meta: true })).toEqual({ kind: "noop" });
     expect(processPanelKeyAction("c", { meta: true })).toEqual({ kind: "noop" });
-    expect(processPanelKeyAction("k", {})).toEqual({ kind: "cancelSelected" });
-    expect(processPanelKeyAction("c", {})).toEqual({ kind: "cancelSelected" });
+    expect(processPanelKeyAction("k", {})).toEqual({ kind: "armCancel" });
+    expect(processPanelKeyAction("c", {})).toEqual({ kind: "armCancel" });
+    expect(processPanelKeyAction("y", {}, true)).toEqual({ kind: "cancelSelected" });
+    expect(processPanelKeyAction("h", {}, true)).toEqual({ kind: "noop" });
   });
   it("arrows and the wheel move; a click is consumed and never cancels", () => {
     expect(processPanelKeyAction("", { upArrow: true })).toEqual({ kind: "move", delta: -1 });
@@ -110,5 +112,23 @@ describe("processPanelKeyAction — the destructive keys need the BARE key", () 
     expect(processPanelKeyAction("[<64;10;5M", {})).toEqual({ kind: "move", delta: -1 });
     expect(processPanelKeyAction("[<65;10;5M", {})).toEqual({ kind: "move", delta: 1 });
     expect(processPanelKeyAction("[<0;10;5M", {})).toEqual({ kind: "noop" });
+  });
+
+  it("requires y after k/c and disarms when ordinary typing continues", async () => {
+    const onKey = vi.fn();
+    const { stdin, lastFrame } = render(
+      <ProcessPanel theme={defaultTuiTheme} processes={SAMPLE} selectedId="bt-run" onKey={onKey} onCancel={() => {}} />
+    );
+    stdin.write("k");
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("press y to confirm"));
+    expect(onKey).not.toHaveBeenCalled();
+    stdin.write("i");
+    stdin.write("l");
+    stdin.write("l");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(onKey).not.toHaveBeenCalled();
+    stdin.write("k");
+    stdin.write("y");
+    await vi.waitFor(() => expect(onKey).toHaveBeenCalledWith({ kind: "cancelSelected" }));
   });
 });

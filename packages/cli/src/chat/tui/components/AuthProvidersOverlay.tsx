@@ -54,24 +54,44 @@ export function AuthProvidersOverlay({
   const [selectedIdx, setSelectedIdx] = useState(initialIdx);
   // Read through a ref: a move and the Enter behind it can arrive before Ink commits the new row.
   const selectedRef = useRef(initialIdx);
+  const [confirmingRemove, setConfirmingRemove] = useState<AuthProviderId | undefined>(undefined);
+  const confirmingRemoveRef = useRef<AuthProviderId | undefined>(undefined);
   const tokens = asDesignerThemeTokens(theme);
   const clampedIdx = providers.length === 0 ? 0 : Math.min(selectedIdx, providers.length - 1);
 
   useInput(
     (ch, key) => {
       if (key.escape || (key.ctrl && ch === "c")) {
+        confirmingRemoveRef.current = undefined;
+        setConfirmingRemove(undefined);
         onClose?.();
         return;
       }
       const last = Math.max(0, providers.length - 1);
       if (key.upArrow || ch === "k") {
+        confirmingRemoveRef.current = undefined;
+        setConfirmingRemove(undefined);
         selectedRef.current = Math.max(0, Math.min(selectedRef.current, last) - 1);
         setSelectedIdx(selectedRef.current);
         return;
       }
       if (key.downArrow || ch === "j") {
+        confirmingRemoveRef.current = undefined;
+        setConfirmingRemove(undefined);
         selectedRef.current = Math.min(last, selectedRef.current + 1);
         setSelectedIdx(selectedRef.current);
+        return;
+      }
+      if (confirmingRemoveRef.current !== undefined) {
+        if (!key.ctrl && !key.meta && (ch === "y" || ch === "Y")) {
+          const provider = confirmingRemoveRef.current;
+          confirmingRemoveRef.current = undefined;
+          setConfirmingRemove(undefined);
+          onRemove?.(provider);
+        } else {
+          confirmingRemoveRef.current = undefined;
+          setConfirmingRemove(undefined);
+        }
         return;
       }
       const selected = providers[Math.min(selectedRef.current, last)];
@@ -84,7 +104,8 @@ export function AuthProvidersOverlay({
         return;
       }
       if ((ch === "d" || ch === "D") && selected) {
-        onRemove?.(selected.provider);
+        confirmingRemoveRef.current = selected.provider;
+        setConfirmingRemove(selected.provider);
       }
     },
     { isActive: onSwitch !== undefined || onRefresh !== undefined || onRemove !== undefined || onClose !== undefined }
@@ -144,7 +165,13 @@ export function AuthProvidersOverlay({
         })}
       </Box>
 
-      {statusMessage ? (
+      {confirmingRemove !== undefined ? (
+        <Box marginTop={1}>
+          <Text color={tokens.warn} bold wrap="truncate-end">
+            {`Remove ${providers.find((p) => p.provider === confirmingRemove)?.label ?? confirmingRemove}? press y to confirm · any other key cancels`}
+          </Text>
+        </Box>
+      ) : statusMessage ? (
         <Box marginTop={1}>
           <Text color={tokens.accentBright} bold wrap="truncate-end">
             {statusMessage}
@@ -154,7 +181,7 @@ export function AuthProvidersOverlay({
 
       <Box marginTop={1}>
         <Text color={tokens.dim}>
-          {"↑/↓ select · [Enter/s] active · [r] refresh OAuth · [d] remove · [Esc] close · 0 raw secrets"}
+          {"↑/↓ select · [Enter/s] active · [r] refresh OAuth · [d] request remove, then y · [Esc] close · 0 raw secrets"}
         </Text>
       </Box>
     </Box>

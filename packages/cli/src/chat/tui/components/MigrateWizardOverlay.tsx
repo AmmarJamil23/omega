@@ -1,4 +1,5 @@
 import { Box, Text, useInput } from "ink";
+import { useRef, useState } from "react";
 import type { MigrationPlan } from "../../../migrate/types.js";
 import { asDesignerThemeTokens } from "../themes.js";
 import type { WithTheme } from "../types.js";
@@ -37,15 +38,33 @@ export function MigrateWizardOverlay({
   onClose
 }: MigrateWizardOverlayProps) {
   const tokens = asDesignerThemeTokens(theme);
+  const [pendingAction, setPendingAction] = useState<"apply" | "rollback" | undefined>(undefined);
+  const pendingActionRef = useRef<"apply" | "rollback" | undefined>(undefined);
 
   useInput(
     (ch, key) => {
       if (key.escape || (key.ctrl && ch === "c")) {
+        pendingActionRef.current = undefined;
+        setPendingAction(undefined);
         onClose?.();
         return;
       }
+      if (pendingActionRef.current !== undefined) {
+        if (!key.ctrl && !key.meta && (ch === "y" || ch === "Y")) {
+          const action = pendingActionRef.current;
+          pendingActionRef.current = undefined;
+          setPendingAction(undefined);
+          if (action === "apply") onApply?.();
+          else onRollback?.();
+        } else {
+          pendingActionRef.current = undefined;
+          setPendingAction(undefined);
+        }
+        return;
+      }
       if (key.return || ch === "a" || ch === "A") {
-        onApply?.();
+        pendingActionRef.current = "apply";
+        setPendingAction("apply");
         return;
       }
       if (ch === "d" || ch === "D") {
@@ -53,7 +72,8 @@ export function MigrateWizardOverlay({
         return;
       }
       if (ch === "r" || ch === "R") {
-        onRollback?.();
+        pendingActionRef.current = "rollback";
+        setPendingAction("rollback");
       }
     },
     { isActive: onApply !== undefined || onDryRun !== undefined || onRollback !== undefined || onClose !== undefined }
@@ -122,7 +142,13 @@ export function MigrateWizardOverlay({
         </Box>
       ) : null}
 
-      {statusMessage ? (
+      {pendingAction !== undefined ? (
+        <Box marginTop={1}>
+          <Text color={tokens.warn} bold wrap="truncate-end">
+            {pendingAction === "apply" ? "Apply this migration? press y to confirm · any other key cancels" : "Roll back this migration? press y to confirm · any other key cancels"}
+          </Text>
+        </Box>
+      ) : statusMessage ? (
         <Box marginTop={1}>
           <Text color={tokens.accentBright} bold wrap="truncate-end">
             {statusMessage}
@@ -132,7 +158,7 @@ export function MigrateWizardOverlay({
 
       <Box marginTop={1}>
         <Text color={tokens.dim}>
-          {"[d] dry-run preview · [Enter / a] atomic apply · [r] 1-click rollback · [Esc] close"}
+          {"[d] dry-run preview · [Enter / a] request apply, then y · [r] request rollback, then y · [Esc] close"}
         </Text>
       </Box>
     </Box>

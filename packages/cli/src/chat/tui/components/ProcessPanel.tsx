@@ -8,6 +8,7 @@
  * this component never invokes it — the live controller wires the real interrupt to the selected row.
  */
 import { Box, Text, useInput } from "ink";
+import { useRef, useState } from "react";
 import type { WithTheme } from "../types.js";
 import { processStatusGlyph, summarizeProcesses, type ProcessStatus, type RunningProcess } from "../../process-registry.js";
 import { parseMouseEvent } from "../mouse.js";
@@ -16,9 +17,13 @@ import { parseMouseEvent } from "../mouse.js";
 export type ProcessPanelKeyAction =
   | { readonly kind: "move"; readonly delta: -1 | 1 }
   | { readonly kind: "close" }
-  /** W2-05 — act on the SELECTED row only (scheduled → cancel, task → cancel, shell → kill its tree). */
+  /** A destructive key only arms the confirmation; it never acts on its own. */
+  | { readonly kind: "armCancel" }
+  /** W2-05 — act on the SELECTED row only after the explicit confirmation gesture. */
   | { readonly kind: "cancelSelected" }
   | { readonly kind: "noop" };
+
+type ProcessPanelDispatchedAction = Exclude<ProcessPanelKeyAction, { readonly kind: "noop" } | { readonly kind: "armCancel" }>;
 
 interface ProcessPanelKey {
   readonly upArrow?: boolean;
@@ -29,12 +34,12 @@ interface ProcessPanelKey {
 }
 
 /**
- * Pure key dispatch for the panel. `k`/`c` are DESTRUCTIVE here (cancel a task, SIGTERM→SIGKILL a shell
- * tree), and Ink reports Ctrl-C as `c` with `key.ctrl` — so a modified key never reaches them: Ctrl-C is
- * the universal "get me out" and closes the panel, Ctrl-K is nothing. The wheel moves the selection;
- * a click is consumed and ignored (it has no row oracle and must never fall through to a kill).
+ * Pure key dispatch for the panel. `k`/`c` arm a confirmation for the selected row; only a separate `y`
+ * confirms the cancel. Ink reports Ctrl-C as `c` with `key.ctrl` — so a modified key never reaches either
+ * path: Ctrl-C is the universal "get me out" and closes the panel, Ctrl-K is nothing. The wheel moves the
+ * selection; a click is consumed and ignored (it has no row oracle and must never fall through to a kill).
  */
-export function processPanelKeyAction(input: string, key: ProcessPanelKey): ProcessPanelKeyAction {
+export function processPanelKeyAction(input: string, key: ProcessPanelKey, confirmingCancel = false): ProcessPanelKeyAction {
   const mouse = parseMouseEvent(input);
   if (mouse !== undefined) {
     return mouse.kind === "wheel-up"
@@ -44,8 +49,13 @@ export function processPanelKeyAction(input: string, key: ProcessPanelKey): Proc
   if (key.escape === true || (key.ctrl === true && input === "c")) { return { kind: "close" }; }
   if (key.upArrow === true) { return { kind: "move", delta: -1 }; }
   if (key.downArrow === true) { return { kind: "move", delta: 1 }; }
+  if (confirmingCancel) {
+    return key.ctrl !== true && key.meta !== true && (input === "y" || input === "Y")
+      ? { kind: "cancelSelected" }
+      : { kind: "noop" };
+  }
   if (key.ctrl !== true && key.meta !== true && (input === "k" || input === "c")) {
-    return { kind: "cancelSelected" };
+    return { kind: "armCancel" };
   }
   return { kind: "noop" };
 }
@@ -113,7 +123,7 @@ export interface ProcessPanelProps extends WithTheme {
    * `isActive: processPanelOpen`, independent of which overlay actually rendered — so with a session
    * picker on top, a `k` typed into its filter also killed a process.
    */
-  readonly onKey?: (action: Exclude<ProcessPanelKeyAction, { readonly kind: "noop" }>) => void;
+  readonly onKey?: (action: ProcessPanelDispatchedAction) => void;
 }
 
 /**
@@ -123,9 +133,25 @@ export interface ProcessPanelProps extends WithTheme {
  */
 export function ProcessPanel({ theme, processes, selectedId, onCancel, onKey }: ProcessPanelProps) {
   const summary = summarizeProcesses(processes);
+  const [confirmingCancel, setConfirmingCancel] = useState(false);
+  const confirmingCancelRef = useRef(false);
   useInput((input, key) => {
-    const action = processPanelKeyAction(input, key);
-    if (action.kind !== "noop") { onKey?.(action); }
+    const action = processPanelKeyAction(input, key, confirmingCancelRef.current);
+    if (action.kind === "armCancel") {
+      confirmingCancelRef.current = true;
+      setConfirmingCancel(true);
+      return;
+    }
+    if (action.kind === "noop") {
+      if (confirmingCancelRef.current) {
+        confirmingCancelRef.current = false;
+        setConfirmingCancel(false);
+      }
+      return;
+    }
+    confirmingCancelRef.current = false;
+    setConfirmingCancel(false);
+    onKey?.(action);
   }, { isActive: onKey !== undefined });
 
   return (
@@ -147,7 +173,9 @@ export function ProcessPanel({ theme, processes, selectedId, onCancel, onKey }: 
       </Box>
       {processes.length > 0 && onCancel !== undefined ? (
         <Box marginTop={1}>
-          <Text color={theme.dim}>{"↑/↓ select · k cancel · esc close"}</Text>
+          <Text color={confirmingCancel ? theme.warn : theme.dim}>
+            {confirmingCancel ? "Cancel selected process? press y to confirm · any other key cancels" : "↑/↓ select · k cancel · esc close"}
+          </Text>
         </Box>
       ) : onKey !== undefined ? (
         <Box marginTop={1}>

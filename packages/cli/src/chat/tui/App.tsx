@@ -2848,10 +2848,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     killSelectedProcess(live);
   };
 
-  // Process-manager overlay (Phase U) input: Esc/Ctrl-C close; bare `k`/`c` cancel the SELECTED row
-  // (W2-05). The keys are owned by the mounted ProcessPanel (`processPanelKeyAction`), so they follow
-  // what is actually on screen.
-  const handleProcessPanelKey = (action: Exclude<ProcessPanelKeyAction, { readonly kind: "noop" }>): void => {
+  // Process-manager overlay input: Esc/Ctrl-C close; k/c arm, then y cancels the SELECTED row.
+  // The keys are owned by the mounted ProcessPanel (`processPanelKeyAction`), so they follow what is actually on screen.
+  const handleProcessPanelKey = (action: Exclude<ProcessPanelKeyAction, { readonly kind: "noop" } | { readonly kind: "armCancel" }>): void => {
     if (action.kind === "close") {
       setProcessPanelOpen(false);
     } else if (action.kind === "move") {

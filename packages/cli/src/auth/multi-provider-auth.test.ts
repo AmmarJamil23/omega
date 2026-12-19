@@ -6,7 +6,7 @@ import os from "node:os";
 import path from "node:path";
 import { createElement } from "react";
 import { render } from "ink-testing-library";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import {
   ALL_AUTH_PROVIDERS,
   authKeyringFileMode,
@@ -487,6 +487,32 @@ describe("Wave-11 Direct Future AGI Subscription + Multi-Provider OAuth 2.0 Keyr
     expect(authFrame).not.toContain("fi_gw_token_99990000");
     expect(authFrame).not.toContain("sk-openai-test-0001");
     expect(authFrame).not.toContain("sk-ant-test-0002");
+
+    const onRemove = vi.fn();
+    const guardedAuth = render(
+      createElement(AuthProvidersOverlay, {
+        theme: DESIGNER_TUI_THEMES["future-agi"],
+        providers: summaries,
+        activeProvider: "future-agi",
+        onRemove,
+        onSwitch: () => undefined,
+        onRefresh: () => undefined,
+        onClose: () => undefined
+      })
+    );
+    guardedAuth.stdin.write("delete");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(onRemove).not.toHaveBeenCalled();
+    guardedAuth.stdin.write("d");
+    await vi.waitFor(() => expect(guardedAuth.lastFrame() ?? "").toContain("press y to confirm"));
+    expect(onRemove).not.toHaveBeenCalled();
+    guardedAuth.stdin.write("x");
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    expect(onRemove).not.toHaveBeenCalled();
+    guardedAuth.stdin.write("d");
+    guardedAuth.stdin.write("y");
+    await vi.waitFor(() => expect(onRemove).toHaveBeenCalledWith("future-agi"));
+
     for (const columns of [20, 16]) {
       const narrow = stripAnsi(
         render(
