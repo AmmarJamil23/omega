@@ -45,9 +45,9 @@ export function liveHistoryContext(
     .reverse()
     .find(
       (message) =>
-        message.role === "user"
-        && typeof message.content === "string"
-        && message.content.trimStart().startsWith(COMPACT_SUMMARY_HEADER),
+        message.role === "user" &&
+        typeof message.content === "string" &&
+        message.content.trimStart().startsWith(COMPACT_SUMMARY_HEADER),
     );
   return [...(summary === undefined ? [] : [summary]), ...history.slice(start)];
 }
