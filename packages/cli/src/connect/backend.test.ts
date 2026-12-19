@@ -1,4 +1,4 @@
-import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { chmodSync, mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import { EventEmitter } from "node:events";
 import { tmpdir } from "node:os";
 import path from "node:path";
@@ -215,6 +215,116 @@ describe("multi-vendor Connect backend (Hermes-style all-model support)", () => 
     if (!result.ok) return;
     await result.provider.generate({ agent: { ...agent, model: result.model }, messages: [{ role: "user", content: "hi" }], tools: [], modalities: ["text"] });
     expect(rec.url).toBe("https://generativelanguage.googleapis.com/v1beta/openai/chat/completions");
+  });
+
+  it("refreshes an expired providers-v2 OAuth credential before its first request", async () => {
+    const accountId = "acct_xai_subscription";
+    writeFileSync(path.join(home, "providers.json"), JSON.stringify({
+      version: 2,
+      accounts: [{
+        id: accountId,
+        providerId: "xai",
+        label: "xAI subscription",
+        authMethod: "oauth",
+        scope: "local",
+        createdAt: new Date(0).toISOString(),
+        status: "active",
+        provenance: "providers-v2"
+      }],
+      defaults: { xai: accountId },
+      secrets: {
+        [accountId]: {
+          kind: "oauth",
+          access: "expired-xai-access",
+          refresh: "xai-refresh",
+          expiresAt: Date.now() - 10_000
+        }
+      }
+    }));
+    chmodSync(path.join(home, "providers.json"), 0o600);
+    const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    let refreshCalls = 0;
+    let chatAuthorization = "";
+    const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
+      const address = String(url);
+      if (address.includes("oauth") && address.includes("token")) {
+        refreshCalls += 1;
+        return new Response(JSON.stringify({ access_token: "fresh-xai-access", refresh_token: "rotated-xai-refresh", expires_in: 3600 }), {
+          headers: { "content-type": "application/json" }
+        });
+      }
+      chatAuthorization = new Headers(init?.headers).get("authorization") ?? "";
+      return new Response(JSON.stringify({ id: "xai-refresh-test", choices: [{ message: { role: "assistant", content: "ok" } }] }), {
+        headers: { "content-type": "application/json" }
+      });
+    }) as unknown as typeof fetch;
+    const result = await resolveConnectBackend({ vendor: "xai", store, env: {} as NodeJS.ProcessEnv, fetch: fakeFetch });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    await result.provider.generate({
+      agent: { ...agent, model: result.model },
+      messages: [{ role: "user", content: "refresh this" }],
+      tools: [],
+      modalities: ["text"]
+    });
+
+    expect(refreshCalls).toBe(1);
+    expect(chatAuthorization).toBe("Bearer fresh-xai-access");
+  });
+
+  it("refreshes an expired auth.json OAuth credential before its first request", async () => {
+    writeFileSync(path.join(home, "auth.json"), JSON.stringify({
+      schemaVersion: 2,
+      activeProvider: "google",
+      providers: {
+        google: {
+          provider: "google",
+          label: "Google subscription",
+          authMethod: "oauth_device",
+          accessToken: "expired-google-access",
+          refreshToken: "google-refresh",
+          expiresAt: new Date(Date.now() - 10_000).toISOString(),
+          clientId: "test-google-client",
+          connectedAt: new Date(0).toISOString(),
+          updatedAt: new Date(0).toISOString()
+        }
+      }
+    }));
+    const store = new OmegaConnectStore({ dir: home, env: {} as NodeJS.ProcessEnv });
+    let refreshCalls = 0;
+    let chatAuthorization = "";
+    const fakeFetch = (async (url: string | URL, init?: RequestInit) => {
+      const address = String(url);
+      if (address.includes("oauth") && address.includes("token")) {
+        refreshCalls += 1;
+        return new Response(JSON.stringify({ access_token: "fresh-google-access", refresh_token: "rotated-google-refresh", expires_in: 3600 }), {
+          headers: { "content-type": "application/json" }
+        });
+      }
+      chatAuthorization = new Headers(init?.headers).get("authorization") ?? "";
+      return new Response(JSON.stringify({ id: "google-refresh-test", choices: [{ message: { role: "assistant", content: "ok" } }] }), {
+        headers: { "content-type": "application/json" }
+      });
+    }) as unknown as typeof fetch;
+    const result = await resolveConnectBackend({
+      vendor: "google",
+      store,
+      env: { OMEGA_HOME: home } as NodeJS.ProcessEnv,
+      fetch: fakeFetch
+    });
+
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    await result.provider.generate({
+      agent: { ...agent, model: result.model },
+      messages: [{ role: "user", content: "refresh this" }],
+      tools: [],
+      modalities: ["text"]
+    });
+
+    expect(refreshCalls).toBe(1);
+    expect(chatAuthorization).toBe("Bearer fresh-google-access");
   });
 
   it("bridges image tool results for a route-proven bare Gemini backend", async () => {
