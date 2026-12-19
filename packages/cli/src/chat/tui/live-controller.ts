@@ -78,7 +78,8 @@ import { hasFlag, numericValueAfter, valueAfter } from "../utils.js"; import { m
 import { createIdentifierSuffix } from "../../identifiers.js";
 import { isHostedBackendUnavailableToken, renderUnknownSlashCommand } from "../command-palette.js";
 import type { ChatSessionCost, TurnUsageTokens } from "../turn-cost.js";
-import { addChatTurnCost, chatCacheStatus, priceChatTurn, recordChatCacheUsage } from "../turn-cost.js";
+import { addChatTurnCost, chatCacheStatus, chatModelPrice, priceChatTurn, recordChatCacheUsage } from "../turn-cost.js";
+import { previewInputCost as estimateInputPreview } from "../input-cost-preview.js";
 import { createChatSessionSpend, formatSocietyBudgetStops, mergeTurnUsage, type ChatSessionSpend } from "../turn-cost.js";
 import { routeBilling } from "../../providers/resolve-selection.js";
 import { createChatOmegaRuntime, type ChatRuntimeCapabilityManifest } from "../omega-runtime.js";
@@ -7934,7 +7935,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           getEgressHostEntries: () => snapshotEgressHostEntries(sessionEgressHostSources),
           trajectDb: liveTrajectDb,
           livingMemory: liveLivingMemory,
-          mentionSandbox: toolRuntime.mentionSandbox, memory, operatorState, getEffortRoute: liveEffortRoute,
+          mentionSandbox: toolRuntime.mentionSandbox,
+          previewInputCost: async (input) => {
+            const price = chatModelPrice(activeProviderId, liveProvider?.route?.providerId);
+            return estimateInputPreview(input, toolRuntime.mentionSandbox, price, price === undefined ? "price unknown for this model" : undefined);
+          },
+          memory, operatorState, getEffortRoute: liveEffortRoute,
           // DEFECT C — `/browser take|give|close`. Present only when this session actually owns a
           // provider, so the command tells the truth on surfaces that have no browser.
           ...(toolRuntime.browserProvider !== undefined
@@ -14406,6 +14412,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       const ignored = await gitCheckIgnoredPaths(options.workspaceRoot, relPaths);
       if (ignored.size === 0) return entries;
       return entries.filter((_entry, idx) => !ignored.has(relPaths[idx]!));
+    },
+
+    async previewInputCost(input: string) {
+      if (mentionSandbox === undefined) return undefined;
+      const routeVendor = liveProvider?.route?.providerId;
+      const price = chatModelPrice(activeProviderId, routeVendor);
+      return estimateInputPreview(input, mentionSandbox, price, price === undefined ? "price unknown for this model" : undefined);
     },
 
     sessionTitle() {

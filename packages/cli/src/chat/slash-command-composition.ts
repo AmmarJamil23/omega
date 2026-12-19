@@ -149,6 +149,7 @@ import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
 import type { ChatPinnedContext } from "./context-files.js";
 import { handleListCommand } from "./context-files.js";
 import { handleQuickShell } from "./input-workflow.js";
+import type { ChatInputCostPreview } from "./input-cost-preview.js";
 import type { ChatOperatorState, ChatPermissionMode } from "./operator-state.js";
 import {
   CHAT_PERMISSION_MODES,
@@ -245,6 +246,7 @@ export interface ChatSlashCompositionInput {
   /** DEFECT C — the live browser take-over handle, when this surface owns a browser provider. */
   readonly getBrowserTakeover?: () => ChatBrowserTakeover | undefined;
   readonly mentionSandbox: LocalSandbox;
+  readonly previewInputCost?: (input: string) => Promise<ChatInputCostPreview | undefined>;
   readonly memory: MemoryStore;
   readonly operatorState: ChatOperatorState;
   readonly sessionStore: DurableRunStore;
@@ -815,6 +817,7 @@ export function createChatSlashComposition(
     pinnedContexts: input.pinnedContexts,
     ...(input.persistPinnedContexts !== undefined ? { persistPinnedContexts: input.persistPinnedContexts } : {}),
     getSnapshot: buildContextSnapshotForChat,
+    ...(input.previewInputCost !== undefined ? { previewInputCost: input.previewInputCost } : {}),
     getLatestAssistantMessage: input.getLastAssistantMessage,
     getLastWorkflowReceipt: input.getLastWorkflowReceipt, listMemoryBlocks: chatScopeMemoryBlockReader(input.memory, () => ({ projectId: input.projectId, agentId: input.getAgent().spec.id })), ...(input.getMemoryBlockSend !== undefined ? { getMemoryBlockSend: input.getMemoryBlockSend } : {})
   });
