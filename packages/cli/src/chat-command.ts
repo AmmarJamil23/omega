@@ -1299,7 +1299,7 @@ async function runChatCommand(
     ...realtimeTools,
     ...safetyTools,
     ...componentTools,
-  ], io.env ?? process.env)); const learnedSkills = await loadLiveLearnedSkillSet({ workspaceRoot, env: io.env ?? process.env, off: hasFlag(args, "--no-learned-skills"), ...(json ? {} : { note: (text: string) => writeOut(io, text) }) }); tools.push(...learnedSkills.registeredTools); toolRuntime.addSearchableTools(learnedSkills.registeredTools); const oneShotWorkspaceTransactions = oneShot ? createSafeWorkspaceTransactions(workspaceRoot) : undefined; if (oneShotWorkspaceTransactions !== undefined) { const snapshotTool = createWorkspaceSnapshotTool(oneShotWorkspaceTransactions); tools.push(snapshotTool); toolRuntime.addSearchableTools([snapshotTool]); } // SW-TOOLS-11 + CLTH transactional workspace checkpoints
+  ], io.env ?? process.env)); const learnedSkills = await loadLiveLearnedSkillSet({ workspaceRoot, env: io.env ?? process.env, off: hasFlag(args, "--no-learned-skills"), ...(json ? {} : { note: (text: string) => writeOut(io, text) }) }); tools.push(...learnedSkills.registeredTools); toolRuntime.addSearchableTools(learnedSkills.registeredTools); const workspaceTransactions = createSafeWorkspaceTransactions(workspaceRoot); if (workspaceTransactions !== undefined) { const snapshotTool = createWorkspaceSnapshotTool(workspaceTransactions); tools.push(snapshotTool); toolRuntime.addSearchableTools([snapshotTool]); } // SW-TOOLS-11 + CLTH transactional workspace checkpoints
 
   // Phase 3C protection: an interactive confirmation gate for destructive/irreversible commands,
   // wired through the runtime's DESIGNED tool-approval seam (`approveTool` on `createOmega`). The
@@ -2565,7 +2565,7 @@ async function runChatCommand(
           promptCacheKey: deriveStickyPromptCacheKey(liveSessionId),
           rawStringToolResults: true,
           ...chatHeadlessVerifyGateOption({ oneShot, setting: verifyGateSetting, workspaceRoot }),
-          ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...(oneShotWorkspaceTransactions !== undefined ? { workspaceTransactions: oneShotWorkspaceTransactions } : {}), ...chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot }) } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
+          ...(workspaceTransactions !== undefined ? { workspaceTransactions } : {}), ...(oneShot ? { ...(verifyGateSetting === "off" ? { preFinishCheck: false } : {}), completionAudit: true, epistemicLedger: new EpistemicLedger(), ...(oneShotPidController !== undefined ? { pidBudgetController: oneShotPidController } : {}), ...chatHeadlessContractVerifierOption({ oneShot, setting: resolveChatContractVerifierSetting(args, effectiveEnv), explicitlyOff: isChatContractVerifierExplicitlyOff(args, effectiveEnv), verifyGateSetting, verifyMode: verifyTreeController.getMode(), env: effectiveEnv, provider: activeProvider, workspaceRoot }) } : {}), // a one-shot run's verify gate (chat/headless-verify-gate.ts) + completion audit + CLTH harness organs
           contextOverflowRefillFraction: CHAT_ALPHA_PARITY_COST_OPTIONS.contextOverflowRefillFraction,
           ...(CHAT_ALPHA_PARITY_COST_OPTIONS.cacheSafeOverflowTrim ? { cacheSafeOverflowTrim: true } : {}),
           signal: hooks.signal, ...(slashTurnInput === undefined && runInput.input === prompt ? { inputAuthoredByOwner: true } : {}), // the model input is the line the owner typed (no extension prompt, file context or frame added)
@@ -3310,7 +3310,7 @@ async function runChatCommand(
     });
     await chatTelemetry.flushDetached().catch(() => undefined);
     await closeScriptApprovals();
-    oneShotWorkspaceTransactions?.dispose();
+    workspaceTransactions?.dispose();
     await toolRuntime.dispose().catch(() => undefined);
   }
   if (hardBudgetExitCode !== undefined) return hardBudgetExitCode;

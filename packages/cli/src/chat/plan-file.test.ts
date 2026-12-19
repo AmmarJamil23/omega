@@ -49,10 +49,10 @@ describe("plan file", () => {
     expect(() => parseChatPlanMarkdown("# Plan: x\n## 1. a\n- risk: spicy\n")).toThrow(/risk "spicy"/);
   });
 
-  it("saves in the workspace's .omega folder per session and opens the editor on it", () => {
+  it("saves in the workspace's .omega folder per session and opens the editor on it", async () => {
     const e = env();
     const ws = e.HOME!;
-    const file = saveChatPlanFile(plan, "chat/1", ws);
+    const file = await saveChatPlanFile(plan, "chat/1", ws);
     expect(file).toBe(chatPlanFilePath("chat/1", ws));
     expect(file!.startsWith(path.join(ws, ".omega", "plans"))).toBe(true);
     expect(loadChatPlanFile("chat/1", ws)).toMatchObject({ ok: true, plan });

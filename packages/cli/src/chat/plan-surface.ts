@@ -128,7 +128,9 @@ export async function runPlanCommand(
     throw error;
   }
 
-  const planFile = input.getSessionId !== undefined && input.workspaceRoot !== undefined ? saveChatPlanFile(plan, input.getSessionId(), input.workspaceRoot) : undefined;
+  const planFile = input.getSessionId !== undefined && input.workspaceRoot !== undefined
+    ? await saveChatPlanFile(plan, input.getSessionId(), input.workspaceRoot)
+    : undefined;
   if (planJson) {
     writeOut(
       input.io,

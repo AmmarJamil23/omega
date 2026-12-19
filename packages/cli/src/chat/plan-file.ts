@@ -8,8 +8,9 @@
  * is approved. A file that no longer parses runs nothing and says why.
  */
 import { spawnSync } from "node:child_process";
-import { mkdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { withFileStoreLock } from "@omega/core";
 import { CHAT_PLAN_KIND, ChatPlanParseError, isChatPlanRisk, type ChatPlan, type ChatPlanRisk, type ChatPlanStep } from "../chat-plan.js";
 import { splitEditorCommand } from "./input-source.js";
 import { ownField } from "../own-fields.js";
@@ -127,15 +128,21 @@ export function parseChatPlanMarkdown(text: string): ChatPlan {
   return { kind: CHAT_PLAN_KIND, goal, steps, ...(summary !== undefined ? { summary } : {}) };
 }
 
-/** Save the plan as the session's current plan file; returns its path, or undefined when it could not be written. */
-export function saveChatPlanFile(plan: ChatPlan, sessionId: string, workspaceRoot: string): string | undefined {
+/** Save the plan as the session's current plan file under the shared cross-process file lock. */
+export async function saveChatPlanFile(plan: ChatPlan, sessionId: string, workspaceRoot: string): Promise<string | undefined> {
   const file = chatPlanFilePath(sessionId, workspaceRoot);
   try {
-    mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
-    const temp = `${file}.${process.pid}.tmp`;
-    writeFileSync(temp, renderChatPlanMarkdown(plan), { mode: 0o600 });
-    renameSync(temp, file);
-    return file;
+    return await withFileStoreLock(file, "chat plan", async () => {
+      mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
+      const temp = `${file}.${process.pid}.${Date.now()}.tmp`;
+      try {
+        writeFileSync(temp, renderChatPlanMarkdown(plan), { mode: 0o600 });
+        renameSync(temp, file);
+        return file;
+      } finally {
+        rmSync(temp, { force: true });
+      }
+    });
   } catch {
     return undefined;
   }
