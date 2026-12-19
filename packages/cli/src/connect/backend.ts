@@ -36,6 +36,7 @@ import { synchronizeReusedCredential } from "./reuse-sync.js";
 import { retryDelayMs } from "../chat/retry-policy.js";
 import { catalogBackedRegistry } from "../providers/catalog-registry.js";
 import { withRouteIdentity } from "../providers/resolve-selection.js";
+import { availableQuotaAccounts, withQuotaAccountFallback } from "../providers/quota-failover.js";
 import { OmegaProviderStore } from "../providers/provider-store.js";
 import { loadAuthKeyring } from "../auth/keyring.js";
 import {
@@ -955,48 +956,59 @@ export async function resolveConnectBackend(
     return credentialResolution(credential, "key-file");
   }
 
-  // Tier 4: a stored API KEY. Below env/key-file on purpose: a dead persisted key must not shadow
-  // the working runtime-set sources (the audited defect this order fixes).
-  if (storedUsable !== undefined) {
-    return credentialResolution(storedUsable, "store");
-  }
-
-  // Tier 4b: an account stored via `omega providers add <vendor>` in providers.json (v2 provider store)
-  // or `omega login --provider <vendor>` in auth.json, so `--backend <vendor>` agrees with `--model vendor/id`.
+  // Tier 4: accounts stored via `omega providers add <vendor>` in providers.json (v2 provider store)
+  // or `omega login --provider <vendor>` in auth.json. Build every usable account in default-first
+  // order so a quota response can move the request to the next key without another /login.
   try {
-    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim() ? new OmegaProviderStore({ env }) : new OmegaProviderStore({ env, ...(options.store !== undefined ? { dir: store.dir } : {}) });
-    const accounts = await providerStore.accountsFor(vendor);
+    const providerStore = env["OMEGA_PROVIDERS_FILE"]?.trim()
+      ? new OmegaProviderStore({ env })
+      : new OmegaProviderStore({ env, ...(options.store !== undefined ? { dir: store.dir } : {}) });
+    const accounts = availableQuotaAccounts(await providerStore.accountsFor(vendor));
+    const candidates: Array<{ readonly account: (typeof accounts)[number]; readonly provider: ModelProvider; readonly authMode: ConnectCredential["authMode"] }> = [];
     for (const account of accounts) {
-      if (account.status === "revoked" || account.provenance === "connect-v1") continue;
       const material = await providerStore.resolveSecret(account.id);
+      let credential: ConnectCredential | undefined;
       if (material?.kind === "api-key") {
         const rawKey = material.secret.reveal().trim();
         if (rawKey.length > 0) {
-          const credential: ConnectCredential = {
+          credential = {
             vendor,
             authMode: "apiKey",
             secret: new RedactedSecret(rawKey, `${vendor}-providers-v2`),
             source: "manual"
           };
-          return credentialResolution(credential, "store");
         }
-      }
-      if (material?.kind === "oauth" && vendor !== "anthropic") {
+      } else if (material?.kind === "oauth" && vendor !== "anthropic") {
         const rawAccess = material.access.reveal().trim();
         if (rawAccess.length > 0) {
-          const credential: ConnectCredential = {
+          credential = {
             vendor,
             authMode: "oauth",
             secret: new RedactedSecret(rawAccess, `${vendor}-providers-v2-oauth`),
             source: "login",
             ...(material.expiresAt !== undefined ? { expiresAt: material.expiresAt } : {})
           };
-          return credentialResolution(credential, "store");
         }
       }
+      if (credential === undefined) continue;
+      const resolved = credentialResolution(credential, "store");
+      if (resolved.ok) candidates.push({ account, provider: resolved.provider, authMode: resolved.authMode });
+    }
+    if (candidates.length > 0) {
+      const provider = withQuotaAccountFallback({
+        candidates,
+        markExhausted: (accountId, until) => providerStore.markQuotaExhausted(accountId, until),
+      });
+      return { ok: true, provider, authMode: candidates[0]!.authMode, source: "store", model };
     }
   } catch {
-    // Best-effort fallback; continue to keyring / local / refusal.
+    // Best-effort fallback; continue to the legacy single credential / keyring / local paths.
+  }
+
+  // Tier 4b: a stored API KEY from connect.json. Below env/key-file on purpose: a dead persisted
+  // key must not shadow the working runtime-set sources.
+  if (storedUsable !== undefined) {
+    return credentialResolution(storedUsable, "store");
   }
 
   try {

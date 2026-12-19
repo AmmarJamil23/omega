@@ -18,7 +18,7 @@
 import { chmod, mkdir, open, readFile, rename, stat, unlink } from "node:fs/promises";
 import path from "node:path";
 import type { AuthMethodId } from "@omega/core";
-import { OmegaConnectStore, connectHomeDir } from "../connect/store.js";
+import { OmegaConnectStore, connectHomeDir, type ConnectVendor } from "../connect/store.js";
 import {
   accountHint,
   mintAccountId,
@@ -131,9 +131,46 @@ export class OmegaProviderStore {
     );
   }
 
+  /** Accounts that are usable now, preserving default-first order. */
+  async availableAccountsFor(providerId: string, now = Date.now()): Promise<readonly ProviderAccount[]> {
+    return (await this.accountsFor(providerId)).filter((account) =>
+      (account.status === "active" || account.status === "unverified") &&
+      (account.quotaExhaustedUntil === undefined || account.quotaExhaustedUntil <= now)
+    );
+  }
+
   /** One account by id, or undefined. Public projection only. */
   async account(accountId: string): Promise<ProviderAccount | undefined> {
     return (await this.list()).accounts.find((candidate) => candidate.id === accountId);
+  }
+
+  /**
+   * Persist a quota cooldown without touching the secret keyspace. Legacy connect-v1 accounts are
+   * read-only and return false; a failed write never becomes a model-call failure.
+   */
+  async markQuotaExhausted(accountId: string, until: number): Promise<boolean> {
+    if (!Number.isFinite(until) || until < 0) return false;
+    try {
+      return await this.withLock(async () => {
+        const current = await this.readNative();
+        const account = current.accounts.find((candidate) => candidate.id === accountId);
+        if (account !== undefined) {
+          const nextUntil = Math.max(account.quotaExhaustedUntil ?? 0, until);
+          if (nextUntil === account.quotaExhaustedUntil) return true;
+          await this.writeNative({
+            ...current,
+            accounts: current.accounts.map((candidate) =>
+              candidate.id === accountId ? { ...candidate, quotaExhaustedUntil: nextUntil } : candidate
+            )
+          });
+          return true;
+        }
+        const legacy = (await this.readLegacyAccounts()).accounts.find((candidate) => candidate.id === accountId);
+        return legacy === undefined ? false : await this.connectStore.markQuotaExhausted(legacy.providerId as ConnectVendor, until);
+      });
+    } catch {
+      return false;
+    }
   }
 
   /**
