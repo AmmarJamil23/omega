@@ -719,6 +719,18 @@ if (!Number.isInteger(major) || !Number.isInteger(minor) ||
   process.exit(1);
 }
 
+// Keep a per-install session marker because process.title hides the launcher path from ps and /proc on some
+// platforms. The updater removes dead markers by PID and the exit hook handles normal shutdown; failure to write
+// one is fail-soft because the updater also checks the process table.
+const sessionDir = path.join(__dirname, '.omega-sessions');
+const sessionMarker = path.join(sessionDir, String(process.pid));
+try {
+  fs.mkdirSync(sessionDir, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(sessionMarker, '', { flag: 'wx', mode: 0o600 });
+} catch {}
+const cleanupSession = () => { try { fs.unlinkSync(sessionMarker); } catch {} };
+process.once('exit', cleanupSession);
+
 // A missing --env-file gets an Omega message and exit 1 (arguments after a bare -- are not flags).
 const rawArgs = process.argv.slice(2);
 for (let i = 0; i < rawArgs.length; i += 1) {

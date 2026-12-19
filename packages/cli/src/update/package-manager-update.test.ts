@@ -535,7 +535,10 @@ describe("the launch refresh on a global npm install", () => {
     });
     try {
       await new Promise((resolve) => setTimeout(resolve, 200));
+      mkdirSync(path.join(installDir, ".omega-sessions"), { recursive: true });
+      writeFileSync(path.join(installDir, ".omega-sessions", String(other.pid)), "");
       expect(otherBundleProcesses(installDir)).toEqual([other.pid]);
+      expect(otherBundleProcesses(installDir, "win32")).toEqual([other.pid]);
       expect(otherBundleProcesses(installDir, process.platform, other.pid!)).toEqual([]);
     } finally {
       other.kill();
