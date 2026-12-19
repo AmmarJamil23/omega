@@ -566,7 +566,7 @@ function createPushScope(c: ServeMountContext, entryId: string, scopeKey: string
       if (terminalTasks.size <= MAX_RETAINED_TERMINAL_TASKS && now - finishedAt <= TERMINAL_RETENTION_TTL_MS) break;
       terminalTasks.delete(oldId);
       if (!watched.has(oldId)) {
-        store.pruneTask?.(oldId);
+        try { store.pruneTask?.(oldId); } catch { /* The next write retries; delivery never fails on a checkpoint write. */ }
         contexts.delete(oldId);
       }
     }
@@ -581,7 +581,7 @@ function createPushScope(c: ServeMountContext, entryId: string, scopeKey: string
     store.setTaskState?.(next.id, { checkpoint: row.checkpoint });
     if (terminal(next)) {
       stopWatching(next.id, row);
-      void Promise.allSettled(deliveries).then(() => { store.setTaskState?.(next.id, { terminal: true }); pruneTerminalTask(next.id); });
+      void Promise.allSettled(deliveries).then(() => { try { store.setTaskState?.(next.id, { terminal: true }); } catch { /* The next write retries; delivery never fails on a checkpoint write. */ } pruneTerminalTask(next.id); });
     } else {
       row.run = next;
     }

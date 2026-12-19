@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import {
+  chmodSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -500,5 +501,74 @@ describe("A2A fail-closed persisted push watcher restore", () => {
       );
       expect(completed).toHaveLength(1);
     });
+  });
+
+  it("does not emit an unhandled rejection when the store directory is read-only at task completion", async () => {
+    const storeDir = makeTempDir();
+    const studio = await createFakeStudio();
+    const front = await bootFront({ upstream: studio.upstream, storeDir });
+    await sendAsyncWithPush(front.port);
+
+    const files = readdirSync(storeDir).filter((f) => f.endsWith(".json"));
+    expect(files).toHaveLength(1);
+    const scopeFile = join(storeDir, files[0]!);
+    expect(JSON.parse(readFileSync(scopeFile, "utf8")).tasks?.r1?.terminal).not.toBe(true);
+
+    const isRoot = typeof process.getuid === "function" && process.getuid() === 0;
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => {
+      unhandled.push(reason);
+    };
+    process.on("unhandledRejection", onUnhandled);
+
+    try {
+      if (isRoot) {
+        rmSync(storeDir, { recursive: true, force: true });
+        writeFileSync(storeDir, "read-only-sentinel");
+      } else {
+        chmodSync(storeDir, 0o500);
+      }
+
+      studio.state.run.status = "succeeded";
+      studio.state.run.updatedAt = "2026-12-19T10:00:45Z";
+      studio.emitChange();
+
+      await vi.waitFor(() => {
+        const completed = delivery.posts.filter(
+          (post) =>
+            (post.body as { statusUpdate?: { status?: { state?: string } } })?.statusUpdate?.status
+              ?.state === "TASK_STATE_COMPLETED",
+        );
+        expect(completed).toHaveLength(1);
+      });
+      await vi.waitFor(() => expect(a2aModule.a2aPushScopeStats(front.server).watchers).toBe(0));
+      await new Promise((r) => setTimeout(r, 80));
+
+      expect(unhandled).toEqual([]);
+      if (!isRoot) {
+        expect(JSON.parse(readFileSync(scopeFile, "utf8")).tasks?.r1?.terminal).not.toBe(true);
+      }
+
+      const check = await fetch(`http://127.0.0.1:${front.port}/a2a/greet`, {
+        method: "POST",
+        headers: {
+          authorization: `Bearer ${TOKEN}`,
+          "content-type": "application/json",
+          "a2a-version": "1.0",
+        },
+        body: JSON.stringify({
+          jsonrpc: "2.0",
+          id: 99,
+          method: "GetTaskPushNotificationConfig",
+          params: { taskId: "r1", id: "hook-1" },
+        }),
+      });
+      expect(check.status).toBe(200);
+    } finally {
+      process.off("unhandledRejection", onUnhandled);
+      if (!isRoot) {
+        chmodSync(storeDir, 0o700);
+      }
+    }
   });
 });
