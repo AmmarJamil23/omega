@@ -35,7 +35,9 @@ const consolidation = () => ({
 });
 
 /** One memory store and one rollback store shared by every writer, with a lease on the store's one block. */
-async function sharedStore(memory: MemoryConnector = new InMemoryMemoryStore({ embedder: null, selector: null })) {
+async function sharedStore(
+  memory: MemoryConnector = new InMemoryMemoryStore({ embedder: null, selector: null }),
+) {
   const rollbackStore = new InMemoryOmegaDurableTaskMemoryRollbackBundleStore();
   const block = await memory.createBlock({
     label: "agent scratch",
@@ -259,19 +261,32 @@ describe("durable memory_write with consolidation: record-scoped rollback", () =
       new InMemoryOmegaDurableTaskJournalStore(),
       fact("agent-b", "globex", "globex invoices close on the 3rd"),
     );
-    const firstAsWritten = (await memory.list()).find((record) => record.id === first.memoryRecord!.id)!;
+    const firstAsWritten = (await memory.list()).find(
+      (record) => record.id === first.memoryRecord!.id,
+    )!;
     const rerunJournal = new InMemoryOmegaDurableTaskJournalStore();
-    const again = await write("agent-a", "task-a", rerunJournal, fact("agent-a", "acme", "invoices close on the 26th now"));
+    const again = await write(
+      "agent-a",
+      "task-a",
+      rerunJournal,
+      fact("agent-a", "acme", "invoices close on the 26th now"),
+    );
     expect(again.memoryRecord?.id).toBe(first.memoryRecord?.id);
-    expect(again.rollbackBundle?.records.map((record: MemoryRecord) => [record.id, record.content])).toEqual([
-      [first.memoryRecord!.id, "invoices close on the 25th"],
-    ]);
+    expect(
+      again.rollbackBundle?.records.map((record: MemoryRecord) => [record.id, record.content]),
+    ).toEqual([[first.memoryRecord!.id, "invoices close on the 25th"]]);
     return { first, other, firstAsWritten, undo: () => undo("task-a", rerunJournal, "agent-a") };
   }
 
   for (const [name, open] of [
-    ["InMemoryMemoryStore", async () => new InMemoryMemoryStore({ embedder: null, selector: null })],
-    ["FileMemoryStore", async () => new FileMemoryStore(await scratchFile("memory.json"), { embedder: null })],
+    [
+      "InMemoryMemoryStore",
+      async () => new InMemoryMemoryStore({ embedder: null, selector: null }),
+    ],
+    [
+      "FileMemoryStore",
+      async () => new FileMemoryStore(await scratchFile("memory.json"), { embedder: null }),
+    ],
   ] as const) {
     it(`${name}: a step re-run after its journal was lost replaces its record in place, and its undo puts the earlier record back under the same id`, async () => {
       const memory: MemoryConnector = await open();
@@ -279,7 +294,9 @@ describe("durable memory_write with consolidation: record-scoped rollback", () =
       const compensation = await undo();
       expect(compensation.compensated).toBe(1);
       const held = await memory.list();
-      expect(held.map((record) => record.id).sort()).toEqual([first.memoryRecord!.id, other.memoryRecord!.id].sort());
+      expect(held.map((record) => record.id).sort()).toEqual(
+        [first.memoryRecord!.id, other.memoryRecord!.id].sort(),
+      );
       const restored = held.find((record) => record.id === first.memoryRecord!.id)!;
       expect({
         content: restored.content,
@@ -304,8 +321,12 @@ describe("durable memory_write with consolidation: record-scoped rollback", () =
     closers.push(() => memory.close());
     const { undo } = await rerunInPlace(memory);
     const before = (await memory.list()).map((record) => [record.id, record.content]).sort();
-    await expect(undo()).rejects.toThrow(/no update\(\) to put the earlier record back under its id/);
-    expect((await memory.list()).map((record) => [record.id, record.content]).sort()).toEqual(before);
+    await expect(undo()).rejects.toThrow(
+      /no update\(\) to put the earlier record back under its id/,
+    );
+    expect((await memory.list()).map((record) => [record.id, record.content]).sort()).toEqual(
+      before,
+    );
   });
 
   it("every bundle a consolidated step saves for its undo is record-scoped, also when its apply is held", async () => {
