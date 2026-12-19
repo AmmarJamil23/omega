@@ -158,7 +158,7 @@ describe("chat command turn runtime", () => {
       turnLiveStream: false,
       verboseTools: false,
       maxRetries: 1,
-      retryWindowMs: 1000,
+      retryWindowMs: 1200,
       now: () => clock,
       sleep: async (ms) => { clock += ms; },
       run: async () => {
@@ -171,6 +171,6 @@ describe("chat command turn runtime", () => {
     expect(result.runError).toBeUndefined();
     expect(result.output?.id).toBe("run-window");
     expect(calls).toBe(3);
-    expect(text()).toContain("retrying 2 (1.0s left)");
+    expect(text()).toContain("retrying 2 (1.2s left)");
   });
 });
