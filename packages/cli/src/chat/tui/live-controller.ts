@@ -3227,6 +3227,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     }));
   };
   let agent: OmegaAgent | undefined;
+  let confirmMeteredFailover: ChatCommandIo["confirm"] | undefined;
   // MCP.4 hot-reconnect — assigned inside init() where the live `tools`/app/agent are in scope. Re-bridges a
   // configured-but-not-yet-loaded MCP server's tools INTO the running session (no restart) and re-registers the agent.
   let applyMcpReconnect: ((target: string | undefined) => Promise<{ readonly ok: boolean; readonly note: string; readonly added?: number }>) | undefined;
@@ -6731,6 +6732,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             return decision === true;
           }
         };
+        confirmMeteredFailover = captureIo.confirm;
         scheduleMonitorConfirm = captureIo.confirm;
         // The 7th arg (addApprovedCommandPrefix) was missing — so even a "session"-approved terminal command
         // never got registered. Wire it: a session/always approval pushes the exact command as an approved
@@ -10278,14 +10280,14 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                     && turnToolCalls === baselineTools
                   ) {
                     const billingBoundary = crossesPlanToMeteredFailover({
-                      sourceBilling: routeBilling(liveProvider?.route),
+                      sourceBilling: routeBilling(liveProvider?.route) === "plan" ? "plan" : undefined,
                       target: decision.provider,
                     });
                     const meteredPermission = meteredFailoverPermission({
                       crossesBillingBoundary: billingBoundary,
                       explicitOptIn: allowMeteredFailover,
                       headless: options.headless === true,
-                      canAsk: captureIo.confirm !== undefined,
+                      canAsk: confirmMeteredFailover !== undefined,
                     });
                     if (meteredPermission === "deny") {
                       h.onMessage({
@@ -10297,7 +10299,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       return { retry: false };
                     }
                     if (meteredPermission === "ask") {
-                      const approved = await captureIo.confirm!({
+                      const approved = await confirmMeteredFailover!({
                         command: `Allow metered failover to ${decision.provider.label}?`,
                         detail: "The subscription route reached its usage limit. Continuing will send this turn to a metered API-key route and may incur provider charges.",
                         risk: "high",
