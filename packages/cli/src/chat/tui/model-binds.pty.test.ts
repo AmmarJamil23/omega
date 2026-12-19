@@ -321,7 +321,7 @@ describe.skipIf(process.platform === "win32")("the model you pick binds, in a re
       await session.type("hello there");
       await session.send(ENTER);
       const answered = await session.until(LOCAL_REPLY, 120_000);
-      expect(answered).toContain(LOCAL_REPLY);
+      expect(answered).not.toContain("Offline echo only");
       expect(seen).toContain(`model=${LOCAL_MODEL}`);
     } finally {
       await session.close();

@@ -11,6 +11,7 @@ import {
 } from "@omega/core";
 import { afterAll, describe, expect, it } from "vitest";
 import { chatCommand } from "../chat-command.js";
+import { KEYLESS_FALLBACK_NOTICE, KEYLESS_FALLBACK_SCRIPT_NOTICE } from "../chat/backend-resolution.js";
 
 /**
  * `omega chat "hello"` at a terminal is one turn: chat reads no more input and exits after it (ChatCommandIo.oneShot).
@@ -121,8 +122,9 @@ describe("a one-shot `omega chat <prompt>` names no slash command (injected TTY 
         const result = await oneShot([...selection, "hello"], { isTty });
         expect(result.code, result.text).toBe(0);
         expect(result.text).toContain("Echo: hello");
-        expect(`${result.text}${result.stderr}`).not.toContain("No model is connected");
-        expect(`${result.text}${result.stderr}`).not.toContain("/login to connect a model");
+        expect(`${result.text}${result.stderr}`).not.toContain(KEYLESS_FALLBACK_NOTICE);
+        expect(`${result.text}${result.stderr}`).not.toContain(KEYLESS_FALLBACK_SCRIPT_NOTICE);
+        expect(`${result.text}${result.stderr}`).not.toContain("Offline echo only");
       }, 60_000);
     }
 
