@@ -2,6 +2,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { ChatApp, deferControllerSubmitUntilInkFlush } from "./App.js";
 import { createTrackedInkRenderer } from "./ink-test-renderer.test-helper.js";
 import { createTuiTurnQueue, type TuiTurnQueue } from "./turn-queue.js";
+import { createManagedTuiUnavailableController } from "./managed-controller.js";
 import { COMPOSER_ALT_ENTER_MS } from "./terminal-input.js";
 import {
   createSteerRegistry,
@@ -293,6 +294,91 @@ describe("busy Esc — the Composer's Esc never also stops the turn", () => {
     stdin.write(`first job\r${ESC}`);
     await vi.waitFor(() => expect(controller.interrupts()).toBe(1), { timeout: 2_000 });
     await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("follow-up after Esc"));
+  });
+});
+
+/** The composer's first row: its draft or its placeholder. */
+function composerFirstRow(frame: string): string {
+  const lines = frame.split("\n");
+  let start = -1;
+  for (let i = 0; i < lines.length; i += 1) {
+    if (lines[i]?.startsWith("╭") === true) { start = i; }
+  }
+  return start < 0 ? "" : lines[start + 1] ?? "";
+}
+
+/** A controller whose submit is answered with only a message: no turn starts and no status arrives. */
+function createNoTurnController(): ChatTuiController & { readonly submitted: string[] } {
+  let h: TuiEventHandlers | undefined;
+  const submitted: string[] = [];
+  return {
+    submitted,
+    start(handlers: TuiEventHandlers) { h = handlers; handlers.onStatus({ statusLabel: "ready", busy: false }); },
+    submit(text: string) {
+      submitted.push(text);
+      // What the live controller does when startup failed ("Not sent — this session has no working backend").
+      h?.onMessage({ id: `sys-${submitted.length}`, role: "system", text: "Not sent — this session has no working backend." });
+    },
+    interrupt() {},
+    resolveApproval() {},
+    stop() {},
+  } as ChatTuiController & { readonly submitted: string[] };
+}
+
+describe("submit-pending paint — Enter to the controller's answer", () => {
+  it("never paints the idle prompt between Enter and the turn's busy status", async () => {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin, frames } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    burst(stdin, "first job");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("first job"));
+    await settle(COMPOSER_ALT_ENTER_MS + 20);
+    const fromEnter = frames.length;
+    stdin.write("\r");
+    await vi.waitFor(() => expect(controller.submitted).toEqual(["first job"]));
+    await vi.waitFor(() => expect(composerFirstRow(lastFrame() ?? "")).toContain("working…"));
+    await settle(60);
+    const idleAfterEnter = frames.slice(fromEnter).filter((frame) => composerFirstRow(frame).includes("type a task"));
+    expect(idleAfterEnter).toEqual([]);
+  });
+
+  it("a submit answered with only a message returns the composer to idle, and the next message is sent", async () => {
+    const controller = createNoTurnController();
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    burst(stdin, "first job");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("first job"));
+    await settle(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(controller.submitted).toEqual(["first job"]));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("Not sent"));
+    await vi.waitFor(() => expect(composerFirstRow(lastFrame() ?? "")).toContain("type a task"));
+    burst(stdin, "second job");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("second job"));
+    await settle(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(controller.submitted).toEqual(["first job", "second job"]));
+    await vi.waitFor(() => expect(composerFirstRow(lastFrame() ?? "")).toContain("type a task"));
+    expect(lastFrame() ?? "").not.toContain("queued");
+  });
+
+  it("the managed-daemon-unavailable controller's submit does not leave the composer working", async () => {
+    const controller = createManagedTuiUnavailableController("managed daemon is down for this test");
+    const submit = vi.spyOn(controller, "submit");
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    burst(stdin, "first job");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("first job"));
+    await settle(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+    await vi.waitFor(() => expect(composerFirstRow(lastFrame() ?? "")).toContain("type a task"));
+    burst(stdin, "second job");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("second job"));
+    await settle(COMPOSER_ALT_ENTER_MS + 20);
+    stdin.write("\r");
+    await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(2));
+    expect(submit.mock.calls.map((call) => call[0])).toEqual(["first job", "second job"]);
   });
 });
 

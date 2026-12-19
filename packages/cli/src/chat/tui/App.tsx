@@ -108,7 +108,6 @@ const SOCIETY_ROLES: readonly string[] = ["manager", "researcher", "implementer"
 import { describePermissionMode } from "../operator-state.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
 import { resolveTuiPermissionModeTarget, tuiHiddenFullAccessRefusal } from "./permission-mode-target.js";
-
 import { TUI_MEMORY_JSON_UNSUPPORTED } from "../memory-operator.js";
 import { sessionCostBudgetFromEnv, stepChatEffort } from "../operator-effort.js";
 import { isChatNativeEffortLevel } from "../model-effort-profile.js";
@@ -2512,6 +2511,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   // A model submit can synchronously start setup before its first busy status reaches React. Keep
   // the turn-owned state in refs so an Esc coalesced with that submit still interrupts the new turn.
   const pendingTurnSubmitRef = useRef(false);
+  const pendingTurnSubmitSeqRef = useRef(0);
   useEffect(() => () => { clearTimeout(busyCtrlCHintTimerRef.current); }, []);
 
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
@@ -2992,7 +2992,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // course correction is explicit via Ctrl+S or `/steer`, so a side question can never silently
     // replace the active objective.
     const sendAsMessage = (echo: string, payload: string): void => {
-      if (state.status.busy || pendingTurnSubmitRef.current) {
+      if (state.status.busy) {
         const queued = turnQueue.add(payload, echo);
         if (!queued.accepted) {
           dispatch({ type: "system", text: formatTuiTurnQueueAddRefusal(queued) });
@@ -3002,6 +3002,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
       // Paint the composer as busy in the same batch as the local echo. Otherwise the deferred
       // submit briefly renders the idle prompt, and PTY drivers that wait for that prompt can send
       // the next command while this turn is only queued on the event loop.
+      const submitSeq = ++pendingTurnSubmitSeqRef.current;
       pendingTurnSubmitRef.current = true;
       setPendingTurnSubmit(true);
       dispatch({ type: "localEcho", text: echo });
@@ -3013,9 +3014,18 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         try {
           controller.submit(payload);
         } catch (error) {
-          pendingTurnSubmitRef.current = false;
-          setPendingTurnSubmit(false);
           dispatch({ type: "system", text: safeTuiError("TUI-TURN-001", "Starting the turn", error) });
+        } finally {
+          // The optimistic busy paint must never outlive the submit call. A started turn has already
+          // reported busy (onStatus cleared this); a refused or held submit ("Not sent — no working
+          // backend", "still starting up", managed daemon unavailable) reports only a message, and
+          // a chained controller reports busy one microtask later. Either way, end it here.
+          queueMicrotask(() => {
+            if (pendingTurnSubmitSeqRef.current === submitSeq && pendingTurnSubmitRef.current) {
+              pendingTurnSubmitRef.current = false;
+              setPendingTurnSubmit(false);
+            }
+          });
         }
       });
     };
