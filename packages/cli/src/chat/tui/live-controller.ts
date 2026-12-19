@@ -5649,18 +5649,18 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // A manual switch must not strand a transcript that the destination cannot accept. Size the
     // destination before binding it, then summarize with the still-active (usually larger) route.
     contextHudFields();
-    const targetWindow = contextWindowForModel(resolved.rebind.model, resolved.rebind.provider, resolved.rebind.vendor);
+    const targetWindow = contextWindowForModel(resolved.model, resolved.provider, resolved.vendor);
     if (!contextSwitchNeedsCompaction(contextLedger.snapshot().used, targetWindow)) return { ok: true };
     if (dispatchSlashImpl === undefined) {
-      return { ok: false, reason: `the ${resolved.rebind.model} context window is too small for this conversation; compact it before switching.` };
+      return { ok: false, reason: `the ${resolved.model} context window is too small for this conversation; compact it before switching.` };
     }
     if (!canFoldDefaultHistory(history, compactionKeepRecentTurnsFor(model, overlayVendor()))) {
-      return { ok: false, reason: `the ${resolved.rebind.model} context window is too small for this conversation, and there are no older turns to compact.` };
+      return { ok: false, reason: `the ${resolved.model} context window is too small for this conversation, and there are no older turns to compact.` };
     }
     handlers?.onMessage({
       id: `model-switch-compact-${createIdentifierSuffix()}`,
       role: "system",
-      text: `the ${resolved.rebind.model} window is smaller than this conversation — compacting older turns with ${model} before switching.`
+      text: `the ${resolved.model} window is smaller than this conversation — compacting older turns with ${model} before switching.`
     });
     const compact = async (args: string): Promise<boolean> => {
       const output = await runSlashCaptured(`/compact ${args} --json`);
@@ -5681,12 +5681,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       contextHudFields();
     }
     if (contextSwitchNeedsCompaction(contextLedger.snapshot().used, targetWindow)) {
-      return { ok: false, reason: `could not compact this conversation enough for the ${resolved.rebind.model} context window; staying on ${model}.` };
+      return { ok: false, reason: `could not compact this conversation enough for the ${resolved.model} context window; staying on ${model}.` };
     }
     handlers?.onMessage({
       id: `model-switch-compact-done-${createIdentifierSuffix()}`,
       role: "system",
-      text: `✓ compacted older turns; switching to ${resolved.rebind.model}.`
+      text: `✓ compacted older turns; switching to ${resolved.model}.`
     });
     return { ok: true };
   };
@@ -5760,7 +5760,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       return { ok: false, reason: "the automatic failover was superseded before it could bind." };
     }
     if (switchOptions.automatic !== true) {
-      const compacted = await compactBeforeSmallerModelSwitch(resolved);
+      const compacted = await compactBeforeSmallerModelSwitch(resolved.rebind);
       if (!compacted.ok) return compacted;
     }
     const openAiAuthRoute = await resolveBoundOpenAiAuthRoute({
