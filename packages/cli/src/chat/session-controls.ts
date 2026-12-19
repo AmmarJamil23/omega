@@ -47,6 +47,7 @@ import {
 import { backgroundArrayField, backgroundObjectField } from "./background-own-fields.js"; import { CHAT_SESSION_USER_METADATA_KEY, sessionUserMatches } from "./chat-user-id.js";
 import { parseLaneTranscript, type ChatBackgroundLaneTranscript } from "./lane-transcript.js"; import { parseBackgroundWorkflowRunRef, type ChatBackgroundWorkflowRunRef } from "./background-workflow-ref.js";
 import { parseBackgroundScriptLaneRef, type ChatBackgroundScriptLaneRef } from "./background-script-lane.js";
+import { zeroChatSessionUsage, type ChatSessionUsageBreakdown } from "./turn-cost.js";
 
 /** The metadata key under which a chat session's `--session <id>` is stamped on its durable record. */
 export const CHAT_SESSION_METADATA_KEY = "chatSessionId";
@@ -69,6 +70,7 @@ export interface ChatUsageAccounting {
   /** ChatSentinel's cumulative billed totals, including thinking tokens where reported. */
   readonly billedTotalTokens: number;
   readonly billedTotalCostUsd: number;
+  readonly usage?: ChatSessionUsageBreakdown | undefined;
 }
 /** The metadata key under which the operator-set session title (`/title`) is persisted (QA #9). */
 const CHAT_SESSION_TITLE_METADATA_KEY = "sessionTitle";
@@ -304,6 +306,33 @@ export function findChatSessionRecord(
 }
 
 /** Reconstruct the ordered user/assistant `Message[]` history from a durable record's transcript. */
+function restoreUsageBucket(value: unknown): { requests: number; inputTokens: number; outputTokens: number } | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const bucket = value as Record<string, unknown>;
+  return typeof bucket.requests === "number" && Number.isSafeInteger(bucket.requests) && bucket.requests >= 0 &&
+    typeof bucket.inputTokens === "number" && Number.isSafeInteger(bucket.inputTokens) && bucket.inputTokens >= 0 &&
+    typeof bucket.outputTokens === "number" && Number.isSafeInteger(bucket.outputTokens) && bucket.outputTokens >= 0
+    ? { requests: bucket.requests, inputTokens: bucket.inputTokens, outputTokens: bucket.outputTokens } : undefined;
+}
+
+function restoreSessionUsage(value: unknown): ChatSessionUsageBreakdown | undefined {
+  if (value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
+  const raw = value as Record<string, unknown>;
+  if (raw.protocol !== "omega-chat-usage/v1") return undefined;
+  const lead = restoreUsageBucket(raw.lead);
+  const side = raw.side;
+  if (lead === undefined || side === null || typeof side !== "object" || Array.isArray(side)) return undefined;
+  const sideRaw = side as Record<string, unknown>;
+  const lanes = restoreUsageBucket(sideRaw.lanes);
+  const compaction = restoreUsageBucket(sideRaw.compaction);
+  const recovery = restoreUsageBucket(sideRaw.recovery);
+  const failover = restoreUsageBucket(sideRaw.failover);
+  const society = restoreUsageBucket(sideRaw.society);
+  const other = restoreUsageBucket(sideRaw.other);
+  if (lanes === undefined || compaction === undefined || recovery === undefined || failover === undefined || society === undefined || other === undefined) return undefined;
+  return { protocol: "omega-chat-usage/v1", lead, side: { lanes, compaction, recovery, failover, society, other } };
+}
+
 export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageAccounting | undefined {
   const value = record.metadata?.[CHAT_USAGE_ACCOUNTING_METADATA_KEY];
   if (value === undefined || value === null || typeof value !== "object" || Array.isArray(value)) return undefined;
@@ -320,6 +349,8 @@ export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageA
     typeof raw.billedTotalTokens !== "number" || !Number.isSafeInteger(raw.billedTotalTokens) || raw.billedTotalTokens < 0 ||
     typeof raw.billedTotalCostUsd !== "number" || !Number.isFinite(raw.billedTotalCostUsd) || raw.billedTotalCostUsd < 0
   ) return undefined;
+  const usage = raw.usage === undefined ? undefined : restoreSessionUsage(raw.usage);
+  if (raw.usage !== undefined && usage === undefined) return undefined;
   return {
     protocol: CHAT_USAGE_ACCOUNTING_PROTOCOL,
     version: CHAT_USAGE_ACCOUNTING_VERSION,
@@ -330,7 +361,8 @@ export function restoreChatUsageAccounting(record: DurableRunRecord): ChatUsageA
     unpricedTurns: raw.unpricedTurns,
     unpricedReasons: [...raw.unpricedReasons],
     billedTotalTokens: raw.billedTotalTokens,
-    billedTotalCostUsd: raw.billedTotalCostUsd
+    billedTotalCostUsd: raw.billedTotalCostUsd,
+    ...(usage !== undefined ? { usage } : {})
   };
 }
 
@@ -345,7 +377,8 @@ export function zeroChatUsageAccounting(): ChatUsageAccounting {
     unpricedTurns: 0,
     unpricedReasons: [],
     billedTotalTokens: 0,
-    billedTotalCostUsd: 0
+    billedTotalCostUsd: 0,
+    usage: zeroChatSessionUsage()
   };
 }
 

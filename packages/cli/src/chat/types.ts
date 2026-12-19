@@ -257,6 +257,8 @@ export interface ChatTurnRecord {
   readonly traceId: string;
   readonly toolCalls: readonly ChatToolCallRecord[];
   readonly toolResults: readonly ChatToolResultRecord[];
+  /** Cumulative request ledger, split between the lead model and Omega side work. */
+  readonly sessionUsage?: import("./turn-cost.js").ChatSessionUsageBreakdown;
   readonly interrupted?: boolean;
   readonly sentinel?: ChatSentinelRecord;
   readonly learned?: ChatLearnedRecord;
