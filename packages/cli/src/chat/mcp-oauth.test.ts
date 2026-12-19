@@ -145,7 +145,7 @@ describe("mcp-oauth", () => {
         driveCallback: (authorizeUrl) => ({ code: "CODE-SECRET", state: new URL(authorizeUrl).searchParams.get("state") ?? "" })
       });
       expect(calls[0]!.params.get("client_secret")).toBe("client-secret-value");
-      expect(readFile(mcpTokenStorePath(env), "utf8")).resolves.not.toContain("client-secret-value");
+      expect(await readFile(mcpTokenStorePath(env), "utf8")).not.toContain("client-secret-value");
     });
 
     it("exchanges the code, stores the token 0600, and writes a grant receipt", async () => {
