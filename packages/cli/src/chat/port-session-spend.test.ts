@@ -28,6 +28,32 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     expect(spend.takePending()).toBeUndefined();
   });
 
+  it("prices a side call with its own model and route, not the lead model", () => {
+    const cost = freshCost();
+    const leadModel = "vertex:gemini-3.5-flash";
+    const sideModel = "claude-sonnet-5-5";
+    const sideRoute = { providerId: "anthropic", endpointId: "messages", modelId: sideModel };
+    const sideUsage: ModelUsage = { inputTokens: 1_000_000, outputTokens: 0 };
+    const sidePrice = priceChatTurn({ providerId: sideModel, model: sideModel, route: sideRoute, usage: sideUsage });
+    const leadPrice = priceChatTurn({ providerId: leadModel, usage: sideUsage });
+    expect(sidePrice?.usd).toBeDefined();
+    expect(leadPrice?.usd).toBeDefined();
+    expect(sidePrice?.usd).not.toBe(leadPrice?.usd);
+
+    const spend = createChatSessionSpend({
+      cost,
+      getModel: () => leadModel,
+      priceUsage: (value, attribution) => priceChatTurn({
+        providerId: attribution?.providerId ?? leadModel,
+        model: attribution?.model,
+        route: attribution?.route,
+        usage: value
+      })
+    });
+    spend.society({ live: true }).add?.(sideUsage, { providerId: sideModel, model: sideModel, route: sideRoute });
+    expect(cost.usd).toBe(sidePrice?.usd);
+  });
+
   it("does not fall back to model-name prices for plan or unreported gateway usage", () => {
     for (const billing of ["plan", "gateway"] as const) {
       const route = { providerId: "openai", endpointId: "fixture", modelId: "gpt-4o" };

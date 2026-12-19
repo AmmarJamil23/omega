@@ -213,11 +213,18 @@ export const SESSION_COST_BUDGET_REASON = "session cost budget";
  */
 export type ChatSessionSpendSource = "side" | "society";
 
+/** The model and route that produced one side call's usage. */
+export interface ChatSpendAttribution {
+  readonly providerId: string;
+  readonly model?: string;
+  readonly route?: ModelProvider["route"];
+}
+
 export interface ChatSessionSpend {
   /** The session cost this accumulator writes (`/cost` reads it). */
   readonly cost: ChatSessionCost;
-  /** Add usage spent outside the lead's own run: to the cost now (priced with the session's model) and to the next settled turn. */
-  add(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource): void;
+  /** Add usage spent outside the lead's own run with the model and route that actually produced it. */
+  add(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource, attribution?: ChatSpendAttribution): void;
   /**
    * Settle a lead turn: add its run's own usage to the cost, and return the turn's whole usage (the lead's plus
    * everything added since the last settle, `mergeTurnUsage`) and its USD, `undefined` when the model has no rate.
@@ -260,9 +267,9 @@ export function createChatSessionSpend(input: {
   readonly tokenBudget?: number;
   readonly costBudgetUsd?: number;
   /** Production callers bind the actual provider id, model and route to priceChatTurn; retain the original usage object. */
-  readonly priceUsage?: (usage: TurnUsageTokens) => ChatTurnCost | undefined;
+  readonly priceUsage?: (usage: TurnUsageTokens, attribution?: ChatSpendAttribution) => ChatTurnCost | undefined;
   /** Called after each `add` to move the HUD; dollars have already been recorded once. */
-  readonly onAdd?: (usage: TurnUsageTokens, billed: ChatTurnCost | undefined, source: ChatSessionSpendSource) => void;
+  readonly onAdd?: (usage: TurnUsageTokens, billed: ChatTurnCost | undefined, source: ChatSessionSpendSource, attribution?: ChatSpendAttribution) => void;
   /**
    * The sentinel's running totals (S2-spend-b, lead ruling 312 (3b)): the billed tokens, the lead's reported
    * `totalTokens` with its thinking tokens included (`mergeTurnUsage`), and the USD the sentinel priced. With it the
@@ -276,11 +283,16 @@ export function createChatSessionSpend(input: {
     { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, any: false };
   let societyStops: string[] = [];
   let pendingBilled = false;
-  const price = (usage: TurnUsageTokens): ChatTurnCost | undefined => input.priceUsage !== undefined
-    ? input.priceUsage(usage)
-    : priceChatTurn({ providerId: input.getModel(), usage });
-  const addToCost = (usage: TurnUsageTokens): ChatTurnCost | undefined => {
-    const billed = price(usage);
+  const price = (usage: TurnUsageTokens, attribution?: ChatSpendAttribution): ChatTurnCost | undefined => input.priceUsage !== undefined
+    ? input.priceUsage(usage, attribution)
+    : priceChatTurn({
+        providerId: attribution?.providerId ?? input.getModel(),
+        usage,
+        ...(attribution?.model !== undefined ? { model: attribution.model } : {}),
+        ...(attribution?.route !== undefined ? { route: attribution.route } : {})
+      });
+  const addToCost = (usage: TurnUsageTokens, attribution?: ChatSpendAttribution): ChatTurnCost | undefined => {
+    const billed = price(usage, attribution);
     cost.inputTokens += tokens(usage.inputTokens);
     cost.outputTokens += tokens(usage.outputTokens);
     addChatTurnCost(cost, billed);
@@ -304,9 +316,9 @@ export function createChatSessionSpend(input: {
   };
   const spend: ChatSessionSpend = {
     cost,
-    add(usage, source = "side") {
+    add(usage, source = "side", attribution) {
       if (usage === undefined) return;
-      const billed = addToCost(usage);
+      const billed = addToCost(usage, attribution);
       pending.inputTokens += tokens(usage.inputTokens);
       pending.outputTokens += tokens(usage.outputTokens);
       pending.any = true;
@@ -315,7 +327,7 @@ export function createChatSessionSpend(input: {
         pending.priced = true;
       }
       if (billed?.unpricedReason !== undefined) pending.unpricedReason ??= billed.unpricedReason;
-      input.onAdd?.(usage, billed, source);
+      input.onAdd?.(usage, billed, source, attribution);
     },
     settleTurn(lead) {
       const leadCost = lead === undefined ? undefined : addToCost(lead);
@@ -355,7 +367,7 @@ export function createChatSessionSpend(input: {
     society(options) {
       const stopped = (reason: string): void => { societyStops.push(reason); };
       return options?.live === true
-        ? { add: (usage) => spend.add(usage, "society"), blockReason: () => blockReason(), stopped }
+        ? { add: (usage, attribution) => spend.add(usage, "society", attribution), blockReason: () => blockReason(), stopped }
         : { blockReason: (own) => blockReason(own), stopped };
     },
   };

@@ -7476,7 +7476,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             get unpricedReasons() { return sessionCost.unpricedReasons ?? []; }, set unpricedReasons(value) { sessionCost.unpricedReasons = value; },
           },
           getModel: () => model,
-          priceUsage: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route }),
+          priceUsage: (usage, attribution) => priceChatTurn({
+            providerId: attribution?.providerId ?? activeProviderId,
+            usage,
+            model: attribution?.model ?? model,
+            route: attribution?.route ?? liveProvider?.route
+          }),
           billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals and price
           ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
           ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {}),
@@ -7576,7 +7581,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // GATE-CT-018 — a lane inherits the conversation's declines.
           declinedWritePaths: operatorState.declinedWritePaths,
           getToolCallBudget: () => activeTurnToolCallBudget,
-          onLaneUsage: (usage) => sessionSpend.add(usage),
+          onLaneUsage: (usage, attribution) => sessionSpend.add(usage, "side", attribution),
           browserOriginPolicy: toolRuntime.browserOriginPolicy,
           onTaskSettled: (event) => {
             // W1-01 — a lane settled: refresh the HUD's "N background" chip from the live roster

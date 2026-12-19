@@ -1720,7 +1720,12 @@ async function runChatCommand(
   const sessionSpend = createChatSessionSpend({
     cost: sessionCost,
     getModel: () => model,
-    priceUsage: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: activeProvider.route }),
+    priceUsage: (usage, attribution) => priceChatTurn({
+      providerId: attribution?.providerId ?? activeProviderId,
+      usage,
+      model: attribution?.model ?? model,
+      route: attribution?.route ?? activeProvider.route
+    }),
     billed: () => sentinel.status, // S2-spend-b: a society checks the sentinel's own billed totals (thinking tokens included)
     ...(sentinelTokenBudget !== undefined ? { tokenBudget: sentinelTokenBudget } : {}),
     ...(sentinelCostBudgetUsd !== undefined ? { costBudgetUsd: sentinelCostBudgetUsd } : {})
@@ -1763,7 +1768,7 @@ async function runChatCommand(
     maxRetries,
     sleep,
     getSubagents,
-    onLaneUsage: (usage) => sessionSpend.add(usage),
+    onLaneUsage: (usage, attribution) => sessionSpend.add(usage, "side", attribution),
     ...(preActionAuthorizer !== undefined ? { preActionAuthorizer } : {})
   });
   const backgroundTasks = backgroundRuntime.tasks;
