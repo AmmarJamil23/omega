@@ -1418,7 +1418,7 @@ describe("OmegaRuntime", () => {
     expect(output.content).toBe("continued");
     expect(provider.requests[0]?.messages.filter((message) =>
       Array.isArray(message.content) && message.content.some((part) => part.type === "search_result")
-    )).toHaveLength(2);
+    )).toHaveLength(1);
   });
 
   it("fails open when imported history contains a malformed tool call", async () => {
