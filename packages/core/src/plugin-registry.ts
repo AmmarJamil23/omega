@@ -289,6 +289,7 @@ export function resolveOmegaPluginCommands(
   const commands: ResolvedOmegaPluginCommand[] = [];
   const skipped: OmegaPluginSkip[] = [];
   for (const plugin of plugins) {
+    if (plugin.manifest.contributes.commands.length === 0) continue;
     const availability = resolveOmegaPluginAvailability(plugin, options);
     if (availability.status !== "available") {
       skipped.push({
