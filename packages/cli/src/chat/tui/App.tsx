@@ -1625,6 +1625,9 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         if (typeof status.busy === "boolean") {
           const wasBusy = controllerBusyRef.current;
           controllerBusyRef.current = status.busy;
+          if (status.busy) {
+            pendingTurnSubmitRef.current = false;
+          }
           if (wasBusy && !status.busy) {
             // Once a busy turn interrupted by Ctrl-C settles cleanly, disarm both App-level and
             // inputGuard-level double-Ctrl-C timers so a single Ctrl-C on the next turn (or back at
@@ -2495,10 +2498,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
   const lastBusyCtrlCRef = useRef(0);
   const controllerBusyRef = useRef(initialStatus.busy === true);
   const busyCtrlCHintTimerRef = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
+  // A model submit can synchronously start setup before its first busy status reaches React. Keep
+  // the turn-owned state in refs so an Esc coalesced with that submit still interrupts the new turn.
+  const pendingTurnSubmitRef = useRef(false);
   useEffect(() => () => { clearTimeout(busyCtrlCHintTimerRef.current); }, []);
 
   // Esc on a running turn: interrupt it, and flush held work back into the composer (W2-02).
   const stopTurnAndFlushHeldWork = (queuedAtEsc?: ReadonlySet<number>): void => {
+    pendingTurnSubmitRef.current = false;
     cancelBridgedCommands();
     // Return only the work that was already held when Esc arrived. A follow-up submitted after Esc
     // belongs to the next turn and must stay queued while the interrupted turn is flushed.
@@ -2657,7 +2664,7 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
     // submitted message back into the composer for editing (single Esc primes the rewind).
     if (key.escape) {
       cancelIdleEscClear();
-      if (state.status.busy) {
+      if (state.status.busy || pendingTurnSubmitRef.current || controllerBusyRef.current) {
         lastEscRef.current = 0;
         const escAt = Date.now();
         const queuedAtEsc = new Set(turnQueue.snapshot().items.map((item) => item.id));
@@ -2668,9 +2675,10 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
           // The Composer closed a menu / left vim INSERT with this Esc, or the turn settled on its
           // own inside the window (stopping it now would only fake an "interrupted" and pull the
           // queue back out from under the drain).
-          if (composerClaimedEscSince(escAt) || !busyRef.current) {
+          if (composerClaimedEscSince(escAt) || (!busyRef.current && !controllerBusyRef.current && !pendingTurnSubmitRef.current)) {
             return;
           }
+          pendingTurnSubmitRef.current = false;
           stopTurnAndFlushHeldWork(queuedAtEsc);
         }, COMPOSER_ALT_ENTER_MS);
         return;
@@ -2980,7 +2988,14 @@ export function ChatApp({ controller, initialStatus, theme: themeProp = defaultT
         return;
       }
       dispatch({ type: "localEcho", text: echo });
-      controller.submit(payload);
+      // Ink holds a trailing ESC for one turn of the event loop so it can join an Alt chord. A
+      // synchronous provider submit can keep that flush from running, causing the next letter to
+      // arrive as Alt+letter and disappear. Let Ink flush its pending escape before starting work;
+      // the pending ref keeps Esc in this submit-to-busy window an interrupt rather than an idle edit.
+      pendingTurnSubmitRef.current = true;
+      queueMicrotask(() => {
+        setImmediate(() => controller.submit(payload));
+      });
     };
     // F2 — the user accepted "send this as a message" on a line the registry did not know: it is a
     // sentence, so it bypasses every slash route below.

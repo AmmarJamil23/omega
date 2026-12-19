@@ -250,6 +250,20 @@ describe("busy Esc — the Composer's Esc never also stops the turn", () => {
     stdin.write(ESC);
     await vi.waitFor(() => expect(controller.interrupts()).toBe(1));
   });
+
+  it("flushes Return+Esc from one read before the submit, keeps the next letter, and interrupts the new turn", async () => {
+    const controller = createController(createTuiTurnQueue());
+    const { lastFrame, stdin } = render(<ChatApp controller={controller} initialStatus={STATUS} columns={110} />);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+
+    // Ink 6.8 keeps a trailing ESC pending so it can join an Alt chord. The submit is deliberately
+    // synchronous in this controller; without yielding it, the pending ESC joins the next `f`.
+    stdin.write(`first job\r${ESC}`);
+    await vi.waitFor(() => expect(controller.interrupts()).toBe(1), { timeout: 2_000 });
+    await settle(1_000);
+    burst(stdin, "follow-up after Esc");
+    await vi.waitFor(() => expect(composerDraft(lastFrame() ?? "")).toBe("follow-up after Esc"));
+  });
 });
 
 /** `/vim on` through the real composer (type, dismiss the slash menu, wait out the ⌥⏎ window, ⏎). */
