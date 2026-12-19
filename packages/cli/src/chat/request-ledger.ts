@@ -115,9 +115,10 @@ function reconcileLedger(rows: readonly ChatRequestLedgerRow[], totals: ChatRequ
   const missingInput = Math.max(0, totals.inputTokens - inputTokens);
   const missingOutput = Math.max(0, totals.outputTokens - outputTokens);
   const knownCost = rows.reduce((sum, row) => sum + (row.costUsd ?? 0), 0);
-  const missingCost = totals.costUsd === undefined ? undefined : Math.max(0, totals.costUsd - knownCost);
-  const normalizedRows = totals.costUsd !== undefined && knownCost > totals.costUsd && knownCost > 0
-    ? rows.map((row) => row.costUsd === undefined ? row : { ...row, costUsd: row.costUsd * totals.costUsd / knownCost })
+  const totalCost = totals.costUsd;
+  const missingCost = totalCost === undefined ? undefined : Math.max(0, totalCost - knownCost);
+  const normalizedRows = totalCost !== undefined && knownCost > totalCost && knownCost > 0
+    ? rows.map((row) => row.costUsd === undefined ? row : { ...row, costUsd: row.costUsd * totalCost / knownCost })
     : rows;
   if (missingInput === 0 && missingOutput === 0 && (missingCost === undefined || missingCost === 0) && normalizedRows === rows) return rows;
   if (missingInput === 0 && missingOutput === 0 && (missingCost === undefined || missingCost === 0)) return normalizedRows;

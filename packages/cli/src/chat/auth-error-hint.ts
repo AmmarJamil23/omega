@@ -1,5 +1,3 @@
-import { safeTuiDetailText } from "./tui/error-safety.js";
-
 /**
  * Turn a raw provider failure into an actionable message. Common auth, plan, provider, and network
  * failures each get one plain line of "what happened" plus the ONE fix action. Raw provider
