@@ -665,6 +665,7 @@ import {
 import { createSessionSearchTool } from "../session-search.js"; import { formatTuiRecallSourcesLine, sessionSearchRecall } from "../session-search-recall-line.js";
 import { liveChatSessionRef, resolveLiveChatSessionRecordId } from "../session-switch.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS, perTurnTraceSink } from "../turn-trace-sink.js";
+import { requestLedgerFromTrace } from "../request-ledger.js";
 import {
   formatChatBackgroundMergeReceiptNotice,
   recordChatBackgroundMergeReceipt,
@@ -3237,6 +3238,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let lastAssistantMessage = "";
   let lastRunOutput: RunOutput | undefined;
   let lastTraceSink: InMemoryTraceSink | undefined;
+  let liveSessionCost: ChatSessionCost | undefined;
   let liveRuntimeTrace: InMemoryTraceSink | undefined; const warnLifecycleHookConfig = createLifecycleHookConfigWarner((text) => { handlers?.onMessage({ id: `hooks-config-${createIdentifierSuffix()}`, role: "system", text }); }); // skipped .omega/hooks.json entries, once per error set
   let realtimeAttachment: ReturnType<typeof restoreRealtimeAttachment>;
   let runTurn: ((
@@ -7368,6 +7370,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           unpricedReasons: [...restoredUsage.unpricedReasons],
           usage: restoredUsage.usage
         };
+        liveSessionCost = sessionCost;
         // D1 — keep `sessionCost` LIVE so /cost · /status · /recap · /health · /handoff report the real
         // spend instead of a frozen 0 while the HUD shows the true count on the same screen. Called after
         // each token accrual with that turn's usage. F-L03-04: the turn is priced once, as line mode prices
@@ -11903,6 +11906,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             anchor: turnTraceAnchor,
             ...(lastRunOutput?.traceId !== undefined ? { traceId: lastRunOutput.traceId } : {})
           });
+          if (liveSessionCost !== undefined) {
+            const settledUsage = out?.usage;
+            liveSessionCost.requests = requestLedgerFromTrace(lastTraceSink.events, {
+              inputTokens: settledUsage?.inputTokens ?? 0,
+              outputTokens: settledUsage?.outputTokens ?? 0
+            });
+          }
           if (workflowReceipt !== undefined) {
             lastWorkflowReceipt = workflowReceipt;
             if (

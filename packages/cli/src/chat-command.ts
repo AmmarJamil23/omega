@@ -2689,6 +2689,7 @@ async function runChatCommand(
         perTurnSink.record(ev);
       }
       lastTraceSink = perTurnSink;
+      sessionCost.requests = requestLedgerFromTrace(perTurnSink.events);
       // Keep the shared session trace bounded across long multi-hundred-turn sessions once this turn is sliced.
       if (sharedTraceSink.events.length > CHAT_TRACE_SINK_MAX_EVENTS) {
         sharedTraceSink.events.splice(0, sharedTraceSink.events.length - CHAT_TRACE_SINK_MAX_EVENTS);
@@ -2912,6 +2913,11 @@ async function runChatCommand(
     // SOC-S2 — the turn's whole usage: the lead's run plus every society, task-tree and background-lane call
     // added since the last turn (already in `sessionCost`); the sentinel and the cost card read this.
     const settledTurn = sessionSpend.settleTurn(run.usage);
+    sessionCost.requests = requestLedgerFromTrace(turnTraceEvents, {
+      inputTokens: settledTurn.usage?.inputTokens ?? 0,
+      outputTokens: settledTurn.usage?.outputTokens ?? 0,
+      ...(settledTurn.costUsd !== undefined ? { costUsd: settledTurn.costUsd } : {})
+    });
     const turnCostUsd = settledTurn.costUsd;
     const turnTokens = usageTokenCount(settledTurn.usage);
     const sentinelStatus = sentinel.observe({
@@ -3373,6 +3379,7 @@ import { executeClthFusionPhase2 } from "./chat/clth-fusion-runner.js";
 import { createLivingMemoryCoordinator, type CaptureTaskEpisodeResult, type LivingMemoryCoordinator } from "./chat/living-memory-bridge.js";
 import { createTrajectDbBridge, formatPriorTrajectoriesHint } from "./chat/trajectdb-bridge.js";
 import { CHAT_TRACE_SINK_MAX_EVENTS } from "./chat/turn-trace-sink.js";
+import { requestLedgerFromTrace } from "./chat/request-ledger.js";
 import { ownField } from "./own-fields.js";
 import { normalizeChatEffortMode } from "./chat/operator-effort.js";
 import {

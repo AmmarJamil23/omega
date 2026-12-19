@@ -643,7 +643,7 @@ export function createChatSlashComposition(
     input.sessionCost.outputTokens = 0;
     input.sessionCost.usd = 0;
     input.sessionCost.usage = undefined;
-    Object.assign(input.sessionCost, { priced: false, unpricedTurns: 0, unpricedReasons: [] }); // and no unpriced turns
+    Object.assign(input.sessionCost, { priced: false, unpricedTurns: 0, unpricedReasons: [], requests: [] }); // and no unpriced turns
     input.setTurn(0);
     // `/new`/`/clear` promise a FRESH conversation — never erasure of a previously saved session.
     // `new-chat-reset-target.ts` holds that invariant: it only ever empties a record that already

@@ -32,6 +32,7 @@ import {
 } from "@omega/core";
 import { routeBilling } from "../providers/resolve-selection.js";
 import { gatewayTurnCost } from "./gateway-billed-cost.js";
+import type { ChatRequestLedgerRow } from "./request-ledger.js";
 
 /** Why a turn on a subscription login (ChatGPT account, Claude subscription) has no USD figure. */
 export const CHAT_PLAN_BILLED_REASON = "billed by your plan, not per token";
@@ -210,6 +211,8 @@ export interface ChatSessionCost {
   unpricedReasons?: string[];
   /** Request-level accounting; absent only for sessions created before this ledger shipped. */
   usage?: ChatSessionUsageBreakdown | undefined;
+  /** Physical requests from the most recently settled turn, for `/cost --json`. */
+  requests?: readonly ChatRequestLedgerRow[];
 }
 
 /** Adds one turn's price to the session: its dollars, or one more unpriced turn and its reason. */
