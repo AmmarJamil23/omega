@@ -427,6 +427,28 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     await vi.waitFor(() => expect(lastFrame() ?? "").not.toContain("rm -rf tmp"));
     expect(lastFrame() ?? "").toContain("wait no");
   });
+
+  // OME-2848 — Esc and the next key in ONE read reach Ink as a single Alt+key event. The card ignores
+  // every Alt chord, so this used to do nothing at all. The input guard splits it: Esc denies the
+  // card, and the late key cannot answer the next card (its one-key shortcuts are not armed yet).
+  it("Esc merged with `d` in one read denies the card, and the late `d` does not answer the next one", async () => {
+    const harness = approvalHarness(() => Promise.resolve());
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    harness.emit(REMOTE_REQUEST);
+    harness.emit({ ...REMOTE_REQUEST, id: "ap-2", command: "pnpm publish" });
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
+    await settleKey();
+
+    stdin.write(`${ESC}d`);
+    await vi.waitFor(() => expect(harness.resolveApproval).toHaveBeenCalledWith("ap-1", "deny"));
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("pnpm publish"));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+    expect(harness.resolveApproval).toHaveBeenCalledTimes(1);
+    expect(lastFrame() ?? "").toContain("pnpm publish");
+  });
 });
 
 function approvalHarness(
