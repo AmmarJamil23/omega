@@ -402,7 +402,7 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     });
   });
 
-  it("OmegaRuntime never executes truncated tool-call arguments and executes once after resendStreamCutAfterOutput recovery", async () => {
+  it("OmegaRuntime never executes truncated tool-call arguments, even with post-output resend enabled", async () => {
     const cutErr = () =>
       new TypeError("terminated", {
         cause: Object.assign(new Error("read ECONNRESET"), { code: "ECONNRESET" }),
@@ -475,10 +475,9 @@ describe("typed ModelStreamInterruptedError on mid-stream transport cuts", () =>
     expect(offRun.seenInputs).toEqual([]);
 
     const onRun = await runWithTool(true);
-    const out = await onRun.runPromise;
-    expect(out.content).toBe("recovered");
-    expect(onRun.getModelCalls()).toBe(3);
-    expect(onRun.seenInputs).toEqual([{ city: "San Francisco", callId: "call_weather_1" }]);
+    await expect(onRun.runPromise).rejects.toBeInstanceOf(ModelStreamInterruptedError);
+    expect(onRun.getModelCalls()).toBe(1);
+    expect(onRun.seenInputs).toEqual([]);
   });
 
   it("OmegaRuntime modelRetry keeps post-output cut non-retryable by default and retries when resendStreamCutAfterOutput is true", async () => {
