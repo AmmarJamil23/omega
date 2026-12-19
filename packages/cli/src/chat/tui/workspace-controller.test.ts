@@ -175,6 +175,12 @@ describe("workspace TUI controller", () => {
           messages: []
         });
       }
+      if (String(url).endsWith("/workspace/conversations/conv-current/events")) {
+        return sseResponse([
+          eventFor("conv-current", { seq: 1, type: "status", status: "done" }),
+          eventFor("conv-current", { seq: 2, type: "done" })
+        ]);
+      }
       throw new Error(`Unexpected fetch: ${String(url)}`);
     });
     const controller = createWorkspaceTuiController({
