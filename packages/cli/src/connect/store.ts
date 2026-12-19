@@ -17,6 +17,7 @@ export type ConnectVendor =
   | "google"
   | "groq"
   | "openrouter"
+  | "poe"
   | "xai"
   | "deepseek"
   | "mistral"
@@ -55,6 +56,7 @@ const CONNECT_VENDOR_IDS = [
   "google",
   "groq",
   "openrouter",
+  "poe",
   "xai",
   "deepseek",
   "mistral",

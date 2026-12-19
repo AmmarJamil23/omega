@@ -390,6 +390,24 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
       "directly to your OpenRouter account under OpenRouter's terms. You can also paste an existing key " +
       "with `omega login openrouter --api-key`.",
     confidence: "high"
+  },
+  poe: {
+    vendor: "poe",
+    label: "Poe",
+    clientId: "client_728290227fc048cc9262091a1ea197ea",
+    clientIdEnv: "OMEGA_OAUTH_POE_CLIENT_ID",
+    authorizeUrl: "https://poe.com/oauth/authorize",
+    tokenUrl: "https://api.poe.com/token",
+    redirectHost: "127.0.0.1",
+    scopes: ["apikey:create"],
+    headlessMode: "code-paste",
+    defaultFlow: "browser",
+    resultAuthMode: "apiKey",
+    planLabel: "Poe (OAuth PKCE → API key)",
+    termsNotice:
+      "Poe OAuth signs in through poe.com and exchanges the authorization code for a Poe API key " +
+      "stored in ~/.omega/connect.json (mode 0600). Usage follows your Poe account terms and key expiry.",
+    confidence: "high"
   }
 };
 
@@ -406,7 +424,8 @@ export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "openrouter",
   "google",
   "antigravity",
-  "vertex"
+  "vertex",
+  "poe"
 ];
 
 /**

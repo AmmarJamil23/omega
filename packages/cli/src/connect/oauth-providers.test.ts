@@ -65,7 +65,8 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
       "openrouter",
       "google",
       "antigravity",
-      "vertex"
+      "vertex",
+      "poe"
     ]);
     expect(CONNECT_OAUTH_PROVIDERS.anthropic).toMatchObject({
       authorizeUrl: "https://claude.ai/oauth/authorize",
@@ -125,6 +126,10 @@ describe("CONNECT_OAUTH_PROVIDERS catalog (9 direct OAuth providers)", () => {
     expect(CONNECT_OAUTH_PROVIDERS.opencode!.deviceAuthorizationUrl).toBe("https://opencode.ai/console/auth/device/code");
     expect(CONNECT_OAUTH_PROVIDERS.huggingface!.deviceAuthorizationUrl).toBe("https://huggingface.co/oauth/device");
     expect(CONNECT_OAUTH_PROVIDERS.moonshot!.deviceAuthorizationUrl).toBe("https://auth.kimi.com/api/oauth/device_authorization");
+    expect(CONNECT_OAUTH_PROVIDERS.poe!.clientId).toBe("client_728290227fc048cc9262091a1ea197ea");
+    expect(CONNECT_OAUTH_PROVIDERS.poe!.authorizeUrl).toBe("https://poe.com/oauth/authorize");
+    expect(CONNECT_OAUTH_PROVIDERS.poe!.tokenUrl).toBe("https://api.poe.com/token");
+    expect(CONNECT_OAUTH_PROVIDERS.poe!.scopes).toEqual(["apikey:create"]);
     expect(CONNECT_OAUTH_PROVIDERS.google!.termsNotice).toMatch(/AI Ultra/i);
     expect(CONNECT_OAUTH_PROVIDERS.google!.planLabel).toMatch(/subscription/i);
     expect(CONNECT_OAUTH_PROVIDERS.google!.clientSecretEnv).toBe("OMEGA_OAUTH_GOOGLE_CLIENT_SECRET");
@@ -419,6 +424,37 @@ describe("device-code flow, code-paste flow, and token exchange/refresh", () => 
     });
     expect(result.authMode).toBe("apiKey");
     expect(result.accessToken.reveal()).toBe(FAKE_OR_KEY_1);
+  });
+
+  it("Poe PKCE exchanges an authorization code for an expiring API key", async () => {
+    let sentUrl = "";
+    let sentBody = "";
+    const fetchStub = (async (url: string, init?: RequestInit) => {
+      sentUrl = url;
+      sentBody = String(init?.body ?? "");
+      return Response.json({ api_key: "poe-api-key-1234", api_key_expires_in: 3600 });
+    }) as unknown as typeof fetch;
+
+    const result = await exchangeCodeForTokens({
+      provider: CONNECT_OAUTH_PROVIDERS.poe!,
+      code: "poe-code",
+      verifier: "poe-verifier",
+      redirectUri: "http://127.0.0.1:4321/callback",
+      fetch: fetchStub,
+      now: () => 5_000
+    });
+
+    expect(sentUrl).toBe("https://api.poe.com/token");
+    expect(new URLSearchParams(sentBody)).toEqual(new URLSearchParams({
+      grant_type: "authorization_code",
+      code: "poe-code",
+      client_id: CONNECT_OAUTH_PROVIDERS.poe!.clientId,
+      redirect_uri: "http://127.0.0.1:4321/callback",
+      code_verifier: "poe-verifier"
+    }));
+    expect(result.authMode).toBe("apiKey");
+    expect(result.accessToken.reveal()).toBe("poe-api-key-1234");
+    expect(result.expiresAt).toBe(3_605_000);
   });
 
   it("refreshTokens sends form-urlencoded or JSON matching each provider config", async () => {
@@ -752,6 +788,39 @@ describe("CLI auth validation, refused vendors, terms gate, storage 0600, logout
     expect(cred?.authMode).toBe("apiKey");
     expect(cred?.source).toBe("login");
     expect(cred?.secret.reveal()).toBe(FAKE_OR_KEY_2);
+  });
+
+  it("Poe OAuth via authCommand stores a user-owned apiKey with expiry and source=login", async () => {
+    const out = sink();
+    const code = await authCommand(["login", "--poe", "--oauth", "--accept-subscription-terms"], {
+      stdout: out.stream,
+      stderr: sink().stream,
+      env: {} as NodeJS.ProcessEnv,
+      store,
+      isTty: false,
+      openBrowser: () => undefined,
+      autoCallback: (url) => ({ code: "poe-cb-code", state: new URL(url).searchParams.get("state") ?? "" }),
+      now: () => 5_000,
+      fetch: (async (url: string, init?: RequestInit) => {
+        expect(url).toBe("https://api.poe.com/token");
+        expect(new URLSearchParams(String(init?.body ?? "")).get("code")).toBe("poe-cb-code");
+        return Response.json({ api_key: "poe-api-key-5678", api_key_expires_in: 3600 });
+      }) as unknown as typeof fetch
+    });
+    expect(code).toBe(0);
+    expect(out.text()).not.toContain("poe-api-key-5678");
+    const cred = (await store.load()).credentials.poe;
+    expect(cred?.authMode).toBe("apiKey");
+    expect(cred?.source).toBe("login");
+    expect(cred?.expiresAt).toBe(3_605_000);
+    expect(cred?.secret.reveal()).toBe("poe-api-key-5678");
+
+    const backend = await resolveConnectBackend({ vendor: "poe", store, env: {} as NodeJS.ProcessEnv });
+    expect(backend.ok).toBe(true);
+    if (backend.ok) {
+      expect(backend.authMode).toBe("apiKey");
+      expect(backend.provider.route).toMatchObject({ providerId: "poe", endpointId: "api" });
+    }
   });
 
   it("loginViaOAuth refuses unsupported vendors with exit 2 before touching the terms gate", async () => {
