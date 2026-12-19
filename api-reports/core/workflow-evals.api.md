@@ -4380,6 +4380,7 @@ interface RunInput {
 
 // @public (undocumented)
 interface RunInput {
+    readonly memoryText?: string;
     readonly recallText?: string;
 }
 

@@ -92,7 +92,7 @@
       "packages/core/src/framework.ts:5392-5408": [{ "text": "}", "sha": "1a9e0d4476ed" }],
       "packages/core/src/framework.ts:5406-5409": [{ "text": "/**", "sha": "5764bfe3f22b" }, { "text": "/**", "sha": "5764bfe3f22b" }],
       "packages/core/src/framework.ts:5416-5423": [{ "text": "const generatedStart = instructions.lastIndexOf(`\\n\\n${OUTPUT_CONTRACT_HEADING}`);", "sha": "652b588b7821" }, { "text": "const generatedStart = instructions.lastIndexOf(`\\n\\n${OUTPUT_CONTRACT_HEADING}`);", "sha": "652b588b7821" }],
-      "packages/core/src/framework.ts:5440-5466": [{ "text": "instructions: appendOutputContract(agent.instructions, output),", "sha": "8bf9845d5af0" }],
+      "packages/core/src/framework.ts:5440-5466": [{ "text": "instructions: appendOutputContract(agent.instructions, output),", "sha": "a57fd03434a4" }],
       "packages/core/src/framework.ts:5565-5574": [{ "text": "registry.register(skill);", "sha": "9e50e06183d1" }],
       "packages/core/src/framework.ts:597-600": [{ "text": "readonly manifest?: OmegaFrameworkBundleFile;", "sha": "d028751aa24e" }],
       "packages/core/src/framework.ts:601-603": [{ "text": "}", "sha": "71eafc671d7d" }, { "text": "}", "sha": "71eafc671d7d" }],

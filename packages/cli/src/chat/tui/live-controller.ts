@@ -102,7 +102,7 @@ import {
   imageAttachmentHistoryText, textOnlyImageHistoryText,
   type ChatContentPart,
 } from "../image-input.js";
-import { formatImageAttachmentFailure } from "./image-attachment-copy.js";
+import { formatImageAttachmentFailure } from "./image-attachment-copy.js"; import { memoryWriteFailureNotice, memoryWriteWarnings, routeMemoryWarnings } from "../memory-write-warnings.js";
 import { listMentionPathEntries } from "../input-completion.js"; import { withoutGitIgnoredEntries } from "../git-check-ignore.js";
 import {
   LocalSandbox,
@@ -114,7 +114,7 @@ import {
 import {
   chatAgent,
   chatMemberBaseAgentSpec,
-  createChatViewImageTool,
+  createChatViewImageTool, withoutAutomaticConversationWrites,
   resolveMemoryStorePath,
   resolveChatUserId,
   resolveProjectId,
@@ -2014,19 +2014,6 @@ function candidateResolutionReadinessAuditProjection(
   };
 }
 
-/** Internal/member and high-risk validation passes must not auto-promote provisional model copy. */
-function withoutAutomaticConversationWrites(agentSpec: AgentSpec): AgentSpec {
-  if (agentSpec.memory === undefined) return agentSpec;
-  return {
-    ...agentSpec,
-    memory: {
-      ...agentSpec.memory,
-      writeUserMessages: false,
-      writeAssistantMessages: false,
-    },
-  };
-}
-
 /** Promote only the host-accepted presentation after provisional high-risk passes have settled. */
 export async function persistAcceptedConversationMemory(options: {
   readonly memory: MemoryStore;
@@ -3117,7 +3104,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   let turn = 0;
   let lastAssistantMessage = "";
   let lastRunOutput: RunOutput | undefined;
-  let lastTraceSink: InMemoryTraceSink | undefined;
+  let lastTraceSink: InMemoryTraceSink | undefined; const shownMemoryNotices = new Set<string>(); const showMemoryNotice = (text: string): boolean => { if (handlers === undefined || stopped) return false; if (!shownMemoryNotices.has(text)) { shownMemoryNotices.add(text); handlers.onMessage({ id: `memory-notice-${createIdentifierSuffix()}`, role: "system", text }); } return true; }; const restoreMemoryWarnings = options.headless === true ? () => undefined : routeMemoryWarnings(showMemoryNotice); // a failed memory write and a memory store warning are notices, each text once per session; headless runs (the gateway) keep printing store warnings to stderr for the operator
   let liveRuntimeTrace: InMemoryTraceSink | undefined; const warnLifecycleHookConfig = createLifecycleHookConfigWarner((text) => { handlers?.onMessage({ id: `hooks-config-${createIdentifierSuffix()}`, role: "system", text }); }); // skipped .omega/hooks.json entries, once per error set
   let realtimeAttachment: ReturnType<typeof restoreRealtimeAttachment>;
   let runTurn: ((
@@ -9023,7 +9010,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               turnUploadFiles = []; // the files were dropped from the turn, so they are not offered for upload either
             }
             if (imageParts.length === 0) modelInput = stripLocalImageRefs(text); // no image sent: keep its URL as text
-          }
+          } const typedTurnText = modelInput; // what the user typed, before recalled facts, cautions and @file bodies join it: memory stores only this
           // `@file` mention parity (Gemini CLI / Claude Code): expand @paths into governed file context
           // the model sees, before the turn. Anti-leak enforced by the sandbox. Runs on `modelInput` (image
           // refs already stripped) so an `@image.png` isn't double-handled as a text file.
@@ -9775,7 +9762,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           const controlledHistory = statusControl !== undefined ? [...turnHistory, statusControl] : turnHistory;
           const liveReceiptSession = sessionStore === undefined ? undefined : liveChatSessionRef(sessionStore);
           const runInput: RunInput = {
-            input: turnInput, sessionId: liveReceiptSession?.sessionId ?? activeSessionId, workspaceId,
+            input: turnInput, sessionId: liveReceiptSession?.sessionId ?? activeSessionId, workspaceId, ...(typedTurnText.trim().length > 0 ? { memoryText: typedTurnText } : {}),
             ...(userId !== undefined ? { userId } : {}),
             ...(controlledHistory.length > 0 ? { history: tagSyntheticHistoryTurns(controlledHistory) } : {}),
           };
@@ -11586,7 +11573,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           lastTraceSink = perTurnTraceSink(liveRuntimeTrace, turnTraceStart, {
             anchor: turnTraceAnchor,
             ...(lastRunOutput?.traceId !== undefined ? { traceId: lastRunOutput.traceId } : {})
-          });
+          }); const memoryWriteNotice = memoryWriteFailureNotice(memoryWriteWarnings(lastTraceSink.events)); if (memoryWriteNotice !== undefined) showMemoryNotice(memoryWriteNotice);
           if (workflowReceipt !== undefined) {
             lastWorkflowReceipt = workflowReceipt;
             if (
@@ -13617,7 +13604,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
 
     stop() {
       if (stopped) { return; }
-      stopped = true;
+      stopped = true; restoreMemoryWarnings();
       controlPrompts.close();
       rollbackActiveAutomaticFailover(false);
       settleOutstandingForegroundToolCalls(
