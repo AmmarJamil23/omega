@@ -1,9 +1,9 @@
 // The header's way to the tracing projects and the runs list: three quiet links beside the other header controls, on every screen
 // the page can reach the server from. Runs opens the Runs page (#/runs) with every run; a row opens its run on its conversation.
-// Review opens the review queues. Closing the Review sheet returns focus to its control. On a phone (below 600 px) the three
+// Review opens the review queues. Closing the Review sheet returns focus to its control. Below 900 px (a phone or a narrow window) the three
 // are one menu button (the stylesheet draws the button only there): it opens them as a list under the header, and Escape, a tap
-// outside, a choice or browser Back closes it (the open list keeps one history entry, taken back off however it closes: use-back-closes.ts). Inside an agent the list starts with Home, the Studio mark's way there on a wide screen. The
-// header's own Deploy, Schedules and Stop or resume leave its row on a phone, so the list ends with them under a "Deployment" heading: each
+// outside, a choice or browser Back closes it (the open list keeps one history entry, taken back off however it closes: use-back-closes.ts). Inside an agent on a phone the list starts with Home, the Studio mark's way there on a wider screen. The
+// header's own Deploy, Schedules and Stop or resume leave its row there too, so the list ends with them under a "Deployment" heading: each
 // opens the same panel as the header's button, and one the caller's list refuses is greyed with its reason on its own line under it
 // (out of the item's name: the item is "Deploy", described by its reason). The menu button's accessible name says Deployment too
 // ("Projects, Runs, Review and Deployment") where the group shows, so a screen reader hears it is there.
@@ -36,8 +36,8 @@ export const deploymentItems = (info: unknown) => {
 };
 
 /**
- * Whether the stylesheet draws the menu's Deployment group (studio.css, below 600 px): on every page with the header, since a phone's
- * header leaves Deploy, Schedules and Stop or resume out of its one row.
+ * Whether the stylesheet draws the menu's Deployment group (studio.css, below 900 px): on every page with the header, since a phone's
+ * or narrow window's header leaves Deploy, Schedules and Stop or resume out of its one row.
  */
 function deploymentDrawn(): boolean {
   return document.querySelector('[data-testid="header"]') !== null;

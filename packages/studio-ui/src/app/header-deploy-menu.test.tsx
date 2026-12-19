@@ -231,13 +231,18 @@ describe("the Deploy menu inside an agent", () => {
   });
 });
 
-describe("the stylesheet draws it only inside an agent from 600 px (each control reachable once at every width)", () => {
+describe("the stylesheet draws it only inside an agent from 900 px (each control reachable once at every width)", () => {
   const css = readFileSync(`${process.cwd()}/src/theme/studio.css`, "utf8").replace(
     /\/\*[\s\S]*?\*\//g,
     "",
   );
   const outside = css.replace(/@media[^{]*\{[\s\S]*?\n\}/g, "");
   const phone = [...css.matchAll(/@media \(max-width: 599px\) \{([\s\S]*?)\n\}/g)]
+    .map((block) => block[1]!)
+    .join("\n");
+  const narrow = [
+    ...css.matchAll(/@media \(min-width: 600px\) and \(max-width: 899px\) \{([\s\S]*?)\n\}/g),
+  ]
     .map((block) => block[1]!)
     .join("\n");
   const rule = (text: string, selector: string) =>
@@ -260,5 +265,19 @@ describe("the stylesheet draws it only inside an agent from 600 px (each control
       /display:\s*none/,
     );
     expect(phone).toMatch(/\.header \.header-places-deployment \{[^}]*display: flex/);
+  });
+
+  it("off from 600 to 899 px, where the row has no room for it: the ☰ menu and its Deployment items stand in", () => {
+    expect(narrow).not.toBe("");
+    expect(rule(narrow, '.header[data-workspace="true"] .header-deploy-menu')).toMatch(
+      /display:\s*none/,
+    );
+    expect(rule(narrow, ".header-places .header-menu")).toMatch(/display:\s*inline-flex/);
+    expect(rule(narrow, ".header-places-list")).toMatch(/display:\s*none/);
+    expect(narrow).toMatch(/\.header \.header-places-deployment \{[^}]*display: flex/);
+    // Home's own Deploy and Schedules leave the row there too, so each is reachable once (in the ☰ list).
+    expect(narrow).toContain(
+      ".header .header-deploy, .header .header-schedules, .header .header-act { display: none; }",
+    );
   });
 });

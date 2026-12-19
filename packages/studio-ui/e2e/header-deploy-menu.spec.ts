@@ -8,6 +8,9 @@
 //      opens assist's step on its Calls. The graph document is unchanged (one card per declared node). Light and dark shots.
 //   3. The agent entry `support` (an agent's own Graph: Input, the agent, Output): "Where is order 42?" calls lookup_order,
 //      drawn under the agent card and opening its Calls. axe finds nothing serious on the menu or the tool cards, light or dark.
+//   4. The header never runs past the window's edge, from 320 to 1600 px, on Home, inside an agent and on a conversation with a step
+//      waiting: below 900 px the ☰ menu holds Projects, Runs, Review and the Deployment items (the Deploy menu is drawn from 900 px),
+//      and the theme and Help stay inside the window. Light and dark shots of the agent's header at 600, 650, 700, 768 and 1280.
 
 import path from "node:path";
 import { rm } from "node:fs/promises";
@@ -247,4 +250,114 @@ describe("an agent's tool calls on the map", () => {
     await shot(page, "agent-entry-graph-tool-call-opens-calls-1440-light");
     await finish(watched);
   }, 180_000);
+});
+
+/** Every width the header is checked at: the band edges (599/600, 899/900, 1023/1024) and the widths the review measured. */
+const WIDTHS = [
+  320, 360, 390, 480, 599, 600, 620, 640, 650, 680, 700, 720, 768, 820, 899, 900, 960, 1023, 1024, 1100, 1280,
+  1440, 1600,
+];
+const SHOT_WIDTHS = new Set([600, 650, 700, 768, 1280]);
+
+/** The page's and the header's widths at the viewport's width, once the layout has settled. */
+async function fit(page: Page, width: number) {
+  await page.setViewportSize({ width, height: 900 });
+  await page.waitForFunction((target) => window.innerWidth === target, width);
+  await page.evaluate(
+    () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve))),
+  );
+  return page.evaluate(() => {
+    const header = document.querySelector<HTMLElement>('[data-testid="header"]')!;
+    const right = (testid: string) =>
+      document.querySelector(`[data-testid="${testid}"]`)?.getBoundingClientRect().right ?? 0;
+    const shown = (testid: string) => {
+      const element = document.querySelector<HTMLElement>(`[data-testid="${testid}"]`);
+      return element !== null && element.getClientRects().length > 0;
+    };
+    return {
+      scroll: document.documentElement.scrollWidth,
+      client: document.documentElement.clientWidth,
+      header: header.scrollWidth - header.clientWidth,
+      theme: right("theme-toggle"),
+      help: right("header-help"),
+      menu: shown("header-menu"),
+      deployMenu: shown("header-deploy-menu"),
+    };
+  });
+}
+
+describe("the header at every width", () => {
+  it("never widens the page, on Home, inside an agent and on a conversation with a step waiting", async () => {
+    const { watched, page } = await open("#/e/support-tools");
+    const check = async (where: string, workspace: boolean, shots: boolean) => {
+      for (const width of WIDTHS) {
+        const seen = await fit(page, width);
+        const at = `${where} at ${width}`;
+        expect(seen.scroll, `${at}: scrollWidth <= clientWidth`).toBeLessThanOrEqual(seen.client);
+        expect(seen.header, `${at}: the header's row fits`).toBeLessThanOrEqual(0);
+        expect(seen.theme, `${at}: the theme is inside the window`).toBeLessThanOrEqual(width);
+        expect(seen.help, `${at}: Help is inside the window`).toBeLessThanOrEqual(width);
+        // Below 900 px the ☰ menu holds the places (and the Deployment items); from 900 px they stand in the row.
+        expect(seen.menu, `${at}: the ☰ menu`).toBe(width < 900);
+        expect(seen.deployMenu, `${at}: the Deploy menu`).toBe(workspace && width >= 900);
+        if (shots && SHOT_WIDTHS.has(width)) {
+          for (const scheme of ["light", "dark"] as const) {
+            await page.emulateMedia({ colorScheme: scheme });
+            await page.waitForTimeout(100);
+            await page.screenshot({
+              path: path.join(evidenceDir(), `header-${where}-${width}-${scheme}.png`),
+              clip: { x: 0, y: 0, width, height: 120 },
+            });
+            expect((await fit(page, width)).scroll, `${at} ${scheme}`).toBeLessThanOrEqual(width);
+          }
+          await page.emulateMedia({ colorScheme: "light" });
+        }
+      }
+      await page.setViewportSize({ width: 1440, height: 900 });
+    };
+    await check("agent", true, true);
+    // Inside an agent at 650: the ☰ menu lists the Deployment items; Escape closes it and gives focus back to the menu button.
+    await fit(page, 650);
+    const menu = page.locator('[data-testid="header-menu"]');
+    expect(await menu.getAttribute("aria-label")).toBe("Projects, Runs, Review and Deployment");
+    await menu.focus();
+    await page.keyboard.press("Enter");
+    await page.locator('[data-testid="header-menu-deploy"]').waitFor();
+    expect(await page.locator('[data-testid="header-menu-deploy"]').isVisible()).toBe(true);
+    expect(await page.locator('[data-testid="runs-open"]').isVisible()).toBe(true);
+    expect((await fit(page, 650)).scroll, "the open list widens nothing").toBeLessThanOrEqual(650);
+    for (const scheme of ["light", "dark"] as const) {
+      await page.emulateMedia({ colorScheme: scheme });
+      await page.waitForTimeout(100);
+      await page.screenshot({
+        path: path.join(evidenceDir(), `header-agent-650-menu-open-${scheme}.png`),
+        clip: { x: 0, y: 0, width: 650, height: 420 },
+      });
+    }
+    await page.emulateMedia({ colorScheme: "light" });
+    await page.keyboard.press("Escape");
+    expect(await menu.getAttribute("aria-expanded")).toBe("false");
+    expect(await page.evaluate(() => document.activeElement?.getAttribute("data-testid"))).toBe(
+      "header-menu",
+    );
+    await page.setViewportSize({ width: 1440, height: 900 });
+    // Home: its own Deploy and Schedules stand in the row from 900 px, in the ☰ list below it.
+    await page.evaluate(() => {
+      window.location.hash = "#/";
+    });
+    await page.locator('[data-testid="header-deploy"]').waitFor();
+    await check("home", false, false);
+    // A conversation with a step waiting: the waiting pill and the Story / Map / History toggle join the row.
+    await page.evaluate(() => {
+      window.location.hash = "#/e/support-tools";
+    });
+    await page.waitForSelector('[data-testid="story"]');
+    await page.locator(S.field("/note")).fill("Customer asked for a refund of order A-1002.");
+    await page.locator(S.field("/file")).fill("refund-note-2.txt");
+    await page.locator(S.runSubmit).click();
+    await page.locator('[data-testid="decision"]').waitFor({ timeout: 30_000 });
+    await page.locator('[data-testid="waiting-badge"]').waitFor({ timeout: 30_000 });
+    await check("conversation-waiting", true, false);
+    await finish(watched);
+  }, 240_000);
 });

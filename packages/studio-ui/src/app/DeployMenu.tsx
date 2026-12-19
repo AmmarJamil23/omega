@@ -1,5 +1,5 @@
-// Inside an agent, the header's Deploy menu: one quiet "Deploy" control in the header's row from 600 px (the stylesheet draws it only
-// inside an agent, and not on a phone, where the ☰ menu already ends with the same items). Home keeps Deploy and Schedules as buttons
+// Inside an agent, the header's Deploy menu: one quiet "Deploy" control in the header's row from 900 px (the stylesheet draws it only
+// inside an agent, and not below 900 px, where the ☰ menu already ends with the same items). Home keeps Deploy and Schedules as buttons
 // of their own; inside an agent they leave the row (calm rule 14) and this one control stands in for them, so a desktop user deploys
 // without going back Home. It opens a list under it with the header's deployment controls (ProjectsLink.tsx DeploymentItems): Deploy,
 // Schedules when the server lists any, and Stop or resume behind omega serve. Each item opens the same panel as the header's own

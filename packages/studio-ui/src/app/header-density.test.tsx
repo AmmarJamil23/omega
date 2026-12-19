@@ -3,8 +3,8 @@
 // measure: every visible link, button, field, summary, role=button/tab/link/switch/checkbox and tabindex >= 0, a control
 // inside a counted button or link being one. jsdom has no layout or stylesheet, so "visible" here is [hidden], inert,
 // aria-hidden, and the header's own rules read from studio.css (Deploy and Schedules out of a conversation's row, the one Deploy
-// menu in their place from 600 px, the theme
-// too from 600 px, the places' menu button only on a phone, the places in its closed list there, and no Studio mark in a
+// menu in their place from 900 px, the theme
+// too from 600 px, the places' menu button only below 900 px, the places in its closed list there, and no Studio mark in a
 // conversation there: Home is the menu's first item). The browser count of the whole page stays the e2e spec's; this pins what the header and the map's head add.
 import { act, useState, type ReactElement } from "react";
 import { readFileSync } from "node:fs";
@@ -47,7 +47,7 @@ function counted(root: HTMLElement): string[] {
 
 /** At 390 the phone block hides more (the far crumbs, Deploy and Schedules in a conversation). */
 function countedAt(root: HTMLElement, width: Width): string[] {
-  // From 600 px the places' menu button is not drawn, and in a conversation the theme is Home's.
+  // From 900 px (1440 and 1024 here) the places' menu button is not drawn, and in a conversation the theme is Home's.
   if (width !== 390) return counted(root).filter((name) => !/^(header-menu|header-menu-home|theme-toggle):/.test(name));
   const kept = [...root.querySelectorAll(SELECTOR)].filter((element) => element.closest(PHONE_GONE) === null && element.closest(".header-places-list") === null);
   return counted(root).filter((name) => kept.some((element) => name.startsWith(`${element.getAttribute("data-testid") ?? element.tagName.toLowerCase()}:`)));
