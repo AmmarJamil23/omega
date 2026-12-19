@@ -1,6 +1,7 @@
 import { StudioProtocolError, runControlReasonProblem } from "@omega/studio-protocol";
 import { parseJsonBody, readBody } from "../http/body.js";
 import { studioReceiptActor } from "../receipts/receipt-actor.js";
+import { studioCaller } from "../receipts/caller.js";
 import type { StudioControlCall } from "../deployment-stop.js";
 import type { StudioRoute, StudioRouteContext } from "./route.js";
 
@@ -48,10 +49,13 @@ function controlBody(body: Record<string, unknown>, operationId: string): Record
   return rest;
 }
 
-/** The deployment the server answers for (never the verified user's display name). */
+/**
+ * The deployment the server answers for and, for the deployment token only, its fixed caller name ("Deployment token",
+ * the name Studio shows for it). A verified user's display name is never passed: users stay their principal id.
+ */
 function controlCall(context: StudioRouteContext): StudioControlCall {
   const identity = context.state.identity;
   if (identity?.mode !== "serve") return {};
-  const target = identity.deployment?.name;
-  return target === undefined ? {} : { target };
+  const name = studioReceiptActor(context) === "token" ? studioCaller(context)?.name : undefined, target = identity.deployment?.name;
+  return { ...(name === undefined ? {} : { name }), ...(target === undefined ? {} : { target }) };
 }
