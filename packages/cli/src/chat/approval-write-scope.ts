@@ -21,7 +21,7 @@ export function writeTargetInsideWorkspace(root: string | undefined, target: str
   try {
     const realBase = realpathSync.native(base);
     const realTarget = realExistingPrefix(resolved);
-    return realTarget === undefined || isStrictlyInside(realBase, realTarget);
+    return realTarget === undefined || isPathStrictlyInsideRoot(realBase, realTarget);
   } catch {
     return false;
   }
