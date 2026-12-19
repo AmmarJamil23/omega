@@ -238,6 +238,35 @@ describe("StatusBar — single clipped line (never wraps mid-word)", () => {
 });
 
 describe("context figure labelling (WOW-4)", () => {
+  it("marks the HUD percentage as estimated until provider usage confirms it", () => {
+    const estimated = render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        columns={80}
+        status={baseStatus({
+          contextUsed: 42000,
+          contextMax: 100000,
+          contextSegments: { system: 1000, pins: 0, history: 40000, toolSchemas: 1000, estimated: true },
+        })}
+      />
+    );
+    expect(plain(estimated.lastFrame() ?? "")).toContain("ctx ~42%");
+
+    const confirmed = render(
+      <StatusBar
+        theme={defaultTuiTheme}
+        columns={80}
+        status={baseStatus({
+          contextUsed: 42000,
+          contextMax: 100000,
+          contextSegments: { system: 1000, pins: 0, history: 40000, toolSchemas: 1000, estimated: false },
+        })}
+      />
+    );
+    expect(plain(confirmed.lastFrame() ?? "")).toContain("ctx 42%");
+    expect(plain(confirmed.lastFrame() ?? "")).not.toContain("ctx ~42%");
+  });
+
   it("labels the percentage `ctx N%` so a first-time reader knows what it measures", () => {
     const { lastFrame } = render(
       <StatusBar
