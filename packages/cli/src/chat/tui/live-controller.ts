@@ -549,7 +549,7 @@ import {
   formatGoalLoopStop
 } from "../goal-loop-format.js";
 import { resolveLearningEnabled } from "../learning-workflow.js";
-import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, resolveExplicitMaxRetries, resolveMaxRetries } from "../retry-policy.js";
+import { DEFAULT_CHAT_MAX_RETRIES, isTransientChatError, resolveExplicitMaxRetries, resolveExplicitMaxRetryAfterMs, resolveMaxRetries } from "../retry-policy.js";
 import {
   canContinueFromSettledToolCheckpoint,
   canRecoverModelProviderOperationDeadline,
@@ -5525,9 +5525,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     maxRetries: () => providerTransportRetryPolicy.maxRetries,
   });
   let providerRetryMaxRetries = resolveExplicitMaxRetries(options.args);
-  let providerTransportRetryPolicy = resolveModelTransportRetryPolicy(
-    providerRetryMaxRetries === undefined ? {} : { maxRetries: providerRetryMaxRetries }
-  );
+  let providerRetryMaxRetryAfterMs = resolveExplicitMaxRetryAfterMs(options.args);
+  let providerTransportRetryPolicy = resolveModelTransportRetryPolicy({
+    ...(providerRetryMaxRetries === undefined ? {} : { maxRetries: providerRetryMaxRetries }),
+    ...(providerRetryMaxRetryAfterMs === undefined ? {} : { maxRetryAfterMs: providerRetryMaxRetryAfterMs })
+  });
   const prepareLiveProvider = (provider: ModelProvider): ModelProvider => {
     if (
       providerDeadlinePolicy.providerOperationDeadline === "none" &&
@@ -5958,9 +5960,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           ? strictTaskToolCapRuntimeArgs(rt.cfgArgs)
           : rt.cfgArgs;
         providerRetryMaxRetries = resolveExplicitMaxRetries(cfgArgs);
-        providerTransportRetryPolicy = resolveModelTransportRetryPolicy(
-          providerRetryMaxRetries === undefined ? {} : { maxRetries: providerRetryMaxRetries }
-        );
+        providerRetryMaxRetryAfterMs = resolveExplicitMaxRetryAfterMs(cfgArgs);
+        providerTransportRetryPolicy = resolveModelTransportRetryPolicy({
+          ...(providerRetryMaxRetries === undefined ? {} : { maxRetries: providerRetryMaxRetries }),
+          ...(providerRetryMaxRetryAfterMs === undefined ? {} : { maxRetryAfterMs: providerRetryMaxRetryAfterMs })
+        });
         const injectedProvider = options.io.provider !== undefined;
         activeBackend = injectedProvider ? "injected" : rt.liveTerminalUx.backend;
         routeWitnessBackend = rt.requestedBackend ?? activeBackend;
@@ -8181,7 +8185,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 protocol: providerTransportRetryPolicy.protocol,
                 maxRetries: providerTransportRetryPolicy.maxRetries,
                 baseDelayMs: providerTransportRetryPolicy.baseDelayMs,
-                maxDelayMs: providerTransportRetryPolicy.maxDelayMs
+                maxDelayMs: providerTransportRetryPolicy.maxDelayMs,
+                maxRetryAfterMs: providerTransportRetryPolicy.maxRetryAfterMs
               }
             },
             memoryContext: {

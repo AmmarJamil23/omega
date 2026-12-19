@@ -1,4 +1,5 @@
 import {
+  DEFAULT_MODEL_MAX_RETRY_AFTER_MS,
   DEFAULT_MODEL_TRANSPORT_RETRY_POLICY,
   isModelTransportFinal,
   isTransientModelError,
@@ -9,6 +10,7 @@ import { valueAfter } from "./utils.js";
 /** The TUI uses the core transport default unless the user explicitly overrides it. */
 export const DEFAULT_CHAT_MAX_RETRIES = DEFAULT_MODEL_TRANSPORT_RETRY_POLICY.maxRetries;
 export const CHAT_RETRY_DELAY_CAP_MS = DEFAULT_MODEL_TRANSPORT_RETRY_POLICY.maxDelayMs;
+export const DEFAULT_CHAT_MAX_RETRY_AFTER_MS = DEFAULT_MODEL_MAX_RETRY_AFTER_MS;
 
 export function resolveMaxRetries(args: readonly string[]): number {
   return resolveExplicitMaxRetries(args) ?? DEFAULT_CHAT_MAX_RETRIES;
@@ -20,6 +22,18 @@ export function resolveExplicitMaxRetries(args: readonly string[]): number | und
   if (raw === undefined) return undefined;
   const n = Number(raw);
   return Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined;
+}
+
+/** The largest provider Retry-After wait the chat will honor. */
+export function resolveExplicitMaxRetryAfterMs(args: readonly string[]): number | undefined {
+  const raw = valueAfter(args, "--max-retry-after-ms");
+  if (raw === undefined) return undefined;
+  const n = Number(raw);
+  return Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined;
+}
+
+export function resolveMaxRetryAfterMs(args: readonly string[]): number {
+  return resolveExplicitMaxRetryAfterMs(args) ?? DEFAULT_CHAT_MAX_RETRY_AFTER_MS;
 }
 
 export function retryDelayMs(attempt: number): number {

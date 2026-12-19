@@ -486,6 +486,7 @@ export function createGatewayChatProvider(
   requestedModel?: string,
   options?: {
     readonly maxRetries?: number | undefined;
+    readonly maxRetryAfterMs?: number | undefined;
     readonly fetch?: typeof fetch | undefined;
     readonly contextWindow?: number | undefined;
   }
@@ -570,6 +571,7 @@ export function createGatewayChatProvider(
     provider,
     withRefusedRetry({
       maxRetries: retryBudget,
+      ...(options?.maxRetryAfterMs !== undefined ? { maxRetryAfterMs: options.maxRetryAfterMs } : {}),
       jitter: "full",
       resendStreamCutBeforeOutput: true,
       resendGatewayErrorStatus: true,

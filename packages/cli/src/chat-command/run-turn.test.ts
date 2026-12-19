@@ -107,6 +107,58 @@ describe("chat command turn runtime", () => {
     expect(stopped()).toBeGreaterThan(0);
   });
 
+  it("waits for a provider Retry-After when the configured ceiling allows it", async () => {
+    const { io } = makeIo();
+    const { activity } = makeActivity();
+    const waits: number[] = [];
+    let calls = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller: new AbortController(),
+      json: true,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 1,
+      maxRetryAfterMs: 120_000,
+      sleep: async (ms) => { waits.push(ms); },
+      run: async () => {
+        calls += 1;
+        if (calls === 1) throw { status: 429, retryAfterMs: 120_000, message: "rate limited" };
+        return makeRunOutput();
+      },
+    });
+    expect(result.runError).toBeUndefined();
+    expect(calls).toBe(2);
+    expect(waits).toEqual([120_000]);
+  });
+
+  it("does not wait past the configured Retry-After ceiling", async () => {
+    const { io } = makeIo();
+    const { activity } = makeActivity();
+    const sleep = async () => { throw new Error("should not sleep"); };
+    let calls = 0;
+    const result = await runChatCommandTurnRuntime({
+      io,
+      activity,
+      controller: new AbortController(),
+      json: true,
+      turnRich: false,
+      turnLiveStream: false,
+      verboseTools: false,
+      maxRetries: 1,
+      maxRetryAfterMs: 60_000,
+      sleep,
+      run: async () => {
+        calls += 1;
+        throw { status: 429, retryAfterMs: 60_001, message: "rate limited" };
+      },
+    });
+    expect(result.runError).toMatchObject({ status: 429 });
+    expect(calls).toBe(1);
+  });
+
   it("retries transient failures and resets per-attempt stream accumulators", async () => {
     const { io, text } = makeIo();
     const { activity, updates } = makeActivity();

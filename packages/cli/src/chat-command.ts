@@ -206,6 +206,7 @@ import {
 } from "./chat/slash-command-composition.js";
 import {
   resolveMaxRetries,
+  resolveMaxRetryAfterMs,
 } from "./chat/retry-policy.js";
 import {
   applyGovernedChatRsiTurn,
@@ -2598,6 +2599,7 @@ async function runChatCommand(
         turnLiveStream,
         verboseTools: operatorState.verboseMode,
         maxRetries,
+        maxRetryAfterMs: resolveMaxRetryAfterMs(cfgArgs),
         sleep,
       });
     } finally {
