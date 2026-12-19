@@ -209,11 +209,23 @@ describe("an agent's tool calls on the map", () => {
     const declared = await page.locator('[data-testid="studio-node"]').count();
     await page.locator('[data-testid="composer-message"]').fill("Where is order 42?");
     await page.locator(S.runSubmit).click();
-    await page.waitForFunction(() => /[?&]run=/.test(location.hash) && /view=graph/.test(location.hash), undefined, { timeout: 30_000 });
-    const tool = page.locator('[data-testid="studio-node"].kind-agent [data-testid="map-tool-call"][data-tool="lookup_order"]');
+    await page.waitForFunction(
+      () => /[?&]run=/.test(location.hash) && /view=graph/.test(location.hash),
+      undefined,
+      { timeout: 30_000 },
+    );
+    const tool = page.locator(
+      '[data-testid="studio-node"].kind-agent [data-testid="map-tool-call"][data-tool="lookup_order"]',
+    );
     await tool.waitFor({ timeout: 60_000 });
-    await page.waitForFunction(() => document.querySelector('[data-testid="map-tool-call"][data-tool="lookup_order"]')?.getAttribute("data-status") === "succeeded",
-      undefined, { timeout: 60_000 });
+    await page.waitForFunction(
+      () =>
+        document
+          .querySelector('[data-testid="map-tool-call"][data-tool="lookup_order"]')
+          ?.getAttribute("data-status") === "succeeded",
+      undefined,
+      { timeout: 60_000 },
+    );
     expect(await tool.textContent()).toContain("Done");
     expect(await page.locator('[data-testid="studio-node"]').count()).toBe(declared);
     for (const scheme of ["light", "dark"] as const) {
@@ -224,7 +236,9 @@ describe("an agent's tool calls on the map", () => {
     await page.emulateMedia({ colorScheme: "light" });
     expect(await axeOwn(page), "axe on the agent entry's tool card").toEqual([]);
     await tool.click();
-    await page.waitForFunction(() => /[?&]tab=calls/.test(location.hash), undefined, { timeout: 15_000 });
+    await page.waitForFunction(() => /[?&]tab=calls/.test(location.hash), undefined, {
+      timeout: 15_000,
+    });
     await page.locator('[data-testid="step-view"]').waitFor();
     await shot(page, "agent-entry-graph-tool-call-opens-calls-1440-light");
     await finish(watched);
