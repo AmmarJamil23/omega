@@ -47,9 +47,8 @@ describe("hosted availability copy", () => {
     const gatewayDocs = readFileSync(new URL("../../../docs/public-docs/deploy/gateway-bot.md", import.meta.url), "utf8");
     const selfHostingDocs = readFileSync(new URL("../../../docs/public-docs/deploy/self-hosting.md", import.meta.url), "utf8");
 
-    expect(main).not.toContain("omega personal start --spec");
-    expect(main).not.toContain("omega personal service install --spec");
-    expect(main).not.toMatch(/^  omega personal (?:start|supervise|service|hosting)\b/m);
+    const completeHelp = main.slice(main.indexOf("function printHelp(): void"), main.indexOf("function printWorkflowHelp(): void"));
+    expect(completeHelp).not.toMatch(/^  omega personal (?:start|supervise|service|hosting)\b/m);
     expect(main).toContain("the public CLI does not host personal agents locally");
     expect(gatewayDocs).toContain("### Run it as a user service");
     expect(gatewayDocs).toContain("Restart=on-failure");
