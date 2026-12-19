@@ -300,6 +300,42 @@ describe("runtime middleware", () => {
     expect(output.toolResults.map((result) => (result.content as { path: string }).path)).toEqual(["a", "b", "c"]);
   });
 
+  it("keeps an explicitly editing beforeTool path serial without approval", async () => {
+    let inFlight = 0;
+    let maxInFlight = 0;
+    const read = defineTool({
+      name: "read",
+      description: "Read one file.",
+      inputSchema: { type: "object", properties: { path: { type: "string" } }, required: ["path"] },
+      annotations: { readOnly: true },
+      async execute(input: JsonObject) {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        inFlight -= 1;
+        return { path: input["path"] };
+      }
+    });
+    const provider = scripted([
+      { content: "", toolCalls: [call("c1", "read", { path: "a" }), call("c2", "read", { path: "b" })] },
+      { content: "Read both." }
+    ]);
+    const runtime = new OmegaRuntime({
+      providers: new ProviderRegistry().register(provider),
+      tools: new ToolRegistry({ validateInput: true }).register(read),
+      toolConcurrency: 4,
+      middleware: [{
+        name: "edit-path",
+        editsArguments: true,
+        beforeTool: (toolCall) => ({ arguments: { path: String(toolCall.arguments["path"]) } })
+      }]
+    });
+
+    await runtime.run({ ...supportAgent, tools: ["read"] }, { input: "Read two files." });
+
+    expect(maxInFlight).toBe(1);
+  });
+
   it("keeps an undeclared beforeTool refusal path serial", async () => {
     let inFlight = 0;
     let maxInFlight = 0;

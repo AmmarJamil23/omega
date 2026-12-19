@@ -9005,7 +9005,6 @@ export class OmegaRuntime {
           }
           if (
             hasHostBeforeToolMiddleware &&
-            this.approvalRequired !== undefined &&
             this.hostMiddleware.some((middleware) => runtimeMiddlewareCanEditArguments(middleware, call, middlewareContext(turn)))
           ) {
             return true;
