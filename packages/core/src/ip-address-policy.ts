@@ -160,12 +160,13 @@ export function isIpAddressInCidr(address: string, cidr: string): boolean {
   const prefixText = cidr.slice(separator + 1);
   const addressFamily = isIP(address);
   const networkFamily = isIP(network);
-  if (addressFamily === 0 || networkFamily === 0) return false;
+  if ((addressFamily !== 4 && addressFamily !== 6) || (networkFamily !== 4 && networkFamily !== 6)) return false;
 
   // IPv4-mapped IPv6 addresses inherit the IPv4 policy everywhere else, so make a
   // configured IPv4 range apply to their embedded address too.
   const normalizedAddress = addressFamily === 6 ? mappedIpv4(address) : address;
   const normalizedAddressFamily = isIP(normalizedAddress);
+  if (normalizedAddressFamily !== 4 && normalizedAddressFamily !== 6) return false;
   if (normalizedAddressFamily !== networkFamily) return false;
 
   const maxBits = networkFamily === 4 ? 32 : 128;
