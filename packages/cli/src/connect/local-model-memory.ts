@@ -218,7 +218,15 @@ function deriveEstimate(
   const processSize = bytes(process?.size);
   const processVram = bytes(process?.size_vram) ?? bytes(process?.vram_size);
   const spilledToCpu = vendor === "ollama" && processSize !== undefined && processVram !== undefined && processVram < processSize * 0.95;
-  return { modelContextTokens, modelBytes, kvBytesPerToken, kvCacheBytes, estimatedBytes, availableGpuBytes, spilledToCpu };
+  return {
+    ...(modelContextTokens !== undefined ? { modelContextTokens } : {}),
+    ...(modelBytes !== undefined ? { modelBytes } : {}),
+    ...(kvBytesPerToken !== undefined ? { kvBytesPerToken } : {}),
+    ...(kvCacheBytes !== undefined ? { kvCacheBytes } : {}),
+    ...(estimatedBytes !== undefined ? { estimatedBytes } : {}),
+    ...(availableGpuBytes !== undefined ? { availableGpuBytes } : {}),
+    spilledToCpu,
+  };
 }
 
 function suggestedContext(
