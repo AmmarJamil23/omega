@@ -554,7 +554,7 @@ function validateCapabilities(
   if (tokenParameter !== undefined) {
     if (typeof tokenParameter !== "string" || !["max_tokens", "max_completion_tokens", "max_output_tokens"].includes(tokenParameter))
       errors.push(`${at}.tokenParameter: must be max_tokens, max_completion_tokens or max_output_tokens`);
-    else out.tokenParameter = tokenParameter;
+    else out.tokenParameter = tokenParameter as OverlayTokenParameter;
   }
   const strictTools = own(raw, "strictTools");
   if (strictTools !== undefined) {
@@ -565,7 +565,7 @@ function validateCapabilities(
   if (reasoningField !== undefined) {
     if (typeof reasoningField !== "string" || !["reasoning_effort", "reasoning", "none"].includes(reasoningField))
       errors.push(`${at}.reasoningField: must be reasoning_effort, reasoning or none`);
-    else out.reasoningField = reasoningField;
+    else out.reasoningField = reasoningField as OverlayReasoningField;
   }
   const fast = own(raw, "fast");
   if (fast !== undefined) {

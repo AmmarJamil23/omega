@@ -67,6 +67,7 @@ export function overlayCustomProviders(
     const defaultModel = provider.defaultModel ?? models[0];
     if (defaultModel === undefined) continue;
     const auth = provider.auth;
+    const capabilities = customProviderCapabilities(provider.capabilities);
     out.push({
       id: provider.id,
       label: provider.label ?? provider.id,
@@ -78,9 +79,7 @@ export function overlayCustomProviders(
       ...(auth !== undefined && "credential" in auth ? { credentialRef: auth.credential } : {}),
       ...(auth === undefined || "none" in auth ? { keyless: true as const } : {}),
       ...(provider.headers !== undefined ? { headers: provider.headers } : {}),
-      ...(customProviderCapabilities(provider.capabilities) !== undefined
-        ? { capabilities: customProviderCapabilities(provider.capabilities) }
-        : {}),
+      ...(capabilities !== undefined ? { capabilities } : {}),
       source: "models.json",
     });
   }
@@ -152,7 +151,7 @@ export function overlayModelRoute(
   provider: string,
   model: string,
   registry: MergedModelRegistry = loadModelRegistry(),
-): { readonly limits?: ModelLimits; readonly reasoningEffort?: string } | undefined {
+): { readonly limits?: ModelLimits; readonly reasoningEffort?: string; readonly capabilities?: CustomProviderCapabilities } | undefined {
   const entry = findOverlayModel(model, provider, registry);
   if (entry === undefined || entry.provider.toLowerCase() !== provider.toLowerCase())
     return undefined;
