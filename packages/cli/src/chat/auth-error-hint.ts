@@ -12,6 +12,7 @@ export const CLASSIFIED_TURN_FAILURE_HEADLINES = Object.freeze({
   quota: "Message failed: your provider account is out of credit.",
   rate: "Message failed: the AI provider is rate-limiting or overloaded right now.",
   temporary: "Message failed: the AI provider hit a temporary request error.",
+  reasoningRepetition: "Message failed: the provider stopped reasoning after detecting repeated text.",
   safety: "Message failed: blocked by the AI provider's safety policy.",
   stalled: "Message failed: the model stream stalled before finishing.",
   network: "Message failed: couldn't reach the AI provider."
@@ -97,6 +98,15 @@ export function isRateLimitError(message: string): boolean {
     m.includes("service unavailable") ||
     m.includes("temporarily unavailable")
   );
+}
+
+/** True when a provider stopped its reasoning stream after detecting repeated text. */
+export function isReasoningRepetitionError(message: string): boolean {
+  const m = message.toLowerCase();
+  const hasReasoning = m.includes("reasoning");
+  const hasRepetition = m.includes("repetition") || m.includes("repeated") || m.includes("short-phrase");
+  const hasAbort = /\b(?:abort(?:ed|s)?|stop(?:ped|s)?|terminat(?:ed|es)|fail(?:ed|ure)|detect(?:ed|ion)|fired)\b/u.test(m);
+  return hasReasoning && hasRepetition && hasAbort;
 }
 
 /** True when the provider says the request hit a temporary processing error. */
@@ -199,6 +209,12 @@ export function decorateTurnError(message: string): string {
     return withDetails([
       CLASSIFIED_TURN_FAILURE_HEADLINES.rate,
       "Fix: wait a minute and resend, or switch models with /model."
+    ]);
+  }
+  if (isReasoningRepetitionError(message)) {
+    return withDetails([
+      CLASSIFIED_TURN_FAILURE_HEADLINES.reasoningRepetition,
+      "Fix: retry without replayed reasoning, or type /new for a fresh conversation; switch models with /model if it repeats."
     ]);
   }
   if (isTemporaryProviderRequestError(message)) {
