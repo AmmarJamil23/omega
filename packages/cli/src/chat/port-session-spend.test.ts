@@ -70,6 +70,27 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     expect(cost.outputTokens).toBe(100);
   });
 
+  it("records lead and side requests by category for usage comparisons", () => {
+    const cost = freshCost();
+    const spend = createChatSessionSpend({ cost, getModel: () => "vertex:gemini-3.5-flash" });
+    spend.recordLead({ inputTokens: 10, outputTokens: 2 });
+    spend.add({ inputTokens: 20, outputTokens: 3 }, "lanes");
+    spend.add({ inputTokens: 30, outputTokens: 4 }, "compaction");
+    spend.recordSide({ inputTokens: 40, outputTokens: 5 }, "failover");
+    expect(cost.usage).toEqual({
+      protocol: "omega-chat-usage/v1",
+      lead: { requests: 1, inputTokens: 10, outputTokens: 2 },
+      side: {
+        lanes: { requests: 1, inputTokens: 20, outputTokens: 3 },
+        compaction: { requests: 1, inputTokens: 30, outputTokens: 4 },
+        recovery: { requests: 0, inputTokens: 0, outputTokens: 0 },
+        failover: { requests: 1, inputTokens: 40, outputTokens: 5 },
+        society: { requests: 0, inputTokens: 0, outputTokens: 0 },
+        other: { requests: 0, inputTokens: 0, outputTokens: 0 }
+      }
+    });
+  });
+
   it("marks live society usage for aggregate sentinel settlement", () => {
     const cost = freshCost();
     let observedTokens = 0;

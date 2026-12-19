@@ -165,6 +165,36 @@ export function priceChatTurn(input: {
   return usd !== undefined ? { usd } : { unpricedReason: CHAT_NO_LIST_PRICE_REASON };
 }
 
+/** A provider request's cumulative token reading, grouped by the work that caused it. */
+export interface ChatUsageBucket {
+  requests: number;
+  inputTokens: number;
+  outputTokens: number;
+}
+
+/** The session request ledger shared by `/usage` and headless `--json` output. */
+export interface ChatSessionUsageBreakdown {
+  readonly protocol: "omega-chat-usage/v1";
+  readonly lead: ChatUsageBucket;
+  readonly side: {
+    readonly lanes: ChatUsageBucket;
+    readonly compaction: ChatUsageBucket;
+    readonly recovery: ChatUsageBucket;
+    readonly failover: ChatUsageBucket;
+    readonly society: ChatUsageBucket;
+    readonly other: ChatUsageBucket;
+  };
+}
+
+export function zeroChatSessionUsage(): ChatSessionUsageBreakdown {
+  const bucket = (): ChatUsageBucket => ({ requests: 0, inputTokens: 0, outputTokens: 0 });
+  return {
+    protocol: "omega-chat-usage/v1",
+    lead: bucket(),
+    side: { lanes: bucket(), compaction: bucket(), recovery: bucket(), failover: bucket(), society: bucket(), other: bucket() }
+  };
+}
+
 /** The session total `/cost`, `/status`, `/health`, `/usage`, `/recap` and `/handoff` read, on both surfaces. */
 export interface ChatSessionCost {
   outcomes?: import("./turn-outcomes.js").TurnOutcomes;
@@ -178,6 +208,8 @@ export interface ChatSessionCost {
   unpricedTurns?: number;
   /** Why those turns had none, each reason once, in the order first seen. */
   unpricedReasons?: string[];
+  /** Request-level accounting; absent only for sessions created before this ledger shipped. */
+  usage?: ChatSessionUsageBreakdown | undefined;
 }
 
 /** Adds one turn's price to the session: its dollars, or one more unpriced turn and its reason. */
@@ -204,20 +236,25 @@ export const SESSION_COST_BUDGET_REASON = "session cost budget";
 
 /**
  * SOC-S2 (SURF-02) — the session accumulator both chat surfaces use for spend the lead turn's own run does not
- * carry: every society turn's ledger and every background or task-tree lane.
+ * carry: every society turn's ledger and every background or task-tree lane. The same accumulator also records
+ * request counts by work source, so subscription users can compare lead work with Omega's side calls.
  *
  * A lead turn's `RunOutput.usage` covers its own model calls only. The model calls a tool makes on the side (the
  * task-tree planner and direct nodes, a society's planner, members, peers and synthesizer, a background lane's run)
  * are `add`ed here as they finish: they reach the session cost at once, and the next `settleTurn` folds them into
  * that turn's sentinel reading. `blockReason` is the session budget a society checks before each member call.
  */
-export type ChatSessionSpendSource = "side" | "society";
+export type ChatSessionSpendSource = "side" | "lanes" | "compaction" | "recovery" | "failover" | "society";
 
 export interface ChatSessionSpend {
   /** The session cost this accumulator writes (`/cost` reads it). */
   readonly cost: ChatSessionCost;
   /** Add usage spent outside the lead's own run: to the cost now (priced with the session's model) and to the next settled turn. */
   add(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource): void;
+  /** Record a lead request on surfaces that settle the sentinel separately from the spend accumulator. */
+  recordLead(usage: TurnUsageTokens | undefined): void;
+  /** Record a side request without adding its cost a second time. */
+  recordSide(usage: TurnUsageTokens | undefined, source?: ChatSessionSpendSource): void;
   /**
    * Settle a lead turn: add its run's own usage to the cost, and return the turn's whole usage (the lead's plus
    * everything added since the last settle, `mergeTurnUsage`) and its USD, `undefined` when the model has no rate.
@@ -276,6 +313,25 @@ export function createChatSessionSpend(input: {
     { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, any: false };
   let societyStops: string[] = [];
   let pendingBilled = false;
+  const usageLedger = cost.usage ?? (cost.usage = zeroChatSessionUsage());
+  const addUsageToBucket = (bucket: ChatUsageBucket, usage: TurnUsageTokens): void => {
+    bucket.requests += 1;
+    bucket.inputTokens += tokens(usage.inputTokens);
+    bucket.outputTokens += tokens(usage.outputTokens);
+  };
+  const recordUsage = (usage: TurnUsageTokens, source: "lead" | ChatSessionSpendSource): void => {
+    if (source === "lead") {
+      addUsageToBucket(usageLedger.lead, usage);
+      return;
+    }
+    const bucket = source === "society" ? usageLedger.side.society
+      : source === "lanes" ? usageLedger.side.lanes
+        : source === "compaction" ? usageLedger.side.compaction
+          : source === "recovery" ? usageLedger.side.recovery
+            : source === "failover" ? usageLedger.side.failover
+              : usageLedger.side.other;
+    addUsageToBucket(bucket, usage);
+  };
   const price = (usage: TurnUsageTokens): ChatTurnCost | undefined => input.priceUsage !== undefined
     ? input.priceUsage(usage)
     : priceChatTurn({ providerId: input.getModel(), usage });
@@ -307,6 +363,7 @@ export function createChatSessionSpend(input: {
     add(usage, source = "side") {
       if (usage === undefined) return;
       const billed = addToCost(usage);
+      recordUsage(usage, source);
       pending.inputTokens += tokens(usage.inputTokens);
       pending.outputTokens += tokens(usage.outputTokens);
       pending.any = true;
@@ -317,8 +374,15 @@ export function createChatSessionSpend(input: {
       if (billed?.unpricedReason !== undefined) pending.unpricedReason ??= billed.unpricedReason;
       input.onAdd?.(usage, billed, source);
     },
+    recordLead(usage) {
+      if (usage !== undefined) recordUsage(usage, "lead");
+    },
+    recordSide(usage, source = "side") {
+      if (usage !== undefined) recordUsage(usage, source);
+    },
     settleTurn(lead) {
       const leadCost = lead === undefined ? undefined : addToCost(lead);
+      if (lead !== undefined) recordUsage(lead, "lead");
       const leadUsd = leadCost?.usd;
       const side = pending;
       pending = { inputTokens: 0, outputTokens: 0, usd: 0, priced: false, any: false };

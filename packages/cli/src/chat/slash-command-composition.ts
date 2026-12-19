@@ -640,6 +640,7 @@ export function createChatSlashComposition(
     input.sessionCost.inputTokens = 0;
     input.sessionCost.outputTokens = 0;
     input.sessionCost.usd = 0;
+    input.sessionCost.usage = undefined;
     Object.assign(input.sessionCost, { priced: false, unpricedTurns: 0, unpricedReasons: [] }); // and no unpriced turns
     input.setTurn(0);
     // `/new`/`/clear` promise a FRESH conversation — never erasure of a previously saved session.
@@ -1765,7 +1766,7 @@ export function createChatSlashComposition(
           }, { stream: spendBudgetLedgerForProvider(provider) === undefined });
           summaryUsage = reportedUsageForSpendResponse(response);
           // The helper call is session spend: /cost and the session token and cost budgets count it.
-          input.getSessionSpend?.()?.add(summaryUsage);
+          input.getSessionSpend?.()?.add(summaryUsage, "compaction");
           if (response.truncation || response.decline || response.toolCalls?.length || response.handoff) {
             return foldedNothing("refused", "the helper did not return a complete text summary");
           }

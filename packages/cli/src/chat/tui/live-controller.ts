@@ -7364,7 +7364,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           usd: restoredUsage.usd,
           priced: restoredUsage.priced,
           unpricedTurns: restoredUsage.unpricedTurns,
-          unpricedReasons: [...restoredUsage.unpricedReasons]
+          unpricedReasons: [...restoredUsage.unpricedReasons],
+          usage: restoredUsage.usage
         };
         // D1 — keep `sessionCost` LIVE so /cost · /status · /recap · /health · /handoff report the real
         // spend instead of a frozen 0 while the HUD shows the true count on the same screen. Called after
@@ -7435,7 +7436,8 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             unpricedTurns: sessionCost.unpricedTurns ?? 0,
             unpricedReasons: [...(sessionCost.unpricedReasons ?? [])],
             billedTotalTokens: sentinel.status.totalTokens + (unreplayed?.totalTokens ?? 0),
-            billedTotalCostUsd: sentinel.status.totalCostUsd + (unreplayed?.totalCostUsd ?? 0)
+            billedTotalCostUsd: sentinel.status.totalCostUsd + (unreplayed?.totalCostUsd ?? 0),
+            usage: sessionCost.usage
           };
         };
         const applyUsageAccounting = (usage: ChatUsageAccounting | undefined): void => {
@@ -7449,6 +7451,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           sessionCost.priced = next.priced;
           sessionCost.unpricedTurns = next.unpricedTurns;
           sessionCost.unpricedReasons = [...next.unpricedReasons];
+          sessionCost.usage = next.usage;
           sentinel.seedBaseline({ totalTokens: next.billedTotalTokens, totalCostUsd: next.billedTotalCostUsd, priced: next.priced });
         };
         const resetUsageAccounting = (): void => {
@@ -7474,6 +7477,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             get priced() { return sessionCost.priced; }, set priced(value) { sessionCost.priced = value; },
             get unpricedTurns() { return sessionCost.unpricedTurns ?? 0; }, set unpricedTurns(value) { sessionCost.unpricedTurns = value; },
             get unpricedReasons() { return sessionCost.unpricedReasons ?? []; }, set unpricedReasons(value) { sessionCost.unpricedReasons = value; },
+            get usage() { return sessionCost.usage; }, set usage(value) { sessionCost.usage = value; },
           },
           getModel: () => model,
           priceUsage: (usage) => priceChatTurn({ providerId: activeProviderId, usage, model, route: liveProvider?.route }),
@@ -7576,7 +7580,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           // GATE-CT-018 — a lane inherits the conversation's declines.
           declinedWritePaths: operatorState.declinedWritePaths,
           getToolCallBudget: () => activeTurnToolCallBudget,
-          onLaneUsage: (usage) => sessionSpend.add(usage),
+          onLaneUsage: (usage) => sessionSpend.add(usage, "lanes"),
           browserOriginPolicy: toolRuntime.browserOriginPolicy,
           onTaskSettled: (event) => {
             // W1-01 — a lane settled: refresh the HUD's "N background" chip from the live roster
@@ -9205,6 +9209,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       let turnError: unknown;
       let out: RunOutput | void = undefined;
       let turnUsageRecorded = false;
+      let nextUsageSource: "recovery" | "failover" | undefined;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
       const turnTraceAnchor = liveRuntimeTrace?.events.at(-1);
       // W2-17 — how many society agents this turn ran (0 = plain single-agent turn); the settle-site
@@ -9997,6 +10002,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             }
             // Phase Z: move the HUD cost/tokens for a society turn too (summed across all member + synthesis calls).
             if (society.usage.inputTokens > 0 || society.usage.outputTokens > 0 || societySpendStopped) {
+              sessionSpendFn()?.recordSide(society.usage, "society");
               sessionInputTokens += society.usage.inputTokens;
               sessionOutputTokens += society.usage.outputTokens;
               h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
@@ -10350,6 +10356,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                       if (failoverTransaction === transaction) failoverTransaction = undefined;
                       return { retry: false };
                     }
+                    nextUsageSource = "failover";
                     emitLifecycle(
                       "provider.failover.bound",
                       `${decision.provider.vendor};tx=${transaction.id}`,
@@ -10371,7 +10378,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   );
                   h.onStatus({ statusLabel: formatTurnRetryStatus(retryWait) });
                 },
-                onRetryResume: () => { h.onStatus({ statusLabel }); },
+                onRetryResume: () => { nextUsageSource = nextUsageSource ?? "recovery"; h.onStatus({ statusLabel }); },
               });
             } catch (error) {
               if (candidateResolutionStreamBoundaryActive) {
@@ -11934,6 +11941,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               runOutput.toolResults.length + 1
             );
             h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
+            if (nextUsageSource !== undefined) {
+              sessionSpendFn()?.recordSide(runOutput.usage, nextUsageSource);
+              nextUsageSource = undefined;
+            } else {
+              sessionSpendFn()?.recordLead(runOutput.usage);
+            }
             refreshSessionCostFn(runOutput.usage);
           };
           // B4: emit REAL cumulative token usage (the run output's aggregated usage). No fabrication —
@@ -12056,6 +12069,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             sessionInputTokens += out.usage.inputTokens ?? 0;
             sessionOutputTokens += out.usage.outputTokens ?? 0;
             h.onStatus({ inputTokens: sessionInputTokens, outputTokens: sessionOutputTokens });
+            if (nextUsageSource !== undefined) {
+              sessionSpendFn()?.recordSide(out.usage, nextUsageSource);
+              nextUsageSource = undefined;
+            } else {
+              sessionSpendFn()?.recordLead(out.usage);
+            }
             refreshSessionCostFn(out.usage);
             // A provider can fail after returning a usage-bearing RunOutput. It is still billed,
             // so route this settlement through the same sentinel exactly once as the success path.

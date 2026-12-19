@@ -10,6 +10,7 @@ import { formatSocietyLaneTreeLine, type SocietyLaneTreeSummary } from "./societ
 import type { CognitionClassification } from "../chat-cognition-header.js";
 import type { SentinelStatus } from "../chat-sentinel.js";
 import type { ChatConfig, ChatMcpServerConfig } from "./config.js";
+import type { ChatSessionUsageBreakdown, ChatUsageBucket } from "./turn-cost.js";
 import { mcpServerToolPrefix, type ChatMcpBridgeDiagnostic, type ChatMcpToolOutage } from "./mcp-bridge.js";
 import { computeMcpSmartRoutingPlan, type McpSmartRoutingPlan } from "./mcp-tool-selection.js";
 import { formatLivingMemoryStatusLine, type LivingMemoryTelemetry } from "./living-memory-bridge.js";
@@ -1952,7 +1953,7 @@ export interface ChatSessionStatus {
   readonly projectId: string;
   readonly workspaceRoot: string;
   readonly turns: number;
-  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
+  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[]; readonly usage?: ChatSessionUsageBreakdown | undefined };
   readonly operator: ChatOperatorSnapshot;
   readonly mcpSmartRouting?: McpSmartRoutingPlan;
   readonly verifyTree?: { readonly mode: VerifyTreeMode; readonly lastVerdict?: string; readonly totalRuns?: number; readonly totalRollbacks?: number };
@@ -2901,10 +2902,27 @@ export interface ChatUsageStatusInput {
   readonly json: boolean;
   readonly turn: number;
   readonly historyMessages: number;
-  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[] };
+  readonly cost: { readonly outcomes?: TurnOutcomes; readonly inputTokens: number; readonly outputTokens: number; readonly usd: number; readonly priced: boolean; readonly unpricedReasons?: readonly string[]; readonly usage?: ChatSessionUsageBreakdown | undefined };
   readonly sentinel: SentinelStatus;
   readonly backgroundTasks: readonly ChatStatusBackgroundTask[];
   readonly health?: ChatHealthSnapshot;
+}
+
+function sumUsageBuckets(buckets: readonly ChatUsageBucket[]): ChatUsageBucket {
+  return buckets.reduce((sum, bucket) => ({
+    requests: sum.requests + bucket.requests,
+    inputTokens: sum.inputTokens + bucket.inputTokens,
+    outputTokens: sum.outputTokens + bucket.outputTokens
+  }), { requests: 0, inputTokens: 0, outputTokens: 0 });
+}
+
+function usageCallLine(ledger: ChatSessionUsageBreakdown): string {
+  const side = sumUsageBuckets(Object.values(ledger.side));
+  const categories = Object.entries(ledger.side)
+    .filter(([, bucket]) => bucket.requests > 0)
+    .map(([name, bucket]) => `${name} ${bucket.requests}`)
+    .join(", ");
+  return `lead ${ledger.lead.requests} (${ledger.lead.inputTokens} in · ${ledger.lead.outputTokens} out) · side ${side.requests} (${side.inputTokens} in · ${side.outputTokens} out${categories.length > 0 ? `; ${categories}` : ""})`;
 }
 
 export function formatUsageStatus(input: ChatUsageStatusInput): string {
@@ -2916,6 +2934,7 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     inputTokens: input.cost.inputTokens,
     outputTokens: input.cost.outputTokens,
     ...(input.cost.priced ? { usd: Number(input.cost.usd.toFixed(4)) } : {}),
+    ...(input.cost.usage !== undefined ? { calls: input.cost.usage } : {}),
     sentinel: {
       level: input.sentinel.level,
       totalTokens: input.sentinel.totalTokens,
@@ -2937,6 +2956,7 @@ export function formatUsageStatus(input: ChatUsageStatusInput): string {
     "  usage:",
     input.cost.outcomes ? `    ${outcomeLine(input.cost.outcomes)} · ${input.historyMessages} messages` : `    turns/messages    : ${input.turn} / ${input.historyMessages}`,
     `    tokens/cost       : ${cost}`,
+    ...(input.cost.usage !== undefined ? [`    model calls       : ${usageCallLine(input.cost.usage)}`] : []),
     `    sentinel          : ${input.sentinel.level} · ${input.sentinel.summary}`,
     `    background tasks  : ${background.running} running · ${background.done} done · ${background.failed} failed · ${background.stale} stale · ${background.cancelled} cancelled`,
     ...(input.health !== undefined ? [`    health            : ${input.health.status} · ${input.health.healthId}`] : []),
