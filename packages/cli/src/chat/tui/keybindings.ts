@@ -102,7 +102,7 @@ export function renderKeybindings(keymap?: TuiKeymap): string {
     if ((b.rebind === "newline" || b.rebind === "submit") && !b.keys.includes(activeGlyph)) {
       return `${activeGlyph} · ${b.keys}`;
     }
-    return b.keys;
+    return activeGlyph;
   };
   const width = Math.max(
     ...KEYBINDINGS.flatMap((g) => g.bindings.map((b) => keysOf(b).length))
