@@ -1,6 +1,7 @@
 import {
   DockerSandbox,
   LocalSandbox,
+  createSlackTools,
   createToolSearchTool,
   type JsonObject,
   type McpClient,
@@ -1365,9 +1366,21 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
   const platform = terminalBenchReleasePolicy.releaseGate
     ? { tools: [], notes: [] }
     : await discoverPlatformTools();
-  if (options.isTty && !options.json && platform.notes.length > 0) {
+  // The native Slack connector is available in local chat when the operator supplies the official
+  // bot token. Keep the token in the environment closure; it is never part of a tool definition,
+  // note, or model-visible value. Benchmark-isolated chat must not inherit host credentials.
+  const slackTools = benchmarkIsolation === undefined && runtimeEnv.SLACK_BOT_TOKEN?.trim() !== ""
+    ? createSlackTools({
+      getToken: () => runtimeEnv.SLACK_BOT_TOKEN ?? "",
+      ...(options.io.fetch === undefined ? {} : { fetch: options.io.fetch })
+    })
+    : [];
+  const platformNotes = runtimeEnv.SLACK_BOT_TOKEN?.trim() !== "" && benchmarkIsolation === undefined
+    ? [...platform.notes, "slack: enabled (SLACK_BOT_TOKEN)"]
+    : platform.notes;
+  if (options.isTty && !options.json && platformNotes.length > 0) {
     options.beforeStatusWrite?.();
-    options.io.stdout?.write(`tools: ${platform.notes.join("; ")}\n`);
+    options.io.stdout?.write(`tools: ${platformNotes.join("; ")}\n`);
   }
 
   const baseTools = filterBenchmarkIsolationTools(
@@ -1375,6 +1388,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       ...buildBaseTools(options.provider),
       ...mcp.tools,
       ...platform.tools,
+      ...slackTools,
       ...(terminalBenchReleasePolicy.releaseGate ? [] : (options.extraTools ?? []))
     ],
     runtimeEnv
@@ -1563,7 +1577,7 @@ export async function createChatToolRuntime(options: CreateChatToolRuntimeOption
       servers: pluginServers?.servers ?? [],
       ...(options.config.mcpDeferLoading !== undefined ? { configDeferLoading: options.config.mcpDeferLoading } : {})
     }),
-    platformNotes: platform.notes,
+    platformNotes,
     sandboxFactory,
     ...(executedVerifierSandboxFactory !== undefined ? { executedVerifierSandboxFactory } : {}),
     hardIsolationProven: benchmarkIsolation !== undefined,
