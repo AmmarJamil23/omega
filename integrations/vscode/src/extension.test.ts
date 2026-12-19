@@ -114,7 +114,7 @@ describe("Omega VS Code / Cursor Extension", () => {
     return { server, client };
   }
 
-  it("first prompt reaches the governed backend and renders a permission-gated diff", async () => {
+  it("bridges a controlled ACP backend through permission and diff plumbing", async () => {
     const backend: AcpAgentBackend = {
       async runPrompt(ctx) {
         const perm = await ctx.requestPermission({

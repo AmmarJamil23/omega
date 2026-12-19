@@ -3,20 +3,12 @@
 
 The Omega extension adds an Omega chat to the VS Code and Cursor sidebar. It can attach the active file to a message, preview and apply proposed edits as a diff, and ask before a tool runs. It talks to a bundled Omega Agent Client Protocol (ACP) server, so it works in any folder you open.
 
-Install **Omega Agent** from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=future-agi.omega-vscode) or [Open VSX](https://open-vsx.org/extension/future-agi/omega-vscode). If you need a pinned release or an offline install, use the `.vsix` file attached to each [Omega release](https://github.com/future-agi/omega/releases), or build it from source.
+The extension is not on the VS Code Marketplace or Open VSX yet. Install it from the `.vsix` file attached to each [Omega release](https://github.com/future-agi/omega/releases), or build it from source.
 
 ## Before you start
 
 - VS Code 1.90 or later, or a current Cursor.
 - Node.js 22 or later on your `PATH`. The bundled ACP server runs with `node`.
-
-## Install from a marketplace
-
-- VS Code: open the [Omega Agent listing](https://marketplace.visualstudio.com/items?itemName=future-agi.omega-vscode), or run `code --install-extension future-agi.omega-vscode`.
-- Open VSX: open the [Omega Agent listing](https://open-vsx.org/extension/future-agi/omega-vscode), or install it through an editor configured to use Open VSX.
-- Cursor: open Extensions, search for **Omega Agent**, and install the `future-agi.omega-vscode` listing.
-
-Reload the window after installation. An **Omega** icon appears in the Activity Bar, and **Omega: Open Chat** opens the chat.
 
 ## Install from a release
 

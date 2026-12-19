@@ -51,13 +51,11 @@ test("vscode release asset: the protected publish job targets both marketplaces 
   assert.ok(smoke.includes("--echo-test"));
 });
 
-test("vscode release asset: the docs give marketplace, release, and source install steps", () => {
+test("vscode release asset: the docs give the install steps and are linked", () => {
   const page = read("docs/public-docs/get-started/editor-extension.md");
-  assert.ok(page.includes("https://marketplace.visualstudio.com/items?itemName=future-agi.omega-vscode"));
-  assert.ok(page.includes("https://open-vsx.org/extension/future-agi/omega-vscode"));
-  assert.ok(page.includes("`code --install-extension future-agi.omega-vscode`"));
   assert.ok(page.includes("`code --install-extension omega-vscode-<version>.vsix`"));
   assert.ok(page.includes("`cursor --install-extension omega-vscode-<version>.vsix`"));
+  assert.ok(page.includes("not on the VS Code Marketplace or Open VSX yet"));
   assert.ok(read("docs/public-docs/get-started/coding-agents.md").includes("(editor-extension.md)"));
-  assert.ok(read("integrations/vscode/README.md").includes("marketplace.visualstudio.com/items?itemName=future-agi.omega-vscode"));
+  assert.ok(read("integrations/vscode/README.md").includes("get-started/editor-extension.md"));
 });

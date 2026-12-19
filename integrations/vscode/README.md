@@ -12,7 +12,7 @@ Native sidebar chat, workspace file context attachment, inline diff preview/appl
 
 ## Install
 
-Install **Omega Agent** from the [VS Code Marketplace](https://marketplace.visualstudio.com/items?itemName=future-agi.omega-vscode) or [Open VSX](https://open-vsx.org/extension/future-agi/omega-vscode). Each Omega release also attaches `omega-vscode-<version>.vsix` for pinned or offline installs; use `code --install-extension omega-vscode-<version>.vsix` (or `cursor --install-extension ...`). Full steps: [Install the VS Code and Cursor extension](../../docs/public-docs/get-started/editor-extension.md).
+Each Omega release attaches `omega-vscode-<version>.vsix`. Install it with `code --install-extension omega-vscode-<version>.vsix` (or `cursor --install-extension ...`), or run **Extensions: Install from VSIX...** in the editor. The extension is not on the VS Code Marketplace or Open VSX yet. Full steps: [Install the VS Code and Cursor extension](../../docs/public-docs/get-started/editor-extension.md).
 
 ## Build & Test
 
