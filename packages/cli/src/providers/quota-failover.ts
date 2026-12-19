@@ -11,7 +11,7 @@ import type { ProviderAccount } from "./account.js";
 /** A missing provider reset hint gets a bounded cooldown rather than a permanent lockout. */
 export const DEFAULT_QUOTA_COOLDOWN_MS = 60 * 60 * 1000;
 
-const QUOTA_TEXT = /insufficient[_ ]quota|exceeded your current quota|out of credits?|insufficient (?:credits?|balance|funds)|usage[_ -]?limit|plan[_ -]?limit|quota(?:|_)/iu;
+const QUOTA_TEXT = /insufficient[_ ]quota|exceeded your current quota|out of credits?|insufficient (?:credits?|balance|funds)|usage[_ -]?limit|plan[_ -]?limit|quota(?:\b|_)/iu;
 
 export interface QuotaAccountProvider {
   readonly account: ProviderAccount;
