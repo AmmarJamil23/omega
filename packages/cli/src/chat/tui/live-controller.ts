@@ -125,6 +125,7 @@ import {
   type ChatOperatingEnvironment,
 } from "../agent-runtime.js";
 import { isTrivialChatPrompt } from "../trivial-turn.js";
+import { createChatExplorationBudget } from "../exploration-budget.js";
 import { CHAT_SESSION_USER_METADATA_KEY } from "../chat-user-id.js";
 import {
   CHAT_DENIED_COMMANDS,
@@ -8265,6 +8266,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
             ...(runtimeToolCallBudget !== undefined
               ? { toolCallBudget: runtimeToolCallBudget }
               : {}),
+            runContext: { explorationBudget: createChatExplorationBudget(turnInquiryText) },
             // Explicitly filtered turns are a security/behavior boundary, not a provider hint.
             // This also keeps read-only recovery passes from re-acquiring forge controls.
             strictToolAllowlist:
