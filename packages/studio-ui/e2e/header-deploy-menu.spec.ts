@@ -254,8 +254,8 @@ describe("an agent's tool calls on the map", () => {
 
 /** Every width the header is checked at: the band edges (599/600, 899/900, 1023/1024) and the widths the review measured. */
 const WIDTHS = [
-  320, 360, 390, 480, 599, 600, 620, 640, 650, 680, 700, 720, 768, 820, 899, 900, 960, 1023, 1024, 1100, 1280,
-  1440, 1600,
+  320, 360, 390, 480, 599, 600, 620, 640, 650, 680, 700, 720, 768, 820, 899, 900, 960, 1023, 1024,
+  1100, 1280, 1440, 1600,
 ];
 const SHOT_WIDTHS = new Set([600, 650, 700, 768, 1280]);
 
