@@ -20,6 +20,9 @@ export function buildSessionKey(source: MessageSource): string;
 export function chunkMessage(text: string, max: number): string[];
 
 // @public
+export function createFsGatewayDedupeStore(env?: NodeJS.ProcessEnv, options?: GatewayDedupeStoreOptions): GatewayDedupeStore;
+
+// @public
 export function createFsIdentityPersistence(env?: NodeJS.ProcessEnv): IdentityPersistence;
 
 // @public
@@ -242,6 +245,18 @@ export interface GatewayConfig {
 }
 
 // @public
+export interface GatewayDedupeStore {
+    claim(key: string): boolean;
+    release(key: string): void;
+}
+
+// @public
+export interface GatewayDedupeStoreOptions {
+    readonly cap?: number;
+    readonly now?: () => number;
+}
+
+// @public
 export interface GatewayHandleOptions {
     readonly onAdmitted?: () => void;
     readonly onProgress?: (partial: string) => void;
@@ -310,6 +325,7 @@ export interface GatewayRunnerOptions {
     readonly authorize?: Authorize;
     readonly brain: GatewayBrain;
     readonly dedupeCap?: number;
+    readonly dedupeStore?: GatewayDedupeStore;
     readonly gate?: Gate;
     readonly onEvent?: (event: GatewayLogEvent) => void;
     readonly resolveAccount?: (event: MessageEvent_2) => string | undefined | Promise<string | undefined>;
