@@ -42,7 +42,7 @@ describe("backup command", () => {
     const { home, workspace } = await fixture();
     const env = { OMEGA_HOME: home };
     const created = output();
-    expect(await backupCommand(["create", "--workspace", workspace, "--label", "before-change", "--json"], { ...created.stdout, env })).toBe(0);
+    expect(await backupCommand(["create", "--workspace", workspace, "--label", "before-change", "--json"], { stdout: created.stdout, env })).toBe(0);
     const summary = JSON.parse(created.lines[0]!) as { id: string; items: Array<{ relativePath: string; exists: boolean }> };
     expect(summary.items.filter((item) => item.exists).map((item) => item.relativePath)).toEqual([
       ".omega/skills.json",
@@ -52,7 +52,7 @@ describe("backup command", () => {
     expect(summary.items.some((item) => item.relativePath.includes("credential"))).toBe(false);
 
     const listed = output();
-    expect(await backupCommand(["list", "--json"], { ...listed.stdout, env })).toBe(0);
+    expect(await backupCommand(["list", "--json"], { stdout: listed.stdout, env })).toBe(0);
     expect((JSON.parse(listed.lines[0]!) as { backups: Array<{ id: string; label?: string }> }).backups).toEqual([
       expect.objectContaining({ id: summary.id, label: "before-change" })
     ]);
@@ -61,7 +61,7 @@ describe("backup command", () => {
     await writeFile(path.join(workspace, ".omega", "memory.json"), JSON.stringify({ records: ["changed"] }));
     await writeFile(path.join(workspace, ".omega", "new-unrelated.json"), "keep");
     const restored = output();
-    expect(await backupCommand(["restore", summary.id, "--workspace", workspace, "--yes", "--json"], { ...restored.stdout, env })).toBe(0);
+    expect(await backupCommand(["restore", summary.id, "--workspace", workspace, "--yes", "--json"], { stdout: restored.stdout, env })).toBe(0);
     expect(await readFile(path.join(workspace, ".omega", "skills.json"), "utf8")).toContain("v1");
     expect(await readFile(path.join(workspace, ".omega", "memory.json"), "utf8")).toContain("memory-v1");
     expect(await readFile(path.join(workspace, ".omega", "chat-sessions.json"), "utf8")).toContain("session-v1");
@@ -72,7 +72,7 @@ describe("backup command", () => {
     const { home, workspace } = await fixture();
     const env = { OMEGA_HOME: home };
     const created = output();
-    await backupCommand(["create", "--workspace", workspace, "--json"], { ...created.stdout, env });
+    await backupCommand(["create", "--workspace", workspace, "--json"], { stdout: created.stdout, env });
     const id = (JSON.parse(created.lines[0]!) as { id: string }).id;
     const errors: string[] = [];
     expect(await backupCommand(["restore", id, "--workspace", workspace], {
