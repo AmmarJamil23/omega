@@ -449,6 +449,57 @@ describe("ChatApp approval one-key answers (F24/F20)", () => {
     expect(harness.resolveApproval).toHaveBeenCalledTimes(1);
     expect(lastFrame() ?? "").toContain("pnpm publish");
   });
+
+  // The held key of that split must never decide a card. An overlay was open when a high-risk card
+  // arrived, so the card took the keys behind an arrival barrier. ESC + `1` in one read: the Esc is
+  // spent handing the card the keys, and the held `1` then reached the armed card and granted "once".
+  // A consent surface now reads the held key as the Alt+1 it arrived as: stray text, never consent.
+  it("Esc merged with `1` over an arrival barrier hands the card the keys and grants nothing", async () => {
+    const harness = approvalHarness(() => Promise.resolve());
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    stdin.write("\u0010"); // Ctrl-P opens an overlay
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    harness.emit(REMOTE_REQUEST);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
+    await new Promise((resolve) => setTimeout(resolve, 900));
+
+    stdin.write(`${ESC}1`);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(harness.resolveApproval).not.toHaveBeenCalledWith("ap-1", "once");
+    expect(harness.resolveApproval).not.toHaveBeenCalled();
+    expect(lastFrame() ?? "").toContain("rm -rf tmp");
+
+    stdin.write(ESC); // the card is still answerable, and Esc still denies it
+    await vi.waitFor(() => expect(harness.resolveApproval).toHaveBeenCalledWith("ap-1", "deny"));
+    expect(harness.resolveApproval).toHaveBeenCalledTimes(1);
+  });
+
+  // The same hole through a stuck submit: the card's deny was never acknowledged, the Esc of ESC + `1`
+  // stops waiting and hands the card back armed, and the held `1` must not turn that deny into a grant.
+  it("Esc merged with `1` while a deny is stuck submitting hands the card back and grants nothing", async () => {
+    const harness = approvalHarness(() => new Promise<void>(() => {})); // never settles
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={harness.controller} initialStatus={STATUS} columns={110} rows={30} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("type a task"));
+    harness.emit(REMOTE_REQUEST);
+    await vi.waitFor(() => expect(lastFrame() ?? "").toContain("rm -rf tmp"));
+    await new Promise((resolve) => setTimeout(resolve, 700));
+
+    stdin.write(ESC); // deny, never acknowledged
+    await vi.waitFor(() => expect(harness.resolveApproval).toHaveBeenCalledWith("ap-1", "deny"));
+    await settleKey();
+
+    stdin.write(`${ESC}1`);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    expect(harness.resolveApproval).not.toHaveBeenCalledWith("ap-1", "once");
+    expect(harness.resolveApproval).toHaveBeenCalledTimes(1);
+    expect(lastFrame() ?? "").toContain("you stopped waiting"); // the Esc acted: the card is answerable again
+    expect(lastFrame() ?? "").toContain("rm -rf tmp");
+  });
 });
 
 function approvalHarness(

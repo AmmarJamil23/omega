@@ -3,6 +3,7 @@ import { describe, expect, it, vi } from "vitest";
 import {
   ESC_SPLIT_CHAR_DELAY_MS,
   PASTE_STALE_MS,
+  asConsentKey,
   createTerminalInputGuard,
   crashesInkKeyParser,
   installTerminalInputGuard,
@@ -408,6 +409,40 @@ describe("rule 6 — Esc read together with the next key", () => {
         emitter.emit("input", "x");
         expect(seen).toEqual([`${ESC}f`, "x"]);
         expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("a consent surface reads ONLY the held key as Alt+key, so it can never decide a card", () => {
+      vi.useFakeTimers();
+      try {
+        const emitter = new EventEmitter();
+        const judged: Array<[string, boolean | undefined]> = [];
+        emitter.on("input", (value: string) => { judged.push([value, asConsentKey({ meta: false }).meta]); });
+        installTerminalInputGuard(emitter, guardWith(() => false, { t: 1_000 }), () => undefined);
+        emitter.emit("input", `${ESC}1`);
+        emitter.emit("input", "2");
+        vi.advanceTimersByTime(ESC_SPLIT_CHAR_DELAY_MS);
+        emitter.emit("input", "3");
+        expect(judged).toEqual([[ESC, false], ["1", true], ["2", false], ["3", false]]);
+        expect(asConsentKey({ meta: false }).meta).toBe(false);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it("the held-key flag is cleared even when a listener throws", () => {
+      vi.useFakeTimers();
+      try {
+        const emitter = new EventEmitter();
+        const errors: unknown[] = [];
+        emitter.on("input", (value: string) => { if (value === "1") throw new Error("boom"); });
+        installTerminalInputGuard(emitter, guardWith(() => false, { t: 1_000 }), (error) => errors.push(error));
+        emitter.emit("input", `${ESC}1`);
+        vi.advanceTimersByTime(ESC_SPLIT_CHAR_DELAY_MS);
+        expect(errors).toHaveLength(1);
+        expect(asConsentKey({ meta: false }).meta).toBe(false);
       } finally {
         vi.useRealTimers();
       }

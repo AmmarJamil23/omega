@@ -276,7 +276,7 @@ export function installTerminalInputGuard(
   };
   const release = (char: string, queue: string[]): void => {
     held = undefined;
-    broadcast(char);
+    asHeldSplitKey(() => broadcast(char)); // a consent surface reads it as the Alt+key it arrived as
     while (queue.length > 0) {
       deliver(queue.shift()!);
       const next = currentHold();
@@ -398,6 +398,32 @@ export interface TerminalInputGuardOptions {
    * splits it into Esc then `ch`. Omitted: every chord is live (the event passes as before).
    */
   readonly metaChordIsLive?: (ch: string) => boolean;
+}
+
+/**
+ * Consent safety. The held key was typed as part of ESC + key, and the Esc delivered ahead of it can
+ * leave an ARMED approval card under it: the Esc was spent handing a card the keys (its arrival
+ * barrier), closing the card's full view, or abandoning a submit the controller never acknowledged.
+ * A `1` landing there would grant the command. So while the held key is broadcast, consent surfaces
+ * (the approval card, the trust prompt) read it through {@link asConsentKey}: still Alt+key, which
+ * every consent rule treats as stray text that never decides. Listeners run synchronously inside the
+ * broadcast, so the flag never reaches any other key.
+ */
+let deliveringHeldSplitKey = false;
+
+function asHeldSplitKey(send: () => void): void {
+  const outer = deliveringHeldSplitKey;
+  deliveringHeldSplitKey = true;
+  try {
+    send();
+  } finally {
+    deliveringHeldSplitKey = outer;
+  }
+}
+
+/** The key as a consent surface must judge it: the held key of a split Esc keeps its Alt (meta) flag. */
+export function asConsentKey<K extends { readonly meta?: boolean }>(key: K): K {
+  return deliveringHeldSplitKey ? { ...key, meta: true } : key;
 }
 
 /** How long a split character waits behind its Esc: past the App's Esc deferral, tied to it. */
