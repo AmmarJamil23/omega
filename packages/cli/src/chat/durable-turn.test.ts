@@ -11,6 +11,7 @@ import {
   formatFailoverReceipt,
   formatFailoverRollbackReceipt,
   formatResumeReceipt,
+  isModelFamilyFailure,
   isVendorBrownout,
   meteredFailoverPermission,
   pickFailoverChainCandidate,
@@ -53,6 +54,20 @@ describe("isVendorBrownout (W3-08)", () => {
     expect(isVendorBrownout(new Error("getaddrinfo ENOTFOUND api.host"))).toBe(false);
     expect(isVendorBrownout(new Error("socket hang up EPIPE"))).toBe(false);
     expect(isVendorBrownout(new Error("401 Unauthorized: invalid api key"))).toBe(false);
+  });
+});
+
+describe("isModelFamilyFailure", () => {
+  it("recognizes provider model and tool-schema failures", () => {
+    expect(isModelFamilyFailure(Object.assign(new Error("400 invalid tool schema"), { status: 400 }))).toBe(true);
+    expect(isModelFamilyFailure(Object.assign(new Error("400 unknown field: tools"), { status: 400 }))).toBe(true);
+    expect(isModelFamilyFailure(Object.assign(new Error("404 model not found"), { status: 404 }))).toBe(true);
+    expect(isModelFamilyFailure(new Error("model not supported by this deployment"))).toBe(true);
+  });
+
+  it("does not classify a plain user bad request as a family failure", () => {
+    expect(isModelFamilyFailure(new Error("400 invalid request: prompt is too long"))).toBe(false);
+    expect(isModelFamilyFailure(new Error("400 invalid request field: city"))).toBe(false);
   });
 });
 
@@ -295,6 +310,25 @@ describe("decideTurnRecovery", () => {
   it("fails over in the clean window on a brownout with a configured alternate", () => {
     expect(decideTurnRecovery(input({ failoverProvider: anthropic })))
       .toEqual({ kind: "failover", provider: anthropic, reason: "rate limiting us" });
+  });
+
+  it("fails over a model-family rejection and names its cause", () => {
+    expect(decideTurnRecovery(input({
+      error: Object.assign(new Error("400 invalid tool schema"), { status: 400 }),
+      failoverProvider: anthropic,
+    }))).toEqual({ kind: "failover", provider: anthropic, reason: "tool schema rejected" });
+    expect(decideTurnRecovery(input({
+      error: Object.assign(new Error("404 model not found"), { status: 404 }),
+      failoverProvider: anthropic,
+    }))).toEqual({ kind: "failover", provider: anthropic, reason: "model unavailable" });
+  });
+
+  it("does not fail over a plain user bad request", () => {
+    expect(decideTurnRecovery(input({
+      error: new Error("400 invalid request: prompt is too long"),
+      failoverProvider: anthropic,
+      isTransient: () => true,
+    }))).toEqual({ kind: "rerequest" });
   });
 
   it("re-requests the same provider on a brownout with no configured alternate", () => {
