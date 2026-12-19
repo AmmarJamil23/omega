@@ -467,7 +467,7 @@ jobs:
           Push-Location $workspace
           try {
             node $omega setup --answers '{"backend":"echo","model":"echo"}' --apply --check --yes
-            $chat = @("!echo OMEGA_WINDOWS_SETUP_SHELL_OK", "/exit") | node $omega chat --no-tui --backend echo --model echo
+            $chat = @("!echo OMEGA_WINDOWS_SETUP_SHELL_OK", "/exit") | node $omega chat --no-tui --trust-directory trusted --backend echo --model echo
             if ($LASTEXITCODE -ne 0) { throw "omega chat exited with $LASTEXITCODE" }
             $chat | Tee-Object -FilePath (Join-Path $env:RUNNER_TEMP "omega-windows-shell-smoke.txt")
             if ($chat -notmatch "OMEGA_WINDOWS_SETUP_SHELL_OK") { throw "the shell smoke did not print its marker" }
