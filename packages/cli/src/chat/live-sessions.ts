@@ -190,6 +190,26 @@ export function listLiveSessions(options: {
   return out.sort((left, right) => right.startedAt.localeCompare(left.startedAt));
 }
 
+/**
+ * Find live chats in the same checkout, excluding the process asking the question. Worktrees have
+ * different absolute workspace paths, so they do not trigger the shared-checkout warning.
+ */
+export function listConcurrentLiveSessions(
+  workspace: string,
+  options: {
+    readonly env?: NodeJS.ProcessEnv;
+    readonly pid?: number;
+    readonly isAlive?: (pid: number) => boolean;
+    readonly prune?: boolean;
+  } = {}
+): LiveSessionEntry[] {
+  const { pid = process.pid, ...listOptions } = options;
+  const resolvedWorkspace = path.resolve(workspace);
+  return listLiveSessions(listOptions).filter((entry) =>
+    entry.pid !== pid && path.resolve(entry.workspace) === resolvedWorkspace
+  );
+}
+
 function readEntry(file: string): LiveSessionEntry | undefined {
   try {
     const raw: unknown = JSON.parse(readFileSync(file, "utf8"));
