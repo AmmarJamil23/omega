@@ -465,7 +465,7 @@ import { currentGitBranch } from "../git-branch.js";
 import { createChatOperatorState, describePermissionMode, operatorSnapshot, applyOperatorControlFrame, launchRequestsFullAccess, CHAT_PERMISSION_MODES, CHAT_PERMISSION_CYCLE, type ChatPermissionMode } from "../operator-state.js";
 import { evaluateChatManagedLaunchPolicy } from "../managed-launch-policy.js";
 import { bucketDurationMs, classifyEndpointKind, classifyTelemetryErrorClass, getTelemetryClient, telemetryHttpStatus } from "../../telemetry/index.js";
-import { checkManagedModePolicy } from "../managed-settings.js";
+import { checkManagedModePolicy, matchesPolicyPattern } from "../managed-settings.js";
 import { resolvePermissionProfile, type PermissionProfile } from "../permission-profiles.js";
 import { applyExplicitEffortPosture, writeEffortPosture } from "../operator-effort-posture.js";
 import { formatChatEmptyStateReceipt } from "../empty-state-next-steps.js";
@@ -569,6 +569,8 @@ import {
   parseProviderFailoverChain,
   pickFailoverChainCandidate,
   pickFailoverProvider,
+  remoteFailoverAllowed,
+  remoteChatRouteBlockReason,
 } from "../durable-turn.js";
 import {
   shouldRunVerifiedRetry,
@@ -3165,6 +3167,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     : undefined;
   let hardIsolatedAgentCommands = false;
   let handlers: TuiEventHandlers | undefined;
+  let activeManagedAllowedProviders: readonly string[] | undefined;
   // The working-row label this controller last painted (the reducer keeps a label until a frame
   // replaces it), so a transport backoff's line can be taken back down to it.
   let lastHudLabel: string | undefined;
@@ -5679,6 +5682,11 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (opt === undefined) {
       return { ok: false, reason: `unknown model provider: ${vendor}` };
     }
+    const blockReason = remoteChatRouteBlockReason({
+      option: opt,
+      env: options.io.env ?? process.env,
+    });
+    if (blockReason !== undefined) return { ok: false, reason: blockReason };
     // TUI-B06 (FR-02): a keyless local server binds with no key once it answers; it used to be refused here
     // as "not configured" although the picker said "no key needed".
     const local = await localServerPick(opt, modelId);
@@ -5924,6 +5932,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           return;
         }
         let activeTuiProfileCache: PermissionProfile | undefined = tuiLaunchPolicy.profile;
+        activeManagedAllowedProviders = tuiLaunchPolicy.managed.settings.auth?.allowedProviders;
         // f0000 — the configured MCP servers as they are NOW. `rt.config` is the startup snapshot, but
         // `/mcp add|enable|disable` write the user config mid-session (addMcpServer / the enable
         // toggle below), so `/mcp list` read from the snapshot said "mcp servers · 0 … none configured"
@@ -5962,6 +5971,22 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
         routeWitnessBackend = rt.requestedBackend ?? activeBackend;
         activeProvider = injectedProvider ? rt.provider.id : rt.chatVendor ?? activeBackend;
         activeProviderSource = !injectedProvider && rt.chatVendor !== undefined ? "connect" : "other";
+        const activeRouteOption = modelOptions().find(
+          (option) => option.vendor.trim().toLowerCase() === activeProvider.trim().toLowerCase(),
+        );
+        const startupRouteBlockReason = remoteChatRouteBlockReason({
+          ...(activeRouteOption !== undefined ? { option: activeRouteOption } : {}),
+          env: options.io.env ?? process.env,
+        });
+        if (startupRouteBlockReason !== undefined) {
+          recordStartupFailure(h, {
+            summary: startupRouteBlockReason,
+            fixes: ["Choose Ollama or LM Studio, or unset OMEGA_OFFLINE/OMEGA_LOCAL_ONLY before starting chat."],
+            code: TUI_STARTUP_REFUSED_CODE,
+          });
+          h.onStatus({ busy: false, statusLabel: "blocked by local-only mode" });
+          return;
+        }
         activeOpenAiAuthRoute = await resolveBoundOpenAiAuthRoute({
           provider: activeProvider,
           source: activeProviderSource,
@@ -10224,15 +10249,30 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                   }
                   // OMEGA_BENCH_FAILOVER chain first (ordered provider:model pairs); when the
                   // chain is unset or exhausted, the registry pick keeps its existing behavior.
+                  const effectiveEnv = options.io.env ?? process.env;
+                  const optionsForFailover = modelOptions();
+                  const currentOption = optionsForFailover.find(
+                    (option) => option.vendor.trim().toLowerCase() === activeProvider.trim().toLowerCase(),
+                  );
+                  const managedAllowed = (vendor: string): boolean =>
+                    activeManagedAllowedProviders === undefined
+                    || activeManagedAllowedProviders.some((pattern) => matchesPolicyPattern(pattern, vendor));
+                  const failoverPolicy = {
+                    env: effectiveEnv,
+                    ...(currentOption !== undefined ? { currentOption } : {}),
+                    allowRemoteFailover: remoteFailoverAllowed(effectiveEnv),
+                    isProviderAllowed: managedAllowed,
+                  } as const;
                   const chainCandidate = benchFailoverChain.length === 0
                     ? undefined
                     : pickFailoverChainCandidate({
                         chain: benchFailoverChain,
-                        options: modelOptions(),
+                        options: optionsForFailover,
                         currentVendor: activeProvider,
                         currentModel: model,
                         tried: failoverTriedVendors,
                         quarantined: quarantinedAutomaticFailoverVendors,
+                        ...failoverPolicy,
                       });
                   // A chain pick pins its model on a configured vendor; the registry pick keeps
                   // its option shape. Both flow through the same failover decision + receipt.
@@ -10246,12 +10286,13 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                         via: "env",
                       };
                   const failoverProvider = chainOption ?? pickFailoverProvider({
-                    options: modelOptions(),
+                    options: optionsForFailover,
                     currentVendor: activeProvider,
                     tried: new Set([
                       ...failoverTriedVendors,
                       ...quarantinedAutomaticFailoverVendors,
                     ]),
+                    ...failoverPolicy,
                   });
                   const decision = decideTurnRecovery({
                     error,
