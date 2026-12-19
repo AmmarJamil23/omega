@@ -1,4 +1,12 @@
-import { lstatSync, mkdirSync, mkdtempSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import {
+  lstatSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  symlinkSync,
+  writeFileSync,
+} from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
@@ -114,7 +122,9 @@ describe("persistent workspace inventory", () => {
       const map = await buildWorkspaceMap(sandbox);
       expect(map.entries).toContain("src/keep.ts");
       expect(readFileSync(victim, "utf8")).toBe("keep me\n");
-      expect(lstatSync(path.join(root, ".omega", "workspace-index.json")).isSymbolicLink()).toBe(true);
+      expect(lstatSync(path.join(root, ".omega", "workspace-index.json")).isSymbolicLink()).toBe(
+        true,
+      );
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
