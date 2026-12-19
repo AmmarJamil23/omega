@@ -63,7 +63,7 @@ describe("resolveSearchProvider fallback note", () => {
 
   it("names the first variable when none is set (alternative names for one key stay one hint)", () => {
     expect(resolveSearchProvider({ env: { OMEGA_SEARCH_PROVIDER: "google" } }).note).toContain("set GOOGLE_SEARCH_API_KEY; trying");
-    expect(resolveSearchProvider({ env: { OMEGA_SEARCH_PROVIDER: "you" } }).note).toContain("set YOUCOM_API_KEY for You.com");
+    expect(resolveSearchProvider({ env: { OMEGA_SEARCH_PROVIDER: "you" } }).note).toContain("set YOUCOM_API_KEY; trying");
   });
 });
 
