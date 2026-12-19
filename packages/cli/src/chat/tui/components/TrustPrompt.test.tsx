@@ -6,6 +6,7 @@ import { TRUST_OPTIONS, TrustPrompt, trustCardEraseDraft, trustCardKeptDraft, tr
 } from "./TrustPrompt.js";
 import { buildTrustCeremony } from "../../directory-trust.js";
 import { defaultTuiTheme } from "../theme.js";
+import { collapsePaste } from "../paste-collapse.js";
 
 /** Raw terminal bytes: Esc, and the arrow sequences. */
 const ESC = "\u001b";
@@ -847,5 +848,51 @@ describe("trust card input: paste, Backspace, Alt chords", () => {
     expect(trustCardEraseDraft("tehe")).toBe("teh");
     expect(trustCardEraseDraft("ok 🙂")).toBe("ok ");
     expect(trustCardEraseDraft("")).toBe("");
+  });
+
+  it("Backspace takes a paste token off the draft as one unit, as the composer does", () => {
+    const token = collapsePaste("line\n".repeat(20), "")?.placeholder ?? "";
+    expect(token).not.toBe("");
+    expect(trustCardEraseDraft(`see ${token}`)).toBe("see ");
+  });
+
+  it("keys inside a bracketed paste never move, disarm or decide", async () => {
+    const pastes = [
+      [UP, UP, "\r"],
+      [`${ESC}[Z`, `${ESC}[Z`, "\r"],
+      ["\t", "\r"],
+      ["rm ", UP, UP, "\r", ESC, "\r"]
+    ];
+    for (const inner of pastes) {
+      for (const whole of [false, true]) {
+        const onDecide = vi.fn();
+        const onStrayInput = vi.fn();
+        const { stdin, unmount } = render(
+          <TrustPrompt theme={defaultTuiTheme} ceremony={CEREMONY_PLAIN} columns={100} opensOn="reduced" onDecide={onDecide} onStrayInput={onStrayInput} />
+        );
+        await sleep(SETTLE);
+        const events = [`${ESC}[200~`, ...inner, `${ESC}[201~`];
+        if (whole) {
+          stdin.write(events.join(""));
+        } else {
+          for (const bytes of events) {
+            stdin.write(bytes);
+            await sleep(5);
+          }
+        }
+        await sleep(SETTLE);
+        expect(onDecide).not.toHaveBeenCalled();
+        // Typing still holds Enter after the end marker; a real key then hands it back on the safe row.
+        stdin.write("\r");
+        await sleep(SETTLE);
+        expect(onDecide).not.toHaveBeenCalled();
+        stdin.write(DOWN);
+        await sleep(SETTLE);
+        stdin.write("\r");
+        await sleep(SETTLE);
+        expect(onDecide).toHaveBeenCalledWith(REDUCED_SESSION);
+        unmount();
+      }
+    }
   });
 });

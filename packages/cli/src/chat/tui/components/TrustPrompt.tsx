@@ -11,8 +11,9 @@ import {
   consentShortcutsArmed,
   safeDefaultIndex
 } from "../consent-gesture.js";
-import { carriesPasteMarker, sanitizeStrayPromptText } from "../terminal-input.js";
-import { graphemeBefore } from "./Composer.js";
+import { pasteMarkerEdge, sanitizeStrayPromptText } from "../terminal-input.js";
+import { PASTE_STALE_MS } from "../terminal-input-guard.js";
+import { applyComposerKey } from "./Composer.js";
 
 /**
  * W3-05 — the directory trust card: shown the first time the full-screen chat opens in a directory, and again on
@@ -204,9 +205,14 @@ export function trustCardKeptDraft(draft: string, text: string): string {
   return draft.length === 0 && text.trim().length === 0 ? draft : draft + text;
 }
 
-/** The draft after Backspace at the card: its last character removed. */
+const BACKSPACE_KEY = {
+  return: false, shift: false, backspace: true, delete: false, upArrow: false, downArrow: false,
+  leftArrow: false, rightArrow: false, ctrl: false, meta: false, tab: false, escape: false
+} as const;
+
+/** The draft after Backspace at the card: the composer's own erase at the end (a paste token goes as one unit). */
 export function trustCardEraseDraft(draft: string): string {
-  return draft.slice(0, graphemeBefore(draft, draft.length));
+  return applyComposerKey({ value: draft, historyIndex: 0 }, "", BACKSPACE_KEY, []).value;
 }
 
 /** Index typing moves the highlight to: `reduced`. */
@@ -290,6 +296,12 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
    * while this is set. A REF, deliberately: React state is a commit behind.
    */
   const typedRef = useRef(false);
+  /**
+   * When the last event of an open bracketed paste arrived (undefined: no paste open). Ink splits a paste at every
+   * ESC, so its arrows, Tabs and line breaks reach the card as separate keys: between the markers every event is
+   * clipboard content, never a gesture. A paste whose end marker is lost closes after `PASTE_STALE_MS` of quiet.
+   */
+  const pasteAtRef = useRef<number | undefined>(undefined);
   /** Display mirror of {@link typedRef} — never read for the decision. */
   const [typedHint, setTypedHint] = useState(false);
   const [refusal, setRefusal] = useState<string | undefined>(undefined);
@@ -347,14 +359,22 @@ export function TrustPrompt({ theme, ceremony, columns, rows, onDecide, onStrayI
       }
       return;
     }
-    // A paste is never a keystroke: its marker counts as typing, so a pasted space cannot save and a pasted
-    // line break (which Ink delivers as its own Return) is refused like Enter after typing.
-    if (carriesPasteMarker(input)) {
+    // A paste is never a keystroke: its markers count as typing, and every event between them is text. A pasted
+    // line break is refused like Enter after typing; a pasted arrow, Tab or Esc moves, disarms and decides nothing.
+    const at = now();
+    const edge = pasteMarkerEdge(input);
+    if (edge !== undefined) {
       markTyped();
+      pasteAtRef.current = edge === "start" ? at : undefined;
     }
+    const pasting = edge === undefined && pasteAtRef.current !== undefined && at - pasteAtRef.current <= PASTE_STALE_MS;
+    pasteAtRef.current = pasting || edge === "start" ? at : undefined;
     // Consent rule 9's arming, shared with the approval card's digit shortcuts: a cue that saves needs the same.
-    const armed = consentShortcutsArmed({ shownMs: now() - (shownAtRef.current ?? 0), strayText: strayRef.current, arrivalBarrier: false });
-    const action = trustPromptAction(input, key as TrustKey, selRef.current, typedRef.current, armed);
+    const armed = consentShortcutsArmed({ shownMs: at - (shownAtRef.current ?? 0), strayText: strayRef.current, arrivalBarrier: false });
+    const action = trustPromptAction(input, key as TrustKey, selRef.current, typedRef.current || pasting, armed && !pasting);
+    if (pasting && action.kind !== "text" && action.kind !== "refuse") {
+      return;
+    }
     if (action.kind === "decide") {
       decide({ kind: "decide", decision: action.decision, remember: rememberRef.current });
     } else if (action.kind === "preview") {
