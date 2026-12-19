@@ -28,7 +28,7 @@ export function openRunHref(run: { readonly id: string; readonly threadId: strin
 const shownOr = (control: HTMLElement | null, menu: HTMLElement | null) => (control !== null && control.getClientRects().length > 0 ? control : menu);
 
 /** The header's deployment controls the menu lists: only those the header has now (Schedules when the server lists any). */
-const deploymentItems = (info: unknown) => {
+export const deploymentItems = (info: unknown) => {
   const serving = served(info);
   const stopWords = serveOwnStop(info) ? "Stop or resume this server" : "Stop or resume the deployment";
   return ([["deploy", "Deploy"], ["schedules", "Schedules"], ["stop", stopWords]] as const)
@@ -43,23 +43,30 @@ function deploymentDrawn(): boolean {
   return document.querySelector('[data-testid="header"]') !== null;
 }
 
-/** The header's deployment controls as the menu's items. */
-function DeploymentItems({ choose }: { readonly choose: (action: HeaderAction) => void }): ReactElement | null {
+/**
+ * The header's deployment controls as a menu's items: the phone's ☰ list (`header-menu`, the default) and, inside an agent on a
+ * wider screen, the header's own Deploy menu (app/DeployMenu.tsx, `header-deploy-menu`). `prefix` names each item's testid and
+ * ids, so the two lists never share one; `className` is the group's look in that list.
+ */
+export function DeploymentItems({ choose, prefix = "header-menu", className = "header-places-deployment" }: {
+  readonly choose: (action: HeaderAction) => void; readonly prefix?: string; readonly className?: string;
+}): ReactElement | null {
   const refusals = { deploy: useCallerRefusal("deployment:deploy"), schedules: null, stop: useCallerRefusal("deployment:stop") };
   const items = deploymentItems(useOptionalConnection()?.connection.info);
   if (items.length === 0) return null;
-  return <span className="header-places-deployment" role="group" aria-labelledby="header-deployment-head" data-testid="header-menu-deployment">
-    <span className="header-places-head" id="header-deployment-head">Deployment</span>
+  const head = prefix === "header-menu" ? "header-deployment-head" : `${prefix}-head`;
+  return <span className={className} role="group" aria-labelledby={head} data-testid={`${prefix}-deployment`}>
+    <span className="header-places-head" id={head}>Deployment</span>
     {items.map(([action, words]) => {
       const reason = refusals[action];
       if (reason === null) {
-        return <button key={action} type="button" data-testid={`header-menu-${action}`} className="link-button header-place" onClick={() => choose(action)}>{words}</button>;
+        return <button key={action} type="button" data-testid={`${prefix}-${action}`} className="link-button header-place" onClick={() => choose(action)}>{words}</button>;
       }
       // A refused item stays in the list, greyed, and a tap on it or its reason does nothing (the list stays open, so the reason can be
       // read). The reason is its own line under the item, outside the button, so the item's name stays its words and the reason describes it.
-      const note = `header-menu-${action}-refused`;
+      const note = `${prefix}-${action}-refused`;
       return <span key={action} className="refused-control" style={{ paddingLeft: 12, paddingBottom: 4 }} onClick={(event) => event.stopPropagation()}>
-        <button type="button" data-testid={`header-menu-${action}`} className="link-button header-place menu-refused" style={{ paddingLeft: 0 }}
+        <button type="button" data-testid={`${prefix}-${action}`} className="link-button header-place menu-refused" style={{ paddingLeft: 0 }}
           aria-disabled={true} data-refused="true" title={reason} aria-describedby={note}>{words}</button>
         <RefusedNote reason={reason} id={note} className="refused-line" />
       </span>;

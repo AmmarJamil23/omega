@@ -2,7 +2,8 @@
 // The entry header and the map's head counted as e2e/density.ts counts calm rule 14, in the states p14-density and u4
 // measure: every visible link, button, field, summary, role=button/tab/link/switch/checkbox and tabindex >= 0, a control
 // inside a counted button or link being one. jsdom has no layout or stylesheet, so "visible" here is [hidden], inert,
-// aria-hidden, and the header's own rules read from studio.css (Deploy and Schedules out of a conversation's row, the theme
+// aria-hidden, and the header's own rules read from studio.css (Deploy and Schedules out of a conversation's row, the one Deploy
+// menu in their place from 600 px, the theme
 // too from 600 px, the places' menu button only on a phone, the places in its closed list there, and no Studio mark in a
 // conversation there: Home is the menu's first item). The browser count of the whole page stays the e2e spec's; this pins what the header and the map's head add.
 import { act, useState, type ReactElement } from "react";
@@ -15,6 +16,7 @@ import { Header } from "./Header.js";
 import { MapHead } from "./MapHead.js";
 import { ViewToggle } from "./ViewToggle.js";
 import { SchedulesAction } from "../schedules/SchedulesAction.js";
+import { DeployMenu } from "./DeployMenu.js";
 
 (globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true;
 
@@ -31,6 +33,7 @@ const SELECTOR = "a[href], button, input:not([type=hidden]), select, textarea, s
   "[role=checkbox], [tabindex]:not([tabindex='-1']), [contenteditable=true]";
 const QUIET = '.header[data-workspace="true"] .header-deploy, .header[data-workspace="true"] .header-schedules';
 const PHONE_GONE = '.header[data-workspace="true"] .header-deploy, .header[data-workspace="true"] .header-schedules, .header[data-workspace="true"] a.brand, ' +
+  '.header[data-workspace="true"] .header-deploy-menu, ' +
   '.crumb-project[data-deeper="true"], .crumb-entry[data-deeper="true"]';
 
 type Width = 1440 | 1024 | 390;
@@ -63,7 +66,7 @@ function Page({ width, waiting, mapOpen, timingShown = false, historyShown = fal
     <div className="studio">
       <Header project="studio-fixture" entry={{ id: "router", label: "Router" }} thread="Where is my order A-1001?" waiting={waiting} live
         theme="system" onTheme={() => undefined} slot={setSlot}
-        status={<><button type="button" className="button header-deploy" data-variant="secondary">Deploy</button><SchedulesAction /></>} />
+        status={<><button type="button" className="button header-deploy" data-variant="secondary">Deploy</button><DeployMenu /><SchedulesAction /></>} />
       {!wide && slot !== null && createPortal(
         <ViewToggle mapOpen={mapOpen} setMapOpen={() => undefined} segmented={segmented} mapButton={{ current: null }} history={history} />, slot)}
       <div className="map-pane" data-testid="map-pane" hidden={!showMap}>
@@ -95,10 +98,10 @@ describe("what the header and the map's head add to the count", () => {
   });
 
   it.each([
-    { width: 1440, waiting: 0, want: ["brand:Studio", "header-entry:Router", "projects-link:Projects", "runs-open:Runs", "review-open:Review", "map-view-map:Map"] },
-    { width: 1440, waiting: 1, want: ["brand:Studio", "header-entry:Router", "projects-link:Projects", "runs-open:Runs", "review-open:Review", "waiting-badge:1 waiting", "map-view-map:Map"] },
-    { width: 1024, waiting: 0, want: ["brand:Studio", "header-entry:Router", "projects-link:Projects", "runs-open:Runs", "review-open:Review", "view-story:Story"] },
-    { width: 1024, waiting: 1, want: ["brand:Studio", "header-entry:Router", "projects-link:Projects", "runs-open:Runs", "review-open:Review", "waiting-badge:1 waiting", "view-story:Story"] },
+    { width: 1440, waiting: 0, want: ["brand:Studio", "header-entry:Router", "header-deploy-menu:Deploy", "projects-link:Projects", "runs-open:Runs", "review-open:Review", "map-view-map:Map"] },
+    { width: 1440, waiting: 1, want: ["brand:Studio", "header-entry:Router", "header-deploy-menu:Deploy", "projects-link:Projects", "runs-open:Runs", "review-open:Review", "waiting-badge:1 waiting", "map-view-map:Map"] },
+    { width: 1024, waiting: 0, want: ["brand:Studio", "header-entry:Router", "header-deploy-menu:Deploy", "projects-link:Projects", "runs-open:Runs", "review-open:Review", "view-story:Story"] },
+    { width: 1024, waiting: 1, want: ["brand:Studio", "header-entry:Router", "header-deploy-menu:Deploy", "projects-link:Projects", "runs-open:Runs", "review-open:Review", "waiting-badge:1 waiting", "view-story:Story"] },
     { width: 390, waiting: 0, want: ["header-menu:Projects, Runs, Review and Deployment", "view-story:Story", "theme-toggle:Theme: System. Change theme"] },
     { width: 390, waiting: 1, want: ["header-menu:Projects, Runs, Review and Deployment", "waiting-badge:1 waiting", "view-story:Story", "theme-toggle:Theme: System. Change theme"] }
   ] as const)("at $width with $waiting waiting, the story shown: $want.length controls", ({ width, waiting, want }) => {
