@@ -51,7 +51,7 @@ import type { ChatTuiController, TuiApprovalRequest, TuiEventHandlers, TuiMessag
 import type { RunningProcess } from "../process-registry.js";
 import type { SocietyTree } from "../../society/contract.js";
 import { applyTuiEvent, initialTuiState, type TuiEvent } from "./state.js";
-import { persistTranscript } from "../session-controls.js";
+import { chatFailedTurnOf, persistTranscript, restoreTranscript } from "../session-controls.js";
 import { OmegaConnectStore } from "../../connect/store.js";
 import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { ALPHA_PARITY_COMPLETION_INSTRUCTIONS } from "@omega/agent-harness/agent";
@@ -9733,6 +9733,50 @@ describe("live TUI controller (real runtime turn)", () => {
     expect(c.messages.some((message) => message.text.includes("recovering from completed tool results"))).toBe(true);
   }, 30000);
 
+  it("persists failed-turn evidence after a tool settles and the provider fails", async () => {
+    const sessionStore = new InMemoryDurableRunStore();
+    const provider = new ToolThenFailProvider();
+    const c = collector();
+    const controller = createLiveTuiController({
+      io: {
+        provider,
+        memory: new InMemoryMemoryStore(),
+        sessionStore,
+        workspace: workspaceRoot,
+      },
+      args: [
+        "--model", "fixture",
+        "--session", "tui-failed-turn",
+        "--project", "workspace",
+        "--dangerously-allow-all-tools",
+        "--max-retries", "0",
+        "--no-society-auto",
+      ],
+      workspaceRoot,
+    });
+
+    await controller.start(c.handlers);
+    controller.setWorkflowMode?.("direct");
+    controller.submit("run the tool, then answer");
+    await vi.waitFor(() => expect(c.status.some((status) => status.busy === false && status.settledTurn === true)).toBe(true), { timeout: 8_000 });
+
+    let failure: ReturnType<typeof chatFailedTurnOf>;
+    await vi.waitFor(async () => {
+      const records = await sessionStore.list();
+      const record = records.find((item) => item.metadata?.chatSessionId === "tui-failed-turn");
+      expect(record).toBeDefined();
+      const transcript = restoreTranscript(record!);
+      failure = chatFailedTurnOf(transcript.at(-1)!);
+      expect(failure).toMatchObject({
+        error: "provider failed after tool result",
+        toolCalls: [expect.objectContaining({ id: "tui-failed-turn-tool", name: "terminal_exec" })],
+        toolResults: [expect.objectContaining({ id: "tui-failed-turn-tool", name: "terminal_exec" })],
+        outputs: [expect.objectContaining({ id: "tui-failed-turn-tool", stdout: expect.stringContaining("failed-turn-stdout") })],
+      });
+    }, { timeout: 10_000 });
+    expect(failure).toBeDefined();
+  }, 30000);
+
   it("rolls back a rejected failover and uses the original provider within the remaining budget", async () => {
     const state = { alternateAttempted: false };
     const provider = new BrownoutThenRecoveredAfterAlternateProvider(state);
@@ -17630,6 +17674,38 @@ class SlowThenFastProvider implements ModelProvider {
     }
     yield { kind: "model.stream.delta", content: "NEW-B-REPLY" };
     yield { kind: "model.stream.completed", response: { content: "NEW-B-REPLY" } };
+  }
+}
+
+/** A tool settles successfully, then the provider fails before it can write the answer. */
+class ToolThenFailProvider implements ModelProvider {
+  readonly id = "fixture";
+  readonly supports = ["text"] as const;
+  private calls = 0;
+
+  private nextResponse(request: ModelRequest): { content: string; toolCalls?: ToolCall[] } {
+    if (isHarnessSkeptic(request)) return HARNESS_SKEPTIC_RESPONSE;
+    this.calls += 1;
+    if (this.calls > 1) throw new Error("provider failed after tool result");
+    const toolCall: ToolCall = {
+      id: "tui-failed-turn-tool",
+      name: "terminal_exec" as ToolCall["name"],
+      arguments: {
+        command: process.execPath,
+        args: ["-e", "process.stdout.write('failed-turn-stdout'); process.stderr.write('failed-turn-stderr'); process.exit(7)"],
+      },
+    };
+    return { content: "", toolCalls: [toolCall] };
+  }
+
+  async *stream(request: ModelRequest): AsyncIterable<ModelStreamEvent> {
+    const response = this.nextResponse(request);
+    for (const toolCall of response.toolCalls ?? []) yield { kind: "model.stream.tool_call", toolCall };
+    yield { kind: "model.stream.completed", response };
+  }
+
+  async generate(request: ModelRequest): Promise<{ content: string; toolCalls?: ToolCall[] }> {
+    return this.nextResponse(request);
   }
 }
 

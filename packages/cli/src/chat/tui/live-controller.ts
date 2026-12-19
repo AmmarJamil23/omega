@@ -636,10 +636,12 @@ import { ChatSentinel, sentinelBudgetExceeded } from "../../chat-sentinel.js";
 import {
   renderSentinelCard,
   toChatSentinelRecord,
+  toToolCallRecord,
   turnActionSignature,
   turnMadeProgress,
   usageTokenCount,
 } from "../stream-records.js";
+import { createFailedTurnRecord, failedTurnMessage } from "../turn-checkpoint.js";
 import { assertChatSpendCapsUnset } from "../spend-cap-guard.js";
 import { CHAT_SUBAGENTS } from "../subagents.js";
 import {
@@ -9200,6 +9202,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       emitLifecycle("turn.accepted");
       const replyBeforeTurn = lastAssistantMessage;
       let turnError: unknown;
+      let failedTurnRecordPromise: ReturnType<typeof createFailedTurnRecord> | undefined;
       let out: RunOutput | void = undefined;
       let turnUsageRecorded = false;
       const turnTraceStart = liveRuntimeTrace?.events.length ?? 0;
@@ -12036,6 +12039,12 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
           finalizeReleaseRuntimeWitness?.();
         } catch (err) {
           turnError = err; // W1-04 — the settle hook below notifies "turn failed" instead of "done"
+          failedTurnRecordPromise = createFailedTurnRecord({
+            assistantContent: turnAcc,
+            error: err,
+            toolCalls: turnToolTraceMessages.flatMap((message) => message.toolCalls ?? []).map(toToolCallRecord),
+            toolResults: [...turnToolTraceResults],
+          }).catch(() => undefined);
           emitLifecycle("turn.error", safeTuiLifecycleErrorDetail(err));
           if (!signal.aborted) {
             const tuiTel = getTelemetryClient({ env: options.io.env ?? process.env, workspaceRoot: options.workspaceRoot, isTty: true });
@@ -12213,9 +12222,17 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
               const checkpointRecordId = resolveLiveChatSessionRecordId(sessionStore, sessionRecordId);
               const checkpointHistory = [...history];
               const checkpointUsage = currentUsageAccountingFn();
+              const checkpointFailedTurnRecord = failedTurnRecordPromise;
               postTurnSteps.push({
                 name: "the transcript checkpoint",
-                run: async () => { await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage); assertControllerHeldAdmission(); },
+                run: async () => {
+                  if (checkpointFailedTurnRecord !== undefined) {
+                    const failedTurn = await checkpointFailedTurnRecord;
+                    if (failedTurn !== undefined) checkpointHistory.push(failedTurnMessage(failedTurn));
+                  }
+                  await persistTranscriptToRecord(checkpointStore, checkpointRecordId, checkpointHistory, checkpointUsage);
+                  assertControllerHeldAdmission();
+                },
               });
             }
             if (

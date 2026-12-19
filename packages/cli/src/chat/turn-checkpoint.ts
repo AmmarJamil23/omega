@@ -115,26 +115,39 @@ export async function checkpointInterruptedTurn(input: InterruptedTurnCheckpoint
 }
 
 export async function checkpointFailedTurn(input: FailedTurnCheckpointInput): Promise<void> {
-  const failedTurn = await failedTurnRecord(input);
-  const partial = failedTurn.partialText.length > 0 ? `\n\nPartial answer:\n${failedTurn.partialText}` : "";
-  const card = `Turn failed: ${failedTurn.error}${partial}`;
+  const failedTurn = await createFailedTurnRecord(input);
   input.history.push(
     withChatTurnAuthor({ role: "user", content: input.userContent }, ownField(input, "userId")),
-    {
-      role: "assistant",
-      content: card,
-      metadata: { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue }
-    }
+    failedTurnMessage(failedTurn),
   );
   await persistTranscript(input.sessionStore, input.sessionRecordId, input.history);
+}
+
+/** Build the bounded durable evidence for a failed turn without adding it to a transcript. */
+export async function createFailedTurnRecord(
+  input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults">,
+): Promise<ChatFailedTurnRecord> {
+  const failedTurn = await failedTurnRecord(input);
+  return trimFailedTurnRecord(failedTurn);
+}
+
+/** Turn a failure record into the assistant message persisted in a chat transcript. */
+export function failedTurnMessage(failedTurn: ChatFailedTurnRecord): Message {
+  const partial = failedTurn.partialText.length > 0 ? `\n\nPartial answer:\n${failedTurn.partialText}` : "";
+  return {
+    role: "assistant",
+    content: `Turn failed: ${failedTurn.error}${partial}`,
+    metadata: { [CHAT_FAILED_TURN_METADATA_KEY]: failedTurn as unknown as JsonValue },
+  };
 }
 
 const FAILED_TURN_TEXT_MAX_CHARS = 4_000;
 const FAILED_TURN_ERROR_MAX_CHARS = 1_000;
 const FAILED_TURN_OUTPUT_MAX_CHARS = 4_000;
 const FAILED_TURN_MAX_TOOL_ROWS = 32;
+const FAILED_TURN_RECORD_MAX_JSON_CHARS = 120_000;
 
-async function failedTurnRecord(input: FailedTurnCheckpointInput): Promise<ChatFailedTurnRecord> {
+async function failedTurnRecord(input: Pick<FailedTurnCheckpointInput, "assistantContent" | "error" | "cause" | "toolCalls" | "toolResults">): Promise<ChatFailedTurnRecord> {
   const secrets = await knownSecretValues().catch(() => [] as string[]);
   const safe = (value: string, max: number): string => {
     const screened = String(screenToolResultSecrets(value).value);
@@ -188,6 +201,17 @@ async function failedTurnRecord(input: FailedTurnCheckpointInput): Promise<ChatF
     toolResults,
     outputs,
   };
+}
+
+function trimFailedTurnRecord(record: ChatFailedTurnRecord): ChatFailedTurnRecord {
+  let outputs = [...record.outputs];
+  while (outputs.length > 0) {
+    const candidate = { ...record, outputs };
+    if (JSON.stringify(candidate).length <= FAILED_TURN_RECORD_MAX_JSON_CHARS) return candidate;
+    // Keep the newest evidence: old shell receipts are the least useful when a turn is unusually noisy.
+    outputs = outputs.slice(1);
+  }
+  return { ...record, outputs };
 }
 
 export async function checkpointCompletedTurn(input: CompletedTurnCheckpointInput): Promise<CompletedTurnCheckpointResult> {
