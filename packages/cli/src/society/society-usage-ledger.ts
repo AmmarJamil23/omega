@@ -40,7 +40,7 @@ export interface SocietySpendSession {
    * Told about each call's usage as it is recorded, so the session total moves while the society runs. Leave it
    * out when the caller adds the turn's `usage` to the session itself once the turn returns.
    */
-  readonly add?: (usage: ModelUsage, child?: { readonly id: string; readonly model: string }) => void;
+  readonly add?: (usage: ModelUsage, child?: { readonly id: string; readonly model?: string }) => void;
   /**
    * Why no further member call may start, given this society's own usage so far (`session token budget`,
    * `session cost budget`), or `undefined` while the session is within its budgets.
@@ -69,7 +69,7 @@ export interface SocietyUsageLedger {
   /** Wrap `inner`: each call is recorded for `participant` as `role`; a member call is refused past the budget. */
   providerFor(inner: ModelProvider, participant: string, role: SocietyUsageRole): ModelProvider;
   /** Record usage spent outside a provider this ledger wraps (one member run). */
-  record(participant: string, role: SocietyUsageRole, usage: ModelUsage | undefined, child?: { readonly id: string; readonly model: string }): void;
+  record(participant: string, role: SocietyUsageRole, usage: ModelUsage | undefined, child?: { readonly id: string; readonly model?: string }): void;
   /**
    * Wrap a fixed-society member runner: the budget is checked before each run, and each of the run's model
    * responses is recorded for the assignee (through the runner's `onUsage`).
@@ -143,7 +143,7 @@ export function createSocietyUsageLedger(options: { readonly session?: SocietySp
     reasoningTokens += finiteTokens(usage?.reasoningTokens);
     // Preserve the usage object and its cache/thinking fields for route-aware pricing, including gateway identity.
     if (usage !== undefined && (input > 0 || output > 0 || finiteTokens(usage.reasoningTokens) > 0)) {
-      options.session?.add?.(usage, child);
+      options.session?.add?.(usage, child === undefined ? undefined : { id: child.id, ...(child.model !== undefined ? { model: child.model } : {}) });
     }
   };
   let firstBlock: string | undefined;

@@ -272,7 +272,7 @@ export interface ChatSessionSpend {
    * mode, where a society runs inside a tool); without it the caller adds the turn's `usage` once it returns (the
    * TUI's society route), and the check counts the society's own usage on top of the session's spend.
    */
-  society(options?: { readonly live?: boolean }): SocietySpendSession;
+  society(options?: { readonly live?: boolean; readonly childPrefix?: string }): SocietySpendSession;
 }
 
 export function createChatSessionSpend(input: {
@@ -396,8 +396,11 @@ export function createChatSessionSpend(input: {
     blockReason,
     society(options) {
       const stopped = (reason: string): void => { societyStops.push(reason); };
+      const prefix = options?.childPrefix;
+      const childIdentity = (child?: { readonly id: string; readonly model?: string }): { readonly id: string; readonly model: string } | undefined =>
+        child === undefined ? undefined : { id: prefix === undefined ? child.id : `${prefix}:${child.id}`, model: child.model ?? input.getModel() };
       return options?.live === true
-        ? { add: (usage, child) => spend.add(usage, "society", child), blockReason: () => blockReason(), stopped }
+        ? { add: (usage, child) => spend.add(usage, "society", childIdentity(child)), blockReason: () => blockReason(), stopped }
         : { blockReason: (own) => blockReason(own), stopped };
     },
   };
