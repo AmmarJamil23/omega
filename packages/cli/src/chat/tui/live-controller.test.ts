@@ -5925,6 +5925,11 @@ describe("live TUI controller (real runtime turn)", () => {
     for (const card of [...latestCards.values()].slice(1)) {
       expect(card.output).toContain("shared tool-call budget was exhausted");
     }
+    expect(c.messages.some((message) => (
+      message.role === "system" && message.text.includes("Tool-call limit reached (1 calls)")
+        && message.text.includes("/continue")
+    ))).toBe(true);
+    expect(controller.hasInterruptedTurn?.()).toBe(true);
     expect(JSON.parse(await readFile(witnessPath, "utf8"))).toEqual({
       protocol: TUI_STRICT_TASK_TOOL_CAP_WITNESS_PROTOCOL,
       limit: 1,
@@ -5932,6 +5937,11 @@ describe("live TUI controller (real runtime turn)", () => {
       remaining: 0,
       deniedResultCount: 2,
     });
+    expect(controller.resumeInterrupted?.()).toBe(true);
+    await vi.waitFor(() => expect(c.status.filter((status) => (
+      status.busy === false && status.settledTurn === true
+    ))).toHaveLength(2), { timeout: 10_000 });
+    expect(controller.hasInterruptedTurn?.()).toBe(false);
     await rm(witnessControlRoot, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 });
   }, 30000);
 
