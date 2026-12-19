@@ -178,6 +178,19 @@ export function carriesPasteMarker(text: string): boolean {
 }
 
 /**
+ * Whether the LAST bracketed-paste marker in this chunk opens or closes a paste (undefined: no marker). A prompt
+ * that keeps the paste state needs the direction: every event between the two markers is clipboard content.
+ */
+export function pasteMarkerEdge(text: string): "start" | "end" | undefined {
+  const start = text.lastIndexOf("[200~");
+  const end = text.lastIndexOf("[201~");
+  if (start < 0 && end < 0) {
+    return undefined;
+  }
+  return start > end ? "start" : "end";
+}
+
+/**
  * Decode a run of input that is NOT inside a bracketed paste.
  *
  * `nextToMarker` is true when this run shares its chunk with a bracketed-paste marker — on EITHER

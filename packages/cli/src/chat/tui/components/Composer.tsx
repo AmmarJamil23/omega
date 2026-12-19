@@ -603,7 +603,7 @@ function hasNonAscii(input: string): boolean {
 }
 
 /** Start index of the grapheme immediately BEFORE `c` (0 at the start; snaps into a cluster). */
-function graphemeBefore(v: string, c: number): number {
+export function graphemeBefore(v: string, c: number): number {
   let prev = 0;
   for (const seg of GRAPHEMES.segment(v)) {
     if (seg.index >= c) break;

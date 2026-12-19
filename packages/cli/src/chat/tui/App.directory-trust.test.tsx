@@ -177,6 +177,40 @@ describe("ChatApp — TUI-B08 trust card (X16: first, one Enter, typing visible)
     await vi.waitFor(() => expect(flat(lastFrame())).toContain("› list the 2 largest files"));
     expect(flat(lastFrame())).not.toContain("kept for your message"); // the composer itself holds it now
   });
+
+  it("Backspace at the card edits the kept text", async () => {
+    const { ws, env } = setup();
+    const { controller } = controllerWithTrustSpy();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    stdin.write("teh");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› teh · kept for your message"));
+    stdin.write("\x7f");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› te · kept for your message"));
+    stdin.write("\x7f");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› t · kept for your message"));
+    stdin.write("he");
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("› the · kept for your message"));
+  });
+
+  it("spaces alone typed at the card are not kept: the composer opens empty", async () => {
+    const { ws, env } = setup();
+    const { controller } = controllerWithTrustSpy();
+    const { lastFrame, stdin } = render(
+      <ChatApp controller={controller} initialStatus={STATUS} columns={100}
+        trustCeremony={buildTrustCeremony({ workspaceRoot: ws, homeDir: "/home/dev" })} workspaceRoot={ws} env={env} />
+    );
+    await vi.waitFor(() => expect(lastFrame() ?? "").toMatch(/trust check/i));
+    stdin.write(" ");
+    await sleep(100);
+    expect(flat(lastFrame())).not.toContain("kept for your message");
+    stdin.write("\x1b");
+    await vi.waitFor(() => expect(lastFrame() ?? "").not.toMatch(/trust check/i));
+    await vi.waitFor(() => expect(flat(lastFrame())).toContain("type a task, or /help"));
+  });
 });
 
 describe("ChatApp — TUI-B08 trust card (X15: Esc decides later, /trust, /trust reset)", () => {
