@@ -5922,7 +5922,7 @@ export class OmegaRuntime {
                     const gatewayReplay = createOneKeyGatewayReplayScope(); const noSend = createModelNoSendAttempt(callProvider, request, callProvider.stream ?? callProvider.generate); attemptNoSend = noSend;
                     try {
                       return await noSend.run(() => gatewayReplay.run(() => toolWireAliases.run(() => this.generateModelResponse(callProvider, request, context, turn, onModelStreamEvent, streamTiming,
-                        sourceTimestamps ? () => { finalResponseProducedAtMs = Date.now(); } : undefined, inputTrace, ownField(options, "onModelFailure"), admitModelDispatch))));
+                        sourceTimestamps ? () => { finalResponseProducedAtMs = Date.now(); } : undefined, inputTrace, ownField(options, "onModelFailure"), admitModelDispatch, steerHandle))));
                     } catch (error) {
                       noSend.finish();
                       const reason = onModelRefusal === "error" ? modelRefusalFailureReason(error) : undefined;
@@ -6133,6 +6133,21 @@ export class OmegaRuntime {
               throw new OmegaSpendBudgetExceededError(settlement.decision);
             }
           }
+        }
+        if (response.metadata?.omegaSteerInterrupted === true && steerHandle !== undefined) {
+          const partial = response.content;
+          if (typeof partial === "string" ? partial.length > 0 : partial.length > 0) {
+            appendAssistantMessage({ role: "assistant", content: partial });
+          }
+          const folded = steerHandle.deliver(turn + 2, undefined);
+          for (const content of folded.messages) messages.push({ role: "user", content });
+          for (const steer of folded.steers) {
+            await this.trace.record(traceEvent(traceId, runId, "run.steer.delivered", {
+              runId, step: turn + 2, afterTool: null, from: steer.from ?? null, interruptedTextOnly: true
+            }));
+          }
+          await onTurnCommitted?.({ index: turn, messages: [...messages], receiptCarry: receiptCarry.snapshot() }, context);
+          continue;
         }
         // Settle usage first, but do not let middleware erase a provider-marked refusal.
         rejectModelRefusal(response);
@@ -10447,9 +10462,10 @@ export class OmegaRuntime {
     streamTiming: { startedAt: number; firstChunkMs: number | undefined; outputSeen?: boolean; userVisibleTextEmitted?: boolean },
     onProduced?: () => void,
     trace = this.isolatedInputTrace(context.traceId, context.runId),
-    onFailure?: RuntimeModelFailureHandler, admitModelDispatch?: () => void
+    onFailure?: RuntimeModelFailureHandler, admitModelDispatch?: () => void,
+    steerHandle?: ReturnType<typeof registerSteerableRun>
   ): Promise<ModelResponse> {
-    if (!this.responsesChaining) return this.generateModelResponseOnce(provider, request, context, turn, onModelStreamEvent, streamTiming, onProduced, trace, onFailure, admitModelDispatch);
+    if (!this.responsesChaining) return this.generateModelResponseOnce(provider, request, context, turn, onModelStreamEvent, streamTiming, onProduced, trace, onFailure, admitModelDispatch, steerHandle);
     let tracker = this.responsesChains.get(context.runId);
     if (tracker === undefined) this.responsesChains.set(context.runId, tracker = new ResponsesChainTracker());
     const plan = tracker.plan(provider.id, request);
@@ -10457,7 +10473,7 @@ export class OmegaRuntime {
     if (plan.fallback !== undefined) {
       await trace.record(traceEvent(context.traceId, context.runId, "model.responses_chain.fallback", { turn, reason: plan.fallback }));
     }
-    const response = await this.generateModelResponseOnce(provider, chained, context, turn, onModelStreamEvent, streamTiming, onProduced, trace, onFailure, admitModelDispatch);
+    const response = await this.generateModelResponseOnce(provider, chained, context, turn, onModelStreamEvent, streamTiming, onProduced, trace, onFailure, admitModelDispatch, steerHandle);
     const outcome = response.metadata?.responsesChain as { mode?: unknown; reason?: unknown } | undefined;
     if (outcome?.mode === "full" && typeof outcome.reason === "string") {
       await trace.record(traceEvent(context.traceId, context.runId, "model.responses_chain.fallback", { turn, reason: outcome.reason }));
@@ -10476,9 +10492,11 @@ export class OmegaRuntime {
     streamTiming: { startedAt: number; firstChunkMs: number | undefined; outputSeen?: boolean; userVisibleTextEmitted?: boolean },
     onProduced?: () => void,
     trace = this.isolatedInputTrace(context.traceId, context.runId),
-    onFailure?: RuntimeModelFailureHandler, admitModelDispatch?: () => void
+    onFailure?: RuntimeModelFailureHandler, admitModelDispatch?: () => void,
+    steerHandle?: ReturnType<typeof registerSteerableRun>
   ): Promise<ModelResponse> {
-    const providerRequest = projectModelRequestForProviderToolResultMedia(provider, request);
+    let providerRequest = projectModelRequestForProviderToolResultMedia(provider, request);
+    const originalProviderSignal = providerRequest.signal;
     if (providerRequest !== request) {
       await trace.record(traceEvent(context.traceId, context.runId, "model.tool_result_media.projected", {
         providerId: provider.id,
@@ -10496,6 +10514,21 @@ export class OmegaRuntime {
     }
 
     const observation = onFailure === undefined ? undefined : { at: new Date().toISOString(), clock: performance.now() };
+    const steerAbort = new AbortController();
+    let steerInterrupted = false;
+    let sawVisibleText = false;
+    let sawToolCall = false;
+    const removeSteerListener = steerHandle?.onPending(() => {
+      if (sawVisibleText && !sawToolCall) {
+        steerInterrupted = true;
+        steerAbort.abort();
+      }
+    });
+    if (steerHandle !== undefined && providerRequest.signal !== undefined) {
+      providerRequest = { ...providerRequest, signal: AbortSignal.any([providerRequest.signal, steerAbort.signal]) };
+    } else if (steerHandle !== undefined) {
+      providerRequest = { ...providerRequest, signal: steerAbort.signal };
+    }
     const failed = async () => {
       if (observation === undefined || onFailure === undefined) return;
       try {
@@ -10636,9 +10669,26 @@ export class OmegaRuntime {
       const byteLimit = providerRequest.outputByteLimit;
       const byteState: OutputByteCapState = { cut: undefined };
       const streamEvents = withStreamCutResendRun(context, () => streamModelResponse(provider, streamRequest));
-      const providerEvents = admitModelDispatch === undefined ? streamEvents : admitAfterModelStreamStarted(streamEvents, admitModelDispatch, () => { observerFailed = true; });
+      const steerAwareEvents = (async function* (): AsyncIterable<ModelStreamEvent> {
+        try {
+          for await (const event of streamEvents) {
+            if (steerInterrupted && event.kind === "model.stream.failed") return;
+            if (event.kind === "model.stream.delta" && event.content !== undefined) {
+              sawVisibleText ||= typeof event.content === "string"
+                ? event.content.length > 0
+                : event.content.some((part) => part.type === "text" && part.text.length > 0);
+            } else if (event.kind === "model.stream.tool_call" || event.kind === "model.stream.tool_call_delta") {
+              sawToolCall = true;
+            }
+            yield event;
+          }
+        } catch (error) {
+          if (!steerInterrupted) throw error;
+        }
+      })();
+      const providerEvents = admitModelDispatch === undefined ? steerAwareEvents : admitAfterModelStreamStarted(steerAwareEvents, admitModelDispatch, () => { observerFailed = true; });
       const collected = collectModelStream(byteLimit === undefined ? providerEvents : capModelStreamEvents(providerEvents, byteLimit, turn, byteState), {
-        ...(providerRequest.signal !== undefined ? { signal: providerRequest.signal } : {}),
+        ...(originalProviderSignal !== undefined ? { signal: originalProviderSignal } : {}),
         onEvent: async (event) => {
           const kind = Object.hasOwn(event, "kind") ? event.kind : undefined;
           if (onProduced !== undefined) {
@@ -10680,11 +10730,13 @@ export class OmegaRuntime {
         throw error;
       });
       // The collected answer is already within the limit; record the cut (and cap once more, for content-part answers).
-      const bounded = byteLimit === undefined ? collected : collected.then((response) => {
+      const bounded = (byteLimit === undefined ? collected : collected.then((response) => {
         const capped = capModelResponse(response, byteLimit);
         const cut = byteState.cut ?? outputByteCutOf(capped);
         return cut === undefined ? capped : withOutputByteCut(capped, cut);
-      });
+      })).then((response) => steerInterrupted
+        ? { ...response, metadata: { ...response.metadata, omegaSteerInterrupted: true } }
+        : response).finally(() => { removeSteerListener?.(); });
       return onProduced === undefined ? bounded : bounded.then((response) => {
         if (!productionRecorded) onProduced(); // Delta-only streams become a response when collection completes.
         return response;
@@ -10747,6 +10799,7 @@ export class OmegaRuntime {
       }
       await syntheticStream({ kind: "model.stream.completed", response, metadata: syntheticMetadata });
     }
+    removeSteerListener?.();
     return response;
   }
 

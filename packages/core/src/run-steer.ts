@@ -38,6 +38,8 @@ export interface SettledRunSteer {
 /** The runtime's side of one registered run. */
 export interface SteerableRunHandle {
   readonly hasPending: () => boolean;
+  /** Notify a caller as soon as a steer is queued, without consuming it. */
+  readonly onPending: (listener: () => void) => () => void;
   /** Fold in every queued steer: returns the user messages and resolves each as delivered at `step`. */
   readonly deliver: (step: number, afterTool: string | undefined) => { readonly messages: readonly string[]; readonly steers: readonly SettledRunSteer[] };
   /** Unregister the run and resolve every queued steer as not delivered. */
@@ -54,6 +56,7 @@ interface Entry {
   readonly agentId: string;
   readonly agentName: string;
   pending: Pending[];
+  readonly listeners: Set<() => void>;
 }
 
 const REGISTRY_KEY = Symbol.for("omega.core.runSteer.v1");
@@ -69,7 +72,10 @@ const steerLabel = (request: RunSteerRequest): string => request.from !== undefi
 export function steerRun(runId: string, request: RunSteerRequest): Promise<RunSteerOutcome> {
   const entry = registry().get(runId);
   if (entry === undefined) return Promise.resolve({ status: "not_running", runId });
-  return new Promise<RunSteerOutcome>((resolve) => { entry.pending.push({ request, resolve }); });
+  return new Promise<RunSteerOutcome>((resolve) => {
+    entry.pending.push({ request, resolve });
+    for (const listener of entry.listeners) listener();
+  });
 }
 
 /** True while a run with this id is executing in this process and can take a steer. */
@@ -79,11 +85,16 @@ export function isRunSteerable(runId: string): boolean {
 
 /** Register a run at its start; the caller settles it exactly once. */
 export function registerSteerableRun(identity: { readonly runId: string; readonly agentId: string; readonly agentName: string }): SteerableRunHandle {
-  const entry: Entry = { ...identity, pending: [] };
+  const entry: Entry = { ...identity, pending: [], listeners: new Set() };
   registry().set(identity.runId, entry);
   const summary = (list: readonly Pending[]): SettledRunSteer[] => list.map((p) => ({ from: p.request.from, message: p.request.message }));
   return {
     hasPending: () => entry.pending.length > 0,
+    onPending: (listener) => {
+      entry.listeners.add(listener);
+      if (entry.pending.length > 0) listener();
+      return () => { entry.listeners.delete(listener); };
+    },
     deliver: (step, afterTool) => {
       const taken = entry.pending;
       entry.pending = [];

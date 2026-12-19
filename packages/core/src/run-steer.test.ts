@@ -80,6 +80,47 @@ describe("run steer", () => {
     expect(model.requests.filter((r) => r.agent.id === "planner").map(allText).join("\n")).not.toContain("Skip the appendix.");
   });
 
+  it("interrupts a text-only stream and folds the correction into the same run", async () => {
+    const gateState = gate();
+    let runId = "";
+    let started = false;
+    let requestSteer: Promise<Awaited<ReturnType<typeof root.steerRun>>> | undefined;
+    const model = functionModel({
+      id: "streaming",
+      stream: true,
+      streamDelayMs: 1,
+      respond: (request) => {
+        runId = request.messages.length > 0 ? runId : runId;
+        return request.messages.some((message) => textOf(message.content).includes("Focus on the correction"))
+          ? "corrected answer"
+          : "partial answer that keeps streaming";
+      },
+    });
+    const app = createOmega({
+      providers: [model],
+      autoTracing: false,
+      agents: [agent({ id: "writer", name: "Writer", instructions: "Write.", model: model.id })],
+    });
+    const events: string[] = [];
+    const running = app.run("writer", "Start.", {
+      onModelStreamEvent: (event, context) => {
+        if (!started) { started = true; runId = context.runId; gateState.entered(); }
+        if (event.kind === "model.stream.delta") {
+          events.push(String(event.content));
+          if (requestSteer === undefined) requestSteer = root.steerRun(runId, { message: "Focus on the correction." });
+        }
+      },
+    });
+    await gateState.reached;
+    const result = await running;
+    expect(requestSteer).toBeDefined();
+    await expect(requestSteer!).resolves.toMatchObject({ status: "delivered", runId, step: 2 });
+    expect(String(result.content)).toContain("corrected answer");
+    expect(events.join("")).toContain("partial");
+    expect(model.requests).toHaveLength(2);
+    expect(allText(model.requests[1]!)).toContain("Focus on the correction.");
+  });
+
   it("resolves not_delivered when the run settles before the next tool boundary", async () => {
     const g = gate();
     let runId = "";

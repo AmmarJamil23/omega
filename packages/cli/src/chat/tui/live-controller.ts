@@ -65,7 +65,8 @@ import {
   type ToolRepetitionNotice,
   type TraceEvent,
   type TraceSink,
-  withModelProviderOperationDeadline
+  withModelProviderOperationDeadline,
+  steerRun
 } from "@omega/core";
 import { chatRequestedModel, resolveChatStartupRuntime, type ChatRequestedModel } from "../startup-runtime.js";
 import {
@@ -492,7 +493,9 @@ import { formatInterruptSalvageNote } from "../background-abort.js";
 import {
   createSteerRegistry,
   formatSteerRegisteredReceipt,
+  formatSteerDeliveredReceipt,
   formatSteerIdleNotice,
+  frameTurnSteer,
   type SteerTarget,
   type SteerDelivery as SteerDeliveryRecord,
   type TuiSteerAck,
@@ -4788,6 +4791,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
   // True only while a MODEL turn is in flight (distinct from command-busy: a backend slash or !shell
   // running mid-turn must never emit the busy:false "ready" frame that drains the queue — finding 1/9).
   let modelTurnActive = false;
+  // Core run id for the foreground turn, set before its first model request so a text-only stream can
+  // receive a correction without waiting for a tool boundary.
+  let foregroundCoreRunId: string | undefined;
   // W4-09 — OS sleep inhibitor: hold the machine awake while a model turn OR a background lane is in
   // flight, release the instant nothing is. Pure policy + platform command table live in
   // sleep-inhibitor.ts; here we inject the real `spawn` (stdio ignored, watching our own pid so a
@@ -5393,13 +5399,26 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     if (body.length === 0 || !modelTurnActive) {
       return { registered: false, receipt: formatSteerIdleNotice() };
     }
-    steerRegistry.register({
+    const steer = steerRegistry.register({
       ownerId: turnEpoch,
       text: body,
       ...(display !== undefined ? { display } : {}),
       target,
       nowMs: Date.now()
     });
+    // A text-only model stream has no tool-result callback to wake the old registry. Hand the
+    // correction to core immediately; core aborts the clean stream, appends its partial reply, and
+    // starts the next model request with the correction in the same run. Tool-bound turns keep the
+    // existing local boundary path so society/member routing remains unchanged.
+    if (target.kind === "turn" && toolStart.size === 0 && turnBoundariesDrained === 0 && foregroundCoreRunId !== undefined) {
+      void steerRun(foregroundCoreRunId, { message: frameTurnSteer(body) }).then((outcome) => {
+        if (outcome.status !== "delivered" || turnEpoch !== steer.ownerId || !modelTurnActive) return;
+        const delivered = steerRegistry.remove(steer.id);
+        if (delivered !== undefined) {
+          handlers?.onMessage({ id: `steer-${steer.id}-${createIdentifierSuffix()}`, role: "system", text: formatSteerDeliveredReceipt(delivered) });
+        }
+      });
+    }
     // T6 — the footer says Enter STEERS, and it does; but on a text-only turn (most chat) there is
     // no tool boundary to fold into, so the steer waits out the whole turn and is only reconciled at
     // settle. The user used to learn that at settle. They learn it NOW: the receipt reports the
@@ -8305,8 +8324,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
                 releaseRuntimeObservation!.recordToolPlan(runtimeRunIndex, calls, context.turn);
               }
             },
-            onModelStreamEvent: (event: ModelStreamEvent, streamContext?: { readonly provisional?: boolean }) => {
+            onModelStreamEvent: (event: ModelStreamEvent, streamContext?: { readonly runId?: string; readonly provisional?: boolean }) => {
               if (signal.aborted || ownerId !== turnEpoch) { return; }
+              if (foregroundCoreRunId === undefined && streamContext?.runId !== undefined) foregroundCoreRunId = streamContext.runId;
               if (event.kind === "model.stream.delta") {
                 const delta = textOf(event.content);
                 if (delta.length > 0) {
@@ -9143,6 +9163,7 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
       outcomes.submitted += 1;
       stallRetries = 0;
       modelTurnActive = true;
+      foregroundCoreRunId = undefined;
       liveTurnPriorTrajectoriesHint = undefined;
       const turnStartedAtMs = Date.now();
       refreshSleepInhibitor(); // W4-09 — hold the machine awake for the duration of this turn

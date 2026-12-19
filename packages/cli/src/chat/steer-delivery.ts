@@ -127,6 +127,8 @@ export interface SteerRegistry {
   readonly pending: (ownerId?: number) => readonly PendingSteer[];
   /** Drain only one turn's undelivered steers when that turn settles or is superseded. */
   readonly flushOwner: (ownerId: number) => readonly PendingSteer[];
+  /** Remove one steer after a core runtime delivered it outside the local tool-boundary path. */
+  readonly remove: (id: number) => PendingSteer | undefined;
   /** Drain ALL pending steers (Esc flush → restore into the composer). */
   readonly flush: () => readonly PendingSteer[];
   readonly size: () => number;
@@ -196,6 +198,11 @@ export function createSteerRegistry(): SteerRegistry {
         }
       }
       return matched;
+    },
+    remove(id) {
+      const index = steers.findIndex((steer) => steer.id === id);
+      if (index < 0) return undefined;
+      return steers.splice(index, 1)[0];
     },
     flush() {
       const all = [...steers];
