@@ -802,7 +802,13 @@ export function createCorePersonalTools(options: CorePersonalToolOptions = {}): 
             ocrUsage = docs.find((doc) => doc.metadata.usage !== undefined)?.metadata.usage as JsonValue | undefined;
           }
         } catch (error) {
-          if (error instanceof MemoryIngestError && error.code === "MEMING_EMPTY_SOURCE") {
+          const errorCode = error instanceof MemoryIngestError
+            ? error.code
+            : error !== null && typeof error === "object"
+              ? Object.getOwnPropertyDescriptor(error, "code")?.value
+              : undefined;
+          const errorMessage = error instanceof Error ? error.message : "";
+          if (errorCode === "MEMING_EMPTY_SOURCE" || /no extractable text on any of them/iu.test(errorMessage)) {
             if (pdfVisionModel === undefined) return scannedPdfOcrUnavailable(filePath);
             const docs = await visionOcrParser({ model: pdfVisionModel }).parse({
               bytes,
