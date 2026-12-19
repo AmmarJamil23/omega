@@ -5412,9 +5412,7 @@ export class OmegaRuntime {
                   ? { reasoningEffort: thinkingOnlyReaskEffort(modelSettings.reasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : (outputTruncationRecoveryThisTurn ? consecutiveOutputTruncations : 0)) }
                   : agentReasoningEffort !== undefined
                     ? { reasoningEffort: thinkingOnlyReaskEffort(agentReasoningEffort, thinkingOnlyReaskThisTurn ? thinkingOnlyReasks : (outputTruncationRecoveryThisTurn ? consecutiveOutputTruncations : 0)) }
-                    : consecutiveOutputTruncations > 0
-                      ? { reasoningEffort: consecutiveOutputTruncations >= 2 ? "low" : "medium" }
-                      : {}),
+                    : {}),
             ...(requestOutputCap !== undefined ? { maxOutputTokens: requestOutputCap } : {}),
             ...(outputByteLimit !== undefined ? { outputByteLimit } : {}),
             ...(promptCacheKey !== undefined && ownField(agent, "promptCaching") !== false ? { promptCache: { key: promptCacheKey } } : {}),
@@ -6568,7 +6566,7 @@ export class OmegaRuntime {
             tools.length > 0 &&
             modelResponseOutputTruncation(response) !== undefined &&
             thinkingOnlyReaskSpendLeft() &&
-            outputTruncationRecoveries < 3 &&
+            outputTruncationRecoveries < 2 &&
             runSignal?.aborted !== true &&
             deadlineRun?.endsRun() !== true &&
             response.decline === undefined &&
