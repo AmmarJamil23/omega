@@ -4908,7 +4908,9 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     h.onMessage({
       id: `stream-withdrawn-${createIdentifierSuffix()}`,
       role: "system",
-      text: options?.announcement ?? `Provisional reply withdrawn (${reason ?? "unspecified"}).`,
+      text: options?.announcement === ""
+        ? ""
+        : options?.announcement ?? `Provisional reply withdrawn (${reason ?? "unspecified"}).`,
       // Discard is a stream-control effect, not an optional verbose receipt.
       liveStream: "discard",
     });
