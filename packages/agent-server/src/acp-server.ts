@@ -26,6 +26,8 @@ import {
   createCorePersonalTools,
   LocalSandbox,
   createProviderFromModel,
+  resolveOmegaVaultSecretPaths,
+  SANDBOX_DEFAULT_HOME_SECRET_PATHS,
   ToolRegistry,
   type AgentSpec,
   type ContentPart,
@@ -258,6 +260,8 @@ export interface OmegaAcpBackendOptions {
 export const ACP_READ_ONLY_WORKSPACE_TOOL_NAMES = ["file_list", "file_read", "grep", "find_files"] as const;
 
 const ACP_MAX_TOOL_TURNS = 8;
+const ownField = (value: unknown, key: PropertyKey): unknown =>
+  value !== null && typeof value === "object" && Object.hasOwn(value, key) ? Reflect.get(value, key) : undefined;
 
 interface AcpWorkspaceToolkit {
   readonly sandbox: LocalSandbox;
@@ -266,13 +270,29 @@ interface AcpWorkspaceToolkit {
 }
 
 function createAcpWorkspaceToolkit(cwd: string): AcpWorkspaceToolkit {
-  const sandbox = new LocalSandbox({ mode: "local", root: realpathSync(cwd), network: "none" });
+  const root = realpathSync(cwd);
+  const sandbox = new LocalSandbox({
+    mode: "local",
+    root,
+    network: "full",
+    antiLeak: {
+      forbiddenPaths: [
+        ".git",
+        ".env",
+        ".ssh",
+        "secrets",
+        ".omega",
+        ...SANDBOX_DEFAULT_HOME_SECRET_PATHS.map((entry) => path.join(os.homedir(), entry)),
+        ...resolveOmegaVaultSecretPaths({ workspaceRoot: root, env: process.env })
+      ]
+    }
+  });
   const personalTools = createCorePersonalTools();
   const searchTools = createBaselineBashTools({ cwd: ".", allowNetwork: false });
   const available = new Map([...personalTools, ...searchTools].map((tool) => [tool.name, tool]));
   const selected = ACP_READ_ONLY_WORKSPACE_TOOL_NAMES.map((name) => {
     const tool = available.get(name);
-    if (tool === undefined || tool.annotations?.readOnly !== true || tool.mutating === true) {
+    if (tool === undefined || ownField(tool.annotations, "readOnly") !== true || tool.mutating === true) {
       throw new Error(`ACP read-only workspace tool is not governed as read-only: ${name}`);
     }
     return tool;

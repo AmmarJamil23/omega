@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync, writeFileSync } from "node:fs";
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
@@ -435,6 +435,118 @@ describe("ACP Server (JSON-RPC 2.0 over stdio)", () => {
       expect(completed?.content?.[0]).toMatchObject({ type: "content" });
       expect(JSON.stringify(completed?.content)).toContain("ACP fixture content");
       expect(requests[1]?.messages.some((message) => message.role === "tool" && message.toolCallId === "read-1")).toBe(true);
+      expect(result.stopReason).toBe("end_turn");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("executes grep and find_files on a host where local network isolation is unavailable", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-acp-search-"));
+    try {
+      writeFileSync(path.join(root, "needle.ts"), "export const needle = true;\n");
+      const requests: ModelRequest[] = [];
+      const calls = [
+        { id: "grep-1", name: "grep", arguments: { pattern: "needle", path: "." } },
+        { id: "find-1", name: "find_files", arguments: { name: "*.ts", path: "." } }
+      ] as const;
+      const provider: ModelProvider = {
+        id: "acp-fixture-model",
+        supports: ["text"],
+        async generate(request) {
+          requests.push(request);
+          const toolMessages = request.messages.filter((message) => message.role === "tool");
+          const next = calls[toolMessages.length];
+          return next === undefined ? { content: "Searches completed." } : { content: "", toolCalls: [next] };
+        }
+      };
+      const updates: AcpSessionUpdate[] = [];
+      const backend = createOmegaAcpBackend({ provider });
+      const session: AcpSessionRecord = {
+        sessionId: "acp-search",
+        cwd: root,
+        mode: "read-only",
+        mcpServers: [],
+        history: [],
+        createdAt: new Date().toISOString()
+      };
+
+      const result = await backend.runPrompt({
+        session,
+        prompt: [{ type: "text", text: "Find the TypeScript needle." }],
+        signal: new AbortController().signal,
+        emitUpdate: (update) => updates.push(update),
+        requestPermission: async () => ({ outcome: "cancelled" })
+      });
+
+      const completed = updates.filter(
+        (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
+          update.sessionUpdate === "tool_call_update" && update.status === "completed"
+      );
+      expect(completed.map((update) => update.toolCallId)).toEqual(["grep-1", "find-1"]);
+      expect(JSON.stringify(completed)).toContain("needle.ts");
+      expect(requests).toHaveLength(3);
+      expect(result.stopReason).toBe("end_turn");
+    } finally {
+      rmSync(root, { recursive: true, force: true });
+    }
+  });
+
+  it("refuses workspace credential paths before their contents reach ACP updates or the model", async () => {
+    const root = mkdtempSync(path.join(os.tmpdir(), "omega-acp-secrets-"));
+    try {
+      mkdirSync(path.join(root, ".omega"), { recursive: true });
+      mkdirSync(path.join(root, ".ssh"), { recursive: true });
+      mkdirSync(path.join(root, ".git"), { recursive: true });
+      writeFileSync(path.join(root, ".env"), "OPENAI_API_KEY=sk-FAKE-ENV");
+      writeFileSync(path.join(root, ".omega", "connect.json"), "OPENAI_API_KEY=sk-FAKE-OMEGA");
+      writeFileSync(path.join(root, ".ssh", "id_rsa"), "PRIVATE-KEY-FAKE");
+      writeFileSync(path.join(root, ".git", "config"), "https://token-FAKE@example.test/repo.git");
+      const requests: ModelRequest[] = [];
+      const calls = [
+        { id: "env-1", name: "file_read", arguments: { path: ".env" } },
+        { id: "omega-1", name: "file_list", arguments: { path: ".omega" } },
+        { id: "ssh-1", name: "file_read", arguments: { path: ".ssh/id_rsa" } },
+        { id: "git-1", name: "file_read", arguments: { path: ".git/config" } }
+      ] as const;
+      const provider: ModelProvider = {
+        id: "acp-fixture-model",
+        supports: ["text"],
+        async generate(request) {
+          requests.push(request);
+          const toolMessages = request.messages.filter((message) => message.role === "tool");
+          const next = calls[toolMessages.length];
+          return next === undefined ? { content: "Protected paths were refused." } : { content: "", toolCalls: [next] };
+        }
+      };
+      const updates: AcpSessionUpdate[] = [];
+      const backend = createOmegaAcpBackend({ provider });
+      const session: AcpSessionRecord = {
+        sessionId: "acp-secrets",
+        cwd: root,
+        mode: "read-only",
+        mcpServers: [],
+        history: [],
+        createdAt: new Date().toISOString()
+      };
+
+      const result = await backend.runPrompt({
+        session,
+        prompt: [{ type: "text", text: "Inspect the workspace credentials." }],
+        signal: new AbortController().signal,
+        emitUpdate: (update) => updates.push(update),
+        requestPermission: async () => ({ outcome: "cancelled" })
+      });
+
+      const failed = updates.filter(
+        (update): update is Extract<AcpSessionUpdate, { sessionUpdate: "tool_call_update" }> =>
+          update.sessionUpdate === "tool_call_update" && update.status === "failed"
+      );
+      expect(failed.map((update) => update.toolCallId)).toEqual(["env-1", "omega-1", "ssh-1", "git-1"]);
+      expect(JSON.stringify(updates)).not.toContain("sk-FAKE");
+      expect(JSON.stringify(updates)).not.toContain("PRIVATE-KEY-FAKE");
+      expect(JSON.stringify(updates)).not.toContain("token-FAKE");
+      expect(requests.slice(1).every((request) => request.messages.filter((message) => message.role === "tool").every((message) => !message.content.includes("sk-FAKE")))).toBe(true);
       expect(result.stopReason).toBe("end_turn");
     } finally {
       rmSync(root, { recursive: true, force: true });
