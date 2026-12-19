@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
-import type { ModelProvider, ModelUsage } from "@omega/core";
-import { ChatSessionSpendBudgetError, chatModelPrice, createChatSessionSpend, priceChatTurn, type ChatSessionCost } from "./turn-cost.js";
+import type { ModelProvider, ModelRequest, ModelUsage } from "@omega/core";
+import { ChatSessionSpendBudgetError, chatModelPrice, createChatSessionBudgetedProvider, createChatSessionSpend, priceChatTurn, type ChatSessionCost } from "./turn-cost.js";
 import { createSocietyUsageLedger } from "../society/society-usage-ledger.js";
 import { createUsageCountingProvider } from "../society/usage-counter.js";
 import { declareRouteBilling } from "../providers/resolve-selection.js";
@@ -132,6 +132,35 @@ describe("B7 recorded S2 route-aware pricing composition", () => {
     const reservation = spend.reserve({ inputTokens: 5, outputTokens: 5 });
     reservation.release();
     expect(() => spend.reserve({ inputTokens: 5, outputTokens: 5 })).not.toThrow();
+  });
+
+  it("blocks a side provider before dispatch and settles its real usage", async () => {
+    const spend = createChatSessionSpend({ cost: freshCost(), getModel: () => "fixture", tokenBudget: 1_050 });
+    let calls = 0;
+    const provider: ModelProvider = {
+      id: "fixture",
+      supports: ["text"],
+      generate: async (_request: ModelRequest) => {
+        calls += 1;
+        return { content: "ok", usage: { inputTokens: 2, outputTokens: 3 } };
+      },
+    };
+    const budgeted = createChatSessionBudgetedProvider(provider, () => spend);
+    await budgeted.generate({
+      agent: { id: "fixture-agent", name: "Fixture", model: "fixture" },
+      messages: [{ role: "user", content: "hi" }],
+      tools: [],
+      modalities: ["text"],
+    });
+    expect(calls).toBe(1);
+    expect(spend.cost).toMatchObject({ inputTokens: 2, outputTokens: 3 });
+    expect(() => budgeted.generate({
+      agent: { id: "fixture-agent", name: "Fixture", model: "fixture" },
+      messages: [{ role: "user", content: "x".repeat(120) }],
+      tools: [],
+      modalities: ["text"],
+    })).rejects.toThrow(ChatSessionSpendBudgetError);
+    expect(calls).toBe(1);
   });
 
   it("the counting wrapper retains its provider's exact route object", () => {
