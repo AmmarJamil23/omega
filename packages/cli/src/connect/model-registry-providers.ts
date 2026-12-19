@@ -151,7 +151,7 @@ export function overlayModelRoute(
   provider: string,
   model: string,
   registry: MergedModelRegistry = loadModelRegistry(),
-): { readonly limits?: ModelLimits; readonly reasoningEffort?: string; readonly capabilities?: CustomProviderCapabilities } | undefined {
+): { readonly limits?: ModelLimits; readonly reasoningEffort?: string; readonly capabilities?: CustomProviderCapabilities | undefined } | undefined {
   const entry = findOverlayModel(model, provider, registry);
   if (entry === undefined || entry.provider.toLowerCase() !== provider.toLowerCase())
     return undefined;
