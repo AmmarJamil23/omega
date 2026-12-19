@@ -30,7 +30,7 @@ export type AuthMethod =
   | OAuthProviderMethod;
 
 export type AuthMenuEntry = { readonly method: AuthMethod } | { readonly reuse: ReusableLoginVendor };
-const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex", "claude-code"];
+const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex", "claude-code", "github-copilot"];
 
 /**
  * Map an `AuthMethod` that starts a direct Connect OAuth sign-in to its Connect vendor id.
@@ -187,7 +187,7 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = oa
 /**
  * Shared menu-offering rule for the full-screen `/login` menu and `/import agents` guidance.
  * Offers API key, Subscription / OAuth (native Anthropic OAuth, local Claude Code, and direct OAuth providers),
- * Anthropic Console, Future AGI AI Gateway, and read-only reuse of an existing CLI login.
+ * Anthropic Console, Future AGI AI Gateway, and read-only reuse of an existing CLI or editor login.
  */
 export function authMenuOffers(entry: AuthMenuEntry): boolean {
   if ("reuse" in entry) return true;

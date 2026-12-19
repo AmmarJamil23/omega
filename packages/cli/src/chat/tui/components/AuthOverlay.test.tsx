@@ -62,6 +62,7 @@ describe("authOverlayAction (pure reducer)", () => {
     expect(authOverlayAction("3", {}, 0, N)).toEqual({ kind: "choose", method: "browser-anthropic" });
     expect(authOverlayAction("4", {}, 0, N)).toEqual({ kind: "choose", method: "gateway" });
     expect(authOverlayAction("5", {}, 0, N)).toEqual({ kind: "choose", method: "reuse" });
+    expect(authOverlayAction("6", {}, 0, N)).toEqual({ kind: "stray", text: "6" });
   });
   it("Enter chooses the highlighted method; with nothing moved that is the API key (X03)", () => {
     expect(authOverlayAction("", { return: true }, 0, N)).toEqual({ kind: "choose", method: "apikey" });
@@ -185,6 +186,7 @@ describe("orderAuthMethods (WOW-5: lead with a login already on this machine)", 
     expect(authOverlayAction("1", {}, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "apikey" });
     expect(authOverlayAction("2", {}, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "reuse" });
     expect(authOverlayAction("3", {}, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "oauth" });
+    expect(authOverlayAction("6", {}, 0, ordered.length, ordered)).toEqual({ kind: "stray", text: "6" });
     expect(authOverlayAction("", { return: true }, 0, ordered.length, ordered)).toEqual({ kind: "choose", method: "apikey" });
   });
 });

@@ -23,8 +23,11 @@ import path from "node:path";
  *
  * Claude Code's credential store is probed by existence only; reading and importing happens only
  * after the operator chooses reuse.
+ *
+ * GitHub Copilot's editor app file is probed by existence only; the credential reader opens it only
+ * after the operator chooses the row.
  */
-export type ReusableLoginVendor = "codex" | "claude-code";
+export type ReusableLoginVendor = "codex" | "claude-code" | "github-copilot";
 
 export interface ReusableLoginProbeOptions {
   /** Test seam: the home directory to probe. Defaults to the real one. */
@@ -33,6 +36,8 @@ export interface ReusableLoginProbeOptions {
   readonly codexHome?: string;
   /** Test seam: Claude Code config directory. Defaults to CLAUDE_CONFIG_DIR then <home>/.claude. */
   readonly claudeConfigDir?: string;
+  /** Test seam: an explicit GitHub Copilot `apps.json` path. */
+  readonly copilotAppsPath?: string;
 }
 
 /** Non-empty regular file? Any error (missing, EACCES, a directory) is simply "no". */
@@ -56,9 +61,15 @@ export function reusableLoginPaths(options: ReusableLoginProbeOptions = {}): rea
   const codexHome = options.codexHome || ambientCodexHome || path.join(home, ".codex");
   const ambientClaudeConfigDir = options.home === undefined ? process.env.CLAUDE_CONFIG_DIR?.trim() : undefined;
   const claudeConfigDir = options.claudeConfigDir || ambientClaudeConfigDir || path.join(home, ".claude");
+  const localAppData = process.env.LOCALAPPDATA?.trim();
+  const copilotConfigHome = process.platform === "win32"
+    ? localAppData || path.join(home, "AppData", "Local")
+    : path.join(home, ".config");
+  const copilotFile = options.copilotAppsPath ?? path.join(copilotConfigHome, "github-copilot", "apps.json");
   return [
     { vendor: "codex", file: path.join(codexHome, "auth.json") },
-    { vendor: "claude-code", file: path.join(claudeConfigDir, ".credentials.json") }
+    { vendor: "claude-code", file: path.join(claudeConfigDir, ".credentials.json") },
+    { vendor: "github-copilot", file: copilotFile }
   ];
 }
 
@@ -71,11 +82,11 @@ export function detectReusableLogins(options: ReusableLoginProbeOptions = {}): r
 
 /** The product name for a vendor, as the operator knows it from the other tool. */
 export function reusableLoginLabel(vendor: ReusableLoginVendor): string {
-  return vendor === "claude-code" ? "Anthropic Claude Code" : "ChatGPT (Codex)";
+  return vendor === "claude-code" ? "Anthropic Claude Code" : vendor === "github-copilot" ? "GitHub Copilot (editor)" : "ChatGPT (Codex)";
 }
 
 /**
- * The one-line offer for a detected set — "Continue with your ChatGPT (Codex) login". Returns
+ * The one-line offer for a detected set — names the available ChatGPT/Copilot editor login. Returns
  * undefined for an empty set so a caller can fall back to the generic wording.
  */
 export function reusableLoginOffer(detected: readonly ReusableLoginVendor[]): string | undefined {

@@ -39,17 +39,18 @@ function controller(extra: Partial<ChatTuiController> = {}): ChatTuiController {
 }
 
 describe("TUI2 adaptation: supported auth surface", () => {
-  it("the default and detected-Codex menus offer API key, Subscription/OAuth, Console, and Gateway (no reuse row)", () => {
-    expect(AUTH_METHODS.map((m) => m.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway"]);
-    expect(orderAuthMethods("Continue with your Codex login").map((m) => m.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway"]);
+  it("the default and detected-editor menus offer API key, Subscription/OAuth, Console, Gateway, and reuse", () => {
+    expect(AUTH_METHODS.map((m) => m.method)).toEqual(["apikey", "oauth", "browser-anthropic", "gateway", "reuse"]);
+    expect(orderAuthMethods("Continue with your Copilot login").map((m) => m.method)).toEqual(["apikey", "reuse", "oauth", "browser-anthropic", "gateway"]);
   });
-  it("a detected Codex store adds no reuse row to the rendered menu", async () => {
+  it("a detected Codex store does not claim a newly detected editor login", async () => {
     const { stdin, lastFrame } = mount(controller()); await menu(stdin, lastFrame);
     expect(lastFrame() ?? "").toContain("1. Use an API key");
     expect(lastFrame() ?? "").toContain("2. Sign in with a subscription / OAuth");
     expect(lastFrame() ?? "").toContain("3. Sign in to the Anthropic Console");
     expect(lastFrame() ?? "").toContain("4. Future AGI AI Gateway");
-    expect(lastFrame() ?? "").not.toMatch(/Reuse existing|Continue with your|Codex/);
+    expect(lastFrame() ?? "").toContain("Reuse existing login");
+    expect(lastFrame() ?? "").not.toContain("Continue with your");
   });
   for (const choice of ["1", "3"]) it(`demo refuses menu choice ${choice} before calling anything or opening key entry`, async () => {
     const demo = createDemoTuiController({ schedule: (fn) => fn() });
@@ -96,7 +97,7 @@ describe("TUI2 adaptation: Codex-only read boundary and truthful guidance", () =
     expect(foundLoginHint("codex")).toContain("/login does not reuse it");
     expect(foundLoginHint("codex")).toContain("omega auth login --openai --reuse imports it");
     const text = importAgentsScanText([{ id: "codex", displayName: "Codex", installed: true, configDir: "/synthetic/codex", warnings: [], importable: { credentials: "present", mcpServers: 0, mcpServerNames: [], instructions: [], subagents: 0 } }], {});
-    expect(text).toContain("Pick a model via /model."); expect(text).not.toContain("Reuse existing login");
+    expect(text).toContain("pick a model via /model."); expect(text).not.toContain("Reuse existing login");
   });
 });
 

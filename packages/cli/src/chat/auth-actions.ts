@@ -1,7 +1,7 @@
 /**
  * In-TUI auth actions (Phase AUTH) — make authentication actually WORK from inside chat/onboarding, not just
  * print CLI guidance. Two non-browser paths a TUI can drive cleanly:
- *   - REUSE: read an existing Codex or Claude Code login (read-only) and persist it to the Connect store.
+ *   - REUSE: read an existing Codex, Claude Code, or GitHub Copilot editor login (read-only) and persist it to the Connect store.
  *   - API KEY: persist a pasted key for a vendor.
  * Both write through {@link ConnectStore} (connect.json), which `detectProviders` reads — so after either, the
  * vendor shows `configured · via:connect` in the model picker. (Live same-session provider rebind is the
@@ -14,7 +14,7 @@ import type { ConnectCredential, ConnectVendor } from "../connect/store.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import { VENDOR_PROFILES } from "../connect/backend.js";
 import { API_KEY_VENDORS as CONNECT_API_KEY_VENDORS } from "../connect/vendor-argument.js";
-import { readClaudeCodeCredential, readCodexCredential, type ForeignCredentialResult } from "../connect/foreign-readers.js";
+import { readClaudeCodeCredential, readCodexCredential, readCopilotAppsCredential, type ForeignCredentialResult } from "../connect/foreign-readers.js";
 import { CLAUDE_CODE_ROUTE_COMMAND } from "../auth-claude-routes.js";
 import type { LocalAgentScanEntry } from "../import/types.js";
 import { reusableLoginLabel, type ReusableLoginVendor } from "./reusable-login.js";
@@ -74,6 +74,8 @@ export interface AuthActionDeps {
   readonly readCodex?: () => Promise<ForeignCredentialResult>;
   /** Read an existing Claude Code login (read-only). Defaults to the real reader. */
   readonly readClaudeCode?: () => Promise<ForeignCredentialResult>;
+  /** Read an existing GitHub Copilot editor login (read-only). Defaults to the real reader. */
+  readonly readCopilot?: () => Promise<ForeignCredentialResult>;
 }
 
 export interface AuthActionResult {
@@ -87,6 +89,7 @@ export interface AuthActionResult {
  * the full-screen menu offers, through its shared rule:
  *   - Codex: while hidden from the menu, its login can be imported through the unchanged shell route.
  *   - Claude Code: its existing login can be reused read-only through `/login`.
+ *   - GitHub Copilot: its editor login can be reused from the local apps.json file.
  *   - Gemini CLI: its Google login is not imported. Omega's Gemini chat reads `GEMINI_API_KEY` (Connect's
  *     `google` profile), or a Google key stored with `/login` → "Use an API key"; the line says which
  *     applies. It names variables only, never a value.
@@ -152,7 +155,8 @@ export async function reuseExistingLogin(
 ): Promise<AuthActionResult> {
   const candidates: readonly { readonly vendor: ReusableLoginVendor; readonly read: () => Promise<ForeignCredentialResult> }[] = [
     { vendor: "codex", read: deps.readCodex ?? readCodexCredential },
-    { vendor: "claude-code", read: deps.readClaudeCode ?? readClaudeCodeCredential }
+    { vendor: "claude-code", read: deps.readClaudeCode ?? readClaudeCodeCredential },
+    { vendor: "github-copilot", read: deps.readCopilot ?? readCopilotAppsCredential }
   ];
   const offered = candidates.filter((candidate) => vendors === undefined || vendors.includes(candidate.vendor));
   if (offered.length === 0) {

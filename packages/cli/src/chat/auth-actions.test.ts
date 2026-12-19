@@ -44,12 +44,25 @@ describe("auth-actions (Phase AUTH — real in-TUI auth)", () => {
     expect(store.saved[0]!.vendor).toBe("anthropic");
   });
 
+  it("reuse: imports a GitHub Copilot editor login when Codex is absent", async () => {
+    const store = fakeStore();
+    const copilotCred: ConnectCredential = { vendor: "github-copilot", authMode: "oauth", secret: new RedactedSecret("gho-editor", "github-copilot-oauth"), source: "reuse" };
+    const out = await reuseExistingLogin({
+      setCredential: store.setCredential,
+      readCodex: async () => ({ ok: false, reason: "no codex" }),
+      readCopilot: async () => ({ ok: true, credential: copilotCred })
+    }, ["codex", "github-copilot"]);
+    expect(out).toEqual({ ok: true, vendor: "github-copilot" });
+    expect(store.saved[0]!.vendor).toBe("github-copilot");
+  });
+
   it("reuse: reports a clean reason when nothing is reusable (never throws)", async () => {
     const store = fakeStore();
     const out = await reuseExistingLogin({
       setCredential: store.setCredential,
       readCodex: async () => ({ ok: false, reason: "no codex" }),
-      readClaudeCode: async () => ({ ok: false, reason: "no claude" })
+      readClaudeCode: async () => ({ ok: false, reason: "no claude" }),
+      readCopilot: async () => ({ ok: false, reason: "no copilot" })
     });
     expect(out.ok).toBe(false);
     expect(out.reason).toMatch(/no codex/);

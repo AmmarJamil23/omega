@@ -28,6 +28,10 @@ export const CODEX_LAST_REFRESH_META = "codexLastRefresh";
  *
  * Claude Code credentials are imported read-only. On macOS the official CLI may keep the same
  * payload in the `Claude Code-credentials` Keychain item; the file store is preferred when present.
+ *
+ * Copilot imports are similarly read-only: Omega reads the GitHub Copilot editor app file but never
+ * writes or refreshes it. A Copilot credential is copied into Omega's own Connect store and exchanged
+ * for a short-lived Copilot API token only when a request is made.
  */
 
 /** Read Gemini CLI's legacy file credential without touching or refreshing it. */
@@ -238,6 +242,88 @@ export async function readClaudeCodeCredential(options: {
       source: "reuse"
     }
   };
+}
+
+const COPILOT_GITHUB_APP_ID = "Iv1.b507a08c87ecfe98";
+
+/** Read GitHub Copilot's editor login at `~/.config/github-copilot/apps.json`, read-only. */
+export async function readCopilotAppsCredential(options: {
+  readonly home?: string;
+  readonly appsPath?: string;
+  readonly env?: NodeJS.ProcessEnv;
+  readonly enterpriseHost?: string;
+} = {}): Promise<ForeignCredentialResult> {
+  const env = options.env;
+  const home = options.home ?? (env?.HOME?.trim() || env?.USERPROFILE?.trim() || process.env.HOME?.trim() || process.env.USERPROFILE?.trim() || homedir());
+  const localAppData = env?.LOCALAPPDATA?.trim() || process.env.LOCALAPPDATA?.trim();
+  const configHome = process.platform === "win32"
+    ? localAppData || path.join(home, "AppData", "Local")
+    : path.join(home, ".config");
+  const file = options.appsPath ?? path.join(configHome, "github-copilot", "apps.json");
+
+  let rawJson: string;
+  try {
+    rawJson = await readFile(file, "utf8");
+  } catch {
+    return {
+      ok: false,
+      reason: `No GitHub Copilot editor credentials at ${file}. Sign in with an editor or run \`omega login github-copilot --oauth\`.`
+    };
+  }
+
+  let parsed: Record<string, unknown>;
+  try {
+    const value: unknown = JSON.parse(rawJson);
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return { ok: false, reason: "GitHub Copilot apps.json has an unexpected format." };
+    }
+    parsed = value as Record<string, unknown>;
+  } catch {
+    return { ok: false, reason: "GitHub Copilot apps.json is not valid JSON." };
+  }
+
+  const host = copilotHost(options.enterpriseHost ?? env?.GH_HOST ?? process.env.GH_HOST) ?? "github.com";
+  const preferredKey = `${host}:${COPILOT_GITHUB_APP_ID}`;
+  const entries = Object.entries(parsed);
+  const preferred = parsed[preferredKey];
+  const candidates = preferred !== undefined
+    ? [[preferredKey, preferred] as const]
+    : entries.filter(([key]) => key.endsWith(`:${COPILOT_GITHUB_APP_ID}`) && key.startsWith(`${host}:`));
+  const entry = candidates.find(([, value]) => recordValue(value) !== undefined)?.[1];
+  const oauthToken = nonEmptyString(recordValue(entry)?.oauth_token);
+  if (oauthToken === undefined) {
+    return {
+      ok: false,
+      reason: `GitHub Copilot apps.json has no usable ${host} editor login for app ${COPILOT_GITHUB_APP_ID}.`
+    };
+  }
+
+  const meta = host !== "github.com" ? { enterpriseHost: host } : undefined;
+  return {
+    ok: true,
+    origin: file,
+    credential: {
+      vendor: "github-copilot",
+      authMode: "oauth",
+      // This is a long-lived GitHub OAuth token, not a Copilot API token. The Copilot fetch exchange
+      // reads it through the OAuth token manager and never sends it to the chat endpoint.
+      secret: new RedactedSecret(oauthToken, "github-copilot-oauth"),
+      source: "reuse",
+      ...(meta !== undefined ? { meta } : {})
+    }
+  };
+}
+
+function copilotHost(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim() ?? "";
+  if (trimmed.length === 0) return undefined;
+  try {
+    const parsed = new URL(/^[a-z][a-z0-9+.-]*:\/\//i.test(trimmed) ? trimmed : `https://${trimmed}`);
+    const host = parsed.hostname.toLowerCase();
+    return host === "www.github.com" ? "github.com" : host;
+  } catch {
+    return trimmed.toLowerCase().replace(/\/+$/u, "");
+  }
 }
 
 /** Read OpenCode's `~/.local/share/opencode/auth.json`, read-only. */
