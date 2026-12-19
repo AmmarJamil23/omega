@@ -214,6 +214,7 @@ describe("fast verify gate (Omega-CLTH-Pro v2 Diff-Budget & Hygiene + Security-R
         detail: outcome.detail
       });
       expect(receipt.verdict).toBe(outcome.passed ? "pass" : "fail");
+      expect(receipt.summaryLine).toContain(`package:${outcome.exitCode === 124 ? "timeout" : outcome.passed ? "pass" : "fail"}`);
     }
   });
 });

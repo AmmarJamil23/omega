@@ -1610,6 +1610,10 @@ export function formatVerifyTreeOneLine(receipt: Omit<VerifyTreeReceipt, "summar
   if (receipt.rollbacksPerformed > 0) {
     parts.push(`${receipt.rollbacksPerformed} rollback${receipt.rollbacksPerformed === 1 ? "" : "s"}`);
   }
+  const packageScriptCheck = receipt.checks.find((check) => check.id === "fast:package-script");
+  if (packageScriptCheck?.status !== undefined) {
+    parts.push(`package:${packageScriptCheck.status}`);
+  }
   if (receipt.securityRefusalShortCircuit) {
     parts.push("security-refusal short-circuit");
   } else if (receipt.findings.length > 0) {

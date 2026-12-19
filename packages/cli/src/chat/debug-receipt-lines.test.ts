@@ -164,7 +164,7 @@ describe("verify-tree and full-screen helpers", () => {
       verdict: "fail",
       checksPassed: 2,
       checksTotal: 3,
-      summaryLine: "verify[fast] FAIL · 2/3 checks · verification-command-failed"
+      summaryLine: "verify[fast] FAIL · 2/3 checks · package:fail · verification-command-failed"
     };
     expect(verifyTreeReceiptLineForChat(packageScriptFailure, false)).toBe(
       "Couldn't verify this answer: 1 of 3 checks failed (/verify status shows the checks)."
