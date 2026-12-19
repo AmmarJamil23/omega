@@ -11,6 +11,7 @@ export type OAuthProviderMethod =
   | "oauth-xai"
   | "oauth-opencode"
   | "oauth-huggingface"
+  | "oauth-qwen"
   | "oauth-moonshot"
   | "oauth-openrouter"
   | "oauth-google";
@@ -38,6 +39,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
   if (method === "oauth-xai") return "xai";
   if (method === "oauth-opencode") return "opencode";
   if (method === "oauth-huggingface") return "huggingface";
+  if (method === "oauth-qwen") return "qwen";
   if (method === "oauth-moonshot") return "moonshot";
   if (method === "oauth-google") return "google";
   if (method === "oauth-openrouter") return "openrouter";
@@ -52,6 +54,7 @@ export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod 
     case "xai": return "oauth-xai";
     case "opencode": return "oauth-opencode";
     case "huggingface": return "oauth-huggingface";
+    case "qwen": return "oauth-qwen";
     case "moonshot": return "oauth-moonshot";
     case "google": return "oauth-google";
     case "openrouter": return "oauth-openrouter";
@@ -158,7 +161,7 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
 
 /**
  * Shared menu-offering rule for the full-screen `/login` menu and `/import agents` guidance.
- * Offers API key, Subscription / OAuth (Claude Code local CLI + 8 direct OAuth providers),
+ * Offers API key, Subscription / OAuth (Claude Code local CLI + 9 direct OAuth providers),
  * Anthropic Console, and Future AGI AI Gateway. Reuse stays hidden in the menu until proven end-to-end.
  */
 export function authMenuOffers(entry: AuthMenuEntry): boolean {

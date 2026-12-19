@@ -213,6 +213,27 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
       "terms. You can also use a token via `omega login huggingface --api-key` or `HF_TOKEN`.",
     confidence: "high"
   },
+  qwen: {
+    vendor: "qwen",
+    label: "Qwen Code",
+    clientId: "qwen-code-cli",
+    clientIdEnv: "OMEGA_OAUTH_QWEN_CLIENT_ID",
+    authorizeUrl: "https://auth.qwen.ai/authorize",
+    tokenUrl: "https://auth.qwen.ai/api/oauth/token",
+    deviceAuthorizationUrl: "https://auth.qwen.ai/api/oauth/device/code",
+    verificationUri: "https://chat.qwen.ai",
+    scopes: ["model:invoke", "profile:read"],
+    headlessMode: "device-code",
+    defaultFlow: "device-code",
+    supportsBrowserPkce: false,
+    resultAuthMode: "oauth",
+    planLabel: "Qwen Code subscription (Device OAuth)",
+    termsNotice:
+      "Qwen OAuth signs in with your Qwen account via the official device-code flow and routes " +
+      "inference through Qwen's subscription endpoint under Qwen's terms. You can also use " +
+      "`omega login qwen --api-key` for a Qwen API key.",
+    confidence: "high"
+  },
   moonshot: {
     vendor: "moonshot",
     label: "Moonshot (Kimi)",
@@ -293,6 +314,7 @@ export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "xai",
   "opencode",
   "huggingface",
+  "qwen",
   "moonshot",
   "openrouter",
   "google"
@@ -458,6 +480,12 @@ export function resolveOAuthInferenceRoute(
         "x-msh-version": "1.0.0",
         "user-agent": "KimiCLI/1.0.0"
       }
+    };
+  }
+  if (vendor === "qwen") {
+    return {
+      baseUrl: "https://api.qwen.ai/compatible-mode/v1",
+      defaultModel: "qwen3.8-max"
     };
   }
   return undefined;

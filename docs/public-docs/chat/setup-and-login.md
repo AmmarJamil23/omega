@@ -135,7 +135,7 @@ Every backend `--backend` accepts. Aliases work anywhere the name does, in `--ba
 | `xai` | `grok` | `XAI_API_KEY` | Chat Completions |
 | `deepseek` | | `DEEPSEEK_API_KEY` | Chat Completions |
 | `mistral` | | `MISTRAL_API_KEY` | Chat Completions |
-| `qwen` | `dashscope`, `alibaba`, `tongyi` | `DASHSCOPE_API_KEY` | Chat Completions |
+| `qwen` | `dashscope`, `alibaba`, `tongyi` | `DASHSCOPE_API_KEY`, or Qwen Code subscription OAuth (`omega login qwen --oauth`) | Chat Completions |
 | `moonshot` | `kimi` | `MOONSHOT_API_KEY` | Chat Completions |
 | `zai` | `glm`, `zhipu` | `ZAI_API_KEY` | Chat Completions |
 | `nvidia` | `nim`, `nemotron` | `NVIDIA_API_KEY` | Chat Completions |
@@ -310,7 +310,7 @@ In line mode, `/login` prints the commands to run in a shell (and `/login --json
 
 ## Subscriptions and OAuth
 
-Claude Pro/Max subscriptions run through your own unmodified local Claude Code CLI (`--backend claude-code`, checked with `claude auth status --json`, signed in with `claude auth login --claudeai`); Omega never reads or stores a Claude OAuth token. Eight more vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, alongside BYOK API keys (33 cloud vendors and local `ollama`/`lmstudio`, 35 Connect vendors total) and Future AGI AI Gateway. Direct OAuth credentials are saved mode `0600` in `~/.omega/connect.json`, refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw.
+Claude Pro/Max subscriptions run through your own unmodified local Claude Code CLI (`--backend claude-code`, checked with `claude auth status --json`, signed in with `claude auth login --claudeai`); Omega never reads or stores a Claude OAuth token. Nine more vendors sign in directly with OAuth through `CONNECT_OAUTH_PROVIDERS`, alongside BYOK API keys (33 cloud vendors and local `ollama`/`lmstudio`, 35 Connect vendors total) and Future AGI AI Gateway. Direct OAuth credentials are saved mode `0600` in `~/.omega/connect.json`, refresh before expiry and on HTTP `401`, and `omega auth status` never prints them raw.
 
 | Vendor | Method & command | Plan / program | Data & terms notes | Headless / SSH / CI | Alternatives |
 | --- | --- | --- | --- | --- | --- |
@@ -320,6 +320,7 @@ Claude Pro/Max subscriptions run through your own unmodified local Claude Code C
 | **xAI** (`xai`, `grok`) | `omega login xai --oauth` (`auth.x.ai/oauth2/device/code`; `--browser` for PKCE) | xAI Grok (SuperGrok / X Premium) | xAI consumer subscription terms and rate limits; OAuth routes through `cli-chat-proxy.grok.com/v1`. | Device-code default everywhere. | `--api-key` (`api.x.ai/v1`), Gateway |
 | **OpenCode** (`opencode`) | `omega login opencode` or `omega login opencode --oauth` (`opencode.ai/console/auth/device/code`) | OpenCode Console | OpenCode terms; captures org ID and routes OAuth inference through `opencode.ai/inference/openai/v1`. | Device-code default everywhere. | `--api-key` (`opencode.ai/zen/v1`), `omega login opencode --reuse`, Gateway |
 | **Hugging Face** (`huggingface`, `hf`) | `omega login huggingface --oauth` (`huggingface.co/oauth/device`, scope `inference-api`) | Hugging Face Inference | Hugging Face terms; routes to `router.huggingface.co/v1`. | Device-code default everywhere. | `--api-key` (`HF_TOKEN`), Gateway |
+| **Qwen Code** (`qwen`) | `omega login qwen --oauth` (`auth.qwen.ai/api/oauth/device/code`) | Qwen Code subscription | Qwen terms; routes OAuth inference to `api.qwen.ai/compatible-mode/v1` (default model `qwen3.8-max`). | Device-code default everywhere. | `--api-key` (`DASHSCOPE_API_KEY`), Gateway |
 | **Moonshot** (`moonshot`, `kimi`) | `omega login moonshot --oauth` (`auth.kimi.com/api/oauth/device_authorization`) | Kimi Code | Moonshot subscription terms; routes OAuth inference to `api.kimi.com/coding/v1` (default model `kimi-for-coding`). | Device-code default everywhere. | `--api-key` (`api.moonshot.ai/v1`), Gateway |
 | **OpenRouter** (`openrouter`) | `omega login openrouter --oauth` (OAuth PKCE via `openrouter.ai/auth` → `openrouter.ai/api/v1/auth/keys`) | OpenRouter account (PKCE → user-owned API key) | Exchanges the code for a user-owned OpenRouter API key stored mode `0600`, billed to your OpenRouter balance. | Auto-defaults to manual PKCE code-paste over SSH/CI/containers. | `--api-key`, Gateway |
 | **Google** (`google`) | `omega login google --oauth` (Sign in with Google PKCE S256 or `--device` RFC 8628) | Gemini AI Ultra (**pilot**) | **Google Unpaid Services Terms:** prompts and code may be logged for model training; CLI/TUI warns before sign-in. Needs your own registered Google OAuth client (`--client-id` or `OMEGA_OAUTH_GOOGLE_CLIENT_ID`). | Auto-defaults to RFC 8628 device-code flow over SSH/CI/containers. | `--api-key` (paid data terms), `--backend vertex`, Gateway |

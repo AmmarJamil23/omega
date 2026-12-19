@@ -25,7 +25,8 @@ export const CODEX_LAST_REFRESH_META = "codexLastRefresh";
  * There is no Claude Code reader: Anthropic does not permit third-party
  * developers to collect, store or intermediate Claude.ai credentials, so Omega never reads Claude
  * Code's Keychain item or `~/.claude/.credentials.json`. A Claude subscription is used through Claude
- * Code itself (`omega code-worker chat --provider claude-code`).
+ * Code itself (`omega code-worker chat --provider claude-code`). Qwen Code credentials are imported
+ * only from its documented local file, without refresh or mutation of the foreign store.
  */
 
 export interface ForeignCredentialResult {
@@ -121,6 +122,50 @@ export async function readCodexCredential(options: {
   }
 
   return { ok: false, reason: "Codex auth.json has no usable API key or supported token." };
+}
+
+/** Read Qwen Code's `~/.qwen/oauth_creds.json`, read-only. */
+export async function readQwenCredential(options: {
+  readonly home?: string;
+  readonly authPath?: string;
+  readonly env?: NodeJS.ProcessEnv;
+} = {}): Promise<ForeignCredentialResult> {
+  const env = options.env;
+  const home = options.home ?? (env?.HOME?.trim() || homedir());
+  const qwenHome = options.home === undefined ? env?.QWEN_HOME?.trim() : undefined;
+  const file = options.authPath ?? path.join(qwenHome || path.join(home, ".qwen"), "oauth_creds.json");
+  let rawJson: string;
+  try {
+    rawJson = await readFile(file, "utf8");
+  } catch {
+    return { ok: false, reason: `No Qwen Code credentials at ${file}. Run \`omega login qwen --oauth\`.` };
+  }
+  let parsed: Record<string, unknown>;
+  try {
+    const value: unknown = JSON.parse(rawJson);
+    if (value === null || typeof value !== "object" || Array.isArray(value)) {
+      return { ok: false, reason: "Qwen oauth_creds.json has an unexpected format." };
+    }
+    parsed = value as Record<string, unknown>;
+  } catch {
+    return { ok: false, reason: "Qwen oauth_creds.json is not valid JSON." };
+  }
+  const accessToken = nonEmptyString(parsed.access_token);
+  if (accessToken === undefined) return { ok: false, reason: "Qwen oauth_creds.json has no usable access token." };
+  const refreshToken = nonEmptyString(parsed.refresh_token);
+  const expiresAt = typeof parsed.expiry_date === "number" && Number.isFinite(parsed.expiry_date) ? parsed.expiry_date : undefined;
+  return {
+    ok: true,
+    origin: file,
+    credential: {
+      vendor: "qwen",
+      authMode: "oauth",
+      secret: new RedactedSecret(accessToken, "qwen-oauth"),
+      ...(refreshToken !== undefined ? { refreshToken: new RedactedSecret(refreshToken, "qwen-refresh") } : {}),
+      ...(expiresAt !== undefined ? { expiresAt } : {}),
+      source: "reuse"
+    }
+  };
 }
 
 /** Read OpenCode's `~/.local/share/opencode/auth.json`, read-only. */
