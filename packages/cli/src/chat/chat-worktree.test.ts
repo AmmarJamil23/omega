@@ -3,7 +3,8 @@ import { existsSync, mkdtempSync, readdirSync, realpathSync, rmSync, symlinkSync
 import os from "node:os";
 import path from "node:path";
 import { afterEach, describe, expect, it } from "vitest";
-import { chatWorktreeArg, prepareChatWorktree, validChatWorktreeName, withoutWorktreeAndWorkspaceArgs } from "./chat-worktree.js";
+import { chatWorktreeArg, liveSessionsUsingCheckout, prepareChatWorktree, validChatWorktreeName, withoutWorktreeAndWorkspaceArgs } from "./chat-worktree.js";
+import { registerLiveSession } from "./live-sessions.js";
 
 const TEST_TIMEOUT_MS = 30_000;
 const roots: string[] = [];
@@ -39,6 +40,16 @@ describe("omega chat --worktree", () => {
     expect(inside).toMatchObject({ ok: true, created: false, path: path.join(root, ".omega", "worktrees", "fix-login") });
     if (inside.ok) inside.release();
   }, TEST_TIMEOUT_MS);
+
+  it("detects a live chat using the primary checkout", async () => {
+    const root = repo();
+    const omegaHome = realpathSync(mkdtempSync(path.join(os.tmpdir(), "omega-chat-live-home-")));
+    roots.push(omegaHome);
+    const live = registerLiveSession({ sessionId: "live", workspace: root, surface: "line", env: { OMEGA_HOME: omegaHome }, pid: process.pid });
+    const active = await liveSessionsUsingCheckout({ workspaceRoot: root, env: { OMEGA_HOME: omegaHome }, currentPid: process.pid - 1 });
+    expect(active).toEqual([expect.objectContaining({ workspace: root, pid: process.pid })]);
+    live.close();
+  });
 
   it("blocks a second owner but permits an explicit shared session", async () => {
     const root = repo();
