@@ -352,7 +352,7 @@ export function applyVimKey(
   if (vim.pendingOp !== undefined) {
     const operatorCount = vim.operatorCount ?? 1;
     if (input === "i" || input === "a") {
-      return { kind: "state", vim: normalState(vim, { pendingOp: vim.pendingOp, operatorCount, pendingMotion: { kind: "text-object", around: input === "a" }, count: undefined }) };
+      return { kind: "state", vim: normalState(vim, { pendingOp: vim.pendingOp, operatorCount, pendingMotion: { kind: "text-object", around: input === "a" } }) };
     }
     if (input === "d" && vim.pendingOp === "d") {
       const result = applyOperator(value, cursor, "d", "d", operatorCount);
@@ -375,7 +375,7 @@ export function applyVimKey(
     return { kind: "history", vim: normalState(vim), direction: "undo" };
   }
   if (input === "g") {
-    return { kind: "state", vim: normalState(vim, { pendingMotion: { kind: "g", count: vim.count ?? 1 }, count: undefined }) };
+    return { kind: "state", vim: normalState(vim, { pendingMotion: { kind: "g", count: vim.count ?? 1 } }) };
   }
   if (input === "G") {
     const starts = lineStarts(value);
@@ -390,8 +390,7 @@ export function applyVimKey(
           direction: input === "f" || input === "t" ? 1 : -1,
           till: input === "t" || input === "T",
           count: vim.count ?? 1
-        },
-        count: undefined
+        }
       })
     };
   }
@@ -412,7 +411,7 @@ export function applyVimKey(
       const nextVim = input === "c" ? insertState({ ...vim, register }) : normalState(vim, { register });
       return { kind: "edit", vim: nextVim, edit: { value: next, cursor: range.start } };
     }
-    return { kind: "state", vim: normalState(vim, { pendingOp: input, operatorCount: count, count: undefined }) };
+    return { kind: "state", vim: normalState(vim, { pendingOp: input, operatorCount: count }) };
   }
 
   if (input === "p" || input === "P") {
@@ -436,7 +435,7 @@ export function applyVimKey(
     const next = value.slice(0, cursor) + value.slice(end);
     return edit(vim, value, cursor, next, clampNormal(next, cursor), register);
   }
-  if (input === "d") return { kind: "state", vim: normalState(vim, { pendingOp: "d", operatorCount: count, count: undefined }) };
+  if (input === "d") return { kind: "state", vim: normalState(vim, { pendingOp: "d", operatorCount: count }) };
 
   if (input === "i") return { kind: "edit", vim: insertState(vim), edit: { value, cursor } };
   if (input === "a") return { kind: "edit", vim: insertState(vim), edit: { value, cursor: Math.min(value.length, graphemeAfter(value, cursor)) } };
