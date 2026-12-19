@@ -106,14 +106,14 @@ describe("project archive", () => {
     expect(imported.sessions).toBe(1);
     expect(imported.staleTasks).toBe(1);
     const restored = JSON.parse(
-      await readFile(path.join(target, ".omega", "chat-sessions.json")),
+      await readFile(path.join(target, ".omega", "chat-sessions.json"), "utf8"),
     ) as { metadata: Record<string, unknown>; status: string }[];
     expect(restored[0]!.metadata.projectId).toBe(path.basename(target));
     expect(restored[0]!.status).toBe("failed");
     expect(restored[0]!.metadata.backgroundTasks).toMatchObject([{ status: "stale" }]);
     expect(JSON.stringify(restored)).not.toContain("worktree");
     const config = JSON.parse(
-      await readFile(path.join(target, ".omega", "chat.config.json")),
+      await readFile(path.join(target, ".omega", "chat.config.json"), "utf8"),
     ) as Record<string, unknown>;
     expect(config).toEqual({
       backend: "echo",
