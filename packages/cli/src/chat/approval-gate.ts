@@ -34,7 +34,7 @@ import { computeLineDiff, editDiffFullyShown, renderEditDiffCard } from "./edit-
 import { firstApprovalRequirement, reducedNetworkApprovalRequirement, toolReachesNetwork } from "./unattended-trust-gate.js";
 import { assessWebFetchEgress, isWebFetchToolName, webFetchEgressApprovalRequirement } from "./web-fetch-egress-gate.js";
 import { matchApprovalRule, type ApprovalRule } from "./approval-rules.js";
-import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, writeApprovalPreview } from "./approval-edit-preview.js";
+import { APPROVAL_PREVIEW_MAX_LINES, editApprovalPreview, writeApprovalPreviewWithCount } from "./approval-edit-preview.js";
 import { isTaskTreeOrchestrationRequest, taskTreeOrchestrationSummary } from "./approval-orchestration.js";
 import { buildOrchestrationScriptCard, escapeOrchestrationAgentId, orchestrationScriptApprovalFactor, renderOrchestrationScriptCard } from "./orchestration-script-card.js";
 import { loadOrchestrationScriptParser, orchestrationNetworkScanError, scanOrchestrationScript } from "./orchestration-script-scan.js";
@@ -132,14 +132,16 @@ async function approveFileWrite(
       // could put an unrelated line prompt on screen before this request has the surface's slot.
       // Once, "allow edits this session" (X07: the card's switch to auto-edit) or deny, like `approveFileEdit`:
       // the two edit-style cards look the same and must offer the same choices.
+      const preview = writeApprovalPreviewWithCount(pathArg, isNew ? undefined : current, proposed, Number.POSITIVE_INFINITY);
       ({ approved, cause } = await confirmOutcome(io, {
         command: `write ${pathArg}`,
         ...(hasHiddenApprovalText([request.toolName, request.arguments, current]) ? { hasHiddenControlCharacters: true } : {}),
+        ...(preview.maskedSpanCount > 0 ? { maskedSpanCount: preview.maskedSpanCount } : {}),
         risk: "high",
         factor: "file_edit",
         kind: "file_edit",
         tool: String(request.toolName),
-        detail: writeApprovalPreview(pathArg, isNew ? undefined : current, proposed, Number.POSITIVE_INFINITY),
+        detail: preview.text,
         grants: ["session"],
         // The TUI opens an edit card on "once" only when this is true (approval-default-tier.ts).
         ...editWorkspaceScope(sandbox, pathArg)
@@ -2426,7 +2428,7 @@ export function renderConfirmGate(
     request.command, request.tool, request.detail, request.risk, request.factor, request.kind, request.origin,
     reason, options.sandboxScope
   ]);
-  let maskedSpans = 0;
+  let maskedSpans = request.maskedSpanCount ?? 0;
   const redactField = request.kind !== "orchestration-script";
   const rows = [
     ...(request.origin !== undefined ? renderSafetyCardField("from", request.origin, redactField ? (n) => { maskedSpans += n; } : undefined) : []),
