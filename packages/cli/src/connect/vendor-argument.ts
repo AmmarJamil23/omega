@@ -57,7 +57,7 @@ export function resolveVendorArgument(
 ): VendorArgument {
   const skipValueOf = new Set(valueFlags ?? VENDOR_ARGUMENT_VALUE_FLAGS);
   const configured = new Set(configuredOAuthProviderIds(env));
-  const resolveName = (name: string): ConnectVendor | undefined => vendorForBackend(name) ?? (configured.has(name) ? name as ConnectVendor : undefined);
+  const resolveName = (name: string): ConnectVendor | undefined => vendorForBackend(name) ?? (configured.has(name as ConnectVendor) ? name as ConnectVendor : undefined);
   for (let index = 0; index < args.length; index += 1) {
     const token = args[index] ?? "";
     if (token === "--vendor" || token === "--provider") {

@@ -918,10 +918,10 @@ export async function resolveConnectBackend(
     const authMethod = credential.authMode === "oauth" ? "oauth" : "api-key";
     const matchingEndpoints = routeRegistry
       .listEndpoints(providerId)
-      .filter((endpoint) => endpoint.authMethods.includes(authMethod));
+      .filter((endpoint: { readonly authMethods: readonly string[] }) => endpoint.authMethods.includes(authMethod));
     const endpoint = matchingEndpoints.length === 1
       ? matchingEndpoints[0]
-      : matchingEndpoints.find((candidate) => candidate.id === providerDescriptor.defaultEndpointId);
+      : matchingEndpoints.find((candidate: { readonly id: string }) => candidate.id === providerDescriptor.defaultEndpointId);
     if (endpoint === undefined) {
       return {
         ok: false,

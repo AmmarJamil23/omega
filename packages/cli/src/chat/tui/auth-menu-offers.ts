@@ -47,7 +47,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
 }
 
 /** Map an OAuth-capable Connect vendor id to its TUI `OAuthProviderMethod`. */
-export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod | undefined {
+export function vendorToOAuthMethod(vendor: ConnectVendor, env: NodeJS.ProcessEnv = process.env): OAuthProviderMethod | undefined {
   switch (vendor) {
     case "openai": return "oauth-openai";
     case "github-copilot": return "oauth-github-copilot";
@@ -57,7 +57,7 @@ export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod 
     case "moonshot": return "oauth-moonshot";
     case "google": return "oauth-google";
     case "openrouter": return "oauth-openrouter";
-    default: return configuredOAuthProviderIds().includes(vendor) ? `oauth-config:${vendor}` : undefined;
+    default: return configuredOAuthProviderIds(env).includes(vendor) ? `oauth-config:${vendor}` : undefined;
   }
 }
 
@@ -133,12 +133,13 @@ const CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
   termsNotice: ""
 };
 
-export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
-  CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY,
-  ...oauthProviderVendors().flatMap((vendor) => {
+export function oauthProviderMenuEntries(env: NodeJS.ProcessEnv = process.env): readonly OAuthProviderMenuEntry[] {
+  return [
+    CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY,
+    ...oauthProviderVendors(env).flatMap((vendor) => {
     const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
-    const method = vendorToOAuthMethod(vendor);
-    if (cfg === undefined && configuredOAuthProviderLabel(vendor) === undefined) return [];
+    const method = vendorToOAuthMethod(vendor, env);
+    if (cfg === undefined && configuredOAuthProviderLabel(vendor, env) === undefined) return [];
     const flowSummary = cfg === undefined
       ? "Browser PKCE / Device code"
       : cfg.headlessMode === "device-code"
@@ -146,7 +147,7 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
           ? "Device OAuth / Browser PKCE"
           : "Browser PKCE / Device code"
         : "Browser PKCE / Code paste";
-    const label = cfg?.label ?? configuredOAuthProviderLabel(vendor) ?? vendor;
+    const label = cfg?.label ?? configuredOAuthProviderLabel(vendor, env) ?? vendor;
     const planLabel = cfg?.planLabel ?? label;
     const pilotTag = cfg?.vendor === "google" ? " · Unpaid Services Terms (training)" : "";
     return [
@@ -159,8 +160,11 @@ export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
         termsNotice: cfg?.termsNotice ?? ""
       }
     ];
-  })
-];
+    })
+  ];
+}
+
+export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = oauthProviderMenuEntries();
 
 /**
  * Shared menu-offering rule for the full-screen `/login` menu and `/import agents` guidance.
