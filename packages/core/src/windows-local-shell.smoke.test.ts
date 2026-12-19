@@ -23,7 +23,7 @@ describe.skipIf(process.platform !== "win32")("Windows local shell smoke", () =>
   });
 
   it("runs a command through ComSpec and returns output", async () => {
-    const result = (await shell.execute({ command: "echo \"omega-windows-shell\"" }, {
+    const result = (await shell.execute({ command: 'echo "omega-windows-shell"' }, {
       sandbox,
     } as unknown as ToolExecutionContext)) as {
       exitCode: number;
@@ -36,10 +36,9 @@ describe.skipIf(process.platform !== "win32")("Windows local shell smoke", () =>
   });
 
   it("marks a timed-out command after taskkill owns its descendants", async () => {
-    const result = (await shell.execute(
-      { command: "ping -n 30 127.0.0.1 > nul", timeoutMs: 10 },
-      { sandbox } as unknown as ToolExecutionContext,
-    )) as { timedOut: boolean; exitCode: number };
+    const result = (await shell.execute({ command: "ping -n 30 127.0.0.1 > nul", timeoutMs: 10 }, {
+      sandbox,
+    } as unknown as ToolExecutionContext)) as { timedOut: boolean; exitCode: number };
     expect(result.timedOut).toBe(true);
     expect(result.exitCode).not.toBe(0);
   });

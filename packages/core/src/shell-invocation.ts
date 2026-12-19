@@ -52,6 +52,8 @@ export function resolveShellForSandbox(
   loginShell = true,
   hostPlatform: NodeJS.Platform = process.platform,
 ): SupportedShellInvocation {
-  const targetPlatform = sandbox.shellPlatform ?? (hostPlatform === "win32" && sandbox.mode !== "local" ? "linux" : hostPlatform);
+  const targetPlatform =
+    sandbox.shellPlatform ??
+    (hostPlatform === "win32" && sandbox.mode !== "local" ? "linux" : hostPlatform);
   return resolveSupportedShell(targetPlatform, env, loginShell);
 }
