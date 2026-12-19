@@ -1773,6 +1773,17 @@ describe("ApprovalOverlay · height budget, changed lines first, v, and allow-ed
     expect(onDecide).not.toHaveBeenCalled();
   }, 30_000);
 
+  it("the full-view pager counts the remote execution target in its row budget", async () => {
+    const request = { ...bigWrite, executionTarget: "https://workspace.example" };
+    const { lastFrame, stdin } = render(<ApprovalOverlay theme={defaultTuiTheme} request={request} onDecide={() => {}} columns={80} rows={24} />);
+    await sleep(ARMED_AFTER_MS);
+    stdin.write("v");
+    await vi.waitFor(() => expect(readable(lastFrame() ?? "")).toContain("the whole change · lines 1–"), { timeout: 5_000 });
+    const frame = strip(lastFrame() ?? "");
+    expect(frame.split("\n").length, frame).toBeLessThanOrEqual(approvalCardRowBudget(24));
+    expect(readable(frame)).toContain("on remote workspace https://workspace.example");
+  }, 30_000);
+
   it("v is text (kept for the draft) before the card is armed, after typing, and on a card that hides nothing", async () => {
     const onStray = vi.fn();
     const early = render(<ApprovalOverlay theme={defaultTuiTheme} request={bigWrite} onDecide={() => {}} onStrayInput={onStray} columns={80} rows={24} />);
