@@ -142,6 +142,9 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
     status.contextMax > 0 &&
     status.contextUsed !== undefined;
   const pct = hasContext ? Math.round((status.contextUsed! / status.contextMax!) * 100) : 0;
+  // The ledger starts with a chars/4 estimate and flips this flag after provider usage anchors it.
+  // Keep the marker explicit: a bare percentage invites users to treat an estimate as exact.
+  const contextPctLabel = hasContext ? `${status.contextSegments?.estimated === true ? "~" : ""}${pct}%` : "";
 
   // ONE clipped line: a fixed-width Box + a single `truncate-end` Text wrapping every (Text-only) segment. This
   // GUARANTEES the HUD never wraps mid-word onto a second row. The line is essential-only, so truncation is
@@ -270,7 +273,7 @@ export const StatusBar = memo(function StatusBar({ theme, status, columns, frame
         <>
           <Sep color={footerTextColor} backgroundColor={lightBg} />
           <Text color={footerTextColor} {...bgProps}>{"ctx "}</Text>
-          <Text color={ctxColor(pct, theme)} {...bgProps}>{`${pct}%`}</Text>
+          <Text color={ctxColor(pct, theme)} {...bgProps}>{contextPctLabel}</Text>
           {/* Usage against the window the model really has (its catalog or model-registry-overlay size); the tail is
               what a narrow terminal truncates first. */}
           <Text color={footerTextColor} {...bgProps}>{` ${contextUsageTail(status.contextUsed!, status.contextMax!)}`}</Text>
