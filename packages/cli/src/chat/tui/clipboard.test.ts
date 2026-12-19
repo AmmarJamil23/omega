@@ -28,6 +28,13 @@ describe("readSystemClipboard (I6)", () => {
     expect(await readSystemClipboard({ run: runner({}), platform: "darwin" })).toEqual({ kind: "empty" });
   });
 
+  it("does not read the remote host clipboard over SSH", async () => {
+    const run = runner({ pbpaste: { ok: true, stdout: "remote clipboard" } });
+    expect(await readSystemClipboard({ run, platform: "darwin", env: { SSH_CONNECTION: "client 22 server 22" } }))
+      .toEqual({ kind: "empty", reason: "ssh_remote_clipboard" });
+    expect(run).not.toHaveBeenCalled();
+  });
+
   it("reads the Linux clipboard through wl-paste, then xclip, then xsel (it used to be a silent no-op)", async () => {
     const wayland = runner({ "wl-paste": { ok: true, stdout: "from wayland" } });
     expect(await readSystemClipboard({ run: wayland, platform: "linux", env: { WAYLAND_DISPLAY: "wayland-0" } }))

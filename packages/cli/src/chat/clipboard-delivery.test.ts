@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   clipboardDeliveryLanded,
   deliverClipboardText,
-  describeClipboardDelivery
+  describeClipboardDelivery,
+  isSshSession
 } from "./clipboard-delivery.js";
 import { handleCopyCommand } from "./copy-surface.js";
 
@@ -38,6 +39,19 @@ describe("shared clipboard probe (OMEGA-QA-043)", () => {
     const delivery = deliverClipboardText("hi", { spawn: failSpawn, platform: "linux" });
     expect(delivery).toBe("none");
     expect(clipboardDeliveryLanded(delivery)).toBe(false);
+  });
+
+  it("uses OSC-52 instead of the remote host clipboard over SSH", () => {
+    const escapes: string[] = [];
+    const spawn = (() => { throw new Error("remote bridge must not run"); }) as never;
+    expect(isSshSession({ SSH_CONNECTION: "client 22 10.0.0.8 22" })).toBe(true);
+    expect(deliverClipboardText("hi", {
+      spawn,
+      platform: "linux",
+      env: { SSH_TTY: "/dev/pts/2" },
+      writeEscape: (sequence) => { escapes.push(sequence); }
+    })).toBe("osc52");
+    expect(escapes).toHaveLength(1);
   });
 
   it("/copy-context claims success exactly when the shared probe says the text landed", async () => {
