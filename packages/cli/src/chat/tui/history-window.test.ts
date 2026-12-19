@@ -1,6 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { COMPACT_SUMMARY_HEADER } from "../auto-compaction.js";
-import { liveHistoryContext, liveHistoryTrimStart, MAX_LIVE_HISTORY_MESSAGES } from "./history-window.js";
+import {
+  liveHistoryContext,
+  liveHistoryTrimStart,
+  MAX_LIVE_HISTORY_MESSAGES,
+} from "./history-window.js";
 import type { Message } from "@omega/core";
 
 const turn = (index: number): Message[] => [
@@ -66,7 +70,11 @@ describe("live history window", () => {
     const history: Message[] = [
       { role: "user", content: "original question" },
       { role: "assistant", content: "original answer" },
-      { role: "user", content: "[tool convergence guard] keep going", metadata: { omegaSyntheticTurn: "steering" } },
+      {
+        role: "user",
+        content: "[tool convergence guard] keep going",
+        metadata: { omegaSyntheticTurn: "steering" },
+      },
       { role: "assistant", content: "continued answer" },
       ...turn(1),
     ];
