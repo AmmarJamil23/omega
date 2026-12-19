@@ -154,6 +154,7 @@ export interface OpenAIAdaptiveProviderOptions {
   readonly thoughtSignatureFallback?: boolean;
   readonly supportsTemperature?: boolean;
   readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
+  readonly supportsToolChoice?: boolean;
   readonly supportsToolChoiceNone?: boolean;
   readonly reasoningField?: "reasoning_effort" | "reasoning" | "none";
   readonly parallelToolCalls?: boolean;
@@ -224,6 +225,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       ...(options.reasoningEffort !== undefined ? { reasoningEffort: options.reasoningEffort } : {}),
       ...(options.supportsTemperature !== undefined ? { supportsTemperature: options.supportsTemperature } : {}),
       ...(options.outputTokenParameter !== undefined ? { outputTokenParameter: options.outputTokenParameter } : {}),
+      ...(options.supportsToolChoice !== undefined ? { supportsToolChoice: options.supportsToolChoice } : {}),
       ...(options.supportsToolChoiceNone !== undefined ? { supportsToolChoiceNone: options.supportsToolChoiceNone } : {}),
       ...(options.reasoningField !== undefined ? { reasoningField: options.reasoningField } : {}),
       ...(options.parallelToolCalls !== undefined ? { parallelToolCalls: options.parallelToolCalls } : {}),
@@ -253,6 +255,7 @@ export class OpenAIResponsesAdaptiveProvider implements ModelProvider {
       ...(options.thoughtSignatureFallback !== undefined ? { thoughtSignatureFallback: options.thoughtSignatureFallback } : {}),
       ...(options.supportsTemperature !== undefined ? { supportsTemperature: options.supportsTemperature } : {}),
       ...(options.outputTokenParameter !== undefined ? { outputTokenParameter: options.outputTokenParameter } : {}),
+      ...(options.supportsToolChoice !== undefined ? { supportsToolChoice: options.supportsToolChoice } : {}),
       ...(options.supportsToolChoiceNone !== undefined ? { supportsToolChoiceNone: options.supportsToolChoiceNone } : {}),
       ...(options.reasoningField !== undefined ? { reasoningField: options.reasoningField } : {}),
       ...(options.strictTools !== undefined ? { strictTools: options.strictTools } : {}),

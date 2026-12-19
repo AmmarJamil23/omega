@@ -841,6 +841,8 @@ export interface ChatCompletionsCompatibleOptions extends OmegaNativeStructuredO
   readonly supportsTemperature?: boolean;
   /** The output-token field for strict Chat Completions-compatible endpoints. Defaults to `max_tokens`. */
   readonly outputTokenParameter?: "max_tokens" | "max_completion_tokens" | "max_output_tokens";
+  /** Whether any `tool_choice` value is accepted; false omits the field while retaining declared tools. */
+  readonly supportsToolChoice?: boolean;
   /** Whether `tool_choice: "none"` is accepted; false omits it while retaining declared tools. */
   readonly supportsToolChoiceNone?: boolean;
   /** The reasoning field accepted by a strict endpoint; `none` omits the effort field. */
@@ -1555,11 +1557,13 @@ export class ChatCompletionsCompatibleProvider implements ModelProvider {
       throw new Error(`Model provider ${this.id} cannot honor toolChoice "required" without a declared tool.`);
     }
     const namedTool = namedToolChoiceName(request, this.id);
-    const toolChoice = namedTool !== undefined
-      ? { type: "function", function: { name: toolNameForward?.get(namedTool) ?? sanitizeChatToolName(namedTool) } }
-      : hasTools && !(request.toolChoice === "none" && this.options.supportsToolChoiceNone === false)
-        ? request.toolChoice
-        : undefined;
+    const toolChoice = this.options.supportsToolChoice === false
+      ? undefined
+      : namedTool !== undefined
+        ? { type: "function", function: { name: toolNameForward?.get(namedTool) ?? sanitizeChatToolName(namedTool) } }
+        : hasTools && !(request.toolChoice === "none" && this.options.supportsToolChoiceNone === false)
+          ? request.toolChoice
+          : undefined;
     const webSearchOptions = chatCompletionsWebSearchOptionsField(this.id, ownField(this.options, "webSearchOptions"));
     const { reasoningEffort: requestEffort } = readRequestReasoning(request);
     const reasoningEffort = requestEffort === "" && this.options.emptyReasoningEffort !== undefined ? this.options.emptyReasoningEffort : requestEffort ?? this.options.reasoningEffort;
@@ -1710,6 +1714,11 @@ export interface StructuredResponsesOptions extends OmegaNativeStructuredOutputO
    * @default true
    */
   readonly honorsMaxOutputTokens?: boolean;
+  /**
+   * Whether the endpoint accepts any `tool_choice` value. When `false`, the field is left out; tool
+   * schemas stay in the request for replaying earlier calls, and the runtime's tool-call guard stops new calls.
+   */
+  readonly supportsToolChoice?: boolean;
   /**
    * Whether the endpoint accepts `tool_choice: "none"`. When `false`, the field is left out; tool
    * schemas stay in the request for replaying earlier calls, and the runtime's final-answer
@@ -3221,14 +3230,16 @@ export class StructuredResponsesProvider implements ModelProvider {
         }
       }
     }
-    const toolChoice = namedTool !== undefined
-      ? { type: "function", name: toolNames.forward.get(namedTool) ?? sanitizeResponsesToolName(namedTool) }
-      : allowed !== undefined && responsesToolList.length > 0 && request.toolChoice === undefined
-        ? { type: "allowed_tools", mode: allowed.mode, tools: allowed.tools.map((name) => ({ type: "function", name: wireName(name) })) }
-      : responsesToolList.length === 0 ||
-        (request.toolChoice === "none" && this.options.supportsToolChoiceNone === false)
-          ? undefined
-          : request.toolChoice;
+    const toolChoice = this.options.supportsToolChoice === false
+      ? undefined
+      : namedTool !== undefined
+        ? { type: "function", name: toolNames.forward.get(namedTool) ?? sanitizeResponsesToolName(namedTool) }
+        : allowed !== undefined && responsesToolList.length > 0 && request.toolChoice === undefined
+          ? { type: "allowed_tools", mode: allowed.mode, tools: allowed.tools.map((name) => ({ type: "function", name: wireName(name) })) }
+          : responsesToolList.length === 0 ||
+            (request.toolChoice === "none" && this.options.supportsToolChoiceNone === false)
+              ? undefined
+              : request.toolChoice;
     const { reasoningEffort: requestEffort } = readRequestReasoning(request);
     const reasoningEffort = requestEffort ?? this.options.reasoningEffort;
     const reasoningSummary = this.reasoningSummaryValue(request);
