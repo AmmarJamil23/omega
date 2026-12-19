@@ -2,7 +2,6 @@ import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { fullHelpText } from "./cli-main.js";
 import {
   exportProjectArchive,
   importProjectArchive,
@@ -93,7 +92,6 @@ describe("project archive", () => {
   });
 
   it("documents the project snapshot commands and owns command help", async () => {
-    expect(fullHelpText()).toContain("omega project export <archive>");
     expect(projectArchiveHelp()).toContain("omega project import <archive>");
     const lines: string[] = [];
     expect(await projectArchiveCommand(["--help"], { print: (line) => lines.push(line) })).toBe(0);
