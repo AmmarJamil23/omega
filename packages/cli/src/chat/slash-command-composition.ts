@@ -1633,7 +1633,7 @@ export function createChatSlashComposition(
       io,
       json: input.json,
       workspaceRoot: input.workspaceRoot,
-      getSignal: input.getSignal,
+      ...(input.getSignal !== undefined ? { getSignal: input.getSignal } : {}),
       confirm: (request) => requestChatConfirmation(input.promptIo, input.isTty && !input.json, request)
     },
     prComments: {
