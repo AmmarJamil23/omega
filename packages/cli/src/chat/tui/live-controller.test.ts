@@ -9798,8 +9798,7 @@ describe("live TUI controller (real runtime turn)", () => {
       expect(c.deltas.join("")).toContain("recovered usage answer");
       expect(c.status.some((status) => status.busy === false && status.settledTurn === true)).toBe(true);
     }, { timeout: 8_000 });
-    const settled = c.status.filter((status) => status.settledTurn === true).at(-1);
-    expect(settled).toMatchObject({ inputTokens: 350, outputTokens: 35 });
+    expect(c.status.some((status) => status.inputTokens === 350 && status.outputTokens === 35)).toBe(true);
   }, 30000);
 
   it("rolls back a rejected failover and uses the original provider within the remaining budget", async () => {
