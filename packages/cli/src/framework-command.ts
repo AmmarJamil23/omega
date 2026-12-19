@@ -69,7 +69,7 @@ function projectRootForManifest(manifestPath: string): string {
 }
 
 async function frameworkCheck(args: readonly string[], io: FrameworkCommandIo): Promise<number> {
-  const manifestPath = await frameworkCheckManifestPath(positional(args)[0]);
+  const manifestPath = await frameworkCheckManifestPath(positional(args));
   if (!manifestPath) {
     throw new Error(`Usage: ${FRAMEWORK_CHECK_USAGE}`);
   }
@@ -645,12 +645,20 @@ class FrameworkManifestPatternError extends Error {
 }
 
 /**
- * The manifest `framework check` reads for its argument. The argument is returned as it is when it is missing or
+ * The manifest `framework check` reads for its arguments. Several paths are refused by name. The one argument is returned as it is when it is missing or
  * empty (the usage error), when it has no `*` or `?`, or when that path exists or cannot be looked at for another
  * reason than being absent (the read then fails as it always did). Otherwise it is expanded: exactly one match is
  * returned, and none or several throw FrameworkManifestPatternError, which names them. It never picks the first.
  */
-async function frameworkCheckManifestPath(requested: string | undefined): Promise<string | undefined> {
+async function frameworkCheckManifestPath(paths: readonly string[]): Promise<string | undefined> {
+  if (paths.length > 1) {
+    // A shell that expands the old scaffold's `.omega/framework/*/omega.framework.json` passes every match. Reading
+    // only the first would report the others as checked when they were not, so several paths are refused by name.
+    throw new Error(
+      `Invalid argument: framework check reads one manifest and was given ${paths.length}:\n${paths.map((manifest) => `  ${manifest}`).join("\n")}\nRun it once for each manifest.`
+    );
+  }
+  const requested = paths[0];
   if (!requested || !hasFrameworkPatternWildcard(requested) || !(await frameworkPathIsMissing(requested))) {
     return requested;
   }

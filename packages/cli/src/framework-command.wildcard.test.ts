@@ -92,6 +92,23 @@ describe("framework check with a literal * or ? in the manifest path (OME-2847)"
     });
   });
 
+  it("refuses several manifest paths (a POSIX shell's expansion of the old script) instead of checking only the first", async () => {
+    await inProject(async () => {
+      await writeBundle("alpha");
+      await writeBundle("beta");
+      const alpha = path.join(".omega", "framework", "alpha", "omega.framework.json");
+      const beta = path.join(".omega", "framework", "beta", "omega.framework.json");
+
+      const { error, stdout } = await rejectedCheck([alpha, beta, "--json"]);
+
+      expect((error as Error).message).toBe(
+        `Invalid argument: framework check reads one manifest and was given 2:\n  ${alpha}\n  ${beta}\nRun it once for each manifest.`,
+      );
+      expect(isExpectedCliUserError(error)).toBe(true);
+      expect(stdout).toBe("");
+    });
+  });
+
   it("keeps a path without wildcards as it was: checked when it exists, the read's own ENOENT when it does not", async () => {
     await inProject(async () => {
       await writeBundle("concrete");
