@@ -119,7 +119,7 @@ describe("omega mcp command", () => {
     expect(receipt).toMatchObject({ protocol: "omega-mcp-tools/v1", status: "updated", server: "demo", selection: { disabledTools: ["read"] } });
     expect(receipt.tools).toEqual([
       { name: "read", grade: "read-only", enabled: false },
-      { name: "write", grade: "mutating", enabled: false }
+      { name: "write", grade: "mutating", enabled: true }
     ]);
     const written = JSON.parse(await readFile(cfg(), "utf8"));
     expect(written.mcpServers[0]).toEqual({ name: "demo", command: "demo-mcp", disabledTools: ["read"] });
