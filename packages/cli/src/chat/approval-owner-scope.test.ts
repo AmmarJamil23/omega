@@ -12,10 +12,12 @@ import {
   type ApprovalOwner,
 } from "./approval-owner-scope.js";
 import {
+  createToolCapableElasticMemberRunner,
   createToolCapableSocietyMemberRunner,
   type FixedSocietyMemberRunnerInput,
   type ToolCapableMemberRuntime,
 } from "../society/tool-member-runner.js";
+import type { ElasticMemberRunnerInput } from "../society/elastic-turn.js";
 import type { ChatCommandIo, ChatConfirmRequest } from "./types.js";
 
 const sandbox = {
@@ -97,6 +99,23 @@ describe("approval cards raised for a society member", () => {
     await decision;
   });
 
+  it("name the member on the line-chat card, and keep the request's own origin unset", async () => {
+    let printed = "";
+    const io = {
+      stdinIsTty: true,
+      readControlLine: async () => "n",
+      stdout: { write: (chunk: string) => { printed += chunk; return true; } },
+    } as unknown as ChatCommandIo;
+    const gate = makeChatApproveTool(io, true, sandbox, false, () => [], undefined, undefined, () => "default", undefined, () => true, () => "auto", () => true);
+    const member = await askingForOwner({ label: "team member researcher" }, () => gate(call));
+    expect(member).toMatchObject({ approved: false });
+    expect(printed).toMatch(/from[^\n]*team member researcher/);
+    expect(printed).not.toMatch(/from[^\n]*foreground/);
+    printed = "";
+    await gate(call);
+    expect(printed).toMatch(/from[^\n]*foreground/);
+  });
+
   it("keep the turn's own prompt signal when no member owns them", async () => {
     const { cards, gate } = gateWithOpenCards();
     const decision = gate(call);
@@ -141,6 +160,26 @@ describe("approval cards raised for a society member", () => {
     expect(seen?.pauseTimeout).toBe(pauseTimeout);
     // The card names the member by its role, not "foreground" and not the engine's instance id.
     expect(seen?.label).toBe("team member researcher");
+    expect(currentApprovalOwner()).toBeUndefined();
+  });
+
+  it("are labelled as a team member by the elastic member runner's run", async () => {
+    let seen: ApprovalOwner | undefined;
+    const runtime: ToolCapableMemberRuntime = {
+      run: async () => {
+        seen = currentApprovalOwner();
+        return { content: "done", toolResults: [] } as never;
+      },
+    };
+    const runner = createToolCapableElasticMemberRunner({
+      runtime,
+      baseAgent: { id: "m", name: "Member", model: "echo", instructions: "Act." } as AgentSpec,
+      tools: [],
+      sessionId: "s",
+      workspaceId: "w",
+    });
+    await runner({ question: "Why?", unit: { id: "u0", subtask: "Look into it" } } as ElasticMemberRunnerInput);
+    expect(seen?.label).toBe("team member");
     expect(currentApprovalOwner()).toBeUndefined();
   });
 });

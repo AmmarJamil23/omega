@@ -2313,6 +2313,8 @@ async function confirmOnLine(
 ): Promise<boolean> {
   if (io.oneShot === true || io.stdinIsTty === false) return false;
   const signal = request.signal ?? io.getControlPromptSignal?.();
+  // Display only: a society member's card names the member; the request's own origin keeps grant semantics.
+  const askingMember = currentApprovalOwner()?.label;
   return laneAwareConfirm(async (lineRequest) => {
     const promptSignal = lineRequest.signal ?? signal;
     let displayed = false;
@@ -2323,7 +2325,7 @@ async function confirmOnLine(
       allowLineSourceFallback: lineRequest.origin === undefined && io.stdin !== undefined
     }, async (session) => {
       const answer = await session.readLine((origin) => {
-        render(lineRequest, origin);
+        render(lineRequest, lineRequest.origin ?? askingMember ?? origin);
         displayed = true;
       });
       if (session.signal.aborted) return undefined;

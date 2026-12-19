@@ -380,7 +380,8 @@ export function createToolCapableElasticMemberRunner(
       } satisfies JsonObject,
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
     };
-    const run = await options.runtime.run(memberAgent, runInput, {
+    // An elastic member has no standing role: its card says only that a team member asks.
+    const run = await askingForOwner({ label: ELASTIC_MEMBER_CARD_LABEL }, () => options.runtime.run(memberAgent, runInput, {
       ...(input.signal !== undefined ? { signal: input.signal } : {}),
       ...(laneToolCallBudget !== undefined ? { toolCallBudget: laneToolCallBudget } : {}),
       // A nested member may execute only the read-only schemas explicitly mounted on its agent.
@@ -408,13 +409,16 @@ export function createToolCapableElasticMemberRunner(
         const identity = identities.result(result, context);
         await options.onToolResult?.({ unitId: input.unit.id, subtask: input.unit.subtask, result, ...(identity !== undefined ? { identity } : {}) });
       },
-    });
+    }));
     return {
       text: contentToText(run.content),
       toolResults: run.toolResults.length > 0 ? run.toolResults : toolResults,
     };
   };
 }
+
+/** The approval card's "from" line for an elastic member, which has no role to name. */
+export const ELASTIC_MEMBER_CARD_LABEL = "team member";
 
 /** The approval card's "from" line for a member: its role, never the engine's instance id. */
 export function societyMemberCardLabel(assignee: string): string {
