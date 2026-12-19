@@ -17,6 +17,7 @@ export type OAuthProviderMethod =
   | "oauth-moonshot"
   | "oauth-openrouter"
   | "oauth-google"
+  | "oauth-vertex"
   | `oauth-config:${string}`;
 
 /** Known actions in the `/login` overlay, including retained handlers. */
@@ -47,6 +48,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
   if (method === "oauth-huggingface") return "huggingface";
   if (method === "oauth-moonshot") return "moonshot";
   if (method === "oauth-google") return "google";
+  if (method === "oauth-vertex") return "vertex";
   if (method === "oauth-openrouter") return "openrouter";
   if (method.startsWith("oauth-config:")) return method.slice("oauth-config:".length) as ConnectVendor;
   return undefined;
@@ -65,6 +67,7 @@ export function vendorToOAuthMethod(vendor: ConnectVendor, env: NodeJS.ProcessEn
     case "huggingface": return "oauth-huggingface";
     case "moonshot": return "oauth-moonshot";
     case "google": return "oauth-google";
+    case "vertex": return "oauth-vertex";
     case "openrouter": return "oauth-openrouter";
     default: return configuredOAuthProviderIds(env).includes(vendor) ? `oauth-config:${vendor}` : undefined;
   }
@@ -96,7 +99,7 @@ export function providerSignInMethods(vendor: ConnectVendor): readonly ProviderS
     });
   }
   const profile = VENDOR_PROFILES[vendor];
-  if (profile !== undefined && profile.keyless !== true) {
+  if (profile !== undefined && profile.keyless !== true && profile.authKind !== "adc") {
     methods.push({
       kind: "api-key",
       label: `${profile.label} API key`,
@@ -161,6 +164,8 @@ export function oauthProviderMenuEntries(env: NodeJS.ProcessEnv = process.env): 
     if (cfg === undefined && configuredOAuthProviderLabel(vendor, env) === undefined) return [];
     const flowSummary = cfg === undefined
       ? "Browser PKCE / Device code"
+      : cfg.vendor === "vertex"
+        ? "gcloud ADC import"
       : cfg.headlessMode === "device-code"
         ? cfg.defaultFlow === "device-code"
           ? "Device OAuth / Browser PKCE"

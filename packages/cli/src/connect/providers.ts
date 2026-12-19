@@ -356,6 +356,20 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     localCli: "agy",
     confidence: "high"
   },
+  vertex: {
+    vendor: "vertex",
+    label: "Google Vertex AI (gcloud ADC)",
+    clientId: "google-cloud-sdk",
+    authorizeUrl: "https://accounts.google.com/o/oauth2/v2/auth",
+    tokenUrl: "https://oauth2.googleapis.com/token",
+    scopes: ["https://www.googleapis.com/auth/cloud-platform"],
+    headlessMode: "device-code",
+    defaultFlow: "device-code",
+    supportsBrowserPkce: false,
+    planLabel: "Google Vertex AI (gcloud ADC)",
+    termsNotice: "Google Vertex AI sign-in uses your official gcloud Application Default Credentials and bills the Google Cloud project selected by your gcloud configuration.",
+    confidence: "high"
+  },
   openrouter: {
     vendor: "openrouter",
     label: "OpenRouter",
@@ -391,7 +405,8 @@ export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "moonshot",
   "openrouter",
   "google",
-  "antigravity"
+  "antigravity",
+  "vertex"
 ];
 
 /**

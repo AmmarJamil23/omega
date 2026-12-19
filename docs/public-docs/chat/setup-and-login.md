@@ -147,7 +147,7 @@ Every backend `--backend` accepts. Aliases work anywhere the name does, in `--ba
 | `ollama` | | none; the server at `OLLAMA_HOST`, or `http://localhost:11434/v1` | Chat Completions |
 | `lmstudio` | `lm-studio`, `lms` | none; the server at `http://localhost:1234/v1` | Chat Completions |
 | `gateway` | `omega`, `futureagi` | `OMEGA_MODEL_BASE_URL`, `OMEGA_MODEL`, `OMEGA_MODEL_API_KEY` | Chat Completions to any endpoint |
-| `vertex` | `vertex-ai`, `gcp-vertex` | a Google Cloud service-account key file | native Gemini on Vertex AI |
+| `vertex` | `vertex-ai`, `gcp-vertex` | `omega auth login --vertex --adc` imports read-only gcloud ADC; service-account key files remain supported | native Gemini on Vertex AI |
 | a custom id | | the variable its providers file names | Chat Completions or Anthropic Messages |
 
 The settings that choose a backend and its model:
@@ -328,6 +328,7 @@ Anthropic Claude Pro/Max subscriptions sign in directly through the native OAuth
 | **Moonshot** (`moonshot`, `kimi`) | `omega login moonshot --oauth` (`auth.kimi.com/api/oauth/device_authorization`) | Kimi Code | Moonshot subscription terms; routes OAuth inference to `api.kimi.com/coding/v1` (default model `kimi-for-coding`). | Device-code default everywhere. | `--api-key` (`api.moonshot.ai/v1`), Gateway |
 | **OpenRouter** (`openrouter`) | `omega login openrouter --oauth` (OAuth PKCE via `openrouter.ai/auth` → `openrouter.ai/api/v1/auth/keys`) | OpenRouter account (PKCE → user-owned API key) | Exchanges the code for a user-owned OpenRouter API key stored mode `0600`, billed to your OpenRouter balance. | Auto-defaults to manual PKCE code-paste over SSH/CI/containers. | `--api-key`, Gateway |
 | **Google** (`google`) | `omega login google --oauth` (Sign in with Google PKCE S256 on `http://127.0.0.1:<port>/oauth2callback`, or headless code paste at `https://codeassist.google.com/authcode`; `--reuse` imports `~/.gemini/oauth_creds.json` read-only) | Gemini / AI Ultra subscription | Official Google OAuth client; usage follows Google's Gemini subscription terms and plan limits. | Auto-defaults to code-paste over SSH, CI, and containers. | `--api-key`, `--backend vertex`, Gateway |
+| **Google Vertex AI** (`vertex`) | `omega auth login --vertex --adc` (imports `${CLOUDSDK_CONFIG:-~/.config/gcloud}/application_default_credentials.json` read-only) | Google Cloud Vertex AI | Uses the official gcloud ADC authorized-user refresh token and the selected Google Cloud project; no service-account key is required for this sign-in. | Run `gcloud auth application-default login` first; Omega refreshes the imported token at expiry. | service-account key file, Gateway |
 
 Each OAuth vendor shows **only its own** terms notice before sign-in and records acceptance per vendor. In non-interactive shells, `--yes` alone is refused; pass `--accept-subscription-terms` explicitly:
 

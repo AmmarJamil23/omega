@@ -11,6 +11,7 @@ import {
   openAiApiSupportsOriginalImageDetail,
   vendorToolChoiceNoneOptions,
   withVendorToolChoiceNoneRecovery,
+  createVertexGeminiStreamingProvider,
   type ModelCapabilitySet,
   type ModelProvider
 } from "@omega/core";
@@ -816,7 +817,7 @@ export async function resolveConnectBackend(
   const vendor = options.vendor;
   // An EXPLICIT choice (a --model / picker value, or the vendor's OMEGA_*_MODEL env) always wins;
   // only in its ABSENCE does the default depend on how the vendor is authenticated (below).
-  const modelEnv = MODEL_ENV[vendor];
+  const modelEnv = vendor === "vertex" ? "OMEGA_AGENT_LOOP_MODEL" : MODEL_ENV[vendor];
   const explicitModel = options.model ?? (modelEnv !== undefined ? env[modelEnv]?.trim() || undefined : undefined);
 
   const store = options.store ?? new OmegaConnectStore({ env });
@@ -852,6 +853,41 @@ export async function resolveConnectBackend(
     vendor,
     explicitModel ?? configuredOAuthForModel?.defaultModel ?? defaultModelForVendor(vendor, storedUsable?.authMode)
   );
+
+  if (vendor === "vertex") {
+    const storedVertex = storedUsable?.authMode === "oauth" ? storedUsable : undefined;
+    const resolved = storedVertex === undefined
+      ? await resolveGoogleAdcCredential({ env, ...(options.fetch !== undefined ? { fetch: options.fetch } : {}) })
+      : {
+          ok: true as const,
+          path: storedVertex.meta?.adcPath ?? "",
+          token: {
+            accessToken: storedVertex.secret.reveal(),
+            expiresAt: storedVertex.expiresAt ?? 0
+          },
+          projectId: storedVertex.meta?.projectId
+        };
+    if (!resolved.ok) return { ok: false, reason: resolved.reason };
+    const project = env.GOOGLE_CLOUD_PROJECT?.trim() || resolved.projectId;
+    if (!project) return { ok: false, reason: "Vertex needs a Google Cloud project; set GOOGLE_CLOUD_PROJECT or gcloud config set project <id>." };
+    const tokenSource = createGoogleAdcTokenSource({
+      env,
+      ...(resolved.path.length > 0 ? { adcPath: resolved.path } : {}),
+      ...(options.fetch !== undefined ? { fetch: options.fetch } : {}),
+      ...(storedVertex?.refreshToken !== undefined ? { refreshToken: storedVertex.refreshToken.reveal() } : {}),
+      initialAccessToken: resolved.token.accessToken,
+      initialExpiresAt: resolved.token.expiresAt
+    });
+    const provider = createVertexGeminiStreamingProvider({
+      model,
+      project,
+      location: env.GOOGLE_CLOUD_LOCATION?.trim() || "global",
+      tokenSource,
+      ...(options.totalTimeoutMs !== undefined ? { totalTimeoutMs: options.totalTimeoutMs } : {}),
+      ...(options.fetch !== undefined ? { fetch: options.fetch } : {})
+    });
+    return { ok: true, provider, authMode: "oauth", source: "store", model };
+  }
 
   // Connect is the common construction path for bare `--backend`, `/model`, daemon, auth-probe and
   // web-command providers. Stamp the route HERE, once, so none of those callers inherit a transport
@@ -1664,3 +1700,7 @@ import { regExpTest } from "../own-fields.js";
 import { pauseModelStreamFirstByte } from "@omega/core";
 // The GitHub Copilot OAuth route sends chat requests with a Copilot API token exchanged for the stored GitHub token.
 import { createCopilotOAuthFetch } from "./copilot-token-exchange.js";
+import {
+  createGoogleAdcTokenSource,
+  resolveGoogleAdcCredential
+} from "./vertex-adc.js";
