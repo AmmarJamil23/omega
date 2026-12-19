@@ -287,7 +287,6 @@ export function importLocalStudioExperiment(
     protocol: STUDIO_EXPERIMENTS_PROTOCOL,
     id,
     dataset,
-    datasetVersion: 0,
     entryId,
     name,
     preset: { id: LOCAL_CLI_PRESET_ID, name: goal.slice(0, 120), version: 1 },

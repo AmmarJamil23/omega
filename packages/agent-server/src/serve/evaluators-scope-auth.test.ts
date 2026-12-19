@@ -75,6 +75,8 @@ describe("P0-1 & P1-10: Serve auth action table, python-auth RESOURCES, and live
     expect(serveActionOf("deleteExperiment")).toEqual({ resource: "experiments", action: "delete" });
     expect(serveThreadScopeOf("cancelExperiment", { allow: true, filter })).toEqual(filter);
     expect(serveThreadScopeOf("deleteExperiment", { allow: true, filter })).toEqual(filter);
+    expect(serveActionOf("importExperiment")).toEqual({ resource: "experiments", action: "create" });
+    expect(serveThreadScopeOf("importExperiment", { allow: true, filter })).toEqual(filter);
 
     for (const key of ["evaluators", "evaluators:create", "evaluators:search", "evaluators:read", "evaluators:delete"]) {
       expect(authKeyValid(key), key).toBe(true);

@@ -1,6 +1,7 @@
 // The shape suite's datasets pass: with one runnable entry it runs it once, adds that run's first step to a
 // dataset of its own (and a row written by hand), reads the row a step would make, reads, lists, edits and removes rows, starts an experiment on
-// the dataset and reads it until it ends, and compares experiments, each through its declared refusals too.
+// the dataset and reads it until it ends, compares experiments, and imports a local experiment outcome, each through
+// its declared refusals too.
 // Then it deletes the dataset, so the project's datasets are as it found them (the runs and the experiments it
 // made stay, like the runs every other pass makes).
 
@@ -52,6 +53,7 @@ export async function exerciseDatasets(
   await call("DELETE", "/studio/v1/experiments/no-such-experiment");
   await call("GET", "/studio/v1/experiments/no-such-experiment/compare");
   await call("GET", "/studio/v1/experiments/no-such-experiment/compare?baseline=no-such-baseline");
+  await exerciseImport(call, name);
   const first = entries.find((entry) => entry.runnable);
   const runnable = run ?? (first === undefined ? undefined : { entryId: first.id, input: {} });
   if (runnable === undefined) return notApplicable;
@@ -123,6 +125,28 @@ export async function exerciseDatasets(
   }
   await call("DELETE", base);
   return notApplicable;
+}
+
+// A local experiment outcome imported (it needs no runnable entry and no rows): refused when the body is not an import
+// (400) or the outcome was blocked (422), created (201), matched again unchanged (200), refused with other results under
+// its id (409), then deleted.
+async function exerciseImport(call: StudioShapeCall, dataset: string): Promise<void> {
+  const path = "/studio/v1/experiments/import";
+  const id = createId("shape_import");
+  const outcome = (score: number) => ({
+    goal: "shape suite import", completedAt: "2026-01-01T00:00:00.000Z",
+    variantResults: [{ variant: { id: "baseline", descriptor: { model: "fixture" } }, score, passed: score >= 0.5, notes: "fixture" }]
+  });
+  await call("POST", path, { body: { nope: 1 } });
+  await call("POST", path, { body: { dataset, entry: "shape-entry", id, outcome: { goal: "blocked", blocked: true } } });
+  const created = await call("POST", path, { body: { dataset, entry: "shape-entry", id, name: "shape import", outcome: outcome(1) } });
+  if (created.status !== 201) return;
+  try {
+    await call("POST", path, { body: { dataset, entry: "shape-entry", id, name: "shape import", outcome: outcome(1) } });
+    await call("POST", path, { body: { dataset, entry: "shape-entry", id, name: "shape import", outcome: outcome(0) } });
+  } finally {
+    await call("DELETE", `/studio/v1/experiments/${enc(id)}`);
+  }
 }
 
 async function waitForExperiment(call: StudioShapeCall, id: string): Promise<void> {
