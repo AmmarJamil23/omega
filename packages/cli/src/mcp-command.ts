@@ -589,7 +589,7 @@ function mcpHelpText(): string {
       `  omega mcp logout <name> [--scope …] [--json]   (revoke the stored token; keeps the receipt trail)\n` +
       `  omega mcp remove <name> [--scope …] [--json]\n` + `  omega mcp serve --spec <file> [--http [--port <n>]] [--backend <vendor>]   (serve an agent to MCP clients; see 'omega mcp serve --help')\n\n` +
       `OAuth on a remote server: 'omega mcp login <name>' discovers it from the URL and registers a client; or set it by hand:\n` +
-      `  omega mcp add <name> --url <https://…> --oauth-authorize <URL> --oauth-token <URL> --oauth-client-id <ID> [--oauth-scope <s>]…\n\n` +
+      `  omega mcp add <name> --url <https://…> --oauth-authorize <URL> --oauth-token <URL> --oauth-client-id <ID> [--oauth-client-secret-env ENV] [--oauth-scope <s>]…\n\n` +
       `User-scope servers (the default) are bridged into the chat agent's governed tool set on the next\n` +
       `'omega chat' (or immediately via '/mcp reconnect <name>' inside a running chat — no restart).\n` +
       `'omega run' and 'omega worker' bridge them when a spec names their tools ('--mcp config' always,\n` +
@@ -723,7 +723,7 @@ function upsert(file: string, entry: McpServerEntry): void {
 }
 
 /** W3-01 — the OAuth-provider flags `omega mcp add` accepts on an http server (for `omega mcp login`). */
-const MCP_OAUTH_FLAGS: readonly string[] = ["--oauth-authorize", "--oauth-token", "--oauth-client-id", "--oauth-scope", "--oauth-redirect", "--oauth-resource"];
+const MCP_OAUTH_FLAGS: readonly string[] = ["--oauth-authorize", "--oauth-token", "--oauth-client-id", "--oauth-client-secret-env", "--oauth-scope", "--oauth-redirect", "--oauth-resource"];
 /** Flags that consume the next argv token as their value. */
 const VALUE_FLAGS = new Set(["--env", "--scope", "--url", "--name", "--auth", "--transport", "--header", "--auth-token-env", ...MCP_OAUTH_FLAGS]);
 const MCP_CONNECT_FLAGS: readonly string[] = ["--scope", "--url", "--name", "--auth", "--auth-token-env", "--transport", "--header", "--trusted", "--json", ...MCP_OAUTH_FLAGS];
@@ -807,16 +807,18 @@ function collectOAuthConfig(args: readonly string[]): McpServerOAuthConfig | und
   const authorizeUrl = valueAfter(args, "--oauth-authorize");
   const tokenUrl = valueAfter(args, "--oauth-token");
   const clientId = valueAfter(args, "--oauth-client-id");
+  const clientSecretEnv = valueAfter(args, "--oauth-client-secret-env");
   const scopes = valuesFor(args, "--oauth-scope");
   const redirectUri = valueAfter(args, "--oauth-redirect");
   const resource = valueAfter(args, "--oauth-resource");
-  if (authorizeUrl === undefined && tokenUrl === undefined && clientId === undefined && scopes.length === 0 && redirectUri === undefined && resource === undefined) {
+  if (authorizeUrl === undefined && tokenUrl === undefined && clientId === undefined && clientSecretEnv === undefined && scopes.length === 0 && redirectUri === undefined && resource === undefined) {
     return undefined;
   }
   return {
     ...(authorizeUrl !== undefined ? { authorizeUrl } : {}),
     ...(tokenUrl !== undefined ? { tokenUrl } : {}),
     ...(clientId !== undefined ? { clientId } : {}),
+    ...(clientSecretEnv !== undefined ? { clientSecretEnv } : {}),
     ...(scopes.length > 0 ? { scopes } : {}),
     ...(redirectUri !== undefined ? { redirectUri } : {}),
     ...(resource !== undefined ? { resource } : {})
@@ -873,7 +875,10 @@ async function resolveOrDiscoverMcpOAuth(
   entry: McpServerEntry, file: string, scope: string, io: McpCommandIo, out: (text: string) => void
 ): Promise<ReturnType<typeof resolveMcpOAuthProvider>> {
   const entryUrl = ownField(entry, "url");
-  const resolved = resolveMcpOAuthProvider({ name: entry.name, ...(entryUrl !== undefined ? { url: entryUrl } : {}), ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) });
+  const resolved = resolveMcpOAuthProvider(
+    { name: entry.name, ...(entryUrl !== undefined ? { url: entryUrl } : {}), ...(entry.oauth !== undefined ? { oauth: entry.oauth } : {}) },
+    { env: io.env ?? process.env }
+  );
   if (resolved.ok || typeof entryUrl !== "string") return resolved;
   try {
     const discovered = await discoverMcpOAuthConfig({
@@ -887,7 +892,10 @@ async function resolveOrDiscoverMcpOAuth(
       `Discovered OAuth for '${maskEchoedSpan(entry.name)}' at ${maskEchoedSpan(discovered.issuer)}` +
       `${discovered.registered ? ` and registered client ${maskEchoedSpan(discovered.oauth.clientId ?? "")}` : ""} (saved to ${maskEchoedSpan(scope)} scope).\n`
     );
-    return resolveMcpOAuthProvider({ name: entry.name, url: entryUrl, oauth: discovered.oauth });
+    return resolveMcpOAuthProvider(
+      { name: entry.name, url: entryUrl, oauth: discovered.oauth },
+      { env: io.env ?? process.env }
+    );
   } catch (error) {
     const why = error instanceof McpOAuthDiscoveryError ? error.message : error instanceof Error ? error.message : String(error);
     out(`OAuth discovery failed for '${maskEchoedSpan(entry.name)}': ${maskCaughtErrorText(error, why)}\n`);

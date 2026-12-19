@@ -1,4 +1,4 @@
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -17,7 +17,8 @@ import {
   resolveMcpOAuthProvider,
   type McpOAuthProvider
 } from "./mcp-oauth.js";
-import { getMcpToken, loadMcpOAuthReceipts, setMcpToken } from "./mcp-token-store.js";
+import { getMcpToken, loadMcpOAuthReceipts, mcpTokenStorePath, setMcpToken } from "./mcp-token-store.js";
+import { setMcpSecret } from "./mcp-secrets.js";
 
 /**
  * W3-01 — the MCP OAuth flow, driven entirely offline: the loopback + paste logins run against an
@@ -81,6 +82,22 @@ describe("mcp-oauth", () => {
       }
     });
 
+    it("resolves a confidential client secret from the environment", () => {
+      const r = resolveMcpOAuthProvider({
+        name: "notion",
+        url: "https://mcp/",
+        oauth: {
+          authorizeUrl: "https://a/x",
+          tokenUrl: "https://a/t",
+          clientId: "c",
+          clientSecretEnv: "MCP_CLIENT_SECRET",
+          clientSecretAuthMethod: "client_secret_post"
+        }
+      }, { env: { MCP_CLIENT_SECRET: "client-secret-value" } });
+      expect(r.ok).toBe(true);
+      if (r.ok) expect(r.provider.clientSecret).toBe("client-secret-value");
+    });
+
     it("returns a fix reason when oauth is not configured", () => {
       const r = resolveMcpOAuthProvider({ name: "notion", url: "https://mcp/" });
       expect(r.ok).toBe(false);
@@ -117,6 +134,20 @@ describe("mcp-oauth", () => {
   });
 
   describe("loginMcpServer — loopback", () => {
+    it("sends a confidential client secret only to the token endpoint", async () => {
+      const { fetch, calls } = tokenFetch();
+      await loginMcpServer({
+        server: "notion",
+        provider: { ...provider, clientSecret: "client-secret-value", clientSecretAuthMethod: "client_secret_post" },
+        env,
+        fetch,
+        openBrowser: () => undefined,
+        driveCallback: (authorizeUrl) => ({ code: "CODE-SECRET", state: new URL(authorizeUrl).searchParams.get("state") ?? "" })
+      });
+      expect(calls[0]!.params.get("client_secret")).toBe("client-secret-value");
+      expect(readFile(mcpTokenStorePath(env), "utf8")).resolves.not.toContain("client-secret-value");
+    });
+
     it("exchanges the code, stores the token 0600, and writes a grant receipt", async () => {
       const { fetch, calls } = tokenFetch();
       const result = await loginMcpServer({
@@ -276,6 +307,33 @@ describe("mcp-oauth", () => {
       const { fetch } = tokenFetch({ refresh_token: undefined });
       await refreshMcpServerToken({ server: "notion", env, fetch });
       expect(getMcpToken("notion", env)!.refreshToken!.reveal()).toBe("KEEP-ME");
+    });
+
+    it("refreshes a confidential client with its local secret", async () => {
+      setMcpSecret("MCP_CLIENT_SECRET", "refresh-client-secret", env);
+      setMcpToken(
+        {
+          server: "notion",
+          binding: {
+            resource: new URL(provider.resource!).href,
+            issuer: new URL(provider.authorizeUrl).href,
+            tokenUrl: new URL(provider.tokenUrl).href,
+            clientId: provider.clientId
+          },
+          accessToken: new RedactedSecret("OLD", "t"),
+          refreshToken: new RedactedSecret("OLD-REFRESH", "r"),
+          tokenUrl: provider.tokenUrl,
+          clientId: provider.clientId,
+          clientSecretEnv: "MCP_CLIENT_SECRET",
+          clientSecretAuthMethod: "client_secret_post",
+          updatedAt: new Date(0).toISOString(),
+          source: "login"
+        },
+        env
+      );
+      const { fetch, calls } = tokenFetch();
+      await refreshMcpServerToken({ server: "notion", env, fetch });
+      expect(calls[0]!.params.get("client_secret")).toBe("refresh-client-secret");
     });
 
     it("throws when there is no stored refresh token", async () => {

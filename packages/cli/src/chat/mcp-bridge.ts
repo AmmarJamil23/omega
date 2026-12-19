@@ -31,7 +31,7 @@ import {
   isMcpToolSelected,
   type McpSmartRoutingPlan
 } from "./mcp-tool-selection.js";
-import { canonicalMcpResource, getMcpBearerToken, getMcpToken, type McpTokenBinding } from "./mcp-token-store.js";
+import { canonicalMcpResource, getMcpBearerToken, getMcpToken, isMcpTokenExpired, type McpTokenBinding } from "./mcp-token-store.js";
 import { buildMcpNeedsReauthResult, classifyMcpReauth, McpOAuthError, refreshMcpServerToken, resolveMcpServerBinding, type McpOAuthServerEntry } from "./mcp-oauth.js";
 import type { McpSupervisorSink } from "./mcp-supervisor.js";
 
@@ -631,14 +631,49 @@ export function resolveMcpHttpAuthToken(
     // This includes legacy records; their presence is not evidence of a valid login.
     requiresReauth ||= getMcpToken(server.name, env) !== undefined;
   } catch (error) {
+    // An OAuth entry needs the durable token store. Do not turn an unsafe or unreadable store
+    // into a misleading server 401; name the local repair instead. Windows currently refuses
+    // this private store too, so it gets the same actionable diagnostic.
+    if (entry.oauth !== undefined) {
+      throw new McpOAuthError(
+        "OAuth credential store could not be read safely — repair its owner-only permissions and retry",
+        undefined,
+        "credential-store"
+      );
+    }
     // The Windows reader refuses before checking for a store. That typed refusal
     // proves no stored login; preserve explicit non-OAuth env/public transports.
     // Other unreadable stores still fail closed, as do all configured OAuth entries.
     if (process.platform !== "win32" || !(error instanceof PrivateFileUnsafePathError)) requiresReauth = true;
   }
   if (requiresReauth) {
-    // Reuse the existing transport authorization-required signal, without a new copy surface.
-    throw new McpOAuthError("Unauthorized", 401);
+    let stored: ReturnType<typeof getMcpToken>;
+    try {
+      stored = getMcpToken(server.name, env);
+    } catch {
+      // The earlier read already established that a non-OAuth store is unsafe. Preserve the
+      // historical auth signal for that path; OAuth entries were handled above with a local error.
+      throw new McpOAuthError("Unauthorized", 401);
+    }
+    if (stored === undefined) {
+      if (entry.oauth === undefined) throw new McpOAuthError("Unauthorized", 401);
+      throw new McpOAuthError(
+        `no OAuth token is stored for "${server.name}" — run: omega mcp login ${server.name}`,
+        401,
+        "missing-token"
+      );
+    }
+    if (isMcpTokenExpired(stored, Date.now()) && stored.refreshToken === undefined) {
+      if (entry.oauth === undefined) throw new McpOAuthError("Unauthorized", 401);
+      throw new McpOAuthError(
+        `OAuth token for "${server.name}" expired and has no refresh token — run: omega mcp login ${server.name}`,
+        401,
+        "expired-token"
+      );
+    }
+    // A decoded record without a usable bound bearer requires re-login, not fallback.
+    if (entry.oauth === undefined) throw new McpOAuthError("Unauthorized", 401);
+    throw new McpOAuthError("stored OAuth token is not valid for this MCP server — run: omega mcp login " + server.name, 401, "missing-token");
   }
   if (!server.authTokenEnv) return undefined;
   const fromEnv = env[server.authTokenEnv];
@@ -756,12 +791,17 @@ async function refreshBoundMcpBearer(
   try {
     // Rewrites the stored record atomically (compare-and-set) and appends a refresh receipt.
     await refreshMcpServerToken({ server, env, ...(signal !== undefined ? { signal } : {}) });
-  } catch {
+  } catch (error) {
     // A refresh that lost a race (superseded, or a rotated refresh token another process already spent)
     // still leaves that process's fresh token in the store.
     const winner = usableBoundMcpBearer(server, env, binding);
     if (winner !== undefined && winner !== refused) return heldMcpBearer(winner);
-    throw new McpOAuthError("Unauthorized", 401);
+    if (error instanceof McpOAuthError && error.kind !== undefined) throw error;
+    throw new McpOAuthError(
+      `OAuth refresh failed for "${server}" — run: omega mcp login ${server}`,
+      401,
+      "refresh-failed"
+    );
   }
   const bearer = getMcpBearerToken(server, env, binding);
   if (bearer === undefined) throw new McpOAuthError("Unauthorized", 401);

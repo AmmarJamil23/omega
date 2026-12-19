@@ -1,6 +1,7 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { generatePkce, safeStateEqual } from "../connect/oauth-flow.js";
+import { registerHeldSecretValues } from "../connect/known-secret-values.js";
 import { RedactedSecret } from "../connect/redacted-secret.js";
 import {
   appendMcpOAuthReceipt,
@@ -8,6 +9,7 @@ import {
   compareAndSetMcpToken,
   createMcpTokenBinding,
   getMcpToken,
+  isMcpTokenExpired,
   removeMcpToken,
   setMcpToken,
   tokenFingerprint,
@@ -16,6 +18,7 @@ import {
   type McpTokenRecord
 } from "./mcp-token-store.js";
 import { ownField } from "../own-fields.js";
+import { getMcpSecret } from "./mcp-secrets.js";
 
 /**
  * W3-01 — the MCP OAuth 2.1 flow (protocol concern): `omega mcp login`/`logout`, token refresh, and
@@ -31,6 +34,9 @@ import { ownField } from "../own-fields.js";
  * `driveCallback`) so the whole flow runs offline in tests with no real browser and no network.
  */
 
+/** Token-endpoint authentication methods supported by a confidential OAuth client. */
+export type McpOAuthClientAuthMethod = "client_secret_post" | "client_secret_basic";
+
 /** One MCP server's OAuth provider — resolved from its config entry (see resolveMcpOAuthProvider). */
 export interface McpOAuthProvider {
   readonly authorizeUrl: string;
@@ -41,6 +47,12 @@ export interface McpOAuthProvider {
   readonly resource?: string;
   /** A pinned exact loopback redirect; otherwise an OS-assigned port + `/callback` (RFC 8252). */
   readonly redirectUri?: string;
+  /** Name of the env/keychain entry that supplies a confidential-client secret. */
+  readonly clientSecretEnv?: string;
+  /** How the token endpoint receives the confidential-client secret. */
+  readonly clientSecretAuthMethod?: McpOAuthClientAuthMethod;
+  /** Resolved only in memory; never persisted in the MCP config or token record. */
+  readonly clientSecret?: string;
 }
 
 /** The `oauth` block a server config entry may carry (all fields optional but the four core ones are needed to login). */
@@ -51,6 +63,9 @@ export interface McpServerOAuthConfig {
   readonly scopes?: readonly string[];
   readonly resource?: string;
   readonly redirectUri?: string;
+  /** Env-var/keychain name for a confidential-client secret; the value is never stored in config. */
+  readonly clientSecretEnv?: string;
+  readonly clientSecretAuthMethod?: McpOAuthClientAuthMethod;
 }
 
 /** The slice of a server entry this module needs to resolve a provider. */
@@ -60,10 +75,25 @@ export interface McpOAuthServerEntry {
   readonly oauth?: McpServerOAuthConfig;
 }
 
+export interface McpOAuthResolveOptions {
+  readonly env?: NodeJS.ProcessEnv;
+  readonly secretLookup?: (name: string) => string | undefined;
+}
+
+export type McpOAuthErrorKind =
+  | "credential-store"
+  | "missing-token"
+  | "expired-token"
+  | "missing-client-secret"
+  | "refresh-failed"
+  | "server-unauthorized"
+  | "server-forbidden";
+
 export class McpOAuthError extends Error {
   constructor(
     message: string,
-    readonly status?: number
+    readonly status?: number,
+    readonly kind?: McpOAuthErrorKind
   ) {
     super(message);
     this.name = "McpOAuthError";
@@ -76,8 +106,25 @@ export class McpOAuthError extends Error {
  * string when it cannot, so the CLI prints the exact fix. For a URL-only server, `omega mcp login` first runs
  * discovery + dynamic client registration (`mcp-oauth-discovery.ts`) and persists the resulting block.
  */
+function configuredClientSecret(
+  cfg: McpServerOAuthConfig,
+  options: McpOAuthResolveOptions
+): string | undefined {
+  const name = cfg.clientSecretEnv;
+  if (name === undefined || name.length === 0) return undefined;
+  const env = options.env ?? process.env;
+  const fromEnv = env[name];
+  const value = fromEnv !== undefined && fromEnv.length > 0
+    ? fromEnv
+    : (options.secretLookup ?? ((key: string) => getMcpSecret(key, env)))(name);
+  if (value === undefined || value.length === 0) return undefined;
+  registerHeldSecretValues([value]);
+  return value;
+}
+
 export function resolveMcpOAuthProvider(
-  entry: McpOAuthServerEntry
+  entry: McpOAuthServerEntry,
+  options: McpOAuthResolveOptions = {}
 ): { readonly ok: true; readonly provider: McpOAuthProvider } | { readonly ok: false; readonly reason: string } {
   const cfg = entry.oauth;
   if (cfg?.authorizeUrl === undefined || cfg.tokenUrl === undefined || cfg.clientId === undefined) {
@@ -88,6 +135,15 @@ export function resolveMcpOAuthProvider(
         `  omega mcp add ${entry.name} --url <https://…> --oauth-authorize <URL> --oauth-token <URL> --oauth-client-id <ID> [--oauth-scope <s>]`
     };
   }
+  const clientSecret = configuredClientSecret(cfg, options);
+  if (cfg.clientSecretEnv !== undefined && clientSecret === undefined) {
+    return {
+      ok: false,
+      reason:
+        `server "${entry.name}" needs the confidential OAuth client secret "${cfg.clientSecretEnv}". ` +
+        `Set ${cfg.clientSecretEnv} in the environment or store it with the local MCP secret store, then retry.`
+    };
+  }
   return {
     ok: true,
     provider: {
@@ -96,7 +152,10 @@ export function resolveMcpOAuthProvider(
       clientId: cfg.clientId,
       scopes: cfg.scopes ?? [],
       ...(cfg.resource !== undefined ? { resource: cfg.resource } : entry.url !== undefined ? { resource: entry.url } : {}),
-      ...(cfg.redirectUri !== undefined ? { redirectUri: cfg.redirectUri } : {})
+      ...(cfg.redirectUri !== undefined ? { redirectUri: cfg.redirectUri } : {}),
+      ...(cfg.clientSecretEnv !== undefined ? { clientSecretEnv: cfg.clientSecretEnv } : {}),
+      ...(cfg.clientSecretAuthMethod !== undefined ? { clientSecretAuthMethod: cfg.clientSecretAuthMethod } : {}),
+      ...(clientSecret !== undefined ? { clientSecret } : {})
     }
   };
 }
@@ -165,6 +224,22 @@ function tokenResponseFrom(json: Record<string, unknown>, now: () => number): To
   };
 }
 
+function addClientAuthentication(
+  body: URLSearchParams,
+  headers: Record<string, string>,
+  clientId: string,
+  clientSecret: string | undefined,
+  method: McpOAuthClientAuthMethod | undefined
+): void {
+  if (clientSecret === undefined) return;
+  if (method === "client_secret_basic") {
+    headers.authorization = `Basic ${Buffer.from(`${clientId}:${clientSecret}`, "utf8").toString("base64")}`;
+  } else {
+    // client_secret_post is the interoperable fallback when metadata omits the supported auth methods.
+    body.set("client_secret", clientSecret);
+  }
+}
+
 async function exchangeCode(opts: {
   readonly provider: McpOAuthProvider;
   readonly code: string;
@@ -181,13 +256,20 @@ async function exchangeCode(opts: {
     code_verifier: opts.verifier,
     ...(opts.provider.resource !== undefined ? { resource: opts.provider.resource } : {})
   });
+  const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
+  addClientAuthentication(body, headers, opts.provider.clientId, opts.provider.clientSecret, opts.provider.clientSecretAuthMethod);
   const response = await opts.fetch(opts.provider.tokenUrl, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    headers,
     body: body.toString()
   });
   if (!response.ok) {
-    throw new McpOAuthError(`token exchange failed: ${response.status} ${await safeText(response, [opts.code, opts.verifier])}`, response.status);
+    const kind = response.status === 401 ? "server-unauthorized" : response.status === 403 ? "server-forbidden" : "refresh-failed";
+    throw new McpOAuthError(
+      `token exchange failed: ${response.status} ${await safeText(response, [opts.code, opts.verifier, opts.provider.clientSecret ?? ""])}`,
+      response.status,
+      kind
+    );
   }
   return tokenResponseFrom((await tokenResponseJson(response, () => new McpOAuthError("token exchange returned a response that is not JSON.", response.status))) as Record<string, unknown>, opts.now);
 }
@@ -293,6 +375,8 @@ export async function loginMcpServer(options: McpLoginOptions): Promise<McpLogin
     ...(token.scopes !== undefined ? { scopes: token.scopes } : options.provider.scopes.length > 0 ? { scopes: options.provider.scopes } : {}),
     tokenUrl: options.provider.tokenUrl,
     clientId: options.provider.clientId,
+    ...(options.provider.clientSecretEnv !== undefined ? { clientSecretEnv: options.provider.clientSecretEnv } : {}),
+    ...(options.provider.clientSecretAuthMethod !== undefined ? { clientSecretAuthMethod: options.provider.clientSecretAuthMethod } : {}),
     updatedAt: new Date(now()).toISOString(),
     source: "login"
   };
@@ -411,7 +495,18 @@ export async function refreshMcpServerToken(options: {
   const now = options.now ?? (() => Date.now());
   const existing = getMcpToken(options.server, env);
   if (existing === undefined || existing.refreshToken === undefined) {
-    throw new McpOAuthError(`no refresh token stored for "${options.server}" — run: omega mcp login ${options.server}`);
+    if (existing !== undefined && isMcpTokenExpired(existing, Date.now())) {
+      throw new McpOAuthError(
+        `OAuth token for "${options.server}" expired and has no refresh token — run: omega mcp login ${options.server}`,
+        401,
+        "expired-token"
+      );
+    }
+    throw new McpOAuthError(
+      `no refresh token stored for "${options.server}" — run: omega mcp login ${options.server}`,
+      401,
+      "missing-token"
+    );
   }
   // The decoder validates canonical bindings and positive safe-integer generations.
   // Reject legacy/partial or internally inconsistent identity before revealing a refresh token.
@@ -420,24 +515,42 @@ export async function refreshMcpServerToken(options: {
   if (existing.generation === undefined || binding === undefined ||
       existing.clientId !== binding.clientId ||
       canonicalMcpResource(existing.tokenUrl) !== binding.tokenUrl) {
-    throw new McpOAuthError("Unauthorized", 401);
+    throw new McpOAuthError("stored OAuth token identity is invalid — run: omega mcp login " + options.server, 401, "server-unauthorized");
   }
+  const clientSecret = existing.clientSecretEnv === undefined
+    ? undefined
+    : ((env[existing.clientSecretEnv] ?? getMcpSecret(existing.clientSecretEnv, env)) || undefined);
+  if (existing.clientSecretEnv !== undefined && clientSecret === undefined) {
+    throw new McpOAuthError(
+      `OAuth client secret "${existing.clientSecretEnv}" is unavailable — set it in the environment or local MCP secret store, then run: omega mcp login ${options.server}`,
+      401,
+      "missing-client-secret"
+    );
+  }
+  if (clientSecret !== undefined) registerHeldSecretValues([clientSecret]);
   const body = new URLSearchParams({
     grant_type: "refresh_token",
     refresh_token: existing.refreshToken.reveal(),
     client_id: existing.clientId,
     resource: binding.resource
   });
+  const headers: Record<string, string> = { "content-type": "application/x-www-form-urlencoded", accept: "application/json" };
+  addClientAuthentication(body, headers, existing.clientId, clientSecret, existing.clientSecretAuthMethod);
   const deadline = AbortSignal.timeout(options.timeoutMs ?? 30_000);
   const response = await fetchImpl(existing.tokenUrl, {
     method: "POST",
-    headers: { "content-type": "application/x-www-form-urlencoded", accept: "application/json" },
+    headers,
     body: body.toString(),
     signal: options.signal !== undefined ? AbortSignal.any([options.signal, deadline]) : deadline
   });
   if (!response.ok) {
     // invalid_grant ⇒ the session is dead; the caller must re-login (never a silent stale retry).
-    throw new McpOAuthError(`token refresh failed: ${response.status} ${await safeText(response, [body.get("refresh_token") ?? ""])}`, response.status);
+    const kind = response.status === 401 ? "server-unauthorized" : response.status === 403 ? "server-forbidden" : "refresh-failed";
+    throw new McpOAuthError(
+      `token refresh failed: ${response.status} ${await safeText(response, [body.get("refresh_token") ?? "", clientSecret ?? ""])}`,
+      response.status,
+      kind
+    );
   }
   const token = tokenResponseFrom((await tokenResponseJson(response, () => new McpOAuthError("token refresh returned a response that is not JSON.", response.status))) as Record<string, unknown>, now);
   const record: McpTokenRecord = {
@@ -452,6 +565,8 @@ export async function refreshMcpServerToken(options: {
     ...(token.scopes !== undefined ? { scopes: token.scopes } : existing.scopes !== undefined ? { scopes: existing.scopes } : {}),
     tokenUrl: existing.tokenUrl,
     clientId: existing.clientId,
+    ...(existing.clientSecretEnv !== undefined ? { clientSecretEnv: existing.clientSecretEnv } : {}),
+    ...(existing.clientSecretAuthMethod !== undefined ? { clientSecretAuthMethod: existing.clientSecretAuthMethod } : {}),
     updatedAt: new Date(now()).toISOString(),
     source: "refresh"
   };

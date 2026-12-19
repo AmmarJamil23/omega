@@ -26,6 +26,8 @@ export type McpFailureKind =
   | "timeout"
   | "not-mcp"
   | "reserved-name"
+  | "credential-store"
+  | "forbidden"
   | "unavailable";
 
 /**
@@ -200,6 +202,31 @@ export function classifyMcpFailure(
       ? `${catalog.setupNote} · ${thenRetry}`
       : `finish its README setup, ${thenRetry}`;
     return buildHint("local-setup", `  ⚠ MCP "${server.name}" needs local setup — ${fix}`, server.name, shownError);
+  }
+
+  if (m.includes("oauth credential store") || m.includes("credential store could not be read")) {
+    return buildHint(
+      "credential-store",
+      `  ⚠ MCP "${server.name}" could not read its OAuth credential store — repair the owner-only file permissions, then ${thenRetry}`,
+      server.name,
+      shownError
+    );
+  }
+  if (m.includes("no oauth token is stored") || m.includes("expired and has no refresh") || m.includes("stored oauth token is not valid")) {
+    return buildHint(
+      "needs-oauth",
+      `  ⚠ MCP "${server.name}" needs its OAuth login — run omega mcp login ${server.name}, then ${thenRetry}`,
+      server.name,
+      shownError
+    );
+  }
+  if (m.includes("403") || m.includes("forbidden")) {
+    return buildHint(
+      "forbidden",
+      `  ⚠ MCP "${server.name}" denied this credential (403) — check the OAuth scopes or server permissions, then ${thenRetry}`,
+      server.name,
+      shownError
+    );
   }
 
   if (isAuthRejectionShape(m)) {

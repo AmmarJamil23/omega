@@ -21,9 +21,11 @@ import { ownField, splitLiteral } from "../own-fields.js";
  *
  * Safety: endpoints must be https (http only on a loopback host); the metadata `issuer` must match the
  * authorization server it was fetched for; a protected-resource document must describe this server (same
- * origin, path prefix); PKCE S256 must be advertised; the registered client must be a public client (no
- * secret is ever stored). The access token stays bound to the server URL itself (`resource` is not taken from
- * the metadata), as `resolveMcpServerBinding` requires.
+ * origin, path prefix); an explicitly incompatible PKCE method is refused, but omitted method metadata is
+ * treated as a provider that supports S256; dynamic registration remains public-only. Confidential clients
+ * use a client id from config and a secret resolved at login from an env/keychain entry. The access token
+ * stays bound to the server URL itself (`resource` is not taken from the metadata), as
+ * `resolveMcpServerBinding` requires.
  */
 
 export class McpOAuthDiscoveryError extends Error {
@@ -268,6 +270,7 @@ interface AuthorizationServerMetadata {
   readonly authorizeUrl: string;
   readonly tokenUrl: string;
   readonly registrationUrl?: string;
+  readonly clientSecretAuthMethod?: "client_secret_post" | "client_secret_basic";
 }
 
 async function readAuthorizationServerMetadata(
@@ -301,11 +304,21 @@ async function readAuthorizationServerMetadata(
       continue;
     }
     const methods = doc.code_challenge_methods_supported;
-    if (!Array.isArray(methods) || !methods.includes("S256")) {
+    // RFC 8414 makes this field optional. A number of MCP providers support S256 but omit the
+    // advertisement; keep using the secure S256 flow unless the provider explicitly rules it out.
+    if (Array.isArray(methods) && !methods.includes("S256")) {
       throw new McpOAuthDiscoveryError(
-        `the authorization server ${issuerUrl.href} does not advertise PKCE S256; refusing it.`,
+        `the authorization server ${issuerUrl.href} advertises no PKCE S256 support; refusing it.`,
       );
     }
+    const tokenAuthMethods = Array.isArray(doc.token_endpoint_auth_methods_supported)
+      ? doc.token_endpoint_auth_methods_supported.filter((method): method is string => typeof method === "string")
+      : [];
+    const clientSecretAuthMethod = tokenAuthMethods.includes("client_secret_basic")
+      ? "client_secret_basic" as const
+      : tokenAuthMethods.includes("client_secret_post")
+        ? "client_secret_post" as const
+        : undefined;
     return {
       issuer: issuerUrl.href,
       authorizeUrl: safeEndpoint(
@@ -323,6 +336,7 @@ async function readAuthorizationServerMetadata(
             ),
           }
         : {}),
+      ...(clientSecretAuthMethod !== undefined ? { clientSecretAuthMethod } : {}),
     };
   }
   if (mismatched !== undefined) {
@@ -389,9 +403,10 @@ async function registerClient(
   }
   const method = json.token_endpoint_auth_method;
   if (method !== undefined && method !== "none") {
-    // Omega only runs public clients (PKCE, no secret on disk).
+    // Dynamic registration cannot safely invent or persist a vendor secret. Ask the user to
+    // register the confidential app once, then provide its id and secret env/keychain name.
     throw new McpOAuthDiscoveryError(
-      `the authorization server registered a confidential client (${String(method)}); Omega needs a public client.`,
+      `the authorization server registered a confidential client (${String(method)}); register an OAuth app with the vendor and retry with --oauth-client-id <ID> --oauth-client-secret-env <ENV>.`,
     );
   }
   return json.client_id;
@@ -486,6 +501,12 @@ export async function discoverMcpOAuthConfig(
     ...(scopes.length > 0 ? { scopes } : {}),
     ...(configured.resource !== undefined ? { resource: configured.resource } : {}),
     ...(redirectUri !== undefined ? { redirectUri } : {}),
+    ...(configured.clientSecretEnv !== undefined ? { clientSecretEnv: configured.clientSecretEnv } : {}),
+    ...(configured.clientSecretAuthMethod !== undefined
+      ? { clientSecretAuthMethod: configured.clientSecretAuthMethod }
+      : configured.clientSecretEnv !== undefined && metadata.clientSecretAuthMethod !== undefined
+        ? { clientSecretAuthMethod: metadata.clientSecretAuthMethod }
+        : {}),
   };
   return { oauth, issuer: metadata.issuer, registered };
 }

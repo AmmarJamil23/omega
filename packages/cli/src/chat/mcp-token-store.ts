@@ -101,6 +101,10 @@ export interface McpTokenRecord {
   readonly tokenUrl: string;
   /** The OAuth client id (captured at login) for the refresh grant. */
   readonly clientId: string;
+  /** Env/keychain name for a confidential-client secret; the value never enters this store. */
+  readonly clientSecretEnv?: string;
+  /** Token-endpoint auth method selected during discovery, when a secret is configured. */
+  readonly clientSecretAuthMethod?: "client_secret_post" | "client_secret_basic";
   readonly updatedAt: string;
   readonly source: "login" | "refresh";
 }
@@ -159,6 +163,8 @@ interface RawTokenRecord {
   readonly scopes?: unknown;
   readonly tokenUrl?: unknown;
   readonly clientId?: unknown;
+  readonly clientSecretEnv?: unknown;
+  readonly clientSecretAuthMethod?: unknown;
   readonly updatedAt?: unknown;
   readonly source?: unknown;
 }
@@ -185,6 +191,10 @@ function parseTokenRecord(value: RawTokenRecord): McpTokenRecord | undefined {
     ...(Array.isArray(value.scopes) ? { scopes: value.scopes.filter((s): s is string => typeof s === "string") } : {}),
     tokenUrl,
     clientId,
+    ...(typeof value.clientSecretEnv === "string" && value.clientSecretEnv.length > 0 ? { clientSecretEnv: value.clientSecretEnv } : {}),
+    ...(value.clientSecretAuthMethod === "client_secret_basic" || value.clientSecretAuthMethod === "client_secret_post"
+      ? { clientSecretAuthMethod: value.clientSecretAuthMethod }
+      : {}),
     updatedAt: typeof value.updatedAt === "string" ? value.updatedAt : new Date(0).toISOString(),
     source: value.source === "refresh" ? "refresh" : "login"
   };
@@ -202,6 +212,8 @@ function serializeTokenRecord(record: McpTokenRecord): Record<string, unknown> {
     ...(record.scopes !== undefined ? { scopes: record.scopes } : {}),
     tokenUrl: record.tokenUrl,
     clientId: record.clientId,
+    ...(record.clientSecretEnv !== undefined ? { clientSecretEnv: record.clientSecretEnv } : {}),
+    ...(record.clientSecretAuthMethod !== undefined ? { clientSecretAuthMethod: record.clientSecretAuthMethod } : {}),
     updatedAt: record.updatedAt,
     source: record.source
   };

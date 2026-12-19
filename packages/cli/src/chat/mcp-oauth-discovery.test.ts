@@ -110,6 +110,28 @@ describe("discoverMcpOAuthConfig", () => {
     expect(JSON.stringify(probe.init?.headers ?? {})).not.toMatch(/authorization/i);
   });
 
+  it("accepts providers that omit PKCE metadata and preserves confidential-client settings", async () => {
+    const routes = linearRoutes();
+    routes["https://mcp.linear.app/.well-known/oauth-authorization-server"] = () =>
+      json({
+        issuer: "https://mcp.linear.app",
+        authorization_endpoint: "https://mcp.linear.app/authorize",
+        token_endpoint: "https://mcp.linear.app/token",
+        token_endpoint_auth_methods_supported: ["client_secret_basic"],
+      });
+    const result = await discoverMcpOAuthConfig({
+      serverUrl: "https://mcp.linear.app/mcp",
+      configured: { clientId: "vendor-app", clientSecretEnv: "MCP_CLIENT_SECRET" },
+      fetch: fakeFetch(routes),
+    });
+    expect(result.registered).toBe(false);
+    expect(result.oauth).toMatchObject({
+      clientId: "vendor-app",
+      clientSecretEnv: "MCP_CLIENT_SECRET",
+      clientSecretAuthMethod: "client_secret_basic",
+    });
+  });
+
   it("finds the AS on a path issuer and keeps a user's client id (GitHub shape, no DCR)", async () => {
     const routes: Record<string, Route> = {
       "https://api.githubcopilot.com/mcp/": () =>
@@ -232,7 +254,7 @@ describe("discoverMcpOAuthConfig", () => {
       /another issuer/,
     ],
     [
-      "no PKCE S256",
+      "explicitly unsupported PKCE S256",
       (r: Record<string, Route>) => {
         r["https://mcp.linear.app/.well-known/oauth-authorization-server"] = () =>
           json({
@@ -240,6 +262,7 @@ describe("discoverMcpOAuthConfig", () => {
             authorization_endpoint: "https://mcp.linear.app/authorize",
             token_endpoint: "https://mcp.linear.app/token",
             registration_endpoint: "https://mcp.linear.app/register",
+            code_challenge_methods_supported: ["plain"],
           });
       },
       /PKCE S256/,
