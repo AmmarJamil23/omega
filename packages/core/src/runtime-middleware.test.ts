@@ -297,6 +297,19 @@ describe("runtime middleware", () => {
     expect(output.messages.find((m) => m.role === "tool")?.content).toMatch(/not valid JSON/);
   });
 
+  it("suggests append chunks when a file_write call's arguments are malformed", async () => {
+    const provider = scripted([
+      { content: "", toolCalls: [{ ...call("c1", "file_write", {}), argumentsError: "arguments are not valid JSON (Unexpected token; 16000 characters)" }] },
+      { content: "Retrying." }
+    ]);
+    const { runtime } = runtimeWith(provider, []);
+    const output = await runtime.run({ ...supportAgent, tools: ["file_write"] }, { input: "Write a large file." });
+
+    expect(output.toolResults[0]!.ok).toBe(false);
+    expect(output.toolResults[0]!.error).toContain("split the content into smaller file_write calls");
+    expect(output.toolResults[0]!.error).toContain('mode "append"');
+  });
+
   it("checks an answer's executed-command claim against the command that ran, not the one the model asked for", async () => {
     const proof = `${JSON.stringify({ verificationCommand: "npm test", verificationCommandExecuted: true })}`;
     const provider = scripted([
