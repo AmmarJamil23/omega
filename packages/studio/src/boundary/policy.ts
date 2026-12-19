@@ -154,21 +154,12 @@ function canonicalDirectory(directory: string): string {
   return real;
 }
 
-/**
- * Names the refused file and the directories that are admitted, so the refusal can be acted on. A file under a
- * node_modules folder above the project root (a dependency installed in a parent folder) says so.
- */
+/** Names the refused file and the directories that are admitted, so the refusal can be acted on. */
 function outsideRootsMessage(finalPath: string, runtimeRoot: string, projectRoot: string | undefined): string {
   const admitted: string = projectRoot === undefined ?
     `the installed Omega runtime directory (${runtimeRoot}); no project root is admitted before the project loads` :
     `the admitted project root (${projectRoot}) and the installed Omega runtime directory (${runtimeRoot})`;
-  const marker: string = `${path.sep}node_modules${path.sep}`;
-  const at: number = finalPath.indexOf(marker);
-  const holder: string | undefined = at < 0 ? undefined : finalPath.slice(0, at);
-  const above: boolean = projectRoot !== undefined && holder !== undefined && holder !== projectRoot && insideRoot(holder, projectRoot);
-  const where: string = above ?
-    ` It resolves from ${holder}${path.sep}node_modules, a folder above the project root; the project's dependencies must be installed inside the project root.` : "";
-  return `The module file ${finalPath} is outside ${admitted}.${where}`;
+  return `The module file ${finalPath} is outside ${admitted}.`;
 }
 
 function locateIn(url: string, runtimeRoot: string, projectRoot: string | undefined): AdmittedLocation {
