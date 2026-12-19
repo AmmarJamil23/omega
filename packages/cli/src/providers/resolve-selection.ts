@@ -430,6 +430,7 @@ function buildTransport(input: {
       })
     : undefined;
 
+  const exchangeFetch = copilotExchangeFetch ?? gitlabExchangeFetch;
   switch (route.transport) {
     case "chat-completions":
       // The vendor's `toolChoice: "none"` handling, as on the core `vendor:model` route (Gemini as text, Groq's recovery).
@@ -437,7 +438,7 @@ function buildTransport(input: {
         ...common,
         baseUrl: copilotBaseUrl,
         token: useCopilotExchange || useGitLabExchange ? () => "omega-managed-oauth" : common.token,
-        ...((copilotExchangeFetch ?? gitlabExchangeFetch) !== undefined ? { fetch: copilotExchangeFetch ?? gitlabExchangeFetch } : {}),
+        ...(exchangeFetch !== undefined ? { fetch: exchangeFetch } : {}),
         ...chatCompletionsTransportFlags(route.capabilities),
         ...vendorToolChoiceNoneOptions(route.provider.id),
         ...(input.reasoningEffort !== undefined && route.capabilities.reasoningEffort.value === "yes"

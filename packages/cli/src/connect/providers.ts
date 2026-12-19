@@ -66,8 +66,6 @@ export interface ConnectOAuthProviderConfig {
    * when `redirectUri` is not pinned. Loopback binding still uses IPv4 `127.0.0.1`.
    */
   readonly redirectHost?: "localhost" | "127.0.0.1";
-  /** Callback path for dynamic loopback redirects (default: `/callback`). */
-  readonly callbackPath?: string;
   /**
    * Redirect URI used in headless manual code-paste mode when the provider supplies a hosted
    * code-display callback page.

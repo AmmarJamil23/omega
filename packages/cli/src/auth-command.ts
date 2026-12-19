@@ -25,6 +25,7 @@ import {
   configuredOAuthProviderLabel,
   normalizeEnterpriseHost,
   oauthProviderVendors,
+  resolveOAuthProviderConfig,
   resolveOAuthProviderConfigAsync
 } from "./connect/providers.js";
 import { localServerLine, resolveVendorArgument, UNKNOWN_VENDOR_EXIT_CODE, unknownVendorMessage, vendorListText, vendorNameFlag } from "./connect/vendor-argument.js";
@@ -678,7 +679,7 @@ async function runAntigravityLoginAndPersist(
   yesPassed = false
 ): Promise<number> {
   const provider = CONNECT_OAUTH_PROVIDERS.antigravity;
-  if (provider !== undefined && !(await ensureTosAcknowledged(io, io.prompt ?? readLine, {
+  if (provider !== undefined && !(await ensureTosAcknowledged(io, store, io.prompt ?? readLine, {
     vendor: "antigravity",
     noticeText: provider.termsNotice ?? "",
     acceptSubscriptionTerms,

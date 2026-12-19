@@ -8,7 +8,7 @@ describe("GitLab Duo OAuth gateway exchange", () => {
     const calls: { url: string; init?: RequestInit }[] = [];
     const fetchImpl = (async (input: RequestInfo | URL, init?: RequestInit) => {
       const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
-      calls.push({ url, init });
+      calls.push({ url, ...(init !== undefined ? { init } : {}) });
       if (url.endsWith("/api/v4/ai/third_party_agents/direct_access")) {
         return Response.json({ token: TOKEN, headers: { "x-api-key": "must-not-forward", "x-gitlab-feature": "duo" } });
       }

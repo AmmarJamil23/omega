@@ -956,7 +956,7 @@ export async function resolveConnectBackend(
         provider: createAntigravityModelProvider({
           model,
           env,
-          cwd: options.cwd
+          ...(options.cwd !== undefined ? { cwd: options.cwd } : {})
         })
       };
     }

@@ -143,7 +143,7 @@ export async function runAntigravityAuthLogin(options: {
 } = {}): Promise<{ readonly ok: boolean; readonly status: AntigravityAuthStatus; readonly reason?: string }> {
   const env = options.env ?? process.env;
   const initial = await probeAntigravityAuthStatus({ env, ...(options.explicitPath !== undefined ? { explicitPath: options.explicitPath } : {}) });
-  if (!initial.installed || initial.binaryPath === undefined) return { ok: false, status: initial, reason: initial.reason };
+  if (!initial.installed || initial.binaryPath === undefined) return { ok: false, status: initial, ...(initial.reason !== undefined ? { reason: initial.reason } : {}) };
   if (initial.loggedIn) return { ok: true, status: initial };
   if (options.isTty !== true && options.spawnLogin === undefined) {
     return { ok: false, status: initial, reason: `agy is not signed in${initial.reason ? ` (${initial.reason})` : ""}; run \\"agy\\" in an interactive terminal to sign in.` };
@@ -187,7 +187,7 @@ export async function antigravitySubscriptionRoute(context: AntigravityAuthRoute
   context.out(`Google Antigravity CLI found: ${found.path} (not signed in yet)\nLaunching \\"agy\\" so you can sign in with your Google account...\n`);
   const result = context.runAntigravityLogin !== undefined
     ? await context.runAntigravityLogin()
-    : await runAntigravityAuthLogin({ env: context.env, explicitPath: found.path, isTty: context.isTty });
+    : await runAntigravityAuthLogin({ env: context.env, explicitPath: found.path, ...(context.isTty !== undefined ? { isTty: context.isTty } : {}) });
   if (!result.ok) {
     context.err(`${result.reason ?? "Google Antigravity sign-in did not complete."}\n`);
     return 1;
