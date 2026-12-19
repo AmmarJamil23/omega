@@ -39,5 +39,6 @@ export function oauthLoginWaitInfo(
 export function oauthLoginCanWait(vendor: ConnectVendor, env: NodeJS.ProcessEnv): boolean {
   const provider = CONNECT_OAUTH_PROVIDERS[vendor];
   if (provider === undefined) return false;
-  return resolveOAuthFlowVariant(provider, { env }) !== "code-paste";
+  const variant = resolveOAuthFlowVariant(provider, { env });
+  return variant !== "code-paste" && variant !== "local-cli";
 }

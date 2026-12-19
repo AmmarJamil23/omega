@@ -44,7 +44,7 @@ export type ConnectVendor =
   | "telnyx"
   | "apertis"
   | "doubleword"
-  | "github-copilot" | "opencode";
+  | "github-copilot" | "opencode" | "antigravity";
 
 const CONNECT_VENDOR_IDS = [
   "anthropic",
@@ -80,7 +80,7 @@ const CONNECT_VENDOR_IDS = [
   "telnyx",
   "apertis",
   "doubleword",
-  "github-copilot", "opencode"
+  "github-copilot", "opencode", "antigravity"
 ] as const satisfies readonly ConnectVendor[];
 
 /** How a stored credential authenticates: a sanctioned API key, or a subscription OAuth token. */

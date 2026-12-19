@@ -6,6 +6,7 @@ import type { ReusableLoginVendor } from "../reusable-login.js";
 /** OAuth / subscription provider selection actions emitted by the `/login` overlay. */
 export type OAuthProviderMethod =
   | "claude-code"
+  | "oauth-antigravity"
   | "oauth-openai"
   | "oauth-github-copilot"
   | "oauth-xai"
@@ -34,6 +35,7 @@ const REUSABLE_LOGIN_ORDER: readonly ReusableLoginVendor[] = ["codex"];
  */
 export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefined {
   if (method === "browser-openai" || method === "oauth-openai") return "openai";
+  if (method === "oauth-antigravity") return "antigravity";
   if (method === "oauth-github-copilot") return "github-copilot";
   if (method === "oauth-xai") return "xai";
   if (method === "oauth-opencode") return "opencode";
@@ -48,6 +50,7 @@ export function oauthMethodToVendor(method: AuthMethod): ConnectVendor | undefin
 export function vendorToOAuthMethod(vendor: ConnectVendor): OAuthProviderMethod | undefined {
   switch (vendor) {
     case "openai": return "oauth-openai";
+    case "antigravity": return "oauth-antigravity";
     case "github-copilot": return "oauth-github-copilot";
     case "xai": return "oauth-xai";
     case "opencode": return "oauth-opencode";
@@ -121,6 +124,15 @@ export interface OAuthProviderMenuEntry {
   readonly termsNotice: string;
 }
 
+const ANTIGRAVITY_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
+  vendor: "antigravity",
+  method: "oauth-antigravity",
+  label: "Google Antigravity (subscription)",
+  planLabel: "Google Antigravity",
+  hint: "Google Antigravity subscription · runs the official local `agy` CLI (Omega stores no token)",
+  termsNotice: "Sign in with Google Antigravity runs the official agy CLI with your Google Antigravity subscription. Usage follows the subscription plan and limits on the Google account signed in to agy."
+};
+
 const CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
   vendor: "claude-code",
   method: "claude-code",
@@ -132,7 +144,8 @@ const CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY: OAuthProviderMenuEntry = {
 
 export const OAUTH_PROVIDER_MENU_ENTRIES: readonly OAuthProviderMenuEntry[] = [
   CLAUDE_CODE_SUBSCRIPTION_MENU_ENTRY,
-  ...CONNECT_OAUTH_VENDORS.flatMap((vendor) => {
+  ANTIGRAVITY_SUBSCRIPTION_MENU_ENTRY,
+  ...CONNECT_OAUTH_VENDORS.filter((vendor) => vendor !== "antigravity").flatMap((vendor) => {
     const cfg = CONNECT_OAUTH_PROVIDERS[vendor];
     const method = vendorToOAuthMethod(vendor);
     if (cfg === undefined || method === undefined) return [];

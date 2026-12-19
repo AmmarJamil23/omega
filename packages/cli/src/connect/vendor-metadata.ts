@@ -323,6 +323,16 @@ export const VENDOR_PROFILES: Record<ConnectVendor, VendorProfile> = {
     modelEnv: "OMEGA_OPENCODE_MODEL",
     kind: "openai-compatible",
     baseUrl: "https://opencode.ai/zen/v1"
+  },
+  antigravity: {
+    label: "Google Antigravity (subscription)",
+    defaultModel: "gemini-3.8-flash",
+    apiKeyEnv: "ANTIGRAVITY_API_KEY",
+    modelEnv: "OMEGA_ANTIGRAVITY_MODEL",
+    kind: "openai-compatible",
+    baseUrl: "agy://local",
+    aliases: ["agy"],
+    keyless: true
   }
 };
 

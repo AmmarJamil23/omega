@@ -75,6 +75,8 @@ export interface ConnectOAuthProviderConfig {
   readonly extraAuthorizeParams?: Readonly<Record<string, string>>;
   /** True when the provider supports an enterprise host override (`--enterprise-url` / `GH_HOST`). */
   readonly supportsEnterpriseHost?: boolean;
+  /** Sign-in is owned by an installed official CLI rather than an OAuth endpoint. */
+  readonly localCli?: "agy";
   /** Short plan / program badge displayed in `/login` and docs. */
   readonly planLabel?: string;
   /** Vendor-specific terms notice shown ONLY for this vendor before OAuth sign-in. */
@@ -263,6 +265,24 @@ export const CONNECT_OAUTH_PROVIDERS: Partial<Record<ConnectVendor, ConnectOAuth
     caveat:
       "Pilot: Google's Unpaid Services Terms apply (prompts/code may be logged for training). Use `omega login google --api-key` for paid data terms."
   },
+  antigravity: {
+    vendor: "antigravity",
+    label: "Google Antigravity (subscription)",
+    clientId: "agy-cli",
+    authorizeUrl: "agy://local/authorize",
+    tokenUrl: "agy://local/token",
+    scopes: [],
+    headlessMode: "code-paste",
+    defaultFlow: "browser",
+    supportsBrowserPkce: false,
+    resultAuthMode: "apiKey",
+    planLabel: "Google Antigravity (subscription)",
+    termsNotice:
+      "Sign in with Google Antigravity runs the official agy CLI with your Google Antigravity subscription. " +
+      "Usage follows the subscription plan and limits on the Google account signed in to agy.",
+    localCli: "agy",
+    confidence: "high"
+  },
   openrouter: {
     vendor: "openrouter",
     label: "OpenRouter",
@@ -295,7 +315,8 @@ export const CONNECT_OAUTH_VENDORS: readonly ConnectVendor[] = [
   "huggingface",
   "moonshot",
   "openrouter",
-  "google"
+  "google",
+  "antigravity"
 ];
 
 /**

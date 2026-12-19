@@ -210,8 +210,10 @@ import { importAgentsScanText, importedProviderKeysNote, reuseExistingLogin, sto
 import { emptyTurnOutcomes } from "../turn-outcomes.js";
 import { isAuthError } from "../auth-error-hint.js";
 import { OmegaConnectStore, isTosAcknowledgedForVendor, type ConnectVendor } from "../../connect/store.js";
+import { RedactedSecret } from "../../connect/redacted-secret.js";
 import { hasOnlyQuarantinedAnthropicCredential } from "../../auth-claude-routes.js";
 import { ANTHROPIC_CONSOLE_API_KEYS_URL, defaultOpenBrowser, loginViaOAuth } from "../../auth-command.js";
+import { antigravitySubscriptionRoute, findAntigravityBinary, probeAntigravityAuthStatus, runAntigravityAuthLogin, ANTIGRAVITY_BACKEND, ANTIGRAVITY_DEFAULT_MODEL } from "../../auth-antigravity-routes.js";
 import { TERMS_DECLINED_LINE, createOAuthLoginGate, createTuiOAuthLoginIo } from "./oauth-login-relay.js";
 import { listConnectors, connectorById, addConnectorWithPrompt } from "../connectors.js";
 import { addMcpServer, configuredServerNames, configuredServers, setMcpServerEnabled as writeMcpServerEnabled, type McpServerEntry } from "../../mcp-command.js";
@@ -13525,6 +13527,31 @@ export function createLiveTuiController(options: LiveControllerOptions): ChatTui
     // "OAuth login failed" line is not relayed after it.
     async loginOAuth(vendor: string, hooks?: TuiOAuthLoginWaitHooks) {
       const v = vendor.trim().toLowerCase() as ConnectVendor;
+      if (v === "antigravity") {
+        const env = options.io.env ?? process.env;
+        const store = new OmegaConnectStore({ env });
+        const status = await probeAntigravityAuthStatus({ env });
+        const route = await antigravitySubscriptionRoute({
+          out: (line) => handlers?.onMessage({ id: `antigravity-login-${createIdentifierSuffix()}`, role: "system", text: line }),
+          err: (line) => handlers?.onMessage({ id: `antigravity-login-${createIdentifierSuffix()}`, role: "system", text: line }),
+          env,
+          isTty: true,
+          locateAntigravity: () => findAntigravityBinary(env),
+          probeAntigravityAuth: async () => status,
+          runAntigravityLogin: () => runAntigravityAuthLogin({ env, isTty: true })
+        });
+        if (route !== 0) return { ok: false, reason: "Google Antigravity sign-in did not complete." };
+        await store.setCredential({
+          vendor: "antigravity",
+          authMode: "apiKey",
+          secret: new RedactedSecret("agy-managed", "antigravity-local-cli"),
+          source: "login",
+          meta: { authOwner: "agy" }
+        });
+        persistDefaultUserChatBackend(store.dir, ANTIGRAVITY_BACKEND, ANTIGRAVITY_DEFAULT_MODEL, { onlyIfUnset: true });
+        handlers?.onModelOptions(modelOptions());
+        return { ok: true, vendor: v };
+      }
       const refusal = oauthLoginGate.begin(v);
       if (refusal !== undefined) {
         return { ok: false, reason: refusal };
