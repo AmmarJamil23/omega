@@ -258,7 +258,8 @@ export function parseChatPlan(modelText: string, goal: string): ChatPlan {
   if (obj.steps.length === 0) {
     throw new ChatPlanParseError("the plan has zero steps (nothing to do)");
   }
-  const steps = obj.steps.map((raw, index) => parseStep(raw, index + 1, obj.steps.length));
+  const rawSteps = obj.steps;
+  const steps = rawSteps.map((raw, index) => parseStep(raw, index + 1, rawSteps.length));
   if (hasDependencyCycle(steps)) {
     throw new ChatPlanParseError("the plan's dependsOn lists contain a dependency cycle");
   }
