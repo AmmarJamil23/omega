@@ -1,7 +1,8 @@
 import {
   builtInToolCallName, builtInToolIdentity, classifyHardenedCommandRisk, classifyOmegaCommandRisk, hasPipedCodeReadingInterpreter, isCodeReadingStdinProgram,
   planTerminalExecCommand,
-  resolveShell,
+  resolveShellForTarget,
+  shellExecutableForSandbox,
   shellCommandWritesFiles,
   stripQuotedDataHeredocBodies,
   terminalExecArgumentsNeedShell,
@@ -832,7 +833,7 @@ function makeChatApproveToolBase(
     // sat prompting for 3m45s on the same screen (RELEASE-READINESS-200.md BLOCKER 4). Only
     // `terminal_exec` gets to consult the REMEMBERED approvals (session prefixes, durable "always"
     // rules) though: it is a structured binary+argv call the sandbox execs directly (no shell
-    // evaluation), so a prefix/rule earned there is narrow by construction. `shell` runs `bash -lc
+    // evaluation), so a prefix/rule earned there is narrow by construction. `shell` runs the resolved POSIX shell with `-lc
     // <command>` — it can pipe, redirect, and chain — so an approval earned by one must never silently
     // authorize the other (see the isolation test "does not let session command prefixes approve
     // non-terminal tools" in approval-gate.test.ts, which this change keeps green by construction: the
@@ -849,7 +850,10 @@ function makeChatApproveToolBase(
         const rawArgv = Array.isArray(cmdArgs["args"]) ? cmdArgs["args"].filter((a): a is string => typeof a === "string") : [];
         const shellLine = builtIn !== "terminal_exec" || terminalExecArgumentsNeedShell(request.arguments);
         const inspection = await sandbox.inspectCommand?.(
-          shellLine ? { command: resolveShell().executable, args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
+          shellLine ? { command: shellExecutableForSandbox(
+            resolveShellForTarget({}, sandbox.mode === "local" ? "local" : "sandbox"),
+            sandbox.mode === "local" ? "local" : "sandbox"
+          ), args: ["-lc", rawCmd] } : { command: rawCmd, args: rawArgv }
         );
         if (inspection?.refusal !== undefined) {
           return { approved: false, reason: inspection.refusal, reviewerId: CHAT_CONFIRM_REVIEWER };
@@ -912,7 +916,7 @@ export const SHELL_LINE_ESCALATIONS = {
   // structurally cannot, so it is the one thing this widened classification must escalate
   // ADDITIONALLY beyond what `terminal_exec` already checks.
   escalateCommandSubstitution: true,
-  // `shell` runs `bash -lc <line>`: its redirects redirect. GATE-CT-018.
+  // `shell` runs the resolved POSIX shell with `-lc <line>`: its redirects redirect. GATE-CT-018.
   escalateFileWrites: true,
   shellEvaluatesCommand: true
 } as const satisfies TerminalCommandEscalationOptions;
@@ -934,24 +938,28 @@ export type TerminalCommandEscalation =
 
 /**
  * The process a shell-like tool call will ask the sandbox to spawn: `terminal_exec`'s own planner and spawn shape, or
- * the `shell` tool's `bash -lc <command>`. A tool that is not Omega's own and carries a command line runs elsewhere, so
- * it is inspected as `bash -lc <line>`, the widest reading: Omega's own tools' refusals and asks are its floor.
+ * the `shell` tool's `<shell> -lc <command>`. A tool that is not Omega's own and carries a command line runs elsewhere, so
+ * it is inspected as `<shell> -lc <line>`, the widest reading: Omega's own tools' refusals and asks are its floor.
  */
-function sandboxSpawnForRequest(request: ToolApprovalRequest): SandboxRunCommand | undefined {
+function sandboxSpawnForRequest(request: ToolApprovalRequest, sandbox?: LocalSandbox): SandboxRunCommand | undefined {
   const builtIn = builtInToolCallName(request), ownTool = builtIn === "shell" || builtIn === "terminal_exec", line = commandLineFromArgs(request.arguments);
   const command = stringField(request.arguments, "command");
   const stdin = stringField(request.arguments, "stdin");
+  const shellExecutable = (): string => {
+    const target = sandbox?.mode === "local" ? "local" : "sandbox";
+    return shellExecutableForSandbox(resolveShellForTarget({}, target), target);
+  };
   if (builtIn === undefined && command !== undefined && line.trim().length > 0) {
-    return { command: resolveShell().executable, args: ["-lc", line], cwd: stringField(request.arguments, "cwd") ?? ".", ...(stdin !== undefined ? { stdin } : {}) }; // lead ruling 152
+    return { command: shellExecutable(), args: ["-lc", line], cwd: stringField(request.arguments, "cwd") ?? ".", ...(stdin !== undefined ? { stdin } : {}) }; // lead ruling 152
   }
   if (!ownTool || command === undefined || command.trim().length === 0) return undefined;
   const cwd = stringField(request.arguments, "cwd") ?? ".";
-  if (builtIn === "shell") return { command: resolveShell().executable, args: ["-lc", command], cwd, ...(stdin !== undefined ? { stdin } : {}) };
+  if (builtIn === "shell") return { command: shellExecutable(), args: ["-lc", command], cwd, ...(stdin !== undefined ? { stdin } : {}) };
   if (builtIn !== "terminal_exec") return undefined;
   const rawArgs = request.arguments["args"];
   const args = Array.isArray(rawArgs) ? rawArgs.filter((arg): arg is string => typeof arg === "string") : [];
   const plan = planTerminalExecCommand(command, args);
-  const argv = terminalExecSpawnArgv(plan, plan.kind === "shell" ? resolveShell().executable : undefined);
+  const argv = terminalExecSpawnArgv(plan, plan.kind === "shell" ? shellExecutable() : undefined);
   return argv[0] === undefined ? undefined : { command: argv[0], args: argv.slice(1), cwd, ...(stdin !== undefined ? { stdin } : {}) };
 }
 
@@ -962,7 +970,7 @@ function sandboxSpawnForRequest(request: ToolApprovalRequest): SandboxRunCommand
  * say (a test double, an imported tool).
  */
 export async function inspectBeforeApproval(sandbox: LocalSandbox, request: ToolApprovalRequest): Promise<SandboxCommandInspection | undefined> {
-  const spawn = sandboxSpawnForRequest(request);
+  const spawn = sandboxSpawnForRequest(request, sandbox);
   if (spawn === undefined || typeof (sandbox as Partial<LocalSandbox>).inspectCommand !== "function") return undefined;
   return sandbox.inspectCommand(spawn);
 }
@@ -1030,7 +1038,7 @@ export const QUICK_SHELL_ESCALATIONS = {
 } as const satisfies TerminalCommandEscalationOptions;
 
 /**
- * F32 — the escalation seam the `!` quick shell hands `handleQuickShell`. A line bash evaluates is
+ * F32 — the escalation seam the `!` quick shell hands `handleQuickShell`. A line the selected shell evaluates is
  * graded with {@link QUICK_SHELL_ESCALATIONS} (command substitution escalates; an operator redirect to
  * a normal file does not); a plain word list, spawned directly with no shell, keeps the quick shell's
  * historical safety net.
@@ -1108,7 +1116,7 @@ async function approveTerminalCommand(
     ...(outsidePath !== undefined ? [`outside workspace: ${outsidePath}`] : []), ...(summarizeShellHeredocs(command) !== undefined ? [summarizeShellHeredocs(command)!] : []),
     ...(stdin !== undefined ? [`stdin:\n${stdin}`] : [])
   ].join("\n");
-  const grantArgv = honorRememberedApprovals ? sandboxSpawnForRequest(request) : undefined;
+  const grantArgv = honorRememberedApprovals ? sandboxSpawnForRequest(request, sandbox) : undefined;
   const canonicalArgv = grantArgv === undefined ? undefined : [grantArgv.command, ...(grantArgv.args ?? [])];
   const grantCommand = canonicalArgv === undefined ? rawCommand : commandApprovalPrefix(canonicalArgv);
   if (command.length === 0) {
@@ -2106,7 +2114,7 @@ export function outsideWorkspacePathForWorkspace(
   return undefined;
 }
 
-// B4 follow-through: `shell` runs its `command` string through `bash -lc`; `terminal_exec` execs a
+// B4 follow-through: `shell` runs its `command` string through the resolved POSIX shell with `-lc`; `terminal_exec` execs a
 // binary+argv directly and never evaluates shell syntax at all. `$(...)`/backtick command substitution
 // is therefore a payload the string-level classifier above cannot see into ON THE SHELL PATH ONLY —
 // `echo $(cat ~/.aws/credentials)` matches none of the patterns above (it is, textually, just `echo`

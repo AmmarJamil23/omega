@@ -19,6 +19,9 @@ export interface ShellResolutionOptions {
   readonly hasExecutable?: (executable: string) => boolean;
 }
 
+/** The execution target matters because a host login shell path is not a path inside a container. */
+export type ShellExecutionTarget = "local" | "sandbox";
+
 export class ShellResolutionError extends Error {
   readonly code: "unsupported" | "missing";
   readonly source: Exclude<ShellResolutionSource, "default"> | "default";
@@ -42,8 +45,9 @@ const DEFAULT_SHELL = "bash";
 
 function shellName(executable: string): SupportedShellName | undefined {
   const basename = path.posix.basename(executable.replaceAll("\\", "/"));
-  return (SUPPORTED_SHELL_NAMES as readonly string[]).includes(basename)
-    ? (basename as SupportedShellName)
+  const normalized = basename.replace(/\.(?:exe|cmd|bat)$/iu, "");
+  return (SUPPORTED_SHELL_NAMES as readonly string[]).includes(normalized)
+    ? (normalized as SupportedShellName)
     : undefined;
 }
 
@@ -56,15 +60,22 @@ function executableOnPath(executable: string, env: NodeJS.ProcessEnv): boolean {
       return false;
     }
   }
-  const searchPath = process.env.PATH ?? env.PATH ?? "";
+  // Resolve against the environment supplied by the caller. In particular, a sandbox may provide
+  // a deliberately filtered PATH that must not be replaced by the host process's PATH.
+  const searchPath = env.PATH ?? "";
+  const extensions = process.platform === "win32"
+    ? (env.PATHEXT ?? ".COM;.EXE;.BAT;.CMD").split(";").filter((extension) => extension.length > 0)
+    : [""];
   return searchPath.split(path.delimiter).some((directory) => {
     if (directory.length === 0) return false;
-    try {
-      accessSync(path.join(directory, executable), constants.X_OK);
-      return true;
-    } catch {
-      return false;
-    }
+    return [executable, ...extensions.map((extension) => `${executable}${extension}`)].some((candidate) => {
+      try {
+        accessSync(path.join(directory, candidate), constants.X_OK);
+        return true;
+      } catch {
+        return false;
+      }
+    });
   });
 }
 
@@ -115,6 +126,27 @@ export function resolveShell(options: ShellResolutionOptions = {}): ResolvedShel
     return checkedShell(loginShell, "SHELL", hasExecutable);
   }
   return checkedShell(DEFAULT_SHELL, "default", hasExecutable);
+}
+
+/**
+ * Convert a host-resolved shell into the command name a non-local sandbox can resolve itself.
+ * Host absolute paths (for example `/bin/zsh` on macOS) are not valid paths in Docker or remote
+ * sandboxes. The normal login-shell preference remains a local preference; an explicit OMEGA_SHELL
+ * override is carried by name so the sandbox can resolve its own installation.
+ */
+export function resolveShellForTarget(
+  options: ShellResolutionOptions = {},
+  target: ShellExecutionTarget = "local",
+): ResolvedShell {
+  if (target === "local") return resolveShell(options);
+  // The shell is installed in the sandbox, not necessarily on the host. Keep syntax/source
+  // validation, but defer executable presence to the sandbox's own spawn and policy checks.
+  return resolveShell({ ...options, hasExecutable: options.hasExecutable ?? (() => true) });
+}
+
+export function shellExecutableForSandbox(shell: ResolvedShell, target: ShellExecutionTarget): string {
+  if (target === "local") return shell.executable;
+  return shell.source === "OMEGA_SHELL" ? shell.name : DEFAULT_SHELL;
 }
 
 export function shellResolutionDescription(shell: ResolvedShell): string {

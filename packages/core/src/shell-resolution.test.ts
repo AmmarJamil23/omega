@@ -2,6 +2,8 @@ import { describe, expect, it } from "vitest";
 import {
   planTerminalExecCommand,
   resolveShell,
+  resolveShellForTarget,
+  shellExecutableForSandbox,
   shellResolutionDescription,
   ShellResolutionError,
   terminalExecSpawnArgv,
@@ -56,6 +58,15 @@ describe("resolveShell", () => {
     expect(() =>
       resolveShell({ env: { OMEGA_SHELL: "/usr/bin/fish" }, hasExecutable: installed("bash") }),
     ).toThrow('Unsupported shell "/usr/bin/fish" from OMEGA_SHELL. Omega supports bash and zsh');
+  });
+
+  it("keeps non-local shell resolution independent of the host executable", () => {
+    const shell = resolveShellForTarget({
+      env: { SHELL: "/usr/bin/zsh" },
+      hasExecutable: () => false,
+    }, "sandbox");
+    expect(shell).toEqual({ name: "zsh", executable: "/usr/bin/zsh", source: "SHELL" });
+    expect(shellExecutableForSandbox(shell, "sandbox")).toBe("bash");
   });
 
   it("reports a supported but missing shell as an actionable error", () => {

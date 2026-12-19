@@ -9,7 +9,7 @@ import {
   type ToolApprovalRequest,
   type ToolDefinition
 } from "@omega/core";
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatTools } from "./agent-runtime.js";
 import { makeChatApproveTool, quickShellEscalation } from "./approval-gate.js";
 import { handleQuickShell } from "./input-workflow.js";
@@ -64,6 +64,9 @@ function quickShellHarness(globalJson = false, isTty?: boolean) {
  * claimed "working… Esc or Ctrl-C to interrupt". These pin the hand-off itself; the end-to-end kill
  * (a real process that must be dead after Esc) is proven in `tui/turn-cancel.test.ts`.
  */
+beforeEach(() => vi.stubEnv("OMEGA_SHELL", "bash"));
+afterEach(() => vi.unstubAllEnvs());
+
 describe("quick shell cancellation (T5)", () => {
   function cancellableHarness() {
     const out = capture();

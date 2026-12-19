@@ -13,7 +13,7 @@
 import { createHash, randomUUID } from "node:crypto";
 import { posix } from "node:path";
 import { createBaselineBashTools, type BaselineBashToolOptions } from "./baseline-bash-tools.js";
-import { resolveShell, type ResolvedShell } from "./shell-resolution.js";
+import { resolveShellForTarget, shellExecutableForSandbox, type ResolvedShell } from "./shell-resolution.js";
 import { declaredField } from "./declared-field.js";
 import { ownOptions } from "./own-options.js";
 import type { RuntimeMiddleware } from "./runtime-middleware.js";
@@ -163,7 +163,8 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
   const maxSessions = integer("maxSessions", 1, SHELL_SESSION_LIMITS.maxMaxSessions) ?? SHELL_SESSION_LIMITS.defaultMaxSessions;
 
   const loginShell = bool("loginShell");
-  const resolvedShell: ResolvedShell = own.shell ?? resolveShell();
+  const configuredShell = own.shell as ResolvedShell | undefined;
+  const resolveConfiguredShell = (target: "local" | "sandbox"): ResolvedShell => configuredShell ?? resolveShellForTarget({}, target);
   const maxOutputChars = integer("maxOutputChars", 1_000, 1_000_000);
   const defaultTimeoutMs = integer("defaultTimeoutMs", 1, maxTimeoutMs);
   const cwdOption: unknown = own.cwd;
@@ -176,7 +177,7 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
   const shellOptions: BaselineBashToolOptions = {
     ...(typeof cwdOption === "string" ? { cwd: cwdOption } : {}),
     ...(loginShell !== undefined ? { loginShell } : {}),
-    shell: resolvedShell,
+    ...(configuredShell !== undefined ? { shell: configuredShell } : {}),
     ...(own.shellApproval !== undefined ? { shellApproval: own.shellApproval } : {}),
     ...(own.permissionController !== undefined ? { permissionController: own.permissionController } : {}),
     ...(own.permissionEnforcement !== undefined ? { permissionEnforcement: own.permissionEnforcement } : {}),
@@ -247,6 +248,8 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
       if (command === undefined || command.length === 0) return { restarted: true };
     }
     const sandbox = context.sandbox;
+    const target = sandbox.mode === "local" ? "local" : "sandbox";
+    const shellExecutable = shellExecutableForSandbox(resolveConfiguredShell(target), target);
     const explicitCwd = declaredField(input, "cwd");
     const callCwd = typeof explicitCwd === "string" && explicitCwd.length > 0 ? explicitCwd : session.cwd;
     const probing = (): boolean => wantsProbe && !session.probeRefused;
@@ -256,7 +259,7 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
     const runPlain = (cmd: SandboxRunCommand): Promise<SandboxCommandResult> => sandbox.run(withCarriedEnv(cmd, session));
     const run = async (cmd: SandboxRunCommand): Promise<SandboxCommandResult> => {
       const line = cmd.args?.[1];
-      if (cmd.command !== resolvedShell.executable || cmd.args?.length !== 2 || typeof line !== "string" || !probing()) return runPlain(cmd);
+      if (cmd.command !== shellExecutable || cmd.args?.length !== 2 || typeof line !== "string" || !probing()) return runPlain(cmd);
       const shellPath = cmd.args[0] as string;
       // Here the grant check has passed: the first probe runs only for a line that is about to run.
       if (!session.baselineTried) {
@@ -340,7 +343,7 @@ export function createShellSessionTool(options: ShellSessionToolOptions = {}): S
     const timeoutMs = typeof lineTimeout === "number" && lineTimeout > 0 ? Math.min(BASELINE_TIMEOUT_MS, maxTimeoutMs, lineTimeout) : Math.min(BASELINE_TIMEOUT_MS, maxTimeoutMs);
     try {
       const cmd: SandboxRunCommand = {
-        command: resolvedShell.executable,
+        command: shellExecutable,
         args: [bashFlag, probeScript("", marker, carryEnv)],
         cwd: ".",
         timeoutMs,

@@ -1,7 +1,8 @@
 import {
   classifyOmegaCommandRisk,
   planTerminalExecCommand,
-  resolveShell,
+  resolveShellForTarget,
+  shellExecutableForSandbox,
   terminalExecSpawnArgv,
   type LocalSandbox,
   type OmegaCommandRiskLevel
@@ -255,7 +256,13 @@ export async function handleQuickShell(input: QuickShellInput): Promise<void> {
   // runs as `bash -lc <line>` — the SAME planner and spawn shape, in the same governed sandbox. It
   // used to split on whitespace and spawn the first word, so `! ls && git status` ran `ls` with `&&`
   // as a file name.
-  const spawn = quickShellSpawn(cmd);
+  let spawn: { readonly argv: readonly string[]; readonly shell: boolean };
+  try {
+    spawn = quickShellSpawn(cmd, input.sandbox);
+  } catch (error) {
+    writeQuickShellBlocked(input.io, cmd, error instanceof Error ? error.message : String(error), json);
+    return;
+  }
   const program = spawn.argv[0];
   if (program === undefined) {
     return;
@@ -454,13 +461,19 @@ function isExplicitPathMention(value: string): boolean {
  * by the model reach the sandbox as the same process. Windows has no `bash -lc` and the planner does
  * no word splitting there, so it keeps the quick shell's original quote-aware split (no shell).
  */
-function quickShellSpawn(line: string): { readonly argv: readonly string[]; readonly shell: boolean } {
+function quickShellSpawn(line: string, sandbox: LocalSandbox): { readonly argv: readonly string[]; readonly shell: boolean } {
   if (process.platform === "win32") {
     return { argv: tokenizeCommand(line), shell: false };
   }
   const plan = planTerminalExecCommand(line);
+  const shell = plan.kind === "shell"
+    ? shellExecutableForSandbox(
+      resolveShellForTarget({}, sandbox.mode === "local" ? "local" : "sandbox"),
+      sandbox.mode === "local" ? "local" : "sandbox"
+    )
+    : undefined;
   return {
-    argv: terminalExecSpawnArgv(plan, plan.kind === "shell" ? resolveShell().executable : undefined),
+    argv: terminalExecSpawnArgv(plan, shell),
     shell: plan.kind === "shell"
   };
 }
